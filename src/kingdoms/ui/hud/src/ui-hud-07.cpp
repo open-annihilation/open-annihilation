@@ -273,8 +273,13 @@ void collect(BattleView& v, int32_t camera) {
         const auto* unit = live_unit(v, id);
         if (!unit)
             continue;
-        const int32_t row = (unit->pos_z >> fixed_bits) / cell_size - camera + top_margin;
-        if (row < 0 || row >= r.rows)
+        int32_t row = (unit->pos_z >> fixed_bits) / cell_size - camera + top_margin;
+        if (row < 0) {
+            if (row < -v.turned_rows)
+                continue;
+            row = 0;
+        }
+        if (row >= r.rows)
             continue;
         // A full row carries on into the next row's entries; that row's own
         // units then write over them from its first entry.

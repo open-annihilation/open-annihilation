@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-#include "renderer_live_camera.hpp"
+#include "oa/present/live_camera.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -98,17 +98,24 @@ bool triangle_hit(
     // Accepted barycentric weights may extend beyond the vertices. Allow twice
     // their maximum aggregate edge tolerance, including arithmetic roundoff.
     const double margin_x = (right - left) * triangle_bounds_tolerance;
-    bool outside = screen_x < left - margin_x || screen_x > right + margin_x;
+    bool outside = screen_x < left - margin_x;
+    if (screen_x > right + margin_x)
+        outside = true;
     if (!outside) {
         const double top = std::min({a[1], b[1], c[1]});
         const double bottom = std::max({a[1], b[1], c[1]});
         const double margin_y = (bottom - top) * triangle_bounds_tolerance;
-        outside = screen_y < top - margin_y || screen_y > bottom + margin_y;
+        if (screen_y < top - margin_y)
+            outside = true;
+        if (screen_y > bottom + margin_y)
+            outside = true;
     }
     // Keep the original query for ill-conditioned triangles instead of
     // changing hits.
-    if (outside && triangle_hit_bounded(triangle))
-        return false;
+    if (outside) {
+        if (triangle_hit_bounded(triangle))
+            return false;
+    }
     PreparedTriangle prepared;
     return prepare_triangle(triangle, prepared) &&
            triangle_hit_prepared(prepared, screen_x, screen_y, weights, depth);
@@ -121,7 +128,9 @@ bool triangle_hit_inside_bounds(
     std::array<float, 3>& weights,
     float& depth
 ) noexcept {
-    if (!std::isfinite(screen_x) || !std::isfinite(screen_y))
+    if (!std::isfinite(screen_x))
+        return false;
+    if (!std::isfinite(screen_y))
         return false;
     PreparedTriangle prepared;
     if (!prepare_triangle(triangle, prepared) || !triangle_hit_bounded(triangle))
@@ -135,8 +144,13 @@ bool triangle_hit_inside_bounds(
     const double bottom = std::max({a[1], b[1], c[1]});
     const double margin_x = (right - left) * triangle_bounds_tolerance;
     const double margin_y = (bottom - top) * triangle_bounds_tolerance;
-    if (screen_x < left - margin_x || screen_x > right + margin_x || screen_y < top - margin_y ||
-        screen_y > bottom + margin_y)
+    if (screen_x < left - margin_x)
+        return false;
+    if (screen_x > right + margin_x)
+        return false;
+    if (screen_y < top - margin_y)
+        return false;
+    if (screen_y > bottom + margin_y)
         return false;
     return triangle_hit_prepared(prepared, screen_x, screen_y, weights, depth);
 }
@@ -159,14 +173,27 @@ void reset(State& state) noexcept {
 }
 
 bool projection(const State& state, const View& view, Matrix& matrix) noexcept {
-    if (!std::isfinite(state.yaw_degrees) || !std::isfinite(state.pitch_degrees) ||
-        !std::isfinite(view.focus_x) || !std::isfinite(view.focus_y) ||
-        !std::isfinite(view.focus_z) || !std::isfinite(view.screen_x) ||
-        !std::isfinite(view.screen_y) || !std::isfinite(view.zoom) || view.zoom <= 0)
+    if (!std::isfinite(state.yaw_degrees))
+        return false;
+    if (!std::isfinite(state.pitch_degrees))
+        return false;
+    if (!std::isfinite(view.focus_x))
+        return false;
+    if (!std::isfinite(view.focus_y))
+        return false;
+    if (!std::isfinite(view.focus_z))
+        return false;
+    if (!std::isfinite(view.screen_x))
+        return false;
+    if (!std::isfinite(view.screen_y))
+        return false;
+    if (!std::isfinite(view.zoom) || view.zoom <= 0)
         return false;
     State bounded = state;
     constrain(bounded);
-    if (bounded.pitch_degrees != state.pitch_degrees || bounded.yaw_degrees != state.yaw_degrees)
+    if (bounded.pitch_degrees != state.pitch_degrees)
+        return false;
+    if (bounded.yaw_degrees != state.yaw_degrees)
         return false;
     const float yaw = state.yaw_degrees * radians_per_degree;
     const float pitch = state.pitch_degrees * radians_per_degree;
@@ -223,10 +250,16 @@ bool zoom_about(
 bool pan_delta(
     const Matrix& matrix, float screen_dx, float screen_dy, float& world_dx, float& world_dz
 ) noexcept {
-    if (!finite_matrix(matrix) || !std::isfinite(screen_dx) || !std::isfinite(screen_dy))
+    if (!finite_matrix(matrix))
+        return false;
+    if (!std::isfinite(screen_dx))
+        return false;
+    if (!std::isfinite(screen_dy))
         return false;
     const float determinant = matrix[0] * matrix[6] - matrix[2] * matrix[4];
-    if (!std::isfinite(determinant) || std::abs(determinant) < minimum_determinant)
+    if (!std::isfinite(determinant))
+        return false;
+    if (std::abs(determinant) < minimum_determinant)
         return false;
     const float x = (screen_dx * matrix[6] - matrix[2] * screen_dy) / determinant;
     const float z = (matrix[0] * screen_dy - screen_dx * matrix[4]) / determinant;

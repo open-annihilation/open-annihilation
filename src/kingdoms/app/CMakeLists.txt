@@ -2284,6 +2284,23 @@ Ticks run: 1470 of 1470.
         set(battle_digest "")
         set(objects "Standing pictures: ${pictures}.\nPosed triangles: ${triangles}.\n")
       endif()
+      # A turned picture names each structure base it levels. The slot is
+      # stable; the depth's printed digits are not, so the log omits them.
+      # The keep has two posed bodies, and each one names slot 22.
+      set(bases "")
+      if(turn AND scene STREQUAL "complete")
+        set(bases "Structure base slot 131.\n")
+      elseif(turn AND scene STREQUAL "product")
+        set(bases "Structure base slot 22.\nStructure base slot 22.\n")
+      elseif(turn AND scene STREQUAL "wall")
+        set(bases "Structure base slot 0.\n")
+      elseif(turn AND scene STREQUAL "fire")
+        set(bases "Structure base slot 130.\n")
+      elseif(turn AND scene STREQUAL "gate")
+        set(bases "Structure base slot 74.\n")
+      elseif(turn AND scene STREQUAL "wreck")
+        set(bases "Structure base slot 0.\n")
+      endif()
       # The tower's health plate is the 32 by 5 bar under the model. A turn
       # drops that bar by 24 pixels. The bar's pixels stay the same.
       if(scene STREQUAL "health")
@@ -2300,7 +2317,9 @@ Ticks run: 1470 of 1470.
       endif()
       foreach(backend IN LISTS backends)
         list(LENGTH battle_outputs index)
-        set(result "Renderer: ${renderer} (${backend})\n${objects}${turn}Renderer ladder: ${renderer}, 0 differing pixels.\n")
+        set(result "${bases}Renderer: ${renderer} (${backend})\n")
+        string(APPEND result "${objects}${turn}")
+        string(APPEND result "Renderer ladder: ${renderer}, 0 differing pixels.\n")
         string(REPLACE "${ladder}" "${result}" selected "${desktop}")
         file(WRITE "${battle}-${index}.txt" "${selected}")
         list(APPEND battle_outputs --stdout "${battle}-${index}.txt")

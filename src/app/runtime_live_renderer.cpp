@@ -192,8 +192,8 @@ uint64_t ground_query_frame_digest(const Parts& parts, const Live& live) noexcep
     return hash;
 }
 
-/// Camera rotation per logical mouse pixel.
-constexpr float orbit_degrees_per_pixel = 0.25F;
+/// Camera rotation per logical mouse pixel. Kingdoms uses the same step.
+constexpr float orbit_degrees_per_pixel = renderer_live_camera::orbit_degrees_per_pixel;
 
 /// Two places are the same to the view when they are under a map pixel apart.
 bool same_view_place(double one, double other) noexcept {

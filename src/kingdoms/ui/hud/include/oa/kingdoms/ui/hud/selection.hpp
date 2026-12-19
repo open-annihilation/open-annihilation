@@ -228,6 +228,9 @@ struct BattleView {
     const KingdomsTextHandler* text_handler{}; ///< null leaves text extents unchanged
     gui::TextHooks text_hooks{};
     MessageDrawHooks messages{};
+    /// Rows above the classic window still drawn when the camera is turned.
+    /// Zero keeps a unit whose base is above the window out of the picture.
+    int32_t turned_rows{};
 };
 
 /// Draws a health bar centred at the given screen position.

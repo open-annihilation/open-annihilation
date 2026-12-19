@@ -942,7 +942,7 @@ float Runtime::wheel_zoom_target(float wheel_y) {
     if (zoom_wheel_.target != match_zoom_target_)
         zoom_wheel_ = {std::clamp(match_zoom_target_, least, most), 0.0, match_zoom_target_};
     const auto from = static_cast<double>(zoom_wheel_.from);
-    const auto factor = static_cast<double>(kZoomWheelFactor);
+    const auto factor = static_cast<double>(renderer_live_camera::zoom_wheel_factor);
     // The steps in all, so that as many back return the target exactly. A
     // step toward an end counts in whole, though the target stops at the
     // end, but no further than the first whole step at or past it, and a

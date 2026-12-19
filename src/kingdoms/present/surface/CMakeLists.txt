@@ -7,6 +7,8 @@ add_library(oa::kingdoms::present::surface ALIAS oa-kingdoms-present-surface)
 target_include_directories(oa-kingdoms-present-surface PUBLIC include)
 target_link_libraries(oa-kingdoms-present-surface PRIVATE oa-options)
 target_compile_features(oa-kingdoms-present-surface PUBLIC cxx_std_20)
+# The battle that draws this frame also turns the live camera.
+target_link_libraries(oa-kingdoms-present-surface PUBLIC oa-kingdoms-present-live)
 
 if(BUILD_TESTING)
   add_executable(oa-kingdoms-present-surface-test tests/frame.cpp)

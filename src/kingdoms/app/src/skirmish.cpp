@@ -30,6 +30,9 @@
 #include "match_radar.hpp"
 #include "match_terrain.hpp"
 #include "terrain.hpp"
+#include "oa/kingdoms/present/live/battle_camera.hpp"
+#include "oa/kingdoms/present/live.hpp"
+#include "oa/app/shell/structure_ground.hpp"
 #include "oa/platform/files.hpp"
 #include "match_trace.hpp"
 #include "match_types.hpp"
@@ -192,6 +195,8 @@
 #include "oa/kingdoms/sim/visibility.hpp"
 
 #include <algorithm>
+#include <cmath>
+#include <utility>
 #include <array>
 #include <bit>
 #include <charconv>
@@ -4552,6 +4557,103 @@ Setup& display_match(void* context) {
     return match(static_cast<MatchSoftware*>(context)->owner);
 }
 
+/// One map pixel. The two axes travel together so a call cannot exchange them.
+struct MapPixel {
+    int32_t x{};
+    int32_t z{};
+};
+
+/// Height byte at a map pixel, or zero off the map.
+static int battle_height(const Setup& state, MapPixel pixel) {
+    return present::live::height_at_pixel(
+        [&](present::live::Cell cell) {
+            return sim::map::map_plot_cell(state.game, state.env.plots, cell.x, cell.z);
+        },
+        pixel.x,
+        pixel.z
+    );
+}
+
+/// Lists units the turned camera can still see outside the classic window.
+/// The classic list is left in place when the camera is not turned.
+/// @return true when the hot list was replaced and must be restored
+static bool widen_turned_list(Setup& active, ui::hud::BattleView& view) {
+    if (active.picture == nullptr || !present::live::camera_turned(active.picture->live_camera))
+        return false;
+    const auto& box = active.play_area;
+    const int width = present::live::edge_span(box.x1, box.x2);
+    const int height = present::live::edge_span(box.y1, box.y2);
+    if (width <= 0 || height <= 0)
+        return false;
+    constexpr float height_cell = 16.F;
+    const auto height_at = [&](int32_t pixel_x, int32_t pixel_z) {
+        return oa::app::structure_ground::painted_row_height(
+            static_cast<float>(pixel_x),
+            static_cast<float>(pixel_z),
+            height_cell,
+            [&](float x, float z) {
+                return static_cast<float>(battle_height(
+                    active, MapPixel{static_cast<int32_t>(x), static_cast<int32_t>(z)}
+                ));
+            }
+        );
+    };
+    oa::app::renderer_live_camera::Matrix matrix{};
+    if (!present::live::battle_view_matrix(
+            active.picture->live_camera,
+            active.game.view_x,
+            active.game.view_y,
+            width,
+            height,
+            height_at,
+            matrix
+        ))
+        return false;
+    constexpr float tall_margin = 256.F;
+    oa::app::renderer_live_camera::TerrainBounds bounds{};
+    if (!oa::app::renderer_live_camera::visible_terrain_bounds(
+            matrix, static_cast<float>(width), static_cast<float>(height), tall_margin, bounds
+        ))
+        return false;
+    constexpr int32_t force_top = 96;
+    constexpr int32_t cell = 16;
+    constexpr int32_t row_margin = 32 * cell;
+    const auto side = [](float near_edge, float far_edge, float span, int32_t forced) {
+        constexpr int32_t cap = 1024;
+        const int32_t before = std::max(forced, static_cast<int32_t>(std::floor(0.F - near_edge)));
+        const int32_t after =
+            std::max(int32_t{0}, static_cast<int32_t>(std::ceil(far_edge - span)));
+        return std::pair<int32_t, int32_t>{
+            std::clamp(before, int32_t{0}, cap), std::clamp(after, int32_t{0}, cap)
+        };
+    };
+    const auto [extra_left, extra_right] =
+        side(bounds.min_x, bounds.max_x, static_cast<float>(width), 0);
+    const auto [extra_top, extra_bottom] =
+        side(bounds.min_y, bounds.max_y, static_cast<float>(height), force_top);
+    present::view::render_list_playfield_units(
+        active.game,
+        active.rules,
+        {box.x1 - extra_left, box.y1 - extra_top, box.x2 + extra_right, box.y2 + extra_bottom},
+        active.slots,
+        active.definitions,
+        active.plots,
+        active.sight.buffers,
+        active.hot
+    );
+    const int32_t past = std::max(int32_t{0}, extra_top - row_margin);
+    view.turned_rows = std::min(int32_t{64}, (past + cell - 1) / cell);
+    return true;
+}
+
+/// Feature under a map cell, or none when the cell is off the map.
+static uint16_t battle_feature(const Setup& state, present::live::Cell cell) {
+    const auto* plot = sim::map::map_plot_cell(state.game, state.env.plots, cell.x, cell.z);
+    if (present::live::absent(plot))
+        return sim::map::feature_none;
+    return sim::map::feature_index(state.game, *plot);
+}
+
 /// Projection and drawing share the definition's loaded model tree.
 static int32_t cursor_hits(void* owner, KingdomsUnit* unit, const int32_t*) {
     auto& state = match(owner);
@@ -4571,6 +4673,49 @@ static int32_t cursor_hits(void* owner, KingdomsUnit* unit, const int32_t*) {
                        sim::core::battle::AxisVector& high,
                        int32_t recurse) { model_bounds(match(target), root, low, high, recurse); };
     const present::core::PicturePoint cursor{state.game.mouse_x, state.game.mouse_y};
+    const auto& camera =
+        present::live::camera_or_classic(state.picture ? &state.picture->live_camera : nullptr);
+    if (present::live::camera_turned(camera)) {
+        auto& loaded = models.definition(owner, unit->def);
+        sim::core::battle::AxisVector low{};
+        sim::core::battle::AxisVector high{};
+        // clang-format off
+        models.bounds(
+            owner, loaded.def.model, low, high, present::live::no_recurse);
+        // clang-format on
+        const auto* plot = sim::map::map_plot_cell_at_world(
+            state.game,
+            state.env.plots,
+            {state.game.point_x, state.game.point_z, state.game.point_y}
+        );
+        const bool plotted = !present::live::absent(plot);
+        const auto marks =
+            present::live::marks_or_zero(plotted, plot ? plot->marks : present::live::empty_marks);
+        const auto& area = state.play_area;
+        if (present::live::footprint_hit_battle(
+                camera,
+                state.game.view_x,
+                state.game.view_y,
+                present::live::edge_span(area.x1, area.x2),
+                present::live::edge_span(area.y1, area.y2),
+                unit->pos_x,
+                unit->pos_y,
+                unit->pos_z,
+                static_cast<int16_t>(unit->bank),
+                static_cast<int16_t>(unit->heading),
+                static_cast<int16_t>(unit->pitch),
+                present::live::Corner{low.x, low.y, low.z},
+                present::live::Corner{high.x, high.y, high.z},
+                present::live::view_offset(state.game.mouse_x, area.x1),
+                present::live::view_offset(state.game.mouse_y, area.y1),
+                plotted,
+                marks,
+                static_cast<uint32_t>(unit->script_bits),
+                [&](int32_t x, int32_t z) { return battle_height(state, MapPixel{x, z}); }
+            ))
+            return present::live::hit_yes;
+        return present::live::hit_no;
+    }
     return present::view::render_project_unit_quad(
         state.game, state.env.plots, *unit, cursor, models
     );
@@ -4653,6 +4798,43 @@ void pick_battle_point(Setup& state) {
             );
         };
     sim::map::CellIndex cell{};
+    const auto& camera =
+        present::live::camera_or_classic(state.picture ? &state.picture->live_camera : nullptr);
+    if (present::live::pick_turned(
+            camera,
+            present::live::PickWrite{
+                .point_x = &game.point_x,
+                .point_y = &game.point_y,
+                .point_z = &game.point_z,
+                .cell_x = &cell.x,
+                .cell_z = &cell.z,
+                .hover_feature = &game.hover_feature,
+                .command_flags = &game.command_flags,
+                .mouse_x = game.mouse_x,
+                .mouse_y = game.mouse_y,
+                .view_x = game.view_x,
+                .view_y = game.view_y,
+                .play_x1 = area.x1,
+                .play_y1 = area.y1,
+                .play_x2 = area.x2,
+                .play_y2 = area.y2,
+                .inside = present::live::inside_span(
+                    game.mouse_x, game.mouse_y, area.x1, area.y1, area.x2, area.y2
+                ),
+                .radar = present::live::either(
+                    map.expanded,
+                    present::live::flag_set(
+                        // clang-format off
+                        on_battle_radar(
+                            nullptr, map, game.mouse_x, game.mouse_y)
+                        // clang-format on
+                    )
+                ),
+            },
+            [&](int32_t x, int32_t z) { return battle_height(state, MapPixel{x, z}); },
+            [&](present::live::Cell picked) { return battle_feature(state, picked); }
+        ))
+        return;
     present::view::render_pick_hovered_feature(
         game,
         {area.x1, area.y1, area.x2, area.y2},
@@ -4720,7 +4902,17 @@ struct MatchPainter : present::model::IndexedLayers {
             layers.unit.build_remaining != 0 || (layers.unit.pos_y >> 16) < layers.sea ||
             (layers.traits & OA_KINGDOMS_TRAIT_DIGGER))
             return;
-        display.capture_layer(first, pose, at, layers.unit.pos_y >> 16, ramp, layers.lit(), cached);
+        display.capture_layer(
+            first,
+            pose,
+            at,
+            layers.unit.pos_y >> 16,
+            ramp,
+            layers.lit(),
+            cached,
+            (layers.unit.flags & OA_KINGDOMS_UNIT_STRUCTURE) != 0,
+            layers.unit.slot_index
+        );
     }
 
     /// Rolls the redraw decision on the picture's own stream. How many models
@@ -11963,6 +12155,35 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
                             if (!widget)
                                 records::not_implemented("battle map");
                             ui::hud::render_project_view_to_widget(current, *widget);
+                            auto& state = match(context);
+                            auto& panel = widget->blink.panel;
+                            const auto& radar_camera = present::live::camera_or_classic(
+                                state.picture ? &state.picture->live_camera : nullptr
+                            );
+                            const auto& radar_area = state.play_area;
+                            if (present::live::turn_radar(
+                                    radar_camera,
+                                    current.view_x,
+                                    current.view_y,
+                                    present::live::edge_span(radar_area.x1, radar_area.x2),
+                                    present::live::edge_span(radar_area.y1, radar_area.y2),
+                                    panel.map_width,
+                                    panel.map_height,
+                                    static_cast<int32_t>(current.screen_div_x),
+                                    static_cast<int32_t>(current.screen_div_y),
+                                    panel.x,
+                                    panel.y,
+                                    panel.inset_x,
+                                    panel.inset_y,
+                                    &panel.camera_x,
+                                    &panel.camera_y,
+                                    &panel.camera_width,
+                                    &panel.camera_height,
+                                    [&](int32_t pixel_x, int32_t pixel_z) {
+                                        return battle_height(state, MapPixel{pixel_x, pixel_z});
+                                    }
+                                )) {
+                            }
                         }};
     setup.hooks.chase_focus = [](void* owner) {
         auto& state = match(owner);
@@ -12565,7 +12786,21 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
         // and this draw is the picture of the frame that reached it.
         if (active.picture && (active.presenting || active.sampled >= active.snapshot_tick))
             active.software->begin_picture();
+        const auto classic_count = active.game.hot_index;
+        std::vector<uint16_t> classic_ids;
+        const bool countable =
+            classic_count >= 0 && static_cast<std::size_t>(classic_count) <= active.hot.size();
+        if (countable)
+            classic_ids.assign(
+                active.hot.begin(), active.hot.begin() + static_cast<std::size_t>(classic_count)
+            );
+        const bool widened = countable && widen_turned_list(active, view);
         ui::hud::ui_hud_refresh_ingame_desktop(view, draw);
+        if (widened) {
+            std::copy(classic_ids.begin(), classic_ids.end(), active.hot.begin());
+            active.game.hot_index = classic_count;
+            view.turned_rows = 0;
+        }
     };
     hooks.dispatch_keys = [](void* owner) {
         ui::console::console_dispatch_key(match(owner).commands.state);
@@ -12627,6 +12862,28 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
             scroll,
             state.view_radar
         );
+        const auto& edge_camera =
+            present::live::camera_or_classic(state.picture ? &state.picture->live_camera : nullptr);
+        int32_t turned_x = x;
+        int32_t turned_y = y;
+        const auto& edge_area = state.play_area;
+        if (present::live::turned_edge(
+                edge_camera,
+                x,
+                y,
+                game.view_x,
+                game.view_y,
+                present::live::edge_span(edge_area.x1, edge_area.x2),
+                present::live::edge_span(edge_area.y1, edge_area.y2),
+                turned_x,
+                turned_y,
+                [&](int32_t pixel_x, int32_t pixel_z) {
+                    return battle_height(state, MapPixel{pixel_x, pixel_z});
+                }
+            ))
+            present::view::render_set_view_or_target(
+                game, turned_x, turned_y, present::live::no_glide, state.view_radar
+            );
         if (x != game.view_x || y != game.view_y)
             *state.report << "Scrolled view to " << game.view_x << ',' << game.view_y << " at tick "
                           << game.sim_tick << ".\n";
@@ -12644,6 +12901,32 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
             active.sight.buffers,
             active.hot
         );
+        const auto& listed = present::live::camera_or_classic(
+            active.picture ? &active.picture->live_camera : nullptr
+        );
+        const auto& local = active.game.players[active.game.local_seat];
+        if (present::live::report_unit_screens(
+                listed,
+                active.game.view_x,
+                active.game.view_y,
+                present::live::edge_span(box.x1, box.x2),
+                present::live::edge_span(box.y1, box.y2),
+                box.x1,
+                box.y1,
+                active.report,
+                static_cast<int>(local.units_begin),
+                static_cast<int>(local.units_end),
+                [&](int slot) {
+                    const auto& unit = active.slots[static_cast<std::size_t>(slot)];
+                    return present::live::screen_unit(
+                        slot, unit.pos_x, unit.pos_y, unit.pos_z, unit.flags, unit.health
+                    );
+                },
+                [&](int32_t pixel_x, int32_t pixel_z) {
+                    return battle_height(active, MapPixel{pixel_x, pixel_z});
+                }
+            )) {
+        }
         if (active.sampled == active.snapshot_tick && active.picture) {
             if (active.picture->select_visible) {
                 ui::hud::Desktop desktop{active.game, active.slots, active.hot, active.definitions};
@@ -14574,6 +14857,12 @@ struct BattleGesture {
                 *state.report << " target slot "
                               << state.pieces.hooks.unit_for_ref(&state, order->target)->slot_index;
             *state.report << '\n';
+            if (present::live::camera_turned(
+                    present::live::camera_or_classic(
+                        state.picture ? &state.picture->live_camera : nullptr
+                    )
+                ))
+                present::live::write_order_cell(order->pos_x, order->pos_z, state.report);
             int queued = 0;
             for (uint32_t ref = unit.node_list; ref != 0 && queued < 8;) {
                 const auto* node = state.formations.order(ref);
@@ -14727,6 +15016,16 @@ void track_menu_pointer(LiveBattle& battle, int32_t x, int32_t y, bool focused) 
     sample_battle_pointer(*battle.state, x, y, focused);
 }
 
+static_assert(static_cast<int>(MenuEvent::Kind::move) == present::live::kind_move);
+static_assert(static_cast<int>(MenuEvent::Kind::press) == present::live::kind_press);
+static_assert(static_cast<int>(MenuEvent::Kind::release) == present::live::kind_release);
+static_assert(static_cast<int>(MenuEvent::Kind::key) == present::live::kind_key);
+static_assert(static_cast<int>(MenuEvent::Kind::key_up) == present::live::kind_key_up);
+static_assert(static_cast<int>(MenuEvent::Kind::pad) == present::live::kind_pad);
+static_assert(static_cast<int>(MenuEvent::Kind::wheel) == present::live::kind_wheel);
+static_assert(OA_KINGDOMS_UNIT_ALIVE == present::live::unit_alive);
+static_assert(sim::map::feature_none == present::live::feature_none_value);
+
 /// Picks the ground point and the command cursor under the pointer on the field.
 static void pick_field_cursor(Setup& state, BattleGesture& input) {
     state.pointer_on_field = true;
@@ -14761,6 +15060,52 @@ static void pick_resting_cursor(Setup& state) {
 /// Save and Load are returned to the caller, which opens the matching screen.
 static void apply_battle_input(Setup& state, const MenuEvent& event, BattleAction& chosen) {
     auto& game = state.game;
+    // Software and Hardware 2D keep a null picture. Their pointer and keys still apply.
+    if (!present::live::absent(state.picture)) {
+        const bool alt = present::live::either(event.system, state.walk_state.keyboard->alt_down());
+        if (present::live::take_battle_camera(
+                present::live::BattleIo{
+                    .camera = &state.picture->live_camera,
+                    .orbiting = &state.picture->orbiting,
+                    .orbit_x = &state.picture->orbit_x,
+                    .orbit_y = &state.picture->orbit_y,
+                    .told = &state.picture->told_refusal,
+                    .graphics = state.picture->presenter.graphics,
+                    .layered = present::live::layered_choice(
+                        static_cast<int>(state.picture->presenter.path()),
+                        static_cast<int>(oa::app::GroundPath::layered)
+                    ),
+                    .report = state.report,
+                    .kind = static_cast<int>(event.kind),
+                    .key = event.key,
+                    .scancode = event.scancode,
+                    .alt = alt,
+                    .shift = state.walk_state.keyboard->held(present::live::shift_key),
+                    .control = state.walk_state.keyboard->held(present::live::control_key),
+                    .right = event.right,
+                    .middle = event.middle,
+                    .focused = event.focused,
+                    .notches = event.notches,
+                    .x = event.x,
+                    .y = event.y,
+                    .play_x1 = state.play_area.x1,
+                    .play_y1 = state.play_area.y1,
+                    .play_x2 = state.play_area.x2,
+                    .play_y2 = state.play_area.y2,
+                    .view_x = game.view_x,
+                    .view_y = game.view_y,
+                },
+                [&](int32_t x, int32_t z) { return battle_height(state, MapPixel{x, z}); },
+                [&](int32_t code) { return state.keys.find(code); },
+                [&](present::live::Point point) {
+                    // clang-format off
+                sample_battle_pointer(
+                    state, point.x, point.y, event.focused);
+                    // clang-format on
+                }
+            ))
+            return;
+    }
     if (state.diplomacy_release && event.kind == MenuEvent::Kind::release) {
         state.diplomacy_release = false;
         return;

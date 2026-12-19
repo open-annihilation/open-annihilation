@@ -156,6 +156,7 @@ src/present/colour-vision shared
 src/present/display-tables shared
 src/present/drawing shared
 src/present/gpu-world shared
+src/present/live-camera shared
 src/present/materials shared
 src/present/minimap-movie shared
 src/present/model totala

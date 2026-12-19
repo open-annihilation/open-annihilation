@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Camera projection preserves the classic view and inverts picking at every allowed angle.
-#include "renderer_live_camera.hpp"
+#include "oa/present/live_camera.hpp"
 #include "oa/test/check.hpp"
 
 #include <algorithm>
@@ -129,6 +129,12 @@ void camera_limits() {
     OA_CHECK(state.pitch_degrees == 20);
     reset(state);
     OA_CHECK(state.yaw_degrees == 0 && state.pitch_degrees == 0 && !state.unlocked);
+    state.pitch_degrees = invalid;
+    set_unlocked(state, false);
+    OA_CHECK(state.pitch_degrees == 0);
+    state.yaw_degrees = invalid;
+    set_unlocked(state, true);
+    OA_CHECK(state.yaw_degrees == 0);
 }
 
 /// Pick triangle interiors, edges and winding with interpolated depth.
@@ -393,6 +399,9 @@ void prepared_triangle_picking() {
     OA_CHECK(!triangle_hit_prepared(prepared, 0, 0, weights, depth));
     OA_CHECK((weights == std::array<float, 3>{11, 22, 33}));
     OA_CHECK(depth == 44);
+    const float least = 1e-12F;
+    OA_CHECK(prepare_triangle(Triangle{{{0, 0, 0}, {least, 0, 1}, {0, 1, 2}}}, prepared));
+    OA_CHECK(prepared.valid);
 }
 
 /// Narrowed rows keep every column whose centre the prepared query accepts.
@@ -466,6 +475,15 @@ void narrowed_rows() {
     last = 64;
     narrow_row(prepared, 80.5F, centre, first, last);
     OA_CHECK(first == last);
+    // Four columns are left whole. Five that miss the triangle come back empty.
+    first = 0;
+    last = 4;
+    narrow_row(prepared, 80.5F, centre, first, last);
+    OA_CHECK(first == 0 && last == 4);
+    first = 0;
+    last = 5;
+    narrow_row(prepared, 80.5F, centre, first, last);
+    OA_CHECK(first == last);
 }
 
 /// Weighing a point gives the reference hit's answer, weights and depth.
@@ -524,6 +542,13 @@ void weighed_points() {
     }
     OA_CHECK(hits > 1000);
     OA_CHECK(misses > 1000);
+    // A weight sitting on the acceptance edge still hits.
+    PreparedTriangle on_edge{};
+    on_edge.determinant = 1;
+    on_edge.second_x = -1e-6;
+    const auto accepted = weigh_prepared(on_edge, 1, 0);
+    OA_CHECK(accepted.hit);
+    OA_CHECK(close(accepted.weights[1], -0.000001F));
 }
 
 /// The row-by-row narrowing as it was written before its row-independent
@@ -619,6 +644,18 @@ void prepared_narrowing() {
     OA_CHECK(narrowed > 10000);
     // An invalid triangle prepares no narrowing, which leaves rows whole.
     OA_CHECK(!prepare_narrowing(PreparedTriangle{}).valid);
+    // A slope at the least kept change does not move a row.
+    PreparedTriangle flat{};
+    flat.valid = true;
+    flat.determinant = 1;
+    flat.first_x = 1e-9;
+    flat.first_y = -2.01e-6;
+    const auto gentle = prepare_narrowing(flat);
+    OA_CHECK(gentle.valid);
+    int row_first = 0;
+    int row_last = 20;
+    narrow_row(gentle, 1.0F, 0.5F, row_first, row_last);
+    OA_CHECK(row_first == 0 && row_last == 20);
 }
 
 /// Include every visible terrain height while keeping the classic crop tight.
@@ -686,7 +723,25 @@ void invalid_input() {
     OA_CHECK(!world_at_height(matrix, invalid, 0, 0, x, z));
     OA_CHECK(!pan_delta({}, 1, 1, x, z));
     OA_CHECK(x == 11 && z == 22);
+    Matrix singular{};
+    singular[0] = 1e30F;
+    singular[6] = 1e-30F;
+    OA_CHECK(!pan_delta(singular, 1.0F, 1e30F, x, z));
+    OA_CHECK(x == 11 && z == 22);
+    OA_CHECK(!pan_delta(matrix, invalid, 1.0F, x, z));
+    OA_CHECK(x == 11 && z == 22);
 }
+
+void unaligned_word() {
+    alignas(4) unsigned char storage[8]{};
+    const uint32_t word = 0xA1B2C3D4u;
+    auto* odd = reinterpret_cast<uint32_t*>(storage + 1);
+    write_unaligned_u32(odd, word);
+    OA_CHECK(read_unaligned_u32(odd) == word);
+    OA_CHECK(storage[1] == 0xD4 && storage[2] == 0xC3 && storage[3] == 0xB2 && storage[4] == 0xA1);
+    OA_CHECK(storage[0] == 0 && storage[5] == 0);
+}
+
 } // namespace
 
 int main() {
@@ -704,5 +759,6 @@ int main() {
     weighed_points();
     prepared_narrowing();
     terrain_bounds();
+    unaligned_word();
     return oa::test::check_exit_status();
 }

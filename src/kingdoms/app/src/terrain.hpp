@@ -89,6 +89,14 @@ struct GroundPicture {
     std::span<const MatchMove> moves{};
     /// Button, motion and key events before the indicated battle frame.
     std::vector<std::pair<std::size_t, MenuEvent>> input{};
+    /// Live camera. It is not part of the match. Reset returns the classic projection.
+    oa::app::GroundLiveCamera live_camera{};
+    /// Alt-drag in progress, and the pointer where the last orbit step started.
+    bool orbiting{};
+    int32_t orbit_x{};
+    int32_t orbit_y{};
+    /// The refusal sentence has already been told for this battle.
+    bool told_refusal{};
     /// The order button the preferences chose (UseLeftClickIface) for a battle
     /// started without the menu. Absent keeps the left button.
     std::optional<uint8_t> left_click_orders{};

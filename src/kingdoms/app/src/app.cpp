@@ -46,6 +46,7 @@
 #include "runtime.hpp"
 #include "skirmish.hpp"
 #include "terrain.hpp"
+#include "oa/kingdoms/present/live/battle_camera.hpp"
 #include "window.hpp"
 
 #include "oa/app/shell/game_hooks.hpp"
@@ -1911,79 +1912,106 @@ bool create_game(void* context) {
     return true;
 }
 
+static_assert(
+    static_cast<int>(oa::app::automation::InputKind::key_down) ==
+    oa::kingdoms::present::live::input_key_down
+);
+static_assert(
+    static_cast<int>(oa::app::automation::InputKind::key_up) ==
+    oa::kingdoms::present::live::input_key_up
+);
+static_assert(
+    static_cast<int>(oa::app::automation::InputKind::text) ==
+    oa::kingdoms::present::live::input_text
+);
+static_assert(
+    static_cast<int>(oa::app::automation::InputKind::pointer_move) ==
+    oa::kingdoms::present::live::input_pointer_move
+);
+static_assert(
+    static_cast<int>(oa::app::automation::InputKind::button_down) ==
+    oa::kingdoms::present::live::input_button_down
+);
+static_assert(
+    static_cast<int>(oa::app::automation::InputKind::button_up) ==
+    oa::kingdoms::present::live::input_button_up
+);
+static_assert(
+    static_cast<int>(oa::app::automation::InputKind::wheel) ==
+    oa::kingdoms::present::live::input_wheel
+);
+static_assert(
+    static_cast<int>(oa::app::automation::InputKind::pad_down) ==
+    oa::kingdoms::present::live::input_pad_down
+);
+static_assert(
+    static_cast<int>(oa::app::automation::InputKind::pad_up) ==
+    oa::kingdoms::present::live::input_pad_up
+);
+static_assert(
+    static_cast<int>(oa::app::automation::InputKind::finger_down) ==
+    oa::kingdoms::present::live::input_finger_down
+);
+static_assert(
+    static_cast<int>(oa::app::automation::InputKind::finger_move) ==
+    oa::kingdoms::present::live::input_finger_move
+);
+static_assert(
+    static_cast<int>(oa::app::automation::InputKind::finger_up) ==
+    oa::kingdoms::present::live::input_finger_up
+);
+static_assert(
+    static_cast<int>(oa::app::automation::PointerButton::left) ==
+    oa::kingdoms::present::live::button_left
+);
+static_assert(
+    static_cast<int>(oa::app::automation::PointerButton::middle) ==
+    oa::kingdoms::present::live::button_middle
+);
+static_assert(
+    static_cast<int>(oa::app::automation::PointerButton::right) ==
+    oa::kingdoms::present::live::button_right
+);
+static_assert(oa::app::automation::scancode_limit == oa::kingdoms::present::live::scancode_limit);
+
 /// The menu's event for a device event of a run without a window, whose
 /// points are in the game's space; false for one the menu does not take.
 bool headless_event(
     Runtime& runtime, const oa::app::automation::InputEvent& event, MenuEvent& made
 ) {
     namespace automation = oa::app::automation;
-    made.right = false;
-    made.finger = false;
-    made.released = false;
-    if (event.has_point && event.space != automation::PointSpace::game) {
+    namespace live = oa::kingdoms::present::live;
+    const bool rejected = live::headless_point_rejected(
+        event.has_point,
+        static_cast<int>(event.space),
+        static_cast<int>(automation::PointSpace::game)
+    );
+    if (rejected)
         fail(runtime, "A run without a window takes points in the game's space only.");
+    if (rejected)
         return false;
-    }
-    if (event.has_point) {
-        made.x = event.x;
-        made.y = event.y;
-    }
-    switch (event.kind) {
-    case automation::InputKind::wheel:
-        made.kind = MenuEvent::Kind::wheel;
-        made.notches = static_cast<float>(event.wheel_y);
-        return true;
-    case automation::InputKind::pad_down:
-    case automation::InputKind::pad_up:
-        made.kind = MenuEvent::Kind::pad;
-        made.released = event.kind == automation::InputKind::pad_up;
-        made.key = static_cast<int32_t>(event.pad);
-        return true;
-    case automation::InputKind::finger_down:
-        made.kind = MenuEvent::Kind::press;
-        made.finger = true;
-        return true;
-    case automation::InputKind::finger_up:
-        made.kind = MenuEvent::Kind::release;
-        made.finger = true;
-        return true;
-    case automation::InputKind::finger_move:
-        made.kind = MenuEvent::Kind::move;
-        made.finger = true;
-        return true;
-    case automation::InputKind::pointer_move:
-        made.kind = MenuEvent::Kind::move;
-        return true;
-    case automation::InputKind::button_down:
-    case automation::InputKind::button_up:
-        made.kind = event.kind == automation::InputKind::button_down ? MenuEvent::Kind::press
-                                                                     : MenuEvent::Kind::release;
-        made.double_click = event.clicks == 2;
-        made.right = event.button == automation::PointerButton::right;
-        made.double_click = event.clicks == 2;
-        return made.right || event.button == automation::PointerButton::left;
-    case automation::InputKind::key_down:
-    case automation::InputKind::key_up: {
-        if (event.keycode == 0) {
-            fail(runtime, "A key of a run without a window needs its keycode.");
-            return false;
-        }
-        made.kind = event.kind == automation::InputKind::key_down ? MenuEvent::Kind::key
-                                                                  : MenuEvent::Kind::key_up;
-        made.key = static_cast<int32_t>(event.keycode);
-        runtime.held_keys.at(event.scancode) = made.kind == MenuEvent::Kind::key;
-        // Left and right Control, Alt and Command in the input file's SDL scancodes.
-        constexpr uint32_t left_ctrl = 224, right_ctrl = 228, left_gui = 227, right_gui = 231;
-        constexpr uint32_t left_alt = 226, right_alt = 230, left_shift = 225, right_shift = 229;
-        const auto& keys = runtime.held_keys;
-        made.system = keys[left_alt] || keys[right_alt];
-        made.primary = keys[left_ctrl] || keys[right_ctrl] || keys[left_gui] || keys[right_gui];
-        made.shift = keys[left_shift] || keys[right_shift];
-        return true;
-    }
-    default:
-        return false;
-    }
+    const auto filled = live::map_headless(
+        live::HeadlessIn{
+            .kind = static_cast<int>(event.kind),
+            .scancode = event.scancode,
+            .keycode = live::headless_code(
+                static_cast<int>(event.kind),
+                live::input_pad_down,
+                event.keycode,
+                static_cast<uint32_t>(event.pad)
+            ),
+            .has_point = event.has_point,
+            .x = event.x,
+            .y = event.y,
+            .button = static_cast<int>(event.button),
+            .clicks = static_cast<int>(event.clicks),
+            .wheel_y = event.wheel_y,
+        },
+        runtime.held_keys
+    );
+    if (filled.failed)
+        fail(runtime, filled.problem);
+    return live::store_headless(filled, made);
 }
 
 /// Reads the installed captions shared by the battle and connection screens.
@@ -5866,14 +5894,18 @@ int started(const Launch& launch) {
             }
             for (const auto& event : step.events) {
                 if (step.frame > 1) {
-                    if (!headless_event(runtime, event, point) ||
-                        point.kind == MenuEvent::Kind::pad ||
-                        point.kind == MenuEvent::Kind::wheel) {
+                    const bool accepted = headless_event(runtime, event, point);
+                    const bool taken = oa::kingdoms::present::live::battle_frame_takes(
+                        static_cast<int>(point.kind)
+                    );
+                    const bool rejected =
+                        oa::kingdoms::present::live::frame_rejected(accepted, taken);
+                    if (rejected)
                         write_problem(
-                            "A battle frame takes a mouse or keyboard event in game space."
+                            "A battle frame takes a mouse, keyboard or wheel event in game space."
                         );
+                    if (rejected)
                         return 2;
-                    }
                     runtime.ground.input.emplace_back(step.frame, point);
                     if (point.kind == MenuEvent::Kind::move || event.has_point)
                         runtime.ground.pointer.emplace(point.x, point.y);

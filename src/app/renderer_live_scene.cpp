@@ -24,6 +24,7 @@
 #include "oa/present/materials/lighting.hpp"
 #include "oa/ui/hud/shared_views.hpp"
 #include "oa/base/float_precision.hpp"
+#include "oa/app/shell/structure_ground.hpp"
 
 #include <algorithm>
 #include <initializer_list>
@@ -4867,28 +4868,10 @@ void clip_foundation(
         result.clear();
 }
 
-/// How far below a structure's height, in map pixels, the ground under it
-/// goes to keep its base piece in view. A base piece reaching deeper is sunk
-/// into the ground by design, and the ground still covers what lies deeper.
-constexpr float deepest_base = 1;
-
-/// How far above a structure's height, in map pixels, its base piece's
-/// corners count as standing on the ground: the floor plates of the game's
-/// structures lie up to about a map pixel above it. Higher parts of the base
-/// may overhang the ground around without levelling it.
-constexpr float base_reach = 2;
-
 /// Where a structure's base piece, the root every other piece of its model
-/// hangs from, meets the ground.
-struct BasePiece {
-    float depth{}; ///< its lowest corner below the structure's height, 0 to deepest_base
-    /// The map rectangle its corners up to base_reach cover, in map pixels
-    /// across and world rows down; empty, left above right, when it has none.
-    float left{std::numeric_limits<float>::infinity()};
-    float right{-std::numeric_limits<float>::infinity()};
-    float top{std::numeric_limits<float>::infinity()};
-    float bottom{-std::numeric_limits<float>::infinity()};
-};
+/// hangs from, meets the ground. The reach and the depth live with the
+/// shared levelling both games call.
+using BasePiece = oa::app::structure_ground::BasePiece;
 
 /// Measures a structure's base piece as the models pass draws it: every face
 /// but the selection plate, at the piece's pose this frame. The other pieces
@@ -4929,15 +4912,9 @@ BasePiece base_piece(const ModelDraw& draw, float x, float z) {
                 continue;
             const auto& point = points[index];
             const float below = -(point.y / fixed_scale);
-            result.depth = std::max(result.depth, std::min(deepest_base, below));
-            if (-below > base_reach)
-                continue;
             const float corner_x = x + point.x / fixed_scale;
             const float corner_z = z - point.z / fixed_scale;
-            result.left = std::min(result.left, corner_x);
-            result.right = std::max(result.right, corner_x);
-            result.top = std::min(result.top, corner_z);
-            result.bottom = std::max(result.bottom, corner_z);
+            oa::app::structure_ground::note_base_corner(result, below, corner_x, corner_z);
         }
     }
     return result;
@@ -5280,40 +5257,26 @@ bool cut_plots(
                 continue;
             auto& vertex = out[index];
             const float y = vertex.z;
-            float strongest{}, target{};
             const std::size_t first = index / 3 * 3;
             float centre_x{}, centre_y{};
             for (std::size_t corner = first; corner < first + 3; ++corner) {
                 centre_x += out[corner].x / 3;
                 centre_y += out[corner].z / 3;
             }
-            for (const auto plot_index : candidates) {
-                const auto& plot = sorted[plot_index];
-                if (centre_x > plot.left && centre_x < plot.right && centre_y > plot.top &&
-                    centre_y < plot.bottom) {
-                    strongest = 1;
-                    target = plot.height;
-                    break;
-                }
-                const float distance = std::max(
-                    {plot.left - vertex.x,
-                     vertex.x - plot.right,
-                     plot.top - y,
-                     y - plot.bottom,
-                     0.0F}
-                );
-                const float blend = std::clamp(1 - distance / blend_width, 0.0F, 1.0F);
-                if (blend > strongest || (blend == strongest && plot.height < target)) {
-                    strongest = blend;
-                    target = plot.height;
-                }
-            }
-            if (strongest == 0)
-                continue;
-            target -= ground_separation;
-            if (decals)
-                target += decal_lift;
-            vertex.height = std::lerp(vertex.height, target, strongest);
+            const auto levelled = oa::app::structure_ground::levelled_ground(
+                vertex.x,
+                y,
+                centre_x,
+                centre_y,
+                vertex.height,
+                std::span<const Foundation>{sorted},
+                candidates,
+                blend_width,
+                ground_separation,
+                decals ? decal_lift : 0.0F
+            );
+            if (levelled.applied)
+                vertex.height = levelled.height;
         }
     return reached;
 }

@@ -50,9 +50,11 @@ struct MenuEvent {
     bool double_click{};      ///< second click of a double click
     float notches{};          ///< vertical wheel travel, positive towards the top
     bool primary{};           ///< Control or Command was held for this key
+    uint16_t scancode{};      ///< SDL scancode of a key, zero when the event has none
+    bool shift{};             ///< Shift was held
+    bool middle{};            ///< the middle mouse button on a press or release
     bool finger{};            ///< the press, release or move came from a finger
     bool released{};          ///< a gamepad button came up (kind stays pad)
-    bool shift{};             ///< Shift was held for this key
 };
 
 } // namespace oa::kingdoms::app

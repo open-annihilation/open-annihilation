@@ -694,20 +694,25 @@ if(OA_BUILD_PLATFORM)
     DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/app/shaders/live_scene_fragment.glsl"
       "${CMAKE_CURRENT_SOURCE_DIR}/cmake/OaEmbedText.cmake"
     VERBATIM)
-  add_library(oa-app-renderer-live src/app/renderer_live_camera.cpp
+  add_library(oa-app-renderer-live
     src/app/renderer_live_gpu.cpp src/app/renderer_live_lights.cpp src/app/renderer_live_models.cpp
     src/app/renderer_live_overlay.cpp src/app/renderer_live_pack_shaders.cpp
-    src/app/renderer_live_scene.cpp "${oa_standard_unit_stage}")
+    src/app/renderer_live_scene.cpp
+    src/app/renderer_proof_scene.cpp
+    "${oa_standard_unit_stage}")
   add_library(oa::app::renderer_live ALIAS oa-app-renderer-live)
   target_include_directories(oa-app-renderer-live PUBLIC src/app)
   target_link_libraries(oa-app-renderer-live PUBLIC SDL3::SDL3 oa-app-headers
+    oa-present-live-camera
     oa-app-full-models oa-formats-tnt oa-app-renderer-water oa-platform-job-pool
     oa-app-renderer-effects
     oa-present-shader-packs
     PRIVATE oa-app-card-transform oa-present oa-present-photo oa-sim-visibility-state
-    oa-base-float-precision oa-platform-render-probe oa-ui-hud oa-options)
+    oa-base-float-precision oa-platform-render-probe oa-ui-hud oa-options
+    oa-formats-hpi oa-formats-gaf oa-formats-objects3d oa-present-world-renderer
+    oa-sim-model-runtime)
   if(BUILD_TESTING)
-    foreach(oa_live_part camera scene gpu lights overlay picking)
+    foreach(oa_live_part scene gpu lights overlay picking)
       add_executable(oa-app-renderer-live-${oa_live_part}-test
         src/app/renderer_live_${oa_live_part}_test.cpp)
       target_link_libraries(oa-app-renderer-live-${oa_live_part}-test PRIVATE
@@ -822,10 +827,10 @@ if(OA_BUILD_PLATFORM)
 endif()
 if(OA_BUILD_PLATFORM AND OA_SELF_CHECKS)
   add_library(oa-app-renderer-proof src/app/renderer_proof.cpp
-    src/app/renderer_proof_backend.cpp src/app/renderer_proof_gpu.cpp src/app/renderer_proof_scene.cpp)
+    src/app/renderer_proof_backend.cpp src/app/renderer_proof_gpu.cpp)
   add_library(oa::app::renderer_proof ALIAS oa-app-renderer-proof)
   target_include_directories(oa-app-renderer-proof PUBLIC src/app)
-  target_link_libraries(oa-app-renderer-proof PUBLIC SDL3::SDL3 PRIVATE
+  target_link_libraries(oa-app-renderer-proof PUBLIC SDL3::SDL3 oa-present-live-camera PRIVATE
     oa-app-renderer-projection oa-formats-png oa-formats-hpi oa-formats-tnt oa-formats-gaf
     oa-formats-objects3d oa-present-world-renderer oa-sim-model-runtime oa-options)
   if(BUILD_TESTING)

@@ -3,11 +3,11 @@
 
 #include "ground_picture.hpp"
 #include "full_terrain.hpp"
-#if OA_SELF_CHECKS
 #include "renderer_legacy_gpu.hpp"
 #include "renderer_live_gpu.hpp"
 #include "renderer_proof_backend.hpp"
 #include "renderer_proof_scene.hpp"
+#include "full_3d_check.hpp"
 #include "screen_size.hpp"
 #include "sun_shadow_check.hpp"
 #include "oa/formats/graphics_pack/names.hpp"
@@ -15,19 +15,21 @@
 #include "oa/present/gpu_world/sun_shadows.hpp"
 #include "oa/present/materials/installed_pack.hpp"
 #include "oa/present/materials/lighting.hpp"
-#include <filesystem>
-#include <iostream>
-#endif
 #include "oa/app/app.hpp"
 #include "oa/app/card/executor.hpp"
 #include "oa/app/shell/renderer_picture.hpp"
 #include "oa/app/shell/scaled_world.hpp"
+#include "oa/app/shell/structure_ground.hpp"
 #include "oa/present/renderer.hpp"
 #include <SDL3/SDL.h>
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstring>
+#include <filesystem>
+#include <iostream>
 #include <memory>
+#include <numeric>
 #include <ostream>
 #include <stdexcept>
 #include <vector>
@@ -258,7 +260,6 @@ void classic(void* context, const seam::Scene& scene) {
     compose(picture, scene, false);
 }
 
-#if OA_SELF_CHECKS
 namespace camera = renderer_live_camera;
 namespace proof = renderer_proof;
 using renderer_proof_gpu::Result;
@@ -318,11 +319,14 @@ struct Video {
 
 /// Resolve packed blends and sight on the painted map before lifting the mesh.
 /// Outside the recorded viewport there is no sight information.
+/// `turned` projects bodies the classic window would drop. Null keeps that cull.
 void shade_playfield(
     const GroundView& ground,
     std::vector<uint8_t>& atlas,
     std::vector<GroundMaterial>& cutouts,
-    std::vector<GroundLabel>& labels
+    std::vector<GroundLabel>& labels,
+    std::vector<GroundPlot>& foundations,
+    const camera::Matrix* turned
 ) {
     const auto& w = *ground.window;
     const int pitch = static_cast<int>(w.screen_width * channels);
@@ -342,7 +346,18 @@ void shade_playfield(
             pitch
         ))
         throw_present_error("SDL_ConvertPixels");
-    ground.finish(ground.context, pixels, {.standing = &cutouts, .labels = &labels});
+    ground.finish(
+        ground.context,
+        pixels,
+        {
+            .standing = &cutouts,
+            .labels = &labels,
+            .foundations = &foundations,
+            .turned = turned,
+            .turned_origin_x = static_cast<float>(w.x),
+            .turned_origin_y = static_cast<float>(w.y),
+        }
+    );
     std::fill(atlas.begin(), atlas.end(), 0);
     if (!SDL_ConvertPixels(
             width,
@@ -365,19 +380,90 @@ void live(void* context, const seam::Scene& scene) {
     if (!ground.columns || ground.heights.empty() || ground.heights.size() % ground.columns)
         throw std::runtime_error("Missing terrain heights.");
     const auto rows = static_cast<uint32_t>(ground.heights.size() / ground.columns);
-    const auto elevation = [&](uint32_t x, uint32_t y) {
-        const auto column = std::min((ground.left + x) / cell, ground.columns - 1);
-        const auto row = std::min((ground.top + y) / cell, rows - 1);
+    // Painted row y shows the world row whose height still reaches it.
+    const auto sample_crop = [&](float sx, float sy) {
+        const auto px = ground.left + static_cast<uint32_t>(std::max(0.F, sx));
+        const auto py = ground.top + static_cast<uint32_t>(std::max(0.F, sy));
+        const auto column = std::min(px / cell, ground.columns - 1);
+        const auto row = std::min(py / cell, rows - 1);
         return static_cast<float>(
             ground.heights[static_cast<std::size_t>(row) * ground.columns + column]
+        );
+    };
+    const auto terrain_at = [&](uint32_t x, uint32_t y) {
+        return structure_ground::painted_row_height(
+            static_cast<float>(x), static_cast<float>(y), static_cast<float>(cell), sample_crop
         );
     };
     auto atlas = ground_pixels(ground);
     const auto* window = ground.window;
     std::vector<GroundMaterial> cutouts;
     std::vector<GroundLabel> labels;
+    std::vector<GroundPlot> foundations;
+    camera::Matrix cull_matrix{};
+    const camera::Matrix* cull = nullptr;
+    if (window && ground.live_camera) {
+        const float half_x = static_cast<float>(window->width) / 2;
+        const float half_y = static_cast<float>(window->height) / 2;
+        const float focus_x = half_x + static_cast<float>(window->x);
+        const float focus_y = half_y + static_cast<float>(window->y);
+        const float focus_height =
+            terrain_at(static_cast<uint32_t>(focus_x), static_cast<uint32_t>(focus_y));
+        const auto aimed = aimed_camera(ground.live_camera, window);
+        const camera::PlacedAim placed{
+            .yaw = aimed.yaw,
+            .pitch = aimed.pitch,
+            .zoom = aimed.zoom,
+            .focus_dx = aimed.focus_dx,
+            .focus_dz = aimed.focus_dz,
+            .unlocked = aimed.unlocked,
+            .centre_x = focus_x,
+            .centre_y = focus_y,
+            .height = focus_height,
+            .screen_x = half_x,
+            .screen_y = half_y,
+        };
+        if (!camera::project_placed(placed, camera::view_from(placed), cull_matrix))
+            throw std::runtime_error("Invalid terrain camera.");
+        cull = &cull_matrix;
+    }
     if (window)
-        shade_playfield(ground, atlas, cutouts, labels);
+        shade_playfield(ground, atlas, cutouts, labels, foundations, cull);
+    if (window) {
+        const float origin_x = static_cast<float>(window->x);
+        const float origin_y = static_cast<float>(window->y);
+        for (auto& plot : foundations) {
+            // The grid is painted rows. The base is stored as world rows, and
+            // the levelled ground draws that row at half its own height up.
+            const float painted = plot.height * 0.5F;
+            plot.left += origin_x;
+            plot.right += origin_x;
+            plot.top += origin_y - painted;
+            plot.bottom += origin_y - painted;
+        }
+    }
+    std::vector<std::size_t> plot_index(foundations.size());
+    std::iota(plot_index.begin(), plot_index.end(), std::size_t{0});
+    constexpr float ground_separation = 0.1F;
+    const auto elevation = [&](uint32_t x, uint32_t y) {
+        const float raw = terrain_at(x, y);
+        if (foundations.empty())
+            return raw;
+        // The vertex is its own centre: the mesh is a grid, not a cut triangle.
+        const auto levelled = structure_ground::levelled_ground(
+            static_cast<float>(x),
+            static_cast<float>(y),
+            static_cast<float>(x),
+            static_cast<float>(y),
+            raw,
+            std::span<const GroundPlot>{foundations},
+            std::span<const std::size_t>{plot_index},
+            static_cast<float>(cell),
+            ground_separation,
+            0.0F
+        );
+        return levelled.height;
+    };
     // The screen can fill the ground page. Materials occupy additional rows below it.
     constexpr auto atlas_limit =
         std::min(renderer_legacy_gpu::largest_edge, renderer_live_gpu::largest_edge);
@@ -604,12 +690,23 @@ void live(void* context, const seam::Scene& scene) {
         elevation(static_cast<uint32_t>(centre_x), static_cast<uint32_t>(centre_y));
     // A small orbit keeps the playfield edges in view on the narrow desktop.
     // Pull in far enough that the rotated corners still have terrain and sight.
-    const float yaw = window ? -12.0F : 22.0F;
-    const float pitch = window ? -2.0F : -10.0F;
-    const float zoom = window ? 1.3F : 1.75F;
-    const camera::View view{centre_x, height, centre_y + height / 2, x, y, zoom};
+    const auto aimed = aimed_camera(ground.live_camera, window);
+    const camera::PlacedAim placed{
+        .yaw = aimed.yaw,
+        .pitch = aimed.pitch,
+        .zoom = aimed.zoom,
+        .focus_dx = aimed.focus_dx,
+        .focus_dz = aimed.focus_dz,
+        .unlocked = aimed.unlocked,
+        .centre_x = centre_x,
+        .centre_y = centre_y,
+        .height = height,
+        .screen_x = x,
+        .screen_y = y,
+    };
+    const camera::View view = camera::view_from(placed);
     camera::Matrix matrix{};
-    if (!camera::projection({yaw, pitch}, view, matrix))
+    if (!camera::project_placed(placed, view, matrix))
         throw std::runtime_error("Invalid terrain camera.");
     float focus_x{}, focus_z{};
     constexpr float focus_tolerance = 0.01F;
@@ -633,8 +730,10 @@ void live(void* context, const seam::Scene& scene) {
             );
     }
     if (result == Result::unavailable) {
+#if OA_SELF_CHECKS
         result = proof::draw_depth(frame, &matrix, rgba, error, shaded);
         picture.path = "CPU depth fallback";
+#endif
     } else {
         picture.path = "live GPU";
     }
@@ -670,7 +769,6 @@ void live(void* context, const seam::Scene& scene) {
         compose(picture, scene, true, labels);
     }
 }
-#endif
 
 /// Run one picture in a local session so no registration outlives the borrowed tiles.
 std::string_view draw(
@@ -700,16 +798,13 @@ std::string_view draw(
         setting = seam::Setting::draws_on_card;
     }
     auto path = seam::Path::classic;
-    if (turned) {
-#if OA_SELF_CHECKS
+    const bool turn = live_turn(turned, ground.live_camera);
+    if (turn) {
         if (picture_path(mode) != seam::Path::live)
             throw std::runtime_error("The turned terrain needs a 3D renderer.");
         bind_picture(session, mode, {.context = &picture, .draw = live});
         path = seam::Path::live;
         setting = seam::Setting::turned_view;
-#else
-        throw std::runtime_error("The live terrain check is unavailable.");
-#endif
     }
     if (!session.open(view) || !session.admit(path, setting))
         throw std::runtime_error("Could not start the terrain renderer.");
@@ -720,6 +815,36 @@ std::string_view draw(
     if (counts)
         *counts = picture.live;
     return picture.path;
+}
+
+/// One Full 3D device check for this process. A dummy video driver is not a device.
+bool probe_cached() {
+    static int cached = 0;
+    if (cached != 0)
+        return cached > 0;
+    cached = -1;
+    const bool opened = SDL_WasInit(SDL_INIT_VIDEO) == 0;
+    if (opened && !SDL_InitSubSystem(SDL_INIT_VIDEO))
+        return false;
+    const char* driver = SDL_GetCurrentVideoDriver();
+    const bool dummy = driver != nullptr && std::strcmp(driver, "dummy") == 0;
+    if (dummy) {
+        if (opened)
+            SDL_QuitSubSystem(SDL_INIT_VIDEO);
+        return false;
+    }
+    SDL_GPUDevice* device =
+        SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_MSL, false, nullptr);
+    bool passed = false;
+    if (device != nullptr) {
+        passed = run_full_3d_check(device, false).passed;
+        SDL_DestroyGPUDevice(device);
+    }
+    if (opened)
+        SDL_QuitSubSystem(SDL_INIT_VIDEO);
+    if (passed)
+        cached = 1;
+    return passed;
 }
 
 /// Compare the whole opaque battlefield at native scale. There is no cursor to omit.
@@ -760,15 +885,38 @@ void present_ground(
     } restore_sun{previous_sun};
 
     const bool turned = options.check_live_renderer;
-    const auto mode = options.renderer.value_or(turned ? Renderer::full_3d : Renderer::software);
+    bool device_passed = true;
+    const bool graphics = !options.fail_full_3d_check;
+    const bool camera_on = live_turn(false, ground.live_camera);
+    if (should_probe(turned, camera_on, graphics))
+        device_passed = probe_cached();
+    const auto decision = turned_decision({
+        .diagnostic = turned,
+        .graphics = graphics,
+        .camera_turned = camera_on,
+        .device_passed = device_passed,
+    });
+    const GroundView shown = shown_view(ground, decision.classic, decision.refused);
+    const int software = static_cast<int>(Renderer::software);
+    const int full = static_cast<int>(Renderer::full_3d);
+    const bool chosen = options.renderer.has_value();
+    const int chosen_kind = static_cast<int>(options.renderer.value_or(Renderer::software));
+    const auto mode = static_cast<Renderer>(
+        draw_mode_kind(decision.classic, chosen, chosen_kind, turned, software, full)
+    );
+    const bool mesh = live_turn(turned, shown.live_camera);
     LiveCounts counts{};
-    const auto path = draw(ground, mode, pixels, turned, &counts);
+    const auto path = draw(shown, mode, pixels, mesh, &counts);
     if (options.renderer || options.check_renderer_ladder || turned)
         report << "Renderer: " << graphics::renderer_text(mode) << " (" << path << ")\n";
     if (!options.check_renderer_ladder && !turned)
         return;
+    // The comparison pictures stay on the classic projection. The battle
+    // camera would otherwise make Software try to draw the turned mesh.
+    GroundView classic_view = ground;
+    classic_view.live_camera = nullptr;
     std::vector<uint32_t> reference(pixels.size());
-    draw(ground, Renderer::software, reference);
+    draw(classic_view, Renderer::software, reference);
     std::vector<uint32_t> check(pixels.size());
     if (turned) {
         if (draw(ground, mode, check, true) != path ||
@@ -794,7 +942,7 @@ void present_ground(
             continue;
         std::span<const uint32_t> actual = pixels;
         if (candidate != mode || turned) {
-            draw(ground, candidate, check);
+            draw(classic_view, candidate, check);
             actual = check;
         }
         if (!std::equal(reference.begin(), reference.end(), actual.begin()))
@@ -822,9 +970,13 @@ GroundPresenter ground_presenter(Options& options) {
                word == "--hardware-acceleration" || word == "--no-hardware-acceleration" ||
                word == "--check-renderer-ladder" || word == "--check-live-renderer";
     });
+    std::erase_if(options.command_words, command_is_fail_full_3d);
     // Settings can change the drawing path during a match.
+    // A turned picture needs a graphics device. Without one, or when that
+    // picture has been declined, the presenter keeps the classic view.
+    // clang-format off
     if (playing && options.terrain_map.empty())
-        return {&options, present_ground, false, [](void* context) {
+        return live_presenter({&options, present_ground, false, [](void* context) {
                     const auto mode = static_cast<const Options*>(context)->renderer;
                     if (!mode)
                         return GroundPath::automatic;
@@ -832,8 +984,10 @@ GroundPresenter ground_presenter(Options& options) {
                         return GroundPath::software;
                     return *mode == Renderer::hardware_2d ? GroundPath::texture
                                                           : GroundPath::layered;
-                }};
-    return {&options, present_ground, options.check_live_renderer};
+                }}, !options.fail_full_3d_check);
+    return live_presenter({&options, present_ground, options.check_live_renderer},
+                          !options.fail_full_3d_check);
+    // clang-format on
 }
 
 } // namespace oa::app

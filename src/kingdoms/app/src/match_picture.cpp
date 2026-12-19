@@ -4,7 +4,10 @@
 #include "match_display.hpp"
 #include "oa/base/geometry.hpp"
 #include "terrain.hpp"
+#include "oa/kingdoms/present/live/battle_camera.hpp"
+#include "oa/kingdoms/present/live.hpp"
 #include "oa/kingdoms/present/model/mesh.hpp"
+#include "oa/app/shell/structure_ground.hpp"
 
 #include "oa/kingdoms/present/output.hpp"
 #include "oa/kingdoms/present/palette.hpp"
@@ -272,19 +275,48 @@ struct BattlePicture {
         }
     }
 
+    /// True when any posed corner of the body lands inside the turned window.
+    /// The classic quad ignores height and tilt, so a tall body just above
+    /// that window can still face the camera.
+    bool seen_by_turn(const MatchSoftware::Body& body, const oa::app::GroundLayers& layers) const {
+        const auto* matrix = layers.turned;
+        if (matrix == nullptr)
+            return false;
+        const auto width = static_cast<int32_t>(window.width);
+        const auto height = static_cast<int32_t>(window.height);
+        for (const auto& material : body.materials) {
+            for (const auto& point : material.triangles) {
+                const auto at = oa::app::renderer_live_camera::screen_point(
+                    *matrix,
+                    point.x + layers.turned_origin_x,
+                    point.elevation,
+                    point.z + layers.turned_origin_y
+                );
+                if (at[0] >= 0 && at[0] < width && at[1] >= 0 && at[1] < height)
+                    return true;
+            }
+        }
+        return false;
+    }
+
     /// Keep partially shaded, clipped or blended bodies in the game's original
     /// ordered picture. Only replace a complete visible layer by its posed faces.
-    std::vector<bool> submit_models(Cutouts& out) const {
+    /// A body the classic quad misses, or only partly covers, stays when the
+    /// turned camera still sees one of its corners. That crop ignores object
+    /// height and camera tilt, so a tall top just past the window is kept
+    /// only by the turned test.
+    std::vector<bool> submit_models(Cutouts& out, const oa::app::GroundLayers& layers) const {
         std::vector<bool> visible(source.bodies.size() + 1, true);
         visible[0] = false;
         const auto commands = std::span(source.world).subspan(source.terrain_end);
+        const float width = static_cast<float>(window.width);
+        const float height = static_cast<float>(window.height);
         for (const auto& q : commands) {
             if (!visible[q.pose])
                 continue;
             const auto& a = q.vertices[0];
             const auto& b = q.vertices[2];
-            if (q.blend || a.x < 0 || a.y < 0 || b.x > static_cast<float>(window.width) ||
-                b.y > static_cast<float>(window.height) ||
+            const bool covered =
                 std::any_of(commands.begin(), commands.end(), [&](const Quad& cell) {
                     if (!cell.sight || cell.vertices[0].x >= b.x || cell.vertices[0].y >= b.y ||
                         cell.vertices[2].x <= a.x || cell.vertices[2].y <= a.y)
@@ -299,13 +331,26 @@ struct BattlePicture {
                     return std::any_of(faces.begin(), faces.end(), [&](const auto& face) {
                         return oa::base::geometry::rects_overlap(&face, &area);
                     });
-                }))
+                });
+            const bool outside = b.x <= 0 || a.x >= width || b.y <= 0 || a.y >= height;
+            const bool clipped = a.x < 0 || a.y < 0 || b.x > width || b.y > height;
+            if (q.blend || covered)
                 visible[q.pose] = false;
+            else if (outside || clipped)
+                visible[q.pose] = seen_by_turn(source.bodies[q.pose - 1], layers);
         }
         for (std::size_t i = 0; i < source.bodies.size(); ++i)
             if (visible[i + 1]) {
-                const auto& materials = source.bodies[i].materials;
-                out.insert(out.end(), materials.begin(), materials.end());
+                const auto& body = source.bodies[i];
+                out.insert(out.end(), body.materials.begin(), body.materials.end());
+                if (layers.foundations != nullptr && body.footprint.present)
+                    layers.foundations->push_back(
+                        {body.footprint.left,
+                         body.footprint.right,
+                         body.footprint.top,
+                         body.footprint.bottom,
+                         body.footprint.height}
+                    );
             }
         return visible;
     }
@@ -322,7 +367,8 @@ struct BattlePicture {
         target.backend.fast_fill = source.backend.fast_fill;
         if (card)
             std::transform(pixels.begin(), pixels.end(), frame.pixels(), packed);
-        const auto posed = layers.standing ? submit_models(*layers.standing) : std::vector<bool>{};
+        const auto posed =
+            layers.standing ? submit_models(*layers.standing, layers) : std::vector<bool>{};
         for (const auto& command : std::span(source.world).subspan(card ? source.terrain_end : 0)) {
             if (layers.labels && command.anchor)
                 continue;
@@ -370,7 +416,9 @@ void MatchSoftware::capture_layer(
     int32_t height,
     const uint16_t* ramp,
     bool lit,
-    bool cached
+    bool cached,
+    bool structure,
+    int32_t slot
 ) {
     if (start == world.size())
         return;
@@ -390,6 +438,31 @@ void MatchSoftware::capture_layer(
     );
     if (layer.body.materials.empty())
         return;
+    if (structure) {
+        oa::app::structure_ground::BasePiece piece;
+        const float standing = static_cast<float>(height);
+        float raw_lowest = 0.F;
+        for (const auto& material : layer.body.materials) {
+            for (const auto& corner : material.triangles) {
+                const float below = standing - corner.elevation;
+                raw_lowest = std::max(raw_lowest, below);
+                oa::app::structure_ground::note_base_corner(piece, below, corner.x, corner.z);
+            }
+        }
+        if (piece.left <= piece.right && piece.top <= piece.bottom) {
+            layer.body.footprint = {
+                piece.left,
+                piece.right,
+                piece.top,
+                piece.bottom,
+                standing - piece.depth,
+                piece.depth,
+                raw_lowest,
+                slot,
+                true
+            };
+        }
+    }
     bodies.push_back(std::move(layer.body));
     for (auto& quad : std::span(world).subspan(start))
         quad.pose = bodies.size();
@@ -498,11 +571,31 @@ void MatchSoftware::present(
     ground.heights = map.heights;
     ground.columns = map.width;
     ground.window = &window;
+    // The map origin stays the match's. A turn changes only this picture.
+    oa::app::GroundLiveCamera posed = picture.live_camera;
+    bool refused = false;
+    if (oa::app::arm_live(ground, &posed, present::live::camera_turned(posed), &refused)) {
+    }
+    if (present::live::write_turned_pose(posed, report)) {
+    }
     const auto mixed = std::count_if(world.begin(), world.end(), [](const WorldQuad& q) {
         return q.sight && q.weighted;
     });
     report << "Mixed shroud cells: " << mixed << ".\n";
+    for (const auto& body : bodies) {
+        if (!body.footprint.present)
+            continue;
+        // The slot is the same on every host. The depth is not: its printed
+        // digits follow the C library, so the battle log names the slot only.
+        report << "Structure base slot " << body.footprint.slot << ".\n";
+    }
     send(ground);
+    if (refused)
+        present::live::note_refusal(
+            picture.live_camera, picture.presenter, picture.told_refusal, &report
+        );
+    if (present::live::allowance_pending())
+        report << "Classic allowance: " << present::live::frame_allowance().size() << ".\n";
 }
 
 } // namespace oa::kingdoms::app

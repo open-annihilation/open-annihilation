@@ -92,6 +92,21 @@ struct MatchSoftware {
     struct Body {
         std::vector<oa::app::GroundMaterial> materials{};
         std::vector<oa::Rect32> faces{};
+
+        /// Window-relative footprint of a structure's base. Empty when unset.
+        struct Footprint {
+            float left{};
+            float right{};
+            float top{};
+            float bottom{};
+            float height{};
+            float depth{};
+            float below{};
+            int32_t slot{-1};
+            bool present{};
+        };
+
+        Footprint footprint{};
     };
 
     std::vector<Body> bodies{};
@@ -106,6 +121,8 @@ struct MatchSoftware {
     /// @param ramp side colours
     /// @param lit apply the light table
     /// @param cached select the stationary pieces
+    /// @param structure measure the base so the turned ground can drop under it
+    /// @param slot unit slot, recorded with that base
     void capture_layer(
         std::size_t start,
         const present::model::ModelMesh& model,
@@ -113,7 +130,9 @@ struct MatchSoftware {
         int32_t height,
         const uint16_t* ramp,
         bool lit,
-        bool cached
+        bool cached,
+        bool structure,
+        int32_t slot
     );
 
     /// Starts a single world walk with a transparent desktop above it.
