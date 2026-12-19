@@ -2,12 +2,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // A two-seat headless skirmish. Each seat is an installed brain, a brain
-// folder, or the built-in computer player. The match stops when one seat or
-// neither has units left, or after the tick count, and prints a fixed report.
+// folder, or the built-in computer player, on side 0 and side 1 or the sides
+// --brain-sides names. The match stops when one seat or neither has units
+// left, or after the tick count, and prints a fixed report.
+// With --world-shots it writes pictures of the whole map as it plays.
 
 #include "oa/app/runtime.hpp"
 
 #include "oa/app/brain_match.hpp"
+#include "oa/app/world_shots.hpp"
 #include "oa/core/game_state.h"
 #include "oa/platform/files.hpp"
 #include "oa/sim/ai.hpp"
@@ -22,6 +25,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <tuple>
 
 namespace oa::app {
 namespace {
@@ -76,6 +80,23 @@ int Runtime::run_headless_brain_match(std::size_t ticks) {
     if (!parsed)
         throw std::runtime_error(parse_error);
     const std::array<BrainMatchSeat, 2>& seats = *parsed;
+    const auto parsed_sides = parse_brain_sides(options_.brain_sides, parse_error);
+    if (!parsed_sides)
+        throw std::runtime_error(parse_error);
+    const std::array<int32_t, 2>& sides = *parsed_sides;
+    // A named side the game does not have is refused before anything starts,
+    // by the check a Brain Lab setup's seat is refused by. Sides left out are
+    // never refused: in a game of one side the match start puts seat 2 on a
+    // side it has, and says so.
+    for (std::size_t index = 0; !options_.brain_sides.empty() && index < sides.size(); ++index) {
+        if (computer_seat_side_loaded(sides[index]))
+            continue;
+        write_brain_match_side_lacked(
+            std::cout, static_cast<int>(index) + 1, sides[index], side_table_.count
+        );
+        std::cout.flush();
+        return 1;
+    }
 
     exercise_click(menu::resource_name(menu::Button::single_player));
     exercise_click(entry::resource_name(entry::Button::skirmish));
@@ -92,7 +113,7 @@ int Runtime::run_headless_brain_match(std::size_t ticks) {
     for (std::size_t index = 0; index < 2; ++index) {
         entry::SkirmishSlot& slot = skirmish_settings_.slots[index];
         slot.controller = entry::controller::computer;
-        slot.side = static_cast<int32_t>(index);
+        slot.side = sides[index];
         slot.alliance = entry::unassigned_alliance;
         slot.color = static_cast<int32_t>(index);
     }
@@ -175,6 +196,11 @@ int Runtime::run_headless_brain_match(std::size_t ticks) {
     };
 
     const uint32_t limit = ticks > UINT32_MAX ? UINT32_MAX : static_cast<uint32_t>(ticks);
+    const bool world_shots = !options_.world_shots.empty();
+    const uint32_t shot_spacing = options_.world_shot_ticks.value_or(0);
+    std::optional<uint32_t> shot_tick;
+    if (world_shots)
+        begin_world_shots();
     BrainMatchEnd reason = BrainMatchEnd::time;
     uint8_t winner = 255;
     for (std::size_t step = 1; step <= ticks; ++step) {
@@ -185,9 +211,18 @@ int Runtime::run_headless_brain_match(std::size_t ticks) {
         }
         const std::array<uint32_t, 2> live = live_units();
         reason = brain_match_end(live, match_->state().game.tick, limit, winner);
+        // A picture between ticks, never inside one: no seat's turn includes it.
+        if (const uint32_t played = match_->state().game.tick;
+            world_shots && world_shot_due(played, shot_spacing)) {
+            shot_tick = played;
+            std::ignore = write_world_shot(played);
+        }
         if (reason != BrainMatchEnd::going)
             break;
     }
+    // The last tick, unless the spacing pictured it already.
+    if (const uint32_t last = match_->state().game.tick; world_shots && shot_tick != last)
+        std::ignore = write_world_shot(last);
     if (reason == BrainMatchEnd::going) {
         reason = BrainMatchEnd::time;
         winner = 255;
@@ -197,17 +232,18 @@ int Runtime::run_headless_brain_match(std::size_t ticks) {
     write_brain_match_heading(std::cout, options_.brain_map, brain_match_seed_, ticks);
     for (uint8_t player = 0; player < 2; ++player) {
         const int seat = static_cast<int>(player) + 1;
+        // The side the seat played, which the match start may have changed
+        // from the one asked for: a side computer players cannot take.
+        const int side = static_cast<int>(match_->state().player_info[player].side);
         if (brain_match_builtin(seats[player].spec))
             write_brain_match_builtin(
-                std::cout, seat, builtin_level_word(seats[player].level), static_cast<int>(player)
+                std::cout, seat, builtin_level_word(seats[player].level), side
             );
         else {
             const std::string id = seat_name(brain_seat_id_[player], seats[player]);
             const std::string level =
                 brain_seat_level_[player].empty() ? seats[player].level : brain_seat_level_[player];
-            write_brain_match_brain(
-                std::cout, seat, id, brain_seat_version_[player], level, static_cast<int>(player)
-            );
+            write_brain_match_brain(std::cout, seat, id, brain_seat_version_[player], level, side);
         }
     }
     write_brain_match_end(std::cout, match_->state().game.tick, winner, reason);

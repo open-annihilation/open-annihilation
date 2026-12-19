@@ -11,7 +11,10 @@ c926caa3584ca3bb. With the seats swapped, the built-in player on seat 1
 wins at tick 22818, digest 3f5f6afe75f02c71. A built-in pair at easy and
 medium builds on both seats. A second brain has its monarch build a
 Barracks and queues Swordsmen at it by name: the seat ends with more
-units than it began with.
+units than it began with. The built-in pair on Zhon and Taros (sides 3
+and 2 of the game's side list) prints those sides, builds on both seats
+and plays otherwise than the pair on the first two sides. A side the list
+does not have is refused before the match starts.
 """
 
 import argparse
@@ -41,6 +44,9 @@ BUILD_TICKS = "9000"
 END = re.compile(r"^brain match: end tick (\d+) winner seat ([12]) reason last-standing$")
 DIGEST = re.compile(r"^brain match: digest ([0-9a-f]{16})$")
 UNITS = re.compile(r"^brain match: seat ([12]) units (\d+)\b")
+# Zhon on seat 1 and Taros on seat 2.
+SIDES = "3,2"
+LACKED = re.compile(r"^brain match: seat 2: side 255 is not one of this game's \d+ sides$")
 
 MANIFEST = """oabrain: 1
 id: kingdoms-patrol
@@ -100,7 +106,7 @@ def plant(folder, script=SCRIPT, brain_id="kingdoms-patrol"):
     (folder / "brain.lua").write_text(script, encoding="utf-8")
 
 
-def launch(native, game_dir, work, user, preferences, seats, ticks, levels=None):
+def launch(native, game_dir, work, user, preferences, seats, ticks, levels=None, sides=None):
     """Runs one headless Kingdoms brain match. Returns status and output."""
     environment = dict(
         os.environ,
@@ -133,6 +139,8 @@ def launch(native, game_dir, work, user, preferences, seats, ticks, levels=None)
     ]
     if levels is not None:
         command.extend(["--brain-levels", levels])
+    if sides is not None:
+        command.extend(["--brain-sides", sides])
     result = subprocess.run(
         command,
         cwd=work,
@@ -175,7 +183,7 @@ def play(native, game_dir, work, seats, ticks=PAIR_TICKS):
     return launch(native, game_dir, work, user, preferences, seats, ticks)
 
 
-def built_in_pair(native, game_dir, work):
+def built_in_pair(native, game_dir, work, sides=None):
     """Both seats are the built-in player, one easy and one medium."""
     work.mkdir(parents=True, exist_ok=True)
     user = work / "user"
@@ -190,7 +198,27 @@ def built_in_pair(native, game_dir, work):
         "builtin,builtin",
         BOTH_TICKS,
         "easy,medium",
+        sides,
     )
+
+
+def unit_counts(lines):
+    """Each seat's unit count from the report."""
+    counts = {}
+    for line in lines:
+        found = UNITS.match(line)
+        if found:
+            counts[found.group(1)] = int(found.group(2))
+    return counts
+
+
+def digest_of(lines):
+    """The report's digest, or None."""
+    for line in lines:
+        found = DIGEST.match(line)
+        if found:
+            return found.group(1)
+    return None
 
 
 def main():
@@ -224,6 +252,30 @@ def main():
                 counts[found.group(1)] = int(found.group(2))
         if counts.get("1", 0) < 2 or counts.get("2", 0) < 2:
             sys.exit(f"built-in pair did not build on both seats: {counts}")
+        status, output = built_in_pair(native, game_dir, root / "sided", SIDES)
+        print(output, end="" if output.endswith("\n") or output == "" else "\n")
+        if status != 0:
+            sys.exit(f"built-in pair on sides {SIDES} exited {status}")
+        sided_lines = report_lines(output)
+        for wanted in (
+            "brain match: seat 1 built-in level easy side 3",
+            "brain match: seat 2 built-in level medium side 2",
+        ):
+            if wanted not in sided_lines:
+                sys.exit(f"built-in pair on sides {SIDES} did not print: {wanted}")
+        sided_counts = unit_counts(sided_lines)
+        if sided_counts.get("1", 0) < 2 or sided_counts.get("2", 0) < 2:
+            sys.exit(f"built-in pair on sides {SIDES} did not build on both seats: {sided_counts}")
+        if digest_of(sided_lines) is None or digest_of(sided_lines) == digest_of(both_lines):
+            sys.exit(f"built-in pair on sides {SIDES} played as the pair on sides 0 and 1")
+        status, output = built_in_pair(native, game_dir, root / "lacked", "0,255")
+        print(output, end="" if output.endswith("\n") or output == "" else "\n")
+        if status != 1:
+            sys.exit(f"a missing side exited {status}, not 1")
+        if not any(LACKED.match(line) for line in report_lines(output)):
+            sys.exit("a missing side was not named")
+        if any(END.match(line) for line in report_lines(output)):
+            sys.exit("a missing side still played")
         runs = []
         for index in (1, 2):
             status, output = play(native, game_dir, root / f"run-{index}", f"{package},builtin")

@@ -87,6 +87,10 @@ struct GameStartFacts {
     /// built-in word is stored and printed. The original computer player has
     /// one profile, so the word does not change its orders.
     std::string brain_levels{};
+    /// The side each Kingdoms brain seat plays (`--brain-sides`), as two
+    /// numbers in the game's side list. Empty leaves seat 1 on side 0 and
+    /// seat 2 on side 1.
+    std::string brain_sides{};
     /// Map a Kingdoms brain match plays when `--terrain` was not given.
     std::string brain_map{};
 };

@@ -57,7 +57,7 @@ constexpr int16_t ray_reach = 6;
 constexpr int32_t near_site = 8;
 constexpr int32_t far_site = 40;
 // Every order method a unit handle offers, each given once a turn.
-constexpr uint32_t order_methods = 21;
+constexpr uint32_t order_methods = 22;
 constexpr const char* idle_script = "return { fits = function() return true end }\n";
 
 // Each turn the brain gives every order to its first unit, assigns it a
@@ -72,7 +72,7 @@ function hooks.onTick(tick)
     a:move(p), a:patrol(p), a:attack(b), a:attack_ground(p), a:attack_point(p), a:dgun(p),
     a:guard(b), a:repair(b), a:help(b), a:reclaim(b), a:capture(b),
     a:build("ARMSOLAR", p), a:queue("ARMSOLAR"), a:requeue("ARMSOLAR", 1), a:load(b),
-    a:unload(p), a:stop(), a:on(false), a:cloak(true), a:self_destruct(),
+    a:unload(p), a:stop(), a:on(false), a:cloak(true), a:stockpile(), a:self_destruct(),
     a:stance({move = "hold", fire = "hold"}),
   }
   asked = #results

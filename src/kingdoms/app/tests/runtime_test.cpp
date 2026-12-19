@@ -2974,9 +2974,11 @@ int main(int argc, char** argv) {
         "--preferences-file, --headless-check, --frames, --snapshot, --input-events, --terrain, "
         "--match-ticks, --seed, --trace-digest, --give-orders, --resolution, --play-demo, "
         "--mutator, --no-mutators, --user-folder, --host, --join, --player-name, --game-name, "
-        "--game-password, --mod, --mod-dir, --check-map-side, --brain-match, --brain-levels and "
-        "--brain-map.";
-    for (const char* word : {"--content", "--record", "--trace-units"}) {
+        "--game-password, --mod, --mod-dir, --check-map-side, --brain-match, --brain-levels, "
+        "--brain-sides and --brain-map.";
+    // World shots draw through Total Annihilation's renderer, which a Kingdoms
+    // match does not have.
+    for (const char* word : {"--content", "--record", "--trace-units", "--world-shots"}) {
         const int refused = run_options(empty.path(), {"--game", word}, out, err);
         expect_refused(
             refused, out, err, std::string("Kingdoms cannot do what ") + word + takes_only, 2
@@ -3090,6 +3092,7 @@ int main(int argc, char** argv) {
     listed_options.push_back("--check-map-side");
     listed_options.push_back("--brain-match");
     listed_options.push_back("--brain-levels");
+    listed_options.push_back("--brain-sides");
     listed_options.push_back("--brain-map");
     const auto listed = oa::kingdoms::app::honoured_options();
     OA_CHECK(std::vector<std::string>(listed.begin(), listed.end()) == listed_options);

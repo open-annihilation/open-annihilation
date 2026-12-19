@@ -151,6 +151,7 @@ template <class Command, class Choose>
         .mod_file = kingdoms_profile,
         .brain_match = options.brain_match,
         .brain_levels = options.brain_levels,
+        .brain_sides = options.brain_sides,
         .brain_map = options.brain_map,
     });
 }

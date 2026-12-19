@@ -28,13 +28,13 @@ target_link_libraries(oa-app-netgame-options PUBLIC oa::app::headers oa-app-netg
   PRIVATE oa-netgame oa-options oa-formats-oamod oa-formats-oamut oa-base-text oa-platform-shims oa-base-threads
   oa-platform-file-types oa-data-content-bundles oa-data-mutators)
 
-# The lines a headless playback writes for a recording's units and events,
-# which their test checks without a running app.
+# The lines a headless playback or a live headless match writes for its
+# units and events, which their test checks without a running app.
 add_library(oa-app-netgame-demo-export STATIC demo_export.cpp)
 add_library(oa::app::netgame_demo_export ALIAS oa-app-netgame-demo-export)
 target_include_directories(oa-app-netgame-demo-export PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(oa-app-netgame-demo-export PUBLIC oa-core-types oa-netgame oa-formats-oademo
-  PRIVATE oa-base-text)
+  PRIVATE oa-base-text oa-platform-shims)
 
 # The network rules a mod profile gives network play, which their test
 # reads without a running app.
@@ -394,6 +394,17 @@ if(BUILD_TESTING AND TARGET oa-game AND IS_DIRECTORY "${OA_GAME_DIR}")
       --scratch-root "${oa_netgame_checks}"
       --fixtures "${oa_demo_export_fixtures}")
     set_tests_properties(native-demo-export PROPERTIES
+      TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
+      SKIP_RETURN_CODE 77)
+    # A live match's units and events: --match-export changes neither the
+    # match nor its recording, a reader following the file takes whole lines
+    # only, and the playback export of the match's recording holds the same
+    # lines apart from those docs/replays.md lists.
+    add_test(NAME native-match-export COMMAND ${Python3_EXECUTABLE}
+      "${PROJECT_SOURCE_DIR}/tools/check_native_match_export.py"
+      --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
+      --scratch-root "${oa_netgame_checks}")
+    set_tests_properties(native-match-export PROPERTIES
       TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
       SKIP_RETURN_CODE 77)
     # Builds read without the map: fixture recordings 720 and 884 match

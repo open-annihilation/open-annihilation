@@ -1464,10 +1464,12 @@ struct RuntimeExtension {
 
     /// Runs a pending simulation step through the network binding, or as the demo's next tick (Extension::simulation_step).
     ///
-    /// A skirmish that is due a recording arms it here. A recording already
-    /// open raises its send bit for this step and records the economy and
-    /// any unit a command made while the bit was down. The function then
-    /// returns false so the engine's own step runs, and that step is recorded.
+    /// A live match's --match-export writes the lines of the tick before this
+    /// one first, or opens before the first tick. A skirmish that is due a
+    /// recording arms it here. A recording already open raises its send bit
+    /// for this step and records the economy and any unit a command made
+    /// while the bit was down. The function then returns false so the
+    /// engine's own step runs, and that step is recorded.
     ///
     /// @param context Extension context (unused).
     /// @param runtime The running app.
@@ -1480,6 +1482,7 @@ struct RuntimeExtension {
             play.step_demo_frame();
             return true;
         }
+        play.follow_match_export();
         play.consider_skirmish_recording();
         play.advance_skirmish_recording();
         return false;
@@ -1522,6 +1525,8 @@ struct RuntimeExtension {
             // clears the decision. The transport then closes; the match report
             // stays up for the end-of-game event the screen sends. A replay
             // viewer prints before that close, while the counts are still there.
+            // A live match's export writes its last lines and closes.
+            play.finish_match_export();
             play.note_replay_viewer();
             if (play.skirmish_ != nullptr)
                 play.finish_skirmish_recording();
@@ -1538,6 +1543,7 @@ struct RuntimeExtension {
             // thread: leave that thread, so the end screen does not wait for
             // the pack. The next recording or the play's destructor reaps it,
             // as a game that is left does, and the file is still written.
+            play.finish_match_export();
             if (!play.skirmish_packing())
                 play.finish_skirmish_recording();
             play.net_leave();

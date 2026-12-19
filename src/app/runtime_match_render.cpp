@@ -2729,7 +2729,7 @@ bool Runtime::draw_match_surface() {
                 continue;
             const auto shot_position = oa::sim::match_runtime::fixed_words(shot.position);
             try {
-                if (!match_->point_shown(static_cast<uint8_t>(match_view_player()), shot_position))
+                if (!frame_shows_point(shot_position))
                     continue;
             } catch (const std::exception&) {
                 continue;
@@ -3322,7 +3322,7 @@ bool Runtime::draw_match_surface() {
             static_cast<uint32_t>(item.position.z)
         };
         try {
-            if (item.sight_gated && !match_->point_shown(match_view_player(), at))
+            if (item.sight_gated && !frame_shows_point(at))
                 return;
         } catch (const std::exception&) {
             return;
@@ -3491,7 +3491,7 @@ bool Runtime::draw_match_surface() {
             continue;
         attached_units += slot.record.attach_parent != 0;
         try {
-            if (!match_->unit_shown(static_cast<uint8_t>(match_view_player()), slot.unit_index))
+            if (!frame_shows_unit(slot.unit_index))
                 continue;
         } catch (const std::exception&) {
             continue;

@@ -675,6 +675,26 @@ void each_method_matches_the_match_call(const std::string& script) {
     twin(
         script,
         true,
+        "gave = silo:stockpile(2)\n",
+        [](runtime::Match& match, uint16_t unit, uint16_t) {
+            return kept(match, match.issue_build_weapon(unit, 0, 2));
+        },
+        &Cast::silo,
+        true
+    );
+    twin(
+        script,
+        true,
+        "gave = silo:stockpile()\n",
+        [](runtime::Match& match, uint16_t unit, uint16_t) {
+            return kept(match, match.issue_build_weapon(unit, 0, 1));
+        },
+        &Cast::silo,
+        true
+    );
+    twin(
+        script,
+        true,
         "gave = silo:queue(\"ARMMAKENUKE\", 3)\n",
         [](runtime::Match& match, uint16_t unit, uint16_t) {
             match.queue_factory_build(unit, missile, 3);

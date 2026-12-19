@@ -40,7 +40,8 @@ Orders use the same calls as Total Annihilation. Each call is played as
 the Kingdoms order of that name. `unit:build`, `unit:queue` and
 `unit:requeue` name the type by its unit name, and the unit's build menu
 must hold it. `unit:queue` and `unit:requeue` change the unit's build count
-as the build menu's buttons do. A match ends when a monarch dies, or when
+as the build menu's buttons do. Kingdoms has no stockpile order:
+`unit:stockpile` returns false and gives nothing. A match ends when a monarch dies, or when
 the tick count is spent with both monarchs alive. The report is the shared
 brain-match report. Its metal columns carry mana. Energy stays 0, and
 built, lost and kills stay 0. A seat with no brain is still the original

@@ -18,10 +18,10 @@
 #include <fstream>
 #include <iostream>
 #include <memory>
+#include <random>
 #include <span>
 #include <sstream>
 #include <string>
-#include <unistd.h>
 #include <vector>
 
 namespace {
@@ -55,7 +55,9 @@ void write_file(const std::filesystem::path& path, std::string_view text) {
 
 void put_text(char* dest, int bytes, const char* text) {
     std::memset(dest, 0, static_cast<std::size_t>(bytes));
-    std::strncpy(dest, text, static_cast<std::size_t>(bytes - 1));
+    const std::size_t room = static_cast<std::size_t>(bytes - 1);
+    const std::size_t length = std::strlen(text);
+    std::memcpy(dest, text, length < room ? length : room);
 }
 
 const char* manifest_text() {
@@ -135,6 +137,19 @@ const char* build_script() {
            "  if #units ~= 1 then error(\"count\") end\n"
            "  if units[1].max_health ~= 400 then error(\"health\") end\n"
            "  if not units[1]:build(\"wall\", {x = 1, y = 0, z = 2}) then error(\"build\") end\n"
+           "end\n"
+           "return hooks\n";
+}
+
+const char* stockpile_script() {
+    return "local hooks = {}\n"
+           "function hooks.start()\n"
+           "  brain.interface(2)\n"
+           "end\n"
+           "function hooks.onTick()\n"
+           "  local units = me:units()\n"
+           "  if #units ~= 1 then error(\"count\") end\n"
+           "  if units[1]:stockpile(2) then error(\"stockpiled\") end\n"
            "end\n"
            "return hooks\n";
 }
@@ -609,6 +624,50 @@ void a_brain_builds_the_named_type(const TempTree& tree) {
     OA_CHECK(order != nullptr && order->kind == 6 && order->count == 5 && order->extra == 1);
 }
 
+// Kingdoms has no stockpile order: the brain is told no and plays on.
+void a_stockpile_is_refused(const TempTree& tree) {
+    const auto folder = package_at(tree, "stockpiler", stockpile_script());
+    Fixture fixture;
+    prepare(fixture);
+    auto defs = std::make_unique<oa::kingdoms::KingdomsUnitDef[]>(1);
+    fixture.game->unit_defs = 80;
+    fixture.game->side_count = 1;
+    fixture.game->players[0].occupied = 1;
+    fixture.game->players[0].status = 1;
+    fixture.units[0].flags = OA_KINGDOMS_UNIT_ALIVE;
+    fixture.units[0].seat = 1;
+    fixture.units[0].seat_byte = 0;
+    fixture.units[0].type_index = 0;
+    fixture.units[0].def = 80;
+    fixture.units[0].health = 89;
+    const std::string spec = folder.string() + ",builtin";
+    app::BrainMatchSources sources;
+    sources.game = fixture.game.get();
+    sources.units = fixture.units;
+    sources.unit_count = 4;
+    sources.defs = defs.get();
+    sources.def_count = 1;
+    sources.queue = &fixture.env;
+    sources.ticks = 10;
+    sources.brain_match = spec;
+    std::string error;
+    std::string report;
+    auto match = open_of(sources, error, report);
+    OA_CHECK(match != nullptr);
+    OA_CHECK(error.empty());
+    if (match == nullptr)
+        return;
+    app::brain_match_play(match.get(), 0);
+    std::ostringstream out;
+    app::write_brain_match_report(match.get(), out);
+    OA_CHECK(out.str().find("status playing") != std::string::npos);
+    OA_CHECK(out.str().find("stockpiled") == std::string::npos);
+    OA_CHECK(
+        oa::kingdoms::sim::orders::order_from_slot(fixture.env, fixture.units[0].node_list) ==
+        nullptr
+    );
+}
+
 void null_calls_do_nothing() {
     OA_CHECK(app::BrainMatchSources{}.seed == 1);
     OA_CHECK(!app::brain_match_playing(nullptr, 0));
@@ -625,7 +684,7 @@ void null_calls_do_nothing() {
 int main() {
     TempTree tree{
         std::filesystem::temp_directory_path() /
-        ("k118-brain-" + std::to_string(static_cast<unsigned long>(::getpid())))
+        ("k118-brain-" + std::to_string(std::mt19937{std::random_device{}()}()))
     };
     null_calls_do_nothing();
     folder_name_is_the_last_piece(tree);
@@ -641,6 +700,7 @@ int main() {
     a_named_level_is_the_one_asked(tree);
     a_missing_level_unseats(tree);
     a_brain_builds_the_named_type(tree);
+    a_stockpile_is_refused(tree);
     monarch_match(tree);
     return oa::test::check_exit_status();
 }

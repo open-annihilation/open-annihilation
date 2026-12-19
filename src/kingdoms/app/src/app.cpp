@@ -14,6 +14,7 @@
 #include "oa/kingdoms/ui/screens_hud.hpp"
 #include "oa/kingdoms/ui/touch.hpp"
 
+#include "oa/app/brain_match.hpp"
 #include "oa/app/mod_profile.hpp"
 #include "oa/data/limits.hpp"
 #include "oa/data/mod_profile.hpp"
@@ -1550,6 +1551,50 @@ void resume_finish(Runtime& runtime, const SkirmishFinish& position) {
     begin_finish(runtime, finish);
 }
 
+/// Puts the two `--brain-sides` seats on the sides they name.
+///
+/// Seat 1 plays the skirmish's own side and seat 2 its opponent's, numbered
+/// as the game's side list numbers them. A side the list does not have, or
+/// one with no monarch to start with, is refused before the map is read:
+/// the match says which and the run ends. Left out, the seats keep sides 0
+/// and 1.
+bool seat_brain_sides(Runtime& runtime) {
+    if (runtime.launch == nullptr || runtime.launch->brain_sides.empty())
+        return true;
+    std::string error;
+    const auto parsed = oa::app::parse_brain_sides(runtime.launch->brain_sides, error);
+    if (!parsed) {
+        fail(runtime, error);
+        return false;
+    }
+    const auto source = runtime.store->read_if_present("gamedata/sidedata.tdf");
+    data::defs_sides::SideTable sides;
+    if (!source || source->bytes.size() > UINT32_MAX ||
+        !data::defs_sides::load_text(
+            reinterpret_cast<const char*>(source->bytes.data()),
+            static_cast<uint32_t>(source->bytes.size()),
+            &sides,
+            nullptr
+        )) {
+        fail(runtime, "Could not read the side definitions.");
+        return false;
+    }
+    for (std::size_t index = 0; index < parsed->size(); ++index) {
+        const int32_t side = (*parsed)[index];
+        if (side >= 0 && side < sides.count && sides.sides[side].commander[0] != '\0')
+            continue;
+        oa::app::write_brain_match_side_lacked(
+            std::cout, static_cast<int>(index) + 1, side, static_cast<uint32_t>(sides.count)
+        );
+        std::cout.flush();
+        fail(runtime, "The brain match names a side this game does not have.");
+        return false;
+    }
+    runtime.skirmish_rules.side = (*parsed)[0];
+    runtime.skirmish_rules.enemy_side = (*parsed)[1];
+    return true;
+}
+
 bool walk_campaigns(Runtime& runtime);
 void write_pending(Runtime& runtime);
 bool open_playback_menu(Runtime& runtime);
@@ -1738,6 +1783,8 @@ bool create_game(void* context) {
         }
         if (runtime.script.random_start_locations)
             runtime.skirmish_rules.random_start_locations = *runtime.script.random_start_locations;
+        if (!seat_brain_sides(runtime))
+            return false;
         runtime.problem = check_terrain(
             runtime.keyboard,
             *runtime.store,
@@ -5554,7 +5601,7 @@ int run(const Launch& launch) {
 
 namespace {
 
-constexpr std::array<std::string_view, 30> kHonouredOptions{
+constexpr std::array<std::string_view, 31> kHonouredOptions{
     "--game",
     "--game-dir",
     "--skip-intro",
@@ -5584,6 +5631,7 @@ constexpr std::array<std::string_view, 30> kHonouredOptions{
     "--check-map-side",
     "--brain-match",
     "--brain-levels",
+    "--brain-sides",
     "--brain-map",
 };
 
@@ -5622,7 +5670,7 @@ int start_from_command_line(const oa::app::GameStartFacts& facts) {
             "--terrain, --match-ticks, --seed, --trace-digest, --give-orders, --resolution, "
             "--play-demo, --mutator, --no-mutators, --user-folder, --host, --join, "
             "--player-name, --game-name, --game-password, --mod, --mod-dir, "
-            "--check-map-side, --brain-match, --brain-levels and --brain-map."
+            "--check-map-side, --brain-match, --brain-levels, --brain-sides and --brain-map."
         );
         write_problem(message);
         return 2;
@@ -5722,6 +5770,7 @@ int start_from_command_line(const oa::app::GameStartFacts& facts) {
     launch.check_map_side = check_map_side;
     launch.brain_match = facts.brain_match;
     launch.brain_levels = facts.brain_levels;
+    launch.brain_sides = facts.brain_sides;
     launch.brain_map = facts.brain_map;
     if (launch.terrain_map.empty() && !launch.brain_map.empty())
         launch.terrain_map = launch.brain_map;

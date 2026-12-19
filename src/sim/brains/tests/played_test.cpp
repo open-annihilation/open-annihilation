@@ -187,6 +187,7 @@ const char* listed_script() {
            "  if not king:queue(\"Tower\", 3) then error(\"queue\") end\n"
            "  if not king:requeue(\"Tower\", -2) then error(\"requeue\") end\n"
            "  if not king:attack_point({x = 10, y = 20, z = 30}) then error(\"point\") end\n"
+           "  if not king:stockpile(2) then error(\"stockpile\") end\n"
            "end\n"
            "return hooks\n";
 }
@@ -375,6 +376,9 @@ void listed_orders() {
     );
     const Heard* requeue = find_name(deck, "requeue");
     OA_CHECK(requeue != nullptr && requeue->detail == "Tower" && requeue->number == -2);
+    // A seat with no match hands a stockpile to the game, which may refuse it.
+    const Heard* stockpile = find_name(deck, "stockpile");
+    OA_CHECK(stockpile != nullptr && stockpile->slot == 4 && stockpile->number == 2);
 }
 
 void world_orders() {

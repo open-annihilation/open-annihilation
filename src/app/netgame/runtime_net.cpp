@@ -1432,6 +1432,10 @@ struct LoopbackSide {
 
 } // namespace
 
+std::string_view recorder_program_line() noexcept {
+    return kProgramLine;
+}
+
 const char* NetworkPlay::translate_text(void* play, const char* english) noexcept {
     auto& self = *static_cast<NetworkPlay*>(play);
     try {
@@ -4052,6 +4056,7 @@ void NetworkPlay::destroy_skirmish_record(SkirmishRecord* record) noexcept {
 }
 
 NetworkPlay::~NetworkPlay() {
+    finish_match_export();
     const char* word = skirmish_ != nullptr && skirmish_->campaign ? "campaign" : "skirmish";
     try {
         finish_skirmish_recording();

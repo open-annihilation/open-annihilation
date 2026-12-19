@@ -53,6 +53,8 @@ struct NamedStart {
     std::string brain_match{};
     /// Levels for those seats, empty when this start did not name any.
     std::string brain_levels{};
+    /// Sides for those seats, empty when this start did not name any.
+    std::string brain_sides{};
     /// Map a brain match plays when --terrain was not given.
     std::string brain_map{};
 };

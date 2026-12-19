@@ -166,7 +166,7 @@ recording whose packets hold route batch records is refused with
 | Option | What it does |
 |---|---|
 | `--game-dir PATH` | Plays the Total Annihilation folder at `PATH` for this run, as it stands, without remembering it. It cannot be given with `--choose-game-dir`. With `--game kingdoms`, `PATH` is the Kingdoms folder instead. |
-| `--game totala` or `--game kingdoms` | Plays Total Annihilation or Kingdoms for this run. An explicit choice locks switching and leaves the last game unchanged. Ordinary starts use the [game chooser](library.md#games) or the remembered game. Unattended starts without a choice or profile default to Total Annihilation. Kingdoms reads `OA_KINGDOMS_GAME_DIR` when `--game-dir` is not given. A full game start plays the logo unless you use `--skip-intro`. Press a character key to skip playback. The [main menu](../src/kingdoms/ui/screens/mainmenu/README.md) opens the selected panel or plays Credits. Escape returns from a panel. Exit ends the game. Play the Machine opens the two-seat skirmish setup. Choose a side for each seat and select a map before Play. Escape returns to setup. Outside the terrain and battle renderer checks below, Kingdoms takes only `--game-dir`, `--skip-intro`, `--mute`, `--preferences-file`, `--headless-check`, `--frames`, `--snapshot`, `--input-events`, `--terrain`, `--match-ticks`, `--seed`, `--trace-digest`, `--give-orders`, `--resolution`, `--play-demo`, `--mutator`, `--no-mutators`, `--user-folder`, `--host`, `--join`, `--player-name`, `--game-name`, `--game-password`, `--mod`, `--mod-dir`, `--check-map-side`, `--brain-match`, `--brain-levels` and `--brain-map` besides `--game`: any other option, `--frames 0`, or `--snapshot` with a window but without `--frames`, ends the program with a message naming it and exit status 2. The shell uses `--resolution` to size the window and OA dialogs over the fixed menu. With `--headless-check`, the game opens no window and draws one frame, or the frames `--frames` asks for; `--frames` ends a run with a window after that many frames; `--snapshot` writes the picture the run ends on: the window as its renderer drew it on the last of those frames (a run that ends sooner says so and writes none), or, with `--headless-check`, the frame in the window's colours. |
+| `--game totala` or `--game kingdoms` | Plays Total Annihilation or Kingdoms for this run. An explicit choice locks switching and leaves the last game unchanged. Ordinary starts use the [game chooser](library.md#games) or the remembered game. Unattended starts without a choice or profile default to Total Annihilation. Kingdoms reads `OA_KINGDOMS_GAME_DIR` when `--game-dir` is not given. A full game start plays the logo unless you use `--skip-intro`. Press a character key to skip playback. The [main menu](../src/kingdoms/ui/screens/mainmenu/README.md) opens the selected panel or plays Credits. Escape returns from a panel. Exit ends the game. Play the Machine opens the two-seat skirmish setup. Choose a side for each seat and select a map before Play. Escape returns to setup. Outside the terrain and battle renderer checks below, Kingdoms takes only `--game-dir`, `--skip-intro`, `--mute`, `--preferences-file`, `--headless-check`, `--frames`, `--snapshot`, `--input-events`, `--terrain`, `--match-ticks`, `--seed`, `--trace-digest`, `--give-orders`, `--resolution`, `--play-demo`, `--mutator`, `--no-mutators`, `--user-folder`, `--host`, `--join`, `--player-name`, `--game-name`, `--game-password`, `--mod`, `--mod-dir`, `--check-map-side`, `--brain-match`, `--brain-levels`, `--brain-sides` and `--brain-map` besides `--game`: any other option, `--frames 0`, or `--snapshot` with a window but without `--frames`, ends the program with a message naming it and exit status 2. The shell uses `--resolution` to size the window and OA dialogs over the fixed menu. With `--headless-check`, the game opens no window and draws one frame, or the frames `--frames` asks for; `--frames` ends a run with a window after that many frames; `--snapshot` writes the picture the run ends on: the window as its renderer drew it on the last of those frames (a run that ends sooner says so and writes none), or, with `--headless-check`, the frame in the window's colours. |
 | `--choose-game-dir` | Asks for the Total Annihilation folder even when one is remembered, and remembers the answer. A run nobody watches cannot ask, and refuses it. |
 | `--content GAME[:EXPANSION,...]` | The base game and expansions this run plays, by their ids, such as `totala:core-contingency,battle-tactics`, in place of the Library's choice, for this run only ([game content](game-content.md)). |
 | `--archive PATH` | Reads this archive in place of the archives the game folder holds; give it once for each archive. A relative path is read from the game folder. |
@@ -309,7 +309,9 @@ measured match.
 | `--net-route-burst MOVERS` | With `--host` or `--join`, a route burst for testing network play: once the match starts, this machine's player is given `MOVERS` Arm kbots (1 to 9999), 100 a tick, in a block of the map clear of every start position and of the other players' blocks, which every machine lays out alike from each player's place in the match. They stand loose, in staggered rows, and only where each can walk its march, so that every one can reach its goal and stand still. At `--net-route-burst-tick` they all set off one row south at once, and the game prints `route burst: player P movers M tick T`, `P` counting the places from 1. A host in Enhanced Mode opens its battle room with a unit limit that holds them beside the commander, unless a launch names the limit; a match whose limit cannot hold them gives none and says why. As it leaves an Enhanced Mode match, each machine prints its `route batches:` line. It cannot be used with `--net-loopback-check`. |
 | `--net-route-burst-tick TICK` | With `--net-route-burst`, the tick of the group move: 300 unless given, and no earlier than the ticks the movers take to make plus 30, so that every machine holds them first. |
 | `--play-demo FILE` | Plays back a recording, a network game, a skirmish or a campaign mission, a `.tad` or a `.oademo` ([recordings](../README.md#demo-recorder), [replays](replays.md)). |
-| `--demo-export FILE` | With `--play-demo`, writes the recording's units and events to `FILE` while it plays, replacing that file, and runs the playback headless. Chat is left out. It cannot be combined with `--replay-keyframe-check` or `--replay-seek`. `--match-ticks` bounds the stretch, and is 600 ticks when left out. Two plays of the same recording write the same file, and the digest and the summary line stay as they are without this option. An alliance line names each recorded player's allies at the start and again whenever they change: `{"kind":"alliance","tick":T,"slot":S,"allies":[S]}`. [Exporting a recording's events](replays.md#exporting-a-recordings-events). |
+| `--demo-export FILE` | With `--play-demo`, writes the recording's units and events to `FILE` while it plays, replacing that file, and runs the playback headless. Chat is left out. It cannot be combined with `--replay-keyframe-check` or `--replay-seek`. `--match-ticks` bounds the stretch, and is 600 ticks when left out. Two plays of the same recording write the same file, and the digest and the summary line stay as they are without this option. An alliance line names each recorded player's allies at the start and again whenever they change: `{"kind":"alliance","tick":T,"slot":S,"allies":[S]}`. Each tracks line has an economy line beside it. [Exporting a recording's events](replays.md#exporting-a-recordings-events). |
+| `--match-export FILE` | Writes a live headless match's units and events to `FILE` as they happen, in `--demo-export`'s lines, replacing that file: a skirmish, a brain match, a Brain Lab match or a campaign mission, with `--brain-record` or without. The lines of each tick go to the file after that tick, whole, so a reader following the file never finds half a line between ticks. It needs `--headless-check` and `--match-ticks`, and cannot be used with `--play-demo`, `--host`, `--join`, `--net-loopback-check`, `--replay-viewer` or `--battle-benchmark`. The match plays, records and ends exactly as it does without the option. [A live match's export](replays.md#a-live-matchs-export). |
+| `--export-tracks TICKS` | The ticks between two tracks lines, each with its economy line, in a `--demo-export` or `--match-export` file, from 1 through 65535; 30 when left out. It needs one of those two options. |
 | `--demo-unit-table strict\|ignore` | `ignore` plays a recording back even when its units differ from the game's, for diagnosis only; `strict`, the default, refuses it. |
 | `--replay-keyframe-check TICK` | With `--play-demo`, a headless check of keyframes: it takes a keyframe at the start and another at `TICK`, plays 3,000 ticks and notes the digest, restores the second keyframe and plays the same 3,000 ticks again, and prints `keyframe check at TICK: digest A, restored B, same` (or `differs`) with what the keyframe took; the replay then goes on to `--match-ticks`. [Keyframes](replays.md#keyframes-of-a-playback-session). |
 | `--replay-speed SPEED` | With `--play-demo`, watches at `SPEED` times the pace the recording sets. `SPEED` is `1/2` (also `0.5` or `.5`), `1`, `2`, `4`, `8` or `16`. **+** and **-** step the same speeds. It does not by itself run headless. In a `--headless-check` run it does not change how the ticks are run: that loop still steps one tick at a time. [Playback](replays.md#playback). |
@@ -672,8 +674,12 @@ one, for the engine's developers.
 | `--seed N` | Starts the random numbers from `N`, so two runs play alike. Kingdoms requires `--match-ticks` and takes the seed for both match generators. |
 | `--brain-match A,B` | Plays a two-seat headless skirmish. Each seat is an installed brain id, a brain folder, or `builtin`. It needs `--headless-check`, `--match-ticks` and `--brain-map`. [Below](#--brain-match). |
 | `--brain-levels L1,L2` | The level of each `--brain-match` seat. A built-in level is `easy`, `medium` or `hard`, the difficulties 0, 1 and 2 whatever names the mod gives them, and `hard` when the word is left out. A brain's level is a level id from its manifest, and its first level when the word is left out. It plays the difficulty its manifest names, read by the mod's names: under a mod whose menus call difficulty 0 Hard, a level that declares `hard` plays difficulty 0 and earns its income ([3.2 Levels](brains/oabrain-standard.md#32-levels)). |
+| `--brain-sides S1,S2` | The side each `--brain-match` seat plays, as the side's number in the game's side list: 0 for its first side (Arm), 1 for its second (Core), and so on through a mod's sides. Left out, seat 1 plays side 0 and seat 2 side 1. Both seats may name one side. A side the game does not have is refused. It needs `--brain-match`. [Below](#--brain-match). |
 | `--brain-map NAME` | The map a `--brain-match` plays. |
 | `--brain-match-millis MS` | Real time one `--brain-match` seat's turn may run, in milliseconds, from 1 through 10000. Left out, the turn keeps the 250 milliseconds every other seat uses. It needs `--brain-match`. It does not change any other seat. [Below](#--brain-match). |
+| `--world-shots DIR` | Writes pictures of the whole map into the folder `DIR` as a `--brain-match` plays: one at the match's last tick, and one at each multiple of `--world-shot-ticks`. Each is a PNG named by its tick, such as `world-000018000.png`, and `world-shots.jsonl` there lists them. The match plays and ends exactly as it does without the option. It needs `--brain-match`. [Below](#--world-shots). |
+| `--world-shot-ticks N` | The ticks between two `--world-shots` pictures, from 1 through 4294967295. Left out, only the last tick is pictured. It needs `--world-shots`. |
+| `--world-shot-scale 1\|2\|4\|8` | The map pixels one pixel of a `--world-shots` picture covers on each side; 2, the map at half size, when left out. A map too large for the scale is pictured at the next that fits. It needs `--world-shots`. |
 | `--brain-lab SETUP` | Starts the Brain Lab match the setup file names: 2 to 10 computer seats, watched. In a window it starts once the main menu shows. With `--headless-check` it plays `--match-ticks` ticks and prints a report. [Below](#--brain-lab). |
 | `--brain-shadow BRAIN` | Runs BRAIN beside the built-in player on every computer seat of a skirmish, a campaign mission or a loaded game on this machine. BRAIN is an installed brain's id, or a brain folder. The built-in player still plays the seat. [Below](#--brain-shadow). |
 | `--brain-shadow-sections LIST` | Sections to compare, separated by commas: `start`, `schedule`, `sort`, `task1` to `task9`. Left out, every section is compared. It needs `--brain-shadow`. |
@@ -1021,10 +1027,35 @@ Classic in place of the installed copy. A folder is played as its own
 files.
 `--brain-levels` is two levels in the same order, or left out. A brain
 match needs `--headless-check`, `--match-ticks` and `--brain-map`.
-`--brain-levels`, `--brain-map` and `--brain-match-millis` need
-`--brain-match`. A brain match cannot be combined with `--stage`,
+`--brain-levels`, `--brain-sides`, `--brain-map`, `--brain-match-millis` and
+[`--world-shots`](#--world-shots) need `--brain-match`. A brain match cannot be combined with `--stage`,
 `--combat`, `--load`, `--save-after`, `--campaign`, `--frame-rate` or
 `--benchmark`.
+
+`--brain-sides` is two side numbers in the same order, such as
+`--brain-sides 1,0`, or left out. A side is its number in the game's side
+list, 0 for the first side, the number a [Brain Lab setup](#--brain-lab)
+gives a seat's `side`. Left out, seat 1 plays side 0 and seat 2 side 1, and
+`--brain-sides 0,1` plays that same match; in a game of one side, seat 2
+then plays that side, and the game says so on standard error. Both seats
+may name one side, and under a mod a seat may name any of the mod's sides.
+A named side past the sides the game has loaded, the mod's included, is
+refused before the match starts: the run prints `brain match: seat 2: side
+5 is not one of this game's 2 sides`, in English as every report line is,
+and exits with status 1. Under a mod whose
+[`computer-player-sides`](mods/oamod-standard.md#61-identity) leaves a side out, a seat
+that names it plays the side the skirmish gives a computer player in its
+place; the game says so on standard error, and the report names the side
+played.
+
+A seat builds from its commander's build list: the side data's `[CANBUILD]`
+entries for that unit, then the entries the download menus add for it.
+That list is all the built-in player and Classic choose from, and when the
+entry they choose names another side than the builder's, they build nothing
+that turn. So on a side whose commander has no list, or only entries of
+another side, such a seat starts with its commander and builds nothing; the
+match plays on and nothing is reported as wrong. Another brain does what
+its script does with the lists `game.build_list` gives it.
 
 A brain seat's turn stops at 250 milliseconds of real time, as any computer
 seat's does, unless `--brain-match-millis` names another limit, from 1
@@ -1058,7 +1089,7 @@ brain match: digest a6390b3685346c12
 | Word | What it says |
 |---|---|
 | `map`, `seed`, `ticks` | The map, the seed the match played, and the tick count the command asked for. |
-| `seat N` and a brain | The brain's id, its version, the level id it played, and the seat's side. A folder is named by its last piece, never by the path. |
+| `seat N` and a brain | The brain's id, its version, the level id it played, and the side the seat played, as its number in the game's side list. A folder is named by its last piece, never by the path. |
 | `built-in` | This seat is the built-in computer player, at `easy`, `medium` or `hard`. |
 | `end tick` | The tick the match stopped on. |
 | `winner` | `seat 1`, `seat 2`, or `none`. |
@@ -1075,24 +1106,103 @@ brain match: digest a6390b3685346c12
 A seat whose brain could not be seated is not played. The run prints
 `brain match: seat 2 ridge-raider was not seated:` and the reason, and
 exits with status 1. A map that cannot be played prints
-`brain match: map NAME could not be played` and exits with status 1. An
+`brain match: map NAME could not be played` and exits with status 1. A
+seat on a side the game does not have prints `brain match: seat N: side S
+is not one of this game's C sides` and exits with status 1. An
 option the command refuses also exits with status 1. Status 0 means the
 match played to the end above, whoever won.
 
-Kingdoms takes `--brain-match`, `--brain-levels` and `--brain-map`, and prints
-the same lines. `--brain-match` is two library specs, separated by a comma.
-Each spec is an installed brain id, a brain folder, or `builtin`. `builtin`
-is the original computer player, and it plays on either seat.
+Kingdoms takes `--brain-match`, `--brain-levels`, `--brain-sides` and
+`--brain-map`, and prints the same lines. `--brain-match` is two library
+specs, separated by a comma. Each spec is an installed brain id, a brain
+folder, or `builtin`. `builtin` is the original computer player, and it
+plays on either seat.
 `--brain-levels` is one level for each of those seats, in the same order, or
 left out. A brain's level is a level id from its manifest. Left out, it uses
 the first level. A level the manifest does not name unseats that brain. A
 built-in level is `easy`, `medium` or `hard`, and `hard` when the word is
 left out. The original Kingdoms computer player has one profile and no
 difficulty pass, so the named level is stored and printed and the computer
-plays that one profile. `--brain-map` is the map, and `--terrain` wins when
+plays that one profile. `--brain-sides` numbers the sides as Kingdoms' side
+list does: 0 Aramon, 1 Veruna, 2 Taros, 3 Zhon, and 4 Creon where the game
+data has it. Left out, seat 1 plays Aramon and seat 2 Veruna. A side the
+list does not have, or one with no monarch, prints `brain match: seat N:
+side S is not one of this game's C sides` and ends the run with status 1
+before the map is read. `--brain-map` is the map, and `--terrain` wins when
 both name one. A monarch's death is that seat's loss: the units rule is fed
 one when the monarch is alive and zero when the monarch is dead. The metal
 columns carry mana. Energy, energy produced, built, lost and kills stay 0.
+Kingdoms does not take `--world-shots`: the option ends the run with a
+message naming it and status 2.
+
+#### `--world-shots`
+
+```sh
+open-annihilation --skip-intro --mute --headless-check --brain-match classic,builtin --brain-map "Ashap Plateau" --seed 4242 --match-ticks 216000 --world-shots shots --world-shot-ticks 18000
+```
+
+A brain match with `--world-shots DIR` writes pictures of the whole map
+into the folder `DIR`, which it makes when it is missing: the terrain, the
+features, and every player's units, buildings, shots and wreckage, with no
+fog, nothing hidden by what either player sees, and no interface. With
+`--world-shot-ticks N` a picture is written after each tick that is a
+multiple of `N`, and one is always written at the tick the match stops on,
+once when that tick is a multiple too. A picture is a PNG named `world-`
+and its tick in nine digits: `world-000018000.png`.
+
+`--world-shot-scale` is the map pixels one picture pixel covers on each
+side: 1, 2, 4 or 8, and 2 when left out, which pictures the map at half
+size. Each picture pixel is the mean of the map pixels it covers. No
+picture is longer than 8192 pixels on a side: a map too large for the
+scale asked is pictured at the next scale that fits, so a map 20448
+pixels wide asked at 2 is pictured at 4, and the index says which. A
+picture takes about 14 bytes of memory for each of its pixels while it is
+written.
+
+`world-shots.jsonl` in the same folder is the index, emptied as the match
+starts and given one line after each picture is whole, so a line never
+names a file still being written. Pictures an earlier run left in the
+folder stay there; the index lists this run's alone.
+
+```json
+{"tick":18000,"file":"world-000018000.png","width":2048,"height":2048,"scale":2,"world":{"x":0,"z":0,"width":4096,"height":4096}}
+```
+
+| Key | What it holds |
+|---|---|
+| `tick` | The tick the picture shows. |
+| `file` | The picture's name in the folder. |
+| `width`, `height` | The picture's size, in pixels. |
+| `scale` | The map pixels a picture pixel covers on each side: the scale asked, or the larger one a large map needed. |
+| `world` | The rectangle of the map the picture covers, in map pixels: its left column `x`, its top row `z`, and its `width` and `height`. The whole map, from 0, 0. |
+
+A map pixel is one world unit across and down, the units of a
+[match export's](replays.md#a-live-matchs-export) `x` and `z`. A point at
+world `x` and `z` on ground of height `h` is drawn at column
+`(x - world.x) / scale` and row `(z - h / 2 - world.z) / scale` of the
+picture: flat ground at height 0 lies at its own `x` and `z`, and higher
+ground is drawn up the picture by half its height.
+
+The pictures change nothing the match computes. They are drawn between
+ticks, never inside one, by the processor alone, in the strips a photo
+mode poster is drawn in, with no window and no graphics card; the sight
+each player has, the camera and the random numbers are as they were
+afterwards. The report, its digest and a `--match-export` file are the
+same with the option and without it, and no brain's turn includes a
+picture's time. Each picture adds its time to
+the run, most of it the PNG's compression: roughly a second for each eight
+million picture pixels, so about half a second for a map 4096 pixels a
+side at scale 2. The run says what each took on standard error:
+
+```text
+open-annihilation: world shot: tick 18000, 2048 by 2048 pixels at scale 2, drawn in 59 ms, written in 458 ms
+```
+
+A folder that cannot be made, or an index that cannot be written, stops
+the run before the first tick with status 1. A picture that cannot be
+drawn or written later is reported on standard error, gets no index line,
+and the match plays on. `--world-shots` needs `--brain-match`, and
+`--world-shot-ticks` and `--world-shot-scale` need `--world-shots`.
 
 #### `--brain-lab`
 

@@ -35,6 +35,7 @@ namespace oa::app {
 struct NetState;       // net_state.hpp
 struct DemoState;      // demo_state.hpp
 struct SkirmishRecord; // runtime_net.cpp
+struct MatchExport;    // runtime_demo.cpp
 
 /// Network play's state for one runtime, and the work network play does on that runtime.
 class NetworkPlay {
@@ -83,6 +84,11 @@ class NetworkPlay {
     ///
     /// @param record Recording to destroy.
     static void destroy_skirmish_record(SkirmishRecord* record) noexcept;
+
+    /// Destroys a live match's export; null is allowed.
+    ///
+    /// @param live The export to destroy.
+    static void destroy_match_export(MatchExport* live) noexcept;
 
     /// Binds the multiplayer screens to the network session, creating the session on first use.
     ///
@@ -211,6 +217,26 @@ class NetworkPlay {
     ///
     /// @return true while that thread has been started and not yet reaped
     [[nodiscard]] bool skirmish_packing() const noexcept;
+
+    /// Follows a live match with --match-export, before each of its ticks.
+    ///
+    /// Before the first tick of the first skirmish or campaign match the run
+    /// plays, the file opens: the header, a created line for every unit on the
+    /// field and an alliance line for each player, and a listener that hears
+    /// the match's reports of units created, finished, given and dying and of
+    /// shots placed, whose lines are held as they happen. Before each later
+    /// tick, the lines of the tick just played: what note_frame finds, the
+    /// alliances that changed, and on the tracks spacing the tracks and
+    /// economy lines; then every held line goes to the file. Nothing is
+    /// written during a tick. A network match and a replay are left alone, and
+    /// nothing is done without the option. A file that cannot be written is
+    /// said once, and the match plays on unchanged.
+    void follow_match_export();
+
+    /// Finishes a live match's export, if one is open: the lines of the last
+    /// tick played, the end line, and the file closed. The listener goes
+    /// with it. A later call does nothing.
+    void finish_match_export() noexcept;
 
     /// Finishes the skirmish or campaign recording, if one is open, and takes the hooks down.
     ///
@@ -820,6 +846,12 @@ class NetworkPlay {
     };
     /// The running skirmish has already decided whether it records.
     bool skirmish_decided_ = false;
+    /// A live match's --match-export. Null before it opens and after it ends.
+    std::unique_ptr<MatchExport, void (*)(MatchExport*) noexcept> match_export_{
+        nullptr, destroy_match_export
+    };
+    /// The run's --match-export has been written and closed, or could not be.
+    bool match_export_ended_ = false;
     /// select_map_named took the map through the campaign loader, because
     /// select_map does not accept it. Playback then keeps the definitions the
     /// recording's unit checks name. A map select_map accepts leaves this false.
@@ -904,6 +936,11 @@ class NetworkPlay {
     /// @return True after the join had a session and that session is gone.
     [[nodiscard]] bool replay_viewer_session_lost() const;
 };
+
+/// The line a recording made by this engine names as its recorder.
+///
+/// @return the program's name and version
+[[nodiscard]] std::string_view recorder_program_line() noexcept;
 
 /// Writes a `--join` or `--host` progress line when that step has changed.
 ///

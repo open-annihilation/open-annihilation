@@ -623,6 +623,15 @@ const std::vector<ValueCase>& value_cases() {
           "builtin,builtin",
           "--brain-map",
           "Ashap Plateau"}},
+        {"--brain-sides",
+         "1,0",
+         {"--headless-check",
+          "--match-ticks",
+          "60",
+          "--brain-match",
+          "builtin,builtin",
+          "--brain-map",
+          "Ashap Plateau"}},
         {"--brain-map",
          "Ashap Plateau",
          {"--headless-check", "--match-ticks", "60", "--brain-match", "builtin,builtin"}},
@@ -635,6 +644,37 @@ const std::vector<ValueCase>& value_cases() {
           "builtin,builtin",
           "--brain-map",
           "Ashap Plateau"}},
+        {"--world-shots",
+         "shots",
+         {"--headless-check",
+          "--match-ticks",
+          "60",
+          "--brain-match",
+          "builtin,builtin",
+          "--brain-map",
+          "Ashap Plateau"}},
+        {"--world-shot-ticks",
+         "18000",
+         {"--headless-check",
+          "--match-ticks",
+          "60",
+          "--brain-match",
+          "builtin,builtin",
+          "--brain-map",
+          "Ashap Plateau",
+          "--world-shots",
+          "shots"}},
+        {"--world-shot-scale",
+         "4",
+         {"--headless-check",
+          "--match-ticks",
+          "60",
+          "--brain-match",
+          "builtin,builtin",
+          "--brain-map",
+          "Ashap Plateau",
+          "--world-shots",
+          "shots"}},
         {"--brain-lab", "lab.yaml", {}},
         {"--brain-record", "records.txt", {"--headless-check", "--match-ticks", "60"}},
         {"--order-log", "orders.jsonl", {"--headless-check", "--match-ticks", "60"}},
@@ -2591,6 +2631,30 @@ int main() {
         rejection({"--brain-levels", "easy,hard"}) == "--brain-levels needs --brain-match",
         "--brain-levels needs --brain-match"
     );
+    const auto sided_match = [](const char* sides) {
+        return std::vector<const char*>{
+            "--headless-check",
+            "--match-ticks",
+            "60",
+            "--brain-match",
+            "builtin,builtin",
+            "--brain-map",
+            "Ashap Plateau",
+            "--brain-sides",
+            sides
+        };
+    };
+    expect(
+        parse(sided_match("2,2")).brain_sides == "2,2" && brain_match.brain_sides.empty(),
+        "--brain-sides stores the seats' sides, and is empty without it"
+    );
+    expect(
+        rejection({"--brain-sides", "1,0"}) == "--brain-sides needs --brain-match" &&
+            rejection(sided_match("1")) == "--brain-sides expects two sides" &&
+            rejection(sided_match("1,core")) ==
+                "--brain-sides: a side is a whole number from 0 through 255",
+        "--brain-sides needs a brain match and two side numbers"
+    );
     const auto timed_match = parse(
         {"--headless-check",
          "--match-ticks",
@@ -2642,6 +2706,50 @@ int main() {
                  "--brain-match-millis"}
             ) == "--brain-match-millis requires a value",
         "--brain-match-millis needs a brain match and a limit from 1 through 10 seconds"
+    );
+    const auto shot_match = [](const std::vector<const char*>& more) {
+        std::vector<const char*> line{
+            "--headless-check",
+            "--match-ticks",
+            "60",
+            "--brain-match",
+            "builtin,builtin",
+            "--brain-map",
+            "Ashap Plateau"
+        };
+        line.insert(line.end(), more.begin(), more.end());
+        return line;
+    };
+    const auto world_shots = parse(shot_match(
+        {"--world-shots", "shots", "--world-shot-ticks", "18000", "--world-shot-scale", "4"}
+    ));
+    expect(
+        world_shots.world_shots == std::filesystem::path("shots") &&
+            world_shots.world_shot_ticks == 18000u && world_shots.world_shot_scale == 4 &&
+            brain_match.world_shots.empty() && !brain_match.world_shot_ticks &&
+            !brain_match.world_shot_scale,
+        "--world-shots stores its folder, spacing and scale, and all are unset without it"
+    );
+    expect(
+        rejection({"--headless-check", "--match-ticks", "60", "--world-shots", "shots"}) ==
+                "--world-shots needs --brain-match" &&
+            rejection(shot_match({"--world-shot-ticks", "18000"})) ==
+                "--world-shot-ticks needs --world-shots" &&
+            rejection(shot_match({"--world-shot-scale", "2"})) ==
+                "--world-shot-scale needs --world-shots",
+        "--world-shots needs a brain match, and its companions need it"
+    );
+    expect(
+        rejection(shot_match({"--world-shots", "shots", "--world-shot-ticks", "0"})) ==
+                "--world-shot-ticks takes a number of ticks from 1 through 4294967295" &&
+            rejection(shot_match({"--world-shots", "shots", "--world-shot-ticks", "4294967296"})) ==
+                "--world-shot-ticks takes a number of ticks from 1 through 4294967295" &&
+            rejection(shot_match({"--world-shots", "shots", "--world-shot-scale", "3"})) ==
+                "--world-shot-scale takes 1, 2, 4 or 8" &&
+            rejection(shot_match({"--world-shots", "shots", "--world-shot-scale", "16"})) ==
+                "--world-shot-scale takes 1, 2, 4 or 8",
+        "--world-shot-ticks takes a spacing of at least one tick, and --world-shot-scale 1, 2, 4 "
+        "or 8"
     );
     expect(parse({"--brain-lab", "lab.yaml"}).brain_lab == "lab.yaml", "--brain-lab in a window");
     expect(

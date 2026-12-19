@@ -465,6 +465,10 @@ struct Options {
     // Levels for those seats (--brain-levels). Empty selects each brain's
     // first level, and hard for a built-in player.
     std::string brain_levels;
+    // The side each of those seats plays (--brain-sides): two numbers in the
+    // game's side list, 0 for its first side. Empty puts seat 1 on side 0
+    // and seat 2 on side 1. It needs --brain-match.
+    std::string brain_sides;
     // The map the brain match plays (--brain-map).
     std::string brain_map;
     // --brain-match-millis N: real time one brain match seat's turn may run,
@@ -472,6 +476,16 @@ struct Options {
     // Unset keeps the 250 milliseconds every other seat uses. It needs
     // --brain-match.
     std::optional<uint32_t> brain_match_millis;
+    // A folder a brain match writes pictures of the whole map into
+    // (--world-shots): one at the match's last tick, and one at each multiple
+    // of world_shot_ticks. Empty writes none. It needs --brain-match.
+    fs::path world_shots;
+    // Ticks between two of those pictures (--world-shot-ticks). Unset
+    // pictures the last tick alone.
+    std::optional<uint32_t> world_shot_ticks;
+    // Map pixels a picture pixel covers on each side (--world-shot-scale):
+    // 1, 2, 4 or 8. Unset is 2, the map at half size.
+    std::optional<int32_t> world_shot_scale;
     // A Brain Lab setup file (--brain-lab): a match where every seat is a
     // computer player. Headless it plays --match-ticks ticks and prints a
     // report; in a window it starts once the main menu shows. Empty means

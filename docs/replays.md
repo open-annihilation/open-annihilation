@@ -242,7 +242,9 @@ already there. Chat is not written. It cannot be combined with
 the export runs, and it is 600 ticks when that option is left out. Playing
 the same recording twice writes the same file, and the digest and the
 `demo summary:` line are the ones a playback without the option prints.
-[The command line](command-line.md) lists the option.
+[The command line](command-line.md) lists the option. A live headless match
+writes the same lines as it plays with `--match-export FILE`
+([below](#a-live-matchs-export)).
 
 Each line is one JSON object, with the keys in the order shown. The first
 line names the map, the recorder, the unit table and the players as the
@@ -261,7 +263,9 @@ line are bytes of the game's code page, written as UTF-8 the same way the
 `.oademo` manifest writes them. A control byte is a `\u00` escape.
 
 Every 30 ticks, one line lists every unit still on the field, lowest id
-first:
+first. `--export-tracks TICKS` spaces these lines `TICKS` ticks apart
+instead, from 1 through 65535; a line is written at each tick that is a
+multiple of that spacing.
 
 ```json
 {"kind":"tracks","tick":T,"units":[[id,slot,type,x,z,health,build,vx,vz]]}
@@ -272,6 +276,25 @@ first:
 until its first full record. `vx` and `vz` are the velocity, in world units
 a tick, times 65536 and rounded. A unit that dies within 30 ticks of being
 created may never appear in a tracks line.
+
+Right after each tracks line, at the same tick, one line gives each
+player's economy, one entry for each player the header lists, in its
+order:
+
+```json
+{"kind":"economy","tick":T,"players":[[slot,metal,metal_storage,metal_income,metal_spending,energy,energy_storage,energy_income,energy_spending]]}
+```
+
+`metal` and `energy` are what the player has stored, and `metal_storage`
+and `energy_storage` what it can store. The income is what the player
+made, and the spending what its units asked for, at its last economy
+settlement, which comes every 30 ticks: one second of the game at normal
+speed. Each amount is written as the shortest number that reads back as
+the amount the game keeps. A recording carries a player's stored amounts,
+capacities and running totals in an economy record every 120 ticks, so in
+a playback the stored amounts and capacities are those of the last such
+record, and the income and spending are what the last two records imply
+for one settlement, 0 until two have arrived.
 
 Events are written as they happen:
 
@@ -335,6 +358,89 @@ ally each other. Seat 1 in that line is recorded slot 0.
 ```json
 {"kind":"end","tick":T,"players":[{"slot":S,"units":N,"commander":true,"allies":[S]}],"summary":TEXT}
 ```
+
+### A live match's export
+
+`--match-export FILE` writes these lines while a live headless match is
+played: a skirmish (`--match-ticks`), a brain match (`--brain-match`), a
+Brain Lab match (`--brain-lab`) or a campaign mission, with `--brain-record`
+or without. It needs `--headless-check` and `--match-ticks`. It is refused
+with `--play-demo`, which `--demo-export` is for, with a network game
+(`--host`, `--join`, `--net-loopback-check`, `--replay-viewer`) and with
+`--battle-benchmark`, with the usual message, such as
+`--match-export needs --match-ticks`. The file is replaced when it is
+already there. Only the first match the run plays is written.
+`--export-tracks` spaces its tracks and economy lines too.
+
+```sh
+open-annihilation --skip-intro --mute --headless-check --brain-match brains/examples/steady-commander,builtin --brain-levels hard,hard --brain-map "Lusch Puppy" --seed 1 --match-ticks 216000 --match-export match.jsonl --export-tracks 150
+```
+
+The match plays out exactly as it does without the option: the same
+digest, the same recording with `--record-game`, the same result and the
+same `--brain-record` lines, apart from the processor times
+`--brain-turn-times` measures. The export listens to the match's own reports
+of what happens, which change nothing the match computes, and writes its
+file between ticks, never inside one, so no brain's turn includes it.
+
+The header names the map as the match's recording names it, this engine
+as the recorder, the unit table its recording would hold, the mod, and
+the players a recording lists: this machine's player and each computer
+player, by slot. As the file opens, before the first tick, every unit
+already on the field gets its created line at that tick, 0 for a new
+match, and each player an alliance line. A unit that is already finished
+then gets no finished line.
+
+Each event line carries the tick the match was playing when it happened.
+A created line is written as the match makes the unit, a killed line as
+its death starts, and a shot line as a weapon fires: the first shot of a
+burst, not the shots the burst copies from it, and not a meteor. A
+builder line is written when a unit's build reaches full, naming the unit
+whose work finished it, as a recording does; a building created finished
+names itself. A give line is written for a unit given to another player.
+A gift of metal or energy is a console command, which a headless match
+does not have. After each tick come that tick's finished lines, any
+alliance that changed, and on the spacing the tracks and economy lines.
+
+Then all the tick's lines go to the file in one write, and the file is
+flushed. Between ticks the file always ends with a whole line. A reader
+that reads while a write is under way can find the last line not yet
+complete: keep any text after the last newline for the next read. The
+economy line gives the figures the match settled.
+
+When the match ends, as the run leaves it, the last tick's lines and the
+end line are written and the file is closed. Its summary is
+`match summary: tick T, digest D`, `D` a digest of the match's world at
+that tick, worked out as a playback works out the digest of its
+`demo tick` line. A file without an end line is a match still being
+played, or a run that stopped before the end.
+
+A live export and the playback export of the same match's recording
+(`--record-game`, then `--play-demo` with `--demo-export`) hold the same
+lines: each unit's created, builder, finished, killed and shot lines, with
+the same ids, slots, types, places, weapons and targets, and tracks lines
+at the same ticks listing the same units with the same slots and types.
+Where they differ, the playback reads the recording and the live export
+the match:
+
+- The units on the field when the export opens are created at that tick,
+  0, live; a playback creates them at tick 1 and finishes each when its
+  first full record arrives, one unit a tick for each player.
+- A playback can land a player's records one tick before the tick the
+  live match made them. In a match of two players, slot 0's event lines
+  read one tick earlier in the playback export, and slot 1's agree. A unit
+  made or lost within a tick of a tracks line can then be in one export's
+  line and not the other's.
+- A playback moves each unit as the recording's unit states and full
+  records say. Most places and velocities agree exactly, but a unit can
+  drift between its full records, by hundreds of world units for a fast
+  unit; a live export reads each unit from the match.
+- A playback's `health` and `build` follow each unit's full records, which
+  come round once in as many ticks as a player's unit limit (250 ticks
+  with 250 units), and read 0 until the first.
+- A playback's economy line holds the last economy record's figures; a
+  live export's the match's.
+- The end line's summary.
 
 ## Playing one
 

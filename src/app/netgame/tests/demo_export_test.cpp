@@ -3,11 +3,14 @@
 
 // The demo export's line formats, on a small world: health and build in
 // 65536ths, positions as whole world units, velocity from the callback, and
-// the header, event and end lines in their key order.
+// the header, event, economy and end lines in their key order; a live match's
+// lines from the match's reports; and a reader following the file while it is
+// written, which only ever finds whole lines.
 #include "demo_export.hpp"
 
 #include "oa/core/player.h"
 #include "oa/core/player_setup.h"
+#include "oa/core/projectile.h"
 #include "oa/core/unit.h"
 #include "oa/core/unit_def.h"
 #include "oa/core/weapon_def.h"
@@ -565,6 +568,218 @@ void check_alliances() {
     );
 }
 
+void check_tracks_spacing() {
+    OA_CHECK(oa::app::demo_export_tracks_ticks == 30);
+    OA_CHECK(!oa::app::demo_export_tracks_due(0, 30));
+    OA_CHECK(!oa::app::demo_export_tracks_due(29, 30));
+    OA_CHECK(oa::app::demo_export_tracks_due(30, 30));
+    OA_CHECK(oa::app::demo_export_tracks_due(60, 30));
+    OA_CHECK(!oa::app::demo_export_tracks_due(30, 150));
+    OA_CHECK(oa::app::demo_export_tracks_due(150, 150));
+    OA_CHECK(oa::app::demo_export_tracks_due(1, 1));
+    OA_CHECK(!oa::app::demo_export_tracks_due(30, 0));
+}
+
+void check_economy(const std::filesystem::path& directory) {
+    auto owned =
+        std::unique_ptr<oa::World, void (*)(oa::World*)>(oa::world_create(), oa::world_destroy);
+    OA_CHECK(owned != nullptr);
+    if (owned == nullptr)
+        return;
+    const oa::WorldCapacity capacity{4, 2, 0};
+    OA_CHECK(oa::world_alloc_tables(owned.get(), &capacity) != 0);
+    oa::World& world = *owned;
+    auto& first = world.game.players[0];
+    first.metal = 926.5f;
+    first.metal_storage = 1000.f;
+    first.metal_produced = 1.75f;
+    first.metal_requested = 0.5f;
+    first.energy = 9.25f;
+    first.energy_storage = 1000.f;
+    first.energy_produced = 25.f;
+    first.energy_requested = 30.f;
+
+    const oa::app::DemoExportEconomy read = oa::app::DemoExport::economy_of(world, 0);
+    OA_CHECK(read.slot == 0 && read.metal == 926.5f && read.metal_storage == 1000.f);
+    OA_CHECK(read.metal_income == 1.75f && read.metal_spending == 0.5f);
+    OA_CHECK(read.energy == 9.25f && read.energy_storage == 1000.f);
+    OA_CHECK(read.energy_income == 25.f && read.energy_spending == 30.f);
+    const oa::app::DemoExportEconomy past = oa::app::DemoExport::economy_of(world, OA_PLAYER_COUNT);
+    OA_CHECK(past.slot == OA_PLAYER_COUNT && past.metal == 0.f && past.energy_spending == 0.f);
+
+    const auto path = directory / "economy.jsonl";
+    {
+        oa::app::DemoExport out(path);
+        const oa::app::DemoExportEconomy rows[] = {
+            read,
+            oa::app::DemoExport::economy_of(world, 1),
+        };
+        out.write_economy(30, rows);
+        out.write_economy(60, {});
+        out.close();
+    }
+    expect_same(
+        read_text(path),
+        "{\"kind\":\"economy\",\"tick\":30,\"players\":[[0,926.5,1000,1.75,0.5,9.25,1000,25,30],"
+        "[1,0,0,0,0,0,0,0,0]]}\n"
+        "{\"kind\":\"economy\",\"tick\":60,\"players\":[]}\n"
+    );
+}
+
+void check_live_lines(const std::filesystem::path& directory) {
+    auto owned =
+        std::unique_ptr<oa::World, void (*)(oa::World*)>(oa::world_create(), oa::world_destroy);
+    OA_CHECK(owned != nullptr);
+    if (owned == nullptr)
+        return;
+    const oa::WorldCapacity capacity{8, 4, 0};
+    OA_CHECK(oa::world_alloc_tables(owned.get(), &capacity) != 0);
+    oa::World& world = *owned;
+    set_name(world.unit_defs[1].unit_name, sizeof world.unit_defs[1].unit_name, "Lead");
+    world.unit_defs[1].max_damage = 100;
+    set_name(world.unit_defs[2].unit_name, sizeof world.unit_defs[2].unit_name, "Yard");
+    world.unit_defs[2].max_damage = 100;
+    set_name(world.game.weapon_defs[0].key, sizeof world.game.weapon_defs[0].key, "Bolt");
+    oa_weapon_def_set_id(&world.game.weapon_defs[0], 4);
+
+    // The commander is on the field when the export opens.
+    auto& lead = world.units[1];
+    lead.type_index = 1;
+    lead.id = 1;
+    lead.owner_index = 0;
+    lead.position.x = 100 << 16;
+    lead.position.z = 200 << 16;
+    lead.health = 100;
+    lead.build_remaining = 0.f;
+
+    const auto path = directory / "live.jsonl";
+    {
+        oa::app::DemoExport out(path, oa::app::DemoExportFlush::by_caller);
+        std::vector<oa::app::DemoExportWatch> seen;
+        out.introduce_units(world, seen);
+        OA_CHECK(seen.size() == world.unit_slot_count && seen[1].occupied && seen[1].finished);
+
+        // Tick 5: the commander starts a yard, which the match reports created.
+        world.game.tick = 5;
+        auto& yard = world.units[3];
+        yard.type_index = 2;
+        yard.id = 3;
+        yard.owner_index = 0;
+        yard.position.x = (120 << 16) + 7;
+        yard.position.z = 210 << 16;
+        yard.health = 1;
+        yard.build_remaining = 1.f;
+        out.note_created(world, 3);
+        out.note_created(world, 6); // an empty slot writes nothing
+        out.note_frame(world, seen);
+
+        // Tick 40: the yard is finished by the commander's work.
+        world.game.tick = 40;
+        yard.build_remaining = 0.f;
+        out.note_finished(world, 3, 1);
+        out.note_frame(world, seen);
+
+        // Tick 50: a shot at the yard, a shot at the ground, a gift, then the
+        // yard dies and leaves its slot.
+        world.game.tick = 50;
+        oa::Projectile shot{};
+        shot.def = oa::oa_ref_from_index(0);
+        shot.source = oa::oa_unit_ref_from_slot(1);
+        shot.target.x = 7 << 16;
+        shot.target.z = 9 << 16;
+        const oa::FixedVec3 aim{(30 << 16) + 1, 0, -(40 << 16)};
+        out.note_shot(world, shot, &aim, 3);
+        out.note_shot(world, shot, nullptr, 0);
+        out.note_given(world, 0, 1);
+        out.note_died(world, 3);
+        out.note_died(world, 3); // the same death again writes nothing
+        yard.type_index = 0;
+        out.note_frame(world, seen);
+        out.close();
+    }
+    expect_same(
+        read_text(path),
+        "{\"kind\":\"created\",\"tick\":0,\"id\":1,\"slot\":0,\"type\":\"Lead\",\"x\":100,\"z\":"
+        "200}\n"
+        "{\"kind\":\"created\",\"tick\":5,\"id\":3,\"slot\":0,\"type\":\"Yard\",\"x\":120,\"z\":"
+        "210}\n"
+        "{\"kind\":\"builder\",\"tick\":40,\"id\":3,\"builder\":1}\n"
+        "{\"kind\":\"finished\",\"tick\":40,\"id\":3}\n"
+        "{\"kind\":\"shot\",\"tick\":50,\"id\":1,\"weapon\":\"Bolt\",\"target\":3,\"x\":30,\"z\":-"
+        "40}\n"
+        "{\"kind\":\"shot\",\"tick\":50,\"id\":1,\"weapon\":\"Bolt\",\"target\":null,\"x\":7,\"z\":"
+        "9}\n"
+        "{\"kind\":\"give\",\"tick\":50,\"from\":0,\"to\":1,\"what\":\"unit\",\"amount\":1}\n"
+        "{\"kind\":\"killed\",\"tick\":50,\"id\":3,\"slot\":0,\"type\":\"Yard\"}\n"
+    );
+}
+
+/// The bytes a reader that follows the file finds past what it has read.
+///
+/// @param path the file
+/// @param offset how much of it the reader already has; advanced
+/// @return the new bytes
+std::string read_on(const std::filesystem::path& path, std::size_t& offset) {
+    const std::string whole = read_text(path);
+    OA_CHECK(whole.size() >= offset);
+    if (whole.size() < offset)
+        return {};
+    std::string added = whole.substr(offset);
+    offset = whole.size();
+    return added;
+}
+
+void check_tailing_reader(const std::filesystem::path& directory) {
+    auto owned =
+        std::unique_ptr<oa::World, void (*)(oa::World*)>(oa::world_create(), oa::world_destroy);
+    OA_CHECK(owned != nullptr);
+    if (owned == nullptr)
+        return;
+    const oa::WorldCapacity capacity{8, 2, 0};
+    OA_CHECK(oa::world_alloc_tables(owned.get(), &capacity) != 0);
+    oa::World& world = *owned;
+    set_name(world.unit_defs[1].unit_name, sizeof world.unit_defs[1].unit_name, "Scout");
+    world.unit_defs[1].max_damage = 10;
+    for (uint32_t slot = 1; slot < world.unit_slot_count; ++slot) {
+        world.units[slot].type_index = 1;
+        world.units[slot].id = static_cast<uint16_t>(slot);
+        world.units[slot].health = 10;
+    }
+
+    const auto path = directory / "tail.jsonl";
+    std::size_t offset = 0;
+    std::size_t lines = 0;
+    oa::app::DemoExport out(path, oa::app::DemoExportFlush::by_caller);
+    // A reader that follows the file finds it empty until the first flush,
+    // and after each flush whole lines only: every line it reads ends with
+    // a newline and is one JSON object.
+    for (uint32_t tick = 1; tick <= 200; ++tick) {
+        world.game.tick = tick;
+        // Far more than a playback's 64 KiB chunk before the tick's flush.
+        for (uint32_t shot = 0; shot < 40; ++shot)
+            out.write_shot(tick, shot % 7 + 1, "Bolt", std::nullopt, static_cast<int32_t>(tick), 0);
+        out.write_tracks(tick, world, nullptr, nullptr);
+        OA_CHECK(read_on(path, offset).empty());
+        out.flush_lines();
+        const std::string added = read_on(path, offset);
+        OA_CHECK(!added.empty() && added.back() == '\n');
+        std::size_t start = 0;
+        while (start < added.size()) {
+            const auto end = added.find('\n', start);
+            OA_CHECK(end != std::string::npos);
+            if (end == std::string::npos)
+                break;
+            const std::string_view line(added.data() + start, end - start);
+            OA_CHECK(line.size() >= 2 && line.front() == '{' && line.back() == '}');
+            start = end + 1;
+            ++lines;
+        }
+    }
+    out.close();
+    OA_CHECK(lines == 200u * 41u);
+    OA_CHECK(read_on(path, offset).empty());
+}
+
 } // namespace
 
 int main() {
@@ -575,5 +790,10 @@ int main() {
     check_header(directory);
     check_records(directory);
     check_alliances();
+    const auto live = oa::test::make_scratch_directory("R27-demo-export");
+    check_tracks_spacing();
+    check_economy(live);
+    check_live_lines(live);
+    check_tailing_reader(live);
     return oa::test::check_exit_status();
 }

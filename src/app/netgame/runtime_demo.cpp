@@ -876,9 +876,19 @@ DemoExport* playback_export = nullptr;
 void (*playback_previous)(void*, uint32_t, const uint8_t*, std::size_t) = nullptr;
 bool playback_write_failed = false;
 
-/// The header for the recording now playing.
+/// The mod a header names. The base game, and a profile that only names
+/// that game, are not a mod.
 ///
-/// The base game, and a profile that only names that game, are not a mod.
+/// @param profile the mod the game loaded, or null
+/// @return the mod, or nothing for the base game
+std::optional<DemoExportMod> export_mod(const oa::data::mod_profile::ModProfile* profile) {
+    if (profile != nullptr && !profile->id.empty() && profile->id != "base-game" &&
+        profile->id != "ta-3.1c")
+        return DemoExportMod{profile->id, profile->version};
+    return std::nullopt;
+}
+
+/// The header for the recording now playing.
 ///
 /// @param session the playback
 /// @param profile the mod the game loaded, or null
@@ -894,9 +904,7 @@ header_for(const demo::DemoSession& session, const oa::data::mod_profile::ModPro
         described.recorder = std::string(oa::formats::tad::sector_text(*sector));
     described.unit_table_sha256 =
         oa::formats::oademo::unit_table_digest(recording.unit_checks).sha256;
-    if (profile != nullptr && !profile->id.empty() && profile->id != "base-game" &&
-        profile->id != "ta-3.1c")
-        described.mod = DemoExportMod{profile->id, profile->version};
+    described.mod = export_mod(profile);
     described.players.reserve(recording.players.size());
     for (std::size_t index = 0; index < recording.players.size(); ++index) {
         const auto& recorded = recording.players[index];
@@ -1009,7 +1017,300 @@ struct ExportHook {
     ~ExportHook() { disarm(); }
 };
 
+/// Each recorded player's economy for an economy line of a playback.
+///
+/// Stored amounts and capacities are the player's record, which the
+/// recording's economy records keep up to date. Income and spending are the
+/// figures the last two of that player's economy records imply
+/// (demo_income_for_display), zero until two have arrived.
+///
+/// @param session the playback
+/// @param world the replay's world
+/// @param players how many recorded players, from slot 0
+/// @return one entry per recorded player
+std::vector<DemoExportEconomy>
+recorded_economy(const demo::DemoSession& session, const oa::World& world, uint8_t players) {
+    std::vector<DemoExportEconomy> rows;
+    rows.reserve(players);
+    for (uint8_t slot = 0; slot < players && slot < OA_PLAYER_COUNT; ++slot) {
+        DemoExportEconomy figures = DemoExport::economy_of(world, slot);
+        const demo::ShownIncome& shown = session.shown_income[slot];
+        figures.metal_income = shown.taken ? shown.metal : 0.f;
+        figures.metal_spending = shown.taken ? shown.metal_used : 0.f;
+        figures.energy_income = shown.taken ? shown.energy : 0.f;
+        figures.energy_spending = shown.taken ? shown.energy_used : 0.f;
+        rows.push_back(figures);
+    }
+    return rows;
+}
+
 } // namespace
+
+// A live match's export (--match-export): the file, what it last saw of the
+// units, the match it follows and the listener that hears that match.
+struct MatchExport {
+    std::optional<DemoExport> file;
+    std::vector<DemoExportWatch> seen;
+    /// The match the export follows. The export ends when another runs.
+    sim::match_runtime::Match* followed = nullptr;
+    sim::match_runtime::EventListenerId listener = 0;
+    /// The ticks between two tracks lines.
+    uint32_t spacing = demo_export_tracks_ticks;
+    /// The last tick whose lines are written.
+    uint32_t written_tick = 0;
+    /// How many player slots, from 0, get alliance lines.
+    uint8_t alliance_slots = 0;
+    /// The header's players, by slot: their economy and end lines.
+    std::vector<uint8_t> seats;
+    /// A line could not be made or written; nothing more is written.
+    bool failed = false;
+};
+
+namespace {
+
+/// Runs one of the export's writes. A failure stops the export's writing and
+/// never reaches the match: the listener's calls run inside a tick.
+///
+/// @param live the export
+/// @param write the write
+template <class Write>
+void live_write(MatchExport& live, const Write& write) noexcept {
+    if (live.failed || !live.file)
+        return;
+    try {
+        write();
+    } catch (...) {
+        live.failed = true;
+    }
+}
+
+/// The listener's report of a unit created: its created line, held.
+void live_unit_created(void* context, const oa::World& world, uint16_t unit) {
+    auto& live = *static_cast<MatchExport*>(context);
+    live_write(live, [&] { live.file->note_created(world, unit); });
+}
+
+/// The listener's report of a unit finished: its builder line, held.
+void live_unit_finished(void* context, const oa::World& world, uint16_t unit, uint16_t builder) {
+    auto& live = *static_cast<MatchExport*>(context);
+    live_write(live, [&] { live.file->note_finished(world, unit, builder); });
+}
+
+/// The listener's report of a shot placed: a weapon's shot gets its shot line,
+/// held. A burst's later shots and a meteor are not written, as a recording
+/// carries neither.
+void live_shot_placed(
+    void* context,
+    const oa::World& world,
+    const oa::Projectile& shot,
+    sim::match_runtime::ShotSource source,
+    const oa::FixedVec3* aim,
+    uint16_t target_unit
+) {
+    if (source != sim::match_runtime::ShotSource::weapon)
+        return;
+    auto& live = *static_cast<MatchExport*>(context);
+    live_write(live, [&] { live.file->note_shot(world, shot, aim, target_unit); });
+}
+
+/// The listener's report of a death starting: the unit's killed line, held.
+void live_unit_died(
+    void* context,
+    const oa::World& world,
+    uint16_t unit,
+    const sim::match_runtime::KillOutcome& /*outcome*/,
+    bool /*settled_elsewhere*/
+) {
+    auto& live = *static_cast<MatchExport*>(context);
+    live_write(live, [&] { live.file->note_died(world, unit); });
+}
+
+/// The listener's report of a unit given to another player: its gift line, held.
+void live_unit_given(
+    void* context,
+    const oa::World& world,
+    uint16_t /*unit*/,
+    uint16_t /*copy*/,
+    uint8_t from,
+    uint8_t to
+) {
+    auto& live = *static_cast<MatchExport*>(context);
+    live_write(live, [&] { live.file->note_given(world, from, to); });
+}
+
+/// Writes the lines of the tick the followed match just played, then sends
+/// every held line to the file.
+///
+/// @param live the export
+/// @param world the followed match's world
+void write_live_tick(MatchExport& live, const oa::World& world) {
+    const uint32_t played = world.game.tick;
+    if (played == live.written_tick)
+        return;
+    live.written_tick = played;
+    live_write(live, [&] {
+        live.file->note_frame(world, live.seen);
+        live.file->note_alliances(played, world, live.alliance_slots);
+        if (demo_export_tracks_due(played, live.spacing)) {
+            live.file->write_tracks(played, world, velocity_along, live.followed);
+            std::vector<DemoExportEconomy> rows;
+            rows.reserve(live.seats.size());
+            for (const uint8_t seat : live.seats)
+                rows.push_back(DemoExport::economy_of(world, seat));
+            live.file->write_economy(played, rows);
+        }
+        live.file->flush_lines();
+    });
+}
+
+/// Says once that the live match's export could not be written.
+void report_live_export_failure() {
+    std::printf("match export: could not write the file\n");
+    std::fflush(stdout);
+}
+
+} // namespace
+
+void NetworkPlay::destroy_match_export(MatchExport* live) noexcept {
+    delete live;
+}
+
+void NetworkPlay::follow_match_export() {
+    if (match_export_ended_ || net_options().match_export.empty())
+        return;
+    auto* running = runtime_.running_match();
+    if (match_export_ != nullptr) {
+        // Another match ends the export of the one it followed.
+        if (running != match_export_->followed) {
+            finish_match_export();
+            return;
+        }
+        write_live_tick(*match_export_, running->state());
+        if (match_export_->failed) {
+            finish_match_export();
+        }
+        return;
+    }
+    // A network match and a replay are multiplayer sessions, and take their
+    // steps before this is asked.
+    if (running == nullptr || demo_)
+        return;
+    const auto session_kind = runtime_.running_session_kind();
+    if (session_kind != oa::data::campaign::SessionKind::skirmish &&
+        session_kind != oa::data::campaign::SessionKind::campaign)
+        return;
+    const oa::World& world = running->state();
+    auto live = std::unique_ptr<MatchExport, void (*)(MatchExport*) noexcept>(
+        new MatchExport(), destroy_match_export
+    );
+    live->followed = running;
+    live->spacing = net_options().export_tracks.value_or(demo_export_tracks_ticks);
+    live->written_tick = world.game.tick;
+    DemoExportHeader described;
+    // A mission's map is named as its OTA names it, as its recording names it.
+    described.map = runtime_.played_map_name();
+    if (session_kind == oa::data::campaign::SessionKind::campaign) {
+        const auto facts = runtime_.running_mission_facts();
+        if (!facts.map_title.empty())
+            described.map = facts.map_title;
+    }
+    described.recorder = std::string(recorder_program_line());
+    described.unit_table_sha256 = match_unit_table_sha256(world);
+    described.mod = export_mod(runtime_.mod_profile());
+    // The players a recording of the match lists: this machine's player and
+    // each computer player, by slot.
+    for (uint8_t slot = 0; slot < OA_PLAYER_COUNT; ++slot) {
+        const auto& player = world.game.players[slot];
+        if (player.in_use == 0 ||
+            (player.status != OA_PLAYER_STATUS_LOCAL && player.status != OA_PLAYER_STATUS_COMPUTER))
+            continue;
+        const auto& setup = world.player_info[slot];
+        std::string name;
+        for (std::size_t index = 0; index < sizeof player.name && player.name[index] != '\0';
+             ++index)
+            name.push_back(player.name[index]);
+        described.players.push_back(header_player(
+            slot, setup.side, setup.color, (setup.options & OA_SETUP_OPTION_WATCHER) != 0, name
+        ));
+        live->seats.push_back(slot);
+        live->alliance_slots = static_cast<uint8_t>(slot + 1);
+    }
+    try {
+        live->file.emplace(net_options().match_export, DemoExportFlush::by_caller);
+        live->file->write_header(described);
+        live->file->introduce_units(world, live->seen);
+        live->file->note_alliances(world.game.tick, world, live->alliance_slots);
+        live->file->flush_lines();
+    } catch (const std::exception&) {
+        match_export_ended_ = true;
+        report_live_export_failure();
+        return;
+    }
+    sim::match_runtime::EventHooks hooks{};
+    hooks.context = live.get();
+    hooks.unit_created = live_unit_created;
+    hooks.unit_finished = live_unit_finished;
+    hooks.shot_placed = live_shot_placed;
+    hooks.unit_died = live_unit_died;
+    hooks.unit_given = live_unit_given;
+    live->listener = running->add_event_listener(hooks);
+    if (live->listener == 0) {
+        // The file keeps what was written; it has no end line.
+        match_export_ended_ = true;
+        try {
+            live->file->close();
+        } catch (const std::exception&) {
+        }
+        std::printf("match export: the match holds no more listeners\n");
+        std::fflush(stdout);
+        return;
+    }
+    match_export_ = std::move(live);
+}
+
+void NetworkPlay::finish_match_export() noexcept {
+    if (match_export_ == nullptr)
+        return;
+    auto live = std::move(match_export_);
+    match_export_ended_ = true;
+    auto* running = runtime_.running_match();
+    const bool present = running != nullptr && running == live->followed;
+    if (present && live->listener != 0)
+        (void)running->remove_event_listener(live->listener);
+    live->listener = 0;
+    if (!live->file) {
+        report_live_export_failure();
+        return;
+    }
+    bool written = !live->failed;
+    if (written && present) {
+        const oa::World& world = running->state();
+        write_live_tick(*live, world);
+        live_write(*live, [&] {
+            std::vector<DemoExportSeat> seats;
+            seats.reserve(live->seats.size());
+            for (const uint8_t seat : live->seats)
+                seats.push_back(DemoExport::seat_of(world, seat));
+            char summary[96];
+            std::snprintf(
+                summary,
+                sizeof summary,
+                "match summary: tick %u, digest %016llx",
+                world.game.tick,
+                static_cast<unsigned long long>(demo::demo_world_digest(&world))
+            );
+            live->file->write_end(world.game.tick, seats, summary);
+        });
+        written = !live->failed;
+    }
+    try {
+        live->file->close();
+    } catch (...) {
+        written = false;
+    }
+    if (!written)
+        report_live_export_failure();
+}
 
 // Replays up to ticks networked ticks and reports the full unit records the
 // recording carried for the first recorded player's first unit, and how far
@@ -1083,6 +1384,7 @@ int NetworkPlay::run_headless_demo(std::size_t ticks) {
     const auto recorded_players = static_cast<uint8_t>(
         std::min(playback.demo.players.size(), static_cast<std::size_t>(OA_PLAYER_COUNT))
     );
+    const uint32_t tracks_spacing = net_options().export_tracks.value_or(demo_export_tracks_ticks);
     if (!net_options().demo_export.empty()) {
         try {
             playback_file.emplace(net_options().demo_export);
@@ -1111,8 +1413,12 @@ int NetworkPlay::run_headless_demo(std::size_t ticks) {
         export_write([&] {
             playback_file->note_frame(world, build_seen);
             playback_file->note_alliances(world.game.tick, world, recorded_players);
-            if (world.game.tick % 30u == 0)
+            if (demo_export_tracks_due(world.game.tick, tracks_spacing)) {
                 playback_file->write_tracks(world.game.tick, world, velocity_along, demo_->match);
+                playback_file->write_economy(
+                    world.game.tick, recorded_economy(*demo_, world, recorded_players)
+                );
+            }
         });
         // A replay seat's result is decided when the recorded game is.
         runtime_.follow_replay_outcome();

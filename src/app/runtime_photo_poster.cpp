@@ -24,6 +24,7 @@
 #include <cstdint>
 #include <cstring>
 #include <exception>
+#include <functional>
 #include <limits>
 #include <optional>
 #include <string>
@@ -427,6 +428,41 @@ std::string Runtime::photo_poster_reason(photo::SizeLock lock, int32_t limit) {
     return {};
 }
 
+bool Runtime::draw_poster_strips(
+    const photo::PosterArea& area,
+    int32_t strip_width,
+    int32_t strip_height,
+    const std::function<bool(const photo::PosterStrip&, const std::vector<uint8_t>&)>& take
+) {
+    if (match_ == nullptr || !selected_tnt_)
+        return false;
+    const std::vector<photo::PosterStrip> strips =
+        photo::poster_strips(area, strip_width, strip_height);
+    if (strips.empty())
+        return false;
+    try {
+        return restoring_photo_window([&] {
+            for (const photo::PosterStrip& strip : strips) {
+                const int32_t draw_height = strip.height + strip.skip_rows;
+                if (strip.width <= 0 || draw_height <= 0 || strip.width > photo::kProcessorEdge ||
+                    draw_height > photo::kProcessorEdge)
+                    return false;
+                match_camera_x_ = strip.camera_x;
+                match_camera_z_ = strip.camera_z;
+                exact_view_.held = false;
+                std::vector<uint8_t> drawn;
+                if (!draw_processor_photo(drawn, strip.width, draw_height, 1.0))
+                    return false;
+                if (!take(strip, drawn))
+                    return false;
+            }
+            return true;
+        });
+    } catch (const std::exception&) {
+        return false;
+    }
+}
+
 bool Runtime::capture_poster(std::vector<uint8_t>& rgb, uint32_t& width, uint32_t& height) {
     rgb.clear();
     width = 0;
@@ -453,33 +489,15 @@ bool Runtime::capture_poster(std::vector<uint8_t>& rgb, uint32_t& width, uint32_
         return false;
 
     if (machine.kind == photo::CaptureKind::processor) {
-        const std::vector<photo::PosterStrip> strips =
-            photo::poster_strips(chosen.area, plan.view.area.width, plan.view.area.height);
-        if (strips.empty())
-            return false;
         std::vector<uint8_t> picture(static_cast<std::size_t>(pixels) * 3U, 0);
-        bool drew = false;
-        try {
-            drew = restoring_photo_window([&] {
-                for (const photo::PosterStrip& strip : strips) {
-                    const int32_t draw_height = strip.height + strip.skip_rows;
-                    if (strip.width <= 0 || draw_height <= 0 ||
-                        strip.width > photo::kProcessorEdge || draw_height > photo::kProcessorEdge)
-                        return false;
-                    match_camera_x_ = strip.camera_x;
-                    match_camera_z_ = strip.camera_z;
-                    exact_view_.held = false;
-                    std::vector<uint8_t> drawn;
-                    if (!draw_processor_photo(drawn, strip.width, draw_height, 1.0))
-                        return false;
-                    if (!blit_strip(picture, chosen.area.width, strip, drawn))
-                        return false;
-                }
-                return true;
-            });
-        } catch (const std::exception&) {
-            return false;
-        }
+        const bool drew = draw_poster_strips(
+            chosen.area,
+            plan.view.area.width,
+            plan.view.area.height,
+            [&](const photo::PosterStrip& strip, const std::vector<uint8_t>& drawn) {
+                return blit_strip(picture, chosen.area.width, strip, drawn);
+            }
+        );
         if (!drew)
             return false;
         rgb = std::move(picture);

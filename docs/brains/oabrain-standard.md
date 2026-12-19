@@ -1447,6 +1447,7 @@ Where a method takes a queue flag, a missing flag is false.
 | `unit:stop()` | Stop. |
 | `unit:on(flag)` | Sets the active bit. Returns true when nothing needed changing. |
 | `unit:cloak(flag)` | Cloak. |
+| `unit:stockpile([count [, weapon]])` | Builds rounds for a weapon that stockpiles them, as a silo's build-missile button does. `count` is 1 to 1000, and the default is 1. `weapon` is the weapon slot, 1 to 3, and the default is 1. A bad count is `stockpile expects a count from 1 to 1000`. A bad weapon is `stockpile expects a weapon from 1 to 3`. |
 | `unit:self_destruct()` | Toggles self-destruct for that one unit. |
 | `unit:stance(table)` | `move` is `hold`, `manoeuvre` or `roam`. `fire` is `hold`, `return` or `at_will`. A bad move is `stance expects ` and then those three words in quotes. A bad fire is `stance expects ` and then `hold`, `return` and `at_will` in quotes. A value that is not a table is `stance expects a table`. |
 

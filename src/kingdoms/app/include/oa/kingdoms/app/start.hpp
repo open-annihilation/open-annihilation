@@ -161,6 +161,9 @@ struct Launch {
     /// and printed. The original computer player has one profile, so the word
     /// does not change its orders.
     std::string brain_levels{};
+    /// Sides for those seats (`--brain-sides`), two numbers in the game's
+    /// side list. Empty leaves seat 1 on side 0 and seat 2 on side 1.
+    std::string brain_sides{};
     /// Map named by `--brain-map`. Empty when that option was not given.
     /// `--terrain` wins when both name a map.
     std::string brain_map{};

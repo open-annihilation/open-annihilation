@@ -74,6 +74,11 @@ struct NamedCount {
     int32_t count{};
 };
 
+struct StockpileAsk {
+    int32_t weapon_slot{};
+    int32_t count{};
+};
+
 struct SpecialAsk {
     sim::ground_orders::Point point{};
     uint16_t target{};
@@ -744,6 +749,24 @@ bool engine_cloak(Seat& seat, uint16_t slot, void* context) {
     return !match.order_refused(match.issue_cloak(slot, *on));
 }
 
+bool engine_stockpile(Seat& seat, uint16_t slot, void* context) {
+    const auto* ask = static_cast<const StockpileAsk*>(context);
+    PlayedOrder asked = played_named("stockpile", slot);
+    asked.number = ask->count;
+    if (const auto played = played_by_game(seat, asked))
+        return *played;
+    if (note_refused(seat, "stockpile", slot))
+        return true;
+    const int64_t numbers[] = {
+        static_cast<int64_t>(slot),
+        static_cast<int64_t>(ask->weapon_slot),
+        static_cast<int64_t>(ask->count),
+    };
+    log_order(seat, "stockpile", numbers, 3);
+    match_runtime::Match& match = *seat.match;
+    return !match.order_refused(match.issue_build_weapon(slot, ask->weapon_slot, ask->count));
+}
+
 bool engine_destruct(Seat& seat, uint16_t slot, void*) {
     if (const auto played = played_by_game(seat, played_named("self_destruct", slot)))
         return *played;
@@ -1180,6 +1203,35 @@ int method_cloak(lua_State* state) {
     return finish(state, give_order(*seat, give));
 }
 
+int method_stockpile(lua_State* state) {
+    UnitRef actor{};
+    if (check_unit(state, 1, "stockpile", &actor) != 0)
+        return 0;
+    lua_Integer count = 1;
+    if (!lua_isnoneornil(state, 2)) {
+        if (lua_isinteger(state, 2) == 0)
+            return luaL_error(state, "stockpile expects a count from 1 to 1000");
+        count = lua_tointeger(state, 2);
+        if (count < 1 || count > 1000)
+            return luaL_error(state, "stockpile expects a count from 1 to 1000");
+    }
+    lua_Integer weapon = 1;
+    if (!lua_isnoneornil(state, 3)) {
+        if (lua_isinteger(state, 3) == 0)
+            return luaL_error(state, "stockpile expects a weapon from 1 to 3");
+        weapon = lua_tointeger(state, 3);
+        if (weapon < 1 || weapon > 3)
+            return luaL_error(state, "stockpile expects a weapon from 1 to 3");
+    }
+    Seat* seat = charged_seat(state, "stockpile");
+    StockpileAsk ask{static_cast<int32_t>(weapon - 1), static_cast<int32_t>(count)};
+    Give give;
+    give.actor = actor;
+    give.engine = engine_stockpile;
+    give.context = &ask;
+    return finish(state, give_order(*seat, give));
+}
+
 int method_self_destruct(lua_State* state) {
     UnitRef actor{};
     if (check_unit(state, 1, "self_destruct", &actor) != 0)
@@ -1489,6 +1541,7 @@ void add_order_methods(lua_State* state) {
     add_unit_method(state, "stop", Access::always, method_stop);
     add_unit_method(state, "on", Access::always, method_on);
     add_unit_method(state, "cloak", Access::always, method_cloak);
+    add_unit_method(state, "stockpile", Access::always, method_stockpile);
     add_unit_method(state, "self_destruct", Access::always, method_self_destruct);
     add_unit_method(state, "stance", Access::always, method_stance);
 }
