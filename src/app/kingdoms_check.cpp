@@ -44,9 +44,11 @@ view::ControlKind KingdomsCheck::next(
         failure_ = "Game files reported a problem: " + model.detail;
         return none;
     }
-    if (model.step == view::Step::copying) {
+    // The package hash and the copy both run off this thread. Keep polling until they finish.
+    if (model.step == view::Step::looking || model.step == view::Step::copying) {
         if (idle)
-            failure_ = "the screen stopped polling the copy";
+            failure_ = model.step == view::Step::looking ? "the screen stopped polling the package"
+                                                         : "the screen stopped polling the copy";
         return none;
     }
     if (model.step != expected_) {

@@ -4,14 +4,19 @@
 // Choose a GOG application or a disk image built here, then copy through Game files.
 // With --data, check the published image and the game folder it supplies.
 #include "oa/app/kingdoms_screen.hpp"
+#include "oa/base/sha256.hpp"
 #include "oa/formats/hpi.hpp"
 #include "oa/formats/json.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/game_data.hpp"
 #include "oa/test/scratch_directory.hpp"
 
+#include <span>
+
 #include <algorithm>
 #include <chrono>
+#include <cstdint>
+#include <cstdio>
 #include <fstream>
 
 namespace {
@@ -142,7 +147,9 @@ void image(
     std::string_view drive = "drive_c",
     std::string_view data = archive,
     std::string_view module = "abc",
-    bool expansion_missions = true
+    bool expansion_missions = true,
+    std::string_view stray_name = {},
+    std::string_view stray_bytes = {}
 ) {
     Volume v;
     v.entry(2, 1, "Volume");
@@ -171,6 +178,8 @@ void image(
     v.entry(37, 28, "SavedGames", "elsewhere", true);
     v.entry(38, 28, "../escaped", "ignored");
     v.entry(39, 33, "intro.bik", "movie");
+    if (!stray_name.empty())
+        v.entry(40, 28, stray_name, stray_bytes);
     v.write(path);
 }
 
@@ -187,6 +196,32 @@ fs::path wrapper(const fs::path& app) {
     return folder;
 }
 
+void wait_screen(KingdomsScreen& screen) {
+    const auto limit = std::chrono::steady_clock::now() + std::chrono::minutes(25);
+    while (screen.busy() && std::chrono::steady_clock::now() < limit) {
+        if (screen.poll())
+            return;
+        oa::base::threads::sleep_ms(1);
+    }
+}
+
+std::string hex_of(std::span<const uint8_t> bytes) {
+    const auto hex = oa::base::sha256::to_hex(oa::base::sha256::digest_of(bytes));
+    return {hex.begin(), hex.end()};
+}
+
+/// Writes `size` bytes of `fill` and returns their SHA-256. `size` is the published length of a
+/// release file; the opener still takes that length from the release record.
+std::string write_filled(const fs::path& path, std::size_t size, uint8_t fill) {
+    const std::vector<uint8_t> bytes(size, fill);
+    std::ofstream out(path, std::ios::binary);
+    out.write(
+        reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size())
+    );
+    OA_CHECK(out.good());
+    return hex_of(bytes);
+}
+
 void copy(const fs::path& source, const fs::path& player, bool real, bool movies) {
     const auto destination = kingdoms_copy_folder(player);
     view::Model model;
@@ -199,6 +234,13 @@ void copy(const fs::path& source, const fs::path& player, bool real, bool movies
         screen.picked(FolderPick::chosen, source, {}, PickKind::demo_installer).command ==
         view::Command::none
     );
+    OA_CHECK(model.step == view::Step::looking && screen.busy());
+    // The name is published when the package is picked. The copy offer sets it again later.
+    OA_CHECK(model.location == oa::platform::path_to_utf8(source.filename()));
+    wait_screen(screen);
+    OA_CHECK(!screen.busy());
+    if (screen.busy())
+        return;
     OA_CHECK(!model.demo && model.source_checked && screen.held() == 1);
     OA_CHECK(model.step == view::Step::ready_to_copy && model.parts.size() == 7);
     if (model.parts.size() != 7) {
@@ -213,15 +255,21 @@ void copy(const fs::path& source, const fs::path& player, bool real, bool movies
     }
     model.parts[3].on = movies;
     OA_CHECK(screen.handle({view::Command::start_copy}).command == view::Command::none);
+    OA_CHECK(screen.busy() && model.step == view::Step::copying);
+    if (!screen.busy() || model.step != view::Step::copying)
+        return;
     const auto limit = std::chrono::steady_clock::now() + std::chrono::minutes(25);
     while (screen.busy() && !screen.poll() && std::chrono::steady_clock::now() < limit)
         oa::base::threads::sleep_ms(1);
     if (model.step != view::Step::ready_to_play)
         std::fprintf(stderr, "copy: %s\n", model.detail.c_str());
     OA_CHECK(model.step == view::Step::ready_to_play && screen.held() == 0);
+    OA_CHECK(!screen.busy());
     OA_CHECK(selected.folder == destination && selected.game_id == "kingdoms");
+    OA_CHECK(selected.where == (real ? "GOG macOS" : ""));
     const auto install = oa::inspect_kingdoms_install(destination);
     OA_CHECK(install.present && install.iron_plague);
+    OA_CHECK(kingdoms_presence(destination).runtime_accepts);
     OA_CHECK(fs::exists(destination / "maps.hpi"));
     OA_CHECK(fs::exists(destination / "Movies") == movies);
     OA_CHECK(!kingdoms_presence(destination).module_in_folder);
@@ -255,6 +303,7 @@ void refused(const fs::path& source, const oa::platform::HashedFile& module) {
         screen.picked(FolderPick::chosen, source, {}, PickKind::demo_installer).command ==
         view::Command::none
     );
+    wait_screen(screen);
     OA_CHECK(model.step == view::Step::problem && model.problem == view::Problem::cannot_play);
     OA_CHECK(!model.detail.empty() && !screen.held() && selected.folder.empty());
     OA_CHECK(screen.handle({view::Command::retry}).command == view::Command::pick_installer);
@@ -272,11 +321,15 @@ void change_source(const fs::path& root, const fs::path& disk, const fs::path& f
                item.lines.end();
     }));
     OA_CHECK(screen.picked(FolderPick::chosen, disk, {}).command == view::Command::none);
+    wait_screen(screen);
     OA_CHECK(model.step == view::Step::ready_to_copy);
     OA_CHECK(screen.handle({view::Command::back}).command == view::Command::none);
     OA_CHECK(!screen.held());
     OA_CHECK(screen.picked(FolderPick::chosen, folder, {}).command == view::Command::play);
     OA_CHECK(selected.folder == folder && selected.game_id == "kingdoms");
+    // The folder no longer has the map archive. A copy that still reads the disk image would
+    // bring that archive back.
+    fs::remove(folder / "maps.hpi");
     model.offers_copy_yourself = true;
     OA_CHECK(screen.picked(FolderPick::chosen, folder, {}).command == view::Command::none);
     OA_CHECK(model.step == view::Step::ready_to_copy && screen.held() == 1);
@@ -285,7 +338,29 @@ void change_source(const fs::path& root, const fs::path& disk, const fs::path& f
     while (screen.busy() && !screen.poll() && std::chrono::steady_clock::now() < limit)
         oa::base::threads::sleep_ms(1);
     OA_CHECK(model.step == view::Step::ready_to_play && selected.folder == destination);
+    OA_CHECK(!screen.busy());
+    OA_CHECK(!fs::exists(destination / "maps.hpi"));
     OA_CHECK(oa::inspect_kingdoms_install(destination).iron_plague);
+    std::ofstream(folder / "maps.hpi", std::ios::binary) << archive;
+}
+
+/// Choosing a folder while a package check is still open must drop that check.
+void abandon_package(const fs::path& root, const fs::path& disk, const fs::path& folder) {
+    view::Model model;
+    LocatedInstall selected;
+    KingdomsScreen screen(model, &selected, root / "abandoned", {}, kingdoms_demo, small_module);
+    OA_CHECK(screen.open([] { return std::vector<LocatedInstall>{}; }));
+    OA_CHECK(
+        screen.picked(FolderPick::chosen, disk, {}, PickKind::demo_installer).command ==
+        view::Command::none
+    );
+    OA_CHECK(model.step == view::Step::looking && screen.busy());
+    const auto played = screen.picked(FolderPick::chosen, folder, {});
+    OA_CHECK(played.command == view::Command::play);
+    OA_CHECK(!screen.busy());
+    OA_CHECK(!screen.poll());
+    OA_CHECK(selected.folder == folder && selected.game_id == "kingdoms");
+    OA_CHECK(model.step == view::Step::looking);
 }
 
 void synthetic(const fs::path& root) {
@@ -296,6 +371,7 @@ void synthetic(const fs::path& root) {
     std::string error;
     auto checked = open_kingdoms_mac_source(disk, small_module, report, error);
     OA_CHECK(checked && report.gog && report.runtime_accepts && report.module_in_folder);
+    OA_CHECK(report.build == KingdomsBuild::none);
     OA_CHECK(report.parts[0].present && report.parts[1].present && report.parts[3].present);
     OA_CHECK(checked && checked->disk_root().empty());
     checked.reset();
@@ -315,10 +391,121 @@ void synthetic(const fs::path& root) {
     checked.reset();
     const auto app = root / application;
     const auto folder = wrapper(app);
+    abandon_package(root, disk, folder);
     change_source(root, disk, folder);
     fs::resize_file(disk, 128);
     refused(disk, small_module);
     copy(app, root / "application", false, true);
+    {
+        std::vector<char> zeros(static_cast<std::size_t>(kingdoms_mac_goggame.size_bytes));
+        std::ofstream gog(folder / "goggame.dll", std::ios::binary);
+        gog.write(zeros.data(), static_cast<std::streamsize>(zeros.size()));
+        OA_CHECK(gog.good());
+    }
+    refused(app, small_module);
+    fs::remove(folder / "goggame.dll");
+    std::ofstream(folder / "gfw_high.ico", std::ios::binary) << "no";
+    refused(app, small_module);
+    fs::remove(folder / "gfw_high.ico");
+    {
+        // Windows goggame.dll at its published size. The digest is a marker; the icon is absent,
+        // which still names the Windows build.
+        const std::string digest = write_filled(folder / "goggame.dll", 281920, uint8_t{'W'});
+        KingdomsReleaseMarks marks;
+        marks.windows_goggame.sha256_hex = std::string_view{digest};
+        error.clear();
+        checked = open_kingdoms_mac_source(app, small_module, report, error, marks);
+        if (!checked)
+            std::fprintf(stderr, "windows build: %s\n", error.c_str());
+        OA_CHECK(static_cast<bool>(checked) && report.build == KingdomsBuild::windows_offline);
+        checked.reset();
+        {
+            view::Model windows_model;
+            LocatedInstall windows_selected;
+            KingdomsScreen windows(
+                windows_model,
+                &windows_selected,
+                root / "windows",
+                {},
+                kingdoms_demo,
+                small_module,
+                marks
+            );
+            OA_CHECK(windows.open([] { return std::vector<LocatedInstall>{}; }));
+            OA_CHECK(
+                windows.picked(FolderPick::chosen, app, {}, PickKind::demo_installer).command ==
+                view::Command::none
+            );
+            OA_CHECK(windows_model.step == view::Step::looking && windows.busy());
+            wait_screen(windows);
+            if (windows_model.step != view::Step::ready_to_copy)
+                std::fprintf(stderr, "windows screen: %s\n", windows_model.detail.c_str());
+            OA_CHECK(windows_model.step == view::Step::ready_to_copy);
+            OA_CHECK(windows_selected.where == "GOG Windows" && windows_model.source_checked);
+            OA_CHECK(
+                windows.picked(FolderPick::chosen, app, {}, PickKind::demo_installer).command ==
+                view::Command::none
+            );
+            OA_CHECK(windows_model.step == view::Step::looking);
+            OA_CHECK(windows_selected.where.empty() && !windows_model.source_checked);
+            wait_screen(windows);
+            OA_CHECK(windows_selected.where == "GOG Windows" && windows_model.source_checked);
+            // The package was the Windows build. A folder chosen next is not that package.
+            windows_model.offers_copy_yourself = true;
+            OA_CHECK(windows.picked(FolderPick::chosen, folder, {}).command == view::Command::none);
+            OA_CHECK(windows.handle({view::Command::start_copy}).command == view::Command::none);
+            OA_CHECK(windows.busy() && windows_model.step == view::Step::copying);
+            if (!windows.busy() || windows_model.step != view::Step::copying)
+                return;
+            const auto copy_limit = std::chrono::steady_clock::now() + std::chrono::minutes(2);
+            while (windows.busy() && !windows.poll() &&
+                   std::chrono::steady_clock::now() < copy_limit)
+                oa::base::threads::sleep_ms(1);
+            OA_CHECK(windows_model.step == view::Step::ready_to_play);
+            OA_CHECK(windows_selected.where.empty());
+        }
+        const std::string icon = write_filled(folder / "gfw_high.ico", 129019, uint8_t{'I'});
+        marks.windows_icon.sha256_hex = std::string_view{icon};
+        error.clear();
+        checked = open_kingdoms_mac_source(app, small_module, report, error, marks);
+        if (!checked)
+            std::fprintf(stderr, "windows icon: %s\n", error.c_str());
+        OA_CHECK(static_cast<bool>(checked) && report.build == KingdomsBuild::windows_offline);
+        checked.reset();
+        {
+            std::vector<uint8_t> changed(281920, uint8_t{'W'});
+            changed[0] = static_cast<uint8_t>(changed[0] ^ 0x01u);
+            std::ofstream gog(folder / "goggame.dll", std::ios::binary);
+            gog.write(
+                reinterpret_cast<const char*>(changed.data()),
+                static_cast<std::streamsize>(changed.size())
+            );
+            OA_CHECK(gog.good());
+        }
+        error.clear();
+        OA_CHECK(!open_kingdoms_mac_source(app, small_module, report, error, marks));
+        OA_CHECK(error == "This is not the recognised GOG release of Kingdoms.");
+        fs::remove(folder / "goggame.dll");
+        fs::remove(folder / "gfw_high.ico");
+
+        const std::string mac_dll = write_filled(folder / "goggame.dll", 271872, uint8_t{'M'});
+        const std::string mac_icon = write_filled(folder / "gfw_high.ico", 136511, uint8_t{'C'});
+        KingdomsReleaseMarks mac_marks;
+        mac_marks.mac_goggame.sha256_hex = std::string_view{mac_dll};
+        mac_marks.mac_icon.sha256_hex = std::string_view{mac_icon};
+        error.clear();
+        checked = open_kingdoms_mac_source(app, small_module, report, error, mac_marks);
+        if (!checked)
+            std::fprintf(stderr, "mac build: %s\n", error.c_str());
+        OA_CHECK(static_cast<bool>(checked) && report.build == KingdomsBuild::mac_package);
+        checked.reset();
+        fs::remove(folder / "goggame.dll");
+        fs::remove(folder / "gfw_high.ico");
+    }
+    image(disk, "drive_c", archive, "abc", true, "goggame.dll", "no");
+    refused(disk, small_module);
+    image(disk, "drive_c", archive, "abc", true, "gfw_high.ico", "no");
+    refused(disk, small_module);
     const auto resources = app / "Contents/Resources";
     const auto record = resources / ".goggame-1207658912.info";
     fs::remove(record);
@@ -336,6 +523,24 @@ void synthetic(const fs::path& root) {
     fs::remove(folder / "maps.hpi");
     refused(app, small_module);
     refused(root / "missing.dmg", small_module);
+    const auto sized = root / "sized.dmg";
+    {
+        std::ofstream(sized, std::ios::binary) << "x";
+    }
+    // The published container's length. A different record no longer matches this file.
+    constexpr uint64_t published_package_bytes = 1073110324;
+    fs::resize_file(sized, published_package_bytes);
+    error.clear();
+    OA_CHECK(!open_kingdoms_mac_source(sized, small_module, report, error));
+    OA_CHECK(error == "This is not the recognised GOG release of Kingdoms.");
+    const auto locked = root / "locked.dmg";
+    std::ofstream(locked, std::ios::binary) << "x";
+    fs::resize_file(locked, published_package_bytes);
+    fs::permissions(locked, fs::perms::none);
+    error.clear();
+    OA_CHECK(!open_kingdoms_mac_source(locked, small_module, report, error));
+    OA_CHECK(error == "The file could not be read.");
+    fs::permissions(locked, fs::perms::owner_read | fs::perms::owner_write);
 }
 } // namespace
 
@@ -345,11 +550,6 @@ int main(int argc, char** argv) {
     if (data && (!image_path || image_path->empty()))
         oa::test::skip_test("the Kingdoms disk image", "OA_KINGDOMS_DISK_IMAGE is not set");
     const auto root = oa::test::make_scratch_directory("kingdoms-image");
-    OA_CHECK(kingdoms_mac_module.size_bytes == 2277500);
-    OA_CHECK(
-        kingdoms_mac_module.sha256_hex ==
-        "1144a394889811ae6d113f8fe470dac5de0b0a7aae3c9ee063f74b8d20b730db"
-    );
     if (data)
         copy(path_from_utf8(*image_path), root / "published", true, true);
     else

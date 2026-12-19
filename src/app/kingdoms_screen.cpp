@@ -41,10 +41,11 @@ KingdomsScreen::KingdomsScreen(
     const fs::path& destination,
     const GameFilesHooks& hooks,
     const DemoRelease& demo,
-    const oa::platform::HashedFile& module
+    const oa::platform::HashedFile& module,
+    const KingdomsReleaseMarks& marks
 )
     : model(screen), selection_(selection), destination_(destination), hooks_(hooks), demo_(demo),
-      module_(module) {
+      module_(module), marks_(marks) {
 }
 
 KingdomsScreen::~KingdomsScreen() {
@@ -58,6 +59,9 @@ void KingdomsScreen::step(Step next) {
 }
 
 void KingdomsScreen::problem(Problem reason, std::string message) {
+    // Showing a problem means the worker is finished. Otherwise the window stays busy and
+    // will not take the next choice.
+    worker_ = Worker::idle;
     model.problem = reason;
     model.detail = std::move(message);
     step(Step::problem);
@@ -81,7 +85,8 @@ bool KingdomsScreen::system_picker() const {
 }
 
 bool KingdomsScreen::busy() const {
-    return model.kingdoms && model.step == Step::copying;
+    // The window polls only while a worker is running. The step is not that signal.
+    return model.kingdoms && worker_ != Worker::idle;
 }
 
 std::size_t KingdomsScreen::held() const {
@@ -90,6 +95,10 @@ std::size_t KingdomsScreen::held() const {
 
 void KingdomsScreen::release() {
     oa::base::threads::join_thread(thread_);
+    // The worker may have published a result while this joined it. Drop that result: the
+    // caller is abandoning the pick, and a later poll must not treat it as a finished copy.
+    finished_.store(false);
+    worker_ = Worker::idle;
     mac_source_.reset();
     if (!source_.empty() && hooks_.release_source)
         hooks_.release_source(hooks_.context, path_to_utf8(source_).c_str());
@@ -99,6 +108,22 @@ void KingdomsScreen::release() {
 bool KingdomsScreen::poll() {
     if (!finished_.exchange(false))
         return false;
+    if (worker_ == Worker::checking) {
+        oa::base::threads::join_thread(thread_);
+        worker_ = Worker::idle;
+        if (!pending_source_) {
+            std::string detail = std::move(pending_error_);
+            release();
+            problem(Problem::cannot_play, std::move(detail));
+            return true;
+        }
+        mac_source_ = std::move(pending_source_);
+        recognised_ = pending_report_.build;
+        if (selection_ != nullptr)
+            selection_->where = std::string(kingdoms_build_name(recognised_));
+        static_cast<void>(offer_copy(source_, pending_report_));
+        return true;
+    }
     release();
     if (!error_.empty())
         problem(Problem::staging_unwritable, error_);
@@ -177,6 +202,9 @@ view::Outcome KingdomsScreen::picked(
     if (result == FolderPick::cancelled)
         return {};
     release();
+    recognised_ = KingdomsBuild::none;
+    if (selection_ != nullptr)
+        selection_->where.clear();
     picked_kind_ = kind;
     if (result == FolderPick::unavailable) {
         problem(view::Problem::picker_failed, error);
@@ -196,35 +224,38 @@ view::Outcome KingdomsScreen::picked(
         step(Step::ready_to_copy);
         return {};
     }
-    KingdomsReport report;
     if (mac) {
+        // The container is about 1 GB. Hash and open it on the worker; poll publishes the result.
         source_ = folder;
-        std::string detail;
-        mac_source_ = open_kingdoms_mac_source(folder, module_, report, detail);
-        if (!mac_source_) {
-            release();
-            problem(Problem::cannot_play, std::move(detail));
-            return {};
-        }
+        model.location = path_to_utf8(folder.filename());
+        model.source_checked = false;
+        model.parts.clear();
+        step(Step::looking);
+        start_package_check();
+        return {};
+    }
+    KingdomsReport report;
+    std::string detail;
+    auto windows = open_kingdoms_windows_source(folder, module_, report, detail);
+    if (windows) {
+        source_ = folder;
+        mac_source_ = std::move(windows);
+    } else if (kind == PickKind::demo_installer) {
+        problem(Problem::not_demo_installer, {});
+        return {};
     } else {
-        std::string detail;
-        auto windows = open_kingdoms_windows_source(folder, module_, report, detail);
-        if (windows) {
+        report = kingdoms_presence(folder);
+        if (model.offers_copy_yourself) {
             source_ = folder;
-            mac_source_ = std::move(windows);
-        } else if (kind == PickKind::demo_installer) {
-            problem(Problem::not_demo_installer, {});
-            return {};
-        } else {
-            report = kingdoms_presence(folder);
-            if (model.offers_copy_yourself) {
-                source_ = folder;
-            } else if (report.runtime_accepts || usable(inspect_game_install(folder))) {
-                *selection_ = {folder, report.runtime_accepts ? "kingdoms" : "totala", {}};
-                return {view::Command::play};
-            }
+        } else if (report.runtime_accepts || usable(inspect_game_install(folder))) {
+            *selection_ = {folder, report.runtime_accepts ? "kingdoms" : "totala", {}};
+            return {view::Command::play};
         }
     }
+    return offer_copy(folder, report);
+}
+
+view::Outcome KingdomsScreen::offer_copy(const fs::path& folder, const KingdomsReport& report) {
     if (!report.runtime_accepts) {
         release();
         problem(view::Problem::cannot_play, "Choose a Kingdoms folder with a readable data.hpi.");
@@ -258,6 +289,24 @@ view::Outcome KingdomsScreen::picked(
     update_space();
     step(view::Step::ready_to_copy);
     return {};
+}
+
+void KingdomsScreen::start_package_check() {
+    // picked() has already released any earlier worker, so this starts from a clear result.
+    worker_ = Worker::checking;
+    const auto work = [](void* context) {
+        auto& state = *static_cast<KingdomsScreen*>(context);
+        std::string detail;
+        KingdomsReport report;
+        auto opened =
+            open_kingdoms_mac_source(state.source_, state.module_, report, detail, state.marks_);
+        state.pending_source_ = std::move(opened);
+        state.pending_report_ = report;
+        state.pending_error_ = std::move(detail);
+        state.finished_.store(true);
+    };
+    if (!oa::base::threads::start_thread(thread_, work, this))
+        problem(view::Problem::cannot_play, "The package could not be checked.");
 }
 
 void KingdomsScreen::copy() {
@@ -300,6 +349,7 @@ void KingdomsScreen::copy() {
         }
         state.finished_.store(true);
     };
+    worker_ = Worker::copying;
     if (!oa::base::threads::start_thread(thread_, work, this))
         problem(view::Problem::staging_unwritable, "The copy could not start.");
 }
@@ -320,7 +370,7 @@ void KingdomsScreen::ready() {
         model.uses_bytes += report.parts.at(i).bytes;
     }
     model.ready_summary = view::kingdoms_ready_text(present);
-    *selection_ = {folder, "kingdoms", {}};
+    *selection_ = {folder, "kingdoms", std::string(kingdoms_build_name(recognised_))};
     step(view::Step::ready_to_play);
 }
 

@@ -36,7 +36,8 @@ class KingdomsScreen {
         const fs::path& destination,
         const GameFilesHooks& hooks,
         const DemoRelease& demo = kingdoms_demo,
-        const oa::platform::HashedFile& module = kingdoms_mac_module
+        const oa::platform::HashedFile& module = kingdoms_mac_module,
+        const KingdomsReleaseMarks& marks = {}
     );
     /// Waits for the worker before releasing the selected folder.
     ~KingdomsScreen();
@@ -82,6 +83,10 @@ class KingdomsScreen {
     void ready();
     /// Lists both games or offers the single playable folder directly.
     void offer_installs(Search search);
+    /// Fills Ready to copy from a report, or shows why the folder cannot be used.
+    [[nodiscard]] Outcome offer_copy(const fs::path& folder, const KingdomsReport& report);
+    /// Hashes and opens a disk image or application on the worker.
+    void start_package_check();
 
     Model& model;
     LocatedInstall* selection_;
@@ -90,6 +95,7 @@ class KingdomsScreen {
     PickKind picked_kind_{PickKind::game_folder};
     DemoRelease demo_;
     oa::platform::HashedFile module_;
+    KingdomsReleaseMarks marks_;
     std::unique_ptr<ContentSource> mac_source_;
     DemoSetup setup_{};
     std::vector<LocatedInstall> installs_{};
@@ -98,6 +104,13 @@ class KingdomsScreen {
     oa::base::threads::Thread thread_{};
     std::atomic<bool> finished_{};
     std::string error_{};
+    /// What the worker is doing. The screen thread is the only one that changes it.
+    enum class Worker : uint8_t { idle, checking, copying };
+    Worker worker_{Worker::idle};
+    KingdomsBuild recognised_{KingdomsBuild::none};
+    std::unique_ptr<ContentSource> pending_source_{};
+    KingdomsReport pending_report_{};
+    std::string pending_error_{};
 };
 
 } // namespace oa::app::game_files

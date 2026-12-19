@@ -15,6 +15,7 @@
 
 #include "oa/app/game_directory.hpp"
 #include "oa/app/shell/game_files_hooks.hpp"
+#include "oa/base/sha256.hpp"
 #include "oa/base/threads.hpp"
 #include <array>
 #include <atomic>
@@ -783,12 +784,36 @@ struct KingdomsPartReport {
     uint64_t bytes{}; ///< their sizes
 };
 
+/// Which GOG build a package's own files named.
+enum class KingdomsBuild : uint8_t {
+    none,            ///< the files did not name either GOG build
+    mac_package,     ///< GOG's macOS package
+    windows_offline, ///< GOG's Windows build
+};
+
+/// The words recorded for a recognised build. Empty when none was named.
+///
+/// @param build the build
+/// @return the selection's words for it
+[[nodiscard]] constexpr std::string_view kingdoms_build_name(KingdomsBuild build) noexcept {
+    switch (build) {
+    case KingdomsBuild::mac_package:
+        return "GOG macOS";
+    case KingdomsBuild::windows_offline:
+        return "GOG Windows";
+    case KingdomsBuild::none:
+        return {};
+    }
+    return {};
+}
+
 /// Which parts a folder holds, and whether the runtime accepts it.
 struct KingdomsReport {
     bool runtime_accepts{};  ///< data.hpi is a version-2 archive
     bool gog{};              ///< the folder is a GOG copy
     bool module_in_folder{}; ///< a module file (a name ending in .icd) is in the folder
     std::array<KingdomsPartReport, kingdoms_part_count> parts{}; ///< by KingdomsPart
+    KingdomsBuild build{KingdomsBuild::none}; ///< which GOG build the files named
 };
 
 /// The player's switches for a Kingdoms copy. The base is copied even when its switch is off.
@@ -842,23 +867,78 @@ struct LocatedInstall {
 /// @return the report; a folder that cannot be read has nothing present
 [[nodiscard]] KingdomsReport kingdoms_presence(const fs::path& folder);
 
-/// The module identifying the GOG Mac release. It is checked in place and left out of the copy.
+/// The game build the GOG releases share. It is checked in place and left out of the copy.
+/// On its own it names the game, not which GOG build supplied the folder.
 inline constexpr oa::platform::HashedFile kingdoms_mac_module{
     "", 2277500, "1144a394889811ae6d113f8fe470dac5de0b0a7aae3c9ee063f74b8d20b730db"
 };
 
+/// GOG's macOS package. A picked file is that package when its size and SHA-256 match.
+/// A smaller image is read by the same layout and is not this file.
+inline constexpr oa::platform::HashedFile kingdoms_mac_package{
+    "total_annihilation_kingdoms_2.0.0.4.dmg",
+    1073110324,
+    "7efe2556911ecaa66add6ec2b5294943a04765087d0f713c6e5092468dea8814"
+};
+
+/// goggame.dll inside the macOS package.
+inline constexpr oa::platform::HashedFile kingdoms_mac_goggame{
+    "goggame.dll", 271872, "ed6dfaa69589131acb886ba6071979f63809e927b8c71f09abd571f5536c984d"
+};
+
+/// The icon inside the macOS package.
+inline constexpr oa::platform::HashedFile kingdoms_mac_icon{
+    "gfw_high.ico", 136511, "bff19ba829ac4115da6752c7a549f1ca16566151a4574ae606a72d1ecdc604c0"
+};
+
+/// goggame.dll in GOG's Windows build. A Mac wrapper can hold this file.
+inline constexpr oa::platform::HashedFile kingdoms_windows_goggame{
+    "goggame.dll", 281920, "7f0272d5678bbfc9e0bd08a47cfd988f4ba922038639fb12c074578e2fb5aa3c"
+};
+
+/// The icon in GOG's Windows build.
+inline constexpr oa::platform::HashedFile kingdoms_windows_icon{
+    "gfw_high.ico", 129019, "d3f91c255c786c16528bc30393880bbccb804e1135847db70d8aeb2c96037ee1"
+};
+
+/// The two files that name each GOG build. A test can set a marker digest of its own.
+struct KingdomsReleaseMarks {
+    oa::platform::HashedFile mac_goggame = kingdoms_mac_goggame;         ///< macOS goggame.dll
+    oa::platform::HashedFile mac_icon = kingdoms_mac_icon;               ///< macOS icon
+    oa::platform::HashedFile windows_goggame = kingdoms_windows_goggame; ///< Windows goggame.dll
+    oa::platform::HashedFile windows_icon = kingdoms_windows_icon;       ///< Windows icon
+};
+
+/// Reports whether `digest` is GOG's macOS Kingdoms package.
+///
+/// @param digest the file's SHA-256
+/// @return true when it is kingdoms_mac_package
+[[nodiscard]] constexpr bool
+kingdoms_mac_package_digest(const oa::base::sha256::Digest& digest) noexcept {
+    return oa::base::sha256::parse_hex(kingdoms_mac_package.sha256_hex) == digest;
+}
+
 /// Opens the Windows game folder in a Mac disk image or application and checks the module.
+///
+/// A picked file whose size and SHA-256 are the macOS package's is that package. An opened
+/// image or application is the macOS build when the module matches and both macOS release
+/// files are present with that build's digests, and the Windows build when its goggame.dll
+/// matches. A file that is absent names nothing. Bytes that match neither build are refused.
+/// Hashing a package-sized file reads the whole container, so the screen calls this from its
+/// worker rather than from the thread that paints.
 ///
 /// @param path the picked image or application
 /// @param module the release to recognise
-/// @param[out] report the parts available to copy on success
+/// @param[out] report the parts available to copy on success, including the build named
 /// @param[out] error why the source was refused
+/// @param marks the files that name each build; the published files unless a test sets its own
 /// @return the open source, or null on failure
 [[nodiscard]] std::unique_ptr<ContentSource> open_kingdoms_mac_source(
     const fs::path& path,
     const oa::platform::HashedFile& module,
     KingdomsReport& report,
-    std::string& error
+    std::string& error,
+    const KingdomsReleaseMarks& marks = {}
 );
 
 /// Opens a GOG offline installer and checks the module.

@@ -905,19 +905,124 @@ void offer_bottles(
     return found;
 }
 
+/// Hashes a whole file.
+///
+/// @param path the file
+/// @param[out] digest its SHA-256
+/// @param[out] error why it could not be read
+/// @return true when the whole file was hashed
+[[nodiscard]] bool
+hash_regular_file(const fs::path& path, oa::base::sha256::Digest& digest, std::string& error) {
+    std::ifstream input(path, std::ios::binary);
+    if (!input) {
+        error = "The file could not be read.";
+        return false;
+    }
+    oa::base::sha256::Hasher hasher;
+    std::array<char, oa::base::sha256::block_size> buffer{};
+    while (input) {
+        input.read(buffer.data(), static_cast<std::streamsize>(buffer.size()));
+        const auto got = static_cast<std::size_t>(input.gcount());
+        oa::base::sha256::update(
+            hasher, std::span<const uint8_t>(reinterpret_cast<const uint8_t*>(buffer.data()), got)
+        );
+    }
+    digest = oa::base::sha256::finish(hasher);
+    return true;
+}
+
+/// Which build one release file's bytes name.
+enum class ReleaseFile : uint8_t {
+    absent,  ///< the file is not in the game folder
+    mac,     ///< the macOS build's size and digest
+    windows, ///< the Windows build's size and digest
+    neither, ///< present, and neither build
+};
+
+/// Names one release file, or reports that it could not be read.
+///
+/// An absent file names nothing. A present file names a build only when its size and digest
+/// are that build's.
+///
+/// @param source the open game folder
+/// @param image the disk image, or null when `source` is a folder
+/// @param files the folder's files
+/// @param mac the macOS file
+/// @param windows the Windows file
+/// @param[out] named which build the bytes named
+/// @param[out] error why the file could not be read
+/// @return false when a present file could not be read
+[[nodiscard]] bool classify_release_file(
+    ContentSource& source,
+    DiskImageContentSource* image,
+    const std::vector<ContentSourceFile>& files,
+    const oa::platform::HashedFile& mac,
+    const oa::platform::HashedFile& windows,
+    ReleaseFile& named,
+    std::string& error
+) {
+    const ContentSourceFile* found = nullptr;
+    for (const auto& file : files) {
+        if (file.name.find('/') != std::string::npos)
+            continue;
+        if (same_game_file_name(file.name, mac.file_name)) {
+            found = &file;
+            break;
+        }
+    }
+    if (found == nullptr) {
+        named = ReleaseFile::absent;
+        return true;
+    }
+    oa::base::sha256::Digest digest{};
+    if (image != nullptr) {
+        if (!image->hash_file(found->name, digest, &error))
+            return false;
+    } else {
+        fs::path resolved;
+        if (!source.locate(found->name, resolved, &error))
+            return false;
+        if (!hash_regular_file(resolved, digest, error))
+            return false;
+    }
+    const auto matches = [&](const oa::platform::HashedFile& expected) {
+        const auto wanted = oa::base::sha256::parse_hex(expected.sha256_hex);
+        return found->size == expected.size_bytes && wanted && *wanted == digest;
+    };
+    if (matches(mac))
+        named = ReleaseFile::mac;
+    else if (matches(windows))
+        named = ReleaseFile::windows;
+    else
+        named = ReleaseFile::neither;
+    return true;
+}
+
 } // namespace
 
 std::unique_ptr<ContentSource> open_kingdoms_mac_source(
     const fs::path& path,
     const oa::platform::HashedFile& module,
     KingdomsReport& report,
-    std::string& error
+    std::string& error,
+    const KingdomsReleaseMarks& marks
 ) {
     std::error_code failure;
     const auto status = fs::symlink_status(path, failure);
     std::unique_ptr<ContentSource> source;
     DiskImageContentSource* image = nullptr;
+    bool package_file = false;
     if (fs::is_regular_file(status)) {
+        const auto bytes = fs::file_size(path, failure);
+        if (!failure && static_cast<uint64_t>(bytes) == kingdoms_mac_package.size_bytes) {
+            oa::base::sha256::Digest digest{};
+            if (!hash_regular_file(path, digest, error) || !kingdoms_mac_package_digest(digest)) {
+                if (error.empty())
+                    error = "This is not the recognised GOG release of Kingdoms.";
+                return {};
+            }
+            package_file = true;
+        }
         auto disk = std::make_unique<DiskImageContentSource>(
             path,
             oa::data::content_bundles::bundles(),
@@ -980,11 +1085,34 @@ std::unique_ptr<ContentSource> open_kingdoms_mac_source(
             digest = oa::base::sha256::digest_of(bytes);
         }
         if (expected == digest) {
+            // Absent is what classify assigns when the file is missing. Neither is the refusal
+            // state, so a file that is present and matches nothing cannot be read as absent.
+            ReleaseFile gog = ReleaseFile::neither;
+            ReleaseFile icon = ReleaseFile::neither;
+            if (!classify_release_file(
+                    *source, image, files, marks.mac_goggame, marks.windows_goggame, gog, error
+                ) ||
+                !classify_release_file(
+                    *source, image, files, marks.mac_icon, marks.windows_icon, icon, error
+                ))
+                return {};
+            const bool mixed = (gog == ReleaseFile::mac && icon == ReleaseFile::windows) ||
+                               (gog == ReleaseFile::windows && icon == ReleaseFile::mac);
+            if (gog == ReleaseFile::neither || icon == ReleaseFile::neither || mixed) {
+                error = "This is not the recognised GOG release of Kingdoms.";
+                return {};
+            }
+            KingdomsBuild build = KingdomsBuild::none;
+            if (package_file || (gog == ReleaseFile::mac && icon == ReleaseFile::mac))
+                build = KingdomsBuild::mac_package;
+            else if (gog == ReleaseFile::windows)
+                build = KingdomsBuild::windows_offline;
             if (image) {
                 const bool plague = image->kingdoms_archive("IPData.hpi") &&
                                     image->kingdoms_archive("IPMissions.hpi");
                 report = kingdoms_mac_parts(files, plague);
             }
+            report.build = build;
             return source;
         }
     }

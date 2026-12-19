@@ -324,6 +324,8 @@ void copy_screen(
         screen.picked(FolderPick::chosen, source, {}, PickKind::demo_installer).command ==
         view::Command::none
     );
+    // The Windows installer is opened on this thread, and the screen keeps that file.
+    OA_CHECK(!screen.busy());
     OA_CHECK(!model.demo && model.source_checked && screen.held() == 1);
     OA_CHECK(model.step == view::Step::ready_to_copy && model.parts.size() == 7);
     if (model.parts.size() != 7) {
@@ -337,6 +339,9 @@ void copy_screen(
     }
     model.parts[3].on = movies;
     OA_CHECK(screen.handle({view::Command::start_copy}).command == view::Command::none);
+    OA_CHECK(screen.busy() && model.step == view::Step::copying);
+    if (!screen.busy() || model.step != view::Step::copying)
+        return;
     const auto limit = std::chrono::steady_clock::now() + std::chrono::minutes(25);
     while (screen.busy() && !screen.poll() && std::chrono::steady_clock::now() < limit)
         oa::base::threads::sleep_ms(1);

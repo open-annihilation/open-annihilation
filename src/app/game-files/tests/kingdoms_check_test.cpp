@@ -5,6 +5,9 @@
 #include "oa/app/kingdoms_check.hpp"
 #include "oa/test/check.hpp"
 
+#include <iostream>
+#include <sstream>
+
 namespace {
 
 namespace view = oa::ui::game_files;
@@ -58,6 +61,10 @@ struct Screen {
 
     void show_parts(KingdomsCheck& check) {
         pass(check, ControlKind::choose_folder);
+        OA_CHECK(!quit);
+        // The package is hashed away from the screen. That step waits, and does not fail the route.
+        draw(Step::looking);
+        pass(check, ControlKind::none);
         OA_CHECK(!quit);
         for (const auto kind :
              {PartKind::kingdoms_base,
@@ -191,11 +198,25 @@ void refused_routes() {
     reject_parts([](Screen& s) { s.shown.parts[1].on = false; });
     reject_parts([](Screen& s) { s.shown.parts[3].has_switch = false; });
     reject_parts([](Screen& s) { s.drawn.list.items.clear(); });
+    const auto stopped = [](KingdomsCheck& check, Screen& screen, const char* reason) {
+        screen.idle = true;
+        screen.pass(check, ControlKind::none);
+        OA_CHECK(screen.quit);
+        std::ostringstream caught;
+        auto* previous = std::cout.rdbuf(caught.rdbuf());
+        const int status = check.finish(0);
+        std::cout.rdbuf(previous);
+        OA_CHECK(status == 1);
+        OA_CHECK(caught.str().find(reason) != std::string::npos);
+    };
     KingdomsCheck stalled;
     Screen copying;
     copying.show_copy(stalled);
-    copying.idle = true;
-    copying.refused(stalled);
+    stopped(stalled, copying, "stopped polling the copy");
+    KingdomsCheck paused;
+    Screen looking;
+    looking.draw(Step::looking);
+    stopped(paused, looking, "stopped polling the package");
     KingdomsCheck lost;
     Screen base;
     base.show_play(lost);
