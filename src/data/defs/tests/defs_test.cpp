@@ -1144,7 +1144,10 @@ BuildMenuPageStatus fixture_menu_page(
 /// click. The root
 /// panel is named CON, a loaded unit, and is not a build button. The download
 /// page's label slot is not a button; the entry aimed at it still names BROKEN.
-void catalog_players_build_menu() {
+///
+/// @param con_side the side text CON's definition carries; the menu is the same
+///                 for any text that names the Arm side or ends with its name
+void check_players_build_menu(const char* con_side) {
     std::string sidedata = "[CANBUILD]{[CON]{";
     for (int entry = 1; entry <= 30; ++entry)
         sidedata += "canbuild" + std::to_string(entry) + "=ARMSOLAR;";
@@ -1218,7 +1221,7 @@ void catalog_players_build_menu() {
     tables.records[con].flags = OA_UNIT_DEF_FLAG_BUILDER;
     tables.records[con].gui_page_count = 2;
     tables.records[broken].gui_page_count = 1;
-    oa::base::text::copy_terminated(tables.records[con].side, "Arm");
+    oa::base::text::copy_terminated(tables.records[con].side, con_side);
     SideTable sides{};
     sides.count = 1;
     oa::base::text::copy_terminated(sides.sides[0].name, "Arm");
@@ -1267,6 +1270,18 @@ void catalog_players_build_menu() {
     CHECK(tables.build_menu_runs != nullptr && tables.build_menu_run_length == 16);
     unit_def_tables_free(&tables);
     CHECK(tables.build_menu_runs == nullptr && tables.build_menu_run_length == 0);
+}
+
+/// CON's side names the Arm side, whose download page is ZZDL.
+void catalog_players_build_menu() {
+    check_players_build_menu("Arm");
+}
+
+/// A side text that names no side but ends with a side's name (a mod marks
+/// its players' units so its computer players never take them) finds that
+/// side's download page, so the menu still holds the download entries.
+void catalog_players_build_menu_marked_side() {
+    check_players_build_menu("NotForAI_Arm");
 }
 
 /// Loads one builder's list of CANBUILD entries, and two download entries for
@@ -1613,6 +1628,7 @@ int main() {
     catalog_build_lists_and_download_menu();
     build_page_gadget_matches_a_press();
     catalog_players_build_menu();
+    catalog_players_build_menu_marked_side();
     catalog_build_lists_follow_limits();
     gamedata_tables_follow_tableinfo();
     palette_file_prefers_pal_then_pcx();

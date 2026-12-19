@@ -175,14 +175,28 @@ void copy_field(char* out, std::size_t capacity, const char* text, std::size_t t
     out[kept] = '\0';
 }
 
-/// The download-page stem prefix: the matching side's name prefix, or the
-/// unit's own side text when no side matches.
+/// Tests whether `text` ends with `ending`, ignoring ASCII case, with at least
+/// one character before it.
+bool ends_with_nocase(const char* text, const char* ending) noexcept {
+    const std::size_t text_length = std::strlen(text);
+    const std::size_t ending_length = std::strlen(ending);
+    return ending_length != 0 && ending_length < text_length &&
+           formats::tdf::compare_nocase(text + text_length - ending_length, ending) == 0;
+}
+
+/// The download-page stem prefix: the name prefix of the side whose name or
+/// prefix the unit's side text is; else of the side whose name or prefix ends
+/// that text, the longest ending winning, since a mod can mark its players'
+/// units with a side its computer players never take ("NotForAI_Arm" for the
+/// Arm side); else the unit's own side text.
 void download_prefix(
     const UnitDef& unit, const SideTable* sides, char* out, std::size_t capacity
 ) noexcept {
     char side_name[sizeof unit.side + 1];
     copy_field(side_name, sizeof side_name, unit.side, sizeof unit.side);
-    if (sides != nullptr) {
+    char ending_prefix[sizeof(Side::name_prefix) + 1]{};
+    std::size_t ending_length = 0;
+    if (sides != nullptr && side_name[0] != '\0') {
         for (uint32_t side_index = 0; side_index < sides->count; ++side_index) {
             const Side* side = side_at(*sides, side_index);
             if (side == nullptr)
@@ -191,14 +205,26 @@ void download_prefix(
             char prefix[sizeof side->name_prefix + 1];
             copy_field(recorded, sizeof recorded, side->name, sizeof side->name);
             copy_field(prefix, sizeof prefix, side->name_prefix, sizeof side->name_prefix);
-            const bool named =
-                side_name[0] != '\0' && (formats::tdf::compare_nocase(side_name, recorded) == 0 ||
-                                         formats::tdf::compare_nocase(side_name, prefix) == 0);
-            if (!named || prefix[0] == '\0')
+            if (prefix[0] == '\0')
                 continue;
-            copy_field(out, capacity, prefix, sizeof prefix);
-            return;
+            if (formats::tdf::compare_nocase(side_name, recorded) == 0 ||
+                formats::tdf::compare_nocase(side_name, prefix) == 0) {
+                copy_field(out, capacity, prefix, sizeof prefix);
+                return;
+            }
+            const char* const candidates[] = {recorded, prefix};
+            for (const char* candidate : candidates) {
+                const std::size_t length = std::strlen(candidate);
+                if (length > ending_length && ends_with_nocase(side_name, candidate)) {
+                    ending_length = length;
+                    copy_field(ending_prefix, sizeof ending_prefix, prefix, sizeof prefix);
+                }
+            }
         }
+    }
+    if (ending_length != 0) {
+        copy_field(out, capacity, ending_prefix, sizeof ending_prefix);
+        return;
     }
     copy_field(out, capacity, side_name, sizeof side_name);
 }
