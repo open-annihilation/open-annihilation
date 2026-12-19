@@ -57,6 +57,21 @@ struct BrainMatchSeat {
 [[nodiscard]] std::optional<std::array<BrainMatchSeat, 2>>
 parse_brain_match(std::string_view seats, std::string_view levels, std::string& error);
 
+/// Reads the side each of the two seats plays.
+///
+/// A side is its number in the game's side list, 0 for the first, the
+/// numbering a Brain Lab setup's `side` uses. An empty `sides` leaves seat 1
+/// on side 0 and seat 2 on side 1. A sides text is two parts split at one
+/// comma, each a whole decimal number from 0 through 255 with no sign and no
+/// spaces. Both seats may name one side. Whether the game has a side is not
+/// checked here: the match start checks it against the sides it loaded.
+///
+/// @param sides the `--brain-sides` text, or empty
+/// @param error one sentence when the text is refused
+/// @return the two sides, seat 1 first, or null when `error` is set
+[[nodiscard]] std::optional<std::array<int32_t, 2>>
+parse_brain_sides(std::string_view sides, std::string& error);
+
 /// How a brain match stopped.
 enum class BrainMatchEnd {
     going,         ///< both seats still have units, and ticks remain
@@ -210,6 +225,17 @@ void write_brain_match_unseated(
 /// @param out the report
 /// @param map the map the command named
 void write_brain_match_unplayable(std::ostream& out, std::string_view map);
+
+/// Prints that a brain match did not start: a seat names a side the game
+/// does not have.
+///
+/// The words are the report's, in English whatever the interface's language.
+///
+/// @param out the report
+/// @param seat the seat, 1 or 2
+/// @param side the side the seat names, as its number in the game's side list
+/// @param count how many sides the game has loaded, a mod's included
+void write_brain_match_side_lacked(std::ostream& out, int seat, int32_t side, uint32_t count);
 
 /// Prints the world digest as 16 lower-case hex digits.
 ///

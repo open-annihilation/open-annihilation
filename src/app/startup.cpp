@@ -1778,6 +1778,10 @@ take_match_option(std::string_view argument, ArgumentCursor& cursor, Options& op
         options.brain_levels = option_value(cursor);
         return true;
     }
+    if (argument == "--brain-sides") {
+        options.brain_sides = option_value(cursor);
+        return true;
+    }
     if (argument == "--brain-map") {
         options.brain_map = option_value(cursor);
         return true;
@@ -2417,7 +2421,8 @@ void write_startup_line(std::string_view text) {
                   << extension_text(extension, ExtensionText::usage_runs, "")
                   << "[--save-after TICK] "
                      "[--save-file PATH.sav] [--load PATH.sav] [--give-orders] [--seed N] "
-                     "[--brain-match A,B] [--brain-levels L1,L2] [--brain-map NAME] "
+                     "[--brain-match A,B] [--brain-levels L1,L2] [--brain-sides S1,S2] "
+                     "[--brain-map NAME] "
                      "[--brain-match-millis MS] [--world-shots DIR [--world-shot-ticks N] "
                      "[--world-shot-scale 1|2|4|8]] [--brain-lab SETUP] "
                      "[--brain-shadow BRAIN [--brain-shadow-sections LIST] "
@@ -2741,6 +2746,8 @@ void write_startup_line(std::string_view text) {
         );
     if (!result.brain_levels.empty() && result.brain_match.empty())
         throw std::runtime_error("--brain-levels needs --brain-match");
+    if (!result.brain_sides.empty() && result.brain_match.empty())
+        throw std::runtime_error("--brain-sides needs --brain-match");
     if (!result.brain_map.empty() && result.brain_match.empty())
         throw std::runtime_error("--brain-map needs --brain-match");
     if (result.brain_match_millis && result.brain_match.empty())
@@ -2826,6 +2833,8 @@ void write_startup_line(std::string_view text) {
             throw std::runtime_error("--brain-match cannot be used with --benchmark");
         std::string error;
         if (!parse_brain_match(result.brain_match, result.brain_levels, error))
+            throw std::runtime_error(error);
+        if (!parse_brain_sides(result.brain_sides, error))
             throw std::runtime_error(error);
     }
     if (!result.brain_lab.empty()) {

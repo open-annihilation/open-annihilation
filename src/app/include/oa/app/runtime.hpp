@@ -2584,10 +2584,12 @@ class Runtime final : public menu::Host,
 
     /// Plays a two-seat headless skirmish between the brains `--brain-match` names.
     ///
-    /// The match stops when one seat or neither has units left, or after
-    /// `ticks` ticks, and prints the brain match report. It returns 0 when
-    /// the match played to that end, and 1 when the map cannot be played or
-    /// a seat's brain could not be seated.
+    /// Seat 1 plays side 0 and seat 2 side 1, or the sides `--brain-sides`
+    /// names. The match stops when one seat or neither has units left, or
+    /// after `ticks` ticks, and prints the brain match report, whose seat
+    /// lines name the side each seat played. It returns 0 when the match
+    /// played to that end, and 1 when a seat names a side the game does not
+    /// have, the map cannot be played or a seat's brain could not be seated.
     ///
     /// @param ticks ticks to run at most
     /// @return 0 when the match played, 1 when it did not
@@ -2618,6 +2620,19 @@ class Runtime final : public menu::Host,
     /// @param tick the tick the picture shows, which names its file
     /// @return true when the picture and its index line were written
     bool write_world_shot(uint32_t tick);
+
+    /// Tells whether a computer seat of a brain match or a Brain Lab match
+    /// may play a side: whether the game's loaded sides reach its number.
+    ///
+    /// The sides are the run's, a mod's included, as loaded before the match
+    /// starts. A run that has loaded no sides refuses nothing here; the
+    /// match start then reports what it lacks. Each caller words its own
+    /// refusal: Brain Lab in the interface's language, a brain match in the
+    /// fixed words of its report.
+    ///
+    /// @param side the side's number in the game's side list, 0 for the first
+    /// @return true when the game has the side or has loaded no sides
+    [[nodiscard]] bool computer_seat_side_loaded(int32_t side) const;
 
     /// Plays the headless Brain Lab match the `--brain-lab` setup file names.
     ///

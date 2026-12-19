@@ -6,6 +6,7 @@
 
 #include "oa/formats/oabrain/manifest.hpp"
 
+#include <charconv>
 #include <cmath>
 #include <cstdint>
 #include <iomanip>
@@ -14,6 +15,7 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <system_error>
 
 namespace oa::app {
 namespace {
@@ -33,6 +35,9 @@ PairSplit split_pair(std::string_view text, std::string_view& first, std::string
         return PairSplit::empty;
     return PairSplit::two;
 }
+
+/// The largest side number a seat's side record holds.
+constexpr uint32_t most_side_number = 255;
 
 [[nodiscard]] bool builtin_level(std::string_view level) noexcept {
     return level == "easy" || level == "medium" || level == "hard";
@@ -107,6 +112,42 @@ parse_brain_match(std::string_view seats, std::string_view levels, std::string& 
             error = "--brain-match: " + parsed[index].spec + " is not a brain id";
             return std::nullopt;
         }
+    }
+    error.clear();
+    return parsed;
+}
+
+std::optional<std::array<int32_t, 2>>
+parse_brain_sides(std::string_view sides, std::string& error) {
+    if (sides.empty()) {
+        error.clear();
+        return std::array<int32_t, 2>{0, 1};
+    }
+    std::string_view first;
+    std::string_view second;
+    const PairSplit split = split_pair(sides, first, second);
+    if (split == PairSplit::empty) {
+        error = "--brain-sides has an empty side";
+        return std::nullopt;
+    }
+    if (split != PairSplit::two) {
+        error = "--brain-sides expects two sides";
+        return std::nullopt;
+    }
+    std::array<int32_t, 2> parsed{};
+    const std::string_view parts[2] = {first, second};
+    for (std::size_t index = 0; index < 2; ++index) {
+        const std::string_view part = parts[index];
+        uint32_t value = 0;
+        const char* const last = part.data() + part.size();
+        const auto read = std::from_chars(part.data(), last, value);
+        if (part.front() < '0' || part.front() > '9' || read.ec != std::errc{} ||
+            read.ptr != last || value > most_side_number) {
+            error = "--brain-sides: a side is a whole number from 0 through " +
+                    std::to_string(most_side_number);
+            return std::nullopt;
+        }
+        parsed[index] = static_cast<int32_t>(value);
     }
     error.clear();
     return parsed;
@@ -215,6 +256,11 @@ void write_brain_match_unseated(
 
 void write_brain_match_unplayable(std::ostream& out, std::string_view map) {
     out << "brain match: map " << map << " could not be played\n";
+}
+
+void write_brain_match_side_lacked(std::ostream& out, int seat, int32_t side, uint32_t count) {
+    out << "brain match: seat " << seat << ": side " << side << " is not one of this game's "
+        << count << " sides\n";
 }
 
 void write_brain_match_digest(std::ostream& out, uint64_t digest) {

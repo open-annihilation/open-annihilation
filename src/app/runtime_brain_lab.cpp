@@ -246,6 +246,10 @@ void Runtime::start_brain_lab_when_free(BrainLabSetup setup) {
     state.menu_frames = 0;
 }
 
+bool Runtime::computer_seat_side_loaded(int32_t side) const {
+    return side_table_.count == 0 || static_cast<uint32_t>(side) < side_table_.count;
+}
+
 std::string Runtime::start_brain_lab(const BrainLabSetup& setup) {
     std::string refused;
     if (!check_brain_lab_setup(setup, refused))
@@ -253,7 +257,7 @@ std::string Runtime::start_brain_lab(const BrainLabSetup& setup) {
     const std::size_t seats = setup.seats.size();
     for (std::size_t index = 0; index < seats; ++index) {
         const int32_t side = setup.seats[index].side;
-        if (side_table_.count != 0 && static_cast<uint32_t>(side) >= side_table_.count)
+        if (!computer_seat_side_loaded(side))
             return brain_lab_word(
                 kSeatSide,
                 {{"number", std::to_string(index + 1)},

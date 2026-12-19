@@ -667,6 +667,7 @@ one, for the engine's developers.
 | `--seed N` | Starts the random numbers from `N`, so two runs play alike. |
 | `--brain-match A,B` | Plays a two-seat headless skirmish. Each seat is an installed brain id, a brain folder, or `builtin`. It needs `--headless-check`, `--match-ticks` and `--brain-map`. [Below](#--brain-match). |
 | `--brain-levels L1,L2` | The level of each `--brain-match` seat. A built-in level is `easy`, `medium` or `hard`, the difficulties 0, 1 and 2 whatever names the mod gives them, and `hard` when the word is left out. A brain's level is a level id from its manifest, and its first level when the word is left out. It plays the difficulty its manifest names, read by the mod's names: under a mod whose menus call difficulty 0 Hard, a level that declares `hard` plays difficulty 0 and earns its income ([3.2 Levels](brains/oabrain-standard.md#32-levels)). |
+| `--brain-sides S1,S2` | The side each `--brain-match` seat plays, as the side's number in the game's side list: 0 for its first side (Arm), 1 for its second (Core), and so on through a mod's sides. Left out, seat 1 plays side 0 and seat 2 side 1. Both seats may name one side. A side the game does not have is refused. It needs `--brain-match`. [Below](#--brain-match). |
 | `--brain-map NAME` | The map a `--brain-match` plays. |
 | `--brain-match-millis MS` | Real time one `--brain-match` seat's turn may run, in milliseconds, from 1 through 10000. Left out, the turn keeps the 250 milliseconds every other seat uses. It needs `--brain-match`. It does not change any other seat. [Below](#--brain-match). |
 | `--world-shots DIR` | Writes pictures of the whole map into the folder `DIR` as a `--brain-match` plays: one at the match's last tick, and one at each multiple of `--world-shot-ticks`. Each is a PNG named by its tick, such as `world-000018000.png`, and `world-shots.jsonl` there lists them. The match plays and ends exactly as it does without the option. It needs `--brain-match`. [Below](#--world-shots). |
@@ -1019,10 +1020,35 @@ Classic in place of the installed copy. A folder is played as its own
 files.
 `--brain-levels` is two levels in the same order, or left out. A brain
 match needs `--headless-check`, `--match-ticks` and `--brain-map`.
-`--brain-levels`, `--brain-map`, `--brain-match-millis` and
+`--brain-levels`, `--brain-sides`, `--brain-map`, `--brain-match-millis` and
 [`--world-shots`](#--world-shots) need `--brain-match`. A brain match cannot be combined with `--stage`,
 `--combat`, `--load`, `--save-after`, `--campaign`, `--frame-rate` or
 `--benchmark`.
+
+`--brain-sides` is two side numbers in the same order, such as
+`--brain-sides 1,0`, or left out. A side is its number in the game's side
+list, 0 for the first side, the number a [Brain Lab setup](#--brain-lab)
+gives a seat's `side`. Left out, seat 1 plays side 0 and seat 2 side 1, and
+`--brain-sides 0,1` plays that same match; in a game of one side, seat 2
+then plays that side, and the game says so on standard error. Both seats
+may name one side, and under a mod a seat may name any of the mod's sides.
+A named side past the sides the game has loaded, the mod's included, is
+refused before the match starts: the run prints `brain match: seat 2: side
+5 is not one of this game's 2 sides`, in English as every report line is,
+and exits with status 1. Under a mod whose
+[`computer-player-sides`](mods/oamod-standard.md#61-identity) leaves a side out, a seat
+that names it plays the side the skirmish gives a computer player in its
+place; the game says so on standard error, and the report names the side
+played.
+
+A seat builds from its commander's build list: the side data's `[CANBUILD]`
+entries for that unit, then the entries the download menus add for it.
+That list is all the built-in player and Classic choose from, and when the
+entry they choose names another side than the builder's, they build nothing
+that turn. So on a side whose commander has no list, or only entries of
+another side, such a seat starts with its commander and builds nothing; the
+match plays on and nothing is reported as wrong. Another brain does what
+its script does with the lists `game.build_list` gives it.
 
 A brain seat's turn stops at 250 milliseconds of real time, as any computer
 seat's does, unless `--brain-match-millis` names another limit, from 1
@@ -1056,7 +1082,7 @@ brain match: digest a6390b3685346c12
 | Word | What it says |
 |---|---|
 | `map`, `seed`, `ticks` | The map, the seed the match played, and the tick count the command asked for. |
-| `seat N` and a brain | The brain's id, its version, the level id it played, and the seat's side. A folder is named by its last piece, never by the path. |
+| `seat N` and a brain | The brain's id, its version, the level id it played, and the side the seat played, as its number in the game's side list. A folder is named by its last piece, never by the path. |
 | `built-in` | This seat is the built-in computer player, at `easy`, `medium` or `hard`. |
 | `end tick` | The tick the match stopped on. |
 | `winner` | `seat 1`, `seat 2`, or `none`. |
@@ -1073,7 +1099,9 @@ brain match: digest a6390b3685346c12
 A seat whose brain could not be seated is not played. The run prints
 `brain match: seat 2 ridge-raider was not seated:` and the reason, and
 exits with status 1. A map that cannot be played prints
-`brain match: map NAME could not be played` and exits with status 1. An
+`brain match: map NAME could not be played` and exits with status 1. A
+seat on a side the game does not have prints `brain match: seat N: side S
+is not one of this game's C sides` and exits with status 1. An
 option the command refuses also exits with status 1. Status 0 means the
 match played to the end above, whoever won.
 

@@ -5915,6 +5915,18 @@ endforeach()
           --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
           --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
         set_tests_properties(native-world-shots PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
+        # --brain-sides seats a brain match's players on the sides it names:
+        # left out and 0,1 play alike, swapped and shared sides play, a side
+        # the game lacks is refused, and a mod's third side plays
+        # (tools/check_native_brain_sides.py).
+        add_test(NAME native-brain-sides COMMAND ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_brain_sides.py"
+          --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
+          --sides-fixture "${CMAKE_BINARY_DIR}/limits-fixture/ridge-sides"
+          --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
+        set_tests_properties(native-brain-sides PROPERTIES
+          FIXTURES_REQUIRED limits-fixture
+          TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
         # --brain-lab plays 2 and 10 computer seats headless, reports the same
         # lines twice, ends at a time limit, refuses a missing map, a missing
         # brain and bad setups, and starts in a window; --check-brain-lab

@@ -2325,6 +2325,15 @@ without pictures and with one every 500 ticks: the report and the match
 export must be the same.
 `app-world-shots` checks the scale a small, a large and an over-large map
 is pictured at, the reduction of map pixels, and the names and index lines.
+`native-brain-sides` (`tools/check_native_brain_sides.py`) plays one
+headless brain match with a match export: without `--brain-sides`, with
+`0,1`, which must print the same report and write the same export, with
+`1,0`, where each seat must start with the other's units, and with `1,1`.
+The report and the export's header must name the sides played. Side 2 of a
+game with two sides must be refused with status 1, in the same English
+words under a German interface. Under the seven sides of
+the `limits-fixture` mod `ridge-sides`, a seat plays the third side and
+side 7 is refused. `app-brain-match` checks the option's two numbers.
 `native-replay-loadout` starts the game with
 `--check-replay-loadout`
 and two installed mutators. It refuses a loadout that cannot be read or

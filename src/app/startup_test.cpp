@@ -614,6 +614,15 @@ const std::vector<ValueCase>& value_cases() {
           "builtin,builtin",
           "--brain-map",
           "Ashap Plateau"}},
+        {"--brain-sides",
+         "1,0",
+         {"--headless-check",
+          "--match-ticks",
+          "60",
+          "--brain-match",
+          "builtin,builtin",
+          "--brain-map",
+          "Ashap Plateau"}},
         {"--brain-map",
          "Ashap Plateau",
          {"--headless-check", "--match-ticks", "60", "--brain-match", "builtin,builtin"}},
@@ -2579,6 +2588,30 @@ int main() {
     expect(
         rejection({"--brain-levels", "easy,hard"}) == "--brain-levels needs --brain-match",
         "--brain-levels needs --brain-match"
+    );
+    const auto sided_match = [](const char* sides) {
+        return std::vector<const char*>{
+            "--headless-check",
+            "--match-ticks",
+            "60",
+            "--brain-match",
+            "builtin,builtin",
+            "--brain-map",
+            "Ashap Plateau",
+            "--brain-sides",
+            sides
+        };
+    };
+    expect(
+        parse(sided_match("2,2")).brain_sides == "2,2" && brain_match.brain_sides.empty(),
+        "--brain-sides stores the seats' sides, and is empty without it"
+    );
+    expect(
+        rejection({"--brain-sides", "1,0"}) == "--brain-sides needs --brain-match" &&
+            rejection(sided_match("1")) == "--brain-sides expects two sides" &&
+            rejection(sided_match("1,core")) ==
+                "--brain-sides: a side is a whole number from 0 through 255",
+        "--brain-sides needs a brain match and two side numbers"
     );
     const auto timed_match = parse(
         {"--headless-check",

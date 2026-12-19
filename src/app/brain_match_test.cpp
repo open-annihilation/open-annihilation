@@ -100,6 +100,39 @@ void parsing_refuses_a_bad_shape() {
     OA_CHECK(error == "--brain-levels: a built-in level is easy, medium or hard");
 }
 
+void sides_are_two_numbers_or_left_out() {
+    std::string error = "stale";
+    const auto left_out = match::parse_brain_sides("", error);
+    OA_CHECK(error.empty());
+    OA_CHECK(left_out && (*left_out)[0] == 0 && (*left_out)[1] == 1);
+    const auto swapped = match::parse_brain_sides("1,0", error);
+    OA_CHECK(swapped && (*swapped)[0] == 1 && (*swapped)[1] == 0);
+    const auto shared = match::parse_brain_sides("2,2", error);
+    OA_CHECK(shared && (*shared)[0] == 2 && (*shared)[1] == 2);
+    const auto most = match::parse_brain_sides("255,0", error);
+    OA_CHECK(error.empty());
+    OA_CHECK(most && (*most)[0] == 255 && (*most)[1] == 0);
+
+    OA_CHECK(!match::parse_brain_sides("1", error));
+    OA_CHECK(error == "--brain-sides expects two sides");
+    OA_CHECK(!match::parse_brain_sides("0,1,2", error));
+    OA_CHECK(error == "--brain-sides expects two sides");
+    OA_CHECK(!match::parse_brain_sides("0,", error));
+    OA_CHECK(error == "--brain-sides has an empty side");
+    const std::string_view not_a_side =
+        "--brain-sides: a side is a whole number from 0 through 255";
+    OA_CHECK(!match::parse_brain_sides("arm,core", error));
+    OA_CHECK(error == not_a_side);
+    OA_CHECK(!match::parse_brain_sides("0, 1", error));
+    OA_CHECK(error == not_a_side);
+    OA_CHECK(!match::parse_brain_sides("-1,0", error));
+    OA_CHECK(error == not_a_side);
+    OA_CHECK(!match::parse_brain_sides("+1,0", error));
+    OA_CHECK(error == not_a_side);
+    OA_CHECK(!match::parse_brain_sides("0,256", error));
+    OA_CHECK(error == not_a_side);
+}
+
 void the_end_rule_names_the_winner() {
     uint8_t winner = 7;
     const std::array<uint32_t, 2> both{3, 3};
@@ -143,6 +176,8 @@ void report_lines_match_byte_for_byte() {
     match::write_brain_match_heading(out, "Ashap Plateau", 4242, 1800);
     match::write_brain_match_brain(out, 1, "steady-commander", "1.2", "steady", 0);
     match::write_brain_match_builtin(out, 2, "hard", 1);
+    match::write_brain_match_brain(out, 1, "steady-commander", "1.2", "steady", 2);
+    match::write_brain_match_builtin(out, 2, "hard", 2);
     match::write_brain_match_end(out, 1800, 255, match::BrainMatchEnd::time);
     match::write_brain_match_totals(
         out, 1, 4, 3, 0, 0, 512, 980, 1203, 4410, true, 1834000, "playing"
@@ -155,6 +190,8 @@ void report_lines_match_byte_for_byte() {
         "brain match: map Ashap Plateau seed 4242 ticks 1800\n"
         "brain match: seat 1 steady-commander 1.2 level steady side 0\n"
         "brain match: seat 2 built-in level hard side 1\n"
+        "brain match: seat 1 steady-commander 1.2 level steady side 2\n"
+        "brain match: seat 2 built-in level hard side 2\n"
         "brain match: end tick 1800 winner none reason time\n"
         "brain match: seat 1 units 4 built 3 lost 0 kills 0 metal 512 energy 980 "
         "metal-produced 1203 energy-produced 4410 instructions 1834000 status playing\n"
@@ -170,6 +207,7 @@ void report_lines_match_byte_for_byte() {
     match::write_brain_match_stopped(more, 1, "steady-commander: tick: brain.lua:4: breaks");
     match::write_brain_match_unseated(more, 2, "ridge-raider", "the package folder is missing");
     match::write_brain_match_unplayable(more, "Not A Map");
+    match::write_brain_match_side_lacked(more, 2, 5, 2);
     match::write_brain_match_totals(more, 1, 1, 1, 0, 0, 0, 0, 0, 0, true, 1000, "stopped-at 300");
     const std::string extra =
         "brain match: end tick 400 winner seat 1 reason last-standing\n"
@@ -178,6 +216,7 @@ void report_lines_match_byte_for_byte() {
         "brain match: seat 1 stopped: steady-commander: tick: brain.lua:4: breaks\n"
         "brain match: seat 2 ridge-raider was not seated: the package folder is missing\n"
         "brain match: map Not A Map could not be played\n"
+        "brain match: seat 2: side 5 is not one of this game's 2 sides\n"
         "brain match: seat 1 units 1 built 1 lost 0 kills 0 metal 0 energy 0 "
         "metal-produced 0 energy-produced 0 instructions 1000 status stopped-at 300\n";
     OA_CHECK(more.str() == extra);
@@ -189,6 +228,7 @@ int main() {
     try {
         parsing_accepts_ids_folders_and_levels();
         parsing_refuses_a_bad_shape();
+        sides_are_two_numbers_or_left_out();
         the_end_rule_names_the_winner();
         whole_numbers_truncate_toward_zero();
         report_lines_match_byte_for_byte();
