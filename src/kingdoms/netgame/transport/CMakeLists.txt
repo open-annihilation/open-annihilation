@@ -51,4 +51,13 @@ if(BUILD_TESTING)
   target_link_libraries(oa-kingdoms-netgame-transport-06-test
     PRIVATE oa-kingdoms-netgame-transport oa-ui-traffic-readout oa-test-support oa-options)
   add_test(NAME kingdoms-netgame-transport-06 COMMAND oa-kingdoms-netgame-transport-06-test)
+
+  add_executable(oa-kingdoms-netgame-transport-corpus-test tests/transport_corpus_test.cpp)
+  target_link_libraries(oa-kingdoms-netgame-transport-corpus-test
+    PRIVATE oa-kingdoms-netgame-transport oa-netgame oa-base-zstd oa-base-sha256
+      oa-test-game-data oa-test-support oa-options)
+  add_test(NAME kingdoms-netgame-transport-corpus
+    COMMAND oa-kingdoms-netgame-transport-corpus-test)
+  oa_kingdoms_corpus_tests(kingdoms-netgame-transport-corpus)
+  set_tests_properties(kingdoms-netgame-transport-corpus PROPERTIES TIMEOUT 120)
 endif()

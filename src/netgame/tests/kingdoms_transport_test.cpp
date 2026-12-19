@@ -7,7 +7,6 @@
 // runs on relay recordings and packet captures in OA_KINGDOMS_CORPUS_DIR
 // or OA_KINGDOMS_CORPUS and skips without a recordings directory.
 
-#include "oa/base/zstd/zstd.hpp"
 #include "oa/netgame/dplay.hpp"
 #include "oa/netgame/dplay/protocol.hpp"
 #include "oa/netgame/frame.hpp"
@@ -16,6 +15,7 @@
 #include "oa/netgame/socket_host.hpp"
 #include "oa/netgame/wire_rules.hpp"
 #include "oa/platform/files.hpp"
+#include "oa/test/cgr1.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/game_data.hpp"
 #include "oa/test/pcap_records.hpp"
@@ -465,74 +465,8 @@ void session_publishes_ten_seat() {
     );
 }
 
-// One captured relay file: a CGR1 blob of timed payloads.
-struct CaptureRecord {
-    uint32_t delta{};
-    uint8_t direction{};
-    std::vector<uint8_t> payload;
-};
-
-bool parse_cgr1(const uint8_t* blob, std::size_t size, std::vector<CaptureRecord>& out) {
-    if (blob == nullptr || size < 28 || std::memcmp(blob, "CGR1", 4) != 0)
-        return false;
-    if (load_u16(blob + 4) != 1)
-        return false;
-    const auto game_len = load_u16(blob + 8);
-    const auto player_len = load_u16(blob + 10);
-    std::size_t at = 28;
-    if (at + game_len + player_len > size)
-        return false;
-    at += static_cast<std::size_t>(game_len) + player_len;
-    at += (4 - (at % 4)) % 4;
-    out.clear();
-    while (at < size) {
-        if (size - at < 8)
-            return false;
-        CaptureRecord record;
-        record.delta = load_u32(blob + at);
-        record.direction = blob[at + 4];
-        const auto plen = load_u16(blob + at + 6);
-        at += 8;
-        if (size - at < plen)
-            return false;
-        record.payload.assign(blob + at, blob + at + plen);
-        at += plen;
-        out.push_back(std::move(record));
-    }
-    return true;
-}
-
-// The most a captured recording may expand to. A frame that names more is refused.
-constexpr std::size_t kCorpusExpandLimit = 64u * 1024u * 1024u;
-
-bool inflate_zstd(const std::vector<uint8_t>& frame, std::vector<uint8_t>& out) {
-    const auto named = oa::base::zstd::content_size(frame, kCorpusExpandLimit);
-    if (named.ok()) {
-        out.resize(named.bytes);
-        const auto written = oa::base::zstd::decompress(frame, out);
-        if (!written.ok())
-            return false;
-        out.resize(written.bytes);
-        return !out.empty();
-    }
-    if (named.error != oa::base::zstd::Error::size_unknown)
-        return false;
-    out.assign(1u << 20, 0);
-    for (;;) {
-        const auto written = oa::base::zstd::decompress(frame, out);
-        if (written.ok()) {
-            out.resize(written.bytes);
-            return !out.empty();
-        }
-        if (written.error != oa::base::zstd::Error::buffer_too_small ||
-            out.size() >= kCorpusExpandLimit)
-            return false;
-        const auto grown = out.size() * 2;
-        out.resize(grown > kCorpusExpandLimit ? kCorpusExpandLimit : grown);
-    }
-}
-
 using CaptureCounts = oa::test::CaptureCounts;
+using Cgr1Record = oa::test::Cgr1Record;
 using Framing = oa::test::CaptureFraming;
 using Bytes = std::span<const uint8_t>;
 constexpr uint32_t kPcapMagic = oa::test::kPcapMagic;
@@ -573,8 +507,8 @@ void synthetic_capture_splits() {
     store_u16(blob.data() + at + 6, static_cast<uint16_t>(datagram.size()));
     std::memcpy(blob.data() + at + 8, datagram.data(), datagram.size());
 
-    std::vector<CaptureRecord> records;
-    CHECK(parse_cgr1(blob.data(), blob.size(), records));
+    std::vector<Cgr1Record> records;
+    CHECK(oa::test::parse_cgr1(blob, records));
     CHECK(records.size() == 1 && records[0].delta == 5 && records[0].direction == 1);
     CaptureCounts counts;
     CHECK(
@@ -584,7 +518,7 @@ void synthetic_capture_splits() {
     CHECK(counts.records == 8);
     CHECK(split_payload(as_stream(sealed), &rules.records, counts, Framing::relay));
     CHECK(counts.records == 16);
-    CHECK(!parse_cgr1(blob.data(), 4, records));
+    CHECK(!oa::test::parse_cgr1(std::span<const uint8_t>(blob.data(), 4), records));
 }
 
 bool read_pcap(Bytes bytes, const RecordLayout* layout, CaptureCounts& counts) {
@@ -675,7 +609,7 @@ int run_corpus() {
         if (bytes.size() >= 4 && bytes[0] == 0x28 && bytes[1] == 0xb5 && bytes[2] == 0x2f &&
             bytes[3] == 0xfd) {
             std::vector<uint8_t> inflated;
-            if (!inflate_zstd(bytes, inflated))
+            if (!oa::test::inflate_recording(bytes, inflated))
                 return 1;
             bytes = std::move(inflated);
         }
@@ -703,8 +637,8 @@ int run_corpus() {
             ++captures;
             continue;
         }
-        std::vector<CaptureRecord> captured;
-        if (!parse_cgr1(bytes.data(), bytes.size(), captured))
+        std::vector<Cgr1Record> captured;
+        if (!oa::test::parse_cgr1(bytes, captured))
             continue;
         for (const auto& record : captured) {
             if (!split_payload(record.payload, &rules.records, counts, Framing::relay)) {

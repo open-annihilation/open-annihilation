@@ -51,6 +51,23 @@ and leaving a game. The shared session keeps a boolean delivery setting
 and up to 16 characters of the game name. It does not expose provider
 handles, formatted error descriptions or a player address buffer.
 
+`kingdoms-netgame-transport-corpus` reads every capture under
+`OA_KINGDOMS_CORPUS_DIR`. Against the capture, resealing a datagram matches
+its bytes, a stored datagram sent again matches its bytes, and a compressed
+datagram sent again matches its bytes or differs by the engine finding
+`compressed-clear-tail`: only the last byte differs. That byte is the
+unused literal slot after the end marker, in the clear tail the checksum does
+not cover, and no receiver reads it. The engine sends zero there when no
+earlier literal of the frame filled the slot; the original sends a leftover
+byte. `net_decode_condenser_frame` is compared with
+`unwrap_frame`, the split records are compared with that opened frame, and a
+datagram sent again is opened and compared with the same frame. Those checks
+compare the engine with itself. The relay game `513a65dedcef72` uses the
+same receive path when both pinned streams are in the recordings directory.
+Without them
+the test names that in-play check as owed. The test skips when the
+recordings directory is unset.
+
 Each unit has a header, a source and a test.
 
 | Unit | Header | Source |
