@@ -25,17 +25,6 @@ struct SessionRestore {
     const sim::map::ViewShiftHooks& view;
     const data::persist::UnitSaveHooks& units;
     KingdomsMatchSettings& settings;
-    /// Filled when the save carries a Resume account. Null skips that account.
-    std::span<KingdomsUnit> live_units{};
-    std::span<KingdomsPlayerPool> live_pools{};
-    std::span<KingdomsShot> live_shots{};
-    int32_t* shot_count{};
-    uint32_t* generator{};
-    uint32_t* runtime_seed{};
-    uint32_t* impact_seed{};
-    bool restored_clock{};
-    /// Set when Resume is present and its version, record sizes or blobs do not match.
-    bool resume_refused{};
 };
 
 /// Restores a saved match up to and including its mission conditions.

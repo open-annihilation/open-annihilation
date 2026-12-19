@@ -3,6 +3,7 @@
 
 // A skirmish save uses the same accounts as a recorded skirmish, and Load
 // opens that file, including a side name written in another letter case.
+// A file that still carries a Resume account is refused.
 #include "campaign.hpp"
 #include "input_script.hpp"
 #include "match_keys.hpp"
@@ -759,6 +760,106 @@ void save_chapter(oa::AssetStore& store, const std::filesystem::path& root) {
     );
 }
 
+/// Writes the smallest bank a skirmish Load would accept, plus one Resume field.
+/// That field is the account an earlier engine build stored beside the original layout.
+bool write_early_save(const std::filesystem::path& path) {
+    namespace bank = oa::data::save_bank;
+    namespace persist = oa::kingdoms::data::persist;
+    bank::Bank saved{};
+    if (!bank::bank_reset(&saved))
+        return false;
+
+    struct Close {
+        bank::Bank* bank;
+
+        ~Close() { bank::bank_destroy(bank); }
+    } close{&saved};
+
+    bank::bank_open_account(&saved, "Summary");
+    if (!bank::bank_set_int(&saved, "Gametype", 2) ||
+        !bank::bank_set_text(&saved, "Mission", "Abnar's Terrace"))
+        return false;
+    bank::bank_open_account(&saved, "Players");
+    if (!bank::bank_set_int(&saved, "Human Player", 0))
+        return false;
+    bank::bank_open_account(&saved, "Units");
+    if (!bank::bank_set_int(&saved, "Number of Units", 1))
+        return false;
+    bank::bank_open_account(&saved, "Resume");
+    if (!bank::bank_set_int(&saved, "Version", 1))
+        return false;
+    const auto sink = bank::stdio_file_sink();
+    return bank::bank_write_file(
+        &saved,
+        path.string().c_str(),
+        persist::savegame_description,
+        true,
+        false,
+        &sink,
+        persist::bank_layout
+    );
+}
+
+/// Load of a file that still carries Resume reports the ordinary corrupt notice
+/// and leaves the battle that is already showing in place.
+void refuse_early_save() {
+    using oa::kingdoms::app::battle_menu_open;
+    using oa::kingdoms::app::battle_menu_shift;
+    namespace menu_keys = oa::kingdoms::app::menu_keys;
+    const auto folder = oa::platform::preferences::default_user_folder() /
+                        std::string(oa::platform::kingdoms().id) /
+                        std::string(oa::platform::application().saves_folder);
+    std::error_code error;
+    std::filesystem::create_directories(folder, error);
+    OA_CHECK(!error);
+    if (error)
+        return;
+    SavedLeaf leaf;
+    leaf.path = folder / "early.tak";
+    OA_CHECK(write_early_save(leaf.path));
+    auto opened = open_save(leaf.path);
+    OA_CHECK(static_cast<bool>(opened));
+    if (!opened)
+        return;
+    const auto names = account_names(*opened);
+    OA_CHECK(names.contains("Resume"));
+    OA_CHECK(names.contains("Summary"));
+    OA_CHECK(names.contains("Players"));
+    OA_CHECK(names.contains("Units"));
+    opened.reset();
+    OA_CHECK(!oa::kingdoms::app::resume_file_readable(leaf.path.string().c_str()));
+    auto battle = oa::kingdoms::app::begin_battle();
+    const auto resumed =
+        oa::kingdoms::app::prepare_skirmish_resume(*battle, leaf.path.string().c_str());
+    OA_CHECK(!resumed.has_value());
+    // Starting the prepared match would play the refused file. Stop so the
+    // check fails here instead.
+    if (resumed)
+        return;
+    MenuPlay play;
+    OA_CHECK(play.start());
+    if (!play.run.showing_battle || !play.run.battle)
+        return;
+    auto* live = play.run.battle.get();
+    play.steps(2);
+    play.key(menu_keys::f1);
+    OA_CHECK(battle_menu_open(*play.run.battle));
+    if (!play.run.battle || !battle_menu_open(*play.run.battle))
+        return;
+    const auto [dx, dy] = battle_menu_shift(*play.run.battle);
+    play.click(358 + dx, 139 + dy);
+    OA_CHECK(play.run.chooser != nullptr);
+    if (!play.run.chooser)
+        return;
+    play.run.pending.clear();
+    play.key(menu_keys::enter);
+    OA_CHECK(reported(play.run, "SAVED_GAME_CURRUPT"));
+    OA_CHECK(!reported(play.run, "Ready for play."));
+    OA_CHECK(!reported(play.run, "Choose a saved skirmish."));
+    OA_CHECK(play.run.showing_battle);
+    OA_CHECK(play.run.battle.get() == live);
+}
+
 } // namespace
 
 int main() {
@@ -771,6 +872,7 @@ int main() {
     prefs::use_location_roots(
         prefs::LocationLayout::linux, {.config_home = root / "config", .home = root}
     );
+    refuse_early_save();
     save_skirmish(store, root);
     const auto types = resume_other_side(store, root);
     resume_folded_side(store, root, types);

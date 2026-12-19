@@ -47,20 +47,6 @@ struct Sections {
 uint32_t campaign_load_session_state(Bank& bank, SessionRestore& match) {
     Sections sections{match, match.events.objects.game};
     oa::data::saves::restore_session(bank, sections);
-    if (match.generator && match.runtime_seed && match.impact_seed && match.shot_count) {
-        match.restored_clock = data::persist::save_read_resume_state(
-            bank,
-            match.events.objects.game,
-            *match.generator,
-            *match.runtime_seed,
-            *match.impact_seed,
-            match.live_units,
-            match.live_pools,
-            match.live_shots,
-            *match.shot_count,
-            &match.resume_refused
-        );
-    }
     return 1;
 }
 
