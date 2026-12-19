@@ -10,8 +10,10 @@
 #pragma once
 
 #include "oa/formats/gltf.hpp"
+#include "oa/formats/objects3d.hpp"
 
 #include <cstdint>
+#include <memory>
 #include <span>
 #include <string>
 #include <string_view>
@@ -176,6 +178,59 @@ struct BindResult {
 /// @return the bound model, or the refusal
 [[nodiscard]] BindResult
 bind(std::span<const std::string_view> piece_names, const oa::formats::gltf::Document& document);
+
+/// Most points one piece of a drawn model may hold: a piece's faces name
+/// their points by 16-bit index.
+inline constexpr std::size_t max_drawn_piece_points = 65536;
+
+/// Most points and triangles a whole drawn model may hold: as many as one
+/// file may hold, so a mesh that many nodes name cannot make the drawn model
+/// larger than the file could.
+inline constexpr std::size_t max_drawn_model_points = oa::formats::gltf::max_vertices_total;
+inline constexpr std::size_t max_drawn_model_triangles = oa::formats::gltf::max_indices_total / 3;
+
+/// What drawn_model() made, or why it refused.
+///
+/// On a refusal `model` is null and `message` names the problem.
+struct DrawnModel {
+    std::shared_ptr<const oa::formats::objects3d::Model> model{};
+    std::string message{};
+};
+
+/// Makes the model a unit is drawn from out of a replacement bound to the
+/// shipped model's pieces.
+///
+/// The pieces are bound by the shipped model's piece names (bind). The
+/// drawn model keeps every piece of the shipped model in the same order,
+/// with its name, its links and its offset from its parent, so the unit's
+/// script moves, turns, hides and shows it as before. Each piece's points
+/// and faces are its bound node's mesh, after the node's rest scale and
+/// rotation (or the linear part of its matrix); the node's own translation
+/// is not used, so the piece turns about the shipped piece's origin. A node
+/// bound to no piece adds its mesh, under its whole placement, to the piece
+/// of its nearest bound ancestor; one with no bound ancestor is left out.
+/// The file's x, y and z are the piece's x, y and z as the shipped model
+/// stores them, one file unit to 65536.
+///
+/// Each triangle becomes one face drawn as the shipped piece's most common
+/// face is: with that texture, as a four-cornered face whose last corner
+/// repeats its third, or in that colour. A piece with no face of its own
+/// takes the model's most common face. The drawn model has no selection
+/// face.
+///
+/// A piece the replacement does not name refuses the model as bind() does.
+/// A piece of more than max_drawn_piece_points points refuses it with "the
+/// piece NAME has more than 65536 points". A model of more than
+/// max_drawn_model_points points or max_drawn_model_triangles triangles in
+/// all refuses it with "the model has more than 262144 points" or "the model
+/// has more than 262144 triangles".
+///
+/// @param shipped the model the unit shipped with
+/// @param document a model from load_binary
+/// @return the drawn model, or the refusal
+[[nodiscard]] DrawnModel drawn_model(
+    const oa::formats::objects3d::Model& shipped, const oa::formats::gltf::Document& document
+);
 
 /// Returns the model bytes a consumer should use.
 ///

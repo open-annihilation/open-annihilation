@@ -5,8 +5,8 @@ change the simulation, a saved game, or what network play compares. The
 manifest is `oagfx.yaml`. The package kind is `oagfx`, the file extension is
 `.oagfx`, and an installed pack lives in the Graphics folder.
 
-The file is the same strict YAML a mod profile uses: UTF-8, at most 256 KiB,
-one document, no anchors, aliases, tags, merge keys or block scalars. A `#`
+The file is the same strict YAML a mod profile uses, but longer: UTF-8, at
+most 8 MiB and 524288 values (scalars, mappings and lists), one document, no anchors, aliases, tags, merge keys or block scalars. A `#`
 starts a comment.
 
 The reader refuses a key this standard does not name. There is no `game` key.
@@ -28,7 +28,7 @@ The reader refuses a key this standard does not name. There is no `game` key.
 | `requires` | no | a mapping whose only key is `engine` |
 | `homepage` | no | an `http://` or `https://` address |
 | `tags` | no | one to four lower-case kebab-case tags |
-| `assets` | no | a list of at most 4096 assets |
+| `assets` | no | a list of at most 32768 assets |
 | `materials` | no | a list of at most 4096 materials |
 | `suns` | no | a list of at most 4096 suns |
 | `effects` | no | a list of at most 5 whole-picture effects |
@@ -108,7 +108,9 @@ Kingdoms, an Aramon archer, from the base game's archives: `tuniclogo4`
 The string is the model file's archive path in stored form, and the
 extension is part of the name. The lookup is asked for that string. The
 bytes are then read with the glTF binary reader and bound by piece name.
-`objects3d/armcom` is not `objects3d/armcom.3do`.
+`objects3d/armcom` is not `objects3d/armcom.3do`. Full 3D, when it claims
+programmable materials, draws every unit of that model from the pack's
+model; see [Model bytes](#model-bytes).
 
 Total Annihilation, the commander: `objects3d/armcom.3do`
 
@@ -260,6 +262,43 @@ replacement cannot yet be textured or lit by this reader. Animations,
 cameras, materials, textures and images are ignored, and an image URI is
 never followed.
 
+### How a model is drawn
+
+Full 3D draws a unit of a Total Annihilation unit type whose model the pack
+names from the pack's model. The match still moves and hits the shipped
+model, so a pack changes no simulation result, and a saved game or a network
+game is the same with it or without. The pointer finds a unit by the
+triangles drawn, so on Full 3D it finds the pack's model. Each piece of the shipped model
+takes its node's mesh:
+
+- The piece keeps the shipped piece's place: its parent and its offset from
+  that parent. The node's own translation is not used, and its rest scale
+  and rotation (or its matrix's) turn its mesh about the piece's origin. The
+  unit's script moves, turns, hides and shows the piece as before.
+- One file unit is one map pixel (65536 in 16.16), and the file's x, y and z
+  are the piece's own, as the shipped model stores them.
+- A node bound to no piece is drawn with the piece of its nearest bound
+  ancestor. A node with no bound ancestor is not drawn.
+- Each triangle is drawn as the shipped piece's most common face: with that
+  face's texture, or in its colour. A piece with no face of its own takes the
+  model's most common face. So the shipped textures, and the pack's pictures
+  for them, colour the model.
+- A piece holds at most 65536 points, and the whole model at most 262144
+  points and 262144 triangles, however many nodes name the same mesh.
+
+The game writes one line to its log for each model: the pack, the model's
+name and how many points it is drawn with, or why it was refused. A model
+that cannot be read or bound leaves that unit type drawn from its shipped
+model; everything else the pack holds still draws.
+
+### A model too large for the card
+
+Full 3D draws most models on the graphics card, which holds at most 16384
+textures, 65536 points and 65536 triangle corners (three a triangle, six a
+four-cornered face) for one model. A larger model is drawn on the processor
+instead, with every face still taking the pack's picture, and the log says
+once which model and which limit.
+
 The limits are 256 bytes for a name, 4096 nodes, 4096 meshes, 8192
 primitives, accessors and buffer views, 256 children of one node, 65536
 vertices of one primitive, 262144 vertices in the file, 786432 indices,
@@ -370,6 +409,16 @@ the effects are not forced on there. The names are fixed.
 A name outside that list is refused, and so is a key other than `name` and
 `strength`. A higher priority replaces the whole list. Equal priority, the
 later pack wins. Effects add no picture bytes. The example pack names none.
+
+## When a pack cannot be read
+
+A pack whose manifest cannot be read is not drawn, and the others are. In a
+pack that is read, an asset, material, sun or shader that cannot be read or
+stored (a missing file, a picture whose bytes are not the size it names, a
+full lookup) is passed over alone: the game draws its own picture or model
+for that name, and every other name keeps the pack's. Each one passed over
+adds a line to the game's log, `graphics pack PACK: PART: WHY`, which names
+the pack by its id, or by its folder when the manifest cannot be read.
 
 ## What a lookup keeps
 

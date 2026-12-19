@@ -30,7 +30,12 @@
 #include "oa/app/shell/xrgb_conversion.hpp"
 #include "oa/base/float_precision.hpp"
 #include "oa/present/colour_vision/colour_vision.hpp"
+#include "oa/formats/gltf.hpp"
+#include "oa/formats/graphics_pack/names.hpp"
+#include "oa/present/gpu_world/face_textures.hpp"
+#include "oa/present/materials.hpp"
 #include "oa/present/model/model_draw.hpp"
+#include "oa/present/model_binding.hpp"
 #include "oa/present/model/rgb_bridge.hpp"
 #include "oa/present/blit.hpp"
 #include "oa/present/display.hpp"
@@ -66,6 +71,7 @@
 #include <iostream>
 #include <limits>
 #include <memory>
+#include <mutex>
 #include <new>
 #include <optional>
 #include <span>
@@ -123,6 +129,104 @@ int32_t terrain_height(void* user, const oa::FixedVec3& position) {
     );
 }
 
+/// Returns the model a unit is drawn from in place of its shipped one: the
+/// glTF model an installed graphics pack names for the unit's model
+/// (`objects3d/NAME.3do`), bound to its pieces (drawn_model). Made once a
+/// lookup for each shipped model, saying in the log which pack it came from
+/// or why it was refused; a refused model leaves the unit drawn from its
+/// shipped model alone.
+///
+/// @param[in,out] models the match's renderer state, which keeps the models made
+/// @param shipped the unit's shipped model
+/// @param def the unit's type; null draws the shipped model
+/// @return the drawn model, or null to draw the shipped one
+std::shared_ptr<const oa::formats::objects3d::Model> drawn_replacement(
+    MatchModels& models, const oa::formats::objects3d::Model& shipped, const oa::UnitDef* def
+) {
+    const auto* lookup = oa::present::gpu_world::bound_drawing_replacements();
+    if (lookup == nullptr || lookup->model_count() == 0 || def == nullptr)
+        return nullptr;
+    static std::mutex guard;
+    const std::lock_guard lock(guard);
+    auto& drawn = models.drawn_replacements;
+    if (drawn.lookup != lookup) {
+        drawn.models.clear();
+        drawn.lookup = lookup;
+    }
+    if (const auto found = drawn.models.find(&shipped); found != drawn.models.end())
+        return found->second;
+    auto& made = drawn.models[&shipped];
+    const char* object_name = def->object_name;
+    const std::string written =
+        "objects3d/" +
+        std::string(
+            object_name, std::find(object_name, object_name + sizeof(def->object_name), '\0')
+        ) +
+        ".3do";
+    std::string name;
+    if (!oa::formats::graphics_pack::canonical_archive_name(written, name))
+        return nullptr;
+    const auto resolved = lookup->model(name, {});
+    if (!resolved.enhanced)
+        return nullptr;
+    const std::string said =
+        "open-annihilation: graphics pack " + std::string(resolved.pack_id) + ": " + name + ": ";
+    const auto document = oa::formats::gltf::load_binary(resolved.bytes);
+    if (!document.ok()) {
+        std::cerr << said << "the model cannot be read: " << document.error.message
+                  << "; the game's own model is drawn\n";
+        return nullptr;
+    }
+    auto result = oa::present::model_binding::drawn_model(shipped, *document.value);
+    if (result.model == nullptr) {
+        std::cerr << said << result.message << "; the game's own model is drawn\n";
+        return nullptr;
+    }
+    std::size_t points = 0;
+    for (const auto& object : result.model->objects)
+        points += object.vertices.size();
+    std::cerr << said << "drawn from the pack's model, " << points << " points\n";
+    made = std::move(result.model);
+    return made;
+}
+
+/// Returns a unit slot's instance drawn from a replacement model, posed as
+/// the unit's own instance (MatchModels::DrawnReplacements::units).
+///
+/// @param[in,out] models the match's renderer state
+/// @param slot the unit slot
+/// @param instance the unit's own instance, whose pose is taken
+/// @param drawn the model to draw it from
+/// @param[in,out] state the slot's draw state; its pictures are made again
+///     when the instance is first drawn from this model
+/// @return the posed instance
+oa::sim::model_runtime::Instance& drawn_unit_instance(
+    MatchModels& models,
+    uint16_t slot,
+    const oa::sim::model_runtime::Instance& instance,
+    const std::shared_ptr<const oa::formats::objects3d::Model>& drawn,
+    model_render::ModelState& state
+) {
+    static std::mutex guard;
+    oa::sim::model_runtime::Instance* copy = nullptr;
+    {
+        const std::lock_guard lock(guard);
+        auto& units = models.drawn_replacements.units;
+        if (units.size() <= slot)
+            units.resize(static_cast<std::size_t>(slot) + 1);
+        if (!units[slot])
+            units[slot] = std::make_unique<oa::sim::model_runtime::Instance>();
+        copy = units[slot].get();
+    }
+    if (copy->model_handle() != drawn)
+        invalidate_model_images(state);
+    copy->take_drawn_pose(instance, drawn);
+    // The pieces were set without the setters, which would mark the
+    // transforms for rebuilding.
+    state.transforms_dirty = true;
+    return *copy;
+}
+
 /// Returns what drawing needs of a unit's model: its instance, prepared model, draw state and records.
 ///
 /// The draw state is the slot's for its current instance generation, so a
@@ -143,6 +247,19 @@ model_render::ModelRef unit_model(MatchModels& models, uint16_t slot) {
     auto& instance = runtime.instance->model();
     auto& state = unit_draw_state(models.units, slot, runtime.instance_generation);
     const oa::Unit& record = world.record.units[slot];
+    const oa::UnitDef* def = oa::world_unit_def_of(&world.record, &record);
+    // A unit an installed pack gives a model of its own is drawn from an
+    // instance of that model, posed as its own: the match keeps its own.
+    if (const auto drawn = drawn_replacement(models, instance.model(), def)) {
+        auto& copy = drawn_unit_instance(models, slot, instance, drawn, state);
+        return {
+            &copy,
+            &model_render::prepare_model(models.library, copy.model_handle()),
+            &state,
+            &record,
+            def
+        };
+    }
     return {
         &instance,
         &model_render::prepare_model(models.library, instance.model_handle()),
@@ -308,17 +425,23 @@ bool unit_or_cargo_primed(const MatchModels& models, const oa::World& world, uin
 /// @param instance its model instance
 /// @param pose where its owner's playout has it at the draw's moment
 ///     (mirrored_pose); nothing for a unit drawn where its ticks place it
+/// @param drawn the model an installed pack draws the unit from
+///     (drawn_replacement); null draws the instance's own model
 void place_unit_copies(
     MatchPresentation& presentation,
     UnitMotion& motion,
     const oa::Unit& record,
     const oa::sim::model_runtime::Instance& instance,
-    const std::optional<unit_playout::UnitPose>& pose
+    const std::optional<unit_playout::UnitPose>& pose,
+    const std::shared_ptr<const oa::formats::objects3d::Model>& drawn = nullptr
 ) {
     motion.record = record;
     // The copies keep their transforms from their last draw, which the
     // rebuild before this draw works out again only where the pose differs.
-    motion.instance.take_pose(instance);
+    if (drawn != nullptr && drawn != instance.model_handle())
+        motion.instance.take_drawn_pose(instance, drawn);
+    else
+        motion.instance.take_pose(instance);
     if (motion.rig_primed) {
         // A Dots-to-model transition has no earlier piece endpoint. Keep
         // root interpolation, but display the captured current rig without
@@ -381,16 +504,24 @@ model_render::ModelRef presented_unit(MatchModels& models, uint16_t slot) {
         return unit_model(models, slot);
     auto& motion = presentation.units[slot];
     const oa::Unit& record = world.record.units[slot];
-    if (motion.blended_draw != presentation.draw)
+    if (motion.blended_draw != presentation.draw) {
+        const auto& instance = runtime.instance->model();
+        const auto drawn = drawn_replacement(
+            models, instance.model(), oa::world_unit_def_of(&world.record, &record)
+        );
+        if (drawn != nullptr && motion.instance.model_handle() != drawn)
+            invalidate_model_images(motion.state);
         place_unit_copies(
             presentation,
             motion,
             record,
-            runtime.instance->model(),
+            instance,
             mirrored_pose(
                 models, world.record, slot, playout_moment(presentation, presentation.fraction)
-            )
+            ),
+            drawn
         );
+    }
     if (slot < models.deferred_geometry.units.size() &&
         models.deferred_geometry.units[slot].fresh_copy_images) {
         invalidate_model_images(motion.state);

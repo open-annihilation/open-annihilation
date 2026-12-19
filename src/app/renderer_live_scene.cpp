@@ -32,6 +32,7 @@
 #include <exception>
 #include <cstring>
 #include <functional>
+#include <iostream>
 #include <limits>
 #include <memory>
 #include <mutex>
@@ -40,6 +41,7 @@
 #include <optional>
 #include <span>
 #include <stdexcept>
+#include <string>
 #include <unordered_set>
 
 #if defined(_MSC_VER) && !defined(__clang__)
@@ -7270,6 +7272,74 @@ std::optional<AtlasRect> replacement_material(
     );
 }
 
+/// Finds the atlas place of the picture an installed pack gives a face, packed
+/// once a pass by the face's atlas key: the card's faces and the faces drawn
+/// from the frame's vertices take the same place. A face no pack names, or
+/// whose picture cannot be packed, has none, and keeps its palette frame. A
+/// pass that may not pack stops at a picture not yet packed (Unpacked).
+///
+/// @param in the frame
+/// @param[in,out] pass the models pass
+/// @param[in,out] materials the places the pass has found
+/// @param texture_name the face's texture name, as the model stores it
+/// @param team_face true when the face is coloured by the owner's team
+/// @param animated_frame the running frame of an animated face; 0 otherwise
+/// @param team the team colour it draws with
+/// @return the picture's place, or nothing
+std::optional<AtlasRect> installed_face(
+    const Inputs& in,
+    Pass& pass,
+    ModelMaterials& materials,
+    std::string_view texture_name,
+    bool team_face,
+    uint16_t animated_frame,
+    uint8_t team
+) {
+    const present::gpu_world::FacePicture picture =
+        present::gpu_world::card_face_picture(texture_name, team_face, animated_frame);
+    std::optional<AtlasRect> replaced;
+    const bool indexed = picture.format == present::materials::PixelFormat::palette8;
+    if (!picture.pixels.empty()) {
+        if (picture.truecolour || indexed) {
+            const present::materials::Colour team_colour = team_draw_colour(in, team);
+            const uint64_t place = face_place_digest(
+                picture.pixels,
+                picture.width,
+                picture.height,
+                texture_name,
+                team_colour,
+                picture.format
+            );
+            const auto cached = materials.replacements.find(place);
+            const auto kept = pass.scene.installed_faces.find(place);
+            if (cached != materials.replacements.end())
+                replaced = cached->second;
+            else if (kept != pass.scene.installed_faces.end() && kept->second.width)
+                replaced = materials.replacements.emplace(place, kept->second).first->second;
+            else {
+                std::vector<uint8_t> lit_storage;
+                std::span<const uint8_t> palette;
+                if (in.palette != nullptr)
+                    palette = std::span<const uint8_t>(in.palette->data(), in.palette->size());
+                const std::span<const uint8_t> packed = present::materials::lit_card_pixels(
+                    picture.pixels,
+                    picture.width,
+                    texture_name,
+                    picture.height,
+                    team_colour,
+                    lit_storage,
+                    palette,
+                    picture.format
+                );
+                replaced = replacement_material(pass, picture.width, picture.height, packed, place);
+                if (replaced)
+                    materials.replacements.emplace(place, *replaced);
+            }
+        }
+    }
+    return replaced;
+}
+
 /// Finds a texture of a type in the atlas for a team, as the models pass
 /// finds a polygon's: its colour's material, or its frame's, which a frame
 /// that is not drawn leaves drawn nowhere. A truecolour replacement packed
@@ -7308,49 +7378,8 @@ void find_card_slot(
             (slot.primitive->flags & model::primitive_animated) == model::primitive_animated &&
             slot.primitive->cursor.sequence != nullptr)
             animated_frame = slot.primitive->cursor.frame_index;
-        const present::gpu_world::FacePicture picture =
-            present::gpu_world::card_face_picture(slot.texture_name, team_face, animated_frame);
-        std::optional<AtlasRect> replaced;
-        const bool indexed = picture.format == present::materials::PixelFormat::palette8;
-        if (!picture.pixels.empty()) {
-            if (picture.truecolour || indexed) {
-                const present::materials::Colour team_colour = team_draw_colour(in, team);
-                const uint64_t place = face_place_digest(
-                    picture.pixels,
-                    picture.width,
-                    picture.height,
-                    slot.texture_name,
-                    team_colour,
-                    picture.format
-                );
-                const auto cached = materials.replacements.find(place);
-                const auto kept = pass.scene.installed_faces.find(place);
-                if (cached != materials.replacements.end())
-                    replaced = cached->second;
-                else if (kept != pass.scene.installed_faces.end() && kept->second.width)
-                    replaced = materials.replacements.emplace(place, kept->second).first->second;
-                else {
-                    std::vector<uint8_t> lit_storage;
-                    std::span<const uint8_t> palette;
-                    if (in.palette != nullptr)
-                        palette = std::span<const uint8_t>(in.palette->data(), in.palette->size());
-                    const std::span<const uint8_t> packed = present::materials::lit_card_pixels(
-                        picture.pixels,
-                        picture.width,
-                        slot.texture_name,
-                        picture.height,
-                        team_colour,
-                        lit_storage,
-                        palette,
-                        picture.format
-                    );
-                    replaced =
-                        replacement_material(pass, picture.width, picture.height, packed, place);
-                    if (replaced)
-                        materials.replacements.emplace(place, *replaced);
-                }
-            }
-        }
+        const std::optional<AtlasRect> replaced =
+            installed_face(in, pass, materials, slot.texture_name, team_face, animated_frame, team);
         if (replaced) {
             rect = *replaced;
             installed = true;
@@ -7660,6 +7689,31 @@ void cast_on_card(
     }
 }
 
+/// Says once a model, with its name, that the card cannot draw it and why:
+/// it is drawn from the frame's vertices instead, every face still taking
+/// the picture an installed pack gives it.
+///
+/// @param reference the model
+/// @param[in,out] refusal why, which is emptied
+void note_card_refusal(const model::ModelRef& reference, std::string& refusal) {
+    static std::mutex guard;
+    static std::unordered_set<std::string> noted;
+    std::string name = "a model";
+    if (reference.def != nullptr) {
+        const char* object_name = reference.def->object_name;
+        const char* end = object_name + sizeof(reference.def->object_name);
+        name.assign(object_name, std::find(object_name, end, '\0'));
+    }
+    {
+        const std::lock_guard lock(guard);
+        if (noted.insert(name).second)
+            std::cerr << "open-annihilation: graphics: the card cannot draw " << name << ": "
+                      << refusal << "; it is drawn from the frame's vertices, keeping its "
+                      << "installed pictures\n";
+    }
+    refusal.clear();
+}
+
 /// Finds the type on the card of every model the frame draws, before the
 /// scene's passes run, so that the passes, at once on the drawing threads,
 /// only read them (CardTypes::draw_types); none without models on the card.
@@ -7708,8 +7762,11 @@ void find_card_types(const Inputs& in, CardTypes& types) {
                               );
             return known;
         };
-        if ((models[index].plan.linked.drawn || models[index].preplan_omitted) && found)
+        if ((models[index].plan.linked.drawn || models[index].preplan_omitted) && found) {
             types.draw_types[index] = type_of(0);
+            if (!types.refusal.empty())
+                note_card_refusal(reference, types.refusal);
+        }
         if (models[index].root_prefix && types.draw_types[index] < 0)
             throw std::runtime_error("Root prefix draw has no supported GPU type");
         if (index < physical && models[index].plan.linked.drawn && found &&
@@ -8544,7 +8601,30 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                 // bands (shade_surface); one whose rows cannot falls back.
                 bool banded = false;
                 bool bright = false;
-                if (shaded_color) {
+                // A face an installed pack names takes its picture, as on the
+                // card, unless it is shaded in rows as a building is built.
+                std::optional<AtlasRect> installed;
+                if (!colored && !rows && source.vertex_indices.size() == 4) {
+                    const bool team_face = (primitive.flags & model::primitive_team) != 0;
+                    uint16_t animated_frame = 0;
+                    if (!first_frame && !team_face &&
+                        (primitive.flags & model::primitive_animated) ==
+                            model::primitive_animated &&
+                        primitive.cursor.sequence != nullptr)
+                        animated_frame = primitive.cursor.frame_index;
+                    installed = installed_face(
+                        in,
+                        pass,
+                        materials,
+                        source.texture_name,
+                        team_face,
+                        animated_frame,
+                        in.team_colors[unit->owner_index % in.team_colors.size()]
+                    );
+                }
+                if (installed) {
+                    rect = *installed;
+                } else if (shaded_color) {
                     if (!white_material) {
                         const std::array<uint8_t, 1> pixel{0};
                         white_material =
@@ -8609,6 +8689,10 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                 }
                 constexpr std::array<float, 4> u{0, 1, 1, 0};
                 constexpr std::array<float, 4> v{0, 0, 1, 1};
+                // An installed picture is addressed at the left of each
+                // texel, as the card addresses it (find_card_slot).
+                const float along = installed && rect.width > 1 ? 0.0F : 0.5F;
+                const float down = installed && rect.height > 1 ? 0.0F : 0.5F;
                 std::vector<Vertex> corners;
                 corners.reserve(source.vertex_indices.size());
                 for (std::size_t index = 0; index < source.vertex_indices.size(); ++index) {
@@ -8617,9 +8701,9 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                         {x + point.x / fixed_scale,
                          h + point.y / fixed_scale,
                          z - point.z / fixed_scale,
-                         (rect.x + 0.5F + (colored ? 0 : u[index] * (rect.width - 1))) /
+                         (rect.x + along + (colored ? 0 : u[index] * (rect.width - 1))) /
                              pass.scene.texture_width,
-                         (rect.y + 0.5F + (colored ? 0 : v[index] * (rect.height - 1))) /
+                         (rect.y + down + (colored ? 0 : v[index] * (rect.height - 1))) /
                              pass.scene.texture_height,
                          brightness}
                     );

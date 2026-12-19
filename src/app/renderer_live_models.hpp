@@ -20,6 +20,7 @@
 #include <cstdint>
 #include <array>
 #include <memory>
+#include <string>
 #include <optional>
 #include <span>
 #include <string_view>
@@ -129,6 +130,11 @@ struct CardTypes {
     /// drawing the same instance of the same model need not compare its
     /// pieces with every type's again.
     std::unordered_map<const sim::model_runtime::Instance*, CardInstanceTypes> by_instance{};
+    /// Why the card could not draw the last model card_type first found it
+    /// could not, when a limit of the card was the reason: the limit and the
+    /// model's count. Empty otherwise. find_card_types says it once, with
+    /// the model's name, and empties it.
+    std::string refusal{};
 };
 
 /// A type and team whose textures a frame has found: where they start in

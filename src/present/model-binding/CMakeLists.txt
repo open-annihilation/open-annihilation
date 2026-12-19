@@ -5,7 +5,7 @@
 add_library(oa-present-model-binding src/model_binding.cpp)
 add_library(oa::present::model_binding ALIAS oa-present-model-binding)
 target_include_directories(oa-present-model-binding PUBLIC include)
-target_link_libraries(oa-present-model-binding PUBLIC oa-formats-gltf PRIVATE oa-base-game-math oa-options)
+target_link_libraries(oa-present-model-binding PUBLIC oa-formats-gltf oa-formats-objects3d PRIVATE oa-base-game-math oa-options)
 target_compile_features(oa-present-model-binding PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)

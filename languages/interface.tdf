@@ -7117,12 +7117,12 @@
 	it=Il suo oagfx.yaml ha errori:;
 	}
 
-[Its oagfx.yaml is larger than 256 KiB.]
+[Its oagfx.yaml is larger than 8 MiB.]
 	{
-	de=Sein oagfx.yaml ist größer als 256 KiB.;
-	fr=Son oagfx.yaml dépasse 256 Kio.;
-	es=Su oagfx.yaml supera los 256 KiB.;
-	it=Il suo oagfx.yaml supera i 256 KiB.;
+	de=Sein oagfx.yaml ist größer als 8 MiB.;
+	fr=Son oagfx.yaml dépasse 8 Mio.;
+	es=Su oagfx.yaml supera los 8 MiB.;
+	it=Il suo oagfx.yaml supera gli 8 MiB.;
 	}
 
 [Its oakeys.yaml has errors:]

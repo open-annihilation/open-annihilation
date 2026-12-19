@@ -1442,6 +1442,7 @@ set(oa_game_sources src/app/main.cpp src/app/library_demo_download.cpp src/app/t
   src/app/runtime_campaign.cpp
   src/app/runtime_live_renderer.cpp
   src/app/live_picture_replacements.cpp
+  src/app/runtime_pack_limits_check.cpp
   src/app/runtime_live_overlays.cpp
   src/app/runtime_live_unit_overlays.cpp
   src/app/runtime_effects.cpp
@@ -1739,7 +1740,8 @@ set(oa_game_libraries oa-formats-hpi oa-formats-json oa-app-game-options oa-app-
   oa-platform-screen-reader
   oa-platform-display-modes oa-platform-display-modes-sdl
   oa-app-full-terrain oa-app-full-supersampling oa-app-full-fog oa-app-card-executor
-  oa-present-gpu-world oa-app-full-models oa-app-shell-input oa-ui-paint oa-ui-kit
+  oa-present-gpu-world oa-present-model-binding oa-formats-gltf oa-app-full-models
+  oa-app-shell-input oa-ui-paint oa-ui-kit
   oa-ui-touch-gestures oa-ui-touch-hud oa-app-game-files oa-ui-game-files oa-app-kingdoms-files
   oa-app-package-install
   oa-app-map-packs
@@ -1822,6 +1824,9 @@ if(OA_BUILD_PLATFORM)
   add_executable(oa-game ${oa_game_sources})
   if(TARGET oa-app-installed-face-test)
     add_dependencies(oa-app-installed-face-test oa-game)
+  endif()
+  if(TARGET oa-app-pack-limits-test)
+    add_dependencies(oa-app-pack-limits-test oa-game)
   endif()
   target_link_libraries(oa-game PRIVATE oa-app-startup-windows)
   # The window asks the output stage where a frame sits, so both games share one place.

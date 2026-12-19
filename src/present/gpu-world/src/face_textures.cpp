@@ -368,7 +368,8 @@ void bind_drawing_replacements(
     // A pack that only names whole-picture effects still binds: the battlefield
     // reads that list. A sun with no picture and no effect does not.
     const bool holds_draw =
-        bound != nullptr && (bound->texture_count() != 0 || bound->picture_effects().present);
+        bound != nullptr && (bound->texture_count() != 0 || bound->model_count() != 0 ||
+                             bound->picture_effects().present);
     if (!holds_draw || !replacements_apply(renderer::engine_session().claims(renderer::Path::live)))
         bound = nullptr;
     bound_replacements = bound;
@@ -384,6 +385,10 @@ void bind_drawing_replacements(
     }
     materials::bind_draw_light(light);
     materials::bind_card_lookup(bound);
+}
+
+const materials::Lookup* bound_drawing_replacements() noexcept {
+    return bound_replacements;
 }
 
 FacePicture card_face_picture(std::string_view name, bool team, uint16_t animated_frame) {
@@ -420,8 +425,11 @@ FacePicture card_face_picture(std::string_view name, bool team, uint16_t animate
     return picture;
 }
 
-std::unique_ptr<materials::Lookup>
-load_installed_replacements(const std::filesystem::path& graphics, std::string_view playing_id) {
+std::unique_ptr<materials::Lookup> load_installed_replacements(
+    const std::filesystem::path& graphics,
+    std::string_view playing_id,
+    std::vector<std::string>* notes
+) {
     if (!replacements_apply(renderer::engine_session().claims(renderer::Path::live)))
         return nullptr;
     std::error_code failed;
@@ -442,10 +450,11 @@ load_installed_replacements(const std::filesystem::path& graphics, std::string_v
     std::sort(folders.begin(), folders.end());
     std::string error;
     std::unique_ptr<materials::Lookup> lookup =
-        materials::lookup_from_installed_folders(folders, true, playing_id, error);
+        materials::lookup_from_installed_folders(folders, true, playing_id, error, notes);
     if (lookup == nullptr)
         return nullptr;
-    if (lookup->texture_count() == 0 && !lookup->picture_effects().present)
+    if (lookup->texture_count() == 0 && lookup->model_count() == 0 &&
+        !lookup->picture_effects().present)
         return nullptr;
     return lookup;
 }

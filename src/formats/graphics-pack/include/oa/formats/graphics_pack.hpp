@@ -45,7 +45,16 @@ inline constexpr std::size_t most_supported_games = 16;
 inline constexpr std::size_t most_tags = oamut::most_tags;
 
 /// The most assets one pack names.
-inline constexpr std::size_t most_assets = 4096;
+inline constexpr std::size_t most_assets = 32768;
+
+/// The longest manifest, in bytes. A pack of the most assets, each named in
+/// about 250 bytes, fits.
+inline constexpr std::size_t most_manifest_bytes = std::size_t{8} * 1024 * 1024;
+
+/// The most values (scalars, mappings and lists) a manifest holds: sixteen
+/// for each of the most assets. A tree of this many values peaks near 75 MB
+/// while the manifest is read, and is freed before any picture is.
+inline constexpr std::size_t most_manifest_values = std::size_t{1} << 19;
 
 /// The most materials one pack names.
 inline constexpr std::size_t most_materials = 4096;

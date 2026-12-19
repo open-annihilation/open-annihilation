@@ -227,10 +227,11 @@ class Reader {
 
     /// Starts reading a text.
     ///
-    /// @param text the whole text, already checked to be UTF-8 and within max_input_bytes
+    /// @param text the whole text, already checked to be UTF-8 and within its byte limit
     /// @param error receives a failure
-    Reader(std::span<const uint8_t> text, ReadError& error) noexcept
-        : text_{text}, error_{&error} {}
+    /// @param most_nodes the most nodes the document may hold
+    Reader(std::span<const uint8_t> text, ReadError& error, size_t most_nodes) noexcept
+        : text_{text}, error_{&error}, most_nodes_{most_nodes} {}
 
     /// Reads the whole text.
     ///
@@ -356,9 +357,9 @@ class Reader {
     /// Counts one more node, failing when the budget is spent.
     ///
     /// @param position where the node starts
-    /// @return true while within max_node_count
+    /// @return true while within the reader's node limit
     bool count_node(TextPosition position) noexcept {
-        if (nodes_ >= max_node_count)
+        if (nodes_ >= most_nodes_)
             return fail(Rule::too_many_nodes, position);
         ++nodes_;
         return true;
@@ -1120,6 +1121,7 @@ class Reader {
     LineInfo cached_line_{};
     size_t nodes_{};
     ReadError* error_{};
+    size_t most_nodes_{max_node_count}; ///< the most nodes the document may hold
 };
 
 /// Reads a text after the checks every text passes first.
@@ -1128,11 +1130,18 @@ class Reader {
 /// @param[out] root the top-level node
 /// @param[out] error the rule broken, and where
 /// @param mapping_only whether the top level must be a mapping
+/// @param limits the longest text and the most nodes
 /// @return true when the whole text was read
-bool read_text(std::span<const uint8_t> text, Node& root, ReadError& error, bool mapping_only) {
+bool read_text(
+    std::span<const uint8_t> text,
+    Node& root,
+    ReadError& error,
+    bool mapping_only,
+    ReadLimits limits
+) {
     root = Node{};
     error = ReadError{};
-    if (text.size() > max_input_bytes) {
+    if (text.size() > limits.input_bytes) {
         error.rule = Rule::too_large;
         return false;
     }
@@ -1157,7 +1166,7 @@ bool read_text(std::span<const uint8_t> text, Node& root, ReadError& error, bool
         error.position = TextPosition{line, static_cast<uint32_t>(bad_byte - line_start + 1)};
         return false;
     }
-    Reader reader{text, error};
+    Reader reader{text, error, limits.node_count};
     const bool read{reader.read(root, mapping_only)};
     if (!read)
         root = Node{};
@@ -1231,11 +1240,15 @@ const char* rule_message(Rule rule) noexcept {
 }
 
 bool read_document(std::span<const uint8_t> text, Node& root, ReadError& error) {
-    return read_text(text, root, error, true);
+    return read_text(text, root, error, true, ReadLimits{});
+}
+
+bool read_document(std::span<const uint8_t> text, Node& root, ReadError& error, ReadLimits limits) {
+    return read_text(text, root, error, true, limits);
 }
 
 bool read_value(std::span<const uint8_t> text, Node& root, ReadError& error) {
-    return read_text(text, root, error, false);
+    return read_text(text, root, error, false, ReadLimits{});
 }
 
 const Node* find_entry(const Node& mapping, std::string_view key) noexcept {

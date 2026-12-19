@@ -2,9 +2,10 @@
 
 Binds a high-detail replacement model to the pieces a unit script moves,
 so the script still moves, turns, hides and shows them. Presentation only:
-nothing here writes the simulation, a saved game, or a random stream. The
-picture the game presents does not ask this module anything yet, so a
-match keeps drawing the shipped model.
+nothing here writes the simulation, a saved game, or a random stream. Full
+3D draws a unit from `drawn_model` when an installed graphics pack names a
+glTF model for its model (`drawn_replacement` in
+`src/app/runtime_match_render.cpp`); the match keeps the shipped model.
 
 ## Entry points
 
@@ -28,6 +29,13 @@ Namespace `oa::present::model_binding`, header
   hidden with it. An unbound node follows the nearest bound ancestor, and
   an unbound root stays shown. The frame is a software picture for a
   check, not the view the game shows.
+- `drawn_model` makes the model a unit is drawn from: the shipped model's
+  pieces, names, links and offsets, each piece holding its bound node's mesh
+  after the node's rest scale and rotation, with the meshes of unbound
+  descendants folded in. Each triangle copies the shipped piece's most
+  common face. A piece of more than 65536 points, or a model of more than
+  262144 points or 262144 triangles in all, refuses the model. The
+  graphics pack standard says how an author places a model.
 - `model_for` chooses bytes. `Query::draw` uses the replacement when it
   is not empty, and the shipped bytes otherwise. `Query::simulation`,
   `Query::hit_test` and `Query::selection` use the shipped bytes, the same
@@ -36,23 +44,19 @@ Namespace `oa::present::model_binding`, header
 The module does not open files and does not parse the shipped model. The
 caller passes the glTF document and the piece names.
 
-## What a later picture inherits
+## What the drawn model settles, and what stays open
 
-Three things stay open. The ticket that first draws a replacement inherits
-them.
+`drawn_model` settles pivots, units and axes for the game's picture. Each
+piece turns about the shipped piece's origin, and the node's own
+translation is not used, so a model pivoted or parented differently from
+the shipped one still turns about the right point. One file unit is one
+map pixel (65536), the file's axes are the shipped model's stored axes, and
+the script's offsets move the shipped pieces as before. `draw` still poses
+the replacement's own hierarchy and rest translations, as its check
+records.
 
-The replacement's own hierarchy and rest translations are what a pose turns
-and moves. Nothing compares that hierarchy with the shipped model's
-parents, or those translations with the origins of its pieces. A model
-that is pivoted or parented differently still binds, and then turns about
-the wrong point.
-
-How a file's units and axes map onto a unit's is not defined. One file
-unit is taken as 65536, and a script offset is added to the node's rest
-translation with no scale.
-
-A piece that a script explodes or shatters has nothing defined to break
-into.
+A piece that a script explodes or shatters still breaks into the shipped
+piece's faces: the match makes debris from the shipped model.
 
 `draw` is a check's rasteriser, the third in the tree, beside the flat
 polygon fill (`src/present/src/polygon.cpp`) and the textured piece raster

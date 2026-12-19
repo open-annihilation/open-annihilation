@@ -447,6 +447,7 @@ ResolvedModel Lookup::model(std::string_view name, std::span<const uint8_t> orig
         return resolved;
     resolved.enhanced = true;
     resolved.bytes = std::span<const uint8_t>(winner->bytes);
+    resolved.pack_id = winner->pack_id;
     return resolved;
 }
 

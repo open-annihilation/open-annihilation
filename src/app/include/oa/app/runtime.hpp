@@ -11684,6 +11684,12 @@ class Runtime final : public menu::Host,
     /// folder. Full 3D draws that picture on a face; Legacy 3D draws the palette.
     /// @return zero when the running frame bound the picture
     int check_installed_face();
+    /// One windowless match with graphics packs past the old limits: a
+    /// manifest over 256 KiB beside a pack that cannot be read, a glTF model
+    /// for the commander, and one too large for the card, which keeps its
+    /// installed pictures.
+    /// @return zero when each pack drew as it should
+    int check_pack_limits();
 
     /// Frees the Full tier's presentation.
     ///

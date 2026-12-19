@@ -33,9 +33,22 @@ constexpr uint32_t kMaxElementsPerObject = 1'000'000;
 constexpr uint32_t kMaxStringBytes = 4'096;
 // Copies a whole model may make, however its records share arrays and
 // names: the largest model of the game and the mods it was measured against
-// copies 17,573 vertex indices and 32,417 name bytes.
+// copies 17,573 vertex indices and 32,417 name bytes. A larger file may copy
+// up to its own size in indices and twice its size in name bytes, so a model
+// that writes every name and index out always loads, and records that share
+// them can make the reader hold at most about three times the file.
 constexpr uint64_t kMaxModelVertexIndices = 1u << 20;
 constexpr uint64_t kMaxModelNameBytes = 1u << 20;
+
+/// The vertex indices a file of `file_bytes` may copy.
+constexpr uint64_t vertex_index_budget(uint64_t file_bytes) {
+    return std::max(kMaxModelVertexIndices, file_bytes);
+}
+
+/// The name bytes a file of `file_bytes` may copy.
+constexpr uint64_t name_byte_budget(uint64_t file_bytes) {
+    return std::max(kMaxModelNameBytes, 2 * file_bytes);
+}
 
 struct ObjectRecord {
     int32_t version_signature{};
@@ -304,7 +317,7 @@ class Parser {
             const auto indices_at = as_offset(raw.offset_to_vertex_index_array);
             if (!check_array(r, indices_at, n, kVertexIndexBytes))
                 return kNoObject;
-            if (n > kMaxModelVertexIndices - vertex_indices_copied_) {
+            if (n > vertex_index_budget(r.size()) - vertex_indices_copied_) {
                 r.fail(
                     DecodeCode::limit_exceeded,
                     p + offsetof(PrimitiveRecord, number_of_vertex_indexes),
@@ -354,12 +367,12 @@ class Parser {
     /// @param at file offset of the name
     /// @param[out] name the name, when it reads and fits the budget
     /// @return false when the name is bad or the model's names pass
-    ///         kMaxModelNameBytes; the reader holds the error
+    ///         name_byte_budget; the reader holds the error
     [[nodiscard]] bool copy_name(uint32_t at, std::string& name) {
         std::string read = read_name(r, at);
         if (!r.ok())
             return false;
-        if (read.size() > kMaxModelNameBytes - name_bytes_copied_) {
+        if (read.size() > name_byte_budget(r.size()) - name_bytes_copied_) {
             r.fail(DecodeCode::limit_exceeded, at, "3DO names exceed the model's safety limit");
             return false;
         }

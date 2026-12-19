@@ -1,17 +1,20 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Piece binding and a software frame of a posed replacement. The frame is
-// what a check compares. The game's view does not call this file.
+// Piece binding, the drawn model the game draws a unit from, and a software
+// frame of a posed replacement, which a check compares.
 
 #include "oa/present/model_binding.hpp"
 
 #include "oa/base/game_math.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <map>
+#include <memory>
 #include <span>
 #include <string>
 #include <string_view>
@@ -541,7 +544,200 @@ void draw_node(
     }
 }
 
+/// Returns the most common visible face of an object, by texture name and
+/// then by colour; the first of equals. Null when the object has none.
+///
+/// @param object the shipped piece
+/// @return the face, or null
+const oa::formats::objects3d::Primitive* common_face(const oa::formats::objects3d::Object& object) {
+    std::map<std::pair<std::string, int32_t>, std::size_t> counts;
+    const oa::formats::objects3d::Primitive* best = nullptr;
+    std::size_t best_count = 0;
+    for (const auto& face : object.primitives) {
+        if (!face.source_visible() || face.vertex_indices.size() < 3)
+            continue;
+        const int32_t colour = face.texture_name.empty() ? face.color_index : 0;
+        const std::size_t count = ++counts[{face.texture_name, colour}];
+        if (count > best_count) {
+            best = &face;
+            best_count = count;
+        }
+    }
+    return best;
+}
+
+/// What a drawn model may still hold, and which limit stopped it.
+struct DrawnRoom {
+    std::size_t points{max_drawn_model_points};
+    std::size_t triangles{max_drawn_model_triangles};
+    /// The refusal when a limit stopped the model; empty otherwise.
+    std::string refusal{};
+};
+
+/// Adds one node's mesh, and the meshes of its unbound descendants, to a
+/// drawn piece.
+///
+/// @param document the replacement
+/// @param node_piece the piece each node is bound to, or -1
+/// @param node the node
+/// @param placed the node's placement in the piece's space
+/// @param pattern the face each triangle copies
+/// @param[in,out] piece the drawn piece
+/// @param[in,out] room what the whole model may still hold
+/// @return false when the piece passes max_drawn_piece_points or the model
+///         its room; `room.refusal` says which
+bool add_node_mesh(
+    const Document& document,
+    std::span<const int32_t> node_piece,
+    uint32_t node,
+    const Placed& placed,
+    const oa::formats::objects3d::Primitive& pattern,
+    oa::formats::objects3d::Object& piece,
+    DrawnRoom& room
+) {
+    const Node& source = document.nodes[node];
+    if (source.mesh >= 0 && static_cast<std::size_t>(source.mesh) < document.meshes.size()) {
+        for (const auto& primitive :
+             document.meshes[static_cast<std::size_t>(source.mesh)].primitives) {
+            const std::size_t points = primitive.positions.size() / 3;
+            if (points > max_drawn_piece_points - piece.vertices.size()) {
+                room.refusal = "the piece " + piece.name + " has more than " +
+                               std::to_string(max_drawn_piece_points) + " points";
+                return false;
+            }
+            if (points > room.points) {
+                room.refusal =
+                    "the model has more than " + std::to_string(max_drawn_model_points) + " points";
+                return false;
+            }
+            room.points -= points;
+            const auto first = static_cast<uint32_t>(piece.vertices.size());
+            for (std::size_t point = 0; point < points; ++point) {
+                const int32_t position[3] = {
+                    primitive.positions[point * 3],
+                    primitive.positions[point * 3 + 1],
+                    primitive.positions[point * 3 + 2]
+                };
+                int32_t mapped[3];
+                map_vector(placed.linear, position, mapped);
+                piece.vertices.push_back(
+                    {sat_add(mapped[0], placed.translation[0]),
+                     sat_add(mapped[1], placed.translation[1]),
+                     sat_add(mapped[2], placed.translation[2])}
+                );
+            }
+            const std::size_t corners =
+                primitive.indices.empty() ? points : primitive.indices.size();
+            for (std::size_t corner = 0; corner + 2 < corners; corner += 3) {
+                std::array<uint32_t, 3> at{};
+                bool inside = true;
+                for (std::size_t k = 0; k < 3; ++k) {
+                    at[k] = primitive.indices.empty() ? static_cast<uint32_t>(corner + k)
+                                                      : primitive.indices[corner + k];
+                    inside = inside && at[k] < points;
+                }
+                if (!inside)
+                    continue;
+                if (room.triangles == 0) {
+                    room.refusal = "the model has more than " +
+                                   std::to_string(max_drawn_model_triangles) + " triangles";
+                    return false;
+                }
+                --room.triangles;
+                oa::formats::objects3d::Primitive face;
+                face.color_index = pattern.color_index;
+                face.texture_name = pattern.texture_name;
+                face.word_after_texture_name = pattern.word_after_texture_name;
+                face.word_before_is_colored = pattern.word_before_is_colored;
+                face.is_colored = pattern.is_colored;
+                for (const uint32_t index : at)
+                    face.vertex_indices.push_back(static_cast<uint16_t>(first + index));
+                // A textured face is drawn with four corners: the last repeats the third.
+                if (!pattern.texture_name.empty())
+                    face.vertex_indices.push_back(face.vertex_indices.back());
+                piece.primitives.push_back(std::move(face));
+            }
+        }
+    }
+    for (const uint32_t child : source.children) {
+        if (child >= document.nodes.size() || node_piece[child] >= 0)
+            continue;
+        const Placed child_placed =
+            compose(placed, local_placement(document.nodes[child], nullptr));
+        if (!add_node_mesh(document, node_piece, child, child_placed, pattern, piece, room))
+            return false;
+    }
+    return true;
+}
+
 } // namespace
+
+DrawnModel drawn_model(const oa::formats::objects3d::Model& shipped, const Document& document) {
+    std::vector<std::string_view> names;
+    names.reserve(shipped.objects.size());
+    for (const auto& object : shipped.objects)
+        names.emplace_back(object.name);
+    const BindResult bound = bind(names, document);
+    DrawnModel result;
+    if (!bound.accepted) {
+        result.message = bound.message;
+        return result;
+    }
+    std::vector<int32_t> node_piece(document.nodes.size(), -1);
+    for (std::size_t piece = 0; piece < shipped.objects.size(); ++piece) {
+        const uint32_t node = bound.model.piece_node(piece);
+        if (node < node_piece.size())
+            node_piece[node] = static_cast<int32_t>(piece);
+    }
+    const oa::formats::objects3d::Primitive* model_face = nullptr;
+    {
+        std::size_t most = 0;
+        for (const auto& object : shipped.objects) {
+            const auto* face = common_face(object);
+            if (face == nullptr)
+                continue;
+            std::size_t count = 0;
+            for (const auto& other : object.primitives)
+                if (other.texture_name == face->texture_name &&
+                    (!face->texture_name.empty() || other.color_index == face->color_index))
+                    ++count;
+            if (count > most) {
+                most = count;
+                model_face = face;
+            }
+        }
+    }
+    oa::formats::objects3d::Primitive plain;
+    plain.is_colored = 1;
+    auto drawn = std::make_shared<oa::formats::objects3d::Model>();
+    drawn->objects.reserve(shipped.objects.size());
+    DrawnRoom room;
+    for (std::size_t piece = 0; piece < shipped.objects.size(); ++piece) {
+        const auto& object = shipped.objects[piece];
+        oa::formats::objects3d::Object out;
+        out.version_signature = object.version_signature;
+        out.selection_primitive = -1;
+        out.offset_from_parent = object.offset_from_parent;
+        out.name = object.name;
+        out.parent = object.parent;
+        out.first_child = object.first_child;
+        out.next_sibling = object.next_sibling;
+        const auto* face = common_face(object);
+        const auto& pattern = face != nullptr ? *face : model_face != nullptr ? *model_face : plain;
+        const uint32_t node = bound.model.piece_node(piece);
+        // Only the node's rest scale and rotation place its mesh: the piece's
+        // origin is the shipped piece's.
+        Placed placed = local_placement(document.nodes[node], nullptr);
+        placed.translation[0] = placed.translation[1] = placed.translation[2] = 0;
+        if (!add_node_mesh(document, node_piece, node, placed, pattern, out, room)) {
+            result.message = std::move(room.refusal);
+            return result;
+        }
+        drawn->objects.push_back(std::move(out));
+    }
+    result.model = std::move(drawn);
+    return result;
+}
 
 Drawn BoundModel::draw(std::span<const PiecePose> poses, uint32_t width, uint32_t height) const {
     if (!bound_ || poses.size() != names_.size() || width == 0 || height == 0 ||

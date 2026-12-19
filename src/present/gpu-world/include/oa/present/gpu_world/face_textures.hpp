@@ -19,6 +19,7 @@
 #include <filesystem>
 #include <memory>
 #include <span>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -80,11 +81,17 @@ struct FacePicture {
 [[nodiscard]] std::unique_ptr<materials::Lookup>
 enhanced_lookup(const renderer::Capabilities& capabilities);
 
+/// Returns the lookup bind_drawing_replacements stored: the installed pictures
+/// and models the picture that is drawing reads, or null.
+///
+/// @return the lookup, or null
+[[nodiscard]] const materials::Lookup* bound_drawing_replacements() noexcept;
+
 /// Binds the lookup the picture that is drawing reads, and the sun of the map
 /// being played.
 ///
 /// The live picture's claim is read from the engine session. A null lookup,
-/// one with no picture and no whole-picture effect, or a live picture that
+/// one with no picture, no model and no whole-picture effect, or a live picture that
 /// does not claim programmable materials stores null and the sun off, so a
 /// later draw does not ask the lookup. An
 /// empty `played_map`, or a map with no sun in the lookup, leaves the sun
@@ -120,14 +127,21 @@ card_face_picture(std::string_view name, bool team, uint16_t animated_frame);
 /// subdirectory that holds `oagfx.yaml` is a pack. With the live picture
 /// not claiming programmable materials, the result is null and `graphics`
 /// is not opened. An empty folder, or a folder with no such pack, returns
-/// null and builds no lookup. A pack whose manifest cannot be read returns
-/// null. A lookup that holds no picture and no whole-picture effect returns null.
+/// null and builds no lookup. A pack whose manifest cannot be read is passed
+/// over, and so is a picture or model of a pack that cannot be read or
+/// stored, each with a line in `notes` naming the pack, the part and why
+/// (lookup_from_installed_folders). A lookup that holds no picture, no model
+/// and no whole-picture effect returns null.
 ///
 /// @param graphics the player's Graphics folder
 /// @param playing_id the base game being played
+/// @param[out] notes where each pack or part passed over is noted; null keeps none
 /// @return the lookup, or null
-[[nodiscard]] std::unique_ptr<materials::Lookup>
-load_installed_replacements(const std::filesystem::path& graphics, std::string_view playing_id);
+[[nodiscard]] std::unique_ptr<materials::Lookup> load_installed_replacements(
+    const std::filesystem::path& graphics,
+    std::string_view playing_id,
+    std::vector<std::string>* notes = nullptr
+);
 
 /// The picture a face samples.
 ///

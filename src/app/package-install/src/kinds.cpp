@@ -23,6 +23,7 @@
 #include "oa/app/package_install/prompts.hpp"
 #include "oa/app/shell/user_folder.hpp"
 #include "oa/base/threads.hpp"
+#include "oa/formats/graphics_pack.hpp"
 #include "oa/formats/oamod.hpp"
 
 #include <list>
@@ -233,7 +234,7 @@ constexpr PackageKind kKinds[] = {
         .name = "oagfx",
         .extension = oagfx::oagfx_extension,
         .manifest = "oagfx.yaml",
-        .manifest_most_bytes = oa::formats::oamod::max_input_bytes,
+        .manifest_most_bytes = oa::formats::graphics_pack::most_manifest_bytes,
         .root_folder = oagfx::graphics_folder_name,
         .prefix = ".oagfx-",
         .read_manifest = &oagfx::read_manifest,

@@ -226,6 +226,8 @@ struct ResolvedModel {
     bool enhanced{};
     /// The enhanced bytes, or the original the caller passed.
     std::span<const uint8_t> bytes{};
+    /// The id of the pack the enhanced bytes came from; empty for the original.
+    std::string_view pack_id{};
 };
 
 /// Extra pictures stored for one surface.

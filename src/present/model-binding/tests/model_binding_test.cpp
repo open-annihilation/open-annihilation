@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // A unit script poses a replacement model. Three stored frames, the missing
-// piece names, and the shipped bytes the match keeps using.
+// piece names, the shipped bytes the match keeps using, and a drawn model
+// refused for holding more than its file could.
 
 #include "oa/present/model_binding.hpp"
 
@@ -539,6 +540,53 @@ void keeps_the_shipped_bytes_for_the_match() {
         OA_CHECK(shipped[index] == copy[index]);
 }
 
+/// A file whose one small mesh many nodes name: 1,106 nodes of 256
+/// triangles each, more triangles in all than one file may hold.
+std::vector<uint8_t> repeated_mesh() {
+    std::vector<uint8_t> bin;
+    append_vertex(bin, 0, 0, 0);
+    append_vertex(bin, 1, 0, 0);
+    append_vertex(bin, 0, 1, 0);
+    for (int corner = 0; corner < 256 * 3; ++corner) {
+        bin.push_back(static_cast<uint8_t>(corner % 3));
+        bin.push_back(0);
+    }
+    std::string nodes = R"({"name":"base","mesh":0,"children":[1,2,3,4,5]})";
+    std::string groups;
+    uint32_t next = 6;
+    for (int group = 0; group < 5; ++group) {
+        std::string children;
+        for (int child = 0; child < 220; ++child)
+            children += (child == 0 ? "" : ",") + std::to_string(next + child);
+        nodes += R"(,{"mesh":0,"children":[)" + children + "]}";
+        for (int child = 0; child < 220; ++child)
+            groups += R"(,{"mesh":0})";
+        next += 220;
+    }
+    nodes += groups;
+    const std::string json =
+        R"({"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],"buffers":[{"byteLength":1572}],"bufferViews":[{"buffer":0,"byteLength":36},{"buffer":0,"byteOffset":36,"byteLength":1536}],"accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"},{"bufferView":1,"componentType":5123,"count":768,"type":"SCALAR"}],"meshes":[{"primitives":[{"attributes":{"POSITION":0},"indices":1}]}],"nodes":[)" +
+        nodes + "]}";
+    return glb(json, bin);
+}
+
+void refuses_a_drawn_model_larger_than_its_file() {
+    const auto decoded = oa::formats::gltf::load_binary(repeated_mesh());
+    OA_CHECK(decoded.ok());
+    if (!decoded.ok())
+        return;
+    oa::formats::objects3d::Model shipped;
+    shipped.objects.emplace_back();
+    shipped.objects[0].name = "base";
+    oa::formats::objects3d::Primitive face;
+    face.is_colored = 1;
+    face.vertex_indices = {0, 1, 2};
+    shipped.objects[0].primitives.push_back(face);
+    const binding::DrawnModel drawn = binding::drawn_model(shipped, *decoded.value);
+    OA_CHECK(drawn.model == nullptr);
+    OA_CHECK(drawn.message == "the model has more than 262144 triangles");
+}
+
 } // namespace
 
 int main() {
@@ -546,5 +594,6 @@ int main() {
     same_shift_from_a_matrix_and_a_quaternion();
     plays_a_script_against_three_frames();
     keeps_the_shipped_bytes_for_the_match();
+    refuses_a_drawn_model_larger_than_its_file();
     return oa::test::check_exit_status();
 }

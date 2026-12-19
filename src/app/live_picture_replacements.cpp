@@ -11,8 +11,11 @@
 #include "oa/ui/engine_settings.hpp"
 
 #include <filesystem>
+#include <iostream>
 #include <memory>
+#include <string>
 #include <string_view>
+#include <vector>
 
 namespace {
 
@@ -76,7 +79,13 @@ void bind_live_picture_replacements(
     const std::filesystem::path graphics =
         user / std::filesystem::path(oa::app::package_install::oagfx::graphics_folder_name);
     if (!held.resolved || held.graphics != graphics) {
-        held.lookup = gpu::load_installed_replacements(graphics, oa::platform::game_in_play().id);
+        std::vector<std::string> notes;
+        held.lookup =
+            gpu::load_installed_replacements(graphics, oa::platform::game_in_play().id, &notes);
+        // Each pack or part passed over is said once a read, so a player can
+        // tell why a picture shows the game's own.
+        for (const std::string& note : notes)
+            std::cerr << "open-annihilation: " << note << '\n';
         held.graphics = graphics;
         held.resolved = true;
     }

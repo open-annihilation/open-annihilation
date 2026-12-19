@@ -132,7 +132,7 @@ inline constexpr std::string_view interface_words[] = {
     "Its oaexp.yaml has errors.",
     "Its oaexp.yaml is larger than 256 KiB.",
     "Its oagfx.yaml has errors:",
-    "Its oagfx.yaml is larger than 256 KiB.",
+    "Its oagfx.yaml is larger than 8 MiB.",
     "Its oakeys.yaml has errors:",
     "Its oakeys.yaml is larger than 256 KiB.",
     "Its oamap.yaml has errors:",

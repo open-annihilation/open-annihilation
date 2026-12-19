@@ -15,6 +15,7 @@
 #include <fstream>
 #include <iterator>
 #include <span>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -93,6 +94,22 @@ bool join_pack_file(
         start = slash + 1;
     }
     return true;
+}
+
+/// Words a log line names a pack's refused part by.
+///
+/// @param pack the pack's id, or its folder's name before the id is known
+/// @param part what was refused: an asset's original, a map, or the manifest
+/// @param why the refusal
+/// @return "graphics pack PACK: PART: WHY"
+std::string pack_note(std::string_view pack, std::string_view part, std::string_view why) {
+    std::string note = "graphics pack ";
+    note += pack;
+    note += ": ";
+    note += part;
+    note += ": ";
+    note += why;
+    return note;
 }
 
 /// Installs one asset from the folder.
@@ -202,9 +219,14 @@ Picture copied_map(const Lookup& lookup, std::string_view name, std::vector<uint
 /// @param source the pack id and priority
 /// @param lookup the lookup
 /// @param[out] error why a surface or a sun was not installed
-/// @return true when every surface and sun was installed
+/// @param notes where a refusal is noted and passed over; null stops at the first
+/// @return true when every surface and sun was installed, or each refusal was noted
 bool install_surfaces(
-    const packs::Manifest& manifest, AssetSource source, Lookup& lookup, std::string& error
+    const packs::Manifest& manifest,
+    AssetSource source,
+    Lookup& lookup,
+    std::string& error,
+    std::vector<std::string>* notes
 ) {
     for (const packs::MaterialDecl& material : manifest.materials) {
         std::vector<uint8_t> normal_bytes;
@@ -239,7 +261,11 @@ bool install_surfaces(
         const InstallResult result = lookup.install_declared(material.original, declared, source);
         if (result.status == InstallStatus::refused) {
             error = "the pack's material was not installed";
-            return false;
+            if (notes == nullptr)
+                return false;
+            notes->push_back(
+                pack_note(manifest.id, material.original, error + "; its picture is drawn plain")
+            );
         }
     }
     if (!manifest.effects.empty()) {
@@ -257,7 +283,9 @@ bool install_surfaces(
         );
         if (result.status == InstallStatus::refused) {
             error = "the pack's effects were not installed";
-            return false;
+            if (notes == nullptr)
+                return false;
+            notes->push_back(pack_note(manifest.id, "effects", error));
         }
     } else {
         // A later install of this pack that names no list drops the one stored before.
@@ -267,7 +295,9 @@ bool install_surfaces(
         const InstallResult result = lookup.install_sun(sun.map, sun.x, sun.y, sun.z, source);
         if (result.status == InstallStatus::refused) {
             error = "the pack's sun was not installed";
-            return false;
+            if (notes == nullptr)
+                return false;
+            notes->push_back(pack_note(manifest.id, sun.map, error));
         }
     }
     return true;
@@ -284,8 +314,12 @@ bool read_manifest_file(const fs::path& folder, packs::Manifest& manifest, std::
     if (!join_pack_file(folder, packs::manifest_file, manifest_path, error))
         return false;
     std::vector<uint8_t> manifest_bytes;
-    if (!read_capped(manifest_path, 256u * 1024u, manifest_bytes, error))
+    if (!read_capped(manifest_path, packs::most_manifest_bytes, manifest_bytes, error)) {
+        if (error == "a file in the pack is larger than it may be")
+            error = "the manifest is larger than " +
+                    std::to_string(packs::most_manifest_bytes / (1024 * 1024)) + " MiB";
         return false;
+    }
     std::vector<packs::Problem> problems;
     if (!packs::read_manifest(manifest_bytes, manifest, problems)) {
         error = problems.empty() ? "the pack's manifest cannot be read"
@@ -297,33 +331,54 @@ bool read_manifest_file(const fs::path& folder, packs::Manifest& manifest, std::
 
 /// Installs one manifest's assets into a lookup.
 ///
+/// With `notes`, an asset, surface or sun that cannot be installed is noted
+/// and passed over, so the game keeps its own picture or model for that name
+/// alone and the rest of the pack is installed. Without, the first stops the
+/// pack.
+///
 /// @param folder the pack folder
 /// @param manifest the manifest
 /// @param lookup the lookup
 /// @param[out] error why an asset was not installed
-/// @return true when every asset was installed
+/// @param notes where a refusal is noted and passed over; null stops at the first
+/// @return true when every asset was installed, or each refusal was noted
 bool install_manifest(
-    const fs::path& folder, const packs::Manifest& manifest, Lookup& lookup, std::string& error
+    const fs::path& folder,
+    const packs::Manifest& manifest,
+    Lookup& lookup,
+    std::string& error,
+    std::vector<std::string>* notes = nullptr
 ) {
     const AssetSource source{manifest.id, manifest.priority};
     for (const packs::Asset& asset : manifest.assets) {
-        if (!install_asset(folder, asset, source, lookup, error))
+        if (install_asset(folder, asset, source, lookup, error))
+            continue;
+        if (notes == nullptr)
             return false;
+        notes->push_back(pack_note(
+            manifest.id,
+            asset.original,
+            error + (asset.role == packs::AssetRole::model ? "; the game's own model is drawn"
+                                                           : "; the game's own picture is drawn")
+        ));
     }
-    if (!install_surfaces(manifest, source, lookup, error))
+    if (!install_surfaces(manifest, source, lookup, error, notes))
         return false;
     if (manifest.shader.empty())
         return true;
     fs::path shader_path;
-    if (!join_pack_file(folder, manifest.shader, shader_path, error))
-        return false;
     std::vector<uint8_t> shader;
-    if (!read_capped(shader_path, most_shader_bytes, shader, error))
-        return false;
-    if (shader.empty()) {
+    bool read = join_pack_file(folder, manifest.shader, shader_path, error) &&
+                read_capped(shader_path, most_shader_bytes, shader, error);
+    if (read && shader.empty()) {
         error = "the pack's shader is empty";
-        return false;
+        read = false;
     }
+    if (read)
+        return true;
+    if (notes == nullptr)
+        return false;
+    notes->push_back(pack_note(manifest.id, manifest.shader, error));
     return true;
 }
 
@@ -372,7 +427,8 @@ std::unique_ptr<Lookup> lookup_from_installed_folders(
     std::span<const fs::path> folders,
     bool programmable_materials,
     std::string_view playing_id,
-    std::string& error
+    std::string& error,
+    std::vector<std::string>* notes
 ) {
     if (!programmable_materials) {
         error.clear();
@@ -391,17 +447,26 @@ std::unique_ptr<Lookup> lookup_from_installed_folders(
             error = "the picture does not claim programmable materials";
             return nullptr;
         }
+        std::vector<std::string> kept_notes;
+        std::vector<std::string>& noted = notes != nullptr ? *notes : kept_notes;
         for (const fs::path& folder : folders) {
             packs::Manifest manifest;
-            if (!read_manifest_file(folder, manifest, error))
-                return nullptr;
+            if (!read_manifest_file(folder, manifest, error)) {
+                // One pack that cannot be read is passed over; the others still draw.
+                const std::u8string leaf = folder.filename().u8string();
+                noted.push_back(pack_note(
+                    std::string(leaf.begin(), leaf.end()),
+                    packs::manifest_file,
+                    error + "; the pack is not drawn"
+                ));
+                continue;
+            }
             const std::string refusal = oa::formats::content_needs::package_game_refusal(
                 manifest.supported_games, playing_id
             );
             if (!refusal.empty())
                 continue;
-            if (!install_manifest(folder, manifest, *lookup, error))
-                return nullptr;
+            static_cast<void>(install_manifest(folder, manifest, *lookup, error, &noted));
         }
         error.clear();
         return lookup;

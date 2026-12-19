@@ -163,6 +163,42 @@ aliased_primitives(std::size_t primitives, std::size_t indices, std::size_t name
     return d;
 }
 
+/// A one-object model whose primitives each write out a texture name of their own.
+///
+/// @param primitives primitive count
+/// @param name_bytes each name's length, before its terminator
+/// @return the file
+std::vector<std::byte> named_primitives(std::size_t primitives, std::size_t name_bytes) {
+    constexpr std::size_t record = 52;
+    constexpr std::size_t vertex_at = record;
+    constexpr std::size_t primitives_at = vertex_at + 12;
+    const std::size_t names_at = primitives_at + primitives * 32;
+    std::vector<std::byte> d(names_at + primitives * (name_bytes + 1));
+    header(
+        d,
+        0,
+        1,
+        static_cast<int32_t>(primitives),
+        -1,
+        0,
+        0,
+        0,
+        0,
+        static_cast<int32_t>(vertex_at),
+        static_cast<int32_t>(primitives_at),
+        0,
+        0
+    );
+    for (std::size_t i = 0; i < primitives; ++i) {
+        const auto name_at = names_at + i * (name_bytes + 1);
+        std::string name(name_bytes, 'a');
+        name.replace(0, std::to_string(i).size(), std::to_string(i));
+        put_string(d, name_at, name);
+        put32(d, primitives_at + i * 32 + 16, static_cast<int32_t>(name_at));
+    }
+    return d;
+}
+
 void require(bool value, const char* message) {
     if (!value)
         throw std::runtime_error(message);
@@ -312,6 +348,15 @@ int main() {
             DecodeCode::limit_exceeded,
             52 + 12,
             "primitives sharing one texture name past the model's budget accepted"
+        );
+        // A model that writes each name out may copy names up to twice its
+        // own size: 1,200 names of 1,000 bytes pass the 1 MiB floor.
+        const auto many_names = load(named_primitives(1200, 1000));
+        require(
+            many_names.objects[0].primitives.size() == 1200 &&
+                many_names.objects[0].primitives[1199].texture_name.size() == 1000 &&
+                many_names.objects[0].primitives[1199].texture_name.starts_with("1199a"),
+            "a model writing out more than 1 MiB of names was refused"
         );
         auto shared = chain_model(3, true);
         put32(shared, 44, 104);

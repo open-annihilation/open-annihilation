@@ -1434,7 +1434,7 @@ void check_the_graphics_folder() {
         OA_CHECK(picture.width == 1 && picture.height == 1);
     }
 
-    // A model and no texture is not a face picture.
+    // A model and no texture binds a lookup that holds no face picture.
     constexpr std::string_view model_only = R"(oagfx: 1
 id: model-only
 name: Model only
@@ -1450,7 +1450,17 @@ assets:
     const fs::path models = scratch / "models";
     write_bytes(models / "model-only" / "oagfx.yaml", model_only);
     write_bytes(models / "model-only" / "unit.bin", "m");
-    OA_CHECK(load_installed_replacements(models, "totala") == nullptr);
+    const std::unique_ptr<materials::Lookup> model_lookup =
+        load_installed_replacements(models, "totala");
+    OA_CHECK(model_lookup != nullptr);
+    if (model_lookup) {
+        // The lookup is kept for the model a unit is drawn from.
+        OA_CHECK(model_lookup->texture_count() == 0 && model_lookup->model_count() == 1);
+        bind_drawing_replacements(model_lookup.get());
+        OA_CHECK(bound_drawing_replacements() == model_lookup.get());
+        OA_CHECK(card_face_picture("panel", false, 0).pixels.empty());
+        bind_drawing_replacements(installed.get());
+    }
 
     // Two packs name one face. The pack whose path sorts later is the one kept.
     constexpr std::string_view early_manifest = R"(oagfx: 1

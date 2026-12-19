@@ -266,6 +266,25 @@ struct MatchModels {
     oa::Sprite projectile_shadow{}; // FX.GAF "shadow" frame 0
     MatchPresentation presentation{};
     DebugGridRandom debug_random{};
+
+    /// Units drawn from a model an installed graphics pack gives in place of
+    /// their shipped one (drawn_replacement in runtime_match_render.cpp).
+    /// Only the picture reads them: the match keeps the shipped models.
+    struct DrawnReplacements {
+        /// The lookup `models` were made from; another lookup makes them again.
+        const void* lookup{};
+        /// The drawn model made for each shipped model; null where the pack
+        /// names none or its model was refused.
+        std::unordered_map<
+            const oa::formats::objects3d::Model*,
+            std::shared_ptr<const oa::formats::objects3d::Model>>
+            models{};
+        /// Each unit slot's instance posed as its unit and drawn from its
+        /// drawn model; null for a slot never drawn so.
+        std::vector<std::unique_ptr<oa::sim::model_runtime::Instance>> units;
+    };
+
+    DrawnReplacements drawn_replacements{};
 };
 
 /// Materializes prototype draws that the completed Scene inputs cannot consume.

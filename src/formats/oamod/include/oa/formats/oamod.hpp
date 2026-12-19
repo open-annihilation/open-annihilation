@@ -237,6 +237,26 @@ struct ReadError {
 /// @return true when the whole text was read
 [[nodiscard]] bool read_document(std::span<const uint8_t> text, Node& root, ReadError& error);
 
+/// The longest text and the most nodes one read accepts. A format that
+/// shares this grammar but holds longer lists may pass larger limits.
+struct ReadLimits {
+    size_t input_bytes{max_input_bytes}; ///< the longest text, in bytes
+    size_t node_count{max_node_count};   ///< the most nodes the document holds
+};
+
+/// Reads a text into a document tree whose top level is a mapping, within
+/// the limits given instead of max_input_bytes and max_node_count. A text
+/// past the byte limit is refused as Rule::too_large and one past the node
+/// limit as Rule::too_many_nodes, whose messages name the default limits.
+///
+/// @param text the bytes
+/// @param[out] root the top-level mapping; a null node on failure
+/// @param[out] error the rule broken, and where; rule ok on success
+/// @param limits the longest text and the most nodes
+/// @return true when the whole text was read
+[[nodiscard]] bool
+read_document(std::span<const uint8_t> text, Node& root, ReadError& error, ReadLimits limits);
+
 /// Reads one value under the same rules, whatever its kind: a scalar, a
 /// flow collection or a block collection. Used for values given outside a
 /// profile, such as a host's option for one game.

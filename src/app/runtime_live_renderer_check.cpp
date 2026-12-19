@@ -103,6 +103,10 @@ int Runtime::check_live_renderer() {
     const auto installed = oa::platform::environment_value("OA_INSTALLED_FACE");
     if (installed.has_value() && !installed->empty() && installed->front() == '1')
         return check_installed_face();
+    // OA_PACK_LIMITS=1 runs the graphics-pack limits match the same way.
+    const auto limits = oa::platform::environment_value("OA_PACK_LIMITS");
+    if (limits.has_value() && !limits->empty() && limits->front() == '1')
+        return check_pack_limits();
     const bool root_prefix_requested = options_.prototype_root_prefix;
 
     struct RestoreRootPrefix {

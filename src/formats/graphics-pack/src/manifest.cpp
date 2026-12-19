@@ -18,6 +18,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -238,30 +239,55 @@ bool read_package_file(
     return true;
 }
 
+/// Hashes a package path as archive_names_equal compares one.
+struct FoldedHash {
+    std::size_t operator()(std::string_view name) const noexcept { return archive_name_hash(name); }
+};
+
+/// Compares two package paths, folding case and separators.
+struct FoldedEqual {
+    bool operator()(std::string_view left, std::string_view right) const noexcept {
+        return archive_names_equal(left, right);
+    }
+};
+
+/// What the assets read so far use: their files, folding case and
+/// separators, and each one's original, role, frame and team. A long list is
+/// checked in time that grows with its length, not its square.
+struct UsedNames {
+    std::unordered_set<std::string, FoldedHash, FoldedEqual> files{};
+    std::unordered_set<std::string> identities{};
+};
+
 /// Tells whether a file path is already used, folding case and separators.
 ///
-/// @param files the paths already accepted
+/// @param used what the assets read so far use
 /// @param file the candidate
-/// @return true when one of `files` names the same path
-bool file_used(const std::vector<std::string>& files, std::string_view file) {
-    for (const std::string& known : files) {
-        if (archive_names_equal(known, file))
-            return true;
-    }
-    return false;
+/// @return true when an earlier asset names the same path
+bool file_used(const UsedNames& used, std::string_view file) {
+    return used.files.contains(std::string(file));
+}
+
+/// The words that tell two assets apart: original, role, frame and team.
+///
+/// @param asset the asset
+/// @return the words, joined so no two different assets share them
+std::string asset_identity(const Asset& asset) {
+    return asset.original + '\0' + std::to_string(static_cast<int>(asset.role)) + '\0' +
+           std::to_string(asset.frame) + '\0' + std::to_string(asset.team);
 }
 
 /// Reads one asset and appends it when every field passed.
 ///
 /// @param node the asset
 /// @param index the asset's index in the list
-/// @param[in,out] files package paths already accepted, including this one when it passed
+/// @param[in,out] used what the assets accepted use, including this one when it passed
 /// @param[in,out] assets the assets that passed
 /// @param[in,out] problems the problems
 void read_asset(
     const oamod::Node& node,
     std::size_t index,
-    std::vector<std::string>& files,
+    UsedNames& used,
     std::vector<Asset>& assets,
     std::vector<Problem>& problems
 ) {
@@ -287,7 +313,7 @@ void read_asset(
     if (const oamod::Node* file = oamod::find_entry(node, "file")) {
         if (!read_package_file(*file, child_path(path, "file"), asset.file, problems))
             ok = false;
-        else if (file_used(files, asset.file)) {
+        else if (file_used(used, asset.file)) {
             shared::add_problem(
                 problems,
                 file->position,
@@ -490,24 +516,16 @@ void read_asset(
         }
     }
 
-    if (ok) {
-        for (const Asset& earlier : assets) {
-            if (earlier.original == asset.original && earlier.role == asset.role &&
-                earlier.frame == asset.frame && earlier.team == asset.team) {
-                shared::add_problem(
-                    problems,
-                    node.position,
-                    path,
-                    "original, role, frame and team repeat an earlier asset"
-                );
-                ok = false;
-                break;
-            }
-        }
+    if (ok && used.identities.contains(asset_identity(asset))) {
+        shared::add_problem(
+            problems, node.position, path, "original, role, frame and team repeat an earlier asset"
+        );
+        ok = false;
     }
     if (!ok)
         return;
-    files.push_back(asset.file);
+    used.files.insert(asset.file);
+    used.identities.insert(asset_identity(asset));
     assets.push_back(std::move(asset));
 }
 
@@ -1364,7 +1382,7 @@ void read_document_manifest(
         }
     }
 
-    std::vector<std::string> files;
+    UsedNames used;
     if (const oamod::Node* assets = oamod::find_entry(root, "assets")) {
         if (assets->kind != oamod::NodeKind::sequence) {
             shared::add_problem(problems, assets->position, "assets", "assets must be a list");
@@ -1380,7 +1398,7 @@ void read_document_manifest(
             }
             for (std::size_t index = 0; index < assets->children.size() && index < most_assets;
                  ++index)
-                read_asset(assets->children[index], index, files, manifest.assets, problems);
+                read_asset(assets->children[index], index, used, manifest.assets, problems);
         }
     }
 
@@ -1468,7 +1486,7 @@ void read_document_manifest(
                     "shader must be a package path ending in .glsl"
                 );
             }
-        } else if (file_used(files, shader_path)) {
+        } else if (file_used(used, shader_path)) {
             shared::add_problem(
                 problems, shader->position, "shader", "shader names a path an asset already uses"
             );
@@ -1486,10 +1504,19 @@ bool read_manifest(
     oamod::Node root;
     oamod::ReadError error{};
     std::vector<Problem> found;
-    if (!oamod::read_document(bytes, root, error)) {
+    if (!oamod::read_document(
+            bytes, root, error, oamod::ReadLimits{most_manifest_bytes, most_manifest_values}
+        )) {
         const uint32_t line = error.position.line == 0 ? 1 : error.position.line;
         const uint32_t column = error.position.column == 0 ? 1 : error.position.column;
-        found.push_back(Problem{line, column, "document", oamod::rule_message(error.rule)});
+        std::string message = oamod::rule_message(error.rule);
+        if (error.rule == oamod::Rule::too_large)
+            message = "the text is longer than " +
+                      std::to_string(most_manifest_bytes / (1024 * 1024)) + " MiB";
+        else if (error.rule == oamod::Rule::too_many_nodes)
+            message =
+                "the document holds more than " + std::to_string(most_manifest_values) + " values";
+        found.push_back(Problem{line, column, "document", std::move(message)});
     } else {
         Manifest read;
         read_document_manifest(root, read, found);

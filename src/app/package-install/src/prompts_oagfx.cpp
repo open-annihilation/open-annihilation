@@ -333,7 +333,7 @@ std::string refusal_text(const Problem& problem) {
     case Refusal::no_manifest:
         return fill("It holds no oagfx.yaml at its top, or in a single folder at its top.", {});
     case Refusal::manifest_too_large:
-        return fill("Its oagfx.yaml is larger than 256 KiB.", {});
+        return fill("Its oagfx.yaml is larger than 8 MiB.", {});
     case Refusal::manifest_errors:
         return fill("Its oagfx.yaml has errors:", {});
     case Refusal::unsafe_name:

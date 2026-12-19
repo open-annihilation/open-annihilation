@@ -557,6 +557,41 @@ void test_hostile_manifests() {
     OA_CHECK(!pack::read_manifest(as_bytes(nuls), manifest, problems));
 }
 
+/// A manifest past the profile's 256 KiB, naming more than 4096 assets, is
+/// read; one past the manifest's own limits is refused, naming them.
+void test_a_long_manifest() {
+    const auto with_assets = [](std::size_t count) {
+        std::string text = std::string{kSmall} + "assets:\n";
+        for (std::size_t index = 0; index < count; ++index) {
+            const std::string name = "f" + std::to_string(index);
+            text += "  - original: " + name + "\n    file: " + name +
+                    ".rgba\n    role: texture\n    width: 1\n    height: 1\n";
+        }
+        return text;
+    };
+    const std::string long_text = with_assets(5000);
+    OA_CHECK(long_text.size() > 256 * 1024);
+    pack::Manifest manifest;
+    std::vector<pack::Problem> problems;
+    OA_CHECK(pack::read_manifest(as_bytes(long_text), manifest, problems));
+    OA_CHECK(manifest.assets.size() == 5000);
+    if (manifest.assets.size() == 5000)
+        OA_CHECK(manifest.assets[4999].original == "f4999");
+
+    std::string too_long = long_text;
+    too_long.resize(pack::most_manifest_bytes + 1, '#');
+    problems.clear();
+    OA_CHECK(!pack::read_manifest(as_bytes(too_long), manifest, problems));
+    OA_CHECK(!problems.empty() && problems.front().message == "the text is longer than 8 MiB");
+
+    const std::string too_many = with_assets(pack::most_assets + 1);
+    problems.clear();
+    OA_CHECK(!pack::read_manifest(as_bytes(too_many), manifest, problems));
+    OA_CHECK(
+        !problems.empty() && problems.front().message == "assets lists 32769 assets; at most 32768"
+    );
+}
+
 /// A colon in a file or shader path is refused, and the manifest is unchanged.
 void test_a_colon_in_a_path_is_refused() {
     const std::string file = std::string{kSmall} + "assets:\n"
@@ -806,6 +841,7 @@ int main() {
     test_supported_games();
     test_four_kinds_agree();
     test_hostile_manifests();
+    test_a_long_manifest();
     test_a_colon_in_a_path_is_refused();
     test_a_sun();
     test_picture_effects();

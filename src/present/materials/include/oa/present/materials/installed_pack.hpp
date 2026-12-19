@@ -14,6 +14,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace oa::present::materials {
 
@@ -49,8 +50,14 @@ namespace oa::present::materials {
 /// A folder whose supportedGames do not share a title with `playing_id` is
 /// not installed. The others are installed in the order given. A higher
 /// priority wins a shared name, and equal priority, the later folder wins.
-/// A folder whose manifest or a file it names cannot be read refuses the
-/// whole lookup. When every folder is for another game, the lookup is empty.
+/// A folder whose manifest cannot be read is passed over, and the others are
+/// installed. Within a pack, an asset, surface, sun or shader that cannot be
+/// read or stored is passed over alone, so the game draws its own picture or
+/// model for that name and every other name keeps the pack's. Each pack or
+/// part passed over adds one line to `notes`, of the form
+/// "graphics pack PACK: PART: WHY", naming the pack by its id (by its folder
+/// when the manifest cannot be read). When every folder is for another game,
+/// the lookup is empty.
 ///
 /// A playing id that is not a base game installs nothing. The lookup comes
 /// back empty, `error` says the game is not known, and no folder is opened.
@@ -62,17 +69,19 @@ namespace oa::present::materials {
 /// @param folders the installed pack folders
 /// @param programmable_materials the picture claims programmable materials
 /// @param playing_id the base game being played
-/// @param[out] error why a folder for this game was not loaded; cleared on
-///             success and when `programmable_materials` is false. Set when
-///             `playing_id` is not a base game.
-/// @return the lookup, or null when the claim is off or a folder for this
-///         game cannot be read. Empty, and not null, when `playing_id` is
-///         not a base game.
+/// @param[out] error cleared when the folders were read and when
+///             `programmable_materials` is false. Set when `playing_id` is
+///             not a base game.
+/// @param[out] notes where each pack or part passed over is noted; null
+///             keeps no notes
+/// @return the lookup, or null when the claim is off. Empty, and not null,
+///         when `playing_id` is not a base game.
 [[nodiscard]] std::unique_ptr<Lookup> lookup_from_installed_folders(
     std::span<const std::filesystem::path> folders,
     bool programmable_materials,
     std::string_view playing_id,
-    std::string& error
+    std::string& error,
+    std::vector<std::string>* notes = nullptr
 );
 
 } // namespace oa::present::materials

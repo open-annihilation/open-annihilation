@@ -11,4 +11,14 @@ if(BUILD_TESTING AND OA_SELF_CHECKS AND IS_DIRECTORY "${OA_GAME_DIR}")
     COMMAND oa-app-installed-face-test "${OA_GAME_DIR}" $<TARGET_FILE:oa-game>)
   set_tests_properties(app-installed-face PROPERTIES TIMEOUT 300
     ENVIRONMENT "SDL_AUDIO_DRIVER=dummy;SDL_VIDEO_DRIVER=dummy")
+  # The running game with graphics packs past the old limits: a long
+  # manifest beside an unreadable pack, a glTF commander and one too large
+  # for the card, which the card refuses naming its limit. The log names the
+  # pack passed over and the pack the glTF model came from.
+  add_executable(oa-app-pack-limits-test pack_limits_test.cpp)
+  target_link_libraries(oa-app-pack-limits-test PRIVATE oa-test-support oa-options)
+  add_test(NAME app-pack-limits
+    COMMAND oa-app-pack-limits-test "${OA_GAME_DIR}" $<TARGET_FILE:oa-game>)
+  set_tests_properties(app-pack-limits PROPERTIES TIMEOUT 300
+    ENVIRONMENT "SDL_AUDIO_DRIVER=dummy;SDL_VIDEO_DRIVER=dummy")
 endif()

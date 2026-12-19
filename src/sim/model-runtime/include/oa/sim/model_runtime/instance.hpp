@@ -372,6 +372,21 @@ class Instance {
     /// @param from the instance whose pose to take; must not be this one
     void take_pose(const Instance& from);
 
+    /// Takes another instance's pose, as take_pose does, onto another model
+    /// that the picture draws: one whose objects stand in the same order
+    /// with the same links as `from`'s model's, with points and faces of its
+    /// own. Pieces, translations, rotations, flags, transform markers and the
+    /// owner association are `from`'s; the points are `drawn`'s, so this
+    /// instance's transforms are worked out again from `drawn`'s points.
+    /// Where this instance already holds `drawn` with `from`'s pieces, it
+    /// keeps its own transforms as take_pose does.
+    ///
+    /// @param from the instance whose pose to take; must not be this one
+    /// @param drawn the model to draw, with as many objects as `from`'s
+    void take_drawn_pose(
+        const Instance& from, const std::shared_ptr<const oa::formats::objects3d::Model>& drawn
+    );
+
   private:
 
     /// Returns the words a piece turns its points by: its rotation, plus

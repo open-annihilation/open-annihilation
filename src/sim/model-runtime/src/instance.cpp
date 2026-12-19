@@ -667,4 +667,49 @@ void Instance::take_pose(const Instance& from) {
     transforms_dirty_ = true;
 }
 
+void Instance::take_drawn_pose(
+    const Instance& from, const std::shared_ptr<const oa::formats::objects3d::Model>& drawn
+) {
+    bool same_pieces =
+        model_ == drawn && root_piece_ == from.root_piece_ && pieces_.size() == from.pieces_.size();
+    for (std::size_t index = 0; same_pieces && index < pieces_.size(); ++index) {
+        const auto& mine = pieces_[index];
+        const auto& theirs = from.pieces_[index];
+        same_pieces = mine.object_index == theirs.object_index && mine.parent == theirs.parent &&
+                      mine.first_child == theirs.first_child &&
+                      mine.next_sibling == theirs.next_sibling;
+    }
+    if (!same_pieces) {
+        const uint64_t previous_revision = materialization_revision_;
+        PoseRevision pose_revision = std::move(pose_revision_);
+        *this = from;
+        model_ = drawn;
+        // The points copied are the other model's: none is kept.
+        for (auto& piece : pieces_)
+            piece.transformed_vertices.clear();
+        spare_piece_.transformed_vertices.clear();
+        transforms_built_ = false;
+        materialization_revision_ = previous_revision + 1;
+        if (materialization_revision_ == 0)
+            ++materialization_revision_;
+        pose_revision_ = std::move(pose_revision);
+        pose_revision_.note_change();
+        transforms_dirty_ = true;
+        return;
+    }
+    for (std::size_t index = 0; index < pieces_.size(); ++index) {
+        auto& mine = pieces_[index];
+        const auto& theirs = from.pieces_[index];
+        mine.translation = theirs.translation;
+        mine.rotation = theirs.rotation;
+        mine.transform_marker = theirs.transform_marker;
+        mine.flags = theirs.flags;
+    }
+    spare_piece_ = from.spare_piece_;
+    spare_piece_.transformed_vertices.clear();
+    owner_token_ = from.owner_token_;
+    pose_revision_.note_change();
+    transforms_dirty_ = true;
+}
+
 } // namespace oa::sim::model_runtime

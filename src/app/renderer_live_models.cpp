@@ -13,6 +13,7 @@
 #include <new>
 #include <span>
 #include <stdexcept>
+#include <string>
 #include <utility>
 
 namespace oa::app::renderer_live_scene {
@@ -112,15 +113,24 @@ uint32_t card_polygon_textures(const CardPolygon& polygon) noexcept {
 /// @param[out] records its triangle corners
 /// @param source the model
 /// @param pieces the instance's pieces
+/// @param[out] refusal where a limit of the card stops the model, the limit
+///             and the model's count; left alone otherwise
 /// @return false where the card cannot draw the model
 bool fill_type(
     CardType& type,
     std::vector<uint32_t>& records,
     const formats::objects3d::Model& source,
-    std::span<const sim::model_runtime::PieceState> pieces
+    std::span<const sim::model_runtime::PieceState> pieces,
+    std::string* refusal = nullptr
 ) {
-    if (pieces.size() > field_limit)
+    const auto over = [&](const char* what, uint64_t limit, uint64_t count) {
+        if (refusal != nullptr)
+            *refusal = "it has more than " + std::to_string(limit) + " " + what +
+                       (count != 0 ? " (" + std::to_string(count) + ")" : std::string{});
         return false;
+    };
+    if (pieces.size() > field_limit)
+        return over("pieces", field_limit, pieces.size());
     const auto& prepared = *type.prepared;
     std::map<std::pair<SlotKind, const void*>, uint16_t> slots;
     // Each texture once, as the first primitive to draw with it finds it.
@@ -144,7 +154,7 @@ bool fill_type(
         type.piece_vertices.push_back(vertices);
         type.piece_polygons.push_back(static_cast<uint32_t>(type.polygons.size()));
         if (object.vertices.size() > field_limit - vertices)
-            return false;
+            return over("vertices", field_limit, uint64_t{vertices} + object.vertices.size());
         for (const auto& primitive : prepared.objects[object_index].primitives) {
             if (static_cast<int32_t>(primitive.source_index) == object.selection_primitive)
                 continue;
@@ -195,7 +205,7 @@ bool fill_type(
                 );
             }
             if (first < 0 || running < 0)
-                return false;
+                return over("textures", slot_limit, 0);
             CardPolygon polygon;
             polygon.piece = piece;
             polygon.primitive = primitive.source_index;
@@ -206,7 +216,9 @@ bool fill_type(
             polygon.colored = colored;
             polygon.color = primitive.color;
             if ((corners.size() - 2) * 3 > field_limit - polygon.record)
-                return false;
+                return over(
+                    "triangle corners", field_limit, polygon.record + (corners.size() - 2) * 3
+                );
             // A fan from the first corner, as the scene lists a polygon.
             const uint32_t textures = card_polygon_textures(polygon);
             for (std::size_t fan = 1; fan + 1 < corners.size(); ++fan)
@@ -418,9 +430,11 @@ int32_t card_type(
     std::vector<uint32_t> records;
     // A model the card cannot draw is kept too, its pieces alone, so that
     // the frames after find it at once.
+    std::string refusal;
     type.drawable = detail ? fill_body_type(type, records, *handle, pieces, *detail)
-                           : fill_type(type, records, *handle, pieces);
+                           : fill_type(type, records, *handle, pieces, &refusal);
     if (!type.drawable) {
+        types.refusal = std::move(refusal);
         type.objects.clear();
         for (const auto& piece : pieces)
             type.objects.push_back(piece.object_index);
