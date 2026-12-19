@@ -5,7 +5,9 @@ change the simulation, a saved game, or what network play compares. The
 manifest is `oagfx.yaml`. The package kind is `oagfx`, the file extension is
 `.oagfx`, and an installed pack lives in the Graphics folder. A mod can
 also carry packs in sub-folders of its own
-([A pack inside a mod](#a-pack-inside-a-mod)).
+([A pack inside a mod](#a-pack-inside-a-mod)). For a step-by-step
+walkthrough from an original unit to a checked pack, see
+[Writing a graphics pack](graphics-pack-guide.md).
 
 The file is the same strict YAML a mod profile uses, but longer: UTF-8, at
 most 8 MiB and 524288 values (scalars, mappings and lists), one document, no anchors, aliases, tags, merge keys or block scalars. A `#`
