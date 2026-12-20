@@ -9,7 +9,8 @@ same game, in the Recordings folder, become one recording when the first is watc
 from the Recordings screen, and that recording plays to its end: each player has
 the units in mid-game, and the kills and losses at the end, of their own log. The
 playback menu holds the battle, Resume goes on from the held tick, and Stop watching
-returns to where the battle was started.
+returns to where the battle was started. Escape opens the same menu when the
+player's setting says so, and otherwise leaves the recording playing.
 
 With --recording FILE TICK DIGEST it plays that recording alone, which must end at that
 tick with the units the live game ended with.
@@ -53,6 +54,10 @@ def require(text, needles, label):
 
 def press_f1():
     return [{"kind": "key_down", "key": "F1", "scancode": 58, "keycode": 1073741882}]
+
+
+def press_escape():
+    return [{"kind": "key_down", "key": "Escape", "scancode": 41, "keycode": 27}]
 
 
 def steps(path, events):
@@ -185,6 +190,28 @@ def main(argv):
     resumed_tick = stopped_tick(resumed, "resumed watch")
     if not 0 < held_tick <= 20 or not held_tick + 25 <= resumed_tick <= held_tick + 35:
         sys.exit(f"the menu did not hold the recording: ticks {held_tick} and {resumed_tick}")
+
+    # Escape opens the menu on the same frame when the setting is on. When it
+    # is off, the recording plays on until F1 opens the menu.
+    opens = home / "escape.conf"
+    shutil.copyfile(profile[1], opens)
+    with opens.open("a", encoding="utf-8") as file:
+        file.write('"open-annihilation.escape-opens-menu" "1"\n')
+    for name, settings, events in (
+        ("escape", ["--preferences-file", str(opens)], [(20, press_escape()), (60, click(*STOP))]),
+        ("escape off", profile, [(10, press_escape()), (20, press_f1()), (60, click(*STOP))]),
+    ):
+        escaped = run(
+            command,
+            ["--headless-check", "--play-demo", str(relay), *settings],
+            home,
+            frames=70,
+            script=steps(home / "escape.json", events),
+        )
+        escaped_tick = stopped_tick(escaped, name)
+        require(escaped.stdout, ["Playback menu oa_f2menu_replay"], name)
+        if escaped_tick != held_tick:
+            sys.exit(f"{name}: the recording was held at {escaped_tick}, not {held_tick}")
 
     # The same log, listed on the Recordings screen and watched from it.
     user = home / "user"

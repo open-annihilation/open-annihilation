@@ -1158,6 +1158,7 @@ struct Made {
     bool finger{};
     bool released{};
     bool double_click{};
+    bool repeat{};
     float notches{};
 };
 
@@ -1183,9 +1184,14 @@ void headless_events_rest() {
     Made made = accept(key, held);
     OA_CHECK(made.kind == kind_key);
     OA_CHECK(made.key == 114);
+    OA_CHECK(!made.repeat);
     OA_CHECK(held[21] == 1);
+    // Down again with no release between is the held key's repeat.
+    made = accept(key, held);
+    OA_CHECK(made.kind == kind_key && made.repeat);
     key.kind = live::input_key_up;
     made = accept(key, held);
+    OA_CHECK(!made.repeat);
     OA_CHECK(made.kind == live::kind_key_up);
     OA_CHECK(held[21] == 0);
     key.kind = live::input_key_down;

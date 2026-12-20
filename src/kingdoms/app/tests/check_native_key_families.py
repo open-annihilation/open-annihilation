@@ -2,18 +2,75 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Press one installed key from each remaining family through the battle input."""
+"""Press one installed key from each remaining family through the battle input.
+
+With --escape, press Escape with an order armed, with a unit selected and with
+nothing left to take back, without a window and in one.
+"""
 
 import re
 import sys
 
-from battle_steps import check, click, key
+from battle_steps import check, click, key, without_seed
 from check_native_skirmish import fixed_start
 
 
 def held(modifier, pressed):
     """Hold a modifier around one key press."""
     return [modifier[0]] + pressed + [modifier[1]]
+
+
+def escape(command):
+    """Escape takes back the order, then the selection, then opens and closes the menu.
+
+    Every press is held for three repeats, which must do nothing: an order
+    cancelled by a held key would otherwise take the selection with it, and the
+    menu would close as it opened.
+    """
+    down, up = key(27, 41)
+    press = [[down], [down], [down, down], [up], None]
+    king = fixed_start() + [click(256, 185), None, None]
+    arm = [key(109, 16), None]  # 'm' is UnitCommand Move
+    scorecard = [key(1073741885, 61), None]
+    taken_back = king + arm + press + press
+    full = taken_back + press + press + scorecard
+    facts = ["UnitCommand Move mode ", "Escape cancelled the order at tick ",
+             ", selected local units: 1.", "Escape cleared the selection at tick "]
+    setting = "open-annihilation.escape-opens-menu"
+    closed = "F2Menu closed at tick "
+
+    def count(report, **expected):
+        for fact, times in (("Escape cancelled", 1), ("Escape cleared", 1),
+                            ("F2Menu at ", expected["menus"]), (closed, expected["menus"])):
+            if report.count(fact) != times:
+                sys.exit(f"{fact!r} came {report.count(fact)} times, not {times}\n{report}")
+
+    window = [word for word in without_seed(command) if word != "--headless-check"]
+    for name, run in (("without a window", command), ("in a window", window)):
+        # The battle plays on after the menu closed: the scorecard key answers
+        # and no screen but the battle's own is shown.
+        on = check(run, f"Escape {name}", full, None, snapshot=True, preferences={setting: 1},
+                   ordered=[*facts, "F2Menu at ", closed, "Scorecard on at tick "],
+                   without=("OA screen mainmenu1",))
+        count(on, menus=1)
+        off = check(run, f"Escape {name}, setting off", full, None, snapshot=True,
+                    preferences={setting: 0}, ordered=[*facts, "Scorecard on at tick "],
+                    without=("OA screen mainmenu1", "F2Menu "))
+        count(off, menus=0)
+
+    # The pictures: the menu is drawn over the battle while it is open, and the
+    # battle that goes on is the one that was never paused.
+    pictures = []
+    for name, steps in (("open", taken_back + press), ("closed", taken_back + press + [[down], [up]]),
+                        ("never opened", taken_back + [None, None])):
+        check(command, f"menu {name}", steps, None, preferences={setting: 1}, snapshot=True,
+              pictures=pictures)
+    opened, closed_again, unpaused = pictures
+    if opened == closed_again:
+        sys.exit("The menu's picture is the battle's after Escape closed the menu")
+    if closed_again != unpaused:
+        differ = sum(a != b for a, b in zip(closed_again, unpaused))
+        sys.exit(f"The battle came back with {differ} bytes of its picture changed")
 
 
 def main(command):
@@ -66,4 +123,7 @@ def main(command):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:])
+    if sys.argv[1] == "--escape":
+        escape(sys.argv[2:])
+    else:
+        main(sys.argv[1:])

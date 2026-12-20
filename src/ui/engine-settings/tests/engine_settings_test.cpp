@@ -20,6 +20,7 @@
 // Cursor size: the same, with 100% as its default and its five words.
 
 #include "oa/ui/engine_settings.hpp"
+#include "oa/ui/engine_settings/escape.hpp"
 
 #include "oa/data/languages.hpp"
 
@@ -415,11 +416,28 @@ void the_graphics_card_reads_and_writes_its_words() {
     }
 }
 
-void escape_opens_the_menu_by_default_only_on_macos_with_the_players_own_file() {
+void escape_opens_the_menu_by_default_on_every_platform_with_the_players_own_file() {
     CHECK(settings::default_settings({true, true, {}}).escape_opens_menu);
+    CHECK(settings::default_settings({true, false, {}}).escape_opens_menu);
+    CHECK(settings::default_settings(players_own_on_linux).escape_opens_menu);
     CHECK(!settings::default_settings({false, true, {}}).escape_opens_menu);
-    CHECK(!settings::default_settings(players_own_on_linux).escape_opens_menu);
     CHECK(!settings::default_settings({}).escape_opens_menu);
+}
+
+void escape_takes_back_one_thing_at_a_time() {
+    using settings::escape_step;
+    using settings::EscapeState;
+    using settings::EscapeStep;
+    EscapeState state{.panel_open = true, .order_armed = true, .selected = true};
+    CHECK(escape_step(state, true) == EscapeStep::close_panel);
+    state.panel_open = false;
+    CHECK(escape_step(state, true) == EscapeStep::cancel_order);
+    state.order_armed = false;
+    CHECK(escape_step(state, true) == EscapeStep::clear_selection);
+    CHECK(escape_step({.order_armed = true}, true) == EscapeStep::cancel_order);
+    state.selected = false;
+    CHECK(escape_step(state, true) == EscapeStep::open_menu);
+    CHECK(escape_step(state, false) == EscapeStep::none);
 }
 
 void the_unit_limit_defaults_to_the_installations_with_the_players_own_file() {
@@ -976,13 +994,13 @@ void restore_defaults_erases_the_keys_of_settings_at_their_defaults() {
     CHECK(again.at(std::string{settings::key::anti_aliasing}) == "16");
     CHECK(settings::read_settings(again, {}, false) == chosen);
 
-    // A default that depends on the platform is erased, not written.
-    const auto mac_defaults = settings::default_settings({true, true, {}});
-    Values mac = one_key(settings::key::escape_opens_menu, "0");
-    auto mac_opened = mac_defaults;
-    mac_opened.escape_opens_menu = false;
-    settings::write_settings(mac, mac_opened, mac_defaults, mac_defaults, true);
-    CHECK(mac.empty());
+    // A default that depends on whose file it is is erased, not written.
+    const auto own_defaults = settings::default_settings(players_own_on_linux);
+    Values own = one_key(settings::key::escape_opens_menu, "0");
+    auto own_opened = own_defaults;
+    own_opened.escape_opens_menu = false;
+    settings::write_settings(own, own_opened, own_defaults, own_defaults, true);
+    CHECK(own.empty());
 }
 
 void the_round_trip_keeps_every_value() {
@@ -4230,7 +4248,8 @@ int main() {
     unset_effects_follow_a_runs_acceleration();
     defaults_play_as_without_the_settings();
     enhanced_mode_round_trips_without_changing_the_renderer();
-    escape_opens_the_menu_by_default_only_on_macos_with_the_players_own_file();
+    escape_opens_the_menu_by_default_on_every_platform_with_the_players_own_file();
+    escape_takes_back_one_thing_at_a_time();
     the_unit_limit_defaults_to_the_installations_with_the_players_own_file();
     a_raspberry_pi_starts_at_60_frames_without_anti_aliasing();
     a_light_machine_starts_at_800x600_and_60_frames_without_anti_aliasing();

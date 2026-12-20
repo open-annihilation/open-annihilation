@@ -1390,35 +1390,42 @@ void check_skirmish_start(
     oa::kingdoms::app::Launch menu{.folder = installation, .headless = true};
     menu.skip_intro = true;
     menu.mute = true;
-    menu.frame_limit = 9;
     menu.input_events = scratch / "play.json";
     {
         std::ofstream events(menu.input_events);
         events << R"({"steps":[)";
-        // Start, return to setup and start again before leaving the dialog.
-        for (int frame = 2; frame <= 9; ++frame) {
-            const int x = frame == 2 ? 121 : frame == 9 ? 78 : 563;
-            const int y = frame == 2 ? 298 : 432;
-            if (frame != 2)
+
+        // Start, leave by the battle menu, then start again and leave the same way.
+        struct Click {
+            int x, y;
+        };
+
+        constexpr Click skirmish{121, 298}, play{563, 432}, exit{256, 204}, main_menu{256, 200};
+        int frame = 1;
+        const auto click = [&](const Click& at) {
+            if (frame > 1)
                 events << ',';
-            events << R"({"frame":)" << frame << R"(,"events":[)";
-            if (frame == 4 || frame == 7) {
-                selection_keys(events, frame == 7);
-                events << "]}";
-                continue;
-            }
-            if (frame == 5 || frame == 8) {
-                events << R"({"kind":"key_down","scancode":41,"keycode":27},)"
-                          R"({"kind":"key_up","scancode":41,"keycode":27}]})";
-                continue;
-            }
+            events << R"({"frame":)" << ++frame << R"(,"events":[)";
             for (const auto* kind : {"pointer_move", "button_down", "button_up"}) {
                 if (std::string_view(kind) != "pointer_move")
                     events << ',';
-                events << R"({"kind":")" << kind << R"(","x":)" << x << R"(,"y":)" << y << '}';
+                events << R"({"kind":")" << kind << R"(","x":)" << at.x << R"(,"y":)" << at.y
+                       << '}';
             }
             events << "]}";
+        };
+        for (const bool again : {false, true}) {
+            click(skirmish);
+            click(play);
+            events << R"(,{"frame":)" << ++frame << R"(,"events":[)";
+            selection_keys(events, again);
+            events << R"(]},{"frame":)" << ++frame
+                   << R"(,"events":[{"kind":"key_down","scancode":58,"keycode":1073741882},)"
+                      R"({"kind":"key_up","scancode":58,"keycode":1073741882}]})";
+            click(exit);
+            click(main_menu);
         }
+        menu.frame_limit = frame;
         events << "]}";
     }
     const auto report = run_installed(menu, 0, err);
@@ -1506,7 +1513,7 @@ inline constexpr StagesCase stages_cases[] = {
 };
 // End of reference cases wgszyrxjwt.
 
-/// The interactive chapter uses the window movie player and returns to map setup on Escape.
+/// The interactive chapter uses the window movie player, and its battle ends by the menu's Exit.
 void chapter_movie(const std::filesystem::path& folder) {
     using namespace oa::kingdoms::app;
     using Kind = MenuEvent::Kind;
@@ -1603,10 +1610,27 @@ void chapter_movie(const std::filesystem::path& folder) {
         OA_CHECK(run.cinema.input.empty());
         press(menu_keys::enter);
         OA_CHECK(run.showing_battle && hooks.step(hooks.context));
+        // Escape leaves the battle running. The menu's Exit and Main Menu end it.
         press(menu_keys::escape);
-        OA_CHECK(!run.showing_battle && !run.battle);
-        OA_CHECK(!run.story->loading_picture);
-        OA_CHECK(run.story->journal.screen == Screen::book);
+        OA_CHECK(run.showing_battle && run.battle);
+        press(menu_keys::f1);
+        for (const int y : {204, 200}) {
+            run.cinema.input = {
+                {Kind::move, 256, y}, {Kind::press, 256, y}, {Kind::release, 256, y}
+            };
+            OA_CHECK(hooks.receive_input(hooks.context));
+        }
+        OA_CHECK(!run.showing_battle && !run.battle && !run.story);
+        run.cinema.input = {
+            {Kind::press, 320, 300},
+            {Kind::release, 320, 300},
+            {Kind::key, 0, 0, 'a'},
+            {Kind::key, 0, 0, menu_keys::enter}
+        };
+        OA_CHECK(hooks.receive_input(hooks.context));
+        OA_CHECK(run.story && run.story->journal.screen == Screen::book);
+        if (!run.story)
+            return;
         OA_CHECK(
             run.story->journal.mission() == "takmission01_mt" && run.story->journal.player() == "a"
         );

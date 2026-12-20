@@ -17,7 +17,7 @@ import sys
 import tempfile
 import time
 
-from battle_steps import check, click, ppm_pixel
+from battle_steps import check, click, ppm_pixel, without_seed
 import kingdoms_lan as lan
 
 PLAY_THE_MACHINE = click(121, 298)
@@ -50,11 +50,6 @@ def drag(start, *stops):
 def box(picture, area):
     left, top, width, height = area
     return [ppm_pixel(picture, x, y) for y in range(top, top + height) for x in range(left, left + width)]
-
-
-def without_seed(command):
-    at = command.index("--seed")
-    return command[:at] + command[at + 2:]
 
 
 def require(condition, message):

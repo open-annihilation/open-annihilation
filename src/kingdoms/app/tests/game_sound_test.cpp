@@ -489,8 +489,10 @@ void play(
         OA_CHECK(run.showing_battle);
         move(352, acknowledgement_cases[0]);
     }
-    run.cinema.input.push_back({Kind::key, 0, 0, app::menu_keys::escape});
-    step();
+    // Leave by the battle menu's Exit and Main Menu.
+    key(app::menu_keys::f1);
+    click(256, 204);
+    click(256, 200);
     OA_CHECK(!run.showing_battle && sound.track() == "Music\\Track15.WAV");
     if (!test.call_count) {
         hooks.shutdown(&run);
@@ -612,9 +614,7 @@ void play(
         requested("sounds\\seatown1.WAV", 64, 64) || requested("sounds\\seatown2.WAV", 64, 64)
     );
 
-    // Return to the main menu. Splendorous Wings opens with a mission sound.
-    run.cinema.input.push_back({Kind::key, 0, 0, app::menu_keys::escape});
-    step();
+    // Splendorous Wings opens with a mission sound.
     // Adjust sound in the installed menu without reopening the device.
     oa::ui::settings::SwitchHooks profile{};
     profile.game_controls = true;

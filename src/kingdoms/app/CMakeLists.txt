@@ -1159,6 +1159,10 @@ Ticks run: 3000 of 3000.
     oa_add_kingdoms_native_check(native-kingdoms-skirmish-key-families ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_key_families.py"
       $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute --seed 7)
+    # Escape takes back an order, then the selection, then opens the menu.
+    oa_add_kingdoms_native_check(native-kingdoms-skirmish-escape ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_key_families.py" --escape
+      $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute --seed 7)
     oa_add_kingdoms_native_check(native-kingdoms-skirmish-order-marks ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_order_marks.py"
       $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute --seed 7)
@@ -2708,7 +2712,7 @@ Ticks run: 1470 of 1470.
     # the pointer just before their last frame, so that frame differs from
     # the one before it and its snapshot is the last frame's.
     function(oa_kingdoms_input_check name frames picture)
-      cmake_parse_arguments(PARSE_ARGV 3 check "HEADLESS" "" "OUTPUT;STEPS")
+      cmake_parse_arguments(PARSE_ARGV 3 check "HEADLESS" "" "OUTPUT;STEPS;ARGS")
       # A value given in parts is one text: the parts hold no list separator.
       string(REPLACE ";" "" steps "${check_STEPS}")
       string(REPLACE ";" "" output "${check_OUTPUT}")
@@ -2736,7 +2740,7 @@ Ticks run: 1470 of 1470.
         --stdout "${oa_kingdoms_checks}/${name}.txt" --home "${oa_kingdoms_checks}/${name}-home"
         ${oa_kingdoms_window} ${expect}
         -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute ${run} --frames ${frames}
-        --snapshot "${shot}" --input-events "${input}")
+        --snapshot "${shot}" --input-events "${input}" ${check_ARGS})
       set(oa_kingdoms_menu_checks ${oa_kingdoms_menu_checks} native-kingdoms-${name}
         PARENT_SCOPE)
     endfunction()
@@ -2770,7 +2774,13 @@ Ticks run: 1470 of 1470.
       "${oa_kingdoms_onto_exit}, {\"frame\": 2, \"events\": [{\"kind\": \"button_down\"}]}, "
       "{\"frame\": 3, \"events\": [{\"kind\": \"pointer_move\", \"x\": 300, \"y\": 300}]}, "
       "{\"frame\": 4, \"events\": [{\"kind\": \"button_up\"}]}")
-    oa_kingdoms_input_check(menu-escape 3 4cc1bd11170cf0e8e3752eeee34b5be33bef100e7265de158eb7de4712f474d6 STEPS
+    # A named preferences file keeps the original game's Escape: the player's own
+    # file opens the pause menu's preview instead (docs/settings.md).
+    file(WRITE "${oa_kingdoms_checks}/menu-escape.conf" "open-annihilation-preferences 1\n"
+      "\"open-annihilation.update-check\" \"never\"\n"
+      "\"open-annihilation.content-updates\" \"never\"\n")
+    oa_kingdoms_input_check(menu-escape 3 4cc1bd11170cf0e8e3752eeee34b5be33bef100e7265de158eb7de4712f474d6
+      ARGS --preferences-file "${oa_kingdoms_checks}/menu-escape.conf" STEPS
       "${oa_kingdoms_onto_exit}, {\"frame\": 2, \"events\": [{\"kind\": \"key_down\", "
       "\"scancode\": 41, \"keycode\": 27}, {\"kind\": \"key_up\", \"scancode\": 41, "
       "\"keycode\": 27}]}")

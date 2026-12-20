@@ -100,6 +100,7 @@
 #include "oa/kingdoms/platform/options.hpp"
 #include "oa/platform/preferences/identity.hpp"
 #include "oa/ui/engine_settings.hpp"
+#include "oa/ui/engine_settings/escape.hpp"
 #include "oa/platform/system.hpp"
 
 #include <cstddef>
@@ -5179,6 +5180,10 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             return false;
         }
     }
+    // A held Escape takes back one thing, and never closes the menu it opened.
+    if (key && event.key == menu_keys::escape && event.repeat &&
+        (runtime.showing_battle || runtime.paused))
+        return false;
     if (runtime.match) {
         const bool changed = runtime.match->handle(event);
         if (runtime.story && runtime.match->result_closed()) {
@@ -5242,10 +5247,15 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             route_battle_touch(runtime, play))
             return true;
         const bool held = runtime.battle && battle_menu_open(*runtime.battle);
-        // F1, the installed battle menu key, and Start open the menus. F2 is
-        // the installed briefing key.
+        // F1, the installed battle menu key, and Start open the menus, and so
+        // does Escape with nothing left to take back. F2 is the installed
+        // briefing key.
         const bool start = pad && event.key == static_cast<int32_t>(Button::start);
-        const bool menu_key = start || (key && event.key == menu_keys::f1);
+        const bool escape_menu =
+            key && event.key == menu_keys::escape && !held && runtime.battle &&
+            battle_escape_step(*runtime.battle, runtime.overlay.escape_opens_menu()) ==
+                oa::ui::engine_settings::EscapeStep::open_menu;
+        const bool menu_key = start || escape_menu || (key && event.key == menu_keys::f1);
         // The battle menu key while a recording is open draws the playback menu.
         if (runtime.watch && menu_key && !held)
             return open_playback_menu(runtime);
@@ -5259,12 +5269,16 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             if ((!event.right && take_settings_input(runtime, event)) || runtime.overlay.modal())
                 return true;
         }
-        if (key && event.key == menu_keys::escape && !held)
-            return runtime.watch ? stop_watching(runtime) : return_from_battle(runtime);
+        // A run of --match-ticks is over before its picture shows: no battle
+        // is left to play, and Escape leaves the picture.
+        if (key && event.key == menu_keys::escape && !runtime.battle)
+            return return_from_battle(runtime);
         if (runtime.battle) {
             // Start runs the installed battle menu command and closes the open menu as F1 does.
             auto routed = play;
-            if (start && held) {
+            if (escape_menu) {
+                routed.kind = MenuEvent::Kind::battle_menu;
+            } else if (start && held) {
                 routed.kind = MenuEvent::Kind::key;
                 routed.key = menu_keys::f1;
             } else if (start) {

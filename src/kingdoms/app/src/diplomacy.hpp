@@ -64,6 +64,12 @@ class DiplomacyScreen {
     std::string
     press(int32_t x, int32_t y, KingdomsGame& game, ui::console::ConsoleDialog& console);
 
+    /// Presses the button the screen's help text names for Escape.
+    /// @param[in,out] game players and their mana shares
+    /// @param[in,out] console chat recipients
+    /// @return the button's name, empty when the screen names none
+    std::string escape(KingdomsGame& game, ui::console::ConsoleDialog& console);
+
     /// @return whether Ok or Cancel closed the dialog
     [[nodiscard]] bool closed();
 
@@ -80,6 +86,9 @@ class DiplomacyScreen {
     DiplomacyScreen() = default;
     struct Parts;
     std::unique_ptr<Parts> parts_;
+
+    /// Runs one button's handler.
+    void run_button(oa_ref32 button, KingdomsGame& game, ui::console::ConsoleDialog& console);
 };
 
 } // namespace oa::kingdoms::app

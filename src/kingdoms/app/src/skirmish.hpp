@@ -47,6 +47,10 @@ namespace oa::netgame {
 struct BitReader;
 }
 
+namespace oa::ui::engine_settings {
+enum class EscapeStep : uint8_t;
+}
+
 namespace oa::kingdoms::netgame::match_status {
 struct UnitStreamHooks;
 }
@@ -183,6 +187,14 @@ ui::ingame_menus::Menus& live_battle_menus(LiveBattle& battle, const Launch& lau
 /// @param battle active match
 /// @return true while the menu is open
 [[nodiscard]] bool battle_menu_open(const LiveBattle& battle);
+
+/// Chooses what a press of Escape does in the battle on screen.
+/// @param battle active match
+/// @param opens_menu the Escape opens the game menu setting
+/// @return the step; none while the battle takes no keys. battle_input() takes
+///     every step but open_menu, which the caller answers with the menu
+[[nodiscard]] oa::ui::engine_settings::EscapeStep
+battle_escape_step(const LiveBattle& battle, bool opens_menu);
 
 /// Carries the pointer through a dialog or a chapter load without issuing commands.
 /// @param[in,out] battle match to resume at the new position

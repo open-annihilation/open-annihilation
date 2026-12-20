@@ -2118,7 +2118,7 @@ void choose_enhanced_mode(EngineSettings& settings, bool on, uint16_t classic_ce
 
 /// Returns the settings a player has before changing any.
 ///
-/// Escape opens the game menu by default on macOS with the player's own
+/// Escape opens the game menu by default with the player's own
 /// preferences file; the unit limit is the installation's
 /// (installation_unit_limit) with the player's own file, else
 /// the limits' default_limit (default_unit_limit for 3.1c). On a Raspberry Pi with the player's own file the

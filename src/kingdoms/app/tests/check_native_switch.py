@@ -317,7 +317,7 @@ def skirmish(game):
     def click(x, y):
         return [dict(kind=kind, x=x, y=y) for kind in ("pointer_move", "button_down", "button_up")]
 
-    from battle_steps import check
+    from battle_steps import check, leave_battle
 
     enter = click(121, 298)
     opponent = click(518, 300)
@@ -327,10 +327,12 @@ def skirmish(game):
     check([game, "--game", "kingdoms", "--headless-check", "--skip-intro", "--mute"],
           "choose both sides", [enter, click(231, 70), click(231, 93), click(563, 432)],
           None, "Seat 0 (local, TAR)", "Seat 1 (computer, VER)", "Skirmish battle at tick 1,")
-    # The second row of the full installation is a separate map package.
+    # The second row of the full installation is a separate map package. The
+    # room keeps that choice, and a wheel turn goes back to the first row.
+    back_one = click(263, 305)[:1] + [dict(kind="wheel", dx=0, dy=1)]
     check([game, "--game", "kingdoms", "--headless-check", "--skip-intro", "--mute"],
-          "map package from setup", [enter, click(263, 305), click(563, 432), cancel,
-                                      click(263, 285), click(563, 432)],
+          "map package from setup", [enter, click(263, 305), click(563, 432), *leave_battle(), enter,
+                                      back_one, click(563, 432)],
           None, "Terrain: Adamantine Gate, 192x192 cells", "Terrain: Abnar's Terrace, 288x224 cells")
     from battle_steps import darien_steps, key
 
@@ -353,7 +355,7 @@ def skirmish(game):
     end = key(1073741901, 77)
     up = key(1073741906, 82)
     launch = click(563, 432)
-    check(command, "page through maps", [enter, page_down, up, launch, cancel, end, home, launch],
+    check(command, "page through maps", [enter, page_down, up, launch, *leave_battle(), enter, end, home, launch],
           None, "Terrain: Alkhest Quadrille, 322x328 cells", "Terrain: Abnar's Terrace, 288x224 cells")
     check(command, "page to last book", [door, player, page_down, ok, start, key(13, 40)],
           None, "The Iron Plague, chapter 1: Blood and Gold", "Terrain: takx01_dh.ota,")
@@ -363,7 +365,7 @@ def skirmish(game):
     leave = click(256, 204)
     main_menu = click(256, 200)
     check(command, "map package by keyboard",
-          [enter, key(1073741905, 81), click(563, 432), cancel,
+          [enter, key(1073741905, 81), click(563, 432), *leave_battle(), enter,
            key(1073741906, 82), click(563, 432)],
           None, "Terrain: Adamantine Gate, 192x192 cells", "Terrain: Abnar's Terrace, 288x224 cells")
     check(command, "cancel exit and return to main menu",
@@ -411,10 +413,11 @@ def skirmish(game):
               preferences_file=prefs)
         if prefs.read_text(encoding="utf-8") != saved:
             sys.exit("Cancelled campaign edits changed the saved settings")
-    # Escape leaves a live battle in its setup panel. Return to the menu
-    # there and check that network play is still reachable after teardown.
+    # The battle menu's Exit leaves a live battle for the main menu. Open the
+    # setup from there and check that network play is still reachable after
+    # teardown.
     steps = [opponent, previous, opponent, cancel,
-             enter, previous, enter, click(563, 432), cancel, previous,
+             enter, previous, enter, click(563, 432), *leave_battle(),
              opponent, cancel, enter]
     with tempfile.TemporaryDirectory() as home:
         root = Path(home)
@@ -437,7 +440,8 @@ def skirmish(game):
         screens = [line.removeprefix("OA screen ") for line in run.stdout.splitlines()
                    if line.startswith("OA screen ")]
         connection = ["selectgame", "mainmenu1"]
-        expected = connection * 2 + [setup, "mainmenu1"] * 2 + connection + [setup]
+        leaving = ["f2menuskirmish", "singleplayerexitmenu", "mainmenu1"]
+        expected = connection * 2 + [setup, "mainmenu1", setup] + leaving + connection + [setup]
         if (run.returncode or screens != expected or
                 run.stdout.count("Skirmish battle at tick 1, visible units 1.") != 1 or
                 run.stdout.count("Terrain: Abnar's Terrace, 288x224 cells") != 1 or

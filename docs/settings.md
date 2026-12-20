@@ -1028,10 +1028,11 @@ kept when you press OK.
   in the middle, at once, and the hint then says "Every window is back in
   the middle." Cancel does not move them again. The places you gave the
   overlays are kept ([Arrange overlays](controls.md#arrange-overlays)).
-- **Escape opens the game menu**, On by default on macOS and Off
-  elsewhere. The first Escape cancels an order or clears the selection, as
-  in 3.1c; the next opens the in-game menu. Turn it on if F2 is awkward to
-  reach, as on many Mac keyboards.
+- **Escape opens the game menu**, On by default, in Total Annihilation and
+  in Kingdoms. The first Escape cancels an order, the next clears the
+  selection, as in 3.1c, and one with nothing left to take back opens the
+  in-game menu. On Kingdoms' main menu it opens the in-game menu's
+  preview. Off, Escape never opens it.
 - **Look**, Modern or Classic, Modern by default: the letters of Open
   Annihilation's own screens and overlays. These are Settings and its
   notices and prompts, the Library, the key editor, the brain and mutator
@@ -1719,8 +1720,8 @@ other renderers. `open-annihilation.graphics-card` takes `automatic`,
 
 `--preferences-file FILE` reads and writes the settings in `FILE` instead.
 Its defaults are then the game's own behaviour on every computer, so that
-a check plays alike everywhere: Escape opens the game menu, the renderer
-starts at Software and Use modern fonts for game text Off, the
+a check plays alike everywhere: Escape opens the game menu and Use
+modern fonts for game text are Off, the renderer starts at Software, the
 language is English, the unit limit is 250 (or the mod's own default when
 a mod is played), and no computer has defaults of its own.
 [The settings' module](../src/ui/engine-settings/README.md) describes the

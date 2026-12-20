@@ -3096,6 +3096,7 @@ bool MenuInput::handle(const MenuEvent& event) {
     case MenuEvent::Kind::wheel:
     case MenuEvent::Kind::pad:
     case MenuEvent::Kind::text:
+    case MenuEvent::Kind::battle_menu:
         return false;
     case MenuEvent::Kind::move:
         r.notice.clear();

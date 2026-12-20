@@ -465,7 +465,7 @@ constexpr std::array<ChoiceWord<UpdateInstall>, 2> update_install_words{{
 
 EngineSettings default_settings(const Inputs& inputs) {
     EngineSettings settings{};
-    settings.escape_opens_menu = inputs.macos && inputs.players_own_profile;
+    settings.escape_opens_menu = inputs.players_own_profile;
     // Full 3D for the player's own file on every machine: whether the
     // graphics card is used is decided apart, so the default never moves
     // with it.

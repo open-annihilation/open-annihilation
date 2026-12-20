@@ -13,7 +13,8 @@ ShareUnits clear, and the mana and sight boxes greyed, since the two players
 are not allied. The host clears Chat, finds the greyed sight box unchanged
 when pressed, and presses Ok. Ok applies each row as the game does: for the
 remote guest it sends the directed team record with the sight box's value
-(withheld), and the guest's engine applies it. Both matches run to their end.
+(withheld), and the guest's engine applies it. The host opens the dialog once
+more and Escape closes it by its Cancel. Both matches run to their end.
 """
 
 import json
@@ -106,7 +107,7 @@ def main():
         sys.exit("usage: check_native_diplomacy.py GAME")
     game = sys.argv[1]
     plan = [[100, key(100, 7)], [105, click(204, 162)], [107, click(421, 162)],
-            [110, click(436, 374)]]
+            [110, click(436, 374)], [115, key(100, 7)], [118, key(27, 41)]]
     with tempfile.TemporaryDirectory(prefix="oa-kingdoms-diplomacy-") as scratch:
         logs = play(game, Path(scratch) / "match", plan)
     host, join = logs
@@ -119,13 +120,14 @@ def main():
         "Diplomacy ShareMapAndLOS at tick 106. Diplomacy at 12,68: Cancel@75,374 Ok@436,374 [0 "
         "Join ShareUnits@367,162=3 ShareMapAndLOS@421,162=0 Chat@204,162=3",
         "Diplomacy Ok at tick 109.", "Sight withheld from seat 1 at tick 109.",
-        "Diplomacy closed at tick 109.", ran,
+        "Diplomacy closed at tick 109.", "Diplomacy opened at tick 114.",
+        "Diplomacy Cancel at tick 117.", "Diplomacy closed at tick 117.", ran,
     ):
         if fact not in host:
             sys.exit(f"the host's log has no {fact!r}\n--- host ---\n{host}\n--- join ---\n{join}")
     if ran not in join or "Diplomacy" in join or "Sight from seat 1 withheld at tick " not in join:
         sys.exit(f"the guest did not receive the sight record\n--- join ---\n{join}")
-    print("kingdoms diplomacy: opened, Chat cleared, sight greyed, Ok sent the sight record")
+    print("kingdoms diplomacy: opened, Chat cleared, sight greyed, Ok sent the sight record, Escape cancelled")
 
 
 if __name__ == "__main__":

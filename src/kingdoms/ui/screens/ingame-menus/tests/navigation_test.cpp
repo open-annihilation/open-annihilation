@@ -670,7 +670,24 @@ struct Journey {
         );
     }
 
-    void escape(std::string id) { step(R"({"kind":"key_down","scancode":41,"keycode":27})", id); }
+    /// A press of the primary button where the pointer moves.
+    void press(int x, int y, std::string id = {}) {
+        const auto at = point(x, y);
+        step(
+            R"({"kind":"pointer_move")" + at + R"(,{"kind":"button_down")" + at +
+                R"(,{"kind":"button_up")" + at,
+            id
+        );
+    }
+
+    /// A press and release: a second press while Escape is held is its repeat.
+    void escape(std::string id) {
+        step(
+            R"({"kind":"key_down","scancode":41,"keycode":27},)"
+            R"({"kind":"key_up","scancode":41,"keycode":27})",
+            id
+        );
+    }
 
     void shortcuts(const std::string& panel) {
         const auto modifier = [](int scan, bool down) {
@@ -1362,17 +1379,13 @@ void live_pause(bool story, bool native) {
     std::string returned;
     const auto rest = R"({"kind":"pointer_move","x":15,"y":15})";
     if (!story) {
-        j.escape({}); // Leave the match for setup.
+        // Escape with the menus closed leaves the match running and opens no screen.
+        j.escape({});
         j.step(rest);
-        Journey setup;
-        setup.click(121, 298, previous);
-        setup.step(rest);
-        std::string original;
-        setup.run(nullptr, &original);
         const auto report = j.run(nullptr, &returned);
         OA_CHECK(report.find("Skirmish battle at tick") != std::string::npos);
+        OA_CHECK(report.find("Returned to the main menu.") == std::string::npos);
         OA_CHECK(f.cancelled == 2 && f.resumed == 2 && f.active && !f.active->f2_open);
-        OA_CHECK(returned == original);
         return;
     }
     j.battle_menu(518, pause);
@@ -1400,11 +1413,11 @@ void return_to_preview() {
     j.click(121, 298, "battlemenusingle");
     j.click(563, 432);
     j.battle_menu(518, "f2menuskirmish");
-    j.escape("battlemenusingle");
-    j.escape({});
+    // The menu's Exit, then Main Menu, leaves the battle.
+    j.press(256, 204, "singleplayerexitmenu");
+    j.press(256, 200, "mainmenu1");
     std::string returned;
 
-    j.escape("mainmenu1");
     // No reference to the previous game may override the title's preview.
     j.open(518, "f2menumultiplayer");
     j.escape("mainmenu1");

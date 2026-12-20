@@ -2538,9 +2538,12 @@ void settings_reach_the_running_game() {
     OA_CHECK(status() == ready);
     key(app::menu_keys::escape);
     OA_CHECK(run.showing_battle && !app::window_display(run).framed);
-    key(app::menu_keys::escape);
-    OA_CHECK(!run.showing_battle);
-    key(app::menu_keys::escape);
+    key(app::menu_keys::f1);
+    click(256, 204);
+    show();
+    click(256, 200);
+    show();
+    OA_CHECK(!run.showing_battle && !run.in_setup);
 
     // The game's own Options page saves this game's options alone.
     auto values = prefs::load(profile);

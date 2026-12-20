@@ -325,12 +325,22 @@ void room_after_wait(RoomChoice choice) {
         click(563, 432);
         OA_CHECK(run.showing_battle && run.battle);
         OA_CHECK(reported("LIVE slot 54 ARAKING ") && reported("LIVE slot 277 TARNECRO "));
-        run.cinema.input.push_back({MenuEvent::Kind::key, 0, 0, menu_keys::escape});
+        // Leave by the battle menu's Exit and Main Menu. The finished match's room and its
+        // fixed starts are gone, and the setup screen has its own random ones.
+        OA_CHECK(hooks.step(&run));
+        run.cinema.input.push_back({MenuEvent::Kind::key, 0, 0, menu_keys::f1});
         OA_CHECK(hooks.receive_input(&run));
-        OA_CHECK(run.in_setup && run.room && !run.battle);
+        for (const int y : {204, 200}) {
+            run.cinema.input.push_back({MenuEvent::Kind::move, 256, y});
+            click(256, y);
+        }
+        OA_CHECK(!run.in_setup && !run.battle);
+        click(121, 298);
+        OA_CHECK(run.in_setup && run.skirmish && !run.room);
+        if (!run.setup_battle)
+            return;
+        OA_CHECK(run.setup_battle->rules.random_start_locations == 1);
         run.pending.clear();
-        click(564, 138);
-        OA_CHECK(run.room && run.room->settings.random_start_locations == 1);
         click(563, 432);
         OA_CHECK(run.showing_battle && run.battle);
         OA_CHECK(reported("LIVE slot 127 ARAKING ") && reported("LIVE slot 244 TARNECRO "));

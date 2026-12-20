@@ -980,6 +980,7 @@ struct HeadlessOut {
     bool finger{};
     bool released{};
     bool double_click{};
+    bool repeat{};
     float notches{};
     bool accepted{};
     bool failed{};
@@ -1007,6 +1008,7 @@ template <class Held>
         out.kind = in.kind == input_key_down ? kind_key : kind_key_up;
         out.key = static_cast<int32_t>(in.keycode);
         out.scancode = static_cast<uint16_t>(in.scancode);
+        out.repeat = out.kind == kind_key && held_at(out.scancode);
         if (in.scancode < static_cast<uint32_t>(scancode_limit))
             held[in.scancode] = out.kind == kind_key;
         out.accepted = true;
@@ -1069,6 +1071,7 @@ inline bool store_headless(const HeadlessOut& out, Menu& made) {
     made.finger = out.finger;
     made.released = out.released;
     made.double_click = out.double_click;
+    made.repeat = out.repeat;
     made.notches = out.notches;
     return out.accepted;
 }

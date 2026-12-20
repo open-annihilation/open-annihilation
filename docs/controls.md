@@ -213,8 +213,9 @@ editor. Escape still closes the chat line and Open Annihilation's own
 screens, which that binding cannot take away
 ([Escape's one fixed job](keys.md#escapes-one-fixed-job)). Escape first
 cancels an armed command, then clears the selection. With
-**Escape opens the game menu** enabled under Settings › User Interface, another
-press opens the game menu when there is nothing left to cancel. Escape
+**Escape opens the game menu** on under Settings › User Interface, as it is by
+default, another press opens the game menu when there is nothing left to
+cancel. Kingdoms takes Escape in the same order. Escape
 closes the open game menu as Resume does. Canceling a surrender dialog or
 closing a team panel does not clear an explicit simulation pause.
 

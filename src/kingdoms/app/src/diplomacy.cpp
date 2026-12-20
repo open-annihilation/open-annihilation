@@ -4,6 +4,7 @@
 #include "diplomacy.hpp"
 
 #include "campaign.hpp"
+#include "menu_controls.hpp"
 #include "oa/kingdoms/ui/gui/toolkit_access.hpp"
 #include "oa/kingdoms/ui/gui/window_record.hpp"
 
@@ -129,23 +130,46 @@ std::string DiplomacyScreen::press(
                 &w, w.state_index == box_clear ? box_ticked : box_clear, access
             );
     } else if (item->kind == Kind::button) {
-        menus::ActionHooks hooks{&p, p.widgets, p.screen, p.state, p.dialogs};
-        hooks.share_units = [](void* context, uint8_t seat) {
-            const auto& s = static_cast<Parts*>(context)->services;
-            s.share_units(s.context, seat);
-        };
-        hooks.share_map = [](void* context, uint8_t seat, bool enabled) {
-            const auto& s = static_cast<Parts*>(context)->services;
-            s.share_map(s.context, seat, enabled);
-        };
-        menus::ui_handle_diplomacy_buttons(
-            p.record(), {gui::toolkit_rules::activated_code, ref}, game, console, hooks
-        );
+        run_button(ref, game, console);
     } else {
         return {};
     }
     p.desk->apply();
     return item->name.text;
+}
+
+void DiplomacyScreen::run_button(
+    oa_ref32 button, KingdomsGame& game, ui::console::ConsoleDialog& console
+) {
+    auto& p = *parts_;
+    menus::ActionHooks hooks{&p, p.widgets, p.screen, p.state, p.dialogs};
+    hooks.share_units = [](void* context, uint8_t seat) {
+        const auto& s = static_cast<Parts*>(context)->services;
+        s.share_units(s.context, seat);
+    };
+    hooks.share_map = [](void* context, uint8_t seat, bool enabled) {
+        const auto& s = static_cast<Parts*>(context)->services;
+        s.share_map(s.context, seat, enabled);
+    };
+    menus::ui_handle_diplomacy_buttons(
+        p.record(), {gui::toolkit_rules::activated_code, button}, game, console, hooks
+    );
+}
+
+std::string DiplomacyScreen::escape(KingdomsGame& game, ui::console::ConsoleDialog& console) {
+    auto& p = *parts_;
+    for (const auto& child : p.root.children) {
+        if (child.kind != Kind::button || !same_name(child.name.text, p.root.escape_key))
+            continue;
+        const auto button =
+            p.desk->control_at(child.x + child.width / 2, child.y + child.height / 2);
+        if (!button || p.desk->widget(button) != &child)
+            return {};
+        run_button(button, game, console);
+        p.desk->apply();
+        return child.name.text;
+    }
+    return {};
 }
 
 bool DiplomacyScreen::closed() {

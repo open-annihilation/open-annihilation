@@ -39,6 +39,7 @@ struct MenuEvent {
         accept_exit,  ///< the system exit question was accepted
         decline_exit, ///< the system exit question was dismissed
         text,         ///< characters were typed into a field that takes them
+        battle_menu,  ///< the game menu was asked for, whatever key opens it
     };
     Kind kind{};
     int32_t x{}; ///< the pointer's column
@@ -57,6 +58,7 @@ struct MenuEvent {
     bool middle{};            ///< the middle mouse button on a press or release
     bool finger{};            ///< the press, release or move came from a finger
     bool released{};          ///< a gamepad button came up (kind stays pad)
+    bool repeat{};            ///< a held key's repeat, not a press of its own
     std::string text{};       ///< the characters typed, UTF-8, on a text event
 };
 

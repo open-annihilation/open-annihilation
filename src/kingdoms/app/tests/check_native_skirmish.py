@@ -12,7 +12,7 @@ import re
 import sys
 import tempfile
 
-from battle_steps import check, click, key, secondary
+from battle_steps import check, click, key, leave_battle, secondary
 
 
 def fixed_start():
@@ -736,22 +736,24 @@ def contact(command, hover):
 def main(command):
     """Start twice with the same seed and follow each commander through the menu."""
     play = click(563, 432)
-    escape = key(27, 41)
+    setup_again = click(121, 298)
     # Choose fixed starts, change maps and return, then restore random starts after play.
     locations = click(564, 138)
     setup = [None, click(121, 298), locations, click(257, 309), click(257, 287)]
-    starts = check(command, "start locations", setup + [play, None, escape, locations, play, None], None)
+    starts = check(command, "start locations",
+                   setup + [play, None, *leave_battle(), setup_again, locations, play, None], None)
     slots = re.findall(r"^LIVE slot (\d+) (ARAKING|TARNECRO) ", starts, re.MULTILINE)
     if slots != [("54", "ARAKING"), ("277", "TARNECRO"), ("127", "ARAKING"), ("244", "TARNECRO")]:
         sys.exit(f"Unexpected fixed and random starts\n{starts}")
 
     steps = fixed_start() + [click(256, 185), None, None, key(97, 4), click(336, 185)]
     steps += [None] * 70 + [key(109, 16), click(320, 185)]
-    steps += [None] * 90 + [escape, None, play, None, click(256, 185), None, None]
+    steps += [None] * 90 + [*leave_battle(), None, setup_again, play, None,
+                            click(256, 185), None, None]
     # Let go off the first icon, then press and release on the tower across two frames.
     steps += [click(32, 404)[:2], click(224, 404)[::2], click(224, 404)[:2],
               click(224, 404)[2:], None, click(160, 185)]
-    steps += [None] * 100 + [escape, click(78, 432)]
+    steps += [None] * 100 + leave_battle()
     report = check(command, "skirmish restart", steps, None, "OA screen mainmenu1")
     for fact in ("Ready for play.", "Skirmish battle at tick 1, visible units 1.",
                  " ARAKING #14 XYZ ", " TARNECRO #59 XYZ "):
@@ -765,7 +767,7 @@ def main(command):
     # The menus keep their own coordinates. On a taller desktop the tower icon
     # moves down with the build grid while the king stays centred in the play area.
     wide = fixed_start() + [click(336, 245), None, None]
-    wide += [click(224, 524), None, click(240, 245), None, escape, click(78, 432)]
+    wide += [click(224, 524), None, click(240, 245), None, *leave_battle(80, 60)]
     larger = check([*command, "--resolution", "800x600"], "resized tower order", wide, None,
                    "Play area: 672x552 pixels.", "OA screen mainmenu1")
     for battle in (report, larger):

@@ -10,7 +10,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from battle_steps import DARIEN_FRAME, check, click, darien_steps, key, secondary
+from battle_steps import DARIEN_FRAME, check, click, darien_steps, key, leave_battle, secondary
 
 
 def scroll(scan, cells):
@@ -229,20 +229,22 @@ def main(command):
           chapter + save + resume + [None] * 12, None,
           "OA screen savegame", "Saved chapter to ", "Walk/f.tak", "F2Menu closed at tick 3.",
           "OA screen loadgame", "Restored chapter at tick 3.", "Campaign battle at tick 4,")
-    # Return to the journal, cancel the file list, then load without starting a fresh battle.
+    # Leave for the main menu and open the journal again, cancel the file list,
+    # then load without starting a fresh battle.
     book_load = click(496, 432)
     escape = key(27, 41)
+    reopen = [*leave_battle(), door, player, ok]
     east = click(639, 230)[:1]
     reopened = check([*command, "--seed", "7"], "load from the campaign book",
-                     chapter + save + [escape, book_load, escape, book_load, east, key(13, 40), None, None],
+                     chapter + save + [*reopen, book_load, escape, book_load, east, key(13, 40), None, None],
                      None, "Saved chapter to ", "Restored chapter at tick 3.",
                      "Campaign battle at tick 4,", "Scrolled view to 1008,2512 at tick 5.")
     if reopened.count("OA screen loadgame") != 2 or reopened.count("Campaign battle at tick 1,") != 1:
         sys.exit(f"Expected cancellation to leave the book open and a single fresh start\n{reopened}")
     # A preview is independent of the mission saved in the file. Switch books before loading.
-    switch_book = [escape, change, click(368, 236), ok, key(1073741903, 79)]
+    switch_book = [*reopen, change, click(368, 236), ok, key(1073741903, 79)]
     resumed = check([*command, "--seed", "7"], "load Darien while browsing Dark Hulls",
-                    chapter + save + switch_book + [book_load, key(13, 40), None, escape],
+                    chapter + save + switch_book + [book_load, key(13, 40), None, *reopen],
                     None, "The Iron Plague, chapter 2: Dark Hulls", "Restored chapter at tick 3.",
                     "Campaign battle at tick 4,")
     if "Scrolled view" in resumed:
@@ -274,13 +276,14 @@ def main(command):
     if "Saved chapter to " in edge:
         sys.exit("A secondary click confirmed the save")
     live = check(command, "play and abandon",
-          darien + [start, key(13, 40), click(192, 216), click(260, 180), key(27, 41), back],
+          darien + [start, key(13, 40), click(192, 216), click(260, 180), *leave_battle(), back[:1]],
           "5b92702a280da947a00fcae47ef9a33d5b29e257aa005a59241581f7e4e8c35f",
           "Campaign battle at tick 1, visible units 12.", "OA screen mainmenu1")
     # The starting view touches the south edge. Its origin moves from
     # (976, 2512) to (784, 2224), keeping the bottom of the map visible.
     larger = check([*command, "--resolution", "1024x768"], "larger chapter desktop",
-          darien + [start, key(13, 40), click(384, 504), click(452, 468), key(27, 41), back],
+          darien + [start, key(13, 40), click(384, 504), click(452, 468),
+                              *leave_battle(192, 144), back[:1]],
           None, "Play area: 896x720 pixels.", "OA screen mainmenu1")
     for chapter in (live, larger):
         emen = re.search(r"^LIVE slot (\d+) NPCEMEN ", chapter, re.MULTILINE)

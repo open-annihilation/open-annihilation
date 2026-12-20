@@ -366,6 +366,7 @@ namespace {
         made.settings_shortcut =
             event.key.key == SDLK_COMMA && (event.key.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI));
         made.primary = (event.key.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) != 0;
+        made.repeat = event.type == SDL_EVENT_KEY_DOWN && event.key.repeat;
         made.kind =
             event.type == SDL_EVENT_KEY_DOWN ? MenuEvent::Kind::key : MenuEvent::Kind::key_up;
         return made.system || made.key != 0;

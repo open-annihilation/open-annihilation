@@ -17,7 +17,7 @@ side must name.
 - plain: the same over plain TCP/IP, with two launches in one run.
 - live: an overlay launch the players start themselves. The host sends a
   chat line, the guest presses Ready, the host presses Play, and both
-  leave the battle with Escape.
+  leave the battle by the battle menu's Exit, then Main Menu.
 - idle: the guest never makes ready, so the host's Play starts nothing and
   both stay in the room.
 - leave: a joiner leaves the War Room while it looks for its host, promptly,
@@ -42,7 +42,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "tools"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import native_offline  # noqa: E402
 import overlay_launch_check as overlay_check  # noqa: E402
-from battle_steps import click, key  # noqa: E402
+from battle_steps import click, key, leave_battle  # noqa: E402
 from kingdoms_lan import addresses, type_keys  # noqa: E402
 
 NAME = "native-kingdoms-warroom-launch"
@@ -302,8 +302,12 @@ def play_plain(args):
 
 
 def play_live(args):
-    """An overlay launch the players start, and leave with Escape."""
-    escapes = {frame: key(*ESCAPE) for frame in range(2400, 3400, 250)}
+    """An overlay launch the players start, and leave by the battle menu."""
+    # The network game's exit menu puts Main Menu 45 columns right of the
+    # single-player one.
+    leave = leave_battle()
+    leave[2] = click(301, 200)
+    leaving = {2400 + 10 * step: events for step, events in enumerate(leave)}
     host_steps = {900: click(*CHAT), 910: type_keys("hello\r")}
     host_steps |= {frame: click(*PLAY) for frame in range(1500, 2000, 60)}
     relay = overlay_check.Relay(args.relay)
@@ -312,7 +316,7 @@ def play_live(args):
         for role, steps in (("host", host_steps), ("join", {1200: click(*READY)})):
             sides.append(
                 start_side(
-                    args, "live", role, relay, frames=3600, steps=steps | escapes, headless=False
+                    args, "live", role, relay, frames=3600, steps=steps | leaving, headless=False
                 )
             )
         deadline = time.monotonic() + args.timeout

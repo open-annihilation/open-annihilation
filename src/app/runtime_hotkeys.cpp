@@ -21,6 +21,7 @@
 #include "oa/sim/speed.hpp"
 #include "oa/ui/console/game_fields.hpp"
 #include "oa/ui/console/hotkeys.hpp"
+#include "oa/ui/engine_settings/escape.hpp"
 #include "oa/ui/hud/chat_panel.hpp"
 #include "oa/ui/hud/order_panel.hpp"
 #include "oa/ui/hud/unit_info.hpp"
@@ -641,16 +642,24 @@ bool Runtime::handle_match_action(const keys::ActionEvent& action) {
     if (id == "game.back") {
         if (match_paused_)
             return false;
-        if (match_command_ != MatchCommand::none || pending_build_type_ != 0) {
+        namespace settings = oa::ui::engine_settings;
+        const settings::EscapeState state{
+            .order_armed = match_command_ != MatchCommand::none || pending_build_type_ != 0,
+            .selected = has_local_selection()
+        };
+        const bool opens_menu = !match_finished_ && EngineSettingsState::escape_opens_menu(*this);
+        switch (settings::escape_step(state, opens_menu)) {
+        case settings::EscapeStep::cancel_order:
             cancel_match_order();
-            return true;
-        }
-        if (!match_finished_ && !has_local_selection() &&
-            EngineSettingsState::escape_opens_menu(*this)) {
+            break;
+        case settings::EscapeStep::open_menu:
             show_match_pause_menu();
-            return true;
+            break;
+        default:
+            // With none of the player's own selected, another player's unit may be.
+            clear_match_selection();
+            break;
         }
-        clear_match_selection();
         return true;
     }
     if (id == "order.self-destruct") {

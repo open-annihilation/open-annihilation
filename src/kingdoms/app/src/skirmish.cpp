@@ -71,6 +71,7 @@
 #include "oa/kingdoms/present/model/shot.hpp"
 #include "oa/kingdoms/present/model/textures.hpp"
 #include "oa/kingdoms/ui/console/dialog.hpp"
+#include "oa/ui/engine_settings/escape.hpp"
 #include "oa/kingdoms/ui/console/labels.hpp"
 #include "oa/kingdoms/ui/console/message_ring.hpp"
 #include "oa/kingdoms/ui/console/startup.hpp"
@@ -15448,6 +15449,71 @@ static void pick_resting_cursor(Setup& state) {
                       << ',' << state.game.mouse_y << '\n';
 }
 
+/// What the battle has for Escape to take back.
+static oa::ui::engine_settings::EscapeState escape_state(Setup& state) {
+    constexpr uint8_t normal_order = 1;
+    bool selected = false;
+    visit_selected(state, [&](const KingdomsUnit&) { selected = true; });
+    return {
+        .panel_open = state.diplomacy != nullptr,
+        .order_armed = state.game.order_mode != normal_order,
+        .selected = selected
+    };
+}
+
+/// Runs a key's command, or the one named, on the battle desktop.
+/// @param[in,out] state the battle
+/// @param code the key as the installed key table numbers it
+/// @param command the command to run whatever its key, or null for the key's own
+static void run_battle_key(Setup& state, int32_t code, const char* command = nullptr) {
+    BattleGesture input(state);
+    state.commands.state.desktop = &input.desktop;
+    if (command) {
+        (void)ui::console::console_exec_typed_line(state.commands.state, command, 0);
+    } else {
+        state.pending_key = code;
+        state.hooks.dispatch_keys(&state);
+    }
+    state.commands.state.desktop = nullptr;
+}
+
+/// Reports what a press in the diplomacy dialog did, and drops a closed dialog.
+/// @param[in,out] state the battle whose dialog is open
+/// @param name the control pressed, empty for none
+/// @return whether the press closed it
+static bool finish_diplomacy_press(Setup& state, const std::string& name) {
+    if (!name.empty())
+        *state.report << "Diplomacy " << name << " at tick " << state.game.sim_tick << ". "
+                      << state.diplomacy->describe() << '\n';
+    if (!state.diplomacy->closed())
+        return false;
+    state.diplomacy.reset();
+    *state.report << "Diplomacy closed at tick " << state.game.sim_tick << ".\n";
+    return true;
+}
+
+/// Takes back one thing: the diplomacy dialog, the armed order or the selection.
+static void apply_battle_escape(Setup& state) {
+    using Step = oa::ui::engine_settings::EscapeStep;
+    const auto tick = state.game.sim_tick;
+    switch (oa::ui::engine_settings::escape_step(escape_state(state), false)) {
+    case Step::close_panel:
+        (void)finish_diplomacy_press(state, state.diplomacy->escape(state.game, state.console));
+        break;
+    case Step::cancel_order:
+        run_battle_key(state, menu_keys::escape);
+        *state.report << "Escape cancelled the order at tick " << tick
+                      << ", selected local units: " << state.panel_selection.count << ".\n";
+        break;
+    case Step::clear_selection:
+        run_battle_key(state, menu_keys::escape);
+        *state.report << "Escape cleared the selection at tick " << tick << ".\n";
+        break;
+    default:
+        break;
+    }
+}
+
 /// Adds a device event to the recording of a network game.
 static void record_input(const Setup& state, const MenuEvent& event) {
     namespace recorder = oa::kingdoms::session::recorder;
@@ -15479,6 +15545,7 @@ static void record_input(const Setup& state, const MenuEvent& event) {
     case MenuEvent::Kind::text: // a battle takes the keys, not the text they type
     case MenuEvent::Kind::accept_exit:
     case MenuEvent::Kind::decline_exit:
+    case MenuEvent::Kind::battle_menu: // the player's own menu, not the battle's input
         return;
     }
     namespace flag = recorder::input_flag;
@@ -15555,23 +15622,27 @@ static void apply_battle_input(Setup& state, const MenuEvent& event, BattleActio
         state.diplomacy_release = false;
         return;
     }
+    if (event.kind == MenuEvent::Kind::key && event.key == menu_keys::escape) {
+        if (!event.repeat)
+            apply_battle_escape(state);
+        return;
+    }
     // The diplomacy dialog takes the pointer while it is open.
     if (state.diplomacy) {
         if (event.kind == MenuEvent::Kind::press && !event.right) {
             const auto name = state.diplomacy->press(event.x, event.y, game, state.console);
-            if (!name.empty())
-                *state.report << "Diplomacy " << name << " at tick " << game.sim_tick << ". "
-                              << state.diplomacy->describe() << '\n';
-            if (state.diplomacy->closed()) {
-                state.diplomacy.reset();
+            if (finish_diplomacy_press(state, name))
                 state.diplomacy_release = true;
-                *state.report << "Diplomacy closed at tick " << game.sim_tick << ".\n";
-            }
         }
         return;
     }
     if (state.room && state.room->handle_reject_input(event))
         return;
+    if (event.kind == MenuEvent::Kind::battle_menu) {
+        if (state.battle_controls)
+            run_battle_key(state, 0, "F2Menu");
+        return;
+    }
     if (event.kind == MenuEvent::Kind::key) {
         constexpr int32_t control_key = 0x199, shift_key = 0x198;
         const bool shift = state.walk_state.keyboard->held(shift_key);
@@ -15621,11 +15692,7 @@ static void apply_battle_input(Setup& state, const MenuEvent& event, BattleActio
             same_name(binding, "SelectAllUnits") || same_name(binding, "ClearChat") ||
             same_name(binding, "ToggleDamageBars") ||
             (state.panel_root && state.panel_selection.count && unit_key)) {
-            BattleGesture input(state);
-            state.commands.state.desktop = &input.desktop;
-            state.pending_key = code;
-            state.hooks.dispatch_keys(&state);
-            state.commands.state.desktop = nullptr;
+            run_battle_key(state, code);
             if (state.requested != BattleAction::none)
                 chosen = std::exchange(state.requested, BattleAction::none);
             if (unit_key)
@@ -15856,6 +15923,13 @@ const char* battle_faction_screen(const LiveBattle& battle) {
     if (battle.state == nullptr || battle.state->faction_screen.empty())
         return "";
     return battle.state->faction_screen.c_str();
+}
+
+oa::ui::engine_settings::EscapeStep battle_escape_step(const LiveBattle& battle, bool opens_menu) {
+    auto& state = *battle.state;
+    if (!state.presenting || state.game.finish_clock >= 0)
+        return oa::ui::engine_settings::EscapeStep::none;
+    return oa::ui::engine_settings::escape_step(escape_state(state), opens_menu);
 }
 
 BattleAction

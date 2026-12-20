@@ -34,6 +34,21 @@ def key(code, scan):
     return [{"kind": kind, "keycode": code, "scancode": scan} for kind in ("key_down", "key_up")]
 
 
+def without_seed(command):
+    """The command without its --seed, which a run with a window does not take."""
+    at = command.index("--seed")
+    return command[:at] + command[at + 2:]
+
+
+def leave_battle(across=0, down=0):
+    """Leave a battle as a player does: the menu's Exit, then Main Menu.
+
+    The menu is centred in the play area. `across` and `down` move its
+    buttons from where they are at 640x480.
+    """
+    return [key(1073741882, 58), click(256 + across, 204 + down), click(256 + across, 200 + down)]
+
+
 # The display expands RGB565 samples with a zero low green bit.
 DARIEN_FRAME = "316d9dfe8ae491ce6782b505640f03b2259dae35aead24e858a6780b09f332a0"
 
