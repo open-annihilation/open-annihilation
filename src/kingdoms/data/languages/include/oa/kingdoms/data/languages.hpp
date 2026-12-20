@@ -5,6 +5,8 @@
 // translate directory, and a lookup shows the wording of the language in use.
 #pragma once
 
+#include "oa/data/defs_shared/translation_table.hpp"
+
 #include <cstddef>
 #include <cstdint>
 
@@ -15,7 +17,8 @@ class AssetStore;
 namespace oa::kingdoms::data::languages {
 
 /// Bytes of the buffer a stored text is copied into, including its terminating zero.
-inline constexpr std::size_t translation_text_bytes = 0x100;
+inline constexpr std::size_t translation_text_bytes =
+    oa::data::defs_shared::translation_text_capacity;
 
 /// Most bytes kept of a section name or a translation, before the terminating zero.
 inline constexpr std::size_t translation_text_limit = 0xfe;
@@ -24,19 +27,10 @@ inline constexpr std::size_t translation_text_limit = 0xfe;
 inline constexpr const char* default_language = "english";
 
 /// One string id and the wording shown for it. The table owns both texts.
-struct TranslationEntry {
-    char* source{};
-    char* translation{};
-};
+using TranslationEntry = oa::data::defs_shared::TranslationEntry;
 
 /// String ids in case-sensitive order, for one language.
-struct TranslationTable {
-    /// The language this table was built for, as it was asked, or empty when none is.
-    char language[translation_text_bytes]{};
-    TranslationEntry* entries{};
-    uint32_t count{};
-    uint32_t capacity{};
-};
+struct TranslationTable : oa::data::defs_shared::TranslationTable {};
 
 /// The text of one translation file, in the order the directory lists the files.
 struct TranslationText {

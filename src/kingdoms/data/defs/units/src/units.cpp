@@ -5,6 +5,7 @@
 #include "oa/kingdoms/data/defs_units/unit_filter.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/data/defs_shared/yard_map.hpp"
 #include "oa/data/move_classes/read.hpp"
 
 #include <algorithm>
@@ -164,22 +165,6 @@ uint8_t speed_byte(int32_t water, int32_t road, int32_t velocity) noexcept {
     return static_cast<uint8_t>(high);
 }
 
-// Near and far edges. The cell count times 0x100000 wraps in 32 bits, then halves toward zero.
-int32_t half_extent(int16_t cells, int32_t sign) noexcept {
-    const uint32_t count = static_cast<uint32_t>(cells);
-    const uint32_t extent = (sign < 0 ? 0u - count : count) << 20;
-    // The wrapped extent is even, including the most negative value at 2048 cells.
-    return static_cast<int32_t>(extent) >> 1;
-}
-
-int32_t wrapping_add(int32_t left, int32_t right) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(left) + static_cast<uint32_t>(right));
-}
-
-int32_t wrapping_sub(int32_t left, int32_t right) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(left) - static_cast<uint32_t>(right));
-}
-
 void load_adjust(KingdomsAdjust* adjust, const Block* section, uint8_t kind) noexcept {
     if (section == nullptr) {
         adjust->adjustment = 1.0f;
@@ -217,32 +202,20 @@ std::vector<std::string> category_tokens(const std::string& text) {
     return tokens;
 }
 
-uint8_t yard_mark(char character) noexcept {
-    switch (character) {
-    case '.':
-        return 0;
-    case 'Y':
-        return 0x31;
-    case 'y':
-        return 0x29;
-    case 'O':
-        return 0x2b;
-    case 'o':
-        return 0x2f;
-    case 'C':
-        return 0x35;
-    case 'c':
-        return 0x2d;
-    case 'f':
-        return 0x6f;
-    case 'w':
-        return 0x37;
-    case 'S':
-        return 0x8f;
-    default:
-        return 0xff;
-    }
-}
+constexpr oa::data::defs_shared::YardCode kingdoms_yard_entries[] = {
+    {'.', 0x00},
+    {'Y', 0x31},
+    {'y', 0x29},
+    {'O', 0x2b},
+    {'o', 0x2f},
+    {'C', 0x35},
+    {'c', 0x2d},
+    {'f', 0x6f},
+    {'w', 0x37},
+    {'S', 0x8f},
+};
+
+constexpr oa::data::defs_shared::YardCodes kingdoms_yard_codes{kingdoms_yard_entries};
 
 std::vector<uint8_t>
 parse_yard(const std::string& text, int16_t width, int16_t height, bool& solid) {
@@ -251,26 +224,8 @@ parse_yard(const std::string& text, int16_t width, int16_t height, bool& solid) 
         return {};
     const int cells = static_cast<int>(width) * static_cast<int>(height);
     std::vector<uint8_t> yard(static_cast<std::size_t>(cells), 0);
-    std::size_t cursor = 0;
-    int filled = 0;
-    for (int row = 0; row < height; ++row) {
-        for (int column = 0; column < width; ++column) {
-            if (cursor >= text.size() || text[cursor] == '\0')
-                return yard;
-            const uint8_t mark = yard_mark(text[cursor]);
-            if (mark == 0xff) {
-                ++cursor;
-                --column;
-                continue;
-            }
-            yard[static_cast<std::size_t>(filled)] = mark;
-            if (mark == 0x8f)
-                solid = true;
-            ++filled;
-            if (cursor + 1 < text.size() && text[cursor + 1] != '\0')
-                ++cursor;
-        }
-    }
+    oa::data::defs_shared::compile_yard_map(text, width, height, yard.data(), kingdoms_yard_codes);
+    solid = std::any_of(yard.begin(), yard.end(), [](uint8_t cell) { return cell == 0x8f; });
     return yard;
 }
 
@@ -1218,19 +1173,20 @@ void fill_unit(
     }
     apply_show_range(info, loaded);
     def.extent_min_y = 0;
-    def.extent_min_x = half_extent(def.footprint_x, -1);
-    def.extent_min_z = half_extent(def.footprint_z, -1);
-    def.extent_max_x = half_extent(def.footprint_x, 1);
+    def.extent_min_x = oa::data::defs_shared::footprint_min(def.footprint_x);
+    def.extent_min_z = oa::data::defs_shared::footprint_min(def.footprint_z);
+    def.extent_max_x = oa::data::defs_shared::footprint_max(def.footprint_x);
     def.model = 0;
     if (context && context->load_model)
         context->load_model(context->model_context, def);
     else
-        def.extent_or_model = half_extent(def.footprint_z, -1);
-    def.extent_max_z = half_extent(def.footprint_z, 1);
-    def.extent_width_x = wrapping_sub(def.extent_max_x, def.extent_min_x);
-    def.extent_width_y = wrapping_sub(def.extent_or_model, def.extent_min_y);
-    def.extent_width_z = wrapping_sub(def.extent_max_z, def.extent_min_z);
-    def.extent_third = wrapping_add(def.extent_width_z, def.extent_width_x) / 3;
+        def.extent_or_model = oa::data::defs_shared::footprint_min(def.footprint_z);
+    def.extent_max_z = oa::data::defs_shared::footprint_max(def.footprint_z);
+    def.extent_width_x = oa::data::defs_shared::wrapping_sub(def.extent_max_x, def.extent_min_x);
+    def.extent_width_y = oa::data::defs_shared::wrapping_sub(def.extent_or_model, def.extent_min_y);
+    def.extent_width_z = oa::data::defs_shared::wrapping_sub(def.extent_max_z, def.extent_min_z);
+    def.extent_third =
+        oa::data::defs_shared::wrapping_add(def.extent_width_z, def.extent_width_x) / 3;
     load_adjust(&def.adjust_armor, formats::tdf::find_child(info, "AdjustArmor"), 1);
     load_adjust(&def.adjust_attack, formats::tdf::find_child(info, "AdjustAttack"), 1);
     load_adjust(&def.adjust_joy, formats::tdf::find_child(info, "AdjustJoy"), 0);

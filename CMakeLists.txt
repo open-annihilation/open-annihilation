@@ -373,6 +373,7 @@ endif()
 
 add_subdirectory(src/formats/sqsh)
 add_subdirectory(src/formats/hpi)
+add_subdirectory(src/data/defs-shared)
 add_subdirectory(src/data/move-classes)
 add_subdirectory(src/data/defs)
 add_subdirectory(src/data/field-schema)

@@ -5,6 +5,7 @@
 #include "oa/base/game_math.hpp"
 
 #include "oa/data/defs/locale.hpp"
+#include "oa/data/defs_shared/yard_map.hpp"
 #include "oa/data/mission_types.hpp"
 
 #include <cstdint>
@@ -20,8 +21,7 @@ constexpr uint32_t weapon_name_capacity = 0x80;
 constexpr uint32_t max_blocks = 1u << 16;
 constexpr uint32_t standing_order_mask = 3u;
 constexpr uint32_t self_destruct_countdown_mask = 7u;
-constexpr uint32_t no_weapon_ref = 1;               // Game.weapon_defs[0]
-constexpr uint32_t footprint_cell_fixed = 0x100000; // 16 world units in 16.16
+constexpr uint32_t no_weapon_ref = 1; // Game.weapon_defs[0]
 
 // Replaces one bit with bit 0 of value.
 uint32_t with_bit(uint32_t word, uint32_t bit, int32_t value) noexcept {
@@ -45,13 +45,7 @@ int16_t sound_category_of(const SoundCategoryTable* table, const char* name) noe
     return static_cast<int16_t>(formats::tdf::parse_int(name));
 }
 
-// Byte a YardMap character compiles to; any other character separates cells.
-struct YardCellCode {
-    char symbol{};
-    uint8_t cell{};
-};
-
-constexpr YardCellCode yard_cell_codes[] = {
+constexpr defs_shared::YardCode yard_cell_codes[] = {
     {'.', 0x00},
     {'C', 0x35},
     {'G', 0x8f},
@@ -64,55 +58,10 @@ constexpr YardCellCode yard_cell_codes[] = {
     {'y', 0x29},
 };
 
+constexpr defs_shared::YardCodes ta_yard_codes{yard_cell_codes};
+
 constexpr uint32_t yard_map_text_capacity = 0x400;
 constexpr uint32_t yard_map_cell_limit = 1u << 20; // most cells a yard map fills
-
-// A recognised character fills one cell and advances only when another
-// character follows, so a short map repeats its last cell. A map with no
-// recognised character leaves the cells zero.
-void compile_yard_map(
-    const char* text, int16_t footprint_x, int16_t footprint_z, uint8_t* cells
-) noexcept {
-    const char* at = text;
-    uint32_t written = 0;
-    for (int32_t z = 0; z < footprint_z; ++z) {
-        int32_t x = 0;
-        while (x < footprint_x) {
-            if (*at == '\0')
-                return;
-            bool recognised = false;
-            for (const YardCellCode& code : yard_cell_codes) {
-                if (code.symbol == *at) {
-                    cells[written] = code.cell;
-                    recognised = true;
-                    break;
-                }
-            }
-            if (!recognised) {
-                ++at;
-                continue;
-            }
-            ++x;
-            ++written;
-            if (at[1] != '\0')
-                ++at;
-        }
-    }
-}
-
-// Half a footprint's extent either side of the origin, from a 32-bit product
-// that wraps as 3.1c's did, halved toward zero.
-int32_t footprint_min(int16_t cells) noexcept {
-    return static_cast<int32_t>(0u - static_cast<uint32_t>(cells) * footprint_cell_fixed) / 2;
-}
-
-int32_t footprint_max(int16_t cells) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(cells) * footprint_cell_fixed) / 2;
-}
-
-int32_t wrapping_sub(int32_t left, int32_t right) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(left) - static_cast<uint32_t>(right));
-}
 
 void load_yard_map(
     const formats::tdf::Block* block,
@@ -132,8 +81,12 @@ void load_yard_map(
         return;
     unit.yard_map = unit_def_blocks_alloc(blocks, static_cast<uint32_t>(cells));
     if (unit.yard_map != 0)
-        compile_yard_map(
-            text, unit.footprint_x, unit.footprint_z, unit_def_block(blocks, unit.yard_map)
+        defs_shared::compile_yard_map(
+            text,
+            unit.footprint_x,
+            unit.footprint_z,
+            unit_def_block(blocks, unit.yard_map),
+            ta_yard_codes
         );
 }
 
@@ -468,17 +421,14 @@ bool load_unit_def(
     unit.flags = with_bit(unit.flags, OA_UNIT_DEF_FLAG_HAS_WEAPONS, armed ? 1 : 0);
 
     load_yard_map(block, unit, sources.blocks, sources.yard_maps);
-    unit.bounds_min_x = footprint_min(unit.footprint_x);
-    unit.bounds_min_z = footprint_min(unit.footprint_z);
-    unit.bounds_max_x = footprint_max(unit.footprint_x);
-    unit.bounds_max_z = footprint_max(unit.footprint_z);
-    unit.size_x = wrapping_sub(unit.bounds_max_x, unit.bounds_min_x);
-    unit.size_y = wrapping_sub(unit.model_height, unit.bounds_min_y);
-    unit.size_z = wrapping_sub(unit.bounds_max_z, unit.bounds_min_z);
-    unit.size_radius = static_cast<int32_t>(
-                           static_cast<uint32_t>(unit.size_z) + static_cast<uint32_t>(unit.size_x)
-                       ) /
-                       3;
+    unit.bounds_min_x = defs_shared::footprint_min(unit.footprint_x);
+    unit.bounds_min_z = defs_shared::footprint_min(unit.footprint_z);
+    unit.bounds_max_x = defs_shared::footprint_max(unit.footprint_x);
+    unit.bounds_max_z = defs_shared::footprint_max(unit.footprint_z);
+    unit.size_x = defs_shared::wrapping_sub(unit.bounds_max_x, unit.bounds_min_x);
+    unit.size_y = defs_shared::wrapping_sub(unit.model_height, unit.bounds_min_y);
+    unit.size_z = defs_shared::wrapping_sub(unit.bounds_max_z, unit.bounds_min_z);
+    unit.size_radius = defs_shared::wrapping_add(unit.size_z, unit.size_x) / 3;
     formats::tdf::document_free(&document);
     if ((unit.abilities & OA_UNIT_DEF_ABILITY_CAN_CLOAK) != 0 && unit.min_cloak_distance == 0)
         unit.min_cloak_distance = min_cloak_distance_default;

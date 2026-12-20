@@ -6,6 +6,7 @@
 #pragma once
 
 #include "oa/data/defs/files.hpp"
+#include "oa/data/defs_shared/translation_table.hpp"
 #include "oa/formats/tdf.hpp"
 
 #include <cstddef>
@@ -13,20 +14,12 @@
 
 namespace oa::data::defs {
 
-inline constexpr std::size_t locale_text_capacity = 0x100;
+inline constexpr std::size_t locale_text_capacity = defs_shared::translation_text_capacity;
 
-struct LocaleEntry {
-    char* source{};
-    char* translation{};
-};
+using LocaleEntry = defs_shared::TranslationEntry;
 
 // Sorted by case-sensitive source text.
-struct LocaleTable {
-    char language[locale_text_capacity]{};
-    LocaleEntry* entries{};
-    uint32_t count{};
-    uint32_t capacity{};
-};
+struct LocaleTable : defs_shared::TranslationTable {};
 
 /// Empties a table and clears its language without freeing anything.
 ///

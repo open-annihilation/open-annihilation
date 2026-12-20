@@ -58,6 +58,7 @@ src/data/catalogue shared
 src/data/content-bundles shared
 src/data/content-shims shared
 src/data/defs totala
+src/data/defs-shared shared
 src/data/engine-feed shared
 src/data/enhanced-mode shared
 src/data/field-schema totala
