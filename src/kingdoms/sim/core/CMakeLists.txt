@@ -22,7 +22,7 @@ add_library(oa::kingdoms::sim::core_effect ALIAS oa-kingdoms-sim-core-effect)
 target_include_directories(oa-kingdoms-sim-core-effect INTERFACE include)
 target_link_libraries(oa-kingdoms-sim-core-effect INTERFACE oa-base-layout)
 target_include_directories(oa-kingdoms-sim-core PUBLIC include)
-target_link_libraries(oa-kingdoms-sim-core PRIVATE oa-options oa::base::rand15 oa::kingdoms::sim::health oa::sim::match_records)
+target_link_libraries(oa-kingdoms-sim-core PRIVATE oa-options oa::base::game_loop oa::base::rand15 oa::kingdoms::sim::health oa::sim::match_records)
 target_link_libraries(oa-kingdoms-sim-core
   PUBLIC
     oa::base::game_math

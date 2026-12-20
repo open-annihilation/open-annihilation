@@ -2096,6 +2096,28 @@ void check_prepare() {
     OA_CHECK(accum_bits(game.clock_accum) == 0x27c00000u);
     OA_CHECK(game.pause_bit == 0x0006);
 
+    wipe(held, world);
+    clock = open_clock();
+    speed.live = 10;
+    speed.target = 10;
+    game.sim_tick = 20000;
+    qualify(game, 0, 20000 - 3446);
+    game.clock_accum = 0;
+    prepare_at(game, clock, speed, world, 100);
+    OA_CHECK(game.tick_lag == 3446);
+    OA_CHECK(game.tick_iterations == 1);
+    OA_CHECK(game.clock_accum == 0.0f);
+
+    wipe(held, world);
+    clock = open_clock();
+    speed.live = 1;
+    speed.target = 1;
+    game.frame_streak = 10;
+    prepare_at(game, clock, speed, world, 200);
+    OA_CHECK(game.tick_iterations == 5);
+    OA_CHECK(game.frame_streak == 0);
+    OA_CHECK(speed.live == 0);
+
     // Program values: the speed factor is exactly one tenth, and the fraction
     // is taken before the clamp to five.
     const struct {

@@ -164,6 +164,44 @@ enum class LoopError : uint8_t {
     zero_capture_rate,         ///< State::capture_rate is zero while capturing
 };
 
+/// The per-game values `update_timing` paces by. The defaults are the values
+/// the frame loop above was written with; another game supplies its own
+/// thresholds, flag bits and speed floor and keeps its own working precision
+/// in `Timing::precision`.
+struct TimingRules {
+    int32_t lag_threshold = 900; ///< lag in ticks at which the slowdown starts
+    int32_t lag_cap = 3600;      ///< lag the slowdown is capped at
+    /// Lag multiplier at a capped lag of `lag_origin`. The multiplier is
+    /// `lag_base - (capped lag - lag_origin) * lag_slowdown`, rounded at each
+    /// operation, so two pairs on the same line can leave different fractions:
+    /// each game states the pair its own arithmetic uses.
+    double lag_base = 0.0;
+    int32_t lag_origin = 3600; ///< capped lag at which the multiplier is `lag_base`
+    /// Fall of the lag multiplier for each tick of capped lag, as a binary64 value.
+    double lag_slowdown = 0.00037037037037037035;
+    int32_t lag_minimum_at = 3573;     ///< capped lag at which the multiplier becomes the minimum
+    double lag_minimum = 0.01;         ///< smallest lag multiplier
+    int32_t heavy_lag_threshold = 450; ///< capped lag that sets the heavy-lag flag
+    uint16_t lag_flag = 2u;            ///< Timing::flags bit set while lagging
+    uint16_t heavy_flag = 0u;          ///< Timing::flags bit for heavy lag; 0 gives no such flag
+    uint16_t below_rate_flag = 4u;     ///< Timing::flags bit set while the actual rate trails
+    uint16_t speed_floor = 1u;         ///< the actual rate is never lowered to or past this
+};
+
+/// Raises a live game speed by one when it is still below its target.
+///
+/// @param live live game speed
+/// @param target speed the live speed is catching
+/// @return the raised speed, or `live` unchanged
+[[nodiscard]] int32_t raised_game_speed(int32_t live, int32_t target) noexcept;
+
+/// Lowers a live game speed by one when it is still above the floor.
+///
+/// @param live live game speed
+/// @param floor lowest speed the lowering reaches
+/// @return the lowered speed, or `live` unchanged
+[[nodiscard]] int32_t lowered_game_speed(int32_t live, int32_t floor) noexcept;
+
 /// Says what a loop error means, for messages.
 ///
 /// @param error the error
@@ -190,6 +228,20 @@ enum class LoopError : uint8_t {
 /// @quirk The expression runs with the significand Timing::precision sets; the whole part is
 ///        truncated through 64 bits and only its low 32 bits kept.
 [[nodiscard]] LoopError update_timing(Timing& timing, uint32_t now) noexcept;
+
+/// `update_timing` with a game's own pacing values.
+///
+/// As the two-argument form, with `rules` supplying the lag threshold and
+/// cap, the flag bits it sets and clears, the heavy-lag threshold and the
+/// floor the actual rate is lowered to. A `heavy_flag` of 0 leaves every
+/// flag bit but the lag and below-rate bits alone.
+///
+/// @param[in,out] timing clock, rate, lag and pending-step state
+/// @param now current clock, in current_tick units rather than milliseconds
+/// @param rules the game's pacing values
+/// @return as `update_timing`
+[[nodiscard]] LoopError
+update_timing(Timing& timing, uint32_t now, const TimingRules& rules) noexcept;
 
 /// The lag guard of a network game (network.lag-guard): while no remote player
 /// has been heard for a while, the game steps at most once per period.

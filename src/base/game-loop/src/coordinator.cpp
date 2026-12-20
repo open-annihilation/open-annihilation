@@ -10,13 +10,6 @@
 namespace oa::base::game_loop {
 namespace {
 constexpr uint16_t timing_paused = 1u;
-constexpr uint16_t timing_player_lag = 2u;
-constexpr uint16_t timing_below_requested_rate = 4u;
-constexpr int32_t player_lag_slowdown_threshold = 900;
-constexpr int32_t player_lag_limit = 3600;
-constexpr int32_t player_lag_minimum_rate_threshold = 3573;
-constexpr double player_lag_rate_scale = 0.00037037037037037035;
-constexpr double minimum_player_rate_multiplier = 0.01;
 constexpr double requested_rate_scale = 0.1;
 constexpr int32_t maximum_catchup_steps = 5;
 constexpr int16_t overload_adaptation_threshold = 10;
@@ -95,14 +88,26 @@ const char* loop_error_text(LoopError error) noexcept {
     return "unknown loop error";
 }
 
+int32_t raised_game_speed(int32_t live, int32_t target) noexcept {
+    return live < target ? live + 1 : live;
+}
+
+int32_t lowered_game_speed(int32_t live, int32_t floor) noexcept {
+    return live > floor ? live - 1 : live;
+}
+
 LoopError update_timing(Timing& s, uint32_t now) noexcept {
+    return update_timing(s, now, TimingRules{});
+}
+
+LoopError update_timing(Timing& s, uint32_t now, const TimingRules& rules) noexcept {
     if (!std::isfinite(s.remainder))
         return LoopError::nonfinite_remainder;
     s.elapsed_bits = now - s.previous_clock;
     s.previous_clock = now;
     s.flags = static_cast<uint16_t>(
-        (s.flags & ~timing_below_requested_rate) |
-        (s.actual_rate < s.requested_rate ? timing_below_requested_rate : 0u)
+        (s.flags & ~rules.below_rate_flag) |
+        (s.actual_rate < s.requested_rate ? rules.below_rate_flag : 0u)
     );
     // The constants are binary64 values widened to the working precision.
     using detail::Extended;
@@ -123,15 +128,23 @@ LoopError update_timing(Timing& s, uint32_t now) noexcept {
     }
     s.lag_bits = s.tick - minimum;
     const auto lag = signed32(s.lag_bits);
-    if (lag < player_lag_slowdown_threshold) {
-        s.flags = static_cast<uint16_t>(s.flags & ~timing_player_lag);
+    if (lag < rules.lag_threshold) {
+        s.flags = static_cast<uint16_t>(s.flags & ~rules.lag_flag);
+        if (rules.heavy_flag != 0)
+            s.flags = static_cast<uint16_t>(s.flags & ~rules.heavy_flag);
     } else {
-        const auto limited = std::min(lag, player_lag_limit);
-        Extended multiplier =
-            extended(player_lag_limit - limited) * extended(player_lag_rate_scale);
-        if (limited >= player_lag_minimum_rate_threshold)
-            multiplier = extended(minimum_player_rate_multiplier);
-        s.flags = static_cast<uint16_t>(s.flags | timing_player_lag);
+        const auto limited = std::min(lag, rules.lag_cap);
+        Extended multiplier = extended(rules.lag_base) -
+                              extended(limited - rules.lag_origin) * extended(rules.lag_slowdown);
+        if (limited >= rules.lag_minimum_at)
+            multiplier = extended(rules.lag_minimum);
+        s.flags = static_cast<uint16_t>(s.flags | rules.lag_flag);
+        if (rules.heavy_flag != 0) {
+            s.flags = static_cast<uint16_t>(
+                (s.flags & ~rules.heavy_flag) |
+                (limited >= rules.heavy_lag_threshold ? rules.heavy_flag : 0u)
+            );
+        }
         rate = multiplier * rate;
     }
     const Extended elapsed_product = extended(signed32(s.elapsed_bits)) * rate;
@@ -157,15 +170,15 @@ LoopError update_timing(Timing& s, uint32_t now) noexcept {
         s.adaptation = adjust16(s.adaptation, 1);
         if (s.adaptation > overload_adaptation_threshold) {
             s.adaptation = 0;
-            if (s.actual_rate > 1)
-                --s.actual_rate;
+            s.actual_rate =
+                static_cast<uint16_t>(lowered_game_speed(s.actual_rate, rules.speed_floor));
         }
     } else {
         s.adaptation = adjust16(s.adaptation, -1);
         if (s.adaptation < recovery_adaptation_threshold) {
             s.adaptation = 0;
-            if (s.actual_rate < s.requested_rate)
-                ++s.actual_rate;
+            s.actual_rate =
+                static_cast<uint16_t>(raised_game_speed(s.actual_rate, s.requested_rate));
         }
     }
     return LoopError::none;

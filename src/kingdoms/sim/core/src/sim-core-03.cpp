@@ -9,6 +9,7 @@
 #include "oa/kingdoms/sim/core/mission_init.hpp"
 #include "oa/kingdoms/sim/scenario/mission_units.hpp"
 
+#include "oa/base/game_loop.hpp"
 #include "oa/base/game_math.hpp"
 #include "oa/base/rand15.hpp"
 
@@ -29,12 +30,11 @@ constexpr uint32_t k_autostop_count = 60;
 constexpr int32_t k_lag_slow = 0x78;
 constexpr int32_t k_lag_cap = 0xe10;
 constexpr int32_t k_lag_heavy = 0x1c2;
-constexpr int32_t k_iteration_limit = 5;
+// First capped lag whose slowdown factor falls below the minimum factor.
+constexpr int32_t k_lag_minimum_at = 3446;
+constexpr double k_lag_minimum = 0.01;
 // The startup lock. The sight pass runs once after these steps, not after each one.
 constexpr int32_t k_startup_steps = 2;
-constexpr int16_t k_streak_high = 10;
-constexpr int16_t k_streak_low = -100;
-constexpr uint16_t k_unit_limit_floor = 0;
 constexpr int32_t k_wind_turn = 0x4000;
 constexpr int32_t k_wind_half = 0x2000;
 constexpr int32_t k_wind_wide = 10;
@@ -342,85 +342,59 @@ void sim_prepare_tick(
 ) noexcept {
     const int32_t now = need(hooks.milliseconds, "video_scale_display_clock")(hooks.context);
     const auto sample = static_cast<uint32_t>(now);
-    game.clock_step = static_cast<int32_t>(sample - game.last_clock);
-    if (clock.lock_step != 0 && clock.lock_ratio != 0)
-        game.clock_step = clock.lock_ratio;
-    game.last_clock = sample;
+    // A set lock with a nonzero ratio replaces the sampled step: the shared
+    // timing is fed the sample that yields that step, and the real sample is
+    // stored below.
+    const uint32_t effective = clock.lock_step != 0 && clock.lock_ratio != 0
+                                   ? game.last_clock + static_cast<uint32_t>(clock.lock_ratio)
+                                   : sample;
 
-    uint16_t pace_bits =
-        static_cast<uint16_t>(game.pause_bit & static_cast<uint16_t>(~pause_pace_bit));
-    if (speed.live < speed.target)
-        pace_bits = static_cast<uint16_t>(pace_bits | pause_pace_bit);
-    game.pause_bit = pace_bits;
-
-    double product = static_cast<double>(speed.live) * 0.1;
-    int32_t smallest = static_cast<int32_t>(game.sim_tick);
-    game.behind_seat = 0;
+    oa::base::game_loop::Timing timing{};
+    timing.precision = oa::base::game_loop::Precision::significand_53;
+    timing.previous_clock = game.last_clock;
+    timing.pending_steps = game.tick_iterations;
+    timing.remainder = game.clock_accum;
+    timing.tick = game.sim_tick;
+    timing.requested_rate = static_cast<uint16_t>(speed.target);
+    timing.actual_rate = static_cast<uint16_t>(speed.live);
+    timing.adaptation = game.frame_streak;
+    timing.flags = game.pause_bit;
     for (int seat = 0; seat < k_seat_count; ++seat) {
-        KingdomsPlayer& player = game.players[seat];
-        if (player.occupied == 0)
-            continue;
-        if (player.status != behind_seat_status)
-            continue;
-        if (player.unit_limit <= k_unit_limit_floor)
-            continue;
-        const int32_t body = static_cast<int32_t>(player.body_tick);
-        if (body >= smallest)
-            continue;
-        game.behind_seat = seat_offset(game, player);
-        smallest = body;
-    }
-    game.tick_lag = static_cast<int32_t>(game.sim_tick) - smallest;
-
-    const int32_t lag = game.tick_lag;
-    if (lag < k_lag_slow) {
-        game.pause_bit =
-            static_cast<uint16_t>(game.pause_bit & static_cast<uint16_t>(~pause_lag_bit));
-        game.pause_bit =
-            static_cast<uint16_t>(game.pause_bit & static_cast<uint16_t>(~pause_heavy_bit));
-    } else {
-        int32_t capped = lag;
-        if (capped > k_lag_cap)
-            capped = k_lag_cap;
-        const double lag_unit = std::bit_cast<double>(k_lag_unit_bits);
-        double factor = 1.0 - static_cast<double>(capped) * lag_unit;
-        if (factor < 0.01)
-            factor = 0.01;
-        game.pause_bit = static_cast<uint16_t>(game.pause_bit | pause_lag_bit);
-        product *= factor;
-        if (capped < k_lag_heavy) {
-            game.pause_bit =
-                static_cast<uint16_t>(game.pause_bit & static_cast<uint16_t>(~pause_heavy_bit));
-        } else {
-            game.pause_bit = static_cast<uint16_t>(game.pause_bit | pause_heavy_bit);
-        }
+        const KingdomsPlayer& player = game.players[seat];
+        timing.players[seat] = {
+            player.occupied != 0, player.status, player.unit_limit, player.body_tick
+        };
     }
 
-    const double sum =
-        static_cast<double>(game.clock_step) * product + static_cast<double>(game.clock_accum);
-    const double whole = std::floor(sum);
-    game.tick_iterations = oa::base::game_math::truncate_low32(whole);
-    game.clock_accum = static_cast<float>(sum - whole);
-    if (game.tick_iterations < 0)
-        game.tick_iterations = 0;
-    if (paused(game)) {
-        game.tick_iterations = 0;
-        return;
-    }
-    if (game.tick_iterations > k_iteration_limit) {
-        game.tick_iterations = k_iteration_limit;
-        game.frame_streak = static_cast<int16_t>(game.frame_streak + 1);
-        if (game.frame_streak > k_streak_high) {
-            game.frame_streak = 0;
-            commands::sim_lower_game_speed(speed);
-        }
-        return;
-    }
-    game.frame_streak = static_cast<int16_t>(game.frame_streak - 1);
-    if (game.frame_streak < k_streak_low) {
-        game.frame_streak = 0;
-        commands::sim_raise_game_speed(speed);
-    }
+    oa::base::game_loop::TimingRules rules{};
+    rules.lag_threshold = k_lag_slow;
+    rules.lag_cap = k_lag_cap;
+    rules.lag_base = 1.0;
+    rules.lag_origin = 0;
+    rules.lag_slowdown = std::bit_cast<double>(k_lag_unit_bits);
+    rules.lag_minimum_at = k_lag_minimum_at;
+    rules.lag_minimum = k_lag_minimum;
+    rules.heavy_lag_threshold = k_lag_heavy;
+    rules.lag_flag = pause_lag_bit;
+    rules.heavy_flag = pause_heavy_bit;
+    rules.below_rate_flag = pause_pace_bit;
+    rules.speed_floor = 0;
+    // A carried fraction that is not finite is refused, and then no step runs.
+    if (oa::base::game_loop::update_timing(timing, effective, rules) !=
+        oa::base::game_loop::LoopError::none)
+        timing.pending_steps = 0;
+
+    game.clock_step = std::bit_cast<int32_t>(timing.elapsed_bits);
+    game.last_clock = sample;
+    game.pause_bit = timing.flags;
+    game.behind_seat = timing.slowest_player
+                           ? seat_offset(game, game.players[*timing.slowest_player])
+                           : oa_ref32{0};
+    game.tick_lag = std::bit_cast<int32_t>(timing.lag_bits);
+    game.tick_iterations = timing.pending_steps;
+    game.clock_accum = timing.remainder;
+    game.frame_streak = timing.adaptation;
+    speed.live = timing.actual_rate;
 }
 
 void sim_tick(

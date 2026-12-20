@@ -235,6 +235,126 @@ void test_timing() {
     require(scaled_clock(0xffffffffu, 1000) == 4294966u, "clock product wraps before divide");
 }
 
+void test_timing_kingdoms_rules() {
+    // The second game's pacing values: a lag threshold of 120, a heavy-lag
+    // flag at 450, the below-rate bit at 8 and a speed floor of 0. Its lag
+    // multiplier falls from 1 at no lag by the stored per-tick value.
+    TimingRules rules;
+    rules.lag_threshold = 120;
+    rules.lag_cap = 3600;
+    rules.lag_base = 1.0;
+    rules.lag_origin = 0;
+    rules.lag_slowdown = std::bit_cast<double>(0x3f32d50a012d50a0ull);
+    rules.lag_minimum_at = 3446;
+    rules.lag_minimum = 0.01;
+    rules.heavy_lag_threshold = 450;
+    rules.lag_flag = 2u;
+    rules.heavy_flag = 4u;
+    rules.below_rate_flag = 8u;
+    rules.speed_floor = 0u;
+
+    auto t = timing();
+    t.tick = 5000;
+    t.players[0] = {true, 3, 1, 5000 - 119};
+    ran(update_timing(t, 1, rules));
+    require((t.flags & 2) == 0 && (t.flags & 4) == 0, "kingdoms lag119 sets no flag");
+    t = timing();
+    t.tick = 5000;
+    t.players[0] = {true, 3, 1, 5000 - 120};
+    ran(update_timing(t, 5, rules));
+    require(
+        (t.flags & 2) != 0 && (t.flags & 4) == 0 && t.pending_steps == 4 && t.remainder > 0.82f &&
+            t.remainder < 0.83f,
+        "kingdoms lag120 slows from full speed"
+    );
+    t = timing();
+    t.tick = 5000;
+    t.players[0] = {true, 3, 1, 5000 - 449};
+    ran(update_timing(t, 1, rules));
+    require((t.flags & 4) == 0, "kingdoms lag449 is not heavy");
+    t = timing();
+    t.tick = 5000;
+    t.players[0] = {true, 3, 1, 5000 - 450};
+    ran(update_timing(t, 1, rules));
+    require((t.flags & 4) != 0, "kingdoms lag450 is heavy");
+    t = timing();
+    t.tick = 5000;
+    t.players[0] = {true, 3, 1, 0};
+    ran(update_timing(t, 100, rules));
+    require(t.pending_steps == 1, "kingdoms lag floor and clamp");
+    t = timing();
+    t.actual_rate = 9;
+    ran(update_timing(t, 0, rules));
+    require((t.flags & 8) != 0 && (t.flags & 4) == 0, "kingdoms below-rate bit is 8");
+    // The speed floor: an overloaded streak lowers a rate of 1 to 0 with
+    // these rules, where the default rules keep it at 1.
+    t = timing();
+    t.actual_rate = 1;
+    t.requested_rate = 1;
+    t.adaptation = 10;
+    ran(update_timing(t, 200, rules));
+    require(t.actual_rate == 0 && t.adaptation == 0, "kingdoms overload lowers to the floor");
+    t = timing();
+    t.actual_rate = 1;
+    t.requested_rate = 1;
+    t.adaptation = 10;
+    ran(update_timing(t, 200));
+    require(t.actual_rate == 1 && t.adaptation == 0, "default overload keeps the floor of 1");
+    require(raised_game_speed(-1, 0) == 0 && raised_game_speed(9, 7) == 9, "raise speed bounds");
+    require(
+        raised_game_speed(5, 5) == 5 && lowered_game_speed(1, 0) == 0 &&
+            lowered_game_speed(-1, 0) == -1,
+        "speed steps stop at their bounds"
+    );
+}
+
+void test_timing_rule_boundaries() {
+    // The default rules at their own boundaries: a lag of exactly 900 sets
+    // the lag flag, and a lag of 1000 slows the steps.
+    auto t = timing();
+    t.tick = 5000;
+    t.players[0] = {true, 3, 1, 5000 - 900};
+    ran(update_timing(t, 1));
+    require((t.flags & 2) != 0, "default lag900 sets the lag flag");
+    t = timing();
+    t.tick = 5000;
+    t.players[0] = {true, 3, 1, 5000 - 1000};
+    ran(update_timing(t, 10));
+    require(
+        t.pending_steps == 5 && t.remainder > 0.628f && t.remainder < 0.631f,
+        "default lag1000 slowdown fraction"
+    );
+    // The multiplier is measured back from the cap. At a lag of 1440 five clock
+    // units come to just under four steps, so three run and the fraction rounds
+    // up to a whole one; measured from a lag of 900 they would come to four.
+    t = timing();
+    t.tick = 5000;
+    t.players[0] = {true, 3, 1, 5000 - 1440};
+    ran(update_timing(t, 5));
+    require(t.pending_steps == 3 && t.remainder == 1.0f, "default lag1440 rounding");
+    // The minimum multiplier: at a lag of 3572 the falling multiplier still
+    // applies, so a thousand clock units leave its fraction.
+    t = timing();
+    t.tick = 5000;
+    t.players[0] = {true, 3, 1, 5000 - 3572};
+    ran(update_timing(t, 1000));
+    require(t.remainder > 0.36f && t.remainder < 0.38f, "default lag3572 above the minimum");
+    // The default speed floor: an overloaded streak lowers a rate of 2 to 1.
+    t = timing();
+    t.actual_rate = 2;
+    t.requested_rate = 2;
+    t.adaptation = 10;
+    ran(update_timing(t, 100));
+    require(t.actual_rate == 1 && t.adaptation == 0, "default overload lowers to the floor of 1");
+    // A spare streak leaves a rate above its target where it is.
+    t = timing();
+    t.actual_rate = 10;
+    t.requested_rate = 5;
+    t.adaptation = -100;
+    ran(update_timing(t, 1));
+    require(t.actual_rate == 10 && t.adaptation == 0, "spare streak keeps a rate above target");
+}
+
 void test_clock_turn() {
     // At 30 units a second the reading turns over to 0 past 2^32 / 30
     // milliseconds, and again with the milliseconds at 2^32.
@@ -536,6 +656,8 @@ int main() {
         test_lag_guard();
         test_mode_timing_reset();
         test_timing();
+        test_timing_kingdoms_rules();
+        test_timing_rule_boundaries();
         test_clock_turn();
         test_ticks();
         test_frames();

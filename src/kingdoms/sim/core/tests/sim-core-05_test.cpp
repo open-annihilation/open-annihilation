@@ -998,6 +998,15 @@ void check_speed() {
     speed.live = -2147483648;
     sim_lower_game_speed(speed);
     OA_CHECK(speed.live == -2147483648);
+
+    speed.live = -5;
+    speed.target = -5;
+    sim_raise_game_speed(speed);
+    OA_CHECK(speed.live == -5);
+    speed.live = 0;
+    speed.target = 0;
+    sim_raise_game_speed(speed);
+    OA_CHECK(speed.live == 0);
 }
 
 void check_routine_names() {

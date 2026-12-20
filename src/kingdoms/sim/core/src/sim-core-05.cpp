@@ -7,6 +7,7 @@
 
 #include "oa/kingdoms/sim/core.hpp"
 
+#include "oa/base/game_loop.hpp"
 #include "oa/base/game_math.hpp"
 #include "oa/base/rand15.hpp"
 #include "oa/kingdoms/sim/health.hpp"
@@ -351,13 +352,11 @@ void sim_snap_game_speed(GameSpeed& speed, KingdomsGame& game, int32_t mission_k
 }
 
 void sim_raise_game_speed(GameSpeed& speed) noexcept {
-    if (speed.live < speed.target)
-        speed.live += 1;
+    speed.live = oa::base::game_loop::raised_game_speed(speed.live, speed.target);
 }
 
 void sim_lower_game_speed(GameSpeed& speed) noexcept {
-    if (speed.live > 0)
-        speed.live -= 1;
+    speed.live = oa::base::game_loop::lowered_game_speed(speed.live, 0);
 }
 
 } // namespace oa::kingdoms::sim::core::commands
