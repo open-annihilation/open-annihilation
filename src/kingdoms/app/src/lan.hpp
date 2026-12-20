@@ -6,6 +6,7 @@
 #include "oa/data/mutators/choice.hpp"
 #include "oa/kingdoms/core/game.h"
 #include "oa/kingdoms/media/video/display.hpp"
+#include "oa/kingdoms/platform/options.hpp"
 #include "oa/kingdoms/ui/frontend/messages.hpp"
 
 #include <array>
@@ -18,8 +19,16 @@
 #include <string_view>
 #include <vector>
 
+namespace oa {
+class AssetStore;
+}
+
 namespace oa::data::mod_profile {
 struct ModProfile;
+}
+
+namespace oa::kingdoms::data::languages {
+struct TranslationTable;
 }
 
 namespace oa::kingdoms::data::defs_units {
@@ -34,7 +43,16 @@ struct StatusVictory;
 } // namespace oa::kingdoms::netgame::records
 
 namespace oa::kingdoms::netgame::match_status {
+struct ReportHooks;
 struct UnitStreamHooks;
+} // namespace oa::kingdoms::netgame::match_status
+
+namespace oa::kingdoms::present::surface {
+class Frame;
+}
+
+namespace oa::kingdoms::sim::combat {
+struct Announcements;
 }
 
 namespace oa::kingdoms::sim::orders {
@@ -44,6 +62,8 @@ struct ConstructionEnv;
 namespace oa::kingdoms::app {
 
 struct MatchState;
+struct MenuEvent;
+struct PictureCache;
 
 /// Progress of a single network room.
 enum class LanStage {
@@ -61,6 +81,16 @@ enum class LanStage {
     loading,
     loaded,
     placed
+};
+
+/// How a match in play treats the other machines' ticks.
+enum class LanPace : uint8_t {
+    /// Plays on its own clock. Other machines' late updates slow the clock, and
+    /// a player silent for too long is counted down and dropped.
+    live,
+    /// Waits each tick for the other machine's update of that tick. Headless
+    /// matches on fixed steps use it to stay together at any speed.
+    locked,
 };
 
 /// One battle-room chat line, with the seat that sent it.
@@ -93,6 +123,10 @@ class LanRoom {
     /// @return false once the room is open, or for a name too long to carry
     ///         the mark that tells another Open Annihilation machine (12 characters at most)
     [[nodiscard]] bool name(std::string_view player, std::string_view game);
+    /// Reads this player's own rule for other players who go silent in the match.
+    /// @param options `MultiTimeOutSecs`, the seconds of silence before the countdown
+    ///        opens, and `CanDropPlayer`, which never counts a player down when off
+    void read_drop_rule(const platform::Options& options);
     /// Sets or clears the host's game password before opening the room.
     ///
     /// A non-empty password sets the password bit and stores the folded
@@ -194,6 +228,57 @@ class LanRoom {
     [[nodiscard]] std::string exchange_units(const data::defs_units::UnitTable& units);
     /// @return the current host ID, or -1 if the connection failed
     [[nodiscard]] int32_t host_id() const;
+    /// @return the current host's seat index
+    [[nodiscard]] uint8_t host_seat() const;
+    /// Binds mounted archives and a download directory for 0x2E map transfers.
+    /// @param assets mounted game files used to serve map requests, or null
+    /// @param download_root directory for loose maps and saved downloads
+    void bind_transfer_store(const oa::AssetStore* assets, std::filesystem::path download_root);
+    /// Binds match-level combat, translation, artwork and reporting services used
+    /// when a seat is dropped or the stall reject dialogue is opened on screen.
+    /// @param announcements unit death and sweep services (shared kill path)
+    /// @param artwork mounted game archives used to open `Reject.gui`
+    /// @param labels game translation table for the countdown line
+    /// @param width display width in pixels
+    /// @param height display height in pixels
+    /// @param report_hooks optional online match-report delivery hooks
+    void bind_match_services(
+        sim::combat::Announcements& announcements,
+        const oa::AssetStore* artwork,
+        const data::languages::TranslationTable* labels,
+        int32_t width,
+        int32_t height,
+        const netgame::match_status::ReportHooks* report_hooks = nullptr
+    );
+    /// @return true while the stall reject dialogue is open on screen
+    [[nodiscard]] bool reject_dialog_open() const;
+    /// @return current caption in the open reject dialogue's Message child, or empty
+    [[nodiscard]] std::string reject_dialog_message() const;
+    /// Draws the open reject dialogue over the battle frame.
+    /// @param store mounted game archives for panels and fonts
+    /// @param[in,out] frame destination frame
+    /// @param[in,out] cache picture and font cache
+    /// @param[out] drawn_lines optional list receiving each caption line drawn
+    /// @return empty on success or a description of what could not be drawn
+    [[nodiscard]] std::string draw_reject_dialog(
+        oa::AssetStore& store,
+        present::surface::Frame& frame,
+        PictureCache& cache,
+        std::vector<std::string>* drawn_lines = nullptr
+    );
+    /// Handles a menu event while the reject dialogue is open (for example its Reject button).
+    /// @param event battle input event
+    /// @return true when the event activated a control on the open reject dialogue
+    bool handle_reject_input(const MenuEvent& event);
+    /// Requests a missing map file from the supplying seat through 0x2E.
+    /// @param path game-relative map path
+    /// @param seat supplying seat
+    /// @return true when the transfer slot was allocated and the request sent
+    [[nodiscard]] bool request_map_file(std::string_view path, const KingdomsPlayer& seat);
+    /// @return 1 while any 0x2E transfer is incomplete, otherwise 0
+    [[nodiscard]] uint8_t file_transfer_pending() const;
+    /// @return lowest whole percentage across active 0x2E transfers (100 when idle)
+    [[nodiscard]] uint8_t file_transfer_progress() const;
     /// Pumps ready and roster acknowledgements at the loader's wait point.
     /// @param owner active match
     /// @param send publishes the loaded flag and host assignments
@@ -217,17 +302,19 @@ class LanRoom {
     /// @param destination receiving player id, zero for broadcast
     /// @param request nonzero for a placement confirmation request
     void send_status(const KingdomsPlayer& seat, uint32_t destination, uint8_t request);
-    /// Applies the other owner's events and updates through the local tick.
+    /// Applies the events and updates the other machines have sent.
     /// @param rules live settings used to rotate full state records
     /// @param hooks services for the remote owner's unit window
     /// @param events construction, script and combat services for the current match
     /// @param victory mission controller for placement acknowledgements
+    /// @param pace whether to wait for the other machine's update of this tick
     /// @return false on a failed send, receive or malformed update
     [[nodiscard]] bool dispatch(
         const KingdomsMatchSettings& rules,
         const netgame::match_status::UnitStreamHooks& hooks,
         const netgame::records::Session& events,
-        const netgame::records::StatusVictory& victory
+        const netgame::records::StatusVictory& victory,
+        LanPace pace
     );
     /// Samples the display clock on each loading pass. The rate is the display's own scale.
     /// @param display active display, kept for the rest of the load

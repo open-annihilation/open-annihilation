@@ -1,0 +1,1880 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Exercises Kingdoms network match control through LanRoom:
+// - 0x18 pause and speed (including relay recording 513a65dedcef72)
+// - end-of-game 0x2A, 0x24 scores and 0x1A disconnect through the shared kill path
+// - real Reject.gui stall countdown window drawn through the installed game's text table
+// - real-socket loopback sessions: 3-room stall countdown and reason-6 drop,
+//   3-room peer socket close via DirectPlay destroy-player and host handover,
+//   2-room 0x2E map download onto disk, and 2-room 0x23 integrity notice
+// - a live 2-room battle of the installed game: the slowing-down line, the Reject window
+//   where the original program draws it, and play under the result.
+
+#include "lan.hpp"
+#include "match_keys.hpp"
+#include "match_state.hpp"
+#include "menu_controls.hpp"
+#include "skirmish.hpp"
+#include "terrain.hpp"
+#include "oa/formats/gui.hpp"
+#include "oa/kingdoms/app/menu_input.hpp"
+
+#include "oa/base/bytes.hpp"
+#include "oa/formats/hpi.hpp"
+#include "oa/kingdoms/data/languages.hpp"
+#include "oa/kingdoms/media/video/display.hpp"
+#include "oa/kingdoms/netgame/control.hpp"
+#include "oa/kingdoms/netgame/match_status/reports.hpp"
+#include "oa/kingdoms/netgame/match_status/status.hpp"
+#include "oa/kingdoms/netgame/match_status/unit_stream.hpp"
+#include "oa/kingdoms/netgame/records.hpp"
+#include "oa/kingdoms/netgame/records/status_records.hpp"
+#include "oa/kingdoms/netgame/records/transfer_records.hpp"
+#include "oa/kingdoms/present/surface.hpp"
+#include "oa/kingdoms/session/recording/recording_walk.hpp"
+#include "oa/kingdoms/sim/combat.hpp"
+#include "oa/kingdoms/sim/core/commands.hpp"
+#include "oa/kingdoms/sim/core/phases.hpp"
+#include "oa/kingdoms/sim/core/pool.hpp"
+#include "oa/kingdoms/sim/core/units.hpp"
+#include "oa/kingdoms/sim/map/cells.hpp"
+#include "oa/kingdoms/sim/scenario/victory.hpp"
+#include "oa/kingdoms/sim/visibility/sight.hpp"
+#include "oa/test/check.hpp"
+#include "oa/test/game_data.hpp"
+
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <chrono>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <memory>
+#include <optional>
+#include <random>
+#include <sstream>
+#include <string>
+#include <thread>
+#include <utility>
+#include <vector>
+#if defined(__linux__)
+#include <csignal>
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
+
+namespace {
+
+namespace app = oa::kingdoms::app;
+namespace bytes = oa::base::bytes;
+namespace combat = oa::kingdoms::sim::combat;
+namespace control = oa::kingdoms::netgame::control;
+namespace languages = oa::kingdoms::data::languages;
+namespace map = oa::kingdoms::sim::map;
+namespace phases = oa::kingdoms::sim::core::phases;
+namespace pool = oa::kingdoms::sim::core::pool;
+namespace records = oa::kingdoms::netgame::records;
+namespace recording = oa::kingdoms::session::recording;
+namespace status = oa::kingdoms::netgame::match_status;
+namespace surface = oa::kingdoms::present::surface;
+namespace units_ns = oa::kingdoms::sim::core::units;
+namespace video = oa::kingdoms::media::video;
+namespace victory_ns = oa::kingdoms::sim::scenario::victory;
+namespace visibility = oa::kingdoms::sim::visibility;
+using oa::kingdoms::KingdomsGame;
+using oa::kingdoms::KingdomsMatchSettings;
+using oa::kingdoms::KingdomsNetSession;
+using oa::kingdoms::KingdomsPlayer;
+using oa::kingdoms::KingdomsPlayerInfo;
+using oa::kingdoms::KingdomsUnit;
+using oa::kingdoms::KingdomsUnitDef;
+
+struct ClockBox {
+    double seconds{};
+};
+
+double read_clock(void* context) {
+    return static_cast<const ClockBox*>(context)->seconds;
+}
+
+struct ChatEntry {
+    std::string text;
+    uint8_t channel{};
+    uint16_t flags{};
+    uint8_t seat{};
+};
+
+struct TestLabels : languages::TranslationTable {
+    bool load(oa::AssetStore& store, const char* language_name = nullptr) {
+        return languages::load_translation_table(this, store, language_name);
+    }
+
+    ~TestLabels() { languages::translation_table_free(this); }
+};
+
+/// Minimal mounted Reject.gui + translation table used when running without installed archives.
+struct FallbackRejectAssets {
+    std::filesystem::path root{};
+    std::unique_ptr<oa::AssetStore> store{};
+    TestLabels labels{};
+
+    FallbackRejectAssets() {
+        std::random_device rng;
+        const auto tag =
+            std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + "-" +
+            std::to_string(rng());
+        root = std::filesystem::temp_directory_path() / ("oa-kingdoms-reject-ui-" + tag);
+        std::error_code ec;
+        std::filesystem::create_directories(root / "guis", ec);
+        std::filesystem::create_directories(root / "text", ec);
+        {
+            std::ofstream gui(root / "guis" / "reject.gui");
+            gui << "WINDOW\n"
+                   "{\n"
+                   "  NAME RejectPlayer;\n"
+                   "  TYPE Dialog;\n"
+                   "  X 0; Y 0; WIDTH 320; HEIGHT 160;\n"
+                   "  ENABLED 1; HITTABLE 1;\n"
+                   "  WINDOW\n"
+                   "  {\n"
+                   "    NAME Message;\n"
+                   "    TYPE Static;\n"
+                   "    X 16; Y 24; WIDTH 288; HEIGHT 40;\n"
+                   "    STATES 1; STATE 0;\n"
+                   "    ENABLED 1; HITTABLE 0;\n"
+                   "  }\n"
+                   "  WINDOW\n"
+                   "  {\n"
+                   "    NAME Reject;\n"
+                   "    TYPE Button;\n"
+                   "    X 110; Y 100; WIDTH 100; HEIGHT 32;\n"
+                   "    ENABLED 1; HITTABLE 1;\n"
+                   "  }\n"
+                   "}\n";
+        }
+        {
+            std::ofstream txt(root / "text" / "english.tdf");
+            txt << "[TEXT]\n"
+                   "{\n"
+                   "  %s will be rejected in %d seconds=%s will be rejected in %d seconds;\n"
+                   "}\n";
+        }
+        store = std::make_unique<oa::AssetStore>(root);
+        labels.load(*store, nullptr);
+    }
+
+    ~FallbackRejectAssets() {
+        std::error_code ec;
+        std::filesystem::remove_all(root, ec);
+    }
+};
+
+/// Wires `LanRoom`'s real `sim_destroy_player_units`, `ReportTables`, `Reject.gui` and play hooks.
+struct RoomServices {
+    app::LanRoom* room{};
+    ClockBox clock{};
+    video::DisplayTables display{};
+    video::Countdowns timers{};
+    KingdomsMatchSettings rules{};
+    oa::kingdoms::sim::core::commands::GameSpeed speed{};
+    KingdomsNetSession dummy_net{};
+    std::array<uint8_t, 64> scratch{};
+    records::Session events;
+    victory_ns::Controller controller{};
+    units_ns::MissionHeader mission{};
+    oa::kingdoms::sim::core::session::SeatInfoHooks seat_hooks{};
+    victory_ns::Hooks victory_hooks{};
+    records::StatusVictory victory_state;
+    status::FinishHooks finish_hooks{};
+    status::UnitStreamHooks stream_hooks{};
+    std::array<KingdomsUnit, 16> units{};
+    std::array<KingdomsUnitDef, 2> defs{};
+    std::array<map::MapPlot, 4> plots{};
+    std::array<uint8_t, 4> los_bytes{};
+    std::array<uint16_t, 4> sight_words{};
+    std::array<uint8_t, 4> height_bytes{};
+    visibility::SightQueue sight_queue{};
+    visibility::SightHooks sight_hooks{};
+    combat::Announcements announcements;
+    status::ReportHooks report_hooks{};
+    std::vector<ChatEntry> chats{};
+    std::vector<uint8_t> speeds{};
+    std::vector<std::pair<uint8_t, bool>> finishes{};
+    std::vector<uint16_t> exploded_slots{};
+    std::vector<uint16_t> marked_death_slots{};
+    std::vector<uint16_t> removed_slots{};
+    std::vector<std::pair<int32_t, uint8_t>> submitted_reports{};
+    int victory_banners{};
+    int defeat_banners{};
+
+    RoomServices(
+        app::LanRoom& target, const oa::AssetStore* artwork, const languages::TranslationTable* l
+    )
+        : room(&target), events(
+                             app::LoadProbe::game(target),
+                             dummy_net,
+                             target.state().env,
+                             target.state().info,
+                             scratch
+                         ),
+          victory_state{controller, mission, seat_hooks, victory_hooks},
+          announcements(target.state().env) {
+        auto& g = app::LoadProbe::game(target);
+        auto& env = target.state().env;
+        g.map_tiles_x = 2;
+        g.map_tiles_y = 2;
+        rules.can_drop_player = 1;
+        rules.multi_timeout_secs = 30;
+        rules.unit_modulus = 100;
+        mission.kind = 3;
+        speed.target = 10;
+        speed.live = 10;
+
+        defs[1].max_damage = 100;
+        env.units = units.data();
+        env.unit_count = static_cast<uint32_t>(units.size());
+        env.defs = defs.data();
+        env.def_count = static_cast<int32_t>(defs.size());
+        env.plots = plots;
+        env.los_bytes = los_bytes.data();
+        env.sight_words = sight_words.data();
+        env.height_bytes = height_bytes.data();
+        env.map = map::MapWorld{
+            .game = &g,
+            .plots = plots.data(),
+            .units = units.data(),
+            .units_end = &units.back(),
+            .definitions = defs.data(),
+            .definition_count = static_cast<int32_t>(defs.size()),
+        };
+        env.settings = &rules;
+        env.mission = &mission;
+        env.sight_queue = &sight_queue;
+        env.sight = &sight_hooks;
+
+        env.footprint.context = this;
+        env.footprint.cell_height = [](void*, int16_t, int16_t) -> uint8_t { return 0; };
+        env.footprint.note_motion_tick = [](void*, oa::kingdoms::oa_ref32, uint32_t) {};
+        env.footprint.retarget_grid_link = [](void*, KingdomsUnit&, uint32_t) {};
+        env.footprint.unlink_grid_unit = [](void*, KingdomsUnit&) {};
+        env.footprint.stamp_class_grids = [](void*, KingdomsUnit&) {};
+        env.footprint.refresh_window = [](void*, uint32_t, uint32_t) {};
+        env.footprint.grow_footprint = [](void*, uint32_t, uint32_t) {};
+
+        env.calls.context = this;
+        env.calls.mission_removed = [](void*, KingdomsGame&, KingdomsUnit&) {};
+        env.calls.notify_removed = [](void* c, KingdomsUnit& u) {
+            static_cast<RoomServices*>(c)->removed_slots.push_back(u.slot_index);
+        };
+        env.calls.mission_word_three = [](void*, uint32_t) {};
+        env.calls.mission_word_two = [](void*, KingdomsPlayer&) {};
+        env.calls.place_feature = [](void*, KingdomsUnit&, int32_t, int32_t, int32_t, int32_t) {};
+
+        announcements.calls.context = this;
+        announcements.calls.explode = [](void* c, KingdomsUnit& u, int32_t) {
+            static_cast<RoomServices*>(c)->exploded_slots.push_back(u.slot_index);
+        };
+        announcements.calls.credit_id = [](void*, uint8_t) -> uint32_t { return 0; };
+        announcements.calls.send_death = [](void*, uint32_t, const pool::KillRecord&) {};
+
+        announcements.death.context = this;
+        announcements.death.credit_seat = [](void*, uint32_t) -> uint8_t { return 0; };
+        announcements.death.mark_death = [](void* c, KingdomsUnit& u, int32_t) {
+            static_cast<RoomServices*>(c)->marked_death_slots.push_back(u.slot_index);
+        };
+        announcements.death.assign_squad = [](void*, KingdomsUnit&, int32_t) {};
+        announcements.death.stop_orders = [](void*, KingdomsUnit&, int32_t) {};
+        announcements.death.clear_callbacks = [](void*, KingdomsUnit&) {};
+        announcements.death.hold = [](void*, const KingdomsUnit&) -> int8_t { return 0; };
+
+        report_hooks.context = this;
+        report_hooks.submit = [](void* c, int32_t event, uint8_t routes) -> uint32_t {
+            static_cast<RoomServices*>(c)->submitted_reports.emplace_back(event, routes);
+            return 0;
+        };
+
+        video::video_set_time_scale(
+            display, 30, timers, {.context = &clock, .seconds = read_clock}
+        );
+        target.bind_load_clock(display, {.context = &clock, .seconds = read_clock});
+        target.bind_match_services(announcements, artwork, l, 640, 480, &report_hooks);
+
+        seat_hooks.context = this;
+        seat_hooks.info_at = [](void* c, const KingdomsPlayer& player) -> KingdomsPlayerInfo* {
+            return &static_cast<RoomServices*>(c)->room->state().info[player.player_info - 1];
+        };
+
+        finish_hooks.context = this;
+        finish_hooks.display = &display;
+        finish_hooks.clock = {.context = &clock, .seconds = read_clock};
+        finish_hooks.victory = [](void* c, int32_t) {
+            ++static_cast<RoomServices*>(c)->victory_banners;
+        };
+        finish_hooks.defeat = [](void* c, int32_t) {
+            ++static_cast<RoomServices*>(c)->defeat_banners;
+        };
+        finish_hooks.sweep_enabled = [](void*) -> uint8_t { return 0; };
+
+        events.hooks.context = this;
+        events.hooks.chat =
+            [](void* c, std::string_view text, uint8_t channel, uint16_t flags, uint8_t seat) {
+                static_cast<RoomServices*>(c)->chats.push_back(
+                    {std::string(text), channel, flags, seat}
+                );
+            };
+        events.hooks.speed = [](void* c, uint8_t value, int32_t send) {
+            auto& self = *static_cast<RoomServices*>(c);
+            self.speeds.push_back(value);
+            records::net_send_speed(
+                app::LoadProbe::delivery(*self.room),
+                self.speed,
+                value,
+                send != 0,
+                {
+                    .context = c,
+                    .online_speed_fixed = [](void*) { return false; },
+                    .mission_kind = [](void*) { return 3; },
+                    .lookup_text = [](void*, const char* key) { return key; },
+                    .post_text =
+                        [](void* raw, const char* line, uint32_t kind, uint32_t, uint8_t seat) {
+                            static_cast<RoomServices*>(raw)->chats.push_back(
+                                {line ? line : "", static_cast<uint8_t>(kind), 0, seat}
+                            );
+                        },
+                }
+            );
+        };
+        events.hooks.finish = [](void* c, uint8_t seat, bool won) {
+            auto& self = *static_cast<RoomServices*>(c);
+            self.finishes.emplace_back(seat, won);
+            auto& game_state = app::LoadProbe::game(*self.room);
+            if (won)
+                status::net_mark_respawn_wait(game_state, seat, self.finish_hooks);
+            else
+                status::net_clear_respawn_wait(game_state, seat, self.finish_hooks);
+        };
+    }
+
+    void place_unit(uint8_t seat, uint16_t slot) {
+        auto& g = app::LoadProbe::game(*room);
+        auto& p = g.players[seat];
+        auto& u = units[slot];
+        u = {};
+        u.slot_index = slot;
+        u.seat = static_cast<oa::kingdoms::oa_ref32>(seat + 1);
+        u.seat_byte = seat;
+        u.def = 1;
+        u.type_index = 1;
+        u.health = 100;
+        u.flags = OA_KINGDOMS_UNIT_ALIVE;
+        if (p.units_begin == 0 || slot < p.units_begin)
+            p.units_begin = slot;
+        if (slot > p.units_end)
+            p.units_end = slot;
+        ++p.unit_limit;
+    }
+
+    bool dispatch(app::LanPace pace = app::LanPace::live) {
+        return room->dispatch(rules, stream_hooks, events, victory_state, pace);
+    }
+};
+
+struct ArmedFixture {
+    std::ostringstream log;
+    app::LanRoom room;
+    std::unique_ptr<RoomServices> svc;
+
+    ArmedFixture(
+        bool hosting,
+        uint32_t local_id,
+        uint32_t remote_id,
+        const oa::AssetStore* artwork,
+        const languages::TranslationTable* labels
+    )
+        : room(hosting, log) {
+        app::LoadProbe::arm(room, local_id, remote_id);
+        app::LoadProbe::reach(room, app::LanStage::placed);
+        auto& g = app::LoadProbe::game(room);
+        g.match_phase = 3;
+        svc = std::make_unique<RoomServices>(room, artwork, labels);
+        (void)app::LoadProbe::take_sent(room);
+    }
+};
+
+void test_pause_and_speed(
+    const oa::AssetStore* artwork, const languages::TranslationTable* labels
+) {
+    ArmedFixture f(true, 100, 200, artwork, labels);
+    auto& g = app::LoadProbe::game(f.room);
+
+    // 0x18 and 0x2A require placed stage and exact wire length; 0x2E is rejected during play.
+    OA_CHECK(!app::LoadProbe::accept_record(f.room, std::array<uint8_t, 2>{0x18, 0x00}));
+    OA_CHECK(!app::LoadProbe::accept_record(f.room, std::array<uint8_t, 1>{0x2a}));
+    OA_CHECK(!app::LoadProbe::accept_record(f.room, std::array<uint8_t, 5>{0x2e, 0, 0, 0, 0}));
+    app::LoadProbe::reach(f.room, app::LanStage::catalogue);
+    OA_CHECK(
+        app::LoadProbe::accept_record(
+            f.room, std::array<uint8_t, sizeof(records::TransferHeader)>{0x2e}
+        )
+    );
+    app::LoadProbe::reach(f.room, app::LanStage::loading);
+    OA_CHECK(!app::LoadProbe::accept_record(f.room, std::array<uint8_t, 3>{0x18, 0x01, 11}));
+    OA_CHECK(!app::LoadProbe::accept_record(f.room, std::array<uint8_t, 2>{0x2a, 0x01}));
+    OA_CHECK(
+        app::LoadProbe::accept_record(
+            f.room, std::array<uint8_t, sizeof(records::TransferHeader)>{0x2e}
+        )
+    );
+    app::LoadProbe::reach(f.room, app::LanStage::placed);
+
+    // bind_load_clock arms ping_stamp one step behind so the first ping at t = 2.0s sends.
+    f.svc->clock.seconds = 2.0;
+    f.room.send_ping();
+    const auto first_ping = app::LoadProbe::take_sent(f.room);
+    OA_CHECK(first_ping.size() == 1 && first_ping[0][0] == 0x02);
+
+    // Receive pause on (18 00 01) and off (18 00 00) through LanRoom::dispatch.
+    app::LoadProbe::feed(f.room, std::array<uint8_t, 3>{0x18, 0x00, 0x01});
+    OA_CHECK(f.svc->dispatch());
+    OA_CHECK((g.pause_bit & OA_KINGDOMS_PAUSE_BIT) != 0);
+
+    app::LoadProbe::feed(f.room, std::array<uint8_t, 3>{0x18, 0x00, 0x00});
+    OA_CHECK(f.svc->dispatch());
+    OA_CHECK((g.pause_bit & OA_KINGDOMS_PAUSE_BIT) == 0);
+
+    // Receive the four speed records observed in relay game 513a65dedcef72 (11..14).
+    for (uint8_t s : {uint8_t{11}, uint8_t{12}, uint8_t{13}, uint8_t{14}}) {
+        app::LoadProbe::feed(f.room, std::array<uint8_t, 3>{0x18, 0x01, s});
+        OA_CHECK(f.svc->dispatch());
+        OA_CHECK(f.svc->speed.target == s);
+        OA_CHECK(f.svc->speed.live == s);
+    }
+    OA_CHECK(f.svc->speeds == (std::vector<uint8_t>{11, 12, 13, 14}));
+    OA_CHECK(app::LoadProbe::take_sent(f.room).empty());
+
+    // Local pause toggle broadcasts 0x18.
+    records::net_broadcast_pause_toggle(app::LoadProbe::delivery(f.room));
+    auto sent = app::LoadProbe::take_sent(f.room);
+    OA_CHECK(sent.size() == 1);
+    OA_CHECK(sent[0] == (std::vector<uint8_t>{0x18, 0x00, 0x01}));
+
+    // A malformed record fed into the inbox causes dispatch to fail cleanly.
+    app::LoadProbe::feed(f.room, std::array<uint8_t, 2>{0x18, 0x00});
+    OA_CHECK(!f.svc->dispatch());
+    ArmedFixture f_fixed(true, 100, 200, artwork, labels);
+    app::LoadProbe::feed(f_fixed.room, std::array<uint8_t, 2>{0x18, 0x00});
+    OA_CHECK(!f_fixed.svc->dispatch(app::LanPace::locked));
+
+    // Without a bound scaled clock or artwork, stall polling never runs on milliseconds,
+    // and dropping a unitless seat without combat announcements does not abort.
+    {
+        std::ostringstream unbound_log;
+        app::LanRoom unbound(true, unbound_log);
+        app::LoadProbe::arm(unbound, 100, 200);
+        app::LoadProbe::reach(unbound, app::LanStage::placed);
+        auto& ug = app::LoadProbe::game(unbound);
+        ug.match_phase = 3;
+        KingdomsMatchSettings urules{};
+        urules.can_drop_player = 1;
+        urules.multi_timeout_secs = 30;
+        status::UnitStreamHooks ustream{};
+        KingdomsNetSession unet{};
+        std::array<uint8_t, 64> uscratch{};
+        records::Session uevents(ug, unet, unbound.state().env, unbound.state().info, uscratch);
+        victory_ns::Controller uctrl{};
+        units_ns::MissionHeader umission{};
+        oa::kingdoms::sim::core::session::SeatInfoHooks useats{};
+        victory_ns::Hooks uvhooks{};
+        records::StatusVictory uvictory{uctrl, umission, useats, uvhooks};
+        uevents.hooks.chat = [](void*, std::string_view, uint8_t, uint16_t, uint8_t) {};
+
+        app::LoadProbe::feed(
+            unbound, std::array<uint8_t, 9>{0x02, 0x64, 0x00, 0x00, 0x00, 0x10, 0x27, 0x00, 0x00}
+        );
+        OA_CHECK(unbound.dispatch(urules, ustream, uevents, uvictory, app::LanPace::live));
+        OA_CHECK(ug.players[1].clock_sample == 0);
+        OA_CHECK(unbound.dispatch(urules, ustream, uevents, uvictory, app::LanPace::live));
+        OA_CHECK(!unbound.reject_dialog_open());
+
+        // Bind a clock with null seconds hook: still yields 0, never milliseconds.
+        ClockBox uclock{100.0};
+        video::DisplayTables udisp{};
+        video::Countdowns utimers{};
+        video::video_set_time_scale(
+            udisp, 30, utimers, {.context = &uclock, .seconds = read_clock}
+        );
+        unbound.bind_load_clock(udisp, {.context = &uclock, .seconds = nullptr});
+        app::LoadProbe::feed(
+            unbound, std::array<uint8_t, 9>{0x02, 0x64, 0x00, 0x00, 0x00, 0x10, 0x27, 0x00, 0x00}
+        );
+        OA_CHECK(unbound.dispatch(urules, ustream, uevents, uvictory, app::LanPace::live));
+        OA_CHECK(ug.players[1].clock_sample == 0);
+
+        unbound.bind_load_clock(udisp, {.context = &uclock, .seconds = read_clock});
+        combat::Announcements uann(unbound.state().env);
+        // Bind null artwork with non-null labels: no stall dialog opens.
+        unbound.bind_match_services(uann, nullptr, labels, 640, 480);
+        OA_CHECK(unbound.dispatch(urules, ustream, uevents, uvictory, app::LanPace::live));
+        OA_CHECK(!unbound.reject_dialog_open());
+
+        // Drop a unitless seat on a fresh room without bound announcements: does not abort.
+        std::ostringstream drop_log;
+        app::LanRoom unitless(true, drop_log);
+        app::LoadProbe::arm(unitless, 100, 200);
+        app::LoadProbe::reach(unitless, app::LanStage::placed);
+        auto& dg = app::LoadProbe::game(unitless);
+        dg.match_phase = 3;
+        records::Session devents(dg, unet, unitless.state().env, unitless.state().info, uscratch);
+        devents.hooks.chat = [](void*, std::string_view, uint8_t, uint16_t, uint8_t) {};
+        app::LoadProbe::feed(unitless, std::array<uint8_t, 6>{0x19, 200, 0, 0, 0, 6});
+        OA_CHECK(unitless.dispatch(urules, ustream, devents, uvictory, app::LanPace::live));
+        OA_CHECK(dg.players[1].occupied == 0);
+    }
+}
+
+void test_end_of_game_and_scores(
+    const oa::AssetStore* artwork, const languages::TranslationTable* labels
+) {
+    ArmedFixture f(true, 100, 200, artwork, labels);
+    auto& g = app::LoadProbe::game(f.room);
+    g.finish_clock = -1;
+    f.svc->clock.seconds = 20.0; // 600 scaled ticks
+
+    // 0x24 PlayerStatus updates remote seat scores.
+    records::wire::PlayerStatus st{};
+    st.type = 0x24;
+    st.request = 0;
+    bytes::store_le32(st.kills, 7);
+    bytes::store_le32(st.losses, 3);
+    bytes::store_le32(st.score, 4200);
+    bytes::store_le32(st.tick, 930);
+    bytes::store_le32(st.units_built, 15);
+    std::array<uint8_t, sizeof(st)> status_bytes{};
+    std::memcpy(status_bytes.data(), &st, sizeof(st));
+    app::LoadProbe::feed(f.room, status_bytes);
+    OA_CHECK(f.svc->dispatch());
+    OA_CHECK(g.players[1].kills == 7);
+    OA_CHECK(g.players[1].losses == 3);
+    OA_CHECK(g.players[1].score == 4200);
+    OA_CHECK(g.players[1].pos_tick == 930);
+    OA_CHECK(g.players[1].units_built == 15);
+
+    // 0x2A with selector 1 marks victory (net_mark_respawn_wait).
+    app::LoadProbe::feed(f.room, std::array<uint8_t, 2>{0x2a, 0x01});
+    OA_CHECK(f.svc->dispatch());
+    OA_CHECK(f.svc->victory_banners == 1);
+    OA_CHECK((g.link_flags & OA_KINGDOMS_LINK_CLEARED) != 0);
+    OA_CHECK(g.finish_clock == 690);
+
+    // 0x2A with selector 0 marks defeat, then 0x1A drops seat through K3.L4 kill path and real reports.
+    ArmedFixture f_lose(true, 100, 200, artwork, labels);
+    auto& gl = app::LoadProbe::game(f_lose.room);
+    gl.finish_clock = -1;
+    f_lose.svc->clock.seconds = 10.0; // 300 scaled ticks
+    f_lose.svc->place_unit(1, 2);
+    f_lose.svc->place_unit(1, 3);
+    // Activate the match's real ReportTables so net_submit_match_report routes through it.
+    f_lose.room.state().reports.active = 1;
+    // Put seats 0 and 1 on the same team so clear_team rebuilds alliance rows.
+    phases::info_alliance_mark(app::LoadProbe::info(f_lose.room, 0)).mark = 0;
+    phases::info_alliance_mark(app::LoadProbe::info(f_lose.room, 1)).mark = 0;
+
+    app::LoadProbe::feed(f_lose.room, std::array<uint8_t, 2>{0x2a, 0x00});
+    OA_CHECK(f_lose.svc->dispatch());
+    OA_CHECK(f_lose.svc->defeat_banners == 1);
+    OA_CHECK((gl.link_flags & OA_KINGDOMS_LINK_CLEARED) == 0);
+    OA_CHECK(gl.finish_clock == 390);
+
+    std::array<uint8_t, 5> disc{0x1a, 0, 0, 0, 0};
+    bytes::store_le32(disc.data() + 1, 200);
+    app::LoadProbe::feed(f_lose.room, disc);
+    OA_CHECK(f_lose.svc->dispatch());
+    OA_CHECK(f_lose.svc->chats.size() == 1);
+    OA_CHECK(f_lose.svc->chats[0].text == "Player Join has disconnected");
+    OA_CHECK(f_lose.svc->chats[0].channel == 4);
+    OA_CHECK(gl.players[1].occupied == 0);
+    // Verify K3.L4 shared kill path (sim_destroy_player_units -> net_send_unit_death -> sim_remove_unit).
+    OA_CHECK(f_lose.svc->exploded_slots == (std::vector<uint16_t>{2, 3}));
+    OA_CHECK(f_lose.svc->marked_death_slots == (std::vector<uint16_t>{2, 3}));
+    OA_CHECK(f_lose.svc->removed_slots == (std::vector<uint16_t>{2, 3}));
+    OA_CHECK((f_lose.svc->units[2].flags & OA_KINGDOMS_UNIT_ALIVE) == 0);
+    OA_CHECK((f_lose.svc->units[3].flags & OA_KINGDOMS_UNIT_ALIVE) == 0);
+    OA_CHECK(gl.players[1].unit_limit == 0);
+    // Verify real MatchState::reports received (event 3, routes 3).
+    OA_CHECK(f_lose.svc->submitted_reports == (std::vector<std::pair<int32_t, uint8_t>>{{3, 3}}));
+    // Verify clear_team cleared seat 1's team mark and rebuilt seat 0's alliance row.
+    OA_CHECK(phases::info_alliance_mark(app::LoadProbe::info(f_lose.room, 1)).mark == 4);
+    OA_CHECK(gl.players[0].allied[1] == 0);
+}
+
+void test_reject_dialog_on_installed_game_screen() {
+    const auto game_dir = oa::test::kingdoms_game_directory();
+    if (game_dir.empty())
+        return;
+    oa::AssetStore store(game_dir);
+    (void)store.discover(oa::kingdoms_discovery_plan());
+    TestLabels labels{};
+    OA_CHECK(labels.load(store, nullptr));
+    const char* looked_up = languages::translate(&labels, "%s will be rejected in %d seconds");
+    OA_CHECK(
+        looked_up != nullptr && std::strcmp(looked_up, "%s will be rejected in %d seconds") == 0
+    );
+
+    const auto raw_gui = store.read("guis/reject.gui");
+    const auto parsed_gui = oa::formats::gui::parse(
+        {reinterpret_cast<const char*>(raw_gui.bytes.data()), raw_gui.bytes.size()}
+    );
+    OA_CHECK(parsed_gui.ok() && !parsed_gui.value->roots.empty());
+    const auto& gui_root = parsed_gui.value->roots.front();
+    const auto find_child = [](const oa::formats::gui::Widget& w,
+                               std::string_view name) -> const oa::formats::gui::Widget* {
+        for (const auto& c : w.children)
+            if (c.name.text == name)
+                return &c;
+        return nullptr;
+    };
+    const auto* raw_msg = find_child(gui_root, "Message");
+    const auto* raw_btn = find_child(gui_root, "Reject");
+    OA_CHECK(raw_msg != nullptr && raw_btn != nullptr);
+
+    constexpr int32_t display_w = 800;
+    constexpr int32_t display_h = 600;
+    const int32_t shift_x = (display_w - gui_root.width) / 2 - gui_root.x;
+    const int32_t shift_y = (display_h - gui_root.height) / 2 - gui_root.y;
+    OA_CHECK(shift_x != 0 && shift_y != 0 && shift_x != shift_y);
+
+    ArmedFixture f(true, 100, 200, &store, &labels);
+    f.room.bind_match_services(
+        f.svc->announcements, &store, &labels, display_w, display_h, &f.svc->report_hooks
+    );
+    auto& g = app::LoadProbe::game(f.room);
+    f.svc->place_unit(1, 1);
+
+    // Receive a ping at t = 10.0s so net_dispatch_records records clock_sample = 300.
+    f.svc->clock.seconds = 10.0;
+    app::LoadProbe::feed(
+        f.room, std::array<uint8_t, 9>{0x02, 0x64, 0x00, 0x00, 0x00, 0x10, 0x27, 0x00, 0x00}
+    );
+    OA_CHECK(f.svc->dispatch());
+    OA_CHECK(g.players[1].clock_sample == 300);
+    (void)app::LoadProbe::take_sent(f.room);
+
+    // Drive scaled clock to t = 40.5s (silent 30.5s > 30s): real Reject.gui opens on screen.
+    f.svc->clock.seconds = 40.5;
+    OA_CHECK(f.svc->dispatch());
+    OA_CHECK(f.room.reject_dialog_open());
+    OA_CHECK(f.room.reject_dialog_message() == "Join will be rejected in 20 seconds");
+
+    // Draw the open Reject.gui dialog onto a headless 800x600 software frame and check its
+    // centered coordinates and rendered text.
+    surface::Frame frame(display_w, display_h);
+    std::fill_n(frame.pixels(), static_cast<std::size_t>(frame.stride()) * frame.height(), 0);
+    constexpr uint16_t white = 0x7fff;
+    frame.pixels()[0] = white;
+    app::PictureCache cache{};
+    std::vector<std::string> drawn_lines{};
+    const auto problem = f.room.draw_reject_dialog(store, frame, cache, &drawn_lines);
+    OA_CHECK(problem.empty());
+    const int32_t msg_x = raw_msg->x + shift_x;
+    const int32_t msg_y = raw_msg->y + shift_y;
+    const int32_t btn_x = raw_btn->x + shift_x;
+    const int32_t btn_y = raw_btn->y + shift_y;
+    const std::string expected_msg_pos =
+        "at " + std::to_string(msg_x) + "," + std::to_string(msg_y) + ",";
+    const std::string expected_btn_pos =
+        "at " + std::to_string(btn_x) + "," + std::to_string(btn_y) + ",";
+    const auto message_count = std::ranges::count_if(drawn_lines, [&](const std::string& line) {
+        return line.find("Control Message:") != std::string::npos &&
+               line.find(expected_msg_pos) != std::string::npos &&
+               line.find("text \"Join will be rejected in 20 seconds\"") != std::string::npos;
+    });
+    const auto button_count = std::ranges::count_if(drawn_lines, [&](const std::string& line) {
+        return line.find("Control Reject:") != std::string::npos &&
+               line.find(expected_btn_pos) != std::string::npos;
+    });
+    OA_CHECK(message_count == 1);
+    OA_CHECK(button_count == 1);
+    // The picture around the window is drawn at half strength. The original program's white
+    // line under its open window reads 123 of 255 in a capture: 15 of 31 in each channel.
+    OA_CHECK(frame.pixels()[0] == ((15 << 10) | (15 << 5) | 15));
+    frame.pixels()[0] = 0;
+    bool any_pixel = false;
+    for (int32_t y = 0; y < frame.height() && !any_pixel; ++y) {
+        const auto* row = frame.pixels() + y * frame.stride();
+        for (int32_t x = 0; x < frame.width(); ++x) {
+            if (row[x] != 0) {
+                any_pixel = true;
+                break;
+            }
+        }
+    }
+    OA_CHECK(any_pixel);
+
+    // Pointer events on the open dialog: move, right-click, outside and root background ignore;
+    // clicking Message consumes without closing; clicking Reject sends 0x19 code 0 and closes.
+    {
+        app::MenuEvent move_ev{};
+        move_ev.kind = app::MenuEvent::Kind::move;
+        move_ev.x = btn_x + 4;
+        move_ev.y = btn_y + 4;
+        OA_CHECK(!f.room.handle_reject_input(move_ev));
+        app::MenuEvent right_ev{};
+        right_ev.kind = app::MenuEvent::Kind::press;
+        right_ev.x = btn_x + 4;
+        right_ev.y = btn_y + 4;
+        right_ev.right = true;
+        OA_CHECK(!f.room.handle_reject_input(right_ev));
+        app::MenuEvent outside_ev{};
+        outside_ev.kind = app::MenuEvent::Kind::press;
+        outside_ev.x = 0;
+        outside_ev.y = 0;
+        OA_CHECK(!f.room.handle_reject_input(outside_ev));
+        app::MenuEvent root_ev{};
+        root_ev.kind = app::MenuEvent::Kind::press;
+        root_ev.x = gui_root.x + shift_x + 2;
+        root_ev.y = gui_root.y + shift_y + 2;
+        OA_CHECK(!f.room.handle_reject_input(root_ev));
+        app::MenuEvent msg_ev{};
+        msg_ev.kind = app::MenuEvent::Kind::press;
+        msg_ev.x = msg_x + 4;
+        msg_ev.y = msg_y + 4;
+        OA_CHECK(f.room.handle_reject_input(msg_ev));
+        OA_CHECK(f.room.reject_dialog_open());
+        OA_CHECK(app::LoadProbe::take_sent(f.room).empty());
+    }
+
+    // Drive scaled clock to t = 60.0s (silent 50.0s == 30 + 20): reason-6 drop closes dialog.
+    f.svc->clock.seconds = 60.0;
+    OA_CHECK(f.svc->dispatch());
+    OA_CHECK(!f.room.reject_dialog_open());
+    auto sent = app::LoadProbe::take_sent(f.room);
+    OA_CHECK(sent.size() == 1);
+    if (sent.size() == 1)
+        OA_CHECK(sent[0] == (std::vector<uint8_t>{0x19, 200, 0, 0, 0, 6}));
+    OA_CHECK(g.players[1].occupied == 0);
+    OA_CHECK(f.svc->removed_slots == (std::vector<uint16_t>{1}));
+
+    // Second fixture: clicking the centered Reject button manually closes the dialog and sends 0x19.
+    {
+        ArmedFixture click_f(true, 100, 200, &store, &labels);
+        click_f.room.bind_match_services(
+            click_f.svc->announcements,
+            &store,
+            &labels,
+            display_w,
+            display_h,
+            &click_f.svc->report_hooks
+        );
+        click_f.svc->clock.seconds = 10.0;
+        app::LoadProbe::feed(
+            click_f.room,
+            std::array<uint8_t, 9>{0x02, 0x64, 0x00, 0x00, 0x00, 0x10, 0x27, 0x00, 0x00}
+        );
+        OA_CHECK(click_f.svc->dispatch());
+        (void)app::LoadProbe::take_sent(click_f.room);
+        click_f.svc->clock.seconds = 40.5;
+        OA_CHECK(click_f.svc->dispatch());
+        OA_CHECK(click_f.room.reject_dialog_open());
+        app::MenuEvent press_reject{};
+        press_reject.kind = app::MenuEvent::Kind::press;
+        press_reject.x = btn_x + 4;
+        press_reject.y = btn_y + 4;
+        OA_CHECK(click_f.room.handle_reject_input(press_reject));
+        OA_CHECK(!click_f.room.reject_dialog_open());
+        auto click_sent = app::LoadProbe::take_sent(click_f.room);
+        OA_CHECK(click_sent.size() == 1);
+        if (click_sent.size() == 1)
+            OA_CHECK(click_sent[0] == (std::vector<uint8_t>{0x19, 200, 0, 0, 0, 6}));
+    }
+    std::puts("installed Reject.gui headless draw: Join will be rejected in 20 seconds");
+}
+
+#if defined(__linux__)
+/// Creates a unique loopback IPv4 address in 127.<base>.<pid_hi>.<pid_lo>.
+std::string loopback_address(int base) {
+    const auto pid = static_cast<unsigned>(::getpid());
+    return "127." + std::to_string(base) + "." + std::to_string((pid >> 8) & 255) + "." +
+           std::to_string(pid & 255);
+}
+
+struct LoopbackNode {
+    std::ostringstream log{};
+    std::unique_ptr<app::LanRoom> room{};
+    std::string address{};
+    std::string error{};
+    std::atomic<bool> settled{};
+    std::atomic<bool> failed{};
+};
+
+/// Finds and joins the game, or opens it, and keeps the battle room going until `done`.
+/// `settled` follows whether this room sees every player ready.
+template <class Done>
+void settle_room(LoopbackNode& node, bool hosting, std::size_t count, Done done) {
+    const auto fail = [&](std::string error) {
+        node.error = std::move(error);
+        node.failed = true;
+    };
+    if (!hosting) {
+        for (int attempt = 0; !node.room->selection(); ++attempt) {
+            if (attempt == 100 || done())
+                return fail("the game was not listed");
+            if (auto error = node.room->search(); !error.empty())
+                return fail(std::move(error));
+        }
+    }
+    if (auto error = node.room->connect(); !error.empty())
+        return fail(std::move(error));
+    bool toggled = false;
+    while (!done()) {
+        if (auto error = node.room->poll(true); !error.empty()) {
+            if (!done())
+                fail(std::move(error));
+            return;
+        }
+        if (!hosting && !toggled && node.room->stage() == app::LanStage::seated) {
+            if (auto error = node.room->toggle_guest_ready(); !error.empty())
+                return fail(std::move(error));
+            toggled = true;
+        }
+        node.settled =
+            node.room->stage() == app::LanStage::ready && node.room->game().player_count == count;
+    }
+}
+
+/// Opens `count` real LanRoom sockets on distinct loopback addresses and settles their battle room.
+bool settle_loopback_rooms(
+    std::vector<std::unique_ptr<LoopbackNode>>& nodes,
+    std::span<const char* const> names,
+    const char* title,
+    int ip_base
+) {
+    const auto count = names.size();
+    nodes.clear();
+    nodes.reserve(count);
+    for (std::size_t i = 0; i < count; ++i) {
+        auto node = std::make_unique<LoopbackNode>();
+        node->address = loopback_address(ip_base + static_cast<int>(i));
+        node->room = std::make_unique<app::LanRoom>(i == 0, node->log);
+        if (!node->room->name(names[i], title) ||
+            !node->room->addresses(node->address, i == 0 ? "" : nodes[0]->address))
+            return false;
+        nodes.push_back(std::move(node));
+    }
+
+    std::atomic<bool> stop{};
+    auto run = [&](std::size_t idx) {
+        settle_room(*nodes[idx], idx == 0, count, [&] { return stop.load(); });
+    };
+
+    std::vector<std::thread> threads;
+    threads.emplace_back(run, 0);
+    std::this_thread::sleep_for(std::chrono::milliseconds(400));
+    for (std::size_t i = 1; i < count; ++i) {
+        threads.emplace_back(run, i);
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    }
+
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+    const auto all_settled = [&] {
+        return std::ranges::all_of(nodes, [](const auto& n) { return n->settled.load(); });
+    };
+    const auto any_failed = [&] {
+        return std::ranges::any_of(nodes, [](const auto& n) { return n->failed.load(); });
+    };
+    while (!all_settled() && !any_failed() && std::chrono::steady_clock::now() < deadline)
+        std::this_thread::sleep_for(std::chrono::milliseconds(25));
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    const bool ok = all_settled() && !any_failed();
+    stop = true;
+    for (auto& t : threads)
+        t.join();
+    if (!ok) {
+        for (std::size_t i = 0; i < count; ++i)
+            std::fprintf(
+                stderr,
+                "loopback %s (%s): %s\n%s\n",
+                names[i],
+                nodes[i]->address.c_str(),
+                nodes[i]->error.c_str(),
+                nodes[i]->log.str().c_str()
+            );
+    }
+    return ok;
+}
+
+uint8_t seat_named(const app::LanRoom& room, std::string_view name) {
+    const auto& g = room.game();
+    for (uint8_t i = 0; i < OA_KINGDOMS_PLAYER_COUNT; ++i) {
+        if (g.players[i].occupied && std::strcmp(g.players[i].name, name.data()) == 0)
+            return i;
+    }
+    return OA_KINGDOMS_PLAYER_COUNT;
+}
+
+void enter_live_play(
+    std::vector<std::unique_ptr<LoopbackNode>>& nodes,
+    std::vector<std::unique_ptr<RoomServices>>& services,
+    const oa::AssetStore* artwork,
+    const languages::TranslationTable* labels
+) {
+    services.clear();
+    for (auto& node : nodes) {
+        app::LoadProbe::reach(*node->room, app::LanStage::placed);
+        app::LoadProbe::game(*node->room).match_phase = 3;
+        services.push_back(std::make_unique<RoomServices>(*node->room, artwork, labels));
+    }
+}
+
+/// Real 3-room loopback: a peer that goes silent on the wire is counted down in Reject.gui
+/// and dropped with 0x19 reason 6 at timeout + 20 s on the scaled clock, killing its units.
+void test_loopback_three_rooms_stall_drop(
+    const oa::AssetStore* artwork, const languages::TranslationTable* labels
+) {
+    constexpr std::array<const char*, 3> names{"Ada", "Bea", "Cy"};
+    std::vector<std::unique_ptr<LoopbackNode>> nodes;
+    OA_CHECK(settle_loopback_rooms(nodes, names, "Stall3", 85));
+    if (nodes.size() != 3)
+        return;
+
+    std::vector<std::unique_ptr<RoomServices>> svc;
+    enter_live_play(nodes, svc, artwork, labels);
+    const uint8_t cy_on_ada = seat_named(*nodes[0]->room, "Cy");
+    const uint8_t bea_on_ada = seat_named(*nodes[0]->room, "Bea");
+    const uint8_t cy_on_bea = seat_named(*nodes[1]->room, "Cy");
+    OA_CHECK(cy_on_ada < OA_KINGDOMS_PLAYER_COUNT);
+    OA_CHECK(bea_on_ada < OA_KINGDOMS_PLAYER_COUNT);
+    OA_CHECK(cy_on_bea < OA_KINGDOMS_PLAYER_COUNT);
+    if (cy_on_ada >= OA_KINGDOMS_PLAYER_COUNT || bea_on_ada >= OA_KINGDOMS_PLAYER_COUNT ||
+        cy_on_bea >= OA_KINGDOMS_PLAYER_COUNT)
+        return;
+
+    svc[0]->place_unit(cy_on_ada, 3);
+    svc[0]->place_unit(cy_on_ada, 4);
+    nodes[0]->room->state().reports.active = 1;
+
+    // Drive all three scaled clocks to t = 5.0s (150 scaled ticks) and exchange real 0x02 pings.
+    for (auto& s : svc)
+        s->clock.seconds = 5.0;
+    for (auto& n : nodes) {
+        n->room->send_ping();
+        OA_CHECK(n->room->flush(150, true));
+    }
+    const auto ping_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (std::chrono::steady_clock::now() < ping_deadline &&
+           (nodes[0]->room->game().players[bea_on_ada].clock_sample != 150 ||
+            nodes[0]->room->game().players[cy_on_ada].clock_sample != 150 ||
+            nodes[1]->room->game().players[cy_on_bea].clock_sample != 150)) {
+        for (auto& s : svc)
+            OA_CHECK(s->dispatch());
+        for (auto& n : nodes)
+            OA_CHECK(n->room->flush(150, true));
+    }
+    // Drain any in-flight 0x02 ping replies while all three clocks are still at t = 5.0s.
+    const auto drain_until = std::chrono::steady_clock::now() + std::chrono::milliseconds(200);
+    while (std::chrono::steady_clock::now() < drain_until) {
+        for (auto& s : svc)
+            OA_CHECK(s->dispatch());
+        for (auto& n : nodes)
+            OA_CHECK(n->room->flush(150, true));
+    }
+    // Clock samples came purely from wire traffic, never written by hand.
+    OA_CHECK(nodes[0]->room->game().players[bea_on_ada].clock_sample == 150);
+    OA_CHECK(nodes[0]->room->game().players[cy_on_ada].clock_sample == 150);
+    OA_CHECK(nodes[1]->room->game().players[cy_on_bea].clock_sample == 150);
+
+    // Both guests' records are waiting when Ada next looks, 31 s after the last ones. The late-player
+    // scan runs once, after all of them: neither guest is counted down.
+    svc[0]->clock.seconds = 36.0;
+    svc[1]->clock.seconds = 36.0;
+    svc[2]->clock.seconds = 36.0;
+    for (const std::size_t guest : {std::size_t{1}, std::size_t{2}}) {
+        nodes[guest]->room->send_ping();
+        OA_CHECK(nodes[guest]->room->flush(1080, true));
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    OA_CHECK(svc[0]->dispatch());
+    OA_CHECK(nodes[0]->room->game().players[bea_on_ada].clock_sample == 1080);
+    OA_CHECK(nodes[0]->room->game().players[cy_on_ada].clock_sample == 1080);
+    OA_CHECK(!nodes[0]->room->reject_dialog_open());
+    OA_CHECK(nodes[0]->log.str().find("will be rejected") == std::string::npos);
+    for (auto& s : svc)
+        s->clock.seconds = 5.0;
+    app::LoadProbe::game(*nodes[0]->room).players[bea_on_ada].clock_sample = 150;
+    app::LoadProbe::game(*nodes[0]->room).players[cy_on_ada].clock_sample = 150;
+
+    // Ada's own clock runs on past the silent player's last update. A live match does not wait
+    // for that update: a dispatch comes back at once and the match is still good.
+    app::LoadProbe::game(*nodes[0]->room).players[0].body_tick = 600;
+    const auto before_dispatch = std::chrono::steady_clock::now();
+    OA_CHECK(svc[0]->dispatch());
+    OA_CHECK(std::chrono::steady_clock::now() - before_dispatch < std::chrono::seconds(1));
+
+    // Cy goes silent. Advance the scaled clock to t = 36.0s while Bea keeps pinging over the wire.
+    svc[0]->clock.seconds = 36.0;
+    svc[1]->clock.seconds = 36.0;
+    nodes[1]->room->send_ping();
+    OA_CHECK(nodes[1]->room->flush(1080, true));
+    const auto bea_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (std::chrono::steady_clock::now() < bea_deadline &&
+           nodes[0]->room->game().players[bea_on_ada].clock_sample != 1080) {
+        OA_CHECK(svc[0]->dispatch());
+        OA_CHECK(nodes[0]->room->flush(1080, true));
+    }
+    OA_CHECK(nodes[0]->room->game().players[bea_on_ada].clock_sample == 1080);
+    OA_CHECK(svc[0]->dispatch());
+    OA_CHECK(nodes[0]->room->reject_dialog_open());
+    OA_CHECK(nodes[0]->room->reject_dialog_message() == "Cy will be rejected in 19 seconds");
+    OA_CHECK(nodes[0]->log.str().find("Cy will be rejected in 19 seconds\n") != std::string::npos);
+    OA_CHECK(nodes[0]->room->game().players[cy_on_ada].occupied == 1);
+
+    // Advance the scaled clock to t = 55.0s (Cy silent 50.0s == timeout 30 + grace 20).
+    svc[0]->clock.seconds = 55.0;
+    svc[1]->clock.seconds = 55.0;
+    OA_CHECK(svc[0]->dispatch());
+    OA_CHECK(nodes[0]->room->flush(1650, true));
+    OA_CHECK(!nodes[0]->room->reject_dialog_open());
+    OA_CHECK(nodes[0]->room->game().players[cy_on_ada].occupied == 0);
+    OA_CHECK(nodes[0]->room->game().player_count == 2);
+    OA_CHECK(svc[0]->removed_slots == (std::vector<uint16_t>{3, 4}));
+    OA_CHECK(svc[0]->submitted_reports == (std::vector<std::pair<int32_t, uint8_t>>{{3, 3}}));
+
+    // Bea receives Ada's 0x19 reason-6 broadcast over the wire and drops Cy too.
+    const auto drop_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (std::chrono::steady_clock::now() < drop_deadline &&
+           nodes[1]->room->game().players[cy_on_bea].occupied != 0) {
+        OA_CHECK(svc[1]->dispatch());
+        OA_CHECK(nodes[1]->room->flush(1650, true));
+    }
+    OA_CHECK(nodes[1]->room->game().players[cy_on_bea].occupied == 0);
+    OA_CHECK(nodes[1]->room->game().player_count == 2);
+    std::puts("loopback 3-room stall drop: Cy counted down and dropped with 0x19 reason 6");
+}
+
+/// Real 3-room loopback: closing a peer's socket removes it through DirectPlay's destroy-player
+/// system message (and migrates the host mark when the host's socket closes).
+void test_loopback_three_rooms_socket_close(
+    const oa::AssetStore* artwork, const languages::TranslationTable* labels
+) {
+    // Part 1: the peer occupying Ada's primary remote_id closes its socket; Ada and the other
+    // guest drop it via DPSYS_DESTROYPLAYERORGROUP, Ada switches remote_id to the surviving
+    // mirrored seat (skipping a computer seat), and closing the last peer stops Ada's dispatch.
+    {
+        constexpr std::array<const char*, 3> names{"Ada", "Bea", "Cy"};
+        std::vector<std::unique_ptr<LoopbackNode>> nodes;
+        OA_CHECK(settle_loopback_rooms(nodes, names, "CloseGuest3", 89));
+        if (nodes.size() != 3)
+            return;
+        std::vector<std::unique_ptr<RoomServices>> svc;
+        enter_live_play(nodes, svc, artwork, labels);
+        auto& ada_game = app::LoadProbe::game(*nodes[0]->room);
+        const std::size_t first_idx =
+            nodes[1]->room->game().players[0].directplay_id == ada_game.players[1].directplay_id
+                ? 1
+                : 2;
+        const std::size_t second_idx = 3 - first_idx;
+        const char* first_name = names[first_idx];
+        const char* second_name = names[second_idx];
+        const uint8_t first_on_ada = seat_named(*nodes[0]->room, first_name);
+        const uint8_t second_on_ada = seat_named(*nodes[0]->room, second_name);
+        const uint8_t first_on_second = seat_named(*nodes[second_idx]->room, first_name);
+        OA_CHECK(
+            first_on_ada == 1 && second_on_ada == 2 && first_on_second < OA_KINGDOMS_PLAYER_COUNT
+        );
+        if (first_on_ada < OA_KINGDOMS_PLAYER_COUNT)
+            svc[0]->place_unit(first_on_ada, 5);
+        // Place a watcher seat on slot 3 (status 4: occupied, neither local nor mirrored)
+        // so remote_id selection must skip non-mirrored seats.
+        ada_game.players[3].occupied = 1;
+        ada_game.players[3].status = 4;
+        ada_game.players[3].index = 3;
+        ada_game.players[3].player_info = 4;
+        ada_game.players[3].directplay_id = ada_game.players[0].directplay_id;
+
+        // Close first guest's socket cleanly (host_close -> engine_close -> delete_player).
+        svc[first_idx].reset();
+        nodes[first_idx]->room.reset();
+
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+        while (std::chrono::steady_clock::now() < deadline &&
+               (nodes[0]->room->game().players[first_on_ada].occupied != 0 ||
+                nodes[second_idx]->room->game().players[first_on_second].occupied != 0)) {
+            OA_CHECK(svc[0]->dispatch());
+            OA_CHECK(svc[second_idx]->dispatch());
+        }
+        OA_CHECK(nodes[0]->room->game().players[first_on_ada].occupied == 0);
+        OA_CHECK(nodes[0]->room->game().player_count == 2);
+        OA_CHECK(svc[0]->removed_slots == (std::vector<uint16_t>{5}));
+        OA_CHECK(nodes[second_idx]->room->game().players[first_on_second].occupied == 0);
+        OA_CHECK(nodes[second_idx]->room->game().player_count == 2);
+
+        // Close the last remaining peer: its units go and the match plays on alone.
+        svc[0]->place_unit(second_on_ada, 6);
+        svc[second_idx].reset();
+        nodes[second_idx]->room.reset();
+        const auto last_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+        while (std::chrono::steady_clock::now() < last_deadline &&
+               nodes[0]->room->game().players[second_on_ada].occupied != 0)
+            OA_CHECK(svc[0]->dispatch());
+        OA_CHECK(nodes[0]->room->game().players[second_on_ada].occupied == 0);
+        OA_CHECK(svc[0]->removed_slots == (std::vector<uint16_t>{5, 6}));
+        OA_CHECK(svc[0]->dispatch());
+        OA_CHECK(
+            nodes[0]->log.str().find("The other Kingdoms player left the game.") !=
+            std::string::npos
+        );
+    }
+
+    // Part 2: host Ada closes its socket; Bea and Cy drop Ada via DPSYS_DESTROYPLAYERORGROUP
+    // and elect the same highest remaining human DirectPlay id as host.
+    {
+        constexpr std::array<const char*, 3> names{"Ada", "Bea", "Cy"};
+        std::vector<std::unique_ptr<LoopbackNode>> nodes;
+        OA_CHECK(settle_loopback_rooms(nodes, names, "CloseHost3", 93));
+        if (nodes.size() != 3)
+            return;
+        std::vector<std::unique_ptr<RoomServices>> svc;
+        enter_live_play(nodes, svc, artwork, labels);
+        const uint8_t ada_on_bea = seat_named(*nodes[1]->room, "Ada");
+        const uint8_t ada_on_cy = seat_named(*nodes[2]->room, "Ada");
+        const uint32_t bea_id = nodes[1]->room->game().players[0].directplay_id;
+        const uint32_t cy_id = nodes[2]->room->game().players[0].directplay_id;
+        const int32_t expected_host = static_cast<int32_t>(std::max(bea_id, cy_id));
+
+        svc[0].reset();
+        nodes[0]->room.reset();
+
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+        while (std::chrono::steady_clock::now() < deadline &&
+               (nodes[1]->room->game().players[ada_on_bea].occupied != 0 ||
+                nodes[2]->room->game().players[ada_on_cy].occupied != 0)) {
+            OA_CHECK(svc[1]->dispatch());
+            OA_CHECK(svc[2]->dispatch());
+        }
+        OA_CHECK(nodes[1]->room->game().players[ada_on_bea].occupied == 0);
+        OA_CHECK(nodes[2]->room->game().players[ada_on_cy].occupied == 0);
+        OA_CHECK(nodes[1]->room->game().player_count == 2);
+        OA_CHECK(nodes[2]->room->game().player_count == 2);
+        OA_CHECK(nodes[1]->room->host_id() == expected_host);
+        OA_CHECK(nodes[2]->room->host_id() == expected_host);
+
+        // The two survivors still hear each other without the first host.
+        const uint8_t cy_on_bea = seat_named(*nodes[1]->room, "Cy");
+        const uint8_t bea_on_cy = seat_named(*nodes[2]->room, "Bea");
+        for (const std::size_t i : {std::size_t{1}, std::size_t{2}}) {
+            svc[i]->clock.seconds = 7.0;
+            nodes[i]->room->send_ping();
+            OA_CHECK(nodes[i]->room->flush(210, true));
+        }
+        const auto heard = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+        while (std::chrono::steady_clock::now() < heard &&
+               (nodes[1]->room->game().players[cy_on_bea].clock_sample != 210 ||
+                nodes[2]->room->game().players[bea_on_cy].clock_sample != 210)) {
+            OA_CHECK(svc[1]->dispatch());
+            OA_CHECK(svc[2]->dispatch());
+        }
+        OA_CHECK(nodes[1]->room->game().players[cy_on_bea].clock_sample == 210);
+        OA_CHECK(nodes[2]->room->game().players[bea_on_cy].clock_sample == 210);
+    }
+    std::puts("loopback 3-room socket close: destroy-player and host handover over real sockets");
+}
+
+/// Real 2-room loopback: 0x2E map download travels over the wire from host to guest onto disk.
+void test_loopback_map_download_over_wire() {
+    std::random_device rng;
+    const auto tag = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) +
+                     "-" + std::to_string(rng());
+    const auto temp_root =
+        std::filesystem::temp_directory_path() / ("oa-kingdoms-wire-map-test-" + tag);
+    std::error_code ec;
+    std::filesystem::remove_all(temp_root, ec);
+    const auto host_dir = temp_root / "host";
+    const auto guest_dir = temp_root / "guest";
+    std::filesystem::create_directories(host_dir / "MAPS", ec);
+    std::filesystem::create_directories(guest_dir, ec);
+
+    std::vector<uint8_t> map_bytes(1500);
+    for (std::size_t i = 0; i < map_bytes.size(); ++i)
+        map_bytes[i] = static_cast<uint8_t>((i * 53u + 7u) & 0xffu);
+    {
+        std::ofstream out(host_dir / "MAPS" / "arena.kmp", std::ios::binary);
+        out.write(
+            reinterpret_cast<const char*>(map_bytes.data()),
+            static_cast<std::streamsize>(map_bytes.size())
+        );
+    }
+
+    constexpr std::array<const char*, 2> names{"Host", "Join"};
+    std::vector<std::unique_ptr<LoopbackNode>> nodes;
+    OA_CHECK(settle_loopback_rooms(nodes, names, "MapWire2", 97));
+    if (nodes.size() != 2) {
+        std::filesystem::remove_all(temp_root, ec);
+        return;
+    }
+
+    auto& host = *nodes[0]->room;
+    auto& guest = *nodes[1]->room;
+    ClockBox hclock{2.0}, gclock{2.0};
+    video::DisplayTables hdisp{}, gdisp{};
+    video::Countdowns htimers{}, gtimers{};
+    video::video_set_time_scale(hdisp, 30, htimers, {.context = &hclock, .seconds = read_clock});
+    video::video_set_time_scale(gdisp, 30, gtimers, {.context = &gclock, .seconds = read_clock});
+    host.bind_load_clock(hdisp, {.context = &hclock, .seconds = read_clock});
+    guest.bind_load_clock(gdisp, {.context = &gclock, .seconds = read_clock});
+    host.bind_transfer_store(nullptr, host_dir);
+    guest.bind_transfer_store(nullptr, guest_dir);
+    app::LoadProbe::prepare_mission(host);
+    app::LoadProbe::prepare_mission(guest);
+
+    OA_CHECK(host.start_host());
+    std::string host_err, guest_err;
+    std::thread th([&] { host_err = host.start_loading(); });
+    std::thread tg([&] {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(15);
+        while (guest.stage() < app::LanStage::starting &&
+               std::chrono::steady_clock::now() < deadline) {
+            if (auto err = guest.poll(false); !err.empty()) {
+                guest_err = err;
+                return;
+            }
+        }
+        guest_err = guest.start_loading();
+    });
+    th.join();
+    tg.join();
+    OA_CHECK(host_err.empty());
+    OA_CHECK(guest_err.empty());
+
+    // Enter loading phase (phase 1) where 0x2E is admitted, and request the map over the wire.
+    app::LoadProbe::reach(host, app::LanStage::loading);
+    app::LoadProbe::reach(guest, app::LanStage::loading);
+    app::LoadProbe::game(host).match_phase = 1;
+    app::LoadProbe::game(guest).match_phase = 1;
+
+    OA_CHECK(guest.request_map_file("MAPS\\arena.kmp", guest.game().players[1]));
+    OA_CHECK(guest.file_transfer_pending() == 1);
+    OA_CHECK(guest.flush(60, true));
+
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(15);
+    while (std::chrono::steady_clock::now() < deadline && guest.file_transfer_pending() != 0) {
+        OA_CHECK(host.poll_load(&host, [](void*) { return 1u; }));
+        OA_CHECK(guest.poll_load(&guest, [](void*) { return 1u; }));
+    }
+    OA_CHECK(guest.file_transfer_pending() == 0);
+    OA_CHECK(guest.file_transfer_progress() == 100);
+
+    std::ifstream in(guest_dir / "MAPS" / "arena.kmp", std::ios::binary);
+    std::vector<uint8_t> got(
+        (std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>()
+    );
+    OA_CHECK(got == map_bytes);
+    std::filesystem::remove_all(temp_root, ec);
+    std::puts("loopback 2-room 0x2E download: 1500 bytes received over wire onto disk");
+}
+
+/// Two headless matches on fixed steps keep together: one waits for the other's update of the
+/// tick just played while that player still has units, and not at all otherwise.
+void test_fixed_steps_wait_for_the_owner(
+    std::vector<std::unique_ptr<LoopbackNode>>& nodes,
+    std::vector<std::unique_ptr<RoomServices>>& svc
+) {
+    using Clock = std::chrono::steady_clock;
+    constexpr auto delay = std::chrono::milliseconds(300);
+    auto& game = app::LoadProbe::game(*nodes[0]->room);
+    const auto later = [&](auto send) {
+        return std::thread([&nodes, send, delay] {
+            std::this_thread::sleep_for(delay);
+            send(app::LoadProbe::delivery(*nodes[1]->room));
+            (void)nodes[1]->room->flush(60, true);
+        });
+    };
+    const auto timed = [&] {
+        const auto began = Clock::now();
+        OA_CHECK(svc[0]->dispatch(app::LanPace::locked));
+        return Clock::now() - began;
+    };
+
+    // Without units there is nothing left to wait for.
+    game.players[0].body_tick = 100;
+    game.players[1].body_tick = 99;
+    OA_CHECK(timed() < delay);
+
+    // The owner's update of tick 100, with no change in it, ends the wait.
+    svc[0]->place_unit(1, 2);
+    game.unit_def_count = static_cast<int32_t>(svc[0]->defs.size());
+    game.type_id_bits = 1;
+    svc[0]->stream_hooks.settle = [](void*, KingdomsUnit&) {};
+    svc[0]->stream_hooks.full = [](void*, KingdomsUnit&, oa::netgame::BitReader&) {};
+    const auto owner = nodes[1]->room->game().players[0].directplay_id;
+    auto other = later([owner](records::RecordSession& out) {
+        const std::array<uint8_t, 10> update{0x2c, 0x0a, 0, 100, 0, 0, 0, 0xff, 0xff, 0};
+        (void)records::net_broadcast_record(out, owner, update);
+    });
+    auto waited = timed();
+    other.join();
+    OA_CHECK(waited >= delay && waited < std::chrono::seconds(5));
+    OA_CHECK(game.players[1].body_tick == 100);
+
+    // So does a pause from the other machine.
+    game.players[0].body_tick = 101;
+    other = later([](records::RecordSession& out) { records::net_broadcast_pause_toggle(out); });
+    waited = timed();
+    other.join();
+    OA_CHECK(waited >= delay && waited < std::chrono::seconds(5));
+    OA_CHECK((game.pause_bit & OA_KINGDOMS_PAUSE_BIT) != 0);
+
+    // Level with the other machine, the match still takes in what has arrived.
+    game.players[1].body_tick = 101;
+    game.pause_bit = 0;
+    game.players[1].clock_sample = 0xffff;
+    records::net_broadcast_pause_toggle(app::LoadProbe::delivery(*nodes[1]->room));
+    OA_CHECK(nodes[1]->room->flush(90, true));
+    std::this_thread::sleep_for(delay);
+    (void)timed();
+    OA_CHECK(game.players[1].clock_sample != 0xffff);
+
+    // A silent player is counted down here too, dropped, and leaves the session afterwards.
+    svc[0]->clock.seconds = 100.0;
+    game.players[1].clock_sample = 3000 - 31 * 30;
+    OA_CHECK(timed() < delay);
+    OA_CHECK(nodes[0]->room->reject_dialog_open());
+    game.players[1].clock_sample = 3000 - 50 * 30;
+    OA_CHECK(svc[0]->dispatch());
+    OA_CHECK(game.players[1].occupied == 0);
+    const auto left = [&] {
+        return nodes[0]->log.str().find("The other Kingdoms player left the game.") !=
+               std::string::npos;
+    };
+    OA_CHECK(!left());
+    svc[1].reset();
+    nodes[1]->room.reset();
+    // A fixed step has nobody left to wait for or hear.
+    std::this_thread::sleep_for(delay);
+    for (int step = 0; step < 50; ++step)
+        OA_CHECK(svc[0]->dispatch(app::LanPace::locked));
+    OA_CHECK(!left());
+    const auto deadline = Clock::now() + std::chrono::seconds(10);
+    bool heard = true;
+    while (heard && Clock::now() < deadline && !left())
+        heard = svc[0]->dispatch();
+    OA_CHECK(heard && left());
+
+    // Once they have gone, nothing more is put on the wire.
+    const auto sent = [&] {
+        const auto text = nodes[0]->log.str();
+        std::size_t count = 0;
+        for (auto at = text.find("Kingdoms sent frame"); at != std::string::npos;
+             at = text.find("Kingdoms sent frame", at + 1))
+            ++count;
+        return count;
+    };
+    const auto before = sent();
+    OA_CHECK(before > 0);
+    records::net_broadcast_pause_toggle(app::LoadProbe::delivery(*nodes[0]->room));
+    OA_CHECK(nodes[0]->room->flush(120, true));
+    OA_CHECK(sent() == before);
+}
+
+/// Real 2-room loopback: a 0x23 integrity record sent over the wire posts 12 notices on channel 8.
+void test_loopback_integrity_record_over_wire(
+    const oa::AssetStore* artwork, const languages::TranslationTable* labels
+) {
+    constexpr std::array<const char*, 2> names{"Host", "Join"};
+    std::vector<std::unique_ptr<LoopbackNode>> nodes;
+    OA_CHECK(settle_loopback_rooms(nodes, names, "Integrity2", 100));
+    if (nodes.size() != 2)
+        return;
+
+    std::vector<std::unique_ptr<RoomServices>> svc;
+    enter_live_play(nodes, svc, artwork, labels);
+    const uint32_t guest_id = nodes[1]->room->game().players[0].directplay_id;
+
+    std::array<uint8_t, 17> rec{};
+    rec[0] = 0x23;
+    bytes::store_le32(rec.data() + 1, guest_id);
+    for (std::size_t i = 5; i < rec.size(); ++i)
+        rec[i] = static_cast<uint8_t>(i * 17u);
+
+    OA_CHECK(
+        records::net_broadcast_record(app::LoadProbe::delivery(*nodes[1]->room), guest_id, rec) != 0
+    );
+    OA_CHECK(nodes[1]->room->flush(30, true));
+
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (std::chrono::steady_clock::now() < deadline && svc[0]->chats.size() < 12)
+        OA_CHECK(svc[0]->dispatch());
+
+    OA_CHECK(svc[0]->chats.size() == 12);
+    for (const auto& entry : svc[0]->chats) {
+        OA_CHECK(entry.text == "Join has modified his executable.  Game integrity breached.");
+        OA_CHECK(entry.channel == 8);
+        OA_CHECK(entry.seat == 1);
+    }
+    std::puts("loopback 2-room 0x23 integrity record: 12 notices posted on channel 8");
+    test_fixed_steps_wait_for_the_owner(nodes, svc);
+}
+
+/// One machine of a live battle, loaded from the installed game.
+struct LiveSide {
+    oa::AssetStore store;
+    app::BattleKeyboard keyboard{};
+    std::optional<surface::Frame> frame{};
+    app::GroundPicture ground{};
+    std::shared_ptr<app::LiveBattle> battle{};
+    std::optional<bool> victory{};
+    std::vector<std::string> messages{};
+    std::string report{};
+    std::string problem{};
+    bool completed{};
+
+    explicit LiveSide(const std::filesystem::path& game_dir) : store(game_dir) {
+        (void)store.discover(oa::kingdoms_discovery_plan());
+    }
+
+    void load(app::LanRoom& room) {
+        battle = app::begin_battle();
+        ground.viewport = {640, 480};
+        problem = app::check_terrain(
+            keyboard,
+            store,
+            room.host_info().map_name,
+            false,
+            0,
+            frame,
+            report,
+            completed,
+            7,
+            {},
+            nullptr,
+            false,
+            &ground,
+            battle.get(),
+            nullptr,
+            &room
+        );
+        if (problem.empty() && !frame)
+            frame.emplace(640, 480);
+    }
+
+    /// Plays in real time until `done`, for `seconds` at most.
+    template <class Done>
+    bool play(double seconds, Done done) {
+        const auto limit =
+            std::chrono::steady_clock::now() + std::chrono::duration<double>(seconds);
+        while (problem.empty() && std::chrono::steady_clock::now() < limit) {
+            problem = app::step_battle(*battle, victory, store, *frame, false, messages);
+            if (done())
+                return problem.empty();
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+        return false;
+    }
+
+    /// Full-strength white pixels where the original draws the slowing-down line, (6,418) to
+    /// (174,429) of a 640x480 screen.
+    int white_line_pixels() const {
+        int count = 0;
+        for (int32_t y = 418; y < 430; ++y)
+            for (int32_t x = 6; x < 175; ++x)
+                count += (frame->pixels()[y * frame->stride() + x] & 0x7fff) == 0x7fff;
+        return count;
+    }
+};
+
+/// The names of the two players. The program in the capture of the original slowed down for a
+/// player called Host, so the guest has that name here.
+constexpr const char* live_names[] = {"Join", "Host"};
+
+/// Opens one room of the live battle.
+bool open_live_room(LoopbackNode& node, const std::string& own, const std::string& host) {
+    const bool hosting = host.empty();
+    node.address = own;
+    node.room = std::make_unique<app::LanRoom>(hosting, node.log);
+    return node.room->name(live_names[hosting ? 0 : 1], "Live2") && node.room->addresses(own, host);
+}
+
+/// The length of the match on fixed steps, in ticks.
+constexpr uint32_t fixed_ticks = 40;
+
+/// The guest's program: joins, loads and plays until its host's program stops it.
+/// @param fixed play `fixed_ticks` fixed steps, each later than the host's, then wait
+/// @return the exit status, which is only reached after a failure
+int play_live_guest(const char* own, const char* host, bool fixed) {
+    LoopbackNode node{};
+    LiveSide side(oa::test::kingdoms_game_directory());
+    if (!open_live_room(node, own, host))
+        return 1;
+    settle_room(node, false, 2, [&] { return node.room->stage() >= app::LanStage::starting; });
+    if (!node.failed) {
+        side.load(*node.room);
+        if (fixed) {
+            const auto& game = node.room->game();
+            while (side.problem.empty() && game.sim_tick < fixed_ticks) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(30));
+                side.problem = app::step_battle(
+                    *side.battle, side.victory, side.store, *side.frame, true, side.messages
+                );
+            }
+            if (side.problem.empty())
+                (void)::pause();
+        } else {
+            (void)side.play(60, [] { return false; });
+        }
+    }
+    std::fprintf(
+        stderr,
+        "live guest: '%s' '%s'\n%s\n",
+        node.error.c_str(),
+        side.problem.c_str(),
+        side.report.c_str()
+    );
+    return 1;
+}
+
+/// The guest's program, started beside this one, as a player's own machine runs it.
+struct GuestProgram {
+    pid_t pid{};
+
+    GuestProgram(const char* mode, const std::string& own, const std::string& host) {
+        pid = ::fork();
+        if (pid == 0) {
+            ::execl(
+                "/proc/self/exe",
+                "lan_control_test",
+                mode,
+                own.c_str(),
+                host.c_str(),
+                static_cast<char*>(nullptr)
+            );
+            ::_exit(127);
+        }
+    }
+
+    GuestProgram(const GuestProgram&) = delete;
+    GuestProgram& operator=(const GuestProgram&) = delete;
+
+    ~GuestProgram() {
+        if (pid > 0) {
+            (void)::kill(pid, SIGKILL);
+            (void)::waitpid(pid, nullptr, 0);
+        }
+    }
+};
+
+/// A live battle between two programs. The guest's is stopped, and the host's battle slows,
+/// names the guest, offers to reject it, and plays on once the match is decided.
+void test_live_battle_with_a_silent_guest() {
+    const auto game_dir = oa::test::kingdoms_game_directory();
+    if (game_dir.empty())
+        return;
+    const auto host_address = loopback_address(103);
+    LoopbackNode node{};
+    OA_CHECK(open_live_room(node, host_address, ""));
+    auto& host_room = *node.room;
+
+    // The player's options reach the rules of the match, within 30 to 150 seconds.
+    oa::kingdoms::platform::Options options{};
+    host_room.read_drop_rule(options);
+    OA_CHECK(host_room.settings().multi_timeout_secs == 60);
+    OA_CHECK(host_room.settings().can_drop_player == 1);
+    options.set_dword("GameOptions", "MultiTimeOutSecs", 151);
+    options.set_flag("GameOptions", "CanDropPlayer", false);
+    host_room.read_drop_rule(options);
+    OA_CHECK(host_room.settings().multi_timeout_secs == 150);
+    OA_CHECK(host_room.settings().can_drop_player == 0);
+    options.set_dword("GameOptions", "MultiTimeOutSecs", 29);
+    options.set_flag("GameOptions", "CanDropPlayer", true);
+    host_room.read_drop_rule(options);
+    OA_CHECK(host_room.settings().multi_timeout_secs == 30);
+    OA_CHECK(host_room.settings().can_drop_player == 1);
+
+    const GuestProgram guest("--live-guest", loopback_address(104), host_address);
+    OA_CHECK(guest.pid > 0);
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+    settle_room(node, true, 2, [&] {
+        return node.settled || std::chrono::steady_clock::now() > deadline;
+    });
+    OA_CHECK(node.settled && host_room.start_host());
+    if (!node.settled) {
+        std::fprintf(stderr, "live host: '%s'\n%s\n", node.error.c_str(), node.log.str().c_str());
+        return;
+    }
+    LiveSide host(game_dir);
+    auto& game = app::LoadProbe::game(host_room);
+    host.load(host_room);
+    const bool played =
+        host.problem.empty() && host.play(20, [&] { return game.players[1].body_tick >= 15; });
+    OA_CHECK(played);
+    if (!played) {
+        std::fprintf(stderr, "live host: '%s'\n%s\n", host.problem.c_str(), host.report.c_str());
+        return;
+    }
+    OA_CHECK(::kill(guest.pid, SIGSTOP) == 0);
+
+    // The loaded match can ask for files over the wire.
+    OA_CHECK(host_room.request_map_file("maps\\absent.kmp", game.players[0]));
+
+    // The host's own keys still reach its battle beside the room's window.
+    app::MenuEvent pause{};
+    pause.kind = app::MenuEvent::Kind::key;
+    pause.key = app::installed_key_for_command(*host.battle, "TogglePause");
+    OA_CHECK(pause.key != 0);
+    (void)app::battle_input(*host.battle, pause, host.messages);
+    OA_CHECK(host.play(2, [&] { return (game.pause_bit & OA_KINGDOMS_PAUSE_BIT) != 0; }));
+    (void)app::battle_input(*host.battle, pause, host.messages);
+    OA_CHECK(host.play(2, [&] { return (game.pause_bit & OA_KINGDOMS_PAUSE_BIT) == 0; }));
+    OA_CHECK(host.white_line_pixels() == 0);
+
+    // 450 ticks behind: the battle says whom it waits for. Only the host's tick is moved on.
+    // The original's "Slowing down to wait for Host" has 596 white pixels.
+    game.sim_tick += 460;
+    OA_CHECK(host.play(2, [&] { return host.white_line_pixels() == 596; }));
+    const auto corner = [&] { return host.frame->pixels()[470 * host.frame->stride() + 300]; };
+    const uint16_t bright = corner();
+
+    // 31 seconds without a word: the window opens, over a picture at half strength.
+    OA_CHECK(!host_room.reject_dialog_open());
+    game.players[1].clock_sample -= 31 * 30;
+    OA_CHECK(host.play(2, [&] { return host_room.reject_dialog_open(); }));
+    OA_CHECK(host.play(1, [&] { return host.white_line_pixels() == 0; }));
+    OA_CHECK((bright & 0x7fff) != 0);
+    OA_CHECK(corner() == ((bright >> 1) & 0x3def));
+    // The frame of the original's window, from a capture: its top two rows and its left column.
+    const auto shown = [&](int32_t x, int32_t y) {
+        return host.frame->pixels()[y * host.frame->stride() + x] & 0x7fff;
+    };
+    OA_CHECK(shown(300, 111) == 0x420f);
+    OA_CHECK(shown(300, 112) == 0x2949);
+    OA_CHECK(shown(13, 200) == 0x4630);
+    OA_CHECK(shown(14, 200) == 0x20e8);
+
+    // The original's window lies at (13,111) of its 640x480 screen, so the door of its Reject
+    // button is at (440,285) there. A press on it drops the player and tells them.
+    app::MenuEvent press{};
+    press.kind = app::MenuEvent::Kind::press;
+    press.x = 440;
+    press.y = 285;
+    const auto guest_id = game.players[1].directplay_id;
+    (void)app::battle_input(*host.battle, press, host.messages);
+    OA_CHECK(!host_room.reject_dialog_open());
+    OA_CHECK(game.players[1].occupied == 0);
+    std::array<uint8_t, 4> id{};
+    bytes::store_le32(id.data(), guest_id);
+    std::string rejected = "19";
+    for (const uint8_t byte : id) {
+        constexpr const char* digits = "0123456789abcdef";
+        rejected += digits[byte >> 4];
+        rejected += digits[byte & 15];
+    }
+    OA_CHECK(node.log.str().find(rejected + "06") != std::string::npos);
+
+    // The result is first looked at in tick 900. The match is played on under it, and is
+    // announced once, until the finish deadline has gone.
+    OA_CHECK(game.finish_clock < 0);
+    game.sim_tick = 890;
+    OA_CHECK(host.play(5, [&] { return game.finish_clock >= 0; }));
+    const auto decided = game.sim_tick;
+    OA_CHECK(!host.victory);
+    OA_CHECK(host.play(10, [&] { return host.victory.has_value(); }));
+    OA_CHECK(host.victory == true);
+    OA_CHECK(game.sim_tick >= decided + 60);
+    OA_CHECK(std::ranges::count_if(host.messages, [](const std::string& line) {
+                 return line.starts_with("Network battle at tick ");
+             }) == 2);
+
+    // A match on fixed steps ends on its last picture instead, even with its deadline at the
+    // clock's first tick.
+    game.link_flags = static_cast<uint16_t>(game.link_flags & ~OA_KINGDOMS_LINK_LOCAL_LOST);
+    game.finish_clock = 0;
+    const auto last = game.sim_tick;
+    host.problem =
+        app::step_battle(*host.battle, host.victory, host.store, *host.frame, true, host.messages);
+    OA_CHECK(host.problem.empty() && game.sim_tick == last);
+    std::puts("live 2-room battle: slowed, rejected the silent guest and played on to victory");
+}
+
+/// A headless match on fixed steps against a slower program. The host is done first, and still
+/// waits for the guest's update of the last tick before it closes.
+void test_fixed_match_hears_the_last_update() {
+    const auto game_dir = oa::test::kingdoms_game_directory();
+    if (game_dir.empty())
+        return;
+    const auto host_address = loopback_address(105);
+    LoopbackNode node{};
+    OA_CHECK(open_live_room(node, host_address, ""));
+    const GuestProgram guest("--fixed-guest", loopback_address(106), host_address);
+    OA_CHECK(guest.pid > 0);
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+    settle_room(node, true, 2, [&] {
+        return node.settled || std::chrono::steady_clock::now() > deadline;
+    });
+    OA_CHECK(node.settled && node.room->start_host());
+    if (!node.settled) {
+        std::fprintf(stderr, "fixed host: '%s'\n%s\n", node.error.c_str(), node.log.str().c_str());
+        return;
+    }
+    const std::string map = node.room->host_info().map_name;
+    const auto play = [&](app::LanRoom* room) {
+        LiveSide side(game_dir);
+        const auto problem = app::check_terrain(
+            side.keyboard,
+            side.store,
+            map,
+            false,
+            fixed_ticks,
+            side.frame,
+            side.report,
+            side.completed,
+            7,
+            {},
+            nullptr,
+            false,
+            nullptr,
+            nullptr,
+            nullptr,
+            room
+        );
+        if (!problem.empty())
+            std::fprintf(stderr, "fixed match: '%s'\n%s\n", problem.c_str(), side.report.c_str());
+        return problem.empty() && side.completed;
+    };
+    OA_CHECK(play(node.room.get()));
+    OA_CHECK(node.room->game().sim_tick == fixed_ticks);
+    OA_CHECK(node.room->game().players[1].body_tick == fixed_ticks);
+
+    // The same match without a room has no other machine to hear.
+    OA_CHECK(play(nullptr));
+    std::puts("fixed 2-room match: the slower guest's last update was received");
+}
+#endif
+
+std::filesystem::path find_named(const std::filesystem::path& root, std::string_view filename) {
+    std::error_code ec;
+    for (const auto& entry : std::filesystem::recursive_directory_iterator(root, ec)) {
+        if (entry.is_regular_file(ec) && entry.path().filename() == filename)
+            return entry.path();
+    }
+    return {};
+}
+
+void test_relay_game_speed_and_status_records(
+    const oa::AssetStore* artwork, const languages::TranslationTable* labels
+) {
+    const auto dir = oa::test::kingdoms_corpus_directory();
+    if (dir.empty())
+        return;
+    const auto layout = records::kingdoms_record_layout();
+    constexpr const char* streams[] = {
+        "513a65dedcef72-steve-out.rec.zst",
+        "513a65dedcef72-second-out.rec.zst",
+    };
+
+    int total_speeds = 0;
+    int total_statuses = 0;
+    std::vector<uint8_t> observed_speeds;
+    for (const char* name : streams) {
+        const auto path = find_named(dir, name);
+        OA_CHECK(!path.empty());
+        if (path.empty())
+            continue;
+        std::ifstream in(path, std::ios::binary);
+        std::vector<uint8_t> raw(
+            (std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>()
+        );
+        std::vector<uint8_t> blob;
+        std::vector<recording::Cgr1Record> timed;
+        OA_CHECK(recording::inflate_recording(raw, blob) && recording::parse_cgr1(blob, timed));
+
+        ArmedFixture f(true, 100, 200, artwork, labels);
+        recording::CaptureCounts counts{};
+        recording::Frames frames;
+        for (const auto& one : timed) {
+            (void)recording::split_capture_payload(
+                one.payload,
+                &layout,
+                counts,
+                recording::CaptureFraming::relay,
+                [&](std::span<const uint8_t> rec) {
+                    if (rec.empty())
+                        return true;
+                    if (rec[0] == 0x18) {
+                        ++total_speeds;
+                        app::LoadProbe::feed(f.room, rec);
+                        OA_CHECK(f.svc->dispatch());
+                        observed_speeds.push_back(static_cast<uint8_t>(f.svc->speed.target));
+                    } else if (rec[0] == 0x24) {
+                        ++total_statuses;
+                        app::LoadProbe::feed(f.room, rec);
+                        OA_CHECK(f.svc->dispatch());
+                    }
+                    return true;
+                },
+                frames
+            );
+        }
+    }
+    if (total_speeds > 0 || total_statuses > 0) {
+        OA_CHECK(total_speeds == 10);
+        OA_CHECK(observed_speeds == (std::vector<uint8_t>{11, 12, 13, 14, 15, 16, 17, 18, 19, 20}));
+        OA_CHECK(total_statuses == 301);
+        std::printf(
+            "relay 513a65dedcef72 control records: %d speed (11..20), %d status\n",
+            total_speeds,
+            total_statuses
+        );
+    }
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+#if defined(__linux__)
+    if (argc == 4 && std::string_view(argv[1]) == "--live-guest")
+        return play_live_guest(argv[2], argv[3], false);
+    if (argc == 4 && std::string_view(argv[1]) == "--fixed-guest")
+        return play_live_guest(argv[2], argv[3], true);
+    if (argc > 1 && std::string_view(argv[1]) == "--fixed") {
+        test_fixed_match_hears_the_last_update();
+        return oa::test::check_exit_status();
+    }
+    if (argc > 1 && std::string_view(argv[1]) == "--live") {
+        test_live_battle_with_a_silent_guest();
+        return oa::test::check_exit_status();
+    }
+#else
+    (void)argc, (void)argv;
+#endif
+    // Prefer the installed Kingdoms archives and translation table when present.
+    std::unique_ptr<oa::AssetStore> installed_store{};
+    std::unique_ptr<TestLabels> installed_labels{};
+    std::unique_ptr<FallbackRejectAssets> fallback{};
+    const auto game_dir = oa::test::kingdoms_game_directory();
+    if (!game_dir.empty()) {
+        installed_store = std::make_unique<oa::AssetStore>(game_dir);
+        (void)installed_store->discover(oa::kingdoms_discovery_plan());
+        installed_labels = std::make_unique<TestLabels>();
+        OA_CHECK(installed_labels->load(*installed_store, nullptr));
+    } else {
+        fallback = std::make_unique<FallbackRejectAssets>();
+    }
+    const oa::AssetStore* artwork = installed_store ? installed_store.get() : fallback->store.get();
+    const languages::TranslationTable* labels =
+        installed_labels ? installed_labels.get() : &fallback->labels;
+
+    test_pause_and_speed(artwork, labels);
+    test_end_of_game_and_scores(artwork, labels);
+    test_reject_dialog_on_installed_game_screen();
+#if defined(__linux__)
+    test_loopback_three_rooms_stall_drop(artwork, labels);
+    test_loopback_three_rooms_socket_close(artwork, labels);
+    test_loopback_map_download_over_wire();
+    test_loopback_integrity_record_over_wire(artwork, labels);
+#else
+    std::puts("Multi-room loopback tests require Linux 127.0.0.0/8 routing.");
+#endif
+    test_relay_game_speed_and_status_records(artwork, labels);
+    return oa::test::check_exit_status();
+}

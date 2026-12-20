@@ -6,24 +6,35 @@
 #include "oa/kingdoms/data/defs_units.hpp"
 #include "oa/netgame/transport/wire.hpp"
 
+#include "campaign.hpp"
 #include "match_state.hpp"
 #include "menu_controls.hpp"
+#include "oa/kingdoms/app/menu_input.hpp"
 #include "load_clock.hpp"
 #include "skirmish.hpp"
+#include "widget_desk.hpp"
 #include "oa/kingdoms/ui/hud/desktop.hpp"
 #include "prepare_seat.hpp"
 #include "oa/base/bytes.hpp"
 #include "oa/base/sha256.hpp"
+#include "oa/base/text.hpp"
 #include "oa/data/mod_profile.hpp"
 #include "oa/data/mutator_library/library.hpp"
 #include "oa/data/mutators/loadout.hpp"
 #include "oa/netgame/room_loadout/room_loadout.hpp"
 #include "oa/data/mission_bind.hpp"
+#include "oa/kingdoms/data/languages.hpp"
+#include "oa/kingdoms/netgame/control.hpp"
 #include "oa/kingdoms/netgame/lobby/battle_room.hpp"
 #include "oa/kingdoms/netgame/session.hpp"
 #include "oa/kingdoms/netgame/lobby/roster.hpp"
 #include "oa/kingdoms/netgame/lobby/seats.hpp"
+#include "oa/kingdoms/sim/combat.hpp"
+#include "oa/kingdoms/sim/core/phases.hpp"
+#include "oa/kingdoms/sim/core/remote.hpp"
 #include "oa/kingdoms/ui/console/message_ring.hpp"
+#include "oa/kingdoms/ui/gui/toolkit_access.hpp"
+#include "oa/kingdoms/ui/gui/window_record.hpp"
 #include "oa/kingdoms/netgame/match_status/reports.hpp"
 #include "oa/kingdoms/netgame/match_status/unit_stream.hpp"
 #include "oa/kingdoms/netgame/records/status_records.hpp"
@@ -58,6 +69,7 @@ namespace sock = wire::sock;
 namespace session = wire::session;
 namespace identity = netgame::session;
 namespace lobby = netgame::lobby;
+namespace control = netgame::control;
 namespace records = netgame::records;
 namespace transport = netgame::transport;
 
@@ -70,7 +82,8 @@ constexpr uint8_t colour_request = 0x16, assignment = 0x17, player_setup = 0x1e;
 constexpr uint8_t group_request = 0x1f, group_reply = 0x20;
 constexpr uint8_t ready = 0x20, start_requested = 0x40, entering = 0x80;
 constexpr uint8_t ping = 0x02, chat = 0x05, speed = 0x18;
-constexpr uint8_t seat_status = 0x24;
+constexpr uint8_t reject = 0x19, disconnect = 0x1a, integrity_mismatch = 0x23;
+constexpr uint8_t seat_status = 0x24, match_finish = 0x2a, file_transfer = 0x2e;
 constexpr uint8_t unit_position = 0x29, owner_state = 0x2c;
 constexpr uint8_t placement = 0x06, hit = 0x08, death = 0x09, projectile = 0x0b;
 constexpr uint8_t script_call = 0x0e, aim = 0x0f, fire = 0x10, activity = 0x11, completion = 0x12;
@@ -123,6 +136,42 @@ std::string hex_bytes(std::span<const uint8_t> bytes) {
     return line;
 }
 
+/// Shifts a parsed GUI widget tree by `(dx, dy)`.
+void shift_widget(formats::gui::Widget& w, int32_t dx, int32_t dy) {
+    w.x += dx;
+    w.y += dy;
+    for (auto& child : w.children)
+        shift_widget(child, dx, dy);
+}
+
+/// Finds a named child widget anywhere inside a parsed GUI tree.
+const formats::gui::Widget*
+find_widget_named(const formats::gui::Widget& root, std::string_view name) {
+    if (same_name(root.name.text, name))
+        return &root;
+    for (const auto& child : root.children) {
+        if (const auto* found = find_widget_named(child, name))
+            return found;
+    }
+    return nullptr;
+}
+
+/// Live frontend `Reject.gui` window held as toolkit records while a remote seat is late.
+struct LiveRejectDialog {
+    formats::gui::Widget root{};
+    std::unique_ptr<WidgetDesk> desk{};
+    std::string shown{}; ///< countdown line last written to the room's log
+
+    ui::frontend::RejectPlayer& record() {
+        return *reinterpret_cast<ui::frontend::RejectPlayer*>(&desk->window(desk->root()));
+    }
+};
+
+/// Completes the alliance-table reset scope after a seat is dropped.
+/// The alliance scope destructor performs no cleanup work.
+void end_alliance_reset_scope(void*) noexcept {
+}
+
 } // namespace
 
 /// Owns the socket, send channels and the current peer's receive ring until close.
@@ -146,6 +195,18 @@ struct LanRoom::Room : MatchState {
     uint16_t commander_type{}, commander_slot{};
     records::UnitNameExchange names{delivery, selected.header, setups};
     records::TransferSession files{delivery, 0, {}, {}};
+    control::MapTransferStore transfer_store{};
+    control::StallMonitor stall_monitor{};
+    int32_t drop_timeout_secs{skirmish_settings().multi_timeout_secs};
+    bool drop_allowed{skirmish_settings().can_drop_player != 0};
+    sim::combat::Announcements* announcements{};
+    const oa::AssetStore* artwork{};
+    const data::languages::TranslationTable* labels{};
+    int32_t display_width{};
+    int32_t display_height{};
+    netgame::match_status::ReportHooks report_hooks{};
+    std::unique_ptr<LiveRejectDialog> reject_dialog{};
+    std::array<char, OA_KINGDOMS_MESSAGE_TEXT_BYTES> notice_buffer{};
     // The local unit directory bounds the two lists for this installed game.
     std::array<std::vector<records::UnitName>, 2> keys{};
     wire::Condenser condenser{};
@@ -155,6 +216,7 @@ struct LanRoom::Room : MatchState {
     wire::PeerFrameState incoming{};
     wire::PeerRecords& ring = incoming.records;
     uint32_t local_id{}, remote_id{};
+    bool peers_gone{}; ///< the last other player has left the session itself
     LanStage stage{LanStage::idle};
     ui::frontend::messages::ListedGame listed{};
     session::Guid instance{};
@@ -187,6 +249,11 @@ struct LanRoom::Room : MatchState {
     media::video::ClockHooks load_clock{};
     std::vector<std::vector<uint8_t>> sent_records;
     std::vector<std::vector<uint8_t>> inbox;
+    size_t system_message_size{};
+    /// The last look at the socket found no further message.
+    bool wire_empty{};
+    /// Several frames are being applied as one; the late-player scan waits for the last.
+    bool catching_up{};
     // Battle-room chat lines received from the other players, in arrival
     // order, and how many of them the room's screen has already taken.
     std::vector<LanChatLine> chat_lines;
@@ -443,8 +510,9 @@ struct LanRoom::Room : MatchState {
     /// Seals and sends a complete frame, reporting both forms for comparison.
     static void emit(void* context, uint32_t from, uint32_t to, const uint8_t* data, size_t size) {
         auto& self = *static_cast<Room*>(context);
-        // The last local ticks can outlive the remote endpoint.
-        if (!self.remote_id && to != self.local_id)
+        // The last local ticks can outlive the remote endpoint. A player this
+        // machine dropped is still in the session and hears the rejection.
+        if (self.peers_gone && to != self.local_id)
             return;
         auto& stats = self.delivery.traffic;
         const auto before = stats.condensed_bytes;
@@ -704,15 +772,57 @@ struct LanRoom::Room : MatchState {
                            records::SessionNotice&) {
             return static_cast<Room*>(ctx)->read_record(bytes, net);
         };
-        hooks.tick = [](void* ctx) { return sock::host_now_ms(&static_cast<Room*>(ctx)->socket); };
+        hooks.tick = [](void* ctx) { return static_cast<Room*>(ctx)->scaled_clock(); };
         hooks.seconds = [](void* ctx) {
-            const auto now = sock::host_now_ms(&static_cast<Room*>(ctx)->socket);
+            const auto& room = *static_cast<Room*>(ctx);
+            if (room.load_clock.seconds)
+                return room.load_clock.seconds(room.load_clock.context);
+            const auto now = sock::host_now_ms(&room.socket);
             return static_cast<double>(now) / OA_KINGDOMS_NET_CLOCK_SCALE;
         };
         hooks.timeout = [](void* ctx) {
             auto& room = *static_cast<Room*>(ctx);
+            if (room.stage == LanStage::placed) {
+                if (!room.catching_up && room.rules && room.load_display &&
+                    room.load_clock.seconds && room.artwork && room.labels)
+                    room.poll_stall();
+                return;
+            }
             if (room.expired())
                 room.failed = true;
+        };
+        hooks.drop = [](void* ctx, uint32_t id) { static_cast<Room*>(ctx)->drop_seat(id); };
+        hooks.notice_text =
+            [](void* ctx, const KingdomsPlayer& seat, bool mismatch) -> std::string_view {
+            auto& room = *static_cast<Room*>(ctx);
+            return control::format_session_notice(seat, mismatch, room.notice_buffer);
+        };
+        hooks.set_status = [](void* ctx, KingdomsPlayer& seat, uint8_t status) {
+            lobby::set_status<info_for>(ctx, seat, status);
+        };
+        hooks.message_lock = [](void*, bool) {};
+        hooks.connection_notice = [](void* ctx, bool last_peer) {
+            if (last_peer)
+                static_cast<Room*>(ctx)->failed = true;
+        };
+        hooks.refresh = [](void* ctx) {
+            auto& room = *static_cast<Room*>(ctx);
+            if (room.game.send_enable & OA_KINGDOMS_SEND_ENABLE)
+                records::net_send_player_setup(room.match);
+        };
+        hooks.file = [](void* ctx, std::span<const uint8_t> bytes, uint8_t seat) {
+            auto& room = *static_cast<Room*>(ctx);
+            if (records::net_handle_file_transfer(room.files, bytes, seat) ==
+                records::TransferResult::rejected)
+                room.failed = true;
+        };
+        hooks.speed = [](void* owner, uint8_t value, int32_t send) {
+            const auto& calls = static_cast<Room*>(owner)->events->hooks;
+            calls.speed(calls.context, value, send);
+        };
+        hooks.finish = [](void* owner, uint8_t seat, bool victory_flag) {
+            const auto& calls = static_cast<Room*>(owner)->events->hooks;
+            calls.finish(calls.context, seat, victory_flag);
         };
         hooks.chat = [](void* ctx, std::string_view text, uint8_t, uint16_t, uint8_t seat) {
             auto& room = *static_cast<Room*>(ctx);
@@ -770,6 +880,199 @@ struct LanRoom::Room : MatchState {
 
     bool expired() { return sock::host_now_ms(&socket) - began >= wait_ms; }
 
+    /// Scaled display clock (30 ticks per second) shared by pings, samples and stall checks.
+    uint32_t scaled_clock() const {
+        if (load_display && load_clock.seconds)
+            return media::video::video_scale_display_clock(*load_display, load_clock);
+        return 0;
+    }
+
+    /// Runs the stall scan against the real `Reject.gui` frontend window and translation table.
+    void poll_stall() {
+        const control::StallUiHooks ui{
+            .context = this,
+            .find_dialog = [](void* ctx) -> ui::frontend::RejectPlayer* {
+                auto& room = *static_cast<Room*>(ctx);
+                return room.reject_dialog ? &room.reject_dialog->record() : nullptr;
+            },
+            .open_dialog = [](void* ctx, uint32_t player_id) -> ui::frontend::RejectPlayer* {
+                auto& room = *static_cast<Room*>(ctx);
+                auto dlg = std::make_unique<LiveRejectDialog>();
+                if (const auto problem = read_panel(*room.artwork, "reject", dlg->root);
+                    !problem.empty())
+                    return nullptr;
+                shift_widget(
+                    dlg->root,
+                    (room.display_width - dlg->root.width) / 2 - dlg->root.x,
+                    (room.display_height - dlg->root.height) / 2 - dlg->root.y
+                );
+                dlg->desk = std::make_unique<WidgetDesk>(
+                    dlg->root,
+                    room.display_width,
+                    room.display_height,
+                    static_cast<uint32_t>(sizeof(ui::frontend::RejectPlayer))
+                );
+                auto& rec = dlg->record();
+                rec.selected = player_id;
+                rec.window.close = 0;
+                dlg->desk->apply();
+                room.reject_dialog = std::move(dlg);
+                return &room.reject_dialog->record();
+            },
+            .find_child = [](void* ctx,
+                             ui::frontend::RejectPlayer& dialog,
+                             const char* name,
+                             const char* kind) -> KingdomsWindow* {
+                auto& room = *static_cast<Room*>(ctx);
+                return ui::gui::window_named(
+                    room.reject_dialog->desk->records(), dialog.window, name, kind
+                );
+            },
+            .lookup_text = [](void* ctx, const char* key) -> const char* {
+                return data::languages::translate(static_cast<Room*>(ctx)->labels, key);
+            },
+            .set_caption =
+                [](void* ctx, KingdomsWindow* widget, const char* text, int32_t style) {
+                    auto& room = *static_cast<Room*>(ctx);
+                    if (!widget)
+                        return;
+                    auto& shown = room.reject_dialog->shown;
+                    if (shown != text) {
+                        shown = text;
+                        room.out << shown << '\n';
+                    }
+                    const auto desk_records = room.reject_dialog->desk->records();
+                    ui::gui::gui_set_state_text(
+                        desk_records, *widget, widget->state_index, text, style
+                    );
+                    room.reject_dialog->desk->apply();
+                },
+            .close_dialog = [](
+                                void* ctx, ui::frontend::RejectPlayer&
+                            ) { static_cast<Room*>(ctx)->reject_dialog.reset(); },
+        };
+        control::poll_stall_timeout(stall_monitor, *rules, match, scaled_clock(), ui);
+    }
+
+    /// Drops a rejected or disconnected seat and updates host ownership on handover.
+    void drop_seat(uint32_t id) {
+        if (const auto slot = seat_of(id); slot != seat_limit)
+            out << "Kingdoms dropped player " << game.players[slot].name << " at tick "
+                << game.sim_tick << ".\n";
+        const control::DropPlayerHooks drop_hooks{
+            .context = this,
+            .find_player = [](void* ctx, uint32_t target) -> KingdomsPlayer* {
+                auto& room = *static_cast<Room*>(ctx);
+                const auto slot = records::net_find_player_slot(room.match, target);
+                return slot != OA_KINGDOMS_PLAYER_COUNT ? &room.game.players[slot] : nullptr;
+            },
+            .reset_alliances =
+                [](void* ctx, uint8_t full) {
+                    auto& room = *static_cast<Room*>(ctx);
+                    int32_t scope = 0;
+                    (void)sim::core::phases::sim_reset_seat_alliances(
+                        room.game, full, &scope, {.context = ctx, .info_for = info_for}
+                    );
+                },
+            .clear_team =
+                [](void* ctx, KingdomsPlayer& seat, uint8_t team_mark) {
+                    auto& room = *static_cast<Room*>(ctx);
+                    sim::core::phases::info_alliance_mark(room.info[seat.index]).mark = team_mark;
+                    records::net_send_player_setup(room.match);
+                    const sim::core::remote::AlliedHooks allied{
+                        .context = ctx,
+                        .next_allied_seat =
+                            [](void* raw, int32_t s, int32_t start) {
+                                auto& r = *static_cast<Room*>(raw);
+                                return sim::core::remote::sim_next_allied_seat(
+                                    r.game, s, start, {.context = raw, .info_for = info_for}
+                                );
+                            },
+                        .seats = {.context = ctx, .info_for = info_for},
+                    };
+                    sim::core::remote::sim_rebuild_alliance_rows(room.game, allied);
+                },
+            .find_slot =
+                [](void* ctx, uint32_t target) {
+                    return records::net_find_player_slot(static_cast<Room*>(ctx)->match, target);
+                },
+            .destroy_units =
+                [](void* ctx, uint8_t slot) {
+                    auto& room = *static_cast<Room*>(ctx);
+                    if (room.announcements) {
+                        sim::combat::sim_destroy_player_units(*room.announcements, slot);
+                        return;
+                    }
+                    if (room.game.players[slot].unit_limit == 0)
+                        return;
+                    records::not_implemented("sim_destroy_player_units");
+                },
+            .set_status = [](void* ctx,
+                             KingdomsPlayer& seat,
+                             uint8_t status) { lobby::set_status<info_for>(ctx, seat, status); },
+            .remove_player =
+                [](void* ctx, uint32_t target) {
+                    auto& room = *static_cast<Room*>(ctx);
+                    if (room.connected)
+                        (void)session::session_remove_player(&room.connection, target);
+                },
+            .release_colour =
+                [](void* ctx, KingdomsPlayer& seat) {
+                    lobby::net_release_player_colour(static_cast<Room*>(ctx)->owners, seat);
+                },
+            .mission_kind = [](void* ctx) { return static_cast<Room*>(ctx)->selected.header.kind; },
+            .submit_report =
+                [](void* ctx, int32_t event, uint8_t routes) {
+                    auto& room = *static_cast<Room*>(ctx);
+                    (void)netgame::match_status::net_submit_match_report(
+                        room.reports, event, routes, room.report_hooks
+                    );
+                },
+            .designate_host =
+                [](void* ctx) {
+                    auto& room = *static_cast<Room*>(ctx);
+                    records::sim_designate_highest_slot(room.match);
+                    const auto elected = lobby::net_find_host_seat(room.match);
+                    if (elected != seat_limit) {
+                        room.host_seat = elected;
+                        room.hosting = elected == local;
+                    }
+                },
+            .finish_reset = end_alliance_reset_scope,
+        };
+        control::net_drop_player(game, info, id, drop_hooks);
+        if (id == remote_id) {
+            remote_id = 0;
+            for (uint8_t slot = remote; slot != seat_limit; ++slot) {
+                const auto& seat = game.players[slot];
+                if (seat.occupied && seat.status == mirrored) {
+                    remote_id = seat.directplay_id;
+                    break;
+                }
+            }
+        }
+    }
+
+    /// Routes a DirectPlay system message already decoded into `packet` during play.
+    bool dispatch_system_message(size_t size) {
+        system_message_size = size;
+        wire::dplay::PlayerDestroyedView player{};
+        const bool left =
+            wire::dplay::decode_player_destroyed_image(packet.data(), size, &player) &&
+            player.player_type == wire::dplay::system_message::player_type_player;
+        records::net_dispatch_records(match);
+        if (!remote_id) {
+            // The drop destroyed the player's units. The match plays on and its
+            // own result check decides it.
+            if (left) {
+                peers_gone = true;
+                out << "The other Kingdoms player left the game.\n";
+            }
+            return true;
+        }
+        return !socket.engine.session_lost;
+    }
+
     /// One loading sample when the display clock has reached the next step.
     /// A clock that is not bound yet leaves the stamp alone.
     void sample_load_clock() {
@@ -800,12 +1103,21 @@ struct LanRoom::Room : MatchState {
         // the start, and the match shows it afterwards.
         if (type == chat)
             return bytes.size() == layout.length[chat];
-        if (type == speed) {
-            records::wire::PairMessage message{};
-            std::memcpy(&message, bytes.data(), sizeof message);
-            // Only the pause form has a handler in a running room.
-            return stage == LanStage::placed && events && !message.first;
-        }
+        if (type == speed)
+            return stage == LanStage::placed && events &&
+                   bytes.size() == sizeof(records::wire::PairMessage);
+        if (type == reject)
+            return bytes.size() == layout.length[reject];
+        if (type == disconnect)
+            return bytes.size() == layout.length[disconnect];
+        if (type == integrity_mismatch)
+            return bytes.size() == layout.length[integrity_mismatch] && match.hooks.chat != nullptr;
+        if (type == match_finish)
+            return stage == LanStage::placed && events &&
+                   bytes.size() == layout.length[match_finish];
+        if (type == file_transfer)
+            return stage >= LanStage::catalogue && stage < LanStage::placed &&
+                   bytes.size() >= sizeof(records::TransferHeader);
         if (type == player_setup) {
             records::wire::PlayerSetup message{};
             std::memcpy(&message, bytes.data(), sizeof message);
@@ -819,7 +1131,8 @@ struct LanRoom::Room : MatchState {
                 (peer.colour != unset_colour && peer.colour >= owners.size()) ||
                 !std::memchr(peer.map_name, 0, sizeof peer.map_name) ||
                 ((from_host || peer.map_name[0]) && !installed(peer.map_name)) ||
-                (stage >= LanStage::starting && std::strcmp(peer.map_name, info[local].map_name)))
+                (stage >= LanStage::starting && from_host &&
+                 std::strcmp(peer.map_name, info[local].map_name)))
                 return false;
             setup_from[from] = true;
         } else if (type == seat_status) {
@@ -886,6 +1199,11 @@ struct LanRoom::Room : MatchState {
 
     /// The ring owns its own copy. Dispatch can reuse the session packet for a reply.
     size_t read_record(std::span<uint8_t> bytes, KingdomsNetSession& net) {
+        if (system_message_size) {
+            net.receive_from = wire::system_message_sender_id;
+            net.receive_to = local_id;
+            return std::exchange(system_message_size, 0);
+        }
         if (!inbox.empty()) {
             auto message = std::move(inbox.front());
             inbox.erase(inbox.begin());
@@ -961,11 +1279,15 @@ struct LanRoom::Room : MatchState {
     }
 
     /// Queues socket bytes without dispatching them. The loading pass sends first.
-    bool take_frame() {
+    /// @param wait longest wait for a message, in milliseconds
+    bool take_frame(uint32_t wait = pump_ms) {
+        wire_empty = false;
         if (ring.count || !inbox.empty())
             return true;
-        if (hold_wire)
+        if (hold_wire) {
+            wire_empty = true;
             return true;
+        }
         if (stream && incoming.saved_length) {
             const auto length = incoming.saved_length;
             incoming.saved_length = 0;
@@ -984,16 +1306,20 @@ struct LanRoom::Room : MatchState {
                 return store_frame(frame, from);
             }
         }
-        sock::host_pump(&socket, pump_ms);
+        sock::host_pump(&socket, wait);
         auto size = static_cast<uint32_t>(packet.size());
         const auto decoded = transport::net_decode_condenser_frame(
             condenser, connection, delivery.traffic, packet.data(), size
         );
-        if (decoded == wire::transport_result::no_messages)
+        if (decoded == wire::transport_result::no_messages) {
+            wire_empty = true;
             return true;
+        }
         if (decoded != wire::transport_result::ok)
             return false;
         if (connection.recv_from == wire::system_message_sender_id) {
+            if (stage == LanStage::placed && game.match_phase == 3)
+                return dispatch_system_message(size);
             // Once the other seat has gone, no further owner tick can arrive.
             wire::dplay::PlayerDestroyedView player{};
             if (wire::dplay::decode_player_destroyed_image(packet.data(), size, &player) &&
@@ -1004,6 +1330,7 @@ struct LanRoom::Room : MatchState {
                 // normal result check run after the final death has completed.
                 if (stream && !awaiting_owner()) {
                     remote_id = 0;
+                    peers_gone = true;
                     return true;
                 }
                 return false;
@@ -1030,6 +1357,8 @@ struct LanRoom::Room : MatchState {
             );
             return true;
         }
+        if (stage == LanStage::placed && seat_of(connection.recv_from) == seat_limit)
+            return true;
         if (seat_of(connection.recv_from) == seat_limit || connection.recv_to != local_id ||
             size <= wire::frame_header_bytes)
             return false;
@@ -1055,12 +1384,53 @@ struct LanRoom::Room : MatchState {
     }
 
     /// Resumes a pending frame before taking another one from the socket.
-    bool receive() {
-        if (!take_frame())
+    /// @param wait longest wait for a message, in milliseconds
+    bool receive(uint32_t wait = pump_ms) {
+        if (!take_frame(wait))
             return false;
         if (ring.count)
             return drain();
+        if (!inbox.empty()) {
+            records::net_dispatch_records(match);
+            return !failed && !match.malformed && inbox.empty();
+        }
+        if (stage == LanStage::placed)
+            match.hooks.timeout(this);
         return !failed;
+    }
+
+    /// Applies everything that has arrived without waiting for more, then looks
+    /// once for a player who has gone silent. A live match never waits for another
+    /// machine: its clock slows as the others fall behind, and a player who stays
+    /// silent is counted down and dropped.
+    bool catch_up() {
+        catching_up = true;
+        bool ok = !failed;
+        do
+            ok = ok && receive(0);
+        while (ok && !wire_empty);
+        catching_up = false;
+        if (ok)
+            match.hooks.timeout(this);
+        return ok && !failed;
+    }
+
+    /// Waits for the other machine's owner update of the tick just played, so two
+    /// headless matches on fixed steps stay together at any speed.
+    bool keep_step() {
+        const auto& peer = game.players[remote];
+        const auto through = game.players[local].body_tick;
+        const auto paused = [&] { return (game.pause_bit & OA_KINGDOMS_PAUSE_BIT) != 0; };
+        began = sock::host_now_ms(&socket);
+        if (paused() || peer.body_tick >= through)
+            return receive();
+        bool ok = !failed;
+        while (ok && !paused() && peer.body_tick < through) {
+            ok = !expired() && receive();
+            if (ok && peer.body_tick < through && !awaiting_owner())
+                break;
+        }
+        return ok;
     }
 
     /// Dispatches records queued ahead of this loading pass.
@@ -1482,9 +1852,21 @@ std::string LanRoom::player_name(uint32_t seat) const {
     return {player.name, std::find(std::begin(player.name), std::end(player.name), '\0')};
 }
 
+void LanRoom::read_drop_rule(const platform::Options& options) {
+    constexpr const char* section = "GameOptions";
+    constexpr uint32_t shortest = 30, longest = 150;
+    const auto usual = static_cast<uint32_t>(skirmish_settings().multi_timeout_secs);
+    room->drop_timeout_secs = static_cast<int32_t>(
+        options.clamped_dword(section, "MultiTimeOutSecs", shortest, longest, usual)
+    );
+    room->drop_allowed = options.flag(section, "CanDropPlayer", true);
+}
+
 /// Reads the host's settings and the side selected by each player.
 KingdomsMatchSettings LanRoom::settings() const {
     auto rules = host_settings(host_info());
+    rules.multi_timeout_secs = room->drop_timeout_secs;
+    rules.can_drop_player = room->drop_allowed;
     rules.side = info(0).side;
     rules.enemy_side = info(1).side;
     return rules;
@@ -1642,6 +2024,110 @@ int32_t LanRoom::host_id() const {
     return room->failed ? -1 : static_cast<int32_t>(records::net_setup_host_id(room->match));
 }
 
+uint8_t LanRoom::host_seat() const {
+    return room->host_seat;
+}
+
+void LanRoom::bind_transfer_store(
+    const oa::AssetStore* assets, std::filesystem::path download_root
+) {
+    control::bind_map_transfer(room->files, room->transfer_store, assets, std::move(download_root));
+}
+
+void LanRoom::bind_match_services(
+    sim::combat::Announcements& announcements,
+    const oa::AssetStore* artwork,
+    const data::languages::TranslationTable* labels,
+    int32_t width,
+    int32_t height,
+    const netgame::match_status::ReportHooks* report_hooks
+) {
+    room->announcements = &announcements;
+    room->artwork = artwork;
+    room->labels = labels;
+    room->display_width = width;
+    room->display_height = height;
+    room->report_hooks = report_hooks ? *report_hooks : netgame::match_status::ReportHooks{};
+}
+
+bool LanRoom::reject_dialog_open() const {
+    return room->reject_dialog != nullptr;
+}
+
+std::string LanRoom::reject_dialog_message() const {
+    if (!room->reject_dialog)
+        return {};
+    const auto* msg = find_widget_named(room->reject_dialog->root, "Message");
+    if (!msg)
+        return {};
+    const auto slot = static_cast<std::size_t>(msg->state);
+    return slot < msg->texts.size() ? msg->texts[slot].text.text : std::string{};
+}
+
+std::string LanRoom::draw_reject_dialog(
+    oa::AssetStore& store,
+    present::surface::Frame& frame,
+    PictureCache& cache,
+    std::vector<std::string>* drawn_lines
+) {
+    if (!room->reject_dialog)
+        return {};
+    dim_frame(frame);
+    auto& root = room->reject_dialog->root;
+    if (auto problem = draw_panel(store, root, frame, cache); !problem.empty())
+        return problem;
+    formats::gui::Widget shown{};
+    WidgetDesk::flatten(shown, root);
+    auto drawn = draw_controls(store, shown, frame, cache);
+    if (drawn_lines)
+        *drawn_lines = std::move(drawn.lines);
+    return drawn.problem;
+}
+
+bool LanRoom::handle_reject_input(const MenuEvent& event) {
+    if (!room->reject_dialog || event.kind != MenuEvent::Kind::press || event.right)
+        return false;
+    auto& dlg = *room->reject_dialog;
+    const auto ref = dlg.desk->control_at(event.x, event.y);
+    auto* item = ref ? dlg.desk->widget(ref) : nullptr;
+    if (!item || ref == dlg.desk->root())
+        return false;
+    ui::frontend::DialogHooks hooks{};
+    hooks.context = room.get();
+    hooks.control = [](void* ctx, oa_ref32 r) -> KingdomsWindow& {
+        return static_cast<Room*>(ctx)->reject_dialog->desk->window(r);
+    };
+    hooks.widget_named = [](void* ctx, KingdomsWindow* w, const char* key) -> uint8_t {
+        const auto recs = static_cast<Room*>(ctx)->reject_dialog->desk->records();
+        return ui::gui::toolkit_ops::window_is_named(
+            w, key, ui::gui::ToolkitAccess(recs.store, recs.hooks, recs.desktop)
+        );
+    };
+    hooks.send_reject = [](void* ctx, uint32_t id, int32_t code) {
+        auto& r = *static_cast<Room*>(ctx);
+        (void)records::net_send_reject(r.match, id, static_cast<uint8_t>(code));
+        (void)r.flush();
+    };
+    ui::frontend::ui_send_reject(
+        dlg.record(), {static_cast<uint32_t>(ui::gui::activated_code()), ref}, hooks
+    );
+    if (dlg.record().window.close != 0)
+        room->reject_dialog.reset();
+    return true;
+}
+
+bool LanRoom::request_map_file(std::string_view path, const KingdomsPlayer& seat) {
+    return records::net_alloc_file_request_slot(room->files, path, seat);
+}
+
+uint8_t LanRoom::file_transfer_pending() const {
+    return records::net_any_file_slot_pending(room->files.slots);
+}
+
+uint8_t LanRoom::file_transfer_progress() const {
+    return records::net_lowest_file_slot_progress(room->files.slots);
+}
+
 bool LanRoom::poll_load(void* owner, uint32_t (*send)(void*)) {
     auto& r = *room;
     auto& g = r.game;
@@ -1693,6 +2179,7 @@ void LanRoom::bind_load_clock(
     if (clock.seconds) {
         const auto now = media::video::video_scale_display_clock(display, clock);
         room->load_stamp = now - load_clock_step;
+        room->game.ping_stamp = room->load_stamp;
     }
 }
 
@@ -1745,12 +2232,13 @@ bool LanRoom::dispatch(
     const KingdomsMatchSettings& rules,
     const netgame::match_status::UnitStreamHooks& hooks,
     const records::Session& events,
-    const netgame::records::StatusVictory& victory
+    const netgame::records::StatusVictory& victory,
+    LanPace pace
 ) {
     auto& r = *room;
     if (r.stage != LanStage::placed || r.failed)
         return false;
-    if (!r.remote_id)
+    if (r.peers_gone || (!r.remote_id && pace == LanPace::locked))
         return true;
     r.rules = &rules;
     r.events = &events;
@@ -1809,23 +2297,7 @@ bool LanRoom::dispatch(
                 ) != wire::WireError::ok)
                 peer.failed = true;
         };
-    r.began = sock::host_now_ms(&r.socket);
-    const auto through = r.game.players[r.local].body_tick;
-    bool ok = !r.failed;
-    // A single datagram can advance the remote seat by several ticks.
-    // Dispatch applies all its records in order, including the newest tick.
-    const auto paused = [&] { return (r.game.pause_bit & OA_KINGDOMS_PAUSE_BIT) != 0; };
-    if (paused()) {
-        // Neither seat owes a tick while paused. Pump the connection once per
-        // display frame so pings and the resume record can still get through.
-        ok = r.receive();
-    } else {
-        while (ok && !paused() && r.game.players[r.remote].body_tick < through) {
-            ok = !r.expired() && r.receive();
-            if (ok && r.game.players[r.remote].body_tick < through && !r.awaiting_owner())
-                break;
-        }
-    }
+    const bool ok = pace == LanPace::live ? r.catch_up() : r.keep_step();
     r.events = nullptr;
     r.match.scripts = {};
     r.match.death = nullptr;
@@ -2064,7 +2536,7 @@ std::array<uint8_t, 4> LoadProbe::player_address(LanRoom& room, uint32_t id) {
 bool LoadProbe::dispatch(LanRoom& room) {
     auto& r = *room.room;
     if (r.inbox.empty())
-        return !r.failed && !r.match.malformed;
+        return r.receive();
     records::net_dispatch_records(r.match);
     return !r.failed && !r.match.malformed && r.inbox.empty();
 }

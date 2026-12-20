@@ -613,6 +613,7 @@ struct Setup {
     const KingdomsUnit* marked{};
     KingdomsUi label_ui{};
     PictureCache battle_fonts{};
+    KingdomsTextHandler battle_text{};
     InterfaceLabels battle_labels{};
     bool pointer_received{};
     int32_t window_width{};
@@ -844,7 +845,7 @@ struct Setup {
     records::Session session{game, network, env, info, {}};
     sim::map::PathSearch search{};
     sim::movement::SearchStores searches{};
-    netgame::match_status::ReportTables reports{};
+    netgame::match_status::ReportTables& reports;
     netgame::match_status::StatusState status{search, searches};
 
     defs::MissionUnits catalogue{};
@@ -1029,7 +1030,7 @@ MatchState::MatchState() : game(allocate_match(*this)) {
 namespace {
 Setup::Setup(AssetStore& store, MatchState& state)
     : artwork(store), info(state.info), game(state.game), selected(state.selected), env(state.env),
-      roster(state.roster), delivery(state.delivery) {
+      roster(state.roster), delivery(state.delivery), reports(state.reports) {
     end.lists.enabled = 1;
     reset_skirmish_interface(options);
     commands.state.interface_options = &options;
@@ -5651,6 +5652,10 @@ std::string draw_battle_panels(Setup& setup, AssetStore& store, const GroundPict
         if (auto problem = setup.diplomacy->draw(store, frame, cache); !problem.empty())
             return problem;
     }
+    if (setup.room) {
+        if (auto problem = setup.room->draw_reject_dialog(store, frame, cache); !problem.empty())
+            return problem;
+    }
     if (game.finish_clock >= 0) {
         const bool cleared = (game.link_flags & OA_KINGDOMS_LINK_CLEARED) != 0;
         const std::string_view file = cleared ? ui::hud::victory_file : ui::hud::defeat_file;
@@ -6297,6 +6302,23 @@ void bind_radar_textures(Setup& setup, RadarRenderer& renderer) {
         if (images.resolve(images.context, lock) != reinterpret_cast<uint8_t*>(&screen.access))
             records::not_implemented("battle text unlock");
         screen.access.unlock();
+    };
+    // The clock and slowing-down lines sit their own height above the bottom bar.
+    setup.battle.text_handler = &setup.battle_text;
+    setup.battle.text_hooks.context = &setup;
+    setup.battle.text_hooks.font_handler =
+        [](void* owner, const KingdomsTextHandler&) -> const KingdomsFontHandler* {
+        return &match(owner).battle_fonts.font_handler();
+    };
+    setup.battle.text_hooks.measure_text = [](void* owner,
+                                              const KingdomsFontHandler* handler,
+                                              int32_t* width,
+                                              int32_t* height,
+                                              int32_t font,
+                                              const char* text) {
+        ui::text::fonts::gui_measure_font_text(
+            *handler, match(owner).battle_fonts.font_store(), *width, *height, font, text
+        );
     };
     setup.battle.text.context = &setup;
     setup.battle.text.draw_glyphs = [](void* owner,
@@ -12374,6 +12396,13 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
         auto& state = match(owner);
         records::net_send_speed(state.delivery, state.speed, speed, send != 0, speed_hooks(state));
     };
+    setup.session.hooks.finish = [](void* owner, uint8_t seat, bool victory) {
+        auto& state = match(owner);
+        if (victory)
+            netgame::match_status::net_mark_respawn_wait(state.game, seat, state.status.finish);
+        else
+            netgame::match_status::net_clear_respawn_wait(state.game, seat, state.status.finish);
+    };
     setup.session.hooks.builder =
         [](void* owner, KingdomsUnit* source, KingdomsUnit& subject, int32_t mode) {
             complete_product(owner, source, &subject, mode);
@@ -12563,7 +12592,8 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
                     active.rules,
                     owner_stream(active),
                     active.session,
-                    {victory, active.selected.header, seats, {}}
+                    {victory, active.selected.header, seats, {}},
+                    active.clock.lock_step ? LanPace::locked : LanPace::live
                 ))
                 active.load_failure = "network state dispatch";
         };
@@ -12980,9 +13010,17 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
         return active.definitions[ref];
     };
     battle.player = [](void* context, oa_ref32 ref) -> const KingdomsPlayer& {
-        if (!ref || ref > OA_KINGDOMS_PLAYER_RECORD_COUNT)
-            records::not_implemented("battle player");
-        return display_match(context).game.players[ref - 1];
+        const auto& players = display_match(context).game.players;
+        // The battle names a seat by its number, counted from one. The match clock names the
+        // player it waits for by the row's place in the game record.
+        for (size_t row = 0; row < std::size(players); ++row)
+            if (ref == row + 1 ||
+                ref == offsetof(KingdomsGame, players) + row * sizeof(KingdomsPlayer))
+                return players[row];
+        records::not_implemented("battle player");
+    };
+    battle.label = [](void* context, const char* key) {
+        return data::languages::translate(&display_match(context).battle_labels, key);
     };
     battle.squads = [](void* context, const KingdomsPlayer& seat) -> const squads::SquadTable& {
         return display_match(context).squads.at(seat.index);
@@ -13263,6 +13301,16 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
         auto& state = match(owner);
         return state.room ? state.room->host_id()
                           : static_cast<int32_t>(records::net_setup_host_id(state.session));
+    };
+    hooks.host_seat = [](void* owner) -> uint32_t { return match(owner).room->host_seat(); };
+    hooks.request_file = [](void* owner, char* path, KingdomsPlayer& seat) {
+        (void)match(owner).room->request_map_file(path, seat);
+    };
+    hooks.file_pending = [](void* owner) -> uint32_t {
+        return match(owner).room->file_transfer_pending();
+    };
+    hooks.file_progress = [](void* owner) -> uint32_t {
+        return match(owner).room->file_transfer_progress();
     };
     hooks.sleep = [](void* owner, uint32_t) {
         auto& state = match(owner);
@@ -15387,6 +15435,8 @@ static void apply_battle_input(Setup& state, const MenuEvent& event, BattleActio
         }
         return;
     }
+    if (state.room && state.room->handle_reject_input(event))
+        return;
     if (event.kind == MenuEvent::Kind::key) {
         constexpr int32_t control_key = 0x199, shift_key = 0x198;
         const bool shift = state.walk_state.keyboard->held(shift_key);
@@ -15837,14 +15887,21 @@ std::string step_battle(
         };
         ++battle.display_frames;
     }
-    if (game.finish_clock >= 0) {
+    const bool decided = game.finish_clock >= 0;
+    // A live network match plays on under its result, so the other machines keep
+    // hearing this one. Its own status pass closes it once the deadline has gone.
+    const bool plays_on = decided && state.room && !fixed;
+    if (decided) {
         // Keep presenting the final image while the display clock runs on.
-        netgame::match_status::net_check_finish_clock(game, state.status.finish);
-        if ((game.link_flags & OA_KINGDOMS_LINK_LOCAL_LOST) != 0)
+        if (!plays_on)
+            netgame::match_status::net_check_finish_clock(game, state.status.finish);
+        const bool closed = (game.link_flags & OA_KINGDOMS_LINK_LOCAL_LOST) != 0;
+        if (closed)
             victory = match_result(game);
-        else
+        else if (!plays_on)
             frame = state.software->frame;
-        return {};
+        if (closed || !plays_on)
+            return {};
     }
     if (state.battle_controls)
         state.battle_controls->pulse_cards(
@@ -15883,7 +15940,7 @@ std::string step_battle(
         report_move(state, movement);
         messages.push_back(movement.str());
     }
-    const bool finished = game.finish_clock >= 0;
+    const bool finished = !decided && game.finish_clock >= 0;
     if (first || finished)
         messages.push_back(
             std::string(
@@ -16267,6 +16324,7 @@ std::string check_match(
     if (lan) {
         setup->room = lan;
         lan->bind_load_clock(setup->display, {.seconds = elapsed});
+        lan->bind_transfer_store(&store, user_folder);
         setup->rules = lan->settings();
         // The host publishes the god appearance time in its player setup.
         // Map scripts can still cancel the schedule during mission setup.
@@ -16326,6 +16384,15 @@ std::string check_match(
             return error;
     }
     setup->battle_labels.load(store, language.c_str());
+    if (lan) {
+        lan->bind_match_services(
+            setup->announcements,
+            &store,
+            &setup->battle_labels,
+            loading_frame.width(),
+            loading_frame.height()
+        );
+    }
     // No [Map Data] block uses the default computer profile.
     const std::string_view profile = metadata.kingdoms_map
                                          ? std::string_view{metadata.kingdoms_map->ai_profile}
@@ -16620,6 +16687,16 @@ std::string check_match(
     }
     ui::hud::set_hud_bounds(game, setup->play_area, display_width, display_height);
     const auto& area = setup->play_area;
+    if (lan) {
+        // The battle's windows sit in the middle of the play area, not of the screen.
+        lan->bind_match_services(
+            setup->announcements,
+            &store,
+            &setup->battle_labels,
+            area.x2 - area.x1 + 1,
+            area.y2 - area.y1 + 1
+        );
+    }
     if (area.x2 >= game.map_pixels_x || area.y2 >= game.map_pixels_y)
         return "The play area is larger than the map. Choose a smaller resolution.";
     if (picture && picture->drag_start) {
@@ -16974,8 +17051,15 @@ std::string check_match(
         if (!panel_error.empty())
             return panel_error;
         // Receive the peer's final update before closing both channels.
-        if (lan && advanced && setup->load_failure.empty())
+        if (lan && advanced && setup->load_failure.empty()) {
+            // A match that played every tick waits for it, as each fixed step
+            // does. One that ended early may have no such update to come.
+            const auto stepped = setup->clock.lock_step;
+            if (advanced == ticks)
+                setup->clock.lock_step = 1;
             setup->hooks.dispatch_records(setup.get());
+            setup->clock.lock_step = stepped;
+        }
         if (!setup->load_failure.empty())
             return "Match stopped at " + std::string(setup->load_failure) + ".";
         brain_done = setup->brain_match && brain_match_ended(setup->brain_match.get());

@@ -143,12 +143,14 @@ void put_pair(Navigator& nav, int32_t index, PathWaypoint point) noexcept {
     return nav.points[static_cast<std::size_t>(index)];
 }
 
-/// Copies the goal and the unit from the navigator constructor. The record is
-/// packed and can stand at any address, so its fields are written by value.
-template <typename Path>
-void copy_prefix(Path& nav, const KingdomsUnit* source, const UnitWindow& units) noexcept {
+/// Copies the kind, the goal and the unit from the navigator constructor.
+template <class PackedNavigator>
+void copy_prefix(
+    PackedNavigator& nav, const KingdomsUnit* source, const UnitWindow& units
+) noexcept {
     Navigator base{};
     path_init_navigator(base, source, units);
+    nav.kind = base.kind;
     nav.goal = base.goal;
     nav.unit = base.unit;
 }

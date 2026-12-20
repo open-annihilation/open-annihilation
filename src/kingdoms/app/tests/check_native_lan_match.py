@@ -25,6 +25,8 @@ The check requires:
 - a clock record (0x02) goes out alone, as the original sends it: no frame
   carries one after the loading progress record (0x26), and a frame that
   starts with one holds nothing else;
+- each game receives the other's update (0x2C) of the last tick before it
+  closes, whichever of the two finishes first;
 - with --fight, each game's own monarch has lost health by the end of the
   match: the monarchs reached and hurt each other.
 """
@@ -44,6 +46,7 @@ FINAL = re.compile(r"^FINAL slot (\d+) .* health (\d+)$", re.M)
 MAX_HEALTH = re.compile(r"^Seat \d+ .*, max health (\d+)$", re.M)
 ATTACK_TICK = 60
 SENT = re.compile(r"^Kingdoms sent frame ([0-9a-f]+) sealed ", re.M)
+RECEIVED = re.compile(r"^Kingdoms received frame ([0-9a-f]+)$", re.M)
 FRAME_HEADER = 8  # hex digits of the frame number before the records
 PROGRESS = 3  # bytes of a loading progress record
 CLOCK = 9  # bytes of a clock record
@@ -74,6 +77,12 @@ def main():
         ran = TICKS.findall(text)
         if not ran or ran[-1] != (str(args.ticks), str(args.ticks)):
             fail(f"a game did not play {args.ticks} ticks", logs)
+
+    # An update is 2C, a two-byte length and the four-byte tick.
+    last_update = re.compile(f"2c[0-9a-f]{{4}}{args.ticks.to_bytes(4, 'little').hex()}")
+    for text, name in zip(texts, ("host", "guest")):
+        if not any(last_update.search(frame, FRAME_HEADER) for frame in RECEIVED.findall(text)):
+            fail(f"the {name} closed without the other game's update of tick {args.ticks}", logs)
 
     for text in texts:
         for frame in SENT.findall(text):

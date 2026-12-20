@@ -165,6 +165,10 @@ void wrap_caption(
     std::string& text
 );
 
+/// Halves each colour channel of the picture beneath a dialog.
+/// @param[in,out] frame the picture, complete but for the dialog
+void dim_frame(present::surface::Frame& frame);
+
 /// What draw_controls drew, or why it stopped.
 struct DrawnControls {
     /// One line per control of the screen's root, in the file's order.

@@ -369,13 +369,6 @@ void paint_playback_marks(Frame& frame) {
     }
 }
 
-/// Halves each colour channel of the picture beneath a dialog.
-void dim_frame(Frame& frame) {
-    constexpr uint16_t half_mask = 0x3def;
-    for (auto& pixel : std::span(frame.pixels(), static_cast<size_t>(frame.pixel_count())))
-        pixel = static_cast<uint16_t>((pixel >> 1) & half_mask);
-}
-
 /// Centres and dims the current frame beneath a shell dialog.
 void draw_overlay(const settings::Overlay& overlay, Frame& frame) {
     if (overlay.modal()) {
@@ -3156,6 +3149,7 @@ bool connect_room(
         if (hosting && !pass.empty() && !runtime.lan->password(pass))
             return connection_error(runtime, "The game password is longer than 15 characters.");
         runtime.lan->set_loadout(runtime.profile.get(), runtime.mutators, runtime.mutators_folder);
+        runtime.lan->read_drop_rule(runtime.options);
         const auto bind = oa::platform::environment_value("OA_KINGDOMS_BIND_ADDRESS");
         const auto host = oa::platform::environment_value("OA_KINGDOMS_JOIN_ADDRESS");
         auto entered = runtime.options.text("GameOptions", "IPAddress");

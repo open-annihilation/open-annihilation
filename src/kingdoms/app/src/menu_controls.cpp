@@ -729,6 +729,12 @@ void wrap_briefing(
         (void)fonts::text_wrap_font_line(parts.handler, parts.host, label.width, text.data(), slot);
 }
 
+void dim_frame(Frame& frame) {
+    constexpr uint16_t half_mask = 0x3def;
+    for (auto& pixel : std::span(frame.pixels(), static_cast<size_t>(frame.pixel_count())))
+        pixel = static_cast<uint16_t>((pixel >> 1) & half_mask);
+}
+
 DrawnControls draw_controls(oa::AssetStore& store, const gui::Widget& root, Frame& frame) {
     PictureCache cache;
     return draw_controls(store, root, frame, cache);

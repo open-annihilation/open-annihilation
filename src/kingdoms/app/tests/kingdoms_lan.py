@@ -28,12 +28,13 @@ SEAT = re.compile(r"^Seat (\d+) \((local|remote), ([A-Z]+)\), slots (\d+)-(\d+):
 DRIVERS = {"SDL_VIDEO_DRIVER": "dummy", "SDL_AUDIO_DRIVER": "dummy", "SDL_RENDER_DRIVER": "software"}
 
 
-def addresses():
-    """The host's and the guest's addresses."""
+def addresses(pair=0):
+    """The host's and the guest's addresses; each pair of games has its own on Linux."""
     if not sys.platform.startswith("linux"):
         return "127.0.0.1", "127.0.0.1"
-    pid = os.getpid()
-    return f"127.71.{(pid >> 8) & 255}.{pid & 255}", f"127.72.{(pid >> 8) & 255}.{pid & 255}"
+    pid, net = os.getpid(), 71 + 2 * pair
+    low = f"{(pid >> 8) & 255}.{pid & 255}"
+    return f"127.{net}.{low}", f"127.{net + 1}.{low}"
 
 
 def click(x, y):
@@ -41,27 +42,66 @@ def click(x, y):
     return [{"kind": kind, "x": x, "y": y} for kind in ("pointer_move", "button_down", "button_up")]
 
 
+def type_keys(text):
+    """The key presses that type lower-case letters; a tab moves to the next field."""
+    codes = {"\t": (43, 9), "\r": (40, 13)}
+    pressed = [codes.get(letter, (ord(letter) - 93, ord(letter))) for letter in text]
+    return [
+        {"kind": kind, "scancode": scancode, "keycode": keycode}
+        for scancode, keycode in pressed
+        for kind in ("key_down", "key_up")
+    ]
+
+
+def live_steps(host):
+    """The steps that take a windowed game without --match-ticks into a battle.
+
+    Such a game opens the full connection screens, which ask for the names. It
+    presses Play once a second for a minute: the guest's press counts once it
+    is seated, the host's once the guest is ready, and the rest do nothing.
+    """
+    opponent, play = HOST_BUTTONS[0], HOST_BUTTONS[-1]
+    if host:
+        steps = {2: click(*opponent), 5: click(*HOST_BUTTONS[1]), 8: type_keys("host\tmatch\r")}
+    else:
+        _opponent, update, join, _play = JOIN_BUTTONS
+        steps = {
+            2: click(*opponent), 5: click(*update), 30: type_keys("\tguest"), 60: click(*join),
+        }  # fmt: skip
+    return steps | {frame: click(*play) for frame in range(120, 3720, 60)}
+
+
 def script(path, buttons, battle=None):
-    """Writes the menu clicks, one per frame from frame 2, and any battle steps."""
-    steps = [{"frame": frame, "events": click(x, y)} for frame, (x, y) in enumerate(buttons, 2)]
+    """Writes the menu clicks and any battle steps.
+
+    buttons lists the points to click, one per frame from frame 2, or maps
+    each frame to its events.
+    """
+    if not isinstance(buttons, dict):
+        buttons = {frame: click(x, y) for frame, (x, y) in enumerate(buttons, 2)}
+    steps = [{"frame": frame, "events": events} for frame, events in sorted(buttons.items())]
     events = {"steps": steps}
     if battle is not None:
         events["battle"] = battle
     path.write_text(json.dumps(events), encoding="utf-8")
 
 
-def start(command, folder, name, buttons, arguments, environment, battle=None):
-    """Starts one game that clicks its menu buttons; its output goes to name.log."""
+def start(command, folder, name, buttons, arguments, environment, battle=None, frames=None, options=""):
+    """Starts one game that clicks its menu buttons; its output goes to name.log.
+
+    frames replaces the frame count, which otherwise ends with the menu clicks;
+    options are further lines of the preferences file.
+    """
     folder.mkdir(parents=True)
     preferences = folder / "preferences.conf"
-    preferences.write_text(native_offline.preferences_text(), encoding="utf-8")
+    preferences.write_text(native_offline.preferences_text() + options, encoding="utf-8")
     events = folder / f"{name}.json"
     script(events, buttons, battle)
     log = (folder / f"{name}.log").open("w", encoding="utf-8")
     launched = [
         *command,
         "--preferences-file", str(preferences),
-        "--frames", str(len(buttons) + 2), "--input-events", str(events),
+        "--frames", str(frames or len(buttons) + 2), "--input-events", str(events),
         *arguments,
     ]  # fmt: skip
     env = dict(os.environ, HOME=str(folder), **environment)

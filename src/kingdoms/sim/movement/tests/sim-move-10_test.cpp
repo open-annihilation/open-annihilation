@@ -3244,6 +3244,41 @@ void check_recorded_vtol_init() {
     }
 }
 
+/// A remote unit's navigator lies at any address in the records it is stored in. Its prefix is
+/// written whole there, over whatever was in the place before.
+void check_init_at_odd_address() {
+    constexpr uint32_t stale = 0xcdcdcdcd;
+    const auto check = [](auto nav, auto init, uint32_t kind) {
+        World world;
+        std::array<std::byte, sizeof nav + 1> raw{};
+        auto& placed = *new (raw.data() + 1) decltype(nav)(nav);
+        init(placed, world);
+        OA_CHECK(placed.kind == kind);
+        OA_CHECK(placed.goal == 0u);
+        OA_CHECK(placed.unit == unit_slot(path_init_remote_path_cases[0].unit));
+        OA_CHECK(placed.unit != stale);
+    };
+    const auto& unit = path_init_remote_path_cases[0].unit;
+    RemotePath remote{};
+    remote.kind = remote.goal = remote.unit = stale;
+    check(
+        remote,
+        [&](RemotePath& nav, World& world) {
+            (void)path_init_remote_path(nav, unit_of(world, unit), world.window());
+        },
+        4
+    );
+    VtolNavigator flyer{};
+    flyer.kind = flyer.goal = flyer.unit = stale;
+    check(
+        flyer,
+        [&](VtolNavigator& nav, World& world) {
+            (void)path_init_vtol_navigator(nav, unit_of(world, unit), world.window());
+        },
+        5
+    );
+}
+
 void check_recorded_pose() {
     for (const PathCopyVtolPoseCase& row : path_copy_vtol_pose_cases) {
         VtolNavigator nav{};
@@ -3283,6 +3318,7 @@ void check_recorded() {
     check_recorded_clear();
     check_recorded_copy_remote();
     check_recorded_vtol_init();
+    check_init_at_odd_address();
     check_recorded_pose();
 }
 

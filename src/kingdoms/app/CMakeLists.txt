@@ -64,7 +64,7 @@ target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game oa-kingdoms-sim-b
   oa-kingdoms-present-view oa-kingdoms-sim-combat oa-kingdoms-sim-script
   oa-kingdoms-media-video oa-kingdoms-sim-map oa-kingdoms-sim-scenario oa-kingdoms-sim-economy
   oa-kingdoms-netgame-lobby oa-kingdoms-netgame-records oa-kingdoms-netgame-launch oa-kingdoms-netgame-match-status
-  oa-kingdoms-netgame-session
+  oa-kingdoms-netgame-control oa-kingdoms-netgame-session
   oa-netgame-socket oa-kingdoms-netgame-transport oa-kingdoms-session-recording
   oa-kingdoms-core-net oa-kingdoms-sim-ai
   oa::data::mission_bind oa-base-sha256 oa-base-bytes oa-sim-trace-stream
@@ -288,6 +288,31 @@ if(BUILD_TESTING)
   # Four rooms on four loopback addresses settle one battle room.
   add_test(NAME kingdoms-app-lan-room COMMAND oa-kingdoms-app-lan-room-test)
   set_tests_properties(kingdoms-app-lan-room PROPERTIES TIMEOUT 180)
+  add_executable(oa-kingdoms-app-lan-control-test tests/lan_control_test.cpp)
+  target_include_directories(oa-kingdoms-app-lan-control-test PRIVATE src)
+  target_link_libraries(oa-kingdoms-app-lan-control-test PRIVATE oa-kingdoms-app
+    oa-kingdoms-media-video oa-kingdoms-netgame-control oa-kingdoms-netgame-records
+    oa-kingdoms-netgame-match-status oa-kingdoms-sim-combat oa-kingdoms-sim-core
+    oa-kingdoms-sim-scenario oa-kingdoms-data-languages oa-kingdoms-present-surface
+    oa-kingdoms-session-recording oa-formats-hpi oa-base-bytes oa-test-game-data
+    oa-test-support oa-options
+    oa-kingdoms-ui-frontend oa-kingdoms-ui-gui oa-kingdoms-ui-screens-campaign
+    oa-kingdoms-ui-screens-loadsave oa-kingdoms-ui-screens-multiplayer
+    oa-kingdoms-ui-screens-options oa-kingdoms-ui-screens-ingame-menus
+    oa-kingdoms-ui-screens-dialogs oa-kingdoms-ui-screens-movies oa-kingdoms-ui-shell
+    oa-kingdoms-data-campaign oa-data-campaign-file oa-kingdoms-sim-ai oa-kingdoms-sim-map
+    oa-kingdoms-data-persist oa-data-save-bank oa-formats-gui oa-formats-ota
+    oa-formats-tnt oa-audio-output oa-app-automation-input oa-ui-key-bindings
+    oa-ui-settings oa-platform-display-modes oa-platform-shims oa-platform-preferences
+    oa-sim-trace-stream)
+  add_test(NAME kingdoms-app-lan-control-data COMMAND oa-kingdoms-app-lan-control-test)
+  add_test(NAME kingdoms-app-lan-battle-data COMMAND oa-kingdoms-app-lan-control-test --live)
+  add_test(NAME kingdoms-app-lan-fixed-data COMMAND oa-kingdoms-app-lan-control-test --fixed)
+  oa_kingdoms_game_data_tests(kingdoms-app-lan-control-data kingdoms-app-lan-battle-data
+    kingdoms-app-lan-fixed-data)
+  oa_kingdoms_corpus_tests(kingdoms-app-lan-control-data)
+  set_tests_properties(kingdoms-app-lan-control-data kingdoms-app-lan-battle-data
+    kingdoms-app-lan-fixed-data PROPERTIES TIMEOUT 180)
   add_executable(oa-kingdoms-app-match-radar-test tests/match_radar_test.cpp)
   target_include_directories(oa-kingdoms-app-match-radar-test PRIVATE src)
   target_link_libraries(oa-kingdoms-app-match-radar-test PRIVATE oa-kingdoms-app
@@ -769,6 +794,18 @@ if(BUILD_TESTING)
       -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute --headless-check)
     if(TEST native-kingdoms-lan-match)
       set_tests_properties(native-kingdoms-lan-match PROPERTIES TIMEOUT 600)
+    endif()
+    # Two live matches whose guests go away: one guest falls silent and is
+    # counted down and dropped, the other's connection closes. The silent one
+    # takes the 50 seconds the rule gives it. It stops a process by signal.
+    if(UNIX)
+      oa_add_kingdoms_native_check(native-kingdoms-lan-failure ${Python3_EXECUTABLE}
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_lan_failure.py"
+        --scratch "${oa_kingdoms_checks}/lan-failure"
+        -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute)
+    endif()
+    if(TEST native-kingdoms-lan-failure)
+      set_tests_properties(native-kingdoms-lan-failure PROPERTIES TIMEOUT 300)
     endif()
     # The same two games, each clicking its monarch and ordering it to open
     # ground, first headless and then in a window on the dummy driver: the

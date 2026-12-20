@@ -4,6 +4,7 @@
 // Match storage shared by the battle room and the loader.
 #pragma once
 
+#include "oa/kingdoms/netgame/match_status/reports.hpp"
 #include "oa/kingdoms/netgame/records/delivery.hpp"
 #include "oa/kingdoms/sim/core/phases.hpp"
 #include "oa/kingdoms/sim/core/units.hpp"
@@ -24,6 +25,7 @@ struct MatchState {
     sim::core::units::UnitEnv env{.game = &game};
     netgame::records::StartRoster roster{};
     netgame::records::RecordSession delivery{game};
+    netgame::match_status::ReportTables reports{};
 
     /// Allocates the game and prepares one player record per seat.
     MatchState();
