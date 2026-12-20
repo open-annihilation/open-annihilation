@@ -112,16 +112,19 @@ void session_uninit(Session* s) noexcept {
     s->initialized = false;
 }
 
-int32_t session_get_games(Session* s, GameEntry* entries, std::size_t capacity) noexcept {
+bool session_request_games(Session* s) noexcept {
+    s->session_count = 0;
+    return connected(s) && engine_enum_sessions(
+                               s->backend.engine, s->application, s->backend.enum_target, now(s)
+                           ) == result::ok;
+}
+
+int32_t session_list_games(Session* s, GameEntry* entries, std::size_t capacity) noexcept {
     s->session_count = 0;
     if (!connected(s))
         return -1;
-    Engine* e = s->backend.engine;
-    if (engine_enum_sessions(e, s->application, s->backend.enum_target, now(s)) != result::ok)
-        return -1;
-    const uint32_t start = now(s);
-    while (now(s) - start < s->enum_timeout_ms)
-        pump(s, pump_slice_ms);
+    pump(s, 0);
+    const Engine* e = s->backend.engine;
     for (uint32_t i = 0; i < e->session_count && s->session_count < capacity; ++i) {
         const SessionEntry& found = e->sessions[i];
         GameEntry& out = entries[s->session_count++];
@@ -133,6 +136,15 @@ int32_t session_get_games(Session* s, GameEntry* entries, std::size_t capacity) 
         out.instance = found.instance;
     }
     return static_cast<int32_t>(s->session_count);
+}
+
+int32_t session_get_games(Session* s, GameEntry* entries, std::size_t capacity) noexcept {
+    if (!session_request_games(s))
+        return -1;
+    const uint32_t start = now(s);
+    while (now(s) - start < s->enum_timeout_ms)
+        pump(s, pump_slice_ms);
+    return session_list_games(s, entries, capacity);
 }
 
 bool session_create_game(

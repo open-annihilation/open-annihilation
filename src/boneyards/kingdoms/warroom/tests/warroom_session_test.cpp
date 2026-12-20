@@ -8,6 +8,7 @@
 // dossier_loaded), shutdown drain, shell option peeking, the server's port, a
 // bad option refused at start, and a client that cannot start refusing the
 // entry with its reason.
+#include "oa/boneyards/kingdoms_launch.hpp"
 #include "oa/boneyards/kingdoms_warroom.hpp"
 
 #include "oa/boneyards/network_link.hpp"
@@ -432,6 +433,99 @@ void check_network_hook() {
 struct FakeCursor {
     const char* value{};
 };
+
+const char* fake_next(void* arguments) {
+    return static_cast<FakeCursor*>(arguments)->value;
+}
+
+const char* fake_following(void* arguments);
+
+/// A configured host role asks for a battle once the dossier is in, and the
+/// replay's launch reply is stored for the application until leave ends it.
+void check_launch_role_requests_battle() {
+    namespace fs = std::filesystem;
+    namespace launch = oa::boneyards::kingdoms_launch;
+    const fs::path scratch = oa::test::make_scratch_directory("oa-kingdoms-warroom-launch-test");
+    const fs::path replay = scratch / "launch.replay";
+    {
+        std::ofstream out(replay, std::ios::binary | std::ios::trunc);
+        out << "progress 4 0 0 0\nprogress 7 0 0 0\nprogress 8 0 11 0\n\n"
+               "delay 2\n"
+               "dossier USER_STATUS int 1\n"
+               "dossier LOGINNAME string oa_host\n"
+               "dossier ALLEGIANCE string A\n\n"
+               "delay 2\n"
+               "answer host_game {[Rover<S:command=launch_game><U:area_id=1>"
+               "<S:game_id=c0ffee0a11b223><S:address=10.66.1.10><S:password=secret>"
+               "<S:session=c0ffee0a11b223><I:creator=1><I:result=0><S:overlay_ip=10.66.1.10>"
+               "<S:key=000102030405060708090a0b0c0d0e0f><U:key_id=1><S:relay=127.0.0.1%69>]}\n";
+    }
+    const std::string replay_utf8 = oa::platform::path_to_utf8(replay);
+
+    oa::app::ShellExtension shell{};
+    oa_extension_init_kingdoms_warroom_shell(&shell);
+    uint32_t effects = 0;
+    FakeCursor replay_cursor{replay_utf8.c_str()};
+    oa::app::OptionValues replay_values{&replay_cursor, fake_next, fake_following};
+    OA_CHECK(!shell.take_option(shell.context, "--boneyards-replay", replay_values, effects));
+    FakeCursor role{"host"};
+    oa::app::OptionValues role_values{&role, fake_next, fake_following};
+    OA_CHECK(shell.take_option(shell.context, "--check-warroom-launch", role_values, effects));
+    FakeCursor game{"c0ffee0a11b223"};
+    oa::app::OptionValues game_values{&game, fake_next, fake_following};
+    OA_CHECK(shell.take_option(shell.context, "--check-warroom-game", game_values, effects));
+    FakeCursor password{"secret"};
+    oa::app::OptionValues password_values{&password, fake_next, fake_following};
+    OA_CHECK(
+        shell.take_option(shell.context, "--check-warroom-password", password_values, effects)
+    );
+
+    oa::kingdoms::app::Extension table{};
+    oa_extension_init_kingdoms_warroom(&table);
+    OA_CHECK(table.honours_option(table.context, "--check-warroom-launch"));
+    OA_CHECK(table.honours_option(table.context, "--check-warroom-game"));
+    OA_CHECK(table.honours_option(table.context, "--check-warroom-password"));
+    const fs::path install_dir = scratch / "install";
+    const fs::path player_dir = scratch / "player";
+    fs::create_directories(install_dir);
+    fs::create_directories(player_dir);
+    const std::string install_utf8 = oa::platform::path_to_utf8(install_dir);
+    const std::string player_utf8 = oa::platform::path_to_utf8(player_dir);
+    table.run_paths(
+        table.context, oa::kingdoms::app::RunPaths{install_utf8.c_str(), player_utf8.c_str()}
+    );
+    OA_CHECK(launch::battle_role_noted());
+
+    CaptureStdout captured;
+    const char* reason = nullptr;
+    OA_CHECK(table.online_entry(table.context, &reason) == oa::kingdoms::app::OnlineEntry::taken);
+    oa::kingdoms::app::WarRoomLaunch handed{};
+    for (int frame = 0; frame < 30 && !launch::launch_pending(); ++frame)
+        table.online_pump(table.context, static_cast<uint32_t>(frame * 33));
+    OA_CHECK(launch::session_ready());
+    OA_CHECK(table.take_war_room_launch(table.context, &handed));
+    OA_CHECK(handed.hosting);
+    OA_CHECK(handed.session != nullptr && std::string(handed.session) == "c0ffee0a11b223");
+    OA_CHECK(handed.address != nullptr && std::string(handed.address) == "10.66.1.10");
+    OA_CHECK(handed.password != nullptr && std::string(handed.password) == "secret");
+    OA_CHECK(handed.player_name != nullptr && std::string(handed.player_name) == "oa_host");
+    OA_CHECK(handed.has_overlay);
+    OA_CHECK(handed.overlay_ip[0] == 10 && handed.overlay_ip[3] == 10);
+    OA_CHECK(!launch::launch_pending());
+
+    table.online_leave(table.context);
+    OA_CHECK(!launch::launch_pending());
+    OA_CHECK(!launch::session_ready());
+    table.shutdown(table.context);
+
+    // Reset the shell options so nothing leaks past this test.
+    FakeCursor clear{""};
+    oa::app::OptionValues clear_values{&clear, fake_next, fake_following};
+    OA_CHECK(shell.take_option(shell.context, "--check-warroom-launch", clear_values, effects));
+    OA_CHECK(!shell.take_option(shell.context, "--boneyards-replay", clear_values, effects));
+    std::error_code ignored;
+    fs::remove_all(scratch, ignored);
+}
 
 const char* fake_following(void* arguments) {
     return static_cast<FakeCursor*>(arguments)->value;
@@ -866,5 +960,6 @@ int main() {
     check_failed_client_refuses_entry();
     check_network_hook();
     check_extension_hooks();
+    check_launch_role_requests_battle();
     return oa::test::check_exit_status();
 }

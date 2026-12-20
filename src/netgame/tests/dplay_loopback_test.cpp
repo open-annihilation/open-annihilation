@@ -22,6 +22,7 @@
 #include <cstdio>
 #include <cstring>
 #include <memory>
+#include <thread>
 #include <vector>
 
 using namespace oa::netgame;
@@ -266,8 +267,20 @@ void native_host_and_client_play_over_loopback() {
         )
     );
 
-    // Client enumerates and joins.
+    // A search that does not wait: one request, then the answers as they come.
     ses::GameEntry games[ses::max_game_entries]{};
+    CHECK(ses::session_list_games(client.get(), games, ses::max_game_entries) == 0);
+    CHECK(ses::session_request_games(client.get()));
+    int32_t listed = 0;
+    for (int turn = 0; turn < 200 && listed == 0; ++turn) {
+        listed = ses::session_list_games(client.get(), games, ses::max_game_entries);
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    CHECK(listed == 1);
+    CHECK(std::strcmp(games[0].session_name, "Loopback Game") == 0);
+    games[0] = {};
+
+    // Client enumerates and joins.
     CHECK(ses::session_get_games(client.get(), games, ses::max_game_entries) == 1);
     CHECK(std::strcmp(games[0].session_name, "Loopback Game") == 0);
     CHECK(

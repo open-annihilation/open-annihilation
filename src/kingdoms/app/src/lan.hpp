@@ -135,6 +135,11 @@ class LanRoom {
     /// @param options `MultiTimeOutSecs`, the seconds of silence before the countdown
     ///        opens, and `CanDropPlayer`, which never counts a player down when off
     void read_drop_rule(const platform::Options& options);
+    /// Names the map a launched battle plays, before opening the room.
+    /// A host advertises and plays it; a guest looks for a game on it.
+    /// @param name installed map the launch's mission names
+    /// @return false once the room is open, or for a name too long to carry
+    [[nodiscard]] bool battle_map(std::string_view name);
     /// Sets or clears the host's game password before opening the room.
     ///
     /// A non-empty password sets the password bit and stores the folded
@@ -199,8 +204,10 @@ class LanRoom {
     /// @return false if the socket is open or the address is unavailable
     [[nodiscard]] bool advertise(const std::string& address);
     /// Refreshes the list of compatible games on the selected network.
+    /// @param wait true to wait for the answers; false to ask at most once a
+    ///        second and list the answers already here, without waiting
     /// @return an error or an empty string after a successful search
-    [[nodiscard]] std::string search();
+    [[nodiscard]] std::string search(bool wait = true);
     /// Opens the advertised game or joins the instance selected by search.
     /// @param maps installed names for the life of the room, empty for the opening exchange
     /// @return empty on success, otherwise a description of the problem
@@ -433,6 +440,64 @@ class LoadProbe {
     /// Binds the match services a running match would bind, for admission checks.
     static void bind_events(LanRoom& room, const netgame::records::Session& events);
 };
+
+/// Configures a room for a battle launched from the War Room. A host's room
+/// is opened too; a guest's waits for search_launched_room.
+///
+/// The room names its player with `player` and its game with `session`, so
+/// the advertised session name is the length-prefixed game, host and map
+/// the session layer writes. The launch's `mission` names the map the
+/// battle plays. A host also sets `password`. `local` is the interface to
+/// bind, empty for every interface, and `advertised` the address this machine's messages
+/// carry, empty for its own.
+///
+/// @param[in,out] room the room to configure; not yet open
+/// @param hosting true to host the battle, false to join it
+/// @param player the War Room login name, which names this machine's player
+/// @param session the launch reply's session name, which names the game
+/// @param password the launch reply's password, empty for an open battle
+/// @param mission the launch reply's mission text, which names the map
+/// @param local address of the local interface, empty for every interface
+/// @param target address to search when joining, empty for a subnet search
+/// @param advertised the address the other players reach this machine at
+/// @param maps installed names for the life of the room
+/// @return empty on success or the reason the room could not be prepared
+[[nodiscard]] std::string prepare_launched_room(
+    LanRoom& room,
+    bool hosting,
+    std::string_view player,
+    std::string_view session,
+    std::string_view password,
+    std::string_view mission,
+    const std::string& local,
+    const std::string& target,
+    const std::string& advertised,
+    std::span<const std::string> maps
+);
+
+/// Looks for a launched battle's host and joins it when it is listed and the
+/// password opens it. Call it each frame until the room leaves stage idle.
+///
+/// @param[in,out] room the guest room prepare_launched_room configured
+/// @param password the launch reply's password, empty for an open battle
+/// @param maps installed names for the life of the room
+/// @param wait true to wait for answers, which a scripted match does so it
+///        spends no frames; false keeps the player's frames moving
+/// @return empty on success or the reason the join failed; empty with no
+///         selection while the host is still not listed
+[[nodiscard]] std::string search_launched_room(
+    LanRoom& room, std::string_view password, std::span<const std::string> maps, bool wait
+);
+
+/// Takes one step of a scripted match's launched room toward the battle. In
+/// a player's room the players press Ready and Play themselves.
+///
+/// A seated guest marks itself ready; a host whose guests are ready
+/// starts. Every other stage is left to the room's own poll.
+///
+/// @param[in,out] room the launched room
+/// @return empty on success or the reason the step failed
+[[nodiscard]] std::string advance_launched_room(LanRoom& room);
 
 /// Hosts or joins a game through guest readiness.
 /// @param hosting true to advertise, false to search for the host

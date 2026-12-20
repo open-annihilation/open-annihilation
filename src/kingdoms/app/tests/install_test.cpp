@@ -17,6 +17,7 @@
 #include "loading.hpp"
 #include "oa/kingdoms/netgame/lobby/battle_room.hpp"
 #include "oa/platform/preferences.hpp"
+#include "room_chat.hpp"
 #include "runtime.hpp"
 #include "stand_in_menu.hpp"
 
@@ -662,6 +663,86 @@ void installed_panel_controls(const std::filesystem::path& folder) {
     OA_CHECK(room.options.picture[4] != 0);
     OA_CHECK(room.options.picture[10] != 0);
     OA_CHECK(room.options.picture[11] != 0);
+}
+
+/// Finds a control by name anywhere inside a panel.
+const oa::formats::gui::Widget*
+panel_control(const oa::formats::gui::Widget& widget, std::string_view name) {
+    if (oa::kingdoms::app::menu::same_name(widget.name.text, name))
+        return &widget;
+    for (const auto& child : widget.children)
+        if (const auto* found = panel_control(child, name))
+            return found;
+    return nullptr;
+}
+
+/// The lobby opens the installed online battle room with its chat list, its
+/// options named after their rules, and room for the chat's rows.
+void installed_online_room(const std::filesystem::path& folder) {
+    using namespace oa::kingdoms;
+    oa::AssetStore assets(folder);
+    assets.discover(oa::kingdoms_discovery_plan());
+    const oa::kingdoms::platform::Options preferences;
+    app::MenuPanels panels(assets, preferences);
+    netgame::lobby::BattleRoomMenu room{};
+    panels.open(app::menu::Destination::machine, &room, 1, 1);
+    OA_CHECK(panels.problem.empty());
+    OA_CHECK(panels.take().panel == "guis/bybattlemenumulti.gui");
+    OA_CHECK(panels.root.has_value());
+    if (!panels.root)
+        return;
+    OA_CHECK(room.mode == 1);
+    OA_CHECK(room.list_live != 0);
+    OA_CHECK(room.slider != 0);
+    OA_CHECK(room.people != 0);
+    for (const char* rule : {"MonarchDeath", "StartLocations", "Mapping", "LineOfSight"})
+        OA_CHECK(panel_control(*panels.root, rule) != nullptr);
+    OA_CHECK(panel_control(*panels.root, "Button01") == nullptr);
+    const auto* label = panel_control(*panels.root, "Desc01");
+    OA_CHECK(label != nullptr && !label->texts.empty());
+    if (label != nullptr && !label->texts.empty())
+        OA_CHECK(label->texts.front().text.text == "Monarch Expendable");
+
+    present::surface::Frame frame(640, 480);
+    app::PictureCache pictures;
+    const auto face = pictures.load_face(assets, frame, app::RoomChat::font.data());
+    OA_CHECK(face >= 0);
+    app::RoomChat chat;
+    chat.add(pictures, face, "Ada: hello");
+    auto rows = chat.rows(*panels.root);
+    OA_CHECK(rows.children.size() == 1);
+    OA_CHECK(!rows.children.empty() && rows.children[0].texts[0].text.text == "Ada: hello");
+
+    // A long line takes more rows and loses nothing.
+    const std::string sentence =
+        "Ada: shall we take the bridge together, or hold the gate until the dragons arrive?";
+    chat.add(pictures, face, sentence);
+    rows = chat.rows(*panels.root);
+    OA_CHECK(rows.children.size() > 2);
+    std::string joined;
+    for (std::size_t row = 1; row < rows.children.size(); ++row)
+        joined += rows.children[row].texts[0].text.text;
+    OA_CHECK(joined == sentence);
+
+    // A full list follows its newest line, and the wheel brings back the first.
+    for (int line = 0; line < 30; ++line)
+        chat.add(pictures, face, "line " + std::to_string(line));
+    rows = chat.rows(*panels.root);
+    OA_CHECK(rows.children.size() == 10);
+    OA_CHECK(!rows.children.empty() && rows.children.back().texts[0].text.text == "line 29");
+    const auto* list = panel_control(*panels.root, "UserChat");
+    OA_CHECK(list != nullptr);
+    if (list == nullptr)
+        return;
+    app::MenuEvent wheel{};
+    wheel.kind = app::MenuEvent::Kind::wheel;
+    wheel.notches = 100;
+    OA_CHECK(!chat.scroll(*panels.root, wheel)); // the pointer is off the list
+    wheel.x = list->x + 5;
+    wheel.y = list->y + 5;
+    OA_CHECK(chat.scroll(*panels.root, wheel));
+    rows = chat.rows(*panels.root);
+    OA_CHECK(!rows.children.empty() && rows.children[0].texts[0].text.text == "Ada: hello");
 }
 
 void navigate(const std::filesystem::path& folder, const char* menu) {
@@ -2375,6 +2456,7 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "environment report:\n%s", from_environment.c_str());
     OA_CHECK(from_environment == expected);
     installed_panel_controls(installed);
+    installed_online_room(installed);
     installed_campaign_favorites(installed);
     navigate(installed, "mainmenu1");
     navigate(installed, "mainmenu");

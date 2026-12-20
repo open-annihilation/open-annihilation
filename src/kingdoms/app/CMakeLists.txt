@@ -14,7 +14,7 @@ else()
   add_library(oa-kingdoms-app src/app.cpp src/extensions.cpp src/menu_controls.cpp
     src/demo.cpp src/menu_input.cpp src/input_script.cpp src/window_none.cpp)
 endif()
-target_sources(oa-kingdoms-app PRIVATE src/game_sound.cpp src/menu_panels.cpp src/lan.cpp src/campaign.cpp src/campaign_restore.cpp src/campaign_save.cpp src/cinema.cpp src/loading.cpp src/terrain.cpp src/skirmish.cpp src/match_terrain.cpp
+target_sources(oa-kingdoms-app PRIVATE src/game_sound.cpp src/menu_panels.cpp src/room_chat.cpp src/lan.cpp src/campaign.cpp src/campaign_restore.cpp src/campaign_save.cpp src/cinema.cpp src/loading.cpp src/terrain.cpp src/skirmish.cpp src/match_terrain.cpp
   src/saved_units.cpp src/gauge_images.cpp src/seat_picture.cpp src/match_types.cpp src/match_motion.cpp src/match_trace.cpp
   src/leader_board.cpp src/widget_desk.cpp src/diplomacy.cpp src/match_display.cpp src/match_picture.cpp src/match_walk.cpp src/match_keys.cpp src/map_features.cpp src/match_shroud.cpp src/match_radar.cpp)
 target_sources(oa-kingdoms-app PRIVATE src/match_end.cpp src/result_room.cpp

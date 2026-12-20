@@ -113,6 +113,24 @@ void session_init_defaults(Session* session) noexcept;
 /// @param[in,out] session Session to release.
 void session_uninit(Session* session) noexcept;
 
+/// Asks for the advertised games and returns at once.
+///
+/// The answers found so far are forgotten. Read the new ones with
+/// session_list_games as they arrive.
+///
+/// @param[in,out] session Connected session; its session_count is cleared.
+/// @return false without a connection or when the request cannot be sent.
+[[nodiscard]] bool session_request_games(Session* session) noexcept;
+
+/// Lists the games that have answered the last request, without waiting.
+///
+/// @param[in,out] session Connected session; its session_count is set to the entries written.
+/// @param[out] entries Found games; names are cut to 31 characters.
+/// @param capacity Number of entries available.
+/// @return The number of entries written, or -1 without a connection.
+[[nodiscard]] int32_t
+session_list_games(Session* session, GameEntry* entries, std::size_t capacity) noexcept;
+
 /// Enumerates games for enum_timeout_ms and lists what was found.
 ///
 /// @param[in,out] session Connected session; its session_count is set to the entries written.

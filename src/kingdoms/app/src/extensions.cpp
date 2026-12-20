@@ -158,6 +158,54 @@ void install(ListState& state) {
             );
         }
     );
+    oa::app::combine_extension_hook(
+        state.items,
+        &Item::slot,
+        state.combined,
+        &Extension::take_war_room_launch,
+        [](void* context, WarRoomLaunch* launch) {
+            return oa::app::first_extension_to_take(
+                state_of(context).items, &Item::slot, &Extension::take_war_room_launch, launch
+            );
+        }
+    );
+    oa::app::combine_extension_hook(
+        state.items,
+        &Item::slot,
+        state.combined,
+        &Extension::war_room_launch_ended,
+        [](void* context, WarRoomLaunchEnd* end) {
+            oa::app::call_every_extension(
+                state_of(context).items, &Item::slot, &Extension::war_room_launch_ended, end
+            );
+        }
+    );
+    oa::app::combine_extension_hook(
+        state.items,
+        &Item::slot,
+        state.combined,
+        &Extension::war_room_battle_noted,
+        [](void* context) {
+            return oa::app::first_extension_to_take(
+                state_of(context).items, &Item::slot, &Extension::war_room_battle_noted
+            );
+        }
+    );
+    oa::app::combine_extension_hook(
+        state.items,
+        &Item::slot,
+        state.combined,
+        &Extension::war_room_launch_notice,
+        [](void* context) {
+            return oa::app::first_extension_to_take(
+                state_of(context).items,
+                &Item::slot,
+                &Extension::war_room_launch_notice,
+                [](const char* answer) { return answer != nullptr; },
+                static_cast<const char*>(nullptr)
+            );
+        }
+    );
 }
 
 } // namespace
@@ -300,6 +348,22 @@ void hand_over_battle(const Extension& table, const BattleHandover& battle) {
 
 void report_end_of_game(const Extension& table, const GameReport& report) {
     call_hook_or_raise<&Extension::end_of_game_report>(table, report);
+}
+
+bool take_war_room_launch(const Extension& table, WarRoomLaunch* launch) {
+    return call_hook_or_raise<&Extension::take_war_room_launch>(table, launch);
+}
+
+void end_war_room_launch(const Extension& table, WarRoomLaunchEnd* end) {
+    call_hook_or_raise<&Extension::war_room_launch_ended>(table, end);
+}
+
+bool war_room_battle_requested(const Extension& table) {
+    return call_hook_or_raise<&Extension::war_room_battle_noted>(table);
+}
+
+const char* war_room_launch_notice(const Extension& table) {
+    return call_hook_or_raise<&Extension::war_room_launch_notice>(table);
 }
 
 } // namespace oa::kingdoms::app

@@ -89,7 +89,7 @@ void* MenuSession::reserve(uint32_t bytes) {
     return storage_.get();
 }
 
-void MenuSession::open(Destination target, void*, int32_t, uint32_t) {
+void MenuSession::open(Destination target, void*, int32_t mode, uint32_t service) {
     next_.destination = target;
     switch (target) {
     case Destination::book:
@@ -99,7 +99,9 @@ void MenuSession::open(Destination target, void*, int32_t, uint32_t) {
         next_.panel = "guis/selectgame.gui";
         break;
     case Destination::machine:
-        next_.panel = "guis/battlemenusingle.gui";
+        next_.panel = mode == 0                            ? "guis/battlemenusingle.gui"
+                      : static_cast<uint8_t>(service) != 0 ? "guis/bybattlemenumulti.gui"
+                                                           : "guis/battlemenumulti.gui";
         break;
     case Destination::options:
         next_.panel = "guis/options.gui";

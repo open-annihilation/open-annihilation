@@ -168,10 +168,17 @@ void check_host(const std::filesystem::path& folder) {
     add(steps, click(365, 281));
     add(steps, kOkay, 6);
     const Run chosen = battles(folder, steps);
+    // The service's answer launches the battle, whose room is hosted at the
+    // answer's address; the run ends before the room is shown.
     const std::string told = "Multiplayer screen byupdateconsole\n"
                              "Multiplayer screen bywarconsole\n"
                              "Multiplayer screen bybattlehostdialogue\n"
-                             "Multiplayer screen bywarconsole\n";
+                             "Multiplayer screen bywarconsole\n"
+                             "Kingdoms war room launch: host session 0c0ffee0d15ea510 address "
+                             "127.0.0.1 plain\n"
+                             "Kingdoms host listening\n"
+                             "Kingdoms war room launch: the battle room is hosted\n"
+                             "Kingdoms war room launch: cancelled with the War Room\n";
     check_told(chosen, told);
     check_requests(
         chosen,

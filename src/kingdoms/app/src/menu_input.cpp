@@ -977,14 +977,18 @@ struct MenuInput::Records {
                               widget.kind == formats::gui::Kind::single_edit &&
                               same_name(widget.name.text, "Chat");
             chatting = chatting || chat;
-            if (chat || (widget.kind == formats::gui::Kind::single_edit &&
-                         (same_name(widget.name.text, "PlayerEditName") ||
-                          same_name(widget.name.text, "TCPIPAddress")))) {
+            if (widget.kind == formats::gui::Kind::single_edit &&
+                (same_name(widget.name.text, "PlayerEditName") ||
+                 same_name(widget.name.text, "TCPIPAddress") ||
+                 same_name(widget.name.text, "Chat"))) {
                 line_edit = window;
                 if (entering_address)
                     record<netgame::lobby::AddressDialog>(panel).edit = window;
-                constexpr uint32_t long_limit = 253;
-                const auto limit = entering_address || chat ? long_limit : player_limit;
+                constexpr uint32_t address_limit = 253;
+                constexpr uint32_t chat_limit = 256;
+                const auto limit = entering_address                      ? address_limit
+                                   : same_name(widget.name.text, "Chat") ? chat_limit
+                                                                         : player_limit;
                 auto& edit = record<KingdomsSingleEdit>(window);
                 edit.text.characters = allocate(limit + 1);
                 edit.text.capacity = limit;

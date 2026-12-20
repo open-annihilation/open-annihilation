@@ -14,7 +14,11 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <iterator>
+#include <memory>
+#include <sstream>
 #include <stdexcept>
+#include <string>
 #include <utility>
 
 namespace oa::kingdoms::app {
@@ -73,6 +77,137 @@ struct Panel {
     }
 
     front::messages::OptionStore store() { return {this, allocate, release, bytes}; }
+
+    /// The references of the online room's own records, apart from the slots:
+    /// its window, and the list of its controls.
+    static constexpr oa_ref32 room_reference = 0x40000000;
+    static constexpr oa_ref32 list_reference = 0x50000000;
+    lobby::BattleRoomMenu* room{};
+    std::vector<oa_ref32> listed{};
+
+    /// Gives the online room's window its named controls, which the lobby
+    /// looks up there. The last place is for the list of people it adds.
+    void list_controls(KingdomsWindow& window_of_room) {
+        visit_controls([&](const auto& child, std::size_t index) {
+            const std::string& name = child.name.text;
+            const auto slot = allocate(this, static_cast<uint32_t>(name.size() + 1));
+            std::memcpy(bytes(this, slot), name.c_str(), name.size() + 1);
+            window(children.at(index)).name = slot;
+        });
+        listed = children;
+        listed.push_back(0);
+        constexpr uint32_t entry = sizeof(oa_ref32);
+        window_of_room.children_begin = list_reference;
+        window_of_room.children_end =
+            list_reference + static_cast<oa_ref32>(children.size()) * entry;
+        window_of_room.children_cap = list_reference + static_cast<oa_ref32>(listed.size()) * entry;
+    }
+
+    /// Binds the store and the class test the lobby finds the controls with.
+    void bind_online_controls(lobby::BattleMenuHooks& hooks) {
+        auto& desktop = hooks.desktop;
+        desktop.store.bytes = [](void* p, oa_ref32 reference) -> uint8_t* {
+            auto& panel = get(p);
+            if (reference >= list_reference)
+                return reinterpret_cast<uint8_t*>(panel.listed.data()) +
+                       (reference - list_reference);
+            if (reference == room_reference)
+                return reinterpret_cast<uint8_t*>(panel.room);
+            return bytes(p, reference);
+        };
+        desktop.store.reference_of = [](void* p, const void* record) -> oa_ref32 {
+            auto& panel = get(p);
+            if (record == panel.room)
+                return room_reference;
+            if (record == &panel.room->lists)
+                return room_reference + offsetof(lobby::BattleRoomMenu, lists);
+            const auto& slots = panel.blocks;
+            const auto found = std::ranges::find_if(slots, [&](const auto& block) {
+                return block.get() == record;
+            });
+            if (found == slots.end())
+                throw std::logic_error("The battle room has no such control.");
+            return static_cast<oa_ref32>(found - slots.begin()) + 1;
+        };
+        desktop.store.name_text = [](void* p, oa_ref32 name) {
+            return reinterpret_cast<char*>(bytes(p, name));
+        };
+        desktop.hooks.context = this;
+        desktop.hooks.is_class = [](void* p, oa_ref32 id, const char* kind) {
+            auto& panel = get(p);
+            const auto wanted = menu::same_name(kind, "ListBox")    ? formats::gui::Kind::list_box
+                                : menu::same_name(kind, "Slider")   ? formats::gui::Kind::slider
+                                : menu::same_name(kind, "CheckBox") ? formats::gui::Kind::check_box
+                                                                    : formats::gui::Kind::window;
+            return panel.visible(panel.window(id)).kind == wanted;
+        };
+        // The list of people is new, so it is on no desktop yet.
+        desktop.hooks.desktop_remove = [](void*, oa_ref32) {};
+        hooks.init_people = [](void* p, oa_ref32 slot, uint8_t) {
+            auto& people = *std::construct_at(reinterpret_cast<KingdomsListBox*>(bytes(p, slot)));
+            people.window.font_id = -1;
+            people.selection = -1;
+            return slot;
+        };
+        // The list of people takes the place its panel keeps for it.
+        auto& copy = hooks.controls;
+        copy.context = this;
+        copy.type_code = [](void* p, const KingdomsWindow& source) {
+            return static_cast<int32_t>(get(p).visible(source).kind);
+        };
+        copy.write_record = [](void*, const KingdomsWindow& source, ui::gui::ControlText& text) {
+            const auto place = std::to_string(source.left) + ' ' + std::to_string(source.top) +
+                               ' ' + std::to_string(source.width) + ' ' +
+                               std::to_string(source.height);
+            for (const char byte : place)
+                ui::gui::append_control_byte(text, byte);
+        };
+        copy.load_record = [](void*, KingdomsWindow& target, ui::gui::ControlText& text) {
+            std::istringstream place(
+                std::string(text.bytes.data() + text.position, text.size - text.position)
+            );
+            place >> target.left >> target.top >> target.width >> target.height;
+        };
+        auto& brushes = hooks.brushes;
+        brushes.context = this;
+        brushes.set_highlight = [](void* p, KingdomsListBox&, ui::gui::ListColour colour) {
+            get(p).selection = {3, {colour.alpha, colour.red, colour.green, colour.blue}};
+        };
+        brushes.set_focused_highlight = [](void* p, KingdomsListBox&, ui::gui::ListColour colour) {
+            get(p).focus_selection = {3, {colour.alpha, colour.red, colour.green, colour.blue}};
+        };
+    }
+
+    /// Names the online room's numbered option boxes after their rules and
+    /// captions them, so the room shows them as the plain one does.
+    void online_options() {
+        struct Option {
+            std::string_view box, label, rule, caption;
+        };
+
+        constexpr Option options[] = {
+            {"Button01", "Desc01", "MonarchDeath", "Monarch Expendable"},
+            {"Button02", "Desc02", "StartLocations", "Random Start Locations"},
+            {"Button03", "Desc03", "Mapping", "Map Revealed"},
+            {"Button04", "Desc04", "LineOfSight", "Line of Sight"},
+            {"Button05", "Desc05", "CheatCodes", "Power Codes"},
+            {"Button06", "Desc06", "MapScript", "Use Map Script"},
+            {"Button07", "Desc07", "CrusadesBalance", "Crusades Balance"},
+        };
+        visit_controls([&](auto& child, std::size_t) {
+            for (const auto& option : options) {
+                if (menu::same_name(child.name.text, option.box))
+                    child.name = {
+                        static_cast<int32_t>(option.rule.size()), std::string(option.rule)
+                    };
+                else if (menu::same_name(child.name.text, option.label))
+                    for (auto& line : child.texts)
+                        line.text = {
+                            static_cast<int32_t>(option.caption.size()), std::string(option.caption)
+                        };
+            }
+        });
+    }
 
     static void fill(KingdomsWindow& control, const formats::gui::Widget& child) {
         control.left = child.x;
@@ -266,17 +401,14 @@ struct Panel {
     }
 
     void battle(
-        lobby::BattleRoomMenu& room, lobby::BattleMenuState& state, int32_t mode, uint32_t service
+        lobby::BattleRoomMenu& made, lobby::BattleMenuState& state, int32_t mode, uint32_t service
     ) {
+        room = &made;
         lobby::BattleMenuHooks hooks{};
         hooks.context = this;
         auto& store = hooks.desktop.store;
         store.context = this;
         store.allocate = allocate;
-        store.bytes = bytes;
-        store.reference_of = [](void*, const void*) -> oa_ref32 {
-            return offsetof(lobby::BattleRoomMenu, lists) + 1;
-        };
         auto& s = hooks.screens;
         s.context = this;
         s.construct_panel = [](void*, KingdomsWindow& w) { w = {}; };
@@ -302,6 +434,8 @@ struct Panel {
         s.load_panel = [](void* p, KingdomsWindow& w, oa_ref32) {
             auto& panel = get(p);
             fill(w, panel.root);
+            w.font_id = -1;
+            panel.list_controls(w);
             panel.caption = panel.root.help.text.text;
         };
         // Help is drawn by the destination desktop after it takes the root.
@@ -330,11 +464,16 @@ struct Panel {
         };
         s.clear_caption = [](void*, KingdomsWindow& w, int32_t) { w.help_text = -1; };
         hooks.init_strings = [](void*, oa_ref32 slot) { return slot; };
+        bind_online_controls(hooks);
         hooks.fill_options = [](void* p, lobby::BattleRoomMenu& menu, std::iostream& chat) {
-            get(p).skirmish_options(menu.options);
+            // The room's host chooses a network game's rules.
+            if (menu.mode == 0)
+                get(p).skirmish_options(menu.options);
+            else if (menu.list_live)
+                get(p).online_options();
             chat.clear();
         };
-        lobby::boneyards_open_battlemenumulti(room, mode, service, state, hooks);
+        lobby::boneyards_open_battlemenumulti(made, mode, service, state, hooks);
     }
 
     /// The options callbacks have no context argument. The synchronous

@@ -36,6 +36,7 @@ _OA_TOOLS = Path(__file__).resolve().parents[4] / "tools"
 if str(_OA_TOOLS) not in sys.path:
     sys.path.insert(0, str(_OA_TOOLS))
 import native_offline  # noqa: E402
+import overlay_launch_check as overlay_check  # noqa: E402
 
 HOSTED = "boneyards launch check: the battle room is hosted"
 PASSED = "boneyards launch check: passed"
@@ -48,10 +49,10 @@ FRAME_LIMIT = "400000"
 # Host and joiner identities. The address both dial is the host's overlay.
 # 10.66.1.10 is the host; 10.66.1.11 is the joiner. The relay field is the
 # percent-escaped form of 127.0.0.1:PORT (%6 is the colon).
-HOST_OVERLAY = "10.66.1.10"
-JOIN_OVERLAY = "10.66.1.11"
-HOST_KEY = "aabbccdd"
-JOIN_KEY = "11223344"
+HOST_OVERLAY = overlay_check.HOST_OVERLAY
+JOIN_OVERLAY = overlay_check.JOIN_OVERLAY
+HOST_KEY = overlay_check.HOST_KEY
+JOIN_KEY = overlay_check.JOIN_KEY
 # The launch record, without the "launch " word, must fit Rover's record buffer.
 RECORD_LIMIT = 1024
 
@@ -159,94 +160,22 @@ def rewrite_replay(source, destination, overlay_ip, address, key, key_id, port):
     """Writes one replay whose launch_game names the overlay. Other lines stay."""
     with open(source, "r", encoding="utf-8", newline="") as handle:
         text = handle.read()
-    needle = "<S:address=127.0.0.1>"
-    if text.count(needle) != 1:
-        raise SystemExit("%s does not name 127.0.0.1 once" % source)
-    text = text.replace(needle, "<S:address=%s>" % address, 1)
-    lines = text.splitlines(keepends=True)
-    found = False
-    for index, line in enumerate(lines):
+    fields = overlay_check.overlay_fields(port, overlay_ip, key, key_id)
+    text = overlay_check.rewrite_launch(text, address, fields)
+    for line in text.splitlines():
         if "command=launch_game" not in line:
             continue
-        if line.count("]}") != 1:
-            raise SystemExit("%s launch line does not close once" % source)
-        fields = (
-            "<S:relay=127.0.0.1%%6%s><S:overlay_ip=%s><S:overlay_key=%s><I:key_id=%s>"
-            % (port, overlay_ip, key, key_id)
-        )
-        lines[index] = line.replace("]}", fields + "]}", 1)
-        record = lines[index].split(" ", 1)[1].strip()
+        record = line.split(" ", 1)[1].strip()
         if len(record) >= RECORD_LIMIT:
             raise SystemExit("%s launch record is %s bytes" % (source, len(record)))
-        found = True
         break
-    if not found:
-        raise SystemExit("%s has no launch_game line" % source)
     os.makedirs(os.path.dirname(destination), exist_ok=True)
     with open(destination, "w", encoding="utf-8", newline="") as handle:
-        handle.write("".join(lines))
+        handle.write(text)
 
 
-class Relay:
-    """The check's relay. It listens on 127.0.0.1 and prints forward counts."""
-
-    def __init__(self, executable):
-        self.forwards = None
-        self.port = None
-        self.process = subprocess.Popen(
-            [
-                executable,
-                HOST_OVERLAY, "1", HOST_KEY,
-                JOIN_OVERLAY, "2", JOIN_KEY,
-            ],
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
-        )
-        self.ready = threading.Event()
-        self.reader = threading.Thread(target=self.read, daemon=True)
-        self.reader.start()
-        deadline = time.monotonic() + 10
-        while not self.ready.is_set():
-            if self.process.poll() is not None:
-                self.reader.join(timeout=2)
-                raise SystemExit("the relay exited before printing a port")
-            if time.monotonic() > deadline:
-                self.stop()
-                raise SystemExit("the relay printed no port")
-            self.ready.wait(timeout=0.2)
-
-    def read(self):
-        for line in self.process.stdout:
-            line = line.rstrip("\n")
-            print("[relay] %s" % line, flush=True)
-            if line.startswith("relay port "):
-                self.port = int(line.split()[2])
-                self.ready.set()
-            if line.startswith("relay forwards "):
-                self.forwards = line
-
-    def stop(self):
-        if self.process.poll() is None:
-            self.process.send_signal(signal.SIGTERM)
-            try:
-                self.process.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                self.process.kill()
-                self.process.wait()
-        self.reader.join(timeout=5)
-
-
-def forward_counts(line):
-    """The last relay line as overlay to count. None when the line is short."""
-    parts = line.split()
-    if len(parts) < 4 or (len(parts) % 2) != 0:
-        return None
-    counts = {}
-    for index in range(2, len(parts), 2):
-        try:
-            counts[parts[index]] = int(parts[index + 1])
-        except ValueError:
-            return None
-    return counts
+Relay = overlay_check.Relay
+forward_counts = overlay_check.forward_counts
 
 
 def main():

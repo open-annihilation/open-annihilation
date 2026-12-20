@@ -956,6 +956,8 @@ bool compose_menu(Runtime& runtime) {
             highlight_row(frame, choices.window.left, choices.window.width, field);
         }
     }
+    const bool chatting = !battle_dialog && runtime.online_room_open();
+    const auto lines = chatting ? runtime.room_chat.rows(shown) : formats::gui::Widget{};
     auto drawn = draw_controls(
         *runtime.store,
         shown,
@@ -964,6 +966,8 @@ bool compose_menu(Runtime& runtime) {
         runtime.version,
         runtime.menu.get()
     );
+    if (chatting && drawn.problem.empty())
+        drawn = draw_controls(*runtime.store, lines, *runtime.composed, runtime.pictures);
     if (!drawn.problem.empty()) {
         fail(runtime, std::move(drawn.problem));
         return false;
@@ -2324,6 +2328,15 @@ bool prepare_setup(Runtime& runtime) {
     return true;
 }
 
+/// Names the battle room's panel: a battle the War Room launched meets in
+/// the online room, every other network game in the plain one.
+///
+/// @param runtime the run
+/// @return the panel's file name without its folder
+const char* room_panel(const Runtime& runtime) {
+    return runtime.war_room_launch_active ? "bybattlemenumulti" : "battlemenumulti";
+}
+
 /// Opens a panel from the mounted installation, preserving the main menu.
 bool open_panel(
     Runtime& runtime,
@@ -2359,7 +2372,7 @@ bool open_panel(
         if (current != runtime.maps.end())
             runtime.map_list.selection = static_cast<int32_t>(current - runtime.maps.begin());
     }
-    runtime.in_room = map_dialog || same_name(name, "battlemenumulti");
+    runtime.in_room = map_dialog || same_name(name, room_panel(runtime));
     runtime.in_multiplayer = runtime.in_room || address || same_name(name, "selectgame");
     if ((runtime.in_setup || runtime.in_multiplayer) && !prepare_captions(runtime))
         return false;
@@ -2452,18 +2465,57 @@ bool open_panel(
         runtime.menu->enable_options();
     if (runtime.in_setup || runtime.in_multiplayer) {
         (void)runtime.menu->handle(pointer);
-        runtime.pending.emplace_back(
-            address                  ? "Multiplayer screen entertcpipaddress"
-            : runtime.viewing_map    ? "Multiplayer screen viewmap"
-            : choosing_map           ? "Multiplayer screen choosemap"
-            : runtime.in_room        ? "Multiplayer screen battlemenumulti"
-            : runtime.in_multiplayer ? "Multiplayer screen selectgame"
-                                     : "Skirmish setup: " + runtime.seats.player + " against " +
-                                           runtime.seats.computer + "."
+        runtime.pending.push_back(
+            runtime.in_multiplayer ? std::string("Multiplayer screen ") + name
+                                   : "Skirmish setup: " + runtime.seats.player + " against " +
+                                         runtime.seats.computer + "."
         );
     }
     runtime.overlay.open_menu(name, {runtime.screen.width, runtime.screen.height});
     return true;
+}
+
+bool launch_failed(Runtime& runtime, std::string problem);
+
+/// Opens the battle room's panel, or opens it again after a choice in the
+/// room. The online room comes from the lobby, with the line the player is
+/// typing kept in its chat field.
+///
+/// @param[in,out] runtime the run
+/// @return false when the panel cannot be opened; an installation without the
+///         online room ends the launch and shows the War Room instead
+bool open_room(Runtime& runtime) {
+    if (!runtime.war_room_launch_active)
+        return open_panel(runtime, room_panel(runtime));
+    auto& panels = *runtime.panels;
+    constexpr int32_t network_game = 1;
+    constexpr uint32_t online = 1;
+    panels.open(
+        menu::Destination::machine,
+        panels.reserve(sizeof(netgame::lobby::BattleRoomMenu)),
+        network_game,
+        online
+    );
+    // The panel is shown from here, not from a click on the main menu.
+    (void)panels.take();
+    if (!panels.problem.empty() || !panels.root) {
+        auto problem = std::exchange(panels.problem, {});
+        if (problem.empty())
+            problem = "This installation has no online battle room.";
+        return launch_failed(runtime, std::move(problem));
+    }
+    for (auto& control : panels.root->children)
+        if (same_name(control.name.text, "Chat"))
+            control.edit_text.text = runtime.room_chat.typed;
+    return open_panel(runtime, room_panel(runtime), Destination::pause, &*panels.root);
+}
+
+/// Opens what lies under a map or address dialog.
+///
+/// @param[in,out] runtime the run
+/// @return false when the panel cannot be opened
+bool close_room_dialog(Runtime& runtime) {
+    return runtime.in_room ? open_room(runtime) : open_panel(runtime, "selectgame");
 }
 
 /// Only the preview uses the play button under the pointer to select a panel.
@@ -2692,8 +2744,69 @@ bool open_playback_menu(Runtime& runtime) {
     return compose_menu(runtime) && draw_pointer(runtime);
 }
 
+/// Ends a battle the War Room launched, wherever it stands: the search for
+/// its host, its open room or the battle itself. Every way out of a launch
+/// comes through here, so none leaves a room or a route behind.
+///
+/// @param[in,out] runtime the run
+/// @return what the launch's route reports as it is removed
+WarRoomLaunchEnd end_launch(Runtime& runtime) {
+    runtime.lan.reset();
+    runtime.in_room = false;
+    runtime.war_room_launch_active = false;
+    runtime.launch_opening = false;
+    runtime.launch_plan.reset();
+    runtime.room_chat = {};
+    WarRoomLaunchEnd end{};
+    end_war_room_launch(runtime.online_table, &end);
+    return end;
+}
+
+/// Leaves the War Room and any battle it launched.
+///
+/// @param[in,out] runtime the run
+void leave_online(Runtime& runtime) {
+    if (runtime.war_room_launch_active) {
+        (void)end_launch(runtime);
+        std::cout << "Kingdoms war room launch: cancelled with the War Room\n" << std::flush;
+    }
+    if (std::exchange(runtime.in_war_room, false))
+        leave_war_room(runtime.online_table);
+}
+
+/// Shows the War Room again after a launched battle or its room.
+///
+/// @param[in,out] runtime the run
+void show_war_room(Runtime& runtime) {
+    runtime.in_war_room = true;
+    runtime.lan_background.reset();
+    if (!runtime.opponents)
+        runtime.opponents = std::make_unique<multiplayer::Screens>(*runtime.store, runtime.session);
+    runtime.opponents->open("byupdateconsole");
+    runtime.pending.emplace_back("Multiplayer screen byupdateconsole");
+}
+
+/// Ends a launched battle that could not be played and shows the player
+/// the reason in the War Room. A scripted run fails with it instead.
+///
+/// @param[in,out] runtime the run
+/// @param problem the reason the battle could not be played
+/// @return true when the frame changed
+bool launch_failed(Runtime& runtime, std::string problem) {
+    (void)end_launch(runtime);
+    if (runtime.headless && !runtime.opponents) {
+        fail(runtime, std::move(problem));
+        return false;
+    }
+    show_war_room(runtime);
+    runtime.opponents->refuse(std::move(problem));
+    runtime.pending.emplace_back(runtime.opponents->notice());
+    return true;
+}
+
 /// Restores the main menu after Previous or Resume.
 void close_panel(Runtime& runtime) {
+    leave_online(runtime);
     if (runtime.in_setup || runtime.story || runtime.in_multiplayer)
         runtime.sound->prepare_menu();
     if (runtime.in_setup || runtime.in_multiplayer || runtime.story) {
@@ -2843,7 +2956,7 @@ void release_battle(Runtime& runtime);
 
 const char* battle_parent(const Runtime& runtime) {
     if (runtime.in_room)
-        return "battlemenumulti";
+        return room_panel(runtime);
     return runtime.story ? "bod" : kSkirmishScreen;
 }
 
@@ -3170,8 +3283,11 @@ void open_chooser(Runtime& runtime, std::string_view button) {
     finish_chooser(runtime);
 }
 
-/// Report failed connections in the browser. Automated starts also fail the run.
+/// Report failed connections in the browser, or in the War Room for a battle
+/// it launched. Automated starts also fail the run.
 bool connection_error(Runtime& runtime, std::string problem) {
+    if (runtime.war_room_launch_active)
+        return launch_failed(runtime, std::move(problem));
     runtime.lan.reset();
     if (runtime.headless && !runtime.opponents) {
         fail(runtime, std::move(problem));
@@ -3427,6 +3543,115 @@ void enter_battle(Runtime& runtime, std::shared_ptr<LiveBattle> battle) {
         runtime.frame.emplace(width, height);
 }
 
+/// Drives a battle the War Room launched: takes the launch the extension
+/// hands over, opens its room at the launch's address on the interface
+/// this run binds, and looks for the host when this machine joins. The
+/// players make ready and start in the room themselves; only a scripted
+/// match is taken to the start. The battle itself is left playing; leaving
+/// it ends the launch in return_from_battle. A battle whose fixed tick
+/// count ran inside the room's start leaves the same way once no live
+/// battle is showing.
+///
+/// @param[in,out] runtime the run
+/// @return true when the frame changed
+bool drive_war_room_launch(Runtime& runtime) {
+    if (runtime.in_war_room) {
+        if (const char* notice = war_room_launch_notice(runtime.online_table)) {
+            if (runtime.opponents) {
+                runtime.opponents->refuse(notice);
+                runtime.pending.emplace_back(runtime.opponents->notice());
+            } else
+                runtime.pending.emplace_back(notice);
+        }
+    }
+    if (runtime.war_room_launch_active) {
+        if (runtime.showing_battle || runtime.battle)
+            return false;
+        if (runtime.lan && runtime.launch_plan) {
+            if (runtime.launch_opening) {
+                // A run without a window has no player to keep waiting.
+                if (auto error = search_launched_room(
+                        *runtime.lan, runtime.launch_plan->password, runtime.maps, runtime.headless
+                    );
+                    !error.empty())
+                    return launch_failed(runtime, std::move(error));
+                if (runtime.lan->stage() == LanStage::idle)
+                    return false;
+                runtime.launch_opening = false;
+                std::cout << "Kingdoms war room launch: the battle room is joined\n" << std::flush;
+                return true;
+            }
+            if (runtime.match_completed && runtime.lan->stage() >= LanStage::starting)
+                return return_from_battle(runtime);
+            if (runtime.match_ticks) {
+                if (auto error = advance_launched_room(*runtime.lan); !error.empty())
+                    return launch_failed(runtime, std::move(error));
+            }
+        }
+        return false;
+    }
+    if (!runtime.in_war_room)
+        return false;
+    WarRoomLaunch handed{};
+    if (!take_war_room_launch(runtime.online_table, &handed))
+        return false;
+    // Taking the launch installed its route, so every end from here removes it.
+    runtime.war_room_launch_active = true;
+    Runtime::LaunchedBattle plan{};
+    plan.hosting = handed.hosting;
+    plan.session = handed.session != nullptr ? handed.session : "";
+    plan.address = handed.address != nullptr ? handed.address : "";
+    plan.password = handed.password != nullptr ? handed.password : "";
+    plan.mission = handed.mission != nullptr ? handed.mission : "";
+    plan.player = handed.player_name != nullptr ? handed.player_name : "";
+    plan.has_overlay = handed.has_overlay;
+    for (int i = 0; i < 4; ++i)
+        plan.overlay_ip[i] = handed.overlay_ip[i];
+    auto room = std::make_unique<LanRoom>(plan.hosting, std::cout);
+    room->set_loadout(runtime.profile.get(), runtime.mutators, runtime.mutators_folder);
+    room->read_drop_rule(runtime.options);
+    if (runtime.maps.empty() && !list_maps(runtime))
+        return launch_failed(runtime, "The installed maps could not be listed.");
+    const auto bind = oa::platform::environment_value("OA_KINGDOMS_BIND_ADDRESS");
+    const std::string local = bind.value_or("");
+    std::string target, advertised;
+    if (plan.has_overlay) {
+        const auto& ip = plan.overlay_ip;
+        advertised = std::to_string(ip[0]) + "." + std::to_string(ip[1]) + "." +
+                     std::to_string(ip[2]) + "." + std::to_string(ip[3]);
+        target = plan.address;
+    } else {
+        target = plan.address;
+    }
+    // A new battle starts with the last one's completion cleared, as the
+    // terrain check clears it when the next battle starts.
+    runtime.match_completed = false;
+    if (auto error = prepare_launched_room(
+            *room,
+            plan.hosting,
+            plan.player,
+            plan.session,
+            plan.password,
+            plan.mission,
+            local,
+            target,
+            advertised,
+            runtime.maps
+        );
+        !error.empty())
+        return launch_failed(runtime, std::move(error));
+    runtime.launch_plan = std::move(plan);
+    runtime.lan = std::move(room);
+    runtime.in_room = true;
+    runtime.launch_opening = !runtime.launch_plan->hosting;
+    std::cout << "Kingdoms war room launch: "
+              << (runtime.launch_opening ? "looking for the battle room"
+                                         : "the battle room is hosted")
+              << '\n'
+              << std::flush;
+    return true;
+}
+
 /// A scripted match spends no frame budget while waiting for the other process.
 bool poll_room(Runtime& runtime) {
     if (!runtime.lan || runtime.lan->stage() < LanStage::waiting ||
@@ -3509,11 +3734,71 @@ bool poll_room(Runtime& runtime) {
          other_team == lan.seat_team(1) && before_map == lan.host_info().map_name))
         return false;
     runtime.opponents.reset();
-    if (!open_panel(runtime, "battlemenumulti"))
+    if (!open_room(runtime))
         return false;
-    if (before < LanStage::seated)
+    if (before < LanStage::seated && runtime.in_room)
         runtime.pending.emplace_back("OA screen " + std::string(runtime.overlay.screen().id));
     return true;
+}
+
+/// Adds one line to the online room's chat.
+///
+/// @param[in,out] runtime the run
+/// @param line the line as shown
+void show_room_line(Runtime& runtime, const std::string& line) {
+    const auto face =
+        runtime.pictures.load_face(*runtime.store, *runtime.frame, RoomChat::font.data());
+    runtime.room_chat.add(runtime.pictures, face, line);
+    std::cout << "Kingdoms war room chat " << line << '\n' << std::flush;
+}
+
+/// Shows the chat lines the other players have sent to the online room.
+///
+/// @param[in,out] runtime the run
+/// @return true when a line arrived
+bool take_room_chat(Runtime& runtime) {
+    if (!runtime.online_room_open())
+        return false;
+    uint32_t seat{};
+    std::string text;
+    bool arrived = false;
+    while (runtime.lan->take_chat(seat, text)) {
+        const auto name = runtime.lan->player_name(seat);
+        show_room_line(runtime, name.empty() ? text : name + ": " + text);
+        arrived = true;
+    }
+    return arrived;
+}
+
+/// Sends the line typed in the online room and shows it to its writer.
+///
+/// @param[in,out] runtime the run
+/// @return true when the frame changed
+bool send_room_chat(Runtime& runtime) {
+    const auto text = std::exchange(runtime.room_chat.typed, {});
+    if (text.find_first_not_of(' ') == std::string::npos)
+        return false;
+    const auto error = runtime.lan->send_chat(text);
+    show_room_line(
+        runtime,
+        error.empty() ? runtime.lan->player_name(runtime.lan->game().local_seat) + ": " + text
+                      : error
+    );
+    return open_room(runtime);
+}
+
+/// Leaves an open battle room by its Previous button or Escape: to the War
+/// Room when the War Room launched it, otherwise to the main menu.
+///
+/// @param[in,out] runtime the run
+void leave_panel(Runtime& runtime) {
+    if (!runtime.war_room_launch_active) {
+        close_panel(runtime);
+        return;
+    }
+    (void)end_launch(runtime);
+    show_war_room(runtime);
+    std::cout << "Kingdoms war room launch: left the battle room\n" << std::flush;
 }
 
 /// Rebinds the desktop after a book or dialog change. Lists draw their visible rows only.
@@ -3594,11 +3879,25 @@ void release_battle(Runtime& runtime) {
     runtime.ground.pixels.clear();
 }
 
-/// Return to the connection screen, setup or the chapter book.
+/// Return to the connection screen, setup or the chapter book. A battle
+/// the War Room launched returns to the War Room instead: its room is
+/// released and the extension removes the launch's route, here, so every
+/// way out of such a battle (its end, leaving it, the other player going)
+/// comes through this one place.
 bool return_from_battle(Runtime& runtime) {
     release_battle(runtime);
     if (runtime.in_room) {
+        if (runtime.war_room_launch_active) {
+            const auto end = end_launch(runtime);
+            show_war_room(runtime);
+            std::cout << "Kingdoms war room launch: direct packets " << end.direct_packets << '\n'
+                      << "Kingdoms war room launch: returned to the War Room\n"
+                      << "Kingdoms war room launch: passed\n"
+                      << std::flush;
+            return true;
+        }
         runtime.lan.reset();
+        runtime.in_room = false;
         return open_panel(runtime, "selectgame");
     }
     if (!runtime.story) {
@@ -5056,16 +5355,18 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     // A dialog takes its own navigation keys before the menu checks accelerators.
     if (runtime.overlay.modal() && key)
         return take_settings_input(runtime, event);
-    const bool chatting = runtime.in_room && runtime.menu->chatting();
-    const bool typing = runtime.opponents && event.key >= ' ' && event.key <= '~';
+    const bool chatting = runtime.online_room_open();
+    const bool room_line = runtime.in_room && runtime.menu->chatting();
+    const bool typing = (runtime.opponents || chatting) && event.key >= ' ' && event.key <= '~';
     if (key || event.kind == MenuEvent::Kind::key_up) {
         if (shortcut && !panel && runtime.overlay.settings_shortcut())
             return true;
         if (event.key == menu_keys::left_ctrl || event.key == menu_keys::right_ctrl)
             return false;
-        // The address field uses Shift to extend its selection and takes punctuation.
+        // The address and chat fields use Shift and take punctuation.
         // Localized Options prompts also use keys outside the menu accelerators.
-        if (!typing && !chatting && !runtime.entering_address() && !runtime.options_dialog &&
+        if (!typing && !chatting && !room_line && !runtime.entering_address() &&
+            !runtime.options_dialog &&
             (event.key == menu_keys::left_shift || event.key == menu_keys::right_shift ||
              (!event.settings_shortcut && !menu_key(static_cast<uint32_t>(event.key)))))
             return false;
@@ -5120,10 +5421,8 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         } else {
             if (before == "battlemenumulti" && screens.current() == "selectgame")
                 runtime.lan.reset();
-            if (runtime.in_war_room && !screens.in_war_room()) {
-                runtime.in_war_room = false;
-                leave_war_room(runtime.online_table);
-            }
+            if (runtime.in_war_room && !screens.in_war_room())
+                leave_online(runtime);
             auto& owner = runtime.session;
             using multiplayer::Action;
             switch (action) {
@@ -5181,9 +5480,9 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         const bool resume = (key && event.key == menu_keys::escape) ||
                             (pad && event.key == static_cast<int32_t>(Button::b));
         if (resume && runtime.lan_background)
-            return open_panel(runtime, runtime.in_room ? "battlemenumulti" : "selectgame");
+            return close_room_dialog(runtime);
         if (panel && resume) {
-            close_panel(runtime);
+            leave_panel(runtime);
             return true;
         }
         if ((runtime.covered_menu || runtime.paused) && !panel && (pause || resume))
@@ -5210,7 +5509,13 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         return true;
     if (runtime.overlay.modal())
         return false;
+    if (chatting && key && event.key == menu_keys::enter)
+        return send_room_chat(runtime);
+    if (chatting && event.kind == MenuEvent::Kind::wheel)
+        return runtime.room_chat.scroll(runtime.panel_root, event);
     const bool changed = runtime.menu->handle(event);
+    if (chatting)
+        runtime.room_chat.typed = runtime.menu->edit_text();
     if (runtime.menu->take_information()) {
         runtime.information = true;
         runtime.options_dialog = std::make_unique<options::Screen>(
@@ -5246,7 +5551,9 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
                 runtime.cinema.input.pop_front();
         }
         // Scripted matches use the fixed two-seat setup and start directly.
-        if (!runtime.match_ticks) {
+        // A War Room battle is the exception: its entry lives on the
+        // connection screen, so the screens open for it either way.
+        if (!runtime.match_ticks || war_room_battle_requested(runtime.online_table)) {
             if (runtime.session.context == &runtime)
                 runtime.session.expansion = campaign::expansion_installed(
                     *runtime.store, runtime.options.flag("", "PretendNoExpansion", false)
@@ -5353,7 +5660,7 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         if (runtime.choosing_map()) {
             if (auto error = runtime.lan->choose_map(runtime.menu->take_choice()); !error.empty())
                 return connection_error(runtime, std::move(error));
-            return open_panel(runtime, "battlemenumulti");
+            return open_room(runtime);
         }
         if ((runtime.covered_menu || runtime.paused) && !panel)
             return follow_dialog(runtime, "Ok") || changed;
@@ -5379,7 +5686,7 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             if (runtime.in_room) {
                 if (auto error = runtime.lan->choose_side(selected->first); !error.empty())
                     return connection_error(runtime, std::move(error));
-                return open_panel(runtime, "battlemenumulti");
+                return open_room(runtime);
             }
             side = selected->second;
             return open_panel(runtime, kSkirmishScreen);
@@ -5390,7 +5697,7 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             const auto next = ui::multiplayer::next_team(runtime.lan->seat_team(0));
             if (auto error = runtime.lan->choose_team(next); !error.empty())
                 return connection_error(runtime, std::move(error));
-            return open_panel(runtime, "battlemenumulti");
+            return open_room(runtime);
         }
         break;
     case MenuAction::setup:
@@ -5401,26 +5708,33 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         break;
     case MenuAction::previous:
         if (runtime.lan_background)
-            return open_panel(runtime, runtime.in_room ? "battlemenumulti" : "selectgame");
+            return close_room_dialog(runtime);
         if ((runtime.covered_menu || runtime.paused) && !panel)
             return follow_dialog(runtime, menus::dismissal(runtime.dialog)) || changed;
         if (panel) {
-            close_panel(runtime);
+            leave_panel(runtime);
             return true;
         }
         break;
     case MenuAction::play:
         if (runtime.in_setup)
             return start_skirmish(runtime);
-        if (runtime.in_room && runtime.lan->start_host())
+        if (runtime.in_room && runtime.lan->start_host()) {
+            if (runtime.war_room_launch_active)
+                std::cout << "Kingdoms war room launch: the host pressed Play\n" << std::flush;
             return true;
+        }
         [[fallthrough]];
     case MenuAction::toggle_ready:
         if (runtime.in_room && !runtime.lan->info(runtime.lan->game().local_seat).host &&
             (runtime.lan->stage() == LanStage::seated || action == MenuAction::toggle_ready)) {
             if (auto error = runtime.lan->toggle_guest_ready(); !error.empty())
                 return connection_error(runtime, std::move(error));
-            return open_panel(runtime, "battlemenumulti");
+            if (runtime.war_room_launch_active)
+                std::cout << "Kingdoms war room launch: the guest pressed "
+                          << (action == MenuAction::play ? "Play" : "Ready") << '\n'
+                          << std::flush;
+            return open_room(runtime);
         }
         break;
     case MenuAction::chat:
@@ -5690,7 +6004,9 @@ bool receive_input(void* context) {
             runtime.cinema.sound(journal.picture());
         changed = true;
     }
+    changed = drive_war_room_launch(runtime) || changed;
     changed = poll_room(runtime) || changed;
+    changed = take_room_chat(runtime) || changed;
     if (!runtime.problem.empty()) {
         runtime.failed = true;
         return false;
@@ -5700,7 +6016,7 @@ bool receive_input(void* context) {
         return open;
     }
     // A text field advances its blink once per menu frame, even between key presses.
-    if (runtime.entering_address() ||
+    if (runtime.entering_address() || runtime.online_room_open() ||
         (runtime.story && runtime.story->journal.screen == Screen::choice))
         changed = true;
     if (changed && !compose_menu(runtime)) {
@@ -5754,7 +6070,21 @@ bool step_game(void* context) {
     auto problem = step_battle(
         *runtime.battle, result, *runtime.store, *runtime.frame, runtime.headless, runtime.pending
     );
-    if (!problem.empty() && runtime.in_room && !runtime.headless) {
+    if (!problem.empty() && runtime.in_room &&
+        (runtime.war_room_launch_active || !runtime.headless)) {
+        // A launched battle whose other player went away ends where every
+        // launched battle ends, so its route is removed with its room.
+        if (runtime.war_room_launch_active) {
+            if (!return_from_battle(runtime)) {
+                runtime.failed = true;
+                return false;
+            }
+            if (!compose_menu(runtime) || !draw_pointer(runtime)) {
+                runtime.failed = true;
+                return false;
+            }
+            return true;
+        }
         release_battle(runtime);
         if (connection_error(runtime, std::move(problem)) && compose_menu(runtime) &&
             draw_pointer(runtime))
@@ -5906,7 +6236,11 @@ void produce_frame(void* context) {
 
 void shutdown_game(void* context) {
     auto& runtime = *static_cast<Runtime*>(context);
-    if (runtime.in_war_room)
+    // A battle still playing borrows its room's records, which the snapshot
+    // below may draw. The room goes with the run then.
+    if (!runtime.battle)
+        leave_online(runtime);
+    else if (runtime.in_war_room)
         leave_war_room(runtime.online_table);
     shutdown_extensions(runtime.online_table);
     if (runtime.story && runtime.story->journal.screen == Screen::movie)

@@ -28,6 +28,9 @@ struct SessionConfig {
     std::string player_folder{}; ///< UTF-8 path to the player's own folder
     std::string server_list{};   ///< server list path, or a host with or without ":9120"
     std::string replay_file{};   ///< UTF-8 Rover replay file for offline checks
+    std::string launch_role{}; ///< "host" or "join" to request a battle once ready, empty for none
+    std::string launch_game_id{};  ///< the battle a "join" launch role joins
+    std::string launch_password{}; ///< the password a launch role's battle request carries
 };
 
 /// Current state of the Kingdoms War Room session.
@@ -86,6 +89,20 @@ class WarRoomSession {
     /// @param[out] error populated with the reason on failure; may be null
     /// @return true when the session is open
     [[nodiscard]] bool open(std::string* error = nullptr);
+
+    /// Notes that a launched battle has ended, so a configured battle
+    /// role asks for its next battle once the session is pumped again.
+    void note_battle_ended();
+
+    /// Requests a battle on an open session: hosting a new one, or joining
+    /// the named battle. The launch reply arrives through the session's
+    /// launch event and is stored by the Kingdoms launch library.
+    ///
+    /// @param hosting true to host the battle, false to join it
+    /// @param game_id the battle to join; ignored when hosting
+    /// @param password the battle's password, or null for none
+    /// @return false when the session is not open or the request was refused
+    [[nodiscard]] bool request_battle(bool hosting, const char* game_id, const char* password);
 
     /// Submits a login request on an open session.
     ///
@@ -194,6 +211,11 @@ class WarRoomSession {
 
   private:
 
+    /// Keeps a launch reply's result and refusal text, and stores an
+    /// accepted launch with this session's login name.
+    ///
+    /// @param launch the launch reply; ignored when null
+    void on_launch(const oa::boneyards::LaunchReport* launch);
     /// Records the latest login status text reported by Rover.
     ///
     /// @param text status line; ignored when null
@@ -246,6 +268,7 @@ class WarRoomSession {
     uint32_t clock_ms_{};       ///< the clock the last pump was given
     bool logged_in_reported_{false};
     bool dossier_reported_{false};
+    bool battle_requested_{false}; ///< a configured launch role has been requested
 };
 
 /// Fills a Kingdoms extension table with the War Room hooks.

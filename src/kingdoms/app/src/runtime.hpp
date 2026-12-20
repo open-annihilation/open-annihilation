@@ -12,6 +12,7 @@
 #include "menu_panels.hpp"
 #include "pad_menus.hpp"
 #include "picture_pace.hpp"
+#include "room_chat.hpp"
 #include "oa/kingdoms/ui/screens_mainmenu/menu_movie.hpp"
 #include "terrain.hpp"
 
@@ -248,6 +249,32 @@ struct Runtime {
     bool in_multiplayer{};
     bool in_room{};
     bool in_war_room{};
+    bool war_room_launch_active{}; ///< a War Room launch's battle room is open
+    bool launch_opening{};         ///< the launched guest room is still searching
+
+    /// A battle the War Room told this run to launch, copied from the
+    /// extension's description while its room opens.
+    struct LaunchedBattle {
+        bool hosting{};
+        std::string session{};
+        std::string address{};
+        std::string password{};
+        std::string mission{};
+        std::string player{};
+        bool has_overlay{};
+        std::array<uint8_t, 4> overlay_ip{};
+    };
+
+    std::optional<LaunchedBattle> launch_plan{};
+    RoomChat room_chat{}; ///< the online battle room's chat
+
+    /// Returns whether the online battle room is the panel on screen: not a
+    /// map dialog over it, the War Room or the battle.
+    [[nodiscard]] bool online_room_open() const {
+        return war_room_launch_active && in_room && !opponents && !lan_background &&
+               !showing_battle && menu != nullptr;
+    }
+
     Extension online_table{};
     std::unique_ptr<LanRoom> lan{};
     /// The campaign panels use the same game and clock until the player returns to the menu.

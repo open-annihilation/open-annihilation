@@ -985,6 +985,29 @@ uint32_t launch_wire_area(std::string_view wire) {
     return rover_hex_value(value_text);
 }
 
+/// Raises the launch event with the planet and the overlay fields the
+/// reply's own text carries. The overlay is current only for the call.
+///
+/// @param launch the reply's decoded fields
+void raise_launch(LaunchReport launch) {
+    const RoverSession* s = &g_session;
+    if (s->events.launch == nullptr)
+        return;
+    int32_t wire_length = 0;
+    const char* wire = rover_launch_wire(&wire_length);
+    const std::string_view wire_text =
+        wire != nullptr && wire_length > 0
+            ? std::string_view(wire, static_cast<std::size_t>(wire_length))
+            : std::string_view{};
+    launch.area_id = launch_wire_area(wire_text);
+    std::optional<OverlayLaunch> overlay;
+    if (!wire_text.empty())
+        overlay = parse_overlay_launch(wire_text);
+    set_current_overlay_launch(overlay.has_value() ? &(*overlay) : nullptr);
+    s->events.launch(s->events.user, &launch);
+    set_current_overlay_launch(nullptr);
+}
+
 void ROVER_CALL on_launch(
     const char* game_id,
     const char* session,
@@ -1008,25 +1031,10 @@ void ROVER_CALL on_launch(
     int32_t team,
     int32_t result
 ) {
-    const RoverSession* s = &g_session;
-    int32_t wire_length = 0;
-    const char* wire = rover_launch_wire(&wire_length);
-    const std::string_view wire_text =
-        wire != nullptr && wire_length > 0
-            ? std::string_view(wire, static_cast<std::size_t>(wire_length))
-            : std::string_view{};
-    const uint32_t area_id = launch_wire_area(wire_text);
-    const LaunchReport launch{game_id,    session,     address,  password, creator, lock_options,
+    raise_launch(LaunchReport{game_id,    session,     address,  password, creator, lock_options,
                               mission,    playerlimit, deathopt, energy,   metal,   location,
                               los,        mapping,     maxunits, watching, cheats,  tournament,
-                              allegiance, team,        result,   area_id};
-    std::optional<OverlayLaunch> overlay;
-    if (!wire_text.empty())
-        overlay = parse_overlay_launch(wire_text);
-    set_current_overlay_launch(overlay.has_value() ? &(*overlay) : nullptr);
-    if (s->events.launch != nullptr)
-        s->events.launch(s->events.user, &launch);
-    set_current_overlay_launch(nullptr);
+                              allegiance, team,        result});
 }
 
 /// Reports the answer to a Kingdoms host or join request.
@@ -1038,9 +1046,6 @@ void ROVER_CALL on_launch_fields(
     int32_t result,
     RoverPropertyBag* fields
 ) {
-    const RoverSession* s = &g_session;
-    if (s->events.launch == nullptr)
-        return;
     char mission[kBagTextCapacity]{};
     (void)bag_text(fields, kBagMission, mission);
     LaunchReport launch{};
@@ -1055,7 +1060,7 @@ void ROVER_CALL on_launch_fields(
     launch.allegiance = "";
     launch.result = result;
     launch.fifth_race = bag_number(fields, kBagFifthRace, 0) != 0;
-    s->events.launch(s->events.user, &launch);
+    raise_launch(launch);
 }
 
 void ROVER_CALL on_debriefing(uint32_t area_id, uint32_t room_id, bool first) {

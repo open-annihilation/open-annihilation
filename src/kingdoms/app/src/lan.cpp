@@ -285,7 +285,11 @@ struct LanRoom::Room : MatchState {
     /// The last datagram taken from the socket, sealed as it arrived.
     std::vector<uint8_t> arrived;
     std::string recording_note;
+    std::string battle_map_name{map};
     bool game_named{};
+    /// A search that does not wait asks again this long after its last request.
+    static constexpr uint32_t request_interval_ms = 1000;
+    std::optional<uint32_t> asked{};
     std::string received{};
     // Each machine lists its own controller first and the other players
     // in the order they arrived. The host publishes map starts by player
@@ -354,19 +358,38 @@ struct LanRoom::Room : MatchState {
         return true;
     }
 
-    /// Publishes the host's rule bytes and three length-prefixed names.
+    /// Publishes the host's rule bytes and three length-prefixed names:
+    /// the game, this machine's player and the battle's map.
     bool advertise() {
         return identity::publish_advertisement(
-            connection, game_title.c_str(), player_name.c_str(), map, info[local]
+            connection,
+            game_title.c_str(),
+            player_name.c_str(),
+            battle_map_name.c_str(),
+            info[local]
         );
     }
 
     /// Reads the complete enumerated name before selecting the requested game.
-    bool discover() {
+    ///
+    /// @param wait true to wait for answers, false to list those already here
+    /// @return false when the request could not be sent or an answer is unusable
+    bool discover(bool wait) {
         network.name_count = 0;
         stage = LanStage::idle;
         std::array<session::GameEntry, session::max_game_entries> entries{};
-        const auto count = session::session_get_games(&connection, entries.data(), entries.size());
+        int32_t count{};
+        if (wait)
+            count = session::session_get_games(&connection, entries.data(), entries.size());
+        else {
+            const auto now = sock::host_now_ms(&socket);
+            if (!asked || now - *asked >= request_interval_ms) {
+                if (!session::session_request_games(&connection))
+                    return false;
+                asked = now;
+            }
+            count = session::session_list_games(&connection, entries.data(), entries.size());
+        }
         if (count < 0)
             return false;
         std::array<ui::frontend::messages::ListedGame, session::max_game_entries> rows{};
@@ -379,7 +402,7 @@ struct LanRoom::Room : MatchState {
             const auto& row = rows[i];
             // Without a game name, any compatible game will do.
             if ((game_named && std::strncmp(row.game, game_title.c_str(), sizeof row.game)) ||
-                std::strncmp(row.map, map, sizeof row.map) ||
+                std::strncmp(row.map, battle_map_name.c_str(), sizeof row.map) ||
                 row.description.version != connection.join_version_word ||
                 row.description.stored_mark != transport::net_player_data_size())
                 continue;
@@ -1737,12 +1760,12 @@ bool LanRoom::advertise(const std::string& address) {
     return true;
 }
 
-std::string LanRoom::search() {
+std::string LanRoom::search(bool wait) {
     if (room->hosting || stage() > LanStage::listed)
         return "A game is already open.";
     if (!room->connected && !room->open())
         return "Could not open the network connection.";
-    if (!room->discover())
+    if (!room->discover(wait))
         return "Could not search for Kingdoms games.";
     return {};
 }
@@ -1759,6 +1782,21 @@ bool LanRoom::name(std::string_view player, std::string_view game) {
     if (!game.empty()) {
         r.game_title = game;
         r.game_named = true;
+    }
+    return true;
+}
+
+bool LanRoom::battle_map(std::string_view name) {
+    auto& r = *room;
+    if (r.connected || stage() != LanStage::idle)
+        return false;
+    if (name.empty() || name.size() >= sizeof r.info[Room::local].map_name)
+        return false;
+    r.battle_map_name = name;
+    if (r.hosting) {
+        auto& current = r.info[Room::local].map_name;
+        std::memset(current, 0, sizeof current);
+        std::copy(name.begin(), name.end(), current);
     }
     return true;
 }
@@ -2522,6 +2560,79 @@ std::string exchange_lan_setup(
                 return error;
         }
         output << "Kingdoms room chat " << peer.player_name(seat) << ": " << line << '\n';
+    }
+    return {};
+}
+
+namespace {
+
+/// Joins the listed launched battle when the launch's password opens it.
+///
+/// A listed game with the password mark carries the host's password word;
+/// a guest whose word differs is refused here, as the password prompt
+/// refuses it, and never joins.
+///
+/// @param[in,out] room the guest room with a listed game
+/// @param password the launch reply's password, empty for an open battle
+/// @param maps installed names for the life of the room
+/// @return empty on success or the reason the join failed
+std::string
+join_launched_room(LanRoom& room, std::string_view password, std::span<const std::string> maps) {
+    const auto* listed = room.selection();
+    if (listed == nullptr)
+        return {};
+    if (listed->description.flags_hi & OA_KINGDOMS_INFO_HI_PASSWORD) {
+        const uint16_t expected =
+            oa::base::bytes::load_le16(listed->description.block_after_stored_text);
+        const auto given =
+            static_cast<uint16_t>(ui::multiplayer::password_code(std::string(password).c_str()));
+        if (given != expected)
+            return "Wrong password for game";
+    }
+    return room.connect(maps);
+}
+
+} // namespace
+
+std::string prepare_launched_room(
+    LanRoom& room,
+    bool hosting,
+    std::string_view player,
+    std::string_view session,
+    std::string_view password,
+    std::string_view mission,
+    const std::string& local,
+    const std::string& target,
+    const std::string& advertised,
+    std::span<const std::string> maps
+) {
+    if (!room.name(player, session))
+        return "The launch's names are too long for a room.";
+    if (!mission.empty() && !room.battle_map(mission))
+        return "The launch's map name is too long for a room.";
+    if (hosting && !password.empty() && !room.password(password))
+        return "The launch's password is too long for a room.";
+    if (!room.addresses(local, target) || !room.advertise(advertised))
+        return "Could not resolve the local or host address.";
+    return hosting ? room.connect(maps) : std::string{};
+}
+
+std::string search_launched_room(
+    LanRoom& room, std::string_view password, std::span<const std::string> maps, bool wait
+) {
+    if (auto error = room.search(wait); !error.empty())
+        return error;
+    return join_launched_room(room, password, maps);
+}
+
+std::string advance_launched_room(LanRoom& room) {
+    const auto local = room.game().local_seat;
+    const auto& own = room.info(local);
+    if (room.stage() == LanStage::seated && !own.host && !(own.session_flags & ready))
+        return room.toggle_guest_ready();
+    if (room.stage() == LanStage::ready && own.host) {
+        if (!room.start_host())
+            return "The host could not start the launched battle.";
     }
     return {};
 }

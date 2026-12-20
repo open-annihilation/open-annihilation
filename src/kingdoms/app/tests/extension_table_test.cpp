@@ -638,8 +638,8 @@ void check_this_build_starts() {
 } // namespace
 
 int main() {
-    OA_CHECK(oa::kingdoms::app::kingdoms_extension_api_version == 3);
-    OA_CHECK(OA_KINGDOMS_EXTENSION_API_VERSION == 3);
+    OA_CHECK(oa::kingdoms::app::kingdoms_extension_api_version == 4);
+    OA_CHECK(OA_KINGDOMS_EXTENSION_API_VERSION == 4);
     check_absent();
     check_only_while_running();
     check_destructor_releases();

@@ -313,6 +313,97 @@ void four_players_settle_the_room() {
     std::filesystem::remove_all(scratch);
 }
 
+/// A battle launched from the War Room: the host's room names its game
+/// with the launch's session and password, the guest's room finds it at
+/// the launch's address, and both are taken to the start.
+void launched_room_reaches_the_start() {
+    // Addresses of this run's own, so copies of the test can run together.
+    const auto pid = static_cast<unsigned>(::getpid());
+    const auto address = [&](int base) {
+        return "127." + std::to_string(base) + "." + std::to_string((pid >> 8) & 255) + "." +
+               std::to_string(pid & 255);
+    };
+    const auto host_address = address(94);
+    const auto guest_address = address(95);
+    const auto refused_address = address(96);
+    std::ostringstream host_log;
+    std::ostringstream guest_log;
+    LanRoom host(true, host_log);
+    LanRoom guest(false, guest_log);
+    OA_CHECK(prepare_launched_room(
+                 guest,
+                 false,
+                 "oa_joiner",
+                 "0c0ffee0d15ea5e0",
+                 "secret",
+                 "",
+                 guest_address,
+                 host_address,
+                 "",
+                 {}
+    )
+                 .empty());
+    // With no host yet, a player's search gives the frame back at once. A
+    // search that waits takes longer than this for one frame alone.
+    const auto asked = std::chrono::steady_clock::now();
+    for (int frame = 0; frame < 5; ++frame)
+        OA_CHECK(search_launched_room(guest, "secret", {}, false).empty());
+    OA_CHECK(std::chrono::steady_clock::now() - asked < std::chrono::milliseconds(1400));
+    OA_CHECK(guest.stage() == LanStage::idle);
+    OA_CHECK(prepare_launched_room(
+                 host, true, "oa_host", "0c0ffee0d15ea5e0", "secret", "", host_address, "", "", {}
+    )
+                 .empty());
+    OA_CHECK(std::string(host.host_info().map_name) == "abnar's terrace");
+    std::atomic<bool> hosted{false};
+    std::thread pump([&] {
+        while (!hosted && host.poll(true).empty())
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    });
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(15);
+    std::string guest_error;
+    while (guest_error.empty() && guest.stage() == LanStage::idle &&
+           std::chrono::steady_clock::now() < deadline) {
+        guest_error = search_launched_room(guest, "secret", {}, false);
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    OA_CHECK(guest.stage() >= LanStage::waiting);
+    // A guest with the wrong password is refused while the host advertises.
+    {
+        LanRoom refused(false, guest_log);
+        OA_CHECK(prepare_launched_room(
+                     refused,
+                     false,
+                     "oa_joiner",
+                     "0c0ffee0d15ea5e0",
+                     "wrongpass",
+                     "",
+                     refused_address,
+                     host_address,
+                     "",
+                     {}
+        )
+                     .empty());
+        const auto wrong = search_launched_room(refused, "wrongpass", {}, true);
+        OA_CHECK(wrong == "Wrong password for game");
+        OA_CHECK(refused.stage() == LanStage::listed);
+    }
+    hosted = true;
+    pump.join();
+    OA_CHECK(guest_error.empty());
+    if (!guest_error.empty())
+        return;
+    while (std::chrono::steady_clock::now() < deadline && host.stage() < LanStage::starting) {
+        (void)advance_launched_room(host);
+        (void)host.poll(true);
+        (void)advance_launched_room(guest);
+        (void)guest.poll(true);
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    OA_CHECK(host.stage() == LanStage::starting);
+    OA_CHECK(guest.stage() >= LanStage::opening);
+}
+
 /// A guest that gives the other players another address, as one inside a
 /// container must, announces its player at that address.
 void guest_announces_the_advertised_address() {
@@ -370,6 +461,7 @@ int main() {
     names_fit_the_short_name();
     the_recording_line_is_told_once();
 #if defined(__linux__)
+    launched_room_reaches_the_start();
     four_players_settle_the_room();
     guest_announces_the_advertised_address();
 #else

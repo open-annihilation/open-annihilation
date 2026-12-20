@@ -11,10 +11,11 @@
 //
 // The list combines the running extensions by these rules:
 // - the first that takes it, asking the last extension in the list first:
-//   honours_option, network_available, online_entry, online_dialogue and
-//   lobby_launch;
-// - every extension, in list order: run_paths, online_pump, battle_handover
-//   and end_of_game_report;
+//   honours_option, network_available, online_entry, online_dialogue,
+//   lobby_launch, take_war_room_launch, war_room_battle_noted and
+//   war_room_launch_notice;
+// - every extension, in list order: run_paths, online_pump, battle_handover,
+//   end_of_game_report and war_room_launch_ended;
 // - every extension, in reverse list order: online_leave and shutdown.
 // An extension later in the list builds on those before it. With one
 // extension the combined table behaves as that extension's own. A hook no
@@ -46,7 +47,7 @@
 /// with static_assert. Raise it when a hook here is added, removed or
 /// renamed, or its parameters, return, null meaning, call order or error
 /// behaviour change.
-#define OA_KINGDOMS_EXTENSION_API_VERSION 3
+#define OA_KINGDOMS_EXTENSION_API_VERSION 4
 
 namespace oa::kingdoms::ui::screens_multiplayer {
 class WarRoomDialogue;
@@ -86,6 +87,35 @@ enum class OnlineEntry : uint8_t {
 enum class LobbyLaunch : uint8_t {
     declined, ///< no launch: the next extension is asked; with none, no lobby starts
     started,  ///< the extension started the lobby
+};
+
+/// A battle the War Room has been told to launch (Extension::take_war_room_launch).
+/// The texts are valid until the extension is next asked for a launch, told
+/// the battle ended, or shut down; the game copies what it keeps.
+struct WarRoomLaunch {
+    /// True when this machine hosts the battle.
+    bool hosting{};
+    /// The reply's session name, which the room names the game with. Null when none.
+    const char* session{};
+    /// The reply's address: the host's address a joiner reaches. Null when none.
+    const char* address{};
+    /// The reply's password, empty for an open battle. Null when none.
+    const char* password{};
+    /// The reply's mission text, which names the battle's map. Null when none.
+    const char* mission{};
+    /// The War Room login name, which names this machine's player. Null when none.
+    const char* player_name{};
+    /// True when the reply carried a usable overlay.
+    bool has_overlay{};
+    /// This machine's overlay address when has_overlay is true, first octet first.
+    uint8_t overlay_ip[4]{};
+};
+
+/// What a launched battle's end hands back (Extension::war_room_launch_ended).
+struct WarRoomLaunchEnd {
+    /// Packets the battle sent or received directly while its route was
+    /// installed, as the shared socket layer counts them.
+    uint64_t direct_packets{};
 };
 
 /// What a lobby launch asks an extension to start.
@@ -252,6 +282,54 @@ struct Extension {
     /// @param context Extension::context
     /// @param report the battle's end; valid for this call
     void (*end_of_game_report)(void* context, const GameReport& report){};
+
+    /// Takes a battle the War Room has been told to launch, if one waits.
+    ///
+    /// Called while the player is in the War Room and no battle room is
+    /// open. The extension hands the game a plain description of the
+    /// launch; the game hosts or joins the battle in its own room. The
+    /// last extension in the list is asked first. A null hook, or an
+    /// answer of false, has no launch waiting.
+    ///
+    /// @param context Extension::context
+    /// @param[out] launch the launch; its texts stay valid until the
+    ///        extension is next asked for a launch, told the battle
+    ///        ended, or shut down
+    /// @return true when a launch was waiting and has been handed over
+    bool (*take_war_room_launch)(void* context, WarRoomLaunch* launch){};
+
+    /// Tells the extension that a launched battle has ended.
+    ///
+    /// Called once when the game leaves a battle the War Room launched,
+    /// after the battle and then its room have been released. The
+    /// extension removes the launch's overlay route. Every running
+    /// extension is called, in list order. A null hook does nothing.
+    ///
+    /// @param context Extension::context
+    /// @param[out] end what the battle's end hands back; may be null
+    void (*war_room_launch_ended)(void* context, WarRoomLaunchEnd* end){};
+
+    /// Tells whether this run asks the War Room for a battle.
+    ///
+    /// Asked when a scripted match decides whether the connection
+    /// screen must open. The last extension in the list is asked first.
+    /// A null hook counts as false.
+    ///
+    /// @param context Extension::context
+    /// @return true when a War Room battle role is configured
+    bool (*war_room_battle_noted)(void* context){};
+
+    /// Gives the sentence the player is shown when a launched battle's
+    /// relay cannot be reached, once for each failure.
+    ///
+    /// Asked while the player is in the War Room. The last extension in
+    /// the list is asked first. A null hook, or a null answer, has no
+    /// sentence waiting.
+    ///
+    /// @param context Extension::context
+    /// @return the sentence, which the extension keeps until this hook
+    ///         is called again; null when none waits
+    const char* (*war_room_launch_notice)(void* context){};
 };
 
 /// An extension the build registered with oa_add_extension and GAME kingdoms.
@@ -455,5 +533,34 @@ void hand_over_battle(const Extension& table, const BattleHandover& battle);
 /// @param table the combined table
 /// @param report the battle's end
 void report_end_of_game(const Extension& table, const GameReport& report);
+
+/// Takes a battle the War Room has been told to launch, if one waits.
+///
+/// A null hook has no launch waiting.
+///
+/// @param table the combined table
+/// @param[out] launch the launch, when one was waiting
+/// @return true when a launch was waiting and has been handed over
+[[nodiscard]] bool take_war_room_launch(const Extension& table, WarRoomLaunch* launch);
+
+/// Tells every running extension that a launched battle has ended.
+///
+/// A null hook does nothing.
+///
+/// @param table the combined table
+/// @param[out] end what the battle's end hands back; may be null
+void end_war_room_launch(const Extension& table, WarRoomLaunchEnd* end);
+
+/// Asks the combined table whether this run asks the War Room for a battle.
+///
+/// @param table the combined table
+/// @return true when a running extension has a battle role configured
+[[nodiscard]] bool war_room_battle_requested(const Extension& table);
+
+/// Asks the combined table for the sentence a failed relay gives the player.
+///
+/// @param table the combined table
+/// @return the sentence; null when no running extension has one waiting
+[[nodiscard]] const char* war_room_launch_notice(const Extension& table);
 
 } // namespace oa::kingdoms::app

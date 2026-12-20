@@ -6,14 +6,16 @@
 // Kingdoms extension table.
 #include "oa/boneyards/kingdoms_warroom.hpp"
 
+#include "oa/boneyards/kingdoms_launch.hpp"
 #include "oa/boneyards/network_link.hpp"
+#include "oa/boneyards/overlay_launch.hpp"
 
 #include <stdexcept>
 #include <string>
 #include <string_view>
 
 static_assert(
-    oa::kingdoms::app::kingdoms_extension_api_version == 3,
+    oa::kingdoms::app::kingdoms_extension_api_version == 4,
     "Kingdoms extension table version changed: update the War Room extension hooks"
 );
 static_assert(
@@ -28,6 +30,9 @@ namespace {
 struct ShellOptions {
     std::string replay_file{};
     std::string server_list{};
+    std::string launch_role{};
+    std::string launch_game_id{};
+    std::string launch_password{};
 };
 
 /// Returns the process's shell options shared between the shell and Kingdoms tables.
@@ -64,6 +69,24 @@ bool hook_shell_take_option(
             options.server_list = next;
         return false;
     }
+    if (argument == "--check-warroom-launch") {
+        const char* next = values.next(values.arguments);
+        if (next != nullptr)
+            options.launch_role = next;
+        return true;
+    }
+    if (argument == "--check-warroom-game") {
+        const char* next = values.next(values.arguments);
+        if (next != nullptr)
+            options.launch_game_id = next;
+        return true;
+    }
+    if (argument == "--check-warroom-password") {
+        const char* next = values.next(values.arguments);
+        if (next != nullptr)
+            options.launch_password = next;
+        return true;
+    }
     return false;
 }
 
@@ -75,7 +98,9 @@ bool hook_honours_option(void* /*context*/, const char* option) {
     if (option == nullptr)
         return false;
     const std::string_view argument(option);
-    return argument == "--boneyards-replay" || argument == "--boneyards-server";
+    return argument == "--boneyards-replay" || argument == "--boneyards-server" ||
+           argument == "--check-warroom-launch" || argument == "--check-warroom-game" ||
+           argument == "--check-warroom-password";
 }
 
 /// Configures the War Room session with the run's folders and shell options.
@@ -95,6 +120,9 @@ void hook_run_paths(void* context, const oa::kingdoms::app::RunPaths& paths) {
         config.player_folder = paths.player_folder;
     config.server_list = options.server_list;
     config.replay_file = options.replay_file;
+    config.launch_role = options.launch_role;
+    config.launch_game_id = options.launch_game_id;
+    config.launch_password = options.launch_password;
     std::string error;
     if (!session.configure(config, &error))
         throw std::runtime_error(error);
@@ -151,6 +179,85 @@ void hook_shutdown(void* context) {
     static_cast<WarRoomSession*>(context)->shutdown();
 }
 
+/// The texts of the launch last handed to the game, kept until the next
+/// launch is handed over or the battle ends.
+struct LaunchTexts {
+    std::string session{};
+    std::string address{};
+    std::string password{};
+    std::string mission{};
+    std::string player{};
+};
+
+/// Returns the process's handed-over launch texts.
+///
+/// @return launch texts storage
+LaunchTexts& launch_texts() noexcept {
+    static LaunchTexts texts;
+    return texts;
+}
+
+/// Hands a stored launch to the game as a plain description.
+///
+/// @param context pointer to WarRoomSession
+/// @param[out] launch the launch; its texts stay valid until the next
+///        launch is handed over, the battle ends, or shutdown
+/// @return true when a launch was waiting
+bool hook_take_war_room_launch(void* /*context*/, oa::kingdoms::app::WarRoomLaunch* launch) {
+    if (launch == nullptr)
+        return false;
+    const auto plan = oa::boneyards::kingdoms_launch::take_launch();
+    if (!plan)
+        return false;
+    auto& texts = launch_texts();
+    texts.session = plan->session;
+    texts.address = plan->address;
+    texts.password = plan->password;
+    texts.mission = plan->mission;
+    texts.player = plan->player;
+    *launch = oa::kingdoms::app::WarRoomLaunch{};
+    launch->hosting = plan->hosting;
+    launch->session = texts.session.c_str();
+    launch->address = texts.address.c_str();
+    launch->password = texts.password.c_str();
+    launch->mission = texts.mission.c_str();
+    launch->player_name = texts.player.c_str();
+    launch->has_overlay = plan->has_overlay;
+    if (plan->has_overlay)
+        for (int i = 0; i < 4; ++i)
+            launch->overlay_ip[i] = plan->overlay.overlay_ip[i];
+    return true;
+}
+
+/// Removes the ended battle's overlay route and re-arms the battle role.
+///
+/// @param context pointer to WarRoomSession
+/// @param[out] end the battle's direct-packet count; may be null
+void hook_war_room_launch_ended(void* context, oa::kingdoms::app::WarRoomLaunchEnd* end) {
+    if (end != nullptr)
+        end->direct_packets = oa::boneyards::kingdoms_launch::direct_packets();
+    oa::boneyards::kingdoms_launch::finish_launch();
+    launch_texts() = LaunchTexts{};
+    static_cast<WarRoomSession*>(context)->note_battle_ended();
+}
+
+/// Tells whether a battle role is configured for this session.
+///
+/// @param context pointer to WarRoomSession
+/// @return true while a host or join role is configured
+bool hook_war_room_battle_noted(void* /*context*/) {
+    return oa::boneyards::kingdoms_launch::battle_role_noted();
+}
+
+/// Gives the relay-failure sentence once the route has reported it.
+///
+/// @param context pointer to WarRoomSession
+/// @return the sentence, or null when no failure waits
+const char* hook_war_room_launch_notice(void* /*context*/) {
+    return oa::boneyards::kingdoms_launch::take_relay_failure() ? oa::boneyards::kRelayFailedText
+                                                                : nullptr;
+}
+
 } // namespace
 
 void fill_kingdoms_extension(oa::kingdoms::app::Extension* table) {
@@ -165,6 +272,10 @@ void fill_kingdoms_extension(oa::kingdoms::app::Extension* table) {
     table->online_dialogue = hook_online_dialogue;
     table->online_leave = hook_online_leave;
     table->shutdown = hook_shutdown;
+    table->take_war_room_launch = hook_take_war_room_launch;
+    table->war_room_launch_ended = hook_war_room_launch_ended;
+    table->war_room_battle_noted = hook_war_room_battle_noted;
+    table->war_room_launch_notice = hook_war_room_launch_notice;
 }
 
 void fill_shell_extension(oa::app::ShellExtension* table) {
