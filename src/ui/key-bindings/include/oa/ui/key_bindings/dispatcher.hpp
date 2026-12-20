@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -391,5 +392,13 @@ class Dispatcher {
 
     std::unique_ptr<DispatcherState> state_;
 };
+
+/// Returns the press of an action among the events a key fed.
+///
+/// @param events the events, in the order they were fed
+/// @param action the action id
+/// @return the first press or repeat of it, in `events`; null when there is none
+[[nodiscard]] const ActionEvent*
+fired_action(std::span<const ActionEvent> events, std::string_view action) noexcept;
 
 } // namespace oa::ui::key_bindings

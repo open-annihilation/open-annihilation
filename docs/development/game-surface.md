@@ -1,0 +1,185 @@
+# The game surface: what the OA layer needs from a game
+
+The OA layer (`src/app/oa_layer*.cpp`) reaches a game only through two
+records, declared in
+[`game_surface.hpp`](../../src/app/include/oa/app/game_surface.hpp) and
+[`engine_services.hpp`](../../src/app/include/oa/app/engine_services.hpp).
+[`runtime_game_surface.cpp`](../../src/app/runtime_game_surface.cpp) fills them
+for Total Annihilation, and
+[`game_surface_test.cpp`](../../src/app/game_surface_test.cpp) fills them for a
+game that is nothing else.
+
+The OA layer is Open Annihilation's own interface over a game: Settings, the
+Library, notices, questions, the key editor, Arrange overlays, the UI kit
+gallery, the OA buttons on the game's menus, the keyboard focus ring and the
+badges. It holds its screens, routes input to them, lays them out at the
+window's density and Interface size, and draws them over the game's picture.
+
+## Two records
+
+The layer reaches everything outside itself through two structs of function
+pointers and a context, the pattern of
+[`GameHooks`](../../src/app/shell/include/oa/app/shell/game_hooks.hpp) and of
+every seam ([conventions](conventions.md#seams-between-modules)):
+
+| Record | What it holds | Who writes it |
+|---|---|---|
+| `GameSurface` | facts only a game can know: where the player is, where its menus leave room for the OA buttons, how its match lies in the window, the rows of Settings that are its own, its sounds, its own screens | **each game** |
+| `EngineServices` | what the engine owns whichever game runs: the window and renderer, gamma, touch, text input, key layouts, preferences, the shared settings, the downloads and updates, the Library | **the engine, once**; a game never writes it |
+
+Until one shared window host and one shared settings step exist, the code that
+owns the window and the settings is Total Annihilation's, so its runtime fills
+`EngineServices` too. That is the only thing that changes when they are
+shared: the record stays the same, and a game still does not write it.
+
+The check and the copy of a game's files are the engine's for the same reason.
+They take the bundles to look for and the folder that holds them, so a game
+names its content and writes no check. The options of a mod come from its
+profile, which the engine reads; only what an option changes in play is the
+game's.
+
+**Which record does a new member belong to?** If two games would answer it
+with the same code, it is an engine service. If the answer names one game's
+menu, files, rules or art, it is the game surface.
+
+## Lifetime and calls
+
+- The layer is made from one `GameSurface` and one `EngineServices` and keeps
+  a copy of each; both contexts must outlive the layer.
+- Every member is called on the thread that runs the game's frames, from the
+  layer's overlay callbacks (input, tick, draw) and from the layer's members
+  the game calls.
+- A null member is handled as its comment in the header says. A game leaves
+  null only what it does not have.
+
+## The settings dialog is the layer's
+
+The layer owns the open dialog, the fonts and icons it is drawn with, and OK,
+Cancel and every choice. A game never
+holds a dialog. It takes part at these points, in this order:
+
+| When | What the layer asks the game | What the layer asks the engine |
+|---|---|---|
+| Settings opens in a match | `match_loaded`, `match_finished`, `game_menu_shown`, then `pause` when its menu does not show | |
+| the dialog is made | `apply_game_rows` at `opened`, then `settings_facts` | `settings_taken_live` before `opened`, `settings_opening` between the two, then `fill_settings` and `finish_filling_settings` |
+| each frame | | `refresh_settings` |
+| a choice moves | | `take_renderer_retry`, `apply_changed_settings`, `apply_access_choices` |
+| a button is pressed | `player_folder` for Your files | `open_folder` for that folder, `open_library`, and `take_settings_request` for every other |
+| OK | `apply_game_rows` at `closing` | `end_settings_work` first, then `take_renderer_retry`, `keep_settings`, `note_settings_left`, and, once the dialog has gone, `apply_screen_size` and `report_failed_save` |
+| Cancel | `apply_game_rows` at `closing`, and at `put_back` once the engine is done | `end_settings_work` first, then `put_back_settings`, and `note_settings_left` last |
+
+The options of a mod are the same dialog with another list of sections. The
+engine says whether the mod has any (`mod_options_offered`) and what they are
+(`mod_options`); `apply_mod_options` is all a game writes for them.
+
+## What a game writes: `GameSurface`
+
+Each row names the member, what it answers, and the `Runtime` code that serves
+it for Total Annihilation.
+
+### Where the player is
+
+| Member | What it answers | Total Annihilation |
+|---|---|---|
+| `place` | front end, main menu or match | `screen_` |
+| `screen` | the game's own screen id, which a notice or question keeps | `screen_id(screen_)` |
+| `screen_name` | the automation tree's name of that screen | `automation::screen_name` |
+| `match_panel_page` | the page of the in-match panel that shows | `match_hud_panel_` while `match_hud_` holds art |
+| `match_loaded`, `match_finished` | a match is loaded; it has ended | `match_`, `match_finished_` |
+| `match_running`, `clock_held` | the automation badge's state | `match_running()`, `stepped_clock_holds()` |
+| `game_menu_shown` | the game's own in-match menu shows with room for Settings beside it | `ingame_menu_column_shown()` |
+| `game_modal_shown` | a message box of the game shows | `frontend_dialogs::dialog_count() != 0` |
+| `pause` | pauses and shows that menu, unless a panel or box is in the way | `pause_menu_shown()`, `dialog_count()`, `show_match_pause_menu()`, `ingame_menu_column_shown()` |
+
+### The front end
+
+| Member | What it answers | Total Annihilation |
+|---|---|---|
+| `front_picture_size` | the front end's picture size | `surface_.width`, `surface_.height` |
+| `front_buttons_shown` | the OA buttons show on the main menu | `EngineSettingsMenuHost::button_shown` |
+| `front_button_places` | where the main menu leaves room for them | `EngineSettingsMenuHost::button_rect`, `settings_button_rect`, `switch_rect` |
+
+### The match
+
+| Member | What it answers | Total Annihilation |
+|---|---|---|
+| `match_layout` | the match's layout on the window's canvas | `match_layout_` |
+| `next_match_layout` | the layout a match would have in the window now | `make_match_layout` over `match_canvas_point()` and `match_chrome_most_scale()` |
+| `overlay_area` | where the keys overlay, chat line and latch chips lie | `overlay_area()` |
+| `battlefield_text` | the scale and line height of words on the battlefield | `hud_text_scale()`, `match_label_font()`'s line height |
+| `match_button_place` | where the OA Settings button stands in the in-match menu | under Resume in the in-game menu's column |
+| `match_button_face` | that button drawn in the menu's own look | the menu's button plate, stamp and caption font |
+
+### Settings
+
+| Member | What it answers | Total Annihilation |
+|---|---|---|
+| `settings_facts` | the skirmish setup's players, the unit limit's end, the mod's hacks and limits, whether the match is shared or replayed | `skirmish_settings_`, the mod's profile, `current_extension_state()`, `enhanced_mode_lock()`, `limits_` |
+| `player_folder` | the folders Your files opens | the saves, the screenshots and the mods folders |
+| `apply_game_rows` | the rows only this game has | the battlefield's zoom and the next game's unit limit, which Cancel puts back |
+| `apply_mod_options` | what an option of the mod being played changes | the view settings and their keys |
+
+### The game's look, sound and screens
+
+| Member | What it answers | Total Annihilation |
+|---|---|---|
+| `classic_fonts` | the game's own fonts for the Classic look | its two dialog fonts |
+| `play_sound` | the game's sound when a screen opens or is cancelled | `play_ui_sound` with "Options" and "Previous" |
+| `screen_registry` | the kit screens the layer opens by name | `screens_` |
+| `keep_own_screens` | the screens on the layer only this game has | Enhanced Skirmish |
+| `automation_controls` | the controls the focus ring is drawn on | `automation::collect_controls` |
+
+## What the engine fills: `EngineServices`
+
+A new game skips this section. Each row says what the engine answers from; the
+header says the rest.
+
+| Members | From |
+|---|---|
+| `window`, `renderer`, `texture_limit`, `one_to_one_scale_mode`, `gamma`, `apply_gamma`, `frame_without_cursor`, `pointer`, `start_text_input`, `stop_text_input` | the window and its renderer |
+| `menu_scaling`, `window_placement` | how a frame is fitted to the window |
+| `touch_controls_active`, `touch_phone_class`, `finger_pointer`, `finger_reach` | the touch controls |
+| `screen_action_for_key`, `action_events`, `latch_chips`, `fill_keys_overlay`, `keys_overlay_place` | the player's key layout |
+| `preferences`, `write_preferences` | the one preferences file |
+| `settings_in_effect`, `settings_taken_live`, and the dialog's services above | the shared settings; `left_click_orders` in them is the orders scheme in use |
+| `fill_settings`, `refresh_settings`, `take_settings_request`, `end_settings_work` | among the rest, the check and the copy of the game's files, over the bundles and the folder the running game names |
+| `open_folder` | the system's file manager |
+| `mod_options_offered`, `mod_options` | the profile of the mod being played |
+| `follow_language_fonts` | the language packs |
+| `open_library`, `library_mark`, `library_update_count`, `game_switch_text` | the Library and the game switch |
+| `connection_badge` | the automation endpoint's connection |
+| `forget_room_reads`, `keep_setup_screens`, `keep_room_screens` | the interface's own screens over a setup or a network room |
+
+## Input, and where notices stand
+
+The layer takes input first, through one overlay over every screen: a latched
+key, then the top modal screen, then each screen from the top; in a match also
+the OA Settings button, the Settings key and the options key. What it does not
+take goes on to the game, and the release of a key that closed a screen does
+not. A game needs no member for this: it hands the overlay its events and runs
+those that come back.
+
+A notice or a question needs none either. It stands in the middle of what the
+layer shows over, the front end's picture or the match, at the size its words
+need. One opened over a screen of the front end keeps that `screen` and shows
+only there, and the next one waits while `game_modal_shown` is true.
+
+## What a new game writes
+
+One function that fills a `GameSurface` from the game's own state. At the
+least:
+
+1. `place`, `screen` and `front_picture_size`, so that Settings, the Library
+   and the notices open over its front end;
+2. `front_buttons_shown` and `front_button_places`, so that the player can
+   reach them. The layer draws the buttons, lists them for automation and
+   takes their presses; the game does not draw its own;
+3. for a match: `match_loaded`, `match_layout`, `game_menu_shown` and `pause`;
+   with `match_button_place` the OA Settings button stands in its in-match
+   menu;
+4. `settings_facts` and `apply_game_rows` when it has rows of its own.
+
+Everything else has a default that suits a game without the feature: no rows of
+its own, no fonts of its own, no sounds, no screens of its own.
+It writes nothing for the window, gamma, touch, text input, fonts, icons, key
+layouts or preferences.

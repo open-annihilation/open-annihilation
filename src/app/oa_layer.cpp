@@ -4,8 +4,8 @@
 // The OA layer (oa_layer.hpp): its stack of screens and the queue of those
 // waiting for it, their input and ticks, its drawing over the front end's
 // picture and over a match, the overlay that hands it the game's input and
-// frames, the settings dialog as one of its screens (Runtime::SettingsScreen),
-// on the main menu and in a match, the screens of a notice and a question
+// frames, the settings dialog and its screen (OaLayer::SettingsScreen), on
+// the main menu and in a match, the screens of a notice and a question
 // (NoticeScreen, QuestionScreen), and the UI kit gallery over the whole
 // window (GalleryScreen). On the front end the screens are laid out from the
 // window's size in points and drawn at its pixel density, in the window's own
@@ -14,38 +14,29 @@
 
 #include "oa_layer.hpp"
 
-#include "brain_seats_room.hpp"
-#include "engine_settings_menu_host.hpp"
-#include "engine_settings_state.hpp"
-#include "graphics_card.hpp"
 #include "render_state.hpp"
 
 #include "controls.hpp"
-#include "input.hpp"
-#include "oa/app/automation/screen.hpp"
+#include "device_events.hpp"
 #include "oa/app/automation_host.hpp"
-#include "oa/app/check_host.hpp"
 #include "oa/app/family_ring.hpp"
 #include "oa/app/shell/frame_coordinates.hpp"
-#include "oa/app/mcp_badge.hpp"
 #include "oa/app/shell/render_policy.hpp"
-#include "oa/app/runtime.hpp"
+#include "oa/app/shell/window_icon.hpp"
 #include "oa/app/window_surface.hpp"
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/platform/log_files.hpp"
 #include "oa/platform/system.hpp"
 #include "oa/platform/text_font.hpp"
 #include "oa/present/game_text.hpp"
-#include "oa/ui/settings/settings.hpp"
 #include "oa/ui/display_layout.hpp"
 #include "oa/ui/engine_settings.hpp"
 #include "oa/ui/engine_settings/dialog.hpp"
 #include "oa/ui/engine_settings/notice.hpp"
 #include "oa/ui/engine_settings/prompt.hpp"
-#include "oa/ui/frontend_dialogs.hpp"
 #include "oa/ui/frontend_multiplayer/screens.hpp"
 #include "oa/ui/frontend_renderer/artless.hpp"
-#include "oa/ui/frontend_renderer/room_parts.hpp"
+#include "oa/ui/key_bindings/dispatcher.hpp"
 #include "oa/ui/kit/canvas.hpp"
 #include "oa/ui/kit/components.hpp"
 #include "oa/ui/kit/components_more.hpp"
@@ -68,6 +59,7 @@
 #include <cstdint>
 #include <cstring>
 #include <exception>
+#include <filesystem>
 #include <functional>
 #include <iostream>
 #include <limits>
@@ -94,10 +86,6 @@ namespace mp = oa::ui::frontend_multiplayer;
 
 namespace {
 
-/// The layer's overlay's z: over the extensions' overlays, under the
-/// frontend's message boxes.
-constexpr int16_t kLayerOverlayZ = 100;
-
 /// The settings' screen's name.
 constexpr std::string_view kSettingsName = "settings";
 /// The in-game OA Settings button's words, beside its OA stamp.
@@ -105,30 +93,6 @@ constexpr std::string_view kMatchButtonWords = "OA Settings";
 
 /// The match's layer's opacity where it darkens the screen, in 255ths.
 constexpr uint32_t kBackdropAlpha = (kit::ingame_backdrop_opacity * 255U + 128U) / 256U;
-
-/// The sound opening the settings and OK play.
-constexpr std::string_view kOpenSound = "Options";
-/// The sound Cancel plays.
-constexpr std::string_view kCancelSound = "Previous";
-
-/// Scales a source length by the side column's scale.
-///
-/// @param value source pixels
-/// @param scale the side column's scale
-/// @return window pixels, at least 1
-int32_t scaled_length(int32_t value, double scale) noexcept {
-    return std::max(1, static_cast<int32_t>(std::lround(static_cast<double>(value) * scale)));
-}
-
-/// Returns the scale the side column is drawn at: the chrome's, or the
-/// smaller one a side-column page taller than the window gives it
-/// (display_layout::fit_side_column).
-///
-/// @param laid_out the match's layout
-/// @return canvas pixels per source pixel of the side column
-double column_scale(const layout::MatchLayout& laid_out) noexcept {
-    return laid_out.column_narrowed() ? laid_out.column_scale : laid_out.scale;
-}
 
 /// Tells whether a point lies in a rectangle.
 ///
@@ -140,17 +104,6 @@ bool rect_contains(const layout::Rect& rect, float x, float y) noexcept {
     return x >= static_cast<float>(rect.x) && y >= static_cast<float>(rect.y) &&
            x < static_cast<float>(rect.x + rect.width) &&
            y < static_cast<float>(rect.y + rect.height);
-}
-
-/// Tells whether a source rectangle lies wholly in another.
-///
-/// @param inner the rectangle
-/// @param outer the other
-/// @return true when no part of it lies outside
-bool source_holds(const layout::Rect& outer, const layout::Rect& inner) noexcept {
-    return inner.x >= outer.x && inner.y >= outer.y &&
-           inner.x + inner.width <= outer.x + outer.width &&
-           inner.y + inner.height <= outer.y + outer.height;
 }
 
 /// Tells whether a rectangle holds no pixel.
@@ -294,12 +247,12 @@ layout::Rect drawn_bounds(const LayerDrawing& drawing) {
 /// @param shown where the screen shows, in window pixels
 /// @param view where the picture lies in the window
 void stamp_onto_picture(
-    renderer::Surface& frame,
+    artless::Surface& frame,
     const LayerDrawing& drawing,
     const layout::Rect& shown,
     const LayerView& view
 ) {
-    const renderer::Surface& drawn = drawing.picture;
+    const artless::Surface& drawn = drawing.picture;
     if (drawn.width == 0 || drawn.height == 0 || empty_rect(shown))
         return;
     const bool laid = !drawing.opacity.empty();
@@ -361,7 +314,7 @@ void copy_onto_layer(
     int32_t top,
     const layout::Rect& within
 ) {
-    const renderer::Surface& drawn = drawing.picture;
+    const artless::Surface& drawn = drawing.picture;
     const auto drawn_width = static_cast<int32_t>(drawn.width);
     const auto drawn_height = static_cast<int32_t>(drawn.height);
     const bool laid = !drawing.opacity.empty();
@@ -405,7 +358,7 @@ void copy_onto_layer(
 /// @param first a picture
 /// @param second another
 /// @return true when their sizes and pixels are the same
-bool same_picture(const renderer::Surface& first, const renderer::Surface& second) {
+bool same_picture(const artless::Surface& first, const artless::Surface& second) {
     return first.width == second.width && first.height == second.height && first.rgb == second.rgb;
 }
 
@@ -424,7 +377,7 @@ bool same_drawing(const LayerDrawing& first, const LayerDrawing& second) {
 /// @param[in,out] picture the picture
 /// @param passes how many times it is darkened
 /// @param opacity the backdrop's share of each pixel, in 256ths
-void darken(renderer::Surface& picture, uint32_t passes, uint32_t opacity) {
+void darken(artless::Surface& picture, uint32_t passes, uint32_t opacity) {
     for (uint32_t pass = 0; pass < passes; ++pass)
         artless::blend_source_rect(
             picture,
@@ -452,7 +405,7 @@ void stamp_within(
     std::vector<uint8_t>& rgba,
     int32_t width,
     int32_t height,
-    const renderer::Surface& source,
+    const artless::Surface& source,
     const layout::Rect& rect,
     std::span<const uint8_t> opacity,
     const layout::Rect& within
@@ -862,12 +815,6 @@ void place_control(
     control.window_height = window.height;
 }
 
-/// The prefix of every name and dialog the layer lists to automation.
-constexpr std::string_view kAutomationPrefix = "oa.";
-
-/// The automation name of the main menu's Settings button.
-constexpr std::string_view kSettingsButtonName = "oa.settings-button";
-
 /// The automation text of the main menu's Settings button.
 constexpr std::string_view kSettingsButtonText = "Settings";
 
@@ -936,7 +883,7 @@ std::string_view library_word(void* /*context*/, std::string_view english) {
 /// count is not final the package count is left out: "Library", or
 /// "Library · 1 update" and "Library · N updates".
 ///
-/// @param updates the updates that wait (Runtime::library_update_count)
+/// @param updates the updates that wait (EngineServices::library_update_count)
 /// @param packages_ready the package count is final
 /// @param packages how many packages the player has added
 /// @return the text
@@ -1042,13 +989,12 @@ std::optional<settings::PracticeKey> practice_key(uint32_t sdl_key) {
 /// The settings dialog as a screen of the OA layer: modal, over a backdrop,
 /// centred on the main menu's picture or on the match's window, and moved by
 /// its title.
-struct Runtime::SettingsScreen final : LayerScreen {
+struct OaLayer::SettingsScreen final : LayerScreen {
     /// Makes the screen of the dialog open now.
     ///
-    /// @param runtime the runtime
+    /// @param layer the layer, whose dialog it shows
     /// @param in_match the dialog was opened in a match; otherwise on the main menu
-    SettingsScreen(Runtime& runtime, bool in_match) noexcept
-        : runtime_(runtime), in_match_(in_match) {}
+    SettingsScreen(OaLayer& layer, bool in_match) noexcept : layer_(layer), in_match_(in_match) {}
 
     /// Returns "settings".
     ///
@@ -1065,10 +1011,10 @@ struct Runtime::SettingsScreen final : LayerScreen {
     /// @param view what the screen is placed on
     /// @return its place; empty once the dialog closed, or off its screen
     [[nodiscard]] LayerPlacement placement(const LayerView& view) const override {
-        if (runtime_.engine_settings_dialog() == nullptr)
+        if (layer_.settings_dialog() == nullptr)
             return {};
         if (!in_match_) {
-            if (view.match || runtime_.screen_ != Screen::main_menu)
+            if (view.match || layer_.place() != GamePlace::main_menu)
                 return {};
             // At the view's class (lay_out), centred at its scale.
             const kit::Metrics& sized = kit::metrics_of(front_class(view));
@@ -1118,7 +1064,7 @@ struct Runtime::SettingsScreen final : LayerScreen {
     ///
     /// @param view what the screen is placed on
     void lay_out(const LayerView& view) override {
-        auto* dialog = runtime_.engine_settings_dialog();
+        auto* dialog = layer_.settings_dialog();
         if (dialog == nullptr)
             return;
         // Off its match the dialog keeps its class until its tick closes it.
@@ -1138,7 +1084,7 @@ struct Runtime::SettingsScreen final : LayerScreen {
         }
         // The pointer, the keys and the wheel find each control where the
         // drawing puts it (drawing_fonts passes the same fonts on the canvas).
-        dialog->drawn_fonts = runtime_.oa_layer().screen_fonts(dialog->size_class);
+        dialog->drawn_fonts = layer_.screen_fonts(dialog->size_class);
     }
 
     /// Draws the dialog with the dialog's fonts and the settings icon, at
@@ -1147,11 +1093,11 @@ struct Runtime::SettingsScreen final : LayerScreen {
     ///
     /// @param canvas where it draws
     void draw(const kit::Canvas& canvas) const override {
-        const auto* dialog = runtime_.engine_settings_dialog();
+        const auto* dialog = layer_.settings_dialog();
         if (dialog == nullptr || !kit::can_draw(canvas) || canvas.fonts == nullptr)
             return;
         kit::Canvas drawn = canvas;
-        drawn.icon = Runtime::EngineSettingsMenuHost::settings_icon(runtime_);
+        drawn.icon = layer_.settings_icon();
         settings::draw_dialog(drawn, *dialog);
     }
 
@@ -1165,7 +1111,7 @@ struct Runtime::SettingsScreen final : LayerScreen {
     /// @return what the dialog did
     LayerAnswer
     pointer(ScreenInputKind kind, uint8_t button, kit::Point at, int32_t finger_reach) override {
-        auto* dialog = runtime_.engine_settings_dialog();
+        auto* dialog = layer_.settings_dialog();
         if (dialog == nullptr)
             return LayerAnswer::close;
         auto action = settings::DialogAction::none;
@@ -1196,7 +1142,7 @@ struct Runtime::SettingsScreen final : LayerScreen {
     /// @param pressed the key
     /// @return what the dialog did; pass for the information key
     LayerAnswer key(kit::Key pressed, uint32_t /*sdl_key*/) override {
-        auto* dialog = runtime_.engine_settings_dialog();
+        auto* dialog = layer_.settings_dialog();
         if (dialog == nullptr)
             return LayerAnswer::close;
         if (pressed == kit::Key::info)
@@ -1232,7 +1178,7 @@ struct Runtime::SettingsScreen final : LayerScreen {
     /// @param notches how far the wheel turned
     /// @return what the dialog did
     LayerAnswer wheel(kit::Point at, float notches) override {
-        auto* dialog = runtime_.engine_settings_dialog();
+        auto* dialog = layer_.settings_dialog();
         if (dialog == nullptr)
             return LayerAnswer::close;
         return take_action(settings::dialog_wheel(*dialog, at.x, at.y, notches));
@@ -1242,29 +1188,27 @@ struct Runtime::SettingsScreen final : LayerScreen {
     ///
     /// @return the list; empty once the dialog closed
     [[nodiscard]] kit::DisplayList display_list() const override {
-        const auto* dialog = runtime_.engine_settings_dialog();
+        const auto* dialog = layer_.settings_dialog();
         if (dialog == nullptr)
             return {};
-        return settings::geometry::dialog_list(
-            *dialog, runtime_.oa_layer().screen_fonts(dialog->size_class)
-        );
+        return settings::geometry::dialog_list(*dialog, layer_.screen_fonts(dialog->size_class));
     }
 
     /// Returns the fonts of the dialog's size class, on the menu and in a match.
     ///
     /// @return the fonts; null once the dialog closed
     [[nodiscard]] const kit::Fonts* drawing_fonts() const override {
-        const auto* dialog = runtime_.engine_settings_dialog();
+        const auto* dialog = layer_.settings_dialog();
         if (dialog == nullptr)
             return nullptr;
-        return runtime_.oa_layer().screen_fonts(dialog->size_class);
+        return layer_.screen_fonts(dialog->size_class);
     }
 
     /// Returns the dialog's hover, press and focus.
     ///
     /// @return the interaction; none once the dialog closed
     [[nodiscard]] kit::Interaction interaction() const override {
-        const auto* dialog = runtime_.engine_settings_dialog();
+        const auto* dialog = layer_.settings_dialog();
         if (dialog == nullptr)
             return {};
         kit::Interaction shown{};
@@ -1290,49 +1234,26 @@ struct Runtime::SettingsScreen final : LayerScreen {
     ///
     /// @return close when the dialog closed
     LayerAnswer tick() override {
-        auto* dialog = runtime_.engine_settings_dialog();
+        auto* dialog = layer_.settings_dialog();
         if (dialog == nullptr)
             return LayerAnswer::close;
         if (in_match_) {
-            if (runtime_.screen_ != Screen::match || !runtime_.ingame_menu_column_shown()) {
+            if (!layer_.in_match() || !layer_.game_says(layer_.game_.game_menu_shown)) {
                 // OK always closes the dialog; a failed save is reported
                 // where it happens.
                 ++revision_;
-                std::ignore =
-                    runtime_.take_engine_settings_action(settings::DialogAction::accepted);
+                std::ignore = layer_.take_settings_action(settings::DialogAction::accepted);
                 return LayerAnswer::close;
             }
-        } else if (runtime_.screen_ != Screen::main_menu) {
+        } else if (layer_.place() != GamePlace::main_menu) {
             // Cancel always closes an open dialog.
-            std::ignore = runtime_.take_engine_settings_action(settings::DialogAction::cancelled);
+            std::ignore = layer_.take_settings_action(settings::DialogAction::cancelled);
             return LayerAnswer::close;
         }
-        bool changed =
-            settings::set_acceleration_status(*dialog, runtime_.acceleration_report().status) ==
-            settings::DialogAction::redraw;
-        // The machine's graphics cards for the Graphics card row, asked of
-        // the system once in the run: one card locks the row with its name.
-        // The row also says when the window is drawn on a card other than
-        // the one the setting asked the drivers for.
-        changed = settings::set_graphics_cards(
-                      *dialog,
-                      settings::GraphicsCards{
-                          machine_graphics_cards().names,
-                          window_card_elsewhere(runtime_.renderer_adapter_)
-                      }
-                  ) == settings::DialogAction::redraw ||
-                  changed;
-        changed = settings::set_touch_controls(*dialog, runtime_.touch_controls_active()) ==
-                      settings::DialogAction::redraw ||
-                  changed;
-        changed = settings::set_controller_section(
-                      *dialog, runtime_.pad_used(), runtime_.pad_steam_input()
-                  ) == settings::DialogAction::redraw ||
-                  changed;
         // The front end draws every frame. A match draws this dialog again
         // only when the revision moves, so a download's progress has to.
-        changed = runtime_.refresh_settings_languages(*dialog) || changed;
-        changed = runtime_.refresh_game_content(*dialog) || changed;
+        bool changed = layer_.engine_.refresh_settings != nullptr &&
+                       layer_.engine_.refresh_settings(layer_.engine_.context, *dialog);
         // The practice pad's time: Slow keys' wait and Hold to confirm's bar
         // move while a key is held.
         changed = settings::dialog_practice_tick(*dialog, SDL_GetTicks()) ==
@@ -1351,8 +1272,8 @@ struct Runtime::SettingsScreen final : LayerScreen {
 
     /// Closes a dialog still open as Cancel closes it.
     void close(bool /*by_key*/) override {
-        if (runtime_.engine_settings_dialog() != nullptr)
-            std::ignore = runtime_.take_engine_settings_action(settings::DialogAction::cancelled);
+        if (layer_.settings_dialog() != nullptr)
+            std::ignore = layer_.take_settings_action(settings::DialogAction::cancelled);
     }
 
     /// Puts an action of the dialog in effect and plays its sound: OK plays
@@ -1362,14 +1283,13 @@ struct Runtime::SettingsScreen final : LayerScreen {
     /// @return close when the dialog closed; none when it asked nothing
     LayerAnswer take_action(settings::DialogAction action) {
         if (action == settings::DialogAction::accepted)
-            runtime_.play_ui_sound(kOpenSound, 0);
+            layer_.play_sound(LayerSound::open);
         else if (action == settings::DialogAction::cancelled)
-            runtime_.play_ui_sound(kCancelSound, 0);
+            layer_.play_sound(LayerSound::cancel);
         if (action == settings::DialogAction::none)
             return LayerAnswer::none;
         ++revision_;
-        return runtime_.take_engine_settings_action(action) ? LayerAnswer::close
-                                                            : LayerAnswer::redraw;
+        return layer_.take_settings_action(action) ? LayerAnswer::close : LayerAnswer::redraw;
     }
 
   private:
@@ -1381,7 +1301,7 @@ struct Runtime::SettingsScreen final : LayerScreen {
     /// @param down true for a press, false for a release
     /// @return redraw or none when the pad took the key; pass otherwise
     LayerAnswer practice(uint32_t sdl_key, bool down) {
-        auto* dialog = runtime_.engine_settings_dialog();
+        auto* dialog = layer_.settings_dialog();
         if (dialog == nullptr || dialog->page != settings::Page::accessibility ||
             dialog->kind != settings::DialogKind::engine)
             return LayerAnswer::pass;
@@ -1395,30 +1315,349 @@ struct Runtime::SettingsScreen final : LayerScreen {
         return LayerAnswer::redraw;
     }
 
-    Runtime& runtime_;    ///< the runtime whose dialog it shows
+    OaLayer& layer_;      ///< the layer whose dialog it shows
     bool in_match_{};     ///< opened in a match; otherwise on the main menu
     uint64_t revision_{}; ///< counts the actions the dialog took and the changes its tick made
 };
 
-void Runtime::push_settings_screen(bool in_match) {
-    oa_layer().push(std::make_unique<SettingsScreen>(*this, in_match));
+namespace {
+
+/// Returns the Library's tab a tab of the settings dialog names.
+///
+/// @param tab the dialog's tab (Dialog::library_tab)
+/// @return the Library's
+oa::ui::library::Tab library_tab_of(settings::LibraryTab tab) noexcept {
+    namespace library = oa::ui::library;
+    switch (tab) {
+    case settings::LibraryTab::mods:
+        return library::Tab::mods;
+    case settings::LibraryTab::maps:
+        return library::Tab::maps;
+    case settings::LibraryTab::languages:
+        return library::Tab::languages;
+    case settings::LibraryTab::updates:
+        return library::Tab::updates;
+    case settings::LibraryTab::registries:
+        return library::Tab::registries;
+    case settings::LibraryTab::keys:
+        return library::Tab::keys;
+    }
+    return library::Tab::mods;
 }
 
-void Runtime::take_settings_screen_action(settings::DialogAction action) {
-    auto& layer = oa_layer();
-    auto* screen = dynamic_cast<SettingsScreen*>(layer.find(kSettingsName));
+/// Returns the layer's Window size for the setting's: the same four choices
+/// under the same preference key.
+///
+/// @param size the setting
+/// @return the layer's choice
+window_placement::WindowSize placement_window_size(settings::WindowSize size) noexcept {
+    switch (size) {
+    case settings::WindowSize::compact:
+        return window_placement::WindowSize::compact;
+    case settings::WindowSize::regular:
+        return window_placement::WindowSize::regular;
+    case settings::WindowSize::large:
+        return window_placement::WindowSize::large;
+    case settings::WindowSize::automatic:
+        break;
+    }
+    return window_placement::WindowSize::automatic;
+}
+
+/// Returns the pages a registry of settings pages holds, as the dialog lists them.
+///
+/// @param registry the registry
+/// @return the pages, in registration order
+std::vector<settings::RegisteredPage> registered_pages(const SettingsRegistry& registry) {
+    std::vector<settings::RegisteredPage> pages;
+    pages.reserve(registry.page_count);
+    for (uint32_t index = 0; index < registry.page_count; ++index) {
+        const SettingsPageDesc& desc = registry.pages[index];
+        settings::RegisteredPage page;
+        if (desc.id != nullptr)
+            page.id = desc.id;
+        if (desc.title != nullptr)
+            page.title = desc.title;
+        if (desc.owner != nullptr)
+            page.owner = desc.owner;
+        page.rows = desc.rows;
+        page.row_count = desc.row_count;
+        page.applied = desc.applied;
+        page.state = desc.state;
+        pages.push_back(std::move(page));
+    }
+    return pages;
+}
+
+} // namespace
+
+void OaLayer::push_settings(bool in_match) {
+    push(std::make_unique<SettingsScreen>(*this, in_match));
+}
+
+void OaLayer::take_settings_screen_action(settings::DialogAction action) {
+    auto* screen = dynamic_cast<SettingsScreen*>(find(kSettingsName));
     if (screen == nullptr) {
-        std::ignore = take_engine_settings_action(action);
+        std::ignore = take_settings_action(action);
         return;
     }
-    layer.take_answer(*screen, screen->take_action(action), 0);
+    take_answer(*screen, screen->take_action(action), 0);
+}
+
+void OaLayer::tell_game_rows(
+    const settings::EngineSettings& before,
+    const settings::EngineSettings& chosen,
+    SettingsStep step
+) const {
+    if (game_.apply_game_rows != nullptr)
+        game_.apply_game_rows(game_.context, before, chosen, step);
+}
+
+void OaLayer::tell_mod_options(const settings::ModOptions& options, SettingsStep step) const {
+    if (game_.apply_mod_options != nullptr)
+        game_.apply_mod_options(game_.context, options, step);
+}
+
+settings::Locks
+OaLayer::settings_locks(settings::GameState engine, bool match_loaded, const SettingsFacts& facts) {
+    engine.in_game = match_loaded;
+    engine.shared_game = facts.shared_match;
+    engine.replay = facts.replay;
+    auto locks = settings::settings_locks(engine);
+    locks.enhanced_mode = facts.enhanced_mode_lock;
+    return locks;
+}
+
+settings::Dialog& OaLayer::make_settings_dialog(settings::DialogKind kind) {
+    const settings::EngineSettings taken = settings_taken_live();
+    if (kind == settings::DialogKind::mod_options) {
+        ModOptionsFacts facts;
+        if (engine_.mod_options != nullptr)
+            engine_.mod_options(engine_.context, facts);
+        settings::EngineSettings current = taken;
+        current.mod_options = facts.current;
+        settings::EngineSettings defaults = current;
+        defaults.mod_options = facts.defaults;
+        auto& dialog = settings_dialog_.emplace();
+        settings::open_mod_options_dialog(dialog, current, defaults, facts.locks, facts.version);
+        return dialog;
+    }
+    tell_game_rows(taken, taken, SettingsStep::opened);
+    SettingsOpening opening;
+    if (engine_.settings_opening != nullptr)
+        engine_.settings_opening(engine_.context, opening);
+    SettingsFacts facts;
+    if (game_.settings_facts != nullptr)
+        game_.settings_facts(game_.context, facts);
+    const bool on_main_menu = place() == GamePlace::main_menu;
+    settings::EngineSettings current = taken;
+    // The slider shows the count the game's setup has. Zero means the setup
+    // is not loaded yet, so the dialog keeps the settings' own count and OK
+    // writes nothing until the player moves the slider.
+    if (facts.skirmish_players > 0)
+        current.skirmish_players = facts.skirmish_players;
+    auto& dialog = settings_dialog_.emplace();
+    settings::open_dialog(
+        dialog,
+        current,
+        opening.defaults,
+        settings_locks(opening.state, game_says(game_.match_loaded), facts),
+        opening.version,
+        opening.page,
+        opening.acceleration,
+        facts.highest_unit_limit,
+        facts.profile_hacks,
+        opening.system_language,
+        opening.touch,
+        // The Game files section is the main menu's: where the platform
+        // brings game files in, Manage… runs over the menu, never over a match.
+        on_main_menu && opening.game_files,
+        opening.controller
+    );
+    if (facts.match_enhanced_mode)
+        dialog.match_enhanced_mode = facts.match_enhanced_mode;
+    if (engine_.fill_settings != nullptr)
+        engine_.fill_settings(engine_.context, dialog);
+    // On the main menu Language links to the Library, which opens over the
+    // dialog; never in a match.
+    dialog.library_link = on_main_menu;
+    // Developer Mode opens as it was left: its open areas and hacks and its filter.
+    if (opening.developer) {
+        dialog.developer.areas_open = opening.developer->areas_open;
+        dialog.developer.hacks_open = opening.developer->hacks_open;
+        dialog.developer.active_only = opening.developer->active_only;
+    }
+    // Registered pages join the engine's dialog after it is open, so open
+    // does not wipe them. A mod's options never lists them. The rows stay
+    // the registry's caller.
+    settings::set_registered_pages(dialog, registered_pages(settings_pages_), preferences());
+    dialog.mod_limits = facts.mod_limits;
+    if (engine_.finish_filling_settings != nullptr)
+        engine_.finish_filling_settings(engine_.context, dialog);
+    return dialog;
+}
+
+void OaLayer::open_settings_in_match(settings::DialogKind kind) {
+    if (!in_match() || !game_says(game_.match_loaded) || game_says(game_.match_finished) ||
+        settings_dialog() != nullptr || shared_fonts() == nullptr)
+        return;
+    if (kind == settings::DialogKind::mod_options && !engine_says(engine_.mod_options_offered))
+        return;
+    if (!game_says(game_.game_menu_shown) && !game_says(game_.pause))
+        return;
+    // The dialog is drawn and fed as the layer's settings screen. A settings
+    // screen whose dialog closed outside its events goes first.
+    if (find(kSettingsName) != nullptr) {
+        close_above(kSettingsName);
+        close_top();
+    }
+    make_settings_dialog(kind);
+    play_sound(LayerSound::open);
+    push_settings(true);
+}
+
+void OaLayer::drop_settings_dialog() {
+    if (!settings_dialog_)
+        return;
+    if (settings_dialog_->kind == settings::DialogKind::engine &&
+        engine_.note_settings_left != nullptr)
+        engine_.note_settings_left(
+            engine_.context, settings_dialog_->page, settings_dialog_->developer
+        );
+    settings_dialog_.reset();
+}
+
+void OaLayer::change_settings(settings::Dialog& dialog) {
+    if (dialog.kind == settings::DialogKind::mod_options) {
+        tell_mod_options(dialog.chosen.mod_options, SettingsStep::changed);
+        return;
+    }
+    if (engine_.take_renderer_retry != nullptr)
+        engine_.take_renderer_retry(engine_.context, dialog);
+    // Reset window positions: every moved window goes back at once, the open
+    // dialog among them, and Cancel does not undo it.
+    if (std::exchange(dialog.window_reset_asked, false)) {
+        std::ignore = reset_window_places();
+        dialog.window_places_reset = true;
+    }
+    if (engine_.apply_changed_settings != nullptr)
+        engine_.apply_changed_settings(engine_.context, dialog);
+    // An Interface size applies as it is chosen: the open dialog and every
+    // OA screen are laid out at it.
+    lay_out_for_size();
+    if (engine_.apply_access_choices != nullptr)
+        engine_.apply_access_choices(engine_.context, dialog.chosen);
+}
+
+void OaLayer::accept_settings(settings::Dialog& dialog) {
+    if (dialog.kind == settings::DialogKind::mod_options) {
+        tell_mod_options(dialog.chosen.mod_options, SettingsStep::kept);
+        drop_settings_dialog();
+        return;
+    }
+    tell_game_rows(dialog.opened, dialog.chosen, SettingsStep::closing);
+    if (engine_.take_renderer_retry != nullptr)
+        engine_.take_renderer_retry(engine_.context, dialog);
+    const bool window_size_moved = dialog.chosen.window_size != dialog.opened.window_size;
+    const settings::WindowSize window_size = dialog.chosen.window_size;
+    const KeptSettings kept = engine_.keep_settings != nullptr
+                                  ? engine_.keep_settings(engine_.context, dialog)
+                                  : KeptSettings{};
+    drop_settings_dialog();
+    if (kept.screen_size && engine_.apply_screen_size != nullptr)
+        engine_.apply_screen_size(engine_.context, *kept.screen_size);
+    // Window size takes effect at OK, as Interface size does: every OA
+    // screen is laid out at the class it chooses.
+    if (window_size_moved)
+        set_window_size(placement_window_size(window_size));
+    if (kept.failure) {
+        // A mod that was not stored would not be the one the restart plays:
+        // the game stays as it is and says so.
+        if (engine_.report_failed_save != nullptr)
+            engine_.report_failed_save(engine_.context, *kept.failure);
+        return;
+    }
+    for (const settings::RegisteredWrite& write : kept.registered)
+        if (write.applied != nullptr)
+            write.applied(write.state, write.key.c_str(), write.value.c_str());
+}
+
+void OaLayer::cancel_settings(settings::Dialog& dialog) {
+    if (dialog.kind == settings::DialogKind::mod_options) {
+        tell_mod_options(dialog.opened.mod_options, SettingsStep::put_back);
+        drop_settings_dialog();
+        return;
+    }
+    tell_game_rows(dialog.opened, dialog.chosen, SettingsStep::closing);
+    if (engine_.put_back_settings != nullptr)
+        engine_.put_back_settings(engine_.context, dialog);
+    tell_game_rows(dialog.opened, dialog.chosen, SettingsStep::put_back);
+    drop_settings_dialog();
+}
+
+void OaLayer::open_player_folder(settings::Dialog& dialog) const {
+    // Your files. The dialog stays open.
+    std::filesystem::path folder;
+    if (game_.player_folder != nullptr)
+        folder = game_.player_folder(game_.context, dialog.folder_to_open);
+    FolderOpening opening;
+    if (!folder.empty() && engine_.open_folder != nullptr)
+        opening = engine_.open_folder(engine_.context, folder);
+    std::ignore = settings::set_folder_notice(dialog, opening.opened ? "" : opening.reason);
+}
+
+bool OaLayer::take_settings_action(settings::DialogAction action) {
+    settings::Dialog* dialog = settings_dialog();
+    if (dialog == nullptr)
+        return false;
+    switch (action) {
+    case settings::DialogAction::none:
+    case settings::DialogAction::redraw:
+        return false;
+    case settings::DialogAction::open_folder:
+        open_player_folder(*dialog);
+        return false;
+    case settings::DialogAction::changed:
+        change_settings(*dialog);
+        return false;
+    case settings::DialogAction::accepted:
+    case settings::DialogAction::cancelled:
+        if (engine_.end_settings_work != nullptr)
+            engine_.end_settings_work(engine_.context);
+        if (action == settings::DialogAction::accepted)
+            accept_settings(*dialog);
+        else
+            cancel_settings(*dialog);
+        return true;
+    case settings::DialogAction::show_gallery:
+        // The gallery covers the window over the dialog, which stays open
+        // under it; Escape and its CLOSE come back to Developer.
+        open_gallery();
+        return false;
+    case settings::DialogAction::arrange_overlays:
+        // The picture of the match covers the window over the dialog, which
+        // stays open under it; Done and Cancel come back to Accessibility.
+        std::ignore = open_arrange_overlays();
+        return false;
+    case settings::DialogAction::open_library:
+        // MORE IN THE LIBRARY…: the Library opens over the dialog, which
+        // stays open under it; where the Library is under the dialog
+        // already, the dialog closes back to it.
+        open_library(library_tab_of(dialog->library_tab));
+        return false;
+    default:
+        // Every other button's work is the engine's. The dialog stays open.
+        if (engine_.take_settings_request != nullptr)
+            engine_.take_settings_request(engine_.context, *dialog, action);
+        return false;
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
 // A work dialog as a screen of the layer
 
 WorkScreen::WorkScreen(
-    OaLayer& layer, Screen shown_over, std::string title, std::string line, Host answers
+    OaLayer& layer, GameScreen shown_over, std::string title, std::string line, Host answers
 )
     : layer_(layer), over_(shown_over), host_(std::move(answers)),
       began_ms_(oa::platform::tick_ms()) {
@@ -1466,7 +1705,7 @@ LayerAnswer WorkScreen::tick() {
 // ---------------------------------------------------------------------------------------------
 // A notice as a screen of the layer
 
-NoticeScreen::NoticeScreen(OaLayer& layer, Screen shown_over, kit::Notice told, Host answers)
+NoticeScreen::NoticeScreen(OaLayer& layer, GameScreen shown_over, kit::Notice told, Host answers)
     : layer_(layer), over_(shown_over), notice_(std::move(told)), host_(std::move(answers)) {
     // The first button is focused. The ring waits for a key, unless the
     // preference asks for it.
@@ -1579,7 +1818,9 @@ LayerAnswer NoticeScreen::take(kit::NoticeAction action) {
 // ---------------------------------------------------------------------------------------------
 // A question as a screen of the layer
 
-QuestionScreen::QuestionScreen(OaLayer& layer, Screen shown_over, kit::Question asked, Host answers)
+QuestionScreen::QuestionScreen(
+    OaLayer& layer, GameScreen shown_over, kit::Question asked, Host answers
+)
     : layer_(layer), over_(shown_over), question_(std::move(asked)), host_(std::move(answers)) {
     // The caller’s marked button stays the default. Return answers it while
     // the ring is hidden. The ring waits for a key, unless the preference
@@ -1892,7 +2133,7 @@ centred_placement(const LayerView& view, int32_t width_points, int32_t height_po
     };
 }
 
-renderer::Surface layer_drawing(
+artless::Surface layer_drawing(
     int32_t points_width,
     int32_t points_height,
     int32_t scale_percent,
@@ -1905,7 +2146,7 @@ renderer::Surface layer_drawing(
     const int32_t percent = std::max(scale_percent, int32_t{100});
     const kit::Rect size =
         kit::to_canvas({0, 0, std::max(points_width, 0), std::max(points_height, 0)}, percent);
-    renderer::Surface drawn;
+    artless::Surface drawn;
     drawn.width = static_cast<uint32_t>(size.width);
     drawn.height = static_cast<uint32_t>(size.height);
     drawn.rgb.assign(static_cast<std::size_t>(drawn.width) * drawn.height * 3U, ground);
@@ -1949,7 +2190,7 @@ renderer::Surface layer_drawing(
 }
 
 void round_layer_corners(LayerDrawing& drawing, int32_t radius_points, int32_t scale_percent) {
-    renderer::Surface& picture = drawing.picture;
+    artless::Surface& picture = drawing.picture;
     const auto width = static_cast<int32_t>(picture.width);
     const auto height = static_cast<int32_t>(picture.height);
     if (radius_points <= 0 || width <= 0 || height <= 0)
@@ -2045,12 +2286,12 @@ LayerDrawing clear_drawing(
     LayerDrawing drawing;
     drawing.picture =
         layer_drawing(points_width, points_height, scale_percent, fonts, modern_fonts, icon, draw);
-    renderer::Surface& drawn = drawing.picture;
+    artless::Surface& drawn = drawing.picture;
     if (drawn.rgb.empty())
         return drawing;
     // A surface cleared to clear: what is drawn over white tells how much of
     // what lies under each pixel it leaves showing.
-    const renderer::Surface over_white = layer_drawing(
+    const artless::Surface over_white = layer_drawing(
         points_width, points_height, scale_percent, fonts, modern_fonts, icon, draw, 255U
     );
     const std::size_t pixels = static_cast<std::size_t>(drawn.width) * drawn.height;
@@ -2146,38 +2387,8 @@ std::optional<kit::Key> layer_key(uint32_t sdl_key, uint16_t modifiers, bool in_
     }
 }
 
-void Runtime::destroy_oa_layer(OaLayer* layer) noexcept {
-    delete layer;
-}
-
-OaLayer& Runtime::oa_layer() {
-    if (!oa_layer_)
-        oa_layer_.reset(new OaLayer(*this));
-    return *oa_layer_;
-}
-
-void Runtime::register_oa_layer() {
-    OverlayDesc layer{};
-    layer.name = "oa_layer";
-    // On every screen: a screen closes in its tick when the screen it was
-    // opened on goes, and the key that closed one is latched wherever it is
-    // released.
-    layer.screen = kScreenAny;
-    layer.z = kLayerOverlayZ;
-    layer.event = OaLayer::overlay_event;
-    layer.tick = OaLayer::overlay_tick;
-    layer.draw = OaLayer::overlay_draw;
-    // A refused overlay is recorded in the registry, and register_screens
-    // reports it once every screen and overlay is in. The frame keeps its
-    // own badge until the overlay is registered.
-    if (overlay_register(&screens_, &layer)) {
-        mp::multiplayer_bind_layer_presence_badges(&oa_layer(), [](void* context) -> bool {
-            return context != nullptr && static_cast<OaLayer*>(context)->draws_presence_badges();
-        });
-    }
-}
-
-OaLayer::OaLayer(Runtime& runtime) noexcept : runtime_(runtime) {
+OaLayer::OaLayer(const GameSurface& game, const EngineServices& engine) noexcept
+    : game_(game), engine_(engine) {
 }
 
 struct OaLayer::RegisteredPrompt {
@@ -2189,38 +2400,203 @@ struct OaLayer::RegisteredPrompt {
 };
 
 OaLayer::~OaLayer() {
-    mp::multiplayer_bind_layer_presence_badges(nullptr, nullptr);
     drop_pending_prompts();
+    // The kit draws its maker's mark from this layer's copies of the icon.
+    if (app_icon_ && kit::open_annihilation_mark().full.pixels.data() == app_icon_->pixels.data())
+        kit::set_open_annihilation_mark({});
 }
 
-int OaLayer::overlay_event(ScreenContext* context, void*) {
-    if (context == nullptr || context->input == nullptr || context->host == nullptr)
+int OaLayer::overlay_event(ScreenContext* context, void* state) {
+    if (context == nullptr || context->input == nullptr || state == nullptr)
         return 0;
-    auto& runtime = *static_cast<Runtime*>(context->host);
-    return runtime.oa_layer().take_input(*context->input) ? 1 : 0;
+    return static_cast<OaLayer*>(state)->take_input(*context->input) ? 1 : 0;
 }
 
-void OaLayer::overlay_tick(ScreenContext* context, void*) {
-    if (context == nullptr || context->host == nullptr)
+void OaLayer::overlay_tick(ScreenContext* /*context*/, void* state) {
+    if (state == nullptr)
         return;
-    static_cast<Runtime*>(context->host)->oa_layer().tick();
+    static_cast<OaLayer*>(state)->tick();
 }
 
-void OaLayer::overlay_draw(ScreenContext* context, void*) {
-    if (context == nullptr || context->host == nullptr || context->surface == nullptr)
+void OaLayer::overlay_draw(ScreenContext* context, void* state) {
+    if (context == nullptr || state == nullptr || context->surface == nullptr)
         return;
-    auto& runtime = *static_cast<Runtime*>(context->host);
+    auto& layer = *static_cast<OaLayer*>(state);
     // A match draws its layer over its composed frame and its other layers.
-    if (runtime.screen_ == Screen::match)
+    if (layer.in_match())
         return;
-    auto& layer = runtime.oa_layer();
     layer.lay_out_screens();
     layer.darken_front_end(*context->surface);
     // With a renderer the screens go into the window over the picture
-    // (present); the frame holds them without one, and for the picture
-    // frame_without_cursor returns.
-    if (runtime.sdl_.renderer == nullptr || runtime.frame_without_cursor_)
+    // (present); the frame holds them without one, and for a picture of the
+    // frame without its cursor.
+    if (layer.host_renderer() == nullptr || layer.engine_says(layer.engine_.frame_without_cursor))
         layer.compose_front_end(*context->surface);
+}
+
+GamePlace OaLayer::place() const {
+    return game_.place != nullptr ? game_.place(game_.context) : GamePlace::front_end;
+}
+
+GameScreen OaLayer::game_screen() const {
+    return GameScreen(game_.screen != nullptr ? game_.screen(game_.context) : ScreenId{});
+}
+
+const layout::MatchLayout* OaLayer::match_layout() const {
+    return game_.match_layout != nullptr ? game_.match_layout(game_.context) : nullptr;
+}
+
+FrontPictureSize OaLayer::front_picture() const {
+    return game_.front_picture_size != nullptr ? game_.front_picture_size(game_.context)
+                                               : FrontPictureSize{};
+}
+
+FrontButtonPlaces OaLayer::front_buttons() const {
+    return game_.front_button_places != nullptr ? game_.front_button_places(game_.context)
+                                                : FrontButtonPlaces{};
+}
+
+SDL_Renderer* OaLayer::host_renderer() const {
+    return engine_.renderer != nullptr ? engine_.renderer(engine_.context) : nullptr;
+}
+
+SDL_Window* OaLayer::host_window() const {
+    return engine_.window != nullptr ? engine_.window(engine_.context) : nullptr;
+}
+
+uint32_t OaLayer::texture_limit() const {
+    return engine_.texture_limit != nullptr ? engine_.texture_limit(engine_.context) : 0U;
+}
+
+settings::MenuScaling OaLayer::menu_scaling() const {
+    return engine_.menu_scaling != nullptr ? engine_.menu_scaling(engine_.context)
+                                           : settings::MenuScaling{};
+}
+
+OaLayer::Gamma OaLayer::gamma() const {
+    Gamma shown;
+    const PresentGamma given =
+        engine_.gamma != nullptr ? engine_.gamma(engine_.context) : PresentGamma{};
+    shown.identity = given.identity;
+    for (std::size_t level = 0; level < shown.levels.size(); ++level)
+        shown.levels[level] =
+            level < given.levels.size() ? given.levels[level] : static_cast<uint8_t>(level);
+    return shown;
+}
+
+void OaLayer::correct_gamma(uint8_t* rgb, std::size_t pixels, std::size_t stride) const {
+    if (engine_.gamma == nullptr || engine_.apply_gamma == nullptr ||
+        engine_.gamma(engine_.context).identity)
+        return;
+    engine_.apply_gamma(engine_.context, rgb, pixels, stride);
+}
+
+const settings::EngineSettings& OaLayer::settings_in_effect() const {
+    static const settings::EngineSettings defaults{};
+    const settings::EngineSettings* current = engine_.settings_in_effect != nullptr
+                                                  ? engine_.settings_in_effect(engine_.context)
+                                                  : nullptr;
+    return current != nullptr ? *current : defaults;
+}
+
+const settings::EngineSettings& OaLayer::settings_taken_live() const {
+    const settings::EngineSettings* taken = engine_.settings_taken_live != nullptr
+                                                ? engine_.settings_taken_live(engine_.context)
+                                                : nullptr;
+    return taken != nullptr ? *taken : settings_in_effect();
+}
+
+std::map<std::string, std::string>& OaLayer::preferences() const {
+    if (engine_.preferences != nullptr)
+        if (std::map<std::string, std::string>* kept = engine_.preferences(engine_.context))
+            return *kept;
+    no_preferences_.clear();
+    return no_preferences_;
+}
+
+std::span<const oa::ui::key_bindings::ActionEvent> OaLayer::action_events() const {
+    if (engine_.action_events == nullptr)
+        return {};
+    return engine_.action_events(engine_.context);
+}
+
+void OaLayer::play_sound(LayerSound sound) const {
+    if (game_.play_sound != nullptr)
+        game_.play_sound(game_.context, sound);
+}
+
+void OaLayer::open_library(oa::ui::library::Tab tab) const {
+    if (engine_.open_library != nullptr)
+        engine_.open_library(engine_.context, tab);
+}
+
+const kit::Fonts* OaLayer::shared_fonts() const {
+    if (!fonts_ && !fonts_missing_) {
+        kit::Fonts loaded;
+        if (game_.classic_fonts == nullptr || game_.classic_fonts(game_.context, loaded))
+            fonts_ = std::move(loaded);
+        else
+            fonts_missing_ = true;
+    }
+    if (!fonts_)
+        return nullptr;
+    // The Look in effect: Modern draws every OA screen and overlay in Barlow
+    // from the bundled fonts, which follow the language shown; Classic, or
+    // bundled fonts that did not open, in the game's own two fonts. A game
+    // without fonts of its own has the bundled ones alone.
+    const bool bundled =
+        game_.classic_fonts == nullptr || settings_in_effect().look == settings::Look::modern;
+    fonts_->modern = bundled ? smooth_fonts() : nullptr;
+    if (game_.classic_fonts == nullptr && fonts_->modern == nullptr)
+        return nullptr;
+    return &*fonts_;
+}
+
+artless::RgbaPicture OaLayer::app_icon() const {
+    if (!app_icon_ && !app_icon_missing_) {
+        WindowIcon decoded;
+        std::string error;
+        if (decode_window_icon(window_icon_png(), decoded, error))
+            app_icon_ = visible_part(decoded);
+        if (!app_icon_ || app_icon_->pixels.empty()) {
+            app_icon_.reset();
+            app_icon_missing_ = true;
+            std::cerr << "open-annihilation: the app icon is missing"
+                      << (error.empty() ? std::string{} : ": " + error) << '\n';
+        } else {
+            const WindowIcon& full = *app_icon_;
+            if (full.width <= maker_mark_prepared_side && full.height <= maker_mark_prepared_side)
+                maker_mark_ = full;
+            else
+                maker_mark_ = area_scaled(full, maker_mark_prepared_side);
+            kit::OpenAnnihilationMark mark;
+            mark.full = {full.width, full.height, full.pixels};
+            if (!maker_mark_->pixels.empty())
+                mark.prepared = {maker_mark_->width, maker_mark_->height, maker_mark_->pixels};
+            kit::set_open_annihilation_mark(mark);
+        }
+    }
+    if (!app_icon_)
+        return {};
+    return {app_icon_->width, app_icon_->height, app_icon_->pixels};
+}
+
+artless::RgbaPicture OaLayer::settings_icon() const {
+    if (!settings_icon_ && !settings_icon_missing_) {
+        WindowIcon decoded;
+        std::string error;
+        if (decode_window_icon(settings_icon_png(), decoded, error))
+            settings_icon_ = visible_part(decoded);
+        if (!settings_icon_ || settings_icon_->pixels.empty()) {
+            settings_icon_.reset();
+            settings_icon_missing_ = true;
+            std::cerr << "open-annihilation: the settings icon is missing"
+                      << (error.empty() ? std::string{} : ": " + error) << '\n';
+        }
+    }
+    if (!settings_icon_)
+        return {};
+    return {settings_icon_->width, settings_icon_->height, settings_icon_->pixels};
 }
 
 void OaLayer::push(std::unique_ptr<LayerScreen> screen) {
@@ -2300,7 +2676,7 @@ LayerScreen* OaLayer::waiting(std::string_view name) const noexcept {
 }
 
 const kit::Fonts* OaLayer::screen_fonts(kit::SizeClass size_class) const {
-    const kit::Fonts* source = runtime_.engine_settings_fonts();
+    const kit::Fonts* source = shared_fonts();
     if (source == nullptr)
         return nullptr;
     const auto index = static_cast<std::size_t>(size_class);
@@ -2327,11 +2703,10 @@ const kit::Fonts* OaLayer::screen_fonts() const {
     // Compact in a match from the first frame, before its screens are laid
     // out: the overlays, the gallery, the key editor and the HUD. The HUD
     // reads the shared fonts' class, so that class is set here too.
-    const kit::SizeClass shown =
-        runtime_.screen_ == Screen::match ? kit::SizeClass::compact : fonts_class_;
+    const kit::SizeClass shown = in_match() ? kit::SizeClass::compact : fonts_class_;
     const kit::Fonts* shown_fonts = screen_fonts(shown);
-    if (runtime_.engine_settings_state().fonts)
-        runtime_.engine_settings_state().fonts->size_class = shown;
+    if (fonts_)
+        fonts_->size_class = shown;
     return shown_fonts;
 }
 
@@ -2353,19 +2728,22 @@ text_font::FontStack* OaLayer::smooth_fonts() const {
         }
     }
     // The language shown may add faces of its pack, for its own letters.
-    std::ignore = runtime_.follow_language_fonts(smooth_fonts_.get(), smooth_fonts_generation_);
+    if (engine_.follow_language_fonts != nullptr)
+        std::ignore = engine_.follow_language_fonts(
+            engine_.context, smooth_fonts_.get(), smooth_fonts_generation_
+        );
     return smooth_fonts_.get();
 }
 
 LayerView OaLayer::view() const {
     LayerView seen{};
-    seen.match = runtime_.screen_ == Screen::match;
-    seen.game_screen = runtime_.screen_;
+    seen.match = in_match();
+    seen.game_screen = game_screen();
     // The Interface size in effect, chosen in Settings as it is chosen.
     // Cancel puts back the size the dialog opened with, and OK keeps it.
     // 150% is drawn in the modern fonts, and is 100% while they are off or
     // cannot be opened.
-    const settings::EngineSettings& current = runtime_.engine_settings_state().current;
+    const settings::EngineSettings& current = settings_in_effect();
     settings::InterfaceSize chosen = current.interface_size;
     if (chosen == settings::InterfaceSize::size_150)
         chosen = settings::interface_size_with_fonts(
@@ -2381,27 +2759,30 @@ LayerView OaLayer::view() const {
     if (seen.match) {
         // The in-match Settings takes its own class and scale from the area
         // beside the side column (match_dialog).
-        seen.match_layout = &runtime_.match_layout_;
-        seen.fit_safe_area = match_fits_safe_area(runtime_);
-        const auto safe = match_safe_area(runtime_.match_layout_);
+        seen.match_layout = match_layout();
+        // Without a layout the match has no room for a screen.
+        if (seen.match_layout == nullptr)
+            return seen;
+        const layout::MatchLayout& laid_out = *seen.match_layout;
+        seen.fit_safe_area = match_fits_safe_area();
+        const auto safe = match_safe_area(laid_out);
         seen.frame.area = {safe.x, safe.y, safe.width, safe.height};
         seen.frame.size_class = kit::SizeClass::compact;
         seen.frame.scale_percent = 100;
         seen.room = safe;
-        seen.picture = {0, 0, runtime_.match_layout_.width, runtime_.match_layout_.height};
-        seen.picture_size = {runtime_.match_layout_.width, runtime_.match_layout_.height};
+        seen.picture = {0, 0, laid_out.width, laid_out.height};
+        seen.picture_size = {laid_out.width, laid_out.height};
         return seen;
     }
     // The front end's picture, which without a renderer is the canvas too.
-    const auto picture_width = static_cast<int32_t>(runtime_.surface_.width);
-    const auto picture_height = static_cast<int32_t>(runtime_.surface_.height);
+    const auto [picture_width, picture_height] = front_picture();
     seen.picture_size = {picture_width, picture_height};
     seen.picture = {0, 0, picture_width, picture_height};
     kit::Viewport viewport;
     viewport.width = picture_width;
     viewport.height = picture_height;
-    SDL_Renderer* sdl_renderer = runtime_.sdl_.renderer;
-    SDL_Window* window = runtime_.sdl_.window;
+    SDL_Renderer* sdl_renderer = host_renderer();
+    SDL_Window* window = host_window();
     if (sdl_renderer != nullptr && window != nullptr) {
         int frame_w = picture_width;
         int frame_h = picture_height;
@@ -2423,8 +2804,8 @@ LayerView OaLayer::view() const {
             viewport.height = surface.pixel_height;
             viewport.density = surface.density;
             SDL_Rect safe{};
-            if (runtime_.touch_controls_active() && SDL_GetWindowSafeArea(window, &safe) &&
-                safe.w > 0 && safe.h > 0) {
+            if (engine_says(engine_.touch_controls_active) &&
+                SDL_GetWindowSafeArea(window, &safe) && safe.w > 0 && safe.h > 0) {
                 viewport.safe = {
                     surface_canvas_pixels(surface, safe.x, true),
                     surface_canvas_pixels(surface, safe.y, false),
@@ -2432,15 +2813,12 @@ LayerView OaLayer::view() const {
                     surface_canvas_pixels(surface, surface.sdl_height - safe.y - safe.h, false)
                 };
             }
-            const bool whole_steps = mode == SDL_LOGICAL_PRESENTATION_INTEGER_SCALE ||
-                                     (mode == SDL_LOGICAL_PRESENTATION_DISABLED &&
-                                      render_policy::frame_fit(
-                                          runtime_.menu_scaling(),
-                                          surface.pixel_width,
-                                          surface.pixel_height,
-                                          frame_w,
-                                          frame_h
-                                      ) == render_policy::FrameFit::whole_steps);
+            const bool whole_steps =
+                mode == SDL_LOGICAL_PRESENTATION_INTEGER_SCALE ||
+                (mode == SDL_LOGICAL_PRESENTATION_DISABLED &&
+                 render_policy::frame_fit(
+                     menu_scaling(), surface.pixel_width, surface.pixel_height, frame_w, frame_h
+                 ) == render_policy::FrameFit::whole_steps);
             const PlacedFrame placed =
                 place_frame(window, sdl_renderer, frame_w, frame_h, whole_steps);
             if (placed.drawn.w > 0.0F && placed.drawn.h > 0.0F) {
@@ -2479,8 +2857,14 @@ LayerPlacement OaLayer::placement_of(std::string_view name) const {
     return shown_placement(*named, view());
 }
 
+LayerPlacement OaLayer::own_placement(const LayerScreen& screen, const LayerView& seen) const {
+    if (!seen.match && game_.front_picture_size == nullptr)
+        return {};
+    return screen.placement(seen);
+}
+
 LayerPlacement OaLayer::shown_placement(const LayerScreen& screen, const LayerView& seen) const {
-    LayerPlacement own = screen.placement(seen);
+    LayerPlacement own = own_placement(screen, seen);
     // A window that moves takes its class's window radius unless it gives
     // its own; one that fills its whole room keeps square corners.
     if (own.corner_radius <= 0 && window_placement::moves(screen.name()))
@@ -2494,9 +2878,7 @@ LayerPlacement OaLayer::shown_placement(const LayerScreen& screen, const LayerVi
     const kit::Point offset =
         drag_ && dragged_ == &screen
             ? drag_->offset
-            : window_placement::stored_offset(
-                  runtime_.preference_values_, screen.name(), window_class(seen)
-              );
+            : window_placement::stored_offset(preferences(), screen.name(), window_class(seen));
     const kit::Rect shown = window_placement::shown_at(*room, offset);
     own.shown = {shown.x, shown.y, shown.width, shown.height};
     return own;
@@ -2529,17 +2911,18 @@ kit::SizeClass OaLayer::window_class(const LayerView& seen) const {
 }
 
 window_placement::WindowSize OaLayer::window_size() const {
-    return window_placement::stored_window_size(runtime_.preference_values_);
+    return window_placement::stored_window_size(preferences());
 }
 
 void OaLayer::set_window_size(window_placement::WindowSize size) {
     const std::string key(window_placement::window_size_key);
+    std::map<std::string, std::string>& values = preferences();
     bool changed = false;
     if (size == window_placement::WindowSize::automatic) {
-        changed = runtime_.preference_values_.erase(key) != 0;
+        changed = values.erase(key) != 0;
     } else {
         const std::string word(window_placement::window_size_word(size));
-        std::string& stored = runtime_.preference_values_[key];
+        std::string& stored = values[key];
         changed = stored != word;
         stored = word;
     }
@@ -2553,7 +2936,7 @@ bool OaLayer::reset_window_places() {
     drag_.reset();
     dragged_ = nullptr;
     ++revision_;
-    if (!window_placement::forget_places(runtime_.preference_values_))
+    if (!window_placement::forget_places(preferences()))
         return false;
     write_window_preferences();
     return true;
@@ -2564,7 +2947,7 @@ kit::Point OaLayer::window_offset(std::string_view name) const {
     if (named == nullptr)
         return {};
     const LayerView seen = view();
-    const auto room = window_room(*named, seen, named->placement(seen));
+    const auto room = window_room(*named, seen, own_placement(*named, seen));
     if (!room)
         return {};
     const LayerPlacement shown = shown_placement(*named, seen);
@@ -2577,14 +2960,15 @@ void OaLayer::remember_window(
     std::string_view window, kit::SizeClass size_class, kit::Point offset
 ) {
     ++revision_;
-    if (window_placement::store_offset(runtime_.preference_values_, window, size_class, offset))
+    if (window_placement::store_offset(preferences(), window, size_class, offset))
         write_window_preferences();
 }
 
 void OaLayer::write_window_preferences() {
-    runtime_.preferences_dirty_ = true;
+    if (engine_.write_preferences == nullptr)
+        return;
     try {
-        runtime_.flush_preferences();
+        engine_.write_preferences(engine_.context);
     } catch (const std::exception& error) {
         if (window_write_failure_told_)
             return;
@@ -2603,7 +2987,7 @@ bool OaLayer::take_window_move(const LayerView& seen, const ScreenInput& input) 
         // A drag ends once the window it moves leaves or no longer moves.
         std::optional<places::WindowRoom> room;
         if (dragged_ != nullptr && holds(dragged_))
-            room = window_room(*dragged_, seen, dragged_->placement(seen));
+            room = window_room(*dragged_, seen, own_placement(*dragged_, seen));
         if (!room) {
             drag_.reset();
             dragged_ = nullptr;
@@ -2660,12 +3044,11 @@ bool OaLayer::take_window_move(const LayerView& seen, const ScreenInput& input) 
         LayerScreen* focused = top_modal(seen);
         if (focused == nullptr)
             return false;
-        const auto room = window_room(*focused, seen, focused->placement(seen));
+        const auto room = window_room(*focused, seen, own_placement(*focused, seen));
         if (!room)
             return false;
         const kit::SizeClass size_class = window_class(seen);
-        const kit::Point offset =
-            places::stored_offset(runtime_.preference_values_, focused->name(), size_class);
+        const kit::Point offset = places::stored_offset(preferences(), focused->name(), size_class);
         const bool large = (input.modifiers & SDL_KMOD_SHIFT) != 0;
         remember_window(
             focused->name(), size_class, places::moved_by_key(*room, offset, across, down, large)
@@ -2686,7 +3069,7 @@ bool OaLayer::take_window_move(const LayerView& seen, const ScreenInput& input) 
         }
     if (pressed == nullptr)
         return false;
-    const auto room = window_room(*pressed, seen, pressed->placement(seen));
+    const auto room = window_room(*pressed, seen, own_placement(*pressed, seen));
     if (!room)
         return false;
     // The title: the window's header, where no control lies.
@@ -2715,7 +3098,7 @@ bool OaLayer::take_window_move(const LayerView& seen, const ScreenInput& input) 
         *room, {shown.shown.x, shown.shown.y, shown.shown.width, shown.shown.height}
     );
     drag.offset = drag.start_offset;
-    drag.finger = runtime_.engine_settings_state().finger_pointer;
+    drag.finger = engine_says(engine_.finger_pointer);
     drag.moving = !drag.finger;
     drag.pressed_ms = SDL_GetTicks();
     drag_ = std::move(drag);
@@ -2741,8 +3124,8 @@ bool OaLayer::shows(bool match) const {
     const LayerView seen = view();
     if (seen.match != match)
         return false;
-    return std::any_of(screens_.begin(), screens_.end(), [&seen](const auto& screen) {
-        return !empty_rect(screen->placement(seen).shown);
+    return std::any_of(screens_.begin(), screens_.end(), [this, &seen](const auto& screen) {
+        return !empty_rect(own_placement(*screen, seen).shown);
     });
 }
 
@@ -2766,15 +3149,12 @@ bool OaLayer::covers_pointer(float x, float y) const {
                 return true;
         }
     }
-    return runtime_.screen_ == Screen::match && match_button_shown(runtime_) &&
-           rect_contains(
-               match_button_rect(runtime_.match_layout_, match_fits_safe_area(runtime_)), x, y
-           );
+    return in_match() && match_button_shown() && rect_contains(match_button_rect(), x, y);
 }
 
 LayerScreen* OaLayer::top_modal(const LayerView& seen) const {
     for (auto it = screens_.rbegin(); it != screens_.rend(); ++it)
-        if ((*it)->modal() && !empty_rect((*it)->placement(seen).shown))
+        if ((*it)->modal() && !empty_rect(own_placement(**it, seen).shown))
             return it->get();
     return nullptr;
 }
@@ -2797,7 +3177,7 @@ std::vector<uint32_t> OaLayer::backdrops_above(const LayerView& seen) const {
     for (std::size_t index = screens_.size(); index > 0; --index) {
         above[index - 1] = darkening;
         const auto& screen = *screens_[index - 1];
-        if (darkens(screen) && !empty_rect(screen.placement(seen).shown))
+        if (darkens(screen) && !empty_rect(own_placement(screen, seen).shown))
             ++darkening;
     }
     return above;
@@ -2832,7 +3212,7 @@ bool OaLayer::take_input(const ScreenInput& input) {
         // hover is answered pass, and goes on.
         std::vector<LayerScreen*> shown_screens;
         for (auto it = screens_.rbegin(); it != screens_.rend(); ++it)
-            if (!empty_rect((*it)->placement(seen).shown))
+            if (!empty_rect(own_placement(**it, seen).shown))
                 shown_screens.push_back(it->get());
         for (LayerScreen* screen : shown_screens) {
             if (!holds(screen))
@@ -2919,15 +3299,16 @@ OaLayer::hand_input(LayerScreen& screen, const LayerView& seen, const ScreenInpu
         // picture's pixels on the front end), over the canvas pixels a
         // point takes.
         int32_t reach = 0;
-        if (runtime_.engine_settings_state().finger_pointer && placed.points_width > 0 &&
+        if (engine_says(engine_.finger_pointer) && placed.points_width > 0 &&
             seen.picture.width > 0) {
             const double window_per_point =
                 static_cast<double>(placed.shown.width) / static_cast<double>(placed.points_width);
             const double canvas_per_window =
                 static_cast<double>(seen.picture_size.x) / static_cast<double>(seen.picture.width);
-            reach = Runtime::EngineSettingsState::finger_reach(
-                runtime_, window_per_point * canvas_per_window
-            );
+            reach =
+                engine_.finger_reach != nullptr
+                    ? engine_.finger_reach(engine_.context, window_per_point * canvas_per_window)
+                    : 1;
         }
         return screen.pointer_with_clicks(input.kind, input.button, point, reach, input.clicks);
     }
@@ -2947,7 +3328,10 @@ OaLayer::hand_input(LayerScreen& screen, const LayerView& seen, const ScreenInpu
                                         *editing == kit::Key::left || *editing == kit::Key::right))
                 return screen.key(*editing, input.key);
         }
-        const std::string action = runtime_.screen_action_for_key(input.key, input.modifiers);
+        const std::string action =
+            engine_.screen_action_for_key != nullptr
+                ? engine_.screen_action_for_key(engine_.context, input.key, input.modifiers)
+                : std::string();
         // Escape always cancels the screen on top, whichever action a layout
         // gives the key in another context.
         if (action == "ui.screen-cancel" || input.key == SDLK_ESCAPE)
@@ -3010,7 +3394,7 @@ bool OaLayer::take_pad_action(oa::ui::pad_controls::Action action) {
     // showing, until one answers other than pass.
     std::vector<LayerScreen*> shown_screens;
     for (auto it = screens_.rbegin(); it != screens_.rend(); ++it)
-        if (!empty_rect((*it)->placement(seen).shown))
+        if (!empty_rect(own_placement(**it, seen).shown))
             shown_screens.push_back(it->get());
     for (LayerScreen* screen : shown_screens) {
         if (!holds(screen))
@@ -3035,7 +3419,7 @@ bool OaLayer::take_pad_stick(float notches) {
     }
     std::vector<LayerScreen*> shown_screens;
     for (auto it = screens_.rbegin(); it != screens_.rend(); ++it)
-        if (!empty_rect((*it)->placement(seen).shown))
+        if (!empty_rect(own_placement(**it, seen).shown))
             shown_screens.push_back(it->get());
     for (LayerScreen* screen : shown_screens) {
         if (!holds(screen))
@@ -3091,8 +3475,8 @@ void OaLayer::drop_waiting(const LayerScreen* screen) {
 void OaLayer::show_waiting() {
     // One at a time. Nothing is promoted over a modal screen, a frontend
     // message box, or a match being played. The next waits while one shows.
-    while (!queue_.empty() && runtime_.screen_ != Screen::match &&
-           oa::ui::frontend_dialogs::dialog_count() == 0 && top_modal(view()) == nullptr) {
+    while (!queue_.empty() && !in_match() && !game_says(game_.game_modal_shown) &&
+           top_modal(view()) == nullptr) {
         std::unique_ptr<LayerScreen> next = std::move(queue_.front());
         queue_.erase(queue_.begin());
         push(std::move(next));
@@ -3421,9 +3805,9 @@ GalleryScreen& OaLayer::open_gallery() {
 }
 
 bool OaLayer::always_show_focus() const {
-    const auto found =
-        runtime_.preference_values_.find("open-annihilation.access.always-show-focus");
-    if (found == runtime_.preference_values_.end())
+    const std::map<std::string, std::string>& values = preferences();
+    const auto found = values.find("open-annihilation.access.always-show-focus");
+    if (found == values.end())
         return false;
     // A whole number above 0. A blank, a sign, a space or any other
     // character leaves the ring hidden. A number too long to store still
@@ -3439,12 +3823,15 @@ bool OaLayer::always_show_focus() const {
 }
 
 bool OaLayer::open_registered_screen(std::string_view name) {
-    const ScreenRegistry& registry = runtime_.screens_;
+    const ScreenRegistry* registry =
+        game_.screen_registry != nullptr ? game_.screen_registry(game_.context) : nullptr;
+    if (registry == nullptr)
+        return false;
     const KitScreenDesc* found = nullptr;
-    for (uint32_t index = 0; index < registry.kit_screen_count; ++index) {
-        const char* registered = registry.kit_screens[index].name;
+    for (uint32_t index = 0; index < registry->kit_screen_count; ++index) {
+        const char* registered = registry->kit_screens[index].name;
         if (registered != nullptr && name == registered) {
-            found = &registry.kit_screens[index];
+            found = &registry->kit_screens[index];
             break;
         }
     }
@@ -3465,7 +3852,7 @@ uint32_t OaLayer::queue_notice(const NoticeRequest& request) {
         notice.paragraphs.push_back(kit::Paragraph{request.paragraphs[index], false});
     const uint32_t id = take_request_id();
     auto screen = std::make_unique<NoticeScreen>(
-        *this, Screen::main_menu, std::move(notice), NoticeScreen::Host{}
+        *this, game_screen(), std::move(notice), NoticeScreen::Host{}
     );
     screen->show_on_any_menu();
     show_when_free(std::move(screen));
@@ -3529,7 +3916,7 @@ uint32_t OaLayer::queue_prompt(const PromptRequest& request) {
     };
     host.closed = [ticket](const QuestionScreen&) { ticket->screen = nullptr; };
     auto screen = std::make_unique<QuestionScreen>(
-        *this, Screen::main_menu, std::move(question), std::move(host)
+        *this, game_screen(), std::move(question), std::move(host)
     );
     ticket->screen = screen.get();
     screen->show_on_any_menu();
@@ -3570,20 +3957,18 @@ void OaLayer::drop_pending_prompts() {
 }
 
 void OaLayer::tick() {
-    // One read of the host's mutators serves placement, this tick, the draw
-    // and the room chat. The draw of this frame still sees the rows.
-    runtime_.drop_host_mutator_fetch_cache();
+    const auto tell = [](void (*step)(void* context), void* context) {
+        if (step != nullptr)
+            step(context);
+    };
+    // One read of a room serves placement, this tick, the draw and the
+    // room's chat. The draw of this frame still sees its rows.
+    tell(engine_.forget_room_reads, engine_.context);
     // The window's size, and with it the screens' class, may have changed.
     lay_out_screens();
-    runtime_.keep_presence_card_screen();
-    runtime_.keep_more_maps_screen();
-    runtime_.keep_mutator_button_screen();
-    runtime_.keep_brain_seats_screen();
-    runtime_.keep_enhanced_skirmish_screen();
-    runtime_.keep_brain_room_screen();
-    runtime_.offer_differing_results_question();
-    runtime_.follow_mutator_room_chat();
-    runtime_.keep_get_map_screen();
+    tell(engine_.keep_setup_screens, engine_.context);
+    tell(game_.keep_own_screens, game_.context);
+    tell(engine_.keep_room_screens, engine_.context);
     // A tick may close a screen, or open another. The screens waiting are
     // ticked too, so that one whose screen of the game goes leaves the queue.
     std::vector<LayerScreen*> ticking;
@@ -3613,26 +3998,27 @@ void OaLayer::tick() {
 
 bool OaLayer::take_match_button(const ScreenInput& input) {
     if (input.kind == ScreenInputKind::key_down && input.key == SDLK_L &&
-        (input.modifiers & SDL_KMOD_CTRL) != 0 && match_button_shown(runtime_)) {
-        runtime_.open_library(oa::ui::library::Tab::games);
+        (input.modifiers & SDL_KMOD_CTRL) != 0 && match_button_shown()) {
+        open_library(oa::ui::library::Tab::games);
         return true;
     }
     if (input.kind == ScreenInputKind::key_down) {
-        const auto* settings_action = runtime_.fired_action("ui.settings");
+        const auto* settings_action =
+            oa::ui::key_bindings::fired_action(action_events(), "ui.settings");
         if (settings_action != nullptr &&
             settings_action->phase == oa::ui::key_bindings::Phase::pressed) {
-            runtime_.open_engine_settings_in_match();
+            open_settings_in_match();
             return true;
         }
     }
-    // The options action opens the mod options while that hack is on. The
+    // The options action opens the mod options while the mod offers them. The
     // press was already given to the dispatcher, so a moved chord still opens
     // it and Ctrl+F2 does not when the player has moved the key.
-    if (input.kind == ScreenInputKind::key_down && runtime_.ui_rules().options_dialog.enabled) {
-        for (const oa::ui::key_bindings::ActionEvent& fed : runtime_.match_action_events()) {
+    if (input.kind == ScreenInputKind::key_down && engine_says(engine_.mod_options_offered)) {
+        for (const oa::ui::key_bindings::ActionEvent& fed : action_events()) {
             if (fed.action == "game.options-dialog" &&
                 fed.phase == oa::ui::key_bindings::Phase::pressed) {
-                runtime_.open_engine_settings_in_match(settings::DialogKind::mod_options);
+                open_settings_in_match(settings::DialogKind::mod_options);
                 return true;
             }
         }
@@ -3642,7 +4028,7 @@ bool OaLayer::take_match_button(const ScreenInput& input) {
                          input.kind == ScreenInputKind::pointer_up;
     if (!pointer)
         return false;
-    if (!match_button_shown(runtime_)) {
+    if (!match_button_shown()) {
         if (button_hovered_ || button_pressed_)
             ++revision_;
         button_hovered_ = false;
@@ -3651,9 +4037,7 @@ bool OaLayer::take_match_button(const ScreenInput& input) {
     }
     // The OA Settings button is hovered while the pointer is over it, held
     // by a left press on it, and opens Settings on the release over it.
-    const bool fit = match_fits_safe_area(runtime_);
-    const bool over =
-        rect_contains(match_button_rect(runtime_.match_layout_, fit), input.x, input.y);
+    const bool over = rect_contains(match_button_rect(), input.x, input.y);
     if (over != button_hovered_)
         ++revision_;
     button_hovered_ = over;
@@ -3667,7 +4051,7 @@ bool OaLayer::take_match_button(const ScreenInput& input) {
         button_pressed_ = false;
         ++revision_;
         if (over)
-            runtime_.open_engine_settings_in_match();
+            open_settings_in_match();
         return true;
     }
     return false;
@@ -3676,8 +4060,10 @@ bool OaLayer::take_match_button(const ScreenInput& input) {
 void OaLayer::restart_text_input() {
     if (!text_field_)
         return;
-    runtime_.stop_text_input();
-    runtime_.start_text_input(*text_field_);
+    if (engine_.stop_text_input != nullptr)
+        engine_.stop_text_input(engine_.context);
+    if (engine_.start_text_input != nullptr)
+        engine_.start_text_input(engine_.context, *text_field_);
 }
 
 void OaLayer::sync_text_input() {
@@ -3727,18 +4113,20 @@ void OaLayer::sync_text_input() {
         wanted = field_of(*modal);
     else
         for (auto it = screens_.rbegin(); it != screens_.rend() && !wanted; ++it)
-            if (!empty_rect((*it)->placement(seen).shown))
+            if (!empty_rect(own_placement(**it, seen).shown))
                 wanted = field_of(**it);
     if (wanted) {
         if (!text_field_ || !same_rect(*text_field_, *wanted)) {
-            runtime_.start_text_input(*wanted);
+            if (engine_.start_text_input != nullptr)
+                engine_.start_text_input(engine_.context, *wanted);
             text_field_ = wanted;
         }
         return;
     }
     // Only the text input the layer started stops with its field.
     if (text_field_) {
-        runtime_.stop_text_input();
+        if (engine_.stop_text_input != nullptr)
+            engine_.stop_text_input(engine_.context);
         text_field_.reset();
     }
 }
@@ -3758,18 +4146,12 @@ LayerDrawing OaLayer::draw_screen(
             scale_percent,
             fonts,
             modern,
-            runtime_.engine_settings_icon(),
+            app_icon(),
             draw
         );
     LayerDrawing drawing;
     drawing.picture = layer_drawing(
-        placed.points_width,
-        placed.points_height,
-        scale_percent,
-        fonts,
-        modern,
-        runtime_.engine_settings_icon(),
-        draw
+        placed.points_width, placed.points_height, scale_percent, fonts, modern, app_icon(), draw
     );
     // A window's and a dialog's rounded corners leave what lies behind them
     // showing.
@@ -3781,7 +4163,7 @@ LayerDrawing OaLayer::draw_screen(
 OaLayer::DrawingInputs OaLayer::common_drawing_inputs() const {
     DrawingInputs common{};
     common.fonts = screen_fonts();
-    const artless::RgbaPicture icon = runtime_.engine_settings_icon();
+    const artless::RgbaPicture icon = app_icon();
     common.icon = icon.pixels.data();
     common.icon_bytes = icon.pixels.size();
     common.icon_width = icon.width;
@@ -3826,8 +4208,8 @@ uint32_t OaLayer::front_darkenings() const {
     if (seen.match)
         return 0;
     return static_cast<uint32_t>(
-        std::count_if(screens_.begin(), screens_.end(), [&seen](const auto& screen) {
-            return darkens(*screen) && !empty_rect(screen->placement(seen).shown);
+        std::count_if(screens_.begin(), screens_.end(), [this, &seen](const auto& screen) {
+            return darkens(*screen) && !empty_rect(own_placement(*screen, seen).shown);
         })
     );
 }
@@ -3843,13 +4225,13 @@ uint64_t OaLayer::kept_drawing(const LayerScreen& screen) const noexcept {
     return 0;
 }
 
-void OaLayer::darken_front_end(renderer::Surface& frame) const {
+void OaLayer::darken_front_end(artless::Surface& frame) const {
     // A blend of the frame itself, in 256ths, for each: the same picture the
     // window shows at every size. A match is left as it is.
     darken(frame, front_darkenings(), kit::menu_backdrop_opacity);
 }
 
-void OaLayer::compose_front_end(renderer::Surface& frame) const {
+void OaLayer::compose_front_end(artless::Surface& frame) const {
     const LayerView seen = view();
     if (seen.match || empty_rect(seen.picture) || seen.picture_size.x <= 0 ||
         seen.picture_size.y <= 0)
@@ -3990,7 +4372,7 @@ void draw_badge_text(
 
 namespace {
 
-constexpr std::string_view k_family_prefix = "oa.";
+constexpr std::string_view k_family_prefix = OaLayer::automation_prefix;
 
 /// Tells whether an OA screen of this dialog draws the kit's own focus ring.
 ///
@@ -4226,83 +4608,17 @@ void blend_family_blocks(
 
 } // namespace
 
-void Runtime::apply_menu_keyboard_focus(std::vector<AutomationControl>& controls) {
-    if (oa_layer_ == nullptr)
-        return;
-    if (menu_keyboard_ == MenuKeyboardKind::reported || menu_keyboard_ == MenuKeyboardKind::gadget)
-        return;
-    if (menu_keyboard_screen_ != screen_)
-        return;
-    if (screen_ != Screen::main_menu && screen_ != Screen::map_selection)
-        return;
-    if (oa_layer_->modal_shown(false))
-        return;
-    const std::string library = std::string(kAutomationPrefix) + "button";
-    const std::string pill = std::string(kAutomationPrefix) + "update-pill.open";
-    const std::string more_maps = std::string(kAutomationPrefix) + "more-maps";
-    AutomationControl* hit = nullptr;
-    for (AutomationControl& control : controls) {
-        bool match = false;
-        switch (menu_keyboard_) {
-        case MenuKeyboardKind::extension:
-            match =
-                control.window == menu_keyboard_window_ && control.name == menu_keyboard_control_;
-            break;
-        case MenuKeyboardKind::library:
-            match = control.window.empty() && control.name == library;
-            break;
-        case MenuKeyboardKind::game_switch:
-            match = control.name == "oa.game-switch";
-            break;
-        case MenuKeyboardKind::settings:
-            match = control.name == kSettingsButtonName;
-            break;
-        case MenuKeyboardKind::pill:
-            match = control.name == pill;
-            break;
-        case MenuKeyboardKind::more_maps:
-            match = control.name == more_maps;
-            break;
-        case MenuKeyboardKind::reported:
-        case MenuKeyboardKind::gadget:
-            break;
-        }
-        if (match)
-            hit = &control;
-    }
-    if (hit == nullptr)
-        return;
-    for (AutomationControl& control : controls) {
-        if (&control == hit || control.modal)
-            continue;
-        // More maps… is drawn over the map list. That list is another dialog,
-        // and it stays marked focused unless this stop clears it too. The
-        // ring is still drawn only on More maps….
-        if (menu_keyboard_ != MenuKeyboardKind::more_maps && !hit->dialog.empty() &&
-            !control.dialog.empty() && control.dialog != hit->dialog)
-            continue;
-        control.focused = false;
-        control.holds_focus = false;
-        control.focus_shown = false;
-    }
-    hit->focused = true;
-    hit->holds_focus = true;
-}
-
-void Runtime::stamp_family_focus_shown(std::vector<AutomationControl>& controls) {
-    if (oa_layer_ == nullptr)
-        return;
-    apply_menu_keyboard_focus(controls);
+void OaLayer::mark_family_ring(std::vector<AutomationControl>& controls) const {
     // A button that joins the original screens' order writes its own flag.
     // The family's rule replaces it, so a hidden ring is not reported shown.
     for (AutomationControl& control : controls) {
-        if (!takes_family_ring(*oa_layer_, control) || !control.name.starts_with(k_family_prefix))
+        if (!takes_family_ring(*this, control) || !control.name.starts_with(k_family_prefix))
             continue;
         control.focus_shown = false;
     }
-    if (!oa_layer_->family_ring_shown())
+    if (!family_ring_shown_)
         return;
-    if (AutomationControl* target = family_ring_target(*oa_layer_, controls))
+    if (AutomationControl* target = family_ring_target(*this, controls))
         target->focus_shown = true;
 }
 
@@ -4328,7 +4644,7 @@ void OaLayer::present_family_ring() noexcept {
     // off: a screen that opens later is seen when the ring is next shown.
     if (!family_ring_shown_ && !family_tabbed_ && !always_show_focus())
         return;
-    SDL_Renderer* renderer = runtime_.sdl_.renderer;
+    SDL_Renderer* renderer = host_renderer();
     if (renderer == nullptr) {
         // No frame will draw it. Drop the ask so a later open is not kept shown.
         family_tabbed_ = false;
@@ -4336,15 +4652,16 @@ void OaLayer::present_family_ring() noexcept {
     }
     try {
         std::vector<AutomationControl> controls;
-        const AutomationHost host = automation_host(runtime_);
-        automation::collect_controls(check_host(runtime_), host, controls);
+        if (game_.automation_controls != nullptr)
+            game_.automation_controls(game_.context, controls);
         FamilyPlace place;
-        place.screen = automation::screen_name(static_cast<ScreenId>(runtime_.screen_));
+        if (game_.screen_name != nullptr)
+            place.screen = game_.screen_name(game_.context);
         place.dialogs = automation::dialog_names(controls);
         // A page of the in-game panel is no dialog of the tree: a quick key
         // that turns the page (O for Options) must hide the ring as well.
-        if (runtime_.screen_ == Screen::match && runtime_.match_hud_)
-            place.panel = runtime_.match_hud_panel_;
+        if (in_match() && game_.match_panel_page != nullptr)
+            place.panel = game_.match_panel_page(game_.context);
         for (const AutomationControl& control : controls) {
             if (control.window.empty() || control.package_window)
                 continue;
@@ -4376,8 +4693,10 @@ void OaLayer::present_family_ring() noexcept {
         int32_t top = 0;
         int32_t width = 0;
         int32_t height = 0;
-        const automation::WindowPlacement placed =
-            automation::window_placement(check_host(runtime_));
+        automation::WindowPlacement placed;
+        if (engine_.window_placement == nullptr ||
+            !engine_.window_placement(engine_.context, placed))
+            return;
         if (!control_window_rect(
                 control_box(*focused), window_map(placed), left, top, width, height
             ))
@@ -4405,8 +4724,10 @@ void OaLayer::note_family_opened() noexcept {
     if (!family_tabbed_)
         family_ring_shown_ = always_show_focus();
     family_pointer_known_ = true;
-    family_pointer_x_ = family_pixel(runtime_.pointer_x_);
-    family_pointer_y_ = family_pixel(runtime_.pointer_y_);
+    const layout::Point pointer =
+        engine_.pointer != nullptr ? engine_.pointer(engine_.context) : layout::Point{};
+    family_pointer_x_ = pointer.x;
+    family_pointer_y_ = pointer.y;
 }
 
 void OaLayer::note_family_tab() noexcept {
@@ -4443,9 +4764,12 @@ void OaLayer::note_family_pointer(float x, float y) noexcept {
 }
 
 void OaLayer::present_mcp_badge() noexcept {
-    const std::string_view label =
-        mcp::connected_badge(runtime_.match_running(), runtime_.stepped_clock_holds());
-    SDL_Renderer* renderer = runtime_.sdl_.renderer;
+    if (engine_.connection_badge == nullptr)
+        return;
+    const std::string_view label = engine_.connection_badge(
+        engine_.context, game_says(game_.match_running), game_says(game_.clock_held)
+    );
+    SDL_Renderer* renderer = host_renderer();
     if (label.empty() || renderer == nullptr)
         return;
     int output_w = 0;
@@ -4486,11 +4810,11 @@ void OaLayer::present_mcp_badge() noexcept {
 }
 
 void OaLayer::present(const SDL_FRect* picture_area) {
-    if (runtime_.sdl_.renderer == nullptr)
+    if (host_renderer() == nullptr)
         return;
     // A match presented as one frame shows no layer, as its composed frame
     // is the picture of its layers.
-    if (runtime_.screen_ == Screen::match) {
+    if (in_match()) {
         if (picture_area == nullptr)
             present_match();
         return;
@@ -4500,8 +4824,7 @@ void OaLayer::present(const SDL_FRect* picture_area) {
 }
 
 bool OaLayer::draws_presence_badges() noexcept {
-    return runtime_.sdl_.renderer != nullptr && runtime_.screen_ != Screen::match &&
-           artless::picture_drawable(runtime_.engine_settings_icon());
+    return host_renderer() != nullptr && !in_match() && artless::picture_drawable(app_icon());
 }
 
 void OaLayer::present_presence_badges(const LayerView& seen, int output_width, int output_height) {
@@ -4516,7 +4839,8 @@ void OaLayer::present_presence_badges(const LayerView& seen, int output_width, i
         mp::multiplayer_presence_badges(spots.data(), static_cast<int32_t>(spots.size()));
     if (count <= 0)
         return;
-    const artless::RgbaPicture icon = runtime_.engine_settings_icon();
+    const artless::RgbaPicture icon = app_icon();
+    const Gamma shown_gamma = gamma();
     std::vector<PresenceBadgeDrawn> drawn;
     drawn.reserve(static_cast<std::size_t>(count));
     for (int32_t spot_index = 0; spot_index < count; ++spot_index) {
@@ -4527,7 +4851,7 @@ void OaLayer::present_presence_badges(const LayerView& seen, int output_width, i
         badges_uploaded_ && drawn == badges_drawn_ && same_rect(badges_picture_, seen.picture) &&
         badges_picture_size_.x == seen.picture_size.x &&
         badges_picture_size_.y == seen.picture_size.y && badges_icon_width_ == icon.width &&
-        badges_icon_height_ == icon.height && badges_gamma_ == runtime_.gamma_table_;
+        badges_icon_height_ == icon.height && badges_gamma_ == shown_gamma.levels;
     if (!unchanged) {
         const auto window_x = [&seen](int32_t column) -> int32_t {
             const int64_t mapped =
@@ -4685,11 +5009,10 @@ void OaLayer::present_presence_badges(const LayerView& seen, int output_width, i
                 }
             }
         }
-        if (!runtime_.gamma_identity_)
-            runtime_.apply_gamma_rgb(rgba.data(), rgba.size() / 4U, 4);
-        const auto limit = runtime_.render_texture_limit();
+        correct_gamma(rgba.data(), rgba.size() / 4U, 4);
+        const auto limit = texture_limit();
         badge_texture_.ensure(
-            runtime_.sdl_.renderer,
+            host_renderer(),
             SDL_PIXELFORMAT_RGBA32,
             bounds.width,
             bounds.height,
@@ -4702,7 +5025,7 @@ void OaLayer::present_presence_badges(const LayerView& seen, int output_width, i
         badges_picture_size_ = seen.picture_size;
         badges_icon_width_ = icon.width;
         badges_icon_height_ = icon.height;
-        badges_gamma_ = runtime_.gamma_table_;
+        badges_gamma_ = shown_gamma.levels;
         badge_bounds_ = bounds;
         badges_uploaded_ = true;
     }
@@ -4712,11 +5035,11 @@ void OaLayer::present_presence_badges(const LayerView& seen, int output_width, i
         static_cast<float>(badge_bounds_.width),
         static_cast<float>(badge_bounds_.height)
     };
-    badge_texture_.draw(runtime_.sdl_.renderer, nullptr, &at);
+    badge_texture_.draw(host_renderer(), nullptr, &at);
 }
 
 void OaLayer::present_front_end(const SDL_FRect& area) {
-    SDL_Renderer* sdl_renderer = runtime_.sdl_.renderer;
+    SDL_Renderer* sdl_renderer = host_renderer();
     lay_out_screens();
     const LayerView seen = view();
     if (seen.match)
@@ -4807,13 +5130,12 @@ void OaLayer::present_front_end(const SDL_FRect& area) {
     // picture is darkened in the frame (darken_front_end), and the window
     // outside it, where SDL clears to black, takes black darkened as often.
     if (darkenings > 0) {
-        renderer::Surface black;
+        artless::Surface black;
         black.width = 1;
         black.height = 1;
         black.rgb.assign(3U, 0);
         darken(black, darkenings, kit::menu_backdrop_opacity);
-        if (!runtime_.gamma_identity_)
-            runtime_.apply_gamma_rgb(black.rgb.data(), 1U, 3);
+        correct_gamma(black.rgb.data(), 1U, 3);
         std::vector<SDL_FRect> bars;
         const auto bar = [&bars](int32_t x, int32_t y, int32_t width, int32_t height) {
             if (width > 0 && height > 0)
@@ -4846,7 +5168,7 @@ void OaLayer::present_front_end(const SDL_FRect& area) {
     present_presence_badges(seen, output_width, output_height);
     if (look.pieces.empty())
         return;
-    const auto limit = runtime_.render_texture_limit();
+    const auto limit = texture_limit();
     const bool made = texture_.ensure(
         sdl_renderer,
         SDL_PIXELFORMAT_RGBA32,
@@ -4873,7 +5195,7 @@ void OaLayer::present_front_end(const SDL_FRect& area) {
         return true;
     };
     if (made || !front_uploaded_ || !same_look(*front_uploaded_) ||
-        !same_rect(front_bounds_, bounds) || uploaded_gamma_ != runtime_.gamma_table_) {
+        !same_rect(front_bounds_, bounds) || uploaded_gamma_ != gamma().levels) {
         std::vector<uint8_t> rgba(
             static_cast<std::size_t>(bounds.width) * static_cast<std::size_t>(bounds.height) * 4U, 0
         );
@@ -4881,7 +5203,7 @@ void OaLayer::present_front_end(const SDL_FRect& area) {
         // an opaque screen's copied, fully opaque; one that is not opaque
         // laid over what is already there (src over, straight colours).
         for (const auto& piece : look.pieces) {
-            const renderer::Surface& drawn = piece.drawn->picture;
+            const artless::Surface& drawn = piece.drawn->picture;
             const bool laid = !piece.drawn->opacity.empty();
             const int32_t first_column = piece.window.x - piece.shown.x;
             for (int32_t row = 0; row < piece.window.height; ++row) {
@@ -4915,13 +5237,12 @@ void OaLayer::present_front_end(const SDL_FRect& area) {
             }
         }
         // At the display gamma, as the picture under it is uploaded.
-        if (!runtime_.gamma_identity_)
-            runtime_.apply_gamma_rgb(rgba.data(), rgba.size() / 4U, 4);
+        correct_gamma(rgba.data(), rgba.size() / 4U, 4);
         texture_.update(rgba.data(), bounds.width * 4, 4);
         front_uploaded_ = std::move(look);
         front_bounds_ = bounds;
         uploaded_ = false;
-        uploaded_gamma_ = runtime_.gamma_table_;
+        uploaded_gamma_ = gamma().levels;
     }
     const SDL_FRect at{
         static_cast<float>(bounds.x),
@@ -4932,122 +5253,74 @@ void OaLayer::present_front_end(const SDL_FRect& area) {
     texture_.draw(sdl_renderer, nullptr, &at);
 }
 
-bool OaLayer::match_button_shown(Runtime& runtime) {
-    return runtime.ingame_menu_column_shown() && runtime.engine_settings_fonts() != nullptr;
+bool OaLayer::match_button_shown() const {
+    return game_says(game_.game_menu_shown) && shared_fonts() != nullptr &&
+           !empty_rect(match_button_rect());
 }
 
-bool OaLayer::match_fits_safe_area(const Runtime& runtime) {
-    return runtime.touch_controls_active() && runtime.touch_phone_class();
+bool OaLayer::match_fits_safe_area() const {
+    return engine_says(engine_.touch_controls_active) && engine_says(engine_.touch_phone_class);
 }
 
 layout::Rect OaLayer::match_safe_area(const layout::MatchLayout& match_layout) noexcept {
     return window_placement::match_safe_area(match_layout);
 }
 
-namespace {
-
-/// Returns where a rectangle of the in-game menu's column shows on the
-/// match's canvas, as OaLayer::match_button_rect places the OA button.
-///
-/// @param match_layout the match's layout
-/// @param source the rectangle, in source pixels
-/// @param fit it fits the safe area (OaLayer::match_fits_safe_area)
-/// @return the rectangle, in window pixels
-layout::Rect column_rect(
-    const layout::MatchLayout& match_layout, const layout::Rect& source, bool fit
-) noexcept {
-    const auto safe = OaLayer::match_safe_area(match_layout);
-    if (fit && safe.width > 0 && safe.height > 0) {
-        // Where a placed region shows that part of the side column, the
-        // button stands on it.
-        const std::size_t count =
-            std::min<std::size_t>(match_layout.placed_count, layout::kMaxPlacedRegions);
-        for (std::size_t index = count; index > 0; --index)
-            if (source_holds(match_layout.placed[index - 1].source, source))
-                return layout::source_rect_to_canvas(
-                    match_layout, source.x, source.y, source.width, source.height
-                );
-        // Else the column as the 640x480 frame fitted to the safe area
-        // places it, from the safe area's top left corner.
-        const double scale = std::min(
-            static_cast<double>(safe.width) / layout::kSourceWidth,
-            static_cast<double>(safe.height) / layout::kSourceHeight
-        );
-        return {
-            safe.x + static_cast<int>(std::lround(static_cast<double>(source.x) * scale)),
-            safe.y + static_cast<int>(std::lround(static_cast<double>(source.y) * scale)),
-            scaled_length(source.width, scale),
-            scaled_length(source.height, scale)
-        };
-    }
-    // The side column hangs from the window's top left corner at its own
-    // scale, and the in-game menu in it with the button.
-    const double scale = column_scale(match_layout);
-    return {
-        static_cast<int>(std::lround(static_cast<double>(source.x) * scale)),
-        static_cast<int>(std::lround(static_cast<double>(source.y) * scale)),
-        scaled_length(source.width, scale),
-        scaled_length(source.height, scale)
-    };
+layout::Rect OaLayer::match_button_rect() const {
+    if (game_.match_button_place == nullptr || !game_says(game_.game_menu_shown))
+        return {};
+    return game_.match_button_place(game_.context, match_fits_safe_area());
 }
 
-} // namespace
-
-layout::Rect
-OaLayer::match_button_rect(const layout::MatchLayout& match_layout, bool fit) noexcept {
-    return column_rect(
-        match_layout,
-        {match_button_source_x,
-         match_button_source_y,
-         match_button_source_width,
-         match_button_source_height},
-        fit
-    );
-}
-
-LayerDrawing OaLayer::match_button_face(
-    const artless::ScreenResources* resources, settings::ButtonLook look, bool darkened
-) {
-    // In the in-game menu's own art: the game's button plate, the OA stamp
-    // that marks a part 3.1c does not have, and the menu's caption font.
-    const artless::SourceRect rect{0, 0, match_button_source_width, match_button_source_height};
-    artless::RoomArt art;
-    art.resources = resources;
-    if (resources != nullptr)
-        art.palette = artless::room_palette(*resources);
-    artless::RoomCanvas canvas = artless::room_canvas(rect, nullptr);
-    const artless::SourceRect stamp = artless::room_stamp_rect(rect);
-    const std::string caption =
-        artless::room_text(oa::data::languages::interface_text(kMatchButtonWords));
-    artless::RoomButtonLook button;
-    button.rect = rect;
-    button.caption = caption;
-    button.inset_left = stamp.x - rect.x + stamp.width + 2;
-    button.condition = look == settings::ButtonLook::pressed ? artless::ButtonCondition::pressed
-                                                             : artless::ButtonCondition::normal;
-    button.narrower_font = true;
-    artless::draw_room_button(canvas, art, button);
-    artless::draw_room_stamp(canvas, art, stamp, room_stamp_icon());
-    // Its pixels, and clear where no part of it is drawn.
-    std::vector<uint8_t> rgba;
-    artless::room_canvas_rgba(canvas, rgba);
+LayerDrawing OaLayer::match_button_drawing(settings::ButtonLook look, bool darkened) const {
+    const std::string_view caption = oa::data::languages::interface_text(kMatchButtonWords);
+    const bool pressed = look == settings::ButtonLook::pressed;
     LayerDrawing face;
-    face.picture.width = static_cast<uint32_t>(rect.width);
-    face.picture.height = static_cast<uint32_t>(rect.height);
-    const std::size_t pixels = static_cast<std::size_t>(rect.width) * rect.height;
-    face.picture.rgb.resize(pixels * 3U);
-    face.opacity.resize(pixels);
-    for (std::size_t pixel = 0; pixel < pixels && pixel * 4U + 3U < rgba.size(); ++pixel) {
-        face.picture.rgb[pixel * 3U] = rgba[pixel * 4U];
-        face.picture.rgb[pixel * 3U + 1U] = rgba[pixel * 4U + 1U];
-        face.picture.rgb[pixel * 3U + 2U] = rgba[pixel * 4U + 2U];
-        face.opacity[pixel] = rgba[pixel * 4U + 3U];
+    if (game_.match_button_face != nullptr) {
+        // Its pixels, and clear where no part of it is drawn.
+        const MatchButtonFace drawn =
+            game_.match_button_face(game_.context, MatchButtonLook{caption, pressed});
+        const std::size_t pixels = static_cast<std::size_t>(drawn.width) * drawn.height;
+        face.picture.width = drawn.width;
+        face.picture.height = drawn.height;
+        face.picture.rgb.resize(pixels * 3U);
+        face.opacity.resize(pixels);
+        for (std::size_t pixel = 0; pixel < pixels && pixel * 4U + 3U < drawn.rgba.size();
+             ++pixel) {
+            face.picture.rgb[pixel * 3U] = drawn.rgba[pixel * 4U];
+            face.picture.rgb[pixel * 3U + 1U] = drawn.rgba[pixel * 4U + 1U];
+            face.picture.rgb[pixel * 3U + 2U] = drawn.rgba[pixel * 4U + 2U];
+            face.opacity[pixel] = drawn.rgba[pixel * 4U + 3U];
+        }
+    } else {
+        // The kit's button, at the whole scale that draws it about as high
+        // as a button of the kit in the room the menu leaves.
+        const layout::Rect room = match_button_rect();
+        const int32_t scale =
+            std::max(room.height / kit::compact_metrics.button_height, int32_t{1});
+        const kit::Rect area{0, 0, room.width / scale, room.height / scale};
+        kit::ButtonLook button;
+        button.caption = std::string(caption);
+        button.hovered = look != settings::ButtonLook::idle;
+        button.held = pressed;
+        face = clear_drawing(
+            area.width,
+            area.height,
+            scale * 100,
+            screen_fonts(),
+            nullptr,
+            app_icon(),
+            [&](const kit::Canvas& canvas) { kit::draw_button(canvas, area, button); }
+        );
     }
-    if (darkened)
+    if (darkened && !face.picture.rgb.empty())
         artless::blend_source_rect(
             face.picture,
             {0, 0, 1},
-            rect,
+            {0,
+             0,
+             static_cast<int32_t>(face.picture.width),
+             static_cast<int32_t>(face.picture.height)},
             settings::backdrop_color(),
             settings::ingame_backdrop_opacity
         );
@@ -5073,7 +5346,7 @@ void OaLayer::stamp(
     std::vector<uint8_t>& rgba,
     int32_t width,
     int32_t height,
-    const renderer::Surface& source,
+    const artless::Surface& source,
     const layout::Rect& rect,
     std::span<const uint8_t> opacity
 ) {
@@ -5081,22 +5354,20 @@ void OaLayer::stamp(
 }
 
 bool OaLayer::refresh_match() {
-    const auto* fonts = runtime_.engine_settings_fonts();
-    const auto& laid_out = runtime_.match_layout_;
-    const bool fit = match_fits_safe_area(runtime_);
-    const auto button_at = match_button_rect(laid_out, fit);
+    const auto button_at = match_button_rect();
     // Settings takes its class from the match's canvas, which a window's
     // new size changes.
     lay_out_screens();
     const LayerView seen = view();
     MatchLook look{};
-    look.width = laid_out.width;
-    look.height = laid_out.height;
-    look.scale = laid_out.scale;
+    if (seen.match_layout != nullptr) {
+        look.width = seen.match_layout->width;
+        look.height = seen.match_layout->height;
+        look.scale = seen.match_layout->scale;
+    }
     look.button = {button_at.x, button_at.y, button_at.width, button_at.height};
     // The layer shows while the in-game menu's column shows, the button in it.
-    look.button_shown = fonts != nullptr && runtime_.screen_ == Screen::match &&
-                        runtime_.ingame_menu_column_shown();
+    look.button_shown = in_match() && match_button_shown();
     look.button_look = static_cast<uint8_t>(
         button_pressed_ && button_hovered_ ? settings::ButtonLook::pressed
         : button_hovered_                  ? settings::ButtonLook::hovered
@@ -5110,7 +5381,7 @@ bool OaLayer::refresh_match() {
         drawn_.reset();
         return false;
     };
-    if (fonts == nullptr || look.width <= 0 || look.height <= 0 || !seen.match)
+    if (shared_fonts() == nullptr || look.width <= 0 || look.height <= 0 || !seen.match)
         return shows_nothing();
 
     // Each screen that shows, where, and how many modal screens with a
@@ -5195,10 +5466,8 @@ bool OaLayer::refresh_match() {
     // its source size: small enough to draw each time and compare.
     LayerDrawing button_face;
     if (look.button_shown)
-        button_face = match_button_face(
-            runtime_.match_hud_ ? &*runtime_.match_hud_ : nullptr,
-            static_cast<settings::ButtonLook>(look.button_look),
-            look.darkened
+        button_face = match_button_drawing(
+            static_cast<settings::ButtonLook>(look.button_look), look.darkened
         );
     const layout::Rect button_shown_at = look.button_shown ? button_at : layout::Rect{};
 
@@ -5320,7 +5589,7 @@ void OaLayer::compose_match_part(const layout::Rect& part) {
     }
 }
 
-void OaLayer::compose_match(renderer::Surface& frame) {
+void OaLayer::compose_match(artless::Surface& frame) {
     if (!refresh_match())
         return;
     const auto width = static_cast<int32_t>(frame.width);
@@ -5331,8 +5600,7 @@ void OaLayer::compose_match(renderer::Surface& frame) {
     const int32_t bottom = std::min(bounds_.y + bounds_.height, height);
     const int32_t left = std::max(bounds_.x, 0);
     const int32_t right = std::min(bounds_.x + bounds_.width, width);
-    const auto& gamma = runtime_.gamma_table_;
-    const bool identity = runtime_.gamma_identity_;
+    const Gamma shown_gamma = gamma();
     // As the frontend dialogs' layer goes over the composed frame.
     for (int32_t row = first_row; row < bottom; ++row)
         for (int32_t column = left; column < right; ++column) {
@@ -5344,7 +5612,8 @@ void OaLayer::compose_match(renderer::Surface& frame) {
                 continue;
             auto* target = frame.rgb.data() + pixel * 3U;
             for (std::size_t channel = 0; channel < 3; ++channel) {
-                const unsigned shown = identity ? source[channel] : gamma[source[channel]];
+                const unsigned shown =
+                    shown_gamma.identity ? source[channel] : shown_gamma.levels[source[channel]];
                 target[channel] =
                     static_cast<uint8_t>((shown * alpha + target[channel] * (255U - alpha)) / 255U);
             }
@@ -5363,7 +5632,7 @@ void OaLayer::upload_match_part(const layout::Rect& part) {
         rgba_.data() + (static_cast<std::size_t>(part.y) * static_cast<std::size_t>(width) +
                         static_cast<std::size_t>(part.x)) *
                            4U;
-    if (runtime_.gamma_identity_) {
+    if (gamma().identity) {
         texture_.update_rect(first, width * 4, 4, texels);
         return;
     }
@@ -5377,12 +5646,12 @@ void OaLayer::upload_match_part(const layout::Rect& part) {
             first + static_cast<std::size_t>(row) * static_cast<std::size_t>(width) * 4U,
             row_bytes
         );
-    runtime_.apply_gamma_rgb(corrected.data(), corrected.size() / 4U, 4);
+    correct_gamma(corrected.data(), corrected.size() / 4U, 4);
     texture_.update_rect(corrected.data(), static_cast<int>(row_bytes), 4, texels);
 }
 
 void OaLayer::present_match() {
-    SDL_Renderer* sdl_renderer = runtime_.sdl_.renderer;
+    SDL_Renderer* sdl_renderer = host_renderer();
     if (sdl_renderer == nullptr || !refresh_match())
         return;
     const int width = drawn_->width;
@@ -5392,7 +5661,7 @@ void OaLayer::present_match() {
             SDL_PIXELFORMAT_RGBA32,
             width,
             height,
-            runtime_.render_texture_limit(),
+            texture_limit(),
             SDL_BLENDMODE_BLEND
         ))
         uploaded_ = false;
@@ -5404,14 +5673,15 @@ void OaLayer::present_match() {
     // A new texture or a new gamma takes the whole layer; otherwise only the
     // part composed again since the last upload goes up.
     const layout::Rect whole{0, 0, width, height};
-    const layout::Rect part = !uploaded_ || uploaded_gamma_ != runtime_.gamma_table_
+    const Gamma shown_gamma = gamma();
+    const layout::Rect part = !uploaded_ || uploaded_gamma_ != shown_gamma.levels
                                   ? whole
                                   : intersection(unuploaded_, whole);
     if (!empty_rect(part))
         upload_match_part(part);
     uploaded_ = true;
     unuploaded_ = {};
-    uploaded_gamma_ = runtime_.gamma_table_;
+    uploaded_gamma_ = shown_gamma.levels;
     const SDL_FRect bounds{
         static_cast<float>(bounds_.x),
         static_cast<float>(bounds_.y),
@@ -5419,7 +5689,10 @@ void OaLayer::present_match() {
         static_cast<float>(bounds_.height)
     };
     // At the display's pixels with the match's other layers laid out 1:1.
-    draw_one_to_one(sdl_renderer, texture_, &bounds, &bounds, runtime_.one_to_one_scale_mode());
+    const SDL_ScaleMode scale_mode = engine_.one_to_one_scale_mode != nullptr
+                                         ? engine_.one_to_one_scale_mode(engine_.context)
+                                         : SDL_SCALEMODE_NEAREST;
+    draw_one_to_one(sdl_renderer, texture_, &bounds, &bounds, scale_mode);
 }
 
 void OaLayer::destroy_textures() noexcept {
@@ -5515,13 +5788,9 @@ AutomationControlRole automation_role(kit::AccessRole role) noexcept {
 
 OaLayer::MenuButtonWindows OaLayer::menu_button_windows() const {
     const LayerView seen = view();
-    const WindowPlace place = window_place(
-        runtime_.sdl_.renderer,
-        seen.match,
-        static_cast<int32_t>(runtime_.surface_.width),
-        static_cast<int32_t>(runtime_.surface_.height),
-        runtime_.menu_scaling()
-    );
+    const FrontPictureSize picture = front_picture();
+    const WindowPlace place =
+        window_place(host_renderer(), seen.match, picture.width, picture.height, menu_scaling());
     const auto window_of = [&](const artless::SourceRect& at) {
         return window_rect_of(
             place,
@@ -5531,22 +5800,16 @@ OaLayer::MenuButtonWindows OaLayer::menu_button_windows() const {
              static_cast<double>(at.y) + static_cast<double>(at.height)}
         );
     };
-    return {
-        window_of(Runtime::EngineSettingsMenuHost::button_rect(runtime_)),
-        window_of(Runtime::EngineSettingsMenuHost::settings_button_rect(runtime_))
-    };
+    const FrontButtonPlaces places = front_buttons();
+    return {window_of(places.library), window_of(places.settings)};
 }
 
 void OaLayer::automation_controls(std::vector<AutomationControl>& controls) const {
     const LayerView seen = view();
     const LayerScreen* modal = top_modal(seen);
-    const WindowPlace place = window_place(
-        runtime_.sdl_.renderer,
-        seen.match,
-        static_cast<int32_t>(runtime_.surface_.width),
-        static_cast<int32_t>(runtime_.surface_.height),
-        runtime_.menu_scaling()
-    );
+    const FrontPictureSize picture = front_picture();
+    const WindowPlace place =
+        window_place(host_renderer(), seen.match, picture.width, picture.height, menu_scaling());
     // A button of the main menu's picture or the in-game menu's column, with
     // no dialog. Under a modal screen it takes no press.
     const auto add_button = [&](std::string name, std::string text, const layout::Rect& at) {
@@ -5576,43 +5839,41 @@ void OaLayer::automation_controls(std::vector<AutomationControl>& controls) cons
     // downloaded expansions) and how many updates wait; the Settings button
     // beside it opens Settings. In the in-game menu the OA Settings button
     // opens Settings, its text its words.
-    const std::string button_name = std::string(kAutomationPrefix) + "button";
+    const std::string button_name = std::string(automation_prefix) + "button";
     if (seen.match) {
-        if (match_button_shown(runtime_)) {
-            const bool fit = match_fits_safe_area(runtime_);
+        if (match_button_shown())
             add_button(
                 button_name,
                 std::string(oa::data::languages::interface_text(kMatchButtonWords)),
-                match_button_rect(runtime_.match_layout_, fit)
+                match_button_rect()
             );
-        }
-    } else if (Runtime::EngineSettingsMenuHost::button_shown(runtime_)) {
-        const auto square = Runtime::EngineSettingsMenuHost::button_rect(runtime_);
-        const kit::OaButtonMark library = Runtime::EngineSettingsMenuHost::library_mark(runtime_);
-        add_button(
+    } else if (game_says(game_.front_buttons_shown)) {
+        const FrontButtonPlaces places = front_buttons();
+        const auto add_front_button =
+            [&add_button](std::string name, std::string text, const artless::SourceRect& at) {
+                if (at.width > 0 && at.height > 0)
+                    add_button(std::move(name), std::move(text), {at.x, at.y, at.width, at.height});
+            };
+        const kit::OaButtonMark library = engine_.library_mark != nullptr
+                                              ? engine_.library_mark(engine_.context)
+                                              : kit::OaButtonMark{};
+        const std::size_t updates = engine_.library_update_count != nullptr
+                                        ? engine_.library_update_count(engine_.context)
+                                        : 0;
+        add_front_button(
             button_name,
             library_button_text(
-                runtime_.library_update_count(),
-                library.corner == kit::OaButtonCorner::count,
-                library.count
+                updates, library.corner == kit::OaButtonCorner::count, library.count
             ),
-            {square.x, square.y, square.width, square.height}
+            places.library
         );
-        const auto beside = Runtime::EngineSettingsMenuHost::settings_button_rect(runtime_);
-        add_button(
-            std::string(kSettingsButtonName),
-            std::string(kSettingsButtonText),
-            {beside.x, beside.y, beside.width, beside.height}
+        add_front_button(
+            std::string(settings_button_name), std::string(kSettingsButtonText), places.settings
         );
-        const auto game = Runtime::EngineSettingsMenuHost::switch_rect(runtime_);
-        if (game.width > 0) {
-            namespace games = oa::ui::settings;
-            const auto menu = games::open_menu("oa_ta_main_menu", games::current_request());
-            add_button(
-                "oa.game-switch",
-                std::string(oa::data::languages::interface_text(menu.controls.front().label_key)),
-                {game.x, game.y, game.width, game.height}
-            );
+        if (places.game_switch.width > 0 && engine_.game_switch_text != nullptr) {
+            std::string words = engine_.game_switch_text(engine_.context);
+            if (!words.empty())
+                add_front_button("oa.game-switch", std::move(words), places.game_switch);
         }
     }
     // The screens that show, from the top, down to the first that takes
@@ -5623,7 +5884,7 @@ void OaLayer::automation_controls(std::vector<AutomationControl>& controls) cons
         if (empty_rect(placed.shown) || placed.points_width <= 0 || placed.points_height <= 0)
             continue;
         const std::string dialog = screen.name() == kGetMapScreen ? std::string()
-                                                                  : std::string(kAutomationPrefix) +
+                                                                  : std::string(automation_prefix) +
                                                                         std::string(screen.name());
         const kit::DisplayList list = screen.display_list();
         const bool covering = screen.modal();
@@ -5679,7 +5940,7 @@ void OaLayer::automation_controls(std::vector<AutomationControl>& controls) cons
         for (const kit::AutomationEntry& entry :
              kit::automation_parts(list, screen.interaction())) {
             AutomationControl control;
-            control.name = std::string(kAutomationPrefix) + entry.name;
+            control.name = std::string(automation_prefix) + entry.name;
             control.kind = automation_kind(entry);
             control.dialog = dialog;
             control.visible = entry.shown;
@@ -5739,13 +6000,9 @@ std::optional<float> OaLayer::nearest_control(float x, float y, float radius) co
         return std::nullopt;
     const LayerView seen = view();
     const LayerScreen* modal = top_modal(seen);
-    const WindowPlace place = window_place(
-        runtime_.sdl_.renderer,
-        seen.match,
-        static_cast<int32_t>(runtime_.surface_.width),
-        static_cast<int32_t>(runtime_.surface_.height),
-        runtime_.menu_scaling()
-    );
+    const FrontPictureSize picture = front_picture();
+    const WindowPlace place =
+        window_place(host_renderer(), seen.match, picture.width, picture.height, menu_scaling());
     float best = radius;
     bool found = false;
     const auto consider = [&](const LayerScreen& screen) {

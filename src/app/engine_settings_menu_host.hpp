@@ -32,11 +32,6 @@ struct Runtime::EngineSettingsMenuHost {
     bool button_pressed{};   ///< a press on the OA button is held
     bool settings_hovered{}; ///< the pointer is over the Settings button
     bool settings_pressed{}; ///< a press on the Settings button is held
-    /// The settings icon's visible part, which the Settings button, the
-    /// in-game menu's OA button and the Settings dialog's header draw,
-    /// decoded on first use.
-    std::optional<WindowIcon> settings_picture{};
-    bool settings_picture_missing{}; ///< decoding it failed; it is not tried again
     /// The mods icon's visible part, which the Library button and the
     /// Library's header draw, decoded on first use.
     std::optional<WindowIcon> mods_picture{};
@@ -165,7 +160,7 @@ struct Runtime::EngineSettingsMenuHost {
 
     /// Returns the settings icon the Settings button, the in-game menu's
     /// OA button and the Settings dialog's header draw: its visible part,
-    /// decoded on first use.
+    /// decoded on first use (OaLayer::settings_icon).
     ///
     /// @param runtime the runtime
     /// @return the icon's pixels, which last as long as the runtime; an

@@ -1562,7 +1562,6 @@ bool Runtime::roll_back_mod_folder(const fs::path& folder, std::string& refusal)
             ),
             "the version it keeps cannot be played"
         );
-    auto& state = engine_settings_state();
     const bool played = package_target_in_use(kind, folder);
     install::PendingChange pending{};
     pending.kind = &kind;
@@ -1580,9 +1579,7 @@ bool Runtime::roll_back_mod_folder(const fs::path& folder, std::string& refusal)
             apply_engine_settings(dialog->chosen);
             const auto failure =
                 save_engine_settings(dialog->opened, dialog->chosen, dialog->restored);
-            state.last_page = dialog->page;
-            state.last_developer_list = dialog->developer;
-            state.dialog.reset();
+            oa_layer().drop_settings_dialog();
             if (failure) {
                 EngineSettingsState::report_failed_save(*this, *failure);
                 refusal = *failure;

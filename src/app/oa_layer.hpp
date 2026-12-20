@@ -21,13 +21,19 @@
 // behind showing there (round_layer_corners). OA's overlays over a match
 // show where the player arranged them (oa_layer_overlays.hpp,
 // oa_layer_arrange.cpp). oa_layer.cpp holds it, the
-// settings' screen (Runtime::SettingsScreen), the screens of a notice
-// (NoticeScreen) and a question (QuestionScreen), and the UI kit gallery
-// (GalleryScreen), which covers the whole window over the settings.
+// settings dialog and its screen (OaLayer::SettingsScreen), the screens of a
+// notice (NoticeScreen) and a question (QuestionScreen), and the UI kit
+// gallery (GalleryScreen), which covers the whole window over the settings.
+//
+// The layer reaches the game only through a GameSurface and the engine only
+// through an EngineServices (docs/development/game-surface.md).
 #pragma once
 
 #include "oa/app/automation_host.hpp"
-#include "oa/app/runtime.hpp"
+#include "oa/app/engine_services.hpp"
+#include "oa/app/game_surface.hpp"
+#include "oa/app/shell/scaled_world.hpp"
+#include "oa/app/shell/window_icon.hpp"
 #include "oa/platform/text_font.hpp"
 #include "oa/ui/display_layout.hpp"
 #include "oa/ui/engine_settings/dialog.hpp"
@@ -55,12 +61,41 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <vector>
 
 namespace oa::app {
 
 class OaLayer;
+class Runtime;
 class GalleryScreen;
+
+/// A screen of the game, by the game's own id of it (GameSurface::screen).
+/// A game names its screens by an enumeration of its own, whose values are
+/// those ids.
+struct GameScreen {
+    ScreenId id{}; ///< the id
+
+    /// Names no screen but the one of id 0.
+    constexpr GameScreen() noexcept = default;
+
+    /// Names a screen by its id.
+    ///
+    /// @param screen the id
+    constexpr explicit GameScreen(ScreenId screen) noexcept : id(screen) {}
+
+    /// Names a screen by the game's enumerator of it.
+    ///
+    /// @param screen the enumerator, whose value is the id
+    template <typename Screens>
+        requires std::is_enum_v<Screens>
+    constexpr GameScreen(Screens screen) noexcept : id(static_cast<ScreenId>(screen)) {}
+
+    /// Tells whether two name the same screen.
+    ///
+    /// @return true when their ids are the same
+    constexpr bool operator==(const GameScreen&) const noexcept = default;
+};
 
 /// What a screen of the OA layer needs to place itself.
 struct LayerView {
@@ -68,8 +103,8 @@ struct LayerView {
     /// Either way its screens are placed in the window's own pixels.
     bool match{};
     /// The screen of the game the layer shows over now.
-    Screen game_screen{};
-    /// The match's layout; null on the front end.
+    GameScreen game_screen{};
+    /// The match's layout; null on the front end, or while the game gives none.
     const oa::ui::display_layout::MatchLayout* match_layout{};
     /// In a match, the screens fit the window's safe area rather than the
     /// side column's scale: the touch controls are on and the window is
@@ -197,7 +232,7 @@ struct LayerPlacement {
 struct LayerDrawing {
     /// The colours, row by row: points_width × points_height points times
     /// the scale.
-    renderer::Surface picture{};
+    oa::ui::frontend_renderer::Surface picture{};
     /// Each pixel's opacity, one byte a pixel of picture, row by row: 0
     /// clear, 255 opaque. Empty for an opaque screen, every pixel of which
     /// is opaque.
@@ -503,7 +538,7 @@ centred_placement(const LayerView& view, int32_t width_points, int32_t height_po
 /// @param ground the grey every pixel starts at: 0, black, or 255, white,
 ///     over which a screen that is not opaque is drawn a second time
 /// @return the picture, opaque
-[[nodiscard]] renderer::Surface layer_drawing(
+[[nodiscard]] oa::ui::frontend_renderer::Surface layer_drawing(
     int32_t points_width,
     int32_t points_height,
     int32_t scale_percent,
@@ -610,11 +645,14 @@ layer_key(uint32_t sdl_key, uint16_t modifiers, bool in_match = false) noexcept;
 [[nodiscard]] AutomationControlKind
 automation_kind(const oa::ui::kit::AutomationEntry& entry) noexcept;
 
-/// The host of Open Annihilation's own screens over every screen of the
-/// game (Runtime::oa_layer).
+/// The host of Open Annihilation's own screens over every screen of a game.
+///
+/// What only the game knows it asks a GameSurface, and what the engine owns
+/// an EngineServices; it names no game. A null member of either is handled as
+/// that member's comment says.
 ///
 /// Input reaches it through one overlay at z 100 on every screen
-/// (Runtime::register_oa_layer): the latched key first, then the top modal
+/// (overlay_event): the latched key first, then the top modal
 /// screen that shows takes every event; with none, each screen that shows
 /// sees it from the top, and the first that answers other than pass takes
 /// it; in a match the in-game OA button then takes its own; what nobody
@@ -663,22 +701,16 @@ automation_kind(const oa::ui::kit::AutomationEntry& entry) noexcept;
 class OaLayer {
   public:
 
-    /// The in-game OA Settings button's left column in the in-game menu's
-    /// column, in source pixels: Resume's left edge.
-    static constexpr int32_t match_button_source_x = 14;
-    /// The in-game OA Settings button's top row in the in-game menu's
-    /// column, in source pixels: under Resume, clear of its frame.
-    static constexpr int32_t match_button_source_y = 455;
-    /// The in-game OA Settings button's width, in source pixels: Resume's.
-    static constexpr int32_t match_button_source_width = 96;
-    /// The in-game OA Settings button's height, in source pixels: what the
-    /// column leaves under Resume.
-    static constexpr int32_t match_button_source_height = 24;
+    /// What every control the layer lists for automation is named after.
+    static constexpr std::string_view automation_prefix = "oa.";
+    /// The automation name of the main menu's Settings button.
+    static constexpr std::string_view settings_button_name = "oa.settings-button";
 
-    /// Makes an empty layer.
+    /// Makes an empty layer over a game.
     ///
-    /// @param runtime the runtime it hosts screens for
-    explicit OaLayer(Runtime& runtime) noexcept;
+    /// @param game what the game provides, copied; its context outlives the layer
+    /// @param engine what the engine provides, copied; its context outlives the layer
+    OaLayer(const GameSurface& game, const EngineServices& engine) noexcept;
 
     /// Answers each registered prompt still queued or shown with −1, lets the
     /// screens and those waiting go without closing the others, and destroys
@@ -753,7 +785,7 @@ class OaLayer {
     [[nodiscard]] bool holds(const LayerScreen* screen) const noexcept;
 
     /// Returns the fonts the layer's screens are measured and drawn in: the
-    /// settings dialog's (Runtime::engine_settings_fonts), at the size class
+    /// settings dialog's (shared_fonts), at the size class
     /// the screens are laid out at now (kit::Fonts::size_class), so that in
     /// the modern look each class's text takes that class's steps on the
     /// type scale. The class is the view's when the layer last laid its
@@ -800,7 +832,7 @@ class OaLayer {
 
     /// Returns the modern fonts the screens draw their text in at 150%: the
     /// bundled fonts beside the game, opened the first time they are asked
-    /// for, with the faces the language shown adds (Runtime::follow_language_fonts).
+    /// for, with the faces the language shown adds (EngineServices::follow_language_fonts).
     ///
     /// @return the fonts; null when they cannot be opened, and 150% is then
     ///     not in effect
@@ -844,7 +876,7 @@ class OaLayer {
     struct OverlayRoom {
         /// The match's canvas: 0, 0 and its width and height, in canvas pixels.
         oa::ui::display_layout::Rect window{};
-        /// The overlays' area (Runtime::overlay_area): the battlefield, or
+        /// The overlays' area (GameSurface::overlay_area): the battlefield, or
         /// the part of it the touch controls leave clear, in canvas pixels.
         oa::ui::display_layout::Rect area{};
         /// The scale the places are measured at, in percent: the in-match
@@ -876,7 +908,7 @@ class OaLayer {
 
     /// Returns the room Arrange overlays pictures: in a match, overlay_room;
     /// on the front end, the battlefield of a match laid out at the window's
-    /// canvas (Runtime::match_canvas_point), at the class and scale the
+    /// canvas (GameSurface::next_match_layout), at the class and scale the
     /// in-match windows take there.
     ///
     /// @return the room; nothing while the window or the area is empty
@@ -930,8 +962,8 @@ class OaLayer {
 
     /// Returns where the keys overlay lays itself out over the match now,
     /// whether or not it is open: its panel as it would be laid out at the
-    /// in-match windows' class and scale, before any place of the player's.
-    /// [runtime_keys_overlay.cpp]
+    /// in-match windows' class and scale, before any place of the player's
+    /// (EngineServices::keys_overlay_place).
     ///
     /// @return the panel, in canvas pixels; empty off a match or without fonts
     [[nodiscard]] oa::ui::display_layout::Rect keys_overlay_unplaced() const;
@@ -1123,7 +1155,7 @@ class OaLayer {
     /// opacity once for each that shows.
     ///
     /// @param[in,out] frame the composed frame
-    void darken_front_end(renderer::Surface& frame) const;
+    void darken_front_end(oa::ui::frontend_renderer::Surface& frame) const;
 
     /// Draws each screen that shows on the front end into the frame, at its
     /// place mapped through the picture's rectangle, darkened once for each
@@ -1134,7 +1166,7 @@ class OaLayer {
     /// window, that is the screen drawn at 1× at its place.
     ///
     /// @param[in,out] frame the composed frame
-    void compose_front_end(renderer::Surface& frame) const;
+    void compose_front_end(oa::ui::frontend_renderer::Surface& frame) const;
 
     /// Draws the match's layer again when what it shows changed: the
     /// in-game OA Settings button while the in-game menu's column shows,
@@ -1163,7 +1195,7 @@ class OaLayer {
     /// Draws the match's layer over a composed match frame, at the display gamma.
     ///
     /// @param[in,out] frame the composed frame, at the window's size
-    void compose_match(renderer::Surface& frame);
+    void compose_match(oa::ui::frontend_renderer::Surface& frame);
 
     /// Draws the layer into the window, in the window's own pixels
     /// (RenderState::use_window_pixels), before the software cursor: on the
@@ -1335,38 +1367,57 @@ class OaLayer {
 
     /// The layer's overlay's input callback (OverlayDesc::event): take_input.
     ///
-    /// @param context the screen context, with its input and the runtime as its host
+    /// @param context the screen context, with its input
+    /// @param state the layer (OverlayDesc::state)
     /// @return 1 when the layer took the input
-    static int overlay_event(ScreenContext* context, void* /*state*/);
+    static int overlay_event(ScreenContext* context, void* state);
 
     /// The layer's overlay's frame callback (OverlayDesc::tick): tick.
     ///
-    /// @param context the screen context, with the runtime as its host
-    static void overlay_tick(ScreenContext* context, void* /*state*/);
+    /// @param context the screen context
+    /// @param state the layer (OverlayDesc::state)
+    static void overlay_tick(ScreenContext* context, void* state);
 
     /// The layer's overlay's drawing (OverlayDesc::draw), on the front end
     /// alone: darken_front_end, then, without a renderer or while the frame
-    /// is drawn without the cursor (Runtime::frame_without_cursor),
+    /// is drawn without the cursor (EngineServices::frame_without_cursor),
     /// compose_front_end.
     ///
-    /// @param context the screen context, with the frame and the runtime as its host
-    static void overlay_draw(ScreenContext* context, void* /*state*/);
+    /// @param context the screen context, with the frame
+    /// @param state the layer (OverlayDesc::state)
+    static void overlay_draw(ScreenContext* context, void* state);
 
-    /// Tells whether the in-game OA button shows: the in-game menu's column
-    /// shows and the dialog's fonts are present.
+    /// Tells whether the in-game OA button shows: the game's in-match menu
+    /// shows, with room for the button, and the dialog's fonts are present.
     ///
-    /// @param runtime the runtime
     /// @return true while the button shows
-    [[nodiscard]] static bool match_button_shown(Runtime& runtime);
+    [[nodiscard]] bool match_button_shown() const;
+
+    /// Returns where the in-game OA button stands in the game's in-match
+    /// menu (GameSurface::match_button_place).
+    ///
+    /// @return the button's rectangle, in window pixels; empty while that
+    ///     menu does not show or has no room for it
+    [[nodiscard]] oa::ui::display_layout::Rect match_button_rect() const;
+
+    /// Draws the in-game OA button as the match's layer shows it: in the look
+    /// of the game's in-match menu (GameSurface::match_button_face), or as
+    /// the kit's button where the game draws none, darkened as the screen is
+    /// under a modal screen.
+    ///
+    /// @param look how the button looks: idle, hovered or pressed
+    /// @param darkened a modal screen with a backdrop shows over the screen
+    /// @return the face, at its own size, clear where no part of it is drawn
+    [[nodiscard]] LayerDrawing
+    match_button_drawing(oa::ui::engine_settings::ButtonLook look, bool darkened) const;
 
     /// Tells whether the match's screens and the OA button fit the window's
     /// safe area rather than the side column's scale: the touch controls are
     /// on and the window is phone class, whose side column is no longer
     /// drawn at a scale of its own.
     ///
-    /// @param runtime the runtime
     /// @return true on a phone with touch controls
-    [[nodiscard]] static bool match_fits_safe_area(const Runtime& runtime);
+    [[nodiscard]] bool match_fits_safe_area() const;
 
     /// Returns the window's safe area on the match's canvas.
     ///
@@ -1374,41 +1425,6 @@ class OaLayer {
     /// @return the canvas less its safe-area insets, in window pixels
     [[nodiscard]] static oa::ui::display_layout::Rect
     match_safe_area(const oa::ui::display_layout::MatchLayout& match_layout) noexcept;
-
-    /// Returns where the OA Settings button shows on the match's canvas:
-    /// under Resume, as wide as it from its left edge (match_button_source_x
-    /// and the rest), in the side column at the column's own scale, which a side-column page
-    /// taller than the window makes smaller than the bars' (so the button
-    /// stays in the in-game menu at every window size); fitted to the safe
-    /// area, where a placed region showing that part of the column puts it,
-    /// else in the column as the 640x480 frame fitted to the safe area from
-    /// its top left corner places it.
-    ///
-    /// @param match_layout the match's layout
-    /// @param fit the button fits the safe area (match_fits_safe_area)
-    /// @return the button's rectangle, in window pixels
-    [[nodiscard]] static oa::ui::display_layout::Rect match_button_rect(
-        const oa::ui::display_layout::MatchLayout& match_layout, bool fit = false
-    ) noexcept;
-
-    /// Draws the in-game OA Settings button as the match's layer shows it,
-    /// in the in-game menu's own art as OA's parts in 3.1c's rooms are drawn
-    /// (oa/ui/frontend_renderer/room_parts.hpp): the game's BUTTONS0 plate at
-    /// the button's source size, the small engraved OA stamp at its left end
-    /// and "OA Settings" in the menu's caption font (the label font, or cut,
-    /// where that does not fit), sunk while pressed, darkened as the screen
-    /// is under a modal screen.
-    ///
-    /// @param resources the in-game menu's art (Runtime::match_hud_); null
-    ///     draws the game's plain button face
-    /// @param look how the button looks: idle, hovered or pressed
-    /// @param darkened a modal screen with a backdrop shows over the screen
-    /// @return the face, at its source size, clear where no part of it is drawn
-    [[nodiscard]] static LayerDrawing match_button_face(
-        const oa::ui::frontend_renderer::ScreenResources* resources,
-        oa::ui::engine_settings::ButtonLook look,
-        bool darkened
-    );
 
     /// Returns where the settings dialog shows unmoved on the match's
     /// canvas, and the size class and scale it is laid out and drawn at
@@ -1463,6 +1479,101 @@ class OaLayer {
         const oa::ui::display_layout::MatchLayout& match_layout, int32_t interface_percent
     ) noexcept;
 
+    /// Returns the open settings dialog, which the layer owns.
+    ///
+    /// @return the dialog; null while none is open
+    [[nodiscard]] oa::ui::engine_settings::Dialog* settings_dialog() noexcept {
+        return settings_dialog_ ? &*settings_dialog_ : nullptr;
+    }
+
+    /// Makes the settings dialog over the settings in effect, with what the
+    /// game and the engine know; or, as the mod options dialog, over the
+    /// options of the mod being played. push_settings then shows it.
+    ///
+    /// @param kind which settings it shows
+    /// @return the dialog, open until take_settings_action closes it
+    oa::ui::engine_settings::Dialog& make_settings_dialog(oa::ui::engine_settings::DialogKind kind);
+
+    /// Puts the open dialog's screen on top of the stack.
+    ///
+    /// @param in_match the dialog was opened in a match; otherwise on the main menu
+    void push_settings(bool in_match);
+
+    /// Opens Settings beside the game's darkened in-match menu, which it
+    /// asks the game to show first from play (GameSurface::pause). Nothing
+    /// opens off a match, over an ended one, over an open dialog, or without
+    /// fonts.
+    ///
+    /// @param kind which settings it shows; the mod options only while the
+    ///     mod being played offers them
+    void open_settings_in_match(
+        oa::ui::engine_settings::DialogKind kind = oa::ui::engine_settings::DialogKind::engine
+    );
+
+    /// Does what an event of the open dialog asks: puts changed settings in
+    /// effect, keeps them and closes on OK, and puts the opened settings back
+    /// and closes on Cancel.
+    ///
+    /// @param action what the event asked
+    /// @return true when the dialog closed
+    bool take_settings_action(oa::ui::engine_settings::DialogAction action);
+
+    /// Hands the settings screen an action of the dialog, as its own events
+    /// do: its sound, the settings, and the screen taken off when the dialog
+    /// closes. Without the screen the action goes to the settings alone
+    /// (take_settings_action).
+    ///
+    /// @param action what the dialog asked
+    void take_settings_screen_action(oa::ui::engine_settings::DialogAction action);
+
+    /// Closes the open dialog with neither OK nor Cancel, remembering where
+    /// it was left, for a caller that has kept its choices itself. Its screen
+    /// leaves at its next tick.
+    void drop_settings_dialog();
+
+    /// Returns what holds each row of Settings as it is.
+    ///
+    /// @param engine the engine's part (SettingsOpening::state)
+    /// @param match_loaded a match is loaded
+    /// @param facts the game's part
+    /// @return the locks
+    [[nodiscard]] static oa::ui::engine_settings::Locks settings_locks(
+        oa::ui::engine_settings::GameState engine, bool match_loaded, const SettingsFacts& facts
+    );
+
+    /// Returns the fonts the settings dialog and every overlay share, loaded
+    /// on first use, with the Look in effect: Modern writes in the bundled
+    /// fonts, Classic, or bundled fonts that did not open, in the game's own
+    /// (GameSurface::classic_fonts). A game without its own writes in the
+    /// bundled ones at every Look.
+    ///
+    /// @return the fonts; null when there are none to write in
+    [[nodiscard]] const oa::ui::kit::Fonts* shared_fonts() const;
+
+    /// Returns the app icon, the plates alone: the window icon's visible
+    /// part, decoded on first use. Notices, prompts, the Game files screen
+    /// and every OA header but Settings and the Library draw it, and the
+    /// first successful decode gives the kit the small maker's mark.
+    ///
+    /// @return the icon's pixels, which last as long as the layer; an empty
+    ///         picture, which draws the OA mark, when it cannot be decoded
+    [[nodiscard]] oa::ui::frontend_renderer::RgbaPicture app_icon() const;
+
+    /// Returns the settings icon the Settings button and the settings
+    /// dialog's header draw: its visible part, decoded on first use.
+    ///
+    /// @return the icon's pixels, which last as long as the layer; an empty
+    ///         picture, which draws the OA mark, when it cannot be decoded
+    [[nodiscard]] oa::ui::frontend_renderer::RgbaPicture settings_icon() const;
+
+    /// Marks the control the family's focus ring is drawn around as showing
+    /// it (AutomationControl::focus_shown). A control of the layer keeps the
+    /// flag its own screen wrote, except one that takes this ring. While the
+    /// ring is hidden none is marked.
+    ///
+    /// @param[in,out] controls the screen's controls, windows included
+    void mark_family_ring(std::vector<AutomationControl>& controls) const;
+
     /// Opens the UI kit gallery on top of the stack, over the settings
     /// dialog that asked for it: modal, covering the whole window on the
     /// front end or in a match, whichever the layer shows over now
@@ -1471,12 +1582,12 @@ class OaLayer {
     /// @return the gallery's screen, which the layer holds
     GalleryScreen& open_gallery();
 
-    /// Returns the settings pages registered for this runtime.
+    /// Returns the settings pages registered with this layer.
     ///
     /// @return the registry; the caller keeps each page's rows alive
     [[nodiscard]] SettingsRegistry& registered_settings() noexcept { return settings_pages_; }
 
-    /// Opens a kit screen the runtime's ScreenRegistry holds
+    /// Opens a kit screen the game's ScreenRegistry holds
     /// (kit_screen_register) by name on this layer: modal, over a backdrop,
     /// filling the front end's room, laid out from its descriptor and drawn
     /// with the kit. An unknown name opens nothing.
@@ -1523,7 +1634,7 @@ class OaLayer {
         std::vector<uint8_t>& rgba,
         int32_t width,
         int32_t height,
-        const renderer::Surface& source,
+        const oa::ui::frontend_renderer::Surface& source,
         const oa::ui::display_layout::Rect& rect,
         std::span<const uint8_t> opacity = {}
     );
@@ -1547,7 +1658,9 @@ class OaLayer {
     /// move it 8 and 32 points, and reset_window_places centres it.
     ///
     /// Throws std::runtime_error naming the first thing that failed.
-    void check_clear_screens();
+    ///
+    /// @param runtime the runtime whose layer this is
+    void check_clear_screens(Runtime& runtime);
 
     /// Checks, for --check-engine-settings, that the match's layer drawn
     /// again only where it changed (refresh_match) holds, after each step,
@@ -1570,9 +1683,171 @@ class OaLayer {
     /// and drawn whole, and prints the times.
     ///
     /// Throws std::runtime_error naming the first thing that failed.
-    void check_match_redraws();
+    ///
+    /// @param runtime the runtime whose layer this is
+    void check_match_redraws(Runtime& runtime);
 
   private:
+
+    /// The settings dialog as a screen of the layer, on the main menu or in
+    /// a match.
+    struct SettingsScreen;
+
+    /// The display gamma in effect, as the layer corrects and compares it.
+    struct Gamma {
+        std::array<uint8_t, 256> levels{}; ///< the output level of each input level
+        bool identity{true};               ///< no level changes
+    };
+
+    /// Returns where the player is.
+    ///
+    /// @return the place; the front end when the game does not say
+    [[nodiscard]] GamePlace place() const;
+
+    /// Tells whether the match's screen shows.
+    ///
+    /// @return true in a match
+    [[nodiscard]] bool in_match() const { return place() == GamePlace::match; }
+
+    /// Returns the screen of the game shown now.
+    ///
+    /// @return the screen
+    [[nodiscard]] GameScreen game_screen() const;
+
+    /// Tells whether the game says yes to a question a null member answers
+    /// with no.
+    ///
+    /// @param asked the member
+    /// @return its answer; false when it is null
+    [[nodiscard]] bool game_says(bool (*asked)(void* context)) const {
+        return asked != nullptr && asked(game_.context);
+    }
+
+    /// Tells whether the engine says yes to a question a null member answers
+    /// with no.
+    ///
+    /// @param asked the member
+    /// @return its answer; false when it is null
+    [[nodiscard]] bool engine_says(bool (*asked)(void* context)) const {
+        return asked != nullptr && asked(engine_.context);
+    }
+
+    /// Returns the match's layout.
+    ///
+    /// @return the layout; null when the game gives none
+    [[nodiscard]] const oa::ui::display_layout::MatchLayout* match_layout() const;
+
+    /// Returns the size of the front end's picture.
+    ///
+    /// @return the size; 0 by 0 when the game gives none
+    [[nodiscard]] FrontPictureSize front_picture() const;
+
+    /// Returns where the game's main menu leaves room for the OA buttons.
+    ///
+    /// @return the places; each empty when the game gives none
+    [[nodiscard]] FrontButtonPlaces front_buttons() const;
+
+    /// Returns the renderer that presents the window.
+    ///
+    /// @return the renderer; null without one
+    [[nodiscard]] SDL_Renderer* host_renderer() const;
+
+    /// Returns the window.
+    ///
+    /// @return the window; null without one
+    [[nodiscard]] SDL_Window* host_window() const;
+
+    /// Returns the largest texture side the renderer takes.
+    ///
+    /// @return the side, in pixels; 0 for the drawing's own
+    [[nodiscard]] uint32_t texture_limit() const;
+
+    /// Returns how the front end's picture is fitted to the window.
+    ///
+    /// @return the setting in effect
+    [[nodiscard]] oa::ui::engine_settings::MenuScaling menu_scaling() const;
+
+    /// Returns the display gamma in effect.
+    ///
+    /// @return the gamma; identity when the engine gives none
+    [[nodiscard]] Gamma gamma() const;
+
+    /// Corrects pixels by the display gamma, in place, unless it changes none.
+    ///
+    /// @param[in,out] rgb the pixels, red, green and blue first
+    /// @param pixels how many pixels
+    /// @param stride the bytes of a pixel
+    void correct_gamma(uint8_t* rgb, std::size_t pixels, std::size_t stride) const;
+
+    /// Returns the settings in effect.
+    ///
+    /// @return the settings; the defaults when the engine gives none
+    [[nodiscard]] const oa::ui::engine_settings::EngineSettings& settings_in_effect() const;
+
+    /// Returns the settings in effect after taking what changed outside the
+    /// dialog.
+    ///
+    /// @return the settings
+    [[nodiscard]] const oa::ui::engine_settings::EngineSettings& settings_taken_live() const;
+
+    /// Returns the player's preferences.
+    ///
+    /// @return the preferences; without any, an empty set that keeps nothing
+    ///     from one call to the next
+    [[nodiscard]] std::map<std::string, std::string>& preferences() const;
+
+    /// Returns the actions this frame's key fired.
+    ///
+    /// @return the actions
+    [[nodiscard]] std::span<const oa::ui::key_bindings::ActionEvent> action_events() const;
+
+    /// Plays the game's own sound for what a screen of the layer did.
+    ///
+    /// @param sound the sound
+    void play_sound(LayerSound sound) const;
+
+    /// Opens the Library.
+    ///
+    /// @param tab the tab it opens at
+    void open_library(oa::ui::library::Tab tab) const;
+
+    /// Tells the game where the open dialog stands, for the rows only it has.
+    ///
+    /// @param before the settings the step starts from
+    /// @param chosen the settings it goes to
+    /// @param step where the dialog stands
+    void tell_game_rows(
+        const oa::ui::engine_settings::EngineSettings& before,
+        const oa::ui::engine_settings::EngineSettings& chosen,
+        SettingsStep step
+    ) const;
+
+    /// Tells the game to take the options of the mod being played.
+    ///
+    /// @param options the options
+    /// @param step where the dialog stands
+    void
+    tell_mod_options(const oa::ui::engine_settings::ModOptions& options, SettingsStep step) const;
+
+    /// Puts a change of the open dialog in effect.
+    ///
+    /// @param dialog the dialog
+    void change_settings(oa::ui::engine_settings::Dialog& dialog);
+
+    /// OK: keeps the open dialog's choices and closes it.
+    ///
+    /// @param dialog the dialog
+    void accept_settings(oa::ui::engine_settings::Dialog& dialog);
+
+    /// Cancel: puts the settings the dialog opened with back and closes it.
+    ///
+    /// @param dialog the dialog
+    void cancel_settings(oa::ui::engine_settings::Dialog& dialog);
+
+    /// Shows the folder the dialog asked for, or says in it why not.
+    ///
+    /// @param dialog the dialog
+    void open_player_folder(oa::ui::engine_settings::Dialog& dialog) const;
 
     /// What the match's layer shows, at which size: it is drawn again only
     /// when this changes.
@@ -1681,6 +1956,16 @@ class OaLayer {
     /// @param seen what the screens are placed on
     /// @return the screen; null when none shows
     [[nodiscard]] LayerScreen* top_modal(const LayerView& seen) const;
+
+    /// Returns where a screen places itself, before any move of the player's:
+    /// nowhere on the front end of a game without a front end's picture
+    /// (GameSurface::front_picture_size).
+    ///
+    /// @param screen the screen
+    /// @param seen what the screens are placed on
+    /// @return its place, in window pixels; empty when it does not show
+    [[nodiscard]] LayerPlacement
+    own_placement(const LayerScreen& screen, const LayerView& seen) const;
 
     /// Returns where a screen shows: its own placement, and for a window
     /// that moves that placement moved to the window's offset and kept on
@@ -1893,7 +2178,22 @@ class OaLayer {
     /// display gamma; a new texture or a new gamma uploads the whole layer.
     void present_match();
 
-    Runtime& runtime_; ///< the runtime it hosts screens for
+    GameSurface game_;      ///< what the game provides
+    EngineServices engine_; ///< what the engine provides
+    /// The open settings dialog; none while it is closed.
+    std::optional<oa::ui::engine_settings::Dialog> settings_dialog_{};
+    /// The fonts the dialog and the overlays share (shared_fonts).
+    mutable std::optional<oa::ui::kit::Fonts> fonts_{};
+    mutable bool fonts_missing_{}; ///< loading the game's failed; they are not tried again
+    mutable std::optional<WindowIcon> app_icon_{}; ///< the app icon's visible part (app_icon)
+    mutable bool app_icon_missing_{};              ///< decoding it failed; it is not tried again
+    /// The app icon at the small maker's mark's size, whose pixels the kit reads.
+    mutable std::optional<WindowIcon> maker_mark_{};
+    /// The settings icon's visible part (settings_icon).
+    mutable std::optional<WindowIcon> settings_icon_{};
+    mutable bool settings_icon_missing_{}; ///< decoding it failed; it is not tried again
+    /// What preferences gives without the engine's: emptied at each call.
+    mutable std::map<std::string, std::string> no_preferences_{};
     /// The kit's ring is drawn on the focused control of a screen that does
     /// not draw that ring itself. Hidden as a screen opens, unless Always
     /// show focus is on.
@@ -2016,7 +2316,7 @@ class OaLayer {
     mutable std::unique_ptr<oa::platform::text_font::FontStack> smooth_fonts_{};
     mutable bool smooth_fonts_tried_{}; ///< smooth_fonts tried to open them
     /// The fonts generation of the language's faces the modern fonts hold
-    /// (Runtime::follow_language_fonts); empty before they took any.
+    /// (EngineServices::follow_language_fonts); empty before they took any.
     mutable std::optional<uint64_t> smooth_fonts_generation_{};
     /// The size class the screens were last laid out at, which their fonts
     /// take (screen_fonts).
@@ -2029,7 +2329,7 @@ class OaLayer {
     /// The shared fonts class_fonts_ were copied from. A new load copies again.
     mutable const oa::ui::kit::Fonts* class_fonts_source_{nullptr};
     mutable bool class_fonts_ready_{}; ///< class_fonts_ holds a copy
-    /// Settings pages registered for this runtime.
+    /// Settings pages registered with this layer.
     SettingsRegistry settings_pages_{};
     /// The next id queue_notice and queue_prompt hand out. Never 0.
     uint32_t next_request_{1};
@@ -2071,7 +2371,7 @@ class NoticeScreen final : public LayerScreen {
     /// @param shown_over the screen of the game it shows over; it shows on no other
     /// @param told the notice
     /// @param answers what its host does
-    NoticeScreen(OaLayer& layer, Screen shown_over, oa::ui::kit::Notice told, Host answers);
+    NoticeScreen(OaLayer& layer, GameScreen shown_over, oa::ui::kit::Notice told, Host answers);
 
     /// Returns the notice as it shows.
     ///
@@ -2081,7 +2381,7 @@ class NoticeScreen final : public LayerScreen {
     /// Returns the screen of the game the notice shows over.
     ///
     /// @return the screen
-    [[nodiscard]] Screen over() const noexcept { return over_; }
+    [[nodiscard]] GameScreen over() const noexcept { return over_; }
 
     /// Shows the notice on any menu screen. It still shows in no match.
     void show_on_any_menu() noexcept { any_menu_ = true; }
@@ -2194,7 +2494,7 @@ class NoticeScreen final : public LayerScreen {
     LayerAnswer take(oa::ui::kit::NoticeAction action);
 
     OaLayer& layer_;             ///< the layer it shows on
-    Screen over_{};              ///< the screen of the game it shows over
+    GameScreen over_{};          ///< the screen of the game it shows over
     oa::ui::kit::Notice notice_; ///< the notice
     Host host_;                  ///< what its host does
     uint64_t revision_{};        ///< counts the changes to its look
@@ -2226,7 +2526,7 @@ class WorkScreen final : public LayerScreen {
     /// @param line the one line, as shown
     /// @param answers what its host does
     WorkScreen(
-        OaLayer& layer, Screen shown_over, std::string title, std::string line, Host answers
+        OaLayer& layer, GameScreen shown_over, std::string title, std::string line, Host answers
     );
 
     /// Returns the dialog's name.
@@ -2315,7 +2615,7 @@ class WorkScreen final : public LayerScreen {
   private:
 
     OaLayer& layer_;                 ///< the layer it shows on
-    Screen over_{};                  ///< the screen of the game it shows over
+    GameScreen over_{};              ///< the screen of the game it shows over
     oa::ui::kit::WorkDialog dialog_; ///< the dialog
     Host host_;                      ///< what its host does
     uint32_t began_ms_{};            ///< when it was made, on the platform's clock
@@ -2361,7 +2661,9 @@ class QuestionScreen final : public LayerScreen {
     /// @param shown_over the screen of the game it shows over; it shows on no other
     /// @param asked the question
     /// @param answers what its host does
-    QuestionScreen(OaLayer& layer, Screen shown_over, oa::ui::kit::Question asked, Host answers);
+    QuestionScreen(
+        OaLayer& layer, GameScreen shown_over, oa::ui::kit::Question asked, Host answers
+    );
 
     /// Returns the question, which its host may change; it then calls changed.
     ///
@@ -2386,7 +2688,7 @@ class QuestionScreen final : public LayerScreen {
     /// Returns the screen of the game the question shows over.
     ///
     /// @return the screen
-    [[nodiscard]] Screen over() const noexcept { return over_; }
+    [[nodiscard]] GameScreen over() const noexcept { return over_; }
 
     /// Shows the question on any menu screen. It still shows in no match.
     void show_on_any_menu() noexcept { any_menu_ = true; }
@@ -2506,7 +2808,7 @@ class QuestionScreen final : public LayerScreen {
     LayerAnswer take(oa::ui::kit::QuestionAnswer outcome, uint32_t sdl_key);
 
     OaLayer& layer_;                 ///< the layer it shows on
-    Screen over_{};                  ///< the screen of the game it shows over
+    GameScreen over_{};              ///< the screen of the game it shows over
     oa::ui::kit::Question question_; ///< the question
     Host host_;                      ///< what its host does
     uint64_t revision_{};            ///< counts the changes to its look

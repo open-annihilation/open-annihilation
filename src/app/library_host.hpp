@@ -1469,10 +1469,4 @@ inline oa::ui::library::BrainFacts brain_facts_of(const oa::data::catalogue::Pac
     return facts;
 }
 
-/// Returns the Library's tab a tab of the settings dialog names.
-///
-/// @param tab the dialog's tab (Dialog::library_tab)
-/// @return the Library's
-[[nodiscard]] oa::ui::library::Tab library_tab_of(oa::ui::engine_settings::LibraryTab tab) noexcept;
-
 } // namespace oa::app

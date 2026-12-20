@@ -485,15 +485,10 @@ struct Runtime::KeysOverlayScreen final : LayerScreen {
     bool laid_{false};                 ///< laid out over a match
 };
 
-layout::Rect OaLayer::keys_overlay_unplaced() const {
-    if (screen_fonts() == nullptr)
-        return {};
-    const LayerView seen = view();
-    if (!seen.match)
-        return {};
+layout::Rect Runtime::keys_overlay_unplaced() {
     // The panel as it would be laid out now, whether or not it is open.
-    Runtime::KeysOverlayScreen panel(runtime_);
-    panel.lay_out(seen);
+    KeysOverlayScreen panel(*this);
+    panel.lay_out(oa_layer().view());
     return panel.unplaced();
 }
 

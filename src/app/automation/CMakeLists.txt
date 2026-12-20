@@ -78,8 +78,8 @@ if(TARGET oa-game)
   # events learned by comparing what the game holds from frame to frame.
   # The options library is linked so app.hpp, which names the screens, can
   # be included: it needs the headers that library publishes.
-  add_library(oa-app-automation-core STATIC controls.cpp input.cpp frames.cpp events.cpp tree.cpp
-    screen.cpp chords.cpp view.cpp text.cpp shots.cpp)
+  add_library(oa-app-automation-core STATIC controls.cpp dialog_names.cpp input.cpp frames.cpp
+    events.cpp tree.cpp screen.cpp chords.cpp view.cpp text.cpp shots.cpp)
   add_library(oa::app::automation_core ALIAS oa-app-automation-core)
   target_include_directories(oa-app-automation-core PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/include")

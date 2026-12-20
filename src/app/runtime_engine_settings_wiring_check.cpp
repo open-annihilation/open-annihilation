@@ -88,7 +88,7 @@ SDL_Event escape_release() {
 
 void Runtime::check_engine_settings_wiring() {
     auto& state = engine_settings_state();
-    if (state.dialog)
+    if (engine_settings_dialog() != nullptr)
         (void)take_engine_settings_action(settings::DialogAction::cancelled);
     bool running = true;
     const auto send = [&](SDL_Event event) {

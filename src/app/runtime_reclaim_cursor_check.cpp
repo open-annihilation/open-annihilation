@@ -310,9 +310,8 @@ void Runtime::check_reclaim_cursor() {
         tap_key(SDLK_ESCAPE);
         if (engine_settings_dialog() != nullptr)
             fail("Escape did not close Settings");
-        if (OaLayer::match_button_shown(*this)) {
-            const auto button =
-                OaLayer::match_button_rect(match_layout_, OaLayer::match_fits_safe_area(*this));
+        if (oa_layer().match_button_shown()) {
+            const auto button = oa_layer().match_button_rect();
             expect_cursor(
                 static_cast<float>(button.x + button.width / 2),
                 static_cast<float>(button.y + button.height / 2),

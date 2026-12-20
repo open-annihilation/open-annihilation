@@ -569,15 +569,6 @@ void write_control_access(JsonWriter& json, const AutomationControl& control) {
     }
 }
 
-std::vector<std::string> dialog_names(const std::vector<AutomationControl>& controls) {
-    std::vector<std::string> dialogs;
-    for (const AutomationControl& control : controls)
-        if (!control.dialog.empty() &&
-            std::find(dialogs.begin(), dialogs.end(), control.dialog) == dialogs.end())
-            dialogs.push_back(control.dialog);
-    return dialogs;
-}
-
 void write_dialogs_and_focus(JsonWriter& json, const std::vector<AutomationControl>& controls) {
     const AutomationControl* focused = nullptr;
     for (const AutomationControl& control : controls) {

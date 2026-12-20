@@ -1584,6 +1584,7 @@ set(oa_game_sources src/app/main.cpp src/app/library_demo_download.cpp src/app/t
   src/app/oa_layer.cpp
   src/app/oa_layer_arrange.cpp
   src/app/oa_layer_overlays.cpp
+  src/app/runtime_game_surface.cpp
   src/app/window_placement.cpp
   src/app/runtime_library.cpp src/app/runtime_library_actions.cpp
   src/app/runtime_library_replays.cpp

@@ -1489,24 +1489,6 @@ struct PreviewJob {
 
 } // namespace
 
-library::Tab library_tab_of(settings::LibraryTab tab) noexcept {
-    switch (tab) {
-    case settings::LibraryTab::mods:
-        return library::Tab::mods;
-    case settings::LibraryTab::maps:
-        return library::Tab::maps;
-    case settings::LibraryTab::languages:
-        return library::Tab::languages;
-    case settings::LibraryTab::updates:
-        return library::Tab::updates;
-    case settings::LibraryTab::registries:
-        return library::Tab::registries;
-    case settings::LibraryTab::keys:
-        return library::Tab::keys;
-    }
-    return library::Tab::mods;
-}
-
 // ---------------------------------------------------------------------------------------------
 // The host and its worker
 

@@ -2,15 +2,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The Open Annihilation settings: read at start, put in effect, saved, and
-// the dialog's session, which the OA layer's settings screen shows on the
-// main menu and in a match.
+// the engine's part of the dialog's session (EngineServices). The dialog
+// itself is the OA layer's (OaLayer::make_settings_dialog).
 
 #include "engine_settings_state.hpp"
 #include "graphics_card.hpp"
 #include "library_host.hpp"
 #include "mod_install_state.hpp"
 #include "oa_layer.hpp"
-#include "window_placement.hpp"
 #include "oa/app/package_install.hpp"
 #include "oa/app/package_install/oamod.hpp"
 #include "oa/app/package_install/prompts.hpp"
@@ -288,6 +287,21 @@ std::string files_progress_line(uint32_t done, uint32_t total) {
     return text;
 }
 
+/// The managed copy of the game files Game Content lists, checks and copies
+/// into. Which bundles it lists is the caller's choice, so no game is named here.
+struct ManagedContent {
+    std::span<const oa::data::content_bundles::Bundle> bundles{}; ///< the bundles listed
+    fs::path folder{}; ///< the player's folder, which holds the copy; empty for none
+};
+
+/// Returns every bundle the engine knows, in the player's folder.
+///
+/// @param user_folder the player's folder
+/// @return the content Settings lists
+ManagedContent managed_content(const fs::path& user_folder) {
+    return {oa::data::content_bundles::bundles(), user_folder};
+}
+
 /// The check Game Content starts. It hashes off the UI thread.
 struct ContentCheckJob {
     ~ContentCheckJob() {
@@ -309,7 +323,7 @@ struct ContentCheckJob {
     uint32_t done{0};
     uint32_t total{0};
     ContentCheck result{};
-    fs::path folder{};
+    ManagedContent content{}; ///< what it checks, or is to check next
 };
 
 ContentCheckJob& content_check_job() {
@@ -321,7 +335,7 @@ ContentCheckJob& content_check_job() {
 struct ContentCopyWatch {
     bool active{false}; ///< a copy this dialog started has not finished
     bool awake{false};  ///< the screen saver was turned off for that copy
-    fs::path folder{};
+    ManagedContent content{};
     std::vector<settings::GameContentRow> before{}; ///< the rows before the bytes moved
 };
 
@@ -345,9 +359,9 @@ bool on_settings_check(uint32_t done, uint32_t total, void* context) {
 }
 
 /// Starts a check. The caller has joined any thread that was still running.
-void launch_content_check(const fs::path& folder) {
+void launch_content_check(const ManagedContent& content) {
     ContentCheckJob& job = content_check_job();
-    if (folder.empty() || job.worker.joinable())
+    if (content.folder.empty() || job.worker.joinable())
         return;
     job.stop.store(false);
     job.exited.store(false);
@@ -363,16 +377,16 @@ void launch_content_check(const fs::path& folder) {
         job.changed = true;
         job.done = 0;
         job.total = 0;
-        job.folder = folder;
+        job.content = content;
         job.result = {};
     }
-    job.worker = std::thread([generation, folder] {
+    job.worker = std::thread([generation, content] {
         ContentCheckJob& held = content_check_job();
         ContentCheck check;
         bool threw = false;
         try {
             check = check_managed_content(
-                folder, oa::data::content_bundles::bundles(), on_settings_check, &held, &held.stop
+                content.folder, content.bundles, on_settings_check, &held, &held.stop
             );
         } catch (const std::exception&) {
             threw = true;
@@ -392,13 +406,13 @@ void launch_content_check(const fs::path& folder) {
 
 /// Asks a running check to stop. A restart waits until that thread has left,
 /// so this does not join it.
-void halt_content_check(bool restart_after, const fs::path& folder) {
+void halt_content_check(bool restart_after, const ManagedContent& content) {
     ContentCheckJob& job = content_check_job();
     job.stop.store(true);
     const std::lock_guard<std::mutex> lock(job.mutex);
-    job.restart = restart_after && !folder.empty();
-    if (!folder.empty())
-        job.folder = folder;
+    job.restart = restart_after && !content.folder.empty();
+    if (!content.folder.empty())
+        job.content = content;
     ++job.generation;
     job.result_ready = false;
     job.result = {};
@@ -413,31 +427,31 @@ void service_content_check() {
     if (job.exited.load() && job.worker.joinable())
         job.worker.join();
     bool start = false;
-    fs::path folder;
+    ManagedContent content;
     {
         const std::lock_guard<std::mutex> lock(job.mutex);
         if (!job.worker.joinable() && job.restart && !content_copy_watch().active) {
             start = true;
-            folder = job.folder;
+            content = job.content;
             job.restart = false;
         }
     }
     if (start)
-        launch_content_check(folder);
+        launch_content_check(content);
 }
 
 /// Starts a check, or asks the running one to start again when it leaves.
-void request_content_check(const fs::path& folder) {
-    if (folder.empty() || content_copy_watch().active)
+void request_content_check(const ManagedContent& content) {
+    if (content.folder.empty() || content_copy_watch().active)
         return;
     ContentCheckJob& job = content_check_job();
     if (job.worker.joinable() && !job.exited.load()) {
-        halt_content_check(true, folder);
+        halt_content_check(true, content);
         return;
     }
     if (job.worker.joinable())
         job.worker.join();
-    launch_content_check(folder);
+    launch_content_check(content);
 }
 
 /// Stops a copy and a check and waits for both. The dialog is closing, so the
@@ -464,14 +478,13 @@ void finish_content_workers() {
 
 /// Lists every bundle with its size. An empty folder says nothing is copied.
 /// A folder that has a copy says the check is starting, and does not hash.
-void lay_game_content(settings::Dialog& dialog, const fs::path& user_folder) {
-    const auto table = oa::data::content_bundles::bundles();
-    const bool look = !user_folder.empty();
+void lay_game_content(settings::Dialog& dialog, const ManagedContent& content) {
+    const bool look = !content.folder.empty();
     const std::string waiting = checking_line(0, 0);
     dialog.game_content.clear();
     dialog.game_content_strays.clear();
-    dialog.game_content.reserve(table.size());
-    for (const auto& bundle : table) {
+    dialog.game_content.reserve(content.bundles.size());
+    for (const auto& bundle : content.bundles) {
         settings::GameContentRow row;
         row.id = std::string(bundle.id);
         row.name = std::string(oa::data::languages::interface_text(bundle.english_name));
@@ -672,20 +685,21 @@ bool rows_checking(const std::vector<settings::GameContentRow>& rows) {
 ///
 /// @param[in,out] dialog the dialog
 /// @param window the window the picker is attached to
-/// @param user_folder the player's folder
+/// @param content what the dialog lists and the folder the copy goes into
 void start_game_content_copy(
-    settings::Dialog& dialog, SDL_Window* window, const fs::path& user_folder
+    settings::Dialog& dialog, SDL_Window* window, const ManagedContent& content
 ) {
     ContentCopyWatch& watch = content_copy_watch();
+    const fs::path& user_folder = content.folder;
     if (watch.active || user_folder.empty())
         return;
     const bool was_checking = rows_checking(dialog.game_content);
-    halt_content_check(false, user_folder);
+    halt_content_check(false, content);
     oa::ui::first_run::Model model;
     if (!setup_locate_source(window, user_folder, model)) {
         setup_release_located();
         if (was_checking)
-            halt_content_check(true, user_folder);
+            halt_content_check(true, content);
         return;
     }
     watch.before = dialog.game_content;
@@ -693,12 +707,12 @@ void start_game_content_copy(
         row.copying = false;
         row.bar_done = -1;
     }
-    watch.folder = user_folder;
+    watch.content = content;
     if (!setup_begin_copy(user_folder, model)) {
         setup_release_located();
         watch.before.clear();
         if (was_checking)
-            halt_content_check(true, user_folder);
+            halt_content_check(true, content);
         return;
     }
     watch.active = true;
@@ -1433,6 +1447,17 @@ const settings::EngineSettings& Runtime::engine_settings() {
     return engine_settings_state().current;
 }
 
+const settings::EngineSettings& Runtime::shown_engine_settings() {
+    auto& state = engine_settings_state();
+    // The game keeps how the left button gives orders as its interface type.
+    const bool left_click = pointer_interface_is_left_click();
+    if (state.current.left_click_orders == left_click)
+        return state.current;
+    state.shown = state.current;
+    state.shown.left_click_orders = left_click;
+    return state.shown;
+}
+
 void Runtime::apply_engine_settings(const settings::EngineSettings& chosen) {
     auto& state = engine_settings_state();
     const settings::EngineSettings before = state.current;
@@ -2130,25 +2155,6 @@ bool base_game_profile(std::string_view id) {
     return id.empty() || id == oa::data::mod_profile::base_game_id || id == "base-game";
 }
 
-/// Returns the OA layer's Window size for the setting's: the same four
-/// choices under the same preference key.
-///
-/// @param size the setting
-/// @return the layer's choice
-window_placement::WindowSize placement_window_size(settings::WindowSize size) noexcept {
-    switch (size) {
-    case settings::WindowSize::compact:
-        return window_placement::WindowSize::compact;
-    case settings::WindowSize::regular:
-        return window_placement::WindowSize::regular;
-    case settings::WindowSize::large:
-        return window_placement::WindowSize::large;
-    case settings::WindowSize::automatic:
-        break;
-    }
-    return window_placement::WindowSize::automatic;
-}
-
 /// Tells the screen reader the preference the file now holds. A change
 /// forgets the last spoken focus. The bridge attaches on the next frame.
 ///
@@ -2263,63 +2269,38 @@ void Runtime::apply_key_layout_preference(settings::Dialog& dialog) {
     refresh_settings_key_layout_summary(dialog);
 }
 
-settings::Dialog& Runtime::open_engine_settings_dialog(settings::DialogKind kind) {
-    EngineSettingsState::take_live_settings(*this);
+void Runtime::fill_settings_opening(SettingsOpening& opening) {
     auto& state = engine_settings_state();
-    if (kind == settings::DialogKind::mod_options) {
-        const auto& ui = ui_rules();
-        settings::EngineSettings current = state.current;
-        current.mod_options = view_rules::dialog_options(view_settings_, ui);
-        settings::EngineSettings defaults = current;
-        const auto* profile = mod_profile();
-        const oa::data::match_rules::OrdersConPatrolGuardOptions base_builders{};
-        const auto& builders =
-            profile != nullptr ? profile->rules.orders.con_patrol_guard_options : base_builders;
-        defaults.mod_options =
-            view_rules::dialog_options(view_rules::read_view_settings(ui, builders, {}), ui);
-        fill_mod_option_keys(current.mod_options, defaults.mod_options);
-        auto& dialog = state.dialog.emplace();
-        settings::open_mod_options_dialog(
-            dialog, current, defaults, view_rules::dialog_option_locks(ui), kVersionText
-        );
-        return dialog;
-    }
-    state.opened_zoom_target = match_zoom_target_;
-    state.opened_run_unit_limit = frontend_game().max_units_setting;
-    auto& dialog = state.dialog.emplace();
     state.retries_taken = 0;
     state.records_host = nullptr;
-    // The Game files section is the main menu's: where the platform brings
-    // game files in, Manage… runs over the menu, never over a match.
-    const bool game_files =
-        screen_ == Screen::main_menu && game_files_import_offered(game_files_hooks());
-    // The slider shows the count the setup has. Zero means the setup is not
-    // loaded yet, so the dialog keeps the new-install default and OK writes
-    // nothing until the player moves the slider.
-    const int32_t shown_players = skirmish_settings_.slot_count;
-    if (shown_players > 0 &&
-        static_cast<std::size_t>(shown_players) <= skirmish_settings_.slots.size())
-        state.current.skirmish_players = shown_players;
-    settings::open_dialog(
-        dialog,
-        state.current,
-        settings::default_settings(EngineSettingsState::inputs(*this)),
-        engine_settings_locks(),
-        kVersionText,
-        state.last_page,
-        acceleration_report().status,
-        settings::highest_offered_unit_limit(
-            options_.mod_profile ? options_.mod_profile->limits.units_per_player
-                                 : oa::data::limits::Limits{}.units_per_player
-        ),
-        state.profile_hacks,
-        &system_language(),
-        touch_controls_active(),
-        game_files,
-        pad_used()
-    );
-    if (match_)
-        dialog.match_enhanced_mode = match_->rules().setup.enhanced_mode.enabled;
+    opening.defaults = settings::default_settings(EngineSettingsState::inputs(*this));
+    opening.state = settings_lock_state();
+    opening.version = kVersionText;
+    opening.acceleration = acceleration_report().status;
+    opening.system_language = &system_language();
+    opening.touch = touch_controls_active();
+    opening.controller = pad_used();
+    opening.game_files = game_files_import_offered(game_files_hooks());
+    opening.page = state.last_page;
+    opening.developer = state.last_developer_list;
+}
+
+void Runtime::fill_mod_options(ModOptionsFacts& facts) {
+    const auto& ui = ui_rules();
+    facts.current = view_rules::dialog_options(view_settings_, ui);
+    const auto* profile = mod_profile();
+    const oa::data::match_rules::OrdersConPatrolGuardOptions base_builders{};
+    const auto& builders =
+        profile != nullptr ? profile->rules.orders.con_patrol_guard_options : base_builders;
+    facts.defaults =
+        view_rules::dialog_options(view_rules::read_view_settings(ui, builders, {}), ui);
+    fill_mod_option_keys(facts.current, facts.defaults);
+    facts.locks = view_rules::dialog_option_locks(ui);
+    facts.version = kVersionText;
+}
+
+void Runtime::fill_settings_rows(settings::Dialog& dialog) {
+    auto& state = engine_settings_state();
     // Nothing can speak when this build leaves the bridge out and the
     // system has no voice. The status line is that fact, and only then.
     dialog.speech_unavailable = !oa::platform::screen_reader::compiled_in() &&
@@ -2369,8 +2350,9 @@ settings::Dialog& Runtime::open_engine_settings_dialog(settings::DialogKind kind
             dialog, preference_values_, content_service(), downloads, content_downloads_folder()
         );
     }
-    lay_game_content(dialog, user_folder_);
-    request_content_check(user_folder_);
+    const ManagedContent content = managed_content(user_folder_);
+    lay_game_content(dialog, content);
+    request_content_check(content);
     paint_updates(dialog, update_snapshot(), release_version(kVersionText));
     apply_update_download(dialog);
     note_updates_generation(update_snapshot());
@@ -2381,39 +2363,10 @@ settings::Dialog& Runtime::open_engine_settings_dialog(settings::DialogKind kind
     // Languages a catalogue offers that are not installed, and where a
     // download of one of them stands.
     std::ignore = refresh_settings_languages(dialog);
-    // On the main menu Language links to the Library, which opens over the
-    // dialog; never in a match.
-    dialog.library_link = screen_ == Screen::main_menu;
-    // Developer Mode opens as it was left: its open areas and hacks and its filter.
-    if (state.last_developer_list) {
-        dialog.developer.areas_open = state.last_developer_list->areas_open;
-        dialog.developer.hacks_open = state.last_developer_list->hacks_open;
-        dialog.developer.active_only = state.last_developer_list->active_only;
-    }
-    // Registered pages join the engine's dialog after it is open, so open
-    // does not wipe them. A mod's options never lists them. The rows stay
-    // the registry's caller.
-    if (oa_layer_ != nullptr) {
-        const SettingsRegistry& registry = oa_layer_->registered_settings();
-        std::vector<settings::RegisteredPage> pages;
-        pages.reserve(registry.page_count);
-        for (uint32_t index = 0; index < registry.page_count; ++index) {
-            const SettingsPageDesc& desc = registry.pages[index];
-            settings::RegisteredPage page;
-            if (desc.id != nullptr)
-                page.id = desc.id;
-            if (desc.title != nullptr)
-                page.title = desc.title;
-            if (desc.owner != nullptr)
-                page.owner = desc.owner;
-            page.rows = desc.rows;
-            page.row_count = desc.row_count;
-            page.applied = desc.applied;
-            page.state = desc.state;
-            pages.push_back(std::move(page));
-        }
-        settings::set_registered_pages(dialog, pages, preference_values_);
-    }
+}
+
+void Runtime::finish_settings_rows(settings::Dialog& dialog) {
+    auto& state = engine_settings_state();
     // On macOS the six switches show what the system reports now, not the
     // stored preference. A start does not change an opener; only a switch
     // that moves, at OK, does.
@@ -2424,19 +2377,7 @@ settings::Dialog& Runtime::open_engine_settings_dialog(settings::DialogKind kind
         dialog.file_type_kept_hint = state.file_type_kept_hint;
     }
     show_replay_opener(dialog);
-    // Weapon types and sides: the profile's limits, and, in a match, how
-    // many of each the match loaded. No profile is the base game.
-    settings::ModLimitsShown mod_shown;
-    mod_shown.mod = mod_profile() != nullptr;
-    mod_shown.weapon_types = limits_.weapon_types.types;
-    mod_shown.sides = limits_.sides.count;
-    if (match_ != nullptr) {
-        mod_shown.loaded_weapon_types = match_weapon_types_;
-        mod_shown.loaded_sides = side_table_.count;
-    }
-    dialog.mod_limits = std::move(mod_shown);
     fill_settings_key_layout(dialog);
-    return dialog;
 }
 
 /// Writes what a file-type change did.
@@ -2601,10 +2542,28 @@ bool apply_chosen_file_types(
     return false;
 }
 
-settings::Dialog* Runtime::engine_settings_dialog() {
-    if (!engine_settings_ || !engine_settings_->dialog)
-        return nullptr;
-    return &*engine_settings_->dialog;
+bool Runtime::refresh_settings_rows(settings::Dialog& dialog) {
+    bool changed = settings::set_acceleration_status(dialog, acceleration_report().status) ==
+                   settings::DialogAction::redraw;
+    // The machine's graphics cards for the Graphics card row, asked of the
+    // system once in the run: one card locks the row with its name. The row
+    // also says when the window is drawn on a card other than the one the
+    // setting asked the drivers for.
+    changed = settings::set_graphics_cards(
+                  dialog,
+                  settings::GraphicsCards{
+                      machine_graphics_cards().names, window_card_elsewhere(renderer_adapter_)
+                  }
+              ) == settings::DialogAction::redraw ||
+              changed;
+    changed = settings::set_touch_controls(dialog, touch_controls_active()) ==
+                  settings::DialogAction::redraw ||
+              changed;
+    changed = settings::set_controller_section(dialog, pad_used(), pad_steam_input()) ==
+                  settings::DialogAction::redraw ||
+              changed;
+    changed = refresh_settings_languages(dialog) || changed;
+    return refresh_game_content(dialog) || changed;
 }
 
 bool Runtime::refresh_game_content(settings::Dialog& dialog) {
@@ -2626,14 +2585,14 @@ bool Runtime::refresh_game_content(settings::Dialog& dialog) {
         }
         if (!view.running && !view.hashing) {
             const bool resume = cancelled_bytes && rows_checking(watch.before);
-            const fs::path folder = watch.folder;
+            const ManagedContent content = watch.content;
             setup_stop_join();
             setup_release_located();
             if (watch.awake)
                 SDL_EnableScreenSaver();
             watch = {};
             if (resume)
-                request_content_check(folder);
+                request_content_check(content);
         }
         // A match draws the dialog only when this says so, so the bar moves
         // on the frames the copy is running.
@@ -2693,275 +2652,175 @@ void Runtime::remove_stray_archive(const settings::GameContentStray& stray) {
     if (content_copy_watch().active)
         return;
     paint_checking(*dialog, 0, 0);
-    request_content_check(user_folder_);
+    request_content_check(managed_content(user_folder_));
 }
 
-bool Runtime::take_engine_settings_action(settings::DialogAction action) {
-    auto* dialog = engine_settings_dialog();
-    if (dialog == nullptr)
-        return false;
+void Runtime::apply_changed_settings(settings::Dialog& dialog) {
+    // A Screen size moved to applies when OK is pressed; until then
+    // it stays as it was. The check for content updates does too,
+    // and so does which file types the game opens. An Interface size
+    // applies as it is chosen, and the open dialog and every OA
+    // screen are laid out at it. Cancel puts back the size the
+    // dialog opened with.
+    settings::EngineSettings live = dialog.chosen;
+    live.screen_size = dialog.opened.screen_size;
+    live.content_check = dialog.opened.content_check;
+    live.update_check = dialog.opened.update_check;
+    live.update_download = dialog.opened.update_download;
+    live.update_install = dialog.opened.update_install;
+    apply_engine_settings(live);
+    apply_key_layout_preference(dialog);
+    if (dialog.page == settings::Page::updates)
+        paint_updates(dialog, update_snapshot(), release_version(dialog.version));
+    apply_update_download(dialog);
+}
+
+void Runtime::apply_access_choices(const settings::EngineSettings& chosen) {
+    // Colour vision and the screen reader follow the row at once.
+    // The keys are what those readers look at between frames. Only
+    // a change of the colour keys repaints the team pictures, so
+    // another row, a slider dragged in a match among them, does not.
+    const auto colours_before = colour_vision_keys(preference_values_);
+    settings::store_access_preferences(preference_values_, chosen);
+    if (colour_vision_keys(preference_values_) != colours_before)
+        apply_colour_vision();
+    note_screen_reader_preference(preference_values_);
+}
+
+KeptSettings Runtime::keep_settings(settings::Dialog& dialog) {
     auto& state = engine_settings_state();
+    KeptSettings kept;
+    keep_renderer_records();
+    // A Screen size moved to is stored (as Desktop for the desktop's own
+    // in full screen) and applied at once, also where it is the setting
+    // already, as a window sized by hand snaps back to it.
+    settings::EngineSettings chosen = dialog.chosen;
+    const bool screen_size_moved = chosen.screen_size != dialog.opened.screen_size ||
+                                   (state.window_screen_size_shown && !dialog.window_screen_size);
+    if (screen_size_moved)
+        chosen.screen_size = EngineSettingsState::stored_screen_size(*this, chosen.screen_size);
+    const bool check_changed = chosen.content_check != dialog.opened.content_check;
+    const bool updates_never = chosen.update_check == settings::UpdateCheck::never;
+    const bool channel_changed = chosen.update_channel != dialog.opened.update_channel;
+    const settings::ContentCheck chosen_check = chosen.content_check;
+    const bool file_types_changed =
+        !settings::moved_file_type_switches(dialog.opened, chosen).empty();
+    const bool replay_files_changed = chosen.replays_open_files != dialog.opened.replays_open_files;
+    const std::vector<settings::InstallIdChoice> switches_opened = dialog.install_id_opened;
+    const std::vector<settings::InstallIdChoice> switches_chosen = dialog.install_id_chosen;
+    // The switches are stored before the settings, so one save writes both.
+    store_install_switches(preference_values_, switches_opened, switches_chosen);
+    apply_engine_settings(chosen);
+    // The registration follows the settings OK kept, at once. Cancel
+    // never reaches here, and a switch moved before OK does not either.
+    if (replay_files_changed && openers_follow_ok(options_))
+        apply_replay_file_choice(chosen.replays_open_files);
+    if (file_types_changed && openers_follow_ok(options_) &&
+        apply_chosen_file_types(dialog.opened, chosen)) {
+        const oa::platform::file_types::TypeSet asked = settings::file_type_set(chosen);
+        state.file_type_asked = asked;
+        const oa::platform::file_types::Handler application =
+            oa::platform::file_types::running_application();
+        const oa::platform::file_types::OpenerReport report =
+            oa::platform::file_types::reported_openers(
+                oa::platform::file_types::system_handler_calls(), application.bundle_id, asked
+            );
+        if (report.error.empty())
+            state.file_type_kept_hint = kept_opener_hint_for(asked, report.open);
+    }
+    // Changed registered keys join the values write_settings keeps, and
+    // their owners are told once the flush succeeds.
+    kept.registered = settings::registered_writes(dialog);
+    for (const settings::RegisteredWrite& write : kept.registered)
+        preference_values_[write.key] = write.value;
+    // SHOW AGAIN is kept only when OK is pressed. The key is erased
+    // before the settings are written, so the same flush records it.
+    if (dialog.welcome_again)
+        forget_first_run();
+    // The same NumSkirmishPlayers the setup's key codes store. A slider
+    // that did not move leaves a stored count, including one the stops
+    // do not offer, where it was.
+    if (chosen.skirmish_players != dialog.opened.skirmish_players)
+        init::set_skirmish_player_count(skirmish_settings_, chosen.skirmish_players, *this);
+    // A row changed while the dialog was open wrote the access keys for
+    // the live colours and the reader. OK writes against the file as it
+    // was when the dialog opened, then those readers follow what was kept.
+    settings::restore_access_preferences(preference_values_, dialog.access_at_open);
+    kept.failure = save_engine_settings(dialog.opened, chosen, dialog.restored);
+    apply_colour_vision();
+    note_screen_reader_preference(preference_values_);
+    tell_install_switches(content_downloads(), switches_opened, switches_chosen);
+    if (check_changed)
+        content_service().set_check_for_updates(check_mode(chosen_check));
+    if (updates_never)
+        cancel_update_check();
+    // Another channel is looked at once, as Check now looks.
+    else if (channel_changed)
+        start_update_check(true);
+    if (screen_size_moved)
+        kept.screen_size = chosen.screen_size;
+    return kept;
+}
+
+void Runtime::put_back_settings(settings::Dialog& dialog) {
+    restore_renderer_records();
+    // Cancel put the opened choice back. Write that, and load it, when
+    // the choice had already been stored.
+    apply_key_layout_preference(dialog);
+    apply_engine_settings(dialog.opened);
+    // Cancel puts the access keys back as the file held them, and the
+    // colours and the reader follow that.
+    settings::restore_access_preferences(preference_values_, dialog.access_at_open);
+    apply_colour_vision();
+    note_screen_reader_preference(preference_values_);
+}
+
+void Runtime::end_settings_work() {
+    finish_content_workers();
+}
+
+void Runtime::take_settings_request(settings::Dialog& dialog, settings::DialogAction action) {
     switch (action) {
-    case settings::DialogAction::none:
-    case settings::DialogAction::redraw:
-        return false;
-    case settings::DialogAction::open_folder: {
-        // Your files: Saves, which holds each mod's saved games; where
-        // screenshots go, Screenshots, which holds each mod's, while no Image
-        // Output Directory is set; or the player's Mods folder. The dialog
-        // stays open.
-        fs::path folder;
-        switch (dialog->folder_to_open) {
-        case settings::FolderButton::saves:
-            folder = user_folder_ / std::string(saves_folder_name);
-            break;
-        case settings::FolderButton::screenshots:
-            folder = game_file_path(
-                preferences_.image_output_directory + "\\screenshots",
-                ui::frontend::SavePathUse::write
-            );
-            if (folder == oa::app::screenshots_folder(user_folder_, files_mod_id()))
-                folder = folder.parent_path();
-            break;
-        case settings::FolderButton::mods:
-            folder = user_folder_ / std::string(user_mods_folder_name);
-            break;
-        }
-        const FolderOpening opening = open_player_folder(folder);
-        std::ignore = settings::set_folder_notice(*dialog, opening.opened ? "" : opening.reason);
-        return false;
-    }
-    case settings::DialogAction::changed:
-        if (dialog->kind == settings::DialogKind::mod_options) {
-            view_rules::apply_dialog_options(
-                dialog->chosen.mod_options, ui_rules(), view_settings_
-            );
-            take_mod_option_keys(dialog->chosen.mod_options);
-            return false;
-        }
-        take_renderer_retry(*dialog);
-        // Reset window positions: every moved window goes back at once, the
-        // open dialog among them, and Cancel does not undo it.
-        if (std::exchange(dialog->window_reset_asked, false)) {
-            std::ignore = oa_layer().reset_window_places();
-            dialog->window_places_reset = true;
-        }
-        {
-            // A Screen size moved to applies when OK is pressed; until then
-            // it stays as it was. The check for content updates does too,
-            // and so does which file types the game opens. An Interface size
-            // applies as it is chosen, and the open dialog and every OA
-            // screen are laid out at it. Cancel puts back the size the
-            // dialog opened with.
-            settings::EngineSettings live = dialog->chosen;
-            live.screen_size = dialog->opened.screen_size;
-            live.content_check = dialog->opened.content_check;
-            live.update_check = dialog->opened.update_check;
-            live.update_download = dialog->opened.update_download;
-            live.update_install = dialog->opened.update_install;
-            apply_engine_settings(live);
-            apply_key_layout_preference(*dialog);
-            if (dialog->page == settings::Page::updates)
-                paint_updates(*dialog, update_snapshot(), release_version(dialog->version));
-            apply_update_download(*dialog);
-            oa_layer().lay_out_for_size();
-            // Colour vision and the screen reader follow the row at once.
-            // The keys are what those readers look at between frames. Only
-            // a change of the colour keys repaints the team pictures, so
-            // another row, a slider dragged in a match among them, does not.
-            const auto colours_before = colour_vision_keys(preference_values_);
-            settings::store_access_preferences(preference_values_, dialog->chosen);
-            if (colour_vision_keys(preference_values_) != colours_before)
-                apply_colour_vision();
-            note_screen_reader_preference(preference_values_);
-        }
-        return false;
-    case settings::DialogAction::accepted: {
-        finish_content_workers();
-        if (dialog->kind == settings::DialogKind::mod_options) {
-            view_rules::apply_dialog_options(
-                dialog->chosen.mod_options, ui_rules(), view_settings_
-            );
-            take_mod_option_keys(dialog->chosen.mod_options);
-            close_mod_option_keys();
-            save_view_settings();
-            state.dialog.reset();
-            return true;
-        }
-        take_renderer_retry(*dialog);
-        keep_renderer_records();
-        // A Screen size moved to is stored (as Desktop for the desktop's own
-        // in full screen) and applied at once, also where it is the setting
-        // already, as a window sized by hand snaps back to it.
-        settings::EngineSettings chosen = dialog->chosen;
-        const bool screen_size_moved =
-            chosen.screen_size != dialog->opened.screen_size ||
-            (state.window_screen_size_shown && !dialog->window_screen_size);
-        const bool window_size_moved = chosen.window_size != dialog->opened.window_size;
-        if (screen_size_moved)
-            chosen.screen_size = EngineSettingsState::stored_screen_size(*this, chosen.screen_size);
-        const bool check_changed = chosen.content_check != dialog->opened.content_check;
-        const bool updates_never = chosen.update_check == settings::UpdateCheck::never;
-        const bool channel_changed = chosen.update_channel != dialog->opened.update_channel;
-        const settings::ContentCheck chosen_check = chosen.content_check;
-        const bool file_types_changed =
-            !settings::moved_file_type_switches(dialog->opened, chosen).empty();
-        const bool replay_files_changed =
-            chosen.replays_open_files != dialog->opened.replays_open_files;
-        const std::vector<settings::InstallIdChoice> switches_opened = dialog->install_id_opened;
-        const std::vector<settings::InstallIdChoice> switches_chosen = dialog->install_id_chosen;
-        // The switches are stored before the settings, so one save writes both.
-        store_install_switches(preference_values_, switches_opened, switches_chosen);
-        apply_engine_settings(chosen);
-        // The registration follows the settings OK kept, at once. Cancel
-        // never reaches here, and a switch moved before OK does not either.
-        if (replay_files_changed && openers_follow_ok(options_))
-            apply_replay_file_choice(chosen.replays_open_files);
-        if (file_types_changed && openers_follow_ok(options_) &&
-            apply_chosen_file_types(dialog->opened, chosen)) {
-            const oa::platform::file_types::TypeSet asked = settings::file_type_set(chosen);
-            state.file_type_asked = asked;
-            const oa::platform::file_types::Handler application =
-                oa::platform::file_types::running_application();
-            const oa::platform::file_types::OpenerReport report =
-                oa::platform::file_types::reported_openers(
-                    oa::platform::file_types::system_handler_calls(), application.bundle_id, asked
-                );
-            if (report.error.empty())
-                state.file_type_kept_hint = kept_opener_hint_for(asked, report.open);
-        }
-        // Changed registered keys join the values write_settings keeps, and
-        // their owners are told once the flush succeeds.
-        const std::vector<settings::RegisteredWrite> registered =
-            settings::registered_writes(*dialog);
-        for (const settings::RegisteredWrite& write : registered)
-            preference_values_[write.key] = write.value;
-        // SHOW AGAIN is kept only when OK is pressed. The key is erased
-        // before the settings are written, so the same flush records it.
-        if (dialog->welcome_again)
-            forget_first_run();
-        // The same NumSkirmishPlayers the setup's key codes store. A slider
-        // that did not move leaves a stored count, including one the stops
-        // do not offer, where it was.
-        if (chosen.skirmish_players != dialog->opened.skirmish_players)
-            init::set_skirmish_player_count(skirmish_settings_, chosen.skirmish_players, *this);
-        // A row changed while the dialog was open wrote the access keys for
-        // the live colours and the reader. OK writes against the file as it
-        // was when the dialog opened, then those readers follow what was kept.
-        settings::restore_access_preferences(preference_values_, dialog->access_at_open);
-        const auto failure = save_engine_settings(dialog->opened, chosen, dialog->restored);
-        apply_colour_vision();
-        note_screen_reader_preference(preference_values_);
-        tell_install_switches(content_downloads(), switches_opened, switches_chosen);
-        if (check_changed)
-            content_service().set_check_for_updates(check_mode(chosen_check));
-        if (updates_never)
-            cancel_update_check();
-        // Another channel is looked at once, as Check now looks.
-        else if (channel_changed)
-            start_update_check(true);
-        state.last_page = dialog->page;
-        state.last_developer_list = dialog->developer;
-        state.dialog.reset();
-        if (screen_size_moved)
-            apply_screen_size(chosen.screen_size);
-        // Window size takes effect at OK, as Interface size does: every OA
-        // screen is laid out at the class it chooses.
-        if (window_size_moved)
-            oa_layer().set_window_size(placement_window_size(chosen.window_size));
-        if (failure) {
-            // A mod that was not stored would not be the one the restart
-            // plays: the game stays as it is and says so.
-            EngineSettingsState::report_failed_save(*this, *failure);
-            return true;
-        }
-        for (const settings::RegisteredWrite& write : registered) {
-            if (write.applied != nullptr)
-                write.applied(write.state, write.key.c_str(), write.value.c_str());
-        }
-        return true;
-    }
-    case settings::DialogAction::cancelled: {
-        finish_content_workers();
-        if (dialog->kind == settings::DialogKind::mod_options) {
-            view_rules::apply_dialog_options(
-                dialog->opened.mod_options, ui_rules(), view_settings_
-            );
-            restore_mod_option_keys();
-            state.dialog.reset();
-            return true;
-        }
-        const bool zoom_changed = match_ && match_zoom_target_ != state.opened_zoom_target;
-        restore_renderer_records();
-        // Cancel put the opened choice back. Write that, and load it, when
-        // the choice had already been stored.
-        apply_key_layout_preference(*dialog);
-        apply_engine_settings(dialog->opened);
-        // Cancel puts the access keys back as the file held them, and the
-        // colours and the reader follow that.
-        settings::restore_access_preferences(preference_values_, dialog->access_at_open);
-        apply_colour_vision();
-        note_screen_reader_preference(preference_values_);
-        // The battlefield's zoom and the next game's unit limit go back to
-        // what they were, a loaded game's limit included.
-        if (zoom_changed)
-            EngineSettingsState::ease_zoom_about_centre(*this, state.opened_zoom_target);
-        frontend_game().max_units_setting = state.opened_run_unit_limit;
-        state.last_page = dialog->page;
-        state.last_developer_list = dialog->developer;
-        state.dialog.reset();
-        return true;
-    }
     case settings::DialogAction::manage_game_files:
         // The dialog stays open under the Game files screen.
         open_game_files_manage();
-        return false;
-    case settings::DialogAction::show_gallery:
-        // The gallery covers the window over the dialog, which stays open
-        // under it; Escape and its CLOSE come back to Developer.
-        oa_layer().open_gallery();
-        return false;
-    case settings::DialogAction::arrange_overlays:
-        // The picture of the match covers the window over the dialog, which
-        // stays open under it; Done and Cancel come back to Accessibility.
-        std::ignore = oa_layer().open_arrange_overlays();
-        return false;
+        return;
     case settings::DialogAction::edit_keys: {
         // The key editor covers the window over the dialog, which stays open
         // under it, in the menus and in a match. CHOOSE… opens on Latchable.
         // EDIT KEYS… leaves the filter unset, which opens on All.
         KeyEditorRequest request;
         request.over_settings = true;
-        if (dialog->edit_keys_filter == settings::KeyEditorFilter::latchable)
+        if (dialog.edit_keys_filter == settings::KeyEditorFilter::latchable)
             request.filter = oa::ui::key_editor::Filter::latchable;
         std::ignore = open_key_editor(request);
-        return false;
+        return;
     }
     case settings::DialogAction::check_content:
         // A copy is already reading the files. The check waits for it.
         if (content_copy_watch().active)
-            return false;
-        paint_checking(*dialog, 0, 0);
-        request_content_check(user_folder_);
-        return false;
+            return;
+        paint_checking(dialog, 0, 0);
+        request_content_check(managed_content(user_folder_));
+        return;
     case settings::DialogAction::copy_content_again:
-        start_game_content_copy(*dialog, sdl_.window, user_folder_);
-        return false;
+        start_game_content_copy(dialog, sdl_.window, managed_content(user_folder_));
+        return;
     case settings::DialogAction::cancel_content_copy:
         // Stop between chunks. The dialog keeps drawing, and the bytes already
         // in the managed folders stay.
         if (content_copy_watch().active)
             setup_request_cancel();
-        return false;
+        return;
     case settings::DialogAction::remove_stray_archive: {
         // One question, then the stray goes to the system's trash and the
         // copy is checked again. Cancel leaves it where it is.
-        const int32_t pressed = dialog->stray_pressed;
-        dialog->stray_pressed = -1;
-        if (pressed < 0 || static_cast<std::size_t>(pressed) >= dialog->game_content_strays.size())
-            return false;
+        const int32_t pressed = dialog.stray_pressed;
+        dialog.stray_pressed = -1;
+        if (pressed < 0 || static_cast<std::size_t>(pressed) >= dialog.game_content_strays.size())
+            return;
         const settings::GameContentStray stray =
-            dialog->game_content_strays[static_cast<std::size_t>(pressed)];
+            dialog.game_content_strays[static_cast<std::size_t>(pressed)];
         kit::Question asked = stray_removal_question(stray);
         Runtime* runtime = this;
         QuestionScreen::Host host;
@@ -2981,21 +2840,21 @@ bool Runtime::take_engine_settings_action(settings::DialogAction action) {
                 layer, Screen::main_menu, std::move(asked), std::move(host)
             )
         );
-        return false;
+        return;
     }
     case settings::DialogAction::open_content_folder: {
         const fs::path folder = user_folder_ / std::string(managed_games_folder);
         const FolderOpening opening = open_player_folder(folder);
-        std::ignore = settings::set_folder_notice(*dialog, opening.opened ? "" : opening.reason);
-        return false;
+        std::ignore = settings::set_folder_notice(dialog, opening.opened ? "" : opening.reason);
+        return;
     }
     case settings::DialogAction::reset_install_id: {
         // A new ID is stored at once. Cancel does not put the old one back.
         // Nothing is made when the generator cannot be read, and the dialog
         // stays open either way. The ID is not written to the log.
-        const std::string registry = dialog->install_id_registry;
+        const std::string registry = dialog.install_id_registry;
         if (!content::reset_install_id(preference_values_, registry))
-            return false;
+            return;
         preferences_dirty_ = true;
         flush_preferences();
         const content::InstallId stored = content::read_install_id(preference_values_, registry);
@@ -3003,37 +2862,31 @@ bool Runtime::take_engine_settings_action(settings::DialogAction action) {
         if (stored.state == content::InstallIdState::on)
             downloads.set_install_id(registry, stored.text);
         give_downloads(
-            *dialog, preference_values_, content_service(), downloads, content_downloads_folder()
+            dialog, preference_values_, content_service(), downloads, content_downloads_folder()
         );
-        return false;
+        return;
     }
     case settings::DialogAction::empty_downloads:
         // Files a download is using stay. The dialog stays open, and Cancel
         // does not put the removed files back.
         static_cast<void>(empty_content_downloads());
         give_downloads(
-            *dialog,
+            dialog,
             preference_values_,
             content_service(),
             content_downloads(),
             content_downloads_folder()
         );
-        return false;
+        return;
     case settings::DialogAction::add_registry:
     case settings::DialogAction::add_mirror:
         // The Library's Registries tab asks for these itself.
-        return false;
-    case settings::DialogAction::open_library:
-        // MORE IN THE LIBRARY…: the Library opens over the dialog, which
-        // stays open under it; where the Library is under the dialog
-        // already, the dialog closes back to it.
-        open_library(library_tab_of(dialog->library_tab));
-        return false;
+        return;
     case settings::DialogAction::check_updates: {
         // Never offers no button. A check the dialog shows, but has not
         // stored yet, is lent to the preference for this one call.
-        if (dialog->chosen.update_check == settings::UpdateCheck::never)
-            return false;
+        if (dialog.chosen.update_check == settings::UpdateCheck::never)
+            return;
         const std::string key{settings::key::update_check};
         const auto found = preference_values_.find(key);
         const bool saved_never = found != preference_values_.end() && found->second == "never";
@@ -3041,39 +2894,39 @@ bool Runtime::take_engine_settings_action(settings::DialogAction action) {
         if (saved_never)
             saved_word = found->second;
         if (saved_never)
-            preference_values_[key] = std::string(update_mode_word(dialog->chosen.update_check));
+            preference_values_[key] = std::string(update_mode_word(dialog.chosen.update_check));
         start_update_check(true);
         if (saved_never)
             preference_values_[key] = std::move(saved_word);
-        return false;
+        return;
     }
     case settings::DialogAction::open_release:
         if (!start_update_download())
             open_release_page();
-        return false;
+        return;
     case settings::DialogAction::restart_update:
         // Installing now: the ready release is scheduled, and the quit hands it over.
         take_update_action(oa::app::update::Act::install_now);
-        return false;
+        return;
     case settings::DialogAction::retry_update:
         retry_update_download();
-        return false;
+        return;
     case settings::DialogAction::update_action: {
         // One of the update card's buttons: the update centre's action whose
         // number the runtime gave the button (apply_update_download). The
         // dialog stays open and follows the state on its next frame.
-        const int32_t act = dialog->update_act;
-        dialog->update_act = -1;
+        const int32_t act = dialog.update_act;
+        dialog.update_act = -1;
         if (act >= 0 && act <= static_cast<int32_t>(oa::app::update::Act::whats_new))
             take_update_action(static_cast<oa::app::update::Act>(act));
-        return false;
+        return;
     }
     case settings::DialogAction::roll_back: {
         // The question asks once. ROLL BACK quits, and main() starts the
         // helper. CANCEL leaves Settings open. A match closes the question.
-        if (dialog == nullptr || dialog->updates.kept_version.empty())
-            return false;
-        const std::string kept = dialog->updates.kept_version;
+        if (dialog.updates.kept_version.empty())
+            return;
+        const std::string kept = dialog.updates.kept_version;
         const std::string current = oa::app::update::this_build({}).version_text;
         kit::Question asked = settings::updates::roll_back_question(kept, current);
         Runtime* runtime = this;
@@ -3096,14 +2949,14 @@ bool Runtime::take_engine_settings_action(settings::DialogAction action) {
                 layer, Screen::main_menu, std::move(asked), std::move(host)
             )
         );
-        return false;
+        return;
     }
     case settings::DialogAction::download_language: {
         // The dialog stays open. The language applies when the pack arrives.
         std::string why;
-        const bool queued = download_language(dialog->download_request, why);
-        for (settings::AvailableLanguage& pack : dialog->available_languages) {
-            if (pack.tag != dialog->download_request)
+        const bool queued = download_language(dialog.download_request, why);
+        for (settings::AvailableLanguage& pack : dialog.available_languages) {
+            if (pack.tag != dialog.download_request)
                 continue;
             if (queued) {
                 pack.state = settings::AvailableLanguage::State::waiting;
@@ -3115,64 +2968,12 @@ bool Runtime::take_engine_settings_action(settings::DialogAction action) {
             }
             break;
         }
-        return false;
+        return;
     }
+    default:
+        // The layer does the others itself (OaLayer::take_settings_action).
+        return;
     }
-    return false;
-}
-
-const settings::DialogFonts* Runtime::engine_settings_fonts() {
-    auto& state = engine_settings_state();
-    if (!state.fonts && !state.fonts_missing) {
-        try {
-            state.fonts = settings::load_dialog_fonts(assets_);
-        } catch (const std::exception& error) {
-            state.fonts_missing = true;
-            std::cerr << "open-annihilation: the settings' fonts are missing: " << error.what()
-                      << '\n';
-        }
-    }
-    if (!state.fonts)
-        return nullptr;
-    // The Look in effect: Modern draws every OA screen and overlay in Barlow
-    // from the bundled fonts, which follow the language shown; Classic, or
-    // bundled fonts that did not open, in the game's own two fonts.
-    state.fonts->modern =
-        state.current.look == settings::Look::modern ? oa_layer().smooth_fonts() : nullptr;
-    return &*state.fonts;
-}
-
-oa::ui::frontend_renderer::RgbaPicture Runtime::engine_settings_icon() {
-    auto& state = engine_settings_state();
-    if (!state.icon && !state.icon_missing) {
-        WindowIcon decoded;
-        std::string error;
-        if (decode_window_icon(window_icon_png(), decoded, error))
-            state.icon = visible_part(decoded);
-        if (!state.icon || state.icon->pixels.empty()) {
-            state.icon.reset();
-            state.icon_missing = true;
-            std::cerr << "open-annihilation: the app icon is missing"
-                      << (error.empty() ? std::string{} : ": " + error) << '\n';
-        } else if (!state.maker_mark_set) {
-            const WindowIcon& full = *state.icon;
-            if (full.width <= maker_mark_prepared_side && full.height <= maker_mark_prepared_side)
-                state.maker_mark = full;
-            else
-                state.maker_mark = area_scaled(full, maker_mark_prepared_side);
-            kit::OpenAnnihilationMark mark;
-            mark.full = {full.width, full.height, full.pixels};
-            if (state.maker_mark && !state.maker_mark->pixels.empty())
-                mark.prepared = {
-                    state.maker_mark->width, state.maker_mark->height, state.maker_mark->pixels
-                };
-            kit::set_open_annihilation_mark(mark);
-            state.maker_mark_set = true;
-        }
-    }
-    if (!state.icon)
-        return {};
-    return {state.icon->width, state.icon->height, state.icon->pixels};
 }
 
 void Runtime::release_unsaved_unit_limit() {

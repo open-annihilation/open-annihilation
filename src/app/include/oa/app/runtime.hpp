@@ -475,6 +475,17 @@ class MapPacks;
 struct PackMap;
 struct RecordedPackChoice;
 class OaLayer;
+struct EngineServices;
+struct FolderOpening;
+struct GameSurface;
+struct KeptSettings;
+struct LatchChip;
+struct MatchButtonFace;
+struct MatchButtonLook;
+struct ModOptionsFacts;
+struct SettingsFacts;
+struct SettingsOpening;
+enum class SettingsStep : uint8_t;
 
 /// How a recorded file stem was taken.
 ///
@@ -7397,14 +7408,13 @@ class Runtime final : public menu::Host,
 
     // The Open Annihilation settings (oa/ui/engine_settings.hpp): read at
     // start and put in effect (runtime_engine_settings.cpp), and the dialog
-    // that changes them, a screen of the OA layer (oa_layer.cpp), opened
+    // that changes them, which is the OA layer's (oa_layer.cpp), opened
     // from the OA button on the main menu (runtime_engine_settings_menu.cpp)
-    // and in the in-game menu's column (oa_layer.cpp,
-    // runtime_engine_settings_match.cpp), with Cmd+, on macOS or Ctrl+,
+    // and in the in-game menu's column (oa_layer.cpp), with Cmd+, on macOS or Ctrl+,
     // elsewhere, and from the macOS application menu's Settings… item
     // (runtime_engine_settings_app_menu.cpp).
 
-    /// The settings in effect and the open dialog (engine_settings_state.hpp).
+    /// The settings in effect and the dialog's session (engine_settings_state.hpp).
     struct EngineSettingsState;
 
     /// Frees the settings' state.
@@ -7464,6 +7474,15 @@ class Runtime final : public menu::Host,
     ///
     /// @return the settings; the defaults before load_engine_settings
     [[nodiscard]] const oa::ui::engine_settings::EngineSettings& engine_settings();
+
+    /// Returns the settings in effect as the OA layer reads them
+    /// (EngineServices::settings_in_effect): with left_click_orders as the
+    /// player's interface type has it, which is where this game keeps that
+    /// choice. The stored settings keep their own value, so that the dialog's
+    /// count of changes does not move.
+    ///
+    /// @return the settings
+    [[nodiscard]] const oa::ui::engine_settings::EngineSettings& shown_engine_settings();
 
     /// Puts settings in effect at once: each takes effect as the settings
     /// say, the ones that apply from the next game included.
@@ -11763,11 +11782,173 @@ class Runtime final : public menu::Host,
 
     // The OA layer (oa_layer.hpp): one host for Open Annihilation's own
     // screens over every screen of the game, the in-game OA button with it.
+    // It reaches the game only through the two records below; its checks
+    // (oa_layer_check.cpp) read the runtime they run in.
     friend class OaLayer;
 
-    /// The settings dialog as a screen of the OA layer, on the main menu or
-    /// in a match (oa_layer.cpp).
-    struct SettingsScreen;
+    /// Fills what the layer asks of the game (runtime_game_surface.cpp).
+    ///
+    /// @return the record, its context this runtime
+    [[nodiscard]] GameSurface game_surface();
+
+    /// Fills what the layer asks of the engine, whose window, renderer,
+    /// preferences and settings are still the runtime's
+    /// (runtime_game_surface.cpp).
+    ///
+    /// @return the record, its context this runtime
+    [[nodiscard]] EngineServices engine_services();
+
+    /// The in-game OA Settings button's left column in the in-game menu's
+    /// column, in source pixels: Resume's left edge.
+    static constexpr int32_t match_button_source_x = 14;
+    /// The in-game OA Settings button's top row in the in-game menu's
+    /// column, in source pixels: under Resume, clear of its frame.
+    static constexpr int32_t match_button_source_y = 455;
+    /// The in-game OA Settings button's width, in source pixels: Resume's.
+    static constexpr int32_t match_button_source_width = 96;
+    /// The in-game OA Settings button's height, in source pixels: what the
+    /// column leaves under Resume.
+    static constexpr int32_t match_button_source_height = 24;
+
+    /// Returns where the OA Settings button shows on the match's canvas:
+    /// under Resume, as wide as it from its left edge (match_button_source_x
+    /// and the rest), in the side column at the column's own scale, which a
+    /// side-column page taller than the window makes smaller than the bars'
+    /// (so the button stays in the in-game menu at every window size); fitted
+    /// to the safe area, where a placed region showing that part of the
+    /// column puts it, else in the column as the 640x480 frame fitted to the
+    /// safe area from its top left corner places it.
+    ///
+    /// @param match_layout the match's layout
+    /// @param fit the button fits the safe area (OaLayer::match_fits_safe_area)
+    /// @return the button's rectangle, in window pixels
+    [[nodiscard]] static oa::ui::display_layout::Rect match_button_rect(
+        const oa::ui::display_layout::MatchLayout& match_layout, bool fit = false
+    ) noexcept;
+
+    /// Draws the in-game OA Settings button in the in-game menu's own art, as
+    /// OA's parts in 3.1c's rooms are drawn
+    /// (oa/ui/frontend_renderer/room_parts.hpp): the game's BUTTONS0 plate at
+    /// the button's source size, the small engraved OA stamp at its left end
+    /// and its words in the menu's caption font (the label font, or cut,
+    /// where that does not fit), sunk while pressed; without the menu's art
+    /// (match_hud_), the game's plain button face.
+    ///
+    /// @param look its words and whether it is pressed
+    /// @return the face, at its source size
+    [[nodiscard]] MatchButtonFace match_button_face(const MatchButtonLook& look) const;
+
+    /// Fills what this game knows when Settings opens.
+    ///
+    /// @param[in,out] facts the facts
+    void fill_settings_facts(SettingsFacts& facts) const;
+
+    /// Takes the rows of Settings only this game has: keeps the
+    /// battlefield's zoom and the next game's unit limit as the dialog opens,
+    /// with the skirmish setup's count of players put in the settings in
+    /// effect, and puts the two back on Cancel.
+    ///
+    /// @param step where the dialog stands
+    void take_game_settings_rows(SettingsStep step);
+
+    /// Puts the options of the mod being played in effect: the view settings
+    /// and the keys its sliders choose. OK saves them.
+    ///
+    /// @param options the options
+    /// @param step changed, kept or put_back
+    void take_mod_options(const oa::ui::engine_settings::ModOptions& options, SettingsStep step);
+
+    /// Returns the folder a button of Settings' Your files opens.
+    ///
+    /// @param button the button
+    /// @return the folder
+    [[nodiscard]] fs::path settings_folder(oa::ui::engine_settings::FolderButton button) const;
+
+    /// Returns what the run's command line and the renderer hold of the
+    /// settings as they are. A match's part is the game's (fill_settings_facts).
+    ///
+    /// @return the state
+    [[nodiscard]] oa::ui::engine_settings::GameState settings_lock_state() const;
+
+    // The engine's part of the settings dialog's session, one function for
+    // each member of EngineServices that names it. [runtime_engine_settings.cpp]
+
+    /// Fills what the engine knows before the dialog is made
+    /// (EngineServices::settings_opening), and starts the session's count of
+    /// renderer retries afresh.
+    ///
+    /// @param[out] opening the facts
+    void fill_settings_opening(SettingsOpening& opening);
+
+    /// Fills the options of the mod being played from its profile
+    /// (EngineServices::mod_options).
+    ///
+    /// @param[out] facts the options, their defaults and their locks
+    void fill_mod_options(ModOptionsFacts& facts);
+
+    /// Fills the rows the engine keeps beside its settings
+    /// (EngineServices::fill_settings).
+    ///
+    /// @param[in,out] dialog the dialog just made
+    void fill_settings_rows(oa::ui::engine_settings::Dialog& dialog);
+
+    /// Fills the file types this copy opens and the key layout
+    /// (EngineServices::finish_filling_settings).
+    ///
+    /// @param[in,out] dialog the dialog, its registered pages in
+    void finish_settings_rows(oa::ui::engine_settings::Dialog& dialog);
+
+    /// Brings the open dialog up to date with the renderer, the touch
+    /// controls, a gamepad, the languages and the game files
+    /// (EngineServices::refresh_settings).
+    ///
+    /// @param[in,out] dialog the open dialog
+    /// @return true when it shows something else
+    bool refresh_settings_rows(oa::ui::engine_settings::Dialog& dialog);
+
+    /// Puts a change of the open dialog in effect, but for what waits for OK
+    /// (EngineServices::apply_changed_settings).
+    ///
+    /// @param[in,out] dialog the open dialog
+    void apply_changed_settings(oa::ui::engine_settings::Dialog& dialog);
+
+    /// Puts the dialog's colour vision and screen reader choices in effect
+    /// (EngineServices::apply_access_choices).
+    ///
+    /// @param chosen the dialog's choices
+    void apply_access_choices(const oa::ui::engine_settings::EngineSettings& chosen);
+
+    /// Puts what OK kept in effect and saves it (EngineServices::keep_settings).
+    ///
+    /// @param[in,out] dialog the open dialog
+    /// @return what takes effect once the dialog has gone
+    KeptSettings keep_settings(oa::ui::engine_settings::Dialog& dialog);
+
+    /// Puts the settings the dialog opened with back
+    /// (EngineServices::put_back_settings).
+    ///
+    /// @param[in,out] dialog the open dialog
+    void put_back_settings(oa::ui::engine_settings::Dialog& dialog);
+
+    /// Stops a check and a copy of the game files and waits for both
+    /// (EngineServices::end_settings_work).
+    void end_settings_work();
+
+    /// Takes a button of the dialog whose work is the engine's
+    /// (EngineServices::take_settings_request).
+    ///
+    /// @param[in,out] dialog the open dialog
+    /// @param action the button
+    void take_settings_request(
+        oa::ui::engine_settings::Dialog& dialog, oa::ui::engine_settings::DialogAction action
+    );
+
+    /// Returns where the keys overlay lays itself out over the match now,
+    /// open or not, before the player's place for it
+    /// (EngineServices::keys_overlay_place). [runtime_keys_overlay.cpp]
+    ///
+    /// @return the panel, in canvas pixels
+    [[nodiscard]] oa::ui::display_layout::Rect keys_overlay_unplaced();
 
     /// Frees the OA layer.
     ///
@@ -24276,11 +24457,9 @@ class Runtime final : public menu::Host,
     /// drawn before it left the board's slide, on the strip's own clock.
     void draw_status_panel();
 
-    /// One chip for a latched hold or a sticky modifier, in the player's language.
-    struct KeyLatchChip {
-        std::string text{}; ///< the words
-        bool filled{};      ///< filled when latched or locked; outlined when only armed
-    };
+    /// One chip for a latched hold or a sticky modifier, in the player's
+    /// language (engine_services.hpp).
+    using KeyLatchChip = LatchChip;
 
     /// The latches and sticky modifiers that are on, in the order they were turned on.
     ///

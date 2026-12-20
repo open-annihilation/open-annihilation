@@ -18,10 +18,8 @@
 
 #include "oa_layer.hpp"
 
-#include "oa/app/runtime.hpp"
 #include "oa/data/input_actions/actions.hpp"
 #include "oa/data/languages/interface_text.hpp"
-#include "oa/formats/fnt.hpp"
 #include "oa/ui/key_editor/overlay.hpp"
 #include "oa/ui/kit/canvas.hpp"
 #include "oa/ui/kit/components.hpp"
@@ -111,15 +109,15 @@ constexpr int32_t kGripPoints = 10;
 /// The grip's corners' radius, in points.
 constexpr int32_t kGripRadius = 3;
 /// The latch chips lay themselves out this many points under the overlays'
-/// area's top (Runtime::draw_key_latch_chips).
+/// area's top, as the game draws them.
 constexpr int32_t kChipsTopPoints = 6;
-/// The columns between two latch chips (Runtime::draw_key_latch_chips).
+/// The columns between two latch chips, as the game draws them.
 constexpr int32_t kChipGapPoints = 4;
 /// The latch chips' handle is at least this wide while no chip is on, in
 /// the chips' points: about one chip.
 constexpr int32_t kChipsLeastPoints = 96;
 /// The rows the chat line keeps above and below its text, in the
-/// battlefield's text points (Runtime::draw_risen_chat_line).
+/// battlefield's text points, as the game draws the line.
 constexpr int32_t kChatInsetPoints = 2;
 
 /// Returns a length in canvas pixels as points at a scale, rounded down.
@@ -309,7 +307,7 @@ kit::Rect OaLayer::OverlayRoom::points() const noexcept {
 }
 
 std::optional<OaLayer::OverlayRoom> OaLayer::overlay_room() const {
-    if (runtime_.screen_ != Screen::match || runtime_.match_ == nullptr)
+    if (!in_match() || !game_says(game_.match_loaded) || game_.overlay_area == nullptr)
         return std::nullopt;
     const LayerView seen = view();
     if (!seen.match || seen.match_layout == nullptr)
@@ -319,7 +317,7 @@ std::optional<OaLayer::OverlayRoom> OaLayer::overlay_room() const {
     );
     OverlayRoom room;
     room.window = {0, 0, seen.match_layout->width, seen.match_layout->height};
-    room.area = runtime_.overlay_area();
+    room.area = game_.overlay_area(game_.context);
     room.scale_percent = place.scale_percent > 0 ? place.scale_percent : 100;
     room.size_class = place.size_class;
     if (room.area.width <= 0 || room.area.height <= 0)
@@ -328,15 +326,13 @@ std::optional<OaLayer::OverlayRoom> OaLayer::overlay_room() const {
 }
 
 std::optional<OaLayer::OverlayRoom> OaLayer::arranging_room() const {
-    if (runtime_.screen_ == Screen::match)
+    if (in_match())
         return overlay_room();
     // A match laid out at the window's canvas: its battlefield, and the
     // in-match windows' class and scale there.
-    const SDL_Point canvas = runtime_.match_canvas_point();
-    if (canvas.x <= 0 || canvas.y <= 0)
+    layout::MatchLayout laid{};
+    if (game_.next_match_layout == nullptr || !game_.next_match_layout(game_.context, laid))
         return std::nullopt;
-    const layout::MatchLayout laid =
-        layout::make_match_layout(canvas.x, canvas.y, runtime_.match_chrome_most_scale());
     const LayerView seen = view();
     const MatchDialogPlace place =
         match_dialog(laid, seen.interface_percent, false, seen.window_size);
@@ -357,7 +353,7 @@ std::optional<OaLayer::OverlayRoom> OaLayer::arranging_room() const {
 }
 
 bool OaLayer::overlays_move() const {
-    return runtime_.engine_settings().move_overlays;
+    return settings_in_effect().move_overlays;
 }
 
 layout::Rect OaLayer::overlay_shown(std::string_view overlay, const layout::Rect& unplaced) const {
@@ -366,7 +362,7 @@ layout::Rect OaLayer::overlay_shown(std::string_view overlay, const layout::Rect
     const auto room = overlay_room();
     if (!room)
         return unplaced;
-    const auto place = places::stored_place(runtime_.preference_values_, overlay, room->size_class);
+    const auto place = places::stored_place(preferences(), overlay, room->size_class);
     if (!place)
         return unplaced;
     const kit::Rect size = points_in(*room, unplaced);
@@ -396,7 +392,10 @@ std::vector<OaLayer::ArrangedOverlay>
 OaLayer::arranged_overlays_in(const OverlayRoom& room, bool samples) const {
     std::vector<ArrangedOverlay> arranged;
     const layout::Rect& area = room.area;
-    const int scale = std::max(1, runtime_.hud_text_scale());
+    const BattlefieldText text = game_.battlefield_text != nullptr
+                                     ? game_.battlefield_text(game_.context)
+                                     : BattlefieldText{};
+    const int32_t scale = std::max(int32_t{1}, text.scale);
     // The keys overlay's panel, as it lays itself out: the sample's, or the
     // match's own.
     if (samples) {
@@ -415,10 +414,8 @@ OaLayer::arranged_overlays_in(const OverlayRoom& room, bool samples) const {
     // The chat line across the area, standing on its bottom edge, as tall as
     // a line of the battlefield's text and the rows round it.
     {
-        const oa::formats::fnt::Font* font = runtime_.match_label_font();
-        const int text_height =
-            (font != nullptr ? static_cast<int>(oa::formats::fnt::line_height(*font)) : 12) * scale;
-        const int height = std::min(text_height + 2 * kChatInsetPoints * scale, area.height);
+        const int32_t text_height = text.line_height * scale;
+        const int32_t height = std::min(text_height + 2 * kChatInsetPoints * scale, area.height);
         arranged.push_back(
             {places::chat_line, {area.x, area.y + area.height - height, area.width, height}}
         );
@@ -426,18 +423,18 @@ OaLayer::arranged_overlays_in(const OverlayRoom& room, bool samples) const {
     // The latch chips centred under the area's top, as wide as the chips on
     // now (the sample's one chip), or about one chip while none is.
     {
-        const kit::Fonts* fonts = runtime_.engine_settings_fonts();
-        std::vector<Runtime::KeyLatchChip> chips;
+        const kit::Fonts* fonts = shared_fonts();
+        std::vector<LatchChip> chips;
         if (samples) {
-            Runtime::KeyLatchChip chip;
+            LatchChip chip;
             chip.text = sample_chip_words();
             chip.filled = true;
             chips.push_back(std::move(chip));
-        } else {
-            runtime_.gather_key_latch_chips(chips);
+        } else if (engine_.latch_chips != nullptr) {
+            engine_.latch_chips(engine_.context, chips);
         }
         int32_t total = 0;
-        for (const Runtime::KeyLatchChip& chip : chips) {
+        for (const LatchChip& chip : chips) {
             kit::ChipLook look;
             look.text = chip.text;
             look.state = chip.filled ? kit::ChipState::playing : kit::ChipState::installed;
@@ -465,7 +462,8 @@ oa::ui::key_editor::OverlayLayout OaLayer::keys_overlay_sample(const OverlayRoom
         return {};
     // The keys of a match being played, the first few of them.
     editor::OverlayInputs inputs;
-    runtime_.fill_keys_overlay(inputs);
+    if (engine_.fill_keys_overlay != nullptr)
+        engine_.fill_keys_overlay(engine_.context, inputs);
     inputs.contexts = {};
     inputs.contexts.active = context_bit("global") | context_bit("match") | context_bit("play");
     inputs.on.clear();
@@ -503,7 +501,13 @@ oa::ui::key_editor::OverlayLayout OaLayer::keys_overlay_sample(const OverlayRoom
 
 std::optional<places::OverlayPlace>
 OaLayer::overlay_place(std::string_view overlay, kit::SizeClass size_class) const {
-    return places::stored_place(runtime_.preference_values_, overlay, size_class);
+    return places::stored_place(preferences(), overlay, size_class);
+}
+
+layout::Rect OaLayer::keys_overlay_unplaced() const {
+    if (engine_.keys_overlay_place == nullptr || screen_fonts() == nullptr || !in_match())
+        return {};
+    return engine_.keys_overlay_place(engine_.context);
 }
 
 bool OaLayer::place_overlay(
@@ -511,8 +515,7 @@ bool OaLayer::place_overlay(
 ) {
     if (!places::arranged(overlay))
         return false;
-    const bool changed =
-        places::store_place(runtime_.preference_values_, overlay, size_class, place);
+    const bool changed = places::store_place(preferences(), overlay, size_class, place);
     if (changed)
         write_window_preferences();
     ++revision_;
@@ -521,7 +524,7 @@ bool OaLayer::place_overlay(
 }
 
 bool OaLayer::forget_overlay_place(std::string_view overlay, kit::SizeClass size_class) {
-    const bool forgotten = places::forget_place(runtime_.preference_values_, overlay, size_class);
+    const bool forgotten = places::forget_place(preferences(), overlay, size_class);
     if (forgotten)
         write_window_preferences();
     ++revision_;
@@ -530,7 +533,7 @@ bool OaLayer::forget_overlay_place(std::string_view overlay, kit::SizeClass size
 }
 
 bool OaLayer::reset_overlay_places() {
-    const bool forgotten = places::forget_places(runtime_.preference_values_);
+    const bool forgotten = places::forget_places(preferences());
     if (forgotten)
         write_window_preferences();
     ++revision_;
@@ -540,16 +543,17 @@ bool OaLayer::reset_overlay_places() {
 
 std::map<std::string, std::string> OaLayer::kept_overlay_places() const {
     std::map<std::string, std::string> kept;
-    for (const auto& [key, value] : runtime_.preference_values_)
+    for (const auto& [key, value] : preferences())
         if (key.starts_with(places::place_key_start))
             kept.emplace(key, value);
     return kept;
 }
 
 void OaLayer::restore_overlay_places(const std::map<std::string, std::string>& kept) {
-    const bool forgotten = places::forget_places(runtime_.preference_values_);
+    std::map<std::string, std::string>& values = preferences();
+    const bool forgotten = places::forget_places(values);
     for (const auto& [key, value] : kept)
-        runtime_.preference_values_[key] = value;
+        values[key] = value;
     if (forgotten || !kept.empty())
         write_window_preferences();
     ++revision_;

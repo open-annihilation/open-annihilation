@@ -362,24 +362,7 @@ artless::SourceRect Runtime::EngineSettingsMenuHost::settings_button_rect(const 
 }
 
 artless::RgbaPicture Runtime::EngineSettingsMenuHost::settings_icon(Runtime& runtime) {
-    auto& host = runtime.engine_settings_menu_host();
-    if (!host.settings_picture && !host.settings_picture_missing) {
-        WindowIcon decoded;
-        std::string error;
-        if (decode_window_icon(settings_icon_png(), decoded, error))
-            host.settings_picture = visible_part(decoded);
-        if (!host.settings_picture || host.settings_picture->pixels.empty()) {
-            host.settings_picture.reset();
-            host.settings_picture_missing = true;
-            std::cerr << "open-annihilation: the settings icon is missing"
-                      << (error.empty() ? std::string{} : ": " + error) << '\n';
-        }
-    }
-    if (!host.settings_picture)
-        return {};
-    return {
-        host.settings_picture->width, host.settings_picture->height, host.settings_picture->pixels
-    };
+    return runtime.oa_layer().settings_icon();
 }
 
 artless::RgbaPicture Runtime::EngineSettingsMenuHost::mods_icon(Runtime& runtime) {

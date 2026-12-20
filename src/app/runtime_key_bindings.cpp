@@ -2949,13 +2949,7 @@ void Runtime::swap_action_events(std::vector<keys::ActionEvent>& replacement) {
 const keys::ActionEvent* Runtime::fired_action(std::string_view id) const {
     if (key_bindings_state_ == nullptr)
         return nullptr;
-    for (const keys::ActionEvent& fed : key_bindings_state_->events) {
-        if (fed.action != id)
-            continue;
-        if (fed.phase == keys::Phase::pressed || fed.phase == keys::Phase::repeated)
-            return &fed;
-    }
-    return nullptr;
+    return keys::fired_action(key_bindings_state_->events, id);
 }
 
 std::string Runtime::screen_action_for_key(uint32_t key, uint16_t sdl_mods) const {

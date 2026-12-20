@@ -219,12 +219,12 @@ void Runtime::check_engine_settings_in_match() {
             point.x == settings::dialog_width - 1 && point.y == settings::dialog_height - 1,
             "the fitted dialog's corner does not map to its last source pixel"
         );
-        const auto button = OaLayer::match_button_rect(phone, true);
+        const auto button = match_button_rect(phone, true);
         require(inside_safe(button), "the OA button leaves the phone's safe area");
         // Unfitted, the phone's side column is at 1x, which caps the dialog.
         const auto unfitted = OaLayer::match_dialog(phone, 0);
         require(
-            unfitted.scale_percent == 100 && !inside_safe(OaLayer::match_button_rect(phone)),
+            unfitted.scale_percent == 100 && !inside_safe(match_button_rect(phone)),
             "without fitting, the dialog does not keep the side column's scale"
         );
     }
@@ -302,7 +302,7 @@ void Runtime::check_engine_settings_in_match() {
     require(renderer::picture_drawable(gears), "the dialog has no icon to show");
     // The in-game OA Settings button, in the in-game menu's own art.
     const auto button_face = [&](settings::ButtonLook look, bool darkened) {
-        return OaLayer::match_button_face(match_hud_ ? &*match_hud_ : nullptr, look, darkened);
+        return oa_layer().match_button_drawing(look, darkened);
     };
     // `rect` shows a face fitted to it where the face is opaque: each window
     // pixel the face's pixel at the same share of its width and height.
@@ -535,7 +535,7 @@ void Runtime::check_engine_settings_in_match() {
             "the match canvas is not the window's size" + on
         );
         const auto& fonts = *engine_settings_fonts();
-        const auto button = OaLayer::match_button_rect(match_layout_);
+        const auto button = match_button_rect(match_layout_);
         // The dialog at its class and scale, its class's points at the scale
         // centred in the window, or centred right of the column where the
         // window's centre would cover part of it and the area beside it
@@ -580,7 +580,7 @@ void Runtime::check_engine_settings_in_match() {
         // In play the column and the button are hidden, and a press on the
         // button's place opens nothing.
         render();
-        require(!OaLayer::match_button_shown(*this), "the OA button shows in play" + on);
+        require(!oa_layer().match_button_shown(), "the OA button shows in play" + on);
         send_check_pointer(SDL_EVENT_MOUSE_MOTION, centre(button), 0);
         send_check_pointer(SDL_EVENT_MOUSE_BUTTON_DOWN, centre(button), SDL_BUTTON_LEFT);
         send_check_pointer(SDL_EVENT_MOUSE_BUTTON_UP, centre(button), SDL_BUTTON_LEFT);
@@ -600,7 +600,7 @@ void Runtime::check_engine_settings_in_match() {
             const auto panel = layout::source_rect_to_canvas(
                 match, menu_panel.x, menu_panel.y, menu_panel.width, menu_panel.height
             );
-            const auto placed = OaLayer::match_button_rect(match);
+            const auto placed = match_button_rect(match);
             const double scale = match.column_narrowed() ? match.column_scale : match.scale;
             const auto at = [scale](int source) {
                 return static_cast<int>(std::lround(static_cast<double>(source) * scale));
@@ -612,11 +612,8 @@ void Runtime::check_engine_settings_in_match() {
                 "the OA button leaves the in-game menu" + where
             );
             require(
-                std::abs(placed.x - panel.x - at(OaLayer::match_button_source_x - menu_panel.x)) <=
-                        1 &&
-                    std::abs(
-                        placed.y - panel.y - at(OaLayer::match_button_source_y - menu_panel.y)
-                    ) <= 1,
+                std::abs(placed.x - panel.x - at(match_button_source_x - menu_panel.x)) <= 1 &&
+                    std::abs(placed.y - panel.y - at(match_button_source_y - menu_panel.y)) <= 1,
                 "the OA button is not under Resume" + where
             );
         };
@@ -1137,7 +1134,7 @@ void Runtime::check_engine_settings_in_match() {
             "the window is already 1280x720"
         );
         show_match_pause_menu();
-        const auto button = OaLayer::match_button_rect(match_layout_);
+        const auto button = match_button_rect(match_layout_);
         send_check_pointer(SDL_EVENT_MOUSE_MOTION, centre(button), 0);
         send_check_pointer(SDL_EVENT_MOUSE_BUTTON_DOWN, centre(button), SDL_BUTTON_LEFT);
         send_check_pointer(SDL_EVENT_MOUSE_BUTTON_UP, centre(button), SDL_BUTTON_LEFT);

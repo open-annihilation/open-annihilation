@@ -261,8 +261,12 @@ when they are skipped.
 
 `oa_layer.hpp` and `oa_layer.cpp` are one host for Open Annihilation's own
 screens over every screen of the game: `OaLayer`, which every screen
-reaches through `Runtime::oa_layer()`. It holds the settings dialog on the
-main menu and in a match (`Runtime::SettingsScreen`), the Library on the
+reaches through `Runtime::oa_layer()`. It reaches the game and the engine
+only through the two records it is made from, `GameSurface` and
+`EngineServices` ([The game surface](../../docs/development/game-surface.md)),
+which `runtime_game_surface.cpp` fills for Total Annihilation. It holds the
+settings dialog on the
+main menu and in a match (`OaLayer::SettingsScreen`), the Library on the
 main menu (`Runtime::LibraryScreen`, [The Library](#the-library)), the
 in-game menu's OA Settings button, Arrange overlays, and the
 notices and questions of the engine's own
@@ -4015,7 +4019,7 @@ prompts, Settings › Updates and the headers name one state with one size.
   `engine_settings_state.hpp` and `runtime_engine_settings.cpp` read them at
   start, put them in effect, save them, and run the dialog. The dialog is a
   screen of the OA layer ([The OA layer](#the-oa-layer)),
-  `Runtime::SettingsScreen` in `oa_layer.cpp`, on the main menu and in a
+  `OaLayer::SettingsScreen` in `oa_layer.cpp`, on the main menu and in a
   match. `engine_settings_menu_host.hpp` and
   `runtime_engine_settings_menu.cpp` hold the main menu's OA button and
   Settings button, an overlay at the picture's bottom-right corner (its

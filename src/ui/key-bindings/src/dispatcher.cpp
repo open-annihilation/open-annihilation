@@ -1773,4 +1773,15 @@ bool Dispatcher::chord_key_held(
     return false;
 }
 
+const ActionEvent*
+fired_action(std::span<const ActionEvent> events, std::string_view action) noexcept {
+    for (const ActionEvent& fed : events) {
+        if (fed.action != action)
+            continue;
+        if (fed.phase == Phase::pressed || fed.phase == Phase::repeated)
+            return &fed;
+    }
+    return nullptr;
+}
+
 } // namespace oa::ui::key_bindings

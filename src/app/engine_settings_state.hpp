@@ -1,17 +1,16 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The Open Annihilation settings in effect and their open dialog
-// (Runtime::EngineSettingsState). runtime_engine_settings.cpp reads, applies
-// and saves them; the main menu's and the match's hosts open the dialog and
-// hand its events back through Runtime::take_engine_settings_action. The
-// places a setting takes effect call the static members below.
+// The Open Annihilation settings in effect, and what the open dialog's
+// session keeps (Runtime::EngineSettingsState). runtime_engine_settings.cpp
+// reads, applies and saves them; the dialog itself is the OA layer's
+// (OaLayer::settings_dialog). The places a setting takes effect call the
+// static members below.
 #pragma once
 
 #include "oa/app/mod_profile_loader.hpp"
 #include "oa/app/mod_summary.hpp"
 #include "oa/app/runtime.hpp"
-#include "oa/app/shell/window_icon.hpp"
 #include "oa/base/sha256.hpp"
 #include "oa/data/enhanced_mode.hpp"
 #include "oa/data/mod_profile.hpp"
@@ -50,6 +49,9 @@ struct Runtime::EngineSettingsState {
     };
 
     oa::ui::engine_settings::EngineSettings current{}; ///< in effect
+    /// The settings in effect as the OA layer reads them
+    /// (Runtime::shown_engine_settings), while that differs from them.
+    oa::ui::engine_settings::EngineSettings shown{};
     /// The installation's totala.ini, as read; empty when it has none or
     /// --preferences-file names the preferences file.
     std::string installation_ini;
@@ -96,7 +98,6 @@ struct Runtime::EngineSettingsState {
     /// which OK writes and Cancel puts back; it outlives the runtime. Null
     /// when no retry cleared them.
     RendererHost* records_host{};
-    std::optional<oa::ui::engine_settings::Dialog> dialog; ///< the open dialog
     /// The section the dialog showed when it last closed; it opens there,
     /// and on its first section, Controls, the first time.
     oa::ui::engine_settings::Page last_page{oa::ui::engine_settings::Page::controls};
@@ -107,17 +108,6 @@ struct Runtime::EngineSettingsState {
     std::optional<oa::platform::file_types::TypeSet> file_type_asked{};
     /// That hint, kept for this run. Empty once every switch matches.
     std::string file_type_kept_hint{};
-    std::optional<oa::ui::engine_settings::DialogFonts> fonts; ///< loaded on first use
-    bool fonts_missing{}; ///< loading the fonts failed; they are not tried again
-    /// The app icon, the plates alone: the window icon's visible part,
-    /// decoded on first use. Notices, prompts and the other OA headers draw
-    /// it. Settings and the Library replace it with their own icons.
-    std::optional<WindowIcon> icon;
-    bool icon_missing{}; ///< decoding the icon failed; it is not tried again
-    /// The app icon filtered down for the small maker's mark. Its pixels
-    /// outlive the picture the kit keeps.
-    std::optional<WindowIcon> maker_mark;
-    bool maker_mark_set{}; ///< the kit has been given the mark; it is not set again
     /// The pointer event being taken comes from a finger: its mouse is
     /// SDL_TOUCH_MOUSEID, as the touch controls' clicks and SDL's own are.
     /// A finger's press takes the nearest control of the dialog within the
@@ -126,6 +116,9 @@ struct Runtime::EngineSettingsState {
 
     /// The battlefield's zoom when the dialog opened, which Cancel eases back to.
     float opened_zoom_target{};
+    /// The zoom was no longer that as OK or Cancel was pressed, so Cancel
+    /// eases it back.
+    bool zoom_moved_at_close{};
     /// The open dialog's Screen size opened at the window's own size
     /// (Dialog::window_screen_size), as it does in a window: its knob moved
     /// once that size is no longer shown.

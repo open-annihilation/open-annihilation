@@ -810,12 +810,12 @@ void check_clear_stamp() {
 
 } // namespace
 
-void OaLayer::check_clear_screens() {
+void OaLayer::check_clear_screens(Runtime& runtime) {
     require(
-        runtime_.sdl_.renderer != nullptr && runtime_.sdl_.window != nullptr,
+        runtime.sdl_.renderer != nullptr && runtime.sdl_.window != nullptr,
         "needs the SDL presenter"
     );
-    require(runtime_.gamma_identity_, "compares frames at a display gamma that changes no colour");
+    require(runtime.gamma_identity_, "compares frames at a display gamma that changes no colour");
     require(screens_.empty() && queue_.empty(), "screens were on the layer before the check");
     std::cout << "OA layer check: screens that are not opaque, and the information key\n";
 
@@ -856,9 +856,9 @@ void OaLayer::check_clear_screens() {
                 160,
                 24,
                 100,
-                runtime_.engine_settings_fonts(),
+                runtime.engine_settings_fonts(),
                 nullptr,
-                runtime_.engine_settings_icon(),
+                runtime.engine_settings_icon(),
                 draw_words
             ));
         const std::vector<kit::TextFitRecord> noted = kit::text_fit_records();
@@ -872,12 +872,12 @@ void OaLayer::check_clear_screens() {
     }
 #endif
 
-    const auto previous_tick = runtime_.fake_frontend_tick_;
-    runtime_.fake_frontend_tick_ = 1000U;
+    const auto previous_tick = runtime.fake_frontend_tick_;
+    runtime.fake_frontend_tick_ = 1000U;
     int kept_width = 0;
     int kept_height = 0;
     require(
-        SDL_GetWindowSize(runtime_.sdl_.window, &kept_width, &kept_height) && kept_width > 0 &&
+        SDL_GetWindowSize(runtime.sdl_.window, &kept_width, &kept_height) && kept_width > 0 &&
             kept_height > 0,
         "the window has no size"
     );
@@ -896,13 +896,13 @@ void OaLayer::check_clear_screens() {
             std::to_string(checked.width) + 'x' + std::to_string(checked.height);
         const std::string on = " on the " + size_name + " window";
         require(
-            SDL_SetWindowSize(runtime_.sdl_.window, checked.width, checked.height) &&
-                SDL_SyncWindow(runtime_.sdl_.window),
+            SDL_SetWindowSize(runtime.sdl_.window, checked.width, checked.height) &&
+                SDL_SyncWindow(runtime.sdl_.window),
             "the window did not take " + size_name
         );
-        runtime_.load(Screen::main_menu);
-        require(runtime_.screen_ == Screen::main_menu, "the main menu did not open" + on);
-        runtime_.send_check_pointer(SDL_EVENT_MOUSE_MOTION, kCheckPointer, 0);
+        runtime.load(Screen::main_menu);
+        require(runtime.screen_ == Screen::main_menu, "the main menu did not open" + on);
+        runtime.send_check_pointer(SDL_EVENT_MOUSE_MOTION, kCheckPointer, 0);
         const LayerView seen = view();
         require(
             seen.scale == checked.scale && seen.room.x == 0 && seen.room.y == 0 &&
@@ -912,15 +912,15 @@ void OaLayer::check_clear_screens() {
         );
         // The window's frame and the frame without the cursor, drawn from
         // the same sparks.
-        const auto sparks = runtime_.menu_sparks_;
+        const auto sparks = runtime.menu_sparks_;
         const auto read_frames =
-            [this, &sparks](artless::Surface& window_read, artless::Surface& picture_read) {
-                runtime_.menu_sparks_ = sparks;
-                picture_read = runtime_.frame_without_cursor();
-                runtime_.menu_sparks_ = sparks;
-                runtime_.capture_frame_ = &window_read;
-                runtime_.render();
-                runtime_.capture_frame_ = nullptr;
+            [&sparks, &runtime](artless::Surface& window_read, artless::Surface& picture_read) {
+                runtime.menu_sparks_ = sparks;
+                picture_read = runtime.frame_without_cursor();
+                runtime.menu_sparks_ = sparks;
+                runtime.capture_frame_ = &window_read;
+                runtime.render();
+                runtime.capture_frame_ = nullptr;
             };
         artless::Surface closed_window;
         artless::Surface closed_picture;
@@ -965,7 +965,7 @@ void OaLayer::check_clear_screens() {
         // it.
         {
             namespace settings = oa::ui::engine_settings;
-            settings::EngineSettings& current = runtime_.engine_settings_state().current;
+            settings::EngineSettings& current = runtime.engine_settings_state().current;
 
             struct KeepCursorSize {
                 settings::EngineSettings& settings_in_effect;
@@ -974,18 +974,19 @@ void OaLayer::check_clear_screens() {
                 ~KeepCursorSize() { settings_in_effect.cursor_size = kept; }
             } keep{current, current.cursor_size};
 
-            const auto read_window = [this, &sparks](artless::Surface& window_read, bool cursor) {
-                runtime_.menu_sparks_ = sparks;
-                runtime_.frame_without_cursor_ = !cursor;
-                runtime_.capture_frame_ = &window_read;
-                runtime_.render();
-                runtime_.capture_frame_ = nullptr;
-                runtime_.frame_without_cursor_ = false;
+            const auto read_window = [&sparks,
+                                      &runtime](artless::Surface& window_read, bool cursor) {
+                runtime.menu_sparks_ = sparks;
+                runtime.frame_without_cursor_ = !cursor;
+                runtime.capture_frame_ = &window_read;
+                runtime.render();
+                runtime.capture_frame_ = nullptr;
+                runtime.frame_without_cursor_ = false;
             };
-            const auto& palette = runtime_.match_palette_.size() >= 1024
-                                      ? runtime_.match_palette_
-                                      : runtime_.resources_.gui_palette;
-            require(runtime_.cursor_image_ != nullptr, "the game has no cursor" + on);
+            const auto& palette = runtime.match_palette_.size() >= 1024
+                                      ? runtime.match_palette_
+                                      : runtime.resources_.gui_palette;
+            require(runtime.cursor_image_ != nullptr, "the game has no cursor" + on);
             // The arrow, whose hot spot is the sprite's corner, and a sprite
             // of the check's own whose hot spot is not, so that the hot spot's
             // place is held at each size too.
@@ -1006,32 +1007,32 @@ void OaLayer::check_clear_screens() {
                     runtime.gui_context_.hover_cursor_still = hover_still;
                 }
             } put_cursor_back{
-                runtime_,
-                runtime_.cursor_image_,
-                runtime_.gui_context_.cursor_still,
-                runtime_.gui_context_.hover_cursor_still
+                runtime,
+                runtime.cursor_image_,
+                runtime.gui_context_.cursor_still,
+                runtime.gui_context_.hover_cursor_still
             };
 
             // The game's own cursor, left as it is, then the check's.
             const std::array<const oa::formats::gaf::Frame*, 2> candidates{nullptr, &aimed};
             for (const oa::formats::gaf::Frame* candidate : candidates) {
                 if (candidate != nullptr) {
-                    runtime_.cursor_image_ = candidate;
-                    runtime_.gui_context_.cursor_still = candidate;
-                    runtime_.gui_context_.hover_cursor_still = candidate;
+                    runtime.cursor_image_ = candidate;
+                    runtime.gui_context_.cursor_still = candidate;
+                    runtime.gui_context_.hover_cursor_still = candidate;
                 }
                 // A frame with the cursor lets it take hold: the arrow's
                 // animation steps once to the frame it shows from then on.
                 artless::Surface settled;
                 read_window(settled, true);
                 require(
-                    candidate == nullptr || runtime_.cursor_image_ == candidate,
+                    candidate == nullptr || runtime.cursor_image_ == candidate,
                     "the check's cursor was not the one drawn" + on
                 );
-                const oa::formats::gaf::Frame* image = runtime_.cursor_image_;
+                const oa::formats::gaf::Frame* image = runtime.cursor_image_;
                 artless::Surface bare_window;
                 read_window(bare_window, false);
-                require(runtime_.cursor_image_ == image, "the cursor changed between frames" + on);
+                require(runtime.cursor_image_ == image, "the cursor changed between frames" + on);
                 const auto sprite_read = oa::formats::gaf::render_normal(*image);
                 require(
                     sprite_read.ok() && sprite_read.frame, "the cursor's sprite does not render"
@@ -1245,9 +1246,9 @@ void OaLayer::check_clear_screens() {
                 noticed.points_width,
                 noticed.points_height,
                 noticed.scale_percent,
-                runtime_.engine_settings_fonts(),
+                runtime.engine_settings_fonts(),
                 nullptr,
-                runtime_.engine_settings_icon(),
+                runtime.engine_settings_icon(),
                 [notice](const kit::Canvas& canvas) { notice->draw(canvas); }
             );
             artless::Surface window_now;
@@ -1378,17 +1379,17 @@ void OaLayer::check_clear_screens() {
 
     // The information key, on the main menu.
     {
-        const auto tap = [this](SDL_Keycode code) {
+        const auto tap = [&runtime](SDL_Keycode code) {
             bool running = true;
             for (const bool down : {true, false}) {
                 SDL_Event event{};
                 event.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
-                event.key.windowID = SDL_GetWindowID(runtime_.sdl_.window);
+                event.key.windowID = SDL_GetWindowID(runtime.sdl_.window);
                 event.key.key = code;
                 event.key.scancode = SDL_GetScancodeFromKey(code, nullptr);
                 event.key.mod = SDL_KMOD_NONE;
                 event.key.down = down;
-                runtime_.dispatch_event(event, running);
+                runtime.dispatch_event(event, running);
             }
             require(running, "a key ended the run");
         };
@@ -1431,8 +1432,8 @@ void OaLayer::check_clear_screens() {
 
         // Settings has nothing more to tell: F1 changes nothing in it, and
         // nothing under it sees F1.
-        runtime_.open_engine_settings_from_menu();
-        const auto* dialog = runtime_.engine_settings_dialog();
+        runtime.open_engine_settings_from_menu();
+        const auto* dialog = runtime.engine_settings_dialog();
         require(
             dialog != nullptr && find("settings") != nullptr,
             "Settings did not open on the main menu"
@@ -1441,14 +1442,14 @@ void OaLayer::check_clear_screens() {
         const auto page = dialog->page;
         tap(SDLK_F1);
         require(
-            runtime_.engine_settings_dialog() == dialog && dialog->focused == focused &&
+            runtime.engine_settings_dialog() == dialog && dialog->focused == focused &&
                 dialog->page == page,
             "F1 changed Settings"
         );
         require(take_input(f1), "F1 went on past Settings");
         tap(SDLK_ESCAPE);
         require(
-            runtime_.engine_settings_dialog() == nullptr && find("settings") == nullptr,
+            runtime.engine_settings_dialog() == nullptr && find("settings") == nullptr,
             "Escape did not close Settings"
         );
         std::cout << "OA layer check: F1 reaches a screen that takes the information key, goes on "
@@ -1461,16 +1462,16 @@ void OaLayer::check_clear_screens() {
     // backdrop, is stamped into the match's picture by its opacity, changing
     // no other pixel and darkening nothing.
     {
-        runtime_.start_benchmark_skirmish();
+        runtime.start_benchmark_skirmish();
         require(
-            runtime_.screen_ == Screen::match && view().match, "the check's match did not start"
+            runtime.screen_ == Screen::match && view().match, "the check's match did not start"
         );
-        runtime_.show_match_pause_menu();
-        require(runtime_.ingame_menu_column_shown(), "the in-game menu's column does not show");
-        runtime_.render();
-        const auto composed = [this] {
+        runtime.show_match_pause_menu();
+        require(runtime.ingame_menu_column_shown(), "the in-game menu's column does not show");
+        runtime.render();
+        const auto composed = [&runtime] {
             artless::Surface frame;
-            runtime_.compose_match_frame(frame);
+            runtime.compose_match_frame(frame);
             return frame;
         };
         const artless::Surface closed_match = composed();
@@ -1535,7 +1536,7 @@ void OaLayer::check_clear_screens() {
                 std::to_string(differing) + " pixels differ"
         );
         close(find(clear.name));
-        runtime_.leave_match();
+        runtime.leave_match();
         std::cout << "OA layer check: in a match F1 goes on to the game, and a screen that is not "
                      "opaque changes only the pixels it draws\n";
     }
@@ -1547,16 +1548,16 @@ void OaLayer::check_clear_screens() {
     // and Reset window positions puts it back.
     {
         require(
-            SDL_SetWindowSize(runtime_.sdl_.window, kCanvasWidth, kCanvasHeight) &&
-                SDL_SyncWindow(runtime_.sdl_.window),
+            SDL_SetWindowSize(runtime.sdl_.window, kCanvasWidth, kCanvasHeight) &&
+                SDL_SyncWindow(runtime.sdl_.window),
             "the window did not take 640x480 to move Settings"
         );
-        runtime_.load(Screen::main_menu);
+        runtime.load(Screen::main_menu);
         static_cast<void>(reset_window_places());
-        runtime_.open_engine_settings_from_menu();
+        runtime.open_engine_settings_from_menu();
         const LayerScreen* settings_screen = find("settings");
         require(
-            settings_screen != nullptr && runtime_.engine_settings_dialog() != nullptr,
+            settings_screen != nullptr && runtime.engine_settings_dialog() != nullptr,
             "Settings did not open to be moved"
         );
         const LayerPlacement centred = placement_of("settings");
@@ -1582,9 +1583,9 @@ void OaLayer::check_clear_screens() {
         }
         require(grip.x >= 0, "every point of Settings' title is a control");
         const std::string key = window_placement::place_key("settings", kit::SizeClass::compact);
-        const auto stored = [this, &key]() -> std::string {
-            const auto found = runtime_.preference_values_.find(key);
-            return found == runtime_.preference_values_.end() ? std::string{} : found->second;
+        const auto stored = [&key, &runtime]() -> std::string {
+            const auto found = runtime.preference_values_.find(key);
+            return found == runtime.preference_values_.end() ? std::string{} : found->second;
         };
         const auto shows_at = [this, &centred](int32_t across, int32_t down) {
             const LayerPlacement now = placement_of("settings");
@@ -1595,46 +1596,44 @@ void OaLayer::check_clear_screens() {
         };
         const layout::Point pressed{centred.shown.x + grip.x, centred.shown.y + grip.y};
         const layout::Point dropped{pressed.x + 60, pressed.y + 40};
-        runtime_.send_check_pointer(SDL_EVENT_MOUSE_MOTION, pressed, 0);
-        runtime_.send_check_pointer(SDL_EVENT_MOUSE_BUTTON_DOWN, pressed, SDL_BUTTON_LEFT);
-        runtime_.send_check_pointer(SDL_EVENT_MOUSE_MOTION, dropped, 0);
-        runtime_.send_check_pointer(SDL_EVENT_MOUSE_BUTTON_UP, dropped, SDL_BUTTON_LEFT);
+        runtime.send_check_pointer(SDL_EVENT_MOUSE_MOTION, pressed, 0);
+        runtime.send_check_pointer(SDL_EVENT_MOUSE_BUTTON_DOWN, pressed, SDL_BUTTON_LEFT);
+        runtime.send_check_pointer(SDL_EVENT_MOUSE_MOTION, dropped, 0);
+        runtime.send_check_pointer(SDL_EVENT_MOUSE_BUTTON_UP, dropped, SDL_BUTTON_LEFT);
         require(
-            runtime_.engine_settings_dialog() != nullptr && shows_at(60, 40) && stored() == "60,40",
+            runtime.engine_settings_dialog() != nullptr && shows_at(60, 40) && stored() == "60,40",
             "a drag by its title did not move Settings 60 by 40 points and keep its place"
         );
         // A double-click on the title centres it again and forgets the place.
         for (const uint8_t clicks : {uint8_t{1}, uint8_t{2}}) {
-            runtime_.send_check_pointer(
+            runtime.send_check_pointer(
                 SDL_EVENT_MOUSE_BUTTON_DOWN, dropped, SDL_BUTTON_LEFT, clicks
             );
-            runtime_.send_check_pointer(
-                SDL_EVENT_MOUSE_BUTTON_UP, dropped, SDL_BUTTON_LEFT, clicks
-            );
+            runtime.send_check_pointer(SDL_EVENT_MOUSE_BUTTON_UP, dropped, SDL_BUTTON_LEFT, clicks);
         }
         require(
-            runtime_.engine_settings_dialog() != nullptr && shows_at(0, 0) && stored().empty(),
+            runtime.engine_settings_dialog() != nullptr && shows_at(0, 0) && stored().empty(),
             "a double-click on its title did not centre Settings again"
         );
         // Alt and the arrows move the window that takes the keys.
-        const auto press = [this](SDL_Keycode code, SDL_Keymod modifiers) {
+        const auto press = [&runtime](SDL_Keycode code, SDL_Keymod modifiers) {
             bool running = true;
             for (const bool down : {true, false}) {
                 SDL_Event event{};
                 event.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
-                event.key.windowID = SDL_GetWindowID(runtime_.sdl_.window);
+                event.key.windowID = SDL_GetWindowID(runtime.sdl_.window);
                 event.key.key = code;
                 event.key.scancode = SDL_GetScancodeFromKey(code, nullptr);
                 event.key.mod = modifiers;
                 event.key.down = down;
-                runtime_.dispatch_event(event, running);
+                runtime.dispatch_event(event, running);
             }
             require(running, "a key ended the run");
         };
         press(SDLK_RIGHT, SDL_KMOD_LALT);
         press(SDLK_DOWN, static_cast<SDL_Keymod>(SDL_KMOD_LALT | SDL_KMOD_LSHIFT));
         require(
-            runtime_.engine_settings_dialog() != nullptr && shows_at(8, 32) && stored() == "8,32",
+            runtime.engine_settings_dialog() != nullptr && shows_at(8, 32) && stored() == "8,32",
             "Alt and Right, then Alt, Shift and Down did not move Settings 8 and 32 points"
         );
         require(
@@ -1649,13 +1648,12 @@ void OaLayer::check_clear_screens() {
         // there, and the main menu, whose S opens the single player screen,
         // never sees it.
         {
-            oa::ui::engine_settings::Dialog* dialog = runtime_.engine_settings_dialog();
+            oa::ui::engine_settings::Dialog* dialog = runtime.engine_settings_dialog();
             dialog->page = oa::ui::engine_settings::Page::accessibility;
             redraw();
             press(SDLK_S, SDL_KMOD_NONE);
             require(
-                runtime_.engine_settings_dialog() == dialog &&
-                    runtime_.screen_ == Screen::main_menu,
+                runtime.engine_settings_dialog() == dialog && runtime.screen_ == Screen::main_menu,
                 "S on the practice pad left Settings or reached the main menu"
             );
             require(
@@ -1671,7 +1669,7 @@ void OaLayer::check_clear_screens() {
         }
         press(SDLK_ESCAPE, SDL_KMOD_NONE);
         require(
-            runtime_.engine_settings_dialog() == nullptr, "Escape did not close the moved Settings"
+            runtime.engine_settings_dialog() == nullptr, "Escape did not close the moved Settings"
         );
         std::cout << "OA layer check: Settings moves by its title and keeps its place, a "
                      "double-click centres it, Alt and the arrows move it, and a reset puts it "
@@ -1759,19 +1757,19 @@ void OaLayer::check_clear_screens() {
     }
 
     require(
-        SDL_SetWindowSize(runtime_.sdl_.window, kept_width, kept_height) &&
-            SDL_SyncWindow(runtime_.sdl_.window),
+        SDL_SetWindowSize(runtime.sdl_.window, kept_width, kept_height) &&
+            SDL_SyncWindow(runtime.sdl_.window),
         "the window did not take its size back"
     );
-    runtime_.load(Screen::main_menu);
+    runtime.load(Screen::main_menu);
     forget_latched_key();
-    runtime_.fake_frontend_tick_ = previous_tick;
+    runtime.fake_frontend_tick_ = previous_tick;
 }
 
-void OaLayer::check_match_redraws() {
+void OaLayer::check_match_redraws(Runtime& runtime) {
     namespace settings = oa::ui::engine_settings;
     require(
-        runtime_.sdl_.renderer != nullptr && runtime_.sdl_.window != nullptr,
+        runtime.sdl_.renderer != nullptr && runtime.sdl_.window != nullptr,
         "needs the SDL presenter"
     );
     require(
@@ -1781,27 +1779,27 @@ void OaLayer::check_match_redraws() {
     int kept_width = 0;
     int kept_height = 0;
     require(
-        SDL_GetWindowSize(runtime_.sdl_.window, &kept_width, &kept_height) && kept_width > 0 &&
+        SDL_GetWindowSize(runtime.sdl_.window, &kept_width, &kept_height) && kept_width > 0 &&
             kept_height > 0,
         "the window has no size"
     );
-    const float kept_gamma = runtime_.display_gamma_;
+    const float kept_gamma = runtime.display_gamma_;
     // HUD scaling On lets Settings take a larger scale on the larger window.
-    const bool kept_hud_scaling = runtime_.engine_settings_state().current.hud_scaling;
-    runtime_.engine_settings_state().current.hud_scaling = true;
-    const auto window_size = [this](int32_t width, int32_t height) {
+    const bool kept_hud_scaling = runtime.engine_settings_state().current.hud_scaling;
+    runtime.engine_settings_state().current.hud_scaling = true;
+    const auto window_size = [&runtime](int32_t width, int32_t height) {
         require(
-            SDL_SetWindowSize(runtime_.sdl_.window, width, height) &&
-                SDL_SyncWindow(runtime_.sdl_.window),
+            SDL_SetWindowSize(runtime.sdl_.window, width, height) &&
+                SDL_SyncWindow(runtime.sdl_.window),
             "the window did not take " + std::to_string(width) + "x" + std::to_string(height)
         );
-        runtime_.follow_window_output();
+        runtime.follow_window_output();
     };
     window_size(kRedrawWindow.x, kRedrawWindow.y);
-    runtime_.start_benchmark_skirmish();
-    require(runtime_.screen_ == Screen::match && view().match, "the check's match did not start");
-    runtime_.show_match_pause_menu();
-    require(runtime_.ingame_menu_column_shown(), "the in-game menu's column does not show");
+    runtime.start_benchmark_skirmish();
+    require(runtime.screen_ == Screen::match && view().match, "the check's match did not start");
+    runtime.show_match_pause_menu();
+    require(runtime.ingame_menu_column_shown(), "the in-game menu's column does not show");
 
     // The layer composed whole from every screen drawn anew, as refresh_match
     // composed it each time before it kept what had not changed: the backdrop
@@ -1822,10 +1820,8 @@ void OaLayer::check_match_redraws() {
                 to[3] = static_cast<uint8_t>((kit::ingame_backdrop_opacity * 255U + 128U) / 256U);
             }
         if (look.button_shown) {
-            const LayerDrawing face = match_button_face(
-                runtime_.match_hud_ ? &*runtime_.match_hud_ : nullptr,
-                static_cast<settings::ButtonLook>(look.button_look),
-                look.darkened
+            const LayerDrawing face = match_button_drawing(
+                static_cast<settings::ButtonLook>(look.button_look), look.darkened
             );
             stamp(
                 whole,
@@ -1870,15 +1866,15 @@ void OaLayer::check_match_redraws() {
         bool kept{};
 
         ~NoCursor() { runtime.frame_without_cursor_ = kept; }
-    } no_cursor{runtime_, runtime_.frame_without_cursor_};
+    } no_cursor{runtime, runtime.frame_without_cursor_};
 
-    runtime_.frame_without_cursor_ = true;
+    runtime.frame_without_cursor_ = true;
     int32_t steps = 0;
     const auto holds = [&](const std::string& step) {
         artless::Surface presented;
-        runtime_.capture_frame_ = &presented;
-        runtime_.render();
-        runtime_.capture_frame_ = nullptr;
+        runtime.capture_frame_ = &presented;
+        runtime.render();
+        runtime.capture_frame_ = nullptr;
         require(drawn_.has_value(), "the match's layer was not drawn " + step);
         const std::size_t differing = differing_pixels(composed_whole(), rgba_, 4U);
         require(
@@ -1887,7 +1883,7 @@ void OaLayer::check_match_redraws() {
                 " pixels of the match's layer differ from the layer composed whole " + step
         );
         artless::Surface composed;
-        runtime_.compose_match_frame(composed);
+        runtime.compose_match_frame(composed);
         const std::size_t shown_differing = differing_pixels(presented.rgb, composed.rgb, 3U);
         require(
             shown_differing == 0,
@@ -1897,8 +1893,8 @@ void OaLayer::check_match_redraws() {
         ++steps;
     };
     // The pointer moved to the middle of a window rectangle.
-    const auto point_at = [this](const layout::Rect& rect) {
-        runtime_.send_check_pointer(
+    const auto point_at = [&runtime](const layout::Rect& rect) {
+        runtime.send_check_pointer(
             SDL_EVENT_MOUSE_MOTION, {rect.x + rect.width / 2, rect.y + rect.height / 2}, 0
         );
     };
@@ -1971,16 +1967,16 @@ void OaLayer::check_match_redraws() {
     const layout::Rect corner{kRedrawWindow.x - 2, kRedrawWindow.y - 2, 1, 1};
     point_at(corner);
     holds("with the in-game menu");
-    const layout::Rect button = match_button_rect(runtime_.match_layout_, false);
+    const layout::Rect button = Runtime::match_button_rect(runtime.match_layout_, false);
     point_at(button);
     holds("over the OA button");
-    runtime_.send_check_pointer(
+    runtime.send_check_pointer(
         SDL_EVENT_MOUSE_BUTTON_DOWN,
         {button.x + button.width / 2, button.y + button.height / 2},
         SDL_BUTTON_LEFT
     );
     holds("with the OA button pressed");
-    runtime_.send_check_pointer(
+    runtime.send_check_pointer(
         SDL_EVENT_MOUSE_BUTTON_UP,
         {button.x + button.width / 2, button.y + button.height / 2},
         SDL_BUTTON_LEFT
@@ -1990,7 +1986,7 @@ void OaLayer::check_match_redraws() {
     hovers("settings", "over a control of Settings");
 
     // The gallery over Settings, which it darkens, and its own hover.
-    runtime_.take_settings_screen_action(settings::DialogAction::show_gallery);
+    runtime.take_settings_screen_action(settings::DialogAction::show_gallery);
     require(find(GalleryScreen::screen_name) != nullptr, "the gallery did not open");
     holds("with the gallery open over Settings");
     hovers(GalleryScreen::screen_name, "over a control of the gallery");
@@ -2024,15 +2020,15 @@ void OaLayer::check_match_redraws() {
     holds("with the screen that is not opaque taken off the gallery");
 
     // Escape takes the gallery off, back to Settings, which it no longer darkens.
-    const auto tap = [this](SDL_Keycode key) {
+    const auto tap = [&runtime](SDL_Keycode key) {
         bool running = true;
         for (const bool down : {true, false}) {
             SDL_Event event{};
             event.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
-            event.key.windowID = SDL_GetWindowID(runtime_.sdl_.window);
+            event.key.windowID = SDL_GetWindowID(runtime.sdl_.window);
             event.key.key = key;
             event.key.down = down;
-            runtime_.dispatch_event(event, running);
+            runtime.dispatch_event(event, running);
         }
         require(running, "a key ended the run");
     };
@@ -2048,14 +2044,14 @@ void OaLayer::check_match_redraws() {
     // whole layer at it.
     window_size(kRedrawLargerWindow.x, kRedrawLargerWindow.y);
     holds("on a larger window");
-    settings::Dialog* dialog = runtime_.engine_settings_dialog();
+    settings::Dialog* dialog = runtime.engine_settings_dialog();
     require(dialog != nullptr, "Settings closed on a larger window");
     const int32_t auto_percent = placement_of("settings").scale_percent;
     dialog->chosen.interface_size =
         auto_percent == 100 ? settings::InterfaceSize::size_200 : settings::InterfaceSize::size_100;
-    runtime_.take_settings_screen_action(settings::DialogAction::changed);
+    runtime.take_settings_screen_action(settings::DialogAction::changed);
     require(
-        runtime_.engine_settings_dialog() == dialog &&
+        runtime.engine_settings_dialog() == dialog &&
             placement_of("settings").scale_percent != auto_percent,
         "a new Interface size did not draw Settings at another scale"
     );
@@ -2064,19 +2060,19 @@ void OaLayer::check_match_redraws() {
     // 150%, in the modern fonts, on the canvas's smooth form.
     dialog->chosen.modern_fonts = true;
     dialog->chosen.interface_size = settings::InterfaceSize::size_150;
-    runtime_.take_settings_screen_action(settings::DialogAction::changed);
+    runtime.take_settings_screen_action(settings::DialogAction::changed);
     require(
-        runtime_.engine_settings_dialog() == dialog &&
+        runtime.engine_settings_dialog() == dialog &&
             placement_of("settings").scale_percent == kit::fractional_scale_percent,
         "150% with the modern fonts On did not draw Settings at 1.5x"
     );
     holds("at 150%");
     hovers("settings", "over a control of Settings at 150%");
-    runtime_.set_display_gamma(kRedrawGamma);
-    require(!runtime_.gamma_identity_, "the check's gamma changes no colour");
+    runtime.set_display_gamma(kRedrawGamma);
+    require(!runtime.gamma_identity_, "the check's gamma changes no colour");
     holds("at another gamma");
     hovers("settings", "over a control of Settings at another gamma");
-    runtime_.set_display_gamma(kept_gamma);
+    runtime.set_display_gamma(kept_gamma);
     tap(SDLK_ESCAPE);
     require(find("settings") == nullptr, "Escape did not close Settings");
     holds("with Settings closed");
@@ -2090,7 +2086,7 @@ void OaLayer::check_match_redraws() {
     // nearest-neighbour, with its hot spot on the pointer. The window is the
     // window without a cursor with that sprite laid over it.
     {
-        settings::EngineSettings& current = runtime_.engine_settings_state().current;
+        settings::EngineSettings& current = runtime.engine_settings_state().current;
 
         struct KeepCursor {
             Runtime& runtime;
@@ -2106,28 +2102,28 @@ void OaLayer::check_match_redraws() {
                 runtime.gui_context_.hover_cursor_still = hover_still;
             }
         } keep{
-            runtime_,
+            runtime,
             current.cursor_size,
-            runtime_.cursor_image_,
-            runtime_.gui_context_.cursor_still,
-            runtime_.gui_context_.hover_cursor_still
+            runtime.cursor_image_,
+            runtime.gui_context_.cursor_still,
+            runtime.gui_context_.hover_cursor_still
         };
 
-        const auto read_window = [this](artless::Surface& window_read, bool cursor) {
-            runtime_.frame_without_cursor_ = !cursor;
-            runtime_.capture_frame_ = &window_read;
-            runtime_.render();
-            runtime_.capture_frame_ = nullptr;
-            runtime_.frame_without_cursor_ = true;
+        const auto read_window = [&runtime](artless::Surface& window_read, bool cursor) {
+            runtime.frame_without_cursor_ = !cursor;
+            runtime.capture_frame_ = &window_read;
+            runtime.render();
+            runtime.capture_frame_ = nullptr;
+            runtime.frame_without_cursor_ = true;
         };
-        const auto& palette = runtime_.match_palette_.size() >= 1024
-                                  ? runtime_.match_palette_
-                                  : runtime_.resources_.gui_palette;
+        const auto& palette = runtime.match_palette_.size() >= 1024
+                                  ? runtime.match_palette_
+                                  : runtime.resources_.gui_palette;
         // Over open ground the match asks for no other cursor, so the check's
         // sprite, whose hot spot is not its corner, stays where it is put.
         const oa::formats::gaf::Frame aimed = aimed_cursor();
         const layout::Point pointer{kRedrawLargerWindow.x / 2, kRedrawLargerWindow.y / 2};
-        runtime_.send_check_pointer(SDL_EVENT_MOUSE_MOTION, pointer, 0);
+        runtime.send_check_pointer(SDL_EVENT_MOUSE_MOTION, pointer, 0);
         const std::array<const oa::formats::gaf::Frame*, 2> candidates{nullptr, &aimed};
         for (const oa::formats::gaf::Frame* candidate : candidates)
             for (const settings::CursorSize size :
@@ -2138,9 +2134,9 @@ void OaLayer::check_match_redraws() {
                 const std::string at_size = " at " + std::to_string(percent) + "%";
                 current.cursor_size = size;
                 if (candidate != nullptr) {
-                    runtime_.cursor_image_ = candidate;
-                    runtime_.gui_context_.cursor_still = candidate;
-                    runtime_.gui_context_.hover_cursor_still = candidate;
+                    runtime.cursor_image_ = candidate;
+                    runtime.gui_context_.cursor_still = candidate;
+                    runtime.gui_context_.hover_cursor_still = candidate;
                 }
                 // The match's own arrow is animated by the clock, so a slow
                 // frame can step it between the reads. The three reads are
@@ -2153,15 +2149,15 @@ void OaLayer::check_match_redraws() {
                 for (int attempt = 0; attempt < kCursorReadAttempts; ++attempt) {
                     artless::Surface settled;
                     read_window(settled, true);
-                    image = runtime_.cursor_image_;
+                    image = runtime.cursor_image_;
                     require(image != nullptr, "the match shows no cursor" + at_size);
                     read_window(with_cursor, true);
                     read_window(bare_window, false);
-                    if (runtime_.cursor_image_ == image)
+                    if (runtime.cursor_image_ == image)
                         break;
                 }
                 require(
-                    runtime_.cursor_image_ == image, "the match's cursor changed between frames"
+                    runtime.cursor_image_ == image, "the match's cursor changed between frames"
                 );
                 const auto sprite_read = oa::formats::gaf::render_normal(*image);
                 require(
@@ -2208,20 +2204,20 @@ void OaLayer::check_match_redraws() {
         auto moved = std::make_shared<MarkSeen>();
         push(std::make_unique<MarkScreen>(marking, moved));
         // What was queued before goes first.
-        runtime_.run_frame(running);
+        runtime.run_frame(running);
         const int32_t before = moved->moves;
         layout::Point last{};
         for (int32_t move = 1; move <= kQueuedMoves; ++move) {
             last = {kQueuedMovesFrom.x + move * kQueuedMoveStep, kQueuedMovesFrom.y};
             SDL_Event queued{};
             queued.type = SDL_EVENT_MOUSE_MOTION;
-            queued.motion.windowID = SDL_GetWindowID(runtime_.sdl_.window);
+            queued.motion.windowID = SDL_GetWindowID(runtime.sdl_.window);
             queued.motion.x = static_cast<float>(last.x);
             queued.motion.y = static_cast<float>(last.y);
             queued.motion.xrel = static_cast<float>(kQueuedMoveStep);
             require(SDL_PushEvent(&queued), std::string("SDL_PushEvent: ") + SDL_GetError());
         }
-        runtime_.run_frame(running);
+        runtime.run_frame(running);
         require(running, "a frame ended the run");
         const kit::Point expected = layer_point(
             placement_of(marking.name), static_cast<float>(last.x), static_cast<float>(last.y)
@@ -2249,8 +2245,8 @@ void OaLayer::check_match_redraws() {
     // window, timed drawn and uploaded where it changed, then drawn and
     // uploaded whole as redraw asks. The times are told, not held to a bound.
     window_size(kTimedWindow.x, kTimedWindow.y);
-    runtime_.open_engine_settings_in_match();
-    runtime_.render();
+    runtime.open_engine_settings_in_match();
+    runtime.render();
     const auto hover_ms = [&](std::string_view name, bool whole) {
         const std::vector<layout::Rect> timed = controls_of(name, kRedrawHovers);
         double total = 0.0;
@@ -2276,19 +2272,19 @@ void OaLayer::check_match_redraws() {
                   << " ms drawn and uploaded where it changed, " << whole_ms << " ms drawn whole\n";
     };
     tell_times("settings", "Settings");
-    runtime_.take_settings_screen_action(settings::DialogAction::show_gallery);
-    runtime_.render();
+    runtime.take_settings_screen_action(settings::DialogAction::show_gallery);
+    runtime.render();
     tell_times(GalleryScreen::screen_name, "the gallery over Settings");
     tap(SDLK_ESCAPE);
     tap(SDLK_ESCAPE);
-    runtime_.leave_match();
-    runtime_.engine_settings_state().current.hud_scaling = kept_hud_scaling;
+    runtime.leave_match();
+    runtime.engine_settings_state().current.hud_scaling = kept_hud_scaling;
     require(
-        SDL_SetWindowSize(runtime_.sdl_.window, kept_width, kept_height) &&
-            SDL_SyncWindow(runtime_.sdl_.window),
+        SDL_SetWindowSize(runtime.sdl_.window, kept_width, kept_height) &&
+            SDL_SyncWindow(runtime.sdl_.window),
         "the window did not take its size back"
     );
-    runtime_.load(Screen::main_menu);
+    runtime.load(Screen::main_menu);
     forget_latched_key();
 }
 

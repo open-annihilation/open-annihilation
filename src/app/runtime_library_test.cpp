@@ -2459,7 +2459,7 @@ void Runtime::check_library() {
         tap(SDLK_ESCAPE);
     }
     render();
-    const layout::Rect in_match = OaLayer::match_button_rect(match_layout_);
+    const layout::Rect in_match = match_button_rect(match_layout_);
     const layout::Point centre{in_match.x + in_match.width / 2, in_match.y + in_match.height / 2};
     send_check_pointer(SDL_EVENT_MOUSE_MOTION, centre, 0);
     send_check_pointer(SDL_EVENT_MOUSE_BUTTON_DOWN, centre, SDL_BUTTON_LEFT);
