@@ -241,7 +241,7 @@ def run_installed(game):
     check(game, "key", "kingdoms", [{"kind": "key_down", "scancode": code} for code in (79, 40)])
     check(game, "pad", "totala", [{"kind": "pad_down", "button": name}
                                   for name in ("right", "left", "a")])
-    check(game, "touch", "kingdoms", [{"kind": kind, "x": 1203, "y": 702}
+    check(game, "touch", "kingdoms", [{"kind": kind, "x": 1203, "y": 761}
                                       for kind in ("finger_down", "finger_up")])
 
 

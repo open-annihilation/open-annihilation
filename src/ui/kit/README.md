@@ -238,6 +238,8 @@ contract from version 15 (`src/app/include/oa/app/extension.hpp`).
   draws that icon on the badge, and `by_colour` colours the byline.
 - `canvas.hpp`: the canvas the components draw on, `Canvas`, in its two
   forms, and the primitives every draw function draws through: `fill_rect`,
+  `fill_gradient` (one colour into another down a rectangle, a step a row of
+  the canvas's own pixels, for the ground behind a whole screen),
   `blend_rect`, `outline_rect`, `bevel_rect`, `rule_rect`, `box_text`,
   `measure_text`, `draw_picture`, `draw_mark`, `clipped` and `placed_at`;
   and, for a shape worked out at the canvas's own pixels, `covered_pixels`

@@ -2395,6 +2395,7 @@ void draw_art_card(const Canvas& canvas, const Rect& rect, const ArtCardLook& lo
             return measure_text(canvas, TextLevel::small, text);
         };
         WrapRules rules;
+        rules.newlines = true;
         rules.most_lines = 2;
         rules.break_word = [&detail_measure, text_w](std::string_view word) {
             return path_break(word, text_w, detail_measure);

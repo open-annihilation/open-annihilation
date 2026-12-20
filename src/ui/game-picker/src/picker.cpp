@@ -22,6 +22,13 @@ using oa::data::languages::interface_text;
 constexpr int minimum_layout_width = 320;
 constexpr int minimum_layout_height = 320;
 constexpr int max_card_width = 450;
+/// The logo's side above the title, in points, and the least it is drawn there.
+constexpr int logo_side_most = 72;
+constexpr int logo_side_least = 40;
+/// The room between the logo and the title under it.
+constexpr int logo_gap = 8;
+/// The least a picture's height is cropped to for the logo, in percent of its width.
+constexpr int cropped_art_percent = 56;
 
 std::string_view state_english_of(Presence presence) noexcept {
     switch (presence) {
@@ -195,16 +202,25 @@ void layout(Screen& screen, int width, int height) {
     const int body_h = kit::art_card_body_height(probe, buttons_h);
 
     const int fixed_h = title_h + title_gap + body_h + footer_gap + footer_h;
-    const int available_art = h - 2 * outer_pad - fixed_h;
-    const int ideal_art = card_w * 56 / 100;
-    const int max_art = screen.size_class == kit::SizeClass::compact ? 176 : 260;
-    const int art_h = std::clamp(std::min(ideal_art, available_art), 48, max_art);
+    // Room for the pictures, and for the logo above the title.
+    const int spare = h - 2 * outer_pad - fixed_h;
+    const int logo_room = spare - logo_gap - card_w * cropped_art_percent / 100;
+    const bool logo_above = logo_room >= logo_side_least;
+    const int logo_side = logo_above ? std::min(logo_room, logo_side_most) : title_h;
+    const int logo_h = logo_above ? logo_side + logo_gap : 0;
+    // A whole menu inside the card's border, four across by three down.
+    const int whole_art = (card_w - 2) * 3 / 4;
+    const int art_h = std::max(std::min(whole_art, spare - logo_h), 48);
     const int card_h = art_h + body_h;
-    const int total_h = title_h + title_gap + card_h + footer_gap + footer_h;
+    const int total_h = logo_h + title_h + title_gap + card_h + footer_gap + footer_h;
     const int top_y = std::max(outer_pad / 2, (h - total_h) / 2);
 
-    screen.title_bounds = {content_x, top_y, content_w, title_h};
-    const int cards_y = top_y + title_h + title_gap;
+    const int title_y = top_y + logo_h;
+    screen.logo_bounds = {
+        logo_above ? (w - logo_side) / 2 : content_x, top_y, logo_side, logo_side
+    };
+    screen.title_bounds = {content_x, title_y, content_w, title_h};
+    const int cards_y = title_y + title_h + title_gap;
     screen.footer_bounds = {content_x, cards_y + card_h + footer_gap, content_w, footer_h};
 
     probe.art_height = art_h;

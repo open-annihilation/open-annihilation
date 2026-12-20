@@ -1,12 +1,12 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Choose a game, in the neutral tones, loading card art from installed or
-// demo data, and where that choice starts.
+// Choose a game, in the neutral tones, with the pictures the game carries for
+// it, and where that choice starts.
 #include "oa/app/shell/game_picker.hpp"
 
 #include "oa/app/shell/tone_for_game.hpp"
-#include "oa/formats/hpi.hpp"
+#include "oa/app/shell/window_icon.hpp"
 #include "oa/formats/jpeg.hpp"
 #include "oa/platform/files.hpp"
 #include "oa/ui/kit/canvas.hpp"
@@ -14,10 +14,11 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <exception>
 #include <ostream>
 #include <span>
+#include <string>
 #include <string_view>
+#include <utility>
 
 namespace oa::app {
 namespace {
@@ -48,67 +49,23 @@ rgba_from_rgb(std::span<const uint8_t> rgb, uint32_t width, uint32_t height, uin
     return art;
 }
 
-/// Decodes a PCX resource from a mounted store into card art.
-[[nodiscard]] oa::ui::game_picker::CardArt
-decode_store_pcx(const oa::AssetStore& store, std::string_view path) {
-    const auto data = store.read_if_present(path);
-    if (!data)
-        return {};
-    const auto decoded = oa::decode_pcx(data->bytes);
-    if (!decoded.ok())
-        return {};
-    const oa::Image& image = *decoded.value;
-    return rgba_from_rgb(image.rgb, image.width, image.height, image.width * 3U);
-}
-
-/// Decodes a JPEG resource from a mounted store into card art.
-[[nodiscard]] oa::ui::game_picker::CardArt
-decode_store_jpeg(const oa::AssetStore& store, std::string_view path) {
-    const auto data = store.read_if_present(path);
-    if (!data)
-        return {};
-    const auto decoded = oa::formats::jpeg::decode(data->bytes);
-    if (decoded.error != oa::formats::jpeg::Error::none)
-        return {};
+/// Decodes one of the pictures the game carries into card art.
+[[nodiscard]] oa::ui::game_picker::CardArt decode_menu(std::span<const uint8_t> jpeg) {
+    const auto decoded = oa::formats::jpeg::decode(jpeg);
+    // A refused file comes back with no components.
     if (decoded.picture.color_components != 3)
         return {};
-    const auto& pic = decoded.picture;
-    return rgba_from_rgb(pic.pixels, pic.width, pic.height, pic.bytes_per_row);
+    const auto& picture = decoded.picture;
+    return rgba_from_rgb(picture.pixels, picture.width, picture.height, picture.bytes_per_row);
 }
 
-/// Loads Total Annihilation's menu backdrop from an installed or demo folder.
-[[nodiscard]] oa::ui::game_picker::CardArt load_totala_art(const std::filesystem::path& folder) {
-    if (folder.empty())
+/// Decodes the app icon, whole, as the logo.
+[[nodiscard]] oa::ui::game_picker::CardArt decode_logo() {
+    WindowIcon icon;
+    std::string error;
+    if (!decode_window_icon(window_icon_png(), icon, error))
         return {};
-    try {
-        oa::AssetStore store(folder);
-        static_cast<void>(store.discover("31"));
-        for (const std::string_view candidate :
-             {"bitmaps/frontendx.pcx", "bitmaps/frontend.pcx", "bitmaps/loadgame2bg.pcx"}) {
-            if (auto art = decode_store_pcx(store, candidate); art.valid())
-                return art;
-        }
-    } catch (const std::exception&) {
-        return {};
-    }
-    return {};
-}
-
-/// Loads Kingdoms' title backdrop from an installed or demo folder.
-[[nodiscard]] oa::ui::game_picker::CardArt load_kingdoms_art(const std::filesystem::path& folder) {
-    if (folder.empty())
-        return {};
-    try {
-        oa::AssetStore store(folder);
-        static_cast<void>(store.discover(oa::kingdoms_discovery_plan()));
-        if (auto art = decode_store_jpeg(store, "anims/TitleScreen.jpg"); art.valid())
-            return art;
-        if (auto art = decode_store_pcx(store, "bitmaps/initscreen.pcx"); art.valid())
-            return art;
-    } catch (const std::exception&) {
-        return {};
-    }
-    return {};
+    return {icon.width, icon.height, std::move(icon.pixels)};
 }
 
 } // namespace
@@ -116,7 +73,11 @@ decode_store_jpeg(const oa::AssetStore& store, std::string_view path) {
 oa::ui::game_picker::Screen
 open_game_picker(const oa::ui::game_picker::Installs& installs, int width, int height) {
     select_tone_set(nullptr);
-    return oa::ui::game_picker::open(installs, width, height);
+    oa::ui::game_picker::Screen screen = oa::ui::game_picker::open(installs, width, height);
+    screen.cards[0].art = decode_menu(totala_menu_jpeg());
+    screen.cards[1].art = decode_menu(kingdoms_menu_jpeg());
+    screen.logo = decode_logo();
+    return screen;
 }
 
 PickerLaunch launch_for(oa::ui::game_picker::Action action) {
@@ -187,24 +148,6 @@ oa::ui::game_picker::Installs installs_present(
     if (!kingdoms_folder.empty())
         installs.kingdoms_folder = oa::platform::path_to_utf8(kingdoms_folder);
     return installs;
-}
-
-void load_picker_art(
-    oa::ui::game_picker::Screen& screen,
-    const std::filesystem::path& totala_folder,
-    const std::filesystem::path& totala_demo,
-    const std::filesystem::path& kingdoms_folder,
-    const std::filesystem::path& kingdoms_demo
-) {
-    auto ta_art = load_totala_art(totala_folder);
-    if (!ta_art.valid())
-        ta_art = load_totala_art(totala_demo);
-    screen.cards[0].art = std::move(ta_art);
-
-    auto tak_art = load_kingdoms_art(kingdoms_folder);
-    if (!tak_art.valid())
-        tak_art = load_kingdoms_art(kingdoms_demo);
-    screen.cards[1].art = std::move(tak_art);
 }
 
 void note_the_picker(std::ostream& out, const oa::ui::game_picker::Screen& screen, bool quiet) {

@@ -3,10 +3,10 @@
 
 // Choose a game, drawn before either game is playing. Two cards in the
 // neutral tones laid out at the window's own size in points and drawn
-// through the OA UI kit at the display's real pixels. Each card names the
-// game, shows art from the player's data when present, explains its state,
-// and offers its main action with Play the Demo beneath it. No window is
-// opened.
+// through the OA UI kit at the display's real pixels, on a gradient, under
+// the Open Annihilation logo. Each card shows its game's main menu, names the
+// game, explains its state, and offers its main action with Play the Demo
+// beneath it. No window is opened.
 #pragma once
 
 #include "oa/ui/kit/canvas.hpp"
@@ -109,7 +109,7 @@ struct Control {
     Action action{Action::none};
 };
 
-/// Decoded RGBA game art shown on a card when the player's data provides it.
+/// A decoded RGBA picture the screen shows: a game's main menu, or the logo.
 struct CardArt {
     uint32_t width{};          ///< pixels across
     uint32_t height{};         ///< pixels down
@@ -131,7 +131,7 @@ struct Card {
     Presence presence{Presence::not_found};
     const char* name{};       ///< the game's name, in English
     std::string folder{};     ///< UTF-8 folder path when found; empty otherwise
-    CardArt art{};            ///< game art from the player's data; empty when absent
+    CardArt art{};            ///< the game's main menu; empty shows the neutral well
     kit::Rect bounds{};       ///< card rectangle, in points
     kit::Rect art_bounds{};   ///< art banner at the top of the card, in points
     kit::Rect name_bounds{};  ///< game title box inside the card, in points
@@ -146,8 +146,10 @@ struct Screen {
     int width{default_width};                         ///< layout width, in points
     int height{default_height};                       ///< layout height, in points
     kit::SizeClass size_class{kit::SizeClass::large}; ///< kit size class for this window
-    kit::Rect title_bounds{};                         ///< screen title box, in points
-    kit::Rect footer_bounds{};                        ///< footer box, in points
+    CardArt logo{};            ///< the Open Annihilation logo; empty draws the kit's small mark
+    kit::Rect logo_bounds{};   ///< the logo's square, in points
+    kit::Rect title_bounds{};  ///< screen title box, in points
+    kit::Rect footer_bounds{}; ///< footer box, in points
     std::array<Card, 2> cards{};
     std::array<Control, 4> controls{};
     int control_count{0};
@@ -197,7 +199,13 @@ struct Screen {
 [[nodiscard]] Screen
 open(const Installs& installs, int width = default_width, int height = default_height);
 
-/// Recomputes card and control rectangles for a window size in points.
+/// Recomputes the logo's, the cards' and the controls' rectangles for a window
+/// size in points.
+///
+/// The logo stands above the title and each picture is its menu's own shape,
+/// four across by three down. A shorter window crops the pictures first, then
+/// makes the logo smaller, and one with no room above the title puts the logo
+/// at the left end of the title's row.
 ///
 /// @param[in,out] screen the screen
 /// @param width window width, in points

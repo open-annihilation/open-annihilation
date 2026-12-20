@@ -798,8 +798,10 @@ or captures of them, apart from the small screenshots that show the
 standard hacks on their pages, in `docs/mods/standard-hacks/images/`, the
 sections of the settings, in `docs/images/settings/`, the UI kit gallery on
 three windows, in `docs/images/ui-kit/`, the Brain Lab guide's matches,
-in `docs/images/brain-lab/`, and the trailer's
-picture at the top of the README, `docs/images/trailer.jpg`.
+in `docs/images/brain-lab/`, the trailer's
+picture at the top of the README, `docs/images/trailer.jpg`, and the two main
+menus the game picker shows, in `res/game-picker/`
+([res/README.md](../../res/README.md)).
 
 The settings pictures are drawn, not edited by hand.
 `oa-ui-engine-settings-pictures DIRECTORY` (built with the tests) draws

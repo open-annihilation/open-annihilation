@@ -3271,7 +3271,6 @@ std::optional<ChosenStart> pick_game(
         folders.kingdoms
     );
     auto screen = open_game_picker(installs, frame.area.width, frame.area.height);
-    load_picker_art(screen, folders.ta, folders.ta_demo, folders.kingdoms, folders.tak_demo);
 
     namespace text = oa::platform::text_font;
     auto fonts = text::FontStack::open(text::bundled_font_directory());

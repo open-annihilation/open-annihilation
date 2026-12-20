@@ -473,8 +473,10 @@ struct ArtCardLook {
     /// leaving an empty block. Empty
     /// draws the framed well alone.
     std::string placeholder{};
-    std::string title{};  ///< heading, in TextLevel::label, already looked up
-    std::string detail{}; ///< state or guidance line, in TextLevel::small, already looked up
+    std::string title{}; ///< heading, in TextLevel::label, already looked up
+    /// State or guidance, in TextLevel::small, already looked up: two lines at
+    /// most, a new line in it starting the second.
+    std::string detail{};
     /// Detail line's colour; unset uses colour::text_tertiary.
     std::optional<Colour> detail_colour{};
     bool show_detail_dot{false};   ///< draws a small round status mark before the detail line

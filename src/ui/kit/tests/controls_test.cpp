@@ -1879,6 +1879,30 @@ void cover_pictures_crop_where_asked_and_round_their_tops() {
     OA_CHECK(below.r == 220 && below.g == 0);
 }
 
+/// A new line in an art card's detail starts its second line, under the
+/// first.
+void a_new_line_starts_the_details_second_line() {
+    const kit::Rect card{0, 0, 220, 200};
+    kit::ArtCardLook look;
+    look.art_height = 60;
+    look.size_class = kit::SizeClass::large;
+    const kit::ArtCardLayout laid = kit::art_card_layout(card, look);
+    const auto second_line_ink = [&](const char* detail) {
+        renderer::Surface surface = black(220, 200);
+        look.detail = detail;
+        kit::draw_art_card(canvas_on(surface), card, look);
+        int ink = 0;
+        for (int32_t y = laid.detail.y + laid.detail.height / 2;
+             y < laid.detail.y + laid.detail.height;
+             ++y)
+            for (int32_t x = laid.detail.x; x < laid.detail.x + laid.detail.width; ++x)
+                ink += pixel(surface, x, y) == kit::colour::panel ? 0 : 1;
+        return ink;
+    };
+    OA_CHECK(second_line_ink("Not found") == 0);
+    OA_CHECK(second_line_ink("Not found\nPoint") > 0);
+}
+
 /// An empty well too short for more than one line sets its message on one
 /// line.
 void a_short_well_keeps_its_message_to_one_line() {
@@ -1948,6 +1972,7 @@ int main() {
     maker_marks_sit_under_the_icon();
     art_card_and_cover_picture_draw_cleanly();
     cover_pictures_crop_where_asked_and_round_their_tops();
+    a_new_line_starts_the_details_second_line();
     a_short_well_keeps_its_message_to_one_line();
     return oa::test::check_exit_status();
 }

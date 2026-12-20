@@ -34,7 +34,8 @@ the [Code of Conduct](CODE_OF_CONDUCT.md).
   it is decoded, or the results of the simulation needs an issue first, so
   that the reason can be agreed before the work is done.
 - Game data never enters the repository: no archives, maps, sounds, movies or
-  captures of them, apart from the documentation's small screenshots
+  captures of them, apart from the documentation's small screenshots and the
+  two main menus the game picker shows
   ([conventions](docs/development/conventions.md#application-extensions-and-runsh)).
   Tests read the player's installation (see
   [Build and test](#build-and-test)).
@@ -212,6 +213,7 @@ oa-tool decode-pcx INPUT.pcx OUTPUT.ppm|OUTPUT.png
 | `tools` | Bootstrap, launcher and check scripts, `oa-tool` and the `oa-platform` probe |
 | `docs` | The conventions, the testing guide and the index of every document |
 | `branding` | The Open Annihilation icon and the icons made from it (`tools/make_icons.py`); not under the project's licence (see [COPYRIGHT](COPYRIGHT)) |
+| `res` | Pictures the game carries: the two main menus the game picker shows ([res/README.md](res/README.md)) |
 
 A module uses modules of its own row and of the rows above it in this
 table, except that the platform layer and the formats do not use each other

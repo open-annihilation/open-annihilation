@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <iosfwd>
+#include <span>
 
 namespace oa::ui::kit {
 struct Canvas;
@@ -43,7 +44,8 @@ struct PickerLaunch {
 };
 
 /// Opens Choose a game in the neutral tones, laid out for a window of the
-/// given size in points.
+/// given size in points, with its pictures: each game's main menu on its card,
+/// whether or not that game is on the machine, and the Open Annihilation logo.
 ///
 /// @param installs what is on the machine
 /// @param width window width, in points
@@ -86,21 +88,15 @@ struct PickerLaunch {
     const std::filesystem::path& kingdoms_folder = {}
 );
 
-/// Loads each card's game art from the player's installed or demo data, when
-/// present. A missing or unreadable archive leaves that card's art empty.
+/// Returns the picture of Total Annihilation's main menu the game embeds.
 ///
-/// @param[in,out] screen the open picker whose cards receive decoded art
-/// @param totala_folder full Total Annihilation folder, or empty
-/// @param totala_demo Total Annihilation demo folder, or empty
-/// @param kingdoms_folder full Kingdoms folder, or empty
-/// @param kingdoms_demo Kingdoms demo folder, or empty
-void load_picker_art(
-    oa::ui::game_picker::Screen& screen,
-    const std::filesystem::path& totala_folder,
-    const std::filesystem::path& totala_demo,
-    const std::filesystem::path& kingdoms_folder,
-    const std::filesystem::path& kingdoms_demo
-);
+/// @return a JPEG file of 640 by 480 pixels, which lasts as long as the program
+[[nodiscard]] std::span<const uint8_t> totala_menu_jpeg();
+
+/// Returns the picture of Kingdoms' main menu the game embeds.
+///
+/// @return a JPEG file of 640 by 480 pixels, which lasts as long as the program
+[[nodiscard]] std::span<const uint8_t> kingdoms_menu_jpeg();
 
 /// Writes the line the running choice check reads.
 ///

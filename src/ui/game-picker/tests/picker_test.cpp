@@ -14,12 +14,14 @@
 #include "oa/ui/paint/painter.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace {
 
@@ -345,18 +347,21 @@ void card_places_and_the_smallest_room() {
     const picker::Screen screen = picker::open(machine(true, false, false, false), 1280, 800);
     const picker::Card& left = screen.cards[0];
     const picker::Card& right = screen.cards[1];
-    OA_CHECK(left.bounds.x == 174 && left.bounds.y == 176);
-    OA_CHECK(left.bounds.width == 450 && left.bounds.height == 461);
-    OA_CHECK(left.art_bounds.height == 252);
+    OA_CHECK(left.bounds.x == 174 && left.bounds.y == 174);
+    OA_CHECK(left.bounds.width == 450 && left.bounds.height == 545);
+    // A whole menu, 640 by 480, at the card's width.
+    OA_CHECK(left.art_bounds.width == 448 && left.art_bounds.height == 336);
     OA_CHECK(right.bounds.x == 656);
-    OA_CHECK(screen.title_bounds.y == 116);
-    OA_CHECK(screen.footer_bounds.y == 661);
+    OA_CHECK(screen.logo_bounds.x == 604 && screen.logo_bounds.y == 34);
+    OA_CHECK(screen.logo_bounds.width == 72 && screen.logo_bounds.height == 72);
+    OA_CHECK(screen.title_bounds.y == 114);
+    OA_CHECK(screen.footer_bounds.y == 743);
     // As much room right of the cards as left of them.
     OA_CHECK(1280 - (right.bounds.x + right.bounds.width) == left.bounds.x);
 
     const picker::Screen wide = picker::open(machine(true, false, false, false), 1920, 1080);
-    OA_CHECK(wide.cards[0].bounds.x == 494 && wide.cards[0].bounds.y == 316);
-    OA_CHECK(wide.cards[0].bounds.width == 450 && wide.cards[0].bounds.height == 461);
+    OA_CHECK(wide.cards[0].bounds.x == 494 && wide.cards[0].bounds.y == 314);
+    OA_CHECK(wide.cards[0].bounds.width == 450 && wide.cards[0].bounds.height == 545);
     OA_CHECK(wide.cards[1].bounds.x == 976);
     OA_CHECK(1920 - (wide.cards[1].bounds.x + 450) == wide.cards[0].bounds.x);
 
@@ -369,6 +374,61 @@ void card_places_and_the_smallest_room() {
     OA_CHECK(small.width == 320 && small.height == 320);
     picker::layout(small, 321, 321);
     OA_CHECK(small.width == 321 && small.height == 321);
+}
+
+/// The logo stands above the title where there is room, smaller in a shorter
+/// window, and at the left end of the title's row in the shortest, where the
+/// pictures keep the height.
+void the_logo_keeps_to_the_top() {
+    const picker::Installs none = machine(false, false, false, false);
+    for (const auto& [w, h] : {std::pair{1280, 800}, {1280, 720}, {1024, 768}, {1920, 1080}}) {
+        const picker::Screen screen = picker::open(none, w, h);
+        const kit::Rect& logo = screen.logo_bounds;
+        OA_CHECK(logo.width == 72 && logo.height == 72);
+        OA_CHECK(logo.x == (w - 72) / 2 && logo.y >= 0);
+        OA_CHECK(logo.y + logo.height < screen.title_bounds.y);
+        // At least the cropped picture, and never taller than the whole menu.
+        const kit::Rect& art = screen.cards[0].art_bounds;
+        OA_CHECK(art.height >= screen.cards[0].bounds.width * 56 / 100);
+        OA_CHECK(art.height <= art.width * 3 / 4);
+    }
+    for (const auto& [w, h] : {std::pair{640, 480}, {852, 393}}) {
+        const picker::Screen screen = picker::open(none, w, h);
+        const kit::Rect& logo = screen.logo_bounds;
+        OA_CHECK(logo.x == screen.title_bounds.x && logo.y == screen.title_bounds.y);
+        OA_CHECK(logo.width == screen.title_bounds.height && logo.height == logo.width);
+        OA_CHECK(logo.x + logo.width < w / 2 - logo.width);
+        OA_CHECK(logo.y + logo.height <= screen.cards[0].bounds.y);
+    }
+    // 619 points is the first height with room for the least logo, 40 points,
+    // over pictures cropped to 56 percent of the card's width. One point less
+    // gives that room to the pictures.
+    const picker::Screen least = picker::open(none, 1280, 619);
+    OA_CHECK(least.logo_bounds.x == 620 && least.logo_bounds.y == 18);
+    OA_CHECK(least.logo_bounds.width == 40 && least.logo_bounds.height == 40);
+    OA_CHECK(least.title_bounds.y == 66 && least.footer_bounds.y == 579);
+    OA_CHECK(least.cards[0].art_bounds.height == 252);
+    const picker::Screen below = picker::open(none, 1280, 618);
+    OA_CHECK(below.logo_bounds.width == 32 && below.logo_bounds.y == below.title_bounds.y);
+    OA_CHECK(below.title_bounds.y == 18 && below.footer_bounds.y == 578);
+    OA_CHECK(below.cards[0].art_bounds.height == 299);
+    // The picture's height is three quarters of its own width, rounded down.
+    const picker::Screen odd = picker::open(none, 702, 1200);
+    OA_CHECK(odd.cards[0].art_bounds.width == 321 && odd.cards[0].art_bounds.height == 240);
+    // The smallest window keeps 48 points of each picture.
+    const picker::Screen smallest = picker::open(none, 320, 320);
+    OA_CHECK(smallest.cards[0].art_bounds.height == 48);
+    OA_CHECK(smallest.title_bounds.y == 8 && smallest.footer_bounds.y == 292);
+    // Between the two, every height keeps everything apart and in the window.
+    for (int h = 393; h <= 900; ++h) {
+        const picker::Screen screen = picker::open(none, 1280, h);
+        OA_CHECK(screen.logo_bounds.width <= 72 && screen.logo_bounds.y >= 0);
+        OA_CHECK(
+            screen.logo_bounds.y + screen.logo_bounds.height < screen.title_bounds.y ||
+            screen.logo_bounds.y == screen.title_bounds.y
+        );
+        OA_CHECK(screen.footer_bounds.y + screen.footer_bounds.height <= h);
+    }
 }
 
 /// Card art counts only when every pixel is there.
@@ -480,6 +540,26 @@ int count_non_colour_pixels(
     return count;
 }
 
+/// Counts a box's pixels that differ from their row's first pixel in the
+/// window, which is the gradient ground alone.
+int ink_on_the_ground(const paint::Canvas& canvas, const kit::Rect& box, int scale) {
+    int count = 0;
+    for (int row = box.y * scale; row < (box.y + box.height) * scale; ++row)
+        for (int col = box.x * scale; col < (box.x + box.width) * scale; ++col)
+            count += paint::pixel_at(canvas, col, row) == paint::pixel_at(canvas, 0, row) ? 0 : 1;
+    return count;
+}
+
+/// A picture of one colour.
+picker::CardArt plain_picture(uint32_t width, uint32_t height, kit::Colour ink) {
+    picker::CardArt art;
+    art.width = width;
+    art.height = height;
+    for (std::size_t i = 0; i < std::size_t{width} * height; ++i)
+        art.rgba.insert(art.rgba.end(), {ink.r, ink.g, ink.b, uint8_t{255}});
+    return art;
+}
+
 /// Smooth high-DPI painting: real window pixels at 1280x800 and 2560x1600 (2x),
 /// identical primary button fill on both twins, outlined secondary buttons,
 /// single focus ring, card art and sharper 2x text ink.
@@ -494,15 +574,8 @@ void smooth_high_dpi_and_button_styles() {
         machine(true, true, false, false, "/games/Total Annihilation", "/games/Kingdoms"), 1280, 800
     );
     // Attach synthetic art to the left card and leave the right card with the neutral plate.
-    screen.cards[0].art.width = 64;
-    screen.cards[0].art.height = 48;
-    screen.cards[0].art.rgba.resize(64U * 48U * 4U);
-    for (std::size_t i = 0; i < 64U * 48U; ++i) {
-        screen.cards[0].art.rgba[i * 4U + 0U] = 180;
-        screen.cards[0].art.rgba[i * 4U + 1U] = 40;
-        screen.cards[0].art.rgba[i * 4U + 2U] = 30;
-        screen.cards[0].art.rgba[i * 4U + 3U] = 255;
-    }
+    screen.cards[0].art = plain_picture(64, 48, {180, 40, 30});
+    screen.logo = plain_picture(16, 16, {20, 60, 210});
 
     kit::Fonts type;
     type.modern = fonts.get();
@@ -518,9 +591,19 @@ void smooth_high_dpi_and_button_styles() {
     kit_1x.smooth.scale_percent = 100;
     picker::draw(screen, kit_1x);
 
-    // Whole 1280x800 window is painted with the neutral band (no 640x480 letterbox).
-    OA_CHECK(same_rgba(paint::pixel_at(canvas_1x, 0, 0), kit::colour::band.get()));
-    OA_CHECK(same_rgba(paint::pixel_at(canvas_1x, 1279, 799), kit::colour::band.get()));
+    // The gradient fills the whole 1280x800 window, from its first row to its last.
+    OA_CHECK(same_rgba(paint::pixel_at(canvas_1x, 0, 0), kit::colour::panel.get()));
+    OA_CHECK(same_rgba(paint::pixel_at(canvas_1x, 1279, 799), kit::colour::backdrop.get()));
+    const paint::Rgba middle = paint::pixel_at(canvas_1x, 0, 400);
+    OA_CHECK(middle.r < kit::colour::panel.r && middle.r > kit::colour::backdrop.r);
+
+    // The logo fills its square above the title, and nothing beside it.
+    const kit::Rect& logo = screen.logo_bounds;
+    OA_CHECK(same_rgba(paint::pixel_at(canvas_1x, logo.x, logo.y), {20, 60, 210}));
+    OA_CHECK(same_rgba(
+        paint::pixel_at(canvas_1x, logo.x + logo.width - 1, logo.y + logo.height - 1), {20, 60, 210}
+    ));
+    OA_CHECK(ink_on_the_ground(canvas_1x, {0, logo.y, 1280, logo.height}, 1) == 72 * 72);
 
     // Left card art painted red inside the art banner.
     const auto& left_art = screen.cards[0].art_bounds;
@@ -590,23 +673,9 @@ void smooth_high_dpi_and_button_styles() {
     kit_2x.smooth.scale_percent = 200;
     picker::draw(screen, kit_2x);
 
-    OA_CHECK(same_rgba(paint::pixel_at(canvas_2x, 2559, 1599), kit::colour::band.get()));
-    const int title_ink_1x = count_non_colour_pixels(
-        canvas_1x,
-        screen.title_bounds.x,
-        screen.title_bounds.y,
-        screen.title_bounds.width,
-        screen.title_bounds.height,
-        kit::colour::band.get()
-    );
-    const int title_ink_2x = count_non_colour_pixels(
-        canvas_2x,
-        screen.title_bounds.x * 2,
-        screen.title_bounds.y * 2,
-        screen.title_bounds.width * 2,
-        screen.title_bounds.height * 2,
-        kit::colour::band.get()
-    );
+    OA_CHECK(same_rgba(paint::pixel_at(canvas_2x, 2559, 1599), kit::colour::backdrop.get()));
+    const int title_ink_1x = ink_on_the_ground(canvas_1x, screen.title_bounds, 1);
+    const int title_ink_2x = ink_on_the_ground(canvas_2x, screen.title_bounds, 2);
     OA_CHECK(title_ink_1x > 0);
     OA_CHECK(title_ink_2x > title_ink_1x * 3);
 }
@@ -707,11 +776,113 @@ void not_found_card_has_no_tall_empty_block() {
     }
 }
 
-/// The band is the neutral token. Changing the set afterwards changes the
-/// token and leaves the drawn pixel.
-void the_band_is_neutral() {
+/// A card whose game is not found shows its picture, and what to do on the
+/// line under Not found.
+void a_not_found_card_shows_its_menu_and_what_to_do() {
+    const auto fonts =
+        oa::platform::text_font::FontStack::open(oa::platform::text_font::bundled_font_directory());
+    OA_CHECK(fonts != nullptr);
+    if (!fonts)
+        return;
+    const auto second_line_ink = [&fonts](const picker::Installs& installs) {
+        picker::Screen screen = picker::open(installs, 1280, 800);
+        for (picker::Card& card : screen.cards)
+            card.art = plain_picture(64, 48, {180, 40, 30});
+        kit::Fonts type;
+        type.modern = fonts.get();
+        type.size_class = screen.size_class;
+        paint::Canvas pixels = paint::make_canvas(1280, 800);
+        paint::Painter painter(pixels);
+        kit::Canvas canvas;
+        canvas.fonts = &type;
+        canvas.smooth.painter = &painter;
+        canvas.smooth.fonts = fonts.get();
+        picker::draw(screen, canvas);
+        for (const picker::Card& card : screen.cards) {
+            const kit::Rect& art = card.art_bounds;
+            OA_CHECK(same_rgba(
+                paint::pixel_at(pixels, art.x + art.width / 2, art.y + art.height / 2),
+                {180, 40, 30}
+            ));
+        }
+        const kit::Rect& state = screen.cards[1].state_bounds;
+        return count_non_colour_pixels(
+            pixels,
+            state.x,
+            state.y + state.height / 2,
+            state.width,
+            state.height / 2,
+            kit::colour::panel.get()
+        );
+    };
+    OA_CHECK(second_line_ink(machine(false, false, false, false)) > 0);
+    OA_CHECK(second_line_ink(machine(false, false, true, true)) == 0);
+}
+
+/// The rows of each 480-row menu its game's name is drawn in, on the pictures
+/// in res/game-picker, stay whole in the low banner of a phone's window.
+void a_low_banner_keeps_each_games_name() {
+    constexpr kit::Colour name_ink{200, 180, 40};
+    constexpr kit::Colour other_ink{10, 20, 120};
+    constexpr std::array<std::pair<uint32_t, uint32_t>, 2> name_rows{{{120, 274}, {40, 178}}};
+    picker::Screen screen = picker::open(machine(true, true, false, false), 852, 393);
+    for (std::size_t i = 0; i < 2; ++i) {
+        picker::CardArt& art = screen.cards[i].art;
+        art = plain_picture(640, 480, other_ink);
+        const picker::CardArt name =
+            plain_picture(640, name_rows[i].second - name_rows[i].first, name_ink);
+        std::copy(
+            name.rgba.begin(),
+            name.rgba.end(),
+            art.rgba.begin() + static_cast<std::ptrdiff_t>(name_rows[i].first * 640U * 4U)
+        );
+    }
+    paint::Canvas pixels = paint::make_canvas(852, 393);
+    paint::Painter painter(pixels);
+    kit::Canvas canvas;
+    canvas.smooth.painter = &painter;
+    picker::draw(screen, canvas);
+    for (const picker::Card& card : screen.cards) {
+        const kit::Rect& art = card.art_bounds;
+        const int x = art.x + art.width / 2;
+        OA_CHECK(art.height < art.width / 3);
+        OA_CHECK(same_rgba(paint::pixel_at(pixels, x, art.y), other_ink));
+        OA_CHECK(same_rgba(paint::pixel_at(pixels, x, art.y + art.height / 2), name_ink));
+        OA_CHECK(same_rgba(paint::pixel_at(pixels, x, art.y + art.height - 1), other_ink));
+    }
+}
+
+/// A cropped menu is cut a tenth of the way down for Kingdoms and 36 percent
+/// of the way down for Total Annihilation. The pictures here hold each row's
+/// own number as its red, so the banner's first pixel tells where it is cut:
+/// 166 of the 480 rows show at 852 by 393, which leaves 314 to cut.
+void a_low_banner_is_cut_where_each_game_asks() {
+    picker::Screen screen = picker::open(machine(true, true, false, false), 852, 393);
+    picker::CardArt rows = plain_picture(640, 480, {0, 0, 0});
+    for (std::size_t i = 0; i < rows.rgba.size(); i += 4)
+        rows.rgba[i] = static_cast<uint8_t>(std::min<std::size_t>(i / (640U * 4U), 255U));
+    screen.cards[0].art = rows;
+    screen.cards[1].art = rows;
+    paint::Canvas pixels = paint::make_canvas(852, 393);
+    paint::Painter painter(pixels);
+    kit::Canvas canvas;
+    canvas.smooth.painter = &painter;
+    picker::draw(screen, canvas);
+    const auto first_row = [&](const picker::Card& card) {
+        const kit::Rect& art = card.art_bounds;
+        return int{paint::pixel_at(pixels, art.x + art.width / 2, art.y).r};
+    };
+    const int totala = first_row(screen.cards[0]);
+    const int kingdoms = first_row(screen.cards[1]);
+    OA_CHECK(totala >= 113 && totala <= 114);
+    OA_CHECK(kingdoms >= 31 && kingdoms <= 32);
+}
+
+/// The ground is drawn in the neutral tokens. Changing the set afterwards
+/// changes the token and leaves the drawn pixel.
+void the_ground_is_neutral() {
     kit::set_active_tone_set(kit::ToneSet::total_annihilation);
-    const kit::Colour totala = kit::colour::band.get();
+    const kit::Colour totala = kit::colour::panel.get();
     oa::ui::frontend_renderer::Surface surface;
     surface.width = 640;
     surface.height = 480;
@@ -719,13 +890,13 @@ void the_band_is_neutral() {
     const kit::Canvas canvas{&surface, {0, 0, 1, {}}, nullptr, {}};
     const picker::Screen screen = picker::open(machine(true, true, false, false), 640, 480);
     picker::draw(screen, canvas);
-    const kit::Colour neutral = kit::colour::band.get();
+    const kit::Colour neutral = kit::colour::panel.get();
     OA_CHECK(!(neutral == totala));
     OA_CHECK(surface.rgb[0] == neutral.r);
     OA_CHECK(surface.rgb[1] == neutral.g);
     OA_CHECK(surface.rgb[2] == neutral.b);
     kit::set_active_tone_set(kit::ToneSet::total_annihilation);
-    const kit::Colour later = kit::colour::band.get();
+    const kit::Colour later = kit::colour::panel.get();
     OA_CHECK(later == totala);
     OA_CHECK(surface.rgb[0] == neutral.r);
     OA_CHECK(surface.rgb[1] == neutral.g);
@@ -768,11 +939,15 @@ int main() {
     a_phone_says_set_up();
     responsive_layout_and_proportions();
     card_places_and_the_smallest_room();
+    the_logo_keeps_to_the_top();
     card_art_is_whole_or_empty();
     pointer_hover_and_finger();
     smooth_high_dpi_and_button_styles();
     not_found_card_has_no_tall_empty_block();
-    the_band_is_neutral();
+    a_not_found_card_shows_its_menu_and_what_to_do();
+    a_low_banner_keeps_each_games_name();
+    a_low_banner_is_cut_where_each_game_asks();
+    the_ground_is_neutral();
     target_size_enforcement();
     return oa::test::check_exit_status();
 }

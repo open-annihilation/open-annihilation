@@ -505,6 +505,28 @@ void fill_rect(const Canvas& canvas, const Rect& rect, Colour ink) {
     cover_text_under(canvas, rect);
 }
 
+void fill_gradient(const Canvas& canvas, const Rect& rect, Colour top, Colour bottom) {
+    const auto row_ink = [top, bottom](int32_t row, int32_t rows) {
+        const int32_t last = std::max(rows - 1, int32_t{1});
+        const auto share = static_cast<uint32_t>((int64_t{row} * 256 + last / 2) / last);
+        return mixed(bottom, top, share);
+    };
+    if (is_smooth(canvas)) {
+        paint::Painter* painter = painter_of(canvas);
+        if (painter == nullptr)
+            return;
+        const paint::Box pixels = pixels_of(canvas, rect);
+        for (int32_t row = 0; row < pixels.height; ++row)
+            painter->fill_rect(
+                {pixels.x, pixels.y + row, pixels.width, 1}, rgba_of(row_ink(row, pixels.height))
+            );
+        cover_text_under(canvas, rect);
+        return;
+    }
+    for (int32_t row = 0; row < rect.height; ++row)
+        fill_rect(canvas, {rect.x, rect.y + row, rect.width, 1}, row_ink(row, rect.height));
+}
+
 void blend_rect(const Canvas& canvas, const Rect& rect, Colour ink, uint32_t opacity) {
     if (is_smooth(canvas)) {
         // The share in 256ths as the painter's opacity in 255ths, to the nearest.

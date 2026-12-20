@@ -36,6 +36,14 @@ using oa::data::languages::interface_text;
     return interface_text("Play");
 }
 
+/// Where a cropped menu is cut, from 0 (its top kept) to 100 (its bottom
+/// kept), so that even the low banner of a phone's window shows the whole of
+/// the game's name: Kingdoms' is near its menu's top, Total Annihilation's
+/// nearer the middle.
+[[nodiscard]] constexpr int menu_crop_percent(Game game) noexcept {
+    return game == Game::kingdoms ? 10 : 36;
+}
+
 /// Returns the translated display name for one game.
 [[nodiscard]] std::string_view shown_name(Game game) {
     if (game == Game::kingdoms)
@@ -54,7 +62,13 @@ void draw(const Screen& screen, const kit::Canvas& canvas) {
     if (!kit::can_draw(canvas))
         return;
 
-    kit::fill_rect(canvas, {0, 0, screen.width, screen.height}, kit::colour::band);
+    kit::fill_gradient(
+        canvas, {0, 0, screen.width, screen.height}, kit::colour::panel, kit::colour::backdrop
+    );
+    kit::Canvas logo_canvas = canvas;
+    if (screen.logo.valid())
+        logo_canvas.icon = {screen.logo.width, screen.logo.height, screen.logo.rgba};
+    kit::draw_header_mark(logo_canvas, screen.logo_bounds);
     kit::box_text(
         canvas,
         kit::TextLevel::title,
@@ -72,16 +86,21 @@ void draw(const Screen& screen, const kit::Canvas& canvas) {
             look.picture = {card.art.width, card.art.height, card.art.rgba};
         look.title = std::string(shown_name(card.game));
         if (card.presence == Presence::not_found) {
-            // The empty well says what to do; the line under the name is the
-            // short state, as on the other cards.
-            look.placeholder = state_description(card.presence, card.folder);
+            // The short state, as on the other cards, then what to do: under
+            // it, or in the well when there is no picture.
             look.detail = std::string(interface_text("Not found"));
+            const std::string what_to_do = state_description(card.presence, card.folder);
+            if (card.art.valid())
+                look.detail += "\n" + what_to_do;
+            else
+                look.placeholder = what_to_do;
         } else {
             look.detail = state_description(card.presence, card.folder);
         }
         look.show_detail_dot = true;
         look.detail_dot_filled = card.presence != Presence::not_found;
         look.art_height = card.art_bounds.height;
+        look.picture_bias_percent = menu_crop_percent(card.game);
         look.padding = metrics.padding;
         look.size_class = screen.size_class;
         kit::draw_art_card(canvas, card.bounds, look);
