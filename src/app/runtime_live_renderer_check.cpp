@@ -3806,10 +3806,7 @@ int Runtime::check_live_renderer() {
             inputs.draws = &draws;
             inputs.graphics_flags = planned.renderer.graphics_flags;
             inputs.shade_table = planned.display.shade;
-            inputs.light = {
-                planned.renderer.light[0], planned.renderer.light[1], planned.renderer.light[2]
-            };
-            inputs.light_scale = planned.renderer.light_scale;
+            inputs.policy = planned.renderer.policy;
             inputs.sea_level = sea;
             inputs.detail_scale = diagnostic_zoom;
             inputs.clip_projection = projection;

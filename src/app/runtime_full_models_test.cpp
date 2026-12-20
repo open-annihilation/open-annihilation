@@ -1197,8 +1197,7 @@ struct Scene {
         oa::app::describe_meshes(list, renderer);
         in.draws = &list;
         in.shade = display.shade;
-        std::copy(std::begin(renderer.light), std::end(renderer.light), in.light.begin());
-        in.light_scale = renderer.light_scale;
+        in.policy = renderer.policy;
         in.water_shimmer = water_shimmer;
         in.water_sea_level = world->game.sea_level;
         in.vertex_heights = vertex_heights;
@@ -2634,12 +2633,8 @@ void test_authored_texture_shading() {
     palette.entries[240] = {255, 239, 0, 0};
     palette.entries[draw::image_key] = {9, 23, 77, 0};
     Scene scene(palette, std::move(textures.library));
-    scene.renderer.light_scale = 12;
-    OA_CHECK(
-        oa::present::gpu_world::shade_row(
-            0, -1, 0, scene.renderer.light, scene.renderer.light_scale
-        ) == row
-    );
+    scene.renderer.policy.light_scale = 12;
+    OA_CHECK(oa::present::gpu_world::shade_row(0, -1, 0, scene.renderer.policy) == row);
     scene.display.shade[row * OA_PALETTE_COLORS + orange] = shaded_orange;
     auto model = square_model();
     model->objects[0].primitives[0] = primitive({0, 3, 2, 1}, 0, "plain");
@@ -2719,7 +2714,7 @@ void test_shade_row_seams() {
     for (const float zoom : {1.0F, 1.5F, 2.0F}) {
         TextureFixture textures;
         Scene scene(gray_palette(), std::move(textures.library));
-        scene.renderer.light_scale = 30;
+        scene.renderer.policy.light_scale = 30;
         SceneUnit& building = scene.add_unit(roof_model(), 1, unit_x, unit_z);
         building.unit->flags |= OA_UNIT_FLAG_BUILDING;
         building.unit->flags2 |= OA_UNIT_FLAG2_Z_BUFFER;
@@ -2825,7 +2820,7 @@ void test_shade_rows_out_of_room() {
 void test_prepared_lit_buildings() {
     TextureFixture textures;
     Scene scene(gray_palette(), std::move(textures.library));
-    scene.renderer.light_scale = 30;
+    scene.renderer.policy.light_scale = 30;
     constexpr uint16_t unit_count = 15;
     for (uint16_t slot = 1; slot <= unit_count; ++slot) {
         SceneUnit& added = scene.add_unit(
@@ -2916,9 +2911,7 @@ void test_lit_building() {
     OA_CHECK(brightest >= 128);
     // A flat square of a lit building takes the table's colour for its row:
     // the square's normal points down, which gives row 27.
-    const int32_t row = oa::present::gpu_world::shade_row(
-        0.0F, -1.0F, 0.0F, scene.renderer.light, scene.renderer.light_scale
-    );
+    const int32_t row = oa::present::gpu_world::shade_row(0.0F, -1.0F, 0.0F, scene.renderer.policy);
     OA_CHECK(row == 27);
     SceneUnit& flat = scene.add_unit(square_model(), 2, unit_x, unit_z);
     flat.unit->flags |= OA_UNIT_FLAG_BUILDING;

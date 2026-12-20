@@ -992,7 +992,28 @@ void test_shatter_fragment() {
 
 } // namespace
 
+// The shaded builder reads the renderer's policy: the same building under
+// a face-ambient policy shades its faces by another row than under the
+// corner-wrapped one, so a policy the builder ignored would draw both
+// scenes alike.
+void test_policy_shading() {
+    const auto draw = [](oa::present::ModelShading shading, int32_t ambient) {
+        Scene scene;
+        scene.renderer.graphics_flags = graphics_shading;
+        scene.renderer.policy.shading = shading;
+        scene.renderer.policy.ambient = ambient;
+        scene.unit->flags |= OA_UNIT_FLAG_BUILDING;
+        draw_linked_model(scene.renderer, &scene.screen.surface, scene.ref(), false);
+        return scene.screen.pixels;
+    };
+    const auto wrapped = draw(oa::present::ModelShading::corner_wrapped, 0);
+    const auto ambient = draw(oa::present::ModelShading::face_ambient, 5);
+    CHECK(wrapped != ambient);
+    CHECK(draw(oa::present::ModelShading::corner_wrapped, 0) == wrapped);
+}
+
 int main() {
+    test_policy_shading();
     test_mobile_nanoframe_moving_pieces();
     test_bounds();
     test_image_planes();

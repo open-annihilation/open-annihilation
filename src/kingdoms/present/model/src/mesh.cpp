@@ -6,6 +6,7 @@
 #include "oa/kingdoms/present/core/render_core_20.hpp"
 
 #include "oa/present/drawing/planes.hpp"
+#include "oa/present/model_pipeline.hpp"
 
 #include <algorithm>
 
@@ -14,16 +15,7 @@ namespace oa::kingdoms::present::model {
 core::DepthVertex project_model_vertex(
     const KingdomsPoint& p, int32_t detail, bool shadow, bool double_size
 ) noexcept {
-    const int32_t scale = double_size ? 2 : 1;
-    const auto height = p.y >> 16;
-    const auto rise = shadow ? height >> 2 : (height * scale) >> 1;
-    auto x = (p.x >> 16) * scale + (shadow ? rise : 0);
-    auto y = (static_cast<int32_t>(0u - static_cast<uint32_t>(p.z)) >> 16) * scale - rise;
-    if (detail > 1) {
-        x /= detail;
-        y /= detail;
-    }
-    return {x, y, height};
+    return oa::present::model_pipeline::project_fixed(p.x, p.y, p.z, detail, shadow, double_size);
 }
 
 namespace {
@@ -41,26 +33,21 @@ base::geometry::Vec3f
 normal(const KingdomsPoint& a, const KingdomsPoint& b, const KingdomsPoint& c) {
     if (&a == &b || &b == &c || &c == &a)
         return {0, 1, 0};
-    const auto ab = base::geometry::vec3f_int_delta(b.x, b.y, b.z, a.x, a.y, a.z);
-    const auto cb = base::geometry::vec3f_int_delta(b.x, b.y, b.z, c.x, c.y, c.z);
-    const auto v = base::geometry::vec3f_cross(ab, cb);
-    const auto length = core::render_float3_length(v);
+    return oa::present::model_pipeline::face_normal(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+}
+
+} // namespace
+
+oa::present::ModelPolicy model_policy(const ModelLight& light) noexcept {
     return {
-        static_cast<float>(v.x / length),
-        static_cast<float>(v.y / length),
-        static_cast<float>(v.z / length)
+        {light.direction.x, light.direction.y, light.direction.z},
+        static_cast<float>(light.diffuse),
+        oa::present::ModelShading::face_ambient,
+        light.ambient
     };
 }
 
-/// Selects a row of the owning side's shade table.
-uint8_t shade(ModelLight light, base::geometry::Vec3f n) {
-    const auto d = light.direction;
-    const auto dot = double(n.z) * d.z + double(n.x) * d.x + double(n.y) * d.y;
-    const auto diffuse = static_cast<int32_t>((dot > 0 ? 0 : -dot) * light.diffuse);
-    return static_cast<uint8_t>(
-        static_cast<uint32_t>(light.ambient) + static_cast<uint32_t>(diffuse)
-    );
-}
+namespace {
 
 /// Looks up material overrides before the face's own animation or team picture.
 core::Picture material(const ModelMesh& model, const KingdomsModelFace& face, bool cached) {
@@ -112,14 +99,14 @@ void walk_faces(
                 continue;
             uint8_t level = 15;
             if (lighting && (piece.flags & 4)) {
-                level = shade(
-                    model.light,
-                    normal(
-                        points[model.geometry.index(face, 0)],
-                        points[model.geometry.index(face, 1)],
-                        points[model.geometry.index(face, 2)]
-                    )
+                const auto face_normal = normal(
+                    points[model.geometry.index(face, 0)],
+                    points[model.geometry.index(face, 1)],
+                    points[model.geometry.index(face, 2)]
                 );
+                level = static_cast<uint8_t>(oa::present::model_pipeline::shade_row(
+                    model_policy(model.light), face_normal.x, face_normal.y, face_normal.z
+                ));
             }
             if ((face.flags & 1) && (shadow || (!object.is_stone && !object.is_frozen)))
                 draw(nullptr, static_cast<uint8_t>(face.colour_index), level);
@@ -245,7 +232,7 @@ void ui_hud_build_overlay_mesh(
     header.height = static_cast<uint16_t>(picture.height * 2);
     header.origin_x = static_cast<int16_t>(picture.origin_x * 2);
     header.origin_y = static_cast<int16_t>(picture.origin_y * 2);
-    header.key = 9;
+    header.key = model_image_key;
     header.encoding = 0;
     header.after_child_draw_mode = 0;
     auto image = header;

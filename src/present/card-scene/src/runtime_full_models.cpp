@@ -427,8 +427,10 @@ body_image_batch_key(const ModelFrameInputs& in, const SceneView& view) noexcept
         in.water_sea_level,
         in.water_seconds,
         in.moving_pieces_once_built,
-        in.light,
-        in.light_scale,
+        in.policy.light,
+        in.policy.light_scale,
+        in.policy.shading,
+        in.policy.ambient,
         in.new_unit_shadows,
         in.share_solid_materials,
         view.origin_x,
@@ -3578,8 +3580,7 @@ void Emitter::add_piece_polygons(
             int32_t row = draw::unlit_shade;
             if (lit && source < s_.normals.size()) {
                 const gw::VertexNormal& normal = s_.normals[source];
-                row =
-                    gw::shade_row(normal.x, normal.y, normal.z, in_.light.data(), in_.light_scale);
+                row = gw::shade_row(normal.x, normal.y, normal.z, in_.policy);
             }
             highest_row = std::max(highest_row, row);
             lowest_row = k == 0 ? row : std::min(lowest_row, row);

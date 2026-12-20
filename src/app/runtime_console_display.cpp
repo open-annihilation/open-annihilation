@@ -376,8 +376,9 @@ void Runtime::check_console_display_commands(const std::function<void(const char
         match_models_.reset();
         const auto& afresh = match_models().renderer;
         require(
-            std::equal(lighting.light.begin(), lighting.light.end(), std::begin(afresh.light)) &&
-                afresh.light_scale == lighting.light_scale,
+            std::equal(
+                lighting.light.begin(), lighting.light.end(), std::begin(afresh.policy.light)
+            ) && afresh.policy.light_scale == lighting.light_scale,
             "a renderer made after +light did not take the light and its scale"
         );
         lighting.light_scale = usual;

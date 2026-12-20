@@ -797,8 +797,8 @@ struct Inputs {
     /// The entry each index of the ground takes out of sight
     /// (present::ColourTables::gray); empty draws it there as it is.
     std::span<const uint8_t> gray_table{};
-    std::array<float, 3> light{}; ///< canonical model light, independent of camera
-    float light_scale{};          ///< canonical normal-to-shade-row scale
+    /// How lit models are lit: the game's model policy, independent of camera.
+    oa::present::ModelPolicy policy{};
     int32_t sea_level{};
     float detail_scale{
         1

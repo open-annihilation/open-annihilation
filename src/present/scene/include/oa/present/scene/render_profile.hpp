@@ -63,10 +63,18 @@ inline void write_gray_palette(const ColourTables& colours, std::span<uint8_t, 1
                 colours.palette[(grayed ? colours.gray[index] : index) * 4 + byte];
 }
 
+/// How a game's lit models take their shade row from a face's normal.
+enum class ModelShading : uint8_t {
+    corner_wrapped, ///< the mean of the face normals at a corner, truncated and wrapped to 32 rows
+    face_ambient,   ///< the face's own normal, facing away from the light, over an ambient row
+};
+
 /// How the game's lit models are lit.
 struct ModelPolicy {
     std::array<float, 3> light{}; ///< x, height and z of the light's direction
     float light_scale{};          ///< shade rows to a dot product of one with a face's normal
+    ModelShading shading{};       ///< which normal and row the shade takes
+    int32_t ambient{};            ///< first shade row of a face lit by its own normal
 };
 
 /// The look of the fog of war.

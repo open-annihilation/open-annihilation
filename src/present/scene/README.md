@@ -29,7 +29,7 @@ A member arrives with the first backend that reads it.
 
 `ColourTables` may leave a table out: without `shade` a lit model is drawn unlit, without `light` no explosion flashes, and without `gray` ground out of sight is drawn as it is (`write_gray_palette`).
 
-`model` is the light and its scale. Left alone there is no light, so a game with lit models sets it. `fog.unexplored` is the colour of ground never seen, black when left alone.
+`model` is the models' light and its scale, which normal a lit face takes its shade row from and the ambient row. The fill index of a model image joins it with its first reader outside each game's own drawing code. The shared model pipeline (`oa-present-model-pipeline`) reads it. Left alone there is no light, so a game with lit models sets it. `fog.unexplored` is the colour of ground never seen, black when left alone.
 
 `minimap` (`oa/present/scene/minimap_source.hpp`, `oa::present::scene::MinimapSource`) is the game's map picture and radar colours for the shared radar compositor, `oa/present/drawing/radar.hpp`. `place_radar_picture` asks it for the picture, fits that to the panel and hands both to the game's own scaling step. Its palette indices are ground never seen, a pixel with nothing on it and a shot's dot; the game keeps them current. Null: no minimap. Contact marks are not here: each game draws its own sprites through the compositor's draw step.
 

@@ -7389,8 +7389,8 @@ void models_on_card() {
     for (std::size_t at = 0; at < shades.size(); ++at)
         shades[at] = static_cast<uint8_t>(at % 256);
     in.shade_table = shades;
-    in.light = {0, -1, 0.5F};
-    in.light_scale = 16;
+    in.policy.light = {0, -1, 0.5F};
+    in.policy.light_scale = 16;
     in.graphics_flags = drawing::graphics_shading;
     in.team_colors[1] = 1;
     // A body with a turret on it and a hidden piece: a team texture, an
@@ -9713,8 +9713,8 @@ void model_shade_seams() {
     draw.plan.linked.drawn = true;
     draw.plan.model.from_image = true;
     // A strong light, so that the corners' rows lie many rows apart.
-    fixture.inputs.light = {0.3F, 0.8F, 0.5F};
-    fixture.inputs.light_scale = 30;
+    fixture.inputs.policy.light = {0.3F, 0.8F, 0.5F};
+    fixture.inputs.policy.light_scale = 30;
     std::array<uint8_t, 32 * 256> shades{};
     for (std::size_t row = 0; row < 32; ++row)
         for (std::size_t index = 0; index < 256; ++index)
@@ -9838,8 +9838,8 @@ void model_shade_parity() {
     draw.plan.linked.drawn = true;
     draw.plan.model.from_image = true;
     fixture.inputs.graphics_flags = drawing::graphics_shading;
-    fixture.inputs.light = {0, 0, 1};
-    fixture.inputs.light_scale = 20;
+    fixture.inputs.policy.light = {0, 0, 1};
+    fixture.inputs.policy.light_scale = 20;
     std::array<uint8_t, 32 * 256> shades{};
     shades.fill(ground_index);
     shades[20 * 256 + ground_index] = alternate_index;
@@ -9859,10 +9859,10 @@ void model_shade_parity() {
     check_deferred_image_draw(fixture.inputs, state);
     OA_CHECK(triangle_color(fixture.scene, first)[0] == alternate_color[0]);
     OA_CHECK(fixture.scene.vertices[first].brightness == 1);
-    fixture.inputs.light_scale = 10;
+    fixture.inputs.policy.light_scale = 10;
     OA_CHECK(live::build(fixture.inputs, fixture.scene, fixture.error));
     OA_CHECK(triangle_color(fixture.scene, first)[0] == ground_color[0]);
-    fixture.inputs.light_scale = 20;
+    fixture.inputs.policy.light_scale = 20;
     // A shade row mapping an opaque texel to the image-key index keeps coverage.
     pixel[0] = model_index;
     shades[20 * 256 + model_index] = drawing::image_key;
@@ -9917,7 +9917,7 @@ void model_shade_parity() {
     check_deferred_image_draw(fixture.inputs, state);
     OA_CHECK(triangle_color(fixture.scene, first)[0] == ground_color[0]);
     fixture.inputs.shade_table = shades;
-    fixture.inputs.light_scale = 0;
+    fixture.inputs.policy.light_scale = 0;
     prepared.objects[0].primitives[0].flags = 0;
     OA_CHECK(live::build(fixture.inputs, fixture.scene, fixture.error));
     check_deferred_image_draw(fixture.inputs, state);

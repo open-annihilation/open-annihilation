@@ -6,6 +6,7 @@
 #include "oa/base/game_math.hpp"
 
 #include "oa/present/model/mesh_raster.hpp"
+#include "oa/present/model_pipeline.hpp"
 #include "oa/present/blit.hpp"
 #include "oa/present/display.hpp"
 #include "oa/present/drawing/planes.hpp"
@@ -231,9 +232,10 @@ void project_image_vertices(
             y <<= 1;
             z <<= 1;
         }
+        const auto projected = model_pipeline::project_screen(x, y, z, false);
         present::DepthVertex vertex{};
-        vertex.x = x + target.origin_x;
-        vertex.y = z - (y >> 1) + target.origin_y;
+        vertex.x = projected.x + target.origin_x;
+        vertex.y = projected.y + target.origin_y;
         vertex.depth = depth_base + hi(v.y);
         out.push_back(vertex);
     }
@@ -273,15 +275,23 @@ void finish_image_pass(ModelRenderer& renderer, Sprite& image, const Sprite* tar
 
 void allocate_planes(present::SpriteBuffer& buffer, int32_t width, int32_t height, bool depth) {
     buffer = {};
-    if (width < 0 || height < 0 || static_cast<int64_t>(width) * height > image_max_pixels)
+    std::size_t size = 0;
+    if (!model_pipeline::two_plane_size(
+            width, height, std::numeric_limits<int32_t>::max(), image_max_pixels, size
+        ))
         return;
-    const auto size = static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
     buffer.pixels.assign((depth ? size * 2 : size) + 1, 0);
     Sprite& sprite = buffer.sprite;
-    sprite.width = static_cast<uint16_t>(width);
-    sprite.height = static_cast<uint16_t>(height);
-    sprite.data = buffer.pixels.data();
-    sprite.aux = depth ? buffer.pixels.data() + size : nullptr;
+    if (depth) {
+        present::drawing::create_two_planes(sprite, width, height, [&](std::size_t) {
+            return buffer.pixels.data();
+        });
+    } else {
+        sprite.width = static_cast<uint16_t>(width);
+        sprite.height = static_cast<uint16_t>(height);
+        sprite.data = buffer.pixels.data();
+        sprite.aux = nullptr;
+    }
     sprite.key = image_key;
     std::memset(sprite.data, image_key, size);
 }
@@ -291,10 +301,7 @@ void allocate_planes(present::SpriteBuffer& buffer, int32_t width, int32_t heigh
 ImageFrame measure_bounds_at(
     const sim::model_runtime::Instance& instance, const FixedVector3* offset, uint32_t samples
 ) {
-    int32_t min_x = 0;
-    int32_t max_x = 0;
-    int32_t min_y = 0;
-    int32_t max_y = 0;
+    model_pipeline::Bounds bounds;
     const auto pieces = instance.pieces();
     for (std::size_t n = pieces.size(); n != 0; --n) {
         const PieceState& piece = pieces[n - 1];
@@ -313,20 +320,12 @@ ImageFrame measure_bounds_at(
                 z = hi_at(wrap_sub(offset->z, v.z), samples);
                 y = hi_at(wrap_add(v.y, offset->y), samples);
             }
-            const int32_t sy = z - (y >> 1);
-            min_x = x < min_x ? x : min_x;
-            max_x = max_x < x ? x : max_x;
-            min_y = sy < min_y ? sy : min_y;
-            max_y = max_y < sy ? sy : max_y;
+            const auto projected = model_pipeline::project_screen(x, y, z, false);
+            bounds.extend(projected.x, projected.y);
         }
     }
-    const int32_t margin = margin_at(samples);
-    return {
-        (max_x - (min_x - margin)) + margin,
-        (max_y - (min_y - margin)) + margin,
-        -(min_x - margin),
-        -(min_y - margin)
-    };
+    const auto frame = model_pipeline::frame_of(bounds, margin_at(samples));
+    return {frame.width, frame.height, frame.origin_x, frame.origin_y};
 }
 
 // Grows bounds as expand_model_bounds does, `samples` to a game pixel.
@@ -338,65 +337,51 @@ void expand_bounds_at(
     int32_t z,
     uint32_t samples
 ) {
-    int32_t min_x = 0;
-    int32_t max_x = 0;
-    int32_t min_y = 0;
-    int32_t max_y = 0;
+    model_pipeline::Bounds grown;
     const auto pieces = instance.pieces();
     for (std::size_t n = pieces.size(); n != 0; --n) {
         const PieceState& piece = pieces[n - 1];
         if ((piece.flags & piece_visible) == 0)
             continue;
         for (const FixedVector3& v : piece.transformed_vertices) {
-            const int32_t sx = hi_at(wrap_add(v.x, x), samples);
-            const int32_t sy =
-                hi_at(wrap_sub(z, v.z), samples) - (hi_at(wrap_add(v.y, y), samples) >> 1);
-            min_x = sx < min_x ? sx : min_x;
-            max_x = max_x < sx ? sx : max_x;
-            min_y = sy < min_y ? sy : min_y;
-            max_y = max_y < sy ? sy : max_y;
+            const auto projected = model_pipeline::project_screen(
+                hi_at(wrap_add(v.x, x), samples),
+                hi_at(wrap_add(v.y, y), samples),
+                hi_at(wrap_sub(z, v.z), samples),
+                false
+            );
+            grown.extend(projected.x, projected.y);
         }
     }
     const int32_t margin = margin_at(samples);
-    if (min_x - margin < bounds.left)
-        bounds.left = min_x - margin;
-    if (min_y - margin < bounds.top)
-        bounds.top = min_y - margin;
-    if (bounds.right < max_x + margin)
-        bounds.right = max_x + margin;
-    if (bounds.bottom < max_y + margin)
-        bounds.bottom = max_y + margin;
+    if (grown.min_x - margin < bounds.left)
+        bounds.left = grown.min_x - margin;
+    if (grown.min_y - margin < bounds.top)
+        bounds.top = grown.min_y - margin;
+    if (bounds.right < grown.max_x + margin)
+        bounds.right = grown.max_x + margin;
+    if (bounds.bottom < grown.max_y + margin)
+        bounds.bottom = grown.max_y + margin;
 }
 
 // Measures a model's sheared ground silhouette as measure_shadow_bounds
 // does, `samples` to a game pixel.
 ImageFrame shadow_bounds_at(const sim::model_runtime::Instance& instance, uint32_t samples) {
-    int32_t min_x = 0;
-    int32_t max_x = 0;
-    int32_t min_y = 0;
-    int32_t max_y = 0;
+    model_pipeline::Bounds bounds;
     const auto pieces = instance.pieces();
     for (std::size_t n = pieces.size(); n != 0; --n) {
         const PieceState& piece = pieces[n - 1];
         if ((piece.flags & piece_visible) == 0)
             continue;
         for (const FixedVector3& v : piece.transformed_vertices) {
-            const int32_t lean = hi_at(v.y, samples) >> 2;
-            const int32_t sx = hi_at(v.x, samples) + lean;
-            const int32_t sy = hi_at(wrap_sub(0, v.z), samples) - lean;
-            min_x = sx < min_x ? sx : min_x;
-            max_x = max_x < sx ? sx : max_x;
-            min_y = sy < min_y ? sy : min_y;
-            max_y = max_y < sy ? sy : max_y;
+            const auto projected = model_pipeline::project_screen(
+                hi_at(v.x, samples), hi_at(v.y, samples), hi_at(wrap_sub(0, v.z), samples), true
+            );
+            bounds.extend(projected.x, projected.y);
         }
     }
-    const int32_t margin = margin_at(samples);
-    return {
-        (max_x - (min_x - margin)) + margin,
-        (max_y - (min_y - margin)) + margin,
-        -(min_x - margin),
-        -(min_y - margin)
-    };
+    const auto frame = model_pipeline::frame_of(bounds, margin_at(samples));
+    return {frame.width, frame.height, frame.origin_x, frame.origin_y};
 }
 
 // Fills the sheared silhouette as draw_shadow_silhouette does, `samples` to
@@ -413,11 +398,11 @@ void shadow_silhouette_at(Sprite& target, const ModelRef& model, uint32_t sample
         projected.clear();
         for (const FixedVector3& v : piece.transformed_vertices) {
             const int32_t height = hi(v.y);
-            const int32_t lean = hi_at(v.y, samples) >> 2;
+            const auto screen = model_pipeline::project_screen(
+                hi_at(v.x, samples), hi_at(v.y, samples), hi_at(wrap_sub(0, v.z), samples), true
+            );
             projected.push_back(
-                {hi_at(v.x, samples) + lean + target.origin_x,
-                 hi_at(wrap_sub(0, v.z), samples) - lean + target.origin_y,
-                 height + shadow_depth_base}
+                {screen.x + target.origin_x, screen.y + target.origin_y, height + shadow_depth_base}
             );
         }
         const formats::objects3d::Object& object = source.objects[piece.object_index];
@@ -767,9 +752,9 @@ void copy_renderer_settings(ModelRenderer& from, ModelRenderer& to) {
 }
 
 void set_model_light(ModelRenderer& renderer, int32_t x, int32_t y, int32_t z) noexcept {
-    renderer.light[0] = static_cast<float>(static_cast<double>(x) * light_input_scale);
-    renderer.light[1] = static_cast<float>(static_cast<double>(y) * light_input_scale);
-    renderer.light[2] = static_cast<float>(static_cast<double>(z) * light_input_scale);
+    renderer.policy.light[0] = static_cast<float>(static_cast<double>(x) * light_input_scale);
+    renderer.policy.light[1] = static_cast<float>(static_cast<double>(y) * light_input_scale);
+    renderer.policy.light[2] = static_cast<float>(static_cast<double>(z) * light_input_scale);
 }
 
 ImageFrame
@@ -837,12 +822,13 @@ void draw_piece_flat(
     const uint32_t samples = renderer.samples;
     projected.clear();
     for (const FixedVector3& v : piece.transformed_vertices) {
-        present::PolygonVertex vertex{};
-        vertex.x = hi_at(wrap_add(v.x, dx), samples) + renderer.origin_x;
-        vertex.y = (hi_at(wrap_sub(dz, v.z), samples) -
-                    (hi_at(wrap_add(v.y, unit.position.y), samples) >> 1)) +
-                   renderer.origin_y;
-        projected.push_back(vertex);
+        const auto point = model_pipeline::project_screen(
+            hi_at(wrap_add(v.x, dx), samples),
+            hi_at(wrap_add(v.y, unit.position.y), samples),
+            hi_at(wrap_sub(dz, v.z), samples),
+            false
+        );
+        projected.push_back({point.x + renderer.origin_x, point.y + renderer.origin_y});
     }
     const uint8_t team = renderer.team_colors[owner % 10];
     draw_flat_primitives(
@@ -1590,24 +1576,9 @@ void build_shaded_model_image(
             const FixedVector3& v0 = points[indices[0]];
             const FixedVector3& v1 = points[indices[1]];
             const FixedVector3& v2 = points[indices[2]];
-            const base::geometry::Vec3f a =
-                base::geometry::vec3f_int_delta(v1.x, v1.y, v1.z, v0.x, v0.y, v0.z);
-            const base::geometry::Vec3f b =
-                base::geometry::vec3f_int_delta(v1.x, v1.y, v1.z, v2.x, v2.y, v2.z);
-            const Normal cross{
-                static_cast<float>(static_cast<double>(b.z) * a.y - static_cast<double>(a.z) * b.y),
-                static_cast<float>(static_cast<double>(a.z) * b.x - static_cast<double>(b.z) * a.x),
-                static_cast<float>(static_cast<double>(b.y) * a.x - static_cast<double>(b.x) * a.y)
-            };
-            const double length = std::sqrt(
-                static_cast<double>(cross.x) * cross.x + static_cast<double>(cross.y) * cross.y +
-                static_cast<double>(cross.z) * cross.z
-            );
-            faces[i] = {
-                static_cast<float>(cross.x / length),
-                static_cast<float>(cross.y / length),
-                static_cast<float>(cross.z / length)
-            };
+            const auto unit =
+                model_pipeline::face_normal(v0.x, v0.y, v0.z, v1.x, v1.y, v1.z, v2.x, v2.y, v2.z);
+            faces[i] = {unit.x, unit.y, unit.z};
         }
         for (uint32_t i = first; i < prepared.primitives.size(); ++i) {
             for (const uint16_t index : source_of(object, prepared.primitives[i]).vertex_indices) {
@@ -1626,6 +1597,7 @@ void build_shaded_model_image(
             sums[v] = {sums[v].x / count, sums[v].y / count, sums[v].z / count};
         }
         const bool lit = (piece.flags & piece_shaded) != 0;
+        const present::ModelPolicy& policy = renderer.policy;
         for (uint32_t i = first; i < prepared.primitives.size(); ++i) {
             const PreparedPrimitive& primitive = prepared.primitives[i];
             const auto& indices = source_of(object, primitive).vertex_indices;
@@ -1638,16 +1610,8 @@ void build_shaded_model_image(
                 }
                 int32_t shade = unlit_shade;
                 if (lit) {
-                    // z, y then x products summed, scaled by light_scale,
-                    // truncated and masked to a shade row.
                     const Normal& normal = sums[index];
-                    const double dot = (static_cast<double>(renderer.light[2]) * normal.z +
-                                        static_cast<double>(renderer.light[1]) * normal.y) +
-                                       static_cast<double>(renderer.light[0]) * normal.x;
-                    shade = static_cast<int32_t>(
-                        static_cast<uint32_t>(truncate_low32(dot * renderer.light_scale)) &
-                        shade_row_mask
-                    );
+                    shade = model_pipeline::shade_row(policy, normal.x, normal.y, normal.z);
                 }
                 const present::DepthVertex& p = projected[index];
                 corners.push_back({p.x, p.y, p.depth, shade});
@@ -2098,17 +2062,18 @@ void draw_debris_piece(
         wrap_sub(origin.x, static_cast<int32_t>(static_cast<uint32_t>(renderer.camera_x) << 16));
     const int32_t dz =
         wrap_sub(origin.z, static_cast<int32_t>(static_cast<uint32_t>(renderer.camera_y) << 16));
-    const int32_t x = hi(dx) + renderer.origin_x;
-    const int32_t y = hi(dz) - (hi(origin.y) >> 1) + renderer.origin_y;
+    const auto origin_point = model_pipeline::project_screen(hi(dx), hi(origin.y), hi(dz), false);
+    const int32_t x = origin_point.x + renderer.origin_x;
+    const int32_t y = origin_point.y + renderer.origin_y;
     if (x < view.x1 || view.x2 < x || y < view.y1 || view.y2 < y)
         return;
     projected.clear();
     for (std::size_t i = 0; i < object.vertices.size(); ++i) {
         const FixedVector3& p = points[i];
-        projected.push_back(
-            {hi(wrap_add(p.x, dx)) + renderer.origin_x,
-             (hi(wrap_sub(dz, p.z)) - (hi(wrap_add(p.y, origin.y)) >> 1)) + renderer.origin_y}
+        const auto point = model_pipeline::project_screen(
+            hi(wrap_add(p.x, dx)), hi(wrap_add(p.y, origin.y)), hi(wrap_sub(dz, p.z)), false
         );
+        projected.push_back({point.x + renderer.origin_x, point.y + renderer.origin_y});
     }
     draw_flat_primitives(
         target, object, prepared, projected, [&](const PreparedPrimitive& primitive) {
@@ -2150,11 +2115,13 @@ void draw_rotated_object(
     projected.clear();
     for (std::size_t i = 0; i < object.vertices.size(); ++i) {
         const FixedVector3 p = sim::model_runtime::rotate_vector(points[i], rotation);
-        projected.push_back(
-            {hi(wrap_add(p.x, position.x)) + renderer.origin_x,
-             (hi(wrap_sub(position.z, p.z)) - (hi(wrap_add(p.y, position.y)) >> 1)) +
-                 renderer.origin_y}
+        const auto point = model_pipeline::project_screen(
+            hi(wrap_add(p.x, position.x)),
+            hi(wrap_add(p.y, position.y)),
+            hi(wrap_sub(position.z, p.z)),
+            false
         );
+        projected.push_back({point.x + renderer.origin_x, point.y + renderer.origin_y});
     }
     draw_flat_primitives(target, object, prepared, projected, cursor_texture);
 }

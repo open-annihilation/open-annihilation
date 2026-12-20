@@ -3,11 +3,13 @@
 
 #include "oa/present/palette_tables.hpp"
 #include "oa/present/drawing/planes.hpp"
+#include "oa/present/model_pipeline.hpp"
 #include "oa/base/game_math.hpp"
 
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <new>
 
 namespace oa::present {
@@ -400,7 +402,10 @@ PaletteTableSources load_session_tables(
 
 SpriteBuffer create_two_plane_sprite(int32_t width, int32_t height) {
     SpriteBuffer buffer;
-    if (width < 0 || height < 0 || static_cast<int64_t>(width) * height > sprite_max_pixels)
+    std::size_t pixels = 0;
+    if (!model_pipeline::two_plane_size(
+            width, height, std::numeric_limits<int32_t>::max(), sprite_max_pixels, pixels
+        ))
         return buffer;
     drawing::create_two_planes(buffer.sprite, width, height, [&](std::size_t bytes) {
         buffer.pixels.assign(bytes, 0);

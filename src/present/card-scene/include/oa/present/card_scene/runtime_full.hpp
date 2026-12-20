@@ -26,6 +26,7 @@
 #include "oa/formats/gaf.hpp"
 #include "oa/present/gpu_world/sprite_pages.hpp"
 #include "oa/present/scene/frame.hpp"
+#include "oa/present/scene/render_profile.hpp"
 #include "oa/present/surface.h"
 #include "oa/sim/model_runtime/instance.hpp"
 #include "oa/present/world_renderer.hpp"
@@ -500,10 +501,9 @@ struct ModelFrameInputs {
     /// its nanoframe over every piece (ModelRenderer::moving_pieces_once_built);
     /// false draws its pieces whole with the running frames, as 3.1c does.
     bool moving_pieces_once_built{};
-    /// The shaded builder's light direction and the scale of its dot product
-    /// (ModelPolicy).
-    std::array<float, 3> light{};
-    float light_scale{};
+    /// How the shaded builder lights its models: the game's model policy,
+    /// as its render profile holds it.
+    oa::present::ModelPolicy policy{};
     /// The shadows of models and shots as Open Annihilation draws them (New
     /// unit shadows): every unit's and wreck's silhouette and every shot's
     /// shadow sprite laid on the ground and over what the list draws before

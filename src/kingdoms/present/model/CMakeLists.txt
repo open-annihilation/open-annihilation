@@ -30,7 +30,7 @@ target_include_directories(oa-kingdoms-present-model PUBLIC include)
 target_link_libraries(oa-kingdoms-present-model
   PUBLIC oa-kingdoms-core-combat oa-kingdoms-core-unit oa-base-bytes oa-kingdoms-data-defs-units
          oa-kingdoms-present-core oa-kingdoms-sim-core oa-sim-sprite-animation
-         oa-kingdoms-sim-features oa-kingdoms-sim-map
+         oa-kingdoms-sim-features oa-kingdoms-sim-map oa-present-model-pipeline
   PRIVATE oa-kingdoms-data-defs-effects oa-formats-objects3d oa-base-game-math oa-kingdoms-core-game oa-options)
 target_compile_features(oa-kingdoms-present-model PUBLIC cxx_std_20)
 target_link_libraries(oa-kingdoms-present-model

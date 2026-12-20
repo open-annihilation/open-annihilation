@@ -21,6 +21,7 @@
 #include "oa/sim/model_runtime/instance.hpp"
 #include "oa/present/model/model_library.hpp"
 #include "oa/present/scene/frame.hpp"
+#include "oa/present/scene/render_profile.hpp"
 #include "oa/present/surface.hpp"
 #include "oa/present/model/sprite_placement.hpp"
 
@@ -188,10 +189,14 @@ struct ModelRenderer {
     int32_t origin_x{screen_left};
     int32_t origin_y{screen_top};
     uint8_t team_colors[10]{}; // each player's PlayerSetupInfo.color, by player index
-    float light[3]{
-        default_light_x, default_light_y, default_light_z
-    }; // shaded-builder light direction
-    float light_scale{default_light_scale}; // vertex shade scale
+    /// How the shaded builder lights its models: the game's model policy,
+    /// as its render profile holds it.
+    present::ModelPolicy policy{
+        {default_light_x, default_light_y, default_light_z},
+        default_light_scale,
+        present::ModelShading::corner_wrapped,
+        0
+    };
     void* user{};
     // Terrain height (pixels) under a world point.
     int32_t (*ground_height)(void* user, const FixedVec3& position){};

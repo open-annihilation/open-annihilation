@@ -79,6 +79,8 @@ void test_model_light() {
     const TaRenderProfile game;
     OA_CHECK(game.profile.model.light == (std::array<float, 3>{-0.8F, 1.0F, 0.25F}));
     OA_CHECK(game.profile.model.light_scale == 5.0F);
+    OA_CHECK(game.profile.model.shading == oa::present::ModelShading::corner_wrapped);
+    OA_CHECK(game.profile.model.ambient == 0);
 }
 
 /// Holds every entry of a palette's gray table to the search the fog on the

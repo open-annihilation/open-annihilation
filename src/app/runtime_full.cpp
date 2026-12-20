@@ -1907,8 +1907,7 @@ bool Runtime::present_full_match_layers(bool dialogs) {
         model_inputs.draws = &models.draws;
         model_inputs.shade = picture_colours(oa::present::PictureUse::unit).shade;
         model_inputs.moving_pieces_once_built = models.renderer.moving_pieces_once_built;
-        model_inputs.light = render_profile().model.light;
-        model_inputs.light_scale = render_profile().model.light_scale;
+        model_inputs.policy = render_profile().model;
         model_inputs.new_unit_shadows = engine_settings().new_unit_shadows;
         model_inputs.share_solid_materials = true;
         full::SpriteStageInputs sprite_inputs;

@@ -7,6 +7,7 @@
 #include "oa/kingdoms/present/core/polygon.hpp"
 #include "oa/kingdoms/present/model/model_cache.hpp"
 #include "oa/kingdoms/present/model/scene.hpp"
+#include "oa/present/scene/render_profile.hpp"
 
 namespace oa::kingdoms::present::model {
 
@@ -15,6 +16,16 @@ struct ModelLight {
     base::geometry::Vec3f direction{-0.464991f, 0.813733f, -0.348743f};
     int32_t ambient{5}, diffuse{19};
 };
+
+/// Fill and transparent index of every model image of this game.
+inline constexpr uint8_t model_image_key = 9;
+
+/// The game's model policy in the shared profile's shape, from its light.
+/// A render profile of this game takes its model policy from here.
+///
+/// @param light the game's model light
+/// @return the policy
+[[nodiscard]] oa::present::ModelPolicy model_policy(const ModelLight& light) noexcept;
 
 /// Side tables, geometry and texture frames borrowed during a model draw.
 struct ModelMesh {

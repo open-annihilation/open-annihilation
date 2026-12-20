@@ -91,6 +91,18 @@ from the loaded geometry. The first layer holds the cached pieces. The second
 uses the running texture frames. Shadow casters use the first layer's pose
 with a separate projection and a single output colour.
 
+Projection, the lit faces' shade rows, a face's normal, the face order,
+the projected bounds and the size of a two-plane picture are the shared
+pipeline's (`oa-present-model-pipeline`); its layout is
+`drawing::create_two_planes`. The scene's layer measures and the
+projectile picture measure their bounds through the pipeline's `Bounds`
+started empty. This module's one policy source is `model_policy`: a
+face's own normal over an ambient row; its image key is `model_image_key`
+(9). A render
+profile of this game takes its model policy from there. This module keeps
+the selection-quad pick, the cached and moving layers and double-size
+pictures.
+
 Automatic shadow detail repeats every ten slots, across the range from
 five up to fifteen. The redraw threshold can change independently of
 the unit pool size.

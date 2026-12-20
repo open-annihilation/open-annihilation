@@ -48,7 +48,9 @@ oa::present::ModelPolicy default_model_policy() noexcept {
     namespace model = oa::present::model;
     return {
         {model::default_light_x, model::default_light_y, model::default_light_z},
-        model::default_light_scale
+        model::default_light_scale,
+        oa::present::ModelShading::corner_wrapped,
+        0
     };
 }
 

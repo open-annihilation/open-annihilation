@@ -7,6 +7,7 @@
 
 #include "oa/base/game_math.hpp"
 #include "oa/base/geometry.hpp"
+#include "oa/present/model_pipeline.hpp"
 #include "oa/present/palette_tables.hpp"
 #include "oa/sim/model_runtime/instance.hpp"
 
@@ -25,7 +26,6 @@ using formats::objects3d::FixedVector3;
 using formats::objects3d::kNoObject;
 
 constexpr std::size_t quad_corners = 4;
-constexpr int32_t shade_rows = 32;
 constexpr uint8_t opaque = 255;
 constexpr uint8_t white = 255;
 constexpr uint32_t fan_from_first_corner = 0;
@@ -476,24 +476,9 @@ void average_normals(
         const FixedVector3& v0 = points[indices[0]];
         const FixedVector3& v1 = points[indices[1]];
         const FixedVector3& v2 = points[indices[2]];
-        const base::geometry::Vec3f a =
-            base::geometry::vec3f_int_delta(v1.x, v1.y, v1.z, v0.x, v0.y, v0.z);
-        const base::geometry::Vec3f b =
-            base::geometry::vec3f_int_delta(v1.x, v1.y, v1.z, v2.x, v2.y, v2.z);
-        const VertexNormal cross{
-            static_cast<float>(static_cast<double>(b.z) * a.y - static_cast<double>(a.z) * b.y),
-            static_cast<float>(static_cast<double>(a.z) * b.x - static_cast<double>(b.z) * a.x),
-            static_cast<float>(static_cast<double>(b.y) * a.x - static_cast<double>(b.x) * a.y)
-        };
-        const double length = std::sqrt(
-            static_cast<double>(cross.x) * cross.x + static_cast<double>(cross.y) * cross.y +
-            static_cast<double>(cross.z) * cross.z
-        );
-        faces[i] = {
-            static_cast<float>(cross.x / length),
-            static_cast<float>(cross.y / length),
-            static_cast<float>(cross.z / length)
-        };
+        const auto unit =
+            model_pipeline::face_normal(v0.x, v0.y, v0.z, v1.x, v1.y, v1.z, v2.x, v2.y, v2.z);
+        faces[i] = {unit.x, unit.y, unit.z};
     }
     for (std::size_t i = first; i < drawn.size(); ++i) {
         const uint32_t source = primitive_of(drawn[i]);
@@ -529,11 +514,14 @@ PixelPoint pixel_of_model_point(float x, float y, float z, int32_t depth_base) n
 }
 
 PixelPoint pixel_of_model_point(const FixedVector3& point, int32_t depth_base) noexcept {
-    const int32_t height = whole(point.y);
+    const auto projected = model_pipeline::project_screen(
+        whole(point.x), whole(point.y), whole(negate(point.z)), false
+    );
     PixelPoint pixel;
-    pixel.x = whole(point.x);
-    pixel.y = whole(negate(point.z)) - (height >> 1);
-    pixel.depth = depth_base + static_cast<int16_t>(static_cast<uint16_t>(height));
+    pixel.x = projected.x;
+    pixel.y = projected.y;
+    // The depth keeps the height's low 16 bits, as today's raster reads them.
+    pixel.depth = depth_base + static_cast<int16_t>(static_cast<uint16_t>(projected.depth));
     return pixel;
 }
 
@@ -618,14 +606,9 @@ void vertex_normals(
 }
 
 int32_t shade_row(
-    float normal_x, float normal_y, float normal_z, const float light[3], float light_scale
+    float normal_x, float normal_y, float normal_z, const present::ModelPolicy& policy
 ) noexcept {
-    const double dot =
-        (static_cast<double>(light[2]) * normal_z + static_cast<double>(light[1]) * normal_y) +
-        static_cast<double>(light[0]) * normal_x;
-    const uint32_t truncated =
-        static_cast<uint32_t>(base::game_math::truncate_low32(dot * light_scale));
-    return static_cast<int32_t>(truncated & static_cast<uint32_t>(shade_rows - 1));
+    return model_pipeline::shade_row(policy, normal_x, normal_y, normal_z);
 }
 
 } // namespace oa::present::gpu_world

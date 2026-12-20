@@ -1757,8 +1757,7 @@ bool Runtime::render_live_match_surface() {
             inputs.graphics_flags = models.renderer.graphics_flags;
             inputs.moving_pieces_once_built = models.renderer.moving_pieces_once_built;
             inputs.shade_table = picture_colours(oa::present::PictureUse::unit).shade;
-            inputs.light = render_profile().model.light;
-            inputs.light_scale = render_profile().model.light_scale;
+            inputs.policy = render_profile().model;
             inputs.sea_level = map.sea_level;
             inputs.detail_scale = zoom;
             // The sliders' strengths, which a lava sea leaves at none.

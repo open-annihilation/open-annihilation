@@ -386,7 +386,17 @@ Corner place_corner(
     }
     corner.shade = draw::unlit_shade;
     if (lit)
-        corner.shade = shade_row(normal.x, normal.y, normal.z, mode.light, mode.light_scale);
+        corner.shade = shade_row(
+            normal.x,
+            normal.y,
+            normal.z,
+            oa::present::ModelPolicy{
+                {mode.light[0], mode.light[1], mode.light[2]},
+                mode.light_scale,
+                oa::present::ModelShading::corner_wrapped,
+                0
+            }
+        );
     return corner;
 }
 
@@ -952,8 +962,32 @@ void test_square_mesh() {
         OA_CHECK(normal.x == 0.0F && normal.y == -1.0F && normal.z == 0.0F);
     // The downward normal under the default light gives the wrapped row 27.
     const float light[3] = {draw::default_light_x, draw::default_light_y, draw::default_light_z};
-    OA_CHECK(shade_row(0.0F, -1.0F, 0.0F, light, draw::default_light_scale) == 27);
-    OA_CHECK(shade_row(0.0F, 1.0F, 0.0F, light, draw::default_light_scale) == 5);
+    OA_CHECK(
+        shade_row(
+            0.0F,
+            -1.0F,
+            0.0F,
+            oa::present::ModelPolicy{
+                {light[0], light[1], light[2]},
+                draw::default_light_scale,
+                oa::present::ModelShading::corner_wrapped,
+                0
+            }
+        ) == 27
+    );
+    OA_CHECK(
+        shade_row(
+            0.0F,
+            1.0F,
+            0.0F,
+            oa::present::ModelPolicy{
+                {light[0], light[1], light[2]},
+                draw::default_light_scale,
+                oa::present::ModelShading::corner_wrapped,
+                0
+            }
+        ) == 5
+    );
     scene.check_exact(mesh, 0);
     // A gamma of 2 doubles the channels, clamped at 255.
     ModelMesh bright;

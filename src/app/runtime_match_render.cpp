@@ -2170,9 +2170,7 @@ MatchModels& Runtime::match_models() {
     // Game.unit_defs the table start is record 0.
     const auto& game = match_->world().record.game;
     fresh.feature_unit.def = game.unit_defs != 0 ? game.unit_defs : oa::oa_ref_from_index(0);
-    const auto& lighting = render_profile().model;
-    std::copy(lighting.light.begin(), lighting.light.end(), std::begin(fresh.renderer.light));
-    fresh.renderer.light_scale = lighting.light_scale;
+    fresh.renderer.policy = render_profile().model;
     if (const auto* shadow = gaf_sequence(match_fx_, "shadow");
         shadow != nullptr && !shadow->frames.empty() && shadow->frames.front().layers.empty() &&
         shadow->frames.front().pixels.size() ==
@@ -2269,7 +2267,7 @@ const oa::present::DisplayContext& Runtime::match_display_context() {
 void Runtime::set_match_model_light(int32_t x, int32_t y, int32_t z) {
     auto& renderer = match_models().renderer;
     model_render::set_model_light(renderer, x, y, z);
-    render_profile().model.light = {renderer.light[0], renderer.light[1], renderer.light[2]};
+    render_profile().model.light = renderer.policy.light;
 }
 
 int32_t Runtime::loaded_match_primitives(

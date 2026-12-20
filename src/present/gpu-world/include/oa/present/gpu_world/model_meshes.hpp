@@ -24,6 +24,7 @@
 #include "oa/formats/objects3d.hpp"
 #include "oa/present/model/model_library.hpp"
 #include "oa/present/scene/frame.hpp"
+#include "oa/present/scene/render_profile.hpp"
 #include "oa/present/surface.h"
 
 #include <array>
@@ -389,20 +390,16 @@ void vertex_normals(
     std::vector<VertexNormal>& normals
 );
 
-/// Returns the shade row of a vertex, as the building builder takes it.
-///
-/// The dot product of the light and the normal is summed as z, y then x
-/// products in double precision, scaled, truncated toward zero and masked
-/// to the 32 rows, so a negative product wraps to the top rows.
+/// Returns the shade row of a vertex under a game's model policy, as the
+/// building builder takes it.
 ///
 /// @param normal_x vertex normal, as MeshVertex holds it
 /// @param normal_y vertex normal
 /// @param normal_z vertex normal
-/// @param light light direction, x, y and z
-/// @param light_scale scale of the dot product (default_light_scale)
-/// @return the row, 0 to 31
+/// @param policy the game's light, scale and shading rule
+/// @return the row
 [[nodiscard]] int32_t shade_row(
-    float normal_x, float normal_y, float normal_z, const float light[3], float light_scale
+    float normal_x, float normal_y, float normal_z, const present::ModelPolicy& policy
 ) noexcept;
 
 } // namespace oa::present::gpu_world

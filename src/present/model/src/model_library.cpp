@@ -7,6 +7,7 @@
 #include "oa/formats/hpi.hpp"
 #include "oa/formats/objects3d/model_order.hpp"
 #include "oa/present/colour_vision/colour_vision.hpp"
+#include "oa/present/model_pipeline.hpp"
 #include "oa/present/palette_tables.hpp"
 #include "oa/present/span_sample.hpp"
 
@@ -258,15 +259,14 @@ void sort_object_primitives(
     order.resize(count);
     for (uint32_t i = 0; i < count; ++i)
         order[i] = i;
-    formats::objects3d::order_piece_faces(
-        count,
-        object.selection_primitive,
-        [&](uint32_t slot) {
-            return formats::objects3d::mean_vertex_y(
-                object.vertices, object.primitives[order[slot]].vertex_indices
-            );
-        },
-        [&](uint32_t a, uint32_t b) { std::swap(order[a], order[b]); }
+    std::vector<int32_t> heights(count);
+    for (uint32_t i = 0; i < count; ++i)
+        heights[i] =
+            formats::objects3d::mean_vertex_y(object.vertices, object.primitives[i].vertex_indices);
+    model_pipeline::sort_piece_faces(
+        heights, object.selection_primitive, [&](uint32_t a, uint32_t b) {
+            std::swap(order[a], order[b]);
+        }
     );
 }
 

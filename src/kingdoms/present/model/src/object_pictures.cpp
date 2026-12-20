@@ -8,6 +8,7 @@
 #include "oa/kingdoms/present/model.hpp"
 #include "oa/kingdoms/present/core/render_core_14.hpp"
 #include "oa/present/drawing/planes.hpp"
+#include "oa/present/model_pipeline.hpp"
 
 #include <algorithm>
 #include <array>
@@ -247,7 +248,7 @@ int32_t allocate_layer(
         image.height = static_cast<uint16_t>(height);
         image.data = pixels;
     }
-    image.key = 9;
+    image.key = model_image_key;
     std::memset(owner.memory.base + image.data, image.key, static_cast<size_t>(area));
     return 1;
 }
@@ -319,8 +320,8 @@ void render_alloc_two_plane_picture(
     pixels.reset();
     constexpr auto maximum = std::numeric_limits<uint16_t>::max();
     constexpr auto limit = (std::numeric_limits<uint32_t>::max() - sizeof(core::Picture)) / 2;
-    if (width < 0 || height < 0 || width > maximum || height > maximum ||
-        static_cast<uint64_t>(width) * static_cast<uint64_t>(height) > limit)
+    std::size_t plane = 0;
+    if (!oa::present::model_pipeline::two_plane_size(width, height, maximum, limit, plane))
         return;
     oa::present::drawing::create_two_planes(picture, width, height, [&](std::size_t count) {
         pixels.reset(new (std::nothrow) uint8_t[count]);
@@ -351,7 +352,7 @@ bool ui_hud_bind_composite_buffer(ObjectPictures& owner, uint32_t capacity) {
     render_alloc_two_plane_picture(owner.picture, owner.planes, side, side);
     if (!owner.planes)
         return false;
-    owner.picture.key = 9;
+    owner.picture.key = model_image_key;
     owner.record.composite = 1;
     return true;
 }

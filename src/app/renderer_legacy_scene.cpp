@@ -7739,11 +7739,16 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
     std::optional<AtlasRect> white_material;
     std::vector<present::gpu_world::VertexNormal> normals;
     const bool shade_ready =
-        in.shade_table.size() >= 32 * 256 && std::isfinite(in.light_scale) && in.light_scale > 0 &&
+        in.shade_table.size() >= 32 * 256 && std::isfinite(in.policy.light_scale) &&
+        in.policy.light_scale > 0 &&
         std::all_of(
-            in.light.begin(), in.light.end(), [](float value) { return std::isfinite(value); }
+            in.policy.light.begin(),
+            in.policy.light.end(),
+            [](float value) { return std::isfinite(value); }
         ) &&
-        std::any_of(in.light.begin(), in.light.end(), [](float value) { return value != 0; });
+        std::any_of(in.policy.light.begin(), in.policy.light.end(), [](float value) {
+            return value != 0;
+        });
 
     struct ShadeCorner {
         Vertex vertex;
@@ -8195,7 +8200,7 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                         if (vertex < normals.size()) {
                             const auto& normal = normals[vertex];
                             shade_rows[i] = present::gpu_world::shade_row(
-                                normal.x, normal.y, normal.z, in.light.data(), in.light_scale
+                                normal.x, normal.y, normal.z, in.policy
                             );
                         }
                     }

@@ -3,7 +3,7 @@
 
 #include "oa/kingdoms/present/model.hpp"
 
-#include <limits>
+#include "oa/present/model_pipeline.hpp"
 
 namespace oa::kingdoms::present::model {
 
@@ -39,9 +39,8 @@ void render_measure_model_layers(
     int32_t detail,
     uint8_t shadow
 ) {
-    constexpr auto low = std::numeric_limits<int32_t>::min();
-    constexpr auto high = std::numeric_limits<int32_t>::max();
-    first = second = {high, high, low, low};
+    namespace pipeline = oa::present::model_pipeline;
+    pipeline::Bounds first_bounds(true), second_bounds(true);
     const auto& state = model.state;
     for (auto i = state.object.piece_count; i > 0;) {
         const auto& piece = state.piece_at(static_cast<size_t>(--i));
@@ -53,29 +52,21 @@ void render_measure_model_layers(
         if (count <= 0)
             continue;
         const auto* points = state.vertices(piece.vertices, static_cast<size_t>(count));
-        auto& rect = (piece.flags & 2) ? first : second;
+        auto& bounds = (piece.flags & 2) ? first_bounds : second_bounds;
         for (int32_t j = 0; j < count; ++j) {
-            const auto [x, y, depth] = project_model_vertex(points[j], detail, shadow != 0, false);
-            if (x < rect.x1)
-                rect.x1 = x;
-            if (y < rect.y1)
-                rect.y1 = y;
-            if (x > rect.x2)
-                rect.x2 = x;
-            if (y > rect.y2)
-                rect.y2 = y;
+            const auto vertex = project_model_vertex(points[j], detail, shadow != 0, false);
+            bounds.extend(vertex.x, vertex.y);
         }
     }
-    for (auto* rect : {&first, &second}) {
-        if (rect->x1 == high)
-            *rect = {};
-        else {
-            rect->x1 -= 2;
-            rect->y1 -= 2;
-            rect->x2 += 2;
-            rect->y2 += 2;
-        }
-    }
+    const auto finish = [](const pipeline::Bounds& bounds, core::PictureRect& rect) {
+        rect = bounds.empty()
+                   ? core::PictureRect{}
+                   : core::PictureRect{
+                         bounds.min_x - 2, bounds.min_y - 2, bounds.max_x + 2, bounds.max_y + 2
+                     };
+    };
+    finish(first_bounds, first);
+    finish(second_bounds, second);
 }
 
 void render_draw_side_model(ModelScene& scene, ModelView model) {

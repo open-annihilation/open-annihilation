@@ -4619,8 +4619,7 @@ void Runtime::check_full_models(const fs::path& report_directory) {
     full::ModelFrameInputs inputs;
     inputs.draws = &models.draws;
     inputs.shade = picture_colours(oa::present::PictureUse::unit).shade;
-    inputs.light = render_profile().model.light;
-    inputs.light_scale = render_profile().model.light_scale;
+    inputs.policy = render_profile().model;
     full::SceneView view;
     view.zoom = 1.0F;
     view.camera_x = models.renderer.camera_x;

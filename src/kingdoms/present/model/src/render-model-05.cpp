@@ -5,6 +5,7 @@
 
 #include "oa/base/game_math.hpp"
 #include "oa/formats/objects3d/model_order.hpp"
+#include "oa/present/model_pipeline.hpp"
 #include "oa/kingdoms/present/core/render_core_05.hpp"
 
 #include <utility>
@@ -50,14 +51,8 @@ void render_sort_piece_faces(
     for (const auto& face : source.primitives)
         heights.push_back(render_average_face_vertex(source, face));
 
-    const bool selected = formats::objects3d::order_piece_faces(
-        static_cast<uint32_t>(faces.size()),
-        node.selection_face,
-        [&](uint32_t i) { return heights[i]; },
-        [&](uint32_t a, uint32_t b) {
-            std::swap(faces[a], faces[b]);
-            std::swap(heights[a], heights[b]);
-        }
+    const bool selected = oa::present::model_pipeline::sort_piece_faces(
+        heights, node.selection_face, [&](uint32_t a, uint32_t b) { std::swap(faces[a], faces[b]); }
     );
     if (selected)
         node.selection_face = selection_slot;

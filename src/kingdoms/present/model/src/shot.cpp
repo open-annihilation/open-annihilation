@@ -4,9 +4,10 @@
 #include "oa/kingdoms/present/model/shot.hpp"
 #include "oa/kingdoms/present/model.hpp"
 
+#include "oa/present/model_pipeline.hpp"
+
 #include <algorithm>
 #include <bit>
-#include <limits>
 
 namespace oa::kingdoms::present::model {
 
@@ -35,8 +36,7 @@ void render_project_shot(
     picture.projected.resize(count);
     const uint32_t x = uint32_t(point.x) - (uint32_t(game.view_x) << 16);
     const uint32_t z = uint32_t(point.z) - (uint32_t(game.view_y) << 16);
-    int32_t left = std::numeric_limits<int32_t>::max(), top = left;
-    int32_t right = std::numeric_limits<int32_t>::min(), bottom = right;
+    oa::present::model_pipeline::Bounds bounds(true);
     for (size_t i = 0; i < count; ++i) {
         auto& p = picture.rotated[i];
         battle::sim_rotate_vector_three_axes(
@@ -47,11 +47,10 @@ void render_project_shot(
         };
         const auto at = project_model_vertex(relative, 1, false, false);
         picture.projected[i] = {at.x, at.y};
-        left = std::min(left, at.x);
-        right = std::max(right, at.x);
-        top = std::min(top, at.y);
-        bottom = std::max(bottom, at.y);
+        bounds.extend(at.x, at.y);
     }
+    const int32_t left = bounds.min_x, top = bounds.min_y;
+    const int32_t right = bounds.max_x, bottom = bounds.max_y;
     for (auto& p : picture.projected) {
         p.x -= left;
         p.y -= top;
@@ -59,7 +58,7 @@ void render_project_shot(
     constexpr int32_t side = 256;
     auto& target = picture.surface;
     target.width = target.height = target.pitch = side;
-    display.clear(context, target, 9);
+    display.clear(context, target, model_image_key);
     auto faces = geometry.faces(node);
     if (node.selection_face != -1 && !faces.empty())
         faces = faces.subspan(1);
