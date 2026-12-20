@@ -810,7 +810,15 @@ void check_clear_stamp() {
 
 } // namespace
 
-void OaLayer::check_clear_screens(Runtime& runtime) {
+} // namespace oa::app
+
+namespace oa::ui::oa_layer {
+
+// The runtime, its screens and this file's helpers.
+using namespace oa::app;
+
+template <>
+void OaLayer::check_clear_screens<Runtime>(Runtime& runtime) {
     require(
         runtime.sdl_.renderer != nullptr && runtime.sdl_.window != nullptr,
         "needs the SDL presenter"
@@ -1766,7 +1774,8 @@ void OaLayer::check_clear_screens(Runtime& runtime) {
     runtime.fake_frontend_tick_ = previous_tick;
 }
 
-void OaLayer::check_match_redraws(Runtime& runtime) {
+template <>
+void OaLayer::check_match_redraws<Runtime>(Runtime& runtime) {
     namespace settings = oa::ui::engine_settings;
     require(
         runtime.sdl_.renderer != nullptr && runtime.sdl_.window != nullptr,
@@ -2288,4 +2297,4 @@ void OaLayer::check_match_redraws(Runtime& runtime) {
     forget_latched_key();
 }
 
-} // namespace oa::app
+} // namespace oa::ui::oa_layer

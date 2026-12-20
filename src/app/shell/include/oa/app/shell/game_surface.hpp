@@ -13,12 +13,12 @@
 // docs/development/game-surface.md says what a new game writes.
 #pragma once
 
-#include "oa/app/automation_host.hpp"
+#include "oa/app/shell/automation_control.hpp"
 #include "oa/data/mod_profile/overrides.hpp"
 #include "oa/ui/display_layout.hpp"
 #include "oa/ui/engine_settings.hpp"
 #include "oa/ui/engine_settings/dialog.hpp"
-#include "oa/ui/frontend_renderer/artless.hpp"
+#include "oa/ui/kit/looks.hpp"
 #include "oa/ui/kit/text.hpp"
 #include "oa/ui/screen_registry.hpp"
 
@@ -47,9 +47,18 @@ struct FrontPictureSize {
 /// Where the OA buttons of the game's main menu are, in the front end's
 /// picture's pixels. An empty rectangle is a button that does not show.
 struct FrontButtonPlaces {
-    oa::ui::frontend_renderer::SourceRect library{};     ///< the OA button, which opens the Library
-    oa::ui::frontend_renderer::SourceRect settings{};    ///< the Settings button beside it
-    oa::ui::frontend_renderer::SourceRect game_switch{}; ///< the button that switches the game
+    oa::ui::kit::Rect library{};     ///< the OA button, which opens the Library
+    oa::ui::kit::Rect settings{};    ///< the Settings button beside it
+    oa::ui::kit::Rect game_switch{}; ///< the button that switches the game
+};
+
+/// An OA badge beside a player of a network room, in the front end's
+/// picture's pixels. The player's copy runs Open Annihilation.
+struct PresenceBadge {
+    oa::ui::kit::Rect icon{}; ///< the OA icon
+    /// The square of the dot that tells the player's rules differ from this
+    /// copy's. Empty when they agree.
+    oa::ui::kit::Rect rules_dot{};
 };
 
 /// What the OA Settings button of the in-match menu says and whether it is held.
@@ -181,6 +190,12 @@ struct GameSurface {
     /// Returns where the game's main menu leaves room for the OA buttons.
     /// Null is every button empty.
     FrontButtonPlaces (*front_button_places)(void* context){};
+
+    /// Lists the OA badges of the players the front end's screen shows,
+    /// clearing the list first. The game draws its own in the picture; the
+    /// layer draws each again over it, at the window's resolution. Null
+    /// lists none.
+    void (*presence_badges)(void* context, std::vector<PresenceBadge>& badges){};
 
     // -- The match ----------------------------------------------------------
 

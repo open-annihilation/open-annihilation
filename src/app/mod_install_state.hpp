@@ -21,9 +21,13 @@
 #include <string>
 #include <vector>
 
+namespace oa::ui::oa_layer {
+class QuestionScreen;
+} // namespace oa::ui::oa_layer
+
 namespace oa::app {
 
-class QuestionScreen;
+using oa::ui::oa_layer::QuestionScreen;
 
 struct Runtime::ModInstallState {
     /// Where the install of the package taken is.

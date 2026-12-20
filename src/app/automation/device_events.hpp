@@ -9,6 +9,8 @@
 
 #include "input_events.hpp"
 
+#include "oa/app/shell/canvas_placement.hpp"
+
 #include <SDL3/SDL.h>
 
 #include <algorithm>
@@ -24,28 +26,6 @@ namespace oa::app::automation {
 /// shared by the scripted event producer and the game's touch dispatcher.
 /// Returns zero for every driver which must supply a real screen.
 [[nodiscard]] SDL_TouchID virtual_touch_screen() noexcept;
-
-/// Where the game's window shows the canvas: what places a canvas point in
-/// the window.
-struct WindowPlacement {
-    SDL_Window* window{};     ///< the game's window; null without one
-    SDL_Renderer* renderer{}; ///< its renderer; null without one
-    SDL_WindowID window_id{}; ///< the window's id; 0 without one
-    float density{1.0F};      ///< the window's pixels to a window coordinate
-};
-
-/// Places a canvas point in the window, in window coordinates, as the
-/// game's own mapping of the pointer takes it back.
-///
-/// @param placement where the window shows the canvas
-/// @param x canvas column
-/// @param y canvas row
-/// @param[out] window_x the window's column, in window coordinates
-/// @param[out] window_y the window's row, in window coordinates
-/// @return false when the renderer cannot place it
-[[nodiscard]] bool canvas_to_window(
-    const WindowPlacement& placement, float x, float y, float& window_x, float& window_y
-);
 
 /// A modifier key and the modifier bit an event carries while it is down.
 struct ModifierKey {

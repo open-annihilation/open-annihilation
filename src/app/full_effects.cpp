@@ -3,7 +3,7 @@
 
 // Full's postprocessing readback, coordinate mapping and upload.
 #include "full_effects.hpp"
-#include "render_state.hpp"
+#include "oa/app/shell/render_state.hpp"
 #include <algorithm>
 #include <cmath>
 #include <memory>

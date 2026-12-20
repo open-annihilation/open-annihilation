@@ -1,9 +1,9 @@
 # The game surface: what the OA layer needs from a game
 
-The OA layer (`src/app/oa_layer*.cpp`) reaches a game only through two
-records, declared in
-[`game_surface.hpp`](../../src/app/include/oa/app/game_surface.hpp) and
-[`engine_services.hpp`](../../src/app/include/oa/app/engine_services.hpp).
+The OA layer ([`src/ui/oa-layer`](../../src/ui/oa-layer/README.md)) reaches a
+game only through two records, declared in
+[`game_surface.hpp`](../../src/app/shell/include/oa/app/shell/game_surface.hpp) and
+[`engine_services.hpp`](../../src/app/shell/include/oa/app/shell/engine_services.hpp).
 [`runtime_game_surface.cpp`](../../src/app/runtime_game_surface.cpp) fills them
 for Total Annihilation, and
 [`game_surface_test.cpp`](../../src/app/game_surface_test.cpp) fills them for a
@@ -98,6 +98,12 @@ it for Total Annihilation.
 | `front_picture_size` | the front end's picture size | `surface_.width`, `surface_.height` |
 | `front_buttons_shown` | the OA buttons show on the main menu | `EngineSettingsMenuHost::button_shown` |
 | `front_button_places` | where the main menu leaves room for them | `EngineSettingsMenuHost::button_rect`, `settings_button_rect`, `switch_rect` |
+| `presence_badges` | the OA badges of the players the screen shows, each with its dot | the battle room's, from `multiplayer_presence_badges` |
+
+The layer holds the main menu's buttons (`OaLayer::front_buttons`), but the
+game decides when they take input and draw, so that its own overlays stay over
+them: from an overlay on its main menu it hands them the input (`take_input`)
+and the picture (`draw`), and opens the Library or Settings when they ask.
 
 ### The match
 
@@ -146,7 +152,7 @@ header says the rest.
 | `open_folder` | the system's file manager |
 | `mod_options_offered`, `mod_options` | the profile of the mod being played |
 | `follow_language_fonts` | the language packs |
-| `open_library`, `library_mark`, `library_update_count`, `game_switch_text` | the Library and the game switch |
+| `open_library`, `library_mark`, `library_update_count`, `game_switch_text`, `game_switch_label` | the Library and the game switch |
 | `connection_badge` | the automation endpoint's connection |
 | `forget_room_reads`, `keep_setup_screens`, `keep_room_screens` | the interface's own screens over a setup or a network room |
 

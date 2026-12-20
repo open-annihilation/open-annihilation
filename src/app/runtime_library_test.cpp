@@ -1062,8 +1062,7 @@ void Runtime::check_library() {
         // back first. The same badge the frame drew, without the dot: a
         // frame with no update matches, and a frame with updates differs
         // only there.
-        const EngineSettingsMenuHost::ButtonPixels& kept =
-            engine_settings_menu_host().library_pixels;
+        const FrontButtons::ButtonPixels& kept = oa_layer().front_buttons().library_pixels;
         require(
             kept.kept && kept.at.x == square.x && kept.at.y == square.y &&
                 kept.at.width == square.width && kept.at.height == square.height &&
@@ -1088,8 +1087,7 @@ void Runtime::check_library() {
         kit::OaButtonMark mark = EngineSettingsMenuHost::library_mark(*this);
         mark.dot = false;
         oa::ui::frontend_renderer::RgbaPicture picture;
-        if (const WindowIcon* square_icon =
-                engine_settings_menu_host().icon_for(true, square.width))
+        if (const WindowIcon* square_icon = oa_layer().front_buttons().icon_for(true, square.width))
             picture = {square_icon->width, square_icon->height, square_icon->pixels};
         kit::draw_menu_icon_button(
             {&plain, {square.x, square.y, 1}, fonts, picture},

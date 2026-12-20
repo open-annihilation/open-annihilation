@@ -8,7 +8,7 @@
 // that arrangement with sharper edges. The dummy driver has no display
 // scale; OA_PIXEL_DENSITY grows its window.
 #include "oa/app/shell/frame_coordinates.hpp"
-#include "oa/app/window_surface.hpp"
+#include "oa/app/shell/window_surface.hpp"
 
 #include "oa/platform/text_font.hpp"
 #include "oa/ui/engine_settings/dialog.hpp"

@@ -12,18 +12,16 @@
 // pixels: crisp at a whole scale, smooth at 150%. A 2× window shows the same
 // arrangement as that window at one pixel per point, with sharper edges.
 
-#include "oa_layer.hpp"
+#include "oa/ui/oa_layer.hpp"
 
-#include "render_state.hpp"
+#include "oa/app/shell/render_state.hpp"
 
-#include "controls.hpp"
-#include "device_events.hpp"
-#include "oa/app/automation_host.hpp"
-#include "oa/app/family_ring.hpp"
+#include "oa/app/shell/automation_control.hpp"
+#include "oa/app/shell/canvas_placement.hpp"
 #include "oa/app/shell/frame_coordinates.hpp"
 #include "oa/app/shell/render_policy.hpp"
 #include "oa/app/shell/window_icon.hpp"
-#include "oa/app/window_surface.hpp"
+#include "oa/app/shell/window_surface.hpp"
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/platform/log_files.hpp"
 #include "oa/platform/system.hpp"
@@ -34,7 +32,6 @@
 #include "oa/ui/engine_settings/dialog.hpp"
 #include "oa/ui/engine_settings/notice.hpp"
 #include "oa/ui/engine_settings/prompt.hpp"
-#include "oa/ui/frontend_multiplayer/screens.hpp"
 #include "oa/ui/frontend_renderer/artless.hpp"
 #include "oa/ui/key_bindings/dispatcher.hpp"
 #include "oa/ui/kit/canvas.hpp"
@@ -47,6 +44,7 @@
 #include "oa/ui/kit/theme.hpp"
 #include "oa/ui/library/library.hpp"
 #include "oa/ui/library/text.hpp"
+#include "oa/ui/oa_layer/family_ring.hpp"
 #include "oa/ui/paint/painter.hpp"
 
 #include <SDL3/SDL.h>
@@ -74,7 +72,62 @@
 #include <utility>
 #include <vector>
 
-namespace oa::app {
+namespace oa::ui::oa_layer {
+
+// The shell's and the screen registry's names the layer uses.
+using oa::app::area_scaled;
+using oa::app::AutomationControl;
+using oa::app::AutomationControlKind;
+using oa::app::AutomationControlRole;
+using oa::app::AutomationLive;
+using oa::app::decode_window_icon;
+using oa::app::draw_one_to_one;
+using oa::app::drawn_frame_rect;
+using oa::app::EngineServices;
+using oa::app::FolderOpening;
+using oa::app::frame_to_window;
+using oa::app::FrameShift;
+using oa::app::FrontButtonPlaces;
+using oa::app::FrontPictureSize;
+using oa::app::GamePlace;
+using oa::app::GameSurface;
+using oa::app::KeptSettings;
+using oa::app::kInputModifierAlt;
+using oa::app::KitScreenAction;
+using oa::app::KitScreenDesc;
+using oa::app::LayerSound;
+using oa::app::maker_mark_prepared_side;
+using oa::app::MatchButtonFace;
+using oa::app::MatchButtonLook;
+using oa::app::ModOptionsFacts;
+using oa::app::most_prompt_buttons;
+using oa::app::NoticeRequest;
+using oa::app::place_frame;
+using oa::app::PlacedFrame;
+using oa::app::PresenceBadge;
+using oa::app::PresentGamma;
+using oa::app::PromptRequest;
+using oa::app::renderer_frame_shift;
+using oa::app::RenderState;
+using oa::app::ScreenContext;
+using oa::app::ScreenId;
+using oa::app::ScreenInput;
+using oa::app::ScreenInputKind;
+using oa::app::ScreenRegistry;
+using oa::app::settings_icon_png;
+using oa::app::SettingsFacts;
+using oa::app::SettingsOpening;
+using oa::app::SettingsPageDesc;
+using oa::app::SettingsRegistry;
+using oa::app::SettingsStep;
+using oa::app::surface_canvas_pixels;
+using oa::app::visible_part;
+using oa::app::window_icon_png;
+using oa::app::window_surface;
+using oa::app::WindowIcon;
+using oa::app::WindowSurface;
+namespace automation = oa::app::automation;
+namespace render_policy = oa::app::render_policy;
 
 namespace settings = oa::ui::engine_settings;
 namespace layout = oa::ui::display_layout;
@@ -82,7 +135,6 @@ namespace kit = oa::ui::kit;
 namespace artless = oa::ui::frontend_renderer;
 namespace paint = oa::ui::paint;
 namespace text_font = oa::platform::text_font;
-namespace mp = oa::ui::frontend_multiplayer;
 
 namespace {
 
@@ -122,6 +174,35 @@ bool empty_rect(const layout::Rect& rect) noexcept {
 bool same_rect(const layout::Rect& first, const layout::Rect& second) noexcept {
     return first.x == second.x && first.y == second.y && first.width == second.width &&
            first.height == second.height;
+}
+
+/// Tells whether two rectangles of the front end's picture are the same.
+///
+/// @param first a rectangle
+/// @param second another
+/// @return true when every field matches
+bool same_rect(const kit::Rect& first, const kit::Rect& second) noexcept {
+    return first.x == second.x && first.y == second.y && first.width == second.width &&
+           first.height == second.height;
+}
+
+/// Tells whether two lists of OA badges draw the same.
+///
+/// @param first a list
+/// @param second another
+/// @return true when they hold the same badges in the same order
+bool same_badges(
+    const std::vector<PresenceBadge>& first, const std::vector<PresenceBadge>& second
+) {
+    return std::equal(
+        first.begin(),
+        first.end(),
+        second.begin(),
+        second.end(),
+        [](const PresenceBadge& one, const PresenceBadge& other) {
+            return same_rect(one.icon, other.icon) && same_rect(one.rules_dot, other.rules_dot);
+        }
+    );
 }
 
 /// Returns the smallest rectangle holding two.
@@ -818,7 +899,7 @@ void place_control(
 /// The automation text of the main menu's Settings button.
 constexpr std::string_view kSettingsButtonText = "Settings";
 
-/// GET MAP's screen over the battle room (runtime_get_map.cpp). Its button,
+/// GET MAP's screen over a battle room, which a game pushes. Its button,
 /// its line and its bar ("get-map", "get-map-text" and "get-map-progress")
 /// stand on the battle room as the OA button stands on the main menu, so
 /// automation lists them as it lists that button, with no dialog.
@@ -2451,7 +2532,7 @@ FrontPictureSize OaLayer::front_picture() const {
                                                : FrontPictureSize{};
 }
 
-FrontButtonPlaces OaLayer::front_buttons() const {
+FrontButtonPlaces OaLayer::front_button_places() const {
     return game_.front_button_places != nullptr ? game_.front_button_places(game_.context)
                                                 : FrontButtonPlaces{};
 }
@@ -4834,22 +4915,16 @@ void OaLayer::present_presence_badges(const LayerView& seen, int output_width, i
         return;
     // The same list the frame uses, so a dialog that hides the frame's badge
     // hides this one too.
-    std::array<mp::PresenceBadgeSpot, 10> spots{};
-    const int32_t count =
-        mp::multiplayer_presence_badges(spots.data(), static_cast<int32_t>(spots.size()));
-    if (count <= 0)
+    std::vector<PresenceBadge> shown_badges;
+    if (game_.presence_badges != nullptr)
+        game_.presence_badges(game_.context, shown_badges);
+    if (shown_badges.empty())
         return;
     const artless::RgbaPicture icon = app_icon();
     const Gamma shown_gamma = gamma();
-    std::vector<PresenceBadgeDrawn> drawn;
-    drawn.reserve(static_cast<std::size_t>(count));
-    for (int32_t spot_index = 0; spot_index < count; ++spot_index) {
-        const mp::PresenceBadgeSpot& spot = spots[static_cast<std::size_t>(spot_index)];
-        drawn.push_back({spot.slot, spot.x, spot.y, spot.width, spot.height, spot.rules_differ});
-    }
     const bool unchanged =
-        badges_uploaded_ && drawn == badges_drawn_ && same_rect(badges_picture_, seen.picture) &&
-        badges_picture_size_.x == seen.picture_size.x &&
+        badges_uploaded_ && same_badges(shown_badges, badges_drawn_) &&
+        same_rect(badges_picture_, seen.picture) && badges_picture_size_.x == seen.picture_size.x &&
         badges_picture_size_.y == seen.picture_size.y && badges_icon_width_ == icon.width &&
         badges_icon_height_ == icon.height && badges_gamma_ == shown_gamma.levels;
     if (!unchanged) {
@@ -4879,25 +4954,18 @@ void OaLayer::present_presence_badges(const LayerView& seen, int output_width, i
                 return;
             bounds = union_rect(bounds, {left, top, right - left, bottom - top});
         };
-        for (const PresenceBadgeDrawn& badge : drawn) {
-            if (badge.width > 0 && badge.height > 0)
+        const auto cover_picture = [&](const kit::Rect& part) {
+            if (part.width > 0 && part.height > 0)
                 cover(
-                    window_x(badge.x),
-                    window_y(badge.y),
-                    window_x(badge.x + badge.width),
-                    window_y(badge.y + badge.height)
+                    window_x(part.x),
+                    window_y(part.y),
+                    window_x(part.x + part.width),
+                    window_y(part.y + part.height)
                 );
-            if (!badge.rules_differ)
-                continue;
-            const int32_t ring_left = badge.x + badge.width + mp::presence_badge_dot_overhang -
-                                      mp::presence_badge_dot_ring;
-            const int32_t ring_top = badge.y - mp::presence_badge_dot_overhang;
-            cover(
-                window_x(ring_left),
-                window_y(ring_top),
-                window_x(ring_left + mp::presence_badge_dot_ring),
-                window_y(ring_top + mp::presence_badge_dot_ring)
-            );
+        };
+        for (const PresenceBadge& badge : shown_badges) {
+            cover_picture(badge.icon);
+            cover_picture(badge.rules_dot);
         }
         if (empty_rect(bounds)) {
             badges_uploaded_ = false;
@@ -4915,11 +4983,11 @@ void OaLayer::present_presence_badges(const LayerView& seen, int output_width, i
                                   static_cast<std::size_t>(x - bounds.x)) *
                                      4U;
         };
-        for (const PresenceBadgeDrawn& badge : drawn) {
-            const int32_t left = window_x(badge.x);
-            const int32_t top = window_y(badge.y);
-            const int32_t right = window_x(badge.x + badge.width);
-            const int32_t bottom = window_y(badge.y + badge.height);
+        for (const PresenceBadge& badge : shown_badges) {
+            const int32_t left = window_x(badge.icon.x);
+            const int32_t top = window_y(badge.icon.y);
+            const int32_t right = window_x(badge.icon.x + badge.icon.width);
+            const int32_t bottom = window_y(badge.icon.y + badge.icon.height);
             const int32_t badge_width = right - left;
             const int32_t badge_height = bottom - top;
             if (badge_width <= 0 || badge_height <= 0)
@@ -4977,31 +5045,24 @@ void OaLayer::present_presence_badges(const LayerView& seen, int output_width, i
                     }
                 }
             };
-        for (const PresenceBadgeDrawn& badge : drawn) {
-            if (!badge.rules_differ)
-                continue;
-            const int32_t ring_left = badge.x + badge.width + mp::presence_badge_dot_overhang -
-                                      mp::presence_badge_dot_ring;
-            const int32_t ring_top = badge.y - mp::presence_badge_dot_overhang;
-            for (int32_t dot_row = 0; dot_row < mp::presence_badge_dot_ring; ++dot_row) {
-                for (int32_t dot_column = 0; dot_column < mp::presence_badge_dot_ring;
-                     ++dot_column) {
-                    if (corner(dot_column, mp::presence_badge_dot_ring) &&
-                        corner(dot_row, mp::presence_badge_dot_ring))
+        for (const PresenceBadge& badge : shown_badges) {
+            const kit::Rect& ring = badge.rules_dot;
+            for (int32_t dot_row = 0; dot_row < ring.height; ++dot_row) {
+                for (int32_t dot_column = 0; dot_column < ring.width; ++dot_column) {
+                    if (corner(dot_column, ring.width) && corner(dot_row, ring.height))
                         continue;
-                    stamp(
-                        ring_left + dot_column, ring_top + dot_row, ring_red, ring_green, ring_blue
-                    );
+                    stamp(ring.x + dot_column, ring.y + dot_row, ring_red, ring_green, ring_blue);
                 }
             }
-            constexpr int32_t face = mp::presence_badge_dot_ring - 2;
-            for (int32_t dot_row = 0; dot_row < face; ++dot_row) {
-                for (int32_t dot_column = 0; dot_column < face; ++dot_column) {
-                    if (corner(dot_column, face) && corner(dot_row, face))
+            const int32_t face_width = ring.width - 2;
+            const int32_t face_height = ring.height - 2;
+            for (int32_t dot_row = 0; dot_row < face_height; ++dot_row) {
+                for (int32_t dot_column = 0; dot_column < face_width; ++dot_column) {
+                    if (corner(dot_column, face_width) && corner(dot_row, face_height))
                         continue;
                     stamp(
-                        ring_left + 1 + dot_column,
-                        ring_top + 1 + dot_row,
+                        ring.x + 1 + dot_column,
+                        ring.y + 1 + dot_row,
                         face_red,
                         face_green,
                         face_blue
@@ -5020,7 +5081,7 @@ void OaLayer::present_presence_badges(const LayerView& seen, int output_width, i
             SDL_BLENDMODE_BLEND
         );
         badge_texture_.update(rgba.data(), bounds.width * 4, 4);
-        badges_drawn_ = std::move(drawn);
+        badges_drawn_ = std::move(shown_badges);
         badges_picture_ = seen.picture;
         badges_picture_size_ = seen.picture_size;
         badges_icon_width_ = icon.width;
@@ -5696,6 +5757,7 @@ void OaLayer::present_match() {
 }
 
 void OaLayer::destroy_textures() noexcept {
+    front_buttons_.release_textures();
     const bool screens = texture_.tile_count() != 0;
     const bool badges = badge_texture_.tile_count() != 0;
     if (!screens && !badges)
@@ -5800,7 +5862,7 @@ OaLayer::MenuButtonWindows OaLayer::menu_button_windows() const {
              static_cast<double>(at.y) + static_cast<double>(at.height)}
         );
     };
-    const FrontButtonPlaces places = front_buttons();
+    const FrontButtonPlaces places = front_button_places();
     return {window_of(places.library), window_of(places.settings)};
 }
 
@@ -5848,7 +5910,7 @@ void OaLayer::automation_controls(std::vector<AutomationControl>& controls) cons
                 match_button_rect()
             );
     } else if (game_says(game_.front_buttons_shown)) {
-        const FrontButtonPlaces places = front_buttons();
+        const FrontButtonPlaces places = front_button_places();
         const auto add_front_button =
             [&add_button](std::string name, std::string text, const artless::SourceRect& at) {
                 if (at.width > 0 && at.height > 0)
@@ -6036,4 +6098,4 @@ std::optional<float> OaLayer::nearest_control(float x, float y, float radius) co
     return found ? std::optional<float>{best} : std::nullopt;
 }
 
-} // namespace oa::app
+} // namespace oa::ui::oa_layer

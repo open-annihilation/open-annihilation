@@ -6,7 +6,7 @@
 // (dragged by its title, snapped to the room's centre and safe edges, kept
 // on screen, remembered per window and size class in the preferences), and
 // where the in-match Settings shows, measured on the whole window. Nothing
-// here reads the window or the runtime: the OA layer (oa_layer.cpp) passes
+// here reads the window or the game: the OA layer (oa_layer.cpp) passes
 // what it needs and keeps the preferences.
 #pragma once
 
@@ -19,7 +19,7 @@
 #include <string>
 #include <string_view>
 
-namespace oa::app {
+namespace oa::ui::oa_layer {
 
 /// Where the settings dialog shows in a match, and the size class and scale
 /// it is laid out and drawn at there (window_placement::match_window).
@@ -369,4 +369,4 @@ match_safe_area(const oa::ui::display_layout::MatchLayout& match_layout) noexcep
 
 } // namespace window_placement
 
-} // namespace oa::app
+} // namespace oa::ui::oa_layer

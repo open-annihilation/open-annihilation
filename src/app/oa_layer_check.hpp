@@ -29,6 +29,8 @@
 
 namespace oa::app {
 
+class Runtime;
+
 /// A window size a check shows a screen of the OA layer at, and the size
 /// class and scale the layer gives the screen there.
 struct LayerWindow {
@@ -322,3 +324,13 @@ class MarkScreen final : public LayerScreen {
 layer_window_rect(const LayerPlacement& placement, const oa::ui::kit::Rect& points) noexcept;
 
 } // namespace oa::app
+
+namespace oa::ui::oa_layer {
+
+// The layer's two checks of itself, over the Total Annihilation runtime.
+template <>
+void OaLayer::check_clear_screens<oa::app::Runtime>(oa::app::Runtime& runtime);
+template <>
+void OaLayer::check_match_redraws<oa::app::Runtime>(oa::app::Runtime& runtime);
+
+} // namespace oa::ui::oa_layer

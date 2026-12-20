@@ -259,9 +259,10 @@ when they are skipped.
 
 ## The OA layer
 
-`oa_layer.hpp` and `oa_layer.cpp` are one host for Open Annihilation's own
-screens over every screen of the game: `OaLayer`, which every screen
-reaches through `Runtime::oa_layer()`. It reaches the game and the engine
+The library [src/ui/oa-layer](../ui/oa-layer/README.md) is one host for Open
+Annihilation's own screens over every screen of the game: `OaLayer`, which
+every screen reaches through `Runtime::oa_layer()`, by the names
+`oa_layer.hpp` brings into `oa::app`. It reaches the game and the engine
 only through the two records it is made from, `GameSurface` and
 `EngineServices` ([The game surface](../../docs/development/game-surface.md)),
 which `runtime_game_surface.cpp` fills for Total Annihilation. It holds the
@@ -818,7 +819,7 @@ latched the closing key and drew a backdrop.
   the places stay kept. **Overlay places**' ARRANGE…, pressable while Move
   overlays is on, asks the host for `DialogAction::arrange_overlays`, which
   opens Arrange overlays over Settings (`open_arrange_overlays`,
-  `oa_layer_arrange.cpp`), on the main menu and in a match: a modal,
+  `src/ui/oa-layer/src/arrange.cpp`), on the main menu and in a match: a modal,
   opaque screen named `arrange-overlays`, as large as the window, at the
   in-match windows' scale. It pictures the match in the kit's look at the
   window's proportions (`arranging_room`: in a match `overlay_room`; on the
@@ -838,7 +839,7 @@ latched the closing key and drew a backdrop.
   every class; Done keeps the places, and Cancel and Escape put them back
   as they were when the screen opened (`kept_overlay_places`,
   `restore_overlay_places`); either goes back to Settings.
-  `oa_layer_overlays.hpp` (`overlay_placement`) holds the places: one for
+  `oa/ui/oa_layer/overlays.hpp` (`overlay_placement`) holds the places: one for
   each overlay and size class, `open-annihilation.overlay.<keys-overlay|chat-line|latch-chips>.<compact|regular|large>`,
   each axis measured from the near edge, the far edge or the centre of
   the overlays' area, whichever third the overlay's centre lies in, on the
@@ -4019,10 +4020,12 @@ prompts, Settings › Updates and the headers name one state with one size.
   `engine_settings_state.hpp` and `runtime_engine_settings.cpp` read them at
   start, put them in effect, save them, and run the dialog. The dialog is a
   screen of the OA layer ([The OA layer](#the-oa-layer)),
-  `OaLayer::SettingsScreen` in `oa_layer.cpp`, on the main menu and in a
-  match. `engine_settings_menu_host.hpp` and
-  `runtime_engine_settings_menu.cpp` hold the main menu's OA button and
-  Settings button, an overlay at the picture's bottom-right corner (its
+  `OaLayer::SettingsScreen`, on the main menu and in a match. The layer
+  holds the main menu's OA button and Settings button too
+  (`OaLayer::front_buttons`, `oa/ui/oa_layer/front_buttons.hpp`);
+  `engine_settings_menu_host.hpp` and `runtime_engine_settings_menu.cpp`
+  give their places and what the OA button wears, and open what they ask
+  for. They are an overlay at the picture's bottom-right corner (its
   top-right corner while an extension's overlay stands over the main menu)
   under the extensions' overlays, drawn into the main menu's picture: the
   Settings button in the corner, showing the settings icon
@@ -5074,7 +5077,7 @@ the game's window ([docs/game-files.md](../../docs/game-files.md)).
   driven by taps and keys, pictures of each step and the verdict line.
 - `runtime_game_files.cpp` fills Settings › Game files and opens the
   screen's management state from its Manage… button over the main menu.
-- `render_state.hpp` (`RenderState`) keeps the renderer's target, logical
+- `shell/include/oa/app/shell/render_state.hpp` (`RenderState`) keeps the renderer's target, logical
   presentation, scale, viewport, clip, colour and blend mode and puts them
   back, and `use_window_pixels` draws in the window's own pixels: the Game
   files screen, the folder chooser and the OA layer each keep one while

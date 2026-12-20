@@ -6,13 +6,14 @@
 // what each record gives reaching the player, and what a game that leaves a
 // member out gets instead, as the records' headers say.
 
-#include "oa/app/engine_services.hpp"
-#include "oa/app/game_surface.hpp"
+#include "oa/app/shell/engine_services.hpp"
+#include "oa/app/shell/game_surface.hpp"
 #include "oa/test/check.hpp"
 #include "oa/ui/kit/components.hpp"
-#include "oa_layer.hpp"
-
-#include "device_events.hpp"
+#include "oa/ui/oa_layer.hpp"
+#include "oa/ui/oa_layer/front_buttons.hpp"
+#include "oa/ui/oa_layer/overlays.hpp"
+#include "oa/ui/oa_layer/window_placement.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -35,11 +36,13 @@
 namespace {
 
 using namespace oa::app;
+using namespace oa::ui::oa_layer;
 namespace kit = oa::ui::kit;
+namespace artless = oa::ui::frontend_renderer;
 namespace keys = oa::ui::key_bindings;
 namespace layout = oa::ui::display_layout;
 namespace settings = oa::ui::engine_settings;
-namespace places = oa::app::overlay_placement;
+namespace places = oa::ui::oa_layer::overlay_placement;
 
 /// A screen of the made-up game's front end.
 constexpr ScreenId kFrontScreen = 7;
@@ -72,6 +75,8 @@ struct World {
     std::string key_action{};                       ///< what the layout gives every key
     std::vector<LatchChip> chips{};                 ///< the latches that are on
     std::vector<AutomationControl> controls{};      ///< the controls shown
+    std::vector<PresenceBadge> badges{};            ///< the players' OA badges
+    FrontPictureSize picture{640, 480};             ///< the front end's picture
     ScreenRegistry registry{};                      ///< the game's registered screens
     SDL_Renderer* renderer{};                       ///< the window's renderer
     std::string page{"orders"};                     ///< the page of the in-match panel
@@ -132,7 +137,7 @@ GameSurface small_game(World& world) {
     game.context = &world;
     game.place = [](void* context) { return world_of(context).place; };
     game.screen = [](void* context) { return world_of(context).screen; };
-    game.front_picture_size = [](void*) { return FrontPictureSize{640, 480}; };
+    game.front_picture_size = [](void* context) { return world_of(context).picture; };
     game.match_loaded = [](void* context) { return world_of(context).match_loaded; };
     game.match_layout = [](void* context) -> const layout::MatchLayout* {
         return &world_of(context).laid_out;
@@ -170,6 +175,9 @@ GameSurface whole_game(World& world) {
         at.settings = {50, 20, 30, 40};
         at.game_switch = {90, 20, 60, 40};
         return at;
+    };
+    game.presence_badges = [](void* context, std::vector<PresenceBadge>& badges) {
+        badges = world_of(context).badges;
     };
     game.next_match_layout = [](void* context, layout::MatchLayout& laid) {
         laid = world_of(context).laid_out;
@@ -320,6 +328,7 @@ EngineServices whole_engine(World& world) {
     };
     engine.library_update_count = [](void*) { return std::size_t{2}; };
     engine.game_switch_text = [](void*) { return std::string("SWITCH GAME"); };
+    engine.game_switch_label = [](void*) { return std::string_view("TWO"); };
     engine.connection_badge = [](void*, bool match_running, bool) {
         return match_running ? std::string_view("PLAYING") : std::string_view("IDLE");
     };
@@ -628,6 +637,77 @@ void check_front_buttons() {
     const auto named = listed(wordless, "oa.button");
     OA_CHECK(named && named->text.find('3') == std::string::npos);
     OA_CHECK(!listed(wordless, "oa.game-switch"));
+}
+
+/// The main menu's OA buttons follow the pointer, and a press let go on the
+/// same button asks for its screen.
+void check_front_button_input() {
+    World world;
+    world.place = GamePlace::main_menu;
+    OaLayer layer(whole_game(world), whole_engine(world));
+    FrontButtons& buttons = layer.front_buttons();
+    const auto moved = [&](ScreenInputKind kind, float x) {
+        return buttons.take_input(pointer(kind, x, 30.0F));
+    };
+    // The middles of the Library, Settings and game switch buttons, and a
+    // place with none.
+    constexpr float library = 25.0F;
+    constexpr float open = 65.0F;
+    constexpr float other_game = 120.0F;
+    constexpr float nowhere = 300.0F;
+
+    OA_CHECK(moved(ScreenInputKind::pointer_move, library) == FrontButtonAnswer::none);
+    OA_CHECK(buttons.button_hovered && !buttons.settings_hovered && !buttons.switch_hovered);
+    OA_CHECK(moved(ScreenInputKind::pointer_down, library) == FrontButtonAnswer::taken);
+    OA_CHECK(buttons.button_pressed);
+    OA_CHECK(moved(ScreenInputKind::pointer_up, library) == FrontButtonAnswer::open_library);
+    OA_CHECK(!buttons.button_pressed);
+
+    OA_CHECK(moved(ScreenInputKind::pointer_down, open) == FrontButtonAnswer::taken);
+    OA_CHECK(buttons.settings_pressed && !buttons.button_pressed);
+    OA_CHECK(moved(ScreenInputKind::pointer_up, open) == FrontButtonAnswer::open_settings);
+
+    OA_CHECK(moved(ScreenInputKind::pointer_down, other_game) == FrontButtonAnswer::taken);
+    OA_CHECK(buttons.switch_pressed);
+    OA_CHECK(moved(ScreenInputKind::pointer_up, other_game) == FrontButtonAnswer::open_library);
+
+    // Let go elsewhere, also on another button, a press opens nothing.
+    OA_CHECK(moved(ScreenInputKind::pointer_down, library) == FrontButtonAnswer::taken);
+    OA_CHECK(moved(ScreenInputKind::pointer_up, open) == FrontButtonAnswer::taken);
+    OA_CHECK(moved(ScreenInputKind::pointer_down, open) == FrontButtonAnswer::taken);
+    OA_CHECK(moved(ScreenInputKind::pointer_up, nowhere) == FrontButtonAnswer::taken);
+    OA_CHECK(!buttons.settings_pressed);
+    OA_CHECK(moved(ScreenInputKind::pointer_down, nowhere) == FrontButtonAnswer::none);
+    OA_CHECK(moved(ScreenInputKind::pointer_up, nowhere) == FrontButtonAnswer::none);
+    ScreenInput right = pointer(ScreenInputKind::pointer_down, library, 30.0F);
+    right.button = SDL_BUTTON_RIGHT;
+    OA_CHECK(buttons.take_input(right) == FrontButtonAnswer::none);
+
+    // The key the player's layout gives Settings, as it is pressed.
+    OA_CHECK(buttons.take_input(pressed(SDLK_F2)) == FrontButtonAnswer::none);
+    keys::ActionEvent opens;
+    opens.action = "ui.settings";
+    opens.phase = keys::Phase::pressed;
+    world.actions = {opens};
+    OA_CHECK(buttons.take_input(pressed(SDLK_F2)) == FrontButtonAnswer::open_settings);
+    world.actions.clear();
+
+    // Under a screen that takes every input, and off the main menu, they
+    // take nothing and let a held press go.
+    const auto held = [&] {
+        OA_CHECK(moved(ScreenInputKind::pointer_down, library) == FrontButtonAnswer::taken);
+        return buttons.button_pressed && buttons.button_hovered;
+    };
+    OA_CHECK(held());
+    world.place = GamePlace::front_end;
+    OA_CHECK(moved(ScreenInputKind::pointer_up, library) == FrontButtonAnswer::none);
+    OA_CHECK(!buttons.button_pressed && !buttons.button_hovered);
+    world.place = GamePlace::main_menu;
+    OA_CHECK(held());
+    Probe probe;
+    layer.push(std::make_unique<ProbeScreen>(probe));
+    OA_CHECK(moved(ScreenInputKind::pointer_up, library) == FrontButtonAnswer::none);
+    OA_CHECK(!buttons.button_pressed && !buttons.button_hovered);
 }
 
 /// Settings opens, changes and closes in the order the records' headers and
@@ -1234,6 +1314,241 @@ struct Screen {
     }
 };
 
+/// Returns a picture of one grey.
+///
+/// @param width its columns
+/// @param height its rows
+/// @return the picture
+artless::Surface grey_picture(uint32_t width, uint32_t height) {
+    artless::Surface picture;
+    picture.width = width;
+    picture.height = height;
+    picture.rgb.assign(std::size_t{width} * height * 3, 90);
+    return picture;
+}
+
+/// Counts the pixels of a picture that differ from another of its size in a
+/// part of it.
+///
+/// @param first a picture
+/// @param second the other
+/// @param part the part, in pixels
+/// @return the count
+int differing(const artless::Surface& first, const artless::Surface& second, layout::Rect part) {
+    int count = 0;
+    for (int32_t y = part.y; y < part.y + part.height; ++y)
+        for (int32_t x = part.x; x < part.x + part.width; ++x) {
+            const std::size_t at =
+                (static_cast<std::size_t>(y) * first.width + static_cast<std::size_t>(x)) * 3;
+            if (!std::equal(
+                    first.rgb.begin() + static_cast<std::ptrdiff_t>(at),
+                    first.rgb.begin() + static_cast<std::ptrdiff_t>(at + 3),
+                    second.rgb.begin() + static_cast<std::ptrdiff_t>(at)
+                ))
+                ++count;
+        }
+    return count;
+}
+
+/// The main menu's OA buttons draw into the game's picture where it leaves
+/// room, and nowhere else.
+void check_front_button_picture() {
+    World world;
+    world.place = GamePlace::main_menu;
+    OaLayer layer(whole_game(world), whole_engine(world));
+    const artless::Surface menu = grey_picture(640, 480);
+    const layout::Rect whole{0, 0, 640, 480};
+    const layout::Rect library{10, 20, 30, 40};
+    const layout::Rect open{50, 20, 30, 40};
+    const layout::Rect other_game{90, 20, 60, 40};
+    artless::Surface drawn = menu;
+    layer.front_buttons().draw(&drawn);
+    const int in_library = differing(drawn, menu, library);
+    const int in_settings = differing(drawn, menu, open);
+    const int in_switch = differing(drawn, menu, other_game);
+    OA_CHECK(in_library > 0 && in_settings > 0 && in_switch > 0);
+    OA_CHECK(differing(drawn, menu, whole) == in_library + in_settings + in_switch);
+
+    // Under the pointer a button looks different, and the others do not.
+    OA_CHECK(
+        layer.front_buttons().take_input(pointer(ScreenInputKind::pointer_move, 65.0F, 30.0F)) ==
+        FrontButtonAnswer::none
+    );
+    artless::Surface hovered = menu;
+    layer.front_buttons().draw(&hovered);
+    OA_CHECK(differing(hovered, drawn, open) > 0);
+    OA_CHECK(differing(hovered, drawn, whole) == differing(hovered, drawn, open));
+
+    // So does the game switch, until a screen covers the menu.
+    OA_CHECK(
+        layer.front_buttons().take_input(pointer(ScreenInputKind::pointer_move, 120.0F, 30.0F)) ==
+        FrontButtonAnswer::none
+    );
+    artless::Surface over_switch = menu;
+    layer.front_buttons().draw(&over_switch);
+    OA_CHECK(differing(over_switch, drawn, other_game) > 0);
+    OA_CHECK(differing(over_switch, drawn, whole) == differing(over_switch, drawn, other_game));
+    Probe probe;
+    layer.push(std::make_unique<ProbeScreen>(probe));
+    artless::Surface under_screen = menu;
+    layer.front_buttons().draw(&under_screen);
+    OA_CHECK(differing(under_screen, drawn, whole) == 0);
+
+    // The Library's icon is decoded once and kept.
+    const artless::RgbaPicture icon = layer.front_buttons().mods_icon();
+    OA_CHECK(artless::picture_drawable(icon));
+    OA_CHECK(layer.front_buttons().mods_icon().pixels.data() == icon.pixels.data());
+
+    // Without the engine's count the Library's button wears nothing, and
+    // without the other game's name its button has no words.
+    EngineServices wordless = whole_engine(world);
+    wordless.library_mark = nullptr;
+    wordless.game_switch_label = nullptr;
+    OaLayer plain(whole_game(world), wordless);
+    artless::Surface bare = menu;
+    plain.front_buttons().draw(&bare);
+    OA_CHECK(differing(bare, drawn, library) > 0 && differing(bare, drawn, other_game) > 0);
+    OA_CHECK(differing(bare, drawn, open) == 0 && differing(bare, menu, other_game) == in_switch);
+
+    // Off the main menu they do not draw.
+    world.place = GamePlace::front_end;
+    artless::Surface hidden = menu;
+    layer.front_buttons().draw(&hidden);
+    OA_CHECK(differing(hidden, menu, whole) == 0);
+    layer.front_buttons().draw(nullptr);
+}
+
+/// In a window twice the picture's size the Library and Settings buttons
+/// leave the picture and draw again in the window's pixels.
+void check_front_buttons_scaled() {
+    SDL_Window* window = SDL_CreateWindow("front buttons test", 640, 480, SDL_WINDOW_HIDDEN);
+    SDL_Renderer* renderer =
+        window != nullptr ? SDL_CreateRenderer(window, SDL_SOFTWARE_RENDERER) : nullptr;
+    OA_CHECK(renderer != nullptr);
+    if (renderer == nullptr) {
+        SDL_DestroyWindow(window);
+        return;
+    }
+    const auto drawn_by = [renderer](const FrontButtons& buttons) {
+        SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+        SDL_RenderClear(renderer);
+        buttons.draw_sharp();
+        SDL_Surface* read = SDL_RenderReadPixels(renderer, nullptr);
+        OA_CHECK(read != nullptr);
+        int count = 0;
+        for (int y = 0; read != nullptr && y < read->h; ++y)
+            for (int x = 0; x < read->w; ++x) {
+                uint8_t red = 0;
+                uint8_t green = 0;
+                uint8_t blue = 0;
+                SDL_ReadSurfacePixel(read, x, y, &red, &green, &blue, nullptr);
+                if (red != 0 || green != 0 || blue != 0)
+                    ++count;
+            }
+        SDL_DestroySurface(read);
+        return count;
+    };
+    {
+        World world;
+        world.place = GamePlace::main_menu;
+        world.renderer = renderer;
+        world.picture = {320, 240};
+        OaLayer layer(whole_game(world), whole_engine(world));
+        FrontButtons& buttons = layer.front_buttons();
+        OA_CHECK(rect_is(layer.menu_button_windows().library, 20, 40, 60, 80));
+        const artless::Surface menu = grey_picture(320, 240);
+        artless::Surface picture = menu;
+        std::vector<uint8_t> frame;
+        // Nothing was drawn yet, so there is nothing to put back.
+        OA_CHECK(!buttons.replace_scaled(picture, frame));
+        buttons.draw(&picture);
+        OA_CHECK(buttons.replace_scaled(picture, frame));
+        artless::Surface put_back = picture;
+        put_back.rgb = frame;
+        // The menu is back under the two, and the game switch stays.
+        OA_CHECK(differing(put_back, menu, {0, 0, 85, 240}) == 0);
+        OA_CHECK(differing(put_back, picture, {85, 0, 235, 240}) == 0);
+        const int both = drawn_by(buttons);
+        OA_CHECK(both > 0);
+
+        // Something drawn over a button in the picture keeps that button
+        // there.
+        artless::Surface covered = picture;
+        covered.rgb[(std::size_t{30} * 320 + 20) * 3] ^= 1U;
+        OA_CHECK(buttons.replace_scaled(covered, frame));
+        OA_CHECK(drawn_by(buttons) > 0 && drawn_by(buttons) < both);
+
+        // The cursor over one of them is held out of the picture.
+        OA_CHECK(!buttons.hold_cursor({200, 200, 10, 10}) && !buttons.cursor_above);
+        OA_CHECK(buttons.hold_cursor({35, 55, 10, 10}) && buttons.cursor_above);
+
+        // What the window showed there is copied into a reference, but for
+        // what lies over it.
+        const artless::Surface shown = grey_picture(640, 480);
+        artless::Surface reference = shown;
+        std::fill(reference.rgb.begin(), reference.rgb.end(), uint8_t{0});
+        const artless::Surface black = reference;
+        const layout::Rect whole{0, 0, 640, 480};
+        buttons.copy_presented(shown, reference, {20, 40, 60, 10});
+        OA_CHECK(differing(reference, black, whole) == 60 * 80 * 2 - 60 * 10);
+        OA_CHECK(differing(reference, black, {100, 40, 60, 80}) == 60 * 80);
+
+        // Textures let go are made again with the next frame.
+        layer.destroy_textures();
+        OA_CHECK(drawn_by(buttons) == 0);
+        OA_CHECK(buttons.replace_scaled(picture, frame) && drawn_by(buttons) == both);
+
+        // A button that reaches past the picture is not kept, so neither
+        // is replaced.
+        world.library_height = 300;
+        artless::Surface outside = menu;
+        buttons.draw(&outside);
+        OA_CHECK(!buttons.replace_scaled(outside, frame) && drawn_by(buttons) == 0);
+        world.library_height = 40;
+
+        // A window of the picture's own size shows the picture's buttons.
+        world.picture = {640, 480};
+        artless::Surface large = grey_picture(640, 480);
+        buttons.draw(&large);
+        OA_CHECK(!buttons.replace_scaled(large, frame) && drawn_by(buttons) == 0);
+        OA_CHECK(!buttons.hold_cursor({35, 55, 10, 10}));
+    }
+    SDL_DestroyRenderer(renderer);
+    SDL_DestroyWindow(window);
+}
+
+/// The badges a game lists draw over its picture, each with its dot, and a
+/// game that lists none draws none.
+void check_presence_badges() {
+    const Screen screen;
+    OA_CHECK(screen.surface != nullptr && screen.renderer != nullptr);
+    if (screen.surface == nullptr || screen.renderer == nullptr)
+        return;
+    World world;
+    world.renderer = screen.renderer;
+    const SDL_FRect area{0.0F, 0.0F, 640.0F, 480.0F};
+    const auto drawn_by = [&](const GameSurface& game) {
+        OaLayer layer(game, whole_engine(world));
+        screen.clear();
+        layer.present(&area);
+        const int count = screen.drawn();
+        layer.destroy_textures();
+        return count;
+    };
+    OA_CHECK(drawn_by(whole_game(world)) == 0);
+    PresenceBadge badge;
+    badge.icon = {100, 100, 16, 16};
+    world.badges = {badge};
+    const int icon = drawn_by(whole_game(world));
+    OA_CHECK(icon > 0 && icon <= 16 * 16);
+    // The dot is a square without its four corners.
+    world.badges.front().rules_dot = {200, 100, 6, 6};
+    OA_CHECK(drawn_by(whole_game(world)) == icon + 6 * 6 - 4);
+    GameSurface badgeless = whole_game(world);
+    badgeless.presence_badges = nullptr;
+    OA_CHECK(drawn_by(badgeless) == 0);
+}
+
 /// The badge of a connection and the focus ring draw in the window from what
 /// the two records say, and the screens go into the window or the frame.
 void check_drawing() {
@@ -1410,6 +1725,9 @@ int main() {
     check_empty_records();
     check_front_end();
     check_front_buttons();
+    check_front_button_input();
+    check_front_button_picture();
+    check_front_buttons_scaled();
     check_settings_steps();
     check_settings_locks();
     check_match_settings();
@@ -1419,6 +1737,7 @@ int main() {
     check_input();
     check_kept_screens();
     check_preferences();
+    check_presence_badges();
     check_drawing();
     SDL_Quit();
     return oa::test::check_exit_status();

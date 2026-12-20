@@ -4,7 +4,7 @@
 // The window's points and its drawing surface (window_surface.hpp). The
 // remembered point size lives in this file alone: a copy in each caller would
 // disagree about whether the hint had already grown the window.
-#include "oa/app/window_surface.hpp"
+#include "oa/app/shell/window_surface.hpp"
 
 #include "oa/present/output.hpp"
 

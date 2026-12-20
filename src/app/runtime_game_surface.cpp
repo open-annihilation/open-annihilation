@@ -19,9 +19,9 @@
 #include "oa/app/automation/screen.hpp"
 #include "oa/app/automation_host.hpp"
 #include "oa/app/check_host.hpp"
-#include "oa/app/engine_services.hpp"
+#include "oa/app/shell/engine_services.hpp"
 #include "oa/app/extension.hpp"
-#include "oa/app/game_surface.hpp"
+#include "oa/app/shell/game_surface.hpp"
 #include "oa/app/mcp_badge.hpp"
 #include "oa/app/runtime.hpp"
 #include "oa/app/shell/user_folder.hpp"
@@ -41,6 +41,7 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -502,6 +503,27 @@ GameSurface Runtime::game_surface() {
             EngineSettingsMenuHost::switch_rect(runtime)
         };
     };
+    game.presence_badges = [](void*, std::vector<PresenceBadge>& badges) {
+        badges.clear();
+        // The same list the frame uses, so a dialog that hides the frame's
+        // badge hides the layer's too.
+        std::array<mp::PresenceBadgeSpot, 10> spots{};
+        const int32_t count =
+            mp::multiplayer_presence_badges(spots.data(), static_cast<int32_t>(spots.size()));
+        for (int32_t index = 0; index < count; ++index) {
+            const mp::PresenceBadgeSpot& spot = spots[static_cast<std::size_t>(index)];
+            PresenceBadge badge{{spot.x, spot.y, spot.width, spot.height}, {}};
+            if (spot.rules_differ)
+                badge.rules_dot = {
+                    spot.x + spot.width + mp::presence_badge_dot_overhang -
+                        mp::presence_badge_dot_ring,
+                    spot.y - mp::presence_badge_dot_overhang,
+                    mp::presence_badge_dot_ring,
+                    mp::presence_badge_dot_ring
+                };
+            badges.push_back(badge);
+        }
+    };
     game.match_layout = [](void* context) -> const layout::MatchLayout* {
         return &runtime_of(context).match_layout_;
     };
@@ -723,6 +745,7 @@ EngineServices Runtime::engine_services() {
         const auto menu = games::open_menu("oa_ta_main_menu", games::current_request());
         return std::string(oa::data::languages::interface_text(menu.controls.front().label_key));
     };
+    engine.game_switch_label = [](void* /*context*/) { return std::string_view("TA:K"); };
     engine.connection_badge = [](void* /*context*/, bool match_running, bool clock_held) {
         return mcp::connected_badge(match_running, clock_held);
     };

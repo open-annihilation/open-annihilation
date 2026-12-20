@@ -279,6 +279,10 @@ namespace oa::sim::brains {
 struct RecordSample;
 }
 
+namespace oa::ui::oa_layer {
+class OaLayer;
+} // namespace oa::ui::oa_layer
+
 namespace oa::app {
 
 enum class BrainLabSaved : uint8_t;
@@ -474,7 +478,7 @@ struct PackageOptions;
 class MapPacks;
 struct PackMap;
 struct RecordedPackChoice;
-class OaLayer;
+using oa::ui::oa_layer::OaLayer;
 struct EngineServices;
 struct FolderOpening;
 struct GameSurface;
@@ -7425,9 +7429,9 @@ class Runtime final : public menu::Host,
 
     // The Open Annihilation settings (oa/ui/engine_settings.hpp): read at
     // start and put in effect (runtime_engine_settings.cpp), and the dialog
-    // that changes them, which is the OA layer's (oa_layer.cpp), opened
+    // that changes them, which is the OA layer's (src/ui/oa-layer), opened
     // from the OA button on the main menu (runtime_engine_settings_menu.cpp)
-    // and in the in-game menu's column (oa_layer.cpp), with Cmd+, on macOS or Ctrl+,
+    // and in the in-game menu's column, with Cmd+, on macOS or Ctrl+,
     // elsewhere, and from the macOS application menu's Settings… item
     // (runtime_engine_settings_app_menu.cpp).
 
@@ -10216,18 +10220,9 @@ class Runtime final : public menu::Host,
     /// cannot be reached (--check-registries).
     void check_registries();
 
-    /// The main menu's OA button (engine_settings_menu_host.hpp).
+    /// Where the main menu's OA buttons stand and what they open
+    /// (engine_settings_menu_host.hpp); the OA layer holds them.
     struct EngineSettingsMenuHost;
-
-    /// Frees the main menu's OA button's state.
-    ///
-    /// @param host state to free; null is allowed
-    static void destroy_engine_settings_menu_host(EngineSettingsMenuHost* host) noexcept;
-
-    /// Returns the main menu's OA button's state, made on first use.
-    ///
-    /// @return the state
-    EngineSettingsMenuHost& engine_settings_menu_host();
 
     /// Registers the main menu's OA button: an overlay under the extensions'
     /// overlays, drawn into the main menu's picture.
@@ -10262,10 +10257,6 @@ class Runtime final : public menu::Host,
     ///
     /// @return true when hold_menu_button_cursor left it out of the picture
     [[nodiscard]] bool menu_button_cursor_held() const noexcept;
-
-    /// Destroys the main menu buttons' window-pixel textures, while the
-    /// renderer that made them is still alive.
-    void release_menu_button_textures() noexcept;
 
     /// Opens the dialog over the darkened main menu, as the OA layer's
     /// settings screen.
@@ -11801,7 +11792,7 @@ class Runtime final : public menu::Host,
     // screens over every screen of the game, the in-game OA button with it.
     // It reaches the game only through the two records below; its checks
     // (oa_layer_check.cpp) read the runtime they run in.
-    friend class OaLayer;
+    friend OaLayer;
 
     /// Fills what the layer asks of the game (runtime_game_surface.cpp).
     ///
@@ -26400,9 +26391,6 @@ class Runtime final : public menu::Host,
     // The captions drawn over the player's own pictures; null until first used.
     std::unique_ptr<PictureCaptionState, void (*)(PictureCaptionState*) noexcept>
         picture_caption_state_{nullptr, destroy_picture_caption_state};
-    // The main menu's OA button; null until first used.
-    std::unique_ptr<EngineSettingsMenuHost, void (*)(EngineSettingsMenuHost*) noexcept>
-        engine_settings_menu_{nullptr, destroy_engine_settings_menu_host};
     // The Library's host and its worker, joined as the runtime goes; null
     // until first used.
     std::unique_ptr<LibraryHost, void (*)(LibraryHost*) noexcept> library_{

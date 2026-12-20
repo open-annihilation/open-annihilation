@@ -4,7 +4,7 @@
 // The Window size choice, the places of the windows that move, and the
 // in-match Settings' place.
 
-#include "window_placement.hpp"
+#include "oa/ui/oa_layer/window_placement.hpp"
 
 #include <algorithm>
 #include <array>
@@ -18,7 +18,7 @@
 #include <string_view>
 #include <system_error>
 
-namespace oa::app::window_placement {
+namespace oa::ui::oa_layer::window_placement {
 
 namespace {
 
@@ -456,4 +456,4 @@ MatchDialogPlace match_window(
     return place;
 }
 
-} // namespace oa::app::window_placement
+} // namespace oa::ui::oa_layer::window_placement

@@ -25,7 +25,6 @@
 // finds the mod played all the same, put back before its folder was
 // resolved.
 
-#include "engine_settings_menu_host.hpp"
 #include "engine_settings_state.hpp"
 #include "library_host.hpp"
 #include "mod_install_state.hpp"
@@ -895,11 +894,8 @@ void Runtime::check_mod_install() {
             // is not what the window draws: each icon is darkened and blended
             // on its own, over its window rectangle. Those squares are taken
             // from the window. The question covers its own place.
-            EngineSettingsMenuHost::copy_presented_menu_buttons(
-                *this,
-                presented,
-                expected,
-                {at.shown.x, at.shown.y, at.shown.width, at.shown.height}
+            oa_layer().front_buttons().copy_presented(
+                presented, expected, {at.shown.x, at.shown.y, at.shown.width, at.shown.height}
             );
             const auto differing = layer_differences(
                 presented, expected, window_pointer(oa_layer().view(), kRestingPointer)

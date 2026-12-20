@@ -230,7 +230,7 @@ src/ui/brain-picker shared
 src/ui/campaign totala
 src/ui/console totala
 src/ui/decoded shared
-src/ui/display-layout totala
+src/ui/display-layout shared
 src/ui/engine-settings shared
 src/ui/first-run shared
 src/ui/folder-chooser shared
@@ -254,6 +254,7 @@ src/ui/library shared
 src/ui/map-browser shared
 src/ui/map-previews shared
 src/ui/mutator-picker shared
+src/ui/oa-layer shared
 src/ui/order-marks shared
 src/ui/pad-controls shared
 src/ui/paint shared

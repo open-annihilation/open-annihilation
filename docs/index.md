@@ -364,6 +364,9 @@ Platform and application:
 - [src/app](../src/app/README.md): the game application, `open-annihilation`,
   adding a screen or overlay, the extension table, and network play's
   place in the game.
+- [the OA layer](../src/ui/oa-layer/README.md): Open Annihilation's own
+  screens over a game, reached through
+  [the game surface](development/game-surface.md).
 - [extensions/README.md](extensions/README.md): the extension API's chapter,
   for the author of an extension: what an extension is, registering one,
   the table's version and its rule, threads, ownership and errors, screens

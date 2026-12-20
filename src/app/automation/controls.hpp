@@ -62,13 +62,6 @@ void set_family_focus_stamp(FamilyFocusStamp stamp) noexcept;
 /// @param control the control
 void write_control_access(JsonWriter& json, const AutomationControl& control);
 
-/// Returns the dialogs the controls belong to, by their GUI file's name, in
-/// the controls' order, each once.
-///
-/// @param controls the screen's controls (collect_controls)
-/// @return the dialogs; empty when no dialog is over the screen
-[[nodiscard]] std::vector<std::string> dialog_names(const std::vector<AutomationControl>& controls);
-
 /// Writes the screen answer's dialogs and focused control: the dialogs the
 /// controls belong to, in their order, and the name of the control that
 /// holds the keyboard focus.

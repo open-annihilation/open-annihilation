@@ -2,13 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Where Open Annihilation's overlays over a running match show once the
-// player has arranged them (Arrange overlays, oa_layer_arrange.cpp): the
+// player has arranged them (Arrange overlays, arrange.cpp): the
 // keys overlay, the chat line that stands over the battlefield and the latch
 // chips. Each overlay keeps one place for each size class in the
 // preferences, measured from the nearest edge of the overlays' area or its
 // centre on an 8-point grid, so that the place holds at another window size
 // of the same class. An overlay with no place shows where it lays itself
-// out. Nothing here reads the window or the runtime: the OA layer
+// out. Nothing here reads the window or the game: the OA layer
 // (oa_layer.cpp) passes what it needs and keeps the preferences.
 #pragma once
 
@@ -21,15 +21,15 @@
 #include <string>
 #include <string_view>
 
-namespace oa::app::overlay_placement {
+namespace oa::ui::oa_layer::overlay_placement {
 
 /// The keys overlay's name (oa::ui::key_editor::name_keys_overlay).
 inline constexpr std::string_view keys_overlay = "keys-overlay";
 /// The chat line's name: the line being typed where it stands over the
-/// battlefield (Runtime::draw_risen_chat_line).
+/// battlefield (GameSurface::battlefield_text).
 inline constexpr std::string_view chat_line = "chat-line";
 /// The latch chips' name: the latches and sticky modifiers that are on
-/// (Runtime::draw_key_latch_chips).
+/// (EngineServices::latch_chips).
 inline constexpr std::string_view latch_chips = "latch-chips";
 
 /// The overlays Arrange overlays moves, in the order it lists them.
@@ -247,4 +247,4 @@ place_at(const oa::ui::kit::Rect& room, const oa::ui::kit::Rect& shown) noexcept
     bool large
 ) noexcept;
 
-} // namespace oa::app::overlay_placement
+} // namespace oa::ui::oa_layer::overlay_placement

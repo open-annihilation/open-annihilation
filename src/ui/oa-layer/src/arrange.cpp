@@ -16,7 +16,7 @@
 // one back. Each place is kept for the size class a match in the window
 // takes; Cancel puts every place back as it was when the screen opened.
 
-#include "oa_layer.hpp"
+#include "oa/ui/oa_layer.hpp"
 
 #include "oa/data/input_actions/actions.hpp"
 #include "oa/data/languages/interface_text.hpp"
@@ -44,7 +44,12 @@
 #include <utility>
 #include <vector>
 
-namespace oa::app {
+namespace oa::ui::oa_layer {
+
+using oa::app::BattlefieldText;
+using oa::app::LatchChip;
+using oa::app::ScreenInputKind;
+
 namespace {
 
 namespace kit = oa::ui::kit;
@@ -1326,4 +1331,4 @@ bool OaLayer::open_arrange_overlays() {
     return true;
 }
 
-} // namespace oa::app
+} // namespace oa::ui::oa_layer

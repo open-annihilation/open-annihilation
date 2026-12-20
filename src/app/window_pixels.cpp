@@ -5,7 +5,7 @@
 // (window_pixels.hpp).
 #include "window_pixels.hpp"
 
-#include "oa/app/window_surface.hpp"
+#include "oa/app/shell/window_surface.hpp"
 #include "oa/app/shell/render_host.hpp"
 
 #include <cmath>

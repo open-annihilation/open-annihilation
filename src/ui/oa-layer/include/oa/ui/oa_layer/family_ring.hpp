@@ -10,7 +10,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace oa::app {
+namespace oa::ui::oa_layer {
 
 /// One pixel of the kit's focus ring, in the window's own pixels.
 struct FamilyRingPixel {
@@ -116,4 +116,4 @@ struct FamilyWindowMap {
     int32_t& height
 ) noexcept;
 
-} // namespace oa::app
+} // namespace oa::ui::oa_layer

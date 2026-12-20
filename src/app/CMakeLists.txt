@@ -98,18 +98,10 @@ if(BUILD_TESTING AND OA_BUILD_PLATFORM AND TARGET SDL3::SDL3)
   # EngineServices, docs/development/game-surface.md): what each member
   # gives reaches the player, and a member left out takes its documented
   # default. No object of the Total Annihilation runtime is linked.
-  add_executable(oa-app-game-surface-test game_surface_test.cpp oa_layer.cpp
-    oa_layer_arrange.cpp oa_layer_overlays.cpp window_placement.cpp window_surface.cpp)
-  target_include_directories(oa-app-game-surface-test PRIVATE include "${CMAKE_CURRENT_SOURCE_DIR}")
-  target_link_libraries(oa-app-game-surface-test PRIVATE oa-app-headers
-    oa-app-automation-core oa-app-automation-device-events oa-app-shell-window-icon
-    oa-app-shell-render-policy oa-app-shell-render-host oa-app-render-pattern
-    oa-app-shell-user-folder oa-ui-frontend-multiplayer oa-ui-frontend-renderer
-    oa-ui-engine-settings oa-ui-key-editor oa-ui-key-bindings oa-ui-library oa-ui-kit
-    oa-ui-paint oa-ui-pad-controls oa-ui-screen-registry oa-ui-display-layout
-    oa-data-input-actions oa-data-languages oa-present oa-present-output
-    oa-platform-text-font oa-platform-shims
-    SDL3::SDL3 oa-test-support oa-options)
+  add_executable(oa-app-game-surface-test game_surface_test.cpp)
+  target_link_libraries(oa-app-game-surface-test PRIVATE oa-ui-oa-layer oa-app-render-pattern
+    oa-ui-engine-settings oa-ui-key-bindings oa-ui-kit oa-ui-library oa-ui-display-layout
+    oa-platform-text-font SDL3::SDL3 oa-test-support oa-options)
   oa_copy_text_fonts(oa-app-game-surface-test "$<TARGET_FILE_DIR:oa-app-game-surface-test>")
   add_test(NAME app-game-surface COMMAND oa-app-game-surface-test)
   set_tests_properties(app-game-surface PROPERTIES TIMEOUT 120

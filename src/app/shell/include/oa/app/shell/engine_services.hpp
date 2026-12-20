@@ -9,6 +9,7 @@
 // record. What only a game can know is GameSurface (game_surface.hpp).
 #pragma once
 
+#include "oa/app/shell/canvas_placement.hpp"
 #include "oa/app/shell/user_folder.hpp"
 #include "oa/platform/text_font.hpp"
 #include "oa/ui/display_layout.hpp"
@@ -32,10 +33,6 @@
 #include <vector>
 
 namespace oa::app {
-
-namespace automation {
-struct WindowPlacement;
-} // namespace automation
 
 /// The gamma correction of what is presented.
 struct PresentGamma {
@@ -330,6 +327,10 @@ struct EngineServices {
     /// Returns the words of the button that switches the game. Null is
     /// empty, and the button is not listed for automation.
     std::string (*game_switch_text)(void* context){};
+
+    /// Returns the short name of the other game, which is drawn on that
+    /// button. Null draws the button without words.
+    std::string_view (*game_switch_label)(void* context){};
 
     // -- Automation -------------------------------------------------------------------------
 

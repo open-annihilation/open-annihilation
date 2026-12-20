@@ -555,7 +555,7 @@ void Runtime::check_engine_settings_under_overlay() {
 
 void Runtime::check_engine_settings_in_menu() {
     std::cout << "engine settings check: the main menu\n";
-    auto& host = engine_settings_menu_host();
+    auto& host = oa_layer().front_buttons();
     const auto previous_tick = fake_frontend_tick_;
     fake_frontend_tick_ = 1000U;
     load(Screen::main_menu);

@@ -578,6 +578,9 @@ add_library(oa::app::render_pattern ALIAS oa-app-render-pattern)
 target_link_libraries(oa-app-render-pattern PRIVATE oa-present-world-renderer oa-options)
 add_subdirectory(src/app/shell)
 target_link_libraries(oa-app-headers INTERFACE oa-app-shell-includes)
+# The OA layer: Open Annihilation's own screens over a game, through the
+# shell's two records (oa-app-shell-game-surface), so it comes after the shell.
+add_subdirectory(src/ui/oa-layer)
 # The command line's header names the shell switch handler. Added here, once
 # oa-app-shell-includes exists, and linked onto the option library above.
 add_subdirectory(src/app/command-line)
@@ -677,6 +680,7 @@ endif()
 # normal builds; their native check remains part of OA_SELF_CHECKS.
 if(OA_BUILD_PLATFORM)
   target_sources(oa-app-renderer-effects PRIVATE src/app/full_effects.cpp)
+  target_link_libraries(oa-app-renderer-effects PRIVATE oa-app-shell-includes)
   target_link_libraries(oa-app-renderer-effects PUBLIC SDL3::SDL3)
   if(BUILD_TESTING)
     add_executable(oa-app-full-effects-test src/app/full_effects_test.cpp)
@@ -1409,11 +1413,10 @@ if(BUILD_TESTING)
     # The Single Player menu's bone placed clear of its buttons on the 640 by
     # 480 menu stays clear of them through the menu's letterbox, in windows
     # of 640x480 to 3840x2160 at 100%, 150% and 200% display scaling.
-    add_executable(oa-app-single-player-bone-test src/app/single_player_bone_test.cpp
-      src/app/window_surface.cpp)
+    add_executable(oa-app-single-player-bone-test src/app/single_player_bone_test.cpp)
     target_include_directories(oa-app-single-player-bone-test PRIVATE src/app/include)
-    target_link_libraries(oa-app-single-player-bone-test PRIVATE SDL3::SDL3 oa-ui-frontend
-      oa-ui-gui-layout oa-present-output oa-options)
+    target_link_libraries(oa-app-single-player-bone-test PRIVATE SDL3::SDL3
+      oa-app-shell-window-surface oa-ui-frontend oa-ui-gui-layout oa-options)
     add_test(NAME app-single-player-bone COMMAND oa-app-single-player-bone-test)
     set_tests_properties(app-single-player-bone PROPERTIES TIMEOUT 60
       ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
@@ -1421,37 +1424,15 @@ if(BUILD_TESTING)
     # menu's frame is the same letterbox, scaled; the setup's game step and
     # the Settings dialog keep one layout. OA_PIXEL_DENSITY grows the dummy
     # driver's window, which has no display scale of its own.
-    add_executable(oa-app-retina-layout-test src/app/retina_layout_test.cpp
-      src/app/window_surface.cpp)
+    add_executable(oa-app-retina-layout-test src/app/retina_layout_test.cpp)
     target_include_directories(oa-app-retina-layout-test PRIVATE src/app/include)
-    target_link_libraries(oa-app-retina-layout-test PRIVATE oa-app-shell-includes SDL3::SDL3
-      oa-ui-first-run oa-ui-engine-settings oa-present-output oa-options)
+    target_link_libraries(oa-app-retina-layout-test PRIVATE oa-app-shell-window-surface SDL3::SDL3
+      oa-ui-first-run oa-ui-engine-settings oa-options)
     oa_copy_text_fonts(oa-app-retina-layout-test
       "$<TARGET_FILE_DIR:oa-app-retina-layout-test>")
     add_test(NAME app-retina-layout COMMAND oa-app-retina-layout-test)
     set_tests_properties(app-retina-layout PROPERTIES TIMEOUT 120
       ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
-    # The Window size choice, the places of the windows that move (their
-    # preference keys, kept on screen, snapped, dragged, held by a finger and
-    # moved by a key) and the in-match Settings measured on the whole window,
-    # against the resolution table.
-    add_executable(oa-app-window-placement-test src/app/window_placement_test.cpp
-      src/app/window_placement.cpp)
-    target_link_libraries(oa-app-window-placement-test PRIVATE oa-ui-kit oa-ui-display-layout
-      oa-test-support oa-options)
-    add_test(NAME app-window-placement COMMAND oa-app-window-placement-test)
-    set_tests_properties(app-window-placement PROPERTIES TIMEOUT 30)
-    # The places of the overlays Arrange overlays moves: their keys and values
-    # for each size class, the 8-point grid from the nearest edge or the
-    # centre, a drag, an arrow, the handles, Reset, and none off the
-    # overlays' area nor over the side column.
-    add_executable(oa-app-overlay-placement-test src/app/oa_layer_overlays_test.cpp
-      src/app/oa_layer_overlays.cpp src/app/window_placement.cpp)
-    target_include_directories(oa-app-overlay-placement-test PRIVATE src/app/include)
-    target_link_libraries(oa-app-overlay-placement-test PRIVATE oa-ui-kit oa-ui-display-layout
-      oa-test-support oa-options)
-    add_test(NAME app-overlay-placement COMMAND oa-app-overlay-placement-test)
-    set_tests_properties(app-overlay-placement PROPERTIES TIMEOUT 30)
     # An extension opens an http or https address through a stub opener, and
     # every other scheme is refused. Availability follows the machine. The
     # address goes to the opener the runtime installed, nowhere without one,
@@ -1600,11 +1581,7 @@ set(oa_game_sources src/app/main.cpp src/app/library_demo_download.cpp src/app/t
   src/app/runtime_engine_settings.cpp
   src/app/runtime_engine_settings_menu.cpp
   src/app/runtime_engine_settings_match.cpp
-  src/app/oa_layer.cpp
-  src/app/oa_layer_arrange.cpp
-  src/app/oa_layer_overlays.cpp
   src/app/runtime_game_surface.cpp
-  src/app/window_placement.cpp
   src/app/runtime_library.cpp src/app/runtime_library_actions.cpp
   src/app/runtime_library_replays.cpp
   src/app/runtime_library_core_prime.cpp
@@ -1793,6 +1770,7 @@ set(oa_game_libraries oa-formats-hpi oa-formats-json oa-app-game-options oa-app-
   oa-app-full-terrain oa-app-full-supersampling oa-app-full-fog oa-app-card-executor
   oa-present-gpu-world oa-present-model-binding oa-formats-gltf oa-app-full-models
   oa-app-shell-input oa-ui-paint oa-ui-kit
+  oa-ui-oa-layer
   oa-ui-touch-gestures oa-ui-touch-hud oa-app-game-files oa-ui-game-files oa-app-kingdoms-files
   oa-app-package-install
   oa-app-map-packs
@@ -1865,12 +1843,12 @@ if(OA_BUILD_PLATFORM)
   # The game and the local registry check run the same startup windows.
   add_library(oa-app-startup-windows STATIC src/app/game_files_screen.cpp
     src/app/game_files_paint.cpp src/app/game_files_dialog.cpp src/app/setup_before_game.cpp
-    src/app/window_pixels.cpp src/app/window_surface.cpp)
+    src/app/window_pixels.cpp)
   add_library(oa::app::startup_windows ALIAS oa-app-startup-windows)
   target_include_directories(oa-app-startup-windows PUBLIC src/app)
   target_link_libraries(oa-app-startup-windows
     PUBLIC oa-app-kingdoms-files oa-ui-first-run oa-ui-paint SDL3::SDL3
-      oa-app-command-line oa-ui-frontend-state oa-sim-scenario
+      oa-app-command-line oa-ui-frontend-state oa-sim-scenario oa-app-shell-window-surface
     PRIVATE oa-app-content oa-app-language-packs
       oa-app-shell-render-host oa-app-render-pattern oa-app-shell-window-icon oa-app-shell-input
       oa-present-output oa-platform-game-installs oa-platform-locale oa-data-languages

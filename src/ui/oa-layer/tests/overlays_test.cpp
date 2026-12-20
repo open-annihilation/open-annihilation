@@ -7,9 +7,9 @@
 // and the overlays' own places at the window sizes the size classes come
 // from, none off the overlays' area nor over the side column.
 
-#include "oa_layer_overlays.hpp"
+#include "oa/ui/oa_layer/overlays.hpp"
 
-#include "oa/app/family_ring.hpp"
+#include "oa/ui/oa_layer/family_ring.hpp"
 #include "oa/test/check.hpp"
 #include "oa/ui/kit/canvas.hpp"
 #include "oa/ui/kit/components.hpp"
@@ -29,7 +29,7 @@
 namespace {
 
 namespace kit = oa::ui::kit;
-namespace places = oa::app::overlay_placement;
+namespace places = oa::ui::oa_layer::overlay_placement;
 using places::Anchor;
 using places::AxisPlace;
 using places::OverlayPlace;
@@ -315,8 +315,8 @@ void check_default_places() {
 /// @param x the column
 /// @param y the row
 /// @return true when that pixel is one of them
-bool ring_has(const std::vector<oa::app::FamilyRingPixel>& pixels, int32_t x, int32_t y) {
-    for (const oa::app::FamilyRingPixel& pixel : pixels)
+bool ring_has(const std::vector<oa::ui::oa_layer::FamilyRingPixel>& pixels, int32_t x, int32_t y) {
+    for (const oa::ui::oa_layer::FamilyRingPixel& pixel : pixels)
         if (pixel.x == x && pixel.y == y)
             return true;
     return false;
@@ -441,12 +441,12 @@ bool blend_onto_ground(
     std::vector<uint8_t>& ground,
     int32_t sheet_w,
     int32_t sheet_h,
-    const std::vector<oa::app::FamilyRingPixel>& pixels,
+    const std::vector<oa::ui::oa_layer::FamilyRingPixel>& pixels,
     int32_t origin_x,
     int32_t origin_y,
     bool crisp
 ) {
-    for (const oa::app::FamilyRingPixel& pixel : pixels) {
+    for (const oa::ui::oa_layer::FamilyRingPixel& pixel : pixels) {
         const int32_t column = pixel.x - origin_x;
         const int32_t row = pixel.y - origin_y;
         if (column < 0 || row < 0 || column >= sheet_w || row >= sheet_h)
@@ -457,7 +457,7 @@ bool blend_onto_ground(
         uint8_t red = ground[at];
         uint8_t green = ground[at + 1];
         uint8_t blue = ground[at + 2];
-        oa::app::blend_family_coverage(red, green, blue, pixel.coverage, crisp);
+        oa::ui::oa_layer::blend_family_coverage(red, green, blue, pixel.coverage, crisp);
         ground[at] = red;
         ground[at + 1] = green;
         ground[at + 2] = blue;
@@ -491,9 +491,10 @@ bool crisp_ring_matches(int32_t percent) {
     canvas.surface = &sheet;
     canvas.placement = {0, 0, scale, {}};
     kit::draw_focus_ring(canvas, {inset, inset, point_w, point_h}, true);
-    const std::vector<oa::app::FamilyRingPixel> pixels = oa::app::family_ring_pixels(
-        window_x, window_y, window_w * scale, window_h * scale, percent
-    );
+    const std::vector<oa::ui::oa_layer::FamilyRingPixel> pixels =
+        oa::ui::oa_layer::family_ring_pixels(
+            window_x, window_y, window_w * scale, window_h * scale, percent
+        );
     if (!blend_onto_ground(
             family,
             sheet_w,
@@ -553,8 +554,8 @@ bool smooth_ring_matches() {
     }
     std::vector<uint8_t> family = kit_rgb;
     fill_rgb(family, 40, 50, 60);
-    const std::vector<oa::app::FamilyRingPixel> pixels =
-        oa::app::family_ring_pixels(window_x, window_y, window_w, window_h, percent);
+    const std::vector<oa::ui::oa_layer::FamilyRingPixel> pixels =
+        oa::ui::oa_layer::family_ring_pixels(window_x, window_y, window_w, window_h, percent);
     if (!blend_onto_ground(
             family,
             sheet_px.width,
@@ -579,14 +580,14 @@ void check_ring_on_ground() {
 void check_control_window_rect() {
     // The 640 by 480 picture in a 1280 by 720 window: 160 pixels of letterbox
     // on each side, and the picture at one and a half times.
-    oa::app::FamilyWindowMap map;
+    oa::ui::oa_layer::FamilyWindowMap map;
     map.identity = false;
     map.origin_x = 160.0F;
     map.origin_y = 0.0F;
     map.scale_x = 1.5F;
     map.scale_y = 1.5F;
     map.density = 1.0F;
-    oa::app::FamilyControlBox canvas;
+    oa::ui::oa_layer::FamilyControlBox canvas;
     canvas.x = 0;
     canvas.y = 10;
     canvas.width = 80;
@@ -595,29 +596,29 @@ void check_control_window_rect() {
     int32_t top = 0;
     int32_t width = 0;
     int32_t height = 0;
-    OA_CHECK(oa::app::control_window_rect(canvas, map, left, top, width, height));
+    OA_CHECK(oa::ui::oa_layer::control_window_rect(canvas, map, left, top, width, height));
     OA_CHECK(left == 160);
     OA_CHECK(top == 15);
     OA_CHECK(width == 120);
     OA_CHECK(height == 36);
-    const std::vector<oa::app::FamilyRingPixel> canvas_ring =
-        oa::app::family_ring_pixels(left, top, width, height, 100);
+    const std::vector<oa::ui::oa_layer::FamilyRingPixel> canvas_ring =
+        oa::ui::oa_layer::family_ring_pixels(left, top, width, height, 100);
     OA_CHECK(ring_has(canvas_ring, left + width / 2, top - 2));
     OA_CHECK(!ring_has(canvas_ring, left + width / 2, top));
 
-    oa::app::FamilyControlBox window;
+    oa::ui::oa_layer::FamilyControlBox window;
     window.window_pixels = true;
     window.x = 100;
     window.y = 40;
     window.width = 60;
     window.height = 18;
-    OA_CHECK(oa::app::control_window_rect(window, map, left, top, width, height));
+    OA_CHECK(oa::ui::oa_layer::control_window_rect(window, map, left, top, width, height));
     OA_CHECK(left == 100);
     OA_CHECK(top == 40);
     OA_CHECK(width == 60);
     OA_CHECK(height == 18);
-    const std::vector<oa::app::FamilyRingPixel> window_ring =
-        oa::app::family_ring_pixels(left, top, width, height, 100);
+    const std::vector<oa::ui::oa_layer::FamilyRingPixel> window_ring =
+        oa::ui::oa_layer::family_ring_pixels(left, top, width, height, 100);
     OA_CHECK(ring_has(window_ring, 130, 38));
     OA_CHECK(!ring_has(window_ring, 130, 40));
 }
@@ -625,16 +626,16 @@ void check_control_window_rect() {
 /// The kit's ring around a gadget's rectangle and around an extension window's.
 void check_family_ring() {
     // A gadget 80 by 24 at (10, 20). The ring's top edge is two pixels above it.
-    const std::vector<oa::app::FamilyRingPixel> gadget =
-        oa::app::family_ring_pixels(10, 20, 80, 24, 100);
+    const std::vector<oa::ui::oa_layer::FamilyRingPixel> gadget =
+        oa::ui::oa_layer::family_ring_pixels(10, 20, 80, 24, 100);
     OA_CHECK(ring_has(gadget, 50, 18));
     OA_CHECK(!ring_has(gadget, 50, 20));
     // An extension window 60 by 18 at (100, 40).
-    const std::vector<oa::app::FamilyRingPixel> window =
-        oa::app::family_ring_pixels(100, 40, 60, 18, 100);
+    const std::vector<oa::ui::oa_layer::FamilyRingPixel> window =
+        oa::ui::oa_layer::family_ring_pixels(100, 40, 60, 18, 100);
     OA_CHECK(ring_has(window, 130, 38));
     OA_CHECK(!ring_has(window, 130, 40));
-    OA_CHECK(oa::app::family_ring_pixels(0, 0, 0, 24, 100).empty());
+    OA_CHECK(oa::ui::oa_layer::family_ring_pixels(0, 0, 0, 24, 100).empty());
 }
 
 } // namespace

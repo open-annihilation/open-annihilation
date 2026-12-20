@@ -27,12 +27,12 @@
 // the unit under the pointer the one drawn there.
 #include "oa/app/runtime.hpp"
 
-#include "engine_settings_menu_host.hpp"
 #include "engine_settings_state.hpp"
 #include "frame_stats_panel.hpp"
 #include "full_fog.hpp"
 #include "full_presentation.hpp"
 #include "match_models.hpp"
+#include "oa_layer.hpp"
 #include "oa/app/shell/render_host.hpp"
 #include "render_run.hpp"
 #include "renderer_effect_sources.hpp"
@@ -1062,7 +1062,7 @@ int Runtime::check_render_tiers() {
             {0, 0, static_cast<int>(letterbox.w), static_cast<int>(letterbox.h)},
             target
         );
-        EngineSettingsMenuHost::copy_presented_menu_buttons(*this, read, reference, {});
+        oa_layer().front_buttons().copy_presented(read, reference, {});
         if (read.width != static_cast<uint32_t>(letterbox.w) ||
             read.height != static_cast<uint32_t>(letterbox.h))
             fail("the main menu's read-back is not its letterbox");

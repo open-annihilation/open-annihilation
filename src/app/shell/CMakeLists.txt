@@ -241,8 +241,31 @@ if(OA_BUILD_PLATFORM)
     oa-app-shell-acceleration oa-platform-job-pool
     PRIVATE oa-platform-shims oa-base-float-precision SDL3::SDL3 oa-options)
 
+  # The window's size in points and its drawing surface in pixels, and a
+  # canvas point placed in the window.
+  add_library(oa-app-shell-window-surface src/window_surface.cpp src/canvas_placement.cpp)
+  add_library(oa::app::shell_window_surface ALIAS oa-app-shell-window-surface)
+  target_include_directories(oa-app-shell-window-surface PUBLIC include)
+  target_compile_features(oa-app-shell-window-surface PUBLIC cxx_std_20)
+  target_link_libraries(oa-app-shell-window-surface PUBLIC SDL3::SDL3
+    PRIVATE oa-present-output oa-options)
+
+  # The two records the OA layer reaches everything outside itself through
+  # (game_surface.hpp, engine_services.hpp), with the shell's parts the layer
+  # draws with: the window's surface, the tiled textures and the icons. The
+  # known pattern's picture, oa-app-render-pattern, is the program's to link.
+  add_library(oa-app-shell-game-surface INTERFACE)
+  add_library(oa::app::shell_game_surface ALIAS oa-app-shell-game-surface)
+  target_include_directories(oa-app-shell-game-surface INTERFACE include)
+  target_compile_features(oa-app-shell-game-surface INTERFACE cxx_std_20)
+  target_link_libraries(oa-app-shell-game-surface INTERFACE oa-app-shell-window-surface
+    oa-app-shell-render-host oa-app-shell-render-policy oa-app-shell-window-icon
+    oa-app-shell-user-folder oa-data-mod-profile oa-ui-display-layout oa-ui-engine-settings
+    oa-ui-key-bindings oa-ui-key-editor oa-ui-kit oa-ui-library oa-ui-screen-registry
+    oa-platform-text-font SDL3::SDL3)
+
   list(APPEND oa_app_shell_parts oa-app-shell-input oa-app-shell-folder-open oa-app-shell-capture
-    oa-app-shell-render-host)
+    oa-app-shell-render-host oa-app-shell-window-surface oa-app-shell-game-surface)
 endif()
 
 add_library(oa-app-shell INTERFACE)

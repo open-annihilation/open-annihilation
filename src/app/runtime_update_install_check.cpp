@@ -18,7 +18,6 @@
 #include "oa/app/update/choices.hpp"
 #include "oa/app/update/receipt.hpp"
 #include "oa/formats/png.hpp"
-#include "window_placement.hpp"
 #include "oa/base/sha256.hpp"
 #include "oa/base/signing/ed25519.hpp"
 #include "oa/data/catalogue/check.hpp"

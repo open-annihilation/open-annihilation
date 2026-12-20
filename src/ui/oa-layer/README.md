@@ -1,0 +1,67 @@
+# The OA layer
+
+The OA layer (`oa/ui/oa_layer`, `oa::ui::oa_layer`, the library
+`oa-ui-oa-layer`) is Open Annihilation's own interface over a game: it holds
+a stack of screens above the game's picture, hands them the input, lays them
+out at the window's density and Interface size, and draws them. It brings
+Settings, notices, questions, the UI kit gallery, Arrange overlays, the OA
+buttons of the main menu and of the in-match menu, the presence badges, the
+badge of an automation client and the keyboard's focus ring. The Library, the
+key editor and the other screens the engine's runtime keeps are pushed onto it
+from outside.
+
+It knows no game. It reaches the game through a `GameSurface` and the engine
+through an `EngineServices`, the two records of
+[The game surface](../../../docs/development/game-surface.md), and nothing
+else of the program: its one library of the application layer is
+`oa-app-shell-game-surface`, which holds those records and the window helpers
+they are used with. What the screens do, and how they look in Total
+Annihilation, is in [src/app](../../app/README.md#the-oa-layer).
+
+## Entry points
+
+- `oa/ui/oa_layer.hpp`: `OaLayer`, made from the two records; `LayerScreen`,
+  what a screen of it is; and the screens it brings, `NoticeScreen`,
+  `WorkScreen`, `QuestionScreen` and `GalleryScreen`. A game registers
+  `overlay_event`, `overlay_tick` and `overlay_draw` as an overlay over its
+  screens, calls `present` after it has presented its picture, and
+  `destroy_textures` before its renderer goes.
+- `oa/ui/oa_layer/front_buttons.hpp`: the main menu's OA buttons
+  (`OaLayer::front_buttons`). The game gives their places
+  (`GameSurface::front_button_places`), hands them its main menu's input
+  (`take_input`, which answers with the screen they ask for) and picture
+  (`draw`). In a window larger than the picture `replace_scaled` and
+  `draw_sharp` draw them in the window's own pixels.
+- `oa/ui/oa_layer/window_placement.hpp`: where the windows that move are kept,
+  and the class and scale of the in-match Settings.
+- `oa/ui/oa_layer/overlays.hpp`: the places Arrange overlays gives the
+  overlays of a match.
+- `oa/ui/oa_layer/family_ring.hpp`: the pixels of the kit's focus ring round a
+  control that is not the kit's.
+
+## Sources
+
+| File | What it holds |
+|---|---|
+| `src/oa_layer.cpp` | the stack, input, drawing, Settings, the notice, work, question and gallery screens, automation |
+| `src/arrange.cpp` | Arrange overlays and the overlays' places in effect |
+| `src/front_buttons.cpp` | the main menu's OA buttons |
+| `src/overlays.cpp`, `src/window_placement.cpp`, `src/family_ring.cpp` | the rules behind the headers of those names, which read no window and no game |
+
+## Invariants
+
+- The layer keeps a copy of each record; their contexts outlive it.
+- A null member of a record is handled as its comment says.
+- Every call comes on the thread that runs the game's frames.
+- Its textures belong to the renderer that made them.
+
+## Tests
+
+- `app-window-placement` and `app-overlay-placement`
+  ([testing](../../../docs/development/testing.md)) hold the places of windows
+  and overlays, and the focus ring's pixels.
+- `app-game-surface` (`src/app/game_surface_test.cpp`) runs the layer over a
+  game that is only the two records.
+- The checks over Total Annihilation are the runtime's:
+  `src/app/oa_layer_check.cpp`, `--check-engine-settings` and the checks of
+  each screen.

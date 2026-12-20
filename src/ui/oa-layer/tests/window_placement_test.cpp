@@ -6,7 +6,7 @@
 // finger's hold and a key's move), and the in-match Settings measured on
 // the whole window, against the resolution table.
 
-#include "window_placement.hpp"
+#include "oa/ui/oa_layer/window_placement.hpp"
 
 #include "oa/test/check.hpp"
 #include "oa/ui/display_layout.hpp"
@@ -20,7 +20,7 @@ namespace {
 
 namespace kit = oa::ui::kit;
 namespace layout = oa::ui::display_layout;
-namespace places = oa::app::window_placement;
+namespace places = oa::ui::oa_layer::window_placement;
 using places::WindowSize;
 
 /// Tells whether a rectangle is the one named by its edges' place and size.
@@ -349,7 +349,7 @@ void the_match_measures_the_whole_window() {
     for (const MatchRow& row : match_rows) {
         const layout::MatchLayout laid = layout::make_match_layout(row.width, row.height);
         const int32_t percent = row.offer_fractional ? kit::auto_with_fraction_percent : 0;
-        const oa::app::MatchDialogPlace place =
+        const oa::ui::oa_layer::MatchDialogPlace place =
             places::match_window(laid, percent, WindowSize::automatic, false);
         const kit::Metrics& sized = kit::metrics_of(row.size_class);
         OA_CHECK(place.scale_percent == row.scale_percent);

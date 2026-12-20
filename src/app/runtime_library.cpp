@@ -4491,7 +4491,7 @@ void Runtime::open_library(std::optional<library::Tab> tab) {
         layer.push(std::make_unique<LibraryScreen>(*this));
     }
     ++host.model_revision;
-    EngineSettingsMenuHost& button = engine_settings_menu_host();
+    FrontButtons& button = oa_layer().front_buttons();
     button.button_hovered = false;
     button.button_pressed = false;
     button.switch_hovered = false;

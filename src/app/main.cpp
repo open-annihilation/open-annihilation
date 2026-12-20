@@ -69,7 +69,7 @@
 #include "oa/app/shell/user_folder.hpp"
 #include "oa/app/shell/video_capture.hpp"
 #include "oa/app/shell/window_icon.hpp"
-#include "oa/app/window_surface.hpp"
+#include "oa/app/shell/window_surface.hpp"
 #include "oa/base/float_precision.hpp"
 #include "oa/base/threads.hpp"
 #include "oa/data/defs/layout.hpp"

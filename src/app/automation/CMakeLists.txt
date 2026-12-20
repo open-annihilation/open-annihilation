@@ -41,8 +41,8 @@ target_link_libraries(oa-app-automation-input PUBLIC oa-app-automation-protocol 
 if(TARGET SDL3::SDL3)
   add_library(oa-app-automation-device-events STATIC device_events.cpp)
   add_library(oa::app::automation_device_events ALIAS oa-app-automation-device-events)
-  target_link_libraries(oa-app-automation-device-events PUBLIC oa-app-automation-input SDL3::SDL3
-    PRIVATE oa-app-shell-includes)
+  target_link_libraries(oa-app-automation-device-events PUBLIC oa-app-automation-input
+    oa-app-shell-window-surface SDL3::SDL3)
 endif()
 
 if(TARGET oa-game)
@@ -78,7 +78,7 @@ if(TARGET oa-game)
   # events learned by comparing what the game holds from frame to frame.
   # The options library is linked so app.hpp, which names the screens, can
   # be included: it needs the headers that library publishes.
-  add_library(oa-app-automation-core STATIC controls.cpp dialog_names.cpp input.cpp frames.cpp
+  add_library(oa-app-automation-core STATIC controls.cpp input.cpp frames.cpp
     events.cpp tree.cpp screen.cpp chords.cpp view.cpp text.cpp shots.cpp)
   add_library(oa::app::automation_core ALIAS oa-app-automation-core)
   target_include_directories(oa-app-automation-core PUBLIC

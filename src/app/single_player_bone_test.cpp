@@ -10,7 +10,7 @@
 // display scaling, as a letterbox and in whole steps. The bone shares no
 // window pixel with another button, or with the frame painted round it, at
 // any of them.
-#include "oa/app/window_surface.hpp"
+#include "oa/app/shell/window_surface.hpp"
 #include "oa/ui/frontend/single_player_menu.hpp"
 #include "oa/ui/gui_layout.hpp"
 
