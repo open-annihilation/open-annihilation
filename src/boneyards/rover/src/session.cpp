@@ -4,8 +4,11 @@
 // Slots 1-8 and 43: attaching, the worker threads, the event pump, the login
 // and the logout. Every slot but 1 does nothing (or fails) while detached.
 
+#include "bags.h"
 #include "connect.h"
 #include "link.h"
+#include "oa/rover/profile.hpp"
+#include "oa/rover/strings.h"
 #include "protocol.h"
 #include "requests.h"
 #include "sector_fetch.h"
@@ -14,7 +17,9 @@
 #include "sockets.h"
 #include "state.h"
 
+#include <algorithm>
 #include <new>
+#include <stdio.h>
 #include <string.h>
 
 namespace {
@@ -85,6 +90,8 @@ void teardown_state(RoverState& state) {
     }
     for (RoverConnection& link : state.links)
         rover_link_teardown(link);
+    if (state.settings)
+        rover_destroy_property_bag(state.settings);
     rover_servers_clear(state.servers);
     rover_fetch_queue_teardown(state.fetches);
     for (RoverEventQueue& queue : state.outbound)
@@ -146,19 +153,116 @@ bool create_state() {
     return true;
 }
 
-} // namespace
+// Stores a C string under a C key in a property bag.
+void store_bag_string(RoverPropertyBag& bag, const char* key, const char* value) {
+    RoverScopedText k(key);
+    RoverScopedText v(value);
+    rover_set_bag_string(&bag, &k.string, &v.string);
+}
 
-bool ROVER_CALL rover_attach(void) {
+// Stores a signed integer under a C key in a property bag.
+void store_bag_int(RoverPropertyBag& bag, const char* key, int32_t value) {
+    RoverScopedText k(key);
+    rover_set_field_int(&bag, &k.string, value);
+}
+
+// Stores an unsigned integer under a C key in a property bag.
+void store_bag_uint(RoverPropertyBag& bag, const char* key, uint32_t value) {
+    RoverScopedText k(key);
+    rover_set_field_uint(&bag, &k.string, value);
+}
+
+// Reads a positive numeric setting (unsigned or signed) from a property bag, or returns 0.
+uint32_t read_bag_setting(RoverPropertyBag& bag, const char* key) {
+    if (!key)
+        return 0;
+    RoverScopedText k(key);
+    uint32_t uval = 0;
+    if (rover_get_field_uint(&bag, &k.string, &uval))
+        return uval;
+    int32_t ival = 0;
+    if (rover_get_field_int(&bag, &k.string, &ival) && ival > 0)
+        return static_cast<uint32_t>(ival);
+    return 0;
+}
+
+// Maximum numbered default clusters a settings bag carries (digits '1'..'9').
+constexpr int32_t kMaxSettingsClusters = 9;
+
+// Fills numbered HCDefault*_<n> entries in `settings` from the baked master server list.
+void fill_default_cluster_settings(
+    RoverPropertyBag& settings, const oa::rover::GameProfile& profile
+) {
+    RoverServerList baked{};
+    rover_servers_add_baked(baked);
+    const oa::rover::SettingsKeys& keys = profile.settings_keys;
+    int32_t count =
+        std::min(profile.default_cluster_limit, std::min(kMaxSettingsClusters, baked.count));
+    for (int32_t i = 0; i < count; ++i) {
+        const RoverServerEntry& entry = baked.entries[i];
+        char digit = static_cast<char>('1' + i);
+        char key[64];
+        if (keys.default_cluster_prefix) {
+            snprintf(key, sizeof key, "%s%c", keys.default_cluster_prefix, digit);
+            store_bag_string(settings, key, entry.name);
+        }
+        if (keys.default_domain_prefix) {
+            snprintf(key, sizeof key, "%s%c", keys.default_domain_prefix, digit);
+            store_bag_string(settings, key, entry.domain);
+        }
+        if (keys.default_cluster_size_prefix) {
+            snprintf(key, sizeof key, "%s%c", keys.default_cluster_size_prefix, digit);
+            store_bag_int(settings, key, entry.cluster_size);
+        }
+        if (keys.default_display_prefix) {
+            snprintf(key, sizeof key, "%s%c", keys.default_display_prefix, digit);
+            store_bag_string(settings, key, entry.location);
+        }
+    }
+    rover_servers_clear(baked);
+}
+
+// Brings up sockets, builds the session block, optionally binds a settings bag with YardPort
+// (populating numbered default clusters from the baked master list when `populate_defaults` is
+// set), and loads the server list.
+bool attach_session(const uint16_t* yard_port, RoverPropertyBag* settings, bool populate_defaults) {
+    const oa::rover::GameProfile& profile = oa::rover::active_profile();
     const RoverPlatform* platform = rover_platform();
     if (!rover_sockets_init() || !platform->net_startup())
         return false;
     if (!create_state())
         return false;
+    if (yard_port != nullptr) {
+        g_rover_state->settings = settings ? settings : rover_create_property_bag();
+        if (g_rover_state->settings) {
+            if (populate_defaults)
+                fill_default_cluster_settings(*g_rover_state->settings, profile);
+            if (profile.settings_keys.yard_port)
+                store_bag_uint(
+                    *g_rover_state->settings, profile.settings_keys.yard_port, *yard_port
+                );
+        }
+    }
     RoverServerList& servers = g_rover_state->servers;
     if (!rover_servers_read(servers, kRoverSavedServerFile) &&
         !rover_servers_read(servers, kRoverServerFile))
         rover_servers_add_default(servers);
     return true;
+}
+
+} // namespace
+
+bool ROVER_CALL rover_attach_with_settings(uint16_t yard_port, RoverPropertyBag* settings) {
+    if (!oa::rover::active_profile().has_attach_with_settings)
+        return false;
+    return attach_session(&yard_port, settings, false);
+}
+
+bool ROVER_CALL rover_attach(void) {
+    const oa::rover::GameProfile& profile = oa::rover::active_profile();
+    if (!profile.has_attach_with_settings)
+        return attach_session(nullptr, nullptr, false);
+    return attach_session(&profile.default_yard_port, nullptr, true);
 }
 
 void ROVER_CALL rover_detach(void) {
@@ -210,6 +314,20 @@ void ROVER_CALL rover_deactivate(void) {
 }
 
 void ROVER_CALL rover_pump_events(void) {
+    if (!g_rover_state)
+        return;
+    bool throttle = false;
+    if (g_rover_state->settings) {
+        const oa::rover::SettingsKeys& keys = oa::rover::active_profile().settings_keys;
+        throttle = read_bag_setting(*g_rover_state->settings, keys.throttle_messages) != 0;
+        if (throttle) {
+            uint32_t delay = read_bag_setting(*g_rover_state->settings, keys.message_delay);
+            uint32_t now = rover_platform()->clock_ms();
+            if (now - g_rover_state->last_pump_ms <= delay)
+                return;
+            g_rover_state->last_pump_ms = now;
+        }
+    }
     for (;;) {
         if (!g_rover_state)
             return;
@@ -225,6 +343,8 @@ void ROVER_CALL rover_pump_events(void) {
             rover_record_remove_first_entry(*record);
         }
         rover_record_destroy(&record);
+        if (throttle)
+            return;
     }
 }
 

@@ -9,8 +9,14 @@ and its loader are not built.
 ## Entry points
 
 The game reaches the client through the table in
-[`include/oa/rover/interface.h`](include/oa/rover/interface.h). The library
-is `oa-boneyards-rover`.
+[`include/oa/rover/interface.h`](include/oa/rover/interface.h) and selects its
+game profile through [`include/oa/rover/profile.hpp`](include/oa/rover/profile.hpp).
+The library is `oa-boneyards-rover`, serving both Total Annihilation (82 slots,
+yard master port 9110, `HouseManager`) and Kingdoms (83 slots with
+`attach_with_settings` at slot 2, yard master port 9120, `HousesManager`,
+settings bag keys `YardPort`, `GameRegBase`, `ThrotleMessages`, `MessageDelay`,
+`DefaultServerHost1..3` and `HCDefault*`), both reading the one baked master
+server list (`OA_BONEYARDS_MASTER_SERVERS`).
 
 ## The interface table
 
@@ -86,7 +92,8 @@ Boneyards files under the game directory.
 `rover-strings`, `rover-bags`, `rover-small-block-heap`, `rover-records`,
 `rover-sector-map`, `rover-sector-fetch` and `rover-file-server` check the byte-level pieces;
 `rover-link` and `rover-link-lifecycle` the links over a scripted in-memory
-server; `rover-session-unit`, `rover-lobby` and `rover-interface` the slots;
+server; `rover-session-unit`, `rover-lobby`, `rover-interface`,
+`rover-kingdoms-interface` and `rover-kingdoms-login` the slots and profiles;
 `rover-platform` the native platform table (threads, events, locks, files,
 the clock and loopback sockets) and the table a host selects in its place.
 `rover-records-data` and `rover-sector-map-data` read the Boneyards files of

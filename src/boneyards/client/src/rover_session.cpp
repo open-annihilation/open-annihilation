@@ -489,7 +489,12 @@ bool service_network_available(void*) {
 // Loads, attaches and activates the client module; the session then pumps.
 ActivationResult service_activate(void* user) {
     auto* s = static_cast<RoverSession*>(user);
-    if (!rover_module_load())
+    // rover_module_load() binds the 82-slot client wrapper table using Total Annihilation's
+    // handshake pair; switch to the session's profile once the table is bound.
+    oa::rover::set_active_profile(nullptr);
+    const bool loaded = rover_module_load();
+    oa::rover::set_active_profile(s->has_profile ? &s->profile : nullptr);
+    if (!loaded)
         return ActivationResult::module_missing;
     if (!rover_call_attach())
         return ActivationResult::attach_failed;
@@ -1668,6 +1673,13 @@ void rover_session_release_people_lists(RoverSession* session) {
 }
 
 BoneyardsService rover_session_service() {
+    return rover_session_service(oa::rover::totala_profile());
+}
+
+BoneyardsService rover_session_service(const oa::rover::GameProfile& profile) {
+    g_session.profile = profile;
+    g_session.has_profile = true;
+    oa::rover::set_active_profile(&g_session.profile);
     BoneyardsService service{};
     service.user = &g_session;
     service.network_available = service_network_available;

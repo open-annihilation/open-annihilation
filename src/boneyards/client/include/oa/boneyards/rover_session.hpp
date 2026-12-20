@@ -10,6 +10,7 @@
 #include "oa/boneyards/people_lists.hpp"
 #include "oa/boneyards/service.hpp"
 #include "oa/rover/platform.h"
+#include "oa/rover/profile.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -28,6 +29,8 @@ struct RoverSession {
     char yard_host[256]{};
     PeopleLists* people_lists; // created on first use
     ServiceEvents events;
+    bool has_profile{};
+    oa::rover::GameProfile profile{};
 };
 
 /// Returns the one Rover session.
@@ -276,13 +279,22 @@ std::string rover_session_server_list(const std::string& server, std::string* er
 /// @return true while it is
 bool rover_session_uses_host_list();
 
-/// Returns the service the Boneyards screens use, bound to the Rover calls.
+/// Returns the service the Boneyards screens use, bound to the Rover calls using the Total
+/// Annihilation profile.
 ///
 /// Rover serves every request. The offline service answers only checks that
 /// build a screen without a session.
 ///
 /// @return the service
 BoneyardsService rover_session_service();
+
+/// Returns the service bound to the Rover calls using `profile`.
+///
+/// Stores `profile` on the session and selects it on Rover before activation.
+///
+/// @param profile game profile (for example oa::rover::kingdoms_profile())
+/// @return the service
+BoneyardsService rover_session_service(const oa::rover::GameProfile& profile);
 
 /// Pumps Rover's events while the session is pumping (the idle tick's Rover call).
 ///

@@ -197,9 +197,6 @@
   "src/boneyards/rover/src/sector_map.cpp": {
    "member-initializer": 16
   },
-  "src/boneyards/rover/tests/rover_link_test.cpp": {
-   "member-initializer": 3
-  },
   "src/boneyards/rover/tests/rover_lobby_test.cpp": {
    "member-initializer": 70
   },

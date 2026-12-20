@@ -39,10 +39,14 @@ extern "C" {
 #endif
 
 #define OA_ROVER_SLOT_COUNT 82
+#define OA_ROVER_KINGDOMS_SLOT_COUNT 83
 
 /* Slot 0 accepts only this pair; the game passes exactly these values. */
 #define OA_ROVER_INTERFACE_VERSION 0xe
 #define OA_ROVER_MINIMUM_BUILD_STAMP 0x1310a3f /* signed compare; reads as 19991103 */
+#define OA_ROVER_KINGDOMS_INTERFACE_VERSION 0xf
+#define OA_ROVER_KINGDOMS_MINIMUM_BUILD_STAMP 0xbebc607 /* signed compare; reads as 200001031 */
+#define OA_ROVER_KINGDOMS_YARD_MASTER_PORT 9120
 
 /* Type tags of a property-bag entry (slot 55). */
 #define OA_ROVER_ENTRY_NONE 0
@@ -164,6 +168,18 @@ typedef void(ROVER_CALL* RoverRoomInfoFn)(
     int32_t icon,
     int32_t rank,
     const char* allegiance
+);
+/* Kingdoms room_info adds a property bag of any extra fields on the entry,
+   destroyed when the callback returns. */
+typedef void(ROVER_CALL* RoverKingdomsRoomInfoFn)(
+    int32_t change,
+    int32_t user_id,
+    const char* username,
+    int32_t latency,
+    int32_t icon,
+    int32_t rank,
+    const char* allegiance,
+    RoverPropertyBag* extra_fields
 );
 typedef void(ROVER_CALL* RoverChatMsgFn)(int32_t no_user_id, int32_t user_id, const char* message);
 typedef void(ROVER_CALL* RoverRoomLeftFn)(bool failed);
@@ -330,292 +346,393 @@ typedef void(ROVER_CALL* RoverAreaEntryFn)(const char* location);
 /* A callback of no fixed signature. Slots 68 and 80 take one and ignore it. */
 typedef void(ROVER_CALL* RoverOpaqueFn)(void);
 
-/* The table, in slot order. A slot returning bool sets only the low byte of
- * its 32-bit result. */
+/* Every interface slot declared once.
+ *
+ * SLOT(ret, name, params)        shared slot present in both tables
+ * KG_SLOT(ret, name, params)     Kingdoms-only slot (slot 2, shifting later slots by one)
+ * ROOM_SLOT(ret, name, params)   slot whose room_info callback type is ROOM_INFO_FN
+ *
+ * A slot returning bool sets only the low byte of its 32-bit result.
+ * Notes on individual slots (0-based in RoverInterface; +1 from detach onward in
+ * RoverKingdomsInterface):
+ *   check_version (0): the whole 32-bit result is 1 or 0
+ *   pump_events (5/6): runs every stored callback
+ *   send_score_report (30/31): arguments 9 and 10 are never forwarded to the request
+ *   set_latency_reply_flags (43/44): bits 0..7 only
+ *   get_entry_type (55/56): returns an OA_ROVER_ENTRY_* tag
+ *   enumerate_areas (70/71): each server's location, in list order
+ *   find_current_area (71/72): the first selected server's location text
+ *   match_area_name (72/73): the last server at the location whose yard master answered,
+ *       read as its leading name
+ *   enter_metagame..create_house (73-78/74-79): slots the game never calls; they ignore
+ *       their arguments. get_house_info's and find_house's type, set_house_info's house_id
+ *       and create_house's house_name and crest are tentative, as is the reading of the
+ *       leading unnamed words as the callbacks for each request's replies. */
+#define OA_ROVER_INTERFACE_SLOTS(SLOT, KG_SLOT, ROOM_SLOT, ROOM_INFO_FN)                           \
+    SLOT(int32_t, check_version, (int32_t iface_version, int32_t build_stamp))                     \
+    SLOT(bool, attach, (void))                                                                     \
+    KG_SLOT(bool, attach_with_settings, (uint16_t yard_port, RoverPropertyBag* settings))          \
+    SLOT(void, detach, (void))                                                                     \
+    SLOT(bool, activate, (void))                                                                   \
+    SLOT(void, deactivate, (void))                                                                 \
+    SLOT(void, pump_events, (void))                                                                \
+    SLOT(bool, reset_session, (void))                                                              \
+    SLOT(                                                                                          \
+        bool,                                                                                      \
+        start_login,                                                                               \
+        (const char* server_name,                                                                  \
+         const char* username,                                                                     \
+         const char* password,                                                                     \
+         RoverLoginProgressFn progress,                                                            \
+         RoverSystemAlertFn system_alert,                                                          \
+         RoverDisconnectFn disconnect)                                                             \
+    )                                                                                              \
+    SLOT(bool, send_logout, (int32_t user_id, RoverLogoutFn logged_out))                           \
+    SLOT(bool, get_rooms, (int32_t area_id, RoverRoomListFn room_list))                            \
+    ROOM_SLOT(                                                                                     \
+        bool,                                                                                      \
+        enter_room,                                                                                \
+        (int32_t room_id,                                                                          \
+         int32_t area_id,                                                                          \
+         const char* password,                                                                     \
+         RoverRoomEnteredFn entered,                                                               \
+         ROOM_INFO_FN room_info,                                                                   \
+         RoverRoomUpdateFn room_list,                                                              \
+         RoverChatMsgFn chat_msg)                                                                  \
+    )                                                                                              \
+    ROOM_SLOT(                                                                                     \
+        bool,                                                                                      \
+        switch_room,                                                                               \
+        (int32_t room_id,                                                                          \
+         int32_t area_id,                                                                          \
+         const char* password,                                                                     \
+         int32_t old_room_id,                                                                      \
+         int32_t old_area_id,                                                                      \
+         RoverRoomEnteredFn entered,                                                               \
+         ROOM_INFO_FN room_info,                                                                   \
+         RoverRoomUpdateFn room_list,                                                              \
+         RoverChatMsgFn chat_msg)                                                                  \
+    )                                                                                              \
+    SLOT(bool, leave_room, (int32_t room_id, int32_t area_id, RoverRoomLeftFn left))               \
+    SLOT(                                                                                          \
+        bool,                                                                                      \
+        send_chat,                                                                                 \
+        (int32_t room_id, int32_t area_id, int32_t target_user_id, const char* message)            \
+    )                                                                                              \
+    SLOT(                                                                                          \
+        bool,                                                                                      \
+        enter_battles_kv,                                                                          \
+        (uint32_t area_id,                                                                         \
+         RoverBattlesDoneFn entered,                                                               \
+         RoverBattleInfoKvFn battle_info,                                                          \
+         RoverIntelMsgFn intel_msg)                                                                \
+    )                                                                                              \
+    SLOT(                                                                                          \
+        bool,                                                                                      \
+        enter_battles,                                                                             \
+        (uint32_t area_id,                                                                         \
+         RoverBattlesDoneFn entered,                                                               \
+         RoverBattleInfoFn battle_info,                                                            \
+         RoverIntelMsgFn intel_msg)                                                                \
+    )                                                                                              \
+    SLOT(bool, leave_battles_kv, (uint32_t area_id, RoverBattlesDoneFn left))                      \
+    SLOT(bool, leave_battles, (uint32_t area_id, RoverBattlesDoneFn left))                         \
+    SLOT(                                                                                          \
+        bool,                                                                                      \
+        get_battle_kv,                                                                             \
+        (uint32_t area_id,                                                                         \
+         const char* game_id,                                                                      \
+         RoverBattleIntelKvFn battle_intel,                                                        \
+         RoverBattleReportKvFn battle_report)                                                      \
+    )                                                                                              \
+    SLOT(                                                                                          \
+        bool,                                                                                      \
+        get_battle,                                                                                \
+        (uint32_t area_id,                                                                         \
+         const char* game_id,                                                                      \
+         RoverBattleIntelFn battle_intel,                                                          \
+         RoverBattleReportFn battle_report)                                                        \
+    )                                                                                              \
+    SLOT(                                                                                          \
+        bool,                                                                                      \
+        host_game_kv,                                                                              \
+        (uint32_t area_id,                                                                         \
+         int32_t type,                                                                             \
+         const char* name,                                                                         \
+         const char* password,                                                                     \
+         const char* description,                                                                  \
+         RoverPropertyBag* extra_fields,                                                           \
+         RoverLaunchGameKvFn launch,                                                               \
+         RoverDebriefingFn debriefing)                                                             \
+    )                                                                                              \
+    SLOT(                                                                                          \
+        bool,                                                                                      \
+        host_game,                                                                                 \
+        (uint32_t area_id,                                                                         \
+         int32_t game_type,                                                                        \
+         const char* name,                                                                         \
+         const char* password,                                                                     \
+         const char* description,                                                                  \
+         const char* keyword,                                                                      \
+         int32_t skill_sel,                                                                        \
+         int32_t players_sel,                                                                      \
+         int32_t on_death_sel,                                                                     \
+         RoverLaunchGameFn launch,                                                                 \
+         RoverDebriefingFn debriefing)                                                             \
+    )                                                                                              \
+    SLOT(                                                                                          \
+        bool,                                                                                      \
+        join_game_with_fields,                                                                     \
+        (uint32_t area_id,                                                                         \
+         const char* game_id,                                                                      \
+         const char* password,                                                                     \
+         RoverPropertyBag* extra_fields,                                                           \
+         RoverLaunchGameKvFn launch,                                                               \
+         RoverDebriefingFn debriefing)                                                             \
+    )                                                                                              \
+    SLOT(                                                                                          \
+        bool,                                                                                      \
+        join_game,                                                                                 \
+        (uint32_t area_id,                                                                         \
+         const char* game_id,                                                                      \
+         const char* password,                                                                     \
+         RoverLaunchGameFn launch,                                                                 \
+         RoverDebriefingFn debriefing)                                                             \
+    )                                                                                              \
+    SLOT(bool, send_left_game, (uint32_t area_id, const char* game_id))                            \
+    SLOT(                                                                                          \
+        bool,                                                                                      \
+        send_game_settings_fields,                                                                 \
+        (uint32_t area_id, const char* game_id, RoverPropertyBag* extra_fields)                    \
+    )                                                                                              \
+    SLOT(                                                                                          \
+        bool,                                                                                      \
+        send_game_settings,                                                                        \
+        (uint32_t area_id,                                                                         \
+         const char* game_id,                                                                      \
+         int32_t lock_options,                                                                     \
+         const char* mission,                                                                      \
+         int32_t playerlimit,                                                                      \
+         int32_t deathopt,                                                                         \
+         int32_t energy,                                                                           \
+         int32_t metal,                                                                            \
+         int32_t location,                                                                         \
+         int32_t los,                                                                              \
+         int32_t mapping,                                                                          \
+         int32_t maxunits,                                                                         \
+         int32_t watching,                                                                         \
+         int32_t cheats,                                                                           \
+         int32_t tournament)                                                                       \
+    )                                                                                              \
+    SLOT(                                                                                          \
+        bool,                                                                                      \
+        send_player_info_fields,                                                                   \
+        (uint32_t area_id,                                                                         \
+         const char* game_id,                                                                      \
+         uint32_t dpid,                                                                            \
+         const char* name,                                                                         \
+         RoverPropertyBag* extra_fields)                                                           \
+    )                                                                                              \
+    SLOT(                                                                                          \
+        bool,                                                                                      \
+        send_player_info,                                                                          \
+        (uint32_t area_id,                                                                         \
+         const char* game_id,                                                                      \
+         uint32_t dpid,                                                                            \
+         const char* name,                                                                         \
+         const char* allegiance,                                                                   \
+         int32_t team)                                                                             \
+    )                                                                                              \
+    SLOT(                                                                                          \
+        bool,                                                                                      \
+        send_score_report_props,                                                                   \
+        (uint32_t area_id, const char* game_id, uint32_t dpid, RoverPropertyBag* props, bool last) \
+    )                                                                                              \
+    SLOT(                                                                                          \
+        bool,                                                                                      \
+        send_score_report,                                                                         \
+        (uint32_t area_id,                                                                         \
+         const char* game_id,                                                                      \
+         uint32_t dpid,                                                                            \
+         int32_t kills,                                                                            \
+         int32_t losses,                                                                           \
+         int32_t energy,                                                                           \
+         int32_t metal,                                                                            \
+         int32_t xs_energy,                                                                        \
+         int32_t xs_metal,                                                                         \
+         int32_t ignored_9,                                                                        \
+         int32_t ignored_10,                                                                       \
+         int32_t score,                                                                            \
+         bool victory,                                                                             \
+         bool last)                                                                                \
+    )                                                                                              \
+    SLOT(                                                                                          \
+        bool,                                                                                      \
+        send_score_report_message,                                                                 \
+        (uint32_t area_id, const char* game_id, uint32_t dpid, const char* message)                \
+    )                                                                                              \
+    SLOT(                                                                                          \
+        bool,                                                                                      \
+        fetch_http_file,                                                                           \
+        (const char* url,                                                                          \
+         const char* dest_path,                                                                    \
+         RoverHttpCompleteFn complete,                                                             \
+         RoverHttpProgressFn progress)                                                             \
+    )                                                                                              \
+    SLOT(bool, parse_record_file, (const char* path, RoverParsedRecordFn record, void* user))      \
+    SLOT(                                                                                          \
+        RoverSectorReader*,                                                                        \
+        open_sector_map,                                                                           \
+        (const char* path,                                                                         \
+         int32_t* out_sector_id,                                                                   \
+         char* out_sector_name,                                                                    \
+         int32_t* out_width,                                                                       \
+         int32_t* out_height,                                                                      \
+         int32_t* out_planet_count,                                                                \
+         int32_t* out_connector_count)                                                             \
+    )                                                                                              \
+    SLOT(                                                                                          \
+        bool,                                                                                      \
+        read_sector_planets,                                                                       \
+        (RoverSectorReader * reader,                                                               \
+         int32_t sector_width,                                                                     \
+         int32_t sector_height,                                                                    \
+         RoverSectorPlanet* out_planets,                                                           \
+         int32_t planet_count,                                                                     \
+         RoverSectorConnector* out_connectors,                                                     \
+         int32_t connector_count)                                                                  \
+    )                                                                                              \
+    SLOT(void, close_sector_map, (RoverSectorReader * reader))                                     \
+    SLOT(bool, enumerate_record_file, (const char* path, RoverRecordFieldsFn record))              \
+    SLOT(void, request_census, (uint32_t area_id, RoverCensusFn census, RoverActivityFn activity)) \
+    SLOT(void, request_allegiance, (RoverAllegianceFn allegiances))                                \
+    SLOT(void, get_file_server, (int32_t server_type, RoverFileServer* out_server))                \
+    SLOT(void, send_page_by_name, (const char* user_name, const char* message))                    \
+    SLOT(void, send_page_by_id, (int32_t user_id, const char* message))                            \
+    SLOT(void, set_latency_reply_flags, (uint32_t flags))                                          \
+    SLOT(RoverPropertyBag*, create_property_bag, (void))                                           \
+    SLOT(void, destroy_property_bag, (RoverPropertyBag * bag))                                     \
+    SLOT(                                                                                          \
+        bool, get_field_int, (RoverPropertyBag * bag, const RoverString* key, int32_t* out_value)  \
+    )                                                                                              \
+    SLOT(                                                                                          \
+        bool,                                                                                      \
+        get_field_uint,                                                                            \
+        (RoverPropertyBag * bag, const RoverString* key, uint32_t* out_value)                      \
+    )                                                                                              \
+    SLOT(                                                                                          \
+        bool,                                                                                      \
+        get_field_string,                                                                          \
+        (RoverPropertyBag * bag, const RoverString* key, RoverString* out_value)                   \
+    )                                                                                              \
+    SLOT(bool, set_field_int, (RoverPropertyBag * bag, const RoverString* key, int32_t value))     \
+    SLOT(bool, set_field_uint, (RoverPropertyBag * bag, const RoverString* key, uint32_t value))   \
+    SLOT(                                                                                          \
+        bool,                                                                                      \
+        set_bag_string,                                                                            \
+        (RoverPropertyBag * bag, const RoverString* key, const RoverString* value)                 \
+    )                                                                                              \
+    SLOT(RoverBagEntry*, get_first_bag_entry, (RoverPropertyBag * bag))                            \
+    SLOT(RoverBagEntry*, get_next_bag_entry, (RoverPropertyBag * bag))                             \
+    SLOT(RoverBagEntry*, find_bag_entry, (RoverPropertyBag * bag, const RoverString* key))         \
+    SLOT(uint32_t, get_entry_type, (const RoverBagEntry* entry))                                   \
+    SLOT(bool, get_entry_name, (const RoverBagEntry* entry, RoverString* out_name))                \
+    SLOT(bool, get_entry_int, (const RoverBagEntry* entry, int32_t* out_value))                    \
+    SLOT(bool, get_entry_uint, (const RoverBagEntry* entry, uint32_t* out_value))                  \
+    SLOT(bool, get_entry_string, (const RoverBagEntry* entry, RoverString* out_value))             \
+    SLOT(bool, set_entry_int, (RoverBagEntry * entry, int32_t value))                              \
+    SLOT(bool, set_entry_uint, (RoverBagEntry * entry, uint32_t value))                            \
+    SLOT(bool, set_entry_string, (RoverBagEntry * entry, const RoverString* value))                \
+    SLOT(                                                                                          \
+        void,                                                                                      \
+        request_get_profile,                                                                       \
+        (uint32_t user_id, RoverProfileFn profile, RoverLadderProfileFn ladder_profile)            \
+    )                                                                                              \
+    SLOT(                                                                                          \
+        void,                                                                                      \
+        request_set_profile,                                                                       \
+        (uint32_t user_id, RoverPropertyBag* properties, RoverProfileUpdatedFn updated)            \
+    )                                                                                              \
+    SLOT(void, locate_player, (const char* username, RoverLocateFn located))                       \
+    SLOT(void, locate_target, (const char* name, RoverGameLocatedFn located))                      \
+    SLOT(                                                                                          \
+        void,                                                                                      \
+        start_http_login,                                                                          \
+        (const char* url_suffix,                                                                   \
+         const char* login_name,                                                                   \
+         const char* email,                                                                        \
+         const char* password,                                                                     \
+         const char* cd_key,                                                                       \
+         RoverHttpLoginFn complete)                                                                \
+    )                                                                                              \
+    SLOT(void, request_areas, (uint32_t area_mask, uint32_t area_id, RoverOpaqueFn areas))         \
+    SLOT(                                                                                          \
+        void,                                                                                      \
+        create_room,                                                                               \
+        (uint32_t area_id,                                                                         \
+         const char* room_name,                                                                    \
+         const char* description,                                                                  \
+         const char* password,                                                                     \
+         RoverRoomCreatedFn created)                                                               \
+    )                                                                                              \
+    SLOT(void, enumerate_areas, (RoverAreaEntryFn location_fn))                                    \
+    SLOT(void, find_current_area, (const char** out_location))                                     \
+    SLOT(const char*, match_area_name, (void))                                                     \
+    SLOT(bool, enter_metagame, (uint32_t, uint32_t, uint32_t, uint32_t, uint32_t))                 \
+    SLOT(bool, leave_metagame, (uint32_t))                                                         \
+    SLOT(                                                                                          \
+        bool,                                                                                      \
+        get_house_info,                                                                            \
+        (uint32_t, uint32_t, uint32_t, uint32_t, const char* type, void* extra_fields)             \
+    )                                                                                              \
+    SLOT(bool, find_house, (uint32_t, const char* type, void* extra_fields))                       \
+    SLOT(bool, set_house_info, (uint32_t, uint32_t house_id, void* extra_fields))                  \
+    SLOT(                                                                                          \
+        bool, create_house, (uint32_t, const char* house_name, uint32_t crest, void* extra_fields) \
+    )                                                                                              \
+    SLOT(bool, queue_command, (const char* destination, const char* command, void* extra_fields))  \
+    SLOT(bool, register_command_handler, (const char* command, RoverOpaqueFn handler))             \
+    SLOT(bool, unregister_command, (const char* command))
+
+#define OA_ROVER_DECL_SLOT(ret, name, params) ret(ROVER_CALL* name) params;
+#define OA_ROVER_OMIT_SLOT(ret, name, params)
+
+/* The 82-slot Total Annihilation interface table, in slot order. */
 typedef struct RoverInterface {
-    int32_t(ROVER_CALL* check_version)(
-        int32_t iface_version, int32_t build_stamp
-    ); /* 0: the whole 32-bit result is 1 or 0 */
-    bool(ROVER_CALL* attach)(void);
-    void(ROVER_CALL* detach)(void);
-    bool(ROVER_CALL* activate)(void);
-    void(ROVER_CALL* deactivate)(void);
-    void(ROVER_CALL* pump_events)(void); /* 5: runs every stored callback */
-    bool(ROVER_CALL* reset_session)(void);
-    bool(ROVER_CALL* start_login)(
-        const char* server_name,
-        const char* username,
-        const char* password,
-        RoverLoginProgressFn progress,
-        RoverSystemAlertFn system_alert,
-        RoverDisconnectFn disconnect
-    );
-    bool(ROVER_CALL* send_logout)(int32_t user_id, RoverLogoutFn logged_out);
-    bool(ROVER_CALL* get_rooms)(int32_t area_id, RoverRoomListFn room_list);
-    bool(ROVER_CALL* enter_room)(
-        int32_t room_id,
-        int32_t area_id,
-        const char* password,
-        RoverRoomEnteredFn entered,
-        RoverRoomInfoFn room_info,
-        RoverRoomUpdateFn room_list,
-        RoverChatMsgFn chat_msg
-    );
-    bool(ROVER_CALL* switch_room)(
-        int32_t room_id,
-        int32_t area_id,
-        const char* password,
-        int32_t old_room_id,
-        int32_t old_area_id,
-        RoverRoomEnteredFn entered,
-        RoverRoomInfoFn room_info,
-        RoverRoomUpdateFn room_list,
-        RoverChatMsgFn chat_msg
-    );
-    bool(ROVER_CALL* leave_room)(int32_t room_id, int32_t area_id, RoverRoomLeftFn left);
-    bool(ROVER_CALL* send_chat)(
-        int32_t room_id, int32_t area_id, int32_t target_user_id, const char* message
-    );
-    bool(ROVER_CALL* enter_battles_kv)(
-        uint32_t area_id,
-        RoverBattlesDoneFn entered,
-        RoverBattleInfoKvFn battle_info,
-        RoverIntelMsgFn intel_msg
-    );
-    bool(ROVER_CALL* enter_battles)(
-        uint32_t area_id,
-        RoverBattlesDoneFn entered,
-        RoverBattleInfoFn battle_info,
-        RoverIntelMsgFn intel_msg
-    );
-    bool(ROVER_CALL* leave_battles_kv)(uint32_t area_id, RoverBattlesDoneFn left);
-    bool(ROVER_CALL* leave_battles)(uint32_t area_id, RoverBattlesDoneFn left);
-    bool(ROVER_CALL* get_battle_kv)(
-        uint32_t area_id,
-        const char* game_id,
-        RoverBattleIntelKvFn battle_intel,
-        RoverBattleReportKvFn battle_report
-    );
-    bool(ROVER_CALL* get_battle)(
-        uint32_t area_id,
-        const char* game_id,
-        RoverBattleIntelFn battle_intel,
-        RoverBattleReportFn battle_report
-    );
-    bool(ROVER_CALL* host_game_kv)(
-        uint32_t area_id,
-        int32_t type,
-        const char* name,
-        const char* password,
-        const char* description,
-        RoverPropertyBag* extra_fields,
-        RoverLaunchGameKvFn launch,
-        RoverDebriefingFn debriefing
-    );
-    bool(ROVER_CALL* host_game)(
-        uint32_t area_id,
-        int32_t game_type,
-        const char* name,
-        const char* password,
-        const char* description,
-        const char* keyword,
-        int32_t skill_sel,
-        int32_t players_sel,
-        int32_t on_death_sel,
-        RoverLaunchGameFn launch,
-        RoverDebriefingFn debriefing
-    );
-    bool(ROVER_CALL* join_game_with_fields)(
-        uint32_t area_id,
-        const char* game_id,
-        const char* password,
-        RoverPropertyBag* extra_fields,
-        RoverLaunchGameKvFn launch,
-        RoverDebriefingFn debriefing
-    );
-    bool(ROVER_CALL* join_game)(
-        uint32_t area_id,
-        const char* game_id,
-        const char* password,
-        RoverLaunchGameFn launch,
-        RoverDebriefingFn debriefing
-    );
-    bool(ROVER_CALL* send_left_game)(uint32_t area_id, const char* game_id);
-    bool(ROVER_CALL* send_game_settings_fields)(
-        uint32_t area_id, const char* game_id, RoverPropertyBag* extra_fields
-    );
-    bool(ROVER_CALL* send_game_settings)(
-        uint32_t area_id,
-        const char* game_id,
-        int32_t lock_options,
-        const char* mission,
-        int32_t playerlimit,
-        int32_t deathopt,
-        int32_t energy,
-        int32_t metal,
-        int32_t location,
-        int32_t los,
-        int32_t mapping,
-        int32_t maxunits,
-        int32_t watching,
-        int32_t cheats,
-        int32_t tournament
-    );
-    bool(ROVER_CALL* send_player_info_fields)(
-        uint32_t area_id,
-        const char* game_id,
-        uint32_t dpid,
-        const char* name,
-        RoverPropertyBag* extra_fields
-    );
-    bool(ROVER_CALL* send_player_info)(
-        uint32_t area_id,
-        const char* game_id,
-        uint32_t dpid,
-        const char* name,
-        const char* allegiance,
-        int32_t team
-    );
-    bool(ROVER_CALL* send_score_report_props)(
-        uint32_t area_id, const char* game_id, uint32_t dpid, RoverPropertyBag* props, bool last
-    );
-    /* 30: arguments 9 and 10 are never forwarded to the request. */
-    bool(ROVER_CALL* send_score_report)(
-        uint32_t area_id,
-        const char* game_id,
-        uint32_t dpid,
-        int32_t kills,
-        int32_t losses,
-        int32_t energy,
-        int32_t metal,
-        int32_t xs_energy,
-        int32_t xs_metal,
-        int32_t ignored_9,
-        int32_t ignored_10,
-        int32_t score,
-        bool victory,
-        bool last
-    );
-    bool(ROVER_CALL* send_score_report_message)(
-        uint32_t area_id, const char* game_id, uint32_t dpid, const char* message
-    );
-    bool(ROVER_CALL* fetch_http_file)(
-        const char* url,
-        const char* dest_path,
-        RoverHttpCompleteFn complete,
-        RoverHttpProgressFn progress
-    );
-    bool(ROVER_CALL* parse_record_file)(const char* path, RoverParsedRecordFn record, void* user);
-    RoverSectorReader*(ROVER_CALL* open_sector_map)(
-        const char* path,
-        int32_t* out_sector_id,
-        char* out_sector_name,
-        int32_t* out_width,
-        int32_t* out_height,
-        int32_t* out_planet_count,
-        int32_t* out_connector_count
-    );
-    bool(ROVER_CALL* read_sector_planets)(
-        RoverSectorReader* reader,
-        int32_t sector_width,
-        int32_t sector_height,
-        RoverSectorPlanet* out_planets,
-        int32_t planet_count,
-        RoverSectorConnector* out_connectors,
-        int32_t connector_count
-    );
-    void(ROVER_CALL* close_sector_map)(RoverSectorReader* reader);
-    bool(ROVER_CALL* enumerate_record_file)(const char* path, RoverRecordFieldsFn record);
-    void(ROVER_CALL* request_census)(
-        uint32_t area_id, RoverCensusFn census, RoverActivityFn activity
-    );
-    void(ROVER_CALL* request_allegiance)(RoverAllegianceFn allegiances);
-    void(ROVER_CALL* get_file_server)(int32_t server_type, RoverFileServer* out_server);
-    void(ROVER_CALL* send_page_by_name)(const char* user_name, const char* message);
-    void(ROVER_CALL* send_page_by_id)(int32_t user_id, const char* message);
-    void(ROVER_CALL* set_latency_reply_flags)(uint32_t flags); /* 43: bits 0..7 only */
-    RoverPropertyBag*(ROVER_CALL* create_property_bag)(void);
-    void(ROVER_CALL* destroy_property_bag)(RoverPropertyBag* bag);
-    bool(ROVER_CALL* get_field_int)(
-        RoverPropertyBag* bag, const RoverString* key, int32_t* out_value
-    );
-    bool(ROVER_CALL* get_field_uint)(
-        RoverPropertyBag* bag, const RoverString* key, uint32_t* out_value
-    );
-    bool(ROVER_CALL* get_field_string)(
-        RoverPropertyBag* bag, const RoverString* key, RoverString* out_value
-    );
-    bool(ROVER_CALL* set_field_int)(RoverPropertyBag* bag, const RoverString* key, int32_t value);
-    bool(ROVER_CALL* set_field_uint)(RoverPropertyBag* bag, const RoverString* key, uint32_t value);
-    bool(ROVER_CALL* set_bag_string)(
-        RoverPropertyBag* bag, const RoverString* key, const RoverString* value
-    );
-    RoverBagEntry*(ROVER_CALL* get_first_bag_entry)(RoverPropertyBag* bag);
-    RoverBagEntry*(ROVER_CALL* get_next_bag_entry)(RoverPropertyBag* bag);
-    RoverBagEntry*(ROVER_CALL* find_bag_entry)(RoverPropertyBag* bag, const RoverString* key);
-    uint32_t(ROVER_CALL* get_entry_type)(const RoverBagEntry* entry); /* 55: OA_ROVER_ENTRY_* */
-    bool(ROVER_CALL* get_entry_name)(const RoverBagEntry* entry, RoverString* out_name);
-    bool(ROVER_CALL* get_entry_int)(const RoverBagEntry* entry, int32_t* out_value);
-    bool(ROVER_CALL* get_entry_uint)(const RoverBagEntry* entry, uint32_t* out_value);
-    bool(ROVER_CALL* get_entry_string)(const RoverBagEntry* entry, RoverString* out_value);
-    bool(ROVER_CALL* set_entry_int)(RoverBagEntry* entry, int32_t value);
-    bool(ROVER_CALL* set_entry_uint)(RoverBagEntry* entry, uint32_t value);
-    bool(ROVER_CALL* set_entry_string)(RoverBagEntry* entry, const RoverString* value);
-    void(ROVER_CALL* request_get_profile)(
-        uint32_t user_id, RoverProfileFn profile, RoverLadderProfileFn ladder_profile
-    );
-    void(ROVER_CALL* request_set_profile)(
-        uint32_t user_id, RoverPropertyBag* properties, RoverProfileUpdatedFn updated
-    );
-    void(ROVER_CALL* locate_player)(const char* username, RoverLocateFn located);
-    void(ROVER_CALL* locate_target)(const char* name, RoverGameLocatedFn located);
-    void(ROVER_CALL* start_http_login)(
-        const char* url_suffix,
-        const char* login_name,
-        const char* email,
-        const char* password,
-        const char* cd_key,
-        RoverHttpLoginFn complete
-    );
-    void(ROVER_CALL* request_areas)(uint32_t area_mask, uint32_t area_id, RoverOpaqueFn areas);
-    void(ROVER_CALL* create_room)(
-        uint32_t area_id,
-        const char* room_name,
-        const char* description,
-        const char* password,
-        RoverRoomCreatedFn created
-    );
-    /* 70: each server's location, in list order */
-    void(ROVER_CALL* enumerate_areas)(RoverAreaEntryFn location_fn);
-    /* 71: the first selected server's location text */
-    void(ROVER_CALL* find_current_area)(const char** out_location);
-    /* 72: the last server at the location whose yard master answered, read as its leading name */
-    const char*(ROVER_CALL* match_area_name)(void);
-    /* 73-78: slots the game never calls. They ignore their arguments. The
-       names get_house_info's and find_house's type, set_house_info's
-       house_id and create_house's house_name and crest are tentative, and so
-       is the reading of the leading unnamed words as the callbacks for each
-       request's replies. */
-    bool(ROVER_CALL* enter_metagame)(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t);
-    bool(ROVER_CALL* leave_metagame)(uint32_t);
-    bool(ROVER_CALL* get_house_info)(
-        uint32_t, uint32_t, uint32_t, uint32_t, const char* type, void* extra_fields
-    );
-    bool(ROVER_CALL* find_house)(uint32_t, const char* type, void* extra_fields);
-    bool(ROVER_CALL* set_house_info)(uint32_t, uint32_t house_id, void* extra_fields);
-    bool(ROVER_CALL* create_house)(
-        uint32_t, const char* house_name, uint32_t crest, void* extra_fields
-    );
-    bool(ROVER_CALL* queue_command)(
-        const char* destination, const char* command, void* extra_fields
-    );
-    bool(ROVER_CALL* register_command_handler)(const char* command, RoverOpaqueFn handler);
-    bool(ROVER_CALL* unregister_command)(const char* command);
+    OA_ROVER_INTERFACE_SLOTS(
+        OA_ROVER_DECL_SLOT, OA_ROVER_OMIT_SLOT, OA_ROVER_DECL_SLOT, RoverRoomInfoFn
+    )
 } RoverInterface;
+
+/* The 83-slot Kingdoms interface table: inserts attach_with_settings at slot 2
+ * and uses RoverKingdomsRoomInfoFn for enter_room and switch_room. */
+typedef struct RoverKingdomsInterface {
+    OA_ROVER_INTERFACE_SLOTS(
+        OA_ROVER_DECL_SLOT, OA_ROVER_DECL_SLOT, OA_ROVER_DECL_SLOT, RoverKingdomsRoomInfoFn
+    )
+} RoverKingdomsInterface;
+
+#undef OA_ROVER_DECL_SLOT
+#undef OA_ROVER_OMIT_SLOT
 
 OA_ROVER_STATIC_ASSERT(
     sizeof(RoverInterface) == OA_ROVER_SLOT_COUNT * sizeof(void (*)(void)),
     "RoverInterface holds exactly the 82 slots"
+);
+OA_ROVER_STATIC_ASSERT(
+    sizeof(RoverKingdomsInterface) == OA_ROVER_KINGDOMS_SLOT_COUNT * sizeof(void (*)(void)),
+    "RoverKingdomsInterface holds exactly the 83 slots"
+);
+OA_ROVER_STATIC_ASSERT(
+    offsetof(RoverKingdomsInterface, attach_with_settings) == 2 * sizeof(void (*)(void)),
+    "Kingdoms slot 2 offset"
+);
+OA_ROVER_STATIC_ASSERT(
+    offsetof(RoverKingdomsInterface, detach) == 3 * sizeof(void (*)(void)), "Kingdoms slot 3 offset"
+);
+OA_ROVER_STATIC_ASSERT(
+    offsetof(RoverKingdomsInterface, unregister_command) == 82 * sizeof(void (*)(void)),
+    "Kingdoms slot 82 offset"
 );
 OA_ROVER_STATIC_ASSERT(sizeof(RoverFileServer) == 0x106, "RoverFileServer size");
 OA_ROVER_STATIC_ASSERT(offsetof(RoverFileServer, port) == 0x104, "RoverFileServer.port offset");
@@ -646,6 +763,14 @@ OA_ROVER_STATIC_ASSERT(offsetof(RoverString, capacity) == 0xc, "RoverString.capa
 ///
 /// @param[out] out receives the table's address
 void ROVER_CALL rover_get_interface(const RoverInterface** out);
+
+/// Stores the address of the 83-slot Kingdoms interface table when the active profile supports it.
+///
+/// Writes null when the active profile has fewer than 83 slots or does not expose
+/// attach_with_settings.
+///
+/// @param[out] out receives the table's address, or null
+void ROVER_CALL rover_kingdoms_get_interface(const RoverKingdomsInterface** out);
 
 #ifdef __cplusplus
 }

@@ -5,6 +5,7 @@
 
 #include "requests.h"
 
+#include "oa/rover/profile.hpp"
 #include "protocol.h"
 #include "wire_text.h"
 
@@ -87,6 +88,11 @@ const char* rover_service_name(RoverService service) {
     int32_t index = static_cast<int32_t>(service);
     if (index < 0 || index >= kServiceCount)
         return nullptr;
+    if (service == RoverService::HouseManager) {
+        const char* override_name = oa::rover::active_profile().houses_service_name;
+        if (override_name)
+            return override_name;
+    }
     return kServiceNames[index];
 }
 

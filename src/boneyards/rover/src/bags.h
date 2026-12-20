@@ -8,9 +8,11 @@
 #define OA_ROVER_BAGS_H
 
 #include "oa/rover/interface.h"
+#include "oa/rover/strings.h"
 
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 // A live bag carries this at the handle's validation field; every by-bag slot
 // rejects a handle without it. Its bytes, least significant first, spell
@@ -88,6 +90,27 @@ bool rover_walk_record_fields(
 bool rover_bag_store_string(
     RoverPropertyBag* bag, const RoverString* key, const RoverString* value
 );
+
+/// Holds a Rover string copied from a C string, as a bag key or value, and
+/// releases it when it leaves scope.
+struct RoverScopedText {
+    RoverString string{};
+
+    RoverScopedText() = default;
+
+    /// Copies a C string into the held Rover string.
+    ///
+    /// @param text the string to copy
+    explicit RoverScopedText(const char* text) {
+        rover_string_assign_text(&string, text, static_cast<uint32_t>(strlen(text)));
+    }
+
+    /// Releases the held Rover string.
+    ~RoverScopedText() { rover_string_release(&string); }
+
+    RoverScopedText(const RoverScopedText&) = delete;
+    RoverScopedText& operator=(const RoverScopedText&) = delete;
+};
 
 static_assert(offsetof(RoverBagNode, link) == 0, "a link is its node's address");
 #if OA_ROVER_ABI32

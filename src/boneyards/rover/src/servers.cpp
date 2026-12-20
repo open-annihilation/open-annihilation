@@ -7,6 +7,10 @@
 
 #include "servers.h"
 
+#include "bags.h"
+
+#include "oa/rover/profile.hpp"
+#include "oa/rover/strings.h"
 #include "slots.h"
 
 #include <stdio.h>
@@ -209,11 +213,117 @@ bool append_servers(RoverServerList& list, TextReader& reader) {
     return found;
 }
 
-void append_baked_servers(RoverServerList& list) {
+void append_baked_servers(RoverServerList& list, const uint8_t* bytes, int32_t size) {
     TextReader reader{};
-    reader.memory = kRoverBakedMasterServers;
-    reader.memory_size = kRoverBakedMasterServersSize;
+    reader.memory = bytes;
+    reader.memory_size = size;
     append_servers(list, reader);
+}
+
+// Reads a non-empty string setting from a property bag into out.
+bool read_bag_text(RoverPropertyBag& bag, const char* key, char* out, int32_t capacity) {
+    RoverScopedText k(key);
+    RoverScopedText v;
+    if (!rover_get_field_string(&bag, &k.string, &v.string))
+        return false;
+    const char* text = rover_string_text(&v.string);
+    if (text[0] == '\0')
+        return false;
+    rover_copy_bounded(out, text, capacity);
+    return true;
+}
+
+// Reads a signed integer setting from a property bag.
+bool read_bag_int(RoverPropertyBag& bag, const char* key, int32_t* out) {
+    RoverScopedText k(key);
+    return rover_get_field_int(&bag, &k.string, out);
+}
+
+// Reads a numbered string setting "<prefix><digit>" from a property bag into out.
+bool read_numbered_text(
+    RoverPropertyBag& bag, const char* prefix, char digit, char* out, int32_t capacity
+) {
+    if (!prefix)
+        return false;
+    char key[64];
+    snprintf(key, sizeof key, "%s%c", prefix, digit);
+    return read_bag_text(bag, key, out, capacity);
+}
+
+// Reads a numbered signed integer setting "<prefix><digit>" from a property bag.
+bool read_numbered_int(RoverPropertyBag& bag, const char* prefix, char digit, int32_t* out) {
+    if (!prefix)
+        return false;
+    char key[64];
+    snprintf(key, sizeof key, "%s%c", prefix, digit);
+    return read_bag_int(bag, key, out);
+}
+
+// Returns the region of the matching baked master server entry, or null when none matches.
+const char* find_baked_region(const RoverServerList& baked, const char* name, const char* domain) {
+    if (baked.regions == nullptr)
+        return nullptr;
+    for (int32_t i = 0; i < baked.count; ++i) {
+        if (strcmp(baked.entries[i].name, name) == 0 &&
+            strcmp(baked.entries[i].domain, domain) == 0) {
+            const char* region = region_at(baked, i);
+            return region[0] != '\0' ? region : nullptr;
+        }
+    }
+    return nullptr;
+}
+
+// Appends default clusters numbered '1'..'9' from a settings property bag; true when at least one
+// valid entry was added.
+bool append_settings_clusters(
+    RoverServerList& list, RoverPropertyBag* settings, const oa::rover::GameProfile& profile
+) {
+    if (!settings)
+        return false;
+    const oa::rover::SettingsKeys& keys = profile.settings_keys;
+    RoverServerList baked{};
+    rover_servers_add_baked(baked);
+    bool added = false;
+    for (int32_t index = 1; index <= 9; ++index) {
+        char digit = static_cast<char>('0' + index);
+        char cluster[sizeof(RoverServerEntry::name)]{};
+        char domain[sizeof(RoverServerEntry::domain)]{};
+        char display[sizeof(RoverServerEntry::location)]{};
+        int32_t cluster_size = 0;
+        if (!read_numbered_text(
+                *settings,
+                keys.default_cluster_prefix,
+                digit,
+                cluster,
+                static_cast<int32_t>(sizeof cluster)
+            ))
+            break;
+        if (!read_numbered_text(
+                *settings,
+                keys.default_domain_prefix,
+                digit,
+                domain,
+                static_cast<int32_t>(sizeof domain)
+            ))
+            break;
+        if (!read_numbered_int(*settings, keys.default_cluster_size_prefix, digit, &cluster_size) ||
+            cluster_size < 1)
+            break;
+        if (!read_numbered_text(
+                *settings,
+                keys.default_display_prefix,
+                digit,
+                display,
+                static_cast<int32_t>(sizeof display)
+            ))
+            break;
+        if (const char* region = find_baked_region(baked, cluster, domain))
+            rover_note_server_region(region);
+        rover_servers_add(list, cluster, domain, cluster_size, display, false, index == 1);
+        added = true;
+    }
+    rover_servers_clear(baked);
+    return added;
 }
 
 } // namespace
@@ -280,8 +390,20 @@ void rover_servers_add(
         copy_field(region_at(list, index), kRoverServerRegionCapacity, region);
 }
 
+void rover_servers_add_baked(RoverServerList& list) {
+    const oa::rover::GameProfile& profile = oa::rover::active_profile();
+    const uint8_t* bytes =
+        profile.baked_master_servers ? profile.baked_master_servers : kRoverBakedMasterServers;
+    int32_t size = profile.baked_master_servers ? profile.baked_master_servers_size
+                                                : kRoverBakedMasterServersSize;
+    append_baked_servers(list, bytes, size);
+}
+
 void rover_servers_add_default(RoverServerList& list) {
-    append_baked_servers(list);
+    const oa::rover::GameProfile& profile = oa::rover::active_profile();
+    if (g_rover_state && append_settings_clusters(list, g_rover_state->settings, profile))
+        return;
+    rover_servers_add_baked(list);
 }
 
 bool rover_servers_select(RoverServerList& list, const char* location) {

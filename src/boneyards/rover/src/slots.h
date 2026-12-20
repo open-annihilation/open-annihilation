@@ -13,10 +13,11 @@
 extern "C" {
 #endif
 
-/// Accepts only the interface version and build floor the game was built against.
+/// Accepts only the interface version and build floor of the active game profile.
 ///
-/// @param iface_version interface version the caller speaks; only OA_ROVER_INTERFACE_VERSION passes
-/// @param build_stamp caller's build stamp, compared signed against OA_ROVER_MINIMUM_BUILD_STAMP
+/// @param iface_version interface version the caller speaks (0x0e for Total Annihilation, 0x0f for
+///     Kingdoms)
+/// @param build_stamp caller's build stamp, compared signed against the active profile's floor
 /// @return 1 when both pass, else 0, in the whole 32-bit result, not only its low byte
 int32_t ROVER_CALL rover_check_version(int32_t iface_version, int32_t build_stamp); /* 0 */
 
@@ -986,6 +987,62 @@ bool ROVER_CALL rover_register_command_handler(const char* command, RoverOpaqueF
 /// @param command command name; ignored
 /// @return false
 bool ROVER_CALL rover_unregister_command(const char* command); /* 81 */
+
+/// Brings up sockets and the session with a caller-supplied settings bag and yard master port
+/// (Kingdoms slot 2, the 83rd slot).
+///
+/// Stores YardPort in the settings bag and takes ownership of the bag on success; frees it on
+/// detach. Loads serv_sav.byd, else server.byd, else default clusters from the settings bag or the
+/// profile's baked master list.
+///
+/// @param yard_port yard master TCP port to store in the settings bag
+/// @param settings property bag holding profile settings, or null to create an empty one
+/// @return false when the active profile does not support settings attach or bring-up fails
+bool ROVER_CALL rover_attach_with_settings(uint16_t yard_port, RoverPropertyBag* settings);
+
+/// Enters a chat room with the Kingdoms 8-argument room_info callback (Kingdoms slot 11).
+///
+/// @param room_id room to enter
+/// @param area_id area of the room
+/// @param password room password, or null
+/// @param entered called once with the enter result
+/// @param room_info called for each member with an extra-fields property bag
+/// @param room_list called for each room_list row of the area
+/// @param chat_msg called for each line said in the room
+/// @return false while detached, true once the request is queued
+bool ROVER_CALL rover_kingdoms_enter_room(
+    int32_t room_id,
+    int32_t area_id,
+    const char* password,
+    RoverRoomEnteredFn entered,
+    RoverKingdomsRoomInfoFn room_info,
+    RoverRoomUpdateFn room_list,
+    RoverChatMsgFn chat_msg
+);
+
+/// Moves to another chat room with the Kingdoms 8-argument room_info callback (Kingdoms slot 12).
+///
+/// @param room_id room to enter
+/// @param area_id area of the room
+/// @param password room password, or null
+/// @param old_room_id room to leave once the new one is entered
+/// @param old_area_id area of the room to leave
+/// @param entered called once with the enter result
+/// @param room_info member callback with extra-fields bag for the new room
+/// @param room_list room_list callback for the new room's area
+/// @param chat_msg chat callback for the new room
+/// @return false while detached, true once the request is queued
+bool ROVER_CALL rover_kingdoms_switch_room(
+    int32_t room_id,
+    int32_t area_id,
+    const char* password,
+    int32_t old_room_id,
+    int32_t old_area_id,
+    RoverRoomEnteredFn entered,
+    RoverKingdomsRoomInfoFn room_info,
+    RoverRoomUpdateFn room_list,
+    RoverChatMsgFn chat_msg
+);
 
 #ifdef __cplusplus
 }

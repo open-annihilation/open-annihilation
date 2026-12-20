@@ -143,8 +143,10 @@ struct RoverState {
     uint32_t latency_reply_flags{}; // sent with the next latency reply
     uint32_t user_id{};             // from login_confirmed
     std::atomic<int32_t> worker_count{};
-    bool stopping{};        // set by slot 4 and never cleared
-    bool second_boneyard{}; // selects boneyard link 2
+    bool stopping{};              // set by slot 4 and never cleared
+    bool second_boneyard{};       // selects boneyard link 2
+    RoverPropertyBag* settings{}; // optional profile settings bag, owned and freed on detach
+    uint32_t last_pump_ms{};      // clock of the last throttled pump when ThrotleMessages is set
 };
 
 // The session block; null while detached.

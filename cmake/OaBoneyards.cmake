@@ -217,8 +217,6 @@ add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/kingdoms/launch"
   "${CMAKE_BINARY_DIR}/src/boneyards/kingdoms/launch")
 add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/kingdoms/report"
   "${CMAKE_BINARY_DIR}/src/boneyards/kingdoms/report")
-add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/kingdoms/rover"
-  "${CMAKE_BINARY_DIR}/src/boneyards/kingdoms/rover")
 # The module's checks, like the engine's, are compiled only into a build that
 # holds its self-checks. A release package leaves this directory out.
 if(OA_SELF_CHECKS)

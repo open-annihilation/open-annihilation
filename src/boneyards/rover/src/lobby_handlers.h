@@ -52,6 +52,7 @@ struct RoverRoomInfoHandler {
     int32_t room_id{};
     int32_t area_id{};
     RoverRoomInfoFn callback{};
+    RoverKingdomsRoomInfoFn kingdoms_callback{};
 };
 
 struct RoverRoomLeftHandler {
@@ -77,6 +78,7 @@ struct RoverEnteredRoomHandler {
     int32_t old_room_id{};
     int32_t old_area_id{};
     RoverRoomInfoFn room_info{};
+    RoverKingdomsRoomInfoFn kingdoms_room_info{};
     RoverRoomUpdateFn room_list{};
     RoverChatMsgFn chat_msg{};
 };

@@ -53,6 +53,7 @@ add_library(oa-boneyards-rover STATIC
   src/link.cpp
   src/lobby.cpp
   src/platform_select.cpp
+  src/profile.cpp
   src/profiles.cpp
   src/record.cpp
   src/records.cpp
@@ -118,7 +119,9 @@ if(BUILD_TESTING)
   add_executable(oa-boneyards-rover-cipher-test tests/rover_cipher_test.cpp)
   target_link_libraries(oa-boneyards-rover-cipher-test PRIVATE oa-boneyards-rover)
   add_test(NAME rover-cipher COMMAND oa-boneyards-rover-cipher-test)
-  add_executable(oa-boneyards-rover-link-test tests/rover_link_test.cpp)
+  add_executable(oa-boneyards-rover-link-test
+    tests/rover_link_test.cpp
+    tests/scripted_server.cpp)
   target_link_libraries(oa-boneyards-rover-link-test PRIVATE oa-boneyards-rover)
   add_test(NAME rover-link COMMAND oa-boneyards-rover-link-test)
   # The bound keeps a stuck link from sitting out the default test limit.
@@ -173,6 +176,19 @@ if(BUILD_TESTING)
   add_executable(oa-boneyards-rover-interface-test tests/rover_interface_test.cpp)
   target_link_libraries(oa-boneyards-rover-interface-test PRIVATE oa-boneyards-rover)
   add_test(NAME rover-interface COMMAND oa-boneyards-rover-interface-test)
+  add_executable(oa-boneyards-rover-kingdoms-interface-test tests/rover_kingdoms_interface_test.cpp)
+  target_link_libraries(oa-boneyards-rover-kingdoms-interface-test
+    PRIVATE oa-boneyards-rover oa-test-support)
+  add_test(NAME rover-kingdoms-interface COMMAND oa-boneyards-rover-kingdoms-interface-test)
+  add_executable(oa-boneyards-rover-kingdoms-login-test
+    tests/rover_kingdoms_login_test.cpp
+    tests/scripted_server.cpp)
+  target_link_libraries(oa-boneyards-rover-kingdoms-login-test
+    PRIVATE oa-boneyards-rover oa-boneyards-client oa-test-support)
+  target_compile_definitions(oa-boneyards-rover-kingdoms-login-test PRIVATE
+    "OA_BAKED_MASTER_SERVERS_PATH=\"${OA_BONEYARDS_MASTER_SERVERS}\"")
+  add_test(NAME rover-kingdoms-login COMMAND oa-boneyards-rover-kingdoms-login-test)
+  set_tests_properties(rover-kingdoms-login PROPERTIES TIMEOUT 120)
   # Chat to a server that takes UTF-8, and to one that does not.
   add_executable(oa-boneyards-rover-language-test tests/rover_language_test.cpp)
   target_link_libraries(oa-boneyards-rover-language-test PRIVATE oa-boneyards-rover)

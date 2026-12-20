@@ -317,16 +317,47 @@ bool accept_room_info(
     rover_entry_get_int(entry, kKeyRank, &rank, 0);
     rover_entry_get_string(entry, kRoverKeyAllegiance, &allegiance, kRoverNoText);
     uint32_t user_id = rover_field_uint(*user, 0);
-    if (username->value_length != 0 && handler.callback) {
-        handler.callback(
-            static_cast<int32_t>(change),
-            static_cast<int32_t>(user_id),
-            rover_show(rover_field_text(*username)),
-            latency,
-            icon,
-            rank,
-            rover_show(allegiance)
-        );
+    if (username->value_length != 0) {
+        if (handler.callback) {
+            handler.callback(
+                static_cast<int32_t>(change),
+                static_cast<int32_t>(user_id),
+                rover_show(rover_field_text(*username)),
+                latency,
+                icon,
+                rank,
+                rover_show(allegiance)
+            );
+        } else if (handler.kingdoms_callback) {
+            constexpr const char* kSkipped[] = {
+                kRoverKeyAllegiance,
+                kKeyRank,
+                kRoverKeyIcon,
+                kKeyLatency,
+                kRoverKeyChange,
+                kRoverKeyRoomId,
+                kRoverKeyAreaId,
+                kRoverKeyUserId,
+                kRoverKeyUsername,
+            };
+            RoverPropertyBag* extra = rover_collect_field_bag(
+                entry,
+                kSkipped,
+                static_cast<int32_t>(sizeof kSkipped / sizeof kSkipped[0]),
+                RoverBagCommand::Kept
+            );
+            handler.kingdoms_callback(
+                static_cast<int32_t>(change),
+                static_cast<int32_t>(user_id),
+                rover_show(rover_field_text(*username)),
+                latency,
+                icon,
+                rank,
+                rover_show(allegiance),
+                extra
+            );
+            rover_release_field_bag(extra);
+        }
     }
     return true;
 }
@@ -344,6 +375,7 @@ void reset_entered_room_handler(RoverEnteredRoomHandler& handler) {
     handler.old_room_id = 0;
     handler.old_area_id = 0;
     handler.room_info = nullptr;
+    handler.kingdoms_room_info = nullptr;
     handler.room_list = nullptr;
     handler.chat_msg = nullptr;
 }
@@ -392,8 +424,9 @@ bool accept_entered_room(
             rover_handler_rearm(handlers, RoverHandlerId::RoomList);
             lobby.room_list = RoverRoomUpdateHandler{handler.area_id, handler.room_list};
             rover_handler_rearm(handlers, RoverHandlerId::RoomInfo);
-            lobby.room_info =
-                RoverRoomInfoHandler{handler.room_id, handler.area_id, handler.room_info};
+            lobby.room_info = RoverRoomInfoHandler{
+                handler.room_id, handler.area_id, handler.room_info, handler.kingdoms_room_info
+            };
             rover_handler_rearm(handlers, RoverHandlerId::ChatMessage);
             lobby.chat_msg = RoverChatHandler{handler.room_id, handler.area_id, handler.chat_msg};
             rover_send_to_boneyard(request_leave_room(
@@ -563,7 +596,7 @@ bool ROVER_CALL rover_enter_room(
     RoverLobbyHandlers& lobby = handlers.lobby;
     rover_handler_rearm(handlers, RoverHandlerId::RoomList);
     lobby.room_list = RoverRoomUpdateHandler{area_id, room_list};
-    lobby.room_info = RoverRoomInfoHandler{room_id, area_id, room_info};
+    lobby.room_info = RoverRoomInfoHandler{room_id, area_id, room_info, nullptr};
     rover_handler_arm(handlers, RoverHandlerId::RoomInfo);
     char password_in[kRoverInterfaceTextBytes];
     const char* password_text = rover_take_text(password_in, kRoverInterfaceTextBytes, password);
@@ -581,6 +614,21 @@ bool ROVER_CALL rover_enter_room(
     rover_send_to_boneyard(rover_request_enter_room(
         static_cast<uint32_t>(area_id), static_cast<uint32_t>(room_id), password_text
     ));
+    return true;
+}
+
+bool ROVER_CALL rover_kingdoms_enter_room(
+    int32_t room_id,
+    int32_t area_id,
+    const char* password,
+    RoverRoomEnteredFn entered,
+    RoverKingdomsRoomInfoFn room_info,
+    RoverRoomUpdateFn room_list,
+    RoverChatMsgFn chat_msg
+) {
+    if (!rover_enter_room(room_id, area_id, password, entered, nullptr, room_list, chat_msg))
+        return false;
+    g_rover_state->handlers.lobby.room_info.kingdoms_callback = room_info;
     return true;
 }
 
@@ -610,6 +658,7 @@ bool ROVER_CALL rover_switch_room(
     enter.old_room_id = old_room_id;
     enter.old_area_id = old_area_id;
     enter.room_info = room_info;
+    enter.kingdoms_room_info = nullptr;
     enter.room_list = room_list;
     enter.switching = true;
     enter.chat_msg = chat_msg;
@@ -617,6 +666,34 @@ bool ROVER_CALL rover_switch_room(
     rover_send_to_boneyard(rover_request_enter_room(
         static_cast<uint32_t>(area_id), static_cast<uint32_t>(room_id), password_text
     ));
+    return true;
+}
+
+bool ROVER_CALL rover_kingdoms_switch_room(
+    int32_t room_id,
+    int32_t area_id,
+    const char* password,
+    int32_t old_room_id,
+    int32_t old_area_id,
+    RoverRoomEnteredFn entered,
+    RoverKingdomsRoomInfoFn room_info,
+    RoverRoomUpdateFn room_list,
+    RoverChatMsgFn chat_msg
+) {
+    if (!rover_switch_room(
+            room_id,
+            area_id,
+            password,
+            old_room_id,
+            old_area_id,
+            entered,
+            nullptr,
+            room_list,
+            chat_msg
+        )) {
+        return false;
+    }
+    g_rover_state->handlers.lobby.entered_room.kingdoms_room_info = room_info;
     return true;
 }
 
