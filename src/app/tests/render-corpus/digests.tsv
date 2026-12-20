@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+# SPDX-License-Identifier: GPL-3.0-only
+#
+# The render corpus's scenes in Total Annihilation 3.1c's default view at zoom 1
+# (docs/development/testing.md). A row holds the scene and frame size; the tick
+# and the world's digest there; the SHA-256 of the Software frame and of the
+# Full 3D frame on SDL's software renderer; and the most pixels that may be over
+# a limit the scene does not meet yet: mesh pixels, whether those are over 0.5%
+# of the battlefield, mesh pixels on a tile seam, blended pixels, blended pixels
+# the palette does not account for, and line pixels. Only lower those.
+scene	width	height	tick	world_hash	software_sha256	full_software_sha256	mesh_over	mesh_share	mesh_seam_over	blend_over	blend_unmatched	line_over
+land-units-shadows	640	480	15	c1dc16a8e383e8cb	7ea408c8beecfb5161098d4f0a365dd47687199fbc35d6b5e5b2a74764a347f6	d618937230d89ec80a305339dc9280b0ee67d3cf0ad64fc0207759cc7de3bd2c	1613	over	135	10688	61	0
+land-units-shadows	1280	1024	15	c1dc16a8e383e8cb	3ff66352cdcf7247601992d8fa1f1ff62170fbc0205d34ea2b7572f8981225aa	03cc3812c941da6add9bc61d1c1a5e53d6559fa6383e0683b4a0004db91187a0	1613	within	135	11670	68	0
+sea-ships-wakes	640	480	35	3bd9fb9d7564ec02	faf13aea202cffc394fb777c1cd50bf83c76196b091e3201d3f00c8cefddfc44	8d882643229171c099af86779b14346f21422a9b33643569f2be3c43bb718be0	809	within	78	0	0	0
+sea-ships-wakes	1280	1024	35	3bd9fb9d7564ec02	60d0b4c90dec099d0a88deb8125f489c4ea86a1a4e13f0e92d4b90ce68536fcc	0085c82825b2c02a812d5146f994c705498869e8208e107b652a355d1563bb12	1847	within	233	437	0	0
+fog-of-war-edge	640	480	20	5613cf041fb8f92a	47a0b0ca5a6a0696ca156711b5c52ca677de97cdbcd5a66266baa83e909d5caa	b996f7d31039cc842e7995a0c433d27379b4b919724c35680a0ee66194bc6a71	669	within	72	3791	0	0
+fog-of-war-edge	1280	1024	20	5613cf041fb8f92a	e05017b8e38cad75298d339afaf7fc53bfa4e4d290e47379c07b84982af7f1ff	2a7a7caa70f944fbccb2294776feb684a3a46177de0b8b01ce971b1613cc254b	669	within	72	12316	67	0
+explosion-burning-wreck	640	480	66	6f10b7459521b988	10c4755170d854645bd50992c60913d4d4f783dadfdd114a7643278bcde40d7d	654432b123732a419c73c1e71d7c302e190fe932bf86c0a6898aa851f20214e0	1472	over	176	3467	0	0
+explosion-burning-wreck	1280	1024	66	6f10b7459521b988	e6b8cda0ddaf3373d4026e4c3b67717ade2af687105bdaca24ec094e4cab2d4d	b258f742cd0a92b4f12ee27c6474cc25d0b481d8ea476b27a52ec5ec43d0d4f4	1472	within	176	9358	67	0
+unit-under-construction	640	480	150	ad79733a35e181ad	ef80cb86f61c8cb56ac0e31098995208e1717b6e66365cb380662430084c7159	c250d76239120117157d9ecc68ee3ac4f2dea0c653ccddfb3674ea20e66135b3	958	within	145	9812	57	1
+unit-under-construction	1280	1024	150	ad79733a35e181ad	f1add07976dc2601a277066fe30f7ecc838f1c2d91b4ada0de27a8ddd8f91bb6	83012f2216454d460174dc753007fffa54f040e4f6610252dd3f7b10c8a87aa3	958	within	145	11074	67	1
+selected-group-markers	640	480	15	a20a6da281b84c8f	5fcb0897559620a0e695d43aef8b751c0083388363017f6c5d14f37e9adb08fb	7e78dedca8ff30821e7ebed364fff62fc69e9310308bc3422ec1e325679bd87d	1506	over	167	10140	48	300
+selected-group-markers	1280	1024	15	a20a6da281b84c8f	708511d20f21604d46c10814b984ddf705f1dc4e1b9fbcc80d4146dadc4a47d8	31ce6ed6a8db958f4cb8a4676ae89ee3890872b6c37794e2fe191b35e248d020	1506	within	167	11867	88	300
+dark-map-light	640	480	15	858890321dc00e83	418e4cad2b6ab086bf35245347a7b39befcc82d9cfdebaa5fd249525828d9030	72bca77c16cde55237b6210bfba78891055f3e486f1b63b3a318675f63c85023	1146	over	103	114	0	0
+dark-map-light	1280	1024	15	858890321dc00e83	0f4fbe804d098b4bc69348dc61386bf38ffcdd36704397b150b12373fe286ccf	2678c9d334abf92d225dfbe1fc3fb366dd44fabc71105bc5f9ea8c714b1fc809	1146	within	103	114	0	0

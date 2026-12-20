@@ -36,6 +36,7 @@
 #include "oa/app/shell/render_host.hpp"
 #include "render_run.hpp"
 #include "renderer_effect_sources.hpp"
+#include "runtime_check_support.hpp"
 #include "runtime_classic_overlay_check.hpp"
 #include "runtime_full.hpp"
 #include "oa/app/shell/xrgb_conversion.hpp"
@@ -4586,62 +4587,6 @@ namespace {
 
 namespace model_render = oa::present::model;
 
-/// A colour no entry of a palette has, for the processor's undrawn pixels,
-/// whose nearest entry a shadow darkens to another entry, so that a shadow
-/// over it shows: over a colour that darkens to itself the bridge writes
-/// nothing back.
-std::array<uint8_t, 3>
-colour_outside(const oa::Palette& palette, const model_render::ModelDisplay& display) {
-    for (uint32_t candidate = 0xc1c2c3U;; candidate += 0x30507U) {
-        const std::array<uint8_t, 3> colour{
-            static_cast<uint8_t>(candidate >> 16),
-            static_cast<uint8_t>(candidate >> 8),
-            static_cast<uint8_t>(candidate)
-        };
-        bool used = false;
-        uint8_t nearest = 0;
-        int64_t least = INT64_MAX;
-        for (std::size_t i = 0; i < OA_PALETTE_COLORS; ++i) {
-            const auto& entry = palette.entries[i];
-            if (entry.r == colour[0] && entry.g == colour[1] && entry.b == colour[2])
-                used = true;
-            const int64_t dr = int64_t{entry.r} - colour[0];
-            const int64_t dg = int64_t{entry.g} - colour[1];
-            const int64_t db = int64_t{entry.b} - colour[2];
-            const int64_t distance = dr * dr + dg * dg + db * db;
-            if (distance < least) {
-                least = distance;
-                nearest = static_cast<uint8_t>(i);
-            }
-        }
-        if (!used && display.alpha.size() > nearest && display.alpha[nearest] != nearest)
-            return colour;
-    }
-}
-
-/// The draw kinds the model stage draws, which the processor's raster of
-/// the models alone keeps, with the commits that write the bridge back.
-bool model_kind(WorldDrawKind kind) noexcept {
-    switch (kind) {
-    case WorldDrawKind::model:
-    case WorldDrawKind::projectile:
-    case WorldDrawKind::debris:
-    case WorldDrawKind::fragment:
-    case WorldDrawKind::commit:
-    case WorldDrawKind::commit_always:
-        return true;
-    case WorldDrawKind::pixel_square:
-    case WorldDrawKind::sprite:
-    case WorldDrawKind::blended_sprite:
-    case WorldDrawKind::lit_sprite:
-    case WorldDrawKind::line:
-    case WorldDrawKind::selection_line:
-    case WorldDrawKind::lens:
-        return false;
-    }
-    return false;
-}
-
 /// The bounds a frame of the fight is held to against the band raster,
 /// which samples each pixel at its corner where the card samples its
 /// centre: the coverage within the model raster bounds, and the colours
@@ -4760,56 +4705,9 @@ void Runtime::check_full_models(const fs::path& report_directory) {
     stage.close(executor);
     // The processor's raster of the same list's models alone, through a
     // model bridge of its own as a band of the frame draws them.
-    WorldDrawList models_only = models.draws;
-    std::erase_if(models_only.draws, [](const WorldDraw& draw) { return !model_kind(draw.kind); });
-    add_world_draw(models_only, WorldDrawKind::commit_always, 0);
-    const std::array<uint8_t, 3> key = colour_outside(models.display.palette, models.display);
-    renderer::Surface raster{bf_w, bf_h, std::vector<uint8_t>(std::size_t{bf_w} * bf_h * 3U)};
-    for (std::size_t i = 0; i < raster.rgb.size(); i += 3) {
-        raster.rgb[i] = key[0];
-        raster.rgb[i + 1] = key[1];
-        raster.rgb[i + 2] = key[2];
-    }
-    model_render::RgbBridge bridge;
-    model_render::bridge_begin(
-        bridge,
-        {raster.rgb.data(),
-         static_cast<int32_t>(bf_w),
-         static_cast<int32_t>(bf_h),
-         static_cast<int32_t>(bf_w) * 3},
-        models.bridge.area,
-        1.0F,
-        models.display.palette
-    );
-    std::vector<model_render::BridgeBand> bands;
-    model_render::bridge_split(bridge, 1, bands);
-    WorldFrameDraw frame_draw{};
-    frame_draw.target = {
-        raster.rgb.data(),
-        static_cast<int32_t>(bf_w),
-        static_cast<int32_t>(bf_h),
-        0,
-        0,
-        static_cast<int32_t>(bf_w),
-        static_cast<int32_t>(bf_h),
-        0,
-        static_cast<int32_t>(bf_h)
-    };
-    frame_draw.palette = &match_palette_;
-    frame_draw.scale = 1.0F;
-    frame_draw.bridge = &bridge;
-    frame_draw.display = &models.display;
-    frame_draw.projectile_shadow = &models.projectile_shadow;
-    frame_draw.debris_view = {0, 0, static_cast<int32_t>(bf_w) - 1, static_cast<int32_t>(bf_h) - 1};
-    draw_world_band(
-        models_only,
-        frame_draw,
-        bands.front(),
-        models.renderer,
-        models.supersample,
-        models.debris_points
-    );
-    model_render::bridge_join_band(bridge, bands.front());
+    const std::array<uint8_t, 3> key = check_support::colour_outside_palette(models);
+    const renderer::Surface raster =
+        check_support::draw_models_alone(models, match_palette_, bf_w, bf_h, key, true);
     const auto comparison =
         full::compare_model_rasters(rgba.data(), raster.rgb.data(), bf_w, bf_h, key);
     full::ModelRasterBounds bounds;

@@ -609,28 +609,7 @@ void Runtime::check_largest_map() {
     write_bytes(maps / "largest.tnt", wide_map(side, true, marker));
     assets_.mark_loose_shadows();
 
-    exercise_click(menu::resource_name(menu::Button::single_player));
-    exercise_click(entry::resource_name(entry::Button::skirmish));
-    cancel_brain_seats_once();
-    setup_brain_seats(oa::data::brain_library::Setup::skirmish) = {};
-    for (uint8_t player = 0; player < OA_PLAYER_COUNT; ++player)
-        set_brain_seat(player, std::nullopt);
-    preferences_.skirmish = {1, 1, 1, 1};
-    preferences_.skirmish_location = 1;
-    skirmish_settings_.slot_count = 2;
-    skirmish_settings_.map_name = std::string(kLargestStem);
-    for (std::size_t seat = 0; seat < skirmish_settings_.slots.size(); ++seat) {
-        auto& slot = skirmish_settings_.slots[seat];
-        slot.controller = seat < 2 ? entry::controller::human : entry::controller::disabled;
-        slot.side = static_cast<int32_t>(seat % 2);
-        slot.color = static_cast<int32_t>(seat);
-        slot.alliance = entry::unassigned_alliance;
-        slot.metal = 1000;
-        slot.energy = 1000;
-    }
-    state_.player_count = 2;
-    require(select_map(kLargestStem) == 1, "select_map refused the map");
-    require(map_player_capacity() >= 2, "the map does not hold two players");
+    require(seat_two_people(kLargestStem), "the map was refused, or does not hold two players");
     require(!map_refusal(kLargestStem), "a kept map still has a refusal");
     apply_skirmish_players();
     if (match_ && !altitude_sight_blocked_)

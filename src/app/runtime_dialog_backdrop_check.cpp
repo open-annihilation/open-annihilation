@@ -8,14 +8,11 @@
 // presented without it, the units' pixels among them.
 #include "oa/app/runtime.hpp"
 
-#include "oa/app/shell/render_host.hpp"
-#include "render_run.hpp"
+#include "runtime_check_support.hpp"
 
-#include "oa/formats/png.hpp"
 #include "oa/platform/files.hpp"
 #include "oa/sim/unit_movement/terrain.hpp"
 #include "oa/ui/frontend_dialogs.hpp"
-#include "oa/ui/hud/resource_bar.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -25,13 +22,10 @@
 #include <cstdlib>
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
 #include <iostream>
-#include <ostream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
-#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -54,9 +48,6 @@ constexpr std::array<float, 4> backdrop_zooms{1.0F, 1.5F, 2.0F, 0.5F};
 /// battlefield across and down: clear of the briefing at the top left and
 /// of the dialogs centred on the window.
 constexpr float aimed_share = 0.75F;
-/// Steps of the resource readout's easing that settle it, so that the
-/// frames compared show the same numbers.
-constexpr int readout_settle_steps = 256;
 /// A display gamma above the identity, which the game's gamma setting
 /// reaches at its eighteenth step, for the case of a battlefield taken back
 /// through the gamma.
@@ -135,25 +126,6 @@ Comparison compare_outside(
     return comparison;
 }
 
-/// Writes a frame as a PNG file.
-///
-/// @param path the file
-/// @param frame the frame
-void write_png(const fs::path& path, const renderer::Surface& frame) {
-    std::vector<uint8_t> file;
-    const oa::formats::png::Header header{
-        frame.width, frame.height, 8, oa::formats::png::ColorType::rgb, {}
-    };
-    if (!oa::formats::png::write(oa::formats::png::Image{header, {}, frame.rgb}, &file))
-        fail("cannot encode " + oa::platform::path_to_utf8(path));
-    std::ofstream output(path, std::ios::binary | std::ios::trunc);
-    output.write(
-        reinterpret_cast<const char*>(file.data()), static_cast<std::streamsize>(file.size())
-    );
-    if (!output)
-        fail("cannot write " + oa::platform::path_to_utf8(path));
-}
-
 /// Returns a zoom's text for the check's report and file names: "0.5", "1", "1.5", "2".
 ///
 /// @param zoom the zoom
@@ -190,59 +162,20 @@ std::string_view backdrop_name(Backdrop dialog) {
 int Runtime::check_dialog_backdrop() {
     using oa::ui::engine_settings::HardwareAcceleration;
     namespace dialogs = oa::ui::frontend_dialogs;
-    if (sdl_.renderer == nullptr || sdl_.window == nullptr || !render_run_ ||
-        render_run_->host == nullptr)
-        fail("needs the SDL renderer and the renderer host that made it");
-    const auto& inputs = render_run_->host->tier_inputs();
-    if (inputs.memory < render_policy::smallest_accelerated_memory) {
-        std::cout << "dialog backdrop check: skipped: the machine reports less than the 2 GiB "
-                     "threshold of memory\n";
+    if (const auto missing = check_tiers_missing(); !missing.empty()) {
+        std::cout << "dialog backdrop check: skipped: " << missing << "\n";
         return skipped_exit_code;
     }
-    if (inputs.capability != render_policy::Capability::capable && !options_.force_capable) {
-        std::cout << "dialog backdrop check: skipped: the renderer is not capable of the "
-                     "accelerated tiers\n";
-        return skipped_exit_code;
-    }
-    if (!options_.hardware_acceleration ||
-        *options_.hardware_acceleration != HardwareAcceleration::full)
-        fail("needs --hardware-acceleration=full, which lets the run switch to every tier");
-    const auto set_level = [&](HardwareAcceleration level) {
-        options_.hardware_acceleration = level;
-        update_render_tier();
-        if ((level == HardwareAcceleration::full) != full_presentation() ||
-            (level != HardwareAcceleration::off) != accelerated_presentation())
-            fail("the tier did not switch");
-    };
     const char* renderer_name = SDL_GetRendererName(sdl_.renderer);
     std::cout << "dialog backdrop check: on the " << (renderer_name ? renderer_name : "unknown")
               << " renderer\n";
 
-    // Frames are presented without the cursor, and the window is the
-    // layout's size, as the check ends however it ends.
-    struct Restore {
-        Runtime& runtime;
-        bool cursor{};
-
-        ~Restore() {
-            runtime.frame_without_cursor_ = cursor;
-            if (runtime.sdl_.window != nullptr) {
-                std::ignore = SDL_SetWindowSize(
-                    runtime.sdl_.window, kDefaultWindowWidth, kDefaultWindowHeight
-                );
-                std::ignore = SDL_SyncWindow(runtime.sdl_.window);
-            }
-        }
-    } restore{*this, frame_without_cursor_};
-
-    frame_without_cursor_ = true;
-    if (!SDL_SetWindowSize(sdl_.window, backdrop_window_width, backdrop_window_height) ||
-        !SDL_SyncWindow(sdl_.window))
-        fail(std::string("SDL_SetWindowSize: ") + SDL_GetError());
+    const PresentedCheck window(*this);
+    window.resize(backdrop_window_width, backdrop_window_height);
 
     // The mission loads in Full, so that its loading screen makes the Full
     // tier's pages.
-    set_level(HardwareAcceleration::full);
+    switch_check_tier(HardwareAcceleration::full);
     preferences_.side = 1;
     discover_campaigns();
     require(
@@ -291,20 +224,13 @@ int Runtime::check_dialog_backdrop() {
     fs::create_directories(report_directory);
     std::size_t failures = 0;
     std::string first_failure;
-    const auto presented = [&] {
-        renderer::Surface frame;
-        capture_frame_ = &frame;
-        render();
-        capture_frame_ = nullptr;
-        return frame;
-    };
     const std::array<std::pair<HardwareAcceleration, std::string_view>, 3> tiers{{
         {HardwareAcceleration::off, "standard"},
         {HardwareAcceleration::basic, "basic"},
         {HardwareAcceleration::full, "full"},
     }};
     for (const auto& [level, tier] : tiers) {
-        set_level(level);
+        switch_check_tier(level);
         for (const float zoom : backdrop_zooms) {
             match_zoom_ = match_zoom_target_ = zoom;
             show_match_pause_menu();
@@ -320,13 +246,7 @@ int Runtime::check_dialog_backdrop() {
                 static_cast<float>(backdrop_window_height - 1)
             );
             // Settled readouts leave the paused frame as each dialog finds it.
-            if (const auto viewer = match_view_player(); viewer < OA_PLAYER_COUNT) {
-                auto& game = match_->state().game;
-                for (int step = 0; step < readout_settle_steps; ++step)
-                    oa::ui::hud::update_resource_readout(
-                        game.resource_readout, game.players[viewer], game.tick
-                    );
-            }
+            settle_resource_readout();
             render();
             const Area battlefield{
                 match_layout_.left,
@@ -348,7 +268,7 @@ int Runtime::check_dialog_backdrop() {
                 : accelerated_.frame.method == SceneMethod::magnify ? "the card, magnified"
                 : accelerated_.frame.method == SceneMethod::area    ? "the area pass"
                                                                     : "the processor";
-            const auto shown = presented();
+            const auto shown = presented_check_frame();
             require(
                 shown.width == static_cast<uint32_t>(backdrop_window_width) &&
                     shown.height == static_cast<uint32_t>(backdrop_window_height),
@@ -382,7 +302,7 @@ int Runtime::check_dialog_backdrop() {
                     const auto& root = resources_.layout.gadgets.front().common;
                     panel = {root.x, root.y, root.width, root.height};
                 }
-                const auto over = presented();
+                const auto over = presented_check_frame();
                 require(
                     over.width == shown.width && over.height == shown.height,
                     "the " + where + " is not drawn over the match's frame"
@@ -395,8 +315,8 @@ int Runtime::check_dialog_backdrop() {
                 const std::string stem = "native-dialog-backdrop-" + std::string(tier) + "-zoom" +
                                          zoom_name(zoom) + '-' + std::string(backdrop_name(dialog));
                 if (comparison.differing != 0 || zoom == 1.0F) {
-                    write_png(report_directory / (stem + "-closed.png"), shown);
-                    write_png(report_directory / (stem + "-open.png"), over);
+                    check_support::write_png(report_directory / (stem + "-closed.png"), shown);
+                    check_support::write_png(report_directory / (stem + "-open.png"), over);
                 }
                 require(
                     comparison.compared * 2 >
@@ -443,7 +363,7 @@ int Runtime::check_dialog_backdrop() {
             widest_step =
                 std::max(widest_step, int{gamma_table_[level]} - int{gamma_table_[level - 1]});
         const int allowed = (widest_step + 1) / 2;
-        set_level(HardwareAcceleration::full);
+        switch_check_tier(HardwareAcceleration::full);
         match_zoom_ = match_zoom_target_ = 1.0F;
         show_match_pause_menu();
         set_camera_position(
@@ -458,22 +378,22 @@ int Runtime::check_dialog_backdrop() {
             match_layout_.battlefield_width(),
             match_layout_.battlefield_height()
         };
-        const auto shown = presented();
+        const auto shown = presented_check_frame();
         activate_pause_gadget("MISSION");
         require(screen_ == Screen::briefing, "MISSION did not open the briefing");
         const auto& root = resources_.layout.gadgets.front().common;
         const Area panel{root.x, root.y, root.width, root.height};
-        const auto over = presented();
+        const auto over = presented_check_frame();
         const auto comparison = compare_outside(shown, over, battlefield, {panel});
         std::cout << "dialog backdrop check: briefing in the full tier at zoom 1 at gamma "
                   << raised_gamma << ": " << comparison.differing << " of " << comparison.compared
                   << " battlefield pixels outside the panel differ from the match's frame, by "
                   << comparison.largest << " levels at most, of the " << allowed << " allowed\n";
         if (comparison.largest > allowed) {
-            write_png(
+            check_support::write_png(
                 report_directory / "native-dialog-backdrop-full-gamma-briefing-closed.png", shown
             );
-            write_png(
+            check_support::write_png(
                 report_directory / "native-dialog-backdrop-full-gamma-briefing-open.png", over
             );
             if (failures == 0)

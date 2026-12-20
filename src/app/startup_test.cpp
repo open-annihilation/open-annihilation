@@ -691,6 +691,7 @@ const std::vector<ValueCase>& value_cases() {
         {"--render-fault", "present", {"--check-renderer-ladder"}},
         {"--check-unit-pages", "whole:ARMCOM", {}},
         {"--check-key-table", "table.tsv", {}},
+        {"--check-render-corpus", "digests.tsv", {}},
         {"--check-unit-language", "fr", {}},
         {"--check-language", "uk", {"--check-text-fit"}},
         {"--game-files-route", "demo", {"--check-game-files"}},
@@ -1539,6 +1540,17 @@ void value_options() {
     expect(
         key_table.check_key_table == "table.tsv" && key_table.fixed_clock,
         "--check-key-table takes its file"
+    );
+    const auto render_corpus = parse({"--check-render-corpus", "digests.tsv"});
+    expect(
+        render_corpus.check_render_corpus == "digests.tsv" && render_corpus.fixed_clock &&
+            render_corpus.unattended,
+        "--check-render-corpus takes its manifest file"
+    );
+    expect(
+        rejection({"--check-render-corpus", "digests.tsv", "--headless-check"}) ==
+            "--check-render-corpus draws in a window and cannot be used with --headless-check",
+        "--check-render-corpus is refused with --headless-check"
     );
     // The text-fit and language switch checks take the languages they check,
     // such as an installed pack's, in place of their own.
@@ -2406,6 +2418,10 @@ int main() {
         "--force-capable goes with --check-dialog-backdrop"
     );
     expect(
+        parse({"--check-render-corpus", "digests.tsv", "--force-capable"}).force_capable,
+        "--force-capable goes with --check-render-corpus"
+    );
+    expect(
         parse({"--check-underwater-features", "--force-capable"}).force_capable,
         "--force-capable goes with --check-underwater-features"
     );
@@ -2420,14 +2436,14 @@ int main() {
     expect(
         rejection({"--force-capable"}) ==
                 "--force-capable is accepted only with --check-render-tiers, "
-                "--check-build-preview, --check-dialog-backdrop, --check-engine-settings, "
-                "--check-kill-board, --check-photo, --check-underwater-features and "
-                "--check-largest-map" &&
+                "--check-build-preview, --check-dialog-backdrop, --check-render-corpus, "
+                "--check-engine-settings, --check-kill-board, --check-photo, "
+                "--check-underwater-features and --check-largest-map" &&
             rejection({"--force-capable", "--check-navigation"}) ==
                 "--force-capable is accepted only with --check-render-tiers, "
-                "--check-build-preview, --check-dialog-backdrop, --check-engine-settings, "
-                "--check-kill-board, --check-photo, --check-underwater-features and "
-                "--check-largest-map",
+                "--check-build-preview, --check-dialog-backdrop, --check-render-corpus, "
+                "--check-engine-settings, --check-kill-board, --check-photo, "
+                "--check-underwater-features and --check-largest-map",
         "--force-capable is refused without a check that takes it"
     );
     // A made-up monitor for checks: kept as named, for unattended runs only.
@@ -3397,17 +3413,17 @@ int main() {
     expect(
         rejection({"--force-capable"}) ==
             "--force-capable is accepted only with --check-render-tiers, "
-            "--check-build-preview, --check-dialog-backdrop, --check-engine-settings, "
-            "--check-kill-board, --check-photo, --check-underwater-features and "
-            "--check-largest-map",
+            "--check-build-preview, --check-dialog-backdrop, --check-render-corpus, "
+            "--check-engine-settings, --check-kill-board, --check-photo, "
+            "--check-underwater-features and --check-largest-map",
         "--force-capable alone is refused"
     );
     expect(
         rejection({"--check-match-layers", "--force-capable"}) ==
             "--force-capable is accepted only with --check-render-tiers, "
-            "--check-build-preview, --check-dialog-backdrop, --check-engine-settings, "
-            "--check-kill-board, --check-photo, --check-underwater-features and "
-            "--check-largest-map",
+            "--check-build-preview, --check-dialog-backdrop, --check-render-corpus, "
+            "--check-engine-settings, --check-kill-board, --check-photo, "
+            "--check-underwater-features and --check-largest-map",
         "--force-capable with another check is refused"
     );
     // --native-density opens the window at the display's own density for

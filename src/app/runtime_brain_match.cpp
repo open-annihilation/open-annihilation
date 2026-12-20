@@ -74,6 +74,48 @@ int32_t builtin_difficulty(std::string_view level) {
 
 } // namespace
 
+void Runtime::seat_two_players(
+    std::string_view map_name, int32_t controller, const std::array<int32_t, 2>& sides
+) {
+    exercise_click(menu::resource_name(menu::Button::single_player));
+    exercise_click(entry::resource_name(entry::Button::skirmish));
+    // A remembered skirmish seat must not play. The click copied those seats
+    // in; drop them, and drop any list already held for the next match.
+    // Seating goes through the choices a caller makes next, which the match
+    // start reads.
+    cancel_brain_seats_once();
+    setup_brain_seats(oa::data::brain_library::Setup::skirmish) = {};
+    for (uint8_t player = 0; player < OA_PLAYER_COUNT; ++player)
+        set_brain_seat(player, std::nullopt);
+
+    skirmish_settings_.slot_count = 2;
+    skirmish_settings_.map_name = std::string(map_name);
+    for (std::size_t index = 0; index < skirmish_settings_.slots.size(); ++index) {
+        entry::SkirmishSlot& slot = skirmish_settings_.slots[index];
+        if (index >= sides.size()) {
+            slot.controller = entry::controller::disabled;
+            continue;
+        }
+        slot.controller = controller;
+        slot.side = sides[index];
+        slot.alliance = entry::unassigned_alliance;
+        slot.color = static_cast<int32_t>(index);
+    }
+    state_.player_count = 2;
+}
+
+bool Runtime::seat_two_people(std::string_view map_name) {
+    constexpr int32_t starting_resources = 1000;
+    seat_two_players(map_name, entry::controller::human, {0, 1});
+    preferences_.skirmish = {1, 1, 1, 1};
+    preferences_.skirmish_location = 1;
+    for (std::size_t seat = 0; seat < 2; ++seat) {
+        skirmish_settings_.slots[seat].metal = starting_resources;
+        skirmish_settings_.slots[seat].energy = starting_resources;
+    }
+    return select_map(map_name) != 0 && map_player_capacity() >= 2;
+}
+
 int Runtime::run_headless_brain_match(std::size_t ticks) {
     std::string parse_error;
     const auto parsed = parse_brain_match(options_.brain_match, options_.brain_levels, parse_error);
@@ -98,28 +140,7 @@ int Runtime::run_headless_brain_match(std::size_t ticks) {
         return 1;
     }
 
-    exercise_click(menu::resource_name(menu::Button::single_player));
-    exercise_click(entry::resource_name(entry::Button::skirmish));
-    // A remembered skirmish seat must not play. The click copied those seats
-    // in; drop them, and drop any list already held for the next match.
-    // Seating goes through the choices below, which the match start reads.
-    cancel_brain_seats_once();
-    setup_brain_seats(oa::data::brain_library::Setup::skirmish) = {};
-    for (uint8_t player = 0; player < OA_PLAYER_COUNT; ++player)
-        set_brain_seat(player, std::nullopt);
-
-    skirmish_settings_.slot_count = 2;
-    skirmish_settings_.map_name = options_.brain_map;
-    for (std::size_t index = 0; index < 2; ++index) {
-        entry::SkirmishSlot& slot = skirmish_settings_.slots[index];
-        slot.controller = entry::controller::computer;
-        slot.side = sides[index];
-        slot.alliance = entry::unassigned_alliance;
-        slot.color = static_cast<int32_t>(index);
-    }
-    for (std::size_t index = 2; index < skirmish_settings_.slots.size(); ++index)
-        skirmish_settings_.slots[index].controller = entry::controller::disabled;
-    state_.player_count = 2;
+    seat_two_players(options_.brain_map, entry::controller::computer, sides);
     if (select_map(options_.brain_map) == 0 || map_player_capacity() < 2) {
         write_brain_match_unplayable(std::cout, options_.brain_map);
         std::cout.flush();

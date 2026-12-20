@@ -974,6 +974,25 @@ if(OA_BUILD_PLATFORM)
     set_tests_properties(app-full-sprites-data PROPERTIES TIMEOUT 300
       ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy")
     oa_game_data_tests(app-full-sprites-data)
+    # The render corpus: seven scenes of the default view at 640x480 and
+    # 1280x1024, zoom 1, drawn by the game in Software and in Full 3D, held to
+    # the digests and ceilings pinned in digests.tsv and to the limits of
+    # render_corpus_rules.hpp. It leaves the video driver to the
+    # environment, so that it draws on a graphics card where there is one and
+    # on SDL's software renderer on the dummy driver. Skips under 2 GiB. Its
+    # rules are checked apart (app-render-corpus-rules, src/app/CMakeLists.txt).
+    if(OA_SELF_CHECKS AND IS_DIRECTORY "${OA_GAME_DIR}")
+      set(oa_render_corpus_dir "${CMAKE_CURRENT_BINARY_DIR}/native-checks/render-corpus")
+      file(MAKE_DIRECTORY "${oa_render_corpus_dir}")
+      file(WRITE "${oa_render_corpus_dir}/render-corpus.conf" "open-annihilation-preferences 1\n")
+      add_test(NAME native-render-corpus COMMAND oa-game --game-dir "${OA_GAME_DIR}" --skip-intro --mute
+        --check-render-corpus "${CMAKE_CURRENT_SOURCE_DIR}/src/app/tests/render-corpus/digests.tsv"
+        --hardware-acceleration=full --force-capable
+        --preferences-file "${oa_render_corpus_dir}/render-corpus.conf")
+      set_tests_properties(native-render-corpus PROPERTIES TIMEOUT 600 LABELS ta
+        WORKING_DIRECTORY "${oa_render_corpus_dir}" SKIP_RETURN_CODE 77
+        ENVIRONMENT "SDL_AUDIO_DRIVER=dummy")
+    endif()
   endif()
 endif()
 # The files a director render writes (--render-script), the ffmpeg runs that
@@ -1653,6 +1672,8 @@ set(oa_game_self_check_sources src/app/runtime_checks.cpp src/app/runtime_order_
   src/app/runtime_underwater_features_check.cpp
   src/app/runtime_click_snap_check.cpp src/app/runtime_build_past_edge_check.cpp
   src/app/runtime_build_preview_check.cpp src/app/runtime_dialog_backdrop_check.cpp
+  src/app/runtime_render_corpus_check.cpp src/app/render_corpus_rules.cpp
+  src/app/runtime_check_support.cpp
   src/app/runtime_pointer_check.cpp src/app/runtime_key_table_check.cpp
   src/app/runtime_key_latches_check.cpp
   src/app/runtime_hold_confirm_check.cpp

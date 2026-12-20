@@ -8,8 +8,8 @@
 // then clicked, with pictures of the cursor over each and of the Reclaim
 // given.
 #include "oa/app/runtime.hpp"
+#include "runtime_check_support.hpp"
 #include "oa/core/map_plot.h"
-#include "oa/formats/png.hpp"
 #include "oa/sim/feature_runtime.hpp"
 #include "oa/sim/gameplay_input/order_cursor.hpp"
 #include <SDL3/SDL.h>
@@ -19,7 +19,6 @@
 #include <cstdlib>
 #include <cstdint>
 #include <cstring>
-#include <fstream>
 #include <iostream>
 #include <optional>
 #include <stdexcept>
@@ -68,25 +67,6 @@ constexpr uint8_t kReclaimKind = 32;
 
 [[noreturn]] void fail(const std::string& what) {
     throw std::runtime_error("wreck pick check: " + what);
-}
-
-/// Writes a frame as a PNG file.
-///
-/// @param path the file
-/// @param frame the frame
-void write_png(const std::string& path, const oa::present::world_renderer::Surface& frame) {
-    std::vector<uint8_t> file;
-    const oa::formats::png::Header header{
-        frame.width, frame.height, 8, oa::formats::png::ColorType::rgb, {}
-    };
-    if (!oa::formats::png::write(oa::formats::png::Image{header, {}, frame.rgb}, &file))
-        fail("cannot encode " + path);
-    std::ofstream output(path, std::ios::binary | std::ios::trunc);
-    output.write(
-        reinterpret_cast<const char*>(file.data()), static_cast<std::streamsize>(file.size())
-    );
-    if (!output)
-        fail("cannot write " + path);
 }
 
 const char* cursor_name(input::OrderCursor cursor) {
@@ -179,31 +159,11 @@ void Runtime::check_wreck_pick() {
     const auto margin_x = visible_map_width() / (2 * OA_MAP_CELL_PIXELS) + kSeaSiteCells + 2;
     const auto margin_z = visible_map_height() / (2 * OA_MAP_CELL_PIXELS) + kSeaSiteCells + 2;
 
-    // The depth of open water around each cell the view can centre on, and
-    // the highest level ground.
-    struct SeaSite {
-        int32_t depth{};
-        int32_t x{};
-        int32_t z{};
-    };
-
-    std::vector<SeaSite> sea_sites;
+    // The highest level ground the view can centre on.
     std::optional<std::array<int32_t, 2>> hill_site;
     int32_t hill_height = 0;
     for (int32_t z = margin_z; z < map_height - margin_z; ++z)
         for (int32_t x = margin_x; x < map_width - margin_x; ++x) {
-            int32_t deepest_bed = 0;
-            bool open_water = true;
-            for (int32_t dz = -kSeaSiteCells; open_water && dz <= kSeaSiteCells; ++dz)
-                for (int32_t dx = -kSeaSiteCells; open_water && dx <= kSeaSiteCells; ++dx) {
-                    const auto* plot = oa::world_plot(&world, x + dx, z + dz);
-                    open_water = plot != nullptr && plot->feature >= OA_PLOT_FEATURE_RESERVED &&
-                                 sea - static_cast<int32_t>(plot->height) >= kLeastDepth;
-                    if (open_water)
-                        deepest_bed = std::max(deepest_bed, static_cast<int32_t>(plot->height));
-                }
-            if (open_water)
-                sea_sites.push_back({sea - deepest_bed, x, z});
             int32_t lowest = 255;
             int32_t highest = 0;
             bool level = true;
@@ -225,11 +185,9 @@ void Runtime::check_wreck_pick() {
         }
     // The deepest site for each ship, each well apart from the sites
     // taken before it.
-    std::stable_sort(sea_sites.begin(), sea_sites.end(), [](const auto& a, const auto& b) {
-        return a.depth > b.depth;
-    });
-    std::vector<SeaSite> ship_sites;
-    for (const auto& site : sea_sites) {
+    std::vector<check_support::OpenWaterSite> ship_sites;
+    for (const auto& site :
+         check_support::open_water_sites(world, margin_x, margin_z, kSeaSiteCells, kLeastDepth)) {
         if (ship_sites.size() == kSunkShips.size())
             break;
         if (std::all_of(ship_sites.begin(), ship_sites.end(), [&](const auto& taken) {
@@ -249,29 +207,8 @@ void Runtime::check_wreck_pick() {
               << hill_height << " high at cell " << (*hill_site)[0] << "," << (*hill_site)[1]
               << "\n";
 
-    const auto place = [&](const char* name, int32_t x, int32_t z) -> uint16_t {
-        const auto type = oa::sim::unit_spawn::find_type_index(spawn_type_names_, name);
-        if (type == 0)
-            fail(std::string("the game has no ") + name);
-        oa::sim::unit_spawn::Request request;
-        request.player = match_local_player_;
-        request.type = type;
-        request.finished = true;
-        request.state = kGroundOccupancyState;
-        const auto ground = std::max(
-            match_->map_height(static_cast<uint32_t>(x) << 16U, static_cast<uint32_t>(z) << 16U),
-            sea
-        );
-        request.position = {
-            static_cast<uint32_t>(x) << 16U,
-            static_cast<uint32_t>(ground) << 16U,
-            static_cast<uint32_t>(z) << 16U
-        };
-        auto* slot = match_->create(request);
-        if (slot == nullptr || slot->unit == nullptr)
-            fail(std::string("could not place ") + name);
-        slot->unit->object_present = true;
-        return slot->unit_index;
+    const auto place = [&](const char* name, int32_t x, int32_t z) {
+        return place_check_unit(name, match_local_player_, x, z);
     };
     // The unit dies to a light last hit, as one finished off by a weapon,
     // so that it leaves its wreck; its wreck is the object feature whose
@@ -398,7 +335,7 @@ void Runtime::check_wreck_pick() {
                         picture.rgb[at + 2] = palette[entry + 2];
                     }
             }
-        write_png(path, picture);
+        check_support::write_png(path, {picture.width, picture.height, picture.rgb});
     };
 
     // Every pointer sample over the wreck's footprint as drawn must show

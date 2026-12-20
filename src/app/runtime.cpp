@@ -1026,6 +1026,11 @@ std::optional<int> Runtime::begin_run() {
             flush_preferences();
             return status;
         }
+        if (!options_.check_render_corpus.empty()) {
+            const int status = check_render_corpus();
+            flush_preferences();
+            return status;
+        }
         if (options_.check_match_orders) {
             check_match_orders();
             flush_preferences();

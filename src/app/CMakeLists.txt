@@ -76,6 +76,23 @@ if(BUILD_TESTING)
     oa-test-support oa-options)
   add_test(NAME app-language-choice COMMAND oa-app-language-choice-test)
 endif()
+
+# The rules of the render corpus (render_corpus_rules.hpp) over made-up
+# frames and manifests. The scenes themselves are drawn by native-render-corpus.
+if(BUILD_TESTING AND OA_SELF_CHECKS AND OA_BUILD_PLATFORM)
+  add_executable(oa-app-render-corpus-test
+    tests/render-corpus/render_corpus_test.cpp
+    render_corpus_rules.cpp
+    world_draws.cpp)
+  target_include_directories(oa-app-render-corpus-test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+  target_link_libraries(oa-app-render-corpus-test PRIVATE oa-base-sha256 oa-present
+    oa-present-model oa-present-world-renderer oa-ui-frontend-renderer oa-formats-gaf
+    oa-sim-effect-particles oa-sim-model-runtime oa-platform-job-pool oa-platform-shims
+    oa-test-support oa-options)
+  add_test(NAME app-render-corpus-rules COMMAND oa-app-render-corpus-test)
+  set_tests_properties(app-render-corpus-rules PROPERTIES TIMEOUT 60 LABELS ta)
+endif()
+
 if(BUILD_TESTING AND OA_BUILD_PLATFORM AND TARGET SDL3::SDL3)
   # The OA layer over a game that is only its two records (GameSurface and
   # EngineServices, docs/development/game-surface.md): what each member

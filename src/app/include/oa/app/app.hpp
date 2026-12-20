@@ -858,6 +858,10 @@ struct Options {
     // zooms, and checks that each leaves the battlefield outside its panel
     // as the match's frame showed it.
     bool check_dialog_backdrop = false;
+    /// --check-render-corpus FILE: renders the representative TA default-view
+    /// scenes at 640x480 and 1280x1024 in Software and Full 3D (Full tier),
+    /// compares digests against FILE and checks Software-to-Full-3D thresholds.
+    std::string check_render_corpus{};
     // Drives both interface types' pointer buttons through the SDL presenter:
     // clicks and right presses, shift cancels, radar scrolls, mouse look and a
     // factory build button's right click.

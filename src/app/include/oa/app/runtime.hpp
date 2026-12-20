@@ -2678,6 +2678,23 @@ class Runtime final : public menu::Host,
     /// @return 0 when the match played, 1 when it did not
     int run_headless_brain_match(std::size_t ticks);
 
+    /// Opens the skirmish screen and seats two players on a map, every other
+    /// seat closed and no brain seated. The map is not selected yet.
+    ///
+    /// @param map_name the map
+    /// @param controller who plays both seats (entry::controller)
+    /// @param sides the sides of seats 1 and 2
+    void seat_two_players(
+        std::string_view map_name, int32_t controller, const std::array<int32_t, 2>& sides
+    );
+
+    /// Seats two people with 1000 metal and energy on a map, whatever the
+    /// player's last skirmish was, and selects the map.
+    ///
+    /// @param map_name the map
+    /// @return false when the map cannot be played or holds fewer than two
+    [[nodiscard]] bool seat_two_people(std::string_view map_name);
+
     /// Makes the folder `--world-shots` names and starts its index afresh.
     ///
     /// The folder and those above it are made when they are missing, and
@@ -20754,6 +20771,77 @@ class Runtime final : public menu::Host,
     ///
     /// @return 0, or 77 where the machine cannot run the accelerated tiers
     int check_dialog_backdrop();
+
+    /// Renders representative Total Annihilation default-view scenes at 640x480
+    /// and 1280x1024 (zoom 1) in Software and Full 3D (Full tier), compares
+    /// each with the world digest, frame digests and ceilings pinned in
+    /// options_.check_render_corpus, and holds what the two renderers draw
+    /// differently to the limits of render_corpus_rules.hpp. Writes
+    /// the frames of a scene that fails to local/reports. Throws
+    /// std::runtime_error on a failure.
+    ///
+    /// @return 0 on pass, or 77 when the machine cannot run the Full tier
+    [[nodiscard]] int check_render_corpus();
+
+    // Steps the self-checks share (runtime_check_support.cpp).
+
+    /// Presents frames without the cursor while it lives. When it goes, the
+    /// cursor is shown as before and the window has its default size again.
+    struct PresentedCheck {
+        Runtime& runtime;
+        bool without_cursor{}; ///< frame_without_cursor_ before
+
+        /// Hides the cursor from the frames presented.
+        ///
+        /// @param game the running game, which outlives this
+        explicit PresentedCheck(Runtime& game);
+        /// Puts the cursor and the window's default size back.
+        ~PresentedCheck();
+        PresentedCheck(const PresentedCheck&) = delete;
+        PresentedCheck& operator=(const PresentedCheck&) = delete;
+
+        /// Resizes the window. Throws std::runtime_error when SDL refuses.
+        ///
+        /// @param width the window's columns
+        /// @param height its rows
+        void resize(int width, int height) const;
+    };
+
+    /// Says why a check of the accelerated tiers cannot run on this machine.
+    ///
+    /// Throws std::runtime_error when the run has no renderer, or was not
+    /// started with --hardware-acceleration=full.
+    ///
+    /// @return the reason to skip the check, or empty when it can run
+    [[nodiscard]] std::string_view check_tiers_missing() const;
+
+    /// Switches the run to a hardware acceleration level. Throws
+    /// std::runtime_error when the tier presented is not that level's.
+    ///
+    /// @param level the level
+    void switch_check_tier(oa::ui::engine_settings::HardwareAcceleration level);
+
+    /// Renders a frame and reads it back as it was presented.
+    ///
+    /// @return the frame; empty when nothing was read
+    [[nodiscard]] renderer::Surface presented_check_frame();
+
+    /// Eases the resource readout to its end, so that frames drawn after it
+    /// show the same numbers.
+    void settle_resource_readout();
+
+    /// Places a finished unit on the ground or the sea of the running match.
+    /// Throws std::runtime_error when the game has no such unit or no room.
+    ///
+    /// @param name the unit's name
+    /// @param player its owner
+    /// @param x map pixels across
+    /// @param z map pixels down
+    /// @param lift how far above the ground or the sea it is, in map heights
+    /// @return its unit index
+    uint16_t
+    place_check_unit(std::string_view name, uint8_t player, int32_t x, int32_t z, int32_t lift = 0);
+
     // Chat line and "+command" console (runtime_console.cpp).
 
     /// Returns the match's console, binding it to the running match's world on first use.

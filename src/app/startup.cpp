@@ -410,6 +410,7 @@ void check_game_files_options(Options& options) {
         {options.check_build_past_edge, "--check-build-past-edge"},
         {options.check_build_preview, "--check-build-preview"},
         {options.check_dialog_backdrop, "--check-dialog-backdrop"},
+        {!options.check_render_corpus.empty(), "--check-render-corpus"},
         {options.check_pointer_interfaces, "--check-pointer-interfaces"},
         {options.check_megamap_clicks, "--check-megamap-clicks"},
         {options.check_single_player_offers, "--check-single-player-offers"},
@@ -807,6 +808,7 @@ void check_director_options(Options& options) {
         {options.check_build_past_edge, "--check-build-past-edge"},
         {options.check_build_preview, "--check-build-preview"},
         {options.check_dialog_backdrop, "--check-dialog-backdrop"},
+        {!options.check_render_corpus.empty(), "--check-render-corpus"},
         {options.check_pointer_interfaces, "--check-pointer-interfaces"},
         {options.check_megamap_clicks, "--check-megamap-clicks"},
         {options.check_single_player_offers, "--check-single-player-offers"},
@@ -962,6 +964,7 @@ void refuse_left_out_self_checks([[maybe_unused]] const Options& options) {
             {options.check_build_past_edge, "--check-build-past-edge"},
             {options.check_build_preview, "--check-build-preview"},
             {options.check_dialog_backdrop, "--check-dialog-backdrop"},
+            {!options.check_render_corpus.empty(), "--check-render-corpus"},
             {options.check_pointer_interfaces, "--check-pointer-interfaces"},
             {options.check_megamap_clicks, "--check-megamap-clicks"},
             {options.check_single_player_offers, "--check-single-player-offers"},
@@ -1932,6 +1935,10 @@ take_check_option(std::string_view argument, ArgumentCursor& cursor, Options& op
         options.check_key_table = option_value(cursor);
         return true;
     }
+    if (argument == "--check-render-corpus") {
+        options.check_render_corpus = option_value(cursor);
+        return true;
+    }
     if (argument == "--check-unit-language") {
         options.check_unit_language = option_value(cursor);
         return true;
@@ -2387,6 +2394,7 @@ void write_startup_line(std::string_view text) {
                      "[--check-underwater-features] "
                      "[--check-click-snap] [--check-build-past-edge] "
                      "[--check-build-preview] [--check-dialog-backdrop] "
+                     "[--check-render-corpus FILE] "
                      "[--check-megamap-clicks] [--check-single-player-offers] "
                      "[--check-radar-orders] "
                      "[--check-key-latches] [--check-hold-confirm] [--check-order-wheel] "
@@ -2909,6 +2917,10 @@ void write_startup_line(std::string_view text) {
         throw std::runtime_error(
             "--check-render-tiers draws in a window and cannot be used with --headless-check"
         );
+    if (!result.check_render_corpus.empty() && result.headless_check)
+        throw std::runtime_error(
+            "--check-render-corpus draws in a window and cannot be used with --headless-check"
+        );
     if (result.check_underwater_features && result.headless_check)
         throw std::runtime_error(
             "--check-underwater-features draws in a window and cannot be used with "
@@ -2944,14 +2956,14 @@ void write_startup_line(std::string_view text) {
             "--headless-check"
         );
     if (result.force_capable && !result.check_render_tiers && !result.check_build_preview &&
-        !result.check_dialog_backdrop && !result.check_engine_settings &&
-        !result.check_kill_board && !result.check_photo && !result.check_underwater_features &&
-        !result.check_largest_map)
+        !result.check_dialog_backdrop && result.check_render_corpus.empty() &&
+        !result.check_engine_settings && !result.check_kill_board && !result.check_photo &&
+        !result.check_underwater_features && !result.check_largest_map)
         throw std::runtime_error(
             "--force-capable is accepted only with --check-render-tiers, "
-            "--check-build-preview, --check-dialog-backdrop, --check-engine-settings, "
-            "--check-kill-board, --check-photo, --check-underwater-features and "
-            "--check-largest-map"
+            "--check-build-preview, --check-dialog-backdrop, --check-render-corpus, "
+            "--check-engine-settings, --check-kill-board, --check-photo, "
+            "--check-underwater-features and --check-largest-map"
         );
     if (result.render_fault && !result.check_renderer_ladder)
         throw std::runtime_error("--render-fault needs --check-renderer-ladder");
@@ -3010,6 +3022,8 @@ void write_startup_line(std::string_view text) {
         result.check_side_orders || result.check_skirmish_sides || result.check_mod_limits ||
         result.check_click_snap || result.check_build_past_edge || result.check_selection_keys ||
         result.check_factory_departure || result.check_build_page_fallback;
+    if (!result.check_render_corpus.empty())
+        result.fixed_clock = true;
     // The Library's Replays section, a replay opened into it, a replay that
     // fetches what it needs and Core Prime's replays are walked on the fixed
     // clock too.

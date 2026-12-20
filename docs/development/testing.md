@@ -1023,6 +1023,11 @@ walk runs:
 - `app-scaled-world-software` draws textures beyond a texture limit of
   1024 as tiles on SDL's software renderer and reads them back as one
   texture with no limit draws them;
+- `native-render-corpus` (`--check-render-corpus FILE`, ctest label `ta`)
+  draws seven scenes of Total Annihilation's default view in Software and
+  in Full 3D, and holds them to pinned digests and to each other, as told
+  below this list; `app-render-corpus-rules` checks its rules over made-up
+  frames and manifests;
 - `app-full-sprites` draws one list of sprites, blended sprites, particle
   squares, lines and selection lines on SDL's software renderer through
   the Full tier's sprite stage (`src/app/runtime_full.hpp`) and on the
@@ -1105,6 +1110,85 @@ walk runs:
   back lifts, and, tripped while Full draws, drops Full first, freeing its
   pages, and Basic at the next sample while memory stays short. Each skips
   under 2 GiB.
+
+`native-render-corpus` starts a skirmish of two people for each scene, places
+its units, steps to a fixed tick and draws the frame in the top-down
+default view, zoom 1, at `640x480` and `1280x1024`: units and their
+shadows (`land-units-shadows`), ships and their wakes (`sea-ships-wakes`),
+the edge of sight (`fog-of-war-edge`), a smoking wreck beside a tank
+blowing up (`explosion-burning-wreck`), a building half built
+(`unit-under-construction`), a selected group with its orders
+(`selected-group-markers`) and a volcanic map under a low light
+(`dark-map-light`). The check sets that light itself, as the console's
+`Light` command does: no map of version 3.1c names a light direction of
+its own. Each scene reads its frame's draw list for what it is there to
+show. The manifest, `src/app/tests/render-corpus/digests.tsv`, pins the
+tick, the world's digest, the Software frame and the Full 3D frame.
+
+Full 3D's frame is then held to the Software frame, over the battlefield:
+
+- terrain, opaque sprites and particle squares must be equal, on the
+  terrain's tile seams too;
+- blended sprites, shadows and the edges of the fog may differ by 2 levels
+  a channel;
+- every pixel of a Software line must have its colour within a pixel of it
+  in Full 3D;
+- models may differ by more than 2 levels in at most 0.5% of the
+  battlefield's pixels, and in none on a tile seam;
+- the luminance SSIM of the battlefield and of the whole frame must be at
+  least 0.985.
+
+The scenes meet the first, third and last of these. They do not all meet
+the others yet, so the manifest pins, for each, how many pixels are over,
+and one more fails the check. A scene within the 0.5% is held to it as
+well. These are the pinned counts, at `640x480` and, where it differs, at
+`1280x1024`:
+
+| Scene | Mesh pixels | On a seam | Blended pixels | Not the palette | Line pixels |
+| --- | --- | --- | --- | --- | --- |
+| `land-units-shadows` | 1,613 | 135 | 10,688 / 11,670 | 61 / 68 | 0 |
+| `sea-ships-wakes` | 809 / 1,847 | 78 / 233 | 0 / 437 | 0 | 0 |
+| `fog-of-war-edge` | 669 | 72 | 3,791 / 12,316 | 0 / 67 | 0 |
+| `explosion-burning-wreck` | 1,472 | 176 | 3,467 / 9,358 | 0 / 67 | 0 |
+| `unit-under-construction` | 958 | 145 | 9,812 / 11,074 | 57 / 67 | 1 |
+| `selected-group-markers` | 1,506 | 167 | 10,140 / 11,867 | 48 / 88 | 300 |
+| `dark-map-light` | 1,146 | 103 | 114 | 0 | 0 |
+
+At `640x480` the mesh pixels of `land-units-shadows` (0.76%),
+`explosion-burning-wreck` (0.69%), `selected-group-markers` (0.71%) and
+`dark-map-light` (0.54%) are over the 0.5%; the other scenes, and every
+scene at `1280x1024`, are within it. Every seam count above is over its
+limit of none, and so is every blended count but that of
+`sea-ships-wakes` at `640x480`. The line pixels lie within a pixel of
+their line, nearly all because Full 3D draws a slanted line a pixel wider.
+
+What a pixel is held to is read from the draw list, with these margins:
+
+- a model takes the pixels it covers, drawn alone in Software, and those
+  within two of them, since Full 3D draws a few pixels of one outside the
+  Software outline; a lens takes its square. Terrain beyond that must be
+  equal;
+- a shadow takes the pixels it covers and those beside them; a blended or
+  filtered sprite, and any sprite that meets the fog, takes its rectangle
+  and a pixel around it; a fog cell partly in sight takes its tile;
+- a pixel on or beside a line that differs is the line's where either
+  frame shows a line's colour, and is otherwise held to what it shows.
+
+Two counts are measured beside the plain ones. "Not the palette" counts the
+blended pixels over 2 levels whose Software colour is not the palette's
+nearest to any colour within 2 levels of Full 3D's either; it has its own
+ceiling. `mesh_over_outside_one_px` counts the mesh pixels over 2 levels
+that no pixel beside them in the other frame matches; it is only printed.
+
+On the dummy video driver Full 3D draws on SDL's software renderer. Run
+without `SDL_VIDEO_DRIVER=dummy` on a machine with a graphics card, it
+draws on the card: the Full 3D digest is then not compared, as each card
+rounds in its own way, and all else is held as above. The ceilings were
+measured on SDL's software renderer. A failing scene prints its row as
+measured, and writes both frames to `local/reports` in the check's folder,
+`native-checks/render-corpus` of the build. After an intended change, look
+at the frames, then copy the rows into the manifest. The check skips under
+2 GiB.
 
 `native-dialog-backdrop` (`--check-dialog-backdrop`) opens the in-game
 briefing, the save dialog and the help dialog over a paused CORE mission
