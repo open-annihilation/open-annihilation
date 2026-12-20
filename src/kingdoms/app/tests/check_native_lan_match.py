@@ -30,22 +30,14 @@ The check requires:
 """
 
 import argparse
-import json
-import os
 from pathlib import Path
 import re
 import shutil
-import subprocess
 import sys
-import time
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "tools"))
-import native_offline
+from kingdoms_lan import SEAT, fail, play
 
-HOST_BUTTONS = [(518, 300), (495, 435), (560, 430)]  # Play an Opponent, Host Game, Play
-JOIN_BUTTONS = [(518, 300), (212, 389), (558, 430), (560, 430)]  # the same, Update, Join, Play
 LOADED = re.compile(r"^Kingdoms loaded (\d+) (\d+) starts (\d+) (\d+)$", re.M)
-SEAT = re.compile(r"^Seat (\d+) \((local|remote), ([A-Z]+)\), slots (\d+)-(\d+): (\S+) ", re.M)
 ATTACK = re.compile(r"^ATTACK slot (\d+) \S+ target slot (\d+)$", re.M)
 TICKS = re.compile(r"^Ticks run: (\d+) of (\d+)\.$", re.M)
 FINAL = re.compile(r"^FINAL slot (\d+) .* health (\d+)$", re.M)
@@ -55,51 +47,6 @@ SENT = re.compile(r"^Kingdoms sent frame ([0-9a-f]+) sealed ", re.M)
 FRAME_HEADER = 8  # hex digits of the frame number before the records
 PROGRESS = 3  # bytes of a loading progress record
 CLOCK = 9  # bytes of a clock record
-
-
-def addresses():
-    """The host's and the guest's addresses."""
-    if not sys.platform.startswith("linux"):
-        return "127.0.0.1", "127.0.0.1"
-    pid = os.getpid()
-    return f"127.71.{(pid >> 8) & 255}.{pid & 255}", f"127.72.{(pid >> 8) & 255}.{pid & 255}"
-
-
-def script(path, buttons):
-    steps = [
-        {
-            "frame": frame,
-            "events": [{"kind": kind, "x": x, "y": y} for kind in ("pointer_move", "button_down", "button_up")],
-        }
-        for frame, (x, y) in enumerate(buttons, 2)
-    ]
-    path.write_text(json.dumps({"steps": steps}), encoding="utf-8")
-
-
-def start(command, folder, name, buttons, ticks, environment):
-    folder.mkdir(parents=True)
-    preferences = folder / "preferences.conf"
-    preferences.write_text(native_offline.preferences_text(), encoding="utf-8")
-    events = folder / f"{name}.json"
-    script(events, buttons)
-    log = (folder / f"{name}.log").open("w", encoding="utf-8")
-    arguments = [
-        *command,
-        "--preferences-file", str(preferences),
-        "--frames", str(len(buttons) + 2), "--input-events", str(events),
-        "--seed", "7", "--match-ticks", str(ticks), "--give-orders",
-        "--trace-digest", str(folder / f"{name}.trace"),
-    ]  # fmt: skip
-    env = dict(os.environ, HOME=str(folder), **environment)
-    env.pop("XDG_CONFIG_HOME", None)
-    env.pop("XDG_DATA_HOME", None)
-    process = subprocess.Popen(arguments, env=env, stdout=log, stderr=subprocess.STDOUT, cwd=folder)
-    return process, log, folder / f"{name}.log"
-
-
-def fail(message, logs):
-    tails = "\n".join(f"--- {path.name}\n" + "\n".join(path.read_text(errors="replace").splitlines()[-40:]) for path in logs)
-    sys.exit(f"{message}\n{tails}")
 
 
 def main():
@@ -115,34 +62,14 @@ def main():
     if args.fight and args.ticks <= ATTACK_TICK:
         sys.exit(f"--fight needs --ticks past the attack tick, {ATTACK_TICK}")
     shutil.rmtree(args.scratch, ignore_errors=True)
-    host_address, guest_address = addresses()
-    drivers = {"SDL_VIDEO_DRIVER": "dummy", "SDL_AUDIO_DRIVER": "dummy", "SDL_RENDER_DRIVER": "software"}
-    host, host_log, host_path = start(
-        command, args.scratch / "host", "host", HOST_BUTTONS, args.ticks,
-        {**drivers, "OA_KINGDOMS_BIND_ADDRESS": host_address},
+    texts, logs = play(
+        command,
+        args.scratch,
+        lambda folder, name: [
+            "--seed", "7", "--match-ticks", str(args.ticks), "--give-orders",
+            "--trace-digest", str(folder / f"{name}.trace"),
+        ],
     )  # fmt: skip
-    deadline = time.monotonic() + 120
-    while "Kingdoms host listening" not in host_path.read_text(errors="replace"):
-        if host.poll() is not None or time.monotonic() > deadline:
-            host.kill()
-            fail("the host did not start listening", [host_path])
-        time.sleep(0.05)
-    guest, guest_log, guest_path = start(
-        command, args.scratch / "join", "join", JOIN_BUTTONS, args.ticks,
-        {**drivers, "OA_KINGDOMS_BIND_ADDRESS": guest_address, "OA_KINGDOMS_JOIN_ADDRESS": host_address},
-    )  # fmt: skip
-    logs = [host_path, guest_path]
-    try:
-        statuses = [process.wait(timeout=600) for process in (host, guest)]
-    except subprocess.TimeoutExpired:
-        for process in (host, guest):
-            process.kill()
-        fail("a game did not finish the match", logs)
-    host_log.close()
-    guest_log.close()
-    if statuses != [0, 0]:
-        fail(f"the games exited {statuses}", logs)
-    texts = [path.read_text(errors="replace") for path in logs]
     for text in texts:
         ran = TICKS.findall(text)
         if not ran or ran[-1] != (str(args.ticks), str(args.ticks)):

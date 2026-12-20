@@ -11481,6 +11481,25 @@ ui::hud::RadarLayout radar_layout(Setup& active) {
     };
 }
 
+/// Fills the battle issue tables from the match stores.
+///
+/// The visible-unit list is rebuilt every frame, in headless and windowed
+/// matches alike, so the tables that picking and selection read are filled
+/// with it. Drawing reads the same tables and stays in the desktop refresh.
+/// @param[in,out] active match whose battle view receives the tables
+static void fill_battle_issue_tables(Setup& active) {
+    auto& view = active.battle;
+    auto& env = active.env;
+    view.tables.units = env.units;
+    view.tables.unit_count = static_cast<uint32_t>(env.unit_count);
+    view.tables.definitions = env.defs;
+    view.tables.definition_count = static_cast<uint32_t>(env.def_count);
+    view.tables.hot_ids = active.hot.data();
+    view.tables.hot_capacity = static_cast<uint32_t>(active.hot.size());
+    view.tables.plots = active.radar.data();
+    view.tables.plot_capacity = static_cast<uint32_t>(active.radar.size());
+}
+
 void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
     auto& game = setup.game;
     auto& env = setup.env;
@@ -12850,14 +12869,7 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
         view.overlay.definitions = active.definitions;
         view.overlay.cells = active.search_cells;
         view.overlay.screen_height = active.window_height;
-        view.tables.units = env.units;
-        view.tables.unit_count = static_cast<uint32_t>(env.unit_count);
-        view.tables.definitions = env.defs;
-        view.tables.definition_count = static_cast<uint32_t>(env.def_count);
-        view.tables.hot_ids = active.hot.data();
-        view.tables.hot_capacity = static_cast<uint32_t>(active.hot.size());
-        view.tables.plots = active.radar.data();
-        view.tables.plot_capacity = static_cast<uint32_t>(active.radar.size());
+        fill_battle_issue_tables(active);
         view.shots = active.shot_env;
         view.phases = env.phase;
         active.model_refresh.updates = 0;
@@ -12981,6 +12993,7 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
             active.sight.buffers,
             active.hot
         );
+        fill_battle_issue_tables(active);
         const auto& listed = present::live::camera_or_classic(
             active.picture ? &active.picture->live_camera : nullptr
         );

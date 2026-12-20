@@ -714,6 +714,17 @@ if(BUILD_TESTING)
     if(TEST native-kingdoms-lan-match)
       set_tests_properties(native-kingdoms-lan-match PROPERTIES TIMEOUT 600)
     endif()
+    # The same two games, each clicking its monarch and ordering it to open
+    # ground, first headless and then in a window on the dummy driver: the
+    # click selects and orders in both, and each order moves the monarch's
+    # copy on the other game.
+    oa_add_kingdoms_native_check(native-kingdoms-headless-click ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_headless_click.py"
+      --scratch "${oa_kingdoms_checks}/headless-click"
+      -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute)
+    if(TEST native-kingdoms-headless-click)
+      set_tests_properties(native-kingdoms-headless-click PROPERTIES TIMEOUT 600)
+    endif()
 
     # Actual placement comes from the seeded pool and the filtered unit table.
     # A separate ground capture remains available before battle composition.
