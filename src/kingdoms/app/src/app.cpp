@@ -996,9 +996,7 @@ bool compose_menu(Runtime& runtime) {
     if (runtime.map_picture) {
         for (const auto& field : shown.children)
             if (same_name(field.name.text, "MapView"))
-                present::output::draw_picture(
-                    *runtime.composed, *runtime.map_picture, field.x, field.y
-                );
+                runtime.map_picture->draw(*runtime.composed, field);
     }
     if (!draw_chooser(runtime, *runtime.composed))
         return false;
@@ -1332,7 +1330,9 @@ void bind_setup(Runtime& runtime) {
     );
     if (runtime.skirmish->page() == setup::Page::room)
         menu->bind_skirmish(runtime.setup_battle->rules);
-    menu->handle({MenuEvent::Kind::move, runtime.menu->pointer_x(), runtime.menu->pointer_y()});
+    // The main menu goes under the room before the room has a menu of its own.
+    const auto& previous = runtime.menu ? runtime.menu : runtime.covered_menu;
+    menu->handle({MenuEvent::Kind::move, previous->pointer_x(), previous->pointer_y()});
     runtime.menu = std::move(menu);
 }
 
@@ -1483,6 +1483,9 @@ bool open_setup(Runtime& runtime, std::string_view name) {
     if (page == setup::Page::room) {
         runtime.in_setup = true;
         runtime.room.reset();
+        // The room covers the main menu and its moving figures.
+        if (runtime.menu)
+            runtime.covered_menu = std::move(runtime.menu);
         runtime.overlay.open_menu(
             "battlemenusingle", {runtime.screen.width, runtime.screen.height}
         );
@@ -2137,8 +2140,9 @@ KingdomsMatchSettings& solo_rules(Runtime& runtime) {
     return runtime.room ? runtime.room->settings : runtime.skirmish_rules;
 }
 
-/// Fills the two seats and the match rules. The screen gives their positions
-/// in panel coordinates, even inside a group or the map list.
+/// Fills the two seats and the match rules of the network room and of the room
+/// a finished match returns to. The screen gives their positions in panel
+/// coordinates, even inside a group or the map list.
 bool prepare_setup(Runtime& runtime) {
     const auto* room = runtime.in_room ? runtime.lan.get() : nullptr;
     const auto rules = room ? room->settings() : solo_rules(runtime);
@@ -2178,7 +2182,7 @@ bool prepare_setup(Runtime& runtime) {
 
     if (runtime.room) {
         // The lobby already populated these controls, including the players' own
-        // names and colours. The same setup choices drive both routes to Play.
+        // names and colours.
         runtime.room->show_choices(
             runtime.panel_root, runtime.maps.at(runtime.map_list.selection), runtime.seats, sides
         );
@@ -2191,21 +2195,10 @@ bool prepare_setup(Runtime& runtime) {
                 control.name.text, room->info(room->game().local_seat).host ? "ViewMap" : "Map"
             ))
             continue;
-        if (room && same_name(control.name.text, "MapView") &&
-            control.width <= runtime.screen.width && control.height <= runtime.screen.height) {
-            const auto& name = runtime.viewing_map ? std::string(room->host_info().map_name)
-                                                   : runtime.maps.at(runtime.map_list.selection);
-            runtime.map_picture = map_preview(
-                *runtime.store, name, control.width, control.height, runtime.played_side()
-            );
-        }
         if (room && same_name(control.name.text, "MapName"))
             caption(control, room->host_info().map_name);
-        if (!runtime.room && same_name(control.name.text, "MapDescription"))
-            caption(
-                control,
-                room ? room->host_info().map_name : runtime.maps.at(runtime.map_list.selection)
-            );
+        if (room && same_name(control.name.text, "MapDescription"))
+            caption(control, room->host_info().map_name);
         if ((!room || runtime.choosing_map()) && same_name(control.name.text, "MapList")) {
             if (auto error = append_list_rows(
                     control,
@@ -2246,15 +2239,11 @@ bool prepare_setup(Runtime& runtime) {
                 show_labels = true;
         for (auto& child : control.children) {
             if (same_name(child.name.text, "PlayerName") && (first || second))
-                caption(
-                    child, room ? room->game().players[slot].name : (first ? "Player" : "Computer")
-                );
+                caption(child, room->game().players[slot].name);
             else if (same_name(child.name.text, "PlayerSide") && (first || second)) {
-                const std::string side =
-                    room ? sides.sides[first ? rules.side : rules.enemy_side].name
-                         : (first ? runtime.seats.player : runtime.seats.computer);
+                const std::string side = sides.sides[first ? rules.side : rules.enemy_side].name;
                 // The room has a narrower side column. Use the gap up to the colour swatch.
-                if (room && colour != control.children.end() && colour->x > child.x)
+                if (colour != control.children.end() && colour->x > child.x)
                     child.width = colour->x - child.x;
                 caption(child, side);
                 if (child.state >= 0 && static_cast<size_t>(child.state) < child.texts.size()) {
@@ -2262,7 +2251,7 @@ bool prepare_setup(Runtime& runtime) {
                     for (auto& line : child.texts)
                         line.text = text;
                 }
-            } else if (room && same_name(child.name.text, "PlayerReady") && (first || second)) {
+            } else if (same_name(child.name.text, "PlayerReady") && (first || second)) {
                 namespace face = oa::boneyards::ops::face;
                 child.hittable = first && !room->info(slot).host;
                 constexpr uint8_t ready_flag = 0x20;
@@ -2334,6 +2323,13 @@ bool open_panel(
         show_listing(runtime);
     if ((runtime.in_setup || runtime.in_room) && !prepare_setup(runtime))
         return false;
+    if (map_dialog)
+        runtime.map_picture.emplace().read(
+            *runtime.store,
+            runtime.viewing_map ? std::string(runtime.lan->host_info().map_name)
+                                : runtime.maps.at(runtime.map_list.selection),
+            runtime.played_side()
+        );
     if (!runtime.in_setup && !runtime.in_multiplayer && next == Destination::pause &&
         runtime.binding && runtime.pause_mode == SaveMode::multiplayer &&
         !runtime.binding->control_enabled()) {
@@ -2363,6 +2359,14 @@ bool open_panel(
         runtime.pending.push_back(caption.text.text);
     }
     runtime.dialog = next;
+    // A panel can replace another over the same covered menu. The pointer is
+    // where the last live panel left it. A paused battle has neither menu.
+    const auto* previous = runtime.menu ? runtime.menu.get() : runtime.covered_menu.get();
+    MenuEvent pointer{MenuEvent::Kind::move};
+    if (previous) {
+        pointer.x = previous->pointer_x();
+        pointer.y = previous->pointer_y();
+    }
     if (!runtime.covered_menu)
         runtime.covered_menu = std::move(runtime.menu);
     if (map_dialog)
@@ -2398,11 +2402,7 @@ bool open_panel(
         !runtime.binding)
         runtime.menu->enable_options();
     if (runtime.in_setup || runtime.in_multiplayer) {
-        (void)runtime.menu->handle(
-            {MenuEvent::Kind::move,
-             runtime.covered_menu->pointer_x(),
-             runtime.covered_menu->pointer_y()}
-        );
+        (void)runtime.menu->handle(pointer);
         runtime.pending.emplace_back(
             address                  ? "Multiplayer screen entertcpipaddress"
             : runtime.viewing_map    ? "Multiplayer screen viewmap"
@@ -2603,7 +2603,7 @@ bool open_choice(Runtime& runtime, const menu::Selection& choice) {
         } else {
             runtime.pending.push_back("Opened " + std::string(choice.panel));
             if (choice.destination == menu::Destination::machine)
-                return open_panel(runtime, kSkirmishScreen, Destination::pause, &*panels.root);
+                return open_setup(runtime, kSkirmishScreen);
             if (choice.destination == menu::Destination::opponent)
                 return open_panel(runtime, "selectgame", Destination::pause, &*panels.root);
             runtime.destination = choice.destination;
@@ -3413,7 +3413,7 @@ bool resume_skirmish(Runtime& runtime, const char* path) {
         false,
         &runtime.ground,
         battle.get(),
-        &runtime.seats,
+        runtime.room ? &runtime.seats : nullptr,
         nullptr,
         runtime.sound.get(),
         &runtime.skirmish_rules,
@@ -3808,6 +3808,7 @@ bool open_battle_briefing(Runtime& runtime) {
 
 void main_menu(Runtime& runtime) {
     runtime.in_setup = false;
+    runtime.covered_menu.reset();
     runtime.skirmish.reset();
     runtime.behind_dialog.reset();
     runtime.caller.reset();

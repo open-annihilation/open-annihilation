@@ -36,8 +36,8 @@ def main():
         # B leaves the skirmish setup as Escape does.
         pad("b"), [],
         pad("right"), pad("a"), [],
-        # The setup's controls in battlemenusingle.gui's order; down on its map list
-        # chooses the next map, as the Down key does.
+        # The room's controls in battlemenusingle.gui's order; down moves from
+        # the side cell to the team cell below it.
         pad("right"), pad("right"), pad("right"), pad("right"), pad("right"), pad("down"),
         # Start presses the default button, as Enter does: Play.
         pad("start"), [], [],
@@ -51,9 +51,10 @@ def main():
         "OA screen battlemenusingle",
         "Pad focus Play",
         "Pad focus Previous",
+        "Pad focus PlayerColor",
         "Pad focus PlayerName",
         "Pad focus PlayerSide",
-        "Pad focus MapNameTemplate",
+        "Pad focus PlayerTeam",
         "Ready for play.",
     ]
     with tempfile.TemporaryDirectory() as home:

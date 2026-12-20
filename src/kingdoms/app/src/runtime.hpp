@@ -26,6 +26,7 @@
 #include "oa/kingdoms/ui/screens_options.hpp"
 #include "oa/kingdoms/ui/screens_skirmish.hpp"
 #include "oa/kingdoms/ui/screens_skirmish/dialogs.hpp"
+#include "oa/kingdoms/ui/screens_skirmish/preview.hpp"
 #include "oa/kingdoms/ui/screens_skirmish/room.hpp"
 #include "oa/platform/preferences/identity.hpp"
 #include "oa/platform/system.hpp"
@@ -223,8 +224,8 @@ struct Runtime {
     /// The room or game list behind its map or address dialog.
     std::optional<present::surface::Frame> lan_background{};
 
-    /// The installed map image scaled once when the dialog or selection changes.
-    std::optional<present::surface::Frame> map_picture{};
+    /// The network room's map overview, read when the dialog or selection changes.
+    std::optional<ui::screens_skirmish::Preview> map_picture{};
     bool viewing_map{};
 
     /// Returns whether the host is selecting a map.

@@ -102,21 +102,6 @@ struct GroundPicture {
     std::optional<uint8_t> left_click_orders{};
 };
 
-/// Reads the installed map's own minimap in its kingdom palette.
-/// @param store mounted game files
-/// @param name mission name without the folder or extension
-/// @param width width of the map control
-/// @param height height of the map control
-/// @return the scaled picture, empty if the map or its picture is unavailable
-/// @param map_side the played profile's side, or null for the side the original game ships
-[[nodiscard]] std::optional<present::surface::Frame> map_preview(
-    const AssetStore& store,
-    const std::string& name,
-    int32_t width,
-    int32_t height,
-    const oa::data::limits::MapSide* map_side = nullptr
-);
-
 /// The side a profile plays: its Kingdoms map side, or null for the side the
 /// original game ships.
 ///

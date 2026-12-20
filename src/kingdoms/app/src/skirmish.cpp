@@ -1485,6 +1485,16 @@ void bind_story(Setup& setup) {
 
 } // namespace
 
+void take_vacant_seats(KingdomsGame& match, const KingdomsGame& room) noexcept {
+    for (size_t i = 0; i < std::size(match.players); ++i) {
+        if (room.players[i].occupied)
+            continue;
+        const auto settings = match.players[i].player_info;
+        match.players[i] = room.players[i];
+        match.players[i].player_info = settings;
+    }
+}
+
 /// Writes the first side whose name occurs in the mission's player line.
 ///
 /// Player lines and side records do not share a spelling, so each character is
@@ -1672,7 +1682,7 @@ bool read_features(const AssetStore& store, const formats::tnt::Map& terrain, Se
     return features::load_feature_names(setup.feature_files, names, &setup.scenery, &context);
 }
 
-/// Transfer active seats to the live store. A watcher contributes to the room
+/// Transfer the room's seats to the live store. A watcher contributes to the room
 /// total but takes neither a start marker nor a commander in the local match.
 std::string take_room(Setup& setup, const ui::screens_skirmish::Battle& room) {
     const auto& roster = room.game;
@@ -1681,6 +1691,7 @@ std::string take_room(Setup& setup, const ui::screens_skirmish::Battle& room) {
         return "Invalid local roster.";
     setup.rules = room.rules;
     setup.game.player_count = roster.player_count;
+    take_vacant_seats(setup.game, roster);
     size_t participants = 0;
     size_t assigned = 0;
     for (size_t i = 0; i < OA_KINGDOMS_PLAYER_COUNT; ++i) {

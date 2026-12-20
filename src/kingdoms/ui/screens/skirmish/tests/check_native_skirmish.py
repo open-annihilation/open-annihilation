@@ -59,31 +59,29 @@ def run(folder, menu, steps, lines, size=(640, 480)):
     return data
 
 
+def solo(folder, steps, lines):
+    """The battle room as a player reaches it: Play the Machine on the main menu."""
+    return run(folder, "mainmenu1", [click(121, 298), *steps], ["Opened battlemenusingle.", *lines])
+
+
 with tempfile.TemporaryDirectory() as scratch:
     root = Path(scratch)
-    run(root, "mainmenu1", [click(121, 298)], ["Skirmish setup: ARAMON against TAROS."])
     # Headless setup snapshots are composed before the window pointer.
-    room = run(root, "battlemenusingle", [[{"kind": "pointer_move", "x": 120, "y": 4}]],
-               ["Opened battlemenusingle."])
-    moved = run(root, "battlemenusingle", [[{"kind": "pointer_move", "x": 4, "y": 4}]],
-                ["Opened battlemenusingle."])
+    room = solo(root, [[{"kind": "pointer_move", "x": 120, "y": 4}]], [])
+    moved = solo(root, [[{"kind": "pointer_move", "x": 4, "y": 4}]], [])
     if room != moved:
         raise RuntimeError("The idle room changed when the pointer moved between empty areas")
     # Options on the room opens the installed options dialog. OK returns to the room.
-    run(root, "battlemenusingle", [click(490, 420), click(275, 125), click(269, 201),
-                                   click(500, 368)],
-        ["Options page interfaceoptions", "Options page musicoptions", "Options saved"])
-    # The named menu is the editable room. Play the Machine is the installed panel.
-    run(root, "battlemenusingle", [click(238, 374), click(565, 221),
-                                   key(0x4000004E), key(0x4000004B), key(0x4000004B),
-                                   click(330, 70), click(560, 424)],
-        ["Opened battlemenusingle.", "Terrain: Alkhest Quadrille, 322x328 cells",
-         "Unit pool: 1521 slots, 152 per seat, one spare", "Players: 2",
-         "Player 0: Player, colour 0, team 0", "Player 1: AI Ruffus, colour 1, team 4"],
-        size=(640, 480))
-    run(root, "battlemenusingle", [click(132, 420), click(78, 420), click(121, 298)],
-        ["Opened battlemenusingle.", "NO_SAVED_GAMES", "Returned to the main menu.",
-         "Skirmish setup: ARAMON against TAROS."])
+    solo(root, [click(490, 420), click(275, 125), click(269, 201), click(500, 368)],
+         ["Options page interfaceoptions", "Options page musicoptions", "Options saved"])
+    # A second map, one click on the slider, its keys, a team, then Play.
+    solo(root, [click(238, 374), click(565, 221), key(0x4000004E), key(0x4000004B), key(0x4000004B),
+                click(330, 70), click(560, 424)],
+         ["Terrain: Alkhest Quadrille, 322x328 cells",
+          "Unit pool: 1521 slots, 152 per seat, one spare", "Players: 2",
+          "Player 0: Player, colour 0, team 0", "Player 1: AI Ruffus, colour 1, team 4"])
+    solo(root, [click(132, 420), click(78, 420), click(121, 298)],
+         ["NO_SAVED_GAMES", "Returned to the main menu.", "Opened battlemenusingle."])
     # The host's map dialog, inside the border. Check the list, highlighted row,
     # terrain, description, labels and buttons together in display colours.
     frame = run(root, "choosemap", [], ["Opened choosemap."])
@@ -131,5 +129,5 @@ with tempfile.TemporaryDirectory() as scratch:
         ["Opened bod.", "Opened playerdialogue.", "Selected a.",
          "Opened playerdialogue.", "Selected a."])
     run(root, "playerdialogue", [click(136, 372)], ["Opened playerdialogue."])
-    run(root, "battlemenusingle", [click(490, 420), key(27), key(27)],
-        ["Options page interfaceoptions", "Options cancelled", "Returned to the main menu."])
+    solo(root, [click(490, 420), key(27), key(27)],
+         ["Options page interfaceoptions", "Options cancelled", "Returned to the main menu."])

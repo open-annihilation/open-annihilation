@@ -1550,7 +1550,7 @@ void pause_uses_its_own_panel() {
     refused("The picture anims/Title.gaf is not in this installation.\n");
 }
 
-void a_panel_covers_the_menu_until_escape() {
+void an_incomplete_battle_panel_does_not_open() {
     using oa::kingdoms::app::stand_in::picture_menu_text;
     const ControlsFolder folder;
     const auto root = folder.path();
@@ -1574,26 +1574,10 @@ void a_panel_covers_the_menu_until_escape() {
     );
     std::string out, err;
     const std::array<int, 3> red{255, 0, 0};
-    OA_CHECK(run_input(root, true, 1, shot, input, out, err) == 0);
-    OA_CHECK(err.empty());
-    OA_CHECK(out.ends_with(
-        "Opened guis/battlemenusingle.gui\nSkirmish setup: ARAMON against TAROS.\nOA screen "
-        "battlemenusingle\n"
-    ));
-    OA_CHECK(snapshot_pixel(read_all(shot), 8, 4, 640) == red);
-    OA_CHECK(run_input(root, true, 2, shot, input, out, err) == 0);
-    OA_CHECK(snapshot_pixel(read_all(shot), 8, 4, 640) != red);
-    // The pad's B button leaves the panel. Accept alone stays in it.
-    write_bytes(
-        input,
-        R"({"steps":[{"frame":1,"events":[{"kind":"pointer_move","x":121,"y":298},)"
-        R"({"kind":"button_down"},{"kind":"button_up"}]},)"
-        R"({"frame":2,"events":[{"kind":"pad_down","button":"a"}]},)"
-        R"({"frame":3,"events":[{"kind":"pad_down","button":"b"}]}]})"
-    );
-    OA_CHECK(run_input(root, true, 2, shot, input, out, err) == 0);
-    OA_CHECK(snapshot_pixel(read_all(shot), 8, 4, 640) == red);
-    OA_CHECK(run_input(root, true, 3, shot, input, out, err) == 0);
+    // Play the Machine opens the complete battle room. This panel holds only
+    // one knob, so the room cannot open and the run says so.
+    OA_CHECK(run_input(root, true, 1, shot, input, out, err) == 1);
+    OA_CHECK(err == "Could not open battlemenusingle.\n");
     OA_CHECK(snapshot_pixel(read_all(shot), 8, 4, 640) != red);
     write_bytes(battle, "not a screen");
     OA_CHECK(run_input(root, true, 1, {}, input, out, err) == 1);
@@ -3201,7 +3185,7 @@ int main(int argc, char** argv) {
     the_input_file_drives_the_menu();
     exit_before_the_first_frame_is_reported();
     pause_uses_its_own_panel();
-    a_panel_covers_the_menu_until_escape();
+    an_incomplete_battle_panel_does_not_open();
     credits_return_to_menu();
     startup_and_hover();
 #ifdef OA_KINGDOMS_TEST_WINDOW

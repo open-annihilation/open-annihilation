@@ -120,41 +120,6 @@ int32_t terrain_view_span(int32_t tile_extent, int32_t view) {
     return std::min(tile_extent, view);
 }
 
-std::optional<Frame> map_preview(
-    const AssetStore& store,
-    const std::string& name,
-    int32_t width,
-    int32_t height,
-    const oa::data::limits::MapSide* map_side
-) {
-    MapFiles files;
-    files.map_side = map_side;
-    if (width <= 0 || height <= 0 || !files.open(store, name, nullptr).empty() ||
-        !files.read_ground(store).empty())
-        return {};
-    const auto& image = files.loaded.map->kingdoms->minimap;
-    if (!image || !image->width || !image->height)
-        return {};
-    const auto palette =
-        store.read_if_present("palettes/" + files.parsed.metadata->kingdom + ".pcx");
-    if (!palette)
-        return {};
-    const auto colours = formats::palette_sets::palette_from_picture(palette->bytes);
-    if (!colours.ok())
-        return {};
-    present::palette::Ramp ramp;
-    present::palette::pack_ramp(*colours.value, ramp);
-    return scale_menu_picture(
-        {static_cast<int32_t>(image->width),
-         static_cast<int32_t>(image->height),
-         nullptr,
-         image->palette_indices.data(),
-         ramp.samples.data()},
-        width,
-        height
-    );
-}
-
 const oa::data::limits::MapSide* played_side_of(const oa::data::mod_profile::ModProfile* profile) {
     if (profile && profile->kingdoms)
         return &profile->kingdoms->limits.map_side;

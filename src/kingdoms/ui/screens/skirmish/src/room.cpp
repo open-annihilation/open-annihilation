@@ -467,7 +467,8 @@ struct Room::State {
         auto& frame = colour.frames[static_cast<size_t>(colour.state)];
         frame.gaf.text = "teamlogos.gaf";
         frame.sequence.text = std::string(faction.nameprefix) + "team";
-        frame.frame = player.colour;
+        // Each state shows the logo of its own number. The first two are no player's.
+        frame.frame = colour.state;
     }
 
     enum Rule : size_t {

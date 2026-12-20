@@ -279,10 +279,10 @@ void check_setup(const std::filesystem::path& folder) {
           "Opened choosemap.",
           "Selected Alkhest Quadrille.",
           "Returned to the main menu.",
-          "Skirmish setup: ARAMON against TAROS.",
-          "Terrain: Abnar's Terrace, 288x224 cells",
-          "Unit pool: 1501 slots, 150 per seat, one spare",
-          "Loading: Player / TAROS"}) {
+          "Opened battlemenusingle.",
+          "Terrain: Alkhest Quadrille, 322x328 cells",
+          "Unit pool: 1521 slots, 152 per seat, one spare",
+          "Loading: Player / AI "}) {
         at = result.find(line, at);
         if (at == std::string::npos) {
             std::fprintf(stderr, "Missing %s in %s", line, result.c_str());
@@ -291,20 +291,21 @@ void check_setup(const std::filesystem::path& folder) {
         }
         ++at;
     }
-    // Change the map, unit limit, one colour and one side. Two allies need
+    // Play the Machine, then the map, unit limit, one colour and one side. Two allies need
     // the third commander as an opponent when the match starts.
-    std::ofstream(events) << R"({"menu":"battlemenusingle","steps":[
-        {"frame":1,"events":[{"kind":"button_down","x":238,"y":374},{"kind":"button_up","x":238,"y":374},
+    std::ofstream(events) << R"({"menu":"mainmenu1","steps":[
+        {"frame":1,"events":[{"kind":"button_down","x":121,"y":298},{"kind":"button_up","x":121,"y":298}]},
+        {"frame":2,"events":[{"kind":"button_down","x":238,"y":374},{"kind":"button_up","x":238,"y":374},
                               {"kind":"button_down","x":565,"y":221},{"kind":"button_up","x":565,"y":221},
                               {"kind":"key_down","keycode":1073741899,"scancode":75},{"kind":"key_up","keycode":1073741899,"scancode":75}]},
-        {"frame":2,"events":[{"kind":"button_down","x":110,"y":114},{"kind":"button_up","x":110,"y":114},
+        {"frame":3,"events":[{"kind":"button_down","x":110,"y":114},{"kind":"button_up","x":110,"y":114},
                               {"kind":"button_down","x":330,"y":70},{"kind":"button_up","x":330,"y":70},
                               {"kind":"button_down","x":330,"y":92},{"kind":"button_up","x":330,"y":92}]},
-        {"frame":3,"events":[{"kind":"button_down","x":294,"y":70},{"kind":"button_up","x":294,"y":70},
+        {"frame":4,"events":[{"kind":"button_down","x":294,"y":70},{"kind":"button_up","x":294,"y":70},
                               {"kind":"button_down","x":230,"y":92},{"kind":"button_up","x":230,"y":92},
                               {"kind":"button_down","x":560,"y":424},{"kind":"button_up","x":560,"y":424}]}
     ]})";
-    request.frame_limit = 4;
+    request.frame_limit = 5;
     const auto started = run_installed(request, 0, errors);
     OA_CHECK(errors.empty());
     for (const auto* expected :
@@ -718,8 +719,9 @@ void navigate(const std::filesystem::path& folder, const char* menu) {
             "Options page interfaceoptions\n"
             "Options cancelled\n"
             "Opened guis/battlemenusingle.gui\n"
-            "Skirmish setup: ARAMON against TAROS.\n"
+            "Opened battlemenusingle.\n"
             "OA screen battlemenusingle\n"
+            "Returned to the main menu.\n"
             "OA screen " +
             std::string(menu) +
             "\n"
@@ -1358,7 +1360,7 @@ void check_skirmish_start(
             log.find("Seat 1 (computer, TAR), slots 151-300: StartPos2 215,38 cells") !=
             std::string_view::npos
         );
-        OA_CHECK(log.find("Loading: Player / TAROS") != std::string_view::npos);
+        OA_CHECK(log.find("Loading: Player / AI ") != std::string_view::npos);
         OA_CHECK(log.find("Match phase: 3") != std::string_view::npos);
         const auto first = log.find("LIVE slot ");
         OA_CHECK(first != std::string_view::npos);

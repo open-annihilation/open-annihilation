@@ -51,9 +51,9 @@ def main(command):
     briefing = key(1073741883, 59)
     diplomacy = key(100, 7)  # D is DiplomacyMenu; only a network game has diplomacy
     check(command, "scorecard", start + [scorecard, None, briefing, None, diplomacy, None], None,
-          "Scorecard on at tick ", "Leader board at 250,0: [Player 0 0 0] [AI Matt 0 0 0]",
+          "Scorecard on at tick ", "Leader board at 250,0: [Player 0 0 0] [AI Ruffus 0 0 0]",
           region=(250, 0, 262, 177,
-                  "7ee8d6e955e9670d0cbe097204430d0a63211d17a161a24fcca0db8bf146466d"), without=("Briefing at tick ", "Diplomacy opened"))
+                  "c27f4fc34d2299a93159051dabad46248ae67039255f6ade57d2be1dc713927d"), without=("Briefing at tick ", "Diplomacy opened"))
 
     # Ctrl+D starts the commander's countdown; losing him ends the battle.
     destruct = start + [click(256, 185), None, held(ctrl, key(100, 7))] + [None] * 400

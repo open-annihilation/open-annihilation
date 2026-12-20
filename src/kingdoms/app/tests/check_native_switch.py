@@ -283,10 +283,13 @@ def saved_settings(game):
               None, "Options page interfaceoptions", "Options cancelled",
               "OA screen oa_settings", "OA screen mainmenu1",
               preferences_file=prefs)
-        check(command, "discard different renderer and volume in skirmish setup",
-              [click(121, 298), click(500, 434), controls + tab * 3 + right, renderer + left,
+        # The room's Options button opens the game's own dialog. Turn the music
+        # on there and cancel: the choices saved above must stay.
+        check(command, "discard a different music choice in the battle room",
+              [click(121, 298), click(500, 434), click(275, 125), click(269, 201),
                tap("key", "cancel"), tap("key", "cancel")],
-              None, "OA screen oa_settings\nOA screen battlemenusingle\nOA screen mainmenu1",
+              None, "Options page interfaceoptions", "Options page musicoptions", "Options cancelled",
+              "OA screen battlemenusingle", "OA screen mainmenu1",
               preferences_file=prefs)
         check(command, "start with saved renderer", [click(121, 298), click(563, 432)],
               None, "Renderer: hardware-2d (", preferences_file=prefs)
@@ -342,7 +345,7 @@ def skirmish(game):
     up = key(1073741906, 82)
     launch = click(563, 432)
     check(command, "page through maps", [enter, page_down, up, launch, cancel, end, home, launch],
-          None, "Terrain: alkhest quadrille, 322x328 cells", "Terrain: Abnar's Terrace, 288x224 cells")
+          None, "Terrain: Alkhest Quadrille, 322x328 cells", "Terrain: Abnar's Terrace, 288x224 cells")
     check(command, "page to last book", [door, player, page_down, ok, start, key(13, 40)],
           None, "The Iron Plague, chapter 1: Blood and Gold", "Terrain: takx01_dh.ota,")
     check(command, "page to first book", [door, player, over_books, page_up, ok, start, key(13, 40)],

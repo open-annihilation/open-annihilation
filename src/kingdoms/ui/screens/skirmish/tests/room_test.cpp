@@ -2107,7 +2107,7 @@ void walk_players(Walk& path) {
             OA_CHECK(face.text.length == static_cast<int32_t>(std::strlen(seat.name)));
         }
         const auto& swatch = path.visible("PlayerColor", colour.y);
-        OA_CHECK(swatch.frames.at(static_cast<size_t>(swatch.state)).frame == info.colour);
+        OA_CHECK(swatch.frames.at(static_cast<size_t>(swatch.state)).frame == info.colour + 2);
         path.click(team);
         OA_CHECK(path.visible("PlayerTeam", team.y).state == 2);
         path.click(side);
@@ -2980,7 +2980,7 @@ void sides_and_colours(const oa::AssetStore& store) {
         OA_CHECK(battle->info[c.slot].colour == c.result);
         OA_CHECK(colour.state == static_cast<int32_t>(c.result) + 2);
         const auto& face = colour.frames.at(static_cast<size_t>(colour.state));
-        OA_CHECK(face.frame == static_cast<int32_t>(c.result));
+        OA_CHECK(face.frame == static_cast<int32_t>(c.result) + 2);
         OA_CHECK(face.gaf.text == "teamlogos.gaf");
         OA_CHECK(face.sequence.text == "ARAteam");
     }

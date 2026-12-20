@@ -115,7 +115,7 @@ void activation(const fs::path& installed) {
     }
 }
 
-// Open the editable room by name. Play the Machine is the installed panel.
+// Play the Machine opens the room; its Load button opens the chooser.
 // A campaign profile stays in campaign mode when this room loads a game.
 void room_requests(const fs::path& installed) {
     const auto home = oa::test::make_scratch_directory("kingdoms-room-load");
@@ -131,22 +131,23 @@ void room_requests(const fs::path& installed) {
     launch.mute = true;
     launch.input_events = home / "events.json";
     launch.snapshot = home / "room.ppm";
-    launch.frame_limit = 9;
+    launch.frame_limit = 10;
     const auto visit = [&](std::string_view answer, std::string_view notice) {
         received.clear();
         std::ofstream events(launch.input_events);
-        events << R"({"menu":"battlemenusingle","steps":[)";
+        events << R"({"menu":"mainmenu1","steps":[)";
         int frame = 1;
         const auto click = [&](int x, int y) {
             events << R"({"frame":)" << frame++ << R"(,"events":[{"kind":"pointer_move","x":)" << x
                    << R"(,"y":)" << y << R"(},{"kind":"button_down"},{"kind":"button_up"}]},)";
         };
+        click(121, 298);
         click(238, 374);
         click(565, 221);
         click(330, 70);
         click(132, 420);
-        events << R"({"frame":5,"events":[)" << answer
-               << R"(]},{"frame":6,"events":[{"kind":"pointer_move","x":4,"y":4}]}]})";
+        events << R"({"frame":6,"events":[)" << answer
+               << R"(]},{"frame":7,"events":[{"kind":"pointer_move","x":4,"y":4}]}]})";
         events.close();
         std::ostringstream report;
         auto* previous = std::cout.rdbuf(report.rdbuf());

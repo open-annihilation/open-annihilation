@@ -50,6 +50,32 @@ void check_invalid_finish() {
     OA_CHECK(app::run(launch) == 2);
 }
 
+/// A match keeps its own settings record for a vacant seat, and takes the seat's
+/// label and empty network id from the room. Occupied seats are left alone.
+void vacant_seats_keep_their_labels() {
+    using namespace oa::kingdoms;
+    const auto room = std::make_unique<KingdomsGame>();
+    const auto match = std::make_unique<KingdomsGame>();
+    constexpr uint32_t empty_id = 0xffffffff;
+    for (size_t i = 0; i < std::size(room->players); ++i) {
+        auto& seat = room->players[i];
+        seat.occupied = i == 1 || i == 2;
+        seat.directplay_id = empty_id;
+        seat.player_info = 99;
+        const auto label = "Player " + std::to_string(i + 1);
+        std::copy(label.begin(), label.end(), seat.name);
+        match->players[i].player_info = static_cast<oa_ref32>(i + 1);
+    }
+    take_vacant_seats(*match, *room);
+    for (size_t i = 0; i < std::size(match->players); ++i) {
+        const auto& seat = match->players[i];
+        const bool vacant = !room->players[i].occupied;
+        OA_CHECK(seat.player_info == i + 1);
+        OA_CHECK(std::string_view(seat.name) == (vacant ? "Player " + std::to_string(i + 1) : ""));
+        OA_CHECK(seat.directplay_id == (vacant ? empty_id : 0));
+    }
+}
+
 /// Run the approach at full speed and leave the decisive tick to the live frame pump.
 void finish_battle(bool win) {
     Runtime run;
@@ -74,9 +100,16 @@ void finish_battle(bool win) {
         run.cinema.input.push_back({MenuEvent::Kind::release, 231, 70});
         OA_CHECK(hooks.receive_input(&run));
     };
-    const auto original = run.seats;
+    // The room keeps its own two sides until Play.
+    const auto chosen = [&] {
+        const auto& room = *run.setup_battle;
+        return SkirmishSides{
+            room.game.sides[room.info[0].side].name, room.game.sides[room.info[1].side].name
+        };
+    };
+    const auto original = chosen();
     press_side();
-    const auto edited = run.seats;
+    const auto edited = chosen();
     OA_CHECK(edited.player != original.player && edited.computer == original.computer);
     // The computer raises its dungeon at (162, 42), beside the road north
     // and the ridge. Victory keeps the flight onto its buildings: the step
@@ -207,9 +240,9 @@ void finish_battle(bool win) {
     run.cinema.input.push_back({MenuEvent::Kind::press, 121, 298});
     run.cinema.input.push_back({MenuEvent::Kind::release, 121, 298});
     OA_CHECK(hooks.receive_input(&run));
-    OA_CHECK(run.in_setup && run.seats.player == original.player);
-    OA_CHECK(run.seats.computer == original.computer);
-    OA_CHECK(run.maps.at(run.map_list.selection) == "Abnar's Terrace");
+    OA_CHECK(run.in_setup && chosen().player == original.player);
+    OA_CHECK(chosen().computer == original.computer);
+    OA_CHECK(run.setup_battle->map == "Abnar's Terrace");
 }
 
 enum class RoomChoice { starts, change_map, damaged_save };
@@ -338,6 +371,8 @@ void room_after_wait(RoomChoice choice) {
     OA_CHECK(run.map_list.selection == 1);
     click(231, 93);
     OA_CHECK(run.seats.player == "ARAMON" && run.seats.computer == "VERUNA");
+    // The side change opened the panel again. The pointer stays on the side cell.
+    OA_CHECK(run.menu->pointer_x() == 231 && run.menu->pointer_y() == 93);
     // Toggle Show on buttons, cancel, then reopen the same page to check the saved choice.
     const auto settings = [&] {
         click(500, 434);
@@ -478,6 +513,7 @@ int main(int argc, char** argv) {
         finish_battle(false);
     } else {
         check_invalid_finish();
+        vacant_seats_keep_their_labels();
     }
     return oa::test::check_exit_status();
 }

@@ -4,9 +4,11 @@
 // The installed message boxes use the same desktop and frame path as the menu.
 #include "input_script.hpp"
 #include "oa/kingdoms/app/menu_input.hpp"
+#include "lan.hpp"
 #include "runtime.hpp"
 #include "oa/kingdoms/app/start.hpp"
 #include "oa/kingdoms/ui/screens_dialogs.hpp"
+#include "oa/kingdoms/ui/screens_skirmish.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/game_data.hpp"
 #include "oa/test/kingdoms_frame.hpp"
@@ -690,6 +692,218 @@ uint64_t panel_rgb(const std::string& frame) {
     return hash;
 }
 
+/// Enters by Play the Machine and works the room's cells and slider with the pointer.
+void room_controls(const fs::path& folder) {
+    Runtime game;
+    game.folder = folder;
+    game.headless = game.skip_intro = game.cinema.muted = true;
+    auto hooks = game.game_hooks();
+    if (!hooks.create(hooks.context) || !game.frame) {
+        OA_CHECK(false);
+        return;
+    }
+    const auto send = [&](Kind kind, int x, int y) {
+        game.cinema.input.push_back({kind, x, y});
+        OA_CHECK(hooks.receive_input(hooks.context));
+    };
+    const auto click = [&](int x, int y) {
+        send(Kind::move, x, y);
+        send(Kind::press, x, y);
+        send(Kind::release, x, y);
+    };
+    click(121, 298);
+    if (!game.in_setup || !game.skirmish) {
+        OA_CHECK(false);
+        return;
+    }
+    const auto& battle = *game.setup_battle;
+    // The caption a player reads on the control that covers a point.
+    const auto reads = [&](std::string_view name, int x, int y) {
+        for (const auto& control : game.skirmish->panel().children)
+            if (control.name.text == name && x >= control.x && x < control.x + control.width &&
+                y >= control.y && y < control.y + control.height && !control.texts.empty())
+                return control.texts.at(static_cast<size_t>(control.state)).text.text;
+        return std::string{};
+    };
+
+    // Three clicks on a side in place: the side turns and the pointer stays.
+    constexpr int side_x = 231, side_y = 70;
+    OA_CHECK(reads("PlayerSide", side_x, side_y) == "Aramon");
+    for (const auto* side : {"Taros", "Veruna", "Zhon"}) {
+        click(side_x, side_y);
+        OA_CHECK(reads("PlayerSide", side_x, side_y) == side);
+        OA_CHECK(game.menu->pointer_x() == side_x && game.menu->pointer_y() == side_y);
+    }
+
+    // A third seat, then eight turns of one colour cell. No two seats ever match.
+    click(130, 115);
+    OA_CHECK(battle.game.players[2].occupied);
+    for (int i = 0; i < 8; ++i) {
+        const auto before = battle.info[0].colour;
+        click(294, 70);
+        OA_CHECK(battle.info[0].colour != before);
+        OA_CHECK(battle.info[0].colour != battle.info[1].colour);
+        OA_CHECK(battle.info[0].colour != battle.info[2].colour);
+        OA_CHECK(battle.info[1].colour != battle.info[2].colour);
+    }
+
+    const auto team = [&] {
+        for (const auto& control : game.skirmish->panel().children)
+            if (control.name.text == "PlayerTeam" && control.y < 70)
+                return control.state;
+        return -1;
+    };
+    const auto flag = team();
+    click(342, 70);
+    OA_CHECK(flag >= 0 && team() != flag);
+
+    // The unit limit: both ends by the thumb, single steps by the arrows.
+    constexpr int units_x = 550, units_y = 203, bar_y = 224;
+    const auto units = [&] { return reads("NumberOfUnits", units_x, units_y); };
+    const auto drag = [&](int from, int to) {
+        send(Kind::move, from, bar_y);
+        send(Kind::press, from, bar_y);
+        send(Kind::move, to, bar_y);
+        send(Kind::release, to, bar_y);
+    };
+    const auto thumb = [&] {
+        for (const auto& control : game.skirmish->panel().children)
+            if (control.name.text == "sbutton" && control.y < 240)
+                return control.x + control.width / 2;
+        return -1;
+    };
+    constexpr int right_arrow = 566, left_arrow = 421;
+    OA_CHECK(units() == "150");
+    drag(thumb(), 415);
+    OA_CHECK(units() == "20");
+    click(left_arrow, bar_y);
+    OA_CHECK(units() == "20");
+    click(right_arrow, bar_y);
+    OA_CHECK(units() == "21");
+    drag(thumb(), 571);
+    OA_CHECK(units() == "500");
+    click(right_arrow, bar_y);
+    OA_CHECK(units() == "500");
+    click(left_arrow, bar_y);
+    OA_CHECK(units() == "499");
+    OA_CHECK(battle.rules.unit_modulus == 499);
+}
+
+/// The network room's two rows and its map dialog, for a host and for a guest.
+/// Leaving a dialog and opening one both keep the pointer where it was.
+void network_room(const fs::path& folder, bool hosting) {
+    std::ostringstream log;
+    Runtime game;
+    game.folder = folder;
+    game.headless = game.skip_intro = game.cinema.muted = true;
+    // A scripted match uses the two-seat room and its dialogs.
+    game.match_ticks = 1;
+    auto hooks = game.game_hooks();
+    if (!hooks.create(hooks.context) || !game.frame) {
+        OA_CHECK(false);
+        return;
+    }
+    const auto send = [&](const MenuEvent& event) {
+        game.cinema.input.push_back(event);
+        OA_CHECK(hooks.receive_input(hooks.context));
+    };
+    const auto click = [&](int x, int y) {
+        send({Kind::move, x, y});
+        send({Kind::press, x, y});
+        send({Kind::release, x, y});
+    };
+    constexpr int escape = 27;
+    click(518, 300);
+    OA_CHECK(game.in_multiplayer && std::string_view(game.overlay.screen().id) == "selectgame");
+
+    // Two seated players, without a socket. Nothing is polled before a room waits.
+    game.maps = oa::kingdoms::ui::screens_skirmish::map_names(*game.store, true, nullptr);
+    game.lan = std::make_unique<LanRoom>(hosting, log);
+    auto& room = *game.lan;
+    LoadProbe::arm(room, hosting ? 1 : 2, hosting ? 2 : 1);
+    constexpr std::string_view map = "Varro Passage";
+    constexpr uint8_t ready = 0x20;
+    for (uint8_t seat = 0; seat < 2; ++seat) {
+        auto& info = LoadProbe::info(room, seat);
+        info.host = (seat == 0) == hosting;
+        info.side = seat;
+        std::fill(std::begin(info.map_name), std::end(info.map_name), '\0');
+        std::copy(map.begin(), map.end(), info.map_name);
+    }
+    LoadProbe::info(room, 1).session_flags |= ready;
+    game.in_room = true;
+    game.lan_background = game.composed;
+    send({Kind::move, 333, 222});
+    send({Kind::key, 0, 0, escape});
+    OA_CHECK(std::string_view(game.overlay.screen().id) == "battlemenumulti");
+    OA_CHECK(game.menu->pointer_x() == 333 && game.menu->pointer_y() == 222);
+
+    const auto fields = [&](std::string_view name) {
+        std::vector<const oa::formats::gui::Widget*> found;
+        for (const auto& field : game.panel_root.children)
+            if (field.name.text == name)
+                found.push_back(&field);
+        return found;
+    };
+    const auto reads = [](const oa::formats::gui::Widget& field) {
+        return field.texts.at(static_cast<size_t>(field.state)).text.text;
+    };
+    const auto names = fields("PlayerName"), sides = fields("PlayerSide"),
+               marks = fields("PlayerReady");
+    OA_CHECK(names.size() == 2 && sides.size() == 2 && marks.size() == 2);
+    if (names.size() != 2 || sides.size() != 2 || marks.size() != 2)
+        return;
+    OA_CHECK(reads(*names[0]) == (hosting ? "Host" : "Join"));
+    OA_CHECK(reads(*names[1]) == (hosting ? "Join" : "Host"));
+    OA_CHECK(reads(*sides[0]) == "ARAMON" && reads(*sides[1]) == "TAROS");
+    // A side's name may use the gap up to the colour the layout puts after it.
+    oa::formats::gui::Widget layout;
+    OA_CHECK(
+        oa::kingdoms::ui::screens_skirmish::load_screen(*game.store, "battlemenumulti", layout)
+    );
+    const auto child = [](const oa::formats::gui::Widget& parent, std::string_view name) {
+        const auto at = std::ranges::find_if(parent.children, [&](const auto& item) {
+            return item.name.text == name;
+        });
+        OA_CHECK(at != parent.children.end());
+        return at == parent.children.end() ? oa::formats::gui::Widget{} : *at;
+    };
+    for (size_t row = 0; row < sides.size(); ++row) {
+        const auto group = child(layout, std::to_string(row));
+        const auto side = child(group, "PlayerSide"), colour = child(group, "PlayerColor");
+        OA_CHECK(colour.x - side.x > side.width);
+        OA_CHECK(sides[row]->width == colour.x - side.x);
+    }
+    // The second player is ready. Only a guest can press the mark, and only their own.
+    constexpr int32_t checked = 4, unchecked = 3;
+    OA_CHECK(marks[0]->state == unchecked && marks[1]->state == checked);
+    OA_CHECK(marks[0]->hittable == !hosting && !marks[1]->hittable);
+    // Each player starts without a team, and turns only their own cell.
+    const auto teams = fields("PlayerTeam");
+    OA_CHECK(teams.size() == 2);
+    if (teams.size() != 2)
+        return;
+    constexpr int32_t no_team = 6;
+    OA_CHECK(teams[0]->state == no_team && teams[1]->state == no_team);
+    OA_CHECK(teams[0]->hittable && !teams[1]->hittable);
+    // The rows show nothing the room has no value for.
+    OA_CHECK(fields("PlayerColor").empty());
+
+    // The host chooses a map and the guest views it. Both see its overview.
+    OA_CHECK(!game.map_picture);
+    click(136, 420);
+    OA_CHECK(std::string_view(game.overlay.screen().id) == (hosting ? "choosemap" : "viewmap"));
+    OA_CHECK(game.menu->pointer_x() == 136 && game.menu->pointer_y() == 420);
+    OA_CHECK(
+        game.map_picture && game.map_picture->description == "10 x 6  2 Player  32MB (Scripted)"
+    );
+    OA_CHECK(fields("MapView").size() == 1);
+    send({Kind::key, 0, 0, escape});
+    OA_CHECK(std::string_view(game.overlay.screen().id) == "battlemenumulti");
+    OA_CHECK(!game.map_picture);
+    OA_CHECK(game.problem.empty());
+}
+
 /// Enter setup through Play the Machine. The room stays in place while its
 /// notice owns the desktop. Dismissing without moving still presents the room.
 void room(const fs::path& folder, const fs::path& captures) {
@@ -955,6 +1169,9 @@ int main(int argc, char** argv) {
     navigation(store);
     focus(store);
     const auto scratch = oa::test::make_scratch_directory("kingdoms-dialog-input");
+    room_controls(folder);
+    network_room(folder, true);
+    network_room(folder, false);
     room(folder, argc == 3 && std::string_view(argv[1]) == "--capture" ? argv[2] : "");
     modal(folder, scratch);
     running(folder, scratch);

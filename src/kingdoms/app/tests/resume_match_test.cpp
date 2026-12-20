@@ -483,13 +483,20 @@ struct MenuPlay {
         hooks = run.game_hooks();
     }
 
-    bool start() {
+    bool start() { return open_room() && begin(); }
+
+    bool open_room() {
         if (!hooks.create(&run))
             return false;
-        run.skirmish_rules.random_start_locations = 0;
         click(121, 298);
         if (!run.in_setup)
             return false;
+        // Start Locations off: each side takes its own marker.
+        click(564, 137);
+        return run.setup_battle->rules.random_start_locations == 0;
+    }
+
+    bool begin() {
         click(563, 432);
         return run.showing_battle && run.battle != nullptr;
     }
@@ -570,6 +577,41 @@ void menu_round_trip(const std::filesystem::path& root) {
     if (!menu_save_and_load(leaf, resumed))
         return;
     OA_CHECK(players_hold(resumed, resumed_seats));
+}
+
+/// The players' part of the first tick of a match whose sixth seat, a vacant
+/// one, has this label in the room.
+std::vector<uint32_t> players_after(const std::filesystem::path& trace, std::string_view label) {
+    {
+        MenuPlay play;
+        play.run.trace_digest = trace;
+        if (!play.open_room()) {
+            OA_CHECK(false);
+            return {};
+        }
+        auto& seat = play.run.setup_battle->game.players[5];
+        OA_CHECK(!seat.occupied);
+        std::fill(std::begin(seat.name), std::end(seat.name), '\0');
+        std::copy(label.begin(), label.end(), seat.name);
+        OA_CHECK(play.begin());
+        play.steps(1);
+    }
+    std::vector<TraceRecord> records;
+    OA_CHECK(read_trace(trace, records));
+    for (const auto& record : records)
+        if (record.word[0] == static_cast<uint32_t>(oa::sim::trace::RecordKind::section) &&
+            record.word[2] == static_cast<uint32_t>(oa::sim::trace::Section::players))
+            return {record.word.begin(), record.word.end()};
+    OA_CHECK(false);
+    return {};
+}
+
+/// A match takes the room's vacant seats with it, down to their labels.
+void vacant_seats_reach_the_match(const std::filesystem::path& root) {
+    const auto first = players_after(root / "vacant-first.trace", "Player 6");
+    OA_CHECK(!first.empty());
+    OA_CHECK(players_after(root / "vacant-again.trace", "Player 6") == first);
+    OA_CHECK(players_after(root / "vacant-other.trace", "Nobody") != first);
 }
 
 /// A recorded Creon skirmish loads with Creon's commander and every seat named.
@@ -880,6 +922,7 @@ int main() {
     resume_recorded_creon(store, root);
     save_chapter(store, root);
     menu_round_trip(root);
+    vacant_seats_reach_the_match(root);
     prefs::use_location_roots(prefs::LocationLayout::host);
     return oa::test::check_exit_status();
 }

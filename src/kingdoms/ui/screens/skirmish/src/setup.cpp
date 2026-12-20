@@ -4,6 +4,7 @@
 // The battle room and the dialogs called by the campaign and network menus.
 #include "oa/kingdoms/ui/screens_skirmish.hpp"
 #include "oa/kingdoms/ui/screens_skirmish/dialogs.hpp"
+#include "oa/kingdoms/ui/screens_skirmish/preview.hpp"
 #include "oa/kingdoms/ui/screens_skirmish/room.hpp"
 
 #include "slider.hpp"
@@ -13,11 +14,9 @@
 #include "oa/kingdoms/ui/frontend/profiles.hpp"
 #include "oa/kingdoms/ui/gui/slider_list.hpp"
 #include "oa/data/limits.hpp"
-#include "oa/formats/ota.hpp"
 #include "oa/formats/tdf.hpp"
 #include "oa/formats/tnt.hpp"
 #include "oa/kingdoms/present/palette.hpp"
-#include "oa/kingdoms/present/terrain/sections.hpp"
 
 #include <algorithm>
 #include <array>
@@ -71,112 +70,6 @@ void caption(Widget& w, std::string_view text) {
         w.texts.resize(slot + 1);
     w.texts[slot].text = {static_cast<int32_t>(text.size()), std::string(text)};
 }
-
-/// Loads the map's description and its indexed overview from the installed files.
-struct Preview {
-    std::string description{};
-    int32_t capacity{};
-    formats::tnt::Minimap image{};
-    int32_t columns{}, rows{};
-    present::terrain::GroundPalette colours{};
-
-    void read(
-        const AssetStore& store, const std::string& name, const oa::data::limits::MapSide* map_side
-    ) {
-        *this = {};
-        const std::string stem = "maps/" + name;
-        auto header = store.read_if_present(stem + ".ota");
-        std::optional<AssetData> terrain;
-        if (!header && !read_map_package(store, "kmap/" + name, header, terrain).empty())
-            return;
-        if (!header)
-            return;
-        const auto& data = header->bytes;
-        const auto parsed =
-            formats::ota::parse({reinterpret_cast<const char*>(data.data()), data.size()});
-        if (!parsed.ok())
-            return;
-        description = parsed.metadata->mission_description;
-        if (parsed.metadata->kingdoms_map) {
-            for (const auto& marker : parsed.metadata->kingdoms_map->specials) {
-                constexpr std::string_view prefix = "startpos";
-                if (marker.special_what.size() > prefix.size() &&
-                    std::equal(
-                        prefix.begin(),
-                        prefix.end(),
-                        marker.special_what.begin(),
-                        [](char a, char b) {
-                            return a == (b >= 'A' && b <= 'Z' ? b + 'a' - 'A' : b);
-                        }
-                    ))
-                    ++capacity;
-            }
-        }
-        const auto file = store.read_if_present("palettes/" + parsed.metadata->kingdom + ".pcx");
-        if (!file)
-            return;
-        const auto palette = present::terrain::ground_palette(file->bytes);
-        if (!terrain)
-            terrain = store.read_if_present(stem + ".tnt");
-        if (!palette || !terrain)
-            return;
-        auto map = formats::tnt::parse(
-            terrain->bytes,
-            formats::tnt::Accepted::kingdoms,
-            oa::data::limits::played_map_side(map_side)
-        );
-        if (!map.ok() && map.error->code == formats::tnt::ErrorCode::dimension_limit) {
-            description = std::string(oa::data::limits::oversized_map_sentence);
-            return;
-        }
-        if (map.ok() && map.map->minimap) {
-            // Omit the two border columns and the eight rows outside play.
-            columns = static_cast<int32_t>(map.map->attribute_width) - 2;
-            rows = static_cast<int32_t>(map.map->attribute_height) - 8;
-            image = std::move(*map.map->minimap);
-            colours = *palette;
-        }
-    }
-
-    void draw(Frame& frame, const Widget& box) const {
-        if (!image.width || !image.height || columns <= 0 || rows <= 0 || box.width <= 0 ||
-            box.height <= 0 || box.x < 0 || box.y < 0 || box.x > frame.width() - box.width ||
-            box.y > frame.height() - box.height)
-            return;
-        const auto longest = std::max(columns, rows);
-        const auto fit = [longest](int32_t size, int32_t extent) {
-            return std::max(1, static_cast<int32_t>(int64_t{size} * extent / longest));
-        };
-        const auto width = fit(box.width, columns);
-        const auto height = fit(box.height, rows);
-        const auto source_width = static_cast<int32_t>(image.width);
-        const auto source_height = static_cast<int32_t>(image.height);
-        constexpr uint16_t black = 0x8000;
-        present::blit::Draw area{};
-        area.dest_x = box.x;
-        area.dest_y = box.y;
-        area.dest_right = box.x + box.width;
-        area.dest_bottom = box.y + box.height;
-        present::blit::scale_picture(frame, {1, 1, &black}, area);
-        area.dest_x += (box.width - width) / 2;
-        area.dest_y += (box.height - height) / 2;
-        // The textured quad ends at its last column, which is exclusive.
-        area.dest_right = area.dest_x + width - 1;
-        area.dest_bottom = area.dest_y + height;
-        area.x_step = ((fit(source_width, columns) - 1) << 16) / width;
-        area.y_step = ((fit(source_height, rows) - 1) << 16) / height;
-        std::array<uint16_t, 256> ramp{};
-        for (size_t i = 0; i < ramp.size(); ++i)
-            ramp[i] = present::palette::pack_opaque(
-                colours[3 * i], colours[3 * i + 1], colours[3 * i + 2]
-            );
-        present::blit::scale_picture(
-            frame,
-            {source_width, source_height, nullptr, image.palette_indices.data(), ramp.data()},
-            area
-        );
-    }
-};
 
 /// The two installed lists in Choose Map scroll independently. Drawing
 /// and input use the same laid-out children, including their shown flags.

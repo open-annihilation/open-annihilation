@@ -104,6 +104,12 @@ struct SkirmishMatch {
     void resume(const AssetStore& store, const SkirmishFinish& match);
 };
 
+/// Gives a match the room's vacant seats. Each keeps the label and the empty
+/// network id it had in the room, and the match keeps its own settings record.
+/// @param[in,out] match seats of the match being prepared
+/// @param room seats of the battle room
+void take_vacant_seats(KingdomsGame& match, const KingdomsGame& room) noexcept;
+
 struct GroundPicture;
 
 struct BattleKeyboard;

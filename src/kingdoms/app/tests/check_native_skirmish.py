@@ -128,9 +128,8 @@ def controls(command):
             # The installed options screen belongs to the editable room. The landed
             # room's Options button opens the shell settings page.
             report = check(command, f"interface {initial} accept {accept}",
-                           [None, *edit, *start[2:4], *order, *restart, *order], None,
-                           preferences={r"InterfaceOptions\UseLeftClickIface": initial},
-                           menu="battlemenusingle")
+                           [start[0], start[1], *edit, *start[2:4], *order, *restart, *order], None,
+                           preferences={r"InterfaceOptions\UseLeftClickIface": initial})
             battles = report.split("Skirmish battle at tick 1,")[1:]
             if len(battles) != 2:
                 sys.exit(f"Expected two starts with the edited room\n{report}")

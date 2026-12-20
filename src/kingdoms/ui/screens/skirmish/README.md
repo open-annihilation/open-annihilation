@@ -30,6 +30,16 @@ the lower edge stay hidden. Drawing, highlighting and clicks use the
 same row positions. The description list uses the row template's font,
 width and height.
 
+A click on a seat's colour takes the next colour no other seat has. A
+click on its team or side takes the next one. The pointer stays where it
+was pressed. The Units slider runs from 20 to 500, and its arrows move it
+by one. The match allows the number it shows.
+
+`Preview` reads the selected map's description, starting places and
+overview, and draws the overview in the kingdom's colours. The room draws
+it in `SelectedMapView`. The application draws the same overview in the
+`MapView` of the network room's two map dialogs.
+
 * Options opens a copy of the running application's settings. OK applies
   the checked values to the mixer and to the settings used by Play and
   Restart. Cancel discards the copy. The installed Interface, Music, Sound
@@ -61,3 +71,6 @@ and exercises the map and campaign dialogs. The headless setup snapshot
 shows the composed panel before the window pointer is drawn. The native
 check compares both complete map dialogs including the dimmed host or
 guest room, and the interior of the host dialog separately.
+`native-kingdoms-battle-room` presses every control of the room that Play
+the Machine opens, reads the colours, teams, map and unit limit from the
+match Play starts, and compares the overview a host and a guest see.

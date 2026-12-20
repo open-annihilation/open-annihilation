@@ -2,14 +2,14 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 # Installed Kingdoms skirmish setup screens.
-add_library(oa-kingdoms-ui-screens-skirmish src/skirmish.cpp src/dialogs.cpp src/setup.cpp src/room.cpp src/slider.cpp)
+add_library(oa-kingdoms-ui-screens-skirmish src/skirmish.cpp src/dialogs.cpp src/setup.cpp src/preview.cpp src/room.cpp src/slider.cpp)
 add_library(oa::kingdoms::ui::screens_skirmish ALIAS oa-kingdoms-ui-screens-skirmish)
 target_include_directories(oa-kingdoms-ui-screens-skirmish PUBLIC include)
 target_link_libraries(oa-kingdoms-ui-screens-skirmish
-  PUBLIC oa-kingdoms-data-campaign-runtime oa-kingdoms-platform oa-kingdoms-core-game oa-formats-gui oa-formats-hpi oa-kingdoms-present-surface
+  PUBLIC oa-kingdoms-data-campaign-runtime oa-kingdoms-platform oa-kingdoms-core-game oa-formats-gui oa-formats-hpi oa-formats-tnt oa-kingdoms-present-surface oa-kingdoms-present-terrain
   PRIVATE oa-options oa-platform-shims oa-kingdoms-netgame-lobby oa-kingdoms-sim-core oa-kingdoms-data-tdf oa-kingdoms-ui-frontend oa-kingdoms-ui-gui
     oa-kingdoms-ui-multiplayer oa-kingdoms-data-defs-sides oa-kingdoms-data-languages oa-kingdoms-ui-language oa-kingdoms-sim-ai
-    oa-kingdoms-present-blit oa-formats-tdf oa-formats-tnt oa-formats-ota oa-kingdoms-present-terrain oa-kingdoms-present-palette
+    oa-base-text oa-kingdoms-present-blit oa-formats-tdf oa-formats-ota oa-kingdoms-present-palette
     oa-data-limits)
 target_compile_features(oa-kingdoms-ui-screens-skirmish PUBLIC cxx_std_20)
 
@@ -41,6 +41,13 @@ if(BUILD_TESTING)
   add_test(NAME kingdoms-ui-screens-skirmish-map-side
     COMMAND oa-kingdoms-ui-screens-skirmish-map-side-test)
   oa_kingdoms_game_data_tests(kingdoms-ui-screens-skirmish-map-side)
+  add_executable(oa-kingdoms-ui-screens-skirmish-preview-test tests/preview_test.cpp)
+  target_link_libraries(oa-kingdoms-ui-screens-skirmish-preview-test PRIVATE
+    oa-kingdoms-ui-screens-skirmish oa-kingdoms-present-palette oa-data-limits oa-test-support
+    oa-test-game-data oa-options)
+  add_test(NAME kingdoms-ui-screens-skirmish-preview-data
+    COMMAND oa-kingdoms-ui-screens-skirmish-preview-test)
+  oa_kingdoms_game_data_tests(kingdoms-ui-screens-skirmish-preview-data)
   add_executable(oa-kingdoms-ui-screens-skirmish-slider-test tests/slider_test.cpp)
   target_link_libraries(oa-kingdoms-ui-screens-skirmish-slider-test PRIVATE
     oa-kingdoms-ui-screens-skirmish oa-kingdoms-ui-gui oa-kingdoms-app oa-test-support oa-options)
