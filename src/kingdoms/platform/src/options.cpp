@@ -3,28 +3,11 @@
 
 #include "oa/kingdoms/platform/options.hpp"
 
+#include "oa/base/text.hpp"
+
 #include <charconv>
 
 namespace oa::kingdoms::platform {
-namespace {
-
-bool same_name(std::string_view left, std::string_view right) {
-    if (left.size() != right.size())
-        return false;
-    for (std::size_t index = 0; index < left.size(); ++index) {
-        auto a = static_cast<unsigned char>(left[index]);
-        auto b = static_cast<unsigned char>(right[index]);
-        if (a >= 'A' && a <= 'Z')
-            a = static_cast<unsigned char>(a - 'A' + 'a');
-        if (b >= 'A' && b <= 'Z')
-            b = static_cast<unsigned char>(b - 'A' + 'a');
-        if (a != b)
-            return false;
-    }
-    return true;
-}
-
-} // namespace
 
 std::string language_name(std::string_view stored) {
     if (stored.empty() || stored.size() >= language_limit)
@@ -60,7 +43,7 @@ std::string Options::key_of(std::string_view section, std::string_view name) {
 
 const std::string* Options::find_value(std::string_view key) const {
     for (const auto& entry : values_) {
-        if (same_name(entry.first, key))
+        if (oa::base::text::iequals(entry.first, key))
             return &entry.second;
     }
     return nullptr;
@@ -68,7 +51,7 @@ const std::string* Options::find_value(std::string_view key) const {
 
 std::string* Options::find_value(std::string_view key) {
     for (auto& entry : values_) {
-        if (same_name(entry.first, key))
+        if (oa::base::text::iequals(entry.first, key))
             return &entry.second;
     }
     return nullptr;

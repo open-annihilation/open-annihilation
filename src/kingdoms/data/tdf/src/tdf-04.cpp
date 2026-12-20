@@ -3,6 +3,8 @@
 
 // A campaign book, a definition file, and the string lists on the book screen.
 
+#include "oa/base/bytes.hpp"
+#include "oa/base/text.hpp"
 #include "oa/formats/tdf.hpp"
 #include "oa/kingdoms/data/tdf.hpp"
 #include "oa/kingdoms/data/tdf/reader.hpp"
@@ -10,7 +12,6 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
 #include <new>
 
 namespace oa::kingdoms::data::tdf::reader {
@@ -22,12 +23,6 @@ Fn need(Fn function, const char* name) {
         not_implemented(name);
     }
     return function;
-}
-
-uint32_t load_dword(const uint8_t* bytes) {
-    uint32_t word = 0;
-    std::memcpy(&word, bytes, sizeof word);
-    return word;
 }
 
 // Each of the three paths is 256 bytes. That limit is the engine's: a path
@@ -106,7 +101,7 @@ void checksum_body_and_dwords(BodyFolds& out, const uint8_t* bytes, int32_t leng
     const int32_t dwords = static_cast<int32_t>(static_cast<uint32_t>(length) >> 2);
     const uint8_t* cursor = bytes;
     for (int32_t index = dwords - 1; index >= 0; --index) {
-        const uint32_t word = load_dword(cursor);
+        const uint32_t word = oa::base::bytes::load_le32(cursor);
         cursor += 4;
         out.dword_sum += word;
         out.dword_xor ^= word;
@@ -237,7 +232,7 @@ void load_campaign_book(
     const CampaignBook* book = need(hooks.current_book, "current_book")(hooks.context);
     const char* book_name = text_or_empty(book->name);
     char save_file[kPathChars];
-    if (oa::formats::tdf::compare_nocase(book_name, "book of darien.tdf") == 0) {
+    if (oa::base::text::iequals(book_name, "book of darien.tdf")) {
         used = 0;
         append_bounded(save_file, kPathChars, used, "highwater.tak", "save file");
     } else {

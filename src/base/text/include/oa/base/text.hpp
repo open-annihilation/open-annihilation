@@ -97,6 +97,30 @@ inline void convert_escaped_newlines(char* text) noexcept {
     }
 }
 
+/// Returns whether two texts are the same apart from ASCII letter case.
+///
+/// Only 'A' to 'Z' fold to 'a' to 'z'; every other byte must match exactly,
+/// so texts of different lengths are never equal and two empty texts are.
+///
+/// @param left the first text
+/// @param right the second text
+/// @return true when the texts match apart from ASCII letter case
+[[nodiscard]] inline bool iequals(std::string_view left, std::string_view right) noexcept {
+    if (left.size() != right.size())
+        return false;
+    for (std::size_t index = 0; index < left.size(); ++index) {
+        auto a = static_cast<unsigned char>(left[index]);
+        auto b = static_cast<unsigned char>(right[index]);
+        if (a >= 'A' && a <= 'Z')
+            a = static_cast<unsigned char>(a - 'A' + 'a');
+        if (b >= 'A' && b <= 'Z')
+            b = static_cast<unsigned char>(b - 'A' + 'a');
+        if (a != b)
+            return false;
+    }
+    return true;
+}
+
 /// Gives how much of a text a limit keeps without cutting a UTF-8 character
 /// in two.
 ///

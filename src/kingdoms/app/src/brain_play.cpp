@@ -14,6 +14,7 @@
 
 #include "oa/app/brain_match.hpp"
 #include "oa/base/sha256.hpp"
+#include "oa/base/text.hpp"
 #include "oa/data/brain_library/library.hpp"
 #include "oa/formats/oabrain/manifest.hpp"
 #include "oa/formats/oamod.hpp"
@@ -116,22 +117,6 @@ std::string packed_text(const char* text, int bytes) {
     for (int index = 0; index < bytes && text[index] != '\0'; ++index)
         out.push_back(text[index]);
     return out;
-}
-
-bool same_text(std::string_view left, std::string_view right) {
-    if (left.empty() || left.size() != right.size())
-        return false;
-    for (std::size_t index = 0; index < left.size(); ++index) {
-        unsigned char a = static_cast<unsigned char>(left[index]);
-        unsigned char b = static_cast<unsigned char>(right[index]);
-        if (a >= 'A' && a <= 'Z')
-            a = static_cast<unsigned char>(a - 'A' + 'a');
-        if (b >= 'A' && b <= 'Z')
-            b = static_cast<unsigned char>(b - 'A' + 'a');
-        if (a != b)
-            return false;
-    }
-    return true;
 }
 
 std::string folder_id(std::string_view spec) {
@@ -263,7 +248,8 @@ bool monarch_of(const BrainMatch& match, const KingdomsUnit& unit) {
         return false;
     const std::string unit_name = packed_text(def.unitname, 0x20);
     const std::string shown = packed_text(def.name, 0x20);
-    return same_text(unit_name, commander) || same_text(shown, commander);
+    return oa::base::text::iequals(unit_name, commander) ||
+           oa::base::text::iequals(shown, commander);
 }
 
 int prepare_types(BrainMatch& match) {

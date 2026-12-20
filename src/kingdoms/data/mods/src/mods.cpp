@@ -6,12 +6,12 @@
 
 #include "oa/kingdoms/data/mods.hpp"
 
+#include "oa/base/text.hpp"
 #include "oa/data/mod_profile.hpp"
 #include "oa/data/mod_profile/games.hpp"
 #include "oa/formats/oamod.hpp"
 #include "oa/platform/files.hpp"
 
-#include <cctype>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -29,14 +29,6 @@ constexpr std::string_view kNoneName = "No Mod";
 constexpr std::string_view kNoneDetail = "The game's own rules, as 4.0BB plays them.";
 constexpr std::string_view kProfileFile = "oamod.yaml";
 
-std::string lower_ascii(std::string_view text) {
-    std::string result(text);
-    for (char& character : result) {
-        character = static_cast<char>(std::tolower(static_cast<unsigned char>(character)));
-    }
-    return result;
-}
-
 std::string folder_text(const fs::path& folder) {
     std::error_code error;
     const fs::path absolute = fs::absolute(folder, error);
@@ -48,14 +40,14 @@ std::string folder_text(const fs::path& folder) {
 /// The folder's oamod.yaml, whatever the case of the name.
 std::optional<fs::path> profile_file(const fs::path& folder) {
     std::error_code error;
-    const std::string wanted = lower_ascii(kProfileFile);
     fs::directory_iterator entry{folder, error};
     const fs::directory_iterator end;
     while (entry != end) {
         if (error)
             break;
         const fs::path path = entry->path();
-        const bool found = lower_ascii(oa::platform::path_to_utf8(path.filename())) == wanted;
+        const bool found =
+            oa::base::text::iequals(oa::platform::path_to_utf8(path.filename()), kProfileFile);
         // Advance before returning. A directory holds the profile beside other files, and the
         // match is not always the first name the listing returns.
         entry.increment(error);

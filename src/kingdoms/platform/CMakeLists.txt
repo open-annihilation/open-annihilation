@@ -8,7 +8,7 @@ add_library(oa-kingdoms-platform src/clock.cpp src/options.cpp src/reports.cpp)
 add_library(oa::kingdoms::platform ALIAS oa-kingdoms-platform)
 target_include_directories(oa-kingdoms-platform PUBLIC include)
 target_link_libraries(oa-kingdoms-platform PUBLIC oa-platform-shims oa-kingdoms-core-game)
-target_link_libraries(oa-kingdoms-platform PRIVATE oa-options)
+target_link_libraries(oa-kingdoms-platform PRIVATE oa-options oa-base-text)
 target_compile_features(oa-kingdoms-platform PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)

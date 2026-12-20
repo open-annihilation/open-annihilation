@@ -20,6 +20,7 @@ using oa::base::text::convert_escaped_newlines;
 using oa::base::text::copy_padded;
 using oa::base::text::copy_terminated;
 using oa::base::text::cut_at_last_dot;
+using oa::base::text::iequals;
 using oa::base::text::whole_characters;
 
 /// Returns whether a field holds exactly the given bytes.
@@ -147,7 +148,31 @@ void converts_escaped_newlines() {
     OA_CHECK(std::strcmp(text, "Line one\r\nLine two") == 0);
 }
 
+void compares_without_case() {
+    OA_CHECK(iequals("", ""));
+    OA_CHECK(iequals("abc", "abc"));
+    OA_CHECK(iequals("AbC", "aBc"));
+    OA_CHECK(iequals("OAMOD.YAML", "oamod.yaml"));
+    OA_CHECK(iequals("a1_\\Z", "A1_\\z"));
+    OA_CHECK(iequals("z", "Z"));
+    OA_CHECK(iequals("Z", "z"));
+    // Nothing past each text is read: the bytes after these views differ.
+    const char left_bytes[] = {'a', 'b', 'X'};
+    const char right_bytes[] = {'a', 'b', 'Y'};
+    OA_CHECK(iequals(std::string_view(left_bytes, 2), std::string_view(right_bytes, 2)));
+    OA_CHECK(!iequals("abc", "abd"));
+    OA_CHECK(!iequals("abc", "ab"));
+    OA_CHECK(!iequals("ab", "abc"));
+    OA_CHECK(!iequals("", "a"));
+    // Only A-Z fold: the byte after 'Z' and bytes past ASCII do not.
+    OA_CHECK(!iequals("Z", "["));
+    OA_CHECK(!iequals("[", "{"));
+    OA_CHECK(!iequals("\xC0", "\xE0"));
+    OA_CHECK(iequals("\xC0", "\xC0"));
+}
+
 int main() {
+    compares_without_case();
     converts_escaped_newlines();
     cuts_at_the_last_dot();
     cuts_between_characters();

@@ -19,6 +19,10 @@ buffers. Target `oa-base-text`, header `oa/base/text.hpp`, namespace
   even when that dot is in a directory name, and returns the path. A path
   with no '.' is left as it is.
 
+- `iequals` returns whether two texts are the same apart from ASCII letter
+  case. Only `A` to `Z` fold; every other byte must match exactly, so texts
+  of different lengths are never equal and two empty texts are.
+
 - `convert_escaped_newlines` rewrites, in place, every backslash followed
   by `n` as a carriage return and a line feed, the line break the games'
   message texts write that way. The online client's message boxes and the

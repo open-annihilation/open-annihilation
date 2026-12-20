@@ -284,6 +284,7 @@ void placed_rows_follow_the_profile() {
     write_id(mods_folder / "hyphen", "a-b", "oamod.yaml");
     write_id(mods_folder / "reserved", "none", "oamod.yaml");
     write_id(mods_folder / "caps", "caps-pack", "OAMOD.YAML");
+    write_id(mods_folder / "mixed", "mixed-pack", "OaMod.YaMl");
     std::string huge = profile_text("too-big", "Huge", "One byte past the limit.", "");
     huge.append(oa::formats::oamod::max_input_bytes - huge.size(), '\n');
     huge.push_back('x');
@@ -297,6 +298,7 @@ void placed_rows_follow_the_profile() {
     OA_CHECK(listed(installed, "z9"));
     OA_CHECK(listed(installed, "a-b"));
     OA_CHECK(listed(installed, "caps-pack"));
+    OA_CHECK(listed(installed, "mixed-pack"));
     OA_CHECK(!listed(installed, "none") || installed.ids[0] == mods::none_id);
     OA_CHECK(installed.ids[0] == mods::none_id);
     int none_rows = 0;
