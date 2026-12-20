@@ -267,11 +267,127 @@ static_assert(noexcept(call_hook_or_report<&Extension::app_mode_set>(
 
 } // namespace
 
+// A table in another namespace proves HookTraits, call_hook and the
+// extension-list combinators work over any game's table type.
+namespace other_game {
+
+enum class TakeAnswer : uint8_t {
+    pass,
+    taken,
+};
+
+struct Table {
+    void* context{};
+    TakeAnswer (*offer)(void* context, int value){};
+    void (*notify)(void* context, int value){};
+};
+
+OA_HOOK_ENTRY(Table, offer, raise);
+OA_HOOK_ENTRY(Table, notify, report);
+
+} // namespace other_game
+
+namespace {
+
+void check_custom_table() {
+    struct Entry {
+        const char* name{};
+        ExtensionSlot<other_game::Table> slot{};
+    };
+
+    struct State {
+        const char* label{};
+        other_game::TakeAnswer answer{other_game::TakeAnswer::pass};
+        int seen{};
+        std::vector<std::string>* log{};
+    };
+
+    std::vector<std::string> log;
+    State first{"first", other_game::TakeAnswer::taken, 0, &log};
+    State second{"second", other_game::TakeAnswer::pass, 0, &log};
+    std::vector<Entry> entries(2);
+    entries[0].name = "first";
+    entries[0].slot.init = [](other_game::Table* table) {
+        table->offer = [](void* context, int value) {
+            auto& state = *static_cast<State*>(context);
+            state.seen = value;
+            state.log->push_back(std::string(state.label) + " offer");
+            return state.answer;
+        };
+        table->notify = [](void* context, int value) {
+            auto& state = *static_cast<State*>(context);
+            state.seen = value;
+            state.log->push_back(std::string(state.label) + " notify");
+        };
+    };
+    entries[0].slot.release = [](void* context) {
+        auto& state = *static_cast<State*>(context);
+        state.log->push_back(std::string(state.label) + " release");
+    };
+    entries[1].name = "second";
+    entries[1].slot.init = entries[0].slot.init;
+    entries[1].slot.release = entries[0].slot.release;
+
+    activate_extension_slot(entries[0].slot, entries[0].name);
+    entries[0].slot.table.context = &first;
+    entries[0].slot.filled.context = &first;
+    activate_extension_slot(entries[1].slot, entries[1].name);
+    entries[1].slot.table.context = &second;
+    entries[1].slot.filled.context = &second;
+
+    other_game::Table combined{};
+    combined.context = &entries;
+    combine_extension_hook(
+        entries, &Entry::slot, combined, &other_game::Table::offer, [](void* context, int value) {
+            const auto& list = *static_cast<const std::vector<Entry>*>(context);
+            return first_extension_to_take(
+                list,
+                &Entry::slot,
+                &other_game::Table::offer,
+                [](other_game::TakeAnswer answer) {
+                    return answer == other_game::TakeAnswer::taken;
+                },
+                other_game::TakeAnswer::pass,
+                value
+            );
+        }
+    );
+    combine_extension_hook(
+        entries, &Entry::slot, combined, &other_game::Table::notify, [](void* context, int value) {
+            const auto& list = *static_cast<const std::vector<Entry>*>(context);
+            call_every_extension(list, &Entry::slot, &other_game::Table::notify, value);
+        }
+    );
+
+    OA_CHECK(
+        call_hook_or_raise<&other_game::Table::offer>(combined, 42) == other_game::TakeAnswer::taken
+    );
+    OA_CHECK(first.seen == 42 && second.seen == 42);
+    OA_CHECK(log == (std::vector<std::string>{"second offer", "first offer"}));
+
+    log.clear();
+    call_hook_or_report<&other_game::Table::notify>(combined, record_report, 9);
+    OA_CHECK(first.seen == 9 && second.seen == 9);
+    OA_CHECK(log == (std::vector<std::string>{"first notify", "second notify"}));
+
+    log.clear();
+    call_every_extension_reversed(entries, &Entry::slot, &other_game::Table::notify, 3);
+    OA_CHECK(log == (std::vector<std::string>{"second notify", "first notify"}));
+
+    log.clear();
+    release_extension_slots(entries, &Entry::slot);
+    OA_CHECK(log == (std::vector<std::string>{"second release", "first release"}));
+    OA_CHECK(!entries[0].slot.active && !entries[1].slot.active);
+}
+
+} // namespace
+
 int main() {
     check_raised();
     check_reported();
     check_must_not_throw();
     check_switch_handler();
     check_combined_table();
+    check_custom_table();
     return oa::test::check_exit_status();
 }

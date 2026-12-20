@@ -13,9 +13,6 @@
 
 #include <cstring>
 #include <new>
-#include <stdexcept>
-#include <string>
-#include <utility>
 #include <vector>
 
 namespace oa::kingdoms::app {
@@ -24,10 +21,7 @@ namespace {
 
 struct Item {
     const char* name{};
-    void (*init)(Extension*){};
-    void (*release)(void*){};
-    Extension table{};
-    bool filled{false};
+    oa::app::ExtensionSlot<Extension> slot{};
 };
 
 struct ListState {
@@ -36,74 +30,61 @@ struct ListState {
     bool running{false};
 };
 
-void fill_one(Item& item) {
-    if (item.init == nullptr) {
-        const char* const label = item.name != nullptr ? item.name : "(unnamed)";
-        throw std::runtime_error(std::string("the extension ") + label + " registers no init");
-    }
-    item.table = {};
-    item.init(&item.table);
-    item.filled = true;
-}
-
-void release_owned(ListState& state) {
-    for (auto item = state.items.rbegin(); item != state.items.rend(); ++item) {
-        if (!item->filled || item->release == nullptr)
-            continue;
-        if (item->table.context != nullptr)
-            item->release(item->table.context);
-        item->filled = false;
-    }
-}
-
-OnlineEntry combined_online_entry(void* context) {
-    auto& state = *static_cast<ListState*>(context);
-    for (auto item = state.items.rbegin(); item != state.items.rend(); ++item) {
-        if (item->table.online_entry == nullptr)
-            continue;
-        if (call_hook_or_raise<&Extension::online_entry>(item->table) == OnlineEntry::taken)
-            return OnlineEntry::taken;
-    }
-    return OnlineEntry::unavailable;
-}
-
-LobbyLaunch combined_lobby_launch(void* context, const LobbyRequest& request) {
-    auto& state = *static_cast<ListState*>(context);
-    for (auto item = state.items.rbegin(); item != state.items.rend(); ++item) {
-        if (item->table.lobby_launch == nullptr)
-            continue;
-        const LobbyLaunch answer =
-            call_hook_or_raise<&Extension::lobby_launch>(item->table, request);
-        if (answer == LobbyLaunch::started)
-            return LobbyLaunch::started;
-    }
-    return LobbyLaunch::declined;
-}
-
-void combined_battle_handover(void* context, const BattleHandover& battle) {
-    auto& state = *static_cast<ListState*>(context);
-    for (auto& item : state.items) {
-        if (item.table.battle_handover == nullptr)
-            continue;
-        call_hook_or_raise<&Extension::battle_handover>(item.table, battle);
-    }
-}
-
-void combined_end_of_game_report(void* context, const GameReport& report) {
-    auto& state = *static_cast<ListState*>(context);
-    for (auto& item : state.items) {
-        if (item.table.end_of_game_report == nullptr)
-            continue;
-        call_hook_or_raise<&Extension::end_of_game_report>(item.table, report);
-    }
+ListState& state_of(void* context) {
+    return *static_cast<ListState*>(context);
 }
 
 void install(ListState& state) {
     state.combined.context = &state;
-    state.combined.online_entry = combined_online_entry;
-    state.combined.lobby_launch = combined_lobby_launch;
-    state.combined.battle_handover = combined_battle_handover;
-    state.combined.end_of_game_report = combined_end_of_game_report;
+    oa::app::combine_extension_hook(
+        state.items, &Item::slot, state.combined, &Extension::online_entry, [](void* context) {
+            return oa::app::first_extension_to_take(
+                state_of(context).items,
+                &Item::slot,
+                &Extension::online_entry,
+                [](OnlineEntry answer) { return answer == OnlineEntry::taken; },
+                OnlineEntry::unavailable
+            );
+        }
+    );
+    oa::app::combine_extension_hook(
+        state.items,
+        &Item::slot,
+        state.combined,
+        &Extension::lobby_launch,
+        [](void* context, const LobbyRequest& request) {
+            return oa::app::first_extension_to_take(
+                state_of(context).items,
+                &Item::slot,
+                &Extension::lobby_launch,
+                [](LobbyLaunch answer) { return answer == LobbyLaunch::started; },
+                LobbyLaunch::declined,
+                request
+            );
+        }
+    );
+    oa::app::combine_extension_hook(
+        state.items,
+        &Item::slot,
+        state.combined,
+        &Extension::battle_handover,
+        [](void* context, const BattleHandover& battle) {
+            oa::app::call_every_extension(
+                state_of(context).items, &Item::slot, &Extension::battle_handover, battle
+            );
+        }
+    );
+    oa::app::combine_extension_hook(
+        state.items,
+        &Item::slot,
+        state.combined,
+        &Extension::end_of_game_report,
+        [](void* context, const GameReport& report) {
+            oa::app::call_every_extension(
+                state_of(context).items, &Item::slot, &Extension::end_of_game_report, report
+            );
+        }
+    );
 }
 
 } // namespace
@@ -125,8 +106,8 @@ ExtensionList::ExtensionList(std::span<const RegisteredExtension> extensions, bo
     for (const RegisteredExtension& extension : extensions) {
         Item item;
         item.name = extension.name;
-        item.init = extension.init;
-        item.release = extension.release;
+        item.slot.init = extension.init;
+        item.slot.release = extension.release;
         state_->items.push_back(item);
     }
     if (!running)
@@ -134,7 +115,7 @@ ExtensionList::ExtensionList(std::span<const RegisteredExtension> extensions, bo
     try {
         activate();
     } catch (...) {
-        release_owned(*state_);
+        oa::app::release_extension_slots(state_->items, &Item::slot);
         throw;
     }
 }
@@ -142,17 +123,16 @@ ExtensionList::ExtensionList(std::span<const RegisteredExtension> extensions, bo
 ExtensionList::~ExtensionList() {
     if (state_ == nullptr)
         return;
-    release_owned(*state_);
+    oa::app::release_extension_slots(state_->items, &Item::slot);
 }
 
 void ExtensionList::activate() {
     if (state_->running)
         return;
-    for (Item& item : state_->items) {
-        if (!item.filled)
-            fill_one(item);
-    }
+    for (Item& item : state_->items)
+        oa::app::activate_extension_slot(item.slot, item.name);
     state_->running = true;
+    state_->combined = {};
     install(*state_);
 }
 
@@ -161,7 +141,7 @@ void ExtensionList::deactivate() {
         return;
     state_->running = false;
     state_->combined = {};
-    release_owned(*state_);
+    oa::app::release_extension_slots(state_->items, &Item::slot);
 }
 
 bool ExtensionList::running() const noexcept {
@@ -177,7 +157,7 @@ void* ExtensionList::context_of(const char* name) const noexcept {
         return nullptr;
     for (const Item& item : state_->items) {
         if (item.name != nullptr && std::strcmp(item.name, name) == 0)
-            return item.table.context;
+            return item.slot.active ? item.slot.table.context : nullptr;
     }
     return nullptr;
 }

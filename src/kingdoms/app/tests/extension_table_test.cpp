@@ -124,6 +124,7 @@ void init_kept(Extension* table) {
 void release_probe(void* context) {
     auto& probe = *static_cast<Probe*>(context);
     ++probe.releases;
+    note(probe, "release");
 }
 
 void reset(Probe& probe) {
@@ -276,11 +277,19 @@ void check_only_while_running() {
     const int early_online = early_probe.online;
     kept_probe.online_answer = OnlineEntry::taken;
     const int kept_online = kept_probe.online;
+    calls.clear();
     list.deactivate();
     OA_CHECK(!list.running());
     OA_CHECK(early_probe.releases == 1);
     OA_CHECK(later_probe.releases == 1);
     OA_CHECK(kept_probe.releases == 0);
+    OA_CHECK(calls.size() == 2);
+    OA_CHECK(calls[0] == "later release");
+    OA_CHECK(calls[1] == "early release");
+    OA_CHECK(list.table().online_entry == nullptr);
+    OA_CHECK(list.table().lobby_launch == nullptr);
+    OA_CHECK(list.table().battle_handover == nullptr);
+    OA_CHECK(list.table().end_of_game_report == nullptr);
     OA_CHECK(list.context_of("early") == nullptr);
     OA_CHECK(list.context_of("kept") == nullptr);
     OA_CHECK(kept_probe.online == kept_online);
@@ -432,6 +441,17 @@ void check_missing_init() {
     } catch (const std::runtime_error& error) {
         threw = true;
         OA_CHECK(std::string(error.what()) == "the extension broken registers no init");
+    }
+    OA_CHECK(threw);
+
+    const RegisteredExtension unnamed{nullptr, nullptr, nullptr};
+    threw = false;
+    try {
+        ExtensionList list(std::span(&unnamed, 1), true);
+        (void)list;
+    } catch (const std::runtime_error& error) {
+        threw = true;
+        OA_CHECK(std::string(error.what()) == "the extension (unnamed) registers no init");
     }
     OA_CHECK(threw);
 }

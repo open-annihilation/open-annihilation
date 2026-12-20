@@ -854,6 +854,41 @@ void test_open_recording() {
     expect(all_zero(replay, info), "the caller's replay and info stay zero");
 }
 
+void test_reverse_release_order() {
+    reset_probes();
+    auto release_probe = [](void* context) { record(context, "release"); };
+    const RegisteredExtension registered[] = {
+        {"base",
+         [](Extension* table) {
+             record(&base_probe, "init");
+             fill(table, base_probe);
+         },
+         ExtensionGame::totala,
+         nullptr,
+         release_probe},
+        {"derived",
+         [](Extension* table) {
+             record(&derived_probe, "init");
+             fill(table, derived_probe);
+         },
+         ExtensionGame::totala,
+         nullptr,
+         release_probe},
+    };
+    ExtensionList list{std::span<const RegisteredExtension>(registered)};
+    expect(called({"base init", "derived init"}), "extensions init in list order");
+
+    list.deactivate(ExtensionGame::totala);
+    expect(called({"derived release", "base release"}), "extensions release in reverse list order");
+    expect(!list.active(ExtensionGame::totala), "game is inactive after deactivate");
+    expect(list.combined().draw_match_hud == nullptr, "combined hooks clear after deactivate");
+
+    list.activate(ExtensionGame::totala);
+    expect(called({"base init", "derived init"}), "released extensions init again on activate");
+    expect(list.active(ExtensionGame::totala), "game is active again");
+    expect(list.combined().draw_match_hud != nullptr, "combined hooks return after activate");
+}
+
 } // namespace
 
 int main() {
@@ -869,6 +904,7 @@ int main() {
     test_single_owners();
     test_host_entries();
     test_open_recording();
+    test_reverse_release_order();
     if (failures != 0)
         return 1;
     std::puts("extension list: every rule of combining two extensions' hooks");
