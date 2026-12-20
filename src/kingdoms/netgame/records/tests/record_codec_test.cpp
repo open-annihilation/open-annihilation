@@ -11,6 +11,7 @@
 
 #include "oa/formats/hpi.hpp"
 #include "oa/formats/tdf.hpp"
+#include "oa/formats/tnt.hpp"
 #include "oa/kingdoms/data/defs_units.hpp"
 #include "oa/kingdoms/netgame/match_status/reports.hpp"
 #include "oa/kingdoms/netgame/match_status/unit_stream.hpp"
@@ -103,9 +104,10 @@ constexpr uint32_t kCatalogueCount = 33;
 constexpr uint8_t kNameSeat = 1;
 // The longer recording's chosen unit block. These captures do not carry a window field.
 constexpr uint32_t kUnitBlock = 200;
-// Athri Cay, the relay match. The product stores 1 + bit_width(tiles - 1).
-constexpr int32_t kAthriTiles = 240;
-constexpr int32_t kAthriCell = 16;
+// Athri Cay, the relay match's installed terrain file.
+constexpr const char* kRelayMapPath = "maps/athri cay.tnt";
+constexpr int32_t kCellPixels =
+    static_cast<int32_t>(oa::formats::tnt::layout::attribute_cell_pixels);
 constexpr const char* kHostRelay = "513a65dedcef72-steve-out.rec.zst";
 constexpr const char* kJoinRelay = "513a65dedcef72-second-out.rec.zst";
 
@@ -1614,59 +1616,6 @@ bool resend_setup(std::span<const uint8_t> record, Seen& seen) {
 }
 
 int g_stream_errors = 0;
-int g_width_fill[16]{};
-int g_width_seen = 0;
-
-// How many movement records reach the terminating index when the discarded
-// delta layout is read at this coordinate width. Flyer records use another
-// layout, so they stay in the miss count.
-void note_width_reach(std::span<const uint8_t> record, uint32_t type_bits, int32_t def_count) {
-    ++g_width_seen;
-    auto axis = [](oa::netgame::BitReader& reader, int width) {
-        if (oa::netgame::bit_reader_read_bit(&reader))
-            (void)oa::netgame::bit_reader_read(&reader, 16);
-        else
-            (void)oa::netgame::bit_reader_read(&reader, static_cast<unsigned>(width));
-    };
-    for (int bits = 8; bits <= 12; ++bits) {
-        oa::netgame::BitReader reader{};
-        oa::netgame::bit_reader_init(&reader, record.data(), record.size());
-        (void)oa::netgame::bit_reader_read(&reader, 8);
-        (void)oa::netgame::bit_reader_read(&reader, 16);
-        (void)oa::netgame::bit_reader_read(&reader, 32);
-        bool term = false;
-        for (int guard = 0; guard < 64; ++guard) {
-            if (oa::netgame::bit_reader_overrun(&reader))
-                break;
-            const auto index = static_cast<int16_t>(oa::netgame::bit_reader_read(&reader, 16));
-            if (oa::netgame::bit_reader_overrun(&reader))
-                break;
-            if (index == -1) {
-                term = true;
-                break;
-            }
-            if (index < 0 || static_cast<uint16_t>(index) >= kUnitBlock)
-                break;
-            const auto type = oa::netgame::bit_reader_read(&reader, type_bits);
-            if (oa::netgame::bit_reader_overrun(&reader) || static_cast<int32_t>(type) >= def_count)
-                break;
-            (void)oa::netgame::bit_reader_read_bit(&reader);
-            if (oa::netgame::bit_reader_read_bit(&reader))
-                (void)oa::netgame::bit_reader_read(&reader, 32);
-            const auto count = std::min(oa::netgame::bit_reader_read(&reader, 2), 3u);
-            for (uint32_t point = 0; point < count; ++point) {
-                axis(reader, bits);
-                axis(reader, bits);
-            }
-            if (oa::netgame::bit_reader_read_bit(&reader))
-                (void)oa::netgame::bit_reader_read(&reader, 8);
-            if (oa::netgame::bit_reader_overrun(&reader))
-                break;
-        }
-        if (term)
-            ++g_width_fill[bits];
-    }
-}
 
 void accept_state(
     std::span<const uint8_t> record, Seen& seen, ApplyWorld& world, bool limit_block
@@ -1697,10 +1646,6 @@ void accept_state(
     if (error != WireError::ok)
         ++g_stream_errors;
     OA_CHECK(error == WireError::ok);
-    // A second product read at another width aborts when a misaligned type id
-    // has no definition. Count how far the discarded-delta bit layout gets.
-    if (!terminator && world.apply_deltas && record.size() >= kIndexAt + 2)
-        note_width_reach(record, world.game->type_id_bits, world.game->unit_def_count);
     if (terminator) {
         OA_CHECK(log.delta == 0);
         OA_CHECK(log.ground == 0);
@@ -1906,17 +1851,21 @@ uint32_t catalogue_count(
     return count;
 }
 
-// Mounts the installation once. Unit files live in the archives, so a store with
-// nothing mounted loads an empty table and every captured name misses.
+// Mounts the installation once. Unit files and the relay map live in the
+// archives, so a store with nothing mounted loads an empty table.
 struct InstalledPair {
     const defs_units::UnitTable* standard = nullptr;
     const defs_units::UnitTable* crusades = nullptr;
+    int32_t relay_cells_x{};
+    int32_t relay_cells_y{};
 };
 
 InstalledPair installed_units() {
     struct Tables {
         defs_units::UnitTable standard;
         defs_units::UnitTable crusades;
+        int32_t relay_cells_x{};
+        int32_t relay_cells_y{};
         int ready = 0;
     };
 
@@ -1936,20 +1885,32 @@ InstalledPair installed_units() {
         const auto crusades_ok = defs_units::load_installed(
             store, defs_units::UnitSet::crusades, &tables.crusades, nullptr, &error
         );
+        const auto terrain_data = store.read(kRelayMapPath);
+        const auto terrain =
+            oa::formats::tnt::parse(terrain_data.bytes, oa::formats::tnt::Accepted::kingdoms);
+        const bool terrain_ok = terrain.ok() && terrain.map.has_value();
+        if (terrain_ok) {
+            tables.relay_cells_x = static_cast<int32_t>(terrain.map->attribute_width);
+            tables.relay_cells_y = static_cast<int32_t>(terrain.map->attribute_height);
+        }
         OA_CHECK(standard_ok);
         OA_CHECK(crusades_ok);
+        OA_CHECK(terrain_ok);
         OA_CHECK(tables.standard.units.size() > 1);
         std::printf(
-            "installed units standard %zu crusades %zu\n",
+            "installed units standard %zu crusades %zu relay map %dx%d cells\n",
             tables.standard.units.size(),
-            tables.crusades.units.size()
+            tables.crusades.units.size(),
+            tables.relay_cells_x,
+            tables.relay_cells_y
         );
         std::fflush(stdout);
-        tables.ready = standard_ok && crusades_ok && tables.standard.units.size() > 1 ? 1 : -1;
+        tables.ready =
+            standard_ok && crusades_ok && terrain_ok && tables.standard.units.size() > 1 ? 1 : -1;
     }
     if (tables.ready < 0)
         return {};
-    return {&tables.standard, &tables.crusades};
+    return {&tables.standard, &tables.crusades, tables.relay_cells_x, tables.relay_cells_y};
 }
 
 // The product's type ids are the captured names, sorted by unit name the way the match table
@@ -2018,20 +1979,15 @@ bool load_type_rows(const std::vector<std::string>& names, ApplyWorld& world) {
     return true;
 }
 
-// Tiles and pixels are Athri Cay. The product's signed width for 240 tiles is
-// 1+bit_width(tiles-1) = 9. The relay bytes reach the terminating index only
-// when the discarded delta layout is read at 10 bits, so that is the width
-// the reader is given.
-constexpr int32_t kDerivedMapBits = 9;
-constexpr int32_t kCaptureMapBits = 10;
-
-void set_athri_map(oa::kingdoms::KingdomsGame& game) {
-    game.map_tiles_x = kAthriTiles;
-    game.map_tiles_y = kAthriTiles;
-    game.map_bits_x = kCaptureMapBits;
-    game.map_bits_y = kCaptureMapBits;
-    game.map_pixels_x = kAthriTiles * kAthriCell;
-    game.map_pixels_y = kAthriTiles * kAthriCell;
+// Sets Athri Cay's attribute-cell dimensions and the coordinate bit counts the
+// product computes from them.
+void set_relay_map(oa::kingdoms::KingdomsGame& game, int32_t cells_x, int32_t cells_y) {
+    game.map_tiles_x = cells_x;
+    game.map_tiles_y = cells_y;
+    game.map_bits_x = records::map_coordinate_bits(cells_x);
+    game.map_bits_y = records::map_coordinate_bits(cells_y);
+    game.map_pixels_x = cells_x * kCellPixels;
+    game.map_pixels_y = cells_y * kCellPixels;
 }
 
 void add_seen(Seen& total, const Seen& part) {
@@ -2130,34 +2086,23 @@ void report_gaps(const Seen& seen) {
         seen.delta_stop_first
     );
     if (seen.delta_entries > 0 || seen.delta_filled > 0 || seen.delta_stopped > 0) {
+        const auto installed = installed_units();
+        const int32_t bits_x = records::map_coordinate_bits(installed.relay_cells_x);
+        const int32_t bits_y = records::map_coordinate_bits(installed.relay_cells_y);
         std::printf(
-            "finding map-width: Athri Cay is %d by %d tiles. The product stores "
-            "1+bit_width(tiles-1) = %d. The relay bytes reach the terminating index at %d "
-            "bits on %d of %d records, and at %d bits on %d. The derived width does not match "
-            "the capture. The product reader used %d. Entries %d (ground %d, flyer %d), "
-            "filled %d, stopped %d.\n",
-            kAthriTiles,
-            kAthriTiles,
-            kDerivedMapBits,
-            kDerivedMapBits,
-            g_width_fill[kDerivedMapBits],
-            g_width_seen,
-            kCaptureMapBits,
-            g_width_fill[kCaptureMapBits],
-            kCaptureMapBits,
+            "finding 0x2c moving: Athri Cay is %d by %d attribute cells, product map bits "
+            "%d by %d. Walked %d relay records that carry movement, entries %d (ground %d, "
+            "flyer %d), filled %d, stopped %d.\n",
+            installed.relay_cells_x,
+            installed.relay_cells_y,
+            bits_x,
+            bits_y,
+            seen.state_delta,
             seen.delta_entries,
             seen.ground_deltas,
             seen.fly_deltas,
             seen.delta_filled,
             seen.delta_stopped
-        );
-        std::printf(
-            "finding 0x2c moving: kingdoms-netgame-match-capture leaves these owed as "
-            "in-play unit updates that carry movement. This walk read %d relay records "
-            "that carry movement. %d filled their record at map width %d.\n",
-            seen.state_delta,
-            seen.delta_filled,
-            kCaptureMapBits
         );
     }
     std::printf(
@@ -2535,12 +2480,8 @@ void check_relay() {
     world.sender->units_end = kUnitBlock;
     world.settings.unit_modulus = static_cast<int32_t>(kUnitBlock);
     world.apply_deltas = true;
-    set_athri_map(*world.game);
-    const auto derived =
-        1 + static_cast<int32_t>(std::bit_width(static_cast<uint32_t>(kAthriTiles - 1)));
-    OA_CHECK(derived == kDerivedMapBits);
-    OA_CHECK(world.game->map_bits_x == kCaptureMapBits);
-    OA_CHECK(world.game->map_bits_y == kCaptureMapBits);
+    const auto installed = installed_units();
+    set_relay_map(*world.game, installed.relay_cells_x, installed.relay_cells_y);
     Seen relay{};
     for (const auto& stream : streams) {
         Seen part{};
@@ -2579,9 +2520,6 @@ void check_relay() {
     OA_CHECK(relay.state_delta == 3974);
     OA_CHECK(relay.product_checked[kUnitState] == relay.count[kUnitState]);
     OA_CHECK(g_stream_errors == 0);
-    OA_CHECK(g_width_seen == 3974);
-    OA_CHECK(g_width_fill[kDerivedMapBits] == 683);
-    OA_CHECK(g_width_fill[kCaptureMapBits] == 3974);
     OA_CHECK(relay.count[0x07] == 104);
     OA_CHECK(relay.count[0x0d] == 4);
     OA_CHECK(relay.count[0x0f] == 1203);

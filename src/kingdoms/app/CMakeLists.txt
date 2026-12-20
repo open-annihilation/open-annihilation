@@ -90,6 +90,14 @@ if(BUILD_TESTING)
     oa-formats-tnt oa-kingdoms-data-defs-features oa-test-support)
   add_test(NAME kingdoms-app-map-side COMMAND oa-kingdoms-app-map-side-test)
 
+  add_executable(oa-kingdoms-app-map-bits-test tests/map_bits_test.cpp)
+  target_include_directories(oa-kingdoms-app-map-bits-test PRIVATE src)
+  target_link_libraries(oa-kingdoms-app-map-bits-test PRIVATE oa-kingdoms-app
+    oa-kingdoms-netgame-records oa-kingdoms-sim-scenario oa-kingdoms-sim-features-placement
+    oa-kingdoms-present-core oa-formats-tnt oa-kingdoms-data-defs-features oa-test-support
+    oa-options)
+  add_test(NAME kingdoms-map-bits COMMAND oa-kingdoms-app-map-bits-test)
+
   add_executable(oa-kingdoms-app-saved-units-test tests/saved_units_test.cpp)
   target_include_directories(oa-kingdoms-app-saved-units-test PRIVATE src)
   target_link_libraries(oa-kingdoms-app-saved-units-test PRIVATE oa-kingdoms-app

@@ -5,6 +5,7 @@
 
 #include "oa/base/rand15.hpp"
 #include "oa/data/limits.hpp"
+#include "oa/kingdoms/netgame/records/map_tiles.hpp"
 #include "oa/kingdoms/present/core/render_core_01.hpp"
 #include "oa/kingdoms/sim/features.hpp"
 #include "oa/kingdoms/sim/scenario/mission_files.hpp"
@@ -59,13 +60,10 @@ KingdomsTerrainLoad join_grids(
     return load;
 }
 
-/// Sets the weather and the signed widths used for map coordinates.
+/// Sets the weather and the coordinate bit counts for the map's 16-pixel cells.
 void set_map_size(KingdomsGame& game, const Mission& mission, const KingdomsTerrainLoad& load) {
     constexpr int32_t gravity = 0x1fdb;
     constexpr float default_tide = 0.5F;
-    const auto bits = [](int32_t size) {
-        return 1 + static_cast<int32_t>(std::bit_width(static_cast<uint32_t>(size - 1)));
-    };
     game.min_wind = mission.min_wind;
     game.max_wind = mission.max_wind;
     game.gravity = gravity;
@@ -73,8 +71,8 @@ void set_map_size(KingdomsGame& game, const Mission& mission, const KingdomsTerr
     game.sea_level = static_cast<uint8_t>(load.sea_level);
     game.map_tiles_x = load.width;
     game.map_tiles_y = load.height;
-    game.map_bits_x = bits(load.width);
-    game.map_bits_y = bits(load.height);
+    game.map_bits_x = netgame::records::map_coordinate_bits(load.width);
+    game.map_bits_y = netgame::records::map_coordinate_bits(load.height);
     game.map_pixels_x = load.width * cell_size;
     game.map_pixels_y = load.height * cell_size;
 }
