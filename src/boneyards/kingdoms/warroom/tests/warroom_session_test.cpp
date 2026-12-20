@@ -14,6 +14,7 @@
 #include "oa/boneyards/rover_calls.hpp"
 #include "oa/boneyards/rover_replay.hpp"
 #include "oa/boneyards/rover_session.hpp"
+#include "oa/formats/png.hpp"
 #include "oa/platform/files.hpp"
 #include "oa/rover/profile.hpp"
 #include "oa/test/check.hpp"
@@ -27,6 +28,7 @@
 #include <stdexcept>
 #include <string>
 #include <system_error>
+#include <vector>
 
 namespace {
 
@@ -41,6 +43,8 @@ using oa::boneyards::kingdoms_warroom::fill_kingdoms_extension;
 using oa::boneyards::kingdoms_warroom::fill_shell_extension;
 
 constexpr const char* kEntryReplay = OA_KINGDOMS_WARROOM_TEST_DATA "/kingdoms_warroom_entry.replay";
+constexpr const char* kTerritoryReplay =
+    OA_KINGDOMS_WARROOM_TEST_DATA "/kingdoms_crusades_territory.replay";
 
 struct CaptureStdout {
     std::ostringstream buffer;
@@ -530,10 +534,302 @@ void check_extension_hooks() {
     fs::remove_all(scratch, ignored);
 }
 
+/// Writes one made-up indexed picture of a territory install.
+void write_territory_picture(
+    const std::filesystem::path& path,
+    const oa::formats::png::Rgb palette[3],
+    const std::vector<uint8_t>& pixels
+) {
+    oa::formats::png::Image image{};
+    image.header.width = 6;
+    image.header.height = 4;
+    image.header.bit_depth = 8;
+    image.header.color_type = oa::formats::png::ColorType::palette;
+    std::vector<oa::formats::png::Rgb> full_palette(256);
+    for (int entry = 0; entry < 3; ++entry)
+        full_palette[entry] = palette[entry];
+    image.palette = full_palette;
+    image.rows = pixels;
+    std::vector<uint8_t> bytes;
+    OA_CHECK(oa::formats::png::write(image, &bytes));
+    std::ofstream out(path, std::ios::binary);
+    out.write(
+        reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size())
+    );
+}
+
+/// Makes a two-territory install in a scratch folder and returns its path.
+std::filesystem::path make_territory_install() {
+    const std::filesystem::path folder = oa::test::make_scratch_directory("oa-warroom-territory");
+    const std::filesystem::path metagame = folder / "Boneyards" / "Metagame";
+    std::filesystem::create_directories(metagame);
+    {
+        std::ofstream def(metagame / "Darien.def", std::ios::binary);
+        def << "{[DarienMap<S:command=world_attribs><S:name=Darien><I:height=4><I:width=6>"
+               "<I:parcels=2><I:borders=1>]}"
+               "{[DarienMap<S:command=parcel><S:name=Left Land><I:chatareaid=8199>"
+               "<S:description=Left briefing.><I:xfireanchor=0><I:yfireanchor=0>"
+               "<S:nativerace=Aramon><S:terrain=Coastal>]}"
+               "{[DarienMap<S:command=parcel><S:name=Right Land><I:chatareaid=8200>"
+               "<S:description=Right briefing.><I:xfireanchor=5><I:yfireanchor=3>"
+               "<S:nativerace=Taros><S:terrain=Forest>]}";
+    }
+    // Borders: yellow, magenta interior, black border column at x=2.
+    const oa::formats::png::Rgb borders_palette[3] = {{255, 204, 0}, {255, 0, 255}, {0, 0, 0}};
+    std::vector<uint8_t> borders(24, 1);
+    for (int y = 0; y < 4; ++y)
+        borders[y * 6 + 2] = 2;
+    write_territory_picture(metagame / "Borders.png", borders_palette, borders);
+    const oa::formats::png::Rgb side_palette[3] = {{255, 0, 0}, {0, 255, 0}, {0, 0, 255}};
+    write_territory_picture(
+        metagame / "ContestedMap.png", side_palette, std::vector<uint8_t>(24, 0)
+    );
+    write_territory_picture(metagame / "HonorMap.png", side_palette, std::vector<uint8_t>(24, 1));
+    write_territory_picture(metagame / "TerrorMap.png", side_palette, std::vector<uint8_t>(24, 2));
+    return folder;
+}
+
+/// Runs the session's pump a few frames, enough for the answers due.
+void pump_frames(WarRoomSession& session) {
+    for (int frame = 0; frame < 8; ++frame)
+        session.pump(0);
+}
+
+/// The texts of the records sent to the Crusades service, in order.
+std::vector<std::string> crusades_records() {
+    std::vector<std::string> records;
+    ReplaySent sent{};
+    for (std::size_t index = 0; oa::boneyards::rover_replay_sent(index, &sent); ++index)
+        if (std::strstr(sent.text, "[Crusades<") != nullptr)
+            records.emplace_back(sent.text);
+    return records;
+}
+
+/// Whether a sent record asks for one kind of a territory's information.
+bool asks_for(const std::string& record, const char* terr_id, const char* kind) {
+    return record.find("command=terr_info_req") != std::string::npos &&
+           record.find(std::string("<U:terr_id=") + terr_id + ">") != std::string::npos &&
+           record.find(std::string("<S:type=") + kind + ">") != std::string::npos;
+}
+
+/// Territory answers over a replay refresh the held map live.
+void check_territory_replay() {
+    WarRoomSession session;
+    SessionConfig config{};
+    config.install_dir = make_territory_install().string();
+    config.replay_file = kTerritoryReplay;
+    OA_CHECK(session.configure(config));
+    OA_CHECK(session.request_territory(8199, "status") == ServiceResult::not_connected);
+    OA_CHECK(session.enter_crusades({}) == ServiceResult::not_connected);
+    OA_CHECK(session.open());
+    OA_CHECK(session.status().territories_loaded);
+    pump_frames(session);
+    OA_CHECK(session.status().record.level == SessionLevel::dossier_loaded);
+    OA_CHECK(session.selected_territory() == 0);
+    // Opening and logging in ask the Crusades service for nothing.
+    OA_CHECK(crusades_records().empty());
+
+    OA_CHECK(session.enter_crusades({8200, "first"}) == ServiceResult::pending);
+    OA_CHECK(session.selected_territory() == 1);
+    pump_frames(session);
+    const auto& map = session.territories().map;
+    const auto& territories = map.territories;
+    OA_CHECK(territories.size() == 2);
+    if (territories.size() != 2)
+        return;
+    using oa::boneyards::kingdoms_crusades::Owner;
+    OA_CHECK(map.entered && map.darien_id == "second");
+    OA_CHECK(session.status().crusades_anew);
+    OA_CHECK(territories[0].owner == Owner::honor);
+    OA_CHECK(territories[1].owner == Owner::contested);
+    // Only the contested territory has activity: 'R' is strength 5, side 1.
+    OA_CHECK(territories[0].activity_count == 0);
+    OA_CHECK(territories[1].activity_count == 5 && territories[1].activity_side == 1);
+    OA_CHECK(territories[1].crest.icon == 0x12 && territories[1].crest.secondary == 7);
+    OA_CHECK(
+        map.event_line ==
+        "Right Land is now controlled by Terror. Sir Robin owns top honors in this land."
+    );
+    OA_CHECK(map.needed.size() == 2);
+    const auto& painted = session.territories().painted;
+    OA_CHECK(painted.pixels.size() == 24);
+    if (painted.pixels.size() == 24) {
+        OA_CHECK(painted.pixels[0] == 0x83e0);         // Left Land in Honor's green
+        OA_CHECK(painted.pixels[3 * 6 + 5] == 0xfc00); // Right Land still contested red
+    }
+
+    // Selecting a territory asks for its status; a long text arrives whole.
+    OA_CHECK(session.select_territory(2) == ServiceResult::failed);
+    OA_CHECK(session.select_territory(-1) == ServiceResult::failed);
+    OA_CHECK(session.select_territory(0) == ServiceResult::pending);
+    pump_frames(session);
+    OA_CHECK(asks_for(crusades_records().back(), "2007", "status"));
+    OA_CHECK(territories[0].contest_line == "1d 1h 1m Contested");
+    OA_CHECK(territories[0].map_type == "Coastal");
+    OA_CHECK(territories[0].map_name == std::string(850, 'M'));
+
+    OA_CHECK(session.request_territory(8199, nullptr) == ServiceResult::failed);
+    OA_CHECK(session.request_territory(8199, "") == ServiceResult::failed);
+    OA_CHECK(session.request_territory(8199, "weather") == ServiceResult::failed);
+    for (const char* kind : {"recon", "history", "mapinfo"}) {
+        OA_CHECK(session.request_territory(8199, kind) == ServiceResult::pending);
+        pump_frames(session);
+        OA_CHECK(asks_for(crusades_records().back(), "2007", kind));
+    }
+    OA_CHECK(territories[0].influence == 9);
+    OA_CHECK(territories[0].momentum_line == "Honor has momentum ( 2 / 3 )");
+    OA_CHECK(territories[0].past_owner[0] == Owner::honor);
+    OA_CHECK(territories[0].past_house[0].name == "House Lern");
+    OA_CHECK(territories[0].past_house[0].crest.icon == 77);
+    OA_CHECK(territories[0].conquest_count == 4);
+    OA_CHECK(territories[0].map_revealed == true);
+    OA_CHECK(territories[0].map_name == "Geola");
+    OA_CHECK(territories[0].honor_races == "Aramon" && territories[0].terror_races == "Zhon");
+    OA_CHECK(territories[0].description == "Left briefing.");
+
+    // Already entered: a further visit asks for the overview at once.
+    OA_CHECK(session.enter_crusades({8199, "second"}) == ServiceResult::pending);
+    pump_frames(session);
+    OA_CHECK(asks_for(crusades_records().back(), "2007", "overview"));
+
+    // The first confirmation says the leave did not succeed, the second that
+    // it did.
+    OA_CHECK(session.leave_crusades() == ServiceResult::pending);
+    pump_frames(session);
+    OA_CHECK(crusades_records().back().find("command=leave_metagame") != std::string::npos);
+    OA_CHECK(map.entered);
+    OA_CHECK(
+        session.status().crusades_notice == "Could not logout of metagame. Please try again later"
+    );
+    OA_CHECK(session.leave_crusades() == ServiceResult::not_connected);
+    OA_CHECK(session.enter_crusades({8199, "second"}) == ServiceResult::pending);
+    OA_CHECK(session.status().crusades_notice.empty());
+    pump_frames(session);
+    OA_CHECK(session.leave_crusades() == ServiceResult::pending);
+    pump_frames(session);
+    OA_CHECK(!map.entered && session.status().crusades_notice.empty());
+
+    // Closing the War Room while in the Crusades asks to leave them too.
+    OA_CHECK(session.enter_crusades({8199, "second"}) == ServiceResult::pending);
+    pump_frames(session);
+    session.leave();
+    OA_CHECK(session.request_territory(8199, "status") == ServiceResult::not_connected);
+    OA_CHECK(session.enter_crusades({8199, "second"}) == ServiceResult::not_connected);
+    session.pump(0);
+    OA_CHECK(crusades_records().back().find("command=leave_metagame") != std::string::npos);
+    session.shutdown();
+    std::filesystem::remove_all(config.install_dir);
+}
+
+/// What each result of the entry confirmation tells the player and asks for.
+void check_crusades_entry() {
+    struct Entry {
+        const char* result;
+        const char* notice;
+        bool refused;
+    };
+
+    constexpr Entry entries[] = {
+        {"0", "", false},
+        {"1", "Could not login to the Darien Crusades. Please try back later", true},
+        {"2", "Warning: While attempting to login to metagame, you were already logged in", false},
+    };
+    const std::filesystem::path install = make_territory_install();
+    for (const Entry& entry : entries) {
+        const std::filesystem::path replay = install / "entry.replay";
+        {
+            std::ofstream out(replay, std::ios::binary | std::ios::trunc);
+            out << "delay 1\nprogress 4 0 0 0\nprogress 7 0 0 0\nprogress 8 0 1 0\n"
+                   "dossier USER_STATUS int 1\n"
+                   "crusades_reply {[Rover<S:command=metagame_enter_conf><I:result="
+                << entry.result << "><S:darien_id=d7>]}\n";
+        }
+        WarRoomSession session;
+        SessionConfig config{};
+        config.install_dir = install.string();
+        config.replay_file = oa::platform::path_to_utf8(replay);
+        OA_CHECK(session.configure(config));
+        OA_CHECK(session.open());
+        pump_frames(session);
+        OA_CHECK(session.enter_crusades({}) == ServiceResult::pending);
+        // Until the confirmation only the entry itself is sent.
+        session.pump(0);
+        OA_CHECK(crusades_records().size() == 1);
+        OA_CHECK(crusades_records()[0].find("command=enter_metagame") != std::string::npos);
+        pump_frames(session);
+        OA_CHECK(session.status().crusades_notice == entry.notice);
+        OA_CHECK(session.status().crusades_refused == entry.refused);
+        OA_CHECK(!session.status().crusades_anew); // no war is remembered
+        OA_CHECK(session.territories().map.entered == !entry.refused);
+        const auto records = crusades_records();
+        OA_CHECK(records.size() == (entry.refused ? 1u : 2u));
+        if (!entry.refused && records.size() == 2)
+            OA_CHECK(asks_for(records[1], "2007", "overview"));
+        // Leaving takes the entry's notice away.
+        OA_CHECK(session.leave_crusades() == ServiceResult::pending);
+        OA_CHECK(session.status().crusades_notice.empty());
+        session.shutdown();
+    }
+    std::filesystem::remove_all(install);
+}
+
+/// An install without the Crusades' files: the War Room opens and says why
+/// there is no map.
+void check_missing_territory_install() {
+    const std::filesystem::path folder = oa::test::make_scratch_directory("oa-warroom-missing");
+    WarRoomSession session;
+    SessionConfig config{};
+    config.install_dir = folder.string();
+    config.replay_file = kTerritoryReplay;
+    OA_CHECK(session.configure(config));
+    OA_CHECK(session.open());
+    OA_CHECK(!session.status().territories_loaded);
+    OA_CHECK(session.status().last_status.rfind("Territory map did not load: ", 0) == 0);
+    OA_CHECK(session.enter_crusades({}) == ServiceResult::not_connected);
+    session.shutdown();
+    std::filesystem::remove_all(folder);
+}
+
+/// An install whose definition names no territories: entry asks for none.
+void check_empty_territory_install() {
+    const std::filesystem::path folder = oa::test::make_scratch_directory("oa-warroom-empty");
+    const std::filesystem::path metagame = folder / "Boneyards" / "Metagame";
+    std::filesystem::create_directories(metagame);
+    {
+        std::ofstream def(metagame / "Darien.def", std::ios::binary);
+        def << "{[DarienMap<S:command=world_attribs><S:name=Darien><I:height=4><I:width=6>"
+               "<I:parcels=0><I:borders=1>]}";
+    }
+    const oa::formats::png::Rgb palette[3] = {{255, 204, 0}, {255, 0, 255}, {0, 0, 0}};
+    write_territory_picture(metagame / "Borders.png", palette, std::vector<uint8_t>(24, 1));
+    write_territory_picture(metagame / "ContestedMap.png", palette, std::vector<uint8_t>(24, 1));
+    write_territory_picture(metagame / "HonorMap.png", palette, std::vector<uint8_t>(24, 1));
+    write_territory_picture(metagame / "TerrorMap.png", palette, std::vector<uint8_t>(24, 1));
+
+    WarRoomSession session;
+    SessionConfig config{};
+    config.install_dir = folder.string();
+    config.replay_file = kTerritoryReplay;
+    OA_CHECK(session.configure(config));
+    OA_CHECK(session.open());
+    OA_CHECK(session.status().territories_loaded);
+    OA_CHECK(session.territories().map.territories.empty());
+    pump_frames(session);
+    OA_CHECK(session.enter_crusades({}) == ServiceResult::not_connected);
+    pump_frames(session);
+    OA_CHECK(crusades_records().empty());
+    session.shutdown();
+    std::filesystem::remove_all(folder);
+}
+
 } // namespace
 
 int main() {
     check_session_replay_lifecycle();
+    check_territory_replay();
+    check_crusades_entry();
+    check_missing_territory_install();
+    check_empty_territory_install();
     check_second_login_and_destruction();
     check_leave_at_logged_in_and_shutdown_drain();
     check_sector_clock_and_non_logout_records();

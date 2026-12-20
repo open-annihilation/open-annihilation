@@ -19,6 +19,7 @@
 #include <iostream>
 #include <optional>
 #include <string>
+#include <string_view>
 
 namespace oa::boneyards::kingdoms_warroom {
 namespace {
@@ -123,6 +124,10 @@ bool WarRoomSession::open(std::string* error) {
     drop_replay();
 
     status_ = SessionStatus{};
+    territories_ = kingdoms_crusades::CrusadesData{};
+    last_visit_ = CrusadesVisit{};
+    selected_territory_ = 0;
+    crusades_asked_ = false;
     logged_in_reported_ = false;
     dossier_reported_ = false;
 
@@ -147,6 +152,9 @@ bool WarRoomSession::open(std::string* error) {
     events_.session_changed = [](void* user, const SessionRecord* record) {
         static_cast<WarRoomSession*>(user)->on_session_changed(record);
     };
+    events_.territory_answer = [](void* user, const oa::boneyards::TerritoryAnswer* answer) {
+        static_cast<WarRoomSession*>(user)->on_territory_answer(answer);
+    };
     service_.set_events(service_.user, &events_);
 
     const ActivationResult activated = service_.activate(service_.user);
@@ -162,6 +170,21 @@ bool WarRoomSession::open(std::string* error) {
     }
 
     status_.open = true;
+    if (!config_.install_dir.empty()) {
+        std::string territory_error;
+        if (kingdoms_crusades::load_crusades_data(
+                config_.install_dir, &territories_, &territory_error
+            )) {
+            status_.territories_loaded = true;
+            std::cout << "War Room: territory map loaded (" << territories_.map.territories.size()
+                      << " territories).\n"
+                      << std::flush;
+        } else {
+            status_.last_status = "Territory map did not load: " + territory_error;
+            std::cout << "War Room: territory map did not load: " << territory_error << ".\n"
+                      << std::flush;
+        }
+    }
     profiles_.set_font_folder(
         oa::platform::path_to_utf8(oa::platform::text_font::bundled_font_directory())
     );
@@ -180,6 +203,85 @@ bool WarRoomSession::open(std::string* error) {
         (void)login(request);
     }
     return true;
+}
+
+const kingdoms_crusades::CrusadesData& WarRoomSession::territories() const noexcept {
+    return territories_;
+}
+
+ServiceResult WarRoomSession::request_territory(int32_t terr_id, const char* kind) {
+    if (!status_.open || service_.request_territory_info == nullptr)
+        return ServiceResult::not_connected;
+    return service_.request_territory_info(service_.user, terr_id, kind);
+}
+
+ServiceResult WarRoomSession::enter_crusades(const CrusadesVisit& last) {
+    if (!status_.open || service_.enter_metagame == nullptr || territories_.map.territories.empty())
+        return ServiceResult::not_connected;
+    last_visit_ = last;
+    status_.crusades_notice.clear();
+    status_.crusades_refused = false;
+    selected_territory_ = kingdoms_crusades::opening_territory(territories_.map, last.terr_id);
+    crusades_asked_ = true;
+    if (territories_.map.entered)
+        return request_overview();
+    return service_.enter_metagame(service_.user);
+}
+
+ServiceResult WarRoomSession::leave_crusades() {
+    if (!crusades_asked_ || service_.leave_metagame == nullptr)
+        return ServiceResult::not_connected;
+    crusades_asked_ = false;
+    status_.crusades_notice.clear();
+    return service_.leave_metagame(service_.user);
+}
+
+ServiceResult WarRoomSession::select_territory(int index) {
+    const auto& territories = territories_.map.territories;
+    if (index < 0 || static_cast<std::size_t>(index) >= territories.size())
+        return ServiceResult::failed;
+    selected_territory_ = index;
+    return request_territory(territories[static_cast<std::size_t>(index)].terr_id, "status");
+}
+
+int WarRoomSession::selected_territory() const noexcept {
+    return selected_territory_;
+}
+
+ServiceResult WarRoomSession::request_overview() {
+    return request_territory(
+        territories_.map.territories[static_cast<std::size_t>(selected_territory_)].terr_id,
+        "overview"
+    );
+}
+
+void WarRoomSession::on_territory_answer(const oa::boneyards::TerritoryAnswer* answer) {
+    if (answer == nullptr || !status_.territories_loaded)
+        return;
+    kingdoms_crusades::apply_answer(&territories_, *answer);
+    std::string_view result;
+    for (const auto& field : answer->fields)
+        if (field.key == "result")
+            result = field.value;
+    if (answer->command == "metagame_enter_conf" && !territories_.map.territories.empty())
+        on_crusades_entry(result);
+    else if (answer->command == "metagame_leave_conf" && result == "1")
+        status_.crusades_notice = "Could not logout of metagame. Please try again later";
+}
+
+void WarRoomSession::on_crusades_entry(std::string_view result) {
+    if (result == "1") {
+        status_.crusades_refused = true;
+        status_.crusades_notice = "Could not login to the Darien Crusades. Please try back later";
+        return;
+    }
+    if (result == "2")
+        status_.crusades_notice =
+            "Warning: While attempting to login to metagame, you were already logged in";
+    const std::string& darien = territories_.map.darien_id;
+    status_.crusades_anew =
+        !darien.empty() && !last_visit_.darien_id.empty() && darien != last_visit_.darien_id;
+    (void)request_overview();
 }
 
 ServiceResult WarRoomSession::login(const LoginRequest& request) {
@@ -204,6 +306,7 @@ void WarRoomSession::leave() {
         return;
     status_.open = false;
     status_.closing = true;
+    (void)leave_crusades();
     profiles_.bind(nullptr);
     if (status_.record.level >= SessionLevel::logged_in)
         status_.logout_requested = true;

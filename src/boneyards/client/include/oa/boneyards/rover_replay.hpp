@@ -145,9 +145,14 @@
 //                    or is a profile change (command=set_profile). The delay
 //                    in force applies. A delay of 0 is delivered in that same
 //                    pump
+//   crusades_reply RECORD
+//                    the same for the next request sent to the Crusades
+//                    service (entering, leaving and the territory requests).
+//                    Those requests take these lines in order and never a
+//                    reply line
 //   then RECORD      another inbound record delivered with the reply it
 //                    follows, in the same answer; it is an error unless a
-//                    reply (or another then) came before it
+//                    reply, a crusades_reply or another then came before it
 #pragma once
 
 #include "oa/boneyards/service.hpp"

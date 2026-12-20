@@ -354,6 +354,20 @@ bool rover_matchmaking_answer(const char* offer_id, int32_t accept);
 /// @return true when the command is one of the three matchmaking replies
 bool rover_matchmaking_offer(const RoverField& command, const RoverEntry& entry);
 
+/// Takes one metagame entry for handler 45: the entry confirmation, the
+/// allegiance letters, the activity bytes, the crests and events go to the
+/// callbacks slot 73 stored, the leave confirmation goes to the one slot 74
+/// stored and then drops them all, and every other command goes to the
+/// handler slot 80 registered for it.
+///
+/// @param handlers handler set holding the metagame callbacks
+/// @param command the entry's command field
+/// @param entry the entry's fields
+/// @return true when the command is a metagame command or a registered one
+bool rover_accept_metagame(
+    RoverHandlerSet& handlers, const RoverField& command, const RoverEntry& entry
+);
+
 /// Bytes, terminator included, of a QuickPlay planet name.
 inline constexpr int32_t kRoverQuickPlayPlanetBytes = 16;
 

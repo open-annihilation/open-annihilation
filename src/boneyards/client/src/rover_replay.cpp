@@ -287,12 +287,18 @@ struct InboundRecord {
     int32_t delay;
 };
 
-// A matchmaking or QuickPlay reply that answers the next outbound record whose text contains
-// command=matchmaking_ or command=quickplay_. A chained line was written with `then` and is
-// delivered in the same answer as the reply it follows.
+// Which outbound records a reply line answers.
+enum class ReplyTo : uint8_t {
+    lobby,    // matchmaking, QuickPlay and profile changes (reply)
+    crusades, // the requests to the Crusades service (crusades_reply)
+};
+
+// A reply that answers the next outbound record of its kind. A chained line was written with
+// `then` and is delivered in the same answer as the reply it follows, whatever its own kind.
 struct MatchReply {
     char text[kRecordCapacity]{};
     int32_t delay{};
+    ReplyTo to{};
     bool chained{};
 };
 
@@ -454,8 +460,14 @@ Fetch g_fetches[kMaxFetches];
 std::size_t g_fetch_count = 0;
 // The launch line the next host or join request brings.
 std::size_t g_next_launch = 0;
-// The reply line the next matchmaking outbound brings, together with the `then` lines after it.
-std::size_t g_next_match_reply = 0;
+
+// Where the search for each kind's next reply line begins.
+struct NextReply {
+    std::size_t lobby{};
+    std::size_t crusades{};
+};
+
+NextReply g_next_reply{};
 // The battle list enter_battles opened, and the get_battle it may follow.
 uint32_t g_battles_area = 0;
 RoverBattlesDoneFn g_battles_entered = nullptr;
@@ -1083,7 +1095,8 @@ const char* parse_entry(Script* s, Line* line, ParseState* state) {
         ++s->inbound_count;
         return nullptr;
     }
-    if (std::strcmp(command, "reply") == 0 || std::strcmp(command, "then") == 0) {
+    const bool to_crusades = std::strcmp(command, "crusades_reply") == 0;
+    if (to_crusades || std::strcmp(command, "reply") == 0 || std::strcmp(command, "then") == 0) {
         const bool chained = std::strcmp(command, "then") == 0;
         if (chained && !state->has_match_reply)
             return "then follows a reply";
@@ -1091,9 +1104,12 @@ const char* parse_entry(Script* s, Line* line, ParseState* state) {
             return "too many reply entries";
         MatchReply& match = s->match_replies[s->match_count];
         if (!rest_of_line(line, match.text, sizeof match.text) || match.text[0] != '{')
-            return chained ? "then takes a record" : "reply takes a record";
+            return chained       ? "then takes a record"
+                   : to_crusades ? "crusades_reply takes a record"
+                                 : "reply takes a record";
         match.delay = delay;
         match.chained = chained;
+        match.to = to_crusades ? ReplyTo::crusades : ReplyTo::lobby;
         state->has_match_reply = true;
         ++s->match_count;
         return nullptr;
@@ -1502,11 +1518,12 @@ void deliver_launch(std::size_t index) {
             queue(ReplyKind::inbound, i, g_script.inbound[i].delay);
 }
 
-void answer_matchmaking();
+void answer_outbound(ReplyTo kind);
 
 /// Records, with its text, every record Rover queued for the Boneyards since
 /// the last pump, taking each as the Boneyards would. A matchmaking, QuickPlay
-/// or profile change command takes the next reply line, and the then lines
+/// or profile change command takes the next reply line, a request to the
+/// Crusades service the next crusades_reply line, and each the then lines
 /// chained to it.
 void record_outbound() {
     if (g_rover_state == nullptr)
@@ -1522,7 +1539,9 @@ void record_outbound() {
                 if (std::strstr(sent.text, "command=matchmaking_") != nullptr ||
                     std::strstr(sent.text, "command=quickplay_") != nullptr ||
                     std::strstr(sent.text, "command=set_profile>") != nullptr)
-                    answer_matchmaking();
+                    answer_outbound(ReplyTo::lobby);
+                else if (std::strstr(sent.text, "[Crusades<") != nullptr)
+                    answer_outbound(ReplyTo::crusades);
             }
             rover_record_destroy(&record);
             record_send(sent);
@@ -2055,25 +2074,18 @@ bool ROVER_CALL replay_get_battle(
     return true;
 }
 
-/// Queues the next reply, and every then line chained to it, for the command just sent.
-void answer_matchmaking() {
-    if (g_next_match_reply >= g_script.match_count)
+/// Queues the next reply of a kind, and every then line chained to it, for the command just sent.
+void answer_outbound(ReplyTo kind) {
+    std::size_t& next = kind == ReplyTo::crusades ? g_next_reply.crusades : g_next_reply.lobby;
+    while (next < g_script.match_count &&
+           (g_script.match_replies[next].to != kind || g_script.match_replies[next].chained))
+        ++next;
+    if (next >= g_script.match_count)
         return;
-    if (g_script.match_replies[g_next_match_reply].chained)
-        return;
-    queue(
-        ReplyKind::match_reply, g_next_match_reply, g_script.match_replies[g_next_match_reply].delay
-    );
-    ++g_next_match_reply;
-    while (g_next_match_reply < g_script.match_count &&
-           g_script.match_replies[g_next_match_reply].chained) {
-        queue(
-            ReplyKind::match_reply,
-            g_next_match_reply,
-            g_script.match_replies[g_next_match_reply].delay
-        );
-        ++g_next_match_reply;
-    }
+    do {
+        queue(ReplyKind::match_reply, next, g_script.match_replies[next].delay);
+        ++next;
+    } while (next < g_script.match_count && g_script.match_replies[next].chained);
 }
 
 /// Queues the file's next launch line as the answer to a host or join request,
@@ -2167,7 +2179,7 @@ void reset_replies() {
     g_http_complete = nullptr;
     g_fetch_count = 0;
     g_next_launch = 0;
-    g_next_match_reply = 0;
+    g_next_reply = NextReply{};
     g_battles_area = 0;
     g_battles_entered = nullptr;
     g_battle_info = nullptr;

@@ -343,8 +343,25 @@ typedef void(ROVER_CALL* RoverGameLocatedFn)(
 typedef void(ROVER_CALL* RoverHttpLoginFn)(void*, int32_t);
 /* Called synchronously inside slot 70 with each server's location text. */
 typedef void(ROVER_CALL* RoverAreaEntryFn)(const char* location);
-/* A callback of no fixed signature. Slots 68 and 80 take one and ignore it. */
+/* A callback of no fixed signature. Slot 68 takes one and ignores it. */
 typedef void(ROVER_CALL* RoverOpaqueFn)(void);
+/* The metagame entry confirmation: its result and a bag of all its fields,
+   freed when the callback returns. */
+typedef void(ROVER_CALL* RoverMetagameEnterConfFn)(int32_t result, RoverPropertyBag* fields);
+/* The contested territories' activity: two bytes per territory, as they were
+   sent and not as text. */
+typedef void(ROVER_CALL* RoverTerritoryActivityFn)(const char* info);
+/* The reply to leaving the metagame: its result. */
+typedef void(ROVER_CALL* RoverMetagameLeaveConfFn)(int32_t result);
+/* The territories' crests: the first territory they are for, then the text,
+   eight characters per territory. */
+typedef void(ROVER_CALL* RoverTerritoryCrestsFn)(uint32_t start_id, const char* crests);
+/* A metagame event: the text of its type and a bag of all its fields, freed
+   when the callback returns. */
+typedef void(ROVER_CALL* RoverMetaEventFn)(const char* type, RoverPropertyBag* fields);
+/* A command registered through slot 80: its name and a bag of its fields,
+   freed when the handler returns. */
+typedef void(ROVER_CALL* RoverCommandHandlerFn)(const char* command, RoverPropertyBag* fields);
 
 /* Every interface slot declared once.
  *
@@ -364,10 +381,16 @@ typedef void(ROVER_CALL* RoverOpaqueFn)(void);
  *   find_current_area (71/72): the first selected server's location text
  *   match_area_name (72/73): the last server at the location whose yard master answered,
  *       read as its leading name
- *   enter_metagame..create_house (73-78/74-79): slots the game never calls; they ignore
+ *   enter_metagame (73/74): the Kingdoms game enters the metagame with five
+ *       callbacks (entry confirmation, allegiances, activity, crests, events);
+ *       the Total Annihilation game never calls it and the slot reports false.
+ *   get_house_info..create_house (75-78/76-79): slots the game never calls; they ignore
  *       their arguments. get_house_info's and find_house's type, set_house_info's house_id
  *       and create_house's house_name and crest are tentative, as is the reading of the
- *       leading unnamed words as the callbacks for each request's replies. */
+ *       leading unnamed words as the callbacks for each request's replies.
+ *   queue_command (79/80) and register_command_handler (80/81): the Kingdoms
+ *       game queues service commands and registers their handlers through
+ *       these; the Total Annihilation game never calls them. */
 #define OA_ROVER_INTERFACE_SLOTS(SLOT, KG_SLOT, ROOM_SLOT, ROOM_INFO_FN)                           \
     SLOT(int32_t, check_version, (int32_t iface_version, int32_t build_stamp))                     \
     SLOT(bool, attach, (void))                                                                     \
@@ -678,8 +701,16 @@ typedef void(ROVER_CALL* RoverOpaqueFn)(void);
     SLOT(void, enumerate_areas, (RoverAreaEntryFn location_fn))                                    \
     SLOT(void, find_current_area, (const char** out_location))                                     \
     SLOT(const char*, match_area_name, (void))                                                     \
-    SLOT(bool, enter_metagame, (uint32_t, uint32_t, uint32_t, uint32_t, uint32_t))                 \
-    SLOT(bool, leave_metagame, (uint32_t))                                                         \
+    SLOT(                                                                                          \
+        bool,                                                                                      \
+        enter_metagame,                                                                            \
+        (RoverMetagameEnterConfFn,                                                                 \
+         RoverAllegianceFn,                                                                        \
+         RoverTerritoryActivityFn,                                                                 \
+         RoverTerritoryCrestsFn,                                                                   \
+         RoverMetaEventFn)                                                                         \
+    )                                                                                              \
+    SLOT(bool, leave_metagame, (RoverMetagameLeaveConfFn))                                         \
     SLOT(                                                                                          \
         bool,                                                                                      \
         get_house_info,                                                                            \
@@ -691,7 +722,7 @@ typedef void(ROVER_CALL* RoverOpaqueFn)(void);
         bool, create_house, (uint32_t, const char* house_name, uint32_t crest, void* extra_fields) \
     )                                                                                              \
     SLOT(bool, queue_command, (const char* destination, const char* command, void* extra_fields))  \
-    SLOT(bool, register_command_handler, (const char* command, RoverOpaqueFn handler))             \
+    SLOT(bool, register_command_handler, (const char* command, RoverCommandHandlerFn handler))     \
     SLOT(bool, unregister_command, (const char* command))
 
 #define OA_ROVER_DECL_SLOT(ret, name, params) ret(ROVER_CALL* name) params;

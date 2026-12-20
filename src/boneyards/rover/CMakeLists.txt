@@ -52,6 +52,7 @@ add_library(oa-boneyards-rover STATIC
   src/interface.cpp
   src/link.cpp
   src/lobby.cpp
+  src/metagame.cpp
   src/platform_select.cpp
   src/profile.cpp
   src/profiles.cpp

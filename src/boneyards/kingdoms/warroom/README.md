@@ -10,6 +10,7 @@ Target `oa-boneyards-kingdoms-warroom`, header `oa/boneyards/kingdoms_warroom.hp
 - Without a network connection, the player is first asked whether to go on. Yes opens the War Room and No stays on the connection screen. The check is the one Total Annihilation's Enter Boneyards makes.
 - If the War Room cannot start, the player stays on the connection screen and reads why. The control can be pressed again.
 - Each frame pumps the session so login progress, dossier replies and logout confirmations are delivered while the War Room is open. Waits are measured on the game's clock, not in frames.
+- On open, the Darien territory map is loaded from the installation; the Crusades service is asked for nothing. `enter_crusades` enters the Crusades and, once the entry is confirmed, asks for the overview; a refused entry asks for nothing, and the player's notice stands in the session's status. `leave_crusades` leaves them and keeps the War Room open. `select_territory` and `request_territory` ask for a territory's status, history, map information or recon. The answers refresh the held map while the session pumps, and owner letters repaint it.
 - Viewing a player's profile, editing one's own and changing the registration open over the War Room ([`by-profile`](../ui/screens/by-profile/README.md)). Leaving closes them.
 - Leaving the War Room (pressing Escape or Cancel back to the connection screen, or closing multiplayer) sends logout when logged in and shuts the session down cleanly.
 - When built with `OA_BONEYARDS` off, no extension fills the War Room entry hook, so the connection screen stays open and tells the player "The War Room is not in this build."
@@ -28,7 +29,7 @@ Target `oa-boneyards-kingdoms-warroom`, header `oa/boneyards/kingdoms_warroom.hp
 
 ## Tests
 
-- `boneyards-kingdoms-warroom`: exercises `WarRoomSession` and both extension tables over a recorded Rover replay (login, dossier, pump, the three-second sector wait, leave with logout confirmation and shutdown), the server's port, bad options, the network check, and a client that cannot be loaded, attached or started.
+- `boneyards-kingdoms-warroom`: exercises `WarRoomSession` and both extension tables over a recorded Rover replay (login, dossier, pump, the three-second sector wait, leave with logout confirmation and shutdown), the server's port, bad options, the network check, and a client that cannot be loaded, attached or started. It also loads a made-up territory install and checks that replayed answers and owner letters refresh the held map live, and what each result of the Crusades' entry confirmation tells the player and asks for.
 - `kingdoms-warroom-profiles-data`: plays the running game without a window over a recorded session: a profile's page on the screen, the changes the server receives, the sentences the player reads, a password shown as asterisks, and the question a house member is asked.
 - `native-kingdoms-warroom-entry`: starts `open-annihilation --game kingdoms --headless-check --skip-intro --mute --boneyards-replay ...`, opens the connection screen, presses the War Room control, verifies the Kingdoms session opens and logs in from the replay with `byupdateconsole` shown, and leaves to verify the session closes with the replay's logout request received. A replay file that does not exist must end the start.
 

@@ -900,21 +900,33 @@ void ROVER_CALL rover_find_current_area(const char** out_location); /* 71 */
 /// @return the server's name, or null when none matches or while detached
 const char* ROVER_CALL rover_match_area_name(void); /* 72 */
 
-/// Reports failure; 3.1c queues the request and always reports true.
+/// Enters the metagame (Kingdoms): stores the five reply callbacks, arms
+/// handler 45 and queues enter_metagame to the Crusades service.
 ///
-/// The game never uses this slot, and its five arguments are ignored. ? They are the callbacks for
-/// the metagame replies; slot 74's argument is the last of them.
+/// The Total Annihilation game never uses this slot; under its profile the
+/// slot reports false.
 ///
-/// @return false
-bool ROVER_CALL rover_enter_metagame(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t); /* 73 */
+/// @param enter_conf called with the entry confirmation's result and fields
+/// @param allegiance called with the territories' allegiance letters
+/// @param activity called with two activity bytes per contested territory
+/// @param crests called with eight crest characters per territory
+/// @param event called with each metagame event's type and fields
+/// @return false while detached or under the Total Annihilation profile
+bool ROVER_CALL rover_enter_metagame(
+    RoverMetagameEnterConfFn enter_conf,
+    RoverAllegianceFn allegiance,
+    RoverTerritoryActivityFn activity,
+    RoverTerritoryCrestsFn crests,
+    RoverMetaEventFn event
+); /* 73 */
 
-/// Reports failure; 3.1c queues the request and always reports true.
+/// Leaves the metagame (Kingdoms): queues leave_metagame. The callbacks stay
+/// until the reply arrives; it is given to left, and then handler 45 is
+/// disarmed and every metagame callback dropped.
 ///
-/// The game never uses this slot, and its argument is ignored. ? It is the callback for the reply
-/// to leaving the metagame.
-///
-/// @return false
-bool ROVER_CALL rover_leave_metagame(uint32_t); /* 74 */
+/// @param left called with the leave reply's result
+/// @return false while detached or under the Total Annihilation profile
+bool ROVER_CALL rover_leave_metagame(RoverMetagameLeaveConfFn left); /* 74 */
 
 /// Reports failure; 3.1c queues the request and always reports true.
 ///
@@ -960,32 +972,30 @@ bool ROVER_CALL rover_set_house_info(uint32_t, uint32_t house_id, void* extra_fi
 bool ROVER_CALL
 rover_create_house(uint32_t, const char* house_name, uint32_t crest, void* extra_fields); /* 78 */
 
-/// Reports failure; 3.1c queues the command and always reports true.
+/// Queues a service command with extra fields from a property bag (Kingdoms).
 ///
-/// The game never uses this slot.
-///
-/// @param destination service the command is for; ignored
-/// @param command command name; ignored
-/// @param extra_fields extra request fields; ignored
-/// @return false
+/// @param destination name of the service the command is for
+/// @param command command name
+/// @param extra_fields bag whose entries are added to the request, or null
+/// @return false while detached, under the Total Annihilation profile, or
+///     when the destination names no service
 bool ROVER_CALL
 rover_queue_command(const char* destination, const char* command, void* extra_fields); /* 79 */
 
-/// Reports failure; 3.1c keeps the handler for the command and always reports true.
+/// Registers the handler a service command arrives through (Kingdoms).
+/// Handler 45 offers each matching entry to it with a bag of its fields.
 ///
-/// The game never uses this slot.
-///
-/// @param command command name; ignored
-/// @param handler callback; ignored
-/// @return false
-bool ROVER_CALL rover_register_command_handler(const char* command, RoverOpaqueFn handler); /* 80 */
+/// @param command command name
+/// @param handler called for each entry carrying the command
+/// @return false while detached, under the Total Annihilation profile, or
+///     when the handler table is full
+bool ROVER_CALL
+rover_register_command_handler(const char* command, RoverCommandHandlerFn handler); /* 80 */
 
-/// Reports failure; 3.1c drops the command's handler and always reports true.
+/// Drops a command's registered handler (Kingdoms).
 ///
-/// The game never uses this slot.
-///
-/// @param command command name; ignored
-/// @return false
+/// @param command command name
+/// @return false when no handler is registered for the command
 bool ROVER_CALL rover_unregister_command(const char* command); /* 81 */
 
 /// Brings up sockets and the session with a caller-supplied settings bag and yard master port

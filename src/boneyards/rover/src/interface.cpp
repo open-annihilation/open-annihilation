@@ -4,8 +4,9 @@
 // The Rover interface table and the slots that have no home of their own yet.
 // Each stub reports failure (false, null or the invalid marker), so
 // a host sees a lobby that is unavailable rather than one that half works.
-// The game never uses slots 67, 68 or 73-81, so they and the handlers they
-// arm (43 and 45-49) are left out. Slots 65 and 66, the locators,
+// The game never uses slots 67, 68 or 75-78, so they and the house handlers
+// they would arm (46-49) are left out. The metagame slots (73, 74, 79-81)
+// and handler 45 live in metagame.cpp. Slots 65 and 66, the locators,
 // live with the pages and slot 69, room creation, with the rooms.
 
 #include "slots.h"
@@ -27,14 +28,6 @@ void ROVER_CALL rover_start_http_login(
 void ROVER_CALL rover_request_areas(uint32_t, uint32_t, RoverOpaqueFn) {
 }
 
-bool ROVER_CALL rover_enter_metagame(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t) {
-    return false;
-}
-
-bool ROVER_CALL rover_leave_metagame(uint32_t) {
-    return false;
-}
-
 bool ROVER_CALL rover_get_house_info(uint32_t, uint32_t, uint32_t, uint32_t, const char*, void*) {
     return false;
 }
@@ -48,18 +41,6 @@ bool ROVER_CALL rover_set_house_info(uint32_t, uint32_t, void*) {
 }
 
 bool ROVER_CALL rover_create_house(uint32_t, const char*, uint32_t, void*) {
-    return false;
-}
-
-bool ROVER_CALL rover_queue_command(const char*, const char*, void*) {
-    return false;
-}
-
-bool ROVER_CALL rover_register_command_handler(const char*, RoverOpaqueFn) {
-    return false;
-}
-
-bool ROVER_CALL rover_unregister_command(const char*) {
     return false;
 }
 

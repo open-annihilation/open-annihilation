@@ -754,6 +754,7 @@ void test_profiles() {
         "delay 1\n"
         "profile 9 LOGINNAME string Dan the Man\n"
         "reply {[Rover<S:command=profile_updated><U:user_id=1><I:result=0>]}\n"
+        "crusades_reply {[Rover<S:command=profile_updated><U:user_id=1><I:result=0>]}\n"
         "reply {[Rover<S:command=profile_updated><U:user_id=1><I:result=1>]}\n"
     );
     char error[0x200] = {};
@@ -810,7 +811,7 @@ void test_profiles() {
     pump(service, 3);
     CHECK(rover_replay_sent_count() == before + 1);
 
-    // Each profile change takes the file's next reply.
+    // Each profile change takes the file's next reply, past the Crusades' own.
     ProfileEdits edits{};
     edits.count = 1;
     edits.fields[0].key = "BIOBOX";
@@ -827,6 +828,24 @@ void test_profiles() {
         pump(service, 3);
     }
     CHECK((answers == std::vector<bool>{true, false}));
+    service.close(service.user);
+
+    // Installed again, the file answers from its first reply.
+    pump(service, 3);
+    CHECK(rover_replay_install(path.c_str(), error, sizeof error));
+    *rover_session() = RoverSession{};
+    service = rover_session_service();
+    service.set_events(service.user, &events);
+    CHECK(service.activate(service.user) == ActivationResult::ok);
+    g_sink = Sink{};
+    login(service);
+    pump_until(service, [] { return g_sink.session.level == SessionLevel::dossier_loaded; });
+    answers.clear();
+    CHECK(
+        service.submit_profile(service.user, 1, &edits, updated, &answers) == ServiceResult::pending
+    );
+    pump(service, 3);
+    CHECK((answers == std::vector<bool>{true}));
     service.close(service.user);
     pump(service, 2);
     service.set_events(service.user, nullptr);

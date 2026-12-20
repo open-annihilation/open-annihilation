@@ -688,16 +688,192 @@ void check_pump_message_delay(const RoverKingdomsInterface* table) {
 
 } // namespace
 
+int g_enter_conf_calls = 0;
+int32_t g_enter_result = -1;
+int g_allegiance_calls = 0;
+char g_allegiance_text[64]{};
+int g_activity_calls = 0;
+char g_activity_text[64]{};
+int g_crests_calls = 0;
+char g_crests_text[64]{};
+uint32_t g_crests_start = 0xffffffffu;
+int g_event_calls = 0;
+char g_event_type[32]{};
+int g_left_calls = 0;
+int32_t g_left_result = -1;
+int g_command_calls = 0;
+char g_command_name[32]{};
+
+void ROVER_CALL on_enter_conf(int32_t result, RoverPropertyBag*) {
+    ++g_enter_conf_calls;
+    g_enter_result = result;
+}
+
+void ROVER_CALL on_allegiance(const char* text) {
+    ++g_allegiance_calls;
+    snprintf(g_allegiance_text, sizeof g_allegiance_text, "%s", text ? text : "");
+}
+
+void ROVER_CALL on_activity(const char* text) {
+    ++g_activity_calls;
+    snprintf(g_activity_text, sizeof g_activity_text, "%s", text ? text : "");
+}
+
+void ROVER_CALL on_crests(uint32_t start_id, const char* text) {
+    ++g_crests_calls;
+    snprintf(g_crests_text, sizeof g_crests_text, "%s", text ? text : "");
+    g_crests_start = start_id;
+}
+
+void ROVER_CALL on_event(const char* type, RoverPropertyBag*) {
+    ++g_event_calls;
+    snprintf(g_event_type, sizeof g_event_type, "%s", type ? type : "");
+}
+
+void ROVER_CALL on_left(int32_t result) {
+    ++g_left_calls;
+    g_left_result = result;
+}
+
+void ROVER_CALL on_command(const char* command, RoverPropertyBag*) {
+    ++g_command_calls;
+    snprintf(g_command_name, sizeof g_command_name, "%s", command ? command : "");
+}
+
+/// The metagame slots under both profiles, and handler 45's deliveries.
+void check_metagame_slots(const RoverKingdomsInterface* table) {
+    // Total Annihilation profile: every metagame slot refuses.
+    oa::rover::set_active_profile(&oa::rover::totala_profile());
+    OA_CHECK(
+        !table->enter_metagame(on_enter_conf, on_allegiance, on_activity, on_crests, on_event)
+    );
+    OA_CHECK(!table->queue_command("Crusades", "terr_info_req", nullptr));
+    OA_CHECK(!table->register_command_handler("terr_status", on_command));
+
+    oa::rover::set_active_profile(&oa::rover::kingdoms_profile());
+    OA_CHECK(table->attach());
+    OA_CHECK(table->enter_metagame(on_enter_conf, on_allegiance, on_activity, on_crests, on_event));
+    OA_CHECK(table->register_command_handler("terr_status", on_command));
+    OA_CHECK(!table->register_command_handler("", on_command));
+    OA_CHECK(!table->register_command_handler("no_handler", nullptr));
+    // Sixteen handlers fit; a seventeenth distinct command does not.
+    char name[32]{};
+    for (int at = 0; at < 15; ++at) {
+        snprintf(name, sizeof name, "extra_%d", at);
+        OA_CHECK(table->register_command_handler(name, on_command));
+    }
+    OA_CHECK(!table->register_command_handler("extra_overflow", on_command));
+    OA_CHECK(table->register_command_handler("terr_status", on_command));
+    OA_CHECK(table->unregister_command("extra_14"));
+    OA_CHECK(!table->unregister_command("extra_14"));
+    OA_CHECK(table->register_command_handler("extra_overflow", on_command));
+
+    // The queued territory request carries the service, command and fields.
+    RoverPropertyBag* bag = table->create_property_bag();
+    set_bag_uint(table, bag, "terr_id", 8199);
+    RoverString type_key{};
+    RoverString type_value{};
+    rover_string_assign_text(&type_key, "type", 4);
+    rover_string_assign_text(&type_value, "status", 6);
+    table->set_bag_string(bag, &type_key, &type_value);
+    rover_string_release(&type_value);
+    rover_string_release(&type_key);
+    OA_CHECK(table->queue_command("Crusades", "terr_info_req", bag));
+    table->destroy_property_bag(bag);
+    OA_CHECK(!table->queue_command("NoSuchService", "terr_info_req", nullptr));
+    OA_CHECK(!table->queue_command("Crusades", "", nullptr));
+    bool saw_request = false;
+    for (RoverEventQueue& queue : g_rover_state->outbound) {
+        while (RoverRecord* record = rover_queue_pop(queue)) {
+            char text[1024]{};
+            int32_t length = 0;
+            if (rover_record_format(*record, text, sizeof text - 1, &length) ==
+                RoverRecordStatus::Ok) {
+                text[length] = '\0';
+                if (strstr(text, "command=terr_info_req") != nullptr &&
+                    strstr(text, "<U:terr_id=2007>") != nullptr &&
+                    strstr(text, "type=status") != nullptr)
+                    saw_request = true;
+            }
+            rover_record_destroy(&record);
+        }
+    }
+    OA_CHECK(saw_request);
+
+    deliver_record(table, "{[Rover<S:command=metagame_enter_conf><I:result=3>]}");
+    OA_CHECK(g_enter_conf_calls == 1 && g_enter_result == 3);
+    deliver_record(table, "{[Rover<S:command=terr_allegiance><S:allegiances=HTC>]}");
+    OA_CHECK(g_allegiance_calls == 1 && strcmp(g_allegiance_text, "HTC") == 0);
+    deliver_record(table, "{[Rover<S:command=terr_activity><S:info=a\x81\xe2\xff>]}");
+    OA_CHECK(g_activity_calls == 1 && strcmp(g_activity_text, "a\x81\xe2\xff") == 0);
+    deliver_record(table, "{[Rover<S:command=terr_crests><S:crests=ABCDEFGH><U:start_id=1a>]}");
+    OA_CHECK(g_crests_calls == 1 && strcmp(g_crests_text, "ABCDEFGH") == 0);
+    OA_CHECK(g_crests_start == 0x1a);
+    deliver_record(table, "{[Rover<S:command=terr_crests><S:crests=ZZZZZZZZ>]}");
+    OA_CHECK(g_crests_calls == 2 && g_crests_start == 0);
+    OA_CHECK(!table->register_command_handler("", on_command));
+    deliver_record(table, "{[Rover<S:command=meta_event><S:type=EOW_HONOR>]}");
+    OA_CHECK(g_event_calls == 1 && strcmp(g_event_type, "EOW_HONOR") == 0);
+    deliver_record(table, "{[Rover<S:command=terr_status><U:terr_id=2007>]}");
+    OA_CHECK(g_command_calls == 1 && strcmp(g_command_name, "terr_status") == 0);
+
+    // Asking to leave keeps the callbacks; the confirmation brings its result
+    // and then drops them.
+    OA_CHECK(table->leave_metagame(on_left));
+    deliver_record(table, "{[Rover<S:command=terr_activity><S:info=cd>]}");
+    OA_CHECK(g_activity_calls == 2 && g_left_calls == 0);
+    deliver_record(table, "{[Rover<S:command=metagame_leave_conf><I:result=4>]}");
+    OA_CHECK(g_left_calls == 1 && g_left_result == 4);
+    deliver_record(table, "{[Rover<S:command=terr_activity><S:info=ef>]}");
+    deliver_record(table, "{[Rover<S:command=terr_crests><S:crests=ZZZZZZZZ>]}");
+    deliver_record(table, "{[Rover<S:command=metagame_leave_conf><I:result=5>]}");
+    OA_CHECK(g_activity_calls == 2 && g_crests_calls == 2 && g_left_calls == 1);
+    // Asking to leave alone is enough to hear the confirmation.
+    OA_CHECK(table->leave_metagame(on_left));
+    deliver_record(table, "{[Rover<S:command=metagame_leave_conf><I:result=6>]}");
+    OA_CHECK(g_left_calls == 2 && g_left_result == 6);
+    // Entering again without the entry or crests callbacks drops the old ones.
+    OA_CHECK(table->enter_metagame(on_enter_conf, on_allegiance, on_activity, on_crests, on_event));
+    OA_CHECK(table->enter_metagame(nullptr, on_allegiance, on_activity, nullptr, on_event));
+    deliver_record(table, "{[Rover<S:command=metagame_enter_conf><I:result=9>]}");
+    deliver_record(table, "{[Rover<S:command=terr_crests><S:crests=YYYYYYYY>]}");
+    OA_CHECK(g_enter_conf_calls == 1 && g_crests_calls == 2);
+    OA_CHECK(table->leave_metagame(nullptr));
+    deliver_record(table, "{[Rover<S:command=metagame_leave_conf><I:result=0>]}");
+    OA_CHECK(g_left_calls == 2);
+    // Registering another command re-arms the handler, but the callbacks
+    // dropped on leaving stay dropped.
+    OA_CHECK(table->register_command_handler("terr_status", on_command));
+    deliver_record(table, "{[Rover<S:command=terr_crests><S:crests=QQQQQQQQ>]}");
+    OA_CHECK(g_crests_calls == 2);
+    // An unregistered command is no longer delivered.
+    OA_CHECK(table->unregister_command("terr_status"));
+    deliver_record(table, "{[Rover<S:command=terr_status><U:terr_id=2007>]}");
+    OA_CHECK(g_command_calls == 1);
+    table->detach();
+    // Detached, the Kingdoms slots refuse instead of touching state.
+    OA_CHECK(
+        !table->enter_metagame(on_enter_conf, on_allegiance, on_activity, on_crests, on_event)
+    );
+    OA_CHECK(!table->queue_command("Crusades", "terr_info_req", nullptr));
+    OA_CHECK(!table->register_command_handler("terr_status", on_command));
+    OA_CHECK(!table->unregister_command("terr_status"));
+    OA_CHECK(!table->leave_metagame(on_left));
+}
+
 int main() {
     const auto temporary_value = oa::platform::environment_value("TMPDIR");
     const char* temporary = temporary_value ? temporary_value->c_str() : nullptr;
     char directory[512];
+    // The address suffix keeps parallel copies of this test (which may
+    // share a process id across containers) out of each other's folders.
     snprintf(
         directory,
         sizeof directory,
-        "%s/rover-kingdoms-interface-test-%d",
+        "%s/rover-kingdoms-interface-test-%d-%llx",
         temporary && *temporary ? temporary : ".",
-        static_cast<int>(process_id())
+        static_cast<int>(process_id()),
+        static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(&g_crests_calls) & 0xfffffu)
     );
     make_directory(directory);
     OA_CHECK(change_directory(directory) == 0);
@@ -712,6 +888,7 @@ int main() {
         check_version_truth_table(table);
         check_attach_with_settings_slot(table);
         check_pump_message_delay(table);
+        check_metagame_slots(table);
     }
 
     oa::rover::set_active_profile(nullptr);

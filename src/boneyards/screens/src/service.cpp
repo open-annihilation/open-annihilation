@@ -82,6 +82,18 @@ bool offline_quickplay_take(void*, QuickPlayNotice*) {
     return false;
 }
 
+ServiceResult offline_enter_metagame(void*) {
+    return ServiceResult::not_connected;
+}
+
+ServiceResult offline_leave_metagame(void*) {
+    return ServiceResult::not_connected;
+}
+
+ServiceResult offline_request_territory_info(void*, int32_t, const char*) {
+    return ServiceResult::not_connected;
+}
+
 ServiceResult offline_join_room(void*, uint32_t, uint32_t, const char*, const char*) {
     return ServiceResult::not_connected;
 }
@@ -333,6 +345,12 @@ void boneyards_service_fill_offline(BoneyardsService* s) {
         s->quickplay_answer = offline_quickplay_answer;
     if (s->quickplay_take == nullptr)
         s->quickplay_take = offline_quickplay_take;
+    if (s->request_territory_info == nullptr)
+        s->request_territory_info = offline_request_territory_info;
+    if (s->enter_metagame == nullptr)
+        s->enter_metagame = offline_enter_metagame;
+    if (s->leave_metagame == nullptr)
+        s->leave_metagame = offline_leave_metagame;
 }
 
 BoneyardsService boneyards_offline_service(OfflineServiceState* state) {

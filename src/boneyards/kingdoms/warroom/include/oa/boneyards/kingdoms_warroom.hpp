@@ -8,12 +8,14 @@
 #pragma once
 
 #include "oa/app/shell/extension.hpp"
+#include "oa/boneyards/kingdoms_crusades.hpp"
 #include "oa/boneyards/kingdoms_ui_screens_by_profile.hpp"
 #include "oa/boneyards/service.hpp"
 #include "oa/kingdoms/app/extension.hpp"
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 namespace oa::boneyards::kingdoms_warroom {
 
@@ -32,8 +34,20 @@ struct SessionStatus {
     bool replay_installed{false};          ///< true while a Rover replay is installed
     bool logout_requested{false};          ///< true once leave sent logout while logged in
     bool logout_confirmed{false};          ///< true once a replay confirmed the logout request
+    bool territories_loaded{false};        ///< true once the territory map was loaded
     oa::boneyards::SessionRecord record{}; ///< latest session record reported by Rover
     std::string last_status{};             ///< latest login status line
+    /// What the player is told about entering or leaving the Crusades; empty
+    /// when nothing.
+    std::string crusades_notice{};
+    bool crusades_refused{false}; ///< true once the service refused the entry
+    bool crusades_anew{false};    ///< true when another war runs than on the last visit
+};
+
+/// What the player's settings remember of the last visit to the Crusades.
+struct CrusadesVisit {
+    int32_t terr_id{};       ///< territory selected last; 0 for none
+    std::string darien_id{}; ///< which war it was; empty for none
 };
 
 /// Owns the War Room session on the shared Rover client with the Kingdoms profile.
@@ -106,6 +120,59 @@ class WarRoomSession {
     /// @return session status snapshot
     [[nodiscard]] const SessionStatus& status() const noexcept;
 
+    /// Returns the territory map loaded for this session.
+    ///
+    /// The map is loaded from the installation when the session opens and
+    /// refreshed by the answers of the Crusades service that arrive while it
+    /// pumps. Opening the session asks the service for nothing.
+    ///
+    /// @return the territory data; empty when it was not loaded
+    [[nodiscard]] const kingdoms_crusades::CrusadesData& territories() const noexcept;
+
+    /// Enters the Crusades, as their console does when it opens.
+    ///
+    /// Selects the territory of the last visit, or the liveliest contested
+    /// one, and asks to enter. The confirmation arrives while the session
+    /// pumps: a refused entry tells the player so in
+    /// SessionStatus::crusades_notice, and any other asks for the overview.
+    /// Once entered, a further call selects the territory and asks for the
+    /// overview at once.
+    ///
+    /// @param last what the player's settings remember of the last visit
+    /// @return service result; not_connected when the session is not open or
+    ///     holds no territories
+    [[nodiscard]] ServiceResult enter_crusades(const CrusadesVisit& last);
+
+    /// Asks to leave the Crusades; the War Room session stays open.
+    ///
+    /// The confirmation arrives while the session pumps. When it says the
+    /// leave did not succeed, the player stays in and is told so in
+    /// SessionStatus::crusades_notice.
+    ///
+    /// @return service result; not_connected when the entry was not asked for
+    [[nodiscard]] ServiceResult leave_crusades();
+
+    /// Selects a territory of the map and asks for its status.
+    ///
+    /// @param index place of the territory in the map
+    /// @return service result; failed when the map has no such territory
+    [[nodiscard]] ServiceResult select_territory(int index);
+
+    /// Returns the place of the selected territory in the map.
+    ///
+    /// @return the index; 0 before a selection
+    [[nodiscard]] int selected_territory() const noexcept;
+
+    /// Asks the Crusades service for one territory's information.
+    ///
+    /// The kind is "overview", "status", "history", "mapinfo" or "recon". The
+    /// answer arrives while the session pumps and refreshes the territory.
+    ///
+    /// @param terr_id territory asked about
+    /// @param kind kind of information asked for
+    /// @return service result; not_connected when the session is not open
+    [[nodiscard]] ServiceResult request_territory(int32_t terr_id, const char* kind);
+
     /// Returns the process's War Room session owned by the Kingdoms extension.
     ///
     /// @return the War Room session
@@ -121,6 +188,20 @@ class WarRoomSession {
     ///
     /// @param record latest session record; ignored when null
     void on_session_changed(const oa::boneyards::SessionRecord* record);
+    /// Applies one Crusades answer to the held territory map, and goes on
+    /// with the entry once it is confirmed.
+    ///
+    /// @param answer territory answer; ignored when null or not loaded
+    void on_territory_answer(const oa::boneyards::TerritoryAnswer* answer);
+    /// Takes the entry confirmation: tells the player, then asks for the
+    /// overview unless the entry was refused.
+    ///
+    /// @param result what the confirmation says: "1" refuses, "2" warns
+    void on_crusades_entry(std::string_view result);
+    /// Asks for the overview of the selected territory.
+    ///
+    /// @return service result
+    ServiceResult request_overview();
     /// Installs the configured replay file.
     ///
     /// @param[out] error the option and the reason; may be null
@@ -131,6 +212,10 @@ class WarRoomSession {
 
     SessionConfig config_{};
     SessionStatus status_{};
+    kingdoms_crusades::CrusadesData territories_{}; ///< territory map and its answers
+    CrusadesVisit last_visit_{};                    ///< the visit enter_crusades was given
+    int selected_territory_{};                      ///< place of the selected territory
+    bool crusades_asked_{false}; ///< true from asking to enter until asking to leave
     oa::boneyards::BoneyardsService service_{};
     oa::boneyards::ServiceEvents events_{};
     oa::boneyards::kingdoms_ui_screens_by_profile::ProfileDialogues profiles_{};

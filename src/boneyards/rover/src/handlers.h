@@ -97,9 +97,26 @@ using RoverServerEntryFn = void (*)(
 );
 using RoverFileServerFn = void (*)(const char* host, int32_t port, int32_t type_index);
 
+/// One command handler registered through slot 80.
+struct RoverRegisteredCommand {
+    char command[32]{};
+    RoverCommandHandlerFn handler{};
+};
+
+/// How many command handlers slot 80 holds at once.
+inline constexpr int32_t kRoverRegisteredCommandLimit = 16;
+
 // Which handlers are armed, and what each armed handler calls.
 struct RoverHandlerSet {
     bool active[kRoverHandlerCount]{};
+    RoverMetagameEnterConfFn metagame_enter_conf{};
+    RoverAllegianceFn metagame_allegiance{};
+    RoverTerritoryActivityFn metagame_activity{};
+    RoverTerritoryCrestsFn metagame_crests{};
+    RoverMetaEventFn metagame_event{};
+    RoverMetagameLeaveConfFn metagame_left{};
+    RoverRegisteredCommand registered[kRoverRegisteredCommandLimit]{};
+    int32_t registered_count{};
     RoverConnectResultFn yardmaster_connect{};
     RoverConnectResultFn boneyard_connect{};
     RoverNoticeFn yardmaster_closed{};

@@ -18,6 +18,8 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
+#include <vector>
 
 namespace oa::boneyards {
 
@@ -282,6 +284,19 @@ struct LaunchReport {
     uint32_t area_id = 0;
 };
 
+/// One field of a territory answer.
+struct TerritoryAnswerField {
+    std::string key{};   ///< field key, such as terr_id
+    std::string value{}; ///< field text, or the decimal of a numbered field
+};
+
+/// One answer of the Crusades service: its command, such as terr_status, and
+/// its fields in the order they arrived, every text whole.
+struct TerritoryAnswer {
+    std::string command{};
+    std::vector<TerritoryAnswerField> fields{};
+};
+
 // Where the online client reports what happens while it pumps (and during a
 // login request). Every entry may be null.
 struct ServiceEvents {
@@ -305,6 +320,8 @@ struct ServiceEvents {
     void (*allegiances)(void* user, const char* allegiances);
     void (*activity)(void* user, const char* digits);
     void (*census)(void* user, const CensusReport* report);
+    // An answer or event of the Crusades service; it lives for the call.
+    void (*territory_answer)(void* user, const TerritoryAnswer* answer){};
     // The chat room feeds, field for field as the client reports them. A
     // room-list row (change 0 adds or refreshes, 1 removes) answering a
     // room-list request, the row marked last ending it; the same rows as the
@@ -774,6 +791,17 @@ struct BoneyardsService {
     ServiceResult (*quickplay_answer)(void* user, const char* offer_id, int32_t accept){};
     /// Takes the next status, scan or found copied during a pump. False when none is waiting.
     bool (*quickplay_take)(void* user, QuickPlayNotice* out){};
+    /// Asks the Crusades service for one territory's information: kind is
+    /// "overview", "status", "history", "mapinfo" or "recon", and any other
+    /// fails. Its answers arrive through the territory_answer event.
+    ServiceResult (*request_territory_info)(void* user, int32_t terr_id, const char* kind){};
+    /// Enters the Crusades metagame: the entry confirmation, allegiance
+    /// letters, activity, crests and events arrive through the
+    /// territory_answer event alongside the territory answers.
+    ServiceResult (*enter_metagame)(void* user){};
+    /// Leaves the Crusades metagame. The service's confirmation, a
+    /// metagame_leave_conf answer, is the last one delivered.
+    ServiceResult (*leave_metagame)(void* user){};
 };
 
 // Offline people-list storage used by the offline service.

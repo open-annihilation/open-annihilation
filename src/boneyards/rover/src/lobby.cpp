@@ -15,6 +15,9 @@
 #include "slots.h"
 #include "state.h"
 
+#include <algorithm>
+#include <cstdio>
+
 #include <string.h>
 
 // Seats and the room global flag travel beside the fixed slot callbacks.
@@ -490,6 +493,8 @@ bool rover_offer_lobby_message(
         return accept_user_located(handlers, command, entry);
     case RoverHandlerId::GameLocated:
         return accept_game_located(handlers, command, entry);
+    case RoverHandlerId::Metagame:
+        return rover_accept_metagame(handlers, command, entry);
     default:
         break;
     }

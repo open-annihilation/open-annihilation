@@ -16,6 +16,7 @@
 #include "oa/boneyards/rover_string.hpp"
 #include "oa/rover/launch_overlay.h"
 #include "handlers.h"
+#include "slots.h"
 #include "record.h"
 #include "lobby.h"
 #include "sector_fetch.h"
@@ -33,6 +34,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace oa::boneyards {
 namespace {
@@ -1648,6 +1650,139 @@ bool service_quickplay_take(void*, QuickPlayNotice* out) {
     return true;
 }
 
+/// Collects a command's field bag into a territory answer.
+TerritoryAnswer answer_from_bag(const char* command, RoverPropertyBag* bag) {
+    TerritoryAnswer answer{};
+    answer.command = command;
+    if (bag == nullptr)
+        return answer;
+    for (RoverBagEntry* entry = rover_get_first_bag_entry(bag); entry != nullptr;
+         entry = rover_get_next_bag_entry(bag)) {
+        TerritoryAnswerField field{};
+        RoverString text{};
+        switch (rover_get_entry_type(entry)) {
+        case OA_ROVER_ENTRY_INT: {
+            int32_t held = 0;
+            rover_get_entry_int(entry, &held);
+            field.value = std::to_string(held);
+            break;
+        }
+        case OA_ROVER_ENTRY_UINT: {
+            uint32_t held = 0;
+            rover_get_entry_uint(entry, &held);
+            field.value = std::to_string(held);
+            break;
+        }
+        case OA_ROVER_ENTRY_STRING:
+            if (rover_get_entry_string(entry, &text))
+                field.value = rover_string_text(&text);
+            rover_string_release(&text, true);
+            break;
+        default:
+            continue;
+        }
+        RoverString name{};
+        if (rover_get_entry_name(entry, &name))
+            field.key = rover_string_text(&name);
+        rover_string_release(&name, true);
+        answer.fields.push_back(std::move(field));
+    }
+    return answer;
+}
+
+/// Forwards one answer to the session's territory answer event.
+void forward_territory_answer(const TerritoryAnswer& answer) {
+    const RoverSession* s = &g_session;
+    if (s->events.territory_answer != nullptr)
+        s->events.territory_answer(s->events.user, &answer);
+}
+
+/// The handler slot 80 registers for each territory answer command.
+void ROVER_CALL on_territory_command(const char* command, RoverPropertyBag* fields) {
+    forward_territory_answer(answer_from_bag(command, fields));
+}
+
+void ROVER_CALL on_metagame_enter_conf(int32_t, RoverPropertyBag* fields) {
+    forward_territory_answer(answer_from_bag("metagame_enter_conf", fields));
+}
+
+void ROVER_CALL on_metagame_leave_conf(int32_t result) {
+    forward_territory_answer({"metagame_leave_conf", {{"result", std::to_string(result)}}});
+}
+
+void ROVER_CALL on_metagame_allegiance(const char* allegiances) {
+    forward_territory_answer({"terr_allegiance", {{"allegiances", allegiances}}});
+}
+
+void ROVER_CALL on_metagame_activity(const char* info) {
+    forward_territory_answer({"terr_activity", {{"info", info}}});
+}
+
+void ROVER_CALL on_metagame_crests(uint32_t start_id, const char* crests) {
+    forward_territory_answer(
+        {"terr_crests", {{"start_id", std::to_string(start_id)}, {"crests", crests}}}
+    );
+}
+
+void ROVER_CALL on_metagame_event(const char*, RoverPropertyBag* fields) {
+    forward_territory_answer(answer_from_bag("meta_event", fields));
+}
+
+ServiceResult service_enter_metagame(void*) {
+    return accepted(rover_enter_metagame(
+        on_metagame_enter_conf,
+        on_metagame_allegiance,
+        on_metagame_activity,
+        on_metagame_crests,
+        on_metagame_event
+    ));
+}
+
+ServiceResult service_leave_metagame(void*) {
+    return accepted(rover_leave_metagame(on_metagame_leave_conf));
+}
+
+/// The command that answers a request for one kind of territory information.
+struct TerritoryRequestKind {
+    const char* kind{};
+    const char* answer{};
+};
+
+constexpr TerritoryRequestKind kTerritoryRequestKinds[] = {
+    {"overview", "metagame_overview"},
+    {"status", "terr_status"},
+    {"history", "terr_hist"},
+    {"mapinfo", "metagame_mapinfo"},
+    {"recon", "terr_recon"},
+};
+
+ServiceResult service_request_territory_info(void*, int32_t terr_id, const char* kind) {
+    const char* answer = nullptr;
+    for (const TerritoryRequestKind& known : kTerritoryRequestKinds)
+        if (kind != nullptr && std::strcmp(known.kind, kind) == 0)
+            answer = known.answer;
+    if (answer == nullptr)
+        return ServiceResult::failed;
+    RoverPropertyBag* bag = rover_create_property_bag();
+    if (bag == nullptr)
+        return ServiceResult::failed;
+    RoverString id_key{};
+    rover_string_assign(&id_key, "terr_id", 7);
+    rover_set_field_uint(bag, &id_key, static_cast<uint32_t>(terr_id));
+    rover_string_release(&id_key, true);
+    RoverString type_key{};
+    rover_string_assign(&type_key, "type", 4);
+    RoverString type_value{};
+    rover_string_assign(&type_value, kind, static_cast<uint32_t>(std::strlen(kind)));
+    rover_set_bag_string(bag, &type_key, &type_value);
+    rover_string_release(&type_value, true);
+    rover_string_release(&type_key, true);
+    const bool queued = rover_register_command_handler(answer, on_territory_command) &&
+                        rover_queue_command("Crusades", "terr_info_req", bag);
+    rover_destroy_property_bag(bag);
+    return accepted(queued);
+}
+
 } // namespace
 
 RoverSession* rover_session() {
@@ -1732,6 +1867,9 @@ BoneyardsService rover_session_service(const oa::rover::GameProfile& profile) {
     service.quickplay_cancel = service_quickplay_cancel;
     service.quickplay_answer = service_quickplay_answer;
     service.quickplay_take = service_quickplay_take;
+    service.request_territory_info = service_request_territory_info;
+    service.enter_metagame = service_enter_metagame;
+    service.leave_metagame = service_leave_metagame;
     // A test that zeroes the session does not clear these queues. Installing the service does.
     rover_matchmaking_set_handlers(on_matchmaking_status, on_matchmaking_found, on_matchmaking_go);
     clear_match_notices();
