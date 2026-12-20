@@ -12,6 +12,7 @@
 #include "oa/app/shell/render_policy.hpp"
 #include "oa/app/shell/user_folder.hpp"
 #include "oa/app/shell/scaled_world.hpp"
+#include "oa/audio/sound_output.hpp"
 #include "oa/kingdoms/present/output.hpp"
 #include "oa/platform/machine.hpp"
 #include "oa/platform/display_modes/sdl.hpp"
@@ -93,6 +94,8 @@ struct Window::Parts {
     oa::app::TiledTexture texture{};
     /// SDL subsystems opened by this window, including those shared with the shell.
     SDL_InitFlags subsystems{};
+    /// True from open() until SDL_Quit() finishes the session this window started.
+    bool sdl_started{};
     /// Pads connected while this menu is open.
     std::map<SDL_JoystickID, std::unique_ptr<SDL_Gamepad, decltype(&SDL_CloseGamepad)>> pads{};
     bool uploaded{};
@@ -127,6 +130,7 @@ void Window::open(
     if (!SDL_Init(SDL_INIT_VIDEO))
         throw std::runtime_error(std::string("SDL_Init: ") + SDL_GetError());
     parts.subsystems = SDL_INIT_VIDEO;
+    parts.sdl_started = true;
     // Gamepads are optional. SDL sends one added event per connected pad.
     if (SDL_InitSubSystem(SDL_INIT_GAMEPAD))
         parts.subsystems |= SDL_INIT_GAMEPAD;
@@ -532,13 +536,17 @@ void Window::close() noexcept {
         SDL_DestroyWindow(parts.window);
         parts.window = nullptr;
     }
-    // A switch may leave another owner of the input devices. Release our
-    // references and finish SDL only if the window was its last user.
+    // A switch may leave another owner of SDL's subsystems (for instance
+    // audio while the runtime still tears down). Release our references and
+    // finish SDL once nothing is left initialised.
     if (parts.subsystems) {
         SDL_QuitSubSystem(parts.subsystems);
         parts.subsystems = 0;
-        if (!SDL_WasInit(0))
-            SDL_Quit();
+    }
+    if (parts.sdl_started && !SDL_WasInit(0)) {
+        oa::audio::settle_sound_output();
+        SDL_Quit();
+        parts.sdl_started = false;
     }
 }
 

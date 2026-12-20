@@ -607,8 +607,7 @@ struct HostDisplay {
         // Something is on screen as soon as the renderer exists. The setup or
         // the menu replaces this frame; start-up work after here can run
         // with the window already up.
-        launch_frame().window = window;
-        launch_frame().renderer = renderer_host.renderer();
+        launch_frame() = {window, renderer_host.renderer(), false, false};
         draw_launch_frame();
         oa::platform::log_files::note_timing_span("display and renderer probe", probe_began);
     }
@@ -630,11 +629,11 @@ struct HostDisplay {
         if (window != nullptr)
             SDL_DestroyWindow(window);
         window = nullptr;
-        if (active) {
-            // A sound stopped as the game ends fades out before SDL closes the device.
-            oa::audio::settle_sound_output();
+        // A sound stopped as the game ends fades out and closes its device
+        // before SDL shuts down, including in a headless run with dummy audio.
+        oa::audio::settle_sound_output();
+        if (active)
             SDL_Quit();
-        }
     }
 };
 
@@ -3313,9 +3312,19 @@ std::vector<automation::InputEvent> choice_events(const fs::path& path) {
     return *events;
 }
 
+/// Per-process start-up state kept across game switches: the instance lock
+/// stays held until the process exits, and the one-shot update guard, log,
+/// file hand-off, file-type registration and import recovery run at most once.
+struct ProcessStartup {
+    bool begun{};
+    std::unique_ptr<package_install::FileLock> instance_lock{};
+    GameFilesStart game_files{};
+};
+
 /// Runs the TA frontend, including any mod restarts, until the player quits or switches.
 int run_totala(
     GameLibrary& games,
+    ProcessStartup& startup,
     int argc,
     char** argv,
     Options parsed,
@@ -3327,107 +3336,119 @@ int run_totala(
     // The restart after an update may name the player's own preferences
     // file; that start is the player's own, from the guard below on.
     forget_own_preferences_file(parsed);
-    // macOS and Windows count an unconfirmed start before a mod, the
-    // game's files or SDL's video are touched. A helper that was started
-    // puts the kept version back, and this process leaves.
-    if (guard_unconfirmed_start(argc, argv, parsed) == 0)
-        return 0;
-    // The Game files screen's check installs its scripted platform
-    // before anything reads the hooks.
-    if constexpr (self_checks_built)
-        if (parsed.check_game_files)
-            install_game_files_check(parsed);
-    // --print-profile prints the resolved mod profile and stops.
-    if (parsed.print_profile) {
-        const int status = print_mod_profile(
-            parsed.mod_file,
-            parsed.mod_dir.empty() ? parsed.game_dir : parsed.mod_dir,
-            parsed.accept_unimplemented_hacks,
-            std::cout,
-            std::cerr
-        );
-        // The version follows the profile, so a reader of the profile's
-        // JSON still finds it at the start of the output.
-        std::cout << running_engine_version_line() << '\n';
-        return status;
-    }
-    // --benchmark-suite plays each run in a child process of this
-    // program, with its own preferences, data and log folders; this
-    // process opens no window and touches no game files of its own.
-    if (!parsed.benchmark_suite.empty()) {
-        namespace suite = oa::app::benchmark_suite;
-        suite::Request request;
-        std::string refusal;
-        if (!suite::choose_scenes(
-                parsed.benchmark_suite, parsed.benchmark_runs, request.choice, refusal
-            ))
-            throw std::runtime_error(refusal);
-        if (!parsed.benchmark_resolution.empty())
-            request.choice.resolution = parsed.benchmark_resolution;
-        request.choice.shots = parsed.benchmark_shots;
-        request.out = parsed.benchmark_out;
-        request.check = parsed.benchmark_check;
-        request.program = oa::platform::program_executable();
-        request.game_dir = parsed.game_dir;
-        request.mod_dir = parsed.mod_dir;
+    if (!startup.begun) {
+        // macOS and Windows count an unconfirmed start before a mod, the
+        // game's files or SDL's video are touched. A helper that was started
+        // puts the kept version back, and this process leaves.
+        if (guard_unconfirmed_start(argc, argv, parsed) == 0)
+            return 0;
+        // The Game files screen's check installs its scripted platform
+        // before anything reads the hooks.
+        if constexpr (self_checks_built)
+            if (parsed.check_game_files)
+                install_game_files_check(parsed);
+        // --print-profile prints the resolved mod profile and stops.
+        if (parsed.print_profile) {
+            const int status = print_mod_profile(
+                parsed.mod_file,
+                parsed.mod_dir.empty() ? parsed.game_dir : parsed.mod_dir,
+                parsed.accept_unimplemented_hacks,
+                std::cout,
+                std::cerr
+            );
+            // The version follows the profile, so a reader of the profile's
+            // JSON still finds it at the start of the output.
+            std::cout << running_engine_version_line() << '\n';
+            return status;
+        }
+        // --benchmark-suite plays each run in a child process of this
+        // program, with its own preferences, data and log folders; this
+        // process opens no window and touches no game files of its own.
+        if (!parsed.benchmark_suite.empty()) {
+            namespace suite = oa::app::benchmark_suite;
+            suite::Request request;
+            std::string refusal;
+            if (!suite::choose_scenes(
+                    parsed.benchmark_suite, parsed.benchmark_runs, request.choice, refusal
+                ))
+                throw std::runtime_error(refusal);
+            if (!parsed.benchmark_resolution.empty())
+                request.choice.resolution = parsed.benchmark_resolution;
+            request.choice.shots = parsed.benchmark_shots;
+            request.out = parsed.benchmark_out;
+            request.check = parsed.benchmark_check;
+            request.program = oa::platform::program_executable();
+            request.game_dir = parsed.game_dir;
+            request.mod_dir = parsed.mod_dir;
 #ifdef OA_ENGINE_VERSION
-        request.engine_version = OA_ENGINE_VERSION;
+            request.engine_version = OA_ENGINE_VERSION;
 #endif
-        request.engine_build = OA_ENGINE_BUILD;
-        request.version_line = running_engine_version_line();
-        return suite::run(request, std::cout);
-    }
-    if (!parsed.check_content_copy.empty())
-        return run_content_copy_check(parsed.check_content_copy);
-    if (!parsed.check_installer.empty())
-        return run_installer_check(parsed.check_installer);
-    // --status-stdout keeps the standard output the process was started
-    // with, then the log takes both streams, so the status lines are the
-    // only text on that output. --mcp keeps both standard streams the
-    // same way, so the protocol is the only text on that output and the
-    // game's log does not take the pipe a client is reading. --log-dir
-    // names the folder for any run. A game started for play logs to the
-    // logs folder: from a terminal or the desktop, and from a launcher
-    // that hands it pipes it may never read (keeps_log_in_folder).
-    // Checks, benchmarks and other scripted runs keep their output where
-    // it goes, and so does a run whose output goes to a file or to a
-    // test's pipe. --list-content keeps that standard output too, for
-    // its listing, whatever takes the log.
-    const bool mcp_stdio = oa::app::mcp::stdio_wanted();
-    if (automation::status_stdout_wanted() || mcp_stdio) {
-        if (automation::status_stdout_wanted())
+            request.engine_build = OA_ENGINE_BUILD;
+            request.version_line = running_engine_version_line();
+            return suite::run(request, std::cout);
+        }
+        if (!parsed.check_content_copy.empty())
+            return run_content_copy_check(parsed.check_content_copy);
+        if (!parsed.check_installer.empty())
+            return run_installer_check(parsed.check_installer);
+        // --status-stdout keeps the standard output the process was started
+        // with, then the log takes both streams, so the status lines are the
+        // only text on that output. --mcp keeps both standard streams the
+        // same way, so the protocol is the only text on that output and the
+        // game's log does not take the pipe a client is reading. --log-dir
+        // names the folder for any run. A game started for play logs to the
+        // logs folder: from a terminal or the desktop, and from a launcher
+        // that hands it pipes it may never read (keeps_log_in_folder).
+        // Checks, benchmarks and other scripted runs keep their output where
+        // it goes, and so does a run whose output goes to a file or to a
+        // test's pipe. --list-content keeps that standard output too, for
+        // its listing, whatever takes the log.
+        const bool mcp_stdio = oa::app::mcp::stdio_wanted();
+        if (automation::status_stdout_wanted() || mcp_stdio) {
+            if (automation::status_stdout_wanted())
+                automation::capture_status_stdout();
+            if (mcp_stdio)
+                oa::app::mcp::capture_stdio();
+            oa::platform::log_files::hold_lines_for_log();
+        } else if (netgame_context().options.list_content) {
             automation::capture_status_stdout();
-        if (mcp_stdio)
-            oa::app::mcp::capture_stdio();
-        oa::platform::log_files::hold_lines_for_log();
-    } else if (netgame_context().options.list_content) {
-        automation::capture_status_stdout();
+        }
+        if (parsed.log_dir)
+            start_log_in(*parsed.log_dir);
+        else if (automation::status_stdout_wanted() || mcp_stdio || keeps_log_in_folder(parsed))
+            start_log();
+        oa::platform::log_files::note_timing_at("process start", process_started_ms);
+        if (automation::status_following())
+            automation::begin_status_lines(running_engine_version_line());
+        // The files the start carries are opened once the main menu shows,
+        // unless another copy already runs and takes them.
+        if (hand_over_or_lock(parsed, startup.instance_lock)) {
+            const int code = automation::status_exit_code(0);
+            automation::finish_status_lines(code);
+            return code;
+        }
+        // A file this copy opens itself waits for its question, which a run
+        // nobody watches never shows: it is refused, not left in the inbox.
+        refuse_files_nobody_answers(parsed, unattended_display());
+        for (const auto& file : parsed.open_files)
+            package_install::post_opened_file(file);
+        register_file_types_for_player(parsed);
+        // Where the platform brings game files in, what a stopped import or
+        // a change waiting for this start left is taken up before the
+        // folder is looked for.
+        startup.game_files = start_game_files(parsed);
+        startup.begun = true;
+    } else if (startup.game_files.installed) {
+        startup.game_files.recovery = {};
+        if (!parsed.unattended || parsed.preferences_file) {
+            startup.game_files.values =
+                oa::platform::preferences::load(preference_file(parsed.preferences_file));
+            startup.game_files.backed_up =
+                oa::ui::engine_settings::read_settings(startup.game_files.values, {}, false)
+                    .game_files_backed_up;
+        }
     }
-    if (parsed.log_dir)
-        start_log_in(*parsed.log_dir);
-    else if (automation::status_stdout_wanted() || mcp_stdio || keeps_log_in_folder(parsed))
-        start_log();
-    oa::platform::log_files::note_timing_at("process start", process_started_ms);
-    if (automation::status_following())
-        automation::begin_status_lines(running_engine_version_line());
-    // The files the start carries are opened once the main menu shows,
-    // unless another copy already runs and takes them.
-    std::unique_ptr<package_install::FileLock> instance_lock;
-    if (hand_over_or_lock(parsed, instance_lock)) {
-        const int code = automation::status_exit_code(0);
-        automation::finish_status_lines(code);
-        return code;
-    }
-    // A file this copy opens itself waits for its question, which a run
-    // nobody watches never shows: it is refused, not left in the inbox.
-    refuse_files_nobody_answers(parsed, unattended_display());
-    for (const auto& file : parsed.open_files)
-        package_install::post_opened_file(file);
-    register_file_types_for_player(parsed);
-    // Where the platform brings game files in, what a stopped import or
-    // a change waiting for this start left is taken up before the
-    // folder is looked for.
-    GameFilesStart game_files = start_game_files(parsed);
+    GameFilesStart& game_files = startup.game_files;
     // The content check plays the player's copy, so Core Contingency's
     // maps can leave the skirmish list. --game-dir is only the source of
     // that copy: an unattended start would refuse to make it.
@@ -3495,7 +3516,8 @@ int run_totala(
         if (status != kSoftRestartStatus) {
             package_install::finish_pending_change(change);
             const int code = automation::status_exit_code(status);
-            automation::finish_status_lines(code);
+            if (!games.requested)
+                automation::finish_status_lines(code);
             return code;
         }
         package_install::finish_pending_change(change);
@@ -3691,6 +3713,7 @@ int main(int argc, char** argv) {
             download,
             parsed
         };
+        ProcessStartup startup;
         for (;;) {
             games.requested.reset();
             apply_float_mode(game);
@@ -3757,6 +3780,11 @@ int main(int argc, char** argv) {
                 // The menu keeps its canvas. The shell sizes the window and dialogs.
                 if (options.window_resolution)
                     std::erase(options.command_words, "--resolution");
+                // Shell automation flags are served by TA when switching in one process.
+                if (!forced && options.remote_controlled) {
+                    std::erase(options.command_words, "--fark");
+                    std::erase(options.command_words, "--fark-file");
+                }
                 apply_stored_interface_language(options);
                 bool cancelled = false;
                 result = game_files::start_named_game(
@@ -3788,11 +3816,13 @@ int main(int argc, char** argv) {
                 );
                 if (cancelled) {
                     menus::set_switch_hooks({});
+                    automation::finish_status_lines(0);
                     return 0;
                 }
                 if (result)
                     result = game_files_status(options, *result);
-                parsed.input_events.clear();
+                if (!options.remote_controlled)
+                    parsed.input_events.clear();
             }
             if (!result) {
                 if (!options.terrain_map.empty()) {
@@ -3822,13 +3852,16 @@ int main(int argc, char** argv) {
                     set_game_files_overlay(overlay);
                 }
                 options.input_events.clear();
-                result = run_totala(games, argc, argv, options, extensions, process_started_ms);
+                result =
+                    run_totala(games, startup, argc, argv, options, extensions, process_started_ms);
             }
             menus::set_switch_hooks({});
             if (!float_mode_is_active(game))
                 throw std::runtime_error("The game changed its floating-point precision");
-            if (*result != 0)
+            if (*result != 0) {
+                automation::finish_status_lines(*result);
                 return *result;
+            }
             if (profile && !forced &&
                 (attended || discovered_only_kingdoms || switched || games.requested || ask)) {
                 const auto file = preference_file(parsed.preferences_file);
@@ -3839,8 +3872,10 @@ int main(int argc, char** argv) {
                 prefs::remember_last_game(saved, ids[static_cast<size_t>(games.playing)]);
                 prefs::save(file, saved);
             }
-            if (!games.requested)
+            if (!games.requested) {
+                automation::finish_status_lines(0);
                 return 0;
+            }
             games.playing = *games.requested;
             game = games.playing == Slot::kingdoms || games.playing == Slot::kingdoms_demo
                        ? GameId::kingdoms

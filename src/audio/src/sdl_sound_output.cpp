@@ -11,6 +11,7 @@
 #include <SDL3/SDL.h>
 
 #include <atomic>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -37,19 +38,16 @@ uint64_t frames_ns(uint64_t frames, uint64_t rate) noexcept {
 class SdlOutput final : public SoundOutput {
   public:
 
-    SdlOutput() : mutex_(SDL_CreateMutex()), mixer_(MixerLock{this, lock_thunk, unlock_thunk}) {}
+    SdlOutput() : mixer_(MixerLock{this, lock_thunk, unlock_thunk}) {}
 
     // Every stream of the mixer must have been destroyed first.
-    ~SdlOutput() override {
-        close_device();
-        if (mutex_ != nullptr)
-            SDL_DestroyMutex(mutex_);
-    }
+    ~SdlOutput() override { close_device(); }
 
     SdlOutput(const SdlOutput&) = delete;
     SdlOutput& operator=(const SdlOutput&) = delete;
 
     bool start(std::string& error) override {
+        drop_if_audio_quit();
         if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
             error = SDL_GetError();
             return false;
@@ -63,12 +61,14 @@ class SdlOutput final : public SoundOutput {
     }
 
     void stop() override {
+        drop_if_audio_quit();
         if (start_count_ > 0)
             --start_count_;
         // The device closes with the last start once no stream is left to play on it.
         if (start_count_ == 0 && mixer_.stream_count() == 0)
             close_device();
-        SDL_QuitSubSystem(SDL_INIT_AUDIO);
+        if (SDL_WasInit(SDL_INIT_AUDIO) != 0)
+            SDL_QuitSubSystem(SDL_INIT_AUDIO);
     }
 
     bool started() const override { return SDL_WasInit(SDL_INIT_AUDIO) != 0; }
@@ -88,13 +88,23 @@ class SdlOutput final : public SoundOutput {
 
     std::string last_error() const override { return SDL_GetError(); }
 
-    void settle() override { wait_for_fades(); }
+    void settle() override {
+        drop_if_audio_quit();
+        if (mixer_.stream_count() == 0)
+            close_device();
+        else
+            wait_for_fades();
+    }
 
     std::string take_log() override {
         std::string log;
         log.swap(opened_log_);
         if (device_ == nullptr)
             return log;
+        if (SDL_WasInit(SDL_INIT_AUDIO) == 0) {
+            drop_if_audio_quit();
+            return log;
+        }
         const uint64_t now = SDL_GetTicks();
         if (now - last_report_ms_ < late_feed_report_ms)
             return log;
@@ -116,14 +126,12 @@ class SdlOutput final : public SoundOutput {
     /// Takes the mixer's lock, which the thread holding it may take again.
     ///
     /// @param output the SdlOutput
-    static void lock_thunk(void* output) { SDL_LockMutex(static_cast<SdlOutput*>(output)->mutex_); }
+    static void lock_thunk(void* output) { static_cast<SdlOutput*>(output)->mutex_.lock(); }
 
     /// Releases one hold of the mixer's lock.
     ///
     /// @param output the SdlOutput
-    static void unlock_thunk(void* output) {
-        SDL_UnlockMutex(static_cast<SdlOutput*>(output)->mutex_);
-    }
+    static void unlock_thunk(void* output) { static_cast<SdlOutput*>(output)->mutex_.unlock(); }
 
     /// Mixes what SDL asks for; runs on SDL's audio thread.
     ///
@@ -182,6 +190,19 @@ class SdlOutput final : public SoundOutput {
                std::to_string(mixer_output_rate) + " Hz\n";
     }
 
+    /// Forgets the device stream and any stale start count once SDL's audio
+    /// subsystem is no longer initialised, since SDL_Quit destroys its streams.
+    void drop_if_audio_quit() noexcept {
+        if (SDL_WasInit(SDL_INIT_AUDIO) == 0) {
+            device_ = nullptr;
+            start_count_ = 0;
+            opened_log_.clear();
+            device_log_.clear();
+            period_ns_.store(0, std::memory_order_relaxed);
+            last_report_ms_ = 0;
+        }
+    }
+
     /// Opens the device stream that plays the mix, unless it is open.
     ///
     /// The stream holds a start of SDL's audio subsystem of its own, so it
@@ -191,14 +212,9 @@ class SdlOutput final : public SoundOutput {
     /// @param[out] error why it cannot be opened; untouched on success
     /// @return true when the device stream is open
     bool open_device(std::string& error) {
-        if (device_ != nullptr && SDL_WasInit(SDL_INIT_AUDIO) == 0)
-            device_ = nullptr; // SDL has quit, and its streams with it
+        drop_if_audio_quit();
         if (device_ != nullptr)
             return true;
-        if (mutex_ == nullptr) {
-            error = "cannot make the sound output's lock";
-            return false;
-        }
         if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
             error = SDL_GetError();
             return false;
@@ -250,14 +266,18 @@ class SdlOutput final : public SoundOutput {
             SDL_QuitSubSystem(SDL_INIT_AUDIO);
         }
         device_ = nullptr;
+        opened_log_.clear();
+        device_log_.clear();
+        period_ns_.store(0, std::memory_order_relaxed);
+        last_report_ms_ = 0;
     }
 
-    SDL_Mutex* mutex_{};         ///< the mixer's lock
-    SoftwareMixer mixer_;        ///< mixes every stream
-    SDL_AudioStream* device_{};  ///< the stream SDL plays the mix from
-    std::vector<int16_t> mixed_; ///< one call's mix, for SDL's audio thread
-    uint32_t start_count_{};     ///< start() calls not yet matched by stop()
-    FeedTimer feeds_;            ///< times the device's requests for sound
+    std::recursive_mutex mutex_{}; ///< the mixer's lock, independent of SDL's lifetime
+    SoftwareMixer mixer_;          ///< mixes every stream
+    SDL_AudioStream* device_{};    ///< the stream SDL plays the mix from
+    std::vector<int16_t> mixed_;   ///< one call's mix, for SDL's audio thread
+    uint32_t start_count_{};       ///< start() calls not yet matched by stop()
+    FeedTimer feeds_;              ///< times the device's requests for sound
     /// How long the sound the device takes at a time plays, in nanoseconds.
     std::atomic<uint64_t> period_ns_{};
     std::string opened_log_;    ///< lines about devices opened, not yet logged

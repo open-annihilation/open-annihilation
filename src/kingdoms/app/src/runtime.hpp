@@ -86,7 +86,6 @@ struct Runtime {
     bool demo{};
     bool skip_intro{};
     bool intro_played{};
-    Cinema cinema{};
     /// The name shown in the window and the start report.
     std::string_view title{oa::platform::kingdoms().name};
     std::string_view version{version_text};
@@ -158,8 +157,12 @@ struct Runtime {
     /// Held scancodes across steps without an SDL event queue.
     std::array<bool, oa::app::automation::scancode_limit> held_keys{};
 
+    /// Owned first so reverse destruction tears down sound, cinema and every
+    /// audio stream before the window finishes SDL.
+    std::unique_ptr<Window> window{};
     std::unique_ptr<oa::AssetStore> store{};
     std::unique_ptr<GameSound> sound{};
+    Cinema cinema{};
     std::size_t archives_mounted{0};
     oa::kingdoms::ui::shell::OpenedScreen screen{};
     /// The terrain snapshot or the menu with the cursor over it.
@@ -277,7 +280,6 @@ struct Runtime {
     /// One line for each of the menu's controls: what it is and what of it
     /// is drawn.
     std::vector<std::string> controls{};
-    std::unique_ptr<Window> window{};
     std::string problem{};
     std::size_t frames_drawn{0};
     bool changed{true};

@@ -228,6 +228,15 @@ if(BUILD_TESTING AND TARGET oa-game AND IS_DIRECTORY "${OA_GAME_DIR}")
         $<TARGET_FILE:oa-game> "${OA_GAME_DIR}" "${oa_automation_checks}")
       set_tests_properties(native-games-automation-switch PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
         ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software;OA_GAME_DIR=${OA_GAME_DIR};OA_KINGDOMS_GAME_DIR=${OA_KINGDOMS_GAME_DIR}")
+      # Real dummy-driver windows and audio across repeated TA <-> Kingdoms
+      # switches in one process, in both starting orders.
+      add_test(NAME native-games-switch-roundtrip COMMAND ${Python3_EXECUTABLE}
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_game_switch_roundtrip.py"
+        --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
+        --scratch-root "${oa_automation_checks}")
+      set_tests_properties(native-games-switch-roundtrip PROPERTIES
+        TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
+        ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software;OA_GAME_DIR=${OA_GAME_DIR};OA_KINGDOMS_GAME_DIR=${OA_KINGDOMS_GAME_DIR}")
     endif()
     # Each control of Settings, the Library and the key editor pressed at the
     # centre of where it is drawn, at every Interface size and Window size

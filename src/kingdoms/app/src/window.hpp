@@ -136,7 +136,8 @@ class Window {
     );
 
     /// Destroys the texture, the renderer and the window, and stops SDL's
-    /// video. Nothing happens a second time.
+    /// video. Finishes SDL once no other subsystem of this session remains
+    /// initialised; a later call after SDL has finished does nothing.
     void close() noexcept;
     /// Shows the discovered game folder in the system file manager.
     void show_folder(const std::filesystem::path& folder, const oa::app::FolderOpenerHooks* opener);
