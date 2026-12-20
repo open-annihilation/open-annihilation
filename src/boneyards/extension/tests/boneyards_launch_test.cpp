@@ -974,6 +974,18 @@ void test_tunnel_exits() {
     check(install_refused_route(), "the route installs again after quitting");
     boneyards_runtime_released();
     check(oa::netgame::sock::overlay_route() == nullptr, "releasing the runtime drops the route");
+
+    // Pumping a route whose relay refuses the connection posts the failure
+    // line to the battle.
+    check(install_refused_route(), "the route installs again for its pump");
+    oa::Game& frontend = mp::multiplayer_game();
+    const auto bridge_for_pump = boneyards_launch_bridge();
+    bridge_for_pump.empty_chat_ring(bridge_for_pump.user);
+    frontend.gui_flags = 0;
+    for (int step = 0; step < 10000 && (frontend.gui_flags & 1U) == 0; ++step)
+        boneyards_pump_overlay_route();
+    check((frontend.gui_flags & 1U) != 0, "pumping the route shows the relay failure line");
+    boneyards_remove_overlay_route();
 }
 
 // No mod, and the Boneyards' own profile, go on. Another mod asks a player

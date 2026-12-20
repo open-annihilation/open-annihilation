@@ -4,6 +4,7 @@
 # Relay tunnel: the frame codec, the handshake and the resumable stream.
 add_library(oa-boneyards-tunnel
   src/hmac.cpp
+  src/overlay_route.cpp
   src/stream.cpp
   src/tunnel.cpp
   src/wire.cpp)
@@ -11,7 +12,7 @@ add_library(oa::boneyards::tunnel ALIAS oa-boneyards-tunnel)
 target_include_directories(oa-boneyards-tunnel PUBLIC include)
 target_compile_features(oa-boneyards-tunnel PUBLIC cxx_std_20)
 target_link_libraries(oa-boneyards-tunnel
-  PUBLIC oa-options oa-base-sha256
+  PUBLIC oa-options oa-base-sha256 oa-boneyards-client oa-netgame-socket
   PRIVATE oa-netgame)
 
 if(BUILD_TESTING)
@@ -32,6 +33,12 @@ if(BUILD_TESTING)
     oa-boneyards-tunnel oa-netgame oa-test-support)
   add_test(NAME boneyards-tunnel-session COMMAND oa-boneyards-tunnel-session-test)
   set_tests_properties(boneyards-tunnel-session PROPERTIES TIMEOUT 60)
+
+  add_executable(oa-boneyards-tunnel-route-test tests/route_test.cpp)
+  target_link_libraries(oa-boneyards-tunnel-route-test PRIVATE
+    oa-boneyards-tunnel oa-netgame oa-test-support)
+  add_test(NAME boneyards-tunnel-route COMMAND oa-boneyards-tunnel-route-test)
+  set_tests_properties(boneyards-tunnel-route PROPERTIES TIMEOUT 60)
 
   # The launch check runs this on 127.0.0.1. It is not a test of its own.
   add_executable(oa-boneyards-test-relay tests/relay_main.cpp)
