@@ -7,6 +7,7 @@
 
 #include "oa/sim/ai.hpp"
 #include "oa/sim/detection.hpp"
+#include "oa/sim/sight.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -334,13 +335,16 @@ void Match::scan_contacts_for(const oa::Player& viewer, bool scan_own_units) {
             detection::expose_cloaker(unit, world.game.tick);
     }
 
-    for (uint32_t slot = 1; slot < count; ++slot) {
-        auto& unit = world.units[slot];
-        if ((unit.flags & OA_UNIT_FLAG_LIVE) != 0 && (unit.flags & detection::radar_contact) == 0 &&
-            (unit.state_flags & OA_UNIT_STATE_CLOAKED) == 0 &&
-            point_seen_by(viewer.index, fixed_words(unit.position)))
-            unit.flags |= detection::radar_contact;
-    }
+    if (count > 1)
+        sim::sight::mark_seen(
+            std::span{world.units + 1, count - 1},
+            OA_UNIT_FLAG_LIVE,
+            detection::radar_contact,
+            [](const oa::Unit& unit) { return (unit.state_flags & OA_UNIT_STATE_CLOAKED) != 0; },
+            [&](const oa::Unit& unit) {
+                return point_seen_by(viewer.index, fixed_words(unit.position));
+            }
+        );
     // Keep the projections current after the flag-changing passes without
     // copying the whole pool between individual radius queries.
     if (reuse_projections && walk.projected)

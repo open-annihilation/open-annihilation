@@ -10,6 +10,7 @@
 #include "oa/kingdoms/sim/core/effect_slot.hpp"
 #include "oa/kingdoms/sim/map/areas.hpp"
 #include "oa/kingdoms/sim/map/cells.hpp"
+#include "oa/sim/sight.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -17,10 +18,10 @@
 namespace oa::kingdoms::sim::visibility {
 
 /// World cell is this many units on a side. A coordinate shifts down by this.
-inline constexpr int32_t sight_cell_shift = 5;
+inline constexpr int32_t sight_cell_shift = oa::sim::sight::cell_shift;
 
 /// Pending sight records. A further one is stamped at once.
-inline constexpr int32_t pending_sight_limit = 20;
+inline constexpr int32_t pending_sight_limit = oa::sim::sight::queue_capacity;
 
 /// Both mark words stored on a filled sight record.
 inline constexpr int16_t sight_mark = -1;
@@ -58,8 +59,11 @@ OA_ASSERT_OFFSET(SightRefreshObject, mark, sight_refresh_mark_offset);
 struct SightHooks;
 
 /// High half of a 16.16 coordinate, as a signed world short.
+///
+/// @param fixed 16.16 fixed-point coordinate
+/// @return signed high 16 bits
 [[nodiscard]] inline int16_t world_short(int32_t fixed) noexcept {
-    return static_cast<int16_t>(static_cast<uint32_t>(fixed) >> 16);
+    return oa::sim::sight::high_word(static_cast<uint32_t>(fixed));
 }
 
 /// Whether the periodic seat's bit is set on the cell under a point.

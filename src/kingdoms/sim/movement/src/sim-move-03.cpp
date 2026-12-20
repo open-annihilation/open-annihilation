@@ -9,7 +9,9 @@
 #include "oa/kingdoms/sim/movement/surface_rates.hpp"
 #include "oa/kingdoms/sim/movement/not_implemented.hpp"
 #include "oa/kingdoms/sim/script/calls.hpp"
+#include "oa/sim/sight.hpp"
 
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -460,15 +462,17 @@ bool route_visible(
     const KingdomsGame& game,
     std::span<const uint16_t> grid
 ) {
-    const auto x = static_cast<uint32_t>(point.x >> 21);
-    const auto z = static_cast<uint32_t>(((point.z >> 16) - (point.y >> 17)) >> 5);
-    const auto pitch = static_cast<uint32_t>(seat.los_pitch);
-    if (x >= pitch || z >= static_cast<uint32_t>(seat.los_rows))
+    const std::array<uint32_t, 3> position{
+        static_cast<uint32_t>(point.x),
+        static_cast<uint32_t>(point.y),
+        static_cast<uint32_t>(point.z),
+    };
+    const auto index = oa::sim::sight::point_index(position, seat.los_pitch, seat.los_rows);
+    if (!index)
         return false;
-    const auto index = static_cast<size_t>(pitch) * z + x;
-    if (index >= grid.size())
+    if (*index >= grid.size())
         not_implemented("movement sight grid");
-    return (grid[index] & (1u << (game.periodic_seat & 31u))) != 0;
+    return oa::sim::sight::mapped_bit_set(grid[*index], game.periodic_seat);
 }
 
 void probe_surface(

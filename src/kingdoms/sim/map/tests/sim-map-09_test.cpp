@@ -8856,6 +8856,43 @@ void check_move_and_yard() {
             yard.hooks
         ) == 0
     );
+    // An asymmetric cell (column 4, row 2 on an 8-wide grid) reads the
+    // sight word and sight byte at row * pitch + column, index 20.
+    yard.at(8, 4).marks = 0x1000;
+    yard.sight.assign(64, 0);
+    yard.sight[20] = 32;
+    yard.los.assign(64, 0);
+    OA_CHECK(
+        map_test_yard_cells(
+            built,
+            yard.yard.data(),
+            0x00040008u,
+            0,
+            &seat,
+            yard.los.data(),
+            true,
+            0,
+            accepted,
+            yard.world,
+            yard.hooks
+        ) == 1
+    );
+    yard.los[20] = 1;
+    OA_CHECK(
+        map_test_yard_cells(
+            built,
+            yard.yard.data(),
+            0x00040008u,
+            0,
+            &seat,
+            yard.los.data(),
+            true,
+            0,
+            accepted,
+            yard.world,
+            yard.hooks
+        ) == 0
+    );
     OA_CHECK(
         map_test_yard_cells(
             built,

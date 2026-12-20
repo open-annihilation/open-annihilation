@@ -4,7 +4,7 @@ Target `oa-kingdoms-sim-visibility`, header `oa/kingdoms/sim/visibility.hpp`, na
 
 Sight cells, the pending sight queue, the shroud, and the markers drawn where the periodic seat can see.
 
-`seat_sees_point` reads the periodic seat's bit in the word grid. `local_seat_sees_point` uses that bit when the per-seat map is off and the seat's byte when the map is on.
+`seat_sees_point` reads the periodic seat's bit in the word grid. `local_seat_sees_point` uses that bit when the per-seat map is off and the seat's byte when the map is on. `feature_in_sight` tests the near and diagonally opposite corners of a 16-unit plot footprint. Cell projection, mapped-bit testing and the footprint corner walk come from [shared sight](../../../sim/sight/README.md).
 
 `ui_hud_format_unit_number` checks ownership and the four corners of an active unit against the viewer’s sight cells. The same corner walk serves both games.
 

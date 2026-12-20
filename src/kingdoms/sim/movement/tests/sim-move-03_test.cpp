@@ -1802,7 +1802,35 @@ void detach_with_bad_carrier(uint32_t slot, uint32_t play) {
     net_handle_carry_link(links, record, play);
 }
 
+void call_short_sight_grid() {
+    namespace movement = oa::kingdoms::sim::movement;
+    KingdomsGame game{};
+    game.periodic_seat = 0;
+    KingdomsPlayer seat{};
+    seat.los_pitch = 4;
+    seat.los_rows = 4;
+    KingdomsUnit unit{};
+    unit.motion = 1;
+    unit.pos_x = 48 << 16;
+    unit.pos_z = 64 << 16;
+    KingdomsUnitDef def{};
+    def.trait_flags = OA_KINGDOMS_TRAIT_FLOATER;
+    def.min_water_depth = 1;
+    def.sight_distance = 32;
+    def.speed_byte = 1;
+    Motion motion{};
+    movement::Navigator nav{};
+    uint16_t grid[16]{};
+    movement::RouteSurvey survey{};
+    survey.sight = std::span<const uint16_t>(grid, 5);
+    survey.probe = [](void*, KingdomsUnit&, const KingdomsPlayer&, const movement::WorldPoint&) {
+        return 5;
+    };
+    movement::movement_step_around_cells(motion, unit, def, seat, game, &nav, survey);
+}
+
 void check_ends() {
+    expect_program_end("not implemented: movement sight grid\n", call_short_sight_grid);
     expect_program_end("not implemented: carry reference\n", [] { detach_with_bad_carrier(0, 0); });
     expect_program_end("not implemented: carry unit\n", [] { detach_with_bad_carrier(2, 1); });
     // With no sound the old carrier is never read outside the pool.

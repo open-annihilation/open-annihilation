@@ -1741,11 +1741,19 @@ bool Match::point_in_readings(
     sim::visibility_state::SightReading reading
 ) const {
     const auto index = sight_cell(sight_, position);
-    if (!readings.line_of_sight)
-        return index && *index < readings.mapped.size() &&
-               (readings.mapped[*index] & (1u << readings.mapped_player)) != 0;
-    return index && *index < readings.coverage.size() &&
-           sim::visibility_state::count_in_sight(readings.coverage[*index], reading);
+    if (!index)
+        return false;
+    return sim::sight::visible_choice(
+        readings.line_of_sight,
+        [&] {
+            return *index < readings.mapped.size() &&
+                   sim::sight::mapped_bit_set(readings.mapped[*index], readings.mapped_player);
+        },
+        [&] {
+            return *index < readings.coverage.size() &&
+                   sim::visibility_state::count_in_sight(readings.coverage[*index], reading);
+        }
+    );
 }
 
 bool Match::cell_or_footprint_corner_shown(
@@ -1756,21 +1764,14 @@ bool Match::cell_or_footprint_corner_shown(
     int16_t footprint_z,
     int16_t height
 ) const {
-    constexpr int32_t units_per_cell = 16;
-    // The whole-unit words go in the high halves; the fractions are zero.
-    const auto point = [&](int32_t x, int32_t z) {
-        return std::array<uint32_t, 3>{
-            static_cast<uint32_t>(static_cast<uint16_t>(x)) << 16U,
-            static_cast<uint32_t>(static_cast<uint16_t>(height)) << 16U,
-            static_cast<uint32_t>(static_cast<uint16_t>(z)) << 16U
-        };
-    };
-    const auto x = cell_x * units_per_cell;
-    const auto z = cell_z * units_per_cell;
-    return point_shown(player, point(x, z)) ||
-           point_shown(
-               player, point(x + footprint_x * units_per_cell, z + footprint_z * units_per_cell)
-           );
+    return sim::sight::footprint_visible(
+        cell_x,
+        cell_z,
+        footprint_x,
+        footprint_z,
+        height,
+        [&](const std::array<uint32_t, 3>& point) { return point_shown(player, point); }
+    );
 }
 
 bool Match::point_mapped(const std::array<uint32_t, 3>& position) const {
@@ -1778,7 +1779,7 @@ bool Match::point_mapped(const std::array<uint32_t, 3>& position) const {
     if (!index)
         return false;
     // Deliberately the viewpoint bit, not the queried player's bit.
-    return (sight_.player_bits[*index] & (1u << sight_.viewpoint_player)) != 0;
+    return sim::sight::mapped_bit_set(sight_.player_bits[*index], sight_.viewpoint_player);
 }
 
 bool Match::player_mapped(uint8_t player, const std::array<uint32_t, 3>& position) const {
@@ -1787,7 +1788,7 @@ bool Match::player_mapped(uint8_t player, const std::array<uint32_t, 3>& positio
     const auto index = sight_cell(sight_, position);
     if (!index)
         return false;
-    return (sight_.player_bits[*index] & (1u << player)) != 0;
+    return sim::sight::mapped_bit_set(sight_.player_bits[*index], player);
 }
 
 bool Match::seat_explored(uint8_t player, const std::array<uint32_t, 3>& position) const {
@@ -1796,7 +1797,7 @@ bool Match::seat_explored(uint8_t player, const std::array<uint32_t, 3>& positio
     // A watched player's mapped words are its watch's, the size of the match's grid.
     const auto mapped = seat_mapped(player);
     const auto index = sight_cell(sight_, position);
-    return index && *index < mapped.size() && (mapped[*index] & (1u << player)) != 0;
+    return index && *index < mapped.size() && sim::sight::mapped_bit_set(mapped[*index], player);
 }
 
 bool Match::point_seen_by(uint8_t player, const std::array<uint32_t, 3>& position) const {
@@ -1804,7 +1805,8 @@ bool Match::point_seen_by(uint8_t player, const std::array<uint32_t, 3>& positio
         (state().game.visibility_flags & sim::visibility_state::update_sight_grid) != 0)
         return point_visible(player, position);
     const auto index = sight_cell(sight_, position);
-    return index && player < OA_PLAYER_COUNT && (sight_.player_bits[*index] & (1u << player)) != 0;
+    return index && player < OA_PLAYER_COUNT &&
+           sim::sight::mapped_bit_set(sight_.player_bits[*index], player);
 }
 
 sim::visibility_state::SightContext Match::sight_context() {

@@ -5,6 +5,7 @@
 
 #include "oa/core/world.h"
 #include "oa/data/match_rules.hpp"
+#include "oa/sim/sight.hpp"
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -193,17 +194,10 @@ struct CandidateFilter {
     uint8_t viewpoint_bit,
     const std::array<uint32_t, 3>& position
 ) noexcept {
-    const auto cell_x =
-        static_cast<uint32_t>(static_cast<int32_t>(static_cast<int16_t>(position[0] >> 16)) >> 5);
-    const auto cell_z = static_cast<uint32_t>(
-        (static_cast<int32_t>(static_cast<int16_t>(position[2] >> 16)) -
-         (static_cast<int32_t>(static_cast<int16_t>(position[1] >> 16)) >> 1)) >>
-        5
-    );
-    if (cell_x >= width || cell_z >= height)
+    const auto index = sight::point_index(position, width, height);
+    if (!index)
         return false;
-    const auto word = sight_words[static_cast<std::size_t>(width * cell_z + cell_x)];
-    return (static_cast<uint32_t>(word) & (1u << (viewpoint_bit & 0x1fu))) != 0u;
+    return sight::mapped_bit_set(sight_words[*index], viewpoint_bit);
 }
 
 /// Tests whether a 16.16 point is visible to the viewer.
@@ -232,20 +226,14 @@ struct CandidateFilter {
     uint8_t viewpoint_bit,
     const std::array<uint32_t, 3>& position
 ) noexcept {
-    if ((world_sight_flags & 2u) == 2u) {
-        const auto cell_x = static_cast<uint32_t>(
-            static_cast<int32_t>(static_cast<int16_t>(position[0] >> 16)) >> 5
-        );
-        const auto cell_z = static_cast<uint32_t>(
-            (static_cast<int32_t>(static_cast<int16_t>(position[2] >> 16)) -
-             (static_cast<int32_t>(static_cast<int16_t>(position[1] >> 16)) >> 1)) >>
-            5
-        );
-        if (cell_x >= width || cell_z >= height)
-            return false;
-        return coverage[static_cast<std::size_t>(width * cell_z + cell_x)] != 0;
-    }
-    return viewpoint_sees_point(width, height, sight_words, viewpoint_bit, position);
+    const auto index = sight::point_index(position, width, height);
+    if (!index)
+        return false;
+    return sight::visible_choice(
+        (world_sight_flags & 2u) == 2u,
+        [&] { return sight::mapped_bit_set(sight_words[*index], viewpoint_bit); },
+        [&] { return coverage[*index] != 0; }
+    );
 }
 
 /// Where the scheduler reports an order its handler ended, just before the

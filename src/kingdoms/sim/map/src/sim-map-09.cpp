@@ -12,6 +12,7 @@
 
 #include "oa/sim/occupancy_shared/grid.hpp"
 #include "oa/sim/occupancy_shared/terrain.hpp"
+#include "oa/sim/sight.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -39,8 +40,6 @@ constexpr int32_t passable_ring_limit = 0x40;
 namespace spatial = oa::sim::occupancy_shared;
 constexpr int32_t world_bucket_shift = spatial::position_shift;
 constexpr int32_t sight_world_shift = 19;
-constexpr int32_t sight_bucket_shift = 5;
-constexpr uint32_t sight_bit_mask = 31;
 constexpr int32_t los_cell_on = 1;
 
 [[noreturn]] void missing(const char* name) noexcept {
@@ -1080,42 +1079,33 @@ int32_t map_test_yard_cells(
         const uint32_t z_world = static_cast<uint32_t>(z_steps) << sight_world_shift;
         const uint8_t height =
             read_cell_height(hooks, static_cast<int16_t>(cell_x), static_cast<int16_t>(cell_z));
-        const int32_t column = static_cast<int32_t>(
-            static_cast<int16_t>(x_world >> height_shift) >> sight_bucket_shift
+        const auto sight_cell = oa::sim::sight::index_at(
+            static_cast<int16_t>(x_world >> height_shift),
+            static_cast<int16_t>(height),
+            static_cast<int16_t>(z_world >> height_shift),
+            seat->los_pitch,
+            seat->los_rows
         );
-        const int32_t height_half = static_cast<int32_t>(
-            static_cast<int16_t>(static_cast<uint32_t>(height) << height_shift >> height_shift) >> 1
-        );
-        const int32_t row =
-            (static_cast<int32_t>(static_cast<int16_t>(z_world >> height_shift)) - height_half) >>
-            sight_bucket_shift;
-        if (static_cast<uint32_t>(column) >= seat->los_pitch ||
-            static_cast<uint32_t>(row) >= seat->los_rows)
+        if (!sight_cell)
             return 0;
         if (world.sight_words == nullptr)
             missing("sight_words");
-        const uint32_t bit = 1u << (game.periodic_seat & sight_bit_mask);
-        const uint32_t sight_index =
-            static_cast<uint32_t>(row) * seat->los_pitch + static_cast<uint32_t>(column);
-        if ((static_cast<uint32_t>(world.sight_words[sight_index]) & bit) == 0)
+        const auto sight_index = static_cast<uint32_t>(*sight_cell);
+        if (!oa::sim::sight::mapped_bit_set(world.sight_words[sight_index], game.periodic_seat))
             return 0;
-        if (los_uses_bytes) {
-            los_cell = false;
-            if (static_cast<uint32_t>(column) < seat->los_pitch &&
-                static_cast<uint32_t>(row) < seat->los_rows) {
+        los_cell = oa::sim::sight::visible_choice(
+            los_uses_bytes,
+            [&] {
+                return oa::sim::sight::mapped_bit_set(
+                    world.sight_words[sight_index], game.periodic_seat
+                );
+            },
+            [&] {
                 if (los_bytes == nullptr)
                     missing("los_bytes");
-                los_cell = los_bytes
-                               [static_cast<uint32_t>(row) * seat->los_pitch +
-                                static_cast<uint32_t>(column)] != 0;
+                return los_bytes[sight_index] != 0;
             }
-        } else if (
-            static_cast<uint32_t>(column) >= seat->los_pitch ||
-            static_cast<uint32_t>(row) >= seat->los_rows
-        )
-            los_cell = false;
-        else
-            los_cell = (static_cast<uint32_t>(world.sight_words[sight_index]) & bit) != 0;
+        );
     }
     uint8_t min_low = 0xff;
     uint8_t max_high = 0;

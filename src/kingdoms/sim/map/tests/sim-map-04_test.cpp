@@ -371,6 +371,58 @@ void check_stamp_and_refresh() {
     refresh(world);
     OA_CHECK(world.sight.cell_x == -1);
     OA_CHECK(world.los[0] == 0);
+
+    // A live disk moves with line of sight off: the old cell clears and
+    // the new cell stamps.
+    DiskWorld moved(8, 8, 8, 8, 8);
+    moved.sight.cell_x = 1;
+    moved.sight.cell_z = 1;
+    moved.sight.live = 1;
+    moved.sight.sight_distance = 0;
+    moved.sight.extent = 1;
+    moved.sight.height = 2;
+    moved.sight.pos_copy[0] = 64 << 16;
+    moved.sight.pos_copy[1] = 1 << 16;
+    moved.sight.pos_copy[2] = 32 << 16;
+    moved.player.index = 0;
+    moved.game->periodic_seat = 9;
+    moved.los[1 + 8] = 1;
+    refresh(moved);
+    OA_CHECK(moved.sight.cell_x == 2 && moved.sight.live == 1);
+    OA_CHECK(moved.los[1 + 8] == 0);
+    OA_CHECK(moved.los[2 + 8] == 1);
+
+    // Past the height grid in either axis the moved disk is taken off
+    // and not stamped again.
+    DiskWorld past_row(8, 8, 8, 8, 8);
+    past_row.sight.cell_x = 1;
+    past_row.sight.cell_z = 1;
+    past_row.sight.live = 1;
+    past_row.sight.sight_distance = 32;
+    past_row.sight.extent = 1;
+    past_row.sight.height = 2;
+    past_row.sight.pos_copy[0] = 32 << 16;
+    past_row.sight.pos_copy[1] = 1 << 16;
+    past_row.sight.pos_copy[2] = 256 << 16;
+    past_row.player.index = 0;
+    past_row.game->periodic_seat = 9;
+    refresh(past_row);
+    OA_CHECK(past_row.sight.cell_z == 8 && past_row.sight.live == 0);
+
+    DiskWorld past_column(8, 8, 8, 8, 8);
+    past_column.sight.cell_x = 1;
+    past_column.sight.cell_z = 1;
+    past_column.sight.live = 1;
+    past_column.sight.sight_distance = 32;
+    past_column.sight.extent = 1;
+    past_column.sight.height = 2;
+    past_column.sight.pos_copy[0] = 256 << 16;
+    past_column.sight.pos_copy[1] = 1 << 16;
+    past_column.sight.pos_copy[2] = 32 << 16;
+    past_column.player.index = 0;
+    past_column.game->periodic_seat = 9;
+    refresh(past_column);
+    OA_CHECK(past_column.sight.cell_x == 8 && past_column.sight.live == 0);
 }
 
 void check_stamp_edges() {

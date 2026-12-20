@@ -5,6 +5,7 @@
 
 #include "oa/kingdoms/sim/map/terrain.hpp"
 #include "oa/kingdoms/sim/orders.hpp"
+#include "oa/sim/sight.hpp"
 
 #include <cstdint>
 
@@ -231,19 +232,18 @@ engages(const State& state, const KingdomsWeapon& weapon, const KingdomsUnit& ta
     if (state.skip_sight != 0)
         return true;
     const KingdomsPlayer& seat = seat_of(state, state.unit);
-    const int32_t cell_x = high_half(point.x) >> k_cell_shift;
-    const int32_t cell_z = (high_half(point.z) - (high_half(point.y) >> 1)) >> k_cell_shift;
-    if (static_cast<uint32_t>(cell_x) >= seat.los_pitch)
-        return false;
-    if (static_cast<uint32_t>(cell_z) >= seat.los_rows)
+    const auto index = oa::sim::sight::index_at(
+        static_cast<int16_t>(high_half(point.x)),
+        static_cast<int16_t>(high_half(point.y)),
+        static_cast<int16_t>(high_half(point.z)),
+        seat.los_pitch,
+        seat.los_rows
+    );
+    if (!index)
         return false;
     if (state.view.sight == nullptr)
         not_implemented("sight_grid");
-    const uint32_t index =
-        seat.los_pitch * static_cast<uint32_t>(cell_z) + static_cast<uint32_t>(cell_x);
-    const uint32_t word = state.view.sight[index];
-    const uint32_t bit = 1u << (state.game.periodic_seat & k_bit_mask);
-    return (word & bit) != 0;
+    return oa::sim::sight::mapped_bit_set(state.view.sight[*index], state.game.periodic_seat);
 }
 
 [[nodiscard]] bool suppress_feature(const State& state, const MapPlot& plot) {

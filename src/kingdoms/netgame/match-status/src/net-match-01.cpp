@@ -4,9 +4,11 @@
 #include "oa/kingdoms/netgame/match_status.hpp"
 
 #include "oa/netgame/match_records/unit_stream.hpp"
+#include "oa/sim/sight.hpp"
 
 #include <cstdio>
 #include <cstdlib>
+#include <span>
 
 namespace oa::kingdoms::netgame::match_status {
 namespace {
@@ -239,19 +241,23 @@ void net_mark_units_to_draw(
             p->flags |= detected;
         }
     }
-    for (auto* p = first; p <= world.units_end; ++p) {
-        if ((p->flags & (OA_KINGDOMS_UNIT_ALIVE | visible)) == OA_KINGDOMS_UNIT_ALIVE &&
-            !(p->activity & hidden_activity) &&
-            sim::visibility::local_seat_sees_point(
-                seat,
-                {p->pos_x, p->pos_y, p->pos_z},
-                settings,
-                sight.grid,
-                sight.los[viewer],
-                viewer
-            ))
-            p->flags |= visible;
-    }
+    if (first <= world.units_end)
+        oa::sim::sight::mark_seen(
+            std::span{first, world.units_end + 1},
+            OA_KINGDOMS_UNIT_ALIVE,
+            visible,
+            [](const KingdomsUnit& unit) { return (unit.activity & hidden_activity) != 0; },
+            [&](const KingdomsUnit& unit) {
+                return sim::visibility::local_seat_sees_point(
+                    seat,
+                    {unit.pos_x, unit.pos_y, unit.pos_z},
+                    settings,
+                    sight.grid,
+                    sight.los[viewer],
+                    viewer
+                );
+            }
+        );
 }
 
 void net_tick_player_status(

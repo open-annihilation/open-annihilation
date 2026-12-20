@@ -8,6 +8,7 @@
 #include "oa/formats/tdf.hpp"
 #include "oa/kingdoms/sim/core/effect_slot.hpp"
 #include "oa/sim/build_site.hpp"
+#include "oa/sim/sight.hpp"
 
 #include <cmath>
 #include <cstddef>
@@ -23,9 +24,6 @@ constexpr int32_t cell_divisor_shift = 5;
 constexpr int32_t cell_divisor_bias = 31;
 constexpr float extent_scale = 32.0f;
 constexpr int32_t near_dist2 = 2;
-constexpr int32_t height_slack = 5;
-constexpr int32_t sea_level_bias = 1;
-constexpr int32_t sea_level_shift = 16;
 constexpr int32_t area_margin = 10000;
 constexpr int32_t area_origin = static_cast<int32_t>(0xffffd8f0u);
 constexpr int32_t skipped_name_table = 0x110;
@@ -332,24 +330,35 @@ void refresh_sight_disk(
     const auto ix = static_cast<int16_t>(static_cast<uint32_t>(sight.pos_copy[0]) >> 16);
     const auto iy = static_cast<int16_t>(static_cast<uint32_t>(sight.pos_copy[1]) >> 16);
     const auto iz = static_cast<int16_t>(static_cast<uint32_t>(sight.pos_copy[2]) >> 16);
-    const int32_t cell_x = div32_toward_zero(ix);
-    const int32_t cell_z = div32_toward_zero(iz);
-    const int32_t height = static_cast<int32_t>(sight.extent) + static_cast<int32_t>(iy);
-    int32_t difference = sight.height - height;
-    if (difference < 0) {
-        difference = -difference;
-    }
-    if (sight.cell_x != cell_x || sight.cell_z != cell_z || difference > height_slack) {
-        if (sight.live != 0 || settings.los_on != 0) {
-            stamp_sight_disk(
-                sight, player, los_bytes, game, sight_words, height_bytes, 0, 0, hooks
-            );
-        }
-        sight.cell_x = static_cast<int16_t>(cell_x);
-        sight.cell_z = static_cast<int16_t>(cell_z);
-        sight.height = height;
-        if (static_cast<uint32_t>(cell_x) < static_cast<uint32_t>(game.height_columns) &&
-            static_cast<uint32_t>(cell_z) < static_cast<uint32_t>(game.height_rows)) {
+    const int32_t old_x = sight.cell_x;
+    const int32_t old_z = sight.cell_z;
+    const int32_t old_height = sight.height;
+    oa::sim::sight::restamp_moved(
+        old_x,
+        old_z,
+        old_height,
+        [&] {
+            const int32_t cell_x = div32_toward_zero(ix);
+            const int32_t cell_z = div32_toward_zero(iz);
+            const int32_t height = static_cast<int32_t>(sight.extent) + static_cast<int32_t>(iy);
+            const bool inside =
+                static_cast<uint32_t>(cell_x) < static_cast<uint32_t>(game.height_columns) &&
+                static_cast<uint32_t>(cell_z) < static_cast<uint32_t>(game.height_rows);
+            return oa::sim::sight::RestampPlacement{cell_x, cell_z, height, inside};
+        },
+        [&] {
+            if (sight.live != 0 || settings.los_on != 0) {
+                stamp_sight_disk(
+                    sight, player, los_bytes, game, sight_words, height_bytes, 0, 0, hooks
+                );
+            }
+        },
+        [&](const oa::sim::sight::RestampPlacement& placed) {
+            sight.cell_x = static_cast<int16_t>(placed.cell_x);
+            sight.cell_z = static_cast<int16_t>(placed.cell_z);
+            sight.height = placed.height;
+        },
+        [&](const oa::sim::sight::RestampPlacement&) {
             stamp_sight_disk(
                 sight,
                 player,
@@ -362,7 +371,7 @@ void refresh_sight_disk(
                 hooks
             );
         }
-    }
+    );
 }
 
 void clamp_height_above_sea(
@@ -378,8 +387,7 @@ void clamp_height_above_sea(
     unit.sight.pos_copy[0] = unit.pos_x;
     unit.sight.pos_copy[1] = unit.pos_y;
     unit.sight.pos_copy[2] = unit.pos_z;
-    const int32_t floor_y = (static_cast<int32_t>(game.sea_level) + sea_level_bias)
-                            << sea_level_shift;
+    const int32_t floor_y = oa::sim::sight::floor_above_sea(static_cast<int32_t>(game.sea_level));
     if (unit.sight.pos_copy[1] < floor_y) {
         unit.sight.pos_copy[1] = floor_y;
     }

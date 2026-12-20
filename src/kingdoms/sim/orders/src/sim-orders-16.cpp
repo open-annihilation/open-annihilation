@@ -6,6 +6,7 @@
 #include "oa/kingdoms/sim/orders.hpp"
 
 #include "oa/kingdoms/sim/map/terrain.hpp"
+#include "oa/sim/sight.hpp"
 
 #include <cstdint>
 #include <cstdio>
@@ -81,11 +82,8 @@ constexpr uint32_t occupy_mask = 3u;
 constexpr uint32_t occupy_air = 2u;
 
 constexpr uint32_t high_shift = 16u;
-constexpr uint32_t tile_shift = 5u;
-constexpr uint32_t height_shift = 1u;
 constexpr uint32_t type_shift = 5u;
 constexpr uint32_t type_mask = 0x1fu;
-constexpr uint32_t seat_shift_mask = 31u;
 constexpr uint32_t slot_mask = 0xffu;
 constexpr uint32_t weapon_slot_count = 3u;
 constexpr uint32_t special_slot = 2u;
@@ -195,19 +193,18 @@ bool sight_visible(
     const OrderCommandWorld& world
 ) noexcept {
     const KingdomsPlayer* seat = player_of(unit, world);
-    const int32_t tile_x = high_half(point.x) >> tile_shift;
-    const int32_t tile_z =
-        (high_half(point.z) - (high_half(point.y) >> height_shift)) >> tile_shift;
-    if (static_cast<uint32_t>(tile_x) >= seat->los_pitch)
+    const auto index = oa::sim::sight::index_at(
+        static_cast<int16_t>(high_half(point.x)),
+        static_cast<int16_t>(high_half(point.y)),
+        static_cast<int16_t>(high_half(point.z)),
+        seat->los_pitch,
+        seat->los_rows
+    );
+    if (!index)
         return false;
-    if (static_cast<uint32_t>(tile_z) >= seat->los_rows)
-        return false;
-    const uint32_t index =
-        seat->los_pitch * static_cast<uint32_t>(tile_z) + static_cast<uint32_t>(tile_x);
-    if (world.sight_words == nullptr || index >= world.sight_word_count)
+    if (world.sight_words == nullptr || *index >= world.sight_word_count)
         impossible("sight grid");
-    const uint32_t bit = 1u << (game.periodic_seat & seat_shift_mask);
-    return (bit & world.sight_words[index]) != 0;
+    return oa::sim::sight::mapped_bit_set(world.sight_words[*index], game.periodic_seat);
 }
 
 const oa::kingdoms::sim::map::MapPlot* plot_under(

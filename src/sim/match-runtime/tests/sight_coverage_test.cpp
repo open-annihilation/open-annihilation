@@ -87,11 +87,49 @@ void check_coverage_made_when_counted() {
     OA_CHECK(f.match->player_coverage(0).data() == f.match->sight().coverage.data());
 }
 
+void check_shared_queries() {
+    combat_fixture::Fixture f;
+    auto& game = f.match->state().game;
+    game.visibility_flags = visibility::terrain_mapping | visibility::update_sight_grid;
+    auto& u0 = f.spawn(0, 112, 112);
+    auto& u0_unmapped = f.spawn(0, 16, 16);
+    f.spawn(1, 208, 208);
+    // Point queries and mapped bits across players, with LOS on and off.
+    const std::array<uint32_t, 3> p0{112u << 16U, 0, 112u << 16U};
+    const std::array<uint32_t, 3> p1{208u << 16U, 0, 208u << 16U};
+    OA_CHECK(f.match->point_mapped(p0) && !f.match->point_mapped(p1));
+    OA_CHECK(f.match->player_mapped(0, p0) && !f.match->player_mapped(0, p1));
+    OA_CHECK(!f.match->player_mapped(1, p0) && f.match->player_mapped(1, p1));
+    OA_CHECK(f.match->seat_explored(0, p0) && !f.match->seat_explored(0, p1));
+    OA_CHECK(f.match->seat_explored(1, p1) && !f.match->seat_explored(1, p0));
+    // Footprint diagonal corners: cell (3,3) is world 96..127 (plots 6..7).
+    OA_CHECK(f.match->cell_or_footprint_corner_shown(0, 6, 6, 1, 1, 0));
+    OA_CHECK(f.match->cell_or_footprint_corner_shown(0, 4, 4, 2, 2, 0));
+    OA_CHECK(!f.match->cell_or_footprint_corner_shown(0, 4, 4, 1, 1, 0));
+    OA_CHECK(f.match->cell_or_footprint_corner_shown(0, 6, 8, 0, 0, 64));
+    OA_CHECK(!f.match->cell_or_footprint_corner_shown(0, 6, 8, 0, 0, 0));
+    OA_CHECK(!f.match->cell_or_footprint_corner_shown(1, 6, 6, 1, 1, 0));
+    // With LOS off, point_visible reads viewpoint mapped bits and contact pictures read seat bits.
+    game.visibility_flags = visibility::terrain_mapping;
+    OA_CHECK(f.match->point_visible(0, p0) && !f.match->point_visible(0, p1));
+    f.match->keep_player_contacts(1, true);
+    auto& grid = f.match->sight_mutable();
+    const auto u0_cell = static_cast<std::size_t>(3 * grid.width + 3);
+    grid.player_bits[u0_cell] = static_cast<uint16_t>(grid.player_bits[u0_cell] | (1u << 1));
+    f.run(1);
+    const auto contacts = f.match->player_contact_bits(1);
+    OA_CHECK(contacts.size() > u0.unit_index && (contacts[u0.unit_index] & 1u) != 0);
+    OA_CHECK(
+        contacts.size() > u0_unmapped.unit_index && (contacts[u0_unmapped.unit_index] & 1u) == 0
+    );
+}
+
 } // namespace
 
 int main() {
     check_rule_change();
     check_overlapping_stamps();
     check_coverage_made_when_counted();
+    check_shared_queries();
     return oa::test::check_exit_status();
 }

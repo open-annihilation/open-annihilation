@@ -12,8 +12,8 @@ target_link_libraries(oa-kingdoms-sim-visibility
     oa::kingdoms::core::game
     oa::kingdoms::sim::core_effect
     oa::kingdoms::sim::map
-  PRIVATE
     oa::sim::sight
+  PRIVATE
     oa::base::game_math
     oa-options)
 target_compile_features(oa-kingdoms-sim-visibility PUBLIC cxx_std_20)

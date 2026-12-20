@@ -113,9 +113,8 @@ AltitudeSightPattern build_altitude_pattern(std::span<const std::string_view> li
 }
 
 namespace {
-// World units per sight cell as a 16.16 value, and as a shift of whole units.
+// World units per sight cell as a 16.16 value.
 constexpr int32_t sight_cell_fixed = 0x200000;
-constexpr int32_t sight_cell_shift = 5;
 // Sight distance per band of the mask and ray tables; the mask table's first
 // band is five steps in.
 constexpr int32_t sight_band_distance = 32;
@@ -125,19 +124,15 @@ constexpr int32_t height_per_projected_row = 64;
 // Altitude sight: stamped altitudes lie in a byte, and a stamp is only moved
 // in place once its altitude changed by this much.
 constexpr int32_t highest_altitude = 0xff;
-constexpr int32_t altitude_restamp_distance = 6;
 // Counts the game keeps in signed words.
 constexpr std::size_t signed_word_limit = 0x7fff;
 constexpr std::size_t word_limit = 0xffff;
 
 int32_t high_word(int32_t value) noexcept {
-    return std::bit_cast<int16_t>(static_cast<uint16_t>(static_cast<uint32_t>(value) >> 16U));
+    return sight::high_word(static_cast<uint32_t>(value));
 }
 
-// The lowest stamp Y: one whole unit above the sea-level height.
-int32_t sight_floor(uint8_t minimum_height_cell) noexcept {
-    return static_cast<int32_t>((static_cast<uint32_t>(minimum_height_cell) + 1U) << 16U);
-}
+// The lowest stamp Y is sight::floor_above_sea of the sea-level height.
 
 std::size_t sight_cells(const PlayerSightGrid& grid) noexcept {
     return static_cast<std::size_t>(grid.width) * static_cast<std::size_t>(grid.height);
@@ -285,10 +280,10 @@ struct AltitudePlacement {
 };
 
 AltitudePlacement altitude_placement(const SightStamp& stamp) noexcept {
-    const auto x = high_word(stamp.position_x) >> sight_cell_shift;
+    const auto x = high_word(stamp.position_x) >> sight::cell_shift;
     const auto altitude =
         std::clamp(high_word(stamp.position_y) + stamp.model_height, 0, highest_altitude);
-    const auto z = (high_word(stamp.position_z) - (altitude >> 1)) >> sight_cell_shift;
+    const auto z = (high_word(stamp.position_z) - (altitude >> 1)) >> sight::cell_shift;
     return {x, z, altitude};
 }
 
@@ -386,7 +381,7 @@ SightStamp type_sight_stamp(
     stamp.model_height = static_cast<uint8_t>(static_cast<uint32_t>(def.model_height) >> 16U);
     stamp.position_x = position.x;
     const oa_fixed height = position.y;
-    stamp.position_y = std::max(height, sight_floor(minimum_height_cell));
+    stamp.position_y = std::max(height, sight::floor_above_sea(minimum_height_cell));
     stamp.position_z = position.z;
     return stamp;
 }
@@ -476,7 +471,7 @@ void remove_area_coverage(const SightStamp& stamp, SightContext& context) noexce
 
 void map_area(const SightStamp& stamp, SightContext& context) noexcept {
     auto& grid = *context.grid;
-    const auto bit = static_cast<uint16_t>(1U << (stamp.owner & 0x1fU));
+    const auto bit = sight::seat_bit(stamp.owner);
     bool changed = false;
     const auto mark = [&](std::size_t cell) {
         if ((grid.player_bits[cell] & bit) == 0) {
@@ -523,24 +518,35 @@ void share_mapped_cells(PlayerSightGrid& grid, uint8_t from, uint8_t to) noexcep
 void update_area_coverage(SightStamp& stamp, SightContext& context) noexcept {
     const auto rules = context.visibility_flags;
     if ((rules & altitude_sight_algorithm) != 0) {
-        const auto placed = altitude_placement(stamp);
-        const auto x = placed.x;
-        const auto altitude = placed.altitude;
-        const auto z = placed.z;
-        if (stamp.center_x == x && stamp.center_z == z &&
-            std::abs(static_cast<int32_t>(stamp.band) - altitude) < altitude_restamp_distance)
+        const auto moved = sight::restamp_moved(
+            stamp.center_x,
+            stamp.center_z,
+            stamp.band,
+            [&] {
+                const auto placed = altitude_placement(stamp);
+                return sight::RestampPlacement{
+                    placed.x,
+                    placed.z,
+                    placed.altitude,
+                    inside_altitude_grid(placed.x, placed.z, *context.altitude),
+                };
+            },
+            [&] {
+                if (stamp.band != 0 && (rules & update_sight_grid) != 0)
+                    adjust_area_coverage(stamp, context, coverage_removed);
+            },
+            [&](const sight::RestampPlacement& placed) {
+                stamp.center_x = static_cast<int16_t>(placed.cell_x);
+                stamp.center_z = static_cast<int16_t>(placed.cell_z);
+                stamp.band = placed.inside ? static_cast<uint8_t>(placed.height) : uint8_t{0};
+            },
+            [&](const sight::RestampPlacement&) {
+                if ((rules & update_sight_grid) != 0)
+                    adjust_area_coverage(stamp, context, coverage_added);
+            }
+        );
+        if (!moved || !moved->inside)
             return;
-        if (stamp.band != 0 && (rules & update_sight_grid) != 0)
-            adjust_area_coverage(stamp, context, coverage_removed);
-        stamp.center_x = static_cast<int16_t>(x);
-        stamp.center_z = static_cast<int16_t>(z);
-        if (!inside_altitude_grid(x, z, *context.altitude)) {
-            stamp.band = 0;
-            return;
-        }
-        stamp.band = static_cast<uint8_t>(altitude);
-        if ((rules & update_sight_grid) != 0)
-            adjust_area_coverage(stamp, context, coverage_added);
     } else {
         const auto cell = project_sight_cell(stamp, context);
         if (stamp.center_x == cell.center_x && stamp.center_z == cell.center_z &&
@@ -598,15 +604,7 @@ void clear_unit_sight(
 
 std::optional<std::array<int32_t, 2>>
 point_sight_cell(const std::array<uint32_t, 3>& position, int32_t width, int32_t height) noexcept {
-    const auto whole = [](uint32_t word) {
-        return static_cast<int32_t>(std::bit_cast<int16_t>(static_cast<uint16_t>(word >> 16U)));
-    };
-    const auto x = whole(position[0]) >> sight_cell_shift;
-    const auto z = (whole(position[2]) - (whole(position[1]) >> 1)) >> sight_cell_shift;
-    if (static_cast<uint32_t>(x) >= static_cast<uint32_t>(width) ||
-        static_cast<uint32_t>(z) >= static_cast<uint32_t>(height))
-        return std::nullopt;
-    return std::array<int32_t, 2>{x, z};
+    return sight::point_cell(position, static_cast<uint32_t>(width), static_cast<uint32_t>(height));
 }
 
 SightStamp place_sight_stamp(SightStamp stamp, const SightTables& tables) noexcept {
@@ -670,7 +668,7 @@ void remember_sight(
     stamp.model_height = model_height;
     stamp.position_x = position.x;
     const oa_fixed height = position.y;
-    stamp.position_y = std::max(height, sight_floor(context.minimum_height_cell));
+    stamp.position_y = std::max(height, sight::floor_above_sea(context.minimum_height_cell));
     stamp.position_z = position.z;
     slot.expiry = sight::deadline(tick, duration);
     refresh_area_coverage(stamp, context);

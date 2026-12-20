@@ -14,6 +14,7 @@
 #include <bit>
 #include <cstdint>
 #include <cstring>
+#include <optional>
 
 namespace oa::kingdoms::sim::visibility {
 namespace {
@@ -44,47 +45,18 @@ Fn* need(Fn* fn, const char* name) {
     return fn;
 }
 
-struct Cell {
-    uint32_t column = 0;
-    uint32_t row = 0;
-    bool inside = false;
-};
-
-Cell cell_at(const KingdomsPlayer& seat, int16_t x, int16_t height, int16_t z) noexcept {
-    const int32_t column = static_cast<int32_t>(x) >> sight_cell_shift;
-    const int32_t row =
-        (static_cast<int32_t>(z) - (static_cast<int32_t>(height) >> 1)) >> sight_cell_shift;
-    Cell cell;
-    cell.column = static_cast<uint32_t>(column);
-    cell.row = static_cast<uint32_t>(row);
-    cell.inside = cell.column < seat.los_pitch && cell.row < seat.los_rows;
-    return cell;
+std::optional<std::size_t>
+cell_index(const KingdomsPlayer& seat, int16_t x, int16_t height, int16_t z) noexcept {
+    return oa::sim::sight::index_at(x, height, z, seat.los_pitch, seat.los_rows);
 }
 
-int bit_visible(
-    const KingdomsPlayer& seat,
-    int16_t x,
-    int16_t height,
-    int16_t z,
-    const uint16_t* grid,
-    uint8_t periodic_seat
-) noexcept {
-    const Cell cell = cell_at(seat, x, height, z);
-    if (!cell.inside)
-        return 0;
-    const uint32_t bit = 1u << (periodic_seat & 31u);
-    const uint16_t word = grid[static_cast<std::size_t>(cell.row) * seat.los_pitch + cell.column];
-    const uint32_t masked = static_cast<uint32_t>(word) & bit;
-    return masked == 0 ? 0 : 1;
-}
-
-bool byte_visible(
-    const KingdomsPlayer& seat, int16_t x, int16_t height, int16_t z, const uint8_t* los
-) noexcept {
-    const Cell cell = cell_at(seat, x, height, z);
-    if (!cell.inside)
-        return false;
-    return los[static_cast<std::size_t>(cell.row) * seat.los_pitch + cell.column] != 0;
+std::optional<std::size_t> point_index(const KingdomsPlayer& seat, const MapPoint& point) noexcept {
+    const std::array<uint32_t, 3> position{
+        static_cast<uint32_t>(point.x),
+        static_cast<uint32_t>(point.y),
+        static_cast<uint32_t>(point.z),
+    };
+    return oa::sim::sight::point_index(position, seat.los_pitch, seat.los_rows);
 }
 
 bool seat_visible(
@@ -97,9 +69,14 @@ bool seat_visible(
     const uint8_t* los,
     uint8_t periodic_seat
 ) noexcept {
-    if (settings.los_on == 0)
-        return bit_visible(seat, x, height, z, grid, periodic_seat) != 0;
-    return byte_visible(seat, x, height, z, los);
+    const auto index = cell_index(seat, x, height, z);
+    if (!index)
+        return false;
+    return oa::sim::sight::visible_choice(
+        settings.los_on != 0,
+        [&] { return oa::sim::sight::mapped_bit_set(grid[*index], periodic_seat); },
+        [&] { return los[*index] != 0; }
+    );
 }
 
 uint8_t team_byte_at(const KingdomsPlayer& local, uint8_t seat_byte, const SightHooks& hooks) {
@@ -380,9 +357,10 @@ void draw_raised_at(
 int seat_sees_point(
     const KingdomsPlayer& seat, const MapPoint& point, const uint16_t* grid, uint8_t periodic_seat
 ) noexcept {
-    return bit_visible(
-        seat, world_short(point.x), world_short(point.y), world_short(point.z), grid, periodic_seat
-    );
+    const auto index = point_index(seat, point);
+    if (!index)
+        return 0;
+    return oa::sim::sight::mapped_bit_set(grid[*index], periodic_seat) ? 1 : 0;
 }
 
 bool local_seat_sees_point(
@@ -417,20 +395,16 @@ bool feature_in_sight(
     const uint8_t* los,
     uint8_t periodic_seat
 ) noexcept {
-    const auto visible = [&](int32_t column, int32_t row) {
-        constexpr int32_t plot_size = 16;
-        return seat_visible(
-            seat,
-            static_cast<int16_t>(column * plot_size),
-            height,
-            static_cast<int16_t>(row * plot_size),
-            settings,
-            grid,
-            los,
-            periodic_seat
-        );
-    };
-    return visible(x, z) || visible(x + width, z + depth);
+    return oa::sim::sight::footprint_visible(
+        x, z, width, depth, height, [&](const std::array<uint32_t, 3>& p) {
+            const MapPoint point{
+                static_cast<int32_t>(p[0]),
+                static_cast<int32_t>(p[1]),
+                static_cast<int32_t>(p[2]),
+            };
+            return local_seat_sees_point(seat, point, settings, grid, los, periodic_seat);
+        }
+    );
 }
 
 bool ui_hud_format_unit_number(
@@ -656,7 +630,7 @@ void draw_shroud_cells(
     set_primitive(device.context, hardware, shroud_primitive_begin);
 
     const bool los_on = settings.los_on != 0;
-    const uint32_t bit = 1u << (game.periodic_seat & 31u);
+    const uint32_t bit = oa::sim::sight::seat_bit(game.periodic_seat);
     const int32_t half_width = game.map_tiles_x / 2;
     const uint32_t byte_pitch = seat.los_pitch;
 

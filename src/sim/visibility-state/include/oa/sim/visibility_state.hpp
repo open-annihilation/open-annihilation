@@ -7,6 +7,7 @@
 #include "oa/core/player.h"
 #include "oa/core/unit.h"
 #include "oa/core/unit_def.h"
+#include "oa/sim/sight.hpp"
 
 #include <array>
 #include <cstdint>
@@ -179,7 +180,7 @@ struct SightProjection {
 
 // The remembered-sight table: 20 records, each a stamp and the tick it
 // expires; count holds the live ones.
-inline constexpr int32_t eyeball_capacity = 0x14;
+inline constexpr int32_t eyeball_capacity = sight::queue_capacity;
 
 struct EyeballSlot {
     SightStamp stamp{};

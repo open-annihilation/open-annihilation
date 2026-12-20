@@ -838,6 +838,27 @@ void check_cells() {
     settings.los_on = 2;
     los[1] = 1;
     OA_CHECK(vis::local_seat_sees_point(seat, point, settings, grid, los, 0));
+
+    // Asymmetric pitch and rows distinguish row*pitch+col from transposed indexing.
+    OA_CHECK(vis::sight_cell_shift == oa::sim::sight::cell_shift);
+    OA_CHECK(vis::pending_sight_limit == oa::sim::sight::queue_capacity);
+    seat.los_pitch = 5;
+    seat.los_rows = 3;
+    uint16_t wide_grid[15] = {};
+    uint8_t wide_los[15] = {};
+    wide_grid[2 * 5 + 3] = 1u << 4;
+    wide_los[2 * 5 + 3] = 2;
+    point.x = 96 << 16;
+    point.y = 0;
+    point.z = 64 << 16;
+    OA_CHECK(vis::seat_sees_point(seat, point, wide_grid, 4) == 1);
+    settings.los_on = 0;
+    OA_CHECK(vis::local_seat_sees_point(seat, point, settings, wide_grid, wide_los, 4));
+    settings.los_on = 1;
+    OA_CHECK(vis::local_seat_sees_point(seat, point, settings, wide_grid, wide_los, 4));
+    point.x = 64 << 16;
+    point.z = 96 << 16;
+    OA_CHECK(vis::seat_sees_point(seat, point, wide_grid, 4) == 0);
 }
 
 void check_fill_and_queue() {

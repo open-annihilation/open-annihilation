@@ -1279,6 +1279,24 @@ void test_impossible_states() {
             s.units[2].seat = 1;
         });
     });
+    // The point at cell (1, 1) on an 8-wide grid is index 9: a grid that
+    // ends at 9 words, or no grid at all, ends the program by name.
+    expect_abort("impossible state: sight grid\n", [] {
+        resolve_changed("reclaim a feature", false, true, [](Sandbox& s) {
+            s.point.x = 32 << 16;
+            s.point.y = 0;
+            s.point.z = 32 << 16;
+            s.world.sight_word_count = 9;
+        });
+    });
+    expect_abort("impossible state: sight grid\n", [] {
+        resolve_changed("reclaim a feature", false, true, [](Sandbox& s) {
+            s.point.x = 32 << 16;
+            s.point.y = 0;
+            s.point.z = 32 << 16;
+            s.world.sight_words = nullptr;
+        });
+    });
 }
 #endif
 

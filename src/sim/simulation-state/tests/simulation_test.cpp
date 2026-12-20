@@ -387,6 +387,12 @@ int main() {
     CHECK(!point_visible(2, 2, 3, coverage, {}, 0, outside));
     CHECK(!point_visible(2, 2, 3, {}, sight, 0, outside));
     CHECK(!point_visible(2, 2, 3, coverage, {}, 0, negative));
+    // A coverage byte of exactly 1 is visible, and the mapped and count
+    // results disagree at cell_11 so the flag choice is pinned.
+    const std::array<uint8_t, 6> coverage_one{{0, 1, 0, 0, 0, 0}};
+    CHECK(point_visible(2, 2, 3, coverage_one, {}, 0, cell_10));
+    CHECK(point_visible(0, 2, 3, coverage, sight, 2, cell_11));
+    CHECK(!point_visible(2, 2, 3, coverage_one, sight, 2, cell_11));
     Order primary_move;
     Order primary_stop;
     Order secondary_weapon;

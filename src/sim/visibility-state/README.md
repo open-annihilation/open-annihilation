@@ -19,8 +19,9 @@ routines themselves do not throw.
   caller that keeps its own stamps, as a match's watch of a recorded player
   does.
 - `point_sight_cell` is the sight cell a point is read in: X over 32, and
-  Z less half the height over 32. The match reads unit and point sight
-  through it.
+  Z less half the height over 32, through [shared sight](../sight/README.md).
+  The match reads unit and point sight through it, and `map_area` and the
+  remembered-sight queue capacity also use the shared sight helpers.
 - `type_sight_stamp`, `place_sight_stamp` and `visit_covered_cells` answer
   what a unit of a type would see from a point without stamping it: the
   descriptor, its placement under a `SightTables` (the masks, altitude

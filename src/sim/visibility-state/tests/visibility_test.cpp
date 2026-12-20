@@ -326,6 +326,18 @@ void altitude_stamps() {
     stamp.position_x = 200 << 16;
     update_area_coverage(stamp, context);
     CHECK(stamp.band == 0 && stamp.center_x == 6 && grid.coverage == std::vector<uint16_t>(25));
+    // Without the sight-grid rule a moved stamp records and maps but adds
+    // no coverage count.
+    auto uncounted = make_grid(5, 5, 1);
+    auto uncounted_context =
+        make_context(uncounted, others, {}, altitude_sight_algorithm | terrain_mapping);
+    uncounted_context.altitude = &altitude;
+    SightStamp uncounted_stamp{1, 0, 0, 32, 2, 0, 64 << 16, 8 << 16, 128 << 16};
+    update_area_coverage(uncounted_stamp, uncounted_context);
+    CHECK(uncounted_stamp.center_x == 2 && uncounted_stamp.band == 10);
+    CHECK(uncounted.coverage == std::vector<uint16_t>(25));
+    CHECK(uncounted.player_bits[17] == 2 && uncounted.player_bits[18] == 2);
+
     // A stamp stored at altitude 0 is never removed.
     SightStamp ground = stamp;
     ground.position_x = 64 << 16;
@@ -849,6 +861,12 @@ void covered_cells_match_stamps() {
     CHECK(!point_sight_cell(bits(-1, 0, 10), side, side));
     CHECK(!point_sight_cell(bits(10, 100, 10), side, side));
     CHECK(!point_sight_cell(bits(side * 32, 0, 10), side, side));
+    // Asymmetric bounds and shared queue capacity.
+    CHECK(eyeball_capacity == oa::sim::sight::queue_capacity);
+    const auto rect = point_sight_cell(bits(100, 64, 200), 6, 8);
+    CHECK(rect && (*rect)[0] == 3 && (*rect)[1] == 5);
+    CHECK(!point_sight_cell(bits(100, 64, 200), 3, 8));
+    CHECK(!point_sight_cell(bits(100, 64, 200), 6, 5));
 }
 
 int main() {
