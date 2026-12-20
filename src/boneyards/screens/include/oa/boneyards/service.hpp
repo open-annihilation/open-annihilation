@@ -234,8 +234,26 @@ struct BattleIntel {
     const char* mission;
     int32_t skill;    // 0 novice, 1 seasoned, 2 expert
     int32_t players;  // number-of-players selector: 0 two, 1 three, 2 four, 3 one
-    int32_t on_death; // 1 continues, 2 ends, 3 deathmatch
+    int32_t on_death; // 1 continues, 2 ends, 3 deathmatch; in Kingdoms 1 ends, 2 continues
     bool failed;
+    // Kingdoms only: the battle allows the fifth race, and the minutes it has
+    // run (0 when the service did not say), and its own player count.
+    bool fifth_race = false;
+    int32_t game_time = 0;
+    int32_t player_count = -1; // players the battle takes, -1 when not said
+};
+
+// One battle of an area's list as a Kingdoms service reports it.
+struct BattleListing {
+    int32_t change{}; // 0 added or refreshed, 1 removed
+    const char* game_id{};
+    const char* name{};
+    int32_t type{};
+    int32_t forming{};        // 1 while forming, 0 once in progress
+    bool has_password{};      // the battle asks for a password
+    int32_t player_count{-1}; // players the battle takes, -1 when not said
+    int32_t side{};           // the host's side: 1 or 2, 0 when not said
+    bool fifth_race{};        // the battle allows the fifth race
 };
 
 // One player's line of a battle's report answering get_battle
@@ -282,6 +300,8 @@ struct LaunchReport {
     // 0. left_game and the battle's uploads use this planet, not the planet
     // the Main Frame has selected.
     uint32_t area_id = 0;
+    // Kingdoms only: the battle allows the fifth race.
+    bool fifth_race = false;
 };
 
 /// One field of a territory answer.
@@ -400,6 +420,9 @@ struct ServiceEvents {
     void (*battle_report)(void* user, const BattleReport* report);
     void (*launch)(void* user, const LaunchReport* launch);
     void (*debriefing)(void* user, uint32_t area_id, uint32_t room_id, bool first);
+    // A battle of the entered area, from a Kingdoms service, which reports it
+    // here and not through battle_info.
+    void (*battle_listed)(void* user, const BattleListing* battle){};
 };
 
 // Status of a fetched document that did not arrive.
@@ -465,8 +488,38 @@ struct HostGameRequest {
     const char* password;    // null for an open game
     int32_t skill;           // 0 novice, 1 seasoned, 2 expert
     int32_t players;         // number-of-players radio index
-    int32_t commander_death; // 1 continues, 2 ends, 3 deathmatch
+    int32_t commander_death; // 1 continues, 2 ends, 3 deathmatch; in Kingdoms 1 ends, 2 continues
+    bool fifth_race = false; // Kingdoms only: the battle allows the fifth race
 };
+
+// What the game shows when its launch_game reply refuses a battle, by
+// the reply's result: 1 to 8, and any other.
+namespace launch_message {
+inline constexpr const char* wrong_player_type =
+    "INTERNAL:  the player i`s not the correct type to start/join the requested type of game in "
+    "that battle area";
+inline constexpr const char* refused[] = {
+    "User already in game",
+    "INTERNAL:  bad area id or user in incorrect area",
+    "INTERNAL:  failed to create the game info structure or add it to the gaem dictionary",
+    "INTERNAL:  some options specified by the user did not match the requested game type",
+    "Wrong password for game",
+    "Game is full",
+    wrong_player_type,
+    "Your account has been restricted from this type of game.",
+};
+inline constexpr const char* unknown = "INTERNAL:  Unknown failure";
+
+// Kingdoms words the seventh refusal its own way, has no eighth, and adds
+// one for a Crusades battle with no room left on the player's side.
+inline constexpr const char* kingdoms_wrong_player_type =
+    "INTERNAL:  the player is not the correct type to start/join the requested type of game in "
+    "that battle area";
+inline constexpr const char* crusades_same_side =
+    "You can not join this battle. Terror vs. Terror and Honor vs. Honor battles are not allowed.";
+inline constexpr const char* crusades_side_full =
+    "You can not join this game. It already contains too many crusaders of your allegiance.";
+} // namespace launch_message
 
 /// Bytes, terminator included, of a matchmaking offer id or game id (14 hex characters).
 inline constexpr std::size_t kMatchmakingIdCapacity = 16;

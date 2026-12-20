@@ -811,6 +811,138 @@ void ROVER_CALL on_battle_report(
         s->events.battle_report(s->events.user, &report);
 }
 
+// Fields of a Kingdoms battle's bags.
+constexpr const char* kBagSkill = "skill";
+constexpr const char* kBagPlayers = "players";
+constexpr const char* kBagOnDeath = "on_death";
+constexpr const char* kBagFifthRace = "5th_race";
+constexpr const char* kBagPasswordRequired = "password_required";
+constexpr const char* kBagHostSide = "host_alleg";
+constexpr const char* kBagMission = "mission";
+constexpr std::size_t kBagTextCapacity = 0x80;
+
+/// Reads a signed field of a bag.
+///
+/// @param bag bag to read
+/// @param key field name
+/// @param fallback value of a field the bag lacks
+/// @return the field's value
+int32_t bag_number(RoverPropertyBag* bag, const char* key, int32_t fallback) {
+    int32_t value = fallback;
+    return rover_call_get_field_int(bag, key, &value) ? value : fallback;
+}
+
+/// Reads a text field of a bag.
+///
+/// @param bag bag to read
+/// @param key field name
+/// @param[out] out the text, cut to fit; unchanged when the bag lacks the field
+/// @return false when the bag lacks the field
+bool bag_text(RoverPropertyBag* bag, const char* key, char (&out)[kBagTextCapacity]) {
+    RoverString value{};
+    const bool found = rover_call_get_field_string(bag, key, &value);
+    if (found)
+        copy_bounded(out, sizeof out, rover_string_text(&value));
+    rover_string_release(&value, true);
+    return found;
+}
+
+/// Returns the number-of-players selector of a player count: 0 two, 1 three, 2 four, 3 any other.
+int32_t players_selector(int32_t count) {
+    return count >= 2 && count <= 4 ? count - 2 : 3;
+}
+
+/// Returns the player count a number-of-players selector stands for.
+int32_t players_count(int32_t selector) {
+    return selector >= 0 && selector <= 2 ? selector + 2 : 1;
+}
+
+/// Reports a Kingdoms battle list row.
+///
+/// @quirk The side is 2 for a host side sent as "1", and 1 for every other text.
+void ROVER_CALL on_battle_listed(
+    int32_t change,
+    const char* game_id,
+    const char* name,
+    int32_t type,
+    int32_t forming,
+    RoverPropertyBag* fields
+) {
+    const RoverSession* s = &g_session;
+    if (s->events.battle_listed == nullptr)
+        return;
+    BattleListing battle{};
+    battle.change = change;
+    battle.game_id = game_id;
+    battle.name = name;
+    battle.type = type;
+    battle.forming = forming;
+    battle.has_password = bag_number(fields, kBagPasswordRequired, 0) != 0;
+    battle.player_count = bag_number(fields, kBagPlayers, -1);
+    char side[kBagTextCapacity]{};
+    if (bag_text(fields, kBagHostSide, side))
+        battle.side = std::strcmp(side, "1") == 0 ? 2 : 1;
+    battle.fifth_race = bag_number(fields, kBagFifthRace, 0) != 0;
+    s->events.battle_listed(s->events.user, &battle);
+}
+
+/// Reports a Kingdoms battle's intel.
+void ROVER_CALL on_battle_intel_fields(
+    const char* game_id,
+    uint32_t user_id,
+    const char* user_name,
+    int32_t has_password,
+    int32_t failed,
+    RoverPropertyBag* fields
+) {
+    const RoverSession* s = &g_session;
+    if (s->events.battle_intel == nullptr)
+        return;
+    char mission[kBagTextCapacity]{};
+    (void)bag_text(fields, kBagMission, mission);
+    const BattleIntel intel{
+        game_id,
+        user_id,
+        user_name,
+        has_password,
+        mission,
+        bag_number(fields, kBagSkill, -1),
+        players_selector(bag_number(fields, kBagPlayers, -1)),
+        bag_number(fields, kBagOnDeath, -1),
+        failed != 0,
+        bag_number(fields, kBagFifthRace, 0) != 0,
+        bag_number(fields, "game_time", 0),
+        bag_number(fields, kBagPlayers, -1)
+    };
+    s->events.battle_intel(s->events.user, &intel);
+}
+
+/// Reports one line of a Kingdoms battle's report.
+void ROVER_CALL on_battle_report_fields(
+    const char* game_id,
+    uint32_t user_id,
+    const char* user_name,
+    const char* message,
+    RoverPropertyBag* fields
+) {
+    const RoverSession* s = &g_session;
+    if (s->events.battle_report == nullptr)
+        return;
+    const BattleReport report{
+        game_id,
+        user_id,
+        bag_number(fields, "icon", 0),
+        user_name,
+        bag_number(fields, "kills", -1),
+        bag_number(fields, "losses", -1),
+        0,
+        0,
+        0,
+        message
+    };
+    s->events.battle_report(s->events.user, &report);
+}
+
 /// Reads the planet from a launch_game record.
 ///
 /// `area_id` is a type-U field, hexadecimal, as rover_hex_value reads it.
@@ -888,6 +1020,35 @@ void ROVER_CALL on_launch(
     if (s->events.launch != nullptr)
         s->events.launch(s->events.user, &launch);
     set_current_overlay_launch(nullptr);
+}
+
+/// Reports the answer to a Kingdoms host or join request.
+void ROVER_CALL on_launch_fields(
+    const char* game_id,
+    const char* session,
+    const char* address,
+    const char* password,
+    int32_t result,
+    RoverPropertyBag* fields
+) {
+    const RoverSession* s = &g_session;
+    if (s->events.launch == nullptr)
+        return;
+    char mission[kBagTextCapacity]{};
+    (void)bag_text(fields, kBagMission, mission);
+    LaunchReport launch{};
+    launch.game_id = game_id;
+    launch.session = session;
+    launch.address = address;
+    launch.password = password;
+    launch.creator = bag_number(fields, "creator", 0) != 0;
+    launch.mission = mission;
+    launch.playerlimit = bag_number(fields, "playerlimit", 0);
+    launch.deathopt = bag_number(fields, "deathopt", 0);
+    launch.allegiance = "";
+    launch.result = result;
+    launch.fifth_race = bag_number(fields, kBagFifthRace, 0) != 0;
+    s->events.launch(s->events.user, &launch);
 }
 
 void ROVER_CALL on_debriefing(uint32_t area_id, uint32_t room_id, bool first) {
@@ -1008,6 +1169,49 @@ ServiceResult service_host_game(void*, const HostGameRequest* request) {
 ServiceResult
 service_join_game(void*, uint32_t area_id, const char* game_id, const char* password) {
     return accepted(rover_call_join_game(area_id, game_id, password, on_launch, on_debriefing));
+}
+
+// Kingdoms' battle requests: the same requests through the slots that carry
+// a bag of fields.
+ServiceResult service_enter_battles_fields(void*, uint32_t area_id) {
+    return accepted(rover_call_enter_battles_fields(
+        area_id, on_battles_done, on_battle_listed, on_intel_message
+    ));
+}
+
+ServiceResult service_get_battle_fields(void*, uint32_t area_id, const char* game_id) {
+    return accepted(rover_call_get_battle_fields(
+        area_id, game_id, on_battle_intel_fields, on_battle_report_fields
+    ));
+}
+
+ServiceResult service_host_game_fields(void*, const HostGameRequest* request) {
+    RoverPropertyBag* fields = rover_call_create_property_bag();
+    if (fields == nullptr)
+        return ServiceResult::failed;
+    rover_call_set_field_int(fields, kBagSkill, request->skill);
+    rover_call_set_field_int(fields, kBagPlayers, players_count(request->players));
+    rover_call_set_field_int(fields, kBagOnDeath, request->commander_death);
+    if (request->fifth_race)
+        rover_call_set_field_int(fields, kBagFifthRace, 1);
+    const bool queued = rover_call_host_game_fields(
+        request->area_id,
+        request->game_mode,
+        request->name,
+        request->password,
+        fields,
+        on_launch_fields,
+        on_debriefing
+    );
+    rover_call_destroy_property_bag(fields);
+    return accepted(queued);
+}
+
+ServiceResult
+service_join_game_fields(void*, uint32_t area_id, const char* game_id, const char* password) {
+    return accepted(
+        rover_call_join_game_fields(area_id, game_id, password, on_launch_fields, on_debriefing)
+    );
 }
 
 const char* service_area_name(void*) {
@@ -1854,6 +2058,13 @@ BoneyardsService rover_session_service(const oa::rover::GameProfile& profile) {
     service.get_battle = service_get_battle;
     service.host_game = service_host_game;
     service.join_game = service_join_game;
+    // The 83-slot profile's game sends and takes a battle's settings as fields.
+    if (profile.has_attach_with_settings) {
+        service.enter_battles = service_enter_battles_fields;
+        service.get_battle = service_get_battle_fields;
+        service.host_game = service_host_game_fields;
+        service.join_game = service_join_game_fields;
+    }
     service.peoplelist_contains = service_peoplelist_contains;
     service.peoplelist_insert = service_peoplelist_insert;
     service.peoplelist_erase = service_peoplelist_erase;

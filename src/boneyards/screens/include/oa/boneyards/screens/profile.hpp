@@ -608,6 +608,34 @@ inline constexpr std::size_t kGameModeCount = 5;
 /// @return number of entries written
 std::size_t game_mode_list(GameModeEntry* out, std::size_t capacity);
 
+// Which numbers of players a game type offers; two players is chosen unless
+// the type takes three or more.
+enum class PlayersRule : int32_t {
+    any,
+    two_only,
+    three_or_more,
+};
+
+// One game type a game offers of its own.
+struct GameSetupType {
+    GameModeEntry mode;
+    PlayersRule players{};
+};
+
+// A game's own host panel: its types, which do not depend on a planet, and
+// the codes it sends for the On Commander Death choices. Both outlive the
+// panel. A panel without rules follows Total Annihilation's.
+struct GameSetupRules {
+    const GameSetupType* types{};
+    std::size_t type_count{}; // at most kGameModeCount
+    int32_t death_codes[3]{}; // Ends, Continues, Deathmatch
+};
+
+// Most characters of a battle's name and of its password.
+inline constexpr int32_t kGameSetupTextCharacters = 63;
+inline constexpr std::size_t kGameSetupTextCapacity =
+    utf8::bytes_for(static_cast<std::size_t>(kGameSetupTextCharacters));
+
 // The host-game setup panel.
 struct GameSetupPanel {
     const BoneyardsService* service;
@@ -619,8 +647,10 @@ struct GameSetupPanel {
     int32_t planet_players_limit;   // the selected planet's player_limit
     int32_t planet_commander_death; // the selected planet's commander_death
     bool has_planet;
-    char game_name[0x20];
-    char password[0x20];
+    char game_name[kGameSetupTextCapacity];
+    char password[kGameSetupTextCapacity];
+    const GameSetupRules* rules{};       // null for Total Annihilation's
+    bool fifth_race{};                   // Kingdoms only: the battle allows the fifth race
     GameModeEntry types[kGameModeCount]; // the game-type list
     std::size_t type_count;
     int32_t selected_type;
@@ -644,11 +674,17 @@ void game_setup_init(
     void (*message_box)(void* user, const char* text)
 );
 
+/// Gives the panel a game's own types and codes, and lists the types.
+///
+/// @param[in,out] panel setup panel
+/// @param rules the game's rules, which outlive the panel
+void game_setup_use_rules(GameSetupPanel* panel, const GameSetupRules* rules);
+
 /// Rebuilds the game-type list for the selected planet and the player's allegiance.
 ///
 /// The three open modes are always listed, plus Galactic War on a contested
 /// planet for a member of a side, or War Training on a planet of the
-/// player's side.
+/// player's side. A panel with its own rules lists their types instead.
 ///
 /// @param[in,out] panel setup panel
 void game_setup_update_types(GameSetupPanel* panel);

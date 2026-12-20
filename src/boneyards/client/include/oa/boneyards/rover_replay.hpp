@@ -152,7 +152,15 @@
 //                    reply line
 //   then RECORD      another inbound record delivered with the reply it
 //                    follows, in the same answer; it is an error unless a
-//                    reply, a crusades_reply or another then came before it
+//                    reply, a crusades_reply, an answer or another then came
+//                    before it
+//   answer COMMAND RECORD
+//                    an inbound record answering the next outbound whose
+//                    command is COMMAND. The delay in force applies, and then
+//                    lines may follow it as they follow a reply. Kingdoms'
+//                    battle requests (slots 14, 16, 18, 20 and 22) go to
+//                    oa-rover and are answered this way; the battle and
+//                    launch lines answer Total Annihilation's
 #pragma once
 
 #include "oa/boneyards/service.hpp"

@@ -35,4 +35,4 @@ Target `oa-boneyards-kingdoms-warroom`, header `oa/boneyards/kingdoms_warroom.hp
 
 ## Known limitations
 
-- The session lifecycle, the first console's entry and the profile dialogues are active here. The consoles whose buttons open the profiles, the interactive login console, chat rooms, battles, houses and Darien Crusades screens follow in their own modules.
+- The session lifecycle, the first console's entry and the profile dialogues are active here. The session also keeps the area's battle list with Kingdoms' rules ([by-battles](../ui/screens/by-battles/README.md)) and binds the service's battle events to it; the dialogues that draw it follow in their own module. The consoles whose buttons open the profiles, the interactive login console, chat rooms, houses and Darien Crusades screens follow in their own modules.

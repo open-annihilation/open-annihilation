@@ -209,6 +209,8 @@ add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/kingdoms/ui/scre
   "${CMAKE_BINARY_DIR}/src/boneyards/kingdoms/ui/screens/by-shell")
 add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/kingdoms/ui/screens/by-war"
   "${CMAKE_BINARY_DIR}/src/boneyards/kingdoms/ui/screens/by-war")
+add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/kingdoms/ui/screens/by-battles"
+  "${CMAKE_BINARY_DIR}/src/boneyards/kingdoms/ui/screens/by-battles")
 add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/kingdoms/warroom"
   "${CMAKE_BINARY_DIR}/src/boneyards/kingdoms/warroom")
 add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/kingdoms/launch"

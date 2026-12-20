@@ -11,7 +11,7 @@ add_library(oa::boneyards::kingdoms_warroom ALIAS oa-boneyards-kingdoms-warroom)
 target_include_directories(oa-boneyards-kingdoms-warroom PUBLIC include)
 target_link_libraries(oa-boneyards-kingdoms-warroom
   PUBLIC oa-boneyards-screens oa-boneyards-kingdoms-crusades
-    oa-boneyards-kingdoms-ui-screens-by-profile
+    oa-boneyards-kingdoms-ui-screens-by-battles oa-boneyards-kingdoms-ui-screens-by-profile
     oa-kingdoms-app-extension oa-app-shell-includes
   PRIVATE oa-boneyards-client oa-boneyards-rover oa-base-game-loop oa-platform-shims
     oa-platform-text-font oa-options)
@@ -26,6 +26,14 @@ if(BUILD_TESTING)
     "OA_KINGDOMS_WARROOM_TEST_DATA=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/data\"")
   add_test(NAME boneyards-kingdoms-warroom COMMAND oa-boneyards-kingdoms-warroom-test)
   set_tests_properties(boneyards-kingdoms-warroom PROPERTIES TIMEOUT 60)
+  add_executable(oa-boneyards-kingdoms-warroom-battles-test tests/battles_replay_test.cpp)
+  target_link_libraries(oa-boneyards-kingdoms-warroom-battles-test
+    PRIVATE oa-boneyards-kingdoms-warroom oa-boneyards-client oa-boneyards-rover
+      oa-platform-shims oa-test-support oa-options)
+  target_compile_definitions(oa-boneyards-kingdoms-warroom-battles-test PRIVATE
+    "OA_KINGDOMS_WARROOM_TEST_DATA=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/data\"")
+  add_test(NAME boneyards-kingdoms-warroom-battles COMMAND oa-boneyards-kingdoms-warroom-battles-test)
+  set_tests_properties(boneyards-kingdoms-warroom-battles PROPERTIES TIMEOUT 60)
 
   # The profile dialogues in the running game, over a recorded session.
   if(TARGET oa-kingdoms-app)

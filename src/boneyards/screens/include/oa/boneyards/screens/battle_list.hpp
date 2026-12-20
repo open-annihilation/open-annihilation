@@ -18,15 +18,19 @@ namespace oa::boneyards::screens {
 // stops a feed that never ends from taking all memory, and a battle past it
 // is dropped, as one whose record cannot be allocated is.
 inline constexpr std::size_t kMaxBattles = 0x4000;
+// Player rows of a battle's report, and the most any game's battle fills.
 inline constexpr std::size_t kBattlePlayerRows = 4;
+inline constexpr std::size_t kMostBattlePlayerRows = 8;
 inline constexpr int32_t kNoBattle = -1;
 inline constexpr int32_t kNoBattleCategory = -1;
 
 inline constexpr std::size_t kBattleGameIdCapacity = 0x25;
-// A battle name is at most 31 characters. A host or player name is 15.
+// A battle name is at most 31 characters, 32 in Kingdoms. A host or player
+// name is 15.
 inline constexpr int32_t kBattleNameCharacters = 0x1f;
+inline constexpr int32_t kMostBattleNameCharacters = 0x20;
 inline constexpr std::size_t kBattleNameCapacity =
-    oa::boneyards::utf8::bytes_for(static_cast<std::size_t>(kBattleNameCharacters));
+    oa::boneyards::utf8::bytes_for(static_cast<std::size_t>(kMostBattleNameCharacters));
 inline constexpr std::size_t kBattleUserNameCapacity =
     oa::boneyards::utf8::bytes_for(static_cast<std::size_t>(kPlayerNameCharacters));
 inline constexpr std::size_t kBattleMissionCapacity = 0x40;
@@ -74,7 +78,14 @@ struct BattleEntry {
     int32_t report_count; // report lines taken since the intel
     // The reported players, each after its rank title, ", " between
     char report_names[kBattleReportNamesCapacity];
-    BattlePlayer scores[kBattlePlayerRows];
+    BattlePlayer scores[kMostBattlePlayerRows]; // the first kBattlePlayerRows in Total Annihilation
+    // Kingdoms only: the players the battle takes (0 until known), the host's
+    // side (1 or 2, 0 until known), whether the battle allows the fifth race,
+    // and the minutes it has run.
+    int32_t player_count{};
+    int32_t side{};
+    bool fifth_race{};
+    int32_t game_time{};
 };
 
 struct BattleCategory {
@@ -119,11 +130,33 @@ struct BattleUi {
     void (*report_message)(void* user, const char* text);
     // A battle's feed opened or closed a panel.
     void (*panels_changed)(void* user);
+    // A battle went away while a panel was open, which closed it; heard
+    // before panels_changed. Only a single_list list reports it.
+    void (*battle_gone)(void* user, const char* name) = nullptr;
+};
+
+// What a game's battle list follows where the two games differ. A list of
+// zeroed rules is never used: battle_list_init without rules is Total
+// Annihilation's.
+struct BattleListRules {
+    // The game types, whose strings and entries outlive the list.
+    const GameModeEntry* modes{};
+    std::size_t mode_count{}; // at most kGameModeCount unless single_list
+    // One list without category rows, holding battles of every type:
+    // battles forming first, the latest reported foremost, then those in
+    // progress, the latest reported last. A battle removed closes whichever
+    // panel is open and is reported through battle_gone, and a shown battle
+    // that starts or forms again moves to the other panel without its intel
+    // being asked for again.
+    bool single_list{};
+    std::size_t player_rows{kBattlePlayerRows};     // at most kMostBattlePlayerRows
+    int32_t name_characters{kBattleNameCharacters}; // at most kMostBattleNameCharacters
 };
 
 struct BattleList {
     const BoneyardsService* service;
     BattleUi ui;
+    BattleListRules rules;
     uint32_t area_id; // the area whose battles were entered
     // The records by index, free slots reused; grows as battles arrive.
     BattleEntry* battles;
@@ -151,6 +184,17 @@ struct BattleList {
 /// @param service service the requests go to
 /// @param ui the console's output hooks
 void battle_list_init(BattleList* list, const BoneyardsService* service, BattleUi ui);
+
+/// Constructs the battle console's list with a game's own types and rules, as battle_list_init
+/// does with Total Annihilation's.
+///
+/// @param[in,out] list list to build
+/// @param service service the requests go to
+/// @param ui the console's output hooks
+/// @param rules the game's types and rules
+void battle_list_init(
+    BattleList* list, const BoneyardsService* service, BattleUi ui, const BattleListRules& rules
+);
 
 /// Frees the records, the category lists and the rows the list holds, leaving it empty.
 ///
@@ -298,6 +342,17 @@ void battle_list_on_battle_info(
     int32_t host_code
 );
 
+/// Applies a battle added, refreshed or removed, as battle_list_on_battle_info does, with the
+/// fields a Kingdoms service reports.
+///
+/// The password flag and the fifth race, once reported, stay set; the player
+/// count and the host's side change only when the row names them.
+///
+/// @param[in,out] list battle list
+/// @param area_id the session's current area
+/// @param battle the battle's row
+void battle_list_on_battle_listed(BattleList* list, uint32_t area_id, const BattleListing* battle);
+
 /// Hands an intelligence line to the Planet Intelligence list.
 ///
 /// @param[in,out] list battle list
@@ -333,7 +388,10 @@ void battle_entry_set_intel(BattleEntry* battle, const BattleIntel* intel);
 ///
 /// @param[in,out] battle battle record
 /// @param report the report line
-/// @quirk A fifth player finds no row and is dropped.
-void battle_entry_add_report(BattleEntry* battle, const BattleReport* report);
+/// @param player_rows rows the battle fills, at most kMostBattlePlayerRows
+/// @quirk A player past the last row is dropped, and one reported again counts again.
+void battle_entry_add_report(
+    BattleEntry* battle, const BattleReport* report, std::size_t player_rows = kBattlePlayerRows
+);
 
 } // namespace oa::boneyards::screens

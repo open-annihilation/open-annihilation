@@ -266,6 +266,70 @@ bool rover_call_join_game(
     RoverDebriefingFn debriefing
 );
 
+/// Starts following an area's battle list, each battle with a bag of its other fields (slot 14).
+///
+/// @param area_id area whose battles are listed
+/// @param entered callback with the result
+/// @param battle_info battle list feed
+/// @param intel_msg intelligence line feed
+/// @return true when Rover accepted the request
+bool rover_call_enter_battles_fields(
+    uint32_t area_id,
+    RoverBattlesDoneFn entered,
+    RoverBattleInfoKvFn battle_info,
+    RoverIntelMsgFn intel_msg
+);
+
+/// Asks for one battle's intelligence and reports, each with a bag of its other fields (slot 18).
+///
+/// @param area_id area of the battle
+/// @param game_id battle id
+/// @param battle_intel callback with the battle's intelligence
+/// @param battle_report callback with each player's report
+/// @return true when Rover accepted the request
+bool rover_call_get_battle_fields(
+    uint32_t area_id,
+    const char* game_id,
+    RoverBattleIntelKvFn battle_intel,
+    RoverBattleReportKvFn battle_report
+);
+
+/// Hosts a battle whose settings are the fields of a bag (slot 20).
+///
+/// @param area_id area the battle is listed in
+/// @param game_type game type
+/// @param name battle name
+/// @param password battle password; null for an open battle
+/// @param fields the settings sent with the request; still the caller's
+/// @param launch callback that launches the game
+/// @param debriefing callback after the game
+/// @return true when Rover accepted the request
+bool rover_call_host_game_fields(
+    uint32_t area_id,
+    int32_t game_type,
+    const char* name,
+    const char* password,
+    RoverPropertyBag* fields,
+    RoverLaunchGameKvFn launch,
+    RoverDebriefingFn debriefing
+);
+
+/// Joins a battle, the launch arriving with a bag of its other fields (slot 22).
+///
+/// @param area_id area of the battle
+/// @param game_id battle id
+/// @param password battle password; null for an open battle
+/// @param launch callback that launches the game
+/// @param debriefing callback after the game
+/// @return true when Rover accepted the request
+bool rover_call_join_game_fields(
+    uint32_t area_id,
+    const char* game_id,
+    const char* password,
+    RoverLaunchGameKvFn launch,
+    RoverDebriefingFn debriefing
+);
+
 /// Reports that the player left a battle (slot 24).
 ///
 /// @param area_id area of the battle
@@ -512,6 +576,14 @@ bool rover_call_get_field_uint(RoverPropertyBag* bag, const char* key, uint32_t*
 /// @param[out] out_value string assigned the field's text; release it with rover_string_release
 /// @return false when the bag has no such field or no table is bound
 bool rover_call_get_field_string(RoverPropertyBag* bag, const char* key, RoverString* out_value);
+
+/// Stores a signed field in a property bag (slot 49).
+///
+/// @param bag bag to write
+/// @param key field name
+/// @param value value stored
+/// @return false when the field was not stored or no table is bound
+bool rover_call_set_field_int(RoverPropertyBag* bag, const char* key, int32_t value);
 
 /// Stores a text field in a property bag (slot 51).
 ///

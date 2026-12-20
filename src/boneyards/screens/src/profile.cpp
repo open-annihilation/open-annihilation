@@ -645,7 +645,7 @@ void game_setup_init(
     void* ui_user,
     void (*message_box)(void* user, const char* text)
 ) {
-    std::memset(p, 0, sizeof *p);
+    *p = GameSetupPanel{};
     p->service = service;
     p->ui_user = ui_user;
     p->message_box = message_box;
@@ -662,8 +662,21 @@ void game_setup_init(
     game_setup_update_types(p);
 }
 
+void game_setup_use_rules(GameSetupPanel* p, const GameSetupRules* rules) {
+    p->rules = rules;
+    game_setup_update_types(p);
+}
+
 void game_setup_update_types(GameSetupPanel* p) {
     p->type_count = 0;
+    if (p->rules != nullptr) {
+        for (std::size_t i = 0; i < p->rules->type_count && i < kGameModeCount; ++i)
+            p->types[p->type_count++] = p->rules->types[i].mode;
+        p->selected_type = 0;
+        radio_refresh(&p->players);
+        radio_refresh(&p->commander_death);
+        return;
+    }
     p->types[p->type_count++] = {"For Fun", GameMode::for_fun};
     p->types[p->type_count++] = {"Duel", GameMode::duel};
     p->types[p->type_count++] = {"Winner Takes All", GameMode::winner_takes_all};
@@ -700,6 +713,16 @@ void game_setup_select_type(GameSetupPanel* p, std::int32_t index) {
     const GameMode mode = p->types[index].mode;
     radio_refresh(&p->players);
     radio_refresh(&p->commander_death);
+    if (p->rules != nullptr) {
+        const PlayersRule players = p->rules->types[index].players;
+        const bool more = players == PlayersRule::three_or_more;
+        radio_select_by_name(&p->players, more ? kPlayers3 : kPlayers2);
+        if (more)
+            radio_disable_by_name(&p->players, kPlayers2);
+        else if (players == PlayersRule::two_only)
+            radio_disable_others(&p->players);
+        return;
+    }
     switch (mode) {
     case GameMode::duel:
         radio_select_by_name(&p->players, kPlayers2);
@@ -750,6 +773,7 @@ bool game_setup_start(GameSetupPanel* p) {
     if (p->type_count == 0 || p->selected_type < 0)
         return false;
     static constexpr std::int32_t kDeathCodes[] = {2, 1, 3}; // Ends, Continues, Deathmatch
+    const int32_t* death_codes = p->rules != nullptr ? p->rules->death_codes : kDeathCodes;
     HostGameRequest request{};
     request.area_id = p->area_id;
     request.game_mode = static_cast<std::int32_t>(p->types[p->selected_type].mode);
@@ -758,8 +782,9 @@ bool game_setup_start(GameSetupPanel* p) {
     request.skill = p->skill.selected;
     request.players = p->players.selected;
     request.commander_death = p->commander_death.selected >= 0 && p->commander_death.selected < 3
-                                  ? kDeathCodes[p->commander_death.selected]
+                                  ? death_codes[p->commander_death.selected]
                                   : 0;
+    request.fifth_race = p->fifth_race;
     arm_after_battle(request.game_mode);
     p->service->host_game(p->service->user, &request);
     p->visible = false;

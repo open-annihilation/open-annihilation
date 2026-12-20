@@ -275,6 +275,57 @@ bool rover_call_join_game(
            g_module.table->join_game(area_id, game_id, password, launch, debriefing);
 }
 
+bool rover_call_enter_battles_fields(
+    uint32_t area_id,
+    RoverBattlesDoneFn entered,
+    RoverBattleInfoKvFn battle_info,
+    RoverIntelMsgFn intel_msg
+) {
+    TableCall call;
+    return g_module.table != nullptr &&
+           g_module.table->enter_battles_kv(area_id, entered, battle_info, intel_msg);
+}
+
+bool rover_call_get_battle_fields(
+    uint32_t area_id,
+    const char* game_id,
+    RoverBattleIntelKvFn battle_intel,
+    RoverBattleReportKvFn battle_report
+) {
+    TableCall call;
+    return g_module.table != nullptr &&
+           g_module.table->get_battle_kv(area_id, game_id, battle_intel, battle_report);
+}
+
+bool rover_call_host_game_fields(
+    uint32_t area_id,
+    int32_t game_type,
+    const char* name,
+    const char* password,
+    RoverPropertyBag* fields,
+    RoverLaunchGameKvFn launch,
+    RoverDebriefingFn debriefing
+) {
+    TableCall call;
+    return g_module.table != nullptr &&
+           g_module.table->host_game_kv(
+               area_id, game_type, name, password, nullptr, fields, launch, debriefing
+           );
+}
+
+bool rover_call_join_game_fields(
+    uint32_t area_id,
+    const char* game_id,
+    const char* password,
+    RoverLaunchGameKvFn launch,
+    RoverDebriefingFn debriefing
+) {
+    TableCall call;
+    return g_module.table != nullptr && g_module.table->join_game_with_fields(
+                                            area_id, game_id, password, nullptr, launch, debriefing
+                                        );
+}
+
 bool rover_call_send_left_game(uint32_t area_id, const char* game_id) {
     TableCall call;
     return g_module.table != nullptr && g_module.table->send_left_game(area_id, game_id);
@@ -510,6 +561,16 @@ bool rover_call_get_field_string(RoverPropertyBag* bag, const char* key, RoverSt
     const bool found = g_module.table->get_field_string(bag, &key_string, out_value);
     rover_string_release(&key_string, true);
     return found;
+}
+
+bool rover_call_set_field_int(RoverPropertyBag* bag, const char* key, int32_t value) {
+    TableCall call;
+    if (g_module.table == nullptr)
+        return false;
+    RoverString key_string = key_object(key);
+    const bool stored = g_module.table->set_field_int(bag, &key_string, value);
+    rover_string_release(&key_string, true);
+    return stored;
 }
 
 bool rover_call_set_bag_string(RoverPropertyBag* bag, const char* key, const RoverString* value) {

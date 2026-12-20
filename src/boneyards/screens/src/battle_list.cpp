@@ -5,9 +5,11 @@
 
 #include "text.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <span>
 
 namespace oa::boneyards::screens {
 namespace {
@@ -19,6 +21,8 @@ constexpr int32_t kChangeRemoved = 1;
 constexpr int32_t kInProgress = 0;
 constexpr int32_t kForming = 1;
 constexpr int32_t kDefaultOnDeath = 2;
+// The single list's one category.
+constexpr int32_t kSingleCategory = 0;
 constexpr const char* kReportSeparator = ", ";
 constexpr const char* kTitleSeparator = " ";
 // Slots a growing table starts with.
@@ -100,8 +104,11 @@ void battle_entry_init(BattleEntry* b, const char* game_id, int32_t type) {
 /// @param name battle name
 /// @param forming 1 while forming, 0 once in progress
 /// @param host_code the host's side (BattleHost)
-void battle_entry_set_info(BattleEntry* b, const char* name, int32_t forming, int32_t host_code) {
-    copy_chars(b->name, sizeof b->name, name, kBattleNameCharacters);
+/// @param characters most characters the name keeps
+void battle_entry_set_info(
+    BattleEntry* b, const char* name, int32_t forming, int32_t host_code, int32_t characters
+) {
+    copy_chars(b->name, sizeof b->name, name, characters);
     b->forming = forming;
     b->host_code = host_code;
 }
@@ -147,6 +154,28 @@ void category_unlink(BattleList* list, int32_t battle) {
     b->category = kNoBattleCategory;
 }
 
+/// Moves a record of the single list: to the front while it forms, to the end once in progress.
+///
+/// @param[in,out] list battle list
+/// @param battle record index
+void place_battle(BattleList* list, int32_t battle) {
+    BattleCategory* c = &list->categories[kSingleCategory];
+    std::size_t at = 0;
+    while (at < c->battle_count && c->battles[at] != battle)
+        ++at;
+    if (at == c->battle_count)
+        return;
+    if (list->battles[battle].forming == kForming) {
+        std::memmove(&c->battles[1], &c->battles[0], at * sizeof c->battles[0]);
+        c->battles[0] = battle;
+    } else {
+        std::memmove(
+            &c->battles[at], &c->battles[at + 1], (c->battle_count - at - 1) * sizeof c->battles[0]
+        );
+        c->battles[c->battle_count - 1] = battle;
+    }
+}
+
 // Drops one reference on a record and frees it when nothing holds it.
 void release(BattleList* list, BattleEntry* b) {
     --b->references;
@@ -178,6 +207,10 @@ void category_clear(BattleList* list, BattleCategory* c) {
 void file_battle(BattleList* list, uint32_t area_id, int32_t battle) {
     BattleEntry* b = &list->battles[battle];
     b->area_id = area_id;
+    if (list->rules.single_list) {
+        category_link(list, kSingleCategory, battle);
+        return;
+    }
     for (std::size_t i = 0; i < list->category_count; ++i) {
         if (static_cast<int32_t>(list->categories[i].mode.mode) == b->type) {
             category_link(list, static_cast<int32_t>(i), battle);
@@ -257,19 +290,63 @@ void request_intel(const BattleList* list, const BattleEntry* b) {
     settle(list, list->service->get_battle(list->service->user, b->area_id, b->game_id));
 }
 
+/// Closes or swaps the single list's panels as a battle's row asks.
+///
+/// @param[in,out] list battle list
+/// @param battle record index
+/// @param change kChangeAdded or kChangeRemoved
+/// @param name the name the row gives the battle
+/// @param was_forming the record's forming flag before the row
+/// @quirk Any battle removed closes an open panel, not only the battle it shows.
+void update_single_list_panels(
+    BattleList* list, int32_t battle, int32_t change, const char* name, int32_t was_forming
+) {
+    if (!list->join_visible && !list->scoreboard_visible)
+        return;
+    if (change == kChangeRemoved) {
+        battle_list_close_panels(list);
+        if (list->ui.battle_gone != nullptr)
+            list->ui.battle_gone(list->ui.user, name);
+    } else {
+        const int32_t shown = list->join_visible ? list->join_battle : list->scoreboard_battle;
+        const int32_t forming = list->battles[battle].forming;
+        if (shown != battle || forming == was_forming)
+            return;
+        // Held across the close, so the record outlives its old panel.
+        ++list->battles[battle].references;
+        battle_list_close_panels(list);
+        battle_list_hold(
+            list, forming == kForming ? BattlePanel::join : BattlePanel::scoreboard, battle
+        );
+        --list->battles[battle].references;
+    }
+    if (list->ui.panels_changed != nullptr)
+        list->ui.panels_changed(list->ui.user);
+}
+
 } // namespace
 
 void battle_list_init(BattleList* list, const BoneyardsService* service, BattleUi ui) {
+    static GameModeEntry modes[kGameModeCount];
+    BattleListRules rules{};
+    rules.mode_count = game_mode_list(modes, kGameModeCount);
+    rules.modes = modes;
+    battle_list_init(list, service, ui, rules);
+}
+
+void battle_list_init(
+    BattleList* list, const BoneyardsService* service, BattleUi ui, const BattleListRules& rules
+) {
     battle_list_release(list);
-    std::memset(list, 0, sizeof *list);
+    *list = BattleList{};
     list->service = service;
     list->ui = ui;
     list->join_battle = kNoBattle;
     list->scoreboard_battle = kNoBattle;
-    GameModeEntry modes[kGameModeCount];
-    list->category_count = game_mode_list(modes, kGameModeCount);
+    list->rules = rules;
+    list->category_count = rules.single_list ? 1 : rules.mode_count;
     for (std::size_t i = 0; i < list->category_count; ++i)
-        battle_category_init(&list->categories[i], modes[i]);
+        battle_category_init(&list->categories[i], rules.modes[i]);
     list->rows_dirty = true;
     battle_list_rebuild_rows(list);
 }
@@ -359,7 +436,8 @@ void battle_list_rebuild_rows(BattleList* list) {
     list->row_count = 0;
     for (std::size_t ci = 0; ci < list->category_count; ++ci) {
         const BattleCategory* c = &list->categories[ci];
-        list->rows[list->row_count++] = BattleRow{true, ci, kNoBattle};
+        if (!list->rules.single_list)
+            list->rows[list->row_count++] = BattleRow{true, ci, kNoBattle};
         if (!c->expanded)
             continue;
         for (std::size_t bi = 0; bi < c->battle_count; ++bi)
@@ -470,6 +548,7 @@ void battle_list_on_battle_info(
     int32_t host_code
 ) {
     int32_t battle = battle_list_find(list, game_id);
+    const int32_t was_forming = battle != kNoBattle ? list->battles[battle].forming : forming;
     list->rows_dirty = true;
     if (change == kChangeAdded) {
         if (battle == kNoBattle)
@@ -478,12 +557,21 @@ void battle_list_on_battle_info(
             file_battle(list, area_id, battle);
         if (battle == kNoBattle)
             return;
-        battle_entry_set_info(&list->battles[battle], name, forming, host_code);
+        battle_entry_set_info(
+            &list->battles[battle], name, forming, host_code, list->rules.name_characters
+        );
+        if (list->rules.single_list)
+            place_battle(list, battle);
     } else if (battle != kNoBattle) {
         unfile_battle(list, battle);
     }
     if (battle == kNoBattle)
         return;
+    if (list->rules.single_list) {
+        // A removed battle's record went with its last reference.
+        update_single_list_panels(list, battle, change, name, was_forming);
+        return;
+    }
     bool panels_changed = false;
     if (list->join_visible && list->join_battle == battle) {
         if (change == kChangeRemoved) {
@@ -504,6 +592,31 @@ void battle_list_on_battle_info(
     if ((list->join_visible && list->join_battle == battle) ||
         (list->scoreboard_visible && list->scoreboard_battle == battle))
         request_intel(list, &list->battles[battle]);
+}
+
+void battle_list_on_battle_listed(BattleList* list, uint32_t area_id, const BattleListing* battle) {
+    battle_list_on_battle_info(
+        list,
+        area_id,
+        battle->change,
+        battle->game_id,
+        battle->name,
+        battle->type,
+        battle->forming,
+        static_cast<int32_t>(BattleHost::unknown)
+    );
+    BattleEntry* b = entry_at(list, battle_list_find(list, battle->game_id));
+    if (b == nullptr)
+        return;
+    b->type = battle->type;
+    if (battle->has_password)
+        b->has_password = 1;
+    if (battle->player_count >= 0)
+        b->player_count = battle->player_count;
+    if (battle->side != 0)
+        b->side = battle->side;
+    if (battle->fifth_race)
+        b->fifth_race = true;
 }
 
 void battle_list_on_intel(BattleList* list, const char* text) {
@@ -530,7 +643,7 @@ void battle_list_on_battle_report(BattleList* list, const BattleReport* report) 
             list->ui.report_message(list->ui.user, report->message);
         return;
     }
-    battle_entry_add_report(b, report);
+    battle_entry_add_report(b, report, list->rules.player_rows);
 }
 
 void battle_entry_set_intel(BattleEntry* b, const BattleIntel* intel) {
@@ -543,14 +656,20 @@ void battle_entry_set_intel(BattleEntry* b, const BattleIntel* intel) {
     b->skill = intel->skill;
     b->players = intel->players;
     b->on_death = intel->on_death;
+    if (intel->fifth_race)
+        b->fifth_race = true;
+    b->game_time = intel->game_time;
+    b->player_count = intel->player_count;
 }
 
-void battle_entry_add_report(BattleEntry* b, const BattleReport* report) {
+void battle_entry_add_report(BattleEntry* b, const BattleReport* report, std::size_t player_rows) {
+    const std::span<BattlePlayer> scores =
+        std::span(b->scores).first(std::min(player_rows, kMostBattlePlayerRows));
     BattlePlayer* row = nullptr;
-    for (BattlePlayer& p : b->scores)
+    for (BattlePlayer& p : scores)
         if (row == nullptr && p.user_id == report->user_id)
             row = &p;
-    for (BattlePlayer& p : b->scores)
+    for (BattlePlayer& p : scores)
         if (row == nullptr && p.user_id == 0) {
             row = &p;
             row->user_id = report->user_id;
