@@ -489,6 +489,8 @@ def attack(flight, command):
 # Full PPM and OAT1 hashes for the same seed and move queue, including the
 # last tick when a result interrupts a longer request.
 BASE_TRACE = "6fca76feb639720a2ada625c91786009f69daeb1fa991fd24ddddec26eb4507b"
+# The pictures with a Taros player moved when the bottom bar's unit-info
+# group began aligning on its card windows: seven pixels left.
 FRAMES = {
     "target-barracks": (900, 54, "7b9cdedb4ab3be6523b9feb4202ec2e108608cb688be4adf8820d1bf8274778b",
                         "78f8c78bed797a1fac6f38096755e8926670a87d0f97098f04bf5b009ea2a30e"),
@@ -501,7 +503,7 @@ FRAMES = {
     "spells-ready": (2400, None, "9af7103fc61d863b24a017efeaca5859e2d72b5e02e986fda702beb3299b9718",
                      "e568a42d25e071880bf15b144887b430961d6420d0d1082e1ce3ba6a6648f7c6"),
     "aramon": (3000, 54, "4515542b8197ac636790ba662c5dcd4ce6a2fa24d426f7bf374f6a53ecb93216", BASE_TRACE),
-    "taros": (3000, 277, "f14de5e29eccb00581ae3b5051c9daabe13a619944161187d993be19b9400e10", BASE_TRACE),
+    "taros": (3000, 277, "50f79922b35095867e610b08b5e76454254d29d616ae9a25f6cedd7d63f7a4b8", BASE_TRACE),
     "factory": (6000, 54, "d255b1e584e856afadcffe0abb4dcd165ad8e45a0c5632bb6b3e0c6d8e0eddf0",
                 "b31f6d16794933bd695bd72daa021e8fdcb98512b0d54d91abee69123cbf6c3e"),
     # The gate at (161, 55) is slot 74. The enemy monarch, south of it,
@@ -512,11 +514,11 @@ FRAMES = {
     # 12950 it is whole inside his view again.
     "siege": (5600, 74, "595f41c80c5d63a8eb1105588993753f51e9dcf2b99348818d05d4fee8be4c25",
               "408c11ce885f7ffb0243fe707a6c50e953332b55f25bbd611064bd214c209f26"),
-    "duel": (6439, 277, "d7fd1994416e53b04be8aec07f34de54a8a06228077278abc37698071f77e582",
+    "duel": (6439, 277, "64f5c8ce9982e2045cca9e79723e0e0046a813fa7bb9728cf84d073bdb584a24",
              "fe20b4c2b6f23c6315ae818d8c4b010f1a82bb4f7f82c4ff9419573dc06d05d0"),
-    "remains": (6447, 277, "c7aa7ad4df5804363920bff98a5ca7cd12ed7d8fc05f5b199b03016ade168d8c",
+    "remains": (6447, 277, "74823cb60850df543585f655a1fb73d0b0733d0edb9e6f992e2967a34a54c157",
                 "3078b32a056943e314594817116f4ff79dbd5502dbb1de59b4f9fe58086c8294"),
-    "ruins": (12950, 277, "5e27b0df1eb462c415464eba8c588a6fa87e5dc002becc260babb7e0a01a322c",
+    "ruins": (12950, 277, "5f1ebc289f6082bb2850058d45a32e27645b4d1435ca7b2d422a9fa549c0ff8e",
               "08fd6b2d2ba1f39c779869486b0bf64040d28c3300f1a191826757e0f56bf9cb"),
     # The king, beside his tower at (161, 62) and stepped to (149, 47),
     # drops the enemy monarch at tick 6000. The picture is that finish.

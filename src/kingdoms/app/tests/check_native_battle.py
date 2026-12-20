@@ -58,7 +58,7 @@ def circle_frame(scene, setup, facts):
         if scene.endswith("-close"):
             display.update(view_unit=54 if won else 277)
             frame = ("2236fe4ad4e55ce978337b012bc9d5a976e71174f60f82e0a0b1bac05eb52620" if won else
-                     "4568ff24032613c96951c8eb9bc55468dd7428a95b4adf6303641c3ceace58ed")
+                     "337a66879cffd8959008d8fbeaa4a84cd964524549c121b070c7e9505ff78778")
         # The result is after the old yard. Keep the retreat inside the
         # requested match so the stop is the monarch's death, not the clock.
         return ticks, 8000, display, frame, trace
@@ -71,7 +71,7 @@ def circle_frame(scene, setup, facts):
         # Slot 285 was the computer's castle. This opening never builds it.
         slot = 277
         if scene == "factory-late":
-            frame = "c4109a4e76614ff84e403e67c3e10e43d694105cf2ccdb394381af0f561700c2"
+            frame = "b25f59e298d017bfe51a95e8b49eee8497a9fecb96cf66526c7438c5364b7226"
     display.update(view_unit=slot)
     if base:
         # The tower the monarch ordered is slot 22. Five units are in the

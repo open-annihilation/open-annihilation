@@ -5605,8 +5605,14 @@ std::string draw_battle_panels(Setup& setup, AssetStore& store, const GroundPict
         *setup.report << "Panel " << panel.name.text << " at " << panel.x << ',' << panel.y
                       << " size " << panel.width << 'x' << panel.height << " state " << panel.state
                       << '\n';
-        // Group coordinates are absolute. Inside a unit card the Static0
-        // pictures are the bar backgrounds, independent of the unit readout.
+        // Group coordinates are absolute. The bottom bar aligns its
+        // unit-info group on the card windows, which move every child
+        // together; this draw reads that moved place so the backgrounds,
+        // card text and action text it paints land with the gauges the
+        // cards draw from their own records.
+        const int32_t group_shift = same_name(panel.name.text, "BottomBar") && setup.battle_controls
+                                        ? setup.battle_controls->unit_group_shift()
+                                        : 0;
         std::vector<formats::gui::Widget> fields;
         const auto collect = [&](auto&& self, auto& parent, bool grouped) -> void {
             for (auto& child : parent.children) {
@@ -5628,8 +5634,11 @@ std::string draw_battle_panels(Setup& setup, AssetStore& store, const GroundPict
                        same_name(parent.name.text, "UnitInfo2")) &&
                       !same_name(child.name.text, "HealthBar") &&
                       !same_name(child.name.text, "ManaBar")))
-                )
+                ) {
+                    if (grouped)
+                        child.x += group_shift;
                     fields.push_back(std::move(child));
+                }
             }
         };
         collect(collect, panel, false);

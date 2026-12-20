@@ -152,6 +152,9 @@ struct PosedLayer {
 struct BattlePicture {
     MatchSoftware& source;
     const oa::app::GroundWindow& window;
+    /// Packed words of the last completed pass, kept before the display
+    /// expansion discards bit 15 so present can put it back.
+    mutable std::vector<uint16_t> words;
 
     using Quad = MatchSoftware::WorldQuad;
     using Cutouts = std::vector<oa::app::GroundMaterial>;
@@ -391,6 +394,7 @@ struct BattlePicture {
             } else
                 draw(target, command);
         }
+        words.assign(frame.pixels(), frame.pixels() + frame.pixel_count());
         expand_frame(frame, pixels);
         if (layers.standing)
             standing(target, layers);
@@ -506,6 +510,9 @@ void MatchSoftware::present(
         std::transform(picture.pixels.begin(), picture.pixels.end(), frame.pixels(), packed);
     };
     if (picture.presenter.path() == oa::app::GroundPath::texture) {
+        // The display expansion drops bit 15; keep the packed words so the
+        // repack below restores each word's own bit instead of setting all.
+        const std::vector<uint16_t> before(frame.pixels(), frame.pixels() + frame.pixel_count());
         oa::app::GroundView desktop{};
         desktop.width = static_cast<uint32_t>(frame.width());
         desktop.height = static_cast<uint32_t>(frame.height());
@@ -514,6 +521,9 @@ void MatchSoftware::present(
             expand_frame(*static_cast<const present::surface::Frame*>(context), pixels);
         };
         send(desktop);
+        for (std::size_t i = 0; i < before.size(); ++i)
+            frame.pixels()[i] =
+                static_cast<uint16_t>((frame.pixels()[i] & 0x7fffu) | (before[i] & 0x8000u));
         return;
     }
     const auto& game = view.game;
@@ -553,7 +563,7 @@ void MatchSoftware::present(
             samples.push_back(tile.data());
         }
     }
-    BattlePicture battle{*this, window};
+    BattlePicture battle{*this, window, {}};
     oa::app::GroundView ground{};
     ground.context = &battle;
     ground.software = [](void* context, std::span<uint32_t> pixels) {
@@ -589,7 +599,26 @@ void MatchSoftware::present(
         // digits follow the C library, so the battle log names the slot only.
         report << "Structure base slot " << body.footprint.slot << ".\n";
     }
+    // Keep the words the panel and desktop draws left in the frame: the
+    // completed pass below only covers the playfield, and the panel's own
+    // writers mark their words as the original's do.
+    const std::vector<uint16_t> before(frame.pixels(), frame.pixels() + frame.pixel_count());
     send(ground);
+    // The completed pass kept its packed words before the display expansion
+    // discarded bit 15. Put each word's own bit back: the classic writers
+    // leave it clear from their ramps and set it only where the original
+    // marks a word opaque, so setting it everywhere invents a difference.
+    // The window overlay says which words the panels own: those keep the
+    // frame's bit, and the rest take the completed pass's bit. A panel can
+    // cover part of the playfield, so a rectangle cannot make that choice.
+    if (battle.words.size() == static_cast<std::size_t>(frame.pixel_count())) {
+        for (std::size_t i = 0; i < battle.words.size(); ++i) {
+            const bool panel = i < overlay.size() && (overlay[i] >> 24) != 0;
+            const uint16_t bit = panel ? before[i] : battle.words[i];
+            frame.pixels()[i] =
+                static_cast<uint16_t>((frame.pixels()[i] & 0x7fffu) | (bit & 0x8000u));
+        }
+    }
     if (refused)
         present::live::note_refusal(
             picture.live_camera, picture.presenter, picture.told_refusal, &report

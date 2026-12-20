@@ -257,6 +257,16 @@ void ui_hud_place_unit_bars(
     BottomBar& bar, const gui::DesktopRecords& records, UnitBarHooks& hooks
 );
 
+/// Centres the bar's unit-info group across the bar, then moves it right
+/// until it clears the end cap when the centred place would cover the cap.
+/// The move shifts every child of the group by the same amount, so the
+/// gauge labels, card text and backgrounds stay together.
+///
+/// @param[in,out] bar bottom bar holding the group and the end cap
+/// @param records window hierarchy and label storage
+/// @return true
+[[nodiscard]] bool ui_hud_align_unit_info_group(BottomBar& bar, const gui::DesktopRecords& records);
+
 /// Tiles the bar from right to left, then paints its children.
 ///
 /// @param[in,out] bar panel with a positive-width image in its second state

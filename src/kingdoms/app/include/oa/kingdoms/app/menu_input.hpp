@@ -309,6 +309,9 @@ class MenuInput {
     /// Paints unit gauges above the installed card backgrounds.
     /// @param[in,out] frame battle picture
     void draw_cards(present::surface::Frame& frame);
+    /// How far the aligned unit-info group sits from its file position.
+    /// @return the shift in pixels, or zero before the cards exist
+    [[nodiscard]] int32_t unit_group_shift() const;
     /// Returns the active frame of the named pointer.
     /// @param name cursor sequence
     /// @return zero before the first pulse

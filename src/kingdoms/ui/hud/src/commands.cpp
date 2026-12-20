@@ -142,6 +142,19 @@ void ui_hud_place_unit_menu(
     ui_hud_open_build_menu(menu, *desktop, ui);
 }
 
+bool ui_hud_align_unit_info_group(BottomBar& bar, const gui::DesktopRecords& records) {
+    auto* group = gui::window_named(records, bar.panel, "UnitInfoGroup", nullptr);
+    if (!group)
+        return true;
+    const int32_t centred = (bar.panel.width - group->width) / 2;
+    gui::gui_clamp_widget_in_parent(records, *group, centred, group->top);
+    if (auto* end = gui::window_named(records, bar.panel, "BottomEnd", nullptr)) {
+        if (group->left < end->width)
+            gui::gui_clamp_widget_in_parent(records, *group, end->width, group->top);
+    }
+    return true;
+}
+
 bool ui_hud_align_unit_menu(
     BuildMenu& menu, KingdomsWindow& desktop, CommandUi& ui, oa_ref32 screen
 ) {

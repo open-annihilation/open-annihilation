@@ -2370,8 +2370,9 @@ Ticks run: 1470 of 1470.
       "Blood drawn: 0 drops, 152 ground spots.\n"
       "Mixed shroud cells: 80.\n"
       ${oa_frame_ladder} "Ticks run: 6550 of 6550.\n")
+    # The wreck picture moved with the aligned Taros gauge backgrounds.
     oa_skirmish_frame_check("Inner Circle" wreck 6550
-      e5f4e331149b3165c163f3557093b145008ff14cbf397e00d49e40822285fdab
+      8e6cfe881a99a97091a3ca12c963cc8a85292c7ec464a1b485128364a6dc863d
       165f128fc58be10de3e0b92ae0c98b5704f7772374096439deba8229a42485ba
       wreck --input-events "${oa_setup_path}-wreck.json")
 

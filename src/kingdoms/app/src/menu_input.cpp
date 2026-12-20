@@ -1583,6 +1583,12 @@ struct MenuInput::Cards {
                 );
             };
         ui::hud::ui_hud_place_unit_bars(*bar, windows.desk(), hooks);
+        if (unit_info.ref) {
+            auto& group = windows.record<KingdomsWindow>(unit_info.ref);
+            const int32_t before = group.left;
+            (void)ui::hud::ui_hud_align_unit_info_group(*bar, windows.desk());
+            group_shift = group.left - before;
+        }
         for (auto ref : sources) {
             auto& old = windows.record<KingdomsWindow>(ref);
             if (old.close)
@@ -1746,6 +1752,8 @@ struct MenuInput::Cards {
     PictureCache& cache_;
     std::map<std::string, int32_t> frames;
     int32_t countdown{};
+    /// How far the aligned unit-info group sits from its file position.
+    int32_t group_shift{};
     std::string cursor;
 
     void pulse(uint32_t now, std::string_view sequence) {
@@ -1787,6 +1795,10 @@ int32_t MenuInput::cursor_frame(std::string_view name) const {
 void MenuInput::draw_cards(present::surface::Frame& frame) {
     if (cards_)
         cards_->draw(frame);
+}
+
+int32_t MenuInput::unit_group_shift() const {
+    return cards_ ? cards_->group_shift : 0;
 }
 
 MenuInput::MenuInput(

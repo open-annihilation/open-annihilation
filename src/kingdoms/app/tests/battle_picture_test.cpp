@@ -248,6 +248,222 @@ void inspect_effects(
     }
 }
 
+/// Draw the packed ground the way the snapshot capture does, so the
+/// present that repacks it runs.
+void draw_sample(
+    void* context, const oa::app::GroundView& view, std::span<uint32_t> pixels, std::ostream&
+) {
+    *static_cast<bool*>(context) = true;
+    view.software(view.context, pixels);
+}
+
+/// Draw the packed ground the way the shell's software presenter does:
+/// the ground pass, then the window overlay carrying the panels over it.
+void draw_sample_presented(
+    void* context, const oa::app::GroundView& view, std::span<uint32_t> pixels, std::ostream&
+);
+
+/// The original's packed words keep bit 15 as their writers left it: clear
+/// from the terrain ramps (its palette pack stores no high bit) and set
+/// only where a writer marks a word opaque, as its copy-mode fill stores
+/// 0x8000. A present that sets the bit on every word invents a frame-wide
+/// difference the corpus frames do not have.
+void check_sample_bits(oa::AssetStore& store) {
+    using namespace oa::kingdoms;
+    app::BattleKeyboard keyboard{};
+    std::optional<present::surface::Frame> frame{std::in_place, 640, 480};
+    std::string report;
+    bool completed = false, drawn = false;
+    app::GroundPicture picture{{&drawn, draw_sample, true}};
+    const auto problem = app::check_terrain(
+        keyboard,
+        store,
+        "Alkhest Quadrille",
+        true,
+        100,
+        frame,
+        report,
+        completed,
+        7,
+        {},
+        nullptr,
+        false,
+        &picture
+    );
+    if (!problem.empty())
+        std::cerr << problem << '\n';
+    OA_CHECK(problem.empty() && completed && drawn);
+    OA_CHECK(frame && frame->width() == 640 && frame->height() == 480);
+    if (!frame)
+        return;
+    const auto total = static_cast<std::size_t>(frame->pixel_count());
+    const auto set = std::count_if(frame->pixels(), frame->pixels() + total, [](uint16_t word) {
+        return (word & 0x8000u) != 0;
+    });
+    OA_CHECK(set > 0);
+    OA_CHECK(static_cast<std::size_t>(set) < total);
+    // The corpus reference frames (battle-taros-taros and battle-zhon-zhon,
+    // tick 300) carry the bit on every word of the bottom bar and on every
+    // word of its first row, which sits inside the playfield: the panels
+    // own those words even where they cover the field. A present that
+    // takes the bit from a playfield rectangle leaves that row clear.
+    const auto stride = static_cast<std::size_t>(frame->stride());
+    const auto row_set = [&](std::size_t row) {
+        return std::count_if(
+            frame->pixels() + row * stride,
+            frame->pixels() + (row + 1) * stride,
+            [](uint16_t word) { return (word & 0x8000u) != 0; }
+        );
+    };
+    OA_CHECK(row_set(431) == static_cast<std::ptrdiff_t>(stride));
+    std::size_t bar_set = 0;
+    for (std::size_t row = 432; row < 480; ++row)
+        bar_set += static_cast<std::size_t>(row_set(row));
+    OA_CHECK(bar_set == 48 * stride);
+}
+
+/// The build scene at the captured tick, driven by the corpus scene's own
+/// clicks (select the monarch, its build bar, the tower ground). The build
+/// grid covers the bottom of the playfield, and its words keep their own
+/// high bit there.
+void check_build_grid(oa::AssetStore& store) {
+    using namespace oa::kingdoms;
+    app::BattleKeyboard keyboard{};
+    bool drawn = false;
+    app::GroundPicture picture{{&drawn, draw_sample_presented, true}};
+    // The corpus build scene's own clicks: the monarch's build bar, then
+    // the ground where the Watch Tower rises, then the pointer at rest.
+    const auto click = [](std::size_t tick, int32_t x, int32_t y) {
+        return std::pair<std::size_t, app::MenuEvent>{
+            tick, app::MenuEvent{app::MenuEvent::Kind::press, x, y, 0}
+        };
+    };
+    const auto release = [](std::size_t tick, int32_t x, int32_t y) {
+        return std::pair<std::size_t, app::MenuEvent>{
+            tick, app::MenuEvent{app::MenuEvent::Kind::release, x, y, 0}
+        };
+    };
+    picture.view_unit = 135;
+    picture.input = {
+        click(397, 256, 185),
+        release(397, 256, 185),
+        click(399, 224, 405),
+        release(399, 224, 405),
+        click(401, 352, 185),
+        release(401, 352, 185),
+        {403, app::MenuEvent{app::MenuEvent::Kind::move, 120, 300, 0}},
+    };
+    std::optional<present::surface::Frame> frame{std::in_place, 640, 480};
+    std::string report;
+    bool completed = false;
+    const auto problem = app::check_terrain(
+        keyboard,
+        store,
+        "Inner Circle",
+        true,
+        900,
+        frame,
+        report,
+        completed,
+        1,
+        {},
+        nullptr,
+        false,
+        &picture
+    );
+    if (!problem.empty())
+        std::cerr << problem << '\n';
+    OA_CHECK(problem.empty() && completed && drawn);
+    OA_CHECK(frame && frame->width() == 640 && frame->height() == 480);
+    if (!frame)
+        return;
+    const auto stride = static_cast<std::size_t>(frame->stride());
+    // The build grid rectangle (240..431, 383..423) carries the high bit on
+    // all 7,872 words in the corpus reference frame battle-build-aramon
+    // (tick 900), because the panel owns them where they cover the playfield.
+    std::size_t grid_set = 0;
+    for (std::size_t row = 383; row <= 423; ++row)
+        for (std::size_t i = 240; i <= 431; ++i)
+            grid_set += (frame->pixels()[row * stride + i] & 0x8000u) != 0;
+    OA_CHECK(grid_set == 7872);
+}
+
+/// Draw the packed ground the way the shell's software presenter does:
+/// the ground pass, then the window overlay carrying the panels over it.
+void draw_sample_presented(
+    void* context, const oa::app::GroundView& view, std::span<uint32_t> pixels, std::ostream&
+) {
+    *static_cast<bool*>(context) = true;
+    view.software(view.context, pixels);
+    if (view.window) {
+        const auto overlay = view.window->overlay;
+        for (std::size_t i = 0; i < overlay.size() && i < pixels.size(); ++i)
+            if (overlay[i] >> 24)
+                pixels[i] = overlay[i];
+    }
+}
+
+/// Taros's narrow end cap pulls its unit-info group left when the bottom
+/// bar aligns it, so its gauge backgrounds land seven pixels left of their
+/// file positions; the other sides' caps clamp the group back to the file
+/// position. The frame below pins the aligned Taros panel.
+void check_taros_gauges(oa::AssetStore& store) {
+    using namespace oa::kingdoms;
+    app::BattleKeyboard keyboard{};
+    bool drawn = false;
+    app::GroundPicture picture{{&drawn, draw_sample_presented, true}};
+    const app::SkirmishSides sides{"Taros", "Aramon"};
+    std::optional<present::surface::Frame> frame{std::in_place, 640, 480};
+    std::string report;
+    bool completed = false;
+    const auto problem = app::check_terrain(
+        keyboard,
+        store,
+        "Alkhest Quadrille",
+        true,
+        300,
+        frame,
+        report,
+        completed,
+        1,
+        {},
+        nullptr,
+        false,
+        &picture,
+        nullptr,
+        &sides
+    );
+    if (!problem.empty())
+        std::cerr << problem << '\n';
+    OA_CHECK(problem.empty() && completed && drawn);
+    OA_CHECK(frame && frame->width() == 640 && frame->height() == 480);
+    if (!frame)
+        return;
+    // Expected words read from the corpus reference frame
+    // battle-taros-taros (tick 300): the bottom bar rows (432..479), where
+    // the aligned unit-info group backgrounds land. The bar's 30,720 words
+    // all carry the high bit in that frame.
+    const auto stride = static_cast<std::size_t>(frame->stride());
+    std::vector<uint8_t> samples(48 * stride * sizeof(uint16_t));
+    for (std::size_t row = 432; row < 480; ++row)
+        for (std::size_t i = 0; i < stride; ++i)
+            oa::base::bytes::store_le16(
+                samples.data() + ((row - 432) * stride + i) * sizeof(uint16_t),
+                frame->pixels()[row * stride + i]
+            );
+    OA_CHECK(
+        oa::base::sha256::digest_of(samples) ==
+        oa::base::sha256::parse_hex(
+            "dfedc2d2c7ec113270821926b792e4b5c6c852211703104e21fe631a12c1cd1e"
+        )
+    );
+    std::size_t bar_set = 0;
+    for (std::size_t row = 432; row < 480; ++row)
+        for (std::size_t i = 0; i < stride; ++i)
+            bar_set += (frame->pixels()[row * stride + i] & 0x8000u) != 0;
+    OA_CHECK(bar_set == 48 * stride);
+}
+
 /// Checks that a finished tower can keep its player in the game after the king is lost.
 void monarch_loss(oa::AssetStore& store) {
     using namespace oa::kingdoms;
@@ -304,6 +520,9 @@ int main() {
     oa::AssetStore store(oa::test::require_kingdoms_game_directory("battle picture"));
     store.discover(oa::kingdoms_discovery_plan());
     check_shadows(store);
+    check_sample_bits(store);
+    check_build_grid(store);
+    check_taros_gauges(store);
     monarch_loss(store);
     app::BattleKeyboard keyboard{};
     bool inspected = false, completed = false;
