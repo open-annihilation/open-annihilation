@@ -89,6 +89,8 @@ class Frames {
     uint32_t target{};
     bool have_source{};
     uint8_t source[4]{};
+    /// IPv4 source of the Ethernet packet currently being delivered.
+    uint8_t packet_source[4]{};
 
     /// When set, a sealed datagram is delivered here and not walked by record length.
     bool (*deliver)(void* hook, std::span<const uint8_t> sealed){};
@@ -357,6 +359,7 @@ void read_packet(
         ++counts.truncated;
         return;
     }
+    std::memcpy(frames.packet_source, ip.data() + 12, sizeof frames.packet_source);
     if (!frames.have_source) {
         std::memcpy(frames.source, ip.data() + 12, 4);
         frames.have_source = true;

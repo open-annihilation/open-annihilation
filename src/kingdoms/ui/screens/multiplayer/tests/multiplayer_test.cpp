@@ -1672,6 +1672,91 @@ void room_chat(oa::AssetStore& assets) {
     }
 }
 
+/// The sender's name beside a room line: the match's names first, then the
+/// room's name service, then the hosted name for the player's own line only.
+void room_chat_names(oa::AssetStore& assets) {
+    auto live = std::make_unique<Visit>();
+    live->connect();
+    std::memcpy(live->game->players[0].name, "Bea", 4);
+    std::memcpy(live->game->players[1].name, "Guest", 6);
+    {
+        auto session = settings();
+        session.match = &live->match;
+        app::fixture::bind_chat_font(session, assets);
+
+        struct Room {
+            std::string incoming{"hello"};
+            uint32_t seat{1};
+        } room;
+
+        session.context = &room;
+        session.player_name = [](void*, uint32_t) -> std::string { return "Wrong"; };
+        session.receive_chat = [](void* p, uint32_t& seat, std::string& text) {
+            auto& r = *static_cast<Room*>(p);
+            seat = r.seat;
+            text = std::exchange(r.incoming, {});
+            return !text.empty();
+        };
+        session.chat = [](void*, std::string_view) {};
+        Screens screen(assets, session);
+        OA_CHECK(screen.open("battlemenumulti"));
+        OA_CHECK(screen.update());
+        const auto& list = screen.controls()[index_of(screen, "UserChat")];
+        OA_CHECK(list.item_count == 1 && list.children.size() == 2);
+        if (list.children.size() == 2) {
+            OA_CHECK(displays(list.children[0], "Guest:"));
+            OA_CHECK(!displays(list.children[0], "Wrong:"));
+            OA_CHECK(displays(list.children[1], "hello"));
+        }
+    }
+    {
+        mp::Session session{};
+        app::fixture::bind_chat_font(session, assets);
+
+        struct Room {
+            std::string incoming{"ping"};
+            uint32_t seat{1};
+            std::vector<std::string> sent{};
+        } room;
+
+        session.context = &room;
+        session.receive_chat = [](void* p, uint32_t& seat, std::string& text) {
+            auto& r = *static_cast<Room*>(p);
+            seat = r.seat;
+            text = std::exchange(r.incoming, {});
+            return !text.empty();
+        };
+        session.chat = [](void* p, std::string_view text) {
+            static_cast<Room*>(p)->sent.emplace_back(text);
+        };
+        Screens screen(assets, session);
+        OA_CHECK(tap(screen, 488, 418) == Action::none);
+        OA_CHECK(screen.current() == "hostgame");
+        type(screen, "Local");
+        OA_CHECK(screen.key(13) == Action::none);
+        type(screen, "Game");
+        if (screen.key(13) != Action::host) {
+            type(screen, "May");
+            OA_CHECK(screen.key(13) == Action::host);
+        }
+        OA_CHECK(screen.current() == "battlemenumulti");
+        OA_CHECK(screen.hosted().player == "Local");
+        OA_CHECK(screen.update());
+        type(screen, "pong");
+        OA_CHECK(screen.key(13) == Action::chat);
+        OA_CHECK(room.sent.size() == 1 && room.sent.front() == "pong");
+        const auto& list = screen.controls()[index_of(screen, "UserChat")];
+        OA_CHECK(list.item_count == 2 && list.children.size() == 4);
+        if (list.children.size() == 4) {
+            OA_CHECK(displays(list.children[0], ":"));
+            OA_CHECK(!displays(list.children[0], "Local:"));
+            OA_CHECK(displays(list.children[1], "ping"));
+            OA_CHECK(displays(list.children[2], "Local:"));
+            OA_CHECK(displays(list.children[3], "pong"));
+        }
+    }
+}
+
 // Reference cases, generated: set zntxjrnstn, 10 cases. Do not edit by hand.
 enum HostChoiceBuffer : int8_t {
     host_choice_rules,
@@ -3576,6 +3661,7 @@ int main(int argc, char** argv) {
         cheat_choices(store);
         room_settings(store);
         room_chat(store);
+        room_chat_names(store);
         battle_controls(store);
         hosting(store);
         recordings(store);

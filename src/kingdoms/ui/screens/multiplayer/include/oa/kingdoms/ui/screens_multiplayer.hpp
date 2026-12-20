@@ -144,6 +144,9 @@ struct Session {
     /// Supplies the next incoming line and its seat, or false when none is queued.
     /// Seat ten identifies a room announcement. Null disables incoming chat.
     bool (*receive_chat)(void*, uint32_t&, std::string&){};
+    /// Names the player in a seat, for a room whose match is not bound.
+    /// Null keeps the match's own names.
+    std::string (*player_name)(void*, uint32_t){};
     /// Loads the indicated face in the menu cache. Required for visible chat.
     std::function<ChatFont(const char*)> chat_font{};
     /// Routes page commands without the leading plus. Null means paging is unavailable.

@@ -3028,6 +3028,8 @@ bool connect_room(Runtime& runtime, MenuAction action, std::string_view address 
     return true;
 }
 
+} // namespace
+
 /// Keeps the advertised instance alive between discovery and the player's choice.
 void bind_lan(Runtime& runtime) {
     using ui::frontend::messages::ListedGame;
@@ -3054,7 +3056,24 @@ void bind_lan(Runtime& runtime) {
             owner.opponents->refuse("The local two-player room cannot require a password.");
         }
     };
+    runtime.session.chat = [](void* p, std::string_view text) {
+        auto& owner = *static_cast<Runtime*>(p);
+        if (owner.lan)
+            static_cast<void>(owner.lan->send_chat(text));
+    };
+    runtime.session.receive_chat = [](void* p, uint32_t& seat, std::string& text) {
+        auto& owner = *static_cast<Runtime*>(p);
+        if (!owner.lan)
+            return false;
+        return owner.lan->take_chat(seat, text);
+    };
+    runtime.session.player_name = [](void* p, uint32_t seat) -> std::string {
+        auto& owner = *static_cast<Runtime*>(p);
+        return owner.lan ? owner.lan->player_name(seat) : std::string{};
+    };
 }
+
+namespace {
 
 void take_menu_pointer(Runtime& runtime) {
     runtime.battle_x = runtime.menu->pointer_x();

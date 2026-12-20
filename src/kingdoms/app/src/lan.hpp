@@ -63,6 +63,12 @@ enum class LanStage {
     placed
 };
 
+/// One battle-room chat line, with the seat that sent it.
+struct LanChatLine {
+    uint8_t seat{};
+    std::string text;
+};
+
 /// Keeps one session from a connection screen search through loading.
 class LanRoom {
   public:
@@ -135,6 +141,20 @@ class LanRoom {
     /// Changes the guest's ready mark and publishes it to the host.
     /// @return empty on success or the reason the change failed
     [[nodiscard]] std::string toggle_guest_ready();
+    /// Sends one battle-room chat line to every other seated player.
+    /// @param text the line as typed, without a terminator
+    /// @return empty on success or the reason the line could not be sent
+    [[nodiscard]] std::string send_chat(std::string_view text);
+    /// @return every battle-room chat line received so far, in arrival order
+    [[nodiscard]] std::span<const LanChatLine> chat_lines() const;
+    /// Takes the oldest received line that `take_chat` has not returned yet.
+    /// @param[out] seat the seat that sent the line
+    /// @param[out] text the line, without a terminator
+    /// @return false when no line is waiting
+    [[nodiscard]] bool take_chat(uint32_t& seat, std::string& text);
+    /// @param seat playing seat index
+    /// @return the name of the player in the seat, empty for any other seat
+    [[nodiscard]] std::string player_name(uint32_t seat) const;
     /// Requests a start once the guest has confirmed both seats.
     [[nodiscard]] bool start_host();
     /// @return the shared mission, player records and delivery services
@@ -263,15 +283,11 @@ class LoadProbe {
     [[nodiscard]] static bool dispatch(LanRoom& room);
     /// Sends this machine's current settings the way a change in the room does.
     static void publish_setup(LanRoom& room);
-    /// Writes a chat line through the record sender. The room has no battle-room
-    /// chat send; only this probe writes one.
-    static void say(LanRoom& room, std::string_view text);
     /// Records whether the other machine has announced itself as this engine.
     /// The room reads the flag when it sends, so set it before the seats are armed.
     static void note_engine_peer(LanRoom& room, bool announced);
-    /// Clears the stop a refused record sets, so a later record can still be read.
-    /// The refusal itself is unchanged.
-    static void continue_after_refusal(LanRoom& room);
+    /// Binds the match services a running match would bind, for admission checks.
+    static void bind_events(LanRoom& room, const netgame::records::Session& events);
 };
 
 /// Hosts or joins a game through guest readiness.

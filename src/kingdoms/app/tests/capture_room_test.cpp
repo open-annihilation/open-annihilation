@@ -3,12 +3,13 @@
 
 // The battle room against the recorded games. The room's own player settings
 // and machine-group reply are the next unused recorded message, and a
-// retransmission has a pinned count. Sending battle-room chat, a team change
-// and a locked game are room gaps: the room cannot produce them. A battle-room
-// chat line from the other player is a fault the room owes when it refuses it.
-// The ready-flag check uses the player count KingdomsPlayerInfo stores in the
-// low nibble.
+// retransmission has a pinned count. A team change and a locked game are
+// room gaps: the room cannot produce them. Battle-room chat lines from the
+// other player land in the room's chat list, and the room sends its own
+// lines with the recorded line's bytes. The ready-flag check uses the
+// player count KingdomsPlayerInfo stores in the low nibble.
 
+#include "capture_records.hpp"
 #include "lan.hpp"
 
 #include "oa/kingdoms/media/video/display.hpp"
@@ -19,7 +20,6 @@
 #include "oa/netgame/transport/presence.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/game_data.hpp"
-#include "oa/kingdoms/session/recording/recording_walk.hpp"
 
 #include <algorithm>
 #include <array>
@@ -28,8 +28,6 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
-#include <fstream>
-#include <iterator>
 #include <memory>
 #include <span>
 #include <sstream>
@@ -41,7 +39,6 @@ namespace {
 using namespace oa::kingdoms;
 namespace lobby = netgame::lobby;
 namespace records = netgame::records;
-namespace dplay = oa::netgame::dplay;
 
 constexpr uint8_t probe = 0x02;
 constexpr uint8_t spawn = 0x06, build_done = 0x12;
@@ -128,10 +125,6 @@ bool failed() {
     return oa::test::failed_checks() != 0;
 }
 
-uint16_t network_word(std::span<const uint8_t> bytes, std::size_t at) {
-    return static_cast<uint16_t>((bytes[at] << 8) | bytes[at + 1]);
-}
-
 bool named_type(uint8_t type) {
     for (const auto& item : named_types)
         if (item.type == type)
@@ -139,115 +132,16 @@ bool named_type(uint8_t type) {
     return false;
 }
 
-/// Reads one Ethernet packet. Records keep the IPv4 source so the host can be
-/// told apart from the guest without a fixed address.
-template <class OnRecord>
-void read_packet(std::span<const uint8_t> packet, OnRecord&& on_record) {
-    constexpr std::size_t ethernet = 14;
-    constexpr uint16_t ipv4 = 0x0800;
-    constexpr uint16_t fragments = 0x3fff;
-    constexpr uint8_t udp = 17;
-    constexpr uint8_t tcp = 6;
-    if (packet.size() < ethernet || network_word(packet, 12) != ipv4)
-        return;
-    const auto ip = packet.subspan(ethernet);
-    if (ip.size() < 20)
-        return;
-    const std::size_t header = (ip[0] & 15u) * 4;
-    const auto length = network_word(ip, 2);
-    if ((ip[0] >> 4) != 4 || header < 20 || length < header || length > ip.size() ||
-        (network_word(ip, 6) & fragments) != 0)
-        return;
-    const auto data = ip.subspan(header, length - header);
-    if (ip[9] != udp && ip[9] != tcp)
-        return;
-    if (data.size() < (ip[9] == udp ? 8u : 20u))
-        return;
-    const auto destination = network_word(data, 2);
-    const std::array<uint8_t, 4> source{ip[12], ip[13], ip[14], ip[15]};
-    oa::kingdoms::session::recording::CaptureCounts counts;
-    oa::kingdoms::session::recording::Frames frames;
-    const auto layout = records::kingdoms_record_layout();
-    auto deliver = [&](std::span<const uint8_t> payload,
-                       oa::kingdoms::session::recording::CaptureFraming framing) {
-        oa::kingdoms::session::recording::split_capture_payload(
-            payload,
-            &layout,
-            counts,
-            framing,
-            [&](std::span<const uint8_t> record) {
-                on_record(source, record);
-                return true;
-            },
-            frames
-        );
-    };
-    if (ip[9] == udp) {
-        if (destination < dplay::datagram_port_first || destination > dplay::datagram_port_last)
-            return;
-        const auto size = network_word(data, 4);
-        if (size < 8 || size > data.size())
-            return;
-        deliver(
-            data.subspan(8, size - 8), oa::kingdoms::session::recording::CaptureFraming::datagram
-        );
-        return;
-    }
-    const std::size_t start = (data[12] >> 4) * 4u;
-    if (start < 20 || start > data.size() || destination < dplay::stream_port_first ||
-        destination > dplay::stream_port_last)
-        return;
-    deliver(data.subspan(start), oa::kingdoms::session::recording::CaptureFraming::stream);
-}
-
 bool read_capture(const std::filesystem::path& path, Filed& filed) {
-    std::ifstream in(path, std::ios::binary);
-    if (!in)
-        return false;
-    const std::vector<uint8_t> bytes{std::istreambuf_iterator<char>(in), {}};
-    constexpr std::size_t file_header = 24;
-    constexpr std::size_t packet_header = 16;
-    if (bytes.size() < file_header ||
-        oa::netgame::load_u32(bytes.data()) != oa::kingdoms::session::recording::kPcapMagic)
-        return false;
-    auto rest = std::span<const uint8_t>(bytes).subspan(file_header);
-    std::vector<std::pair<std::array<uint8_t, 4>, std::vector<uint8_t>>> records;
-    while (!rest.empty()) {
-        if (rest.size() < packet_header)
-            return false;
-        const auto saved = oa::netgame::load_u32(rest.data() + 8);
-        const auto original = oa::netgame::load_u32(rest.data() + 12);
-        rest = rest.subspan(packet_header);
-        if (saved > rest.size() || saved > original)
-            return false;
-        if (saved == original) {
-            read_packet(
-                rest.first(saved),
-                [&](std::array<uint8_t, 4> source, std::span<const uint8_t> record) {
-                    records.push_back({source, {record.begin(), record.end()}});
-                }
-            );
-        }
-        rest = rest.subspan(saved);
-    }
-    std::array<uint8_t, 4> host_ip{};
-    bool found_host = false;
-    for (const auto& [source, record] : records) {
-        if (record.size() == sizeof(KingdomsPlayerInfo) + 1 && record[0] == setup &&
-            record[1 + offsetof(KingdomsPlayerInfo, host)] != 0) {
-            host_ip = source;
-            found_host = true;
-            break;
-        }
-    }
-    if (!found_host)
+    oa::kingdoms::app::test_capture::CaptureRecords captured;
+    if (!oa::kingdoms::app::test_capture::read_room_capture(path, captured))
         return false;
     constexpr uint8_t battle = 0x06;
     bool loading = false;
-    for (const auto& [source, record] : records) {
+    for (const auto& [source, record] : captured.records) {
         if (record.empty())
             continue;
-        const bool from_host = source == host_ip;
+        const bool from_host = source == captured.host_ip;
         const auto type = record[0];
         ++filed.count[type];
         uint32_t tick = 0;
@@ -1214,8 +1108,10 @@ bool seen_exact(
 /// A locked capture differs from the unlocked settings the room sends, in the
 /// tag after the stored text and in one high flag. The room cannot host a
 /// locked game. Those three bytes are a room gap, not a password the room set.
-/// A chat line the probe wrote differs in the bytes an earlier send left
-/// behind. The room has no battle-room chat send.
+/// A chat line matches on the bytes of the line itself: the type, the text
+/// and its terminator, with zero bytes after it. The recorded line's later
+/// bytes are what an earlier record left in that machine's buffer, so they
+/// are not part of the line.
 bool matches_record(
     const std::vector<uint8_t>& got, const std::vector<uint8_t>& recorded, bool locked_capture
 ) {
@@ -1236,8 +1132,12 @@ bool matches_record(
                got[password_hi_at] == 0 && got[password_flag_at] == 0x08;
     }
     if (got[0] == chat && got.size() >= sizeof hello_line && recorded.size() >= sizeof hello_line) {
-        return std::memcmp(got.data(), hello_line, sizeof hello_line) == 0 &&
-               std::memcmp(recorded.data(), hello_line, sizeof hello_line) == 0;
+        return got.size() == recorded.size() &&
+               std::memcmp(got.data(), hello_line, sizeof hello_line) == 0 &&
+               std::memcmp(recorded.data(), hello_line, sizeof hello_line) == 0 &&
+               std::all_of(got.begin() + sizeof hello_line, got.end(), [](uint8_t byte) {
+                   return byte == 0;
+               });
     }
     return false;
 }
@@ -1267,11 +1167,6 @@ void count_special(
                 ++diffs;
         pins.unlocked_settings += diffs;
         return;
-    }
-    if (!got.empty() && got[0] == chat) {
-        for (std::size_t index = sizeof hello_line; index < got.size(); ++index)
-            if (got[index] != recorded[index])
-                ++pins.chat_tail;
     }
 }
 
@@ -1396,10 +1291,44 @@ int captured_chat(const std::vector<std::pair<bool, std::vector<uint8_t>>>& orde
     return count;
 }
 
-/// Feeds the peer's lobby records, including each captured chat line. A refused
-/// chat line is counted and the room is allowed to read the next record. The
-/// refusal is a fault: the capture's clients accept the line and play on.
-int feed_side(
+/// The text of one captured chat line, up to its terminator.
+std::string chat_text(const std::vector<uint8_t>& record) {
+    std::string text;
+    for (std::size_t index = 1; index < record.size() && record[index]; ++index)
+        text += static_cast<char>(record[index]);
+    return text;
+}
+
+/// Every captured chat line from one side, in capture order.
+std::vector<std::string>
+captured_lines(const std::vector<std::pair<bool, std::vector<uint8_t>>>& order, bool from_host) {
+    std::vector<std::string> lines;
+    for (const auto& [host_sent, record] : order)
+        if (host_sent == from_host && !record.empty() && record[0] == chat)
+            lines.push_back(chat_text(record));
+    return lines;
+}
+
+/// The room's chat list holds the peer's captured lines in order, each from
+/// the remote seat.
+void check_chat_list(
+    const app::LanRoom& room,
+    const std::vector<std::pair<bool, std::vector<uint8_t>>>& order,
+    bool from_host
+) {
+    const auto expected = captured_lines(order, from_host);
+    const auto lines = room.chat_lines();
+    OA_CHECK(lines.size() == expected.size());
+    const auto count = std::min(lines.size(), expected.size());
+    for (std::size_t index = 0; index < count; ++index) {
+        OA_CHECK(lines[index].seat == 1);
+        OA_CHECK(lines[index].text == expected[index]);
+    }
+}
+
+/// Feeds the peer's lobby records, including each captured chat line, which
+/// the room accepts as the capture's clients do.
+void feed_side(
     app::LanRoom& room,
     const std::vector<std::pair<bool, std::vector<uint8_t>>>& order,
     bool from_host,
@@ -1407,7 +1336,6 @@ int feed_side(
     std::size_t type_count,
     std::vector<std::vector<uint8_t>>& sent
 ) {
-    int refused_chat = 0;
     for (const auto& [host_sent, record] : order) {
         if (host_sent != from_host || record.empty())
             continue;
@@ -1416,22 +1344,16 @@ int feed_side(
             wanted = wanted || record[0] == types[index];
         if (!wanted)
             continue;
-        const bool chat_line = record[0] == chat;
-        const bool admitted = !chat_line || app::LoadProbe::accept_record(room, record);
+        if (record[0] == chat)
+            OA_CHECK(app::LoadProbe::accept_record(room, record));
         app::LoadProbe::feed(room, record);
         if (!app::LoadProbe::dispatch(room)) {
-            if (chat_line && !admitted) {
-                ++refused_chat;
-                app::LoadProbe::continue_after_refusal(room);
-                continue;
-            }
             std::printf("lobby rejected %02x\n", record[0]);
             OA_CHECK(false);
-            return refused_chat;
+            return;
         }
         append_sent(sent, app::LoadProbe::take_sent(room));
     }
-    return refused_chat;
 }
 
 void store_player_count(app::LanRoom& room) {
@@ -1537,7 +1459,8 @@ void drive_lobby(const std::filesystem::path& dir, const LobbyExpect& expect) {
     OA_CHECK(players == 2);
     std::vector<std::vector<uint8_t>> host_sent;
     append_sent(host_sent, app::LoadProbe::take_sent(host_room));
-    const int host_refused = feed_side(host_room, filed.order, false, guest_types, 4, host_sent);
+    feed_side(host_room, filed.order, false, guest_types, 4, host_sent);
+    check_chat_list(host_room, filed.order, false);
     if (stuck())
         return;
     store_player_count(host_room);
@@ -1567,12 +1490,8 @@ void drive_lobby(const std::filesystem::path& dir, const LobbyExpect& expect) {
                 std::memcmp(record.data(), hello_line, sizeof hello_line) == 0)
                 ++hello;
         }
-        std::printf(
-            "room gap: sending battle-room chat (the room has no send; the probe wrote the line; "
-            "the capture holds %d hello lines)\n",
-            hello
-        );
-        app::LoadProbe::say(host_room, "hello");
+        std::printf("battle-room chat sent by the room; the capture holds %d hello lines\n", hello);
+        OA_CHECK(host_room.send_chat("hello").empty());
         append_sent(host_sent, app::LoadProbe::take_sent(host_room));
     }
     publish_ready(host_room, true);
@@ -1586,7 +1505,8 @@ void drive_lobby(const std::filesystem::path& dir, const LobbyExpect& expect) {
     OA_CHECK(guest_room.game().player_count == 2);
     std::vector<std::vector<uint8_t>> guest_sent;
     append_sent(guest_sent, app::LoadProbe::take_sent(guest_room));
-    const int guest_refused = feed_side(guest_room, filed.order, true, host_types, 4, guest_sent);
+    feed_side(guest_room, filed.order, true, host_types, 4, guest_sent);
+    check_chat_list(guest_room, filed.order, true);
     if (stuck())
         return;
     // The room copies the host's map once the host's settings have arrived.
@@ -1597,7 +1517,7 @@ void drive_lobby(const std::filesystem::path& dir, const LobbyExpect& expect) {
         append_sent(guest_sent, app::LoadProbe::take_sent(guest_room));
     }
     if (expect.chat) {
-        app::LoadProbe::say(guest_room, "hello");
+        OA_CHECK(guest_room.send_chat("hello").empty());
         append_sent(guest_sent, app::LoadProbe::take_sent(guest_room));
     }
     if (expect.locked_capture) {
@@ -1606,16 +1526,11 @@ void drive_lobby(const std::filesystem::path& dir, const LobbyExpect& expect) {
             "settings 00 00 08 where the capture has 3b 1c 0c)\n"
         );
     }
-    // The count is the fault. Each captured client accepts the other's line.
-    const int guest_lines = captured_chat(filed.order, false);
-    const int host_lines = captured_chat(filed.order, true);
     std::printf(
-        "room refuses battle-room chat from an original peer host %d guest %d\n",
-        host_refused,
-        guest_refused
+        "battle-room chat in the room's list host %d guest %d\n",
+        captured_chat(filed.order, false),
+        captured_chat(filed.order, true)
     );
-    OA_CHECK(host_refused == guest_lines);
-    OA_CHECK(guest_refused == host_lines);
     app::LoadProbe::reach(guest_room, app::LanStage::seated);
     publish_ready(guest_room, false);
     append_sent(guest_sent, app::LoadProbe::take_sent(guest_room));
@@ -1699,10 +1614,8 @@ void owed_lobby_behaviour() {
     std::printf("owed, not passed: seat and start assignment beyond seat 2\n");
     std::printf("owed, not passed: alliance 0x21\n");
     std::printf("owed, not passed: chat in play\n");
-    std::printf("room gap, not passed: sending battle-room chat (the room has no send)\n");
     std::printf("room gap, not passed: team change (the room has no control)\n");
     std::printf("room gap, not passed: password (the room cannot host a locked game)\n");
-    std::printf("owed, not passed: room refuses battle-room chat from an original peer\n");
 }
 
 } // namespace
@@ -1778,7 +1691,8 @@ int main() {
     // reorder: the recording lists the group request before the coloured settings.
     // unlocked-settings: the room sent an unlocked game's settings (00 00 08) where
     // the capture has a locked game (3b 1c 0c). The room cannot host a locked game.
-    // chat-tail: bytes the probe's send left after "hello". The room has no send.
+    // chat-tail: bytes after the line's terminator. The room sends zero there,
+    // and the recorded line's later bytes are not part of the line, so it is 0.
     const LobbyExpect drives[] = {
         {"2026-12-12-two-client-tcp",
          "two-client",
@@ -1797,38 +1711,8 @@ int main() {
          0,
          0},
         {"two-player-aramon", "room", false, false, false, false, 11, 11, 0, 0, 106, 0, 0, 0, 0, 0},
-        {"chat",
-         "chat and side change",
-         true,
-         false,
-         true,
-         false,
-         19,
-         19,
-         0,
-         0,
-         32,
-         0,
-         0,
-         0,
-         236,
-         241},
-        {"team-change",
-         "team change",
-         true,
-         true,
-         true,
-         false,
-         45,
-         45,
-         0,
-         0,
-         84,
-         0,
-         0,
-         0,
-         138,
-         132},
+        {"chat", "chat and side change", true, false, true, false, 19, 19, 0, 0, 32, 0, 0, 0, 0, 0},
+        {"team-change", "team change", true, true, true, false, 45, 45, 0, 0, 84, 0, 0, 0, 0, 0},
         {"password", "password", false, false, false, true, 45, 45, 0, 0, 84, 0, 12, 0, 0, 0},
     };
     for (const auto& expect : drives) {

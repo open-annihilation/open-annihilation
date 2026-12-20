@@ -218,6 +218,25 @@ if(BUILD_TESTING)
     oa-kingdoms-session-recording oa-test-game-data oa-test-support oa-options)
   add_test(NAME kingdoms-ui-multiplayer-capture COMMAND oa-kingdoms-app-capture-test)
   oa_kingdoms_corpus_tests(kingdoms-ui-multiplayer-capture)
+  add_executable(oa-kingdoms-app-room-chat-test tests/room_chat_test.cpp)
+  target_include_directories(oa-kingdoms-app-room-chat-test PRIVATE src)
+  target_link_libraries(oa-kingdoms-app-room-chat-test PRIVATE
+    oa-kingdoms-app oa-kingdoms-app-multiplayer-fixture oa-kingdoms-netgame-lobby oa-netgame
+    oa-kingdoms-session-recording oa-kingdoms-platform oa-kingdoms-ui-screens-loadsave
+    oa-kingdoms-ui-screens-multiplayer oa-kingdoms-ui-screens-options
+    oa-kingdoms-ui-screens-ingame-menus oa-kingdoms-ui-screens-dialogs oa-kingdoms-ui-screens-movies
+    oa-kingdoms-ui-shell oa-kingdoms-ui-frontend oa-kingdoms-present-surface
+    oa-kingdoms-sim-scenario oa-kingdoms-data-campaign oa-data-campaign-file
+    oa-app-automation-input oa-audio-output oa-ui-key-bindings oa-ui-settings oa-ui-kit
+    oa-formats-gui oa-formats-hpi oa-formats-ota oa-formats-tnt
+    oa-platform-display-modes oa-platform-shims oa-platform-preferences oa-base-bytes
+    oa-test-game-data oa-test-support oa-options)
+  if(OA_BUILD_PLATFORM)
+    target_link_libraries(oa-kingdoms-app-room-chat-test PRIVATE
+      oa-app-shell-render-host oa-app-render-pattern)
+  endif()
+  add_test(NAME kingdoms-room-chat COMMAND oa-kingdoms-app-room-chat-test)
+  oa_kingdoms_corpus_tests(kingdoms-room-chat)
   add_executable(oa-kingdoms-app-lan-room-test tests/lan_room_test.cpp)
   target_include_directories(oa-kingdoms-app-lan-room-test PRIVATE src)
   target_link_libraries(oa-kingdoms-app-lan-room-test PRIVATE oa-kingdoms-app oa-kingdoms-media-video

@@ -311,4 +311,7 @@ void offer_language_packs(const Runtime& runtime);
 /// Binds the interface word, then the packs this run offers.
 void show_interface_language(Runtime& runtime);
 
+/// Binds the multiplayer screen's session services to the runtime's local room.
+void bind_lan(Runtime& runtime);
+
 } // namespace oa::kingdoms::app

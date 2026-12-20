@@ -739,6 +739,7 @@ struct Screens::State {
         if (seat == announcement)
             author = ">>";
         else {
+            const uint32_t local_seat = session.match ? session.match->game.local_seat : 0;
             if (session.match) {
                 const auto& seats = session.match->game.players;
                 if (seat >= std::size(seats))
@@ -748,7 +749,9 @@ struct Screens::State {
                     player.name, std::find(std::begin(player.name), std::end(player.name), '\0')
                 );
             }
-            if (author.empty() && (!session.match || seat == session.match->game.local_seat))
+            if (author.empty() && session.player_name)
+                author = session.player_name(session.context, seat);
+            if (author.empty() && seat == local_seat)
                 author = hosting ? hosted.player : boot.player_name;
             author += ':';
         }

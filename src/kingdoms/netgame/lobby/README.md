@@ -104,13 +104,21 @@ record and back is not a check. The room seats eight and, with two players in
 it, still sends the two-player recording. The engine record that two copies of
 this game exchange is not in any recording.
 
-Sending battle-room chat is a room gap: the room has no send, and the probe
-writes the line. A team change is a room gap: the room has no control, and
+The room accepts battle-room chat (`0x05`) from any peer, original or
+engine, at every stage, and holds each line that arrives before the start
+in its chat list in arrival order, with the seat that sent it; the
+battle-room screen takes the lines from that list and shows each one
+beside the name of the player who sent it. A line that arrives after the
+room has handed over to the match goes to the match instead and does not
+join the room's list. The room sends the player's own lines to the other
+seated players with the line's own bytes and zero bytes after its
+terminator, as the capture shows each client accepting the other's line
+and playing on. `kingdoms-room-chat` replays the chat captures through
+the room and through the battle screen, and checks both directions. A
+team change is a room gap: the room has no control, and
 the test writes the team byte. A password is a room gap: the room cannot host
 a locked game, so it sends an unlocked game's settings (`00 00 08`) where the
-capture has `3b 1c 0c`. The room refuses battle-room chat from an original
-peer. That refusal is a fault the room owes. The capture shows each client
-accepting the other's battle-room chat and playing on.
+capture has `3b 1c 0c`.
 
 A rejection, three machines arguing over a colour, a machine group of more
 than two, a seat past the second, an alliance offer, and chat during play are

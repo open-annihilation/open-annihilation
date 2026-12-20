@@ -35,6 +35,7 @@
 #include "oa/netgame/socket/socket_host.hpp"
 #include "oa/netgame/transport/frame.hpp"
 #include "oa/netgame/transport/session.hpp"
+#include "oa/platform/system.hpp"
 
 #include <algorithm>
 #include <array>
@@ -185,6 +186,10 @@ struct LanRoom::Room : MatchState {
     media::video::ClockHooks load_clock{};
     std::vector<std::vector<uint8_t>> sent_records;
     std::vector<std::vector<uint8_t>> inbox;
+    // Battle-room chat lines received from the other players, in arrival
+    // order, and how many of them the room's screen has already taken.
+    std::vector<LanChatLine> chat_lines;
+    std::size_t chat_taken{};
     uint32_t send_time{};
     size_t consumed{};
     // Settings and colour records received from each seat in the room.
@@ -707,6 +712,13 @@ struct LanRoom::Room : MatchState {
             if (room.expired())
                 room.failed = true;
         };
+        hooks.chat = [](void* ctx, std::string_view text, uint8_t, uint16_t, uint8_t seat) {
+            auto& room = *static_cast<Room*>(ctx);
+            // The room's list belongs to the battle room. Once the room hands
+            // over to the match, the match's own chat path shows the line.
+            if (room.stage < LanStage::starting)
+                room.chat_lines.push_back(LanChatLine{seat, std::string(text)});
+        };
         hooks.groups = [](void* ctx) {
             lobby::net_note_shared_machines(static_cast<Room*>(ctx)->game);
         };
@@ -782,6 +794,10 @@ struct LanRoom::Room : MatchState {
         const auto type = bytes.front();
         if (type == ping)
             return bytes.size() == sizeof(records::wire::ClockMessage);
+        // Chat is admitted at every stage: the battle room shows it before
+        // the start, and the match shows it afterwards.
+        if (type == chat)
+            return bytes.size() == layout.length[chat];
         if (type == speed) {
             records::wire::PairMessage message{};
             std::memcpy(&message, bytes.data(), sizeof message);
@@ -842,7 +858,7 @@ struct LanRoom::Room : MatchState {
             return events || (stage == LanStage::loaded && construction && commander_slot);
         } else if (
             type == script_call || type == activity || type == hit || type == death ||
-            type == projectile || type == aim || type == fire || type == chat
+            type == projectile || type == aim || type == fire
         ) {
             return events != nullptr;
         } else if (type == loaded || type == (hosting ? positions_ack : positions)) {
@@ -1394,6 +1410,48 @@ std::string LanRoom::toggle_guest_ready() {
     return {};
 }
 
+std::string LanRoom::send_chat(std::string_view text) {
+    auto& r = *room;
+    if (text.empty())
+        return "There is no chat line to send.";
+    bool sent = false;
+    for (const auto& seat : r.seated().subspan(Room::remote)) {
+        if (!seat.occupied)
+            continue;
+        // The shared record buffer also carries received records. Clear it so
+        // the bytes after the line's terminator are zero, not a past record's.
+        std::fill(r.packet.begin(), r.packet.end(), uint8_t{0});
+        records::net_send_chat(r.match, seat, text);
+        sent = true;
+    }
+    if (!sent)
+        return "There is no other player in the battle room.";
+    if (!r.flush())
+        return "Could not send the chat line.";
+    return {};
+}
+
+std::span<const LanChatLine> LanRoom::chat_lines() const {
+    return room->chat_lines;
+}
+
+bool LanRoom::take_chat(uint32_t& seat, std::string& text) {
+    auto& r = *room;
+    if (r.chat_taken >= r.chat_lines.size())
+        return false;
+    const auto& line = r.chat_lines[r.chat_taken++];
+    seat = line.seat;
+    text = line.text;
+    return true;
+}
+
+std::string LanRoom::player_name(uint32_t seat) const {
+    if (seat >= std::size(room->game.players))
+        return {};
+    const auto& player = room->game.players[seat];
+    return {player.name, std::find(std::begin(player.name), std::end(player.name), '\0')};
+}
+
 /// Reads the host's settings and the side selected by each player.
 KingdomsMatchSettings LanRoom::settings() const {
     auto rules = skirmish_settings();
@@ -1814,10 +1872,25 @@ std::string exchange_lan_setup(
     if (auto error = peer.connect(); !error.empty())
         return error;
     while (peer.stage() != LanStage::ready) {
-        if (!hosting && peer.stage() == LanStage::seated)
-            return peer.toggle_guest_ready();
+        if (!hosting && peer.stage() == LanStage::seated) {
+            if (auto error = peer.toggle_guest_ready(); !error.empty())
+                return error;
+            continue;
+        }
         if (auto error = peer.poll(false); !error.empty())
             return error;
+    }
+    const auto room_chat = oa::platform::environment_value("OA_KINGDOMS_ROOM_CHAT").value_or("");
+    if (!room_chat.empty()) {
+        if (auto error = peer.send_chat(room_chat); !error.empty())
+            return error;
+        uint32_t seat{};
+        std::string line;
+        while (!peer.take_chat(seat, line)) {
+            if (auto error = peer.poll(false); !error.empty())
+                return error;
+        }
+        output << "Kingdoms room chat " << peer.player_name(seat) << ": " << line << '\n';
     }
     return {};
 }
@@ -1967,18 +2040,12 @@ void LoadProbe::publish_setup(LanRoom& room) {
     room.room->flush();
 }
 
-void LoadProbe::say(LanRoom& room, std::string_view text) {
-    auto& r = *room.room;
-    records::net_send_chat(r.match, r.game.players[r.remote], text);
-    r.flush();
-}
-
 void LoadProbe::note_engine_peer(LanRoom& room, bool announced) {
     room.room->peer_engine = announced;
 }
 
-void LoadProbe::continue_after_refusal(LanRoom& room) {
-    room.room->failed = false;
+void LoadProbe::bind_events(LanRoom& room, const netgame::records::Session& events) {
+    room.room->events = &events;
 }
 
 } // namespace oa::kingdoms::app
