@@ -183,6 +183,13 @@ if(BUILD_TESTING)
     oa-formats-ota oa-formats-tnt oa-kingdoms-ui-frontend oa-kingdoms-sim-scenario
     oa-kingdoms-sim-core oa-kingdoms-sim-ai oa-kingdoms-sim-orders oa-test-support oa-options)
   add_test(NAME kingdoms-app-match-motion COMMAND oa-kingdoms-app-match-motion-test)
+  add_executable(oa-kingdoms-app-owner-stream-flyer-test tests/owner_stream_flyer_test.cpp)
+  target_include_directories(oa-kingdoms-app-owner-stream-flyer-test PRIVATE src)
+  target_link_libraries(oa-kingdoms-app-owner-stream-flyer-test PRIVATE oa-kingdoms-app
+    oa-kingdoms-platform oa-formats-ota oa-formats-tnt oa-kingdoms-netgame-match-status
+    oa-kingdoms-sim-core oa-kingdoms-sim-movement oa-kingdoms-sim-orders oa-base-bytes
+    oa-test-support oa-options)
+  add_test(NAME kingdoms-owner-stream-flyer COMMAND oa-kingdoms-app-owner-stream-flyer-test)
   add_executable(oa-kingdoms-app-match-trace-test tests/match_trace_test.cpp)
   target_include_directories(oa-kingdoms-app-match-trace-test PRIVATE src)
   target_link_libraries(oa-kingdoms-app-match-trace-test PRIVATE oa-kingdoms-app

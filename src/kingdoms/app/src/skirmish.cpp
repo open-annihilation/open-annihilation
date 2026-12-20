@@ -975,6 +975,7 @@ struct Setup {
     const oa::data::limits::MapSide* map_side{};
     /// Brains seated for this match. Empty leaves the original computer player.
     std::unique_ptr<BrainMatch, BrainMatchDelete> brain_match{};
+    OwnerStream owner_state{env, goal_store, order_queue, walk, load_failure};
 
     Setup(AssetStore& store, MatchState& state);
     ~Setup();
@@ -7876,53 +7877,104 @@ remote::MapCoordBits coordinate_bits(const KingdomsGame& game) {
     return {game.map_bits_x, game.map_bits_y};
 }
 
+/// Reads an unsigned bit field from a network bit reader.
+uint32_t read_stream_bits(void*, void* stream, int32_t width) {
+    return oa::netgame::bit_reader_read(
+        static_cast<oa::netgame::BitReader*>(stream), static_cast<unsigned>(width)
+    );
+}
+
+/// Resolves a remote flying navigator in the match's combined path ranges.
+sim::movement::RemoteFlyer*
+remote_flight_in(const sim::core::units::MotionStore& store, oa_ref32 ref) {
+    const auto base = store.paths.size() + store.remote_paths.size() + store.local_flyers.size();
+    return ref > base ? &store.remote_flyers[ref - base - 1] : nullptr;
+}
+
+/// Consumes a flying unit's movement delta for a slot this machine does not hold.
+void read_discarded_flyer(void*, oa::netgame::BitReader& reader) {
+    sim::movement::RemoteFlyer scratch{};
+    sim::movement::NavigatorHooks nav{};
+    nav.read_bits = [](void*, void* stream, int32_t width) {
+        return static_cast<int32_t>(read_stream_bits(nullptr, stream, width));
+    };
+    nav.release_goal_link = [](void*, void*) {};
+    nav.read_goal_b = [](void*, void* stream, void*) {
+        sim::orders::SeekGoal goal{};
+        sim::orders::PlacementHooks place{};
+        place.read_bits = read_stream_bits;
+        (void)sim::orders::seek_goal_unpack_free(goal, stream, place);
+    };
+    auto goals = point_links();
+    goals.read_bits = read_stream_bits;
+    (void)sim::movement::path_read_remote_vtol(scratch, &reader, nav, goals);
+}
+
 /// Apply the remote navigator's point and motion fields without disturbing
 /// the owning unit or the active goal.
 void read_owner_path(void* owner, KingdomsUnit& unit, oa::netgame::BitReader& reader) {
-    auto& active = match(owner);
-    auto& motion = active.motions.at(unit.motion - 1);
-    if (auto* flight = active.remote_flight(motion.navigator)) {
+    auto& active = *static_cast<OwnerStream*>(owner);
+    auto& store = active.env.motion;
+    auto& motion = store.blocks[unit.motion - 1];
+    if (auto* flight = remote_flight_in(store, motion.navigator)) {
         namespace orders = sim::orders;
         auto fresh = orders::take_flying_goal(&active.goal_store);
-        FlightLink binding{active, active.goal_slot(fresh.token)};
+
+        struct GoalBinding {
+            OwnerStream& stream;
+            oa_ref32 token{};
+        } binding{active, fresh.token};
+
+        auto goal_hooks = point_links();
+        goal_hooks.context = &binding;
+        goal_hooks.link_rebind = [](void* context,
+                                    sim::movement::AirborneLink* link,
+                                    KingdomsUnit* subject) {
+            auto& bound = *static_cast<GoalBinding*>(context);
+            orders::rebind_flying_goal_link(bound.stream.order_queue, bound.token, *link, subject);
+        };
         records::FlyerGoalHooks hooks{};
         hooks.context = owner;
         hooks.drop = [](void* context, oa_ref32 goal, uint8_t release) {
-            if (release)
-                match(context).drop_flight_goal(goal);
+            if (!release)
+                return;
+            auto& state = *static_cast<OwnerStream*>(context);
+            state.order_queue.hooks.release_goal(state.order_queue.hooks.context, goal, 1);
+            orders::goal_store_release(state.goal_store, goal);
         };
         orders::SeekGoal sliding{};
-        const auto links = sim::core::walk::motion_links(
-            unit, *unit_definition(owner, unit), &motion, active.walk
-        );
+        const auto links =
+            sim::core::walk::motion_links(unit, active.env.defs[unit.def], &motion, active.walk);
         const bool ok = records::net_read_unit_child_bits(
             *flight,
             unit,
             motion,
-            active.game,
+            *active.env.game,
             links,
             {active.env.units, active.env.map.units_end},
             {fresh.token, &fresh.goal, &sliding},
             reader,
             hooks,
-            binding.hooks(),
+            goal_hooks,
             active.walk.world.motion
         );
+        const oa_ref32 unit_ref = active.env.game->unit_array_begin +
+                                  static_cast<oa_ref32>(unit.slot_index * sizeof(KingdomsUnit));
         // Navigators carry a slot. Orders and their goals address the packed unit pool.
         if (!flight->prefix.goal) {
             orders::goal_store_release(active.goal_store, fresh.token);
         } else if (sliding.owner.kind == orders::seek_kind) {
-            sliding.unit = match_unit_ref(active, unit);
-            std::memcpy(active.goal_slot(fresh.token), &sliding, sizeof sliding);
+            sliding.unit = unit_ref;
+            std::memcpy(active.goal_store.slot(fresh.token), &sliding, sizeof sliding);
         } else {
-            fresh.goal.unit = match_unit_ref(active, unit);
+            fresh.goal.unit = unit_ref;
             fresh.goal.owner = {orders::flying_target_kind, 0};
         }
         if (!ok)
             active.load_failure = "network flight goal";
         return;
     }
-    auto& route = active.remote_paths.at(motion.navigator - active.paths.size() - 1);
+    auto& route = store.remote_paths[motion.navigator - store.paths.size() - 1];
     remote::RemotePath points{};
     static_assert(std::size(points.points) == sim::movement::path_remote_points);
     for (size_t i = 0; i < std::size(points.points); ++i)
@@ -7932,7 +7984,7 @@ void read_owner_path(void* owner, KingdomsUnit& unit, oa::netgame::BitReader& re
     marks.mark = static_cast<uint16_t>(motion.rest_heading);
     auto cursor = stream_cursor(reader);
     remote::sim_unpack_motion_bits(
-        points, unit, marks, cursor, coordinate_bits(active.game), {owner, stream_field}
+        points, unit, marks, cursor, coordinate_bits(*active.env.game), {owner, stream_field}
     );
     if (oa::netgame::bit_reader_overrun(&reader))
         return;
@@ -8047,26 +8099,49 @@ void read_owner_unit(void* owner, KingdomsUnit& unit, oa::netgame::BitReader& re
         report_owner_update(active, unit.seat_byte);
 }
 
-netgame::match_status::UnitStreamHooks owner_stream(Setup& active) {
+} // namespace
+
+netgame::match_status::UnitStreamHooks owner_stream(OwnerStream& active) {
     netgame::match_status::UnitStreamHooks hooks{};
     hooks.context = &active;
     hooks.delta = read_owner_path;
     hooks.ground = [](void* owner, oa::netgame::BitReader& reader) {
         sim::movement::RemotePath scratch{};
         netgame::match_status::net_read_discarded_unit_delta(
-            scratch, reader, coordinate_bits(match(owner).game)
+            scratch, reader, coordinate_bits(*static_cast<OwnerStream*>(owner)->env.game)
         );
     };
+    hooks.flyer = read_discarded_flyer;
+    hooks.release_flyer = [](void*) {};
     hooks.move = [](void* owner, KingdomsUnit& unit) {
+        auto& state = *static_cast<OwnerStream*>(owner);
+        state.move(state.owner, unit);
+    };
+    hooks.settle = [](void* owner, KingdomsUnit& unit) {
+        auto& state = *static_cast<OwnerStream*>(owner);
+        state.settle(state.owner, unit);
+    };
+    hooks.full = [](void* owner, KingdomsUnit& unit, oa::netgame::BitReader& reader) {
+        auto& state = *static_cast<OwnerStream*>(owner);
+        state.full(state.owner, unit, reader);
+    };
+    return hooks;
+}
+
+namespace {
+
+netgame::match_status::UnitStreamHooks owner_stream(Setup& active) {
+    active.owner_state.owner = &active;
+    active.owner_state.move = [](void* owner, KingdomsUnit& unit) {
         auto& state = match(owner);
         sim::core::walk::step_motion(state.game, unit, *unit_definition(owner, unit), state.walk);
     };
-    hooks.settle = [](void* owner, KingdomsUnit& unit) {
+    active.owner_state.settle = [](void* owner, KingdomsUnit& unit) {
         auto& state = match(owner);
         sim::core::walk::settle_unit(state.game, unit, *unit_definition(owner, unit), state.walk);
     };
-    hooks.full = read_owner_unit;
-    return hooks;
+    active.owner_state.full = read_owner_unit;
+    return owner_stream(active.owner_state);
 }
 
 /// Broadcasts the commanded seat after its live units have stepped.

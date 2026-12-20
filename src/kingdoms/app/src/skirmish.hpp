@@ -42,9 +42,30 @@ namespace oa::sim::script_vm {
 class Vm;
 }
 
+namespace oa::netgame {
+struct BitReader;
+}
+
+namespace oa::kingdoms::netgame::match_status {
+struct UnitStreamHooks;
+}
+
 namespace oa::kingdoms::present::surface {
 class Frame;
 }
+
+namespace oa::kingdoms::sim::core::units {
+struct UnitEnv;
+}
+
+namespace oa::kingdoms::sim::core::walk {
+struct WalkHooks;
+}
+
+namespace oa::kingdoms::sim::orders {
+struct GoalStore;
+struct OrderQueueEnv;
+} // namespace oa::kingdoms::sim::orders
 
 namespace oa::kingdoms::sim::scenario {
 struct ActiveMapScript;
@@ -115,6 +136,27 @@ tick_skirmish_map(const sim::scenario::ActiveMapScript& script, oa::sim::script_
 [[nodiscard]] bool has_live_commander(
     const KingdomsPlayer& seat, std::span<const KingdomsUnit> slots, uint32_t type
 ) noexcept;
+
+/// Live match stores read and written by received 0x2C owner unit-state records.
+struct OwnerStream {
+    sim::core::units::UnitEnv& env;
+    sim::orders::GoalStore& goal_store;
+    sim::orders::OrderQueueEnv& order_queue;
+    sim::core::walk::WalkHooks& walk;
+    std::string_view& load_failure;
+    void* owner{};
+    /// Advances a living unit with motion after the delta list finishes.
+    void (*move)(void*, KingdomsUnit&){};
+    /// Settles a living unit's ground height after the delta list finishes.
+    void (*settle)(void*, KingdomsUnit&){};
+    /// Applies the rotating full unit record at the end of the 0x2C payload.
+    void (*full)(void*, KingdomsUnit&, oa::netgame::BitReader&){};
+};
+
+/// Builds the match's hooks for applying a sender's 0x2C unit-state stream.
+/// @param[in,out] active live match stores updated by received deltas and full records
+/// @return hooks bound to `active`
+[[nodiscard]] netgame::match_status::UnitStreamHooks owner_stream(OwnerStream& active);
 
 struct Campaign;
 struct Launch;
