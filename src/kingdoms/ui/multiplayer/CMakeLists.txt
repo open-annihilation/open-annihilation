@@ -5,7 +5,9 @@
 add_library(oa-kingdoms-ui-multiplayer src/multiplayer.cpp)
 add_library(oa::kingdoms::ui::multiplayer ALIAS oa-kingdoms-ui-multiplayer)
 target_include_directories(oa-kingdoms-ui-multiplayer PUBLIC include)
-target_link_libraries(oa-kingdoms-ui-multiplayer PUBLIC oa-kingdoms-core-game oa-kingdoms-netgame-lobby)
+target_link_libraries(oa-kingdoms-ui-multiplayer
+  PUBLIC oa-kingdoms-core-game oa-kingdoms-netgame-lobby
+  PRIVATE oa::formats::tdf oa-base-bytes)
 target_compile_features(oa-kingdoms-ui-multiplayer PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)

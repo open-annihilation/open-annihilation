@@ -1,10 +1,14 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The host form's command-line names.
+// The host form's command-line names, team choice and game password encoding.
 
 #include "oa/kingdoms/ui/multiplayer.hpp"
 
+#include "oa/base/bytes.hpp"
+#include "oa/formats/tdf.hpp"
+
+#include <algorithm>
 #include <cstring>
 #include <string>
 
@@ -68,6 +72,36 @@ void bind_host_command(netgame::lobby::HostedNames& launch, HostCommand& command
     launch.player = command.player;
     launch.game = command.game;
     launch.password = command.password;
+}
+
+uint8_t next_team(uint8_t current) noexcept {
+    return current < no_team ? static_cast<uint8_t>(current + 1) : uint8_t{0};
+}
+
+uint32_t password_code(const char* text) noexcept {
+    if (text == nullptr)
+        return 0;
+    const auto length = std::strlen(text);
+    const uint32_t sum = oa::formats::tdf::buffer_hash(
+        reinterpret_cast<const uint8_t*>(text), static_cast<int32_t>(length)
+    );
+    return (sum >> 17) ^ sum;
+}
+
+void apply_game_password(KingdomsPlayerInfo& info, std::string_view password) noexcept {
+    if (password.empty()) {
+        info.block_after_stored_text[0] = 0;
+        info.block_after_stored_text[1] = 0;
+        info.flags_hi = static_cast<uint8_t>(info.flags_hi & ~OA_KINGDOMS_INFO_HI_PASSWORD);
+        return;
+    }
+    char limited[host_text_capacity]{};
+    const auto count = std::min(password.size(), host_text_limit);
+    std::memcpy(limited, password.data(), count);
+    limited[count] = '\0';
+    const auto word = static_cast<uint16_t>(password_code(limited));
+    oa::base::bytes::store_le16(info.block_after_stored_text, word);
+    info.flags_hi = static_cast<uint8_t>(info.flags_hi | OA_KINGDOMS_INFO_HI_PASSWORD);
 }
 
 } // namespace oa::kingdoms::ui::multiplayer

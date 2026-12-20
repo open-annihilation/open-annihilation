@@ -335,10 +335,9 @@ namespace {
 constexpr uint8_t player_count_mask = 0x0f;
 constexpr uint8_t online_session = 0x10;
 constexpr uint8_t game_in_progress = 0x80;
-// Bits of flags_hi the core has not named: a password asked, Creon allowed.
+// A bit of flags_hi the core has not named: Creon allowed.
 // Bit 0 (the core's OA_KINGDOMS_INFO_HI_OPEN) is set for a watcher here, and
 // bit 1 (OA_KINGDOMS_INFO_HI_HOST) shows the game as closed.
-constexpr uint8_t info_hi_password = 0x04;
 constexpr uint8_t info_hi_creon = 0x08;
 constexpr int32_t label_style = 1;
 constexpr int32_t notice_ok = 1;
@@ -646,7 +645,7 @@ void ui_handle_game_list_clicks(GameList& list, const ControlClick& click) {
             !required(hooks.expansion, "check expansion")(context)
         )
             notify_player(list, "NEED_EXPANSION_TO_PLAY");
-        else if (info.flags_hi & info_hi_password)
+        else if (info.flags_hi & OA_KINGDOMS_INFO_HI_PASSWORD)
             required(hooks.ask_password, "ask for game password")(
                 context, published_password(info)
             );

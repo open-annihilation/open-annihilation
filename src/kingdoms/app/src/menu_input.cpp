@@ -645,6 +645,10 @@ struct MenuInput::Records {
             action = MenuAction::toggle_ready;
             return;
         }
+        if (same_name(name, "PlayerTeam")) {
+            action = MenuAction::player_team;
+            return;
+        }
         if (same_name(name, "Play")) {
             action = MenuAction::play;
             return;
@@ -1029,6 +1033,8 @@ struct MenuInput::Records {
                 made.role = Role::plain_button;
             else if (widget.hittable && same_name(widget.name.text, "PlayerReady"))
                 made.role = Role::ready_box;
+            else if (widget.hittable && same_name(widget.name.text, "PlayerTeam"))
+                made.role = Role::setup_control;
             else if (!external && main_menu) {
                 made.role = menu::control_role(widget.name.text, made.box);
                 if (made.role == Role::other && widget.kind == oa::formats::gui::Kind::button)

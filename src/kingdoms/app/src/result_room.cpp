@@ -9,6 +9,7 @@
 #include "oa/kingdoms/data/defs_sides.hpp"
 #include "oa/kingdoms/sim/core/phases.hpp"
 #include "oa/kingdoms/ui/gui/toolkit_access.hpp"
+#include "oa/kingdoms/ui/multiplayer.hpp"
 
 #include <algorithm>
 #include <iterator>
@@ -77,8 +78,8 @@ void seat_row(
             control.frames = {colour};
             record.state_index = 0;
         } else if (same_name(control_name, "PlayerTeam")) {
-            constexpr int32_t first_team = 2;
-            record.state_index = first_team + sim::core::phases::info_alliance_mark(info).mark;
+            record.state_index =
+                ui::multiplayer::team_stage_base + sim::core::phases::info_alliance_mark(info).mark;
         }
     }
 }

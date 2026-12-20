@@ -147,6 +147,10 @@ struct Session {
     /// Names the player in a seat, for a room whose match is not bound.
     /// Null keeps the match's own names.
     std::string (*player_name)(void*, uint32_t){};
+    /// Publishes the local player's chosen team (`0..4`). Returns an error or empty.
+    std::string (*choose_team)(void*, uint8_t){};
+    /// Reads the current team (`0..4`) of a seat, for a room whose match is not bound.
+    uint8_t (*seat_team)(void*, uint32_t){};
     /// Loads the indicated face in the menu cache. Required for visible chat.
     std::function<ChatFont(const char*)> chat_font{};
     /// Routes page commands without the leading plus. Null means paging is unavailable.

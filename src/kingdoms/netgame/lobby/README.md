@@ -115,10 +115,16 @@ seated players with the line's own bytes and zero bytes after its
 terminator, as the capture shows each client accepting the other's line
 and playing on. `kingdoms-room-chat` replays the chat captures through
 the room and through the battle screen, and checks both directions. A
-team change is a room gap: the room has no control, and
-the test writes the team byte. A password is a room gap: the room cannot host
-a locked game, so it sends an unlocked game's settings (`00 00 08`) where the
-capture has `3b 1c 0c`.
+player changes team in the battle room through `PlayerTeam` (`choose_team`),
+sending the player settings (`0x1e`) with the updated team mark so every
+peer's roster shows the new team. A host locks a game with a password
+through `hostgame` (`password`), storing the folded 16-bit password code
+and password flag (`3b 1c 0c` for `"secret"`) in both the session
+advertisement and the player settings (`0x1e`); a joiner is prompted on
+`entergamepassword`, enters the room on a matching password, and sees the
+game's password mismatch notice while remaining in the game list when it
+is wrong. `kingdoms-room-team-password` checks both against the captures
+and through the battle room screens.
 
 A rejection, three machines arguing over a colour, a machine group of more
 than two, a seat past the second, an alliance offer, and chat during play are

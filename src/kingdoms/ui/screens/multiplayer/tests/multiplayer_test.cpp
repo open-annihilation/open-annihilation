@@ -3633,16 +3633,31 @@ void from_main_menu() {
          "Multiplayer closed."}
     );
 
-    // Never advertise an unprotected room when a password was requested.
+    // Hosting with a password opens the locked battle room and advertises it.
     menu.type("a\tb\tc\r");
+#if defined(__linux__)
+    std::optional<std::string> saved_bind;
+    if (const auto* text = std::getenv("OA_KINGDOMS_BIND_ADDRESS"))
+        saved_bind = text;
+    const auto bind_ip = "127.63." + std::to_string((::getpid() >> 8) & 255) + "." +
+                         std::to_string(::getpid() & 255);
+    OA_CHECK(::setenv("OA_KINGDOMS_BIND_ADDRESS", bind_ip.c_str(), 1) == 0);
+#endif
     const auto local = menu.start(nullptr, path);
+#if defined(__linux__)
+    if (saved_bind)
+        OA_CHECK(::setenv("OA_KINGDOMS_BIND_ADDRESS", saved_bind->c_str(), 1) == 0);
+    else
+        OA_CHECK(::unsetenv("OA_KINGDOMS_BIND_ADDRESS") == 0);
+#endif
     route(
         local,
         {"Multiplayer screen oa_recordings",
          "Multiplayer screen hostgame",
-         "cannot require a password"}
+         "Kingdoms host listening",
+         "Multiplayer screen battlemenumulti"}
     );
-    OA_CHECK(local.find("Kingdoms host listening") == std::string::npos);
+    OA_CHECK(local.find("cannot require a password") == std::string::npos);
     std::filesystem::remove_all(path);
 }
 } // namespace

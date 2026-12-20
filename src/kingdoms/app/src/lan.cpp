@@ -31,6 +31,7 @@
 #include "oa/kingdoms/netgame/transport/receive.hpp"
 #include "oa/kingdoms/sim/orders/construction_orders.hpp"
 #include "oa/kingdoms/ui/frontend/messages.hpp"
+#include "oa/kingdoms/ui/multiplayer.hpp"
 #include "oa/netgame/transport/presence_codec.hpp"
 #include "oa/netgame/socket/socket_host.hpp"
 #include "oa/netgame/transport/frame.hpp"
@@ -244,6 +245,7 @@ struct LanRoom::Room : MatchState {
         own.lobby_role = playing_seat;
         own.unit_modulus_low = hosting ? host_units : guest_units;
         own.flags_hi = initial_high_flags;
+        sim::core::phases::info_alliance_mark(own).mark = ui::multiplayer::no_team;
         if (hosting) {
             std::memcpy(own.map_name, map, sizeof map);
             own.session_flags = host_rule_byte;
@@ -1340,6 +1342,16 @@ bool LanRoom::name(std::string_view player, std::string_view game) {
     return true;
 }
 
+bool LanRoom::password(std::string_view text) {
+    auto& r = *room;
+    if (!r.hosting || r.connected || stage() != LanStage::idle)
+        return false;
+    if (text.size() > ui::multiplayer::host_text_limit)
+        return false;
+    ui::multiplayer::apply_game_password(r.info[Room::local], text);
+    return true;
+}
+
 std::string LanRoom::connect(std::span<const std::string> maps) {
     room->maps = maps;
     if (room->hosting) {
@@ -1394,6 +1406,24 @@ std::string LanRoom::choose_side(uint8_t side) {
     if (!room->flush())
         return "Could not send the selected side.";
     return {};
+}
+
+std::string LanRoom::choose_team(uint8_t team) {
+    if (team > ui::multiplayer::no_team)
+        return "Invalid team selection.";
+    if (stage() != LanStage::seated && !(room->hosting && stage() == LanStage::ready))
+        return {};
+    sim::core::phases::info_alliance_mark(room->info[Room::local]).mark = team;
+    records::net_send_player_setup(room->match);
+    if (!room->flush())
+        return "Could not send the selected team.";
+    return {};
+}
+
+uint8_t LanRoom::seat_team(uint8_t seat) const {
+    if (seat >= std::size(room->info))
+        return ui::multiplayer::no_team;
+    return sim::core::phases::info_alliance_mark(room->info[seat]).mark;
 }
 
 std::string LanRoom::toggle_guest_ready() {

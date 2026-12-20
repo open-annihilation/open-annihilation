@@ -87,6 +87,15 @@ class LanRoom {
     /// @return false once the room is open, or for a name too long to carry
     ///         the mark that tells another Open Annihilation machine (12 characters at most)
     [[nodiscard]] bool name(std::string_view player, std::string_view game);
+    /// Sets or clears the host's game password before opening the room.
+    ///
+    /// A non-empty password sets the password bit and stores the folded
+    /// password code in the host's settings and session advertisement. An
+    /// empty password clears both.
+    ///
+    /// @param text password text, at most 15 characters, empty for an unlocked game
+    /// @return false when not hosting, once the room is open, or longer than 15 characters
+    [[nodiscard]] bool password(std::string_view text);
     /// Sets what this machine plays, which an Open Annihilation peer must agree with.
     ///
     /// The host sends its mod, mod profile and mutators to a guest that is an
@@ -138,6 +147,13 @@ class LanRoom {
     /// @param side installed side with a starting commander
     /// @return a message if the change could not be sent
     [[nodiscard]] std::string choose_side(uint8_t side);
+    /// Publishes a local team choice while the player can still change teams.
+    /// @param team team index `0..3` or `4` for no team
+    /// @return empty on success or the reason the change failed
+    [[nodiscard]] std::string choose_team(uint8_t team);
+    /// @param seat playing seat index
+    /// @return the seat's current team mark (`0..3` or `4` for no team)
+    [[nodiscard]] uint8_t seat_team(uint8_t seat) const;
     /// Changes the guest's ready mark and publishes it to the host.
     /// @return empty on success or the reason the change failed
     [[nodiscard]] std::string toggle_guest_ready();

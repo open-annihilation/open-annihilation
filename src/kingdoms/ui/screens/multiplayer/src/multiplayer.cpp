@@ -1034,6 +1034,39 @@ struct Screens::State {
         return console::console_effective_cheats(match->game, rules, *match->world.mission);
     }
 
+    /// Returns the seat number `0..7` of a seat group box, or `OA_KINGDOMS_PLAYER_COUNT`.
+    static uint32_t seat_group(const Widget& w) {
+        return w.name.text.size() == 1 && w.name.text[0] >= '0' && w.name.text[0] <= '7'
+                   ? static_cast<uint32_t>(w.name.text[0] - '0')
+                   : OA_KINGDOMS_PLAYER_COUNT;
+    }
+
+    /// Updates each seat row's team face from the live room.
+    bool show_seats(Widget& root) {
+        if (!session.seat_team)
+            return false;
+        bool changed = false;
+        uint32_t seat = OA_KINGDOMS_PLAYER_COUNT;
+        for (auto& w : root.children) {
+            if (w.kind == Kind::group_box) {
+                seat = seat_group(w);
+                continue;
+            }
+            if (seat >= OA_KINGDOMS_PLAYER_COUNT)
+                continue;
+            if (w.name.text == "PlayerTeam") {
+                const uint8_t clamped =
+                    std::min(session.seat_team(session.context, seat), multiplayer::no_team);
+                const int32_t state = multiplayer::team_stage_base + static_cast<int32_t>(clamped);
+                if (w.state != state) {
+                    w.state = state;
+                    changed = true;
+                }
+            }
+        }
+        return changed;
+    }
+
     /// Shows the room's check marks, unit slider and label from the same settings as F2.
     void show_rules(Widget& root) {
         constexpr std::string_view option_names[] = {
@@ -1259,9 +1292,7 @@ void Screens::State::form_click(std::string_view name, bool load) {
         common(h);
         h.password_code = [](void* p, const char* text) {
             const auto code = self(p).session.password_code;
-            if (!code)
-                frontend::not_implemented("password code");
-            return code(text);
+            return code ? code(text) : multiplayer::password_code(text);
         };
         h.join_game = [](void* p, KingdomsWindow*) { messages::ui_show_join_error(self(p).list); };
         frontend::enter_game_password_handle_password(form, click, h);
@@ -1536,6 +1567,7 @@ bool Screens::open(std::string_view id) {
                 ? default_units
                 : std::clamp(limit, OA_KINGDOMS_UNIT_MODULUS_MIN, OA_KINGDOMS_UNIT_MODULUS_MAX);
         s.show_rules(root);
+        static_cast<void>(s.show_seats(root));
         if (auto* hidden = find(root, s.hosting ? "ViewMap" : "Map")) {
             hidden->frames.clear();
             hidden->width = 0;
@@ -1683,6 +1715,8 @@ bool Screens::update() {
         if (owner.receive_chat(owner.context, seat, text) && s.show_chat(seat, text))
             return true;
     }
+    if (s.screen == battle && s.show_seats(s.active()))
+        return true;
     if (s.screen == battle && owner.poll) {
         const auto event = owner.poll(owner.context, owner.late_player);
         if (event == Overlay::reject)
@@ -1787,7 +1821,7 @@ Action Screens::activate(std::size_t index, bool twice) {
         s.focus = index;
     } else if (
         w.kind == Kind::button || w.kind == Kind::check_box || w.kind == Kind::radio_button ||
-        w.kind == Kind::list_box
+        w.kind == Kind::list_box || w.kind == Kind::stage_button
     ) {
         if (w.kind == Kind::check_box && w.state != 0)
             w.state = w.state == checked ? unchecked : checked;
@@ -1860,6 +1894,25 @@ Action Screens::activate(std::size_t index, bool twice) {
                 s.action = Action::choose_map;
             else if (name == "ViewMap")
                 s.action = Action::view_map;
+            else if (name == "PlayerTeam") {
+                uint32_t seat = OA_KINGDOMS_PLAYER_COUNT;
+                for (auto n = index; n > 0; --n) {
+                    const auto& group = controls()[n - 1];
+                    if (group.kind != Kind::group_box)
+                        continue;
+                    seat = Screens::State::seat_group(group);
+                    break;
+                }
+                // The room keeps this player in seat 0.
+                if (seat == 0 && s.session.choose_team && s.session.seat_team) {
+                    const auto next_mark =
+                        multiplayer::next_team(s.session.seat_team(s.session.context, seat));
+                    if (auto error = s.session.choose_team(s.session.context, next_mark);
+                        !error.empty())
+                        s.message = std::move(error);
+                    static_cast<void>(s.show_seats(s.active()));
+                }
+            }
         }
     }
     switch (s.action) {

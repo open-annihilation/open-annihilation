@@ -484,7 +484,7 @@ std::string draw_control(
         control.kind == gui::Kind::radio_button || control.kind == gui::Kind::window ||
         control.kind == gui::Kind::scroll_button || control.kind == gui::Kind::slider ||
         control.kind == gui::Kind::dialog || control.kind == gui::Kind::panel ||
-        control.kind == gui::Kind::group_box;
+        control.kind == gui::Kind::group_box || control.kind == gui::Kind::stage_button;
     const auto [text, style] = state_caption(control, version);
     if (is_static) {
         line += ", font " + (control.font.name.text.empty() ? "none" : control.font.name.text);
@@ -501,8 +501,9 @@ std::string draw_control(
     }
     bool text_drawn = false;
     const bool seat =
-        control.kind == gui::Kind::button &&
-        (same_name(control.name.text, "PlayerName") || same_name(control.name.text, "PlayerSide"));
+        (control.kind == gui::Kind::button || control.kind == gui::Kind::stage_button) &&
+        (same_name(control.name.text, "PlayerName") || same_name(control.name.text, "PlayerSide") ||
+         same_name(control.name.text, "PlayerTeam"));
     if ((is_static || seat) && !text.empty()) {
         if (control.font.name.text.empty()) {
             cache.problem = "The control " + control.name.text + " has text and no font.";

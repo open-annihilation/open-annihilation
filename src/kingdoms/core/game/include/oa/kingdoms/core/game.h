@@ -165,6 +165,7 @@ OA_KINGDOMS_END
 /* PlayerInfo.flags_hi bits. */
 #define OA_KINGDOMS_INFO_HI_OPEN 0x01u     /* tested before one record is applied */
 #define OA_KINGDOMS_INFO_HI_HOST 0x02u     /* selects the host-setup path */
+#define OA_KINGDOMS_INFO_HI_PASSWORD 0x04u /* a joiner is asked for the password */
 #define OA_KINGDOMS_INFO_HI_CRUSADES 0x10u /* crusades_balance */
 
 OA_KINGDOMS_BEGIN

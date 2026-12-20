@@ -16,6 +16,7 @@
 #include "oa/kingdoms/sim/core/remote.hpp"
 #include "oa/kingdoms/ui/gui/toolkit_access.hpp"
 #include "oa/kingdoms/ui/language.hpp"
+#include "oa/kingdoms/ui/multiplayer.hpp"
 #include "slider.hpp"
 #include "window_store.hpp"
 
@@ -38,12 +39,12 @@ namespace tdf = formats::tdf;
 using formats::gui::Kind;
 using formats::gui::Widget;
 using sim::core::phases::info_alliance_mark;
+using multiplayer::no_team;
 using data::tdf::reader::DefinitionDocument;
 
 constexpr uint8_t human = 1;
 constexpr uint8_t computer = 2;
 constexpr uint8_t remote = 3;
-constexpr uint8_t no_team = 4;
 constexpr uint8_t no_colour = 255;
 constexpr uint8_t ready = 0x20;
 constexpr int32_t stage_base = 2;
@@ -460,7 +461,7 @@ struct Room::State {
             if (label[i] >= 'A' && label[i] <= 'Z')
                 label[i] = static_cast<char>(label[i] + ('a' - 'A'));
         set_caption(side, label.c_str());
-        team.state = stage_base + info_alliance_mark(player).mark;
+        team.state = multiplayer::team_stage_base + info_alliance_mark(player).mark;
         colour.state = stage_base + player.colour;
         colour.frames.resize(stage_base + OA_KINGDOMS_PLAYER_COUNT);
         auto& frame = colour.frames[static_cast<size_t>(colour.state)];
@@ -651,7 +652,7 @@ struct Room::State {
             if (seat.status != human && seat.status != computer)
                 return Action::none;
             const auto team = info_alliance_mark(player).mark;
-            set_team(player, static_cast<uint8_t>((team + 1) % (no_team + 1)));
+            set_team(player, multiplayer::next_team(team));
         } else {
             return Action::none;
         }

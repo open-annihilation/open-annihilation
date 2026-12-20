@@ -2268,6 +2268,11 @@ bool prepare_setup(Runtime& runtime) {
                 constexpr uint8_t ready_flag = 0x20;
                 child.state = (room->info(slot).session_flags & ready_flag) ? face::checked_up
                                                                             : face::unchecked_up;
+            } else if (room && same_name(child.name.text, "PlayerTeam") && (first || second)) {
+                child.enabled = true;
+                child.hittable = first;
+                const uint8_t clamped = std::min(room->seat_team(slot), ui::multiplayer::no_team);
+                child.state = ui::multiplayer::team_stage_base + static_cast<int32_t>(clamped);
             } else if (same_name(child.name.text, "NumberOfUnits"))
                 caption(child, std::to_string(rules.unit_modulus));
             else if (child.kind == oa::formats::gui::Kind::check_box) {
@@ -2976,8 +2981,29 @@ bool connection_error(Runtime& runtime, std::string problem) {
     return true;
 }
 
+/// Opens the password prompt for a locked game chosen on the plain game list,
+/// which is the one shown after a room or a battle ends.
+bool ask_password(Runtime& runtime, const ui::frontend::messages::ListedGame& game) {
+    runtime.opponents = std::make_unique<multiplayer::Screens>(*runtime.store, runtime.session);
+    auto& screens = *runtime.opponents;
+    screens.discovered({&game, 1});
+    const auto controls = screens.controls();
+    const auto join = std::ranges::find_if(controls, [](const auto& control) {
+        return same_name(control.name.text, "Join");
+    });
+    if (join != controls.end())
+        static_cast<void>(screens.activate(static_cast<std::size_t>(join - controls.begin())));
+    runtime.pending.emplace_back("Multiplayer screen " + std::string(screens.current()));
+    return true;
+}
+
 /// Keeps the same connection from Update through Join, and while waiting for a guest.
-bool connect_room(Runtime& runtime, MenuAction action, std::string_view address = {}) {
+bool connect_room(
+    Runtime& runtime,
+    MenuAction action,
+    std::string_view address = {},
+    const multiplayer::HostedGame* hosted = nullptr
+) {
     if (!runtime.in_multiplayer || runtime.in_room ||
         (runtime.lan && runtime.lan->stage() >= LanStage::waiting))
         return false;
@@ -2987,10 +3013,21 @@ bool connect_room(Runtime& runtime, MenuAction action, std::string_view address 
         runtime.lan.reset();
         runtime.lan = std::make_unique<LanRoom>(hosting, std::cout);
         const auto& command = runtime.session.command;
-        if (!runtime.lan->name(
-                command.player_set ? command.player : "", command.game_set ? command.game : ""
-            ))
+        const std::string_view player = hosted && !hosted->player.empty()
+                                            ? std::string_view(hosted->player)
+                                        : command.player_set ? std::string_view(command.player)
+                                                             : std::string_view{};
+        const std::string_view title = hosted && !hosted->title.empty()
+                                           ? std::string_view(hosted->title)
+                                       : command.game_set ? std::string_view(command.game)
+                                                          : std::string_view{};
+        const std::string_view pass = hosted                 ? std::string_view(hosted->password)
+                                      : command.password_set ? std::string_view(command.password)
+                                                             : std::string_view{};
+        if (!runtime.lan->name(player, title))
             return connection_error(runtime, "The player's name is longer than 12 characters.");
+        if (hosting && !pass.empty() && !runtime.lan->password(pass))
+            return connection_error(runtime, "The game password is longer than 15 characters.");
         runtime.lan->set_loadout(runtime.profile.get(), runtime.mutators, runtime.mutators_folder);
         const auto bind = oa::platform::environment_value("OA_KINGDOMS_BIND_ADDRESS");
         const auto host = oa::platform::environment_value("OA_KINGDOMS_JOIN_ADDRESS");
@@ -3018,6 +3055,9 @@ bool connect_room(Runtime& runtime, MenuAction action, std::string_view address 
         if (action == MenuAction::refresh || !lan.selection())
             return open_panel(runtime, "selectgame");
     }
+    if (!hosting && !runtime.opponents &&
+        (lan.selection()->description.flags_hi & OA_KINGDOMS_INFO_HI_PASSWORD))
+        return ask_password(runtime, *lan.selection());
     if (runtime.maps.empty() && !list_maps(runtime))
         return false;
     if (auto error = lan.connect(runtime.maps); !error.empty())
@@ -3049,12 +3089,17 @@ void bind_lan(Runtime& runtime) {
     };
     runtime.session.host = [](void* p, const multiplayer::HostedGame& game) {
         auto& owner = *static_cast<Runtime*>(p);
-        if (game.password.empty())
-            connect_room(owner, MenuAction::host);
-        else {
-            owner.opponents->open("selectgame");
-            owner.opponents->refuse("The local two-player room cannot require a password.");
-        }
+        connect_room(owner, MenuAction::host, {}, &game);
+    };
+    runtime.session.password_code = ui::multiplayer::password_code;
+    runtime.session.choose_team = [](void* p, uint8_t team) -> std::string {
+        auto& owner = *static_cast<Runtime*>(p);
+        return owner.lan ? owner.lan->choose_team(team) : std::string{};
+    };
+    runtime.session.seat_team = [](void* p, uint32_t seat) -> uint8_t {
+        auto& owner = *static_cast<Runtime*>(p);
+        return owner.lan ? owner.lan->seat_team(static_cast<uint8_t>(seat))
+                         : ui::multiplayer::no_team;
     };
     runtime.session.chat = [](void* p, std::string_view text) {
         auto& owner = *static_cast<Runtime*>(p);
@@ -3104,6 +3149,7 @@ bool poll_room(Runtime& runtime) {
     auto& lan = *runtime.lan;
     const auto before = lan.stage();
     const auto other_side = lan.settings().enemy_side;
+    const auto other_team = lan.seat_team(1);
     const std::string before_map = lan.host_info().map_name;
     const bool host = lan.info(lan.game().local_seat).host != 0;
     if (before != LanStage::starting) {
@@ -3170,7 +3216,7 @@ bool poll_room(Runtime& runtime) {
         return before_map != lan.host_info().map_name && open_panel(runtime, "viewmap");
     if (runtime.choosing_map() || lan.stage() < LanStage::seated ||
         (before == lan.stage() && other_side == lan.settings().enemy_side &&
-         before_map == lan.host_info().map_name))
+         other_team == lan.seat_team(1) && before_map == lan.host_info().map_name))
         return false;
     runtime.opponents.reset();
     if (!open_panel(runtime, "battlemenumulti"))
@@ -4965,6 +5011,14 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             }
             side = selected->second;
             return open_panel(runtime, kSkirmishScreen);
+        }
+        break;
+    case MenuAction::player_team:
+        if (runtime.in_room && runtime.lan) {
+            const auto next = ui::multiplayer::next_team(runtime.lan->seat_team(0));
+            if (auto error = runtime.lan->choose_team(next); !error.empty())
+                return connection_error(runtime, std::move(error));
+            return open_panel(runtime, "battlemenumulti");
         }
         break;
     case MenuAction::setup:

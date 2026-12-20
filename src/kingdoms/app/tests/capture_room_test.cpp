@@ -3,10 +3,10 @@
 
 // The battle room against the recorded games. The room's own player settings
 // and machine-group reply are the next unused recorded message, and a
-// retransmission has a pinned count. A team change and a locked game are
-// room gaps: the room cannot produce them. Battle-room chat lines from the
-// other player land in the room's chat list, and the room sends its own
-// lines with the recorded line's bytes. The ready-flag check uses the
+// retransmission has a pinned count. Team changes, locked games and
+// battle-room chat lines all go through the room's own controls: chat lines
+// from the other player land in the room's chat list, and the room sends its
+// own lines with the recorded line's bytes. The ready-flag check uses the
 // player count KingdomsPlayerInfo stores in the low nibble.
 
 #include "capture_records.hpp"
@@ -1059,12 +1059,6 @@ void equal_map_keeps_its_flags() {
 }
 
 constexpr uint8_t hello_line[] = {chat, 'h', 'e', 'l', 'l', 'o', 0};
-constexpr uint8_t password_tag_lo = 0x3b;
-constexpr uint8_t password_tag_hi = 0x1c;
-constexpr uint8_t password_flag = 0x0c;
-constexpr std::size_t password_lo_at = 150;
-constexpr std::size_t password_hi_at = 151;
-constexpr std::size_t password_flag_at = 156;
 
 struct LobbyExpect {
     const char* folder{};
@@ -1105,32 +1099,15 @@ bool seen_exact(
     return false;
 }
 
-/// A locked capture differs from the unlocked settings the room sends, in the
-/// tag after the stored text and in one high flag. The room cannot host a
-/// locked game. Those three bytes are a room gap, not a password the room set.
 /// A chat line matches on the bytes of the line itself: the type, the text
 /// and its terminator, with zero bytes after it. The recorded line's later
 /// bytes are what an earlier record left in that machine's buffer, so they
 /// are not part of the line.
-bool matches_record(
-    const std::vector<uint8_t>& got, const std::vector<uint8_t>& recorded, bool locked_capture
-) {
+bool matches_record(const std::vector<uint8_t>& got, const std::vector<uint8_t>& recorded) {
     if (got == recorded)
         return true;
     if (got.empty() || recorded.empty() || got[0] != recorded[0] || got.size() != recorded.size())
         return false;
-    if (locked_capture && got[0] == setup) {
-        for (std::size_t index = 0; index < got.size(); ++index) {
-            if (got[index] == recorded[index])
-                continue;
-            if (index != password_lo_at && index != password_hi_at && index != password_flag_at)
-                return false;
-        }
-        return recorded.size() > password_flag_at && recorded[password_lo_at] == password_tag_lo &&
-               recorded[password_hi_at] == password_tag_hi &&
-               recorded[password_flag_at] == password_flag && got[password_lo_at] == 0 &&
-               got[password_hi_at] == 0 && got[password_flag_at] == 0x08;
-    }
     if (got[0] == chat && got.size() >= sizeof hello_line && recorded.size() >= sizeof hello_line) {
         return got.size() == recorded.size() &&
                std::memcmp(got.data(), hello_line, sizeof hello_line) == 0 &&
@@ -1145,12 +1122,10 @@ bool matches_record(
 bool seen_match(
     const std::vector<std::vector<uint8_t>>& records,
     std::size_t begin,
-    const std::vector<uint8_t>& record,
-    bool locked_capture
+    const std::vector<uint8_t>& record
 ) {
     for (std::size_t index = begin; index < records.size(); ++index)
-        if (matches_record(records[index], record, locked_capture) ||
-            matches_record(record, records[index], locked_capture))
+        if (matches_record(records[index], record) || matches_record(record, records[index]))
             return true;
     return false;
 }
@@ -1173,7 +1148,6 @@ void count_special(
 void align_records(
     const std::vector<std::vector<uint8_t>>& got,
     const std::vector<std::vector<uint8_t>>& recorded,
-    bool locked_capture,
     const char* side,
     LobbyPins& pins
 ) {
@@ -1181,7 +1155,7 @@ void align_records(
     std::size_t recorded_at = 0;
     while (got_at < got.size() || recorded_at < recorded.size()) {
         if (got_at < got.size() && recorded_at < recorded.size() &&
-            matches_record(got[got_at], recorded[recorded_at], locked_capture)) {
+            matches_record(got[got_at], recorded[recorded_at])) {
             count_special(got[got_at], recorded[recorded_at], pins);
             ++got_at;
             ++recorded_at;
@@ -1198,8 +1172,8 @@ void align_records(
             continue;
         }
         if (got_at < got.size() && recorded_at < recorded.size() &&
-            seen_match(recorded, recorded_at + 1, got[got_at], locked_capture) &&
-            seen_match(got, got_at + 1, recorded[recorded_at], locked_capture)) {
+            seen_match(recorded, recorded_at + 1, got[got_at]) &&
+            seen_match(got, got_at + 1, recorded[recorded_at])) {
             ++pins.reorder;
             ++recorded_at;
             continue;
@@ -1453,6 +1427,8 @@ void drive_lobby(const std::filesystem::path& dir, const LobbyExpect& expect) {
     const uint8_t host_types[] = {colour_reply, setup, group_reply, chat};
     std::ostringstream host_out;
     app::LanRoom host_room(true, host_out);
+    if (expect.locked_capture)
+        OA_CHECK(host_room.password("secret"));
     app::LoadProbe::arm(host_room, host_id, guest_id);
     const auto players = host_room.game().player_count;
     std::printf("eight-seat room players %d\n", static_cast<int>(players));
@@ -1471,15 +1447,8 @@ void drive_lobby(const std::filesystem::path& dir, const LobbyExpect& expect) {
         append_sent(host_sent, app::LoadProbe::take_sent(host_room));
     }
     if (expect.team) {
-        // Room gap: the room has no team control. The test writes the byte so
-        // the settings the room does send stay aligned with the capture.
-        std::printf(
-            "room gap: team change (the room has no control; the test wrote the team byte)\n"
-        );
-        auto& own = app::LoadProbe::info(host_room, 0);
-        const uint8_t team_byte = 0;
-        std::memcpy(own.block_after_copied_word, &team_byte, 1);
-        app::LoadProbe::publish_setup(host_room);
+        app::LoadProbe::reach(host_room, app::LanStage::seated);
+        OA_CHECK(host_room.choose_team(0).empty());
         append_sent(host_sent, app::LoadProbe::take_sent(host_room));
     }
     if (expect.chat) {
@@ -1520,12 +1489,6 @@ void drive_lobby(const std::filesystem::path& dir, const LobbyExpect& expect) {
         OA_CHECK(guest_room.send_chat("hello").empty());
         append_sent(guest_sent, app::LoadProbe::take_sent(guest_room));
     }
-    if (expect.locked_capture) {
-        std::printf(
-            "room gap: password (the room cannot host a locked game; it sent an unlocked game's "
-            "settings 00 00 08 where the capture has 3b 1c 0c)\n"
-        );
-    }
     std::printf(
         "battle-room chat in the room's list host %d guest %d\n",
         captured_chat(filed.order, false),
@@ -1544,12 +1507,8 @@ void drive_lobby(const std::filesystem::path& dir, const LobbyExpect& expect) {
 
     LobbyPins host_pins;
     LobbyPins guest_pins;
-    align_records(
-        host_sent, lobby_records(filed.order, true), expect.locked_capture, "host", host_pins
-    );
-    align_records(
-        guest_sent, lobby_records(filed.order, false), expect.locked_capture, "guest", guest_pins
-    );
+    align_records(host_sent, lobby_records(filed.order, true), "host", host_pins);
+    align_records(guest_sent, lobby_records(filed.order, false), "guest", guest_pins);
     check_pins(
         expect.label,
         "host",
@@ -1614,8 +1573,6 @@ void owed_lobby_behaviour() {
     std::printf("owed, not passed: seat and start assignment beyond seat 2\n");
     std::printf("owed, not passed: alliance 0x21\n");
     std::printf("owed, not passed: chat in play\n");
-    std::printf("room gap, not passed: team change (the room has no control)\n");
-    std::printf("room gap, not passed: password (the room cannot host a locked game)\n");
 }
 
 } // namespace
@@ -1689,8 +1646,7 @@ int main() {
     // early: a reply went out when the request arrived; the recording repeats it later.
     // later: the recording retransmits a record the room had already sent.
     // reorder: the recording lists the group request before the coloured settings.
-    // unlocked-settings: the room sent an unlocked game's settings (00 00 08) where
-    // the capture has a locked game (3b 1c 0c). The room cannot host a locked game.
+    // unlocked-settings: differing bytes in setup records (0 when locked matches).
     // chat-tail: bytes after the line's terminator. The room sends zero there,
     // and the recorded line's later bytes are not part of the line, so it is 0.
     const LobbyExpect drives[] = {
@@ -1713,7 +1669,7 @@ int main() {
         {"two-player-aramon", "room", false, false, false, false, 11, 11, 0, 0, 106, 0, 0, 0, 0, 0},
         {"chat", "chat and side change", true, false, true, false, 19, 19, 0, 0, 32, 0, 0, 0, 0, 0},
         {"team-change", "team change", true, true, true, false, 45, 45, 0, 0, 84, 0, 0, 0, 0, 0},
-        {"password", "password", false, false, false, true, 45, 45, 0, 0, 84, 0, 12, 0, 0, 0},
+        {"password", "password", false, false, false, true, 45, 45, 0, 0, 84, 0, 0, 0, 0, 0},
     };
     for (const auto& expect : drives) {
         const auto folder = corpus / "captures" / expect.folder;
