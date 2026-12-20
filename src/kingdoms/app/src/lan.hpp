@@ -35,6 +35,10 @@ namespace oa::kingdoms::data::defs_units {
 struct UnitTable;
 }
 
+namespace oa::kingdoms::data::content_digest {
+struct Digests;
+}
+
 namespace oa::kingdoms::netgame::records {
 struct RecordSession;
 struct Session;
@@ -222,10 +226,15 @@ class LanRoom {
     [[nodiscard]] std::string start_loading();
     /// Checks that both machines have selected the same unit files. With an
     /// Open Annihilation peer, the two machines then compare a digest of every
-    /// unit and weapon value they loaded, and refuse to play when it differs.
+    /// unit and weapon value they loaded and one digest per kind of script,
+    /// model, feature and menu file, and refuse to play when one differs,
+    /// naming the kind that differs.
     /// @param units local definitions filtered by the occupied sides
+    /// @param content digests of this machine's script, model, feature and menu files
     /// @return empty after receiving the peer's completion and matching checksum
-    [[nodiscard]] std::string exchange_units(const data::defs_units::UnitTable& units);
+    [[nodiscard]] std::string exchange_units(
+        const data::defs_units::UnitTable& units, const data::content_digest::Digests& content
+    );
     /// @return the current host ID, or -1 if the connection failed
     [[nodiscard]] int32_t host_id() const;
     /// @return the current host's seat index

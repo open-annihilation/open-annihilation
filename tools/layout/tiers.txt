@@ -298,6 +298,7 @@ src/kingdoms/core/ui kingdoms
 src/kingdoms/core/unit kingdoms
 src/kingdoms/data/campaign kingdoms
 src/kingdoms/data/campaign-runtime kingdoms
+src/kingdoms/data/content-digest kingdoms
 src/kingdoms/data/defs/ai kingdoms
 src/kingdoms/data/defs/canbuild kingdoms
 src/kingdoms/data/defs/effects kingdoms

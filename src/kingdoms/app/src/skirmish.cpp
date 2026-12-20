@@ -47,6 +47,7 @@
 #include "oa/kingdoms/platform/options.hpp"
 #include "oa/kingdoms/audio/music/tracks.hpp"
 #include "oa/kingdoms/audio/sound.hpp"
+#include "oa/kingdoms/data/content_digest.hpp"
 #include "oa/kingdoms/data/defs_units/categories.hpp"
 #include "oa/kingdoms/data/defs_units/snapshot.hpp"
 #include "oa/kingdoms/data/defs_effects/animations.hpp"
@@ -16681,7 +16682,8 @@ std::string check_match(
         out << "Recorded unit names agreed.\n";
     }
     if (lan) {
-        if (auto error = lan->exchange_units(types); !error.empty())
+        const auto content = data::content_digest::content_digests(store);
+        if (auto error = lan->exchange_units(types, content); !error.empty())
             return error;
         out << "Network mission selected. Unit names agreed.\n";
     }

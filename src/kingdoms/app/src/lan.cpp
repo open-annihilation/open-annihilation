@@ -3,6 +3,7 @@
 
 // The connection and battle room of a local network game.
 #include "lan.hpp"
+#include "oa/kingdoms/data/content_digest.hpp"
 #include "oa/kingdoms/data/defs_units.hpp"
 #include "oa/netgame/transport/wire.hpp"
 
@@ -238,7 +239,10 @@ struct LanRoom::Room : MatchState {
     // two such machines, each record alone in its frame.
     bool peer_engine{};
     std::optional<wire::PresenceRecord> peer_room{};
-    std::optional<wire::PresenceDigest> peer_data{};
+    // The peer's agreement digests, in the order exchange_units sends them:
+    // unit and weapon values, then scripts, models, features and menus.
+    std::array<std::optional<wire::PresenceDigest>, 5> peer_data{};
+    std::size_t peer_data_count{};
     const oa::data::mod_profile::ModProfile* profile{};
     std::vector<mut::ResolvedMutator> own_mutators{}, played{};
     std::filesystem::path mutators_folder{};
@@ -692,7 +696,8 @@ struct LanRoom::Room : MatchState {
     }
 
     /// Reads one agreement record. A record with the engine field belongs to
-    /// the room; one without it carries the loaded unit data's digest.
+    /// the room; one without it carries one of the loaded data's digests, in
+    /// the order exchange_units sends them.
     bool take_agreement(std::span<const uint8_t> bytes) {
         wire::PresenceRecord record;
         if (!peer_engine ||
@@ -701,7 +706,9 @@ struct LanRoom::Room : MatchState {
         if (!record.engine) {
             if (!record.sim_hash)
                 return false;
-            peer_data = record.sim_hash;
+            if (peer_data_count >= peer_data.size())
+                return false;
+            peer_data[peer_data_count++] = record.sim_hash;
             return true;
         }
         return hosting ? take_guest_agreement(record) : take_host_agreement(record);
@@ -1945,7 +1952,9 @@ std::string LanRoom::start_loading() {
     return {};
 }
 
-std::string LanRoom::exchange_units(const data::defs_units::UnitTable& units) {
+std::string LanRoom::exchange_units(
+    const data::defs_units::UnitTable& units, const data::content_digest::Digests& content
+) {
     auto& r = *room;
     if (stage() != LanStage::catalogue || units.units.size() <= 1)
         return "No unit catalogue for this mission.";
@@ -1998,22 +2007,41 @@ std::string LanRoom::exchange_units(const data::defs_units::UnitTable& units) {
           << records::net_checksum_unit_names(exchange, r.local) << '\n';
     if (r.peer_engine) {
         // The names agree. Two Open Annihilation machines also compare every
-        // unit and weapon value they loaded, mod and mutators applied.
-        wire::PresenceRecord record;
-        record.sim_hash = data::defs_units::table_digest(units);
-        if (!r.send_agreement(record))
-            return "Could not send this machine's unit data.";
+        // unit and weapon value they loaded and the script, model, feature
+        // and menu files they play, mod and mutators applied. One record
+        // carries each digest, in that order, and travels only between such
+        // machines, as the unit digest did before.
+        namespace digest = data::content_digest;
+        const std::array<wire::PresenceDigest, 5> own{
+            data::defs_units::table_digest(units),
+            content.kinds[static_cast<std::size_t>(digest::Kind::scripts)],
+            content.kinds[static_cast<std::size_t>(digest::Kind::models)],
+            content.kinds[static_cast<std::size_t>(digest::Kind::features)],
+            content.kinds[static_cast<std::size_t>(digest::Kind::menus)]
+        };
+        for (const auto& value : own) {
+            wire::PresenceRecord record;
+            record.sim_hash = value;
+            if (!r.send_agreement(record))
+                return "Could not send this machine's unit data.";
+        }
         r.began = sock::host_now_ms(&r.socket);
-        while (!r.peer_data) {
+        while (r.peer_data_count < r.peer_data.size()) {
             if (r.expired())
                 return "Timed out waiting for the other player's unit data.";
             if (!r.flush() || !r.receive())
                 return "Failed to exchange the unit data.";
         }
-        if (*r.peer_data != *record.sim_hash)
-            return "The other player's unit and weapon data differ from this machine's, so the "
-                   "match would play differently on each machine.";
-        const auto text = base::sha256::to_hex(*record.sim_hash);
+        for (std::size_t kind = 0; kind < own.size(); ++kind) {
+            if (*r.peer_data[kind] != own[kind]) {
+                const auto name = kind == 0 ? std::string_view{"unit and weapon data"}
+                                            : digest::kind_name(kind - 1);
+                return "The other player's " + std::string(name) +
+                       " differ from this machine's, so the match would play differently on "
+                       "each machine.";
+            }
+        }
+        const auto text = base::sha256::to_hex(own.front());
         r.out << "Kingdoms agreed unit data " << std::string_view(text.data(), text.size()) << '\n';
     }
     r.stage = LanStage::agreed;

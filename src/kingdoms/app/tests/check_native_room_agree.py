@@ -11,6 +11,9 @@ connection screen and the battle room, as two players would:
   unit and weapon data;
 - a guest whose mod folder changes one unit value is refused with the
   sentence that names the difference, and neither match runs;
+- a guest whose mod folder changes one script, one model, one feature
+  definition or one menu file is refused with the sentence that names
+  that kind, and neither match runs;
 - the host's mutator reaches a guest that has the package installed but was
   not told to play it, and the guest's match plays it;
 - a guest without that package is refused in the battle room, naming it.
@@ -54,6 +57,10 @@ layers: ["units", "menus"]
 
 DIGEST = re.compile(r"^Kingdoms agreed unit data ([0-9a-f]{64})$", re.MULTILINE)
 DIFFER = "The other player's unit and weapon data differ from this machine's"
+SCRIPT_DIFFER = "The other player's scripts differ from this machine's"
+MODEL_DIFFER = "The other player's models differ from this machine's"
+FEATURE_DIFFER = "The other player's feature definitions differ from this machine's"
+MENU_DIFFER = "The other player's menus differ from this machine's"
 MISSING = "This machine does not have the host's mutator keep-range."
 RANGE = "Mutators: ARAKING weapon 1 range 40"
 
@@ -91,6 +98,27 @@ def changed_unit_mod(tool, game_dir, root):
     units = root / "mod" / "units"
     units.mkdir(parents=True)
     (units / "ARAKING.fbi").write_bytes(changed)
+    return root / "mod"
+
+
+def changed_file_mod(tool, game_dir, root, entry):
+    """A mod folder with no profile whose one named file has an added byte.
+
+    The added byte leaves what the game reads from the file unchanged, so
+    only a room that compares the file itself can tell the machines apart.
+    """
+    empty = root / "empty-root"
+    empty.mkdir(parents=True, exist_ok=True)
+    stock = root / "stock-file"
+    result = subprocess.run(
+        [tool, "asset-extract", str(empty), entry, str(stock), *archives(game_dir)],
+        capture_output=True, text=True, timeout=120, check=False,
+    )
+    if result.returncode != 0 or not stock.is_file():
+        sys.exit(f"{entry} was not extracted\n{result.stdout}\n{result.stderr}")
+    target = root / "mod" / Path(entry)
+    target.parent.mkdir(parents=True)
+    target.write_bytes(stock.read_bytes() + b"\n")
     return root / "mod"
 
 
@@ -197,6 +225,19 @@ def main():
         require(any(DIFFER in text for text in logs), "differ: no refusal", logs)
         require(all(ran not in text for text in logs), "differ: a match ran", logs)
         print("kingdoms room refused", "unit values")
+
+        for label, entry, sentence in (
+            ("script", "scripts/ARAKING.cob", SCRIPT_DIFFER),
+            ("model", "objects3d/araking.3do", MODEL_DIFFER),
+            ("feature", "features/zhon/zonruin.tdf", FEATURE_DIFFER),
+            ("menu", "guis/GameSettings.gui", MENU_DIFFER),
+        ):
+            folder = root / label
+            changed = changed_file_mod(tool, Path(game_dir), folder, entry)
+            logs = play(game, folder / "room", join_extra=["--mod-dir", str(changed)])
+            require(any(sentence in text for text in logs), f"{label}: no refusal", logs)
+            require(all(ran not in text for text in logs), f"{label}: a match ran", logs)
+            print("kingdoms room refused", label)
 
         def both(folder):
             install_mutator(folder / "host" / "user")

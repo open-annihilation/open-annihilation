@@ -55,7 +55,7 @@ target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game oa-kingdoms-sim-b
   oa-kingdoms-data-defs-ai oa-kingdoms-data-defs-canbuild oa-kingdoms-data-defs-movement
   oa-kingdoms-present-terrain oa-kingdoms-present-terrain-cache
   oa-formats-palette-sets oa-kingdoms-data-defs-sides
-  oa-kingdoms-data-defs-units oa-kingdoms-data-defs-features oa-kingdoms-sim-core
+  oa-kingdoms-data-defs-units oa-kingdoms-data-content-digest oa-kingdoms-data-defs-features oa-kingdoms-sim-core
   oa-kingdoms-ui-hud oa-kingdoms-ui-screens-hud
   oa-kingdoms-ui-console oa-kingdoms-data-defs-sounds oa-kingdoms-audio-music
   oa-kingdoms-present-effects oa-kingdoms-data-defs-effects oa-kingdoms-audio-sound
