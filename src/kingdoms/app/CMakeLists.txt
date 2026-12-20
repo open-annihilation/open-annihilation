@@ -190,6 +190,13 @@ if(BUILD_TESTING)
     oa-kingdoms-sim-core oa-kingdoms-sim-movement oa-kingdoms-sim-orders oa-base-bytes
     oa-test-support oa-options)
   add_test(NAME kingdoms-owner-stream-flyer COMMAND oa-kingdoms-app-owner-stream-flyer-test)
+  add_executable(oa-kingdoms-app-mirror-stop-test tests/mirror_stop_test.cpp)
+  target_include_directories(oa-kingdoms-app-mirror-stop-test PRIVATE src)
+  target_link_libraries(oa-kingdoms-app-mirror-stop-test PRIVATE oa-kingdoms-app
+    oa-kingdoms-platform oa-formats-ota oa-formats-tnt oa-kingdoms-netgame-match-status
+    oa-kingdoms-sim-core oa-kingdoms-sim-movement oa-kingdoms-sim-orders oa-base-bytes
+    oa-test-support oa-options)
+  add_test(NAME kingdoms-mirror-stop COMMAND oa-kingdoms-app-mirror-stop-test)
   add_executable(oa-kingdoms-app-match-trace-test tests/match_trace_test.cpp)
   target_include_directories(oa-kingdoms-app-match-trace-test PRIVATE src)
   target_link_libraries(oa-kingdoms-app-match-trace-test PRIVATE oa-kingdoms-app
