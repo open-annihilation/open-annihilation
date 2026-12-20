@@ -3,7 +3,7 @@
 
 // Full's actual SDL postprocessing seam at ordinary, HiDPI and moved-target
 // scales, reading the world back or adding light to it.
-#include "full_effects.hpp"
+#include "oa/present/card_scene/full_effects.hpp"
 #include "renderer_effects.hpp"
 #include "oa/test/check.hpp"
 #include <SDL3/SDL.h>

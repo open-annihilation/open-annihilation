@@ -16,7 +16,7 @@
 // the Classic fog: its shapes covering the FOG.GAF art, the dither's
 // checkerboard, and its black, greyed and dithered passes drawing exactly
 // the processor's tiles.
-#include "full_fog.hpp"
+#include "oa/present/card_scene/full_fog.hpp"
 
 #include "oa/present/world_renderer/world_fog.hpp"
 #include "oa/sim/visibility_state.hpp"

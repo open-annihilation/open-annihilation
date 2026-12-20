@@ -1,0 +1,35 @@
+# The Full tier as a shared card backend
+
+The stages that turn one frame's draws into a card command list, for the
+top-down default view every game shares. A game's planner fills a
+`scene::Frame` (see `src/present/scene`), its runtime hands the stages the
+frame and the values of its `GameRenderProfile` the stages read, and
+`src/app/card`'s executor runs the command list the stages build. No stage
+reads a game's world, its loaded models or its runtime. The rules of sight,
+turns, fragments and palettes it calls still sit in Total Annihilation's
+modules, each listed in `tools/layout-baseline.json`.
+
+Target `oa-present-card-scene` (`oa::present::card_scene`):
+
+| Header | What it holds |
+|---|---|
+| `oa/present/card_scene/runtime_full.hpp` | what the sprite and model stages share, their inputs and counts |
+| `oa/present/card_scene/full_fog.hpp` | the fog of war on the card: greyed, dithered, black and Classic passes |
+| `oa/present/card_scene/full_effects.hpp` | the effects pass over the world the card drew |
+| `oa/present/card_scene/full_supersampling.hpp` | how a frame is drawn through the world target and reduced |
+| `oa/present/card_scene/full_plane_orders.hpp` | the order a model's planes draw in |
+| `oa/present/card_scene/full_polygon_shape.hpp` | a polygon's shape on the card |
+| `oa/present/card_scene/frame_turn.hpp` | a turn of the frame's as the model runtime takes it |
+| `oa/present/card_scene/body_lod_geometry.hpp`, `body_lod_counts.hpp` | the simpler bodies of distant models, and their counts |
+| `oa/present/card_scene/renderer_model_shading.hpp` | the bands of shade rows a lit face is cut into |
+| `oa/present/card_scene/renderer_aircraft_shadow.hpp` | how soft an aircraft's shadow is |
+| `oa/present/card_scene/renderer_water_appearance.hpp`, `renderer_water_shading.hpp` | the water's look over what lies under it |
+
+The last four rows hold rules the turned views and the water share with the
+stages. A caller that needs only a header links
+`oa-present-card-scene-includes`.
+
+The terrain stage is not here yet: it moves with the terrain source.
+The tests under `tests/` need no game. `app-full-sprites`, `app-full-models`
+and `app-full-effects` hold the stages to Total Annihilation's own pictures,
+so they stay with it in `src/app`.

@@ -307,7 +307,7 @@ it changes nothing a match shares, saves or records.
 
 New unit shadows is never locked, and takes effect at once, in a game too.
 It changes only what the graphics card draws (`ModelFrameInputs::new_unit_shadows`
-in `src/app/runtime_full.hpp`, `renderer_live_scene::Inputs::new_unit_shadows`):
+in `src/present/card-scene/include/oa/present/card_scene/runtime_full.hpp`, `renderer_live_scene::Inputs::new_unit_shadows`):
 On, every unit's, wreck's and shot's shadow is laid on the ground, and
 over the flat features lying on it such as the metal patches, before
 anything stands on it, so that overlapping shadows darken once and a

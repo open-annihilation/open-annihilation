@@ -3,7 +3,7 @@
 
 // The kills board F4 slides in at the top right of the battlefield.
 #include "oa/app/runtime.hpp"
-#include "full_fog.hpp"
+#include "oa/present/card_scene/full_fog.hpp"
 #include "oa/app/view_rules.hpp"
 #include "oa/ui/frontend_dialogs.hpp"
 #include "oa/ui/frontend_renderer/gadget_draw.hpp"

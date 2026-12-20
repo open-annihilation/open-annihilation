@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Full's postprocessing readback, coordinate mapping and upload.
-#include "full_effects.hpp"
-#include "oa/app/shell/render_state.hpp"
+#include "oa/present/card_scene/full_effects.hpp"
+#include "oa/present/renderer/render_state.hpp"
 #include <algorithm>
 #include <cmath>
 #include <memory>

@@ -7,7 +7,7 @@
 // the grain, whose whole texture resolves into the size, which
 // card::check_frame accepts, for battlefields of every parity at zooms
 // across the range.
-#include "full_supersampling.hpp"
+#include "oa/present/card_scene/full_supersampling.hpp"
 
 #include "oa/test/check.hpp"
 

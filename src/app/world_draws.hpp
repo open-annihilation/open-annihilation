@@ -18,6 +18,7 @@
 #include "oa/formats/gaf.hpp"
 #include "oa/formats/hpi.hpp"
 #include "oa/formats/objects3d.hpp"
+#include "oa/present/card_scene/frame_turn.hpp"
 #include "oa/present/model/model_draw.hpp"
 #include "oa/present/model/model_library.hpp"
 #include "oa/present/model/rgb_bridge.hpp"
@@ -118,6 +119,9 @@ using oa::present::scene::MeshDraw;
 using oa::present::scene::ProjectileDraw;
 using oa::present::scene::SpriteDraw;
 using oa::present::scene::SquareDraw;
+using oa::present::scene::before_ground_pass;
+using oa::present::scene::shadows_drawn;
+using oa::app::full::rotation_words;
 
 /// What the model bridge draws a line with: one for each of the list's lines.
 struct LineRaster {
@@ -185,15 +189,6 @@ inline constexpr std::size_t decoded_frames_kept_bytes = 32U * 1024U * 1024U;
 [[nodiscard]] inline oa::present::scene::FixedPoint
 scene_position(const oa::FixedVec3& position) noexcept {
     return {position.x, position.y, position.z};
-}
-
-/// Returns the model runtime's rotation words of a turn of the frame's.
-///
-/// @param turn the turn
-/// @return the same three words
-[[nodiscard]] inline oa::sim::model_runtime::RotationWords
-rotation_words(const oa::present::scene::Turn& turn) noexcept {
-    return {turn.xy, turn.xz, turn.yz};
 }
 
 /// Returns an object of a prepared model as the frame's draws name it.
@@ -350,29 +345,6 @@ void set_frame_shadows(
     const oa::Sprite* projectile_shadow,
     float zoom
 );
-
-/// Tells whether a list's frame draws any shadow.
-///
-/// @param list the list
-/// @return false at shadow level 0
-[[nodiscard]] inline bool shadows_drawn(const oa::present::scene::Frame& list) noexcept {
-    return list.shadow_level != 0;
-}
-
-/// Tells whether a draw of a list comes before the list's ground pass
-/// (oa::present::scene::Frame::ground_pass_start).
-///
-/// @param list the list
-/// @param draw one of list.draws; a draw held anywhere else is taken as one
-///             of the ground pass's or after it
-/// @return true for one of the list's first ground_pass_start draws
-[[nodiscard]] inline bool
-before_ground_pass(const oa::present::scene::Frame& list, const WorldDraw& draw) noexcept {
-    const std::less<const WorldDraw*> earlier;
-    const WorldDraw* first = list.draws.data();
-    const WorldDraw* end = first + std::min(list.ground_pass_start, list.draws.size());
-    return !earlier(&draw, first) && earlier(&draw, end);
-}
 
 /// Returns a GAF frame decoded for a frame's draws, decoding it the first
 /// time any frame's draws ask for it.

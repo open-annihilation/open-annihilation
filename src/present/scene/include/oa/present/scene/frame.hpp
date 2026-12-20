@@ -13,9 +13,11 @@
 #include "oa/formats/objects3d.hpp"
 #include "oa/sim/sprite_animation.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -501,6 +503,28 @@ struct Frame {
 [[nodiscard]] inline std::span<const MeshPiece>
 pieces_of(const Frame& frame, const MeshDraw& mesh) noexcept {
     return std::span(frame.mesh_pieces).subspan(mesh.first_piece, mesh.piece_count);
+}
+
+/// Tells whether a list's frame draws any shadow.
+///
+/// @param list the list
+/// @return false at shadow level 0
+[[nodiscard]] inline bool shadows_drawn(const Frame& list) noexcept {
+    return list.shadow_level != 0;
+}
+
+/// Tells whether a draw of a list comes before the list's ground pass
+/// (Frame::ground_pass_start).
+///
+/// @param list the list
+/// @param draw one of list.draws; a draw held anywhere else is taken as one
+///             of the ground pass's or after it
+/// @return true for one of the list's first ground_pass_start draws
+[[nodiscard]] inline bool before_ground_pass(const Frame& list, const Draw& draw) noexcept {
+    const std::less<const Draw*> earlier;
+    const Draw* first = list.draws.data();
+    const Draw* end = first + std::min(list.ground_pass_start, list.draws.size());
+    return !earlier(&draw, first) && earlier(&draw, end);
 }
 
 } // namespace oa::present::scene

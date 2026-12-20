@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The Full tier's scene builder: the stages that turn the planner's
-// battlefield draws (world_draws.hpp) into a card command list (card.hpp),
+// battlefield draws (scene/frame.hpp) into a card command list (card.hpp),
 // which the Full branch of the presentation (runtime_full.cpp) runs on the
 // card once per presented frame. This header holds what every stage
 // shares, the view a frame is built for, and two of the stages: the sprite
@@ -23,17 +23,14 @@
 
 #include "oa/app/card.hpp"
 #include "oa/app/card/executor.hpp"
-#include "oa/core/world.h"
 #include "oa/formats/gaf.hpp"
-#include "oa/formats/hpi.hpp"
-#include "oa/present/gpu_world/model_meshes.hpp"
 #include "oa/present/gpu_world/sprite_pages.hpp"
-#include "oa/present/model/model_draw.hpp"
-#include "oa/present/model/model_library.hpp"
+#include "oa/present/scene/frame.hpp"
 #include "oa/present/surface.h"
+#include "oa/sim/model_runtime/instance.hpp"
 #include "oa/present/world_renderer.hpp"
-#include "world_draws.hpp"
-#include "body_lod_counts.hpp"
+#include "oa/present/card_scene/body_lod_counts.hpp"
+#include "oa/present/card_scene/frame_turn.hpp"
 
 #include <algorithm>
 #include <array>
@@ -60,6 +57,18 @@ class Pool;
 } // namespace oa::platform::job_pool
 
 namespace oa::app::full {
+
+/// The frame's draw kinds and draws, as the shared frame names them.
+using WorldDrawKind = oa::present::scene::DrawKind;
+using WorldDraw = oa::present::scene::Draw;
+using oa::present::scene::DebrisDraw;
+using oa::present::scene::FlashStrength;
+using oa::present::scene::FragmentDraw;
+using oa::present::scene::LineDraw;
+using oa::present::scene::MeshDraw;
+using oa::present::scene::ProjectileDraw;
+using oa::present::scene::SpriteDraw;
+using oa::present::scene::SquareDraw;
 
 // ---------------------------------------------------------------------------
 // What every stage shares
@@ -547,7 +556,7 @@ struct ModelStageCounts {
 /// the card draws models from, and the batches it emits for a frame.
 ///
 /// Per frame, emit_draw for each draw of the list before its ground pass
-/// (WorldDrawList::ground_pass_start), emit_shadows, then emit_draw for the
+/// (Frame::ground_pass_start), emit_shadows, then emit_draw for the
 /// rest in the list's order (emit_frame does all of it for a frame of models
 /// alone); upload sends the page texels written since the last upload, and
 /// the caller then executes the frame. The stage keeps the executor's

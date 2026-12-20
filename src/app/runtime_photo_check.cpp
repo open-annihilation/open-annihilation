@@ -56,7 +56,7 @@
 #include "oa/formats/oakeys/manifest.hpp"
 #include "oa/formats/json.hpp"
 #include "oa/formats/png.hpp"
-#include "full_supersampling.hpp"
+#include "oa/present/card_scene/full_supersampling.hpp"
 #include "renderer_effect_sources.hpp"
 #include "oa/core/world.h"
 #include "oa/present/photo/photo_sizes.hpp"

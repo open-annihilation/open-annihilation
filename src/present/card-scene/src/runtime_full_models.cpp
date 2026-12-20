@@ -34,16 +34,19 @@
 // pages of their own, of each a frame for each shade row a lit polygon
 // reads.
 // Nothing here writes the match or the planner's state.
-#include "runtime_full.hpp"
-#include "full_plane_orders.hpp"
-#include "full_polygon_shape.hpp"
-#include "renderer_model_shading.hpp"
-#include "renderer_water_shading.hpp"
-#include "renderer_aircraft_shadow.hpp"
-#include "body_lod_geometry.hpp"
+#include "oa/present/card_scene/runtime_full.hpp"
+#include "oa/present/card_scene/full_plane_orders.hpp"
+#include "oa/present/card_scene/full_polygon_shape.hpp"
+#include "oa/present/card_scene/renderer_model_shading.hpp"
+#include "oa/present/card_scene/renderer_water_shading.hpp"
+#include "oa/present/card_scene/renderer_aircraft_shadow.hpp"
+#include "oa/present/card_scene/body_lod_geometry.hpp"
 
 #include "oa/base/float_precision.hpp"
 
+#include "oa/present/gpu_world/model_meshes.hpp"
+#include "oa/present/model/model_draw.hpp"
+#include "oa/present/model/shadow_fade.hpp"
 #include "oa/present/palette_tables.hpp"
 #include "oa/present/polygon.hpp"
 #include "oa/sim/effect_particles.hpp"
@@ -5700,7 +5703,7 @@ void Emitter::draw_projectile(const ProjectileDraw& shot) {
         impl_.points.clear();
         for (const FixedVector3& v : part.object->vertices) {
             const FixedVector3 p = oa::sim::model_runtime::rotate_vector(
-                {wrap_sub(0, v.x), v.y, wrap_sub(0, v.z)}, oa::app::rotation_words(part.turn)
+                {wrap_sub(0, v.x), v.y, wrap_sub(0, v.z)}, rotation_words(part.turn)
             );
             if (in_.water_shimmer > 0)
                 impl_.points.push_back({0, wrap_add(p.y, shot.position.y), 0});
@@ -5746,7 +5749,7 @@ void Emitter::draw_debris(const DebrisDraw& piece) {
     const Object& object = *piece.body.object;
     for (const FixedVector3& v : object.vertices) {
         const FixedVector3 p = oa::sim::model_runtime::rotate_vector(
-            {wrap_sub(0, v.x), v.y, wrap_sub(0, v.z)}, oa::app::rotation_words(piece.body.turn)
+            {wrap_sub(0, v.x), v.y, wrap_sub(0, v.z)}, rotation_words(piece.body.turn)
         );
         // Each vertex is lifted by half of (vertex y + origin y), the
         // origin's world height rather than its screen row, as today.
@@ -5793,7 +5796,7 @@ void Emitter::draw_fragment(const FragmentDraw& fragment) {
     impl_.projected.clear();
     for (uint32_t i = 0; i < fx::fragment_point_count; ++i) {
         const FixedVector3 p = oa::sim::model_runtime::rotate_vector(
-            fragment.points[i], oa::app::rotation_words(fragment.spin)
+            fragment.points[i], rotation_words(fragment.spin)
         );
         impl_.projected.push_back(
             gw::pixel_of_model_point(

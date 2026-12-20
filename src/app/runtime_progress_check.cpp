@@ -6,7 +6,7 @@
 // and a picture of each state is written at three window sizes.
 #include "oa/app/runtime.hpp"
 
-#include "oa/app/shell/render_state.hpp"
+#include "oa/present/renderer/render_state.hpp"
 #include "window_pixels.hpp"
 
 #include "oa/base/threads.hpp"

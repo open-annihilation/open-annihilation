@@ -11,7 +11,7 @@
 
 #include "renderer_legacy_gpu.hpp"
 #include "root_prefix_geometry.hpp"
-#include "body_lod_geometry.hpp"
+#include "oa/present/card_scene/body_lod_geometry.hpp"
 #include "oa/formats/objects3d.hpp"
 #include "oa/present/model/model_library.hpp"
 #include "oa/sim/model_runtime/instance.hpp"

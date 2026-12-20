@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
-#include "runtime_full.hpp"
+#include "oa/present/card_scene/runtime_full.hpp"
+#include "world_draws.hpp"
 #include "full_terrain.hpp"
 #include "oa/formats/tnt.hpp"
 #include "renderer_water.hpp"

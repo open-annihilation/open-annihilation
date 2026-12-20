@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 #include "renderer_water.hpp"
-#include "renderer_water_appearance.hpp"
+#include "oa/present/card_scene/renderer_water_appearance.hpp"
 #include <numbers>
 #include <algorithm>
 #include <atomic>

@@ -3,7 +3,8 @@
 
 #pragma once
 
-#include "runtime_full.hpp"
+#include "oa/present/card_scene/runtime_full.hpp"
+#include "world_draws.hpp"
 #include "oa/present/world_renderer/world_fog.hpp"
 #include "oa/sim/visibility_state.hpp"
 

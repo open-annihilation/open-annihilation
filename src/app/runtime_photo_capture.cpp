@@ -12,7 +12,7 @@
 #include "photo_state.hpp"
 #include "photo_writer.hpp"
 #include "render_run.hpp"
-#include "oa/app/shell/render_state.hpp"
+#include "oa/present/renderer/render_state.hpp"
 
 #include "oa/base/sha256.hpp"
 #include "oa/core/player.h"

@@ -15,14 +15,14 @@
 
 #include "oa/app/runtime.hpp"
 
-#include "full_fog.hpp"
-#include "full_effects.hpp"
-#include "full_supersampling.hpp"
+#include "oa/present/card_scene/full_fog.hpp"
+#include "oa/present/card_scene/full_effects.hpp"
+#include "oa/present/card_scene/full_supersampling.hpp"
 #include "full_terrain.hpp"
 #include "oa/app/card/executor.hpp"
 #include "oa/present/gpu_world/sprite_pages.hpp"
 #include "oa/present/world_renderer/world_fog.hpp"
-#include "runtime_full.hpp"
+#include "oa/present/card_scene/runtime_full.hpp"
 
 #include <array>
 #include <cstddef>

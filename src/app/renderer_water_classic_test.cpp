@@ -3,7 +3,7 @@
 // Classic water geometry remains bounded, visible, optional and outside dry land,
 // and Water ripples move the map's own water art.
 #include "renderer_water_classic.hpp"
-#include "renderer_water_appearance.hpp"
+#include "oa/present/card_scene/renderer_water_appearance.hpp"
 #include "renderer_water_surface.hpp"
 #include "renderer_water_effects.hpp"
 #include "water_bank_test_map.hpp"

@@ -45,6 +45,21 @@
       "from": "oa-ui-oa-layer",
       "to": "oa-app-shell-game-surface",
       "reason": "the OA layer reaches a game and the engine only through the shell's two records, and draws with the shell's textures and icons, which every game shares"
+    },
+    {
+      "from": "oa-present-card-scene",
+      "to": "oa-app-card",
+      "reason": "the shared card backend builds the card command list that the card module, which every game shares, checks and runs; the card module stays in the app layer as the executor"
+    },
+    {
+      "from": "oa-present-card-scene",
+      "to": "oa-app-card-executor",
+      "reason": "the shared card backend builds the card command list that the card module, which every game shares, checks and runs; the card module stays in the app layer as the executor"
+    },
+    {
+      "from": "oa-present-card-scene-includes",
+      "to": "oa-app-card",
+      "reason": "the shared card backend builds the card command list that the card module, which every game shares, checks and runs; the card module stays in the app layer as the executor"
     }
   ],
   "tier_exceptions": [
@@ -486,6 +501,36 @@
     {
       "from": "src/ui/services",
       "to": "src/present",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/present/card-scene",
+      "to": "src/present",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/present/card-scene",
+      "to": "src/present/model",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/present/card-scene",
+      "to": "src/present/world-renderer",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/present/card-scene",
+      "to": "src/sim/effect-particles",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/present/card-scene",
+      "to": "src/sim/model-runtime",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/present/card-scene",
+      "to": "src/sim/visibility-state",
       "reason": "this shared module still includes or links the game module"
     }
   ]

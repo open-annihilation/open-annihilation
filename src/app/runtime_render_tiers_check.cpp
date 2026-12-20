@@ -29,7 +29,7 @@
 
 #include "engine_settings_state.hpp"
 #include "frame_stats_panel.hpp"
-#include "full_fog.hpp"
+#include "oa/present/card_scene/full_fog.hpp"
 #include "full_presentation.hpp"
 #include "match_models.hpp"
 #include "oa_layer.hpp"
@@ -38,7 +38,7 @@
 #include "renderer_effect_sources.hpp"
 #include "runtime_check_support.hpp"
 #include "runtime_classic_overlay_check.hpp"
-#include "runtime_full.hpp"
+#include "oa/present/card_scene/runtime_full.hpp"
 #include "ta_render_profile.hpp"
 #include "oa/app/shell/xrgb_conversion.hpp"
 

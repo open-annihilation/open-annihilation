@@ -383,6 +383,7 @@ add_subdirectory(src/data/mutators)
 add_subdirectory(src/data/mutator-import)
 add_subdirectory(src/present/world-renderer)
 add_subdirectory(src/present/gpu-world)
+add_subdirectory(src/present/card-scene)
 add_subdirectory(src/present/unit-playout)
 add_subdirectory(src/present/photo)
 add_subdirectory(src/present/minimap-movie)
@@ -592,7 +593,8 @@ target_link_libraries(oa-app-game-options PUBLIC oa-app-command-line)
 add_library(oa-app-bench src/app/bench.cpp)
 add_library(oa::app::bench ALIAS oa-app-bench)
 target_include_directories(oa-app-bench PUBLIC src/app)
-target_link_libraries(oa-app-bench PUBLIC oa-data-enhanced-mode PRIVATE oa-platform-shims oa-options)
+target_link_libraries(oa-app-bench PUBLIC oa-data-enhanced-mode oa-present-card-scene-includes
+  PRIVATE oa-platform-shims oa-options)
 if(BUILD_TESTING)
   add_executable(oa-app-stage-view-test src/app/stage_view_test.cpp)
   target_link_libraries(oa-app-stage-view-test PRIVATE oa-test-support oa-options)
@@ -616,29 +618,6 @@ if(BUILD_TESTING)
     oa-options)
   add_test(NAME app-bench COMMAND oa-app-bench-test)
 endif()
-# The Full tier's fog of war on the card (full_fog.hpp): the fog grid's
-# tiles as passes of quads with corner alphas, the greyed terrain pass from
-# the greyed pages, its dithered form and the black pass, and the Classic
-# fog's passes through the FOG.GAF tiles' shapes; pure, so that
-# runtime_full.cpp draws from it and a test checks it alone.
-add_library(oa-app-full-fog src/app/full_fog.cpp)
-add_library(oa::app::full_fog ALIAS oa-app-full-fog)
-target_include_directories(oa-app-full-fog PUBLIC src/app)
-target_link_libraries(oa-app-full-fog PUBLIC oa-app-card oa-present-gpu-world
-  oa-present-world-renderer PRIVATE oa-options)
-if(BUILD_TESTING)
-  # The fog passes over a seeded map's atlas and fog grids built over
-  # synthetic sight: the greyed pass covering the ground out of sight once,
-  # whole tiles and quarters at their texels and corner alphas, at two
-  # levels and through a placement; the black and dithered passes with
-  # their runs merged; the fog mask read LINEAR to the corner alphas; the
-  # refusals; the Classic shapes and passes drawing the processor's tiles.
-  add_executable(oa-app-full-fog-test src/app/full_fog_test.cpp)
-  target_link_libraries(oa-app-full-fog-test PRIVATE oa-app-full-fog oa-sim-visibility-state
-    oa-test-support oa-options)
-  add_test(NAME app-full-fog COMMAND oa-app-full-fog-test)
-  set_tests_properties(app-full-fog PROPERTIES TIMEOUT 60)
-endif()
 # The render policy, the memory guard, the renderers' selection and the
 # settings dialog's renderer picture live in the app shell
 # (oa-app-shell-render-policy).
@@ -649,7 +628,8 @@ add_library(oa::app::renderer_projection ALIAS oa-app-renderer-projection)
 add_library(oa-app-renderer-water src/app/renderer_water.cpp)
 add_library(oa::app::renderer_water ALIAS oa-app-renderer-water)
 target_include_directories(oa-app-renderer-water PUBLIC src/app)
-target_link_libraries(oa-app-renderer-water PUBLIC oa-formats-tnt PRIVATE oa-options)
+target_link_libraries(oa-app-renderer-water PUBLIC oa-formats-tnt oa-present-card-scene-includes
+  PRIVATE oa-options)
 if(BUILD_TESTING)
   add_executable(oa-app-renderer-water-test src/app/renderer_water_test.cpp)
   target_link_libraries(oa-app-renderer-water-test PRIVATE oa-app-renderer-water oa-test-support oa-options)
@@ -680,14 +660,7 @@ endif()
 # The experimental live camera and persistent GPU renderer are available in
 # normal builds; their native check remains part of OA_SELF_CHECKS.
 if(OA_BUILD_PLATFORM)
-  target_sources(oa-app-renderer-effects PRIVATE src/app/full_effects.cpp)
-  target_link_libraries(oa-app-renderer-effects PRIVATE oa-app-shell-includes)
   target_link_libraries(oa-app-renderer-effects PUBLIC SDL3::SDL3)
-  if(BUILD_TESTING)
-    add_executable(oa-app-full-effects-test src/app/full_effects_test.cpp)
-    target_link_libraries(oa-app-full-effects-test PRIVATE oa-app-renderer-effects oa-test-support oa-options)
-    add_test(NAME app-full-effects COMMAND oa-app-full-effects-test)
-  endif()
   # The scene's fragment stage as text, which a graphics pack's unit shader
   # is compiled inside (renderer_live_pack_shaders.hpp).
   set(oa_standard_unit_stage "${CMAKE_CURRENT_BINARY_DIR}/generated/standard_unit_stage.cpp")
@@ -710,7 +683,7 @@ if(OA_BUILD_PLATFORM)
   target_include_directories(oa-app-renderer-live PUBLIC src/app)
   target_link_libraries(oa-app-renderer-live PUBLIC SDL3::SDL3 oa-app-headers
     oa-present-live-camera
-    oa-app-full-models oa-formats-tnt oa-app-renderer-water oa-platform-job-pool
+    oa-present-card-scene oa-formats-tnt oa-app-renderer-water oa-platform-job-pool
     oa-app-renderer-effects
     oa-present-shader-packs
     PRIVATE oa-app-card-transform oa-present oa-present-photo oa-present-scene oa-sim-visibility-state
@@ -775,7 +748,8 @@ if(OA_BUILD_PLATFORM)
     # rows, the polygons refused, the cuts two bands and two faces share,
     # and every pixel covered once under a graphics card's edge rule.
     add_executable(oa-app-model-shading-test src/app/renderer_model_shading_test.cpp)
-    target_link_libraries(oa-app-model-shading-test PRIVATE oa-test-support oa-options)
+    target_link_libraries(oa-app-model-shading-test PRIVATE oa-present-card-scene-includes
+      oa-test-support oa-options)
     add_test(NAME app-model-shading COMMAND oa-app-model-shading-test)
     set_tests_properties(app-model-shading PROPERTIES TIMEOUT 30)
   endif()
@@ -788,7 +762,7 @@ if(OA_BUILD_PLATFORM)
   add_library(oa::app::renderer_legacy ALIAS oa-app-renderer-legacy)
   target_include_directories(oa-app-renderer-legacy PUBLIC src/app)
   target_link_libraries(oa-app-renderer-legacy PUBLIC SDL3::SDL3 oa-app-headers
-    oa-app-renderer-live oa-app-full-models oa-formats-tnt oa-app-renderer-water
+    oa-app-renderer-live oa-present-card-scene oa-formats-tnt oa-app-renderer-water
     oa-platform-job-pool oa-app-renderer-effects
     PRIVATE oa-present oa-present-photo oa-present-scene oa-sim-visibility-state
     oa-base-float-precision oa-platform-render-probe oa-options)
@@ -868,55 +842,31 @@ if(BUILD_TESTING)
   add_test(NAME app-full-terrain COMMAND oa-app-full-terrain-test)
   set_tests_properties(app-full-terrain PROPERTIES TIMEOUT 60)
 endif()
-# The Full tier's anti-aliasing (full_supersampling.hpp): how a frame at a
-# zoom is drawn through the world target at a supersample factor and
-# reduced to the window, by the factor's halvings from zoom 1 up and by the
-# two-level blend of a part drawn at zoom 1 below it; pure, so that
-# runtime_full.cpp draws by it and the render tiers check reads back by it.
-add_library(oa-app-full-supersampling src/app/full_supersampling.cpp)
-add_library(oa::app::full_supersampling ALIAS oa-app-full-supersampling)
-target_include_directories(oa-app-full-supersampling PUBLIC src/app)
-target_link_libraries(oa-app-full-supersampling PUBLIC oa-app-card PRIVATE oa-options)
-if(BUILD_TESTING)
-  # No target at a factor of 1; the whole texture resolved from zoom 1 up;
-  # below zoom 1 an even part within the texture reduced by the two-level
-  # blend at a scale within one half to 1, the destination covering the
-  # battlefield, over battlefields of either parity and zooms across the
-  # range, each reduction batch well formed.
-  add_executable(oa-app-full-supersampling-test src/app/full_supersampling_test.cpp)
-  target_link_libraries(oa-app-full-supersampling-test PRIVATE oa-app-full-supersampling
-    oa-test-support oa-options)
-  add_test(NAME app-full-supersampling COMMAND oa-app-full-supersampling-test)
-  set_tests_properties(app-full-supersampling PROPERTIES TIMEOUT 60)
-endif()
+# The Full tier's stages live in the shared card backend
+# (src/present/card-scene); runtime_full.cpp draws by them here.
 # What the settings dialog says of the renderer, what the platform provides
 # beyond SDL, video capture and the renderer host live in the app shell.
 if(OA_BUILD_PLATFORM)
-  # The Full tier's model stage (runtime_full.hpp): the planner's units, 3D
-  # features, projectiles, debris pieces and shatter fragments as triangles
-  # the card draws from the models' meshes and the texture pages, with the
-  # palette's tables approximated as the design says, and their shadows
-  # into a shadow target composed once at half darkness; and the comparison
-  # of such a frame with the processor's raster, for the checks. Nothing of
-  # the match reaches it yet but the render tiers check.
+  # The water the default view draws over the Full tier's terrain
+  # (renderer_water_classic.hpp).
   add_library(oa-app-water-classic src/app/renderer_water_classic.cpp)
   add_library(oa::app::water_classic ALIAS oa-app-water-classic)
   target_include_directories(oa-app-water-classic PUBLIC src/app)
-  target_link_libraries(oa-app-water-classic PUBLIC oa-app-full-models oa-formats-tnt oa-app-renderer-water PRIVATE oa-options)
+  target_link_libraries(oa-app-water-classic PUBLIC oa-present-card-scene oa-formats-tnt oa-app-renderer-water PRIVATE oa-options)
   if(BUILD_TESTING)
     add_executable(oa-app-water-classic-test src/app/renderer_water_classic_test.cpp)
     target_link_libraries(oa-app-water-classic-test PRIVATE oa-app-water-classic oa-test-support oa-options)
     add_test(NAME app-water-classic COMMAND oa-app-water-classic-test)
     set_tests_properties(app-water-classic PROPERTIES TIMEOUT 60)
   endif()
-  add_library(oa-app-full-models src/app/runtime_full_models.cpp)
-  add_library(oa::app::full_models ALIAS oa-app-full-models)
-  target_link_libraries(oa-app-full-models PUBLIC oa-app-card-executor
-    oa-present-gpu-world oa-present-model
-    oa-present oa-present-world-renderer oa-formats-gaf oa-sim-effect-particles
-    oa-sim-model-runtime oa-core-types oa-present-shader-packs PRIVATE oa-base-game-math
-    oa-base-float-precision oa-platform-job-pool oa-options)
   if(BUILD_TESTING)
+    # The Full tier's stages held to TA's own pictures: they compare with the
+    # bands, so they stay with the game; what needs no game is tested in
+    # src/present/card-scene.
+    add_executable(oa-app-full-effects-test src/app/full_effects_test.cpp)
+    target_link_libraries(oa-app-full-effects-test PRIVATE oa-present-card-scene
+      oa-app-renderer-effects oa-test-support oa-options)
+    add_test(NAME app-full-effects COMMAND oa-app-full-effects-test)
     # The model stage on SDL's software renderer over a transparent target,
     # read back against the processor's raster of the same list drawn
     # through the bridge: synthetic scenes of flat and textured models at
@@ -936,7 +886,8 @@ if(OA_BUILD_PLATFORM)
     # depth plane, a colour a face, its faces held to the processor's.
     add_executable(oa-app-full-models-test src/app/runtime_full_models_test.cpp
       src/app/world_bands.cpp src/app/world_draws.cpp)
-    target_link_libraries(oa-app-full-models-test PRIVATE oa-app-full-models oa-formats-hpi
+    target_include_directories(oa-app-full-models-test PRIVATE src/app)
+    target_link_libraries(oa-app-full-models-test PRIVATE oa-present-card-scene oa-formats-hpi
       oa-formats-tdf oa-present-shader-packs oa-platform-job-pool SDL3::SDL3 oa-test-game-data oa-test-support
       oa-options)
     add_test(NAME app-full-models COMMAND oa-app-full-models-test)
@@ -946,13 +897,6 @@ if(OA_BUILD_PLATFORM)
     set_tests_properties(app-full-models-data PROPERTIES TIMEOUT 900
       ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy")
     oa_game_data_tests(app-full-models-data)
-    # The check host's table (check_host.hpp) and the parts of it that need
-    # no running game: the pointer events it makes, the gadgets it finds and
-    # the text it hands back.
-    add_executable(oa-app-check-host-test src/app/check_host_test.cpp src/app/check_host_input.cpp)
-    target_link_libraries(oa-app-check-host-test PRIVATE oa-app-headers oa-ui-gui-layout
-      oa-ui-screen-registry SDL3::SDL3 oa-options)
-    add_test(NAME app-check-host COMMAND oa-app-check-host-test)
     # The Full tier's sprite stage (runtime_full.hpp) on SDL's software
     # renderer over a surface: a synthetic scene of sprites, blended
     # sprites, particle squares, lines and selection lines in one list,
@@ -969,8 +913,9 @@ if(OA_BUILD_PLATFORM)
     # --data, a scene of the installed game's GAF frames
     # through its palette and alpha table.
     add_executable(oa-app-full-sprites-test src/app/full_sprites_test.cpp
-      src/app/runtime_full_sprites.cpp src/app/world_bands.cpp src/app/world_draws.cpp)
-    target_link_libraries(oa-app-full-sprites-test PRIVATE oa-app-card-executor oa-app-full-fog
+      src/app/world_bands.cpp src/app/world_draws.cpp)
+    target_include_directories(oa-app-full-sprites-test PRIVATE src/app)
+    target_link_libraries(oa-app-full-sprites-test PRIVATE oa-present-card-scene oa-app-card-executor
       oa-present-gpu-world oa-present oa-present-model oa-present-world-renderer
       oa-formats-gaf oa-formats-hpi oa-sim-effect-particles oa-sim-model-runtime
       oa-present-shader-packs oa-platform-job-pool SDL3::SDL3 oa-test-game-data oa-test-support
@@ -982,6 +927,13 @@ if(OA_BUILD_PLATFORM)
     set_tests_properties(app-full-sprites-data PROPERTIES TIMEOUT 300
       ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy")
     oa_game_data_tests(app-full-sprites-data)
+    # The check host's table (check_host.hpp) and the parts of it that need
+    # no running game: the pointer events it makes, the gadgets it finds and
+    # the text it hands back.
+    add_executable(oa-app-check-host-test src/app/check_host_test.cpp src/app/check_host_input.cpp)
+    target_link_libraries(oa-app-check-host-test PRIVATE oa-app-headers oa-ui-gui-layout
+      oa-ui-screen-registry SDL3::SDL3 oa-options)
+    add_test(NAME app-check-host COMMAND oa-app-check-host-test)
     # The render corpus: seven scenes of the default view at 640x480 and
     # 1280x1024, zoom 1, drawn by the game in Software and in Full 3D, held to
     # the digests and ceilings pinned in digests.tsv and to the limits of
@@ -1256,6 +1208,7 @@ if(BUILD_TESTING)
   # rejected draw obtains current native vectors and actual image pixels.
   add_executable(oa-app-root-prefix-model-plan-test src/app/root_prefix_model_plan_test.cpp src/app/benchmark_thread_cpu.cpp)
   target_link_libraries(oa-app-root-prefix-model-plan-test PRIVATE oa-app-headers
+    oa-present-card-scene-includes
     oa-present-model oa-present-world-renderer oa-sim-model-runtime oa-base-game-math
     oa-test-support oa-options)
   add_test(NAME app-root-prefix-model-plan COMMAND oa-app-root-prefix-model-plan-test)
@@ -1280,6 +1233,7 @@ if(BUILD_TESTING)
   add_executable(oa-app-preplanning-visibility-bounds-test
     src/app/preplanning_visibility_bounds_test.cpp src/app/presentation_interpolation.cpp)
   target_link_libraries(oa-app-preplanning-visibility-bounds-test PRIVATE oa-app-headers
+    oa-present-card-scene-includes
     oa-present-model oa-present-world-renderer oa-sim-model-runtime oa-base-float-precision
     oa-present-shader-packs oa-test-support oa-options)
   add_test(NAME app-preplanning-visibility-bounds
@@ -1346,6 +1300,7 @@ if(BUILD_TESTING)
   # being kept, and a failed frame not read again.
   add_executable(oa-app-world-draws-test src/app/world_draws_test.cpp src/app/world_bands.cpp src/app/world_draws.cpp)
   target_link_libraries(oa-app-world-draws-test PRIVATE oa-present oa-present-model
+    oa-present-card-scene-includes
     oa-present-world-renderer oa-formats-gaf oa-sim-effect-particles oa-sim-model-runtime
     oa-present-shader-packs oa-platform-job-pool oa-test-support oa-options)
   add_test(NAME app-world-draws COMMAND oa-app-world-draws-test)
@@ -1498,7 +1453,7 @@ set(oa_game_sources src/app/main.cpp src/app/library_demo_download.cpp src/app/t
   src/app/runtime_present.cpp src/app/runtime_display.cpp
   src/app/runtime_accelerated.cpp src/app/runtime_render_tier.cpp src/app/runtime_renderers.cpp
   src/app/runtime_tier_watch.cpp
-  src/app/runtime_full.cpp src/app/runtime_full_sprites.cpp src/app/runtime_full_overlays.cpp
+  src/app/runtime_full.cpp src/app/runtime_full_overlays.cpp
   src/app/runtime_terrain_filter.cpp src/app/runtime_fog.cpp
   src/app/runtime_pointer_press.cpp
   src/app/runtime_pointer_roles.cpp
@@ -1771,8 +1726,8 @@ set(oa_game_libraries oa-formats-hpi oa-formats-json oa-app-game-options oa-app-
   oa-app-shell-acceleration oa-formats-png oa-data-languages oa-formats-oamod oa-platform-locale
   oa-platform-screen-reader
   oa-platform-display-modes oa-platform-display-modes-sdl
-  oa-app-full-terrain oa-app-full-supersampling oa-app-full-fog oa-app-card-executor
-  oa-present-gpu-world oa-present-model-binding oa-formats-gltf oa-app-full-models
+  oa-app-full-terrain oa-present-card-scene oa-app-card-executor
+  oa-present-gpu-world oa-present-model-binding oa-formats-gltf
   oa-app-ta-render-profile
   oa-app-shell-input oa-ui-paint oa-ui-kit
   oa-ui-oa-layer
@@ -1852,7 +1807,7 @@ if(OA_BUILD_PLATFORM)
   add_library(oa::app::startup_windows ALIAS oa-app-startup-windows)
   target_include_directories(oa-app-startup-windows PUBLIC src/app)
   target_link_libraries(oa-app-startup-windows
-    PUBLIC oa-app-kingdoms-files oa-ui-first-run oa-ui-paint SDL3::SDL3
+    PUBLIC oa-present-renderer oa-app-kingdoms-files oa-ui-first-run oa-ui-paint SDL3::SDL3
       oa-app-command-line oa-ui-frontend-state oa-sim-scenario oa-app-shell-window-surface
     PRIVATE oa-app-content oa-app-language-packs
       oa-app-shell-render-host oa-app-render-pattern oa-app-shell-window-icon oa-app-shell-input

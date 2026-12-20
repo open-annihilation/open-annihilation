@@ -3,7 +3,7 @@
 
 // The rule by which a Full frame is drawn through the world target and
 // reduced (full_supersampling.hpp).
-#include "full_supersampling.hpp"
+#include "oa/present/card_scene/full_supersampling.hpp"
 
 #include <cstdint>
 

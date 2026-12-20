@@ -10,7 +10,7 @@
 // of what the canvas holds under them.
 #include "oa/app/runtime.hpp"
 
-#include "full_fog.hpp"
+#include "oa/present/card_scene/full_fog.hpp"
 #include "full_presentation.hpp"
 #include "match_models.hpp"
 #include "renderer_live_overlay.hpp"

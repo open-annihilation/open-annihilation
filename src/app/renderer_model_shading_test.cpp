@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-#include "renderer_model_shading.hpp"
+#include "oa/present/card_scene/renderer_model_shading.hpp"
 #include "oa/test/check.hpp"
 
 #include <algorithm>

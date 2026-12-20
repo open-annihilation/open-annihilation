@@ -20,7 +20,7 @@ if(OA_BUILD_PLATFORM)
   target_link_libraries(oa-ui-oa-layer PUBLIC oa-app-shell-game-surface oa-ui-display-layout
     oa-ui-engine-settings oa-ui-frontend-renderer oa-ui-kit oa-ui-pad-controls
     oa-ui-screen-registry oa-platform-text-font SDL3::SDL3
-    PRIVATE oa-data-input-actions oa-data-languages oa-platform-shims oa-present
+    PRIVATE oa-data-input-actions oa-data-languages oa-platform-shims oa-present oa-present-renderer
     oa-ui-key-bindings oa-ui-key-editor oa-ui-library oa-ui-paint oa-options)
 
   if(BUILD_TESTING)

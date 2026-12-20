@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-#include "body_lod_geometry.hpp"
+#include "oa/present/card_scene/body_lod_geometry.hpp"
 
 #include <array>
 #include <limits>

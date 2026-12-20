@@ -33,14 +33,15 @@
 // colour of its own, at rest and with the pieces below its root turned and
 // drawn as moving pieces, as a metal extractor's arms spin, the face shown
 // at each pixel held to the processor's.
-#include "runtime_full.hpp"
+#include "oa/present/card_scene/runtime_full.hpp"
 #include "world_bands.hpp"
-#include "full_plane_orders.hpp"
-#include "renderer_water_shading.hpp"
+#include "oa/present/card_scene/full_plane_orders.hpp"
+#include "oa/present/card_scene/renderer_water_shading.hpp"
 
 #include "oa/formats/objects3d.hpp"
 #include "oa/platform/job_pool.hpp"
 #include "oa/formats/tdf.hpp"
+#include "oa/present/gpu_world/model_meshes.hpp"
 #include "oa/present/model/model_library.hpp"
 #include "oa/present/model/rgb_bridge.hpp"
 #include "oa/present/model/unit_supersampling.hpp"

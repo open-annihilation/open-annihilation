@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
-#include "renderer_water_shading.hpp"
+#include "oa/present/card_scene/renderer_water_shading.hpp"
 
 namespace oa::app::renderer_water_effects {
 /// Attenuate a light source at its true depth; the fourth result scales air heat distortion.

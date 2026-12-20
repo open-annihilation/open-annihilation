@@ -4,8 +4,8 @@ The core of the Full tier's drawing, in which the graphics card draws the
 battlefield itself: a command list that says what one frame asks the card
 to draw, and the executor that runs it on SDL's renderer. The Full tier
 (`src/app/runtime_full.cpp`) builds a frame of the whole battlefield from
-the planner's draw list through its stages (`src/app/runtime_full.hpp`,
-`src/app/full_fog.hpp`) and runs it here. The standard tier and the Basic
+the planner's draw list through its stages (`src/present/card-scene/include/oa/present/card_scene/runtime_full.hpp`,
+`src/present/card-scene/include/oa/present/card_scene/full_fog.hpp`) and runs it here. The standard tier and the Basic
 tier, which present frames the processor drew, never reach it, and no
 existing behaviour changes.
 

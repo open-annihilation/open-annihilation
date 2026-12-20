@@ -82,7 +82,7 @@ neither waits for line of sight.
 - The processor draws each flash through the light table
   (`blit_world_lit_hotspot`, [src/app/world_draws.cpp](../../../src/app/world_draws.cpp));
   the graphics card lights by the light table's share without snapping to
-  the palette ([src/app/runtime_full_sprites.cpp](../../../src/app/runtime_full_sprites.cpp)).
+  the palette ([src/present/card-scene/src/runtime_full_sprites.cpp](../../../src/present/card-scene/src/runtime_full_sprites.cpp)).
 - Tests: `app-view-rules` (`explosion_flash_follows_the_lower_level`, every
   level of the profile against every level of the player's),
   `app-world-draws` (`test_explosion_flashes`), `app-card-frame`,

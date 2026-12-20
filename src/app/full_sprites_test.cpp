@@ -16,7 +16,7 @@
 // the synthetic frame is pinned. With --data, a scene of the installed
 // game's GAF frames through its palette and alpha table, held to the
 // processor and to a reference that blends to the true mean.
-#include "runtime_full.hpp"
+#include "oa/present/card_scene/runtime_full.hpp"
 #include "world_bands.hpp"
 
 #include "oa/app/card/executor.hpp"

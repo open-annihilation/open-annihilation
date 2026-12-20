@@ -5,7 +5,7 @@
 // filter runs after the player's gamma. With no look on, nothing here runs.
 #include "oa/app/runtime.hpp"
 
-#include "full_effects.hpp"
+#include "oa/present/card_scene/full_effects.hpp"
 #include "photo_state.hpp"
 
 #include "oa/formats/tnt.hpp"

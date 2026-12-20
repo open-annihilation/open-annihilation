@@ -1030,7 +1030,7 @@ walk runs:
   frames and manifests;
 - `app-full-sprites` draws one list of sprites, blended sprites, particle
   squares, lines and selection lines on SDL's software renderer through
-  the Full tier's sprite stage (`src/app/runtime_full.hpp`) and on the
+  the Full tier's sprite stage (`src/present/card-scene/include/oa/present/card_scene/runtime_full.hpp`) and on the
   processor through the bands, and holds the card's picture to the
   processor's: exact where sprites are opaque at zooms 1 and 2, within 2
   levels where the alpha table blends them, the squares exact, the lines

@@ -6,11 +6,12 @@
 // command list, in the planner's order, each sprite from its cell on the
 // sprite pages; a draw at a time, so that the branch keeps the list's order
 // between the sprites and the models.
-#include "runtime_full.hpp"
+#include "oa/present/card_scene/runtime_full.hpp"
 
-#include "full_fog.hpp"
+#include "oa/present/card_scene/full_fog.hpp"
 
 #include "oa/present/world_renderer/world_fog.hpp"
+#include "oa/present/model/shadow_fade.hpp"
 #include "oa/sim/visibility_state.hpp"
 
 #include <algorithm>

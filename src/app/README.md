@@ -2792,10 +2792,10 @@ prompts, Settings › Updates and the headers name one state with one size.
   dark and light edge colours, with nothing outside it changed. At native
   density the Full frame at zoom 1 is the standard tier's draw enlarged,
   beside the card's own draws.
-- The Full tier (`runtime_full.cpp`, `runtime_full.hpp`,
-  `full_presentation.hpp`, `full_terrain.hpp`, `full_terrain.cpp`,
-  `runtime_full_sprites.cpp`, `runtime_full_models.cpp`, `full_fog.hpp`,
-  `full_fog.cpp`, `runtime_full_overlays.cpp`): a branch of the
+- The Full tier (`runtime_full.cpp`, `full_presentation.hpp`,
+  `full_terrain.hpp`, `full_terrain.cpp`, `runtime_full_overlays.cpp`, and
+  its sprite, model, fog, effects and supersampling stages in
+  [`src/present/card-scene`](../present/card-scene/README.md)): a branch of the
   accelerated presentation, taken when the tier decided for the frame is
   Full (`set_full_presentation`), in which the graphics card draws the
   whole battlefield and the processor paints the HUD and what the painters
@@ -5085,7 +5085,7 @@ the game's window ([docs/game-files.md](../../docs/game-files.md)).
   driven by taps and keys, pictures of each step and the verdict line.
 - `runtime_game_files.cpp` fills Settings › Game files and opens the
   screen's management state from its Manage… button over the main menu.
-- `shell/include/oa/app/shell/render_state.hpp` (`RenderState`) keeps the renderer's target, logical
+- `src/present/renderer/include/oa/present/renderer/render_state.hpp` (`RenderState`) keeps the renderer's target, logical
   presentation, scale, viewport, clip, colour and blend mode and puts them
   back, and `use_window_pixels` draws in the window's own pixels: the Game
   files screen, the folder chooser and the OA layer each keep one while
