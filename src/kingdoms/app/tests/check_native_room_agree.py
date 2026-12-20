@@ -4,8 +4,9 @@
 
 """Two Kingdoms engines on one machine agree on what they play before a match.
 
-Each case runs a host and a guest on the loopback address through the
-connection screen and the battle room, as two players would:
+Each case runs a host and a guest through the connection screen and the
+battle room, as two players would. The two use addresses of their own where
+the system allows it, so another game on the machine cannot enter the room:
 
 - matching installations start and compare the same digest of their loaded
   unit and weapon data;
@@ -29,6 +30,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "tools"))
+import kingdoms_lan
 import native_offline
 
 HEALTH = re.compile(rb"(?im)^(\s*maxdamage\s*=)[^;\r\n]*;")
@@ -147,6 +149,7 @@ def inputs(folder, role):
 
 def launch(game, folder, role, extra):
     home = folder / role
+    host_address, guest_address = kingdoms_lan.addresses()
     (home / "user").mkdir(parents=True, exist_ok=True)
     prefs = home / "prefs"
     prefs.write_text(
@@ -157,7 +160,8 @@ def launch(game, folder, role, extra):
         os.environ, HOME=str(home), XDG_DATA_HOME=str(home / "data"),
         XDG_CONFIG_HOME=str(home / "config"), SDL_VIDEO_DRIVER="dummy",
         SDL_AUDIO_DRIVER="dummy", SDL_RENDER_DRIVER="software",
-        OA_KINGDOMS_BIND_ADDRESS="127.0.0.1", OA_KINGDOMS_JOIN_ADDRESS="127.0.0.1",
+        OA_KINGDOMS_BIND_ADDRESS=host_address if role == "host" else guest_address,
+        OA_KINGDOMS_JOIN_ADDRESS=host_address,
     )
     command = [
         game, "--game", "kingdoms", "--skip-intro", "--mute", "--headless-check",

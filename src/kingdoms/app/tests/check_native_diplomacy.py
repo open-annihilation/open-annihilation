@@ -5,14 +5,15 @@
 """Two Kingdoms engines on one machine play a network battle and use Diplomacy.
 
 The host and the guest meet through the connection screen and the battle
-room, as two players would. At tick 100 of the match the host presses D, the
-installed DiplomacyMenu key. The dialog lists the guest, Join, on the first
-row: Chat ticked (he is a named player), ShareUnits clear, and the mana and
-sight boxes greyed, since the two players are not allied. The host clears
-Chat, finds the greyed sight box unchanged when pressed, and presses Ok. Ok
-applies each row as the game does: for the remote guest it sends the directed
-team record with the sight box's value (withheld), and the guest's engine
-applies it. Both matches run to their end.
+room, as two players would, at addresses of their own where the system allows
+it, so another game on the machine cannot enter the room. At tick 100 of the
+match the host presses D, the installed DiplomacyMenu key. The dialog lists
+the guest, Join, on the first row: Chat ticked (he is a named player),
+ShareUnits clear, and the mana and sight boxes greyed, since the two players
+are not allied. The host clears Chat, finds the greyed sight box unchanged
+when pressed, and presses Ok. Ok applies each row as the game does: for the
+remote guest it sends the directed team record with the sight box's value
+(withheld), and the guest's engine applies it. Both matches run to their end.
 """
 
 import json
@@ -24,6 +25,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "tools"))
+import kingdoms_lan
 import native_offline
 
 TICKS = "300"
@@ -53,6 +55,7 @@ def inputs(folder, role, battle):
 
 def launch(game, folder, role, battle):
     home = folder / role
+    host_address, guest_address = kingdoms_lan.addresses()
     (home / "user").mkdir(parents=True, exist_ok=True)
     prefs = home / "prefs"
     prefs.write_text(
@@ -63,7 +66,8 @@ def launch(game, folder, role, battle):
         os.environ, HOME=str(home), XDG_DATA_HOME=str(home / "data"),
         XDG_CONFIG_HOME=str(home / "config"), SDL_VIDEO_DRIVER="dummy",
         SDL_AUDIO_DRIVER="dummy", SDL_RENDER_DRIVER="software",
-        OA_KINGDOMS_BIND_ADDRESS="127.0.0.1", OA_KINGDOMS_JOIN_ADDRESS="127.0.0.1",
+        OA_KINGDOMS_BIND_ADDRESS=host_address if role == "host" else guest_address,
+        OA_KINGDOMS_JOIN_ADDRESS=host_address,
     )
     command = [
         game, "--game", "kingdoms", "--skip-intro", "--mute", "--headless-check",
