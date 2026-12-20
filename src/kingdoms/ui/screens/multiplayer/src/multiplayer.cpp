@@ -4,6 +4,8 @@
 #include "oa/kingdoms/ui/screens_multiplayer.hpp"
 
 #include "battle_panels.hpp"
+#include "dialogue_lists.hpp"
+#include "dialogue_text.hpp"
 #include "recordings.hpp"
 #include "oa/kingdoms/data/languages.hpp"
 #include "oa/kingdoms/netgame/records/setup_records.hpp"
@@ -12,10 +14,12 @@
 #include "oa/kingdoms/ui/frontend.hpp"
 #include "oa/kingdoms/ui/gui/anim_controls.hpp"
 #include "oa/kingdoms/ui/gui/list_edit.hpp"
+#include "oa/kingdoms/ui/gui/panel_parts.hpp"
 #include "oa/kingdoms/ui/gui/toolkit_access.hpp"
 #include "oa/kingdoms/ui/ingame_menus.hpp"
 #include "oa/kingdoms/ui/console/unit_commands.hpp"
 #include "oa/kingdoms/ui/text/fonts.hpp"
+#include "oa/base/text/line_break.hpp"
 #include "oa/formats/url.hpp"
 #include "oa/netgame/http/lookup.hpp"
 #include "oa/platform/system.hpp"
@@ -27,7 +31,9 @@
 #include <iostream>
 #include <limits>
 #include <iterator>
+#include <map>
 #include <optional>
+#include <ranges>
 #include <sstream>
 #include <utility>
 
@@ -58,54 +64,99 @@ constexpr auto choose_map = "choosemap"sv;
 constexpr auto briefing = "gameinfobriefing"sv;
 constexpr auto settings_page = "gamesettings"sv;
 constexpr auto online = "byupdateconsole"sv;
-constexpr auto view_profile = "byviewprofiledialogue"sv;
 constexpr auto edit_profile = "byprofileeditdialogue"sv;
 constexpr auto edit_registration = "byeditregistrationdialogue"sv;
 constexpr auto question = "yesno"sv;
 constexpr auto notice_page = "ok"sv;
 constexpr auto consent = "okcancel"sv;
-constexpr std::string_view installed[] = {
-    question,     notice_page,  consent,           pause_menu,    options_page,
-    view_map,     choose_map,   briefing,          settings_page, online,
-    view_profile, edit_profile, edit_registration, connection,    battle,
-    control,      address,      password,          host,          search,
-    information,  reject,       leaderboard
+constexpr std::string_view installed[] = {question,      notice_page, consent,    pause_menu,
+                                          options_page,  view_map,    choose_map, briefing,
+                                          settings_page, online,      connection, battle,
+                                          control,       address,     password,   host,
+                                          search,        information, reject,     leaderboard};
+
+/// A screen an online session can show, and the installed panel it is made of.
+struct OnlineScreen {
+    std::string_view id{};
+    std::string_view file{};
 };
+
+constexpr OnlineScreen session_screens[] = {
+    {"byviewprofiledialogue", "byviewprofiledialogue"},
+    {edit_profile, edit_profile},
+    {edit_registration, edit_registration},
+    {"bywarconsole", "bywarconsole"},
+    {"bywarplayerpagedialogue", "bywarplayerpagedialogue"},
+    {"bypagemessagedialogue", "bypagemessagedialogue"},
+    {"rc3line", "rc3line"},
+    {"bygatheringcreatedialogue", "bygatheringcreatedialogue"},
+    {"byviewgatheringdialogue", "byviewgatheringdialogue"},
+    {"oa_by_gathering_password", password},
+    {"bylocatordialogue", "bylocatordialogue"},
+    {"oa_by_quickplay", "bybattlehostdialogue"},
+    {"oa_by_quickplay_searching", "bybattlehostdialogue"},
+};
+using gui::panel::caption;
+using gui::panel::find;
+using gui::panel::place_slider;
+using gui::panel::ScrollBar;
 constexpr int checked = 4;
 constexpr int unchecked = 3;
 
 constexpr auto absent = std::string::npos;
 
-/// Finds a control by name in the active panel.
-Widget* find(Widget& root, std::string_view name) {
-    for (auto& w : root.children)
-        if (w.name.text == name)
-            return &w;
-    return nullptr;
+/// Returns the toolkit's key for one that moves through a list or edits a line; 0 for another.
+int32_t toolkit_key(int32_t code) {
+    constexpr int backspace = 8, home = 0x4000004a, end = 0x4000004d, page_up = 0x4000004b,
+                  page_down = 0x4000004e, right = 0x4000004f, left = 0x40000050, down = 0x40000051,
+                  up = 0x40000052;
+    constexpr auto keys = gui::toolkit_rules::keys();
+    switch (code) {
+    case backspace:
+        return keys.backspace;
+    case home:
+        return keys.home;
+    case end:
+        return keys.end;
+    case page_up:
+        return keys.page_up;
+    case page_down:
+        return keys.page_down;
+    case left:
+        return keys.left;
+    case right:
+        return keys.right;
+    case down:
+        return keys.down;
+    case up:
+        return keys.up;
+    default:
+        return 0;
+    }
 }
+
+/// Tells whether a toolkit key moves through a list.
+bool moves_list(int32_t key) {
+    constexpr auto keys = gui::toolkit_rules::keys();
+    return key == keys.home || key == keys.end || key == keys.page_up || key == keys.page_down ||
+           key == keys.up || key == keys.down;
+}
+
+/// Tells whether a toolkit key edits a line or moves its caret.
+bool edits_line(int32_t key) {
+    constexpr auto keys = gui::toolkit_rules::keys();
+    return key == keys.backspace || key == keys.left || key == keys.right;
+}
+
+bool is_entry(const Widget& w) {
+    return w.kind == Kind::single_edit || w.kind == Kind::edit_box;
+}
+
+/// The longest time between the two presses of a double click.
+constexpr auto double_click = 500ms;
 
 /// The alignment of a sentence that wraps and stands in the middle of its box.
 constexpr int32_t wrapped = 0x10;
-
-/// Writes a caption in the control's current state, and its alignment when one is given.
-void caption(Widget& w, std::string_view text, std::optional<int32_t> alignment = {}) {
-    if (w.state < 0 || w.state >= formats::gui::limit::states)
-        return;
-    const auto slot = static_cast<std::size_t>(w.state);
-    if (w.texts.size() <= slot)
-        w.texts.resize(slot + 1);
-    w.texts[slot].text = {static_cast<int32_t>(text.size()), std::string(text)};
-    if (alignment)
-        w.texts[slot].alignment = *alignment;
-}
-
-/// Keeps the screen coordinates and depth-first order of nested controls.
-void append(Widget& root, Widget w) {
-    auto children = std::exchange(w.children, {});
-    root.children.push_back(std::move(w));
-    for (auto& child : children)
-        append(root, std::move(child));
-}
 
 /// Resolves the full name before it enters the 16-byte search field.
 bool resolve(std::string& text) {
@@ -125,62 +176,19 @@ bool resolve(std::string& text) {
 
 /// Holds the records used during one dialog notification. Space covers the
 /// host's three edits, names, checkbox, notification source and room or notice.
-struct Form {
+struct Form : gui::panel::Records {
     messages::GameList* list{};
     bool expansion{};
     Action result{};
     uint32_t recipient{};
     int32_t code{};
-    std::array<uint8_t, 4096> bytes{};
-    oa_ref32 used{1};
-
-    static uint8_t* at(void* p, oa_ref32 slot) { return &static_cast<Form*>(p)->bytes.at(slot); }
-
-    static oa_ref32 allocate(void* p, uint32_t n) {
-        auto& form = *static_cast<Form*>(p);
-        if (n > form.bytes.size() - form.used)
-            frontend::not_implemented("dialog storage full");
-        const auto slot = form.used;
-        form.used += n;
-        return slot;
-    }
 
     messages::OptionStore blocks{this, allocate, nullptr, at};
-    gui::DesktopRecords desktop{};
 
     Form() {
-        desktop.store.context = this;
-        desktop.store.bytes = at;
-        desktop.store.allocate = allocate;
-        desktop.store.name_text = [](void* p, oa_ref32 ref) {
-            return reinterpret_cast<char*>(at(p, ref));
-        };
-        desktop.store.reference_of = [](void* p, const void* data) {
-            return static_cast<oa_ref32>(
-                static_cast<const uint8_t*>(data) - static_cast<Form*>(p)->bytes.data()
-            );
-        };
         desktop.hooks.is_class = [](void*, oa_ref32, const char* kind) {
             return kind == "SingleEdit"sv;
         };
-    }
-
-    template <class T>
-    T& get(oa_ref32 slot) {
-        return *reinterpret_cast<T*>(at(this, slot));
-    }
-
-    oa_ref32 text(std::string_view s) {
-        const auto slot = allocate(this, static_cast<uint32_t>(s.size() + 2)) + 1;
-        if (!s.empty())
-            std::memcpy(at(this, slot), s.data(), s.size());
-        return slot;
-    }
-
-    oa_ref32 button(std::string_view name) {
-        const auto slot = allocate(this, sizeof(KingdomsWindow));
-        get<KingdomsWindow>(slot).name = text(name);
-        return slot;
     }
 
     oa_ref32 edit(std::string_view name, std::string_view value) {
@@ -192,193 +200,6 @@ struct Form {
         return slot;
     }
 };
-
-/// One slider and its three children in the installed panel's flattened order.
-/// Keep the actual desktop capture, repeat counter and press until release.
-struct ScrollBar {
-    static constexpr std::size_t parts = 4;
-    static constexpr auto rules = gui::toolkit_rules::scroll;
-    Form form{};
-    oa_ref32 desk = Form::allocate(&form, sizeof(KingdomsUiBlock));
-    oa_ref32 message = Form::allocate(&form, sizeof(gui::WindowMessage));
-    oa_ref32 bar = Form::allocate(&form, sizeof(KingdomsSlider));
-    KingdomsSlider& slider = form.get<KingdomsSlider>(bar);
-    std::span<Widget> widgets;
-    Session* owner{};
-
-    gui::ToolkitAccess access() const {
-        return gui::ToolkitAccess(form.desktop.store, form.desktop.hooks, desk);
-    }
-
-    /// Resolves the track and its buttons by their order in the panel.
-    KingdomsWindow& part(std::size_t i) {
-        if (i == 0)
-            return slider.window;
-        return *access().child_at(&slider.window, static_cast<int32_t>(i - 1));
-    }
-
-    explicit ScrollBar(std::span<Widget> items) : widgets(items) {
-        auto& h = form.desktop.hooks;
-        h.context = this;
-        h.track_pressed = [](void* p, oa_ref32 ref) {
-            return static_cast<ScrollBar*>(p)->form.get<KingdomsWindow>(ref).state_index ==
-                   ops::face::pressed;
-        };
-        h.contains = [](void* p, oa_ref32 ref, int32_t x, int32_t y) {
-            const auto& w = static_cast<ScrollBar*>(p)->form.get<KingdomsWindow>(ref);
-            return x >= w.left && y >= w.top && int64_t(x) - w.left < w.width &&
-                   int64_t(y) - w.top < w.height;
-        };
-        h.slider_set_value = [](void* p, oa_ref32 ref, int32_t index) {
-            auto& b = *static_cast<ScrollBar*>(p);
-            ops::slider_set_value(&b.form.get<KingdomsSlider>(ref), index, b.access());
-        };
-        h.notify = [](void* p, oa_ref32 ref, const gui::WindowNotify* note) {
-            auto& b = *static_cast<ScrollBar*>(p);
-            auto event = *note;
-            if (event.code == rules.dragged)
-                event.value = static_cast<int32_t>(b.message);
-            ops::slider_on_notify(&b.form.get<KingdomsSlider>(ref), &event, b.access());
-        };
-        h.play_sound = [](void* p, int32_t id) {
-            const auto& b = *static_cast<ScrollBar*>(p);
-            if (id > 0 && b.owner && b.owner->sound)
-                b.owner->sound(b.owner->context, b.widgets[id].sounds.front().name.text);
-        };
-        auto& window = slider.window;
-        std::array<oa_ref32, parts - 1> buttons{};
-        for (std::size_t i = 0; i < buttons.size(); ++i) {
-            const auto ref = form.button(items[i + 1].name.text);
-            auto& button = form.get<KingdomsWindow>(ref);
-            button.parent = bar;
-            const auto& sounds = items[i + 1].sounds;
-            if (!sounds.empty() && !sounds.front().name.text.empty()) {
-                std::array<int32_t, ops::face::button_count> handles{};
-                handles[ops::face::activate_sound] = static_cast<int32_t>(i + 1);
-                button.sound_begin = Form::allocate(&form, sizeof handles);
-                std::memcpy(Form::at(&form, button.sound_begin), handles.data(), sizeof handles);
-            }
-            buttons[i] = ref;
-        }
-        const auto begin = Form::allocate(&form, sizeof buttons);
-        std::memcpy(Form::at(&form, begin), buttons.data(), sizeof buttons);
-        window.children_begin = begin;
-        window.children_end = window.children_cap = begin + sizeof buttons;
-        for (std::size_t i = 0; i < parts; ++i) {
-            auto& w = part(i);
-            w.left = items[i].x;
-            w.top = items[i].y;
-            w.width = items[i].width;
-            w.height = items[i].height;
-            w.state_count = items[i].state_count;
-            w.state_index = items[i].state;
-        }
-        slider.maximum = items.front().maximum;
-        slider.value = items.front().value;
-        slider.step = items.front().step;
-        slider.repeat_delay = gui::toolkit_rules::slider_repeat_delay;
-    }
-
-    /// Copies the current faces and thumb position back for drawing.
-    void display() {
-        widgets.front().value = slider.value;
-        for (std::size_t i = 0; i < parts; ++i) {
-            auto& w = part(i);
-            widgets[i].x = w.left;
-            widgets[i].y = w.top;
-            widgets[i].state = w.state_index;
-        }
-    }
-
-    /// Starts the hold on the track or on one of its buttons.
-    void press(std::size_t i, int x, int y) {
-        const auto a = access();
-        if (i == 0) {
-            const gui::WindowMessage msg{a.codes().left_down, 0, x, y, rules.buttons};
-            ops::slider_left_down(&slider, &msg, a);
-        } else
-            ops::scroll_button_left_down(&part(i), gui::toolkit_rules::controls, a);
-    }
-
-    /// Forwards captured motion even outside the track.
-    void move(int x, int y) {
-        const auto a = access();
-        auto& msg = form.get<gui::WindowMessage>(message);
-        msg = {a.codes().mouse_move, 0, x, y, rules.buttons};
-        if (auto* w = a.captured()) {
-            if (w == &slider.window)
-                ops::slider_mouse_move(&slider, &msg, a);
-            else
-                (void)ops::scroll_button_mouse_move(
-                    w,
-                    &msg,
-                    ops::face::disabled,
-                    ops::face::pressed,
-                    ops::face::unpressed,
-                    rules.dragged,
-                    rules.buttons,
-                    a
-                );
-        }
-    }
-
-    /// Advances the repeat delay while the pointer is over the pressed control.
-    void pulse() {
-        const auto a = access();
-        if (auto* w = a.captured()) {
-            if (w == &slider.window)
-                ops::slider_pulse(&slider, a);
-            else if (w->state_index == ops::face::pressed)
-                ops::window_notify_parent(w, rules.activated, 0, a);
-        }
-    }
-
-    /// Returns the button or track to its raised face.
-    void release() {
-        const auto a = access();
-        if (auto* w = a.captured()) {
-            if (w == &slider.window)
-                ops::slider_left_up(&slider, a);
-            else {
-                const gui::WindowMessage msg{a.codes().left_up};
-                (void)ops::scroll_button_left_up(
-                    w, &msg, ops::face::pressed, ops::face::unpressed, rules.released, a
-                );
-            }
-        }
-        display();
-    }
-};
-
-/// Vertical lists count up from the bottom. The horizontal unit limit counts from the left.
-void place_slider(
-    Widget& root, int maximum, int position, std::string_view name = "slider", bool enabled = true
-) {
-    auto* track = find(root, name);
-    if (!track)
-        return;
-    auto items = std::span(root.children).subspan(track - root.children.data());
-    if (items.size() < ScrollBar::parts)
-        return;
-    track->maximum = maximum;
-    ScrollBar b(items.first(ScrollBar::parts));
-    const auto a = b.access();
-    if (enabled && maximum > 0)
-        ops::slider_enable(&b.slider.window, a);
-    else
-        ops::slider_disable(&b.slider.window, a);
-    const bool reversed = ops::slider_reversed(&b.slider.window, a);
-    // When a list fits there is no travel and its thumb rests at the top.
-    if (maximum > 0)
-        ops::slider_set_index(&b.slider, reversed ? maximum - position : position, a);
-    else {
-        b.slider.value = 0;
-        auto* thumb = ops::window_find_named(&b.slider.window, "sbutton", nullptr, a);
-        if (thumb)
-            thumb->top = ops::slider_track(&b.slider.window, a).low - thumb->height / 2;
-    }
-    b.display();
-}
 } // namespace
 
 void ui_cancel_watch(
@@ -438,6 +259,7 @@ struct Screens::State {
     void back() {
         if (parents.empty())
             return;
+        stop_scrolling();
         if (on_info()) {
             battle_panels->close_info();
             layers.pop_back();
@@ -452,7 +274,15 @@ struct Screens::State {
             focus_on("Chat");
         if (screen == edit_profile)
             focus_on("EMail");
+        else if (on_dialogue())
+            focus_first();
         message.clear();
+    }
+
+    /// Lets go of a slider held when its panel closes or changes.
+    void stop_scrolling() {
+        if (auto held_slider = std::exchange(scrolling, nullptr))
+            held_slider->release();
     }
 
     data::languages::TranslationTable translations{};
@@ -527,6 +357,8 @@ struct Screens::State {
     }
 
     std::size_t focus{absent}, held{absent};
+    bool held_secondary{}; ///< `held` was pressed with the secondary button
+    gui::panel::Caret caret{};
     int last_row{-1};
     std::chrono::steady_clock::time_point clicked{};
     int32_t found{};
@@ -573,6 +405,52 @@ struct Screens::State {
         auto* w = find(active(), name);
         if (w)
             focus = static_cast<std::size_t>(w - active().children.data());
+    }
+
+    /// Puts the keys in a dialogue's first entry, or else its first list.
+    void focus_first() {
+        const auto& controls = active().children;
+        auto first = std::ranges::find_if(controls, is_entry);
+        if (first == controls.end())
+            first = std::ranges::find(controls, Kind::list_box, &Widget::kind);
+        focus =
+            first == controls.end() ? absent : static_cast<std::size_t>(first - controls.begin());
+    }
+
+    /// Returns the dialogue's entry that takes the keys: the one in focus, or
+    /// its first one while a list is; null when it has none.
+    Widget* typed_entry() {
+        if (!on_dialogue())
+            return nullptr;
+        auto& controls = active().children;
+        if (focus < controls.size() && is_entry(controls[focus]))
+            return &controls[focus];
+        const auto first = std::ranges::find_if(controls, is_entry);
+        return first == controls.end() ? nullptr : &*first;
+    }
+
+    /// Measures text as an entry draws it; nothing without a font.
+    Measure entry_measure(const Widget& entry) const {
+        if (!session.text_width || entry.font.name.text.empty())
+            return nullptr;
+        return [this, &entry](const std::string& text) {
+            return session.text_width(entry.font.name.text.c_str(), text);
+        };
+    }
+
+    /// Returns the part of a dialogue's entry that is in view, and its caret.
+    EntryView view_of(const Widget& entry) const {
+        const auto* shown = dialogue();
+        std::string text = entry.edit_text.text;
+        std::size_t at = caret.text == text ? static_cast<std::size_t>(caret.at) : text.size();
+        if (shown && shown->masked(entry.name.text)) {
+            text.assign(text.size(), '*');
+            at = std::min(at, text.size());
+        }
+        constexpr int32_t caret_room = 3;
+        const auto measure = entry_measure(entry);
+        return measure ? entry_view(text, at, entry.width - caret_room, measure)
+                       : EntryView{std::move(text)};
     }
 
     void label(std::string_view name, std::string_view text) {
@@ -888,33 +766,9 @@ struct Screens::State {
 
     /// Let the list handle Home, End and page changes with its inclusive visible range.
     bool game_key(int code) {
-        constexpr int home = 0x4000004a, end = 0x4000004d, page_up = 0x4000004b,
-                      page_down = 0x4000004e, down = 0x40000051, up = 0x40000052;
-        constexpr auto keys = gui::toolkit_rules::keys();
-        gui::WindowMessage key{};
-        key.code = gui::ToolkitAccess::codes().key_down;
-        switch (code) {
-        case home:
-            key.key = keys.home;
-            break;
-        case end:
-            key.key = keys.end;
-            break;
-        case page_up:
-            key.key = keys.page_up;
-            break;
-        case page_down:
-            key.key = keys.page_down;
-            break;
-        case down:
-            key.key = keys.down;
-            break;
-        case up:
-            key.key = keys.up;
-            break;
-        default:
+        const gui::WindowMessage key{gui::ToolkitAccess::codes().key_down, toolkit_key(code)};
+        if (!moves_list(key.key))
             return false;
-        }
         gui::ListSelectHooks handlers{};
         handlers.context = this;
         handlers.layout_slider = [](void* p, KingdomsListBox& box) {
@@ -936,7 +790,139 @@ struct Screens::State {
     }
 
     bool on_dialogue() const {
-        return screen == view_profile || screen == edit_profile || screen == edit_registration;
+        return std::ranges::find(session_screens, screen, &OnlineScreen::id) !=
+               std::end(session_screens);
+    }
+
+    /// Returns a text in the player's language.
+    std::string translated(const std::string& english) {
+        return hooks.lookup(this, english.c_str());
+    }
+
+    /// Reads an installed panel, its nested controls beside its own.
+    std::optional<Widget> load_panel(std::string_view file) const {
+        const auto bytes = store.read_if_present("guis/" + std::string(file) + ".gui");
+        if (!bytes)
+            return std::nullopt;
+        auto doc = formats::gui::parse(
+            {reinterpret_cast<const char*>(bytes->bytes.data()), bytes->bytes.size()}
+        );
+        if (!doc.ok() || doc.value->roots.size() != 1)
+            return std::nullopt;
+        auto root = std::move(doc.value->roots.front());
+        gui::panel::flatten(root);
+        return root;
+    }
+
+    /// The window on one of the dialogues, and the place of its first control there.
+    DialogueWindow window{};
+    std::size_t window_place{absent};
+
+    /// Puts the dialogue's window on its panel, in place of the one there.
+    bool show_window(const DialogueWindow& wanted) {
+        if (wanted.screen != screen || (wanted.file == window.file && window_place != absent))
+            return false;
+        auto& controls = active().children;
+        if (window_place != absent)
+            controls.resize(window_place);
+        window = {};
+        window_place = absent;
+        held = absent;
+        if (focus >= controls.size())
+            focus = absent;
+        filled.clear();
+        auto root = load_panel(wanted.file);
+        if (!root) {
+            message = "Could not open " + std::string(wanted.file);
+            label("HelpText", message);
+            return true;
+        }
+        window = wanted;
+        window_place = controls.size();
+        std::ranges::move(root->children, std::back_inserter(controls));
+        return true;
+    }
+
+    /// The rows each list box has, by its name and the number they came with.
+    std::map<std::string, uint32_t, std::less<>> filled;
+
+    /// Puts the dialogue's rows in the list boxes whose rows have changed.
+    bool show_lists(const WarRoomDialogue& shown) {
+        bool changed = false;
+        for (const auto& list : shown.lists()) {
+            const auto seen = filled.find(list.control);
+            if (seen != filled.end() && seen->second == list.revision)
+                continue;
+            for (auto& layer : std::ranges::reverse_view(layers)) {
+                const auto* box = find(layer, list.control);
+                if (!box)
+                    continue;
+                fill_list(
+                    layer,
+                    static_cast<std::size_t>(box - layer.children.data()),
+                    list,
+                    [this](const std::string& text) { return translated(text); },
+                    session
+                );
+                filled.insert_or_assign(std::string(list.control), list.revision);
+                changed = true;
+                break;
+            }
+        }
+        return changed;
+    }
+
+    /// Returns the rows' shape of a list the player can choose from.
+    std::optional<DialogueRows> choices(const WarRoomDialogue& shown, const Widget& box) const {
+        const auto lists = shown.lists();
+        const auto list = std::ranges::find(lists, box.name.text, &DialogueList::control);
+        if (list == lists.end() || list->shape == DialogueRows::wrapped)
+            return std::nullopt;
+        return list->shape;
+    }
+
+    /// Returns the online session's dialogue when the player can choose a row of this list.
+    WarRoomDialogue* chooser(const Widget& box) const {
+        auto* shown = on_dialogue() ? dialogue() : nullptr;
+        return shown && choices(*shown, box) ? shown : nullptr;
+    }
+
+    /// The list and the row pressed last, for a double click.
+    std::pair<std::string, int32_t> pressed_row{{}, -1};
+
+    /// Presses the row under the pointer.
+    void press_row(WarRoomDialogue& shown, std::size_t place, int x, int y, bool secondary) {
+        gui::panel::RowList rows(active(), place);
+        DialogueRowPress pressed{rows.row_at(x, y), x, y, secondary};
+        const std::string name = rows.box.name.text;
+        const auto now = std::chrono::steady_clock::now();
+        if (!secondary) {
+            pressed.twice =
+                pressed_row == std::pair{name, pressed.row} && now - clicked <= double_click;
+            pressed_row = {name, pressed.twice ? -1 : pressed.row};
+            clicked = now;
+        }
+        if (pressed.row < 0)
+            return;
+        if (!secondary) {
+            rows.click(pressed.row);
+            // A person's row has no shade but its own.
+            if (choices(shown, rows.box) == DialogueRows::people)
+                rows.list.selection = -1;
+            rows.display();
+            focus = place;
+        }
+        shown.press_row(active(), name, pressed);
+    }
+
+    /// Moves the choice with a key.
+    void choose_row(WarRoomDialogue& shown, std::size_t place, int32_t key) {
+        gui::panel::RowList rows(active(), place);
+        const int32_t before = rows.list.selection;
+        rows.key(key);
+        rows.display();
+        if (rows.list.selection != before && rows.list.item_count > 0)
+            shown.choose(active(), std::string(rows.box.name.text), rows.list.selection);
     }
 
     /// The dialogue's slider and its buttons as installed, while its page fits
@@ -946,6 +932,8 @@ struct Screens::State {
     /// Shows the page's slider at the page's place, or hides it when all of
     /// the page is in view.
     void place_page_slider(const DialogueScroll& page) {
+        if (page.slider.empty())
+            return;
         auto* track = find(active(), page.slider);
         if (!track)
             return;
@@ -973,7 +961,7 @@ struct Screens::State {
     /// Routes the slider's value to the list or rule that owns it.
     void scroll(ScrollBar& b) {
         auto& track = b.widgets.front();
-        if (track.value != b.slider.value) {
+        if (track.value != b.slider.value && !b.moves_rows()) {
             if (track.name.text == "MaxUnits") {
                 change_units(b.slider.value);
                 if (track.value != b.slider.value)
@@ -993,23 +981,26 @@ struct Screens::State {
     bool press_slider(std::size_t hit, int x, int y) {
         if ((screen != connection && screen != battle && !on_dialogue()) || hit == absent)
             return false;
-        auto items = std::span(active().children);
-        auto first = hit;
-        while (first > 0 && items[first].kind != Kind::slider && hit - first < ScrollBar::parts)
-            --first;
-        if (items[first].kind != Kind::slider || hit - first >= ScrollBar::parts ||
-            items.size() - first < ScrollBar::parts)
+        const auto items = gui::panel::slider_at(active(), hit);
+        if (items.empty())
             return false;
-        const auto& track = items[first];
-        if (track.name.text == "slider" &&
+        const auto first = static_cast<std::size_t>(items.data() - active().children.data());
+        const auto& track = items.front();
+        const bool rows_held =
+            on_dialogue() && first > 0 && active().children[first - 1].kind == Kind::list_box;
+        if (!rows_held && track.name.text == "slider" &&
             !(screen == battle ? chat_list.item_count : rows.item_count))
             return true;
         if (track.state == ops::face::disabled || track.maximum <= 0)
             return true;
         if (track.name.text == "MaxUnits")
             focus = first;
-        scrolling = std::make_unique<ScrollBar>(items.subspan(first, ScrollBar::parts));
-        scrolling->owner = &session;
+        if (rows_held)
+            scrolling = std::make_unique<gui::panel::RowList>(active(), first - 1);
+        else
+            scrolling = std::make_unique<ScrollBar>(items);
+        scrolling->sound_context = session.context;
+        scrolling->sound = session.sound;
         scrolling->press(hit - first, x, y);
         scroll(*scrolling);
         return true;
@@ -1441,11 +1432,11 @@ Screens::~Screens() = default;
 
 bool Screens::open(std::string_view id) {
     auto& s = *state_;
-    if (s.scrolling) {
-        s.scrolling->release();
-        s.scrolling.reset();
-    }
+    s.stop_scrolling();
     Widget root;
+    const auto online_screen = std::ranges::find(session_screens, id, &OnlineScreen::id);
+    const bool dialogue = online_screen != std::end(session_screens);
+    const auto file = dialogue ? online_screen->file : id;
     if (id == pause_menu) {
         s.battle_panels =
             std::make_unique<BattlePanels>(s.store, s.session, s.game, s.translations);
@@ -1482,20 +1473,13 @@ bool Screens::open(std::string_view id) {
         id = recordings;
     } else {
         const auto it = std::ranges::find(installed, id);
-        if (it == std::end(installed))
+        if (!dialogue && it == std::end(installed))
             return false;
-        id = *it;
-        const auto bytes = s.store.read_if_present("guis/" + std::string(id) + ".gui");
-        if (!bytes)
+        auto panel = s.load_panel(file);
+        if (!panel)
             return false;
-        auto doc = formats::gui::parse(
-            {reinterpret_cast<const char*>(bytes->bytes.data()), bytes->bytes.size()}
-        );
-        if (!doc.ok() || doc.value->roots.size() != 1)
-            return false;
-        root = std::move(doc.value->roots.front());
-        for (auto& child : std::exchange(root.children, {}))
-            append(root, std::move(child));
+        id = dialogue ? online_screen->id : *it;
+        root = std::move(*panel);
         if (id == battle) {
             auto* player = find(root, "ChatPlayerName");
             auto* message = find(root, "Message");
@@ -1570,7 +1554,7 @@ bool Screens::open(std::string_view id) {
         caption(*text, s.message, wrapped);
         s.saved_focus = s.focus;
     }
-    if (id == address || id == password || modal) {
+    if (id == address || file == password || modal) {
         KingdomsWindow window{};
         window.width = root.width;
         window.height = root.height;
@@ -1578,12 +1562,7 @@ bool Screens::open(std::string_view id) {
         hooks.context = &root;
         hooks.move = [](void* p, KingdomsWindow&, int32_t x, int32_t y) {
             auto& dialog = *static_cast<Widget*>(p);
-            for (auto& child : dialog.children) {
-                child.x += x - dialog.x;
-                child.y += y - dialog.y;
-            }
-            dialog.x = x;
-            dialog.y = y;
+            gui::panel::offset(dialog, x - dialog.x, y - dialog.y);
         };
         frontend::profiles::ui_center_in_view(
             window, {s.layers.front().width, s.layers.front().height}, hooks
@@ -1750,23 +1729,26 @@ bool Screens::in_war_room() const {
 }
 
 std::string Screens::shown_text(const Widget& entry) const {
-    const auto& text = entry.edit_text.text;
-    if (!state_->on_dialogue())
-        return text;
-    const auto* shown = state_->dialogue();
-    return shown && shown->masked(entry.name.text) ? std::string(text.size(), '*') : text;
+    return state_->on_dialogue() ? state_->view_of(entry).text : entry.edit_text.text;
 }
 
 bool Screens::follow_dialogue() {
     auto& s = *state_;
     auto* shown = s.dialogue();
-    if (!shown || !in_war_room() || s.on_message())
+    // A slider held keeps its panel until it is let go.
+    if (!shown || !in_war_room() || s.on_message() || s.scrolling)
         return false;
+    if (shown->leaves()) {
+        while (in_war_room())
+            s.back();
+        return true;
+    }
     bool changed = false;
     const auto wanted = shown->screen();
     // A dialogue that opened another stays under it until that one closes.
     while (s.on_dialogue() && s.screen != wanted &&
-           (wanted.empty() || std::ranges::find(s.parents, wanted) != s.parents.end())) {
+           (wanted.empty() || !shown->holds(s.screen) ||
+            std::ranges::find(s.parents, wanted) != s.parents.end())) {
         s.back();
         changed = true;
     }
@@ -1778,16 +1760,32 @@ bool Screens::follow_dialogue() {
             s.label("HelpText", s.message);
             return true;
         }
+        if (s.window.screen == wanted) {
+            s.window = {};
+            s.window_place = absent;
+        }
+        s.filled.clear();
         shown->opened(s.active(), s.store);
         s.place_page_slider(shown->scroll());
+        if (s.focus == absent)
+            s.focus_first();
         changed = true;
     }
     if (s.on_dialogue() && shown->refresh(s.active(), s.store)) {
         s.place_page_slider(shown->scroll());
         changed = true;
     }
+    // The screens under the one in front, each with a panel of its own.
+    for (std::size_t i = 0; i < s.parents.size() && i + 1 < s.layers.size(); ++i)
+        if (std::ranges::find(session_screens, s.parents[i], &OnlineScreen::id) !=
+            std::end(session_screens))
+            changed = shown->refresh_under(s.parents[i], s.layers[i]) || changed;
+    if (s.on_dialogue() && s.show_window(shown->window()))
+        changed = true;
+    if (s.show_lists(*shown))
+        changed = true;
     if (const auto notice = shown->take_notice(); !notice.text.empty()) {
-        s.notice(notice.text.c_str(), 0);
+        s.notice(s.translated(notice.text).c_str(), 0);
         if (!open(notice.asks ? consent : notice_page))
             s.label("HelpText", s.message);
         changed = true;
@@ -1895,11 +1893,16 @@ Action Screens::activate(std::size_t index, bool twice) {
     if (room_option && (w.state == 0 || !s.may_change_rules()))
         return Action::none;
     if ((modal && name != "Yes" && name != "No" && name != "Ok" && name != "Cancel") ||
-        ((name == "Control" || name == "BootPlayer") && w.state == 0))
+        ((name == "Control" || name == "BootPlayer") && w.state == 0) ||
+        (s.on_dialogue() && w.state == 0 &&
+         (w.kind == Kind::button || w.kind == Kind::radio_button)))
         return Action::none;
     s.message.clear();
-    if (s.session.sound && !w.sounds.empty() && !w.sounds.front().name.text.empty())
-        s.session.sound(s.session.context, w.sounds.front().name.text);
+    // Some panels leave the first sound of a button empty.
+    const auto sound =
+        std::ranges::find_if(w.sounds, [](const auto& one) { return !one.name.text.empty(); });
+    if (s.session.sound && sound != w.sounds.end())
+        s.session.sound(s.session.context, sound->name.text);
     if (modal) {
         const bool yes = name == "Yes";
         const bool agreed = s.screen == consent && name == "Ok";
@@ -1930,6 +1933,7 @@ Action Screens::activate(std::size_t index, bool twice) {
         }
     } else if (w.kind == Kind::single_edit || w.kind == Kind::edit_box) {
         s.focus = index;
+        s.caret = {};
     } else if (
         w.kind == Kind::button || w.kind == Kind::check_box || w.kind == Kind::radio_button ||
         w.kind == Kind::list_box || w.kind == Kind::stage_button
@@ -1937,6 +1941,10 @@ Action Screens::activate(std::size_t index, bool twice) {
         if (w.kind == Kind::check_box && w.state != 0)
             w.state = w.state == checked ? unchecked : checked;
         if (s.on_dialogue()) {
+            if (w.kind == Kind::list_box)
+                return Action::none;
+            if (w.kind == Kind::radio_button)
+                gui::panel::choose_radio(s.active(), index);
             if (auto* shown = s.dialogue()) {
                 shown->press(s.active(), std::string(name));
                 static_cast<void>(follow_dialogue());
@@ -2084,13 +2092,16 @@ void Screens::hover(int x, int y) {
     }
     auto& files = s.recordings_list;
     if (s.on_dialogue()) {
-        std::string_view help;
+        std::string_view help, name;
         for (const auto& w : controls())
-            if (w.kind == Kind::button && x >= w.x && y >= w.y && int64_t(x) - w.x < w.width &&
-                int64_t(y) - w.y < w.height)
-                help = w.help.text.text;
+            if ((w.kind == Kind::button || w.kind == Kind::radio_button ||
+                 w.kind == Kind::check_box) &&
+                x >= w.x && y >= w.y && int64_t(x) - w.x < w.width && int64_t(y) - w.y < w.height)
+                help = w.help.text.text, name = w.name.text;
         if (auto* line = find(s.active(), "HelpText"))
             caption(*line, help);
+        if (auto* shown = s.dialogue())
+            shown->pointed(s.active(), std::string(name));
         return;
     }
     if (current() != recordings && current() != connection)
@@ -2112,10 +2123,12 @@ void Screens::hover(int x, int y) {
         s.label("HelpText", files.help);
 }
 
-Action Screens::pointer(int x, int y, bool down) {
+Action Screens::pointer(int x, int y, bool down, bool secondary) {
     auto& s = *state_;
+    if (secondary && !s.on_dialogue())
+        return Action::none;
     auto& files = s.recordings_list;
-    if (!down && s.scrolling) {
+    if (!down && !secondary && s.scrolling) {
         s.scrolling->release();
         s.scrolling.reset();
         return Action::none;
@@ -2144,17 +2157,32 @@ Action Screens::pointer(int x, int y, bool down) {
         if (x >= w.x && y >= w.y && int64_t(x) - w.x < w.width && int64_t(y) - w.y < w.height)
             hit = i;
     }
+    auto* shown = s.on_dialogue() ? s.dialogue() : nullptr;
     if (down) {
-        if (s.press_slider(hit, x, y)) {
+        if (shown && hit == absent) {
+            shown->pressed_away();
+            static_cast<void>(follow_dialogue());
+            s.held = absent;
+            return Action::none;
+        }
+        if (!secondary && s.press_slider(hit, x, y)) {
             s.held = absent;
             return Action::none;
         }
         s.held = hit;
+        s.held_secondary = secondary;
         return Action::none;
     }
-    if (std::exchange(s.held, absent) != hit || hit == absent)
+    if (std::exchange(s.held, absent) != hit || hit == absent || s.held_secondary != secondary)
         return Action::none;
     const auto& w = controls()[hit];
+    if (auto* choosing = s.chooser(w)) {
+        s.press_row(*choosing, hit, x, y, secondary);
+        static_cast<void>(follow_dialogue());
+        return Action::none;
+    }
+    if (secondary)
+        return Action::none;
     if (w.name.text == "GameList") {
         if (current() == recordings) {
             const auto row = files.row_at(x, y);
@@ -2163,7 +2191,7 @@ Action Screens::pointer(int x, int y, bool down) {
                 return Action::none;
             }
             const auto now = std::chrono::steady_clock::now();
-            const bool twice = files.last_click == row && now - files.when <= 500ms;
+            const bool twice = files.last_click == row && now - files.when <= double_click;
             files.select(*row);
             files.last_click = row;
             files.when = now;
@@ -2175,7 +2203,7 @@ Action Screens::pointer(int x, int y, bool down) {
             if (item > s.rows.last_visible || item >= s.rows.item_count)
                 return Action::none;
             const auto now = std::chrono::steady_clock::now();
-            const bool twice = s.last_row == item && now - s.clicked <= 500ms;
+            const bool twice = s.last_row == item && now - s.clicked <= double_click;
             s.last_row = item;
             s.clicked = now;
             s.select_game(item);
@@ -2186,8 +2214,7 @@ Action Screens::pointer(int x, int y, bool down) {
 }
 
 Action Screens::key(int32_t code) {
-    constexpr int enter = 13, escape = 27, backspace = 8, tab = 9, up = 0x40000052,
-                  down = 0x40000051;
+    constexpr int enter = 13, escape = 27, tab = 9, up = 0x40000052, down = 0x40000051;
     auto& s = *state_;
     if (s.on_message())
         return activate(s.message_key(code));
@@ -2226,9 +2253,9 @@ Action Screens::key(int32_t code) {
         auto focus = s.focus;
         for (std::size_t n = 0; n < size; ++n) {
             focus = (focus + 1) % size;
-            if (controls()[focus].kind == Kind::single_edit ||
-                controls()[focus].kind == Kind::edit_box) {
+            if (is_entry(controls()[focus])) {
                 s.focus = focus;
+                s.caret = {};
                 break;
             }
         }
@@ -2260,7 +2287,17 @@ Action Screens::key(int32_t code) {
     }
     if (current() == battle && code == enter)
         s.focus_on("Chat");
-    if (s.focus < controls().size()) {
+    if (s.focus < controls().size() && moves_list(toolkit_key(code)))
+        if (auto* shown = s.chooser(controls()[s.focus])) {
+            s.choose_row(*shown, s.focus, toolkit_key(code));
+            static_cast<void>(follow_dialogue());
+            return Action::none;
+        }
+    const bool letter = code >= ' ' && code < 127;
+    if (letter || edits_line(toolkit_key(code)))
+        if (const auto* entry = s.typed_entry())
+            s.focus = static_cast<std::size_t>(entry - controls().data());
+    if (s.focus < controls().size() && is_entry(controls()[s.focus])) {
         auto& w = s.active().children[s.focus];
         auto& text = w.edit_text.text;
         if (code == enter && w.name.text == "Chat") {
@@ -2312,17 +2349,38 @@ Action Screens::key(int32_t code) {
         if (s.on_dialogue())
             if (const auto* shown = s.dialogue())
                 limit = shown->text_limit(w.name.text);
-        if (code == backspace && !text.empty())
-            text.pop_back();
-        if (code >= ' ' && code < 127 && text.size() < limit)
-            text.push_back(static_cast<char>(code));
-        caption(w, shown_text(w));
+        if (letter || edits_line(toolkit_key(code))) {
+            if (letter)
+                type_character(w, std::string(1, static_cast<char>(code)), limit, s.caret);
+            else
+                edit_character(w, toolkit_key(code), limit, s.caret);
+            caption(w, shown_text(w));
+            static_cast<void>(follow_dialogue());
+        }
     }
     if (code != escape && code != enter)
         return Action::none;
+    if (auto* shown = code == enter && s.on_dialogue() ? s.dialogue() : nullptr;
+        shown && shown->entered(s.active())) {
+        static_cast<void>(follow_dialogue());
+        return Action::none;
+    }
     std::string_view name = code == enter ? "Ok" : "Cancel";
-    if (s.on_dialogue())
-        name = code == enter || current() == view_profile ? "Okay" : "Cancel";
+    if (s.on_dialogue()) {
+        // The panel names its buttons for the two keys; some name one they do not have.
+        const std::string_view own = code == enter ? s.active().enter_key : s.active().escape_key;
+        constexpr std::string_view accept[] = {"Okay", "Ok"};
+        constexpr std::string_view leave[] = {"Cancel", "Okay", "Back"};
+        if (!own.empty() && find(s.active(), own))
+            name = own;
+        else
+            for (const auto button : code == enter ? std::span<const std::string_view>(accept)
+                                                   : std::span<const std::string_view>(leave))
+                if (find(s.active(), button)) {
+                    name = button;
+                    break;
+                }
+    }
     if (current() == recordings && code == enter)
         name = "Watch";
     if (current() == connection)
@@ -2335,13 +2393,74 @@ Action Screens::key(int32_t code) {
     for (std::size_t i = 0; i < controls().size(); ++i)
         if (controls()[i].name.text == name)
             return activate(i);
+    if (auto* shown = code == escape && s.on_dialogue() ? s.dialogue() : nullptr) {
+        shown->dismiss();
+        static_cast<void>(follow_dialogue());
+    }
     return Action::none;
+}
+
+bool Screens::wheel(int x, int y, int rows) {
+    auto& s = *state_;
+    if (!s.on_dialogue() || s.scrolling || rows == 0)
+        return false;
+    auto& panel = s.active();
+    for (std::size_t i = 0; i < panel.children.size(); ++i) {
+        const auto& w = panel.children[i];
+        if (w.kind != Kind::list_box || x < w.x || y < w.y || x - w.x >= w.width ||
+            y - w.y >= w.height)
+            continue;
+        gui::panel::RowList list(panel, i);
+        // The last row stays at the bottom of the list.
+        const int32_t page = list.list.last_visible - list.list.first_visible + 1;
+        const int32_t last = std::max(0, list.list.item_count - page);
+        list.show_from(std::clamp(list.list.first_visible + rows, 0, last));
+        list.display();
+        return true;
+    }
+    return false;
+}
+
+bool Screens::takes_text() const {
+    return !state_->layers.empty() && state_->typed_entry() != nullptr;
+}
+
+void Screens::type(std::string_view text) {
+    auto& s = *state_;
+    auto* entry = s.typed_entry();
+    const auto* shown = s.dialogue();
+    if (!entry || !shown)
+        return;
+    s.focus = static_cast<std::size_t>(entry - controls().data());
+    const std::size_t limit = shown->text_limit(entry->name.text);
+    while (!text.empty()) {
+        const auto next = oa::base::text::break_character(text);
+        const auto bytes = text.substr(0, next.bytes);
+        text.remove_prefix(next.bytes);
+        // A byte that starts no character, and a control, are not letters.
+        const bool whole = next.bytes > 1 || next.character < 0x80;
+        if (whole && next.character >= ' ' && (next.character < 0x7f || next.character >= 0xa0))
+            type_character(*entry, bytes, limit, s.caret);
+    }
+    caption(*entry, shown_text(*entry));
+    static_cast<void>(follow_dialogue());
 }
 
 void Screens::draw_pictures(const Widget& panel, present::surface::Frame& frame) const {
     const auto* shown = in_war_room() ? state_->dialogue() : nullptr;
     if (!shown)
         return;
+    auto& s = *state_;
+    if (const auto* entry = &panel == &s.layers.back() ? s.typed_entry() : nullptr;
+        entry && s.entry_measure(*entry)) {
+        constexpr int32_t trim = 2;
+        constexpr uint16_t white = 0xffff;
+        const int32_t column = entry->x + s.view_of(*entry).caret + 1;
+        const int32_t end = std::min(frame.height(), entry->y + entry->height - trim);
+        if (column >= 0 && column < frame.width())
+            for (int32_t row = std::max(0, entry->y + trim); row < end; ++row)
+                frame.pixels()[static_cast<std::ptrdiff_t>(row) * frame.stride() + column] = white;
+    }
     for (const auto& picture : shown->pictures()) {
         const auto place = std::ranges::find_if(panel.children, [&](const Widget& w) {
             return w.name.text == picture.control;

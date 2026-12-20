@@ -362,17 +362,7 @@ void list_layout(Window* self) {
 ///
 /// @param[in,out] self list (a ListBox record) to scroll
 void list_reveal_selection(Window* self) {
-    ListBox* list = as_list(self);
-    if (list->log_mode != 0) {
-        return;
-    }
-    const int32_t selected = list->selected;
-    if (selected < list->top) {
-        list->top = selected;
-    } else if (list->last < selected) {
-        list->top = (list->top - list->last) + selected;
-    }
-    list_layout(self);
+    ops::list_reveal_selection(as_list(self), ScrollAccess{});
 }
 
 /// Handles events from the list's slider and items.

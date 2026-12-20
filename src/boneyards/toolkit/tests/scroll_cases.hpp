@@ -11012,4 +11012,89 @@ inline constexpr SliderTrackChange slider_track_changes[] = {
 };
 // End of reference cases jmqkttykmx.
 
+// Reference cases, generated: set gphmzgwtsk, 11 cases. Do not edit by hand.
+enum ListRevealSelectionBuffer : int8_t { list_reveal_selection_list };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct ListRevealSelectionRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct ListRevealSelectionCase {
+    const char* name{};
+    ListRevealSelectionRef self{};
+    int32_t list_top{};
+    int32_t list_selected{};
+    int32_t list_last{};
+    uint8_t list_bottom{};
+    /// Index into list_reveal_selection_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into list_reveal_selection_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr ListRevealSelectionCase list_reveal_selection_cases[] = {
+    {"in view", {list_reveal_selection_list, 0}, 4, 6, 9, 0u, 0, 0, 0, 1},
+    {"first row of the view", {list_reveal_selection_list, 0}, 4, 4, 9, 0u, 0, 0, 1, 1},
+    {"last row of the view", {list_reveal_selection_list, 0}, 4, 9, 9, 0u, 0, 0, 2, 1},
+    {"above", {list_reveal_selection_list, 0}, 4, 1, 9, 0u, 0, 1, 3, 1},
+    {"just above", {list_reveal_selection_list, 0}, 4, 3, 9, 0u, 1, 1, 4, 1},
+    {"just below", {list_reveal_selection_list, 0}, 4, 10, 9, 0u, 2, 1, 5, 1},
+    {"far below", {list_reveal_selection_list, 0}, 4, 40, 9, 0u, 3, 1, 6, 1},
+    {"no selection", {list_reveal_selection_list, 0}, 4, -1, 9, 0u, 4, 4, 7, 1},
+    {"empty", {list_reveal_selection_list, 0}, 0, 0, 0, 0u, 8, 0, 8, 1},
+    {"bottom rows, above", {list_reveal_selection_list, 0}, 4, 1, 9, 1u, 8, 1, 9, 1},
+    {"bottom rows, below", {list_reveal_selection_list, 0}, 4, 12, 9, 1u, 9, 1, 10, 1},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct ListRevealSelectionChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr ListRevealSelectionChange list_reveal_selection_changes[] = {
+    {list_reveal_selection_list, 129, 0x01},
+    {list_reveal_selection_list, 129, 0x03},
+    {list_reveal_selection_list, 129, 0x05},
+    {list_reveal_selection_list, 129, 0x23},
+    {list_reveal_selection_list, 129, 0xff},
+    {list_reveal_selection_list, 130, 0xff},
+    {list_reveal_selection_list, 131, 0xff},
+    {list_reveal_selection_list, 132, 0xff},
+    {list_reveal_selection_list, 129, 0x01},
+    {list_reveal_selection_list, 129, 0x07},
+};
+
+enum ListRevealSelectionCalled : uint8_t { list_reveal_selection_calls_list_layout };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct ListRevealSelectionCall {
+    ListRevealSelectionCalled called{};
+    uint8_t argument_count{};
+    ListRevealSelectionRef arguments[1]{};
+    ListRevealSelectionRef result{};
+};
+
+inline constexpr ListRevealSelectionCall list_reveal_selection_calls[] = {
+    {list_reveal_selection_calls_list_layout, 1, {{list_reveal_selection_list, 0}}, {-1, 0}},
+    {list_reveal_selection_calls_list_layout, 1, {{list_reveal_selection_list, 0}}, {-1, 0}},
+    {list_reveal_selection_calls_list_layout, 1, {{list_reveal_selection_list, 0}}, {-1, 0}},
+    {list_reveal_selection_calls_list_layout, 1, {{list_reveal_selection_list, 0}}, {-1, 0}},
+    {list_reveal_selection_calls_list_layout, 1, {{list_reveal_selection_list, 0}}, {-1, 0}},
+    {list_reveal_selection_calls_list_layout, 1, {{list_reveal_selection_list, 0}}, {-1, 0}},
+    {list_reveal_selection_calls_list_layout, 1, {{list_reveal_selection_list, 0}}, {-1, 0}},
+    {list_reveal_selection_calls_list_layout, 1, {{list_reveal_selection_list, 0}}, {-1, 0}},
+    {list_reveal_selection_calls_list_layout, 1, {{list_reveal_selection_list, 0}}, {-1, 0}},
+    {list_reveal_selection_calls_list_layout, 1, {{list_reveal_selection_list, 0}}, {-1, 0}},
+    {list_reveal_selection_calls_list_layout, 1, {{list_reveal_selection_list, 0}}, {-1, 0}},
+};
+// End of reference cases gphmzgwtsk.
+
 } // namespace scroll_cases

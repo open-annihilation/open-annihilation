@@ -17,6 +17,12 @@ namespace {
 
 constexpr const char* kTokenDelimiters = " \n\t";
 
+constexpr ChatRules kFrequencyRules{"<Whispered> ", kDefaultTextColor, false, false, nullptr};
+
+const ChatRules& rules_of(const ChatConsole* c) {
+    return c->rules != nullptr ? *c->rules : kFrequencyRules;
+}
+
 void show_message(ChatConsole* c, const char* text) {
     if (c->ui.message_box != nullptr)
         c->ui.message_box(c->ui.user, text);
@@ -157,6 +163,16 @@ std::uint32_t resolve_user_argument(ChatConsole* c, const char* name, const char
     return id;
 }
 
+void whisper(ChatConsole* c, uint32_t target, const char* name, const char* message) {
+    const ChatRules& rules = rules_of(c);
+    char sent[0x200];
+    std::snprintf(sent, sizeof sent, "%s%s", rules.whisper_prefix, message);
+    c->service->send_chat(c->service->user, c->session->room_id, c->session->area_id, target, sent);
+    char echo[0x200];
+    std::snprintf(echo, sizeof echo, "<You whispered to %s> %s", name, message);
+    chat_print_line(c, echo, rules.whisper_color, false);
+}
+
 void command_whisper(ChatConsole* c, Scanner* scan, const char* line_end) {
     char* name = scan_token(scan);
     char* message = scan_token(scan);
@@ -174,12 +190,7 @@ void command_whisper(ChatConsole* c, Scanner* scan, const char* line_end) {
         report_user_not_found(c, name);
         return;
     }
-    char sent[0x200];
-    std::snprintf(sent, sizeof sent, "<Whispered> %s", message);
-    c->service->send_chat(c->service->user, c->session->room_id, c->session->area_id, target, sent);
-    char echo[0x200];
-    std::snprintf(echo, sizeof echo, "<You whispered to %s> %s", name, message);
-    chat_print_line(c, echo, kDefaultTextColor, false);
+    whisper(c, target, name, message);
     set_input(c, "");
 }
 
@@ -195,7 +206,8 @@ void command_page(ChatConsole* c, Scanner* scan, const char* line_end) {
         show_message(c, "Usage:\n\nUser name too long");
         return;
     }
-    if ((c->session->account_flags & kAccountUnregistered) != 0) {
+    const bool quiet = rules_of(c).quiet;
+    if (!quiet && (c->session->account_flags & kAccountUnregistered) != 0) {
         show_message(
             c,
             "Only registered users have access to this feature.\n"
@@ -204,6 +216,8 @@ void command_page(ChatConsole* c, Scanner* scan, const char* line_end) {
         return;
     }
     c->service->page_user(c->service->user, name, message);
+    if (quiet)
+        return;
     char echo[0x200];
     std::snprintf(echo, sizeof echo, "<You paged user %s> %s", name, message);
     chat_print_line(c, echo, kDefaultTextColor, false);
@@ -641,7 +655,8 @@ bool chat_toggle_silence(ChatConsole* c, std::uint32_t user_id) {
 void chat_set_whisper_lock(ChatConsole* c, std::uint32_t user_id, bool lock) {
     if (!lock) {
         c->whisper_lock_user = 0;
-        chat_print_line(c, "[Whisper Lock Deactivated]", c->session->system_font, false);
+        if (!rules_of(c).quiet)
+            chat_print_line(c, "[Whisper Lock Deactivated]", c->session->system_font, false);
         ChatPlayer* row = chat_find_player(c, user_id);
         if (row != nullptr) {
             row->whisper_locked = false;
@@ -675,9 +690,11 @@ void chat_set_whisper_lock(ChatConsole* c, std::uint32_t user_id, bool lock) {
         player_changed(c, RowChange::updated, row);
     }
     c->whisper_lock_user = user_id;
-    char text[0x80];
-    std::snprintf(text, sizeof text, "[Whisper Lock on '%s' Activated]", name);
-    chat_print_line(c, text, c->session->system_font, false);
+    if (!rules_of(c).quiet) {
+        char text[0x80];
+        std::snprintf(text, sizeof text, "[Whisper Lock on '%s' Activated]", name);
+        chat_print_line(c, text, c->session->system_font, false);
+    }
     if (c->pane.visible && user_id == c->pane.user_id) {
         pane_set_whisper_icon(c->pane, true);
         chat_pane_changed(c, false);
@@ -711,6 +728,10 @@ bool chat_submit_input(ChatConsole* c) {
             set_input(c, line);
             return true;
         }
+        if (c->rules != nullptr) {
+            whisper(c, c->whisper_lock_user, name, cursor);
+            return true;
+        }
         // Rewrite the line as "+w <name> <text>" within the line buffer.
         char rewritten[kChatLineCapacity];
         utf8::copy(rewritten, sizeof rewritten, "+w ", 0);
@@ -735,18 +756,23 @@ bool chat_submit_input(ChatConsole* c) {
     if (word == nullptr)
         word = "";
 
-    if (is_one_of(word, "+?", "+h", "+help"))
-        print_command_summary(c);
-    else if (is_one_of(word, "+w", "+whisper"))
+    if (is_one_of(word, "+w", "+whisper"))
         command_whisper(c, &scan, line_end);
+    else if (is_one_of(word, "+p", "+page"))
+        command_page(c, &scan, line_end);
+    else if (c->rules != nullptr) {
+        if (!c->rules->command(c, word))
+            c->service->send_chat(
+                c->service->user, c->session->room_id, c->session->area_id, 0, whole_line
+            );
+    } else if (is_one_of(word, "+?", "+h", "+help"))
+        print_command_summary(c);
     else if (is_one_of(word, "+wl", "+whisperlock"))
         command_whisper_lock(c, &scan);
     else if (is_one_of(word, "-wl", "-whisperlock")) {
         if (c->whisper_lock_user != 0)
             chat_set_whisper_lock(c, c->whisper_lock_user, false);
-    } else if (is_one_of(word, "+p", "+page"))
-        command_page(c, &scan, line_end);
-    else if (is_one_of(word, "+m", "+muzzle"))
+    } else if (is_one_of(word, "+m", "+muzzle"))
         command_muzzle(c, &scan, true);
     else if (is_one_of(word, "-m", "-muzzle"))
         command_muzzle(c, &scan, false);
@@ -814,7 +840,7 @@ void chat_update_player(
             chat_pane_whisper_icon_off(&c->pane);
             chat_pane_changed(c, false);
         }
-        if (icon <= 0 || icon >= user_icon::limit)
+        if (!rules_of(c).any_member_icon && (icon <= 0 || icon >= user_icon::limit))
             return;
         ChatPlayer* row = chat_find_player(c, user_id);
         const bool added = row == nullptr;
@@ -916,17 +942,25 @@ void chat_on_locate_result(void* context, const LocateReport* report) {
     chat_print_line(c, line, kDefaultTextColor, false);
 }
 
+void chat_enter_pending_room(ChatConsole* c) {
+    ChatSession* s = c->session;
+    c->enter_default_room = false;
+    s->room_id = s->pending_room_id;
+    c->player_count = 0;
+    clear_players(c);
+    remember_area_room(c, s->area_id, s->room_id);
+    s->pending_area_id = 0;
+    s->pending_room_id = 0;
+    s->pending_room_name[0] = '\0';
+}
+
 void chat_on_join_result(ChatConsole* c, JoinResult result) {
     ChatSession* s = c->session;
     char text[0x100];
     bool close_room_info = false;
     if (result == JoinResult::entered) {
         std::snprintf(text, sizeof text, "[Entered '%s']", s->pending_room_name);
-        c->enter_default_room = false;
-        s->room_id = s->pending_room_id;
-        c->player_count = 0;
-        clear_players(c);
-        remember_area_room(c, s->area_id, s->room_id);
+        chat_enter_pending_room(c);
         if (c->create_dialog.visible)
             close_create_dialog(c);
         close_room_info = c->room_info_visible;

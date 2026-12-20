@@ -5420,6 +5420,17 @@ void lists() {
                 ref(list_box_select_calls[c.first_call].arguments[0]) == s.list.window.parent
             );
     }
+    for (const auto& c : list_reveal_selection_cases) {
+        Scene s{};
+        KingdomsListBox list{};
+        list.first_visible = c.list_top;
+        list.selection = c.list_selected;
+        list.last_visible = c.list_last;
+        list.rows_at_bottom = c.list_bottom;
+        s.bind(0, list);
+        ops::list_reveal_selection(&list, s.access());
+        s.verify(c, list_reveal_selection_changes);
+    }
     for (const auto& c : list_box_item_cases) {
         Rows s(c);
         auto a = s.access();

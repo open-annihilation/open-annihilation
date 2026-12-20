@@ -1,0 +1,238 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+#include "dialogue_lists.hpp"
+
+#include "dialogue_text.hpp"
+#include "oa/kingdoms/ui/frontend.hpp"
+#include "oa/kingdoms/ui/gui/panel_parts.hpp"
+#include "oa/kingdoms/ui/text/fonts.hpp"
+
+#include <algorithm>
+#include <iterator>
+#include <optional>
+#include <sstream>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace oa::kingdoms::ui::screens_multiplayer {
+namespace {
+
+using formats::gui::Kind;
+using formats::gui::Widget;
+
+constexpr const char* plain_face = "times new roman (100).gaf";
+constexpr const char* bold_face = "times new roman (100b).gaf";
+
+/// Rows of a list that is not made of lines, in pixels.
+constexpr int32_t row_height = 17;
+/// Columns at a list's right edge that its rows leave free.
+constexpr int32_t free_columns = 17;
+
+constexpr int32_t left = 1;
+constexpr int32_t right = 2;
+
+/// Where wrapped words stand in their row, and the columns they leave free.
+constexpr int32_t words_inset = 3;
+constexpr int32_t words_margin = 7;
+
+/// Where a counted row's words stand, and the room they leave on both sides.
+constexpr int32_t name_inset = 17;
+constexpr int32_t name_margins = 34;
+/// Where its number stands, from the row's right edge.
+constexpr int32_t count_place = 32;
+constexpr int32_t count_width = 22;
+
+/// Where a person's pictures stand: from the row's corner, and the second
+/// one from the end of the name's room.
+constexpr int32_t icon_inset = 3;
+constexpr int32_t icon_back = 5;
+/// A person's shades end this far before the row does.
+constexpr int32_t shade_margin = 8;
+
+/// Returns a colour as the screen files write one.
+formats::gui::Colour colour_of(const DialogueColour& colour) {
+    formats::gui::Colour made;
+    made.kind = 3;
+    const int32_t parts[] = {colour.red, colour.green, colour.blue, colour.opacity};
+    std::ranges::copy(parts, std::begin(made.component));
+    return made;
+}
+
+/// Makes the cells of a list's rows.
+struct Cells {
+    const Widget& box;
+    const DialogueList& list;
+    const Wording& wording;
+    const Session& session;
+    /// Columns of a row.
+    int32_t width = box.width - free_columns;
+
+    /// Returns the font file of a row's words.
+    static std::string face(const DialogueRow& row) {
+        return row.font.empty() ? std::string(row.current ? bold_face : plain_face)
+                                : std::string(row.font);
+    }
+
+    /// Makes one cell with words.
+    static Widget words(
+        int32_t x, int32_t width, const std::string& text, int32_t alignment, const DialogueRow& row
+    ) {
+        Widget w;
+        w.kind = Kind::static_widget;
+        w.x = x;
+        w.width = width;
+        w.height = row_height;
+        w.state_count = 1;
+        w.font.name.text = face(row);
+        if (row.colour)
+            w.text_colour = colour_of(*row.colour);
+        gui::panel::caption(w, text, alignment);
+        return w;
+    }
+
+    /// Returns the start of a row's words that fits beside what follows them.
+    [[nodiscard]] std::string
+    cut(const std::string& text, int32_t room, const DialogueRow& row) const {
+        if (!session.text_width)
+            return text;
+        const auto font = face(row);
+        return fitting_start(text, room, [&](const std::string& part) {
+            return session.text_width(font.c_str(), part);
+        });
+    }
+
+    /// Makes a shade, or an empty cell in its place.
+    [[nodiscard]] Widget shade(const std::optional<DialogueColour>& colour) const {
+        Widget w;
+        w.kind = colour ? Kind::framed_window : Kind::static_widget;
+        w.fill_client = 1;
+        w.x = box.x;
+        w.width = width - shade_margin;
+        w.height = row_height;
+        if (colour)
+            w.colour = colour_of(*colour);
+        return w;
+    }
+
+    /// Makes a picture, or an empty cell in its place.
+    [[nodiscard]] Widget icon(int32_t x, const DialogueIcon& shown) const {
+        Widget w;
+        w.kind = Kind::static_widget;
+        w.x = x;
+        w.y = icon_inset;
+        w.height = row_height - icon_inset;
+        const int32_t count =
+            !shown.file.empty() && session.picture_frames ? session.picture_frames(shown) : 0;
+        if (count <= 0)
+            return w;
+        w.kind = Kind::button;
+        auto& named = w.frames.emplace_back();
+        named.gaf.text = shown.file;
+        named.sequence.text = shown.sequence;
+        named.frame = std::clamp(shown.frame, 0, count - 1);
+        return w;
+    }
+
+    /// Breaks words into rows of their own.
+    [[nodiscard]] std::vector<std::string> broken(const DialogueRow& row, std::string text) const {
+        const int32_t room = list.wrap > 0 ? list.wrap : width - words_margin;
+        const auto font = face(row);
+        const bool installed = std::ranges::all_of(text, [](char letter) {
+            return static_cast<unsigned char>(letter) < 0x80;
+        });
+        if (installed || !session.text_width) {
+            if (!session.chat_font)
+                frontend::not_implemented("list font");
+            const auto slot = session.chat_font(font.c_str());
+            std::string lines = text;
+            // Nothing is broken when a word is wider than the row.
+            const int32_t count = slot.slot < 0
+                                      ? 0
+                                      : text::fonts::text_wrap_font_line(
+                                            slot.handler, slot.store, room, lines.data(), slot.slot
+                                        );
+            if (count > 0 || !session.text_width) {
+                std::vector<std::string> rows;
+                std::istringstream parts(lines);
+                for (std::string part; std::getline(parts, part);)
+                    rows.push_back(std::move(part));
+                return rows;
+            }
+        }
+        return wrap_text(text, room, [&](const std::string& part) {
+            return session.text_width(font.c_str(), part);
+        });
+    }
+
+    /// Returns the rows as cells.
+    [[nodiscard]] std::vector<std::vector<Widget>> rows() const {
+        std::vector<std::vector<Widget>> made;
+        const int32_t room = width - name_margins;
+        for (const auto& row : list.rows) {
+            const std::string text = list.translated ? wording(row.text) : row.text;
+            switch (list.shape) {
+            case DialogueRows::counted: {
+                const int32_t space = row.count.empty() ? room : width - count_place - name_inset;
+                made.push_back(
+                    {words(box.x + name_inset, room, cut(text, space, row), left, row),
+                     words(box.x + width - count_place, count_width, row.count, right, row)}
+                );
+                break;
+            }
+            case DialogueRows::people:
+                made.push_back(
+                    {shade(row.shade),
+                     shade(row.second_shade),
+                     icon(box.x + icon_inset, row.before),
+                     words(box.x + name_inset, room, cut(text, room - icon_back, row), left, row),
+                     icon(box.x + name_inset + room - icon_back, row.after),
+                     shade(row.cover)}
+                );
+                break;
+            default:
+                for (const auto& part : broken(row, text))
+                    made.push_back(
+                        {words(box.x + words_inset, width - words_margin, part, left, row)}
+                    );
+                break;
+            }
+        }
+        return made;
+    }
+};
+
+} // namespace
+
+void fill_list(
+    Widget& root,
+    std::size_t place,
+    const DialogueList& list,
+    const Wording& wording,
+    const Session& session
+) {
+    auto& box = root.children[place];
+    const int32_t first = box.first_row;
+    const bool at_end = box.last_row >= box.item_count - 1;
+    const bool lines = list.shape == DialogueRows::lines;
+    auto rows =
+        lines ? std::vector<std::vector<Widget>>{} : Cells{box, list, wording, session}.rows();
+    gui::panel::RowList shown(root, place, lines ? list.rows.size() : rows.size());
+    shown.clear();
+    if (lines)
+        for (const auto& row : list.rows)
+            shown.add_line(
+                Cells::words(0, 0, {}, left, row), list.translated ? wording(row.text) : row.text
+            );
+    for (auto& row : rows)
+        shown.insert(std::move(row));
+    shown.show_from(list.follows && at_end ? shown.list.item_count : first);
+    if (lines)
+        shown.select(list.selected);
+    else
+        shown.list.selection = -1;
+    shown.display();
+}
+
+} // namespace oa::kingdoms::ui::screens_multiplayer

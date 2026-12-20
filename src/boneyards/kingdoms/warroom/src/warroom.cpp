@@ -157,6 +157,7 @@ bool WarRoomSession::open(std::string* error) {
     events_.session_changed = [](void* user, const SessionRecord* record) {
         static_cast<WarRoomSession*>(user)->on_session_changed(record);
     };
+    bind_console();
     events_.territory_answer = [](void* user, const oa::boneyards::TerritoryAnswer* answer) {
         static_cast<WarRoomSession*>(user)->on_territory_answer(answer);
     };
@@ -311,11 +312,13 @@ void WarRoomSession::pump(uint32_t clock_ms) {
     rover_session_note_clock(oa::base::game_loop::scaled_clock(clock_ms, kFrontendClockHz));
     if (service_.pump != nullptr)
         service_.pump(service_.user);
+    console_.pump(clock_ms);
 }
 
 void WarRoomSession::leave() {
     if (!status_.open)
         return;
+    console_.close();
     if (battles_open_) {
         screens::battle_list_release(&battles_);
         battles_open_ = false;
@@ -339,6 +342,14 @@ void WarRoomSession::shutdown() {
         service_.set_events(service_.user, nullptr);
     service_ = BoneyardsService{};
     drop_replay();
+}
+
+kingdoms_ui_screens_by_war::WarConsole& WarRoomSession::console() noexcept {
+    return console_;
+}
+
+oa::kingdoms::ui::screens_multiplayer::WarRoomDialogue& WarRoomSession::dialogue() noexcept {
+    return front_;
 }
 
 oa::boneyards::screens::BattleList& WarRoomSession::battles() noexcept {
@@ -434,6 +445,65 @@ const SessionStatus& WarRoomSession::status() const noexcept {
     return status_;
 }
 
+void WarRoomSession::bind_console() {
+    events_.area_listed = [](void* user, uint32_t area, const char* name, int32_t, bool) {
+        static_cast<WarRoomSession*>(user)->console_.area_listed(area, name);
+    };
+    events_.room_listed = [](void* user,
+                             int32_t change,
+                             uint32_t area,
+                             uint32_t room,
+                             const char* name,
+                             const char*,
+                             bool password,
+                             int32_t people,
+                             int32_t,
+                             const char*,
+                             bool last,
+                             bool,
+                             int32_t) {
+        static_cast<WarRoomSession*>(user)->console_.room_listed(
+            change != 0, area, room, name, password, people, last
+        );
+    };
+    events_.room_updated = [](void* user,
+                              int32_t change,
+                              uint32_t area,
+                              uint32_t room,
+                              const char* name,
+                              const char*,
+                              bool password,
+                              int32_t people,
+                              int32_t,
+                              const char*) {
+        static_cast<WarRoomSession*>(user)->console_.room_listed(
+            change != 0, area, room, name, password, people, false
+        );
+    };
+    events_.room_entered = [](void* user, int32_t result) {
+        static_cast<WarRoomSession*>(user)->console_.room_entered(result);
+    };
+    events_.room_member = [](void* user,
+                             int32_t change,
+                             uint32_t member,
+                             const char* name,
+                             int32_t latency,
+                             int32_t icon,
+                             int32_t rank,
+                             const char* allegiance) {
+        static_cast<WarRoomSession*>(user)->console_.room_member(
+            change != 0, member, name, latency, icon, rank, allegiance
+        );
+    };
+    events_.chat_message = [](void* user, bool, uint32_t speaker, const char* text) {
+        static_cast<WarRoomSession*>(user)->console_.chat_message(speaker, text);
+    };
+    events_.system_alert = [](void* user, const AlertReport* alert) {
+        if (alert != nullptr)
+            static_cast<WarRoomSession*>(user)->console_.alert(*alert);
+    };
+}
+
 void WarRoomSession::on_login_status(const char* text) {
     if (text != nullptr)
         status_.last_status = text;
@@ -456,6 +526,7 @@ void WarRoomSession::on_session_changed(const SessionRecord* record) {
         std::cout << "War Room: dossier loaded for " << record->user_name << " (user "
                   << record->user_id << ").\n"
                   << std::flush;
+        console_.open(service_, *record, profiles_);
     } else if (record->level == SessionLevel::offline && status_.closing) {
         status_.closing = false;
         if (const auto user = replay_logout_user()) {

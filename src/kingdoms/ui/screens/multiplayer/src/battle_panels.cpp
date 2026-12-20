@@ -3,6 +3,7 @@
 
 #include "battle_panels.hpp"
 
+#include "oa/kingdoms/ui/gui/panel_parts.hpp"
 #include "oa/kingdoms/ui/gui/toolkit_access.hpp"
 #include "oa/kingdoms/ui/gui/window_record.hpp"
 
@@ -15,6 +16,8 @@ namespace oa::kingdoms::ui::screens_multiplayer {
 namespace {
 using formats::gui::Widget;
 using formats::gui::Kind;
+using gui::panel::caption;
+using gui::panel::offset;
 using namespace std::literals;
 namespace screens = frontend::screens;
 namespace ops = gui::toolkit_ops;
@@ -23,29 +26,6 @@ Widget& named(Widget& root, std::string_view name) {
     return *std::ranges::find_if(root.children, [name](const auto& w) {
         return w.name.text == name;
     });
-}
-
-void flatten(Widget& root, Widget child) {
-    auto nested = std::exchange(child.children, {});
-    root.children.push_back(std::move(child));
-    for (auto& w : nested)
-        flatten(root, std::move(w));
-}
-
-void caption(Widget& w, std::string_view text, int32_t alignment) {
-    auto slot = static_cast<std::size_t>(w.state);
-    if (w.texts.size() <= slot)
-        w.texts.resize(slot + 1);
-    auto& label = w.texts[slot];
-    label.text = {static_cast<int32_t>(text.size()), std::string(text)};
-    label.alignment = alignment;
-}
-
-void move(Widget& w, int32_t dx, int32_t dy) {
-    w.x += dx;
-    w.y += dy;
-    for (auto& child : w.children)
-        move(child, dx, dy);
 }
 } // namespace
 
@@ -147,8 +127,7 @@ struct BattlePanels::Data {
         target = std::move(doc.value->roots.front());
         install(w, target);
         w.help_text = static_cast<int32_t>(text(target.help.text.text));
-        for (auto& child_widget : std::exchange(target.children, {}))
-            flatten(target, std::move(child_widget));
+        gui::panel::flatten(target);
     }
 
     File& file(std::string path) {
@@ -487,7 +466,7 @@ Widget BattlePanels::page() {
         return c.name.text == "SettingTemplate" || c.name.text == "Setting" ||
                c.name.text == "Attribute" || c.name.text == "BriefingText";
     });
-    move(page, w.left - page.x, w.top - page.y);
+    offset(page, w.left - page.x, w.top - page.y);
     return page;
 }
 

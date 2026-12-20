@@ -31,6 +31,7 @@ add_library(oa-kingdoms-ui-gui
   src/gui_services.cpp
   src/item_page_state.cpp
   src/list_edit.cpp
+  src/panel_parts.cpp
   src/progress_group.cpp
   src/slider_list.cpp
   src/gui-runtime-21.cpp
@@ -43,7 +44,7 @@ target_include_directories(oa-kingdoms-ui-gui PUBLIC include)
 target_link_libraries(oa-kingdoms-ui-gui PRIVATE oa-options oa-boneyards-toolkit oa-base-rand15)
 # The public ToolkitAccess header includes the toolkit's routing and window operations.
 target_link_libraries(oa-kingdoms-ui-gui INTERFACE oa-boneyards-toolkit)
-target_link_libraries(oa-kingdoms-ui-gui PUBLIC oa-kingdoms-core-ui PRIVATE oa-base-game-math)
+target_link_libraries(oa-kingdoms-ui-gui PUBLIC oa-kingdoms-core-ui oa-formats-gui PRIVATE oa-base-game-math)
 target_link_libraries(oa-kingdoms-ui-gui PRIVATE oa-base-text oa-kingdoms-data-tdf)
 target_link_libraries(oa-kingdoms-ui-gui PRIVATE oa-kingdoms-present-core)
 target_link_libraries(oa-kingdoms-ui-gui PRIVATE oa-kingdoms-ui-text oa::sim::order_scheduler)
@@ -55,6 +56,11 @@ if(BUILD_TESTING)
   target_link_libraries(oa-kingdoms-ui-gui-list-edit-test
     PRIVATE oa-kingdoms-ui-gui oa-test-support oa-options)
   add_test(NAME kingdoms-ui-gui-list-edit COMMAND oa-kingdoms-ui-gui-list-edit-test)
+
+  add_executable(oa-kingdoms-ui-gui-panel-parts-test tests/panel_parts_test.cpp)
+  target_link_libraries(oa-kingdoms-ui-gui-panel-parts-test
+    PRIVATE oa-kingdoms-ui-gui oa-test-support oa-options)
+  add_test(NAME kingdoms-ui-gui-panel-parts COMMAND oa-kingdoms-ui-gui-panel-parts-test)
 
   add_executable(oa-kingdoms-ui-gui-anim-buttons-test tests/gui-runtime-13_test.cpp)
   target_link_libraries(oa-kingdoms-ui-gui-anim-buttons-test

@@ -1,0 +1,46 @@
+# SYNTHETIC: made-up Rover replies for the Kingdoms War Room console checks.
+# Three people share a gathering of the first chat area. One of them whispers
+# and another sends a page. A second area has a gathering of its own, and one
+# gathering of the first area turns everybody away.
+
+delay 1
+progress 4 0 0 0
+progress 7 0 0 0
+progress 8 0 1 0
+
+# User status 4 is an administrator's, which opens Quick Play.
+dossier USER_STATUS int 4
+dossier LOGINNAME string oa_check
+dossier ALLEGIANCE string A
+
+# area AREA ACTIVITY NAME. The last has the bit the War Room does not ask for.
+area 2 1 Tournament Halls
+area 1 3 Halls of Darien
+area 8193 1 Crusade Halls
+
+# room AREA ROOM USERS TYPE NEEDS_PW NAME. The first by name is crowded.
+room 1 14 2 1 0 Shut Gate
+room 1 11 2 1 0 Great Hall
+room 1 12 20 1 0 Anvil
+room 1 13 1 3 1 Locked Tower
+room 1 15 4 1 0 Old Mill
+room 2 21 1 1 0 Veruna Docks
+
+entered 1 11 0
+member 1 11 1 1 5 2 A oa_check
+member 1 11 7 3 9 4 A Kirenna
+member 1 11 9 2 3 3 A elsin
+said 1 11 7 Welcome, traveller.
+said 1 11 9 <Eg95> Meet me at the docks.
+said 1 11 7 The battle starts soon.
+# One gathering grows and another closes while the player is here.
+update 0 1 14 5 1 0 Shut Gate
+update 1 1 15 0 1 0 Old Mill
+page 7 Page from Kirenna: will you join us?
+
+entered 1 14 1
+
+entered 2 21 0
+member 2 21 1 1 5 2 A oa_check
+member 2 21 9 2 3 3 A elsin
+said 2 21 9 There you are.

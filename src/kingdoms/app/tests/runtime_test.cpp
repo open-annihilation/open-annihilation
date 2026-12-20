@@ -1179,6 +1179,40 @@ void the_window_opens_and_releases_gamepads() {
     SDL_Quit();
 }
 
+/// Typed text reaches the menu only while a screen takes it.
+void the_window_takes_typed_text() {
+    using oa::kingdoms::app::MenuEvent;
+    oa::kingdoms::app::Window window;
+    window.open("typing", 64, 48);
+    int count{};
+    SDL_Window** windows = SDL_GetWindows(&count);
+    OA_CHECK(count == 1);
+    SDL_Window* shown = count == 1 ? windows[0] : nullptr;
+    SDL_free(windows);
+    window.accept_text(false);
+    OA_CHECK(!SDL_TextInputActive(shown));
+    window.accept_text(true);
+    OA_CHECK(SDL_TextInputActive(shown));
+    window.accept_text(true);
+    OA_CHECK(SDL_TextInputActive(shown));
+    std::vector<oa::app::automation::InputEvent> typed(2);
+    typed[0].kind = oa::app::automation::InputKind::text;
+    typed[0].text = "\xd0\x96";
+    typed[1].kind = oa::app::automation::InputKind::text;
+    typed[1].text = "ab";
+    OA_CHECK(window.push(typed).empty());
+    std::vector<MenuEvent> events;
+    OA_CHECK(window.pump(0, events));
+    std::string text;
+    for (const auto& event : events)
+        if (event.kind == MenuEvent::Kind::text)
+            text += event.text + ";";
+    OA_CHECK(text == "\xd0\x96;ab;");
+    window.accept_text(false);
+    OA_CHECK(!SDL_TextInputActive(shown));
+    window.close();
+}
+
 void a_close_request_ends_the_events() {
     oa::kingdoms::app::Window window;
     window.open("close", 20, 10);
@@ -3328,6 +3362,7 @@ int main(int argc, char** argv) {
     the_window_shows_the_frame();
     the_window_applies_settings();
     the_window_opens_and_releases_gamepads();
+    the_window_takes_typed_text();
     a_close_request_ends_the_events();
     the_bars_are_black();
     visual_choices_reach_the_window();

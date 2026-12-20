@@ -854,15 +854,16 @@ void ROVER_CALL rover_start_http_login(
     RoverHttpLoginFn complete
 ); /* 67 */
 
-/// Does nothing; 3.1c queues an areas request here.
+/// Asks the chat manager for the chat areas whose ids match under a mask, and arms chat_area with
+/// the game's callback, which stays armed and takes every area from then on.
 ///
-/// The game never uses this slot.
+/// Does nothing while detached.
 ///
-/// @param area_mask area mask; ignored
-/// @param area_id area id; ignored
-/// @param areas callback; ignored
+/// @param area_mask bits of an area's id that are compared
+/// @param area_id value those bits must have
+/// @param areas called with each area
 void ROVER_CALL
-rover_request_areas(uint32_t area_mask, uint32_t area_id, RoverOpaqueFn areas); /* 68 */
+rover_request_areas(uint32_t area_mask, uint32_t area_id, RoverAreaListFn areas); /* 68 */
 
 /// Creates a room in an area: arms room_created with the game's callback and the area and name,
 /// dropping a creation still awaited, then asks the chat manager.

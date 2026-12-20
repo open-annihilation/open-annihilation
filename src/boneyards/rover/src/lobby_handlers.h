@@ -208,6 +208,7 @@ struct RoverLobbyHandlers {
     RoverActivityFn activity{};                            // 39
     RoverUserLocatedHandler user_located{};                // 40
     RoverGameLocatedHandler game_located{};                // 41
+    RoverAreaListFn chat_area{};                           // 43
     RoverRoomCreatedHandler room_created{};                // 44
 };
 

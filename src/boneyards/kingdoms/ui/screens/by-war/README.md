@@ -1,7 +1,34 @@
-# War Room battles, gatherings and the locator
+# The War Room console
 
-War Room battles, gatherings and the locator. The library is registered. The behaviour is not in it yet.
+The first screen of the War Room after the login: the chat of the gathering the player is in, the people there, the chat areas with their gatherings, whispers and pages. [The War Room session](../../../warroom/README.md) opens it when the dossier arrives and passes it what the online client reports.
 
 Target `oa-boneyards-kingdoms-ui-screens-by-war`, header `oa/boneyards/kingdoms_ui_screens_by_war.hpp`, namespace `oa::boneyards::kingdoms_ui_screens_by_war`.
 
-`module_present` reports that the library is linked. The test `boneyards-kingdoms-ui-screens-by-war` checks that.
+## What the player sees
+
+- On entry the console asks for the chat areas and goes to a gathering with fewer than 20 people, the first by name. When every gathering is fuller it takes the emptiest. The way out turns while an answer is awaited.
+- People and Gatherings switch the list at the right. An area opens and closes with a click, and a click on a gathering goes there. A gathering that turns the player away brings them back to the last one.
+- A right click on a person opens a menu: the profile, which [its own dialogue](../by-profile/README.md) shows over the console, the whisper lock and mute. `+whisper`, `+page`, `+sortpeoplebyname`, `+sortpeoplebyrank` and `+sortpeoplebytime` are typed. The other commands are those of the shared [chat console](../../../../screens/README.md).
+- Whispers are blue, the game's own lines grey and the staff's green.
+- A page opens a box. With Reply to Page ticked, OK opens the page dialog addressed to its sender. The horn under the people list opens the same dialog for a page by name.
+- Chat, names and pages take any language the menu's fonts hold.
+- Quick Play is open to administrators and beta testers.
+
+## Parts
+
+- `src/war_console.cpp`: `WarConsole`, the dialogue the game's [multiplayer screens](../../../../../kingdoms/ui/screens/multiplayer/README.md) show for the installed screens `bywarconsole`, `bywarpeoplewindow`, `bywargatheringwindow`, `bywarplayerpagedialogue`, `bypagemessagedialogue` and `rc3line`.
+- `src/room_tree.cpp`: the areas and gatherings, in the order they are listed, and the choice of the first gathering.
+- `src/chat_text.cpp`: what a line says and its colour.
+
+The console says what each screen holds and what its controls do. The multiplayer screens load the panels, fill and draw the lists, and route the pointer, the keys and typed text.
+
+## Tests
+
+- `boneyards-kingdoms-chat-text`: lines and the gathering list by themselves.
+- `kingdoms-boneyards-war-console-data`: the console on the multiplayer screens, driven by two Rover recordings through the pointer and the keys. It reads what was sent back from the recording and presses every control.
+- `native-kingdoms-war-console`: the same recording in the game.
+
+## Known limitations
+
+- Battles, the locator, new gatherings, gatherings with a password, the news, the help, the Darien Crusades and the Quick Play console say that they are not in this build.
+- News ticker lines are not shown, and there is no filter for bad language.

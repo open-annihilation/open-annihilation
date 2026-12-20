@@ -251,15 +251,6 @@ const char* shown_word(const oa::data::languages::Language& language) noexcept {
     return remember_word(language.game_name);
 }
 
-std::optional<unsigned char> code_page_byte(char32_t character) noexcept {
-    if (character < 0x80 || (character >= 0xA0 && character <= 0xFF))
-        return static_cast<unsigned char>(character);
-    for (std::size_t index = 0; index < 32; ++index)
-        if (code_page_marks[index] == character)
-            return static_cast<unsigned char>(0x80 + index);
-    return std::nullopt;
-}
-
 /// Reads one UTF-8 sequence. Zero when the bytes are not well-formed UTF-8.
 std::size_t utf8_character(std::string_view text, char32_t& character) noexcept {
     if (text.empty())
@@ -433,6 +424,15 @@ void arm_catalogue() noexcept {
 }
 
 } // namespace
+
+std::optional<unsigned char> code_page_byte(char32_t character) noexcept {
+    if (character < 0x80 || (character >= 0xA0 && character <= 0xFF))
+        return static_cast<unsigned char>(character);
+    for (std::size_t index = 0; index < 32; ++index)
+        if (code_page_marks[index] == character)
+            return static_cast<unsigned char>(0x80 + index);
+    return std::nullopt;
+}
 
 const char* command_word(std::string_view word) noexcept {
     if (word.empty())

@@ -79,6 +79,10 @@
 //   located_field KEY int|uint VALUE
 //   located_field KEY string TEXT
 //                    a field of the last located answer's bag
+//   area AREA ACTIVITY NAME
+//                    a chat area; request_areas (slot 68) answers with those
+//                    whose ids match under its mask, the last marked as
+//                    ending the list
 //   room AREA ROOM USERS TYPE NEEDS_PW [global] NAME[|DESCRIPTION[|TAG]]
 //                    a row of AREA's room list (NEEDS_PW 1 when a password
 //                    is needed; the word global, when present, is the
@@ -197,7 +201,7 @@ std::size_t rover_replay_room_count(uint32_t area_id);
 // The requests of the consoles a Central Command session would carry out.
 enum class ReplayRequest : uint8_t {
     say,         // send_chat (slot 13)
-    page,        // send_page_by_name (slot 41)
+    page,        // send_page_by_name (slot 41) or send_page_by_id (slot 42)
     switch_room, // slot 11
     leave_room,  // slot 12, for a room other than 0
     create_room, // slot 69
@@ -213,7 +217,8 @@ inline constexpr std::size_t kReplaySentTextCapacity = 0x401;
 // One request with its arguments; the fields a request lacks are 0 or "".
 // The area and room are the say's, the room switched to, the room left or
 // the area of a creation; the old ones the room a switch leaves once the
-// new one is entered. The name is the user paged or the frequency created;
+// new one is entered. The name is the user paged or the frequency created, or
+// "" for a page by id, which names its user in target_user_id;
 // the text the message said or paged, the frequency's description, or a
 // record's text.
 struct ReplaySent {
@@ -222,7 +227,7 @@ struct ReplaySent {
     uint32_t room_id;
     uint32_t old_area_id;
     uint32_t old_room_id;
-    uint32_t target_user_id; // say: 0 for the whole room
+    uint32_t target_user_id; // say: 0 for the whole room; page: 0 for one by name
     char name[kReplaySentNameCapacity];
     char text[kReplaySentTextCapacity];
     char password[kReplaySentNameCapacity]; // switch_room, create_room

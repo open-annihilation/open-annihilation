@@ -210,8 +210,24 @@ struct ChatUi {
 };
 
 struct GalaxyView;
+struct ChatConsole;
+
+// Where another game's chat differs from the Chat Frequencies console.
+struct ChatRules {
+    const char* whisper_prefix{}; // marks a whisper's text for its target
+    int32_t whisper_color{};      // the line echoing a whisper
+    // The whisper lock changes without a notice, and a page is sent without
+    // an echo and from any account.
+    bool quiet{};
+    bool any_member_icon{}; // a member is listed whatever its icon
+    // Runs the game's own commands in place of every one but +whisper and
+    // +page; false sends the line as chat.
+    bool (*command)(ChatConsole* console, const char* word){};
+};
 
 struct ChatConsole {
+    // Null for the Chat Frequencies console. chat_console_init clears it.
+    const ChatRules* rules{};
     ChatSession* session;
     // The war map the player is looking at. Null when this console was built
     // on its own, with no map. chat_console_init clears it.
@@ -411,6 +427,12 @@ enum class JoinResult : int32_t {
     entered = 0,
     failed = 1, // any non-zero reply
 };
+
+/// Takes the frequency being entered as the current one: its member list starts empty and the
+/// planet remembers it. Nothing is being entered afterwards.
+///
+/// @param[in,out] console chat console
+void chat_enter_pending_room(ChatConsole* console);
 
 /// Handles the reply to a frequency entry.
 ///

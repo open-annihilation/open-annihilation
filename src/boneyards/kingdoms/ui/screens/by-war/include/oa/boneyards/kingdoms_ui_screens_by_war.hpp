@@ -1,15 +1,203 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// War Room battles, gatherings and the locator. The library is registered. The behaviour is not in
-// it yet.
+// The War Room's console: the chat of a gathering, the people in it, the chat
+// areas with their gatherings, and the pages players send each other. It
+// talks to the shared online session, and the multiplayer screens show it.
 #pragma once
+
+#include "oa/boneyards/kingdoms_ui_screens_by_profile.hpp"
+#include "oa/boneyards/service.hpp"
+#include "oa/kingdoms/ui/screens_multiplayer/war_room_dialogue.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <span>
+#include <string_view>
 
 namespace oa::boneyards::kingdoms_ui_screens_by_war {
 
-/// Reports that this library is linked into the program.
+/// The War Room console and the windows and dialogs over it.
 ///
-/// @return true while the library is part of the program
-[[nodiscard]] bool module_present() noexcept;
+/// The owner opens it once the player's dossier has arrived and passes it what
+/// the online client reports. The game's multiplayer screens show it.
+class WarConsole final : public oa::kingdoms::ui::screens_multiplayer::WarRoomDialogue {
+  public:
+
+    /// Makes a closed console.
+    WarConsole();
+    /// Closes the console.
+    ~WarConsole() override;
+    WarConsole(const WarConsole&) = delete;
+    WarConsole& operator=(const WarConsole&) = delete;
+
+    /// Opens the console and asks for the chat areas and the player's first gathering.
+    ///
+    /// @param service the online client's calls, copied
+    /// @param session the player's session record
+    /// @param profiles the session's profile dialogues, which a person's menu
+    ///        opens; kept until close()
+    void open(
+        const BoneyardsService& service,
+        const SessionRecord& session,
+        kingdoms_ui_screens_by_profile::ProfileDialogues& profiles
+    );
+
+    /// Closes the console and forgets what it showed. The session stays with its owner.
+    void close();
+
+    /// Tells whether the console is open.
+    /// @return true from open() to close()
+    [[nodiscard]] bool is_open() const noexcept;
+
+    /// Runs the console's clock.
+    /// @param clock_ms the game's running clock, in milliseconds
+    void pump(uint32_t clock_ms);
+
+    /// Takes one chat area of the list open() asked for.
+    void area_listed(uint32_t area_id, const char* name);
+
+    /// Takes a gathering, or the news that one has gone.
+    ///
+    /// @param gone true when the gathering no longer exists
+    /// @param area_id its area
+    /// @param room_id its id
+    /// @param name its name
+    /// @param password true when it asks for a password
+    /// @param people how many are in it
+    /// @param last true for the last row of a list that was asked for
+    void room_listed(
+        bool gone,
+        uint32_t area_id,
+        uint32_t room_id,
+        const char* name,
+        bool password,
+        int32_t people,
+        bool last
+    );
+
+    /// Takes the answer to entering a gathering.
+    /// @param result 0 when the player is in it
+    void room_entered(int32_t result);
+
+    /// Takes a member of the gathering who arrived, changed or left.
+    ///
+    /// @param left true when they left
+    /// @param user_id the member
+    /// @param name their name
+    /// @param latency how fast their connection is, from 1
+    /// @param icon their rank's picture
+    /// @param rank their rank
+    /// @param allegiance their side
+    void room_member(
+        bool left,
+        uint32_t user_id,
+        const char* name,
+        int32_t latency,
+        int32_t icon,
+        int32_t rank,
+        const char* allegiance
+    );
+
+    /// Takes a line said in the gathering, or whispered to the player.
+    void chat_message(uint32_t user_id, const char* text);
+
+    /// Takes a message for a box of its own, or a page from another player.
+    void alert(const AlertReport& alert);
+
+    /// Returns the screen in front; empty while the console is closed.
+    [[nodiscard]] std::string_view screen() const override;
+
+    /// Prepares a panel the screens have just loaded.
+    /// @param[in,out] panel the panel
+    /// @param files the installed game files
+    void opened(oa::formats::gui::Widget& panel, const oa::AssetStore& files) override;
+
+    /// Shows what changed on the screen in front.
+    /// @param[in,out] panel its panel
+    /// @param files the installed game files
+    /// @return true when the panel changed
+    bool refresh(oa::formats::gui::Widget& panel, const oa::AssetStore& files) override;
+
+    /// Keeps the console's title, tabs and way out right while a dialogue stands on it.
+    /// @param screen the screen under the one in front
+    /// @param[in,out] panel its panel
+    /// @return true when the panel changed
+    bool refresh_under(std::string_view screen, oa::formats::gui::Widget& panel) override;
+
+    /// Does what a button, a tab or a line of a person's menu is for.
+    /// @param[in,out] panel the panel showing, with the text the player typed
+    /// @param control the control's name
+    void press(oa::formats::gui::Widget& panel, std::string_view control) override;
+
+    /// Opens an area, enters a gathering, or opens a person's menu or profile.
+    /// @param[in,out] panel the panel showing
+    /// @param list the list's name
+    /// @param pressed the row, the place and the button
+    void press_row(
+        oa::formats::gui::Widget& panel,
+        std::string_view list,
+        const oa::kingdoms::ui::screens_multiplayer::DialogueRowPress& pressed
+    ) override;
+
+    /// Closes a person's menu when the player presses beside it.
+    void pressed_away() override;
+
+    /// Shades the line of a person's menu under the pointer.
+    /// @param[in,out] panel the panel showing
+    /// @param control the control under the pointer; empty for none
+    void pointed(oa::formats::gui::Widget& panel, std::string_view control) override;
+
+    /// Says the line typed in the console, or runs it as a command.
+    /// @param[in,out] panel the panel showing
+    /// @return false on the dialogues, whose button Enter presses
+    bool entered(oa::formats::gui::Widget& panel) override;
+
+    /// Tells whether one of the console's screens is still open.
+    /// @param screen a screen this console showed before
+    [[nodiscard]] bool holds(std::string_view screen) const override;
+
+    /// Closes the screen in front without sending anything.
+    void dismiss() override;
+
+    /// Returns nothing: the console's messages have a screen of their own.
+    [[nodiscard]] oa::kingdoms::ui::screens_multiplayer::DialogueNotice take_notice() override;
+
+    /// Does nothing: the console asks no question.
+    void agree() override;
+
+    /// Returns the characters an entry holds.
+    /// @param control the entry's name
+    [[nodiscard]] std::size_t text_limit(std::string_view control) const override;
+
+    /// Returns false: the console hides nothing that is typed.
+    [[nodiscard]] bool masked(std::string_view control) const override;
+
+    /// Returns no pictures.
+    [[nodiscard]] std::span<const oa::kingdoms::ui::screens_multiplayer::DialoguePicture>
+    pictures() const override;
+
+    /// Returns no page: the lists move themselves.
+    [[nodiscard]] oa::kingdoms::ui::screens_multiplayer::DialogueScroll scroll() const override;
+
+    /// Does nothing: there is no page.
+    void scroll_to(int32_t position) override;
+
+    /// Returns the chat, the people of the gathering, and the areas with their gatherings.
+    [[nodiscard]] std::span<const oa::kingdoms::ui::screens_multiplayer::DialogueList>
+    lists() const override;
+
+    /// Returns the window at the console's right: the people or the gatherings.
+    [[nodiscard]] oa::kingdoms::ui::screens_multiplayer::DialogueWindow window() const override;
+
+    /// Tells, once, that the player leaves the War Room.
+    [[nodiscard]] bool leaves() override;
+
+  private:
+
+    struct State;
+    std::unique_ptr<State> state_;
+};
 
 } // namespace oa::boneyards::kingdoms_ui_screens_by_war

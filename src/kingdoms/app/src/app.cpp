@@ -333,20 +333,8 @@ void draw_game_selection(Frame& frame, const formats::gui::Widget& box) {
     // Older lists use the selection brush from gui_list_box_stream_read.
     constexpr int defaults[] = {158, 110, 45, 75};
     const auto* colour = box.selected_colour.kind == 3 ? box.selected_colour.component : defaults;
-    const int alpha = std::clamp(colour[3], 0, 255);
-    for (int y = std::max(0, top); y < std::min(frame.height(), top + height); ++y) {
-        auto* row = frame.pixels() + static_cast<std::ptrdiff_t>(y) * frame.stride();
-        for (int x = std::max(0, box.x); x < std::min(frame.width(), box.x + box.width); ++x) {
-            const auto tint = [&](int channel, int shift) {
-                const int dest = (row[x] >> shift) & 31;
-                const int source = std::clamp(colour[channel], 0, 255) >> 3;
-                return ((255 - alpha) * dest + alpha * source + 127) / 255;
-            };
-            row[x] = static_cast<uint16_t>(
-                0x8000 | (tint(0, 10) << 10) | (tint(1, 5) << 5) | tint(2, 0)
-            );
-        }
-    }
+    const int32_t mark[]{colour[0], colour[1], colour[2], colour[3]};
+    fill_rectangle(frame, box.x, top, box.width, height, mark);
 }
 
 /// Paints the playback menu's settings mark over the composed battle.
@@ -864,7 +852,8 @@ bool compose_menu(Runtime& runtime) {
                     std::erase_if(w.children, [&](const auto& row) {
                         return row.y < w.y || row.y + row.height > w.y + w.height;
                     });
-                    if (w.name.text == "GameList")
+                    // The room's chat keeps its selection on the newest line, unshaded.
+                    if (w.name.text != "UserChat")
                         draw_game_selection(*runtime.composed, w);
                     auto cells =
                         draw_controls(*runtime.store, w, *runtime.composed, runtime.pictures);
@@ -874,12 +863,19 @@ bool compose_menu(Runtime& runtime) {
                     }
                 }
                 if (w.kind == Kind::single_edit || w.kind == Kind::edit_box) {
+                    // A War Room line starts at the left, where its caret is measured from.
+                    const bool from_left =
+                        w.kind == Kind::single_edit && runtime.opponents->in_war_room();
                     w.kind = Kind::static_widget;
+                    w.text_colour = {};
                     if (w.font.name.text.empty())
                         w.font.name.text = "lombardic (cd).gaf";
                     if (w.state >= 0 && w.state < formats::gui::limit::states) {
                         w.texts.resize(static_cast<std::size_t>(w.state) + 1);
                         set_hover_text(w.texts.back(), runtime.opponents->shown_text(w));
+                        constexpr int32_t left = 1;
+                        if (from_left)
+                            w.texts.back().alignment = left;
                     }
                 } else if (
                     w.kind == Kind::check_box || w.kind == Kind::radio_button ||
@@ -2015,6 +2011,11 @@ bool headless_event(
 ) {
     namespace automation = oa::app::automation;
     namespace live = oa::kingdoms::present::live;
+    if (event.kind == automation::InputKind::text) {
+        made.kind = MenuEvent::Kind::text;
+        made.text = event.text;
+        return true;
+    }
     const bool rejected = live::headless_point_rejected(
         event.has_point,
         static_cast<int>(event.space),
@@ -4620,6 +4621,31 @@ std::optional<bool> take_pad_menu(Runtime& runtime, const MenuEvent& event) {
     return true;
 }
 
+/// Gives the War Room's screens an event that only they take: the secondary
+/// button, the wheel or typed text.
+/// @return true when the screen is to be drawn again
+bool take_war_room_input(Runtime& runtime, const MenuEvent& event) {
+    if (!runtime.in_war_room || !runtime.opponents || runtime.overlay.modal() || runtime.match)
+        return false;
+    auto& screens = *runtime.opponents;
+    const auto before = screens.current();
+    if (event.kind == MenuEvent::Kind::wheel) {
+        constexpr float rows_per_notch = 3;
+        return screens.wheel(event.x, event.y, -static_cast<int>(event.notches * rows_per_notch));
+    }
+    if (event.kind == MenuEvent::Kind::text)
+        screens.type(event.text);
+    else if (event.kind == MenuEvent::Kind::press || event.kind == MenuEvent::Kind::release)
+        static_cast<void>(
+            screens.pointer(event.x, event.y, event.kind == MenuEvent::Kind::press, true)
+        );
+    else
+        return false;
+    if (screens.current() != before)
+        runtime.pending.emplace_back("Multiplayer screen " + std::string(screens.current()));
+    return true;
+}
+
 bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     using Button = oa::app::automation::PadButton;
     if (event.kind == MenuEvent::Kind::wheel) {
@@ -4627,11 +4653,13 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             return runtime.overlay.wheel(event.x, event.y, event.notches);
         if (runtime.showing_battle || runtime.chooser)
             return false;
+        if (runtime.in_war_room)
+            return take_war_room_input(runtime, event);
     } else if (event.kind == MenuEvent::Kind::press || event.kind == MenuEvent::Kind::key) {
         runtime.list_wheel = {};
     }
-    if (event.right && !runtime.showing_battle)
-        return false;
+    if (event.kind == MenuEvent::Kind::text || (event.right && !runtime.showing_battle))
+        return take_war_room_input(runtime, event);
     if (const auto taken = take_pad_menu(runtime, event))
         return *taken;
     if (runtime.requester && runtime.behind_dialog) {
@@ -4867,6 +4895,9 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         auto& screens = *runtime.opponents;
         const auto before = screens.current();
         auto action = multiplayer::Action::none;
+        // The window gives the letters of these keys as typed text.
+        if (key && typing && runtime.window && screens.takes_text())
+            return false;
         if (key) {
             constexpr int32_t shift = 0x198;
             auto code = event.key;
@@ -5369,6 +5400,11 @@ bool receive_input(void* context) {
                 runtime.pending.emplace_back(runtime.opponents->notice());
         }
     }
+    if (runtime.window)
+        runtime.window->accept_text(
+            runtime.in_war_room && runtime.opponents && !runtime.match &&
+            !runtime.overlay.modal() && runtime.opponents->takes_text()
+        );
     pump_war_room(runtime.online_table, runtime.now);
     if (!runtime.match && runtime.options_dialog && !runtime.overlay.modal())
         changed = runtime.options_dialog->pulse() || changed;
@@ -5966,6 +6002,16 @@ int started(const Launch& launch, const RunningExtensions* active_extensions = n
         auto& cache = runtime.pictures;
         const auto slot = cache.load_face(*runtime.store, *runtime.frame, name);
         return multiplayer::ChatFont{cache.font_handler(), cache.font_store(), slot};
+    };
+    runtime.session.text_width = [&runtime](const char* font, const std::string& text) {
+        present::surface::Frame frame(1, 1);
+        return runtime.pictures.text_width(*runtime.store, frame, font, text);
+    };
+    runtime.session.picture_frames = [&runtime](const multiplayer::DialogueIcon& icon) {
+        formats::gui::Frame named;
+        named.gaf.text = icon.file;
+        named.sequence.text = icon.sequence;
+        return picture_count(*runtime.store, runtime.pictures, named);
     };
     const auto folder = launch.user_folder.empty()
                             ? oa::platform::preferences::default_user_folder() / "Kingdoms"

@@ -16,11 +16,17 @@
 #include "oa/formats/fnt.hpp"
 #include "oa/formats/gaf.hpp"
 #include "oa/formats/jpeg.hpp"
+#include "oa/formats/png.hpp"
+#include "oa/formats/tsf.hpp"
 #include "oa/kingdoms/present/core/render_core_19.hpp"
 #include "oa/kingdoms/present/blit.hpp"
 #include "oa/kingdoms/present/output.hpp"
 #include "oa/kingdoms/present/palette.hpp"
+#include "oa/kingdoms/ui/language.hpp"
 #include "oa/kingdoms/ui/text/fonts.hpp"
+#include "oa/base/text/line_break.hpp"
+#include "oa/platform/text_font.hpp"
+#include "oa/present/drawing/caption_layout.hpp"
 #include "oa/present/drawing/copy.hpp"
 
 #include <cstddef>
@@ -30,6 +36,7 @@
 #include <iterator>
 #include <map>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -45,7 +52,11 @@ namespace gui = oa::formats::gui;
 namespace fnt = oa::formats::fnt;
 namespace fonts = oa::kingdoms::ui::text::fonts;
 namespace palette = oa::kingdoms::present::palette;
+namespace text_font = oa::platform::text_font;
 using oa::kingdoms::present::surface::Frame;
+
+/// The font entry that takes a control's own text colour. Entry zero is the letters' shadow.
+constexpr uint8_t kLetterEntry = 255;
 
 /// The folder a control's picture file is read from.
 constexpr std::string_view kPictureFolder = "anims/";
@@ -119,6 +130,26 @@ struct GlyphPicture {
     const PictureFile* file{};
 };
 
+/// One indexed picture of a picture list, with its own colours and key.
+struct ListLayer {
+    std::vector<uint8_t> pixels;
+    int32_t width{};
+    int32_t height{};
+    int32_t anchor_x{};
+    int32_t anchor_y{};
+    uint8_t key{};
+    oa::formats::palette_sets::Palette colours{};
+};
+
+/// One sequence of a picture list: each frame is its layers, the lowest first.
+struct ListSequence {
+    std::string name;
+    std::vector<std::vector<ListLayer>> frames;
+};
+
+/// A picture list, which names separate picture files, read with all of them.
+using PictureList = std::vector<ListSequence>;
+
 using Cache = PictureCache::Parts;
 
 } // namespace
@@ -131,6 +162,7 @@ struct PictureCache::Parts {
     ~Parts() { fonts::destroy_font(handler, host); }
 
     std::map<std::string, std::unique_ptr<PictureFile>> pictures;
+    std::map<std::string, std::unique_ptr<PictureList>> lists;
     std::map<std::string, int32_t> slots;
     std::vector<GlyphPicture> glyphs;
     alignas(fonts::FontHandlerWords) KingdomsFontHandler handler{};
@@ -142,6 +174,11 @@ struct PictureCache::Parts {
     Frame* frame{};
     std::string kerning;
     std::string problem;
+    /// The colour of the letters being drawn, when the control names one.
+    std::optional<palette::EntryColour> letters;
+    /// Draws the characters the installed fonts lack. Opened by the first one.
+    std::unique_ptr<text_font::FontStack> other_scripts;
+    bool other_scripts_tried{};
 };
 
 namespace {
@@ -172,7 +209,8 @@ void draw_indexed(
     uint8_t key,
     std::span<const uint8_t> colours,
     int32_t x,
-    int32_t y
+    int32_t y,
+    const palette::EntryColour* replacement = nullptr
 ) {
     std::vector<uint8_t> copy(indices.begin(), indices.end());
     palette::IndexedPicture source{};
@@ -182,7 +220,7 @@ void draw_indexed(
     source.indices = copy.data();
     source.bytes = static_cast<int32_t>(copy.size());
     Frame picture(width, height);
-    palette::expand_interface(source, colours, picture, 0, 0, nullptr);
+    palette::expand_interface(source, colours, picture, 0, 0, replacement);
     oa::present::drawing::copy_surface_keyed(
         oa::kingdoms::present::output::FrameAccess{},
         frame,
@@ -232,7 +270,12 @@ picture_file(AssetStore& store, Cache& cache, const std::string& file, bool font
 
 /// Places a picture's origin at the requested point.
 void draw_picture_frame(
-    Frame& frame, const gaf::RenderedFrame& drawn, const PictureFile& picture, int32_t x, int32_t y
+    Frame& frame,
+    const gaf::RenderedFrame& drawn,
+    const PictureFile& picture,
+    int32_t x,
+    int32_t y,
+    const palette::EntryColour* replacement = nullptr
 ) {
     draw_indexed(
         frame,
@@ -242,12 +285,92 @@ void draw_picture_frame(
         drawn.transparency_index,
         picture.colours,
         x - drawn.origin_x,
-        y - drawn.origin_y
+        y - drawn.origin_y,
+        replacement
     );
 }
 
 [[nodiscard]] bool jpeg_name(std::string_view name) noexcept {
     return name.size() >= 4 && same_name(name.substr(name.size() - 4), ".jpg");
+}
+
+[[nodiscard]] bool list_name(std::string_view name) noexcept {
+    return name.size() >= 4 && same_name(name.substr(name.size() - 4), ".tsf");
+}
+
+/// Reads one picture of a list. Lists name eight-bit pictures with a colour map.
+bool read_layer(AssetStore& store, const std::string& file, ListLayer& layer) {
+    namespace png = oa::formats::png;
+    const auto bytes = store.read_if_present(file);
+    png::Info info{};
+    if (!bytes || !png::has_signature(bytes->bytes) || !png::read_info(bytes->bytes, {}, &info))
+        return false;
+    const auto header = png::header_of(info, {});
+    if (header.bit_depth != 8 || header.color_type != png::ColorType::palette ||
+        header.width > UINT16_MAX || header.height > UINT16_MAX)
+        return false;
+    layer.width = static_cast<int32_t>(header.width);
+    layer.height = static_cast<int32_t>(header.height);
+    layer.pixels.resize(png::row_bytes(header, {}) * header.height);
+    constexpr std::size_t colour_bytes = 4;
+    const auto entries = std::min<std::size_t>(info.palette_entries, png::k_max_palette_entries);
+    for (std::size_t i = 0; i < entries; ++i) {
+        layer.colours[i * colour_bytes] = info.palette[i].r;
+        layer.colours[i * colour_bytes + 1] = info.palette[i].g;
+        layer.colours[i * colour_bytes + 2] = info.palette[i].b;
+    }
+    return png::read_image(bytes->bytes, info, {}, {}, layer.pixels) != png::Progress::none;
+}
+
+/// Reads a picture list, once, with the pictures beside it.
+const PictureList* picture_list(AssetStore& store, Cache& cache, const std::string& file) {
+    auto& slot = cache.lists[file];
+    if (slot)
+        return slot.get();
+    const auto bytes = store.read_if_present(file);
+    if (!bytes) {
+        cache.problem = "The picture " + file + " is not in this installation.";
+        return nullptr;
+    }
+    const auto parsed = oa::formats::tsf::parse(
+        {reinterpret_cast<const char*>(bytes->bytes.data()), bytes->bytes.size()}
+    );
+    if (!parsed.ok()) {
+        cache.problem = "The picture " + file + " could not be read.";
+        return nullptr;
+    }
+    const auto folder = file.substr(0, file.rfind('/') + 1);
+    auto list = std::make_unique<PictureList>();
+    for (const auto& sequence : parsed.sequences) {
+        auto& made = list->emplace_back();
+        made.name = sequence.name;
+        for (const auto& frame : sequence.frames) {
+            auto& layers = made.frames.emplace_back();
+            for (const auto& named : frame.layers) {
+                auto& layer = layers.emplace_back();
+                layer.anchor_x = named.anchor_x;
+                layer.anchor_y = named.anchor_y;
+                layer.key = static_cast<uint8_t>(named.colour_key);
+                if (!read_layer(store, folder + named.filename, layer)) {
+                    cache.problem =
+                        "The picture " + folder + named.filename + " could not be read.";
+                    return nullptr;
+                }
+            }
+        }
+    }
+    slot = std::move(list);
+    return slot.get();
+}
+
+/// Finds a list's sequence by the name a control gives.
+const ListSequence* list_sequence(AssetStore& store, Cache& cache, const gui::Frame& named) {
+    const auto* list = picture_list(store, cache, std::string(kPictureFolder) + named.gaf.text);
+    if (list)
+        for (const auto& sequence : *list)
+            if (same_name(sequence.name, named.sequence.text))
+                return &sequence;
+    return nullptr;
 }
 
 /// Finds the sequence named by a control.
@@ -277,6 +400,29 @@ bool draw_named(
     if (jpeg_name(file)) {
         cache.problem = draw_jpeg(*cache.store, file, *cache.frame, x, y, width, height);
         return cache.problem.empty();
+    }
+    if (list_name(file)) {
+        const auto* sequence = list_sequence(*cache.store, cache, named);
+        if (!cache.problem.empty())
+            return false;
+        if (!sequence || named.frame < 0 ||
+            static_cast<std::size_t>(named.frame) >= sequence->frames.size()) {
+            cache.problem = "The picture " + file + " has no frame " + std::to_string(named.frame) +
+                            " of " + named.sequence.text + ".";
+            return false;
+        }
+        for (const auto& layer : sequence->frames[static_cast<std::size_t>(named.frame)])
+            draw_indexed(
+                *cache.frame,
+                layer.pixels,
+                layer.width,
+                layer.height,
+                layer.key,
+                layer.colours,
+                x - layer.anchor_x,
+                y - layer.anchor_y
+            );
+        return true;
     }
     const PictureFile* picture = picture_file(*cache.store, cache, file);
     if (picture == nullptr)
@@ -368,6 +514,179 @@ int32_t font_slot(Cache& cache, const std::string& name) {
         cache.slots.emplace(name, slot);
     }
     return slot;
+}
+
+/// A caption as each kind of font reads it.
+struct Spelled {
+    std::string installed{}; ///< Windows-1252, with a question mark for what it lacks
+    std::string bundled{};   ///< UTF-8, with a question mark for a byte of no character
+    bool whole{true};        ///< the installed fonts have every character
+};
+
+/// Reads a caption for the fonts.
+///
+/// Installed text is already in the fonts' bytes. Text from another player is
+/// UTF-8 and may hold a character no installed font has.
+Spelled spell(std::string_view text) {
+    Spelled result;
+    while (!text.empty()) {
+        const auto read = oa::base::text::break_character(text);
+        const auto byte = read.bytes == 1 ? std::optional(static_cast<unsigned char>(text.front()))
+                                          : ui::language::code_page_byte(read.character);
+        result.whole = result.whole && byte;
+        result.installed.push_back(static_cast<char>(byte.value_or('?')));
+        if (read.bytes == 1 && read.character >= 0x80)
+            result.bundled.push_back('?');
+        else
+            result.bundled.append(text.substr(0, read.bytes));
+        text.remove_prefix(read.bytes);
+    }
+    return result;
+}
+
+/// The bundled fonts in an installed font's place, for a caption it cannot spell.
+struct OtherScript {
+    text_font::FontStack& fonts;
+    text_font::Style style{};
+    int32_t height{};
+
+    OtherScript(Cache& cache, const std::string& font, int32_t slot)
+        : fonts(*cache.other_scripts), height(fonts::font_height(cache.handler, slot)) {
+        style.pixel_size = std::max(text_font::label_pixel_size, height);
+        style.rendering = text_font::Rendering::antialiased;
+        const bool bold = font.size() > 2 && same_name(font.substr(0, 2), "b_");
+        style.weight = bold ? text_font::Weight::bold : text_font::Weight::regular;
+    }
+
+    /// Later bytes of a character take no room, so a line breaks between characters.
+    [[nodiscard]] int32_t advance_at(const char* at, bool) const { return wrap_advance_at(at); }
+
+    [[nodiscard]] int32_t wrap_advance_at(const char* at) const {
+        constexpr unsigned continuation = 0x80, mask = 0xc0;
+        if ((static_cast<unsigned char>(*at) & mask) == continuation)
+            return 0;
+        const auto laid = fonts.layout({at, oa::base::text::break_character(at).bytes}, style);
+        int32_t end = 0;
+        if (laid)
+            for (const auto& glyph : *laid)
+                end = glyph.pen + glyph.advance;
+        return end;
+    }
+
+    [[nodiscard]] int32_t line_height() const noexcept { return height; }
+
+    [[nodiscard]] int32_t wrapped_line_spacing() const noexcept { return height; }
+};
+
+/// Finds the bundled fonts, or none when this copy of the game lacks them.
+bool open_other_scripts(Cache& cache) {
+    if (!cache.other_scripts_tried) {
+        cache.other_scripts_tried = true;
+        cache.other_scripts = text_font::FontStack::open(text_font::bundled_font_directory());
+    }
+    return cache.other_scripts != nullptr;
+}
+
+/// Prepares a caption for the font that can spell it.
+/// @param[in,out] text installed bytes, or UTF-8 for the bundled fonts
+/// @return true when the bundled fonts draw it
+bool needs_other_script(Cache& cache, std::string& text) {
+    auto spelled = spell(text);
+    const bool drawn = !spelled.whole && open_other_scripts(cache);
+    text = std::move(drawn ? spelled.bundled : spelled.installed);
+    return drawn;
+}
+
+/// Mixes one colour into a pixel of the frame.
+uint16_t blend_pixel(uint16_t under, const int32_t (&colour)[3], int32_t alpha) {
+    const auto mix = [&](int32_t channel, int32_t shift) {
+        const int32_t dest = (under >> shift) & 31;
+        const int32_t source = std::clamp(colour[channel] >> 3, 0, 31);
+        return ((255 - alpha) * dest + alpha * source + 127) / 255;
+    };
+    return static_cast<uint16_t>(0x8000 | (mix(0, 10) << 10) | (mix(1, 5) << 5) | mix(2, 0));
+}
+
+/// Draws one line with the bundled fonts and the installed fonts' shadow.
+void draw_other_script(
+    Cache& cache, OtherScript& script, int32_t x, int32_t y, std::string_view line
+) {
+    const auto drawn = script.fonts.draw(line, script.style);
+    if (!drawn)
+        return;
+    constexpr int32_t shadow[3]{};
+    int32_t letters[3]{255, 255, 255};
+    if (cache.letters) {
+        letters[0] = cache.letters->red;
+        letters[1] = cache.letters->green;
+        letters[2] = cache.letters->blue;
+    }
+    auto& frame = *cache.frame;
+    const int32_t left = x - drawn->origin;
+    const int32_t top = y + script.height - drawn->baseline;
+    const auto paint = [&](int32_t offset, const int32_t (&colour)[3]) {
+        const int32_t bottom = std::min(drawn->height, frame.height() - top - offset);
+        const int32_t right = std::min(drawn->width, frame.width() - left - offset);
+        for (int32_t row = std::max(0, -top - offset); row < bottom; ++row) {
+            auto* pixels = frame.pixels() +
+                           static_cast<std::ptrdiff_t>(top + row + offset) * frame.stride() + left +
+                           offset;
+            for (int32_t column = std::max(0, -left - offset); column < right; ++column)
+                if (const auto cover =
+                        drawn->alpha[static_cast<std::size_t>(row) * drawn->width + column])
+                    pixels[column] = blend_pixel(pixels[column], colour, cover);
+        }
+    };
+    paint(1, shadow);
+    paint(0, letters);
+}
+
+/// Draws a control's caption in its own colour, in a font that can spell it.
+void draw_text_box(
+    Cache& cache, const gui::Widget& control, std::string text, int32_t style, int32_t slot
+) {
+    const auto& colour = control.text_colour;
+    if (control.kind == gui::Kind::static_widget && colour.kind == 3)
+        cache.letters = palette::EntryColour{
+            kLetterEntry,
+            static_cast<uint8_t>(colour.component[0]),
+            static_cast<uint8_t>(colour.component[1]),
+            static_cast<uint8_t>(colour.component[2])
+        };
+    if (!needs_other_script(cache, text)) {
+        fonts::gui_draw_wrapped_text(
+            cache.handler,
+            cache.host,
+            control.x,
+            control.y,
+            control.width,
+            control.height,
+            text.c_str(),
+            style,
+            slot
+        );
+    } else {
+        namespace drawing = oa::present::drawing;
+        constexpr int32_t left = 1, right = 2, top = 4, bottom = 8, wrap = 16;
+        OtherScript script(cache, control.font.name.text, slot);
+        drawing::layout_caption_box(
+            script,
+            control.x,
+            control.y,
+            control.width,
+            control.height,
+            text.c_str(),
+            {drawing::resolve_span_align(style & left, style & right),
+             drawing::resolve_span_align(style & top, style & bottom),
+             (style & wrap) != 0},
+            [&](int32_t column, int32_t row, const char* line, int32_t count) {
+                draw_other_script(
+                    cache, script, column, row, {line, static_cast<std::size_t>(count)}
+                );
+            }
+        );
+    }
+    cache.letters.reset();
 }
 
 /// The frame a control names for the state it opens in, if it names one.
@@ -485,6 +804,17 @@ std::string draw_control(
         control.kind == gui::Kind::scroll_button || control.kind == gui::Kind::slider ||
         control.kind == gui::Kind::dialog || control.kind == gui::Kind::panel ||
         control.kind == gui::Kind::group_box || control.kind == gui::Kind::stage_button;
+    if (control.kind == gui::Kind::framed_window && control.fill_client) {
+        fill_rectangle(
+            *cache.frame,
+            control.x,
+            control.y,
+            control.width,
+            control.height,
+            control.colour.component
+        );
+        return line + ": its client rectangle is filled.";
+    }
     const auto [text, style] = state_caption(control, version);
     if (is_static) {
         line += ", font " + (control.font.name.text.empty() ? "none" : control.font.name.text);
@@ -512,17 +842,7 @@ std::string draw_control(
         const int32_t slot = font_slot(cache, control.font.name.text);
         if (!cache.problem.empty())
             return {};
-        fonts::gui_draw_wrapped_text(
-            cache.handler,
-            cache.host,
-            control.x,
-            control.y,
-            control.width,
-            control.height,
-            text.c_str(),
-            style,
-            slot
-        );
+        draw_text_box(cache, control, text, style, slot);
         text_drawn = true;
     }
     if (picture_drawn && text_drawn)
@@ -563,7 +883,9 @@ PictureCache::Parts::Parts() {
             return;
         auto& cache = *static_cast<Parts*>(context);
         const auto& glyph = cache.glyphs.at(static_cast<size_t>(id));
-        draw_picture_frame(*cache.frame, glyph.frame, *glyph.file, x, y);
+        draw_picture_frame(
+            *cache.frame, glyph.frame, *glyph.file, x, y, cache.letters ? &*cache.letters : nullptr
+        );
     };
     images.release_frame = [](void* context, int32_t id) {
         if (id != -1)
@@ -632,6 +954,7 @@ PictureCache::PictureCache() : parts(std::make_unique<Parts>()) {
 PictureCache::~PictureCache() = default;
 
 void PictureCache::release_pictures() noexcept {
+    parts->lists.clear();
     auto& pictures = parts->pictures;
     for (auto at = pictures.begin(); at != pictures.end();) {
         const auto* file = at->second.get();
@@ -708,6 +1031,33 @@ std::string PictureCache::draw_caption(
     return parts->problem;
 }
 
+int32_t PictureCache::text_width(
+    AssetStore& store, Frame& frame, const std::string& font, std::string text
+) {
+    Drawing drawing(store, frame, *parts);
+    const auto slot = font_slot(*parts, font);
+    if (!parts->problem.empty())
+        return 0;
+    if (needs_other_script(*parts, text))
+        return oa::present::drawing::measure_caption(OtherScript(*parts, font, slot), text.c_str())
+            .width;
+    int32_t width{}, height{};
+    fonts::gui_measure_font_text(parts->handler, parts->host, width, height, slot, text.c_str());
+    return width;
+}
+
+void fill_rectangle(
+    Frame& frame, int32_t x, int32_t y, int32_t width, int32_t height, const int32_t (&colour)[4]
+) {
+    const int32_t rgb[3]{colour[0], colour[1], colour[2]};
+    const int32_t alpha = std::clamp(colour[3], 0, 255);
+    for (int32_t row = std::max(0, y); row < std::min(frame.height(), y + height); ++row) {
+        auto* pixels = frame.pixels() + static_cast<std::ptrdiff_t>(row) * frame.stride();
+        for (int32_t at = std::max(0, x); at < std::min(frame.width(), x + width); ++at)
+            pixels[at] = blend_pixel(pixels[at], rgb, alpha);
+    }
+}
+
 void set_hover_text(gui::Caption& caption, const std::string& text) {
     constexpr int32_t wrapped = 0x10;
     caption.alignment = wrapped;
@@ -741,6 +1091,10 @@ DrawnControls draw_controls(oa::AssetStore& store, const gui::Widget& root, Fram
 }
 
 int32_t picture_count(AssetStore& store, PictureCache& cache, const gui::Frame& named) {
+    if (list_name(named.gaf.text)) {
+        const auto* list = list_sequence(store, *cache.parts, named);
+        return list ? static_cast<int32_t>(list->frames.size()) : 0;
+    }
     const auto* sequence = picture_sequence(store, *cache.parts, named);
     return sequence ? static_cast<int32_t>(sequence->frames.size()) : 0;
 }

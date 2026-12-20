@@ -474,7 +474,7 @@ void check_extension_hooks() {
     OA_CHECK(table.online_pump != nullptr);
     OA_CHECK(
         table.online_dialogue != nullptr &&
-        table.online_dialogue(table.context) == &WarRoomSession::instance().profiles()
+        table.online_dialogue(table.context) == &WarRoomSession::instance().dialogue()
     );
     OA_CHECK(table.online_leave != nullptr);
     OA_CHECK(table.shutdown != nullptr);

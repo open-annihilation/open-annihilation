@@ -28,6 +28,20 @@ void bind_chat_font(ui::screens_multiplayer::Session& session, AssetStore& asset
     };
 }
 
+void bind_measures(ui::screens_multiplayer::Session& session, AssetStore& assets) {
+    const auto cache = std::make_shared<PictureCache>();
+    session.text_width = [cache, &assets](const char* font, const std::string& text) {
+        present::surface::Frame frame(1, 1);
+        return cache->text_width(assets, frame, font, text);
+    };
+    session.picture_frames = [cache, &assets](const ui::screens_multiplayer::DialogueIcon& icon) {
+        formats::gui::Frame named;
+        named.gaf.text = icon.file;
+        named.sequence.text = icon.sequence;
+        return picture_count(assets, *cache, named);
+    };
+}
+
 #if defined(__linux__)
 void with_host(const std::string& address, const std::function<void()>& visit) {
     std::ostringstream progress;

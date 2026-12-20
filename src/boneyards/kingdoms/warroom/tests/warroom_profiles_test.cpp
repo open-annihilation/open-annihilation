@@ -237,6 +237,7 @@ void check_view(const std::filesystem::path& folder) {
     check_told(
         run,
         "Multiplayer screen byupdateconsole\n"
+        "Multiplayer screen bywarconsole\n"
         "Multiplayer screen byviewprofiledialogue\n"
     );
     OA_CHECK(moved > 0);
@@ -289,6 +290,7 @@ void check_edits(const std::filesystem::path& folder) {
     check_told(
         run,
         "Multiplayer screen byupdateconsole\n"
+        "Multiplayer screen bywarconsole\n"
         "Multiplayer screen byprofileeditdialogue\n"
         "Multiplayer screen byeditregistrationdialogue\n"
         "Multiplayer screen ok\n"
@@ -296,7 +298,7 @@ void check_edits(const std::filesystem::path& folder) {
         "Multiplayer screen byprofileeditdialogue\n"
         "Multiplayer screen ok\n"
         "Profile could not be updated.\nTry again later.\n"
-        "Multiplayer screen byupdateconsole\n"
+        "Multiplayer screen bywarconsole\n"
     );
     OA_CHECK(
         run.changes ==
@@ -329,10 +331,10 @@ void check_password_hidden(const std::filesystem::path& folder) {
     const Run none = typed_password(folder, "");
     OA_CHECK(narrow.picture == wide.picture);
     OA_CHECK(wide.picture != two.picture && two.picture != none.picture);
-    // The address the server gave is in its box before anything is typed.
+    // The address the server gave starts at its box's left before anything is typed.
     std::size_t bright = 0;
     for (std::size_t y = 252; y < 274; ++y)
-        for (std::size_t x = 240; x < 400; ++x) {
+        for (std::size_t x = 133; x < 293; ++x) {
             const std::size_t at = (y * kColumns + x) * 3;
             bright += std::ranges::all_of(none.picture.substr(at, 3), [](char level) {
                 return static_cast<unsigned char>(level) > 200;
@@ -352,6 +354,7 @@ void check_affiliation(const std::filesystem::path& folder) {
     check_told(
         asked,
         "Multiplayer screen byupdateconsole\n"
+        "Multiplayer screen bywarconsole\n"
         "Multiplayer screen byprofileeditdialogue\n"
         "Multiplayer screen okcancel\n"
         "You are currently a member of a house. You may not change your affiliation while you "

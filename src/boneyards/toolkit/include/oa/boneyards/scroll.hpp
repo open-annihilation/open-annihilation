@@ -557,6 +557,21 @@ void list_box_select(List* list, int32_t index, const Access& access) {
     window_notify_parent(&access.window_of(*list), Access::scroll_rules.activated, 0, access);
 }
 
+/// Brings the selected row into view and lays the rows out again.
+template <class List, class Access>
+void list_reveal_selection(List* list, const Access& access) {
+    if (!access.can_select(list))
+        return;
+    const int32_t selected = access.selection_index(list);
+    const int32_t top = access.list_top(list);
+    const int32_t last = access.list_last(list);
+    if (selected < top)
+        access.set_list_top(list, selected);
+    else if (last < selected)
+        access.set_list_top(list, scroll_add(scroll_sub(top, last), selected));
+    list_layout(list, access);
+}
+
 /// Scrolls from the slider or selects a visible row through the list's handler.
 /// Change notices also go to the parent when the row lies outside the view.
 template <class List, class Note, class Access>

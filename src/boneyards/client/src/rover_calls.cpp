@@ -514,6 +514,12 @@ void rover_call_send_page_by_name(const char* user_name, const char* message) {
         g_module.table->send_page_by_name(user_name, message);
 }
 
+void rover_call_send_page_by_id(int32_t user_id, const char* message) {
+    TableCall call;
+    if (g_module.table != nullptr)
+        g_module.table->send_page_by_id(user_id, message);
+}
+
 void rover_call_set_latency_reply_flags(uint32_t flags) {
     TableCall call;
     if (g_module.table != nullptr)
@@ -614,6 +620,12 @@ void rover_call_locate_game(const char* name, RoverGameLocatedFn located) {
     TableCall call;
     if (g_module.table != nullptr)
         g_module.table->locate_target(name, located);
+}
+
+void rover_call_request_areas(uint32_t area_mask, uint32_t area_id, RoverAreaListFn areas) {
+    TableCall call;
+    if (g_module.table != nullptr)
+        g_module.table->request_areas(area_mask, area_id, areas);
 }
 
 void rover_call_create_room(

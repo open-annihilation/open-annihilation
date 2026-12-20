@@ -530,6 +530,12 @@ void rover_call_get_file_server(int32_t server_type, RoverFileServer* out_server
 /// @param message text of the page
 void rover_call_send_page_by_name(const char* user_name, const char* message);
 
+/// Pages a user by id (slot 42), as a reply to a page does.
+///
+/// @param user_id user paged
+/// @param message text of the page
+void rover_call_send_page_by_id(int32_t user_id, const char* message);
+
 /// Sets the latency reply flags (slot 43).
 ///
 /// @param flags flag bits; only bits 0..7 are used
@@ -632,6 +638,13 @@ void rover_call_locate_player(const char* username, RoverLocateFn located);
 /// @param name text the battles' names are searched for
 /// @param located callback with each answer
 void rover_call_locate_game(const char* name, RoverGameLocatedFn located);
+
+/// Asks for the chat areas whose ids match under a mask (slot 68).
+///
+/// @param area_mask bits of an area's id that are compared
+/// @param area_id value those bits must have
+/// @param areas callback with each area
+void rover_call_request_areas(uint32_t area_mask, uint32_t area_id, RoverAreaListFn areas);
 
 /// Creates a chat room (slot 69).
 ///

@@ -19,7 +19,7 @@ Target `oa-boneyards-kingdoms-warroom`, header `oa/boneyards/kingdoms_warroom.hp
 
 - `oa_extension_init_kingdoms_warroom` (`GAME kingdoms`): fills `oa::kingdoms::app::Extension` (`honours_option`, `run_paths`, `network_available`, `online_entry`, `online_pump`, `online_dialogue`, `online_leave`, `shutdown`).
 - `oa_extension_init_kingdoms_warroom_shell` (`SHELL_INIT`): reads `--boneyards-replay` and `--boneyards-server` on the shell table and leaves them for Total Annihilation's extension to take.
-- `WarRoomSession`: owns the session lifecycle (`configure`, `open`, `login`, `pump`, `leave`, `shutdown`) and the profile dialogues (`profiles`). A console opens them with `profiles().view(user_id)` and `profiles().edit()`.
+- `WarRoomSession`: owns the session lifecycle (`configure`, `open`, `login`, `pump`, `leave`, `shutdown`), and the [War Room console](../ui/screens/by-war/README.md), which opens when the dossier arrives and receives the areas, gatherings, members, lines and alerts the client reports. It also owns the profile dialogues (`profiles`): a console opens them with `profiles().view(user_id)`, as the War Room console's menu does, and `profiles().edit()`. `dialogue` joins the two in `FrontDialogue`, the one dialogue the game's multiplayer screens show.
 
 ## Options
 
@@ -35,4 +35,5 @@ Target `oa-boneyards-kingdoms-warroom`, header `oa/boneyards/kingdoms_warroom.hp
 
 ## Known limitations
 
-- The session lifecycle, the first console's entry and the profile dialogues are active here. The session also keeps the area's battle list with Kingdoms' rules ([by-battles](../ui/screens/by-battles/README.md)) and binds the service's battle events to it; the dialogues that draw it follow in their own module. The consoles whose buttons open the profiles, the interactive login console, chat rooms, houses and Darien Crusades screens follow in their own modules.
+- The session keeps the area's battle list with Kingdoms' rules ([by-battles](../ui/screens/by-battles/README.md)) and binds the service's battle events to it; the dialogues that draw it follow in their own module.
+- The interactive login console, houses and Darien Crusades screens follow in their own modules. No console opens one's own profile for editing yet.

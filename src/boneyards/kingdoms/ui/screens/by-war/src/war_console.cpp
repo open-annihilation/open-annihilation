@@ -1,0 +1,1061 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The War Room console over the shared chat console, which keeps the members,
+// the silenced players, the whisper lock and the typed commands. This file
+// keeps the areas and gatherings, and says what the installed screens show.
+// The game's multiplayer screens draw them and route the player's input.
+#include "oa/boneyards/kingdoms_ui_screens_by_war.hpp"
+
+#include "chat_text.hpp"
+#include "room_tree.hpp"
+
+#include "oa/boneyards/screens/chat.hpp"
+#include "oa/boneyards/utf8.hpp"
+#include "oa/formats/gui.hpp"
+#include "oa/kingdoms/ui/gui/panel_parts.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <deque>
+#include <iterator>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace oa::boneyards::kingdoms_ui_screens_by_war {
+namespace {
+
+using formats::gui::Kind;
+using formats::gui::Widget;
+namespace shown = oa::kingdoms::ui::screens_multiplayer;
+namespace panels = oa::kingdoms::ui::gui::panel;
+
+constexpr std::string_view kConsoleScreen = "bywarconsole";
+constexpr std::string_view kPeopleScreen = "bywarpeoplewindow";
+constexpr std::string_view kGatheringScreen = "bywargatheringwindow";
+constexpr std::string_view kPageScreen = "bywarplayerpagedialogue";
+constexpr std::string_view kMessageScreen = "bypagemessagedialogue";
+constexpr std::string_view kMenuScreen = "rc3line";
+
+constexpr std::string_view kChatList = "ChatResults";
+constexpr std::string_view kPeopleList = "PeopleList";
+constexpr std::string_view kRoomList = "ChatRoomList";
+constexpr std::string_view kChatEntry = "ChatEntry";
+constexpr std::string_view kReplyCaption = "ReplyCaption";
+constexpr std::string_view kMenuShade = "MenuShade";
+
+constexpr const char* kTextFont = "Times New Roman (100).gaf";
+constexpr const char* kShadowFont = "B_Times New Roman (100).gaf";
+constexpr const char* kAreaFont = "B_Times New Roman (100B).gaf";
+
+constexpr const char* kWelcome = "<Welcome to the TA Kingdoms Boneyards OPEN BETA. Use the help in "
+                                 "the lower right hand corner of the screen if you get stuck.>";
+constexpr const char* kNoRoomTitle = "War Room";
+constexpr const char* kUnknownName = "UNK";
+constexpr const char* kReplyName = "<Reply to Page>";
+
+/// The chat areas the War Room lists are those with this bit of their id clear.
+constexpr uint32_t kOtherAreas = 0x2000;
+/// The area of the gatherings everybody can enter.
+constexpr uint32_t kFirstArea = 1;
+
+constexpr int32_t kChatWidth = 0x130; ///< where a chat line breaks
+
+/// The marks under and over a person's row.
+constexpr shown::DialogueColour kChosenRow{0x50, 100, 0x5a, 100};
+constexpr shown::DialogueColour kLockedRow{0xbe, 0xaf, 0x5a, 100};
+constexpr shown::DialogueColour kSilencedRow{0x32, 0x32, 0x32, 0x96};
+
+/// States of a button, a tab and a check box in the screen files.
+constexpr int32_t kDisabled = 0;
+constexpr int32_t kPressed = 1;
+constexpr int32_t kRaised = 2;
+constexpr int32_t kClear = 3;
+constexpr int32_t kTicked = 4;
+
+/// The way out turns while the player waits for an answer: its first and last pictures.
+constexpr int32_t kFirstTurn = 3;
+constexpr int32_t kLastTurn = 0x15;
+constexpr uint32_t kTurnMs = 33;
+
+/// Captions: at the left or in the middle, centred between top and bottom.
+constexpr int32_t kLeft = 1;
+constexpr int32_t kMiddle = 0;
+
+/// A colour written as red, green, blue and opacity.
+constexpr int32_t kPlainColour = 3;
+
+constexpr int32_t kNameLimit = 15;
+constexpr int32_t kMessageLimit = 255;
+
+enum class Tab : uint8_t { people, gatherings };
+enum class Order : uint8_t { name, rank, time };
+
+/// Which panel takes the player's input.
+enum class Front : uint8_t { none, console, menu, page, message };
+
+/// Returns the colour of a chat line; none for the list's own white.
+std::optional<shown::DialogueColour> line_colour(LineStyle style) {
+    switch (style) {
+    case LineStyle::notice:
+        return shown::DialogueColour{0xff, 0x43, 0x3e};
+    case LineStyle::whisper:
+        return shown::DialogueColour{0x69, 0xb3, 0xd6};
+    case LineStyle::system:
+        return shown::DialogueColour{0x99, 0x99, 0x99};
+    case LineStyle::privileged:
+        return shown::DialogueColour{0x99, 0xe4, 0x59};
+    case LineStyle::intel:
+        return shown::DialogueColour{0xe6, 0xe6, 0xaa};
+    case LineStyle::plain:
+        break;
+    }
+    return std::nullopt;
+}
+
+/// Makes a caption that takes no press.
+Widget label(std::string_view name, const Widget& place, std::string_view font) {
+    Widget w;
+    w.kind = Kind::static_widget;
+    w.name.text = name;
+    w.x = place.x;
+    w.y = place.y;
+    w.width = place.width;
+    w.height = place.height;
+    w.font.name.text = font;
+    return w;
+}
+
+/// Returns an entry's text; empty when the panel has no such entry.
+std::string typed_in(Widget& panel, std::string_view name) {
+    const Widget* entry = panels::find(panel, name);
+    return entry != nullptr ? entry->edit_text.text : std::string{};
+}
+
+/// Puts a text in an entry.
+void fill_entry(Widget& panel, std::string_view name, const std::string& text) {
+    if (Widget* entry = panels::find(panel, name))
+        entry->edit_text = {static_cast<int32_t>(text.size()), text};
+}
+
+/// Writes a caption when it differs from the one there.
+/// @return true when it did
+bool write(Widget& panel, std::string_view name, std::string_view text) {
+    Widget* w = panels::find(panel, name);
+    if (w == nullptr || w->state < 0)
+        return false;
+    const auto state = static_cast<std::size_t>(w->state);
+    if (text == (state < w->texts.size() ? std::string_view(w->texts[state].text.text) : ""))
+        return false;
+    panels::caption(*w, text);
+    return true;
+}
+
+/// Changes a control's state when it differs.
+/// @return true when it did
+bool set_state(Widget& panel, std::string_view name, int32_t state) {
+    Widget* w = panels::find(panel, name);
+    return w != nullptr && std::exchange(w->state, state) != state;
+}
+
+/// Gives an entry the letters of the chat, at its left edge.
+void prepare_entry(Widget& panel, std::string_view name) {
+    if (Widget* w = panels::find(panel, name)) {
+        w->font.name.text = kTextFont;
+        panels::caption(*w, "", kLeft);
+    }
+}
+
+struct Page {
+    uint32_t reply_to{}; ///< the player a reply goes to, 0 for a page by name
+    bool fresh{};        ///< its panel has not been filled
+};
+
+struct MessageBox {
+    std::string text{};
+    uint32_t sender{}; ///< who can be answered, 0 for nobody
+    bool leaves{};     ///< the War Room closes with the box
+    bool fresh{true};  ///< its panel has not been filled
+};
+
+/// The menu of a person, and where it opens.
+struct PersonMenu {
+    uint32_t user{};
+    int32_t x{}, y{};
+};
+
+/// A list's rows and the number that changes with them.
+struct Rows {
+    std::vector<shown::DialogueRow> rows{};
+    uint32_t revision{};
+
+    void take(std::vector<shown::DialogueRow> made) {
+        if (made == rows)
+            return;
+        rows = std::move(made);
+        ++revision;
+    }
+};
+
+} // namespace
+
+struct WarConsole::State {
+    bool open{};
+    bool stands{};  ///< the console's panel has been loaded
+    bool leaving{}; ///< the player leaves the War Room
+    bool dirty{true};
+    uint32_t clock_ms{};
+
+    BoneyardsService service{};
+    SessionRecord record{};
+    kingdoms_ui_screens_by_profile::ProfileDialogues* profiles{};
+    screens::ChatSession session{};
+    screens::ChatConsole chat{};
+    screens::ChatRules rules{};
+
+    RoomTree tree{};
+    uint32_t opened_area{};
+    bool wants_default{};    ///< enter a gathering of wanted_area once it is listed
+    uint32_t wanted_area{};  ///< the area whose list is awaited, 0 for none
+    bool entering_default{}; ///< the entry under way is to a gathering nobody named
+    std::string title{};
+    std::pair<uint32_t, uint32_t> previous{}; ///< the gathering to go back to
+
+    std::vector<ChatLine> lines{};
+    Tab tab{Tab::people};
+    Order order{Order::name};
+    std::vector<uint32_t> people{}; ///< the people list's rows
+    Rows chat_rows{}, people_rows{}, room_rows{};
+    std::array<shown::DialogueList, 3> lists{};
+
+    std::string last_paged{};
+    std::optional<Page> page{};
+    std::optional<PersonMenu> menu{};
+    std::deque<MessageBox> messages{};
+
+    int32_t rest{}; ///< the way out's picture while nothing is awaited
+    Widget reply{}; ///< the message box's tick as installed
+
+    // ---- What the console keeps ----
+
+    void changed() { dirty = true; }
+
+    void say(std::string_view text, LineStyle style) {
+        // A list keeps no more rows than this.
+        constexpr std::size_t kept_lines = 500;
+        if (lines.size() == kept_lines)
+            lines.erase(lines.begin());
+        lines.push_back({std::string(text), style});
+        changed();
+    }
+
+    void tell(std::string text, uint32_t sender = 0, bool leaves = false) {
+        messages.push_back({std::move(text), sender, leaves});
+    }
+
+    /// Runs the typed commands this console has beyond +whisper and +page.
+    bool command(std::string_view word) {
+        const auto is = [&](std::string_view name) {
+            return !name_before(word, name) && !name_before(name, word);
+        };
+        if (is("+sortpeoplebyname")) {
+            order = Order::name;
+            say("<Sorting people list by Name>", LineStyle::system);
+        } else if (is("+sortpeoplebyrank")) {
+            order = Order::rank;
+            say("<Sorting people list by Rank>", LineStyle::system);
+        } else if (is("+sortpeoplebytime")) {
+            order = Order::time;
+            say("<Sorting people list by Time on>", LineStyle::system);
+        } else
+            return false;
+        return true;
+    }
+
+    void start() {
+        screens::ChatUi ui{};
+        ui.user = this;
+        ui.print_line = [](void* user, const char* text, int32_t color, bool) {
+            static_cast<State*>(user)->say(text, static_cast<LineStyle>(color));
+        };
+        ui.message_box = [](void* user, const char* text) {
+            static_cast<State*>(user)->tell(text);
+        };
+        session.system_font = static_cast<int32_t>(LineStyle::system);
+        session.self_user_id = record.user_id;
+        session.area_id = record.area_id != 0 ? record.area_id : kFirstArea;
+        screens::chat_console_init(&chat, &session, &service, ui);
+        rules.whisper_prefix = kWhisperMark;
+        rules.whisper_color = static_cast<int32_t>(LineStyle::whisper);
+        rules.quiet = true;
+        rules.any_member_icon = true;
+        rules.command = [](screens::ChatConsole* console, const char* word) {
+            return static_cast<State*>(console->ui.user)->command(word);
+        };
+        chat.rules = &rules;
+        title = kNoRoomTitle;
+        say(kWelcome, LineStyle::system);
+        ask_for_default(session.area_id);
+    }
+
+    // ---- Gatherings ----
+
+    /// Lists the areas, and enters a gathering of one of them when its list is complete.
+    void ask_for_default(uint32_t area) {
+        wants_default = true;
+        wanted_area = area;
+        service.request_areas(service.user, kOtherAreas, 0);
+        service.request_room_list(service.user, area);
+        changed();
+    }
+
+    [[nodiscard]] bool waiting() const { return session.pending_room_id != 0 || wanted_area != 0; }
+
+    /// Asks to enter a gathering. Nothing is asked while an answer is awaited.
+    void enter(const Room& room, bool by_default) {
+        if (session.pending_room_id != 0)
+            return;
+        previous = {session.area_id, session.room_id};
+        if (session.room_id != 0) {
+            if (!screens::chat_go_to_room(&chat, room.area, room.id, nullptr, room.name.c_str()))
+                return;
+        } else {
+            session.pending_area_id = room.area;
+            session.pending_room_id = room.id;
+            utf8::copy(
+                session.pending_room_name, sizeof session.pending_room_name, room.name.c_str(), 0
+            );
+            service.join_room(service.user, room.area, room.id, nullptr, room.name.c_str());
+        }
+        entering_default = by_default;
+        changed();
+    }
+
+    void listed(uint32_t area, bool last) {
+        changed();
+        if (!last || area != wanted_area)
+            return;
+        wanted_area = 0;
+        if (!std::exchange(wants_default, false))
+            return;
+        if (const Room* room = tree.default_room(area))
+            enter(*room, true);
+    }
+
+    void entered() {
+        if (Room* old = tree.find(session.area_id, session.room_id))
+            old->people = std::max(0, chat.player_count - 1);
+        const uint32_t area = session.pending_area_id;
+        title = session.pending_room_name;
+        session.area_id = area;
+        screens::chat_enter_pending_room(&chat);
+        opened_area = 0;
+        tree.keep_rooms_of(area);
+        say("<Entered Gathering: " + title + ">", LineStyle::system);
+    }
+
+    /// The player is in no gathering: goes back to the last one, or to one of the first area.
+    void refused() {
+        const uint32_t area = session.pending_area_id;
+        const bool was_default = std::exchange(entering_default, false);
+        session.pending_room_id = 0;
+        screens::chat_enter_pending_room(&chat);
+        title = kNoRoomTitle;
+        if (was_default && area == kFirstArea) {
+            tell("The Boneyards is too busy right now.\nPlease try again, later.", 0, true);
+            return;
+        }
+        if (const Room* room =
+                previous.second != 0 ? tree.find(previous.first, previous.second) : nullptr) {
+            tell("Failed to enter Gathering.\nReturning to Previous Gathering.");
+            enter(*room, false);
+            return;
+        }
+        tell("Failed to enter Gathering.\nReturning to default gathering.");
+        session.area_id = kFirstArea;
+        ask_for_default(kFirstArea);
+    }
+
+    [[nodiscard]] int32_t people_in(const Room& room) const {
+        const bool here = room.area == session.area_id && room.id == session.room_id;
+        return here ? chat.player_count : room.people;
+    }
+
+    void press_room(int32_t row) {
+        const auto rooms = tree.rows(session.area_id, opened_area);
+        const auto at = static_cast<std::size_t>(row);
+        if (at >= rooms.size())
+            return;
+        if (const Area* area = rooms[at].area) {
+            if (area->id == session.area_id)
+                return;
+            opened_area = opened_area == area->id ? 0 : area->id;
+            if (opened_area != 0)
+                service.request_room_list(service.user, opened_area);
+            changed();
+            return;
+        }
+        const Room room = *rooms[at].room;
+        if (room.area == session.area_id && room.id == session.room_id)
+            return;
+        if (room.password)
+            tell("This gathering needs a password.");
+        else
+            enter(room, false);
+    }
+
+    // ---- People ----
+
+    void sort_people() {
+        people.clear();
+        const std::span<const screens::ChatPlayer> players(chat.players, chat.player_total);
+        std::vector<const screens::ChatPlayer*> sorted;
+        for (const auto& player : players)
+            sorted.push_back(&player);
+        if (order == Order::name)
+            std::ranges::stable_sort(sorted, [](const auto* a, const auto* b) {
+                return name_before(a->name, b->name);
+            });
+        else if (order == Order::rank)
+            std::ranges::stable_sort(sorted, [](const auto* a, const auto* b) {
+                return a->user_icon > b->user_icon;
+            });
+        for (const auto* player : sorted)
+            people.push_back(player->user_id);
+    }
+
+    /// True for the staff, whose lines are green.
+    [[nodiscard]] static bool privileged(const screens::ChatPlayer* player) {
+        constexpr int32_t host_icon = 3, first_staff_icon = 0x2c;
+        return player && (player->user_icon == host_icon || player->user_icon >= first_staff_icon);
+    }
+
+    void open_page(uint32_t reply_to) { page = Page{reply_to, true}; }
+
+    void send_page(Widget& panel) {
+        const std::string text = typed_in(panel, "Message");
+        if (page->reply_to != 0)
+            service.page_user_id(service.user, page->reply_to, text.c_str());
+        else {
+            last_paged = typed_in(panel, "Name");
+            service.page_user(service.user, last_paged.c_str(), text.c_str());
+        }
+        page.reset();
+    }
+
+    /// Runs a line of the menu a person's row opens.
+    void run_menu(int32_t line) {
+        const uint32_t user = menu->user;
+        close_menu();
+        changed();
+        if (line == 0)
+            (void)profiles->view(user);
+        else if (line == 1)
+            screens::chat_set_whisper_lock(&chat, user, chat.whisper_lock_user != user);
+        else
+            (void)screens::chat_toggle_silence(&chat, user);
+    }
+
+    void not_here(std::string_view what) { tell(std::string(what) + " not in this build."); }
+
+    void close_menu() {
+        menu.reset();
+        changed();
+    }
+
+    // ---- What the lists hold ----
+
+    void fill_people() {
+        sort_people();
+        std::vector<shown::DialogueRow> rows;
+        for (const uint32_t user : people) {
+            const auto* player = screens::chat_find_player(&chat, user);
+            shown::DialogueRow row;
+            row.text = player->name;
+            row.font = kShadowFont;
+            row.before = {
+                "png ranks/BYPlayerRankIcons.tsf", "BYPlayerRankIcons", player->user_icon
+            };
+            row.after = {"BYIconsLatency.Gaf", "Latency_Icons", player->latency_icon - 1};
+            if (menu && menu->user == user)
+                row.shade = kChosenRow;
+            if (player->whisper_locked)
+                row.second_shade = kLockedRow;
+            if (player->silenced)
+                row.cover = kSilencedRow;
+            rows.push_back(std::move(row));
+        }
+        people_rows.take(std::move(rows));
+    }
+
+    void fill_rooms() {
+        std::vector<shown::DialogueRow> rows;
+        for (const auto& [area, room] : tree.rows(session.area_id, opened_area)) {
+            shown::DialogueRow row;
+            row.text = area != nullptr ? area->name : room->name;
+            row.font = kAreaFont;
+            if (area == nullptr) {
+                const bool here = room->area == session.area_id && room->id == session.room_id;
+                row.font = here ? kTextFont : kShadowFont;
+                row.count = std::to_string(people_in(*room));
+            }
+            rows.push_back(std::move(row));
+        }
+        room_rows.take(std::move(rows));
+    }
+
+    void fill_chat() {
+        std::vector<shown::DialogueRow> rows;
+        for (const ChatLine& line : lines) {
+            shown::DialogueRow row;
+            row.text = line.text;
+            row.font = kTextFont;
+            row.colour = line_colour(line.style);
+            rows.push_back(std::move(row));
+        }
+        chat_rows.take(std::move(rows));
+    }
+
+    void fill_lists() {
+        if (!std::exchange(dirty, false))
+            return;
+        fill_chat();
+        fill_people();
+        fill_rooms();
+        const auto list = [](std::string_view name, shown::DialogueRows shape, const Rows& rows) {
+            shown::DialogueList made;
+            made.control = name;
+            made.shape = shape;
+            made.rows = rows.rows;
+            made.revision = rows.revision;
+            return made;
+        };
+        lists = {
+            list(kChatList, shown::DialogueRows::wrapped, chat_rows),
+            list(kPeopleList, shown::DialogueRows::people, people_rows),
+            list(kRoomList, shown::DialogueRows::counted, room_rows),
+        };
+        lists.front().follows = true;
+        lists.front().wrap = kChatWidth;
+    }
+
+    // ---- The installed screens ----
+
+    [[nodiscard]] Front front() const {
+        if (!open)
+            return Front::none;
+        // The console opens first, and everything else stands on it.
+        if (!stands)
+            return Front::console;
+        if (!messages.empty())
+            return Front::message;
+        if (page)
+            return Front::page;
+        return menu ? Front::menu : Front::console;
+    }
+
+    void open_console(Widget& panel) {
+        stands = true;
+        prepare_entry(panel, kChatEntry);
+        if (Widget* back = panels::find(panel, "Back"); back && back->frames.size() > kRaised)
+            rest = back->frames[kRaised].frame;
+        Widget* quick = panels::find(panel, "Quickplay");
+        if (quick != nullptr && !record.matchmaking_enabled) {
+            quick->state = kDisabled;
+            quick->help.text.text = "Quick Play (Coming Soon)";
+        }
+    }
+
+    /// Turns the way out while an answer is awaited.
+    bool turn_way_out(Widget& panel) const {
+        Widget* back = panels::find(panel, "Back");
+        if (back == nullptr || back->frames.size() <= kRaised)
+            return false;
+        constexpr uint32_t turns = kLastTurn - kFirstTurn + 1;
+        const int32_t frame =
+            waiting() ? kFirstTurn + static_cast<int32_t>(clock_ms / kTurnMs % turns) : rest;
+        return std::exchange(back->frames[kRaised].frame, frame) != frame;
+    }
+
+    bool show_console(Widget& panel) const {
+        bool differs = write(panel, "GatheringName", title);
+        differs |= set_state(panel, "People", tab == Tab::people ? kPressed : kRaised);
+        differs |= set_state(panel, "Gatherings", tab == Tab::gatherings ? kPressed : kRaised);
+        return turn_way_out(panel) || differs;
+    }
+
+    static void prepare_page(Widget& panel) {
+        // Only a house's own page goes to the whole house.
+        std::erase_if(panel.children, [](const Widget& w) {
+            return w.name.text == "PageAll" || w.name.text == "invisostatic";
+        });
+        prepare_entry(panel, "Name");
+        prepare_entry(panel, "Message");
+    }
+
+    bool show_page(Widget& panel) {
+        const bool fresh = std::exchange(page->fresh, false);
+        if (fresh) {
+            const bool answers = page->reply_to != 0;
+            fill_entry(panel, "Message", "");
+            fill_entry(panel, "Name", answers ? "" : last_paged);
+            // The one who is answered cannot be changed.
+            if (Widget* name = panels::find(panel, "Name")) {
+                name->kind = answers ? Kind::static_widget : Kind::single_edit;
+                panels::caption(*name, answers ? kReplyName : "");
+            }
+        }
+        const bool ready = !typed_in(panel, "Message").empty() &&
+                           (page->reply_to != 0 || !typed_in(panel, "Name").empty());
+        return set_state(panel, "Okay", ready ? kRaised : kDisabled) || fresh;
+    }
+
+    void prepare_message(Widget& panel) {
+        const Widget* tick = panels::find(panel, "Reply");
+        if (tick == nullptr)
+            return;
+        reply = *tick;
+        constexpr int32_t caption_gap = 19;
+        Widget words = label(kReplyCaption, reply, reply.font.name.text);
+        words.x += caption_gap;
+        panels::caption(words, "", kLeft);
+        panel.children.push_back(std::move(words));
+        messages.front().fresh = true;
+    }
+
+    bool show_message(Widget& panel) {
+        MessageBox& box = messages.front();
+        if (!std::exchange(box.fresh, false))
+            return false;
+        write(panel, "Message", box.text);
+        write(panel, kReplyCaption, box.sender != 0 ? reply.help.text.text : "");
+        if (Widget* tick = panels::find(panel, "Reply")) {
+            *tick = reply;
+            tick->state = kClear;
+            if (box.sender == 0) {
+                tick->frames.clear();
+                tick->width = 0;
+            }
+        }
+        return true;
+    }
+
+    /// Places the menu at the pointer, on the screen, with its words in it.
+    void prepare_menu(Widget& panel) const {
+        constexpr int32_t screen_width = 640, screen_height = 480;
+        panels::offset(
+            panel,
+            std::min(menu->x, screen_width - panel.width) - panel.x,
+            std::min(menu->y, screen_height - panel.height) - panel.y
+        );
+        const std::string captions[] = {
+            "View Profile",
+            chat.whisper_lock_user == menu->user ? "Whisper UnLock" : "Whisper Lock",
+            screens::chat_is_silenced(&chat, menu->user) ? "Un-Mute User" : "Mute User",
+        };
+        int number = 0;
+        for (const std::string& caption : captions) {
+            Widget* line = panels::find(panel, std::to_string(++number));
+            if (line == nullptr)
+                continue;
+            // The lines are words alone.
+            line->frames.clear();
+            line->sounds.resize(1);
+            line->sounds.front().name.text = "menubutton.wav";
+            Widget words = label(caption, *line, kTextFont);
+            panels::caption(words, caption, kMiddle);
+            panel.children.push_back(std::move(words));
+        }
+        Widget shade;
+        shade.kind = Kind::framed_window;
+        shade.name.text = kMenuShade;
+        shade.fill_client = 1;
+        shade.colour.kind = kPlainColour;
+        const int32_t parts[] = {
+            kChosenRow.red, kChosenRow.green, kChosenRow.blue, kChosenRow.opacity
+        };
+        std::ranges::copy(parts, std::begin(shade.colour.component));
+        panel.children.insert(panel.children.begin(), std::move(shade));
+    }
+
+    /// Shades the line of the menu under the pointer.
+    static void point_at_line(Widget& panel, std::string_view name) {
+        Widget* shade = panels::find(panel, kMenuShade);
+        const Widget* line = name.empty() ? nullptr : panels::find(panel, name);
+        if (shade == nullptr)
+            return;
+        shade->x = line != nullptr ? line->x : panel.x;
+        shade->y = line != nullptr ? line->y : panel.y;
+        shade->width = line != nullptr ? line->width : 0;
+        shade->height = line != nullptr ? line->height : 0;
+    }
+
+    // ---- What the buttons do ----
+
+    void close_message() {
+        leaving = leaving || messages.front().leaves;
+        messages.pop_front();
+    }
+
+    void press_message(Widget& panel, std::string_view name) {
+        if (name != "Ok" && name != "Cancel")
+            return;
+        const Widget* tick = panels::find(panel, "Reply");
+        const uint32_t sender = messages.front().sender;
+        const bool answers =
+            name == "Ok" && sender != 0 && tick != nullptr && tick->state == kTicked;
+        close_message();
+        if (answers)
+            open_page(sender);
+    }
+
+    void press_page(Widget& panel, std::string_view name) {
+        if (name == "Okay")
+            send_page(panel);
+        else if (name == "Cancel")
+            page.reset();
+    }
+
+    void press_console(std::string_view name) {
+        static constexpr std::pair<std::string_view, std::string_view> left_out[] = {
+            {"GatherAction", "New gatherings are"},
+            {"Battles", "Battles are"},
+            {"Locator", "The locator is"},
+            {"Metagame", "The Darien Crusades are"},
+            {"News", "The news is"},
+            {"Help", "The online help is"},
+            {"Quickplay", "Quick Play is"},
+        };
+        if (name == "Back")
+            leaving = true;
+        else if (name == "People" || name == "Gatherings")
+            tab = name == "People" ? Tab::people : Tab::gatherings;
+        else if (name == "PageAction")
+            open_page(0);
+        else
+            for (const auto& [button, what] : left_out)
+                if (name == button)
+                    not_here(what);
+    }
+};
+
+WarConsole::WarConsole() : state_(std::make_unique<State>()) {
+}
+
+WarConsole::~WarConsole() = default;
+
+void WarConsole::open(
+    const BoneyardsService& service,
+    const SessionRecord& session,
+    kingdoms_ui_screens_by_profile::ProfileDialogues& profiles
+) {
+    state_ = std::make_unique<State>();
+    State& s = *state_;
+    s.service = service;
+    s.record = session;
+    s.profiles = &profiles;
+    s.open = true;
+    s.start();
+}
+
+void WarConsole::close() {
+    state_ = std::make_unique<State>();
+}
+
+bool WarConsole::is_open() const noexcept {
+    return state_->open;
+}
+
+void WarConsole::pump(uint32_t clock_ms) {
+    state_->clock_ms = clock_ms;
+}
+
+void WarConsole::area_listed(uint32_t area_id, const char* name) {
+    if (!state_->open)
+        return;
+    state_->tree.put(Area{area_id, name != nullptr ? name : ""});
+    state_->changed();
+}
+
+void WarConsole::room_listed(
+    bool gone,
+    uint32_t area_id,
+    uint32_t room_id,
+    const char* name,
+    bool password,
+    int32_t people,
+    bool last
+) {
+    if (!state_->open)
+        return;
+    if (gone)
+        state_->tree.remove(area_id, room_id);
+    else if (room_id != 0)
+        state_->tree.put(Room{area_id, room_id, name != nullptr ? name : "", people, password});
+    state_->listed(area_id, last);
+}
+
+void WarConsole::room_entered(int32_t result) {
+    if (!state_->open || state_->session.pending_room_id == 0)
+        return;
+    if (result == 0) {
+        state_->entering_default = false;
+        state_->entered();
+    } else
+        state_->refused();
+}
+
+void WarConsole::room_member(
+    bool left,
+    uint32_t user_id,
+    const char* name,
+    int32_t latency,
+    int32_t icon,
+    int32_t rank,
+    const char* allegiance
+) {
+    if (!state_->open)
+        return;
+    screens::chat_update_player(
+        &state_->chat,
+        left ? screens::PlayerListChange::left : screens::PlayerListChange::joined,
+        user_id,
+        name != nullptr ? name : "",
+        latency,
+        icon,
+        rank,
+        allegiance != nullptr ? allegiance : ""
+    );
+    if (left && state_->menu && state_->menu->user == user_id)
+        state_->close_menu();
+    state_->changed();
+}
+
+void WarConsole::chat_message(uint32_t user_id, const char* text) {
+    State& s = *state_;
+    if (!s.open || text == nullptr || screens::chat_is_silenced(&s.chat, user_id))
+        return;
+    const auto* player = screens::chat_find_player(&s.chat, user_id);
+    const ChatLine line =
+        spoken_line(player ? player->name : kUnknownName, text, State::privileged(player));
+    s.say(line.text, line.style);
+}
+
+void WarConsole::alert(const AlertReport& alert) {
+    State& s = *state_;
+    if (!s.open || alert.text == nullptr)
+        return;
+    if (alert.kind == static_cast<int32_t>(AlertKind::message_box))
+        s.tell(alert.text);
+    else if (
+        alert.kind == static_cast<int32_t>(AlertKind::page) &&
+        !screens::chat_is_silenced(&s.chat, alert.sender_id)
+    )
+        s.tell(alert.text, alert.sender_id);
+}
+
+std::string_view WarConsole::screen() const {
+    switch (state_->front()) {
+    case Front::console:
+        return kConsoleScreen;
+    case Front::menu:
+        return kMenuScreen;
+    case Front::page:
+        return kPageScreen;
+    case Front::message:
+        return kMessageScreen;
+    case Front::none:
+        break;
+    }
+    return {};
+}
+
+void WarConsole::opened(Widget& panel, const AssetStore& /*files*/) {
+    State& s = *state_;
+    switch (s.front()) {
+    case Front::console:
+        s.open_console(panel);
+        break;
+    case Front::menu:
+        s.prepare_menu(panel);
+        break;
+    case Front::page:
+        State::prepare_page(panel);
+        (void)s.show_page(panel);
+        break;
+    case Front::message:
+        s.prepare_message(panel);
+        break;
+    case Front::none:
+        break;
+    }
+}
+
+bool WarConsole::refresh(Widget& panel, const AssetStore& /*files*/) {
+    State& s = *state_;
+    switch (s.front()) {
+    case Front::console:
+        return s.show_console(panel);
+    case Front::page:
+        return s.show_page(panel);
+    case Front::message:
+        return s.show_message(panel);
+    case Front::menu:
+    case Front::none:
+        break;
+    }
+    return false;
+}
+
+bool WarConsole::refresh_under(std::string_view screen, Widget& panel) {
+    return state_->open && screen == kConsoleScreen && state_->show_console(panel);
+}
+
+void WarConsole::press(Widget& panel, std::string_view control) {
+    State& s = *state_;
+    switch (s.front()) {
+    case Front::console:
+        s.press_console(control);
+        break;
+    case Front::menu:
+        for (const std::string_view line : {"1", "2", "3"})
+            if (control == line) {
+                s.run_menu(line.front() - '1');
+                break;
+            }
+        break;
+    case Front::page:
+        s.press_page(panel, control);
+        break;
+    case Front::message:
+        s.press_message(panel, control);
+        break;
+    case Front::none:
+        break;
+    }
+}
+
+void WarConsole::press_row(
+    Widget& /*panel*/, std::string_view list, const shown::DialogueRowPress& pressed
+) {
+    State& s = *state_;
+    if (list == kRoomList) {
+        if (!pressed.secondary && !pressed.twice)
+            s.press_room(pressed.row);
+        return;
+    }
+    const auto row = static_cast<std::size_t>(pressed.row);
+    if (list != kPeopleList || row >= s.people.size())
+        return;
+    if (pressed.secondary) {
+        s.menu = PersonMenu{s.people[row], pressed.x, pressed.y};
+        s.changed();
+    } else if (pressed.twice)
+        (void)s.profiles->view(s.people[row]);
+}
+
+void WarConsole::pressed_away() {
+    if (state_->front() == Front::menu)
+        state_->close_menu();
+}
+
+void WarConsole::pointed(Widget& panel, std::string_view control) {
+    if (state_->front() == Front::menu)
+        State::point_at_line(panel, control);
+}
+
+bool WarConsole::entered(Widget& panel) {
+    State& s = *state_;
+    if (s.front() == Front::menu)
+        return true;
+    if (s.front() != Front::console)
+        return false;
+    utf8::copy(
+        s.chat.input, sizeof s.chat.input, typed_in(panel, kChatEntry).c_str(), kMessageLimit
+    );
+    (void)screens::chat_submit_input(&s.chat);
+    fill_entry(panel, kChatEntry, s.chat.input);
+    s.changed();
+    return true;
+}
+
+bool WarConsole::holds(std::string_view screen) const {
+    const State& s = *state_;
+    if (screen == kMenuScreen)
+        return s.menu.has_value();
+    if (screen == kPageScreen)
+        return s.page.has_value();
+    if (screen == kMessageScreen)
+        return !s.messages.empty();
+    return screen != kConsoleScreen || s.open;
+}
+
+void WarConsole::dismiss() {
+    State& s = *state_;
+    switch (s.front()) {
+    case Front::console:
+        s.open = false;
+        break;
+    case Front::menu:
+        s.close_menu();
+        break;
+    case Front::page:
+        s.page.reset();
+        break;
+    case Front::message:
+        s.close_message();
+        break;
+    case Front::none:
+        break;
+    }
+}
+
+shown::DialogueNotice WarConsole::take_notice() {
+    return {};
+}
+
+void WarConsole::agree() {
+}
+
+std::size_t WarConsole::text_limit(std::string_view control) const {
+    return control == "Name" ? kNameLimit : kMessageLimit;
+}
+
+bool WarConsole::masked(std::string_view /*control*/) const {
+    return false;
+}
+
+std::span<const shown::DialoguePicture> WarConsole::pictures() const {
+    return {};
+}
+
+shown::DialogueScroll WarConsole::scroll() const {
+    return {};
+}
+
+void WarConsole::scroll_to(int32_t /*position*/) {
+}
+
+std::span<const shown::DialogueList> WarConsole::lists() const {
+    if (!state_->open)
+        return {};
+    state_->fill_lists();
+    return state_->lists;
+}
+
+shown::DialogueWindow WarConsole::window() const {
+    if (!state_->open)
+        return {};
+    return {kConsoleScreen, state_->tab == Tab::people ? kPeopleScreen : kGatheringScreen};
+}
+
+bool WarConsole::leaves() {
+    return std::exchange(state_->leaving, false);
+}
+
+} // namespace oa::boneyards::kingdoms_ui_screens_by_war

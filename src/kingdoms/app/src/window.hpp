@@ -75,6 +75,10 @@ class Window {
     /// Shows the cursor picture at its centre hotspot, or hides it for software drawing.
     bool show_cursor(const oa::kingdoms::present::surface::Frame* picture);
 
+    /// Takes typed text as text events while a field of the menu wants it, and stops after.
+    /// @param on true while a field takes text
+    void accept_text(bool on);
+
     /// Publishes the main menu buttons using the presented frame's coordinates.
     ///
     /// @param buttons the visible menu controls, empty while covered

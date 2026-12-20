@@ -6,13 +6,17 @@
 // Tester (5); every other account does not see it. The in-game registration
 // form is on screen when its release constant is set or the BetaLoginUX
 // setting is set. A finished feature is left on screen for every account
-// and its constant is removed, as QuickPlay and the Locator are.
+// and its constant is removed, as Total Annihilation's QuickPlay and the
+// Locator are. Kingdoms' Quick Play is gated as Matchmaking is.
 #pragma once
 
 #include <cstdint>
 
 #ifndef OA_BONEYARDS_MATCHMAKING_RELEASED
 #define OA_BONEYARDS_MATCHMAKING_RELEASED 0
+#endif
+#ifndef OA_BONEYARDS_QUICKPLAY_RELEASED
+#define OA_BONEYARDS_QUICKPLAY_RELEASED 0
 #endif
 #ifndef OA_BONEYARDS_REGISTRATION_FORM_RELEASED
 #define OA_BONEYARDS_REGISTRATION_FORM_RELEASED 0
@@ -30,6 +34,7 @@ inline constexpr int32_t kAccountStatusBetaTester = 5;
 enum class ReleaseFeature : int32_t {
     matchmaking = 2,
     registration_form = 3,
+    kingdoms_quickplay = 4,
 };
 
 // BetaLoginUX in the Boneyards settings, beside Username and UnitLimit.
@@ -61,14 +66,16 @@ inline int32_t release_flag(ReleaseFeature feature) {
         return OA_BONEYARDS_MATCHMAKING_RELEASED;
     case ReleaseFeature::registration_form:
         return OA_BONEYARDS_REGISTRATION_FORM_RELEASED;
+    case ReleaseFeature::kingdoms_quickplay:
+        return OA_BONEYARDS_QUICKPLAY_RELEASED;
     }
     return 0;
 }
 
 /// Tells whether the player sees a feature instead of its absence.
 ///
-/// Matchmaking is shown when `released` is set or `account_status` is Admin
-/// or Beta Tester. The registration form is shown when `released` is set or
+/// Matchmaking and Kingdoms' Quick Play are shown when `released` is set or
+/// `account_status` is Admin or Beta Tester. The registration form is shown when `released` is set or
 /// `beta_login_ux` is set, and does not read `account_status`.
 ///
 /// @param feature unfinished feature
@@ -86,14 +93,14 @@ inline bool feature_visible(
     return account_sees_unfinished(account_status);
 }
 
-/// Tells whether Matchmaking is on screen for this session.
+/// Tells whether Matchmaking or Kingdoms' Quick Play is on screen for this session.
 ///
 /// `privileged` is the session bit set for a dossier status of Admin or Beta
 /// Tester. A released feature is on screen for every account. The
 /// registration form does not use this: it follows its release constant and
 /// BetaLoginUX.
 ///
-/// @param feature Matchmaking
+/// @param feature Matchmaking or Kingdoms' Quick Play
 /// @param privileged 1 when the account is Admin or Beta Tester
 /// @return true when that console is on screen
 inline bool gated_feature_shown(ReleaseFeature feature, uint8_t privileged) {

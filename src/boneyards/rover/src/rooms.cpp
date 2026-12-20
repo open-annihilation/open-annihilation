@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Chat rooms (slots 9-13 and 69): the room list of an area, entering,
-// switching and leaving a room, saying something in it and creating one;
-// with the handlers of their replies (16-21 and 44). Requests go to the chat
+// Chat rooms (slots 9-13, 68 and 69): the chat areas, the room list of one,
+// entering, switching and leaving a room, saying something in it and creating
+// one; with the handlers of their replies (16-21, 43 and 44). Requests go to the chat
 // manager.
 
 #include "connect.h"
@@ -17,6 +17,7 @@
 
 namespace {
 
+constexpr char kCommandGetAreas[] = "get_areas";
 constexpr char kCommandGetRooms[] = "get_rooms";
 constexpr char kCommandEnterRoom[] = "enter_room";
 constexpr char kCommandLeaveRoom[] = "leave_room";
@@ -27,8 +28,11 @@ constexpr char kCommandRoomInfo[] = "room_info";
 constexpr char kCommandEnteredRoom[] = "entered_room";
 constexpr char kCommandLeftRoom[] = "left_room";
 constexpr char kCommandChatMessage[] = "chat_msg";
+constexpr char kCommandChatArea[] = "chat_area";
 constexpr char kCommandRoomCreated[] = "room_created";
 
+constexpr char kKeyAreaMask[] = "area_mask";
+constexpr char kKeyActivity[] = "activity";
 constexpr char kKeyUsers[] = "users";
 constexpr char kKeyFull[] = "full";
 constexpr char kKeyNeedsPassword[] = "needs_pw";
@@ -51,6 +55,21 @@ constexpr int32_t kLatencyWorst = 3;
 constexpr int32_t kEnteredOk = 0;
 constexpr int32_t kEnteredFailed = 1;
 constexpr int32_t kEnteredOnOtherYard = 2;
+
+/// Builds get_areas, addressed to the chat manager.
+///
+/// @param area_mask bits of an area's id that are compared
+/// @param area_id value those bits must have
+/// @return a new request record, or null when it could not be built
+RoverRecord* request_get_areas(uint32_t area_mask, uint32_t area_id) {
+    RoverRecord* record = nullptr;
+    RoverEntry* entry = rover_add_request(&record, RoverService::ChatManager, kCommandGetAreas);
+    if (entry) {
+        rover_entry_set_uint(*entry, kKeyAreaMask, area_mask);
+        rover_entry_set_uint(*entry, kRoverKeyAreaId, area_id);
+    }
+    return record;
+}
 
 /// Builds get_rooms for an area, addressed to the chat manager.
 ///
@@ -534,6 +553,31 @@ bool accept_room_created(
     return true;
 }
 
+/// Takes a chat_area message and reports the area: an id, a name, an activity or an end mark it
+/// lacks is 0 or "". The handler stays armed.
+///
+/// @param handlers handler set holding the area callback
+/// @param command the entry's command field
+/// @param entry the entry's fields
+/// @return true when the message is chat_area, false otherwise
+bool accept_chat_area(
+    const RoverHandlerSet& handlers, const RoverField& command, const RoverEntry& entry
+) {
+    if (!rover_command_is(command, kCommandChatArea))
+        return false;
+    uint32_t area_id = 0;
+    const char* name = nullptr;
+    int32_t activity = 0;
+    int32_t last = 0;
+    rover_entry_get_uint(entry, kRoverKeyAreaId, &area_id, 0);
+    rover_entry_get_string(entry, kRoverKeyName, &name, kRoverNoText);
+    rover_entry_get_int(entry, kKeyActivity, &activity, 0);
+    rover_entry_get_int(entry, kRoverKeyLast, &last, 0);
+    if (handlers.lobby.chat_area)
+        handlers.lobby.chat_area(&area_id, rover_show(name), activity, last);
+    return true;
+}
+
 } // namespace
 
 RoverRecord* rover_request_enter_room(uint32_t area_id, uint32_t room_id, const char* password) {
@@ -564,6 +608,8 @@ bool rover_offer_room_message(
         return accept_left_room(handlers, command, entry);
     case RoverHandlerId::ChatMessage:
         return accept_chat_message(handlers, command, entry);
+    case RoverHandlerId::ChatArea:
+        return accept_chat_area(handlers, command, entry);
     case RoverHandlerId::RoomCreated:
         return accept_room_created(handlers, command, entry);
     default:
@@ -731,6 +777,15 @@ rover_send_chat(int32_t room_id, int32_t area_id, int32_t target_user_id, const 
         static_cast<uint32_t>(target_user_id)
     ));
     return true;
+}
+
+void ROVER_CALL rover_request_areas(uint32_t area_mask, uint32_t area_id, RoverAreaListFn areas) {
+    if (!g_rover_state)
+        return;
+    RoverHandlerSet& handlers = g_rover_state->handlers;
+    handlers.lobby.chat_area = areas;
+    rover_handler_rearm(handlers, RoverHandlerId::ChatArea);
+    rover_send_to_boneyard(request_get_areas(area_mask, area_id));
 }
 
 void ROVER_CALL rover_create_room(

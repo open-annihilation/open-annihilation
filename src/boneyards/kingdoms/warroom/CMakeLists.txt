@@ -12,6 +12,7 @@ target_include_directories(oa-boneyards-kingdoms-warroom PUBLIC include)
 target_link_libraries(oa-boneyards-kingdoms-warroom
   PUBLIC oa-boneyards-screens oa-boneyards-kingdoms-crusades
     oa-boneyards-kingdoms-ui-screens-by-battles oa-boneyards-kingdoms-ui-screens-by-profile
+    oa-boneyards-kingdoms-ui-screens-by-war
     oa-kingdoms-app-extension oa-app-shell-includes
   PRIVATE oa-boneyards-client oa-boneyards-rover oa-base-game-loop oa-platform-shims
     oa-platform-text-font oa-options)

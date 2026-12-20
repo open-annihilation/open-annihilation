@@ -393,6 +393,10 @@ struct ServiceEvents {
     void (*chat_message)(void* user, bool from_server, uint32_t user_id, const char* text);
     void (*room_left)(void* user, bool failed);
     void (*room_created)(void* user, uint32_t area_id, uint32_t room_id, const char* name);
+    // One chat area of the list request_areas asked for; the last of it is marked.
+    void (*area_listed)(
+        void* user, uint32_t area_id, const char* name, int32_t activity, bool last
+    ){};
     // A document fetch_file started has finished: its URL, the file it was
     // saved to and the fetch status (kFetchFailed when it failed).
     void (*file_arrived)(void* user, const char* url, const char* path, int32_t status);
@@ -704,6 +708,8 @@ struct BoneyardsService {
     );
     // Pages a user anywhere on the server.
     ServiceResult (*page_user)(void* user, const char* user_name, const char* text);
+    // Pages a user by id, as a reply to their page does.
+    ServiceResult (*page_user_id)(void* user, uint32_t user_id, const char* text){};
     // Starts a locator query; the callback receives the reply.
     ServiceResult (*locate_user)(
         void* user, const char* user_name, LocateCallback callback, void* context
@@ -723,6 +729,8 @@ struct BoneyardsService {
         uint32_t old_room_id,
         const char* room_name
     );
+    // Requests the chat areas whose ids equal `area_id` in the bits of `area_mask`.
+    ServiceResult (*request_areas)(void* user, uint32_t area_mask, uint32_t area_id){};
     // Requests the room list of an area.
     ServiceResult (*request_room_list)(void* user, uint32_t area_id);
     // Leaves the current frequency.

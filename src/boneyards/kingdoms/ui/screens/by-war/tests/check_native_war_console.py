@@ -1,0 +1,101 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""Play through the War Room console in the game itself under a Rover replay.
+
+Opens Multiplayer, presses the War Room control and waits for the replay's
+gathering. Each picture is the game's own: the page that waits, the reply to
+it, the console with the people of the gathering, a person's menu and
+profile, and the gatherings. A line typed must change the chat and nothing but
+the chat, and Back returns to the connection screen.
+"""
+
+import argparse
+import os
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[7] / "src/kingdoms/app/tests"))
+from battle_steps import check, click, key, secondary  # noqa: E402
+
+NAME = "native-kingdoms-war-console"
+ENTER = key(13, 40)
+ESCAPE = key(27, 41)
+
+
+def in_entry(place):
+    """Tells whether a pixel is in the chat's entry, whose caret goes when a dialogue opens."""
+    return 46 <= place % 640 < 376 and 356 <= place // 640 < 385
+
+
+def changed(before, after, beside=None):
+    """Returns the box around the pixels two 640x480 pictures differ in.
+
+    Pixels `beside` is true for are left out.
+    """
+    head = len(before) - 640 * 480 * 3
+    places = [i // 3 for i in range(head, len(before)) if before[i] != after[i]]
+    places = [p - head // 3 for p in places]
+    places = [p for p in places if beside is None or not beside(p)]
+    if not places:
+        return None
+    columns = [p % 640 for p in places]
+    return min(columns), min(places) // 640, max(columns), max(places) // 640
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
+    parser.add_argument("--game", required=True, help="the open-annihilation executable")
+    parser.add_argument("--replay", required=True, help="Rover replay file")
+    parser.add_argument("--keep", help="folder to leave the pictures in")
+    args = parser.parse_args()
+    command = [args.game, "--game", "kingdoms", "--game-dir", os.environ["OA_KINGDOMS_GAME_DIR"],
+               "--headless-check", "--skip-intro", "--mute"]
+    enter = [None, click(518, 300), click(450, 43)] + [None] * 12
+
+    def picture(name, steps, *facts, without=()):
+        pictures = []
+        check(command, f"{NAME} {name}", enter + steps + [None], None, *facts,
+              extra=["--boneyards-replay", args.replay], snapshot=True, pictures=pictures,
+              without=["The War Room is not in this build.", *without], timeout=60)
+        if args.keep:
+            (Path(args.keep) / f"{name}.ppm").write_bytes(pictures[0])
+        return pictures[0]
+
+    typed = [{"kind": "text", "text": "+sortpeoplebyrank"}]
+    console = picture("console", [ESCAPE], "Multiplayer screen bywarconsole")
+    picture("page", [])
+    picture("reply", [click(216, 208), click(460, 230), [{"kind": "text", "text": "I will."}]],
+            "Multiplayer screen bypagemessagedialogue", "Multiplayer screen bywarplayerpagedialogue")
+    picture("menu", [ESCAPE, secondary(470, 150)], "Multiplayer screen rc3line")
+    picture("gatherings", [ESCAPE, click(447, 110)])
+    entry = changed(console, picture("typed", [ESCAPE, typed]))
+    if entry is None or entry[0] < 46 or entry[1] < 356 or entry[2] >= 376 or entry[3] >= 385:
+        sys.exit(f"{NAME}: typing changed {entry}, not only the entry")
+    if entry[0] > 60:
+        sys.exit(f"{NAME}: the typed line starts at {entry[0]}, not at the entry's left edge")
+    if console == picture("sorted", [ESCAPE, typed, ENTER]):
+        sys.exit(f"{NAME}: the command left the console as it was")
+    # A person's profile stands over the console and takes the input until it
+    # closes. The right button does nothing there, not even on its Okay.
+    away = [{"kind": "pointer_move", "x": 5, "y": 475}]
+    alone = picture("alone", [ESCAPE, away])
+    profile = [ESCAPE, secondary(470, 150), click(530, 162), away, None]
+    over = picture("profile", profile, "Multiplayer screen byviewprofiledialogue")
+    box = changed(alone, over, in_entry)
+    if box is None or box[0] < 79 or box[1] < 70 or box[2] >= 565 or box[3] >= 414:
+        sys.exit(f"{NAME}: the profile changed {box}, not only its own place")
+    if over != picture("profile-typed", profile + [typed, secondary(503, 378), away]):
+        sys.exit(f"{NAME}: the profile did not stay as it was")
+    if alone != picture("profile-closed", profile + [typed, ESCAPE, None]):
+        sys.exit(f"{NAME}: closing the profile did not bring the console back")
+    check(command, f"{NAME} back", enter + [ESCAPE, click(80, 54), None, None, None, None], None,
+          extra=["--boneyards-replay", args.replay],
+          ordered=["Multiplayer screen bywarconsole", "Multiplayer screen selectgame",
+                   "War Room: session closed (logout received for user 1)."])
+    print(f"{NAME}: ok")
+
+
+if __name__ == "__main__":
+    main()

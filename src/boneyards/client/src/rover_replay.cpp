@@ -45,6 +45,7 @@ constexpr std::size_t kMaxLocated = 8;
 constexpr std::size_t kMaxLocatedFields = 12;
 constexpr std::size_t kLocatedTextCapacity = 0x100;
 constexpr const char* kLocatedCommand = "user_located";
+constexpr std::size_t kMaxAreas = 16;
 constexpr std::size_t kMaxRooms = 64;
 constexpr std::size_t kMaxEntries = 32;
 constexpr std::size_t kMaxMembers = 64;
@@ -177,6 +178,13 @@ struct RoomFields {
     char name[kNameCapacity];
     char description[kMessageCapacity];
     char tag[kTagCapacity];
+};
+
+struct Area {
+    uint32_t area_id{};
+    int32_t activity{};
+    char name[kNameCapacity]{};
+    int32_t delay{};
 };
 
 struct Room {
@@ -334,6 +342,8 @@ struct Script {
     Feed activity;
     Located located[kMaxLocated];
     std::size_t located_count;
+    Area areas[kMaxAreas];
+    std::size_t area_count{};
     Room rooms[kMaxRooms];
     std::size_t room_count;
     Entry entries[kMaxEntries];
@@ -379,6 +389,7 @@ enum class ReplyKind : uint8_t {
     census,
     activity,
     located,
+    area,
     room,
     entered,
     member,
@@ -452,6 +463,9 @@ RoverCensusFn g_census = nullptr;
 RoverActivityFn g_activity = nullptr;
 RoverLogoutFn g_logout = nullptr;
 RoverLocateFn g_locate = nullptr;
+RoverAreaListFn g_area_list = nullptr;
+// The last area line the areas request matched; it ends the list.
+std::size_t g_last_area{};
 RoverRoomListFn g_room_list = nullptr;
 RoverRoomCreatedFn g_created = nullptr;
 RoomFeeds g_room{};
@@ -911,6 +925,17 @@ const char* parse_entry(Script* s, Line* line, ParseState* state) {
         ++l.field_count;
         return nullptr;
     }
+    if (std::strcmp(command, "area") == 0) {
+        if (s->area_count == kMaxAreas)
+            return "too many areas";
+        Area& a = s->areas[s->area_count];
+        if (!next_id(line, &a.area_id) || !next_int(line, &a.activity) ||
+            !rest_of_line(line, a.name, sizeof a.name) || a.name[0] == '\0')
+            return "area takes AREA ACTIVITY NAME";
+        a.delay = delay;
+        ++s->area_count;
+        return nullptr;
+    }
     if (std::strcmp(command, "room") == 0) {
         if (s->room_count == kMaxRooms)
             return "too many rooms";
@@ -1283,6 +1308,13 @@ void deliver_alert(const Alert& a) {
     g_real->destroy_property_bag(bag);
 }
 
+void deliver_area(std::size_t index) {
+    const Area& a = g_script.areas[index];
+    uint32_t area_id = a.area_id;
+    if (g_area_list != nullptr)
+        g_area_list(&area_id, a.name, a.activity, index == g_last_area ? 1 : 0);
+}
+
 // A room-list row; the last recorded row of its area ends the listing.
 void deliver_room(std::size_t index) {
     const RoomFields& r = g_script.rooms[index].fields;
@@ -1584,6 +1616,9 @@ void deliver(const Reply& reply) {
     case ReplyKind::located:
         deliver_located(g_script.located[reply.index]);
         break;
+    case ReplyKind::area:
+        deliver_area(reply.index);
+        break;
     case ReplyKind::room:
         deliver_room(reply.index);
         break;
@@ -1869,6 +1904,16 @@ void ROVER_CALL replay_locate_target(const char* name, RoverGameLocatedFn locate
         queue(ReplyKind::game_located, i, delay);
 }
 
+void ROVER_CALL replay_request_areas(uint32_t area_mask, uint32_t area_id, RoverAreaListFn areas) {
+    g_area_list = areas;
+    for (std::size_t i = 0; i < g_script.area_count; ++i) {
+        if ((g_script.areas[i].area_id & area_mask) != area_id)
+            continue;
+        g_last_area = i;
+        queue(ReplyKind::area, i, g_script.areas[i].delay);
+    }
+}
+
 bool ROVER_CALL replay_get_rooms(int32_t area_id, RoverRoomListFn room_list) {
     g_room_list = room_list;
     for (std::size_t i = 0; i < g_script.room_count; ++i)
@@ -1982,6 +2027,14 @@ void ROVER_CALL replay_send_page_by_name(const char* user_name, const char* mess
     ReplaySent sent{};
     sent.request = ReplayRequest::page;
     copy_bounded(sent.name, sizeof sent.name, user_name);
+    copy_bounded(sent.text, sizeof sent.text, message);
+    record_send(sent);
+}
+
+void ROVER_CALL replay_send_page_by_id(int32_t user_id, const char* message) {
+    ReplaySent sent{};
+    sent.request = ReplayRequest::page;
+    sent.target_user_id = static_cast<uint32_t>(user_id);
     copy_bounded(sent.text, sizeof sent.text, message);
     record_send(sent);
 }
@@ -2184,6 +2237,7 @@ void reset_replies() {
     g_locate = nullptr;
     g_game_located = nullptr;
     g_game_hit_count = 0;
+    g_area_list = nullptr;
     g_room_list = nullptr;
     g_created = nullptr;
     g_room = RoomFeeds{};
@@ -2228,12 +2282,14 @@ bool rover_replay_install(const char* path, char* error, std::size_t error_capac
     g_table.request_census = replay_request_census;
     g_table.locate_player = replay_locate_player;
     g_table.locate_target = replay_locate_target;
+    g_table.request_areas = replay_request_areas;
     g_table.get_rooms = replay_get_rooms;
     g_table.enter_room = replay_enter_room;
     g_table.switch_room = replay_switch_room;
     g_table.leave_room = replay_leave_room;
     g_table.send_chat = replay_send_chat;
     g_table.send_page_by_name = replay_send_page_by_name;
+    g_table.send_page_by_id = replay_send_page_by_id;
     g_table.create_room = replay_create_room;
     g_table.match_area_name = replay_match_area_name;
     g_table.get_file_server = replay_get_file_server;

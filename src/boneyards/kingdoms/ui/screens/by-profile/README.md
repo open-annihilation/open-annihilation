@@ -26,5 +26,5 @@ Target `oa-boneyards-kingdoms-ui-screens-by-profile`, header `oa/boneyards/kingd
 
 ## Known limitations
 
-- The consoles whose buttons open a profile are not here yet. They call `view` and `edit`.
+- The [War Room console](../by-war/README.md) opens a person's profile with `view`. The console that calls `edit` is not here yet.
 - Choosing another affiliation outside a house opens the houses screens' own dialogue, which is not here yet. The button does nothing then.

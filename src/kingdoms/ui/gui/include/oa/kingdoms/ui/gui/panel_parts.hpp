@@ -1,0 +1,319 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Parts every installed panel shares: finding and captioning its controls,
+// keeping nested ones in one list, typing in an entry, choosing a radio
+// button, and the slider and the list box, run by the toolkit's own records.
+#pragma once
+
+#include "oa/formats/gui.hpp"
+#include "oa/kingdoms/ui/gui/anim_controls.hpp"
+#include "oa/kingdoms/ui/gui/desktop_routing.hpp"
+#include "oa/kingdoms/ui/gui/toolkit_access.hpp"
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace oa::kingdoms::ui::gui::panel {
+
+/// Finds a control by name among a panel's own children.
+///
+/// @param root the panel
+/// @param name the control's name in the screen file
+/// @return the control, or null when the panel has none of that name
+[[nodiscard]] formats::gui::Widget* find(formats::gui::Widget& root, std::string_view name);
+
+/// Writes a caption in the control's current state.
+///
+/// @param[in,out] w the control
+/// @param text the caption
+/// @param alignment its place in the control, or nothing to keep the file's
+void caption(formats::gui::Widget& w, std::string_view text, std::optional<int32_t> alignment = {});
+
+/// Adds a control to a panel with the controls inside it after it.
+///
+/// Screen coordinates and the depth-first order of the nested controls stay.
+///
+/// @param[in,out] root the panel
+/// @param w the control
+void append(formats::gui::Widget& root, formats::gui::Widget w);
+
+/// Puts every nested control of a panel just read beside the panel's own.
+///
+/// @param[in,out] root the panel
+void flatten(formats::gui::Widget& root);
+
+/// Moves a control with everything inside it.
+///
+/// @param[in,out] w the control
+/// @param dx columns to the right
+/// @param dy rows down
+void offset(formats::gui::Widget& w, int32_t dx, int32_t dy);
+
+/// The caret of the entry typed in last.
+struct Caret {
+    std::string text{}; ///< the text it stands in
+    int32_t at{};       ///< characters before it
+};
+
+/// Types a key in an entry, or moves its caret.
+///
+/// @param[in,out] entry a single-line or a larger edit
+/// @param key a character from the space up, or a toolkit key
+/// @param limit most characters the entry holds
+/// @param[in,out] caret where the key goes; the end of any text not typed here
+void type(formats::gui::Widget& entry, int32_t key, std::size_t limit, Caret& caret);
+
+/// Chooses a radio button and raises the others of its group.
+///
+/// A group is the radio buttons between one group box and the next.
+///
+/// @param[in,out] root the panel
+/// @param place the button's place in the panel
+void choose_radio(formats::gui::Widget& root, std::size_t place);
+
+/// Holds the toolkit records of one press, drag or dialog notification.
+struct Records {
+    /// Bytes that hold a dialog or a slider.
+    static constexpr std::size_t usual = 4096;
+
+    std::vector<uint8_t> bytes;
+    oa_ref32 used{1};
+    DesktopRecords desktop{};
+
+    /// Connects the desktop to this storage.
+    ///
+    /// @param size number of bytes
+    explicit Records(std::size_t size = usual);
+    Records(const Records&) = delete;
+    Records& operator=(const Records&) = delete;
+
+    /// Returns the bytes a reference names.
+    ///
+    /// @param p the records
+    /// @param slot a reference allocate gave
+    /// @return the bytes
+    static uint8_t* at(void* p, oa_ref32 slot);
+
+    /// Takes the next free bytes. Ends the program when the records are full.
+    ///
+    /// @param p the records
+    /// @param n number of bytes
+    /// @return their reference
+    static oa_ref32 allocate(void* p, uint32_t n);
+
+    /// Reads the record at a reference.
+    ///
+    /// @param slot the record's reference
+    /// @return the record
+    template <class T>
+    [[nodiscard]] T& get(oa_ref32 slot) {
+        return *reinterpret_cast<T*>(at(this, slot));
+    }
+
+    /// Stores a zero-terminated text.
+    ///
+    /// @param s the text
+    /// @return its reference
+    [[nodiscard]] oa_ref32 text(std::string_view s);
+
+    /// Stores a button with a name.
+    ///
+    /// @param name the control's name
+    /// @return its reference
+    [[nodiscard]] oa_ref32 button(std::string_view name);
+};
+
+/// One slider and its three children in the installed panel's flattened order.
+/// Keep the actual desktop capture, repeat counter and press until release.
+struct ScrollBar {
+    /// The track, its two buttons and its thumb.
+    static constexpr std::size_t parts = 4;
+    static constexpr auto rules = toolkit_rules::scroll;
+    Records form;
+    oa_ref32 desk = Records::allocate(&form, sizeof(KingdomsUiBlock));
+    oa_ref32 message = Records::allocate(&form, sizeof(WindowMessage));
+    oa_ref32 bar = Records::allocate(&form, sizeof(KingdomsSlider));
+    KingdomsSlider& slider = form.get<KingdomsSlider>(bar);
+    std::span<formats::gui::Widget> widgets;
+    /// Plays a button's own sound. Null is silent.
+    void (*sound)(void* context, std::string_view name){};
+    void* sound_context{};
+
+    /// Builds the slider's records from its controls.
+    ///
+    /// @param items the track, then its buttons and thumb
+    /// @param size bytes for the records
+    explicit ScrollBar(std::span<formats::gui::Widget> items, std::size_t size = Records::usual);
+    virtual ~ScrollBar() = default;
+    ScrollBar(const ScrollBar&) = delete;
+    ScrollBar& operator=(const ScrollBar&) = delete;
+
+    /// Opens the toolkit on this slider's records.
+    ///
+    /// @return the access its bodies take
+    [[nodiscard]] ToolkitAccess access() const;
+
+    /// Resolves the track and its buttons by their order in the panel.
+    ///
+    /// @param i 0 for the track, then its children
+    /// @return the window record
+    [[nodiscard]] KingdomsWindow& part(std::size_t i);
+
+    /// Copies the current faces and thumb position back for drawing.
+    virtual void display();
+
+    /// Takes what one of the slider's controls reports.
+    ///
+    /// @param window the control told
+    /// @param note the report
+    virtual void notify(oa_ref32 window, const WindowNotify& note);
+
+    /// Tells whether the slider moves its list's rows itself.
+    [[nodiscard]] virtual bool moves_rows() const { return false; }
+
+    /// Starts the hold on the track or on one of its buttons.
+    ///
+    /// @param i the part pressed
+    /// @param x pointer column
+    /// @param y pointer row
+    void press(std::size_t i, int x, int y);
+
+    /// Forwards captured motion even outside the track.
+    ///
+    /// @param x pointer column
+    /// @param y pointer row
+    void move(int x, int y);
+
+    /// Advances the repeat delay while the pointer is over the pressed control.
+    void pulse();
+
+    /// Returns the button or track to its raised face.
+    void release();
+};
+
+/// A list box with its slider and rows in the installed panel's flattened order.
+///
+/// The list's children are its rows, each made of the same number of cells
+/// side by side. A row that is out of view has its cells disabled and above the list.
+struct RowList final : ScrollBar {
+    /// Rows a list keeps unless told otherwise.
+    static constexpr int32_t usual_limit = 500;
+
+    formats::gui::Widget& box;
+    std::size_t cells{}; ///< controls in one row
+    oa_ref32 owner;
+    KingdomsListBox& list;
+
+    /// Builds the records of a list, its slider and its rows. Ends the
+    /// program when no slider follows the list.
+    ///
+    /// @param root the panel
+    /// @param place the list's place in the panel
+    /// @param more rows that will be added
+    /// @param limit most rows the list keeps
+    RowList(
+        formats::gui::Widget& root,
+        std::size_t place,
+        std::size_t more = 0,
+        int32_t limit = usual_limit
+    );
+
+    /// Takes every row out.
+    void clear();
+
+    /// Adds a row at the end without moving the view.
+    ///
+    /// @param row its cells; the first one's height is the row's, and the
+    ///        others keep their distance below it
+    void insert(std::vector<formats::gui::Widget> row);
+
+    /// Adds a line across the list and shows it, selected.
+    ///
+    /// @param line the line, which takes its place and size from the list
+    /// @param text its words
+    void add_line(formats::gui::Widget line, std::string_view text);
+
+    /// Selects a row and brings it into view.
+    ///
+    /// @param row the row, from 0
+    void select(int32_t row);
+
+    /// Shows the rows from one on, or the last page.
+    ///
+    /// @param row the first row to show
+    void show_from(int32_t row);
+
+    /// Finds the row under a point.
+    ///
+    /// @param x pointer column
+    /// @param y pointer row
+    /// @return the row, from 0; -1 for none
+    [[nodiscard]] int32_t row_at(int32_t x, int32_t y);
+
+    /// Takes a click on a row in view.
+    ///
+    /// @param row the row, from 0
+    void click(int32_t row);
+
+    /// Moves the selection with a toolkit key.
+    ///
+    /// @param key Home, End, Page Up, Page Down, Up or Down
+    void key(int32_t key);
+
+    /// Writes the rows in view and the bar back to the panel.
+    void display() override;
+    /// Takes a notice of the list or the bar.
+    ///
+    /// @param window the record the notice is for
+    /// @param note the notice
+    void notify(oa_ref32 window, const WindowNotify& note) override;
+
+    /// Tells that the bar moves the rows itself.
+    [[nodiscard]] bool moves_rows() const override { return true; }
+
+  private:
+
+    /// Returns the list a callback was given.
+    ///
+    /// @param bar the list's scroll bar
+    static RowList& self(void* bar) { return *static_cast<RowList*>(static_cast<ScrollBar*>(bar)); }
+
+    /// Returns a row's record.
+    [[nodiscard]] KingdomsWindow& row(int32_t index);
+};
+
+/// Finds the slider a pressed control belongs to.
+///
+/// @param root the panel
+/// @param hit the control's place in the panel
+/// @return the track with its buttons and thumb, or none when the control is no part of one
+[[nodiscard]] std::span<formats::gui::Widget>
+slider_at(formats::gui::Widget& root, std::size_t hit);
+
+/// Sets a slider's travel and puts its thumb at a position.
+///
+/// Vertical lists count up from the bottom. The horizontal unit limit counts
+/// from the left.
+///
+/// @param[in,out] root the panel that holds the slider
+/// @param maximum rows past the first page; zero or less disables the slider
+/// @param position the first row shown
+/// @param name the track's name
+/// @param enabled whether it may move
+void place_slider(
+    formats::gui::Widget& root,
+    int maximum,
+    int position,
+    std::string_view name = "slider",
+    bool enabled = true
+);
+
+} // namespace oa::kingdoms::ui::gui::panel

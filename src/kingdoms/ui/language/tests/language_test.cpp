@@ -9,6 +9,7 @@
 
 #include <array>
 #include <cstring>
+#include <optional>
 #include <string>
 
 namespace {
@@ -65,10 +66,22 @@ void check_speech() {
     OA_CHECK(language::speech_present("english"));
 }
 
+void check_code_page() {
+    using Byte = std::optional<unsigned char>;
+    OA_CHECK(language::code_page_byte(U'A') == Byte(0x41));
+    OA_CHECK(language::code_page_byte(U'\u20AC') == Byte(0x80));
+    OA_CHECK(language::code_page_byte(U'\u0178') == Byte(0x9F));
+    OA_CHECK(language::code_page_byte(U'\u00A0') == Byte(0xA0));
+    OA_CHECK(language::code_page_byte(U'\u00FF') == Byte(0xFF));
+    OA_CHECK(language::code_page_byte(U'\u0100') == std::nullopt);
+    OA_CHECK(language::code_page_byte(U'\u0416') == std::nullopt);
+}
+
 } // namespace
 
 int main() {
     check_choice();
+    check_code_page();
     check_speech();
     OA_CHECK(language::wording(nullptr, "Play the Machine") != nullptr);
     OA_CHECK(std::strcmp(language::wording(nullptr, "Play the Machine"), "Play the Machine") == 0);

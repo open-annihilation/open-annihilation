@@ -11,6 +11,8 @@
 #include "oa/boneyards/kingdoms_crusades.hpp"
 #include "oa/boneyards/kingdoms_ui_screens_by_battles.hpp"
 #include "oa/boneyards/kingdoms_ui_screens_by_profile.hpp"
+#include "oa/boneyards/kingdoms_ui_screens_by_war.hpp"
+#include "oa/boneyards/kingdoms_warroom/front_dialogue.hpp"
 #include "oa/boneyards/service.hpp"
 #include "oa/kingdoms/app/extension.hpp"
 
@@ -160,6 +162,16 @@ class WarRoomSession {
     /// @return session status snapshot
     [[nodiscard]] const SessionStatus& status() const noexcept;
 
+    /// Returns the War Room console, open from the dossier's arrival until leave().
+    ///
+    /// @return the console, which the session passes what the client reports
+    [[nodiscard]] kingdoms_ui_screens_by_war::WarConsole& console() noexcept;
+
+    /// Returns what the game's screens show: the console, under the profiles that open over it.
+    ///
+    /// @return the one dialogue of the session
+    [[nodiscard]] oa::kingdoms::ui::screens_multiplayer::WarRoomDialogue& dialogue() noexcept;
+
     /// Returns the territory map loaded for this session.
     ///
     /// The map is loaded from the installation when the session opens and
@@ -228,6 +240,8 @@ class WarRoomSession {
     ///
     /// @param record latest session record; ignored when null
     void on_session_changed(const oa::boneyards::SessionRecord* record);
+    /// Passes the console the client's reports of gatherings, members, chat and alerts.
+    void bind_console();
     /// Applies one Crusades answer to the held territory map, and goes on
     /// with the entry once it is confirmed.
     ///
@@ -269,6 +283,8 @@ class WarRoomSession {
     oa::boneyards::BoneyardsService service_{};
     oa::boneyards::ServiceEvents events_{};
     oa::boneyards::kingdoms_ui_screens_by_profile::ProfileDialogues profiles_{};
+    kingdoms_ui_screens_by_war::WarConsole console_{};
+    FrontDialogue front_{profiles_, console_};
     oa::boneyards::screens::BattleList battles_{};
     bool battles_open_{};
     std::string battle_notice_{};

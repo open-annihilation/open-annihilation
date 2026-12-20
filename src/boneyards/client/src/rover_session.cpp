@@ -737,6 +737,13 @@ void ROVER_CALL on_room_left(bool failed) {
         s->events.room_left(s->events.user, failed);
 }
 
+void ROVER_CALL
+on_area_listed(uint32_t* area_id, const char* name, int32_t activity, int32_t last) {
+    const RoverSession* s = &g_session;
+    if (s->events.area_listed != nullptr)
+        s->events.area_listed(s->events.user, *area_id, name, activity, last != 0);
+}
+
 void ROVER_CALL on_room_created(uint32_t* area_id, uint32_t* room_id, const char* name) {
     const RoverSession* s = &g_session;
     if (s->events.room_created != nullptr)
@@ -1067,6 +1074,11 @@ ServiceResult table_bound() {
     return accepted(rover_module_state()->table != nullptr);
 }
 
+ServiceResult service_request_areas(void*, uint32_t area_mask, uint32_t area_id) {
+    rover_call_request_areas(area_mask, area_id, on_area_listed);
+    return table_bound();
+}
+
 ServiceResult service_request_room_list(void*, uint32_t area_id) {
     return accepted(rover_call_get_rooms(static_cast<int32_t>(area_id), on_room_listed));
 }
@@ -1125,6 +1137,11 @@ ServiceResult service_send_chat(
 
 ServiceResult service_page_user(void*, const char* user_name, const char* text) {
     rover_call_send_page_by_name(user_name, text);
+    return table_bound();
+}
+
+ServiceResult service_page_user_id(void*, uint32_t user_id, const char* text) {
+    rover_call_send_page_by_id(static_cast<int32_t>(user_id), text);
     return table_bound();
 }
 
@@ -2046,12 +2063,14 @@ BoneyardsService rover_session_service(const oa::rover::GameProfile& profile) {
     service.locate_game = service_locate_game;
     service.request_profile = service_request_profile;
     service.submit_profile = service_submit_profile;
+    service.request_areas = service_request_areas;
     service.request_room_list = service_request_room_list;
     service.join_room = service_join_room;
     service.switch_room = service_switch_room;
     service.leave_room = service_leave_room;
     service.send_chat = service_send_chat;
     service.page_user = service_page_user;
+    service.page_user_id = service_page_user_id;
     service.create_room = service_create_room;
     service.enter_battles = service_enter_battles;
     service.leave_battles = service_leave_battles;

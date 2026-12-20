@@ -4,10 +4,11 @@
 // The Rover interface table and the slots that have no home of their own yet.
 // Each stub reports failure (false, null or the invalid marker), so
 // a host sees a lobby that is unavailable rather than one that half works.
-// The game never uses slots 67, 68 or 75-78, so they and the house handlers
+// The games never use slots 67 or 75-78, so they and the house handlers
 // they would arm (46-49) are left out. The metagame slots (73, 74, 79-81)
 // and handler 45 live in metagame.cpp. Slots 65 and 66, the locators,
-// live with the pages and slot 69, room creation, with the rooms.
+// live with the pages and slots 68 and 69, the chat areas and room creation,
+// with the rooms.
 
 #include "slots.h"
 
@@ -23,9 +24,6 @@ int32_t ROVER_CALL rover_check_version(int32_t iface_version, int32_t build_stam
 void ROVER_CALL rover_start_http_login(
     const char*, const char*, const char*, const char*, const char*, RoverHttpLoginFn
 ) {
-}
-
-void ROVER_CALL rover_request_areas(uint32_t, uint32_t, RoverOpaqueFn) {
 }
 
 bool ROVER_CALL rover_get_house_info(uint32_t, uint32_t, uint32_t, uint32_t, const char*, void*) {

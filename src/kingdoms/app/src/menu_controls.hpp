@@ -147,6 +147,23 @@ struct PictureCache {
         const char* text
     );
 
+    /// Measures one line as a label draws it.
+    ///
+    /// Text an installed font cannot spell is measured in the bundled fonts,
+    /// which draw it.
+    ///
+    /// @param store mounted files
+    /// @param[in,out] frame active screen
+    /// @param font font file from the menu
+    /// @param text installed text or UTF-8
+    /// @return width in pixels, zero when the font is unavailable
+    [[nodiscard]] int32_t text_width(
+        oa::AssetStore& store,
+        present::surface::Frame& frame,
+        const std::string& font,
+        std::string text
+    );
+
     struct Parts;
     std::unique_ptr<Parts> parts;
 };
@@ -169,6 +186,22 @@ void wrap_caption(
 /// @param[in,out] frame the picture, complete but for the dialog
 void dim_frame(present::surface::Frame& frame);
 
+/// Lays a translucent colour over a rectangle, as the lists mark a row.
+/// @param[in,out] frame destination
+/// @param x left edge in pixels
+/// @param y top edge in pixels
+/// @param width width in pixels
+/// @param height height in pixels
+/// @param colour red, green, blue and opacity, each 0 to 255
+void fill_rectangle(
+    present::surface::Frame& frame,
+    int32_t x,
+    int32_t y,
+    int32_t width,
+    int32_t height,
+    const int32_t (&colour)[4]
+);
+
 /// What draw_controls drew, or why it stopped.
 struct DrawnControls {
     /// One line per control of the screen's root, in the file's order.
@@ -185,9 +218,12 @@ struct DrawnControls {
 /// colours `oa::formats::fnt::picture_palette` gives that file, stored as an
 /// interface picture (`oa::kingdoms::present::palette::expand_interface`) and
 /// copied into the frame with its keyed samples left out, its origin at the
-/// control's corner. A static control then draws its caption for that state
-/// in its font under `fonts/` through the font handler; the Version control's
-/// caption is set when the menu opens. PlayStory, PlayPlayer, PlayComputer and Credits
+/// control's corner. A picture list names separate pictures, drawn in their
+/// own colours. A static control then draws its caption for that state in its
+/// font under `fonts/` through the font handler, in its text colour when it
+/// has one; a caption that font cannot spell is drawn in the bundled fonts.
+/// The Version control's caption is set when the menu opens. A framed window
+/// that fills its client rectangle lays its colour over the frame. PlayStory, PlayPlayer, PlayComputer and Credits
 /// are the main menu's movie buttons: they carry no picture and draw nothing
 /// at rest. A control of a kind this start does not draw, and a control
 /// inside a control, is described as not drawn.

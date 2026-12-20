@@ -501,7 +501,7 @@ bool rover_offer_lobby_message(
     if (id == RoverHandlerId::ProfileInfo || id == RoverHandlerId::ProfileUpdated)
         return rover_offer_profile_message(handlers, id, command, entry);
     if ((id >= RoverHandlerId::RoomListFinal && id <= RoverHandlerId::ChatMessage) ||
-        id == RoverHandlerId::RoomCreated)
+        id == RoverHandlerId::ChatArea || id == RoverHandlerId::RoomCreated)
         return rover_offer_room_message(handlers, id, command, entry);
     if (id >= RoverHandlerId::BattlesEntered && id <= RoverHandlerId::BattlesLeft)
         return rover_offer_battle_message(handlers, id, command, entry);

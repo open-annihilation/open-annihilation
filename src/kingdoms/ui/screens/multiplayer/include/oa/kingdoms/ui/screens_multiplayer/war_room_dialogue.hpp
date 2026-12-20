@@ -12,6 +12,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -47,6 +48,76 @@ struct DialogueScroll {
     int32_t position{};
 };
 
+/// The shape of a list's rows.
+enum class DialogueRows {
+    lines,   ///< one line across the list each, the selected one shaded
+    wrapped, ///< words over as many rows as they need; the player cannot choose one
+    counted, ///< words, and a number at the right
+    people,  ///< a name between two pictures, with no shade but the row's own
+};
+
+/// Red, green, blue and opacity, each 0 to 255.
+struct DialogueColour {
+    int32_t red{}, green{}, blue{}, opacity{255};
+    bool operator==(const DialogueColour&) const = default;
+};
+
+/// A picture of a person's row, from an installed file.
+struct DialogueIcon {
+    std::string_view file{};     ///< empty for no picture
+    std::string_view sequence{}; ///< the sequence in the file
+    int32_t frame{};             ///< from 0; past the end shows the last one
+    bool operator==(const DialogueIcon&) const = default;
+};
+
+/// One row of a list.
+struct DialogueRow {
+    std::string text{};
+    std::string count{};                    ///< the number of a counted row
+    bool current{};                         ///< in bold letters
+    std::string_view font{};                ///< a font file for these words alone
+    std::optional<DialogueColour> colour{}; ///< the letters' own colour
+    DialogueIcon before{}, after{};         ///< a person's pictures
+    /// Shades under a person's row, the lower one first, and the one over it.
+    std::optional<DialogueColour> shade{}, second_shade{}, cover{};
+    bool operator==(const DialogueRow&) const = default;
+};
+
+/// One press on a row of a list by the pointer.
+struct DialogueRowPress {
+    int32_t row{};    ///< the row, from 0
+    int32_t x{}, y{}; ///< the pointer on the screen
+    bool secondary{}; ///< the secondary button
+    bool twice{};     ///< the second press of a double click
+};
+
+/// What a list box of a dialogue's panel holds.
+struct DialogueList {
+    /// The list box.
+    std::string_view control{};
+    DialogueRows shape{};
+    /// The rows, kept until the next call that changes them.
+    std::span<const DialogueRow> rows{};
+    /// A number that changes with the rows.
+    uint32_t revision{};
+    /// The row of a list of lines that is selected.
+    int32_t selected{};
+    /// Whether the list shows its newest row, unless the player has scrolled back.
+    bool follows{};
+    /// Pixels a row of wrapped words holds; 0 for the list's own width.
+    int32_t wrap{};
+    /// Whether the rows are the game's own words, to be read in the player's language.
+    bool translated{};
+};
+
+/// An installed window that stands on a dialogue's panel as part of it.
+struct DialogueWindow {
+    /// The screen it stands on. Empty when there is no window.
+    std::string_view screen{};
+    /// The installed panel whose controls it adds.
+    std::string_view file{};
+};
+
 /// The dialogue shown over the War Room, or the last of several.
 class WarRoomDialogue {
   public:
@@ -67,15 +138,17 @@ class WarRoomDialogue {
     /// @return true when the panel, a picture or the scroll range changed
     virtual bool refresh(formats::gui::Widget& panel, const AssetStore& files) = 0;
 
-    /// Takes a press of a button, after a check box has changed its face.
+    /// Takes a press of a button, after a check box or a radio button has
+    /// changed its face. A disabled button is not pressed.
     /// @param[in,out] panel the panel showing, with the text the player typed
     /// @param control the control's name
     virtual void press(formats::gui::Widget& panel, std::string_view control) = 0;
 
-    /// Closes the dialogue showing without sending anything.
+    /// Closes the dialogue showing without sending anything. Escape does this
+    /// on a panel without a button for it.
     virtual void dismiss() = 0;
 
-    /// Takes the next sentence for the player.
+    /// Takes the next sentence for the player, who reads it in their language.
     /// @return the sentence; its text is empty when none is waiting
     [[nodiscard]] virtual DialogueNotice take_notice() = 0;
 
@@ -99,6 +172,67 @@ class WarRoomDialogue {
     /// Moves the page.
     /// @param position steps below the first place
     virtual void scroll_to(int32_t position) = 0;
+
+    /// Returns the lists of the dialogues showing.
+    [[nodiscard]] virtual std::span<const DialogueList> lists() const { return {}; }
+
+    /// Takes the player's choice of a row.
+    /// @param[in,out] panel the panel showing
+    /// @param list the list box's name
+    /// @param row the row, from 0
+    virtual void choose(
+        [[maybe_unused]] formats::gui::Widget& panel,
+        [[maybe_unused]] std::string_view list,
+        [[maybe_unused]] int32_t row
+    ) {}
+
+    /// Takes a press on a row. Without a body of its own a dialogue gets the
+    /// primary presses as choices.
+    /// @param[in,out] panel the panel showing
+    /// @param list the list box's name
+    /// @param pressed the row, the place and the button
+    virtual void
+    press_row(formats::gui::Widget& panel, std::string_view list, const DialogueRowPress& pressed) {
+        if (!pressed.secondary)
+            choose(panel, list, pressed.row);
+    }
+
+    /// Takes a press that landed on none of the panel's controls.
+    virtual void pressed_away() {}
+
+    /// Takes the pointer's move to another control.
+    /// @param[in,out] panel the panel showing
+    /// @param control the name of the button under the pointer; empty for none
+    virtual void pointed(
+        [[maybe_unused]] formats::gui::Widget& panel, [[maybe_unused]] std::string_view control
+    ) {}
+
+    /// Takes Enter before the panel's own button for it.
+    /// @param[in,out] panel the panel showing, with the text the player typed
+    /// @return false to press that button
+    virtual bool entered([[maybe_unused]] formats::gui::Widget& panel) { return false; }
+
+    /// Tells whether a screen under the one showing is still open.
+    /// @param screen a screen this dialogue showed before
+    [[nodiscard]] virtual bool holds([[maybe_unused]] std::string_view screen) const {
+        return true;
+    }
+
+    /// Shows what changed on a screen that stands under the one in front.
+    /// @param screen the screen
+    /// @param[in,out] panel its panel
+    /// @return true when the panel changed
+    virtual bool refresh_under(
+        [[maybe_unused]] std::string_view screen, [[maybe_unused]] formats::gui::Widget& panel
+    ) {
+        return false;
+    }
+
+    /// Returns the window that stands on one of the dialogues showing.
+    [[nodiscard]] virtual DialogueWindow window() const { return {}; }
+
+    /// Tells, once, that the player leaves the War Room.
+    [[nodiscard]] virtual bool leaves() { return false; }
 };
 
 } // namespace oa::kingdoms::ui::screens_multiplayer

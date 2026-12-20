@@ -40,6 +40,9 @@ bool Window::show_cursor(const oa::kingdoms::present::surface::Frame*) {
     return false;
 }
 
+void Window::accept_text(bool) {
+}
+
 bool Window::pump(uint32_t) {
     return false;
 }

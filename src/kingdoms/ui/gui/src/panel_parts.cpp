@@ -1,0 +1,566 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+#include "oa/kingdoms/ui/gui/panel_parts.hpp"
+
+#include "oa/kingdoms/ui/gui.hpp"
+#include "oa/kingdoms/ui/gui/list_edit.hpp"
+#include "oa/kingdoms/ui/gui/room_lists.hpp"
+
+#include <algorithm>
+#include <utility>
+
+namespace oa::kingdoms::ui::gui::panel {
+namespace ops = toolkit_ops;
+using formats::gui::Kind;
+using formats::gui::Widget;
+
+namespace {
+
+/// Returns the slider that follows a list.
+std::span<Widget> bar_after(Widget& root, std::size_t place) {
+    const auto items = slider_at(root, place + 1);
+    if (items.data() != root.children.data() + place + 1)
+        not_implemented("list without a slider");
+    return items;
+}
+
+/// Returns the bytes that hold a list's records.
+std::size_t list_bytes(const Widget& root, std::size_t place, std::size_t more) {
+    constexpr std::size_t row = sizeof(KingdomsWindow) + sizeof(oa_ref32);
+    return Records::usual + (root.children[place].children.size() + more) * row;
+}
+
+} // namespace
+
+Widget* find(Widget& root, std::string_view name) {
+    for (auto& w : root.children)
+        if (w.name.text == name)
+            return &w;
+    return nullptr;
+}
+
+void caption(Widget& w, std::string_view text, std::optional<int32_t> alignment) {
+    if (w.state < 0 || w.state >= formats::gui::limit::states)
+        return;
+    const auto slot = static_cast<std::size_t>(w.state);
+    if (w.texts.size() <= slot)
+        w.texts.resize(slot + 1);
+    w.texts[slot].text = {static_cast<int32_t>(text.size()), std::string(text)};
+    if (alignment)
+        w.texts[slot].alignment = *alignment;
+}
+
+void append(Widget& root, Widget w) {
+    auto children = std::exchange(w.children, {});
+    root.children.push_back(std::move(w));
+    for (auto& child : children)
+        append(root, std::move(child));
+}
+
+void flatten(Widget& root) {
+    for (auto& child : std::exchange(root.children, {}))
+        append(root, std::move(child));
+}
+
+void offset(Widget& w, int32_t dx, int32_t dy) {
+    w.x += dx;
+    w.y += dy;
+    for (auto& child : w.children)
+        offset(child, dx, dy);
+}
+
+void type(Widget& entry, int32_t key, std::size_t limit, Caret& caret) {
+    auto& text = entry.edit_text;
+    const std::size_t room = std::max(limit, text.text.size());
+    Records form(sizeof(KingdomsSingleEdit) + room + 2);
+    auto& edit = form.get<KingdomsSingleEdit>(Records::allocate(&form, sizeof(KingdomsSingleEdit)));
+    edit.text.characters = Records::allocate(&form, static_cast<uint32_t>(room + 1));
+    edit.length_limit = static_cast<int32_t>(room);
+    set_edit_line(edit, text.text, form.desktop.store);
+    edit.length_limit = static_cast<int32_t>(limit);
+    if (const int32_t length = edit.text_length; caret.text == text.text)
+        edit.caret = std::clamp(caret.at, 0, length);
+    const WindowMessage press{ToolkitAccess::codes().key_down, key};
+    if (edit_line_key(edit, press, form.desktop.store)) {
+        const char* typed = form.desktop.store.name_text(&form, edit.text.characters);
+        text = {edit.text_length, std::string(typed, static_cast<std::size_t>(edit.text_length))};
+    }
+    caret = {text.text, edit.caret};
+}
+
+void choose_radio(Widget& root, std::size_t place) {
+    auto& controls = root.children;
+    const auto grouped = [&](std::size_t i) { return controls[i].kind != Kind::group_box; };
+    std::size_t first = place;
+    while (first > 0 && grouped(first - 1))
+        --first;
+    std::size_t end = place + 1;
+    while (end < controls.size() && grouped(end))
+        ++end;
+
+    Records form((end - first + 1) * (sizeof(KingdomsWindow) + sizeof(oa_ref32)) + 1);
+    const auto group = Records::allocate(&form, sizeof(KingdomsWindow));
+    std::vector<std::pair<oa_ref32, Widget*>> buttons;
+    KingdomsWindow* chosen{};
+    for (std::size_t i = first; i < end; ++i) {
+        if (controls[i].kind != Kind::radio_button)
+            continue;
+        const auto ref = Records::allocate(&form, sizeof(KingdomsWindow));
+        auto& button = form.get<KingdomsWindow>(ref);
+        button.parent = group;
+        button.state_count = controls[i].state_count;
+        button.state_index = controls[i].state;
+        if (i == place)
+            chosen = &button;
+        buttons.emplace_back(ref, &controls[i]);
+    }
+    if (chosen == nullptr)
+        return;
+    auto& parent = form.get<KingdomsWindow>(group);
+    parent.children_begin =
+        Records::allocate(&form, static_cast<uint32_t>(buttons.size() * sizeof(oa_ref32)));
+    parent.children_end = parent.children_cap =
+        parent.children_begin + static_cast<oa_ref32>(buttons.size() * sizeof(oa_ref32));
+    for (std::size_t i = 0; i < buttons.size(); ++i)
+        std::memcpy(
+            Records::at(&form, parent.children_begin + static_cast<oa_ref32>(i * sizeof(oa_ref32))),
+            &buttons[i].first,
+            sizeof(oa_ref32)
+        );
+    auto& hooks = form.desktop.hooks;
+    hooks.context = &form;
+    hooks.notify = [](void* p, oa_ref32 ref, const WindowNotify* note) {
+        auto& records = *static_cast<Records*>(p);
+        auto& window = records.get<KingdomsWindow>(ref);
+        // The group's own panel acts on the press.
+        if (window.parent != 0)
+            ops::radio_on_notify(
+                &window,
+                note,
+                toolkit_rules::controls,
+                ToolkitAccess(records.desktop.store, records.desktop.hooks)
+            );
+    };
+    // The panel plays the button's sound.
+    hooks.play_sound = [](void*, int32_t) {};
+    const ToolkitAccess access(form.desktop.store, hooks);
+    ops::window_set_state(chosen, ops::face::pressed, access);
+    ops::radio_select(chosen, toolkit_rules::controls, access);
+    for (const auto& [ref, button] : buttons)
+        button->state = form.get<KingdomsWindow>(ref).state_index;
+}
+
+uint8_t* Records::at(void* p, oa_ref32 slot) {
+    return &static_cast<Records*>(p)->bytes.at(slot);
+}
+
+oa_ref32 Records::allocate(void* p, uint32_t n) {
+    auto& form = *static_cast<Records*>(p);
+    if (n > form.bytes.size() - form.used)
+        not_implemented("dialog storage full");
+    const auto slot = form.used;
+    form.used += n;
+    return slot;
+}
+
+Records::Records(std::size_t size) : bytes(size) {
+    desktop.store.context = this;
+    desktop.store.bytes = at;
+    desktop.store.allocate = allocate;
+    desktop.store.name_text = [](void* p, oa_ref32 ref) {
+        return reinterpret_cast<char*>(at(p, ref));
+    };
+    desktop.store.reference_of = [](void* p, const void* data) {
+        return static_cast<oa_ref32>(
+            static_cast<const uint8_t*>(data) - static_cast<Records*>(p)->bytes.data()
+        );
+    };
+    // A slider asks this of its own parts, and none of them is an edit.
+    desktop.hooks.is_class = [](void*, oa_ref32, const char*) { return false; };
+}
+
+oa_ref32 Records::text(std::string_view s) {
+    const auto slot = allocate(this, static_cast<uint32_t>(s.size() + 2)) + 1;
+    if (!s.empty())
+        std::memcpy(at(this, slot), s.data(), s.size());
+    return slot;
+}
+
+oa_ref32 Records::button(std::string_view name) {
+    const auto slot = allocate(this, sizeof(KingdomsWindow));
+    get<KingdomsWindow>(slot).name = text(name);
+    return slot;
+}
+
+ToolkitAccess ScrollBar::access() const {
+    return ToolkitAccess(form.desktop.store, form.desktop.hooks, desk);
+}
+
+KingdomsWindow& ScrollBar::part(std::size_t i) {
+    if (i == 0)
+        return slider.window;
+    return *access().child_at(&slider.window, static_cast<int32_t>(i - 1));
+}
+
+ScrollBar::ScrollBar(std::span<Widget> items, std::size_t size) : form(size), widgets(items) {
+    auto& h = form.desktop.hooks;
+    h.context = this;
+    h.track_pressed = [](void* p, oa_ref32 ref) {
+        return static_cast<ScrollBar*>(p)->form.get<KingdomsWindow>(ref).state_index ==
+               ops::face::pressed;
+    };
+    h.contains = [](void* p, oa_ref32 ref, int32_t x, int32_t y) {
+        const auto& w = static_cast<ScrollBar*>(p)->form.get<KingdomsWindow>(ref);
+        return x >= w.left && y >= w.top && int64_t(x) - w.left < w.width &&
+               int64_t(y) - w.top < w.height;
+    };
+    h.slider_set_value = [](void* p, oa_ref32 ref, int32_t index) {
+        auto& b = *static_cast<ScrollBar*>(p);
+        ops::slider_set_value(&b.form.get<KingdomsSlider>(ref), index, b.access());
+    };
+    h.notify = [](void* p, oa_ref32 ref, const WindowNotify* note) {
+        static_cast<ScrollBar*>(p)->notify(ref, *note);
+    };
+    h.play_sound = [](void* p, int32_t id) {
+        const auto& b = *static_cast<ScrollBar*>(p);
+        if (id > 0 && b.sound)
+            b.sound(b.sound_context, b.widgets[id].sounds.front().name.text);
+    };
+    auto& window = slider.window;
+    std::array<oa_ref32, parts - 1> buttons{};
+    for (std::size_t i = 0; i < buttons.size(); ++i) {
+        const auto ref = form.button(items[i + 1].name.text);
+        auto& button = form.get<KingdomsWindow>(ref);
+        button.parent = bar;
+        const auto& sounds = items[i + 1].sounds;
+        if (!sounds.empty() && !sounds.front().name.text.empty()) {
+            std::array<int32_t, ops::face::button_count> handles{};
+            handles[ops::face::activate_sound] = static_cast<int32_t>(i + 1);
+            button.sound_begin = Records::allocate(&form, sizeof handles);
+            std::memcpy(Records::at(&form, button.sound_begin), handles.data(), sizeof handles);
+        }
+        buttons[i] = ref;
+    }
+    const auto begin = Records::allocate(&form, sizeof buttons);
+    std::memcpy(Records::at(&form, begin), buttons.data(), sizeof buttons);
+    window.children_begin = begin;
+    window.children_end = window.children_cap = begin + sizeof buttons;
+    for (std::size_t i = 0; i < parts; ++i) {
+        auto& w = part(i);
+        w.left = items[i].x;
+        w.top = items[i].y;
+        w.width = items[i].width;
+        w.height = items[i].height;
+        w.state_count = items[i].state_count;
+        w.state_index = items[i].state;
+    }
+    slider.maximum = items.front().maximum;
+    slider.value = items.front().value;
+    slider.step = items.front().step;
+    slider.repeat_delay = toolkit_rules::slider_repeat_delay;
+}
+
+void ScrollBar::notify(oa_ref32 window, const WindowNotify& note) {
+    auto event = note;
+    if (event.code == rules.dragged)
+        event.value = static_cast<int32_t>(message);
+    ops::slider_on_notify(&form.get<KingdomsSlider>(window), &event, access());
+}
+
+void ScrollBar::display() {
+    widgets.front().value = slider.value;
+    for (std::size_t i = 0; i < parts; ++i) {
+        auto& w = part(i);
+        widgets[i].x = w.left;
+        widgets[i].y = w.top;
+        widgets[i].state = w.state_index;
+    }
+}
+
+void ScrollBar::press(std::size_t i, int x, int y) {
+    const auto a = access();
+    if (i == 0) {
+        const WindowMessage msg{a.codes().left_down, 0, x, y, rules.buttons};
+        ops::slider_left_down(&slider, &msg, a);
+    } else
+        ops::scroll_button_left_down(&part(i), toolkit_rules::controls, a);
+}
+
+void ScrollBar::move(int x, int y) {
+    const auto a = access();
+    auto& msg = form.get<WindowMessage>(message);
+    msg = {a.codes().mouse_move, 0, x, y, rules.buttons};
+    if (auto* w = a.captured()) {
+        if (w == &slider.window)
+            ops::slider_mouse_move(&slider, &msg, a);
+        else
+            (void)ops::scroll_button_mouse_move(
+                w,
+                &msg,
+                ops::face::disabled,
+                ops::face::pressed,
+                ops::face::unpressed,
+                rules.dragged,
+                rules.buttons,
+                a
+            );
+    }
+}
+
+void ScrollBar::pulse() {
+    const auto a = access();
+    if (auto* w = a.captured()) {
+        if (w == &slider.window)
+            ops::slider_pulse(&slider, a);
+        else if (w->state_index == ops::face::pressed)
+            ops::window_notify_parent(w, rules.activated, 0, a);
+    }
+}
+
+void ScrollBar::release() {
+    const auto a = access();
+    if (auto* w = a.captured()) {
+        if (w == &slider.window)
+            ops::slider_left_up(&slider, a);
+        else {
+            const WindowMessage msg{a.codes().left_up};
+            (void)ops::scroll_button_left_up(
+                w, &msg, ops::face::pressed, ops::face::unpressed, rules.released, a
+            );
+        }
+    }
+    display();
+}
+
+RowList::RowList(Widget& root, std::size_t place, std::size_t more, int32_t limit)
+    : ScrollBar(bar_after(root, place), list_bytes(root, place, more)), box(root.children[place]),
+      owner(Records::allocate(&form, sizeof(KingdomsListBox))),
+      list(form.get<KingdomsListBox>(owner)) {
+    auto& h = form.desktop.hooks;
+    // The list asks for its slider alone.
+    h.is_class = [](void* p, oa_ref32 ref, const char*) { return ref == self(p).bar; };
+    h.hit_test = [](void* p, oa_ref32 ref, int32_t x, int32_t y) {
+        auto& rows = self(p);
+        const auto a = rows.access();
+        return a.reference(ops::window_hit_test(&rows.form.get<KingdomsWindow>(ref), x, y, a));
+    };
+    h.list_select = [](void* p, oa_ref32, int32_t index) { self(p).select(index); };
+    // A row has no place on the desktop before it joins the list.
+    h.desktop_remove = [](void*, oa_ref32) {};
+    h.destroy_window = [](void* p, oa_ref32 ref) {
+        auto& rows = self(p);
+        (void)rows.access().remove_child(&rows.list.window, &rows.form.get<KingdomsWindow>(ref));
+        auto& shown = rows.box.children;
+        if (!shown.empty())
+            shown.erase(shown.begin(), shown.begin() + static_cast<std::ptrdiff_t>(rows.cells));
+    };
+
+    auto& window = list.window;
+    window.left = box.x;
+    window.top = box.y;
+    window.width = box.width;
+    window.height = box.height;
+    window.enabled = window.hittable = true;
+    const auto count = static_cast<std::size_t>(box.item_count);
+    if (count != 0)
+        cells = box.children.size() / count;
+    const auto slots = static_cast<uint32_t>((count + more + 1) * sizeof(oa_ref32));
+    window.children_begin = window.children_end = Records::allocate(&form, slots);
+    window.children_cap = window.children_begin + slots;
+    slider.window.name = form.text("slider");
+    slider.window.parent = owner;
+    slider.window.enabled = 1;
+    if (slider.maximum <= 0)
+        slider.maximum = toolkit_rules::slider_initial_range;
+    const auto a = access();
+    a.add_child(&window, &slider.window);
+    for (std::size_t i = 0; i < count; ++i) {
+        const Widget& cell = box.children[i * cells];
+        auto& line = form.get<KingdomsWindow>(Records::allocate(&form, sizeof(KingdomsWindow)));
+        line.left = box.x;
+        line.top = cell.y;
+        line.width = box.width;
+        line.height = cell.height;
+        line.enabled = cell.enabled != 0;
+        line.hittable = true;
+        line.parent = owner;
+        a.add_child(&window, &line);
+    }
+    list.item_limit = limit;
+    list.item_count = static_cast<int32_t>(count);
+    list.first_visible = box.first_row;
+    list.selection = box.selection;
+    list.last_visible = box.last_row;
+}
+
+KingdomsWindow& RowList::row(int32_t index) {
+    return *ops::list_box_item(&list, index, access());
+}
+
+void RowList::clear() {
+    box.children.clear();
+    ops::list_box_clear(&list, access());
+}
+
+void RowList::insert(std::vector<Widget> row) {
+    cells = row.size();
+    auto& line = form.get<KingdomsWindow>(Records::allocate(&form, sizeof(KingdomsWindow)));
+    line.width = box.width;
+    line.height = row.front().height;
+    line.hittable = true;
+    for (auto& cell : row)
+        box.children.push_back(std::move(cell));
+    ops::list_box_insert(&list, &line, toolkit_rules::append_child, access());
+}
+
+void RowList::add_line(Widget line, std::string_view text) {
+    struct Line {
+        RowList& rows;
+        Widget& shown;
+        std::string_view text;
+    } adding{*this, line, text};
+
+    SliderChildHooks h{};
+    h.context = &adding;
+    h.allocate = [](void* p, uint32_t size) {
+        auto& records = static_cast<Line*>(p)->rows.form;
+        return &records.get<KingdomsStatic>(Records::allocate(&records, size));
+    };
+    h.construct = [](void*, KingdomsStatic& window) { return &window; };
+    h.place = [](void* p,
+                 KingdomsStatic* window,
+                 int32_t left,
+                 int32_t top,
+                 int32_t width,
+                 int32_t height,
+                 int32_t,
+                 uint8_t enabled) {
+        auto& cell = static_cast<Line*>(p)->shown;
+        window->left = cell.x = left;
+        window->top = cell.y = top;
+        window->width = cell.width = width;
+        window->height = cell.height = height;
+        window->enabled = enabled;
+        window->hittable = true;
+    };
+    h.bind = [](void* p, KingdomsStatic&, uint32_t, int32_t alignment) {
+        auto& added = *static_cast<Line*>(p);
+        caption(added.shown, added.text, alignment);
+    };
+    h.attach = [](void* p, KingdomsListBox& owner, KingdomsStatic& window) {
+        auto& added = *static_cast<Line*>(p);
+        added.rows.cells = 1;
+        added.rows.box.children.push_back(std::move(added.shown));
+        ops::list_box_insert(&owner, &window, toolkit_rules::append_child, added.rows.access());
+    };
+    h.set_range = [](void* p, KingdomsListBox&, int32_t index) {
+        static_cast<Line*>(p)->rows.select(index);
+    };
+    h.clamp = [](void* p, KingdomsListBox& owner) {
+        ops::list_reveal_selection(&owner, static_cast<Line*>(p)->rows.access());
+    };
+    gui_add_slider_child(0, list, h);
+}
+
+void RowList::select(int32_t index) {
+    ops::list_box_select(&list, index, access());
+}
+
+void RowList::show_from(int32_t index) {
+    const auto a = access();
+    a.set_list_top(&list, std::clamp(index, 0, std::max(0, list.item_count - 1)));
+    ops::list_layout(&list, a);
+    // Earlier rows may have come back into view, which the slider's range has not counted.
+    ops::list_layout(&list, a);
+}
+
+int32_t RowList::row_at(int32_t x, int32_t y) {
+    const auto hit = gui_first_child_hit(list, x, y, form.desktop);
+    if (hit == 0)
+        return -1;
+    const auto* window = &form.get<KingdomsWindow>(hit);
+    for (int32_t i = 0; i < list.item_count; ++i)
+        if (&row(i) == window)
+            return i;
+    return -1;
+}
+
+void RowList::click(int32_t index) {
+    const WindowNotify note{toolkit_rules::activated_code, access().reference(&row(index))};
+    notify(owner, note);
+}
+
+void RowList::key(int32_t key) {
+    ListSelectHooks h{};
+    h.context = static_cast<ScrollBar*>(this);
+    h.layout_slider = [](void* p, KingdomsListBox& rows) {
+        ops::list_layout(&rows, self(p).access());
+    };
+    h.notice_selection = [](void*, KingdomsListBox&) {};
+    h.choose = [](void* p, KingdomsListBox&, int32_t index) { self(p).select(index); };
+    const WindowMessage press{ToolkitAccess::codes().key_down, key};
+    (void)list_box_on_key(list, &press, h, form.desktop);
+}
+
+void RowList::display() {
+    ScrollBar::display();
+    widgets.front().maximum = slider.maximum;
+    box.item_count = list.item_count;
+    box.first_row = list.first_visible;
+    box.selection = list.selection;
+    box.last_row = list.last_visible;
+    for (std::size_t first = 0; first < box.children.size(); first += cells) {
+        const auto& line = row(static_cast<int32_t>(first / cells));
+        const int32_t top = box.children[first].y;
+        for (auto& cell : std::span(box.children).subspan(first, cells)) {
+            cell.enabled = line.enabled;
+            cell.y += (line.enabled ? line.top : box.y - line.height) - top;
+        }
+    }
+}
+
+void RowList::notify(oa_ref32 window, const WindowNotify& note) {
+    if (window == owner)
+        ops::list_on_notify(&list, &note, access());
+    else
+        ScrollBar::notify(window, note);
+}
+
+std::span<Widget> slider_at(Widget& root, std::size_t hit) {
+    const auto items = std::span(root.children);
+    for (std::size_t back = 0; back < ScrollBar::parts && back <= hit; ++back)
+        if (const auto first = hit - back; items[first].kind == formats::gui::Kind::slider)
+            return items.size() - first < ScrollBar::parts ? std::span<Widget>{}
+                                                           : items.subspan(first, ScrollBar::parts);
+    return {};
+}
+
+void place_slider(Widget& root, int maximum, int position, std::string_view name, bool enabled) {
+    auto* track = find(root, name);
+    if (!track)
+        return;
+    auto items = std::span(root.children).subspan(track - root.children.data());
+    if (items.size() < ScrollBar::parts)
+        return;
+    track->maximum = maximum;
+    ScrollBar b(items.first(ScrollBar::parts));
+    const auto a = b.access();
+    if (enabled && maximum > 0)
+        ops::slider_enable(&b.slider.window, a);
+    else
+        ops::slider_disable(&b.slider.window, a);
+    const bool reversed = ops::slider_reversed(&b.slider.window, a);
+    // When a list fits there is no travel and its thumb rests at the top.
+    if (maximum > 0)
+        ops::slider_set_index(&b.slider, reversed ? maximum - position : position, a);
+    else {
+        b.slider.value = 0;
+        auto* thumb = ops::window_find_named(&b.slider.window, "sbutton", nullptr, a);
+        if (thumb)
+            thumb->top = ops::slider_track(&b.slider.window, a).low - thumb->height / 2;
+    }
+    b.display();
+}
+
+} // namespace oa::kingdoms::ui::gui::panel

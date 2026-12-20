@@ -19,7 +19,7 @@
 // and 4 are one handler for yard 1 and yard 2. AdServer is armed with the
 // file server after a redirect and keeps the banner host on the session.
 // AreaList and UserCreated are never armed. GameLocated is armed by slot 66.
-// The other handlers from 42 up but RoomCreated are armed only by interface
+// The other handlers from 42 up but ChatArea and RoomCreated are armed only by interface
 // slots the app never calls (see interface.cpp), so none of them has state
 // or an acceptor here.
 enum class RoverHandlerId : uint8_t {

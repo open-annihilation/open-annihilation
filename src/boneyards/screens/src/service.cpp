@@ -38,6 +38,10 @@ ServiceResult offline_page_user(void*, const char*, const char*) {
     return ServiceResult::not_connected;
 }
 
+ServiceResult offline_page_user_id(void*, uint32_t, const char*) {
+    return ServiceResult::not_connected;
+}
+
 ServiceResult offline_locate_user(void*, const char*, LocateCallback, void*) {
     return ServiceResult::not_connected;
 }
@@ -100,6 +104,10 @@ ServiceResult offline_join_room(void*, uint32_t, uint32_t, const char*, const ch
 
 ServiceResult
 offline_switch_room(void*, uint32_t, uint32_t, const char*, uint32_t, uint32_t, const char*) {
+    return ServiceResult::not_connected;
+}
+
+ServiceResult offline_request_areas(void*, uint32_t, uint32_t) {
     return ServiceResult::not_connected;
 }
 
@@ -267,6 +275,8 @@ void boneyards_service_fill_offline(BoneyardsService* s) {
         s->send_chat = offline_send_chat;
     if (s->page_user == nullptr)
         s->page_user = offline_page_user;
+    if (s->page_user_id == nullptr)
+        s->page_user_id = offline_page_user_id;
     if (s->locate_user == nullptr)
         s->locate_user = offline_locate_user;
     if (s->locate_game == nullptr)
@@ -275,6 +285,8 @@ void boneyards_service_fill_offline(BoneyardsService* s) {
         s->join_room = offline_join_room;
     if (s->switch_room == nullptr)
         s->switch_room = offline_switch_room;
+    if (s->request_areas == nullptr)
+        s->request_areas = offline_request_areas;
     if (s->request_room_list == nullptr)
         s->request_room_list = offline_request_room_list;
     if (s->leave_room == nullptr)

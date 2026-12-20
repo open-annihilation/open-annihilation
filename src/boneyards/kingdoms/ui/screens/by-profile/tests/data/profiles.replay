@@ -18,6 +18,12 @@ profile 1 BIOBOX string Keeper of the gate
 profile 1 PAGEIGNORE string Yes
 profile 1 TEAM_ID uint 12
 
+# A gathering to stand in, so that the console behind the dialogues is at rest.
+area 1 1 Halls of Darien
+room 1 11 1 1 0 Great Hall
+entered 1 11 0
+member 1 11 1 1 5 2 A oa_check
+
 ladder_profile 7 5 2 GC int 41
 ladder_profile 7 5 2 WS int 30
 ladder_profile 7 5 2 LS int 11

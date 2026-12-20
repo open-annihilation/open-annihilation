@@ -28,6 +28,7 @@
 
 #include <SDL3/SDL.h>
 
+#include <deque>
 #include <map>
 #include <optional>
 #include <stdexcept>
@@ -101,6 +102,8 @@ struct Window::Parts {
     bool uploaded{};
     /// The keys, buttons and pointer the pushed events hold.
     oa::app::automation::HeldDevices held{};
+    /// The typed text the events of the last push point at.
+    std::deque<std::string> typed{};
     /// Whether the renderer's pixel-art scale mode works, once probed.
     std::optional<bool> pixelart{};
     /// A reader's button press in the menu's own points, for the next pump.
@@ -290,6 +293,15 @@ void Window::read_menu(const oa::ui::kit::DisplayList& buttons, int focus) {
 #endif
 }
 
+void Window::accept_text(bool on) {
+    if (on == SDL_TextInputActive(parts_->window))
+        return;
+    if (on)
+        (void)SDL_StartTextInput(parts_->window);
+    else
+        (void)SDL_StopTextInput(parts_->window);
+}
+
 bool Window::pump(uint32_t wait_ms) {
     std::vector<MenuEvent> ignored;
     return pump(wait_ms, ignored);
@@ -299,7 +311,7 @@ namespace {
 
 /// The menu's event for an SDL event already in the frame's coordinates;
 /// false for an event the menu does not take.
-[[nodiscard]] bool menu_event(const SDL_Event& event, MenuEvent& made) noexcept {
+[[nodiscard]] bool menu_event(const SDL_Event& event, MenuEvent& made) {
     made.finger = false;
     switch (event.type) {
     case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
@@ -357,6 +369,10 @@ namespace {
         made.kind =
             event.type == SDL_EVENT_KEY_DOWN ? MenuEvent::Kind::key : MenuEvent::Kind::key_up;
         return made.system || made.key != 0;
+    case SDL_EVENT_TEXT_INPUT:
+        made.kind = MenuEvent::Kind::text;
+        made.text = event.text.text;
+        return !made.text.empty();
     default:
         return false;
     }
@@ -418,12 +434,18 @@ std::string Window::push(const std::vector<oa::app::automation::InputEvent>& eve
         placement.density = density;
     oa::app::automation::StepMaker maker(placement, parts.held, 0, 0);
     for (const auto& event : events)
-        if (!maker.make(event, 0, false))
+        if (!maker.make(event, 0, SDL_TextInputActive(parts.window)))
             return std::string("A point of the input file cannot be placed in the window: ") +
                    SDL_GetError();
-    for (oa::app::automation::Step& step : maker.steps())
-        if (step.pushed && !SDL_PushEvent(&step.event))
+    parts.typed.clear();
+    for (oa::app::automation::Step& step : maker.steps()) {
+        if (!step.pushed)
+            continue;
+        if (step.event.type == SDL_EVENT_TEXT_INPUT)
+            step.event.text.text = parts.typed.emplace_back(std::move(step.text)).c_str();
+        if (!SDL_PushEvent(&step.event))
             return std::string("SDL's event queue refused an event: ") + SDL_GetError();
+    }
     parts.held = maker.held();
     return {};
 }

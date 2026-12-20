@@ -32,7 +32,7 @@ target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game oa-kingdoms-sim-b
   oa-data-mutators oa-netgame-room-loadout oa-formats-hpi oa-formats-gui
   oa-kingdoms-ui-gui oa-kingdoms-ui-screens-skirmish oa-kingdoms-ui-screens-mainmenu
   oa-kingdoms-ui-text oa-kingdoms-ui-touch oa-kingdoms-present-model oa-kingdoms-media-video
-  PRIVATE oa-formats-tsf oa-formats-jpeg oa-formats-flash3 oa-platform-shims oa-platform-preferences
+  PRIVATE oa-formats-tsf oa-formats-jpeg oa-formats-png oa-platform-text-font oa-formats-flash3 oa-platform-shims oa-platform-preferences
   oa-options oa-ui-key-bindings oa-ui-settings oa-ui-engine-settings oa-kingdoms-ui-shell oa-kingdoms-present-output oa-kingdoms-present-surface
   oa-formats-gaf oa-formats-fnt oa-kingdoms-present-palette oa-present-drawing oa-kingdoms-present-blit
   oa-kingdoms-ui-screens-ingame-menus oa-ui-pad-controls
@@ -453,6 +453,7 @@ if(BUILD_TESTING)
   target_link_libraries(oa-kingdoms-app-controls-test PRIVATE oa-kingdoms-app oa-formats-hpi
     oa-formats-gui oa-kingdoms-core-ui oa-kingdoms-present-surface oa-test-support
     ${oa_kingdoms_app_test_pattern} oa-options)
+  oa_copy_text_fonts(oa-kingdoms-app-controls-test "$<TARGET_FILE_DIR:oa-kingdoms-app-controls-test>")
   add_test(NAME kingdoms-app-controls COMMAND oa-kingdoms-app-controls-test)
 
   add_executable(oa-kingdoms-app-campaign-test tests/campaign_test.cpp)

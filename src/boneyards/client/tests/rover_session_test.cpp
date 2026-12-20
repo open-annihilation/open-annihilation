@@ -105,6 +105,7 @@ struct FakeRover {
     RoverChatMsgFn chat_msg = nullptr;
     RoverRoomLeftFn left = nullptr;
     RoverRoomCreatedFn created = nullptr;
+    RoverAreaListFn areas = nullptr;
 };
 
 FakeRover g_fake;
@@ -369,6 +370,15 @@ void ROVER_CALL fake_send_page_by_name(const char* user_name, const char* messag
     g_fake.room_calls.push_back(std::string("41:") + user_name + "," + message);
 }
 
+void ROVER_CALL fake_send_page_by_id(int32_t user_id, const char* message) {
+    g_fake.room_calls.push_back("42:" + std::to_string(user_id) + "," + message);
+}
+
+void ROVER_CALL fake_request_areas(uint32_t area_mask, uint32_t area_id, RoverAreaListFn areas) {
+    g_fake.room_calls.push_back("68:" + std::to_string(area_mask) + "," + std::to_string(area_id));
+    g_fake.areas = areas;
+}
+
 void ROVER_CALL fake_create_room(
     uint32_t area_id,
     const char* room_name,
@@ -530,6 +540,13 @@ void record_room_created(void*, uint32_t area_id, uint32_t room_id, const char* 
     );
 }
 
+void record_area_listed(void*, uint32_t area_id, const char* name, int32_t activity, bool last) {
+    g_reports.room_events.push_back(
+        "area " + std::to_string(area_id) + "," + name + "," + std::to_string(activity) + "," +
+        std::to_string(last)
+    );
+}
+
 BoneyardsService g_service;
 
 void reset_all() {
@@ -565,6 +582,8 @@ void reset_all() {
     g_table.leave_room = fake_leave_room;
     g_table.send_chat = fake_send_chat;
     g_table.send_page_by_name = fake_send_page_by_name;
+    g_table.send_page_by_id = fake_send_page_by_id;
+    g_table.request_areas = fake_request_areas;
     g_table.create_room = fake_create_room;
     rover_module_set_source(fake_get_interface);
     g_service = rover_session_service();
@@ -586,6 +605,7 @@ void reset_all() {
     events.chat_message = record_chat_message;
     events.room_left = record_room_left;
     events.room_created = record_room_created;
+    events.area_listed = record_area_listed;
     g_service.set_events(g_service.user, &events);
 }
 
@@ -1680,7 +1700,7 @@ void test_profile_requests() {
     rover_module_unload();
 }
 
-// The chat room entries call slots 9 to 13, 41 and 69 with Rover's argument
+// The chat room entries call slots 9 to 13, 41, 42, 68 and 69 with Rover's argument
 // order (room before area) and hand it the same four room callbacks for an
 // entry and a switch; the callbacks raise the room events with the fields
 // in order; a refused request fails.
@@ -1707,6 +1727,8 @@ void test_chat_room_entries() {
         g_service.send_chat(g_service.user, 14, 1802, 9, "<Whispered> hi") == ServiceResult::pending
     );
     CHECK(g_service.page_user(g_service.user, "zed", "hello") == ServiceResult::pending);
+    CHECK(g_service.page_user_id(g_service.user, 9, "back") == ServiceResult::pending);
+    CHECK(g_service.request_areas(g_service.user, 0x2000, 0) == ServiceResult::pending);
     CHECK(
         g_service.create_room(g_service.user, 1802, "Mine", "a room", "sesame") ==
         ServiceResult::pending
@@ -1719,6 +1741,8 @@ void test_chat_room_entries() {
                                   "12:14,1802",
                                   "13:14,1802,9,<Whispered> hi",
                                   "41:zed,hello",
+                                  "42:9,back",
+                                  "68:8192,0",
                                   "69:1802,Mine,a room,sesame"
                               })
     );
@@ -1735,6 +1759,7 @@ void test_chat_room_entries() {
     uint32_t created_area = 1802;
     uint32_t created_room = 16;
     g_fake.created(&created_area, &created_room, "Mine");
+    g_fake.areas(&created_area, "Veruna", 2, 1);
     CHECK(
         (g_reports.room_events == std::vector<std::string>{
                                       "listed 0,1801,13,Calm,quiet,0,2,1,tag,0",
@@ -1746,7 +1771,8 @@ void test_chat_room_entries() {
                                       "chat 0,9,hi all",
                                       "chat 1,0,Server restarting",
                                       "left 1",
-                                      "created 1802,16,Mine"
+                                      "created 1802,16,Mine",
+                                      "area 1802,Veruna,2,1"
                                   })
     );
 
@@ -1764,6 +1790,8 @@ void test_chat_room_entries() {
     const std::size_t calls = g_fake.room_calls.size();
     CHECK(g_service.request_room_list(g_service.user, 1801) == ServiceResult::failed);
     CHECK(g_service.page_user(g_service.user, "zed", "hello") == ServiceResult::failed);
+    CHECK(g_service.page_user_id(g_service.user, 9, "back") == ServiceResult::failed);
+    CHECK(g_service.request_areas(g_service.user, 0x2000, 0) == ServiceResult::failed);
     CHECK(g_service.create_room(g_service.user, 1801, "Mine", "", "") == ServiceResult::failed);
     CHECK(g_fake.room_calls.size() == calls);
 }

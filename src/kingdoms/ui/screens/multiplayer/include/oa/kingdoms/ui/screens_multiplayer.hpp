@@ -157,6 +157,12 @@ struct Session {
     uint8_t (*seat_team)(void*, uint32_t){};
     /// Loads the indicated face in the menu cache. Required for visible chat.
     std::function<ChatFont(const char*)> chat_font{};
+    /// Measures a line in a font file as a label draws it, in any script. Null
+    /// leaves the War Room's names and entries uncut.
+    std::function<int32_t(const char* font, const std::string& text)> text_width{};
+    /// Counts the pictures of an installed file's sequence. Null shows no
+    /// pictures in the War Room's lists.
+    std::function<int32_t(const DialogueIcon&)> picture_frames{};
     /// Routes page commands without the leading plus. Null means paging is unavailable.
     void (*page)(void*, std::string_view){};
     /// Clears active cheats when the switch is off or the mission forbids them.
@@ -217,7 +223,8 @@ class Screens {
     /// Tells whether the War Room is showing, under a dialogue or not.
     [[nodiscard]] bool in_war_room() const;
     /// Returns the text an entry shows: asterisks where the War Room's
-    /// dialogue hides what is typed.
+    /// dialogue hides what is typed, and the part around the caret when a
+    /// dialogue's text is longer than the entry.
     /// @param entry an entry of the active panel
     [[nodiscard]] std::string shown_text(const formats::gui::Widget& entry) const;
     /// Presents discovered games in their discovery order.
@@ -246,8 +253,21 @@ class Screens {
     /// @param x column in screen pixels
     /// @param y row in screen pixels
     /// @param down true for press, false for release
+    /// @param secondary true for the secondary button, which only the rows of
+    ///        the War Room's lists take
     /// @return the requested session action
-    Action pointer(int x, int y, bool down);
+    Action pointer(int x, int y, bool down, bool secondary = false);
+    /// Turns the wheel over a list of the War Room.
+    /// @param x column in screen pixels
+    /// @param y row in screen pixels
+    /// @param rows rows to go down; negative goes up
+    /// @return true when a list moved
+    bool wheel(int x, int y, int rows);
+    /// Tells whether typed text goes to an entry of the War Room.
+    [[nodiscard]] bool takes_text() const;
+    /// Types text in the War Room's entry.
+    /// @param text UTF-8 text
+    void type(std::string_view text);
     /// Handles typing, list navigation and the dialog's default buttons.
     /// A chat action has already sent the text and shown the local copy.
     /// @param code character or navigation key
@@ -256,7 +276,8 @@ class Screens {
     /// Paints the connection controls and shades the list behind modal dialogs.
     /// @param[in,out] frame the composed screen
     void draw(present::surface::Frame& frame) const;
-    /// Paints the War Room dialogue's pictures over the controls they cover.
+    /// Paints the War Room dialogue's pictures over the controls they cover,
+    /// and the caret of the entry typed in.
     /// @param panel the panel just drawn, one of panels()
     /// @param[in,out] frame the composed screen
     void draw_pictures(const formats::gui::Widget& panel, present::surface::Frame& frame) const;

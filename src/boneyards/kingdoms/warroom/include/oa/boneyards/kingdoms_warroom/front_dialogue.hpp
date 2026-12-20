@@ -1,0 +1,180 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// One dialogue out of two, for the game's single War Room dialogue.
+#pragma once
+
+#include "oa/kingdoms/ui/screens_multiplayer/war_room_dialogue.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <span>
+#include <string_view>
+
+namespace oa::boneyards::kingdoms_warroom {
+
+/// Screens and the dialogues that can open over them.
+///
+/// The dialogue over the screens takes the player's input until it closes.
+/// The screens under it keep their window and their lists.
+class FrontDialogue final : public oa::kingdoms::ui::screens_multiplayer::WarRoomDialogue {
+  public:
+
+    using Dialogue = oa::kingdoms::ui::screens_multiplayer::WarRoomDialogue;
+
+    /// @param over the dialogue in front while it has a screen
+    /// @param under the screens it opens over
+    FrontDialogue(Dialogue& over, Dialogue& under) : over_(over), under_(under) {}
+
+    /// Returns the installed screen in front; empty when none is open.
+    [[nodiscard]] std::string_view screen() const override { return front().screen(); }
+
+    /// Fills a newly loaded panel.
+    ///
+    /// @param[in,out] panel the panel, its controls in file order
+    /// @param files the installed game files
+    void opened(oa::formats::gui::Widget& panel, const oa::AssetStore& files) override {
+        front().opened(panel, files);
+    }
+
+    /// Shows what changed since the last call.
+    ///
+    /// @param[in,out] panel the panel showing
+    /// @param files the installed game files
+    /// @return true when something on the screen changed
+    bool refresh(oa::formats::gui::Widget& panel, const oa::AssetStore& files) override {
+        return front().refresh(panel, files);
+    }
+
+    /// Takes a press of a button.
+    ///
+    /// @param[in,out] panel the panel showing
+    /// @param control the control's name
+    void press(oa::formats::gui::Widget& panel, std::string_view control) override {
+        front().press(panel, control);
+    }
+
+    /// Closes the dialogue in front without sending anything.
+    void dismiss() override { front().dismiss(); }
+
+    /// Returns what the player is to read in a message box, once.
+    [[nodiscard]] oa::kingdoms::ui::screens_multiplayer::DialogueNotice take_notice() override {
+        for (Dialogue* from : {&over_, &under_})
+            if (auto notice = from->take_notice(); !notice.text.empty())
+                return notice;
+        return {};
+    }
+
+    /// Goes on after the player accepts the question shown last.
+    void agree() override { front().agree(); }
+
+    /// Returns the most characters an entry holds.
+    ///
+    /// @param control the entry's name
+    [[nodiscard]] std::size_t text_limit(std::string_view control) const override {
+        return front().text_limit(control);
+    }
+
+    /// Tells whether an entry shows asterisks.
+    ///
+    /// @param control the entry's name
+    [[nodiscard]] bool masked(std::string_view control) const override {
+        return front().masked(control);
+    }
+
+    /// Returns the pictures over the panel.
+    [[nodiscard]] std::span<const oa::kingdoms::ui::screens_multiplayer::DialoguePicture>
+    pictures() const override {
+        return front().pictures();
+    }
+
+    /// Returns the range and place of the page in front.
+    [[nodiscard]] oa::kingdoms::ui::screens_multiplayer::DialogueScroll scroll() const override {
+        return front().scroll();
+    }
+
+    /// Moves the page.
+    ///
+    /// @param position steps below the first place
+    void scroll_to(int32_t position) override { front().scroll_to(position); }
+
+    /// Returns the lists showing.
+    [[nodiscard]] std::span<const oa::kingdoms::ui::screens_multiplayer::DialogueList>
+    lists() const override {
+        return under_.lists();
+    }
+
+    /// Takes the player's choice of a row.
+    ///
+    /// @param[in,out] panel the panel showing
+    /// @param list the list box's name
+    /// @param row the row, from 0
+    void choose(oa::formats::gui::Widget& panel, std::string_view list, int32_t row) override {
+        front().choose(panel, list, row);
+    }
+
+    /// Takes a press on a row.
+    ///
+    /// @param[in,out] panel the panel showing
+    /// @param list the list box's name
+    /// @param pressed the row, the place and the button
+    void press_row(
+        oa::formats::gui::Widget& panel,
+        std::string_view list,
+        const oa::kingdoms::ui::screens_multiplayer::DialogueRowPress& pressed
+    ) override {
+        front().press_row(panel, list, pressed);
+    }
+
+    /// Takes a press that landed on none of the panel's controls.
+    void pressed_away() override { front().pressed_away(); }
+
+    /// Takes the pointer's move to another control.
+    ///
+    /// @param[in,out] panel the panel showing
+    /// @param control the name of the button under the pointer; empty for none
+    void pointed(oa::formats::gui::Widget& panel, std::string_view control) override {
+        front().pointed(panel, control);
+    }
+
+    /// Takes Enter before the panel's own button for it.
+    ///
+    /// @param[in,out] panel the panel showing
+    /// @return false to press that button
+    bool entered(oa::formats::gui::Widget& panel) override { return front().entered(panel); }
+
+    /// Tells whether a screen under the one showing is still open.
+    ///
+    /// @param screen a screen one of the dialogues showed before
+    [[nodiscard]] bool holds(std::string_view screen) const override {
+        return over_.holds(screen) && under_.holds(screen);
+    }
+
+    /// Shows what changed on a screen that stands under the one in front.
+    ///
+    /// @param screen the screen
+    /// @param[in,out] panel its panel
+    /// @return true when the panel changed
+    bool refresh_under(std::string_view screen, oa::formats::gui::Widget& panel) override {
+        const bool over = over_.refresh_under(screen, panel);
+        return under_.refresh_under(screen, panel) || over;
+    }
+
+    /// Returns the window that stands on the war console.
+    [[nodiscard]] oa::kingdoms::ui::screens_multiplayer::DialogueWindow window() const override {
+        return under_.window();
+    }
+
+    /// Tells, once, that the player leaves the War Room.
+    [[nodiscard]] bool leaves() override { return under_.leaves(); }
+
+  private:
+
+    /// Returns the dialogue that takes the player's input.
+    [[nodiscard]] Dialogue& front() const { return over_.screen().empty() ? under_ : over_; }
+
+    Dialogue& over_;
+    Dialogue& under_;
+};
+
+} // namespace oa::boneyards::kingdoms_warroom

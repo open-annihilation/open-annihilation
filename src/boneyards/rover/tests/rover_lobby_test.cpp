@@ -1343,6 +1343,47 @@ void check_room_creation() {
     );
 }
 
+int g_areas_listed = 0;
+uint32_t g_listed_area = 0;
+char g_listed_name[32];
+int32_t g_listed_activity = -1;
+int32_t g_listed_last = -1;
+
+void ROVER_CALL
+on_area_listed(uint32_t* area_id, const char* name, int32_t activity, int32_t last) {
+    ++g_areas_listed;
+    g_listed_area = *area_id;
+    snprintf(g_listed_name, sizeof g_listed_name, "%s", name);
+    g_listed_activity = activity;
+    g_listed_last = last;
+}
+
+/// Checks that slot 68 queues get_areas with the mask and id (both U) and that every chat_area
+/// from then on is reported, the fields it lacks as 0 and "".
+void check_chat_areas() {
+    deliver("{[Rover<S:command=chat_area><U:area_id=7><S:name=Early>]}");
+    check(g_areas_listed == 0, "chat_area before any request is not taken");
+    g_rover->request_areas(0x2000, 0, on_area_listed);
+    check_sent("{[ChatManager<U:area_id=0><U:area_mask=2000><S:command=get_areas>]}", "get_areas");
+    deliver("{[Rover<S:command=chat_area><U:area_id=7><S:name=The War Room><I:activity=2>]}");
+    check(
+        g_areas_listed == 1 && g_listed_area == 7 && strcmp(g_listed_name, "The War Room") == 0 &&
+            g_listed_activity == 2 && g_listed_last == 0,
+        "an area is reported with its name and activity"
+    );
+    deliver("{[Rover<S:command=chat_area><I:last=1>]}");
+    check(
+        g_areas_listed == 2 && g_listed_area == 0 && g_listed_name[0] == '\0' &&
+            g_listed_activity == 0 && g_listed_last == 1,
+        "the last area may be empty"
+    );
+    check(
+        rover_handler_is_armed(g_rover_state->handlers, RoverHandlerId::ChatArea),
+        "the area handler stays armed after the last area"
+    );
+    rover_handler_disarm(g_rover_state->handlers, RoverHandlerId::ChatArea);
+}
+
 // ---- battles -------------------------------------------------------------------
 
 int g_battles_done = -1;
@@ -1910,6 +1951,7 @@ int main() {
         check_profiles();
         check_rooms();
         check_room_creation();
+        check_chat_areas();
         check_battles();
         check_http_fetch();
         check_report_wire();

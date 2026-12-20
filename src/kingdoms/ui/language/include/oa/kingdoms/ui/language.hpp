@@ -8,6 +8,7 @@
 
 #include "oa/kingdoms/data/languages.hpp"
 
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -21,6 +22,14 @@ class AssetStore;
 }
 
 namespace oa::kingdoms::ui::language {
+
+/// Gives the byte the game's own fonts draw a character with.
+///
+/// Those fonts hold the 8-bit code page Windows-1252.
+///
+/// @param character the character
+/// @return its byte, or none when the fonts lack the character
+[[nodiscard]] std::optional<unsigned char> code_page_byte(char32_t character) noexcept;
 
 /// Returns the interface word a bare command-line word names.
 ///

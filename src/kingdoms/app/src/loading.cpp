@@ -4,6 +4,7 @@
 #include "loading.hpp"
 
 #include "oa/kingdoms/present/palette.hpp"
+#include "oa/kingdoms/ui/gui/panel_parts.hpp"
 #include "oa/kingdoms/ui/gui/toolkit_access.hpp"
 #include "oa/kingdoms/ui/hud/desktop.hpp"
 
@@ -27,15 +28,7 @@ void LoadDialog::open(const char* name) {
     panel_ = std::move(gui.value->roots.front());
     // The animation is a child of the background panel. Child positions
     // are already in screen coordinates, including those inside a panel.
-    auto collect = [&](auto& visit, formats::gui::Widget& widget) -> void {
-        auto children = std::move(widget.children);
-        panel_.children.push_back(std::move(widget));
-        for (auto& child : children)
-            visit(visit, child);
-    };
-    auto widgets = std::exchange(panel_.children, {});
-    for (auto& child : widgets)
-        collect(collect, child);
+    ui::gui::panel::flatten(panel_);
     controls_.resize(panel_.children.size());
     for (size_t i = 0; i < controls_.size(); ++i) {
         const auto& child = panel_.children[i];

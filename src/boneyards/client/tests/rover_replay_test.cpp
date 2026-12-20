@@ -216,6 +216,13 @@ ServiceEvents room_events() {
             std::to_string(last)
         );
     };
+    events.area_listed =
+        [](void*, uint32_t area_id, const char* name, int32_t activity, bool last) {
+            g_room_events.push_back(
+                "area " + std::to_string(area_id) + "," + name + "," + std::to_string(activity) +
+                "," + std::to_string(last)
+            );
+        };
     events.room_updated = [](void*,
                              int32_t change,
                              uint32_t area_id,
@@ -595,6 +602,10 @@ void test_chat_verbs() {
         "created 1801 6 Den\n"
         "update 0 1801 6 1 3 1 Den|Our den|Me\n"
         "created 0 0 Taken\n"
+        "delay 1\n"
+        "area 7 2 The War Room\n"
+        "area 8201 1 Darien\n"
+        "area 8 0 Veruna\n"
     );
     char error[0x200] = {};
     CHECK(rover_replay_install(path.c_str(), error, sizeof error));
@@ -677,7 +688,13 @@ void test_chat_verbs() {
     pump(service, 1);
     CHECK_EVENTS({"left 1"});
 
-    CHECK(rover_replay_sent_count() == 12);
+    // Only the areas the mask admits are listed; a page by id names no one.
+    CHECK(service.request_areas(service.user, 0x2000, 0) == ServiceResult::pending);
+    pump(service, 1);
+    CHECK_EVENTS({"area 7,The War Room,2,0", "area 8,Veruna,0,1"});
+    CHECK(service.page_user_id(service.user, 9, "back") == ServiceResult::pending);
+
+    CHECK(rover_replay_sent_count() == 13);
     CHECK(sent_matches(0, ReplayRequest::say, 1801, 1, "", "hello"));
     ReplaySent whisper{};
     CHECK(
@@ -694,7 +711,9 @@ void test_chat_verbs() {
     CHECK(rover_replay_sent(8, &created) && std::strcmp(created.password, "secret") == 0);
     CHECK(sent_matches(10, ReplayRequest::leave_room, 1801, 2, "", ""));
     CHECK(sent_matches(11, ReplayRequest::say, 1801, 2, "", "gone"));
-    CHECK(!rover_replay_sent(12, &created));
+    CHECK(sent_matches(12, ReplayRequest::page, 0, 0, "", "back"));
+    CHECK(rover_replay_sent(12, &created) && created.target_user_id == 9);
+    CHECK(!rover_replay_sent(13, &created));
     service.close(service.user);
     pump(service, 2);
     service.set_events(service.user, nullptr);
@@ -1302,6 +1321,7 @@ void test_malformed() {
         {"located Ghost 1 2\n", ":1: located takes"},
         {"located_field area_id uint 1801\n", ":1: located_field follows"},
         {"located Ghost 1 2 3\nlocated_field pass_req bool 1\n", ":2: a located field"},
+        {"area 1801 1\n", ":1: area takes"},
         {"room 1801 1 3 1 0\n", ":1: room takes"},
         {"entered 1801 1\n", ":1: entered takes"},
         {"member 1801 1 9 2 3 12 C\n", ":1: member takes"},
@@ -1343,6 +1363,20 @@ void test_malformed() {
         if (!located)
             std::fprintf(stderr, "  got \"%s\", want \"%s\"\n", error, c.where);
     }
+    // Sixteen areas fit.
+    std::string areas;
+    for (int area = 1; area <= 16; ++area)
+        areas += "area " + std::to_string(area) + " 1 Hall\n";
+    char problem[0x200] = {};
+    CHECK(rover_replay_install(
+        write_replay("areas.replay", areas.c_str()).c_str(), problem, sizeof problem
+    ));
+    rover_replay_uninstall();
+    areas += "area 17 1 Hall\n";
+    CHECK(!rover_replay_install(
+        write_replay("areas.replay", areas.c_str()).c_str(), problem, sizeof problem
+    ));
+    CHECK(std::strstr(problem, ":17: too many areas") != nullptr);
     std::string long_line = "progress 4 0 0 0 ";
     long_line.append(0x900, 'x');
     const std::string path = write_replay("long.replay", (long_line + "\n").c_str());

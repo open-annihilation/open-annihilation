@@ -4,6 +4,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 
 namespace oa::kingdoms::app {
 
@@ -37,6 +38,7 @@ struct MenuEvent {
         wheel,        ///< the wheel turned over (x, y)
         accept_exit,  ///< the system exit question was accepted
         decline_exit, ///< the system exit question was dismissed
+        text,         ///< characters were typed into a field that takes them
     };
     Kind kind{};
     int32_t x{}; ///< the pointer's column
@@ -55,6 +57,7 @@ struct MenuEvent {
     bool middle{};            ///< the middle mouse button on a press or release
     bool finger{};            ///< the press, release or move came from a finger
     bool released{};          ///< a gamepad button came up (kind stays pad)
+    std::string text{};       ///< the characters typed, UTF-8, on a text event
 };
 
 } // namespace oa::kingdoms::app

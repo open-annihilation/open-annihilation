@@ -129,12 +129,12 @@ void hook_online_pump(void* context, uint32_t clock_ms) {
     static_cast<WarRoomSession*>(context)->pump(clock_ms);
 }
 
-/// Gives the profile dialogues the session shows over the War Room.
+/// Gives the War Room console and the profile dialogues over it.
 ///
 /// @param context pointer to WarRoomSession
-/// @return the session's dialogues
+/// @return the session's one dialogue
 oa::kingdoms::ui::screens_multiplayer::WarRoomDialogue* hook_online_dialogue(void* context) {
-    return &static_cast<WarRoomSession*>(context)->profiles();
+    return &static_cast<WarRoomSession*>(context)->dialogue();
 }
 
 /// Closes the War Room session when the player leaves the War Room.

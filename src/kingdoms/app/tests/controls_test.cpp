@@ -263,6 +263,194 @@ void button_picture() {
     std::filesystem::remove_all(folder);
 }
 
+/// A list row: a translucent mark, a picture from a picture list, and names in their own colour.
+void list_rows_show_colour_icons_and_other_scripts() {
+    using namespace oa::kingdoms::app;
+    using oa::formats::gui::Kind;
+    using stand_in::GafFrame;
+    const auto folder = oa::test::make_scratch_directory("kingdoms-rows");
+    std::filesystem::create_directories(folder / "fonts");
+    std::filesystem::create_directories(folder / "anims/ranks");
+    std::vector<GafFrame> glyphs(256, GafFrame{1, 1, 0, 0, 9, {9}});
+    // The capital I sets the line height.
+    glyphs['I'] = {1, 11, 0, 11, 9, std::vector<uint8_t>(11, 9)};
+    glyphs['A'].pixels = {255};
+    glyphs[0xe9].pixels = {255};
+    write_resource(folder / "fonts/row.gaf", stand_in::gaf_file("Row", glyphs));
+    write_resource(folder / "fonts/row.pcx", stand_in::palette_picture({{255, 248, 248, 248}}));
+    for (const char* file : {"row.gaf", "row.pcx"})
+        std::filesystem::copy_file(
+            folder / "fonts" / file, folder / "fonts" / ("b_" + std::string(file))
+        );
+    std::ofstream(folder / "anims/ranks/icons.tsf")
+        << "[Icons]\n{\n[Frame0]\n{\n[Layer0]\n{\nXColor = 9;\nFilename = one.png;\n}\n}\n}\n";
+    // Two by two in eight-bit colours: entry 1 red, 2 blue, and 9 the key.
+    write_resource(
+        folder / "anims/ranks/one.png",
+        {0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44,
+         0x52, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x02, 0x08, 0x03, 0x00, 0x00, 0x00, 0x45,
+         0x68, 0xfd, 0x16, 0x00, 0x00, 0x00, 0x1e, 0x50, 0x4c, 0x54, 0x45, 0x00, 0x00, 0x00, 0xf8,
+         0x00, 0x00, 0x00, 0x00, 0xf8, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+         0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xb6, 0x2a, 0x23, 0xeb,
+         0x00, 0x00, 0x00, 0x0e, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0x60, 0xe4, 0x64, 0x60,
+         0x62, 0x04, 0x00, 0x00, 0x34, 0x00, 0x0e, 0x7b, 0xde, 0x1e, 0xcd, 0x00, 0x00, 0x00, 0x00,
+         0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82}
+    );
+    oa::formats::gui::Widget root;
+    auto& mark = root.children.emplace_back();
+    mark.kind = Kind::framed_window;
+    mark.fill_client = 1;
+    mark.x = 1;
+    mark.y = 1;
+    mark.width = 2;
+    mark.height = 1;
+    mark.colour = {3, {248, 0, 0, 128}};
+    auto& icon = root.children.emplace_back();
+    icon.kind = Kind::window;
+    icon.x = 4;
+    icon.y = 2;
+    auto& picture = icon.frames.emplace_back();
+    picture.gaf.text = "ranks/icons.tsf";
+    picture.sequence.text = "icons";
+    auto& name = root.children.emplace_back();
+    name.kind = Kind::static_widget;
+    name.name.text = "Name";
+    name.font.name.text = "row.gaf";
+    name.x = 8;
+    name.y = 3;
+    name.width = 24;
+    name.height = 24;
+    name.text_colour = {3, {0, 248, 0, 255}};
+    auto& caption = name.texts.emplace_back();
+    caption.alignment = 5;
+    caption.text.text = "A";
+
+    oa::AssetStore store(folder);
+    PictureCache cache;
+    const auto draw = [&] {
+        oa::kingdoms::present::surface::Frame frame(40, 40);
+        OA_CHECK(draw_controls(store, root, frame, cache).problem.empty());
+        return frame;
+    };
+    const auto at = [](const auto& frame, int x, int y) {
+        return frame.pixels()[y * frame.stride() + x];
+    };
+    const auto red = draw();
+    OA_CHECK(at(red, 0, 1) == 0);
+    OA_CHECK(at(red, 1, 1) == 0xc000);
+    OA_CHECK(at(red, 2, 1) == 0xc000);
+    OA_CHECK(at(red, 3, 1) == 0);
+    OA_CHECK(at(red, 1, 2) == 0);
+    OA_CHECK(at(red, 4, 2) == 0xfc00);
+    OA_CHECK(at(red, 5, 2) == 0);
+    OA_CHECK(at(red, 4, 3) == 0x801f);
+    OA_CHECK(at(red, 5, 3) == 0xfc00);
+    OA_CHECK(at(red, 8, 14) == 0x83e0);
+    OA_CHECK(picture_count(store, cache, picture) == 1);
+
+    // Another player's accented letter reaches the installed font's own glyph.
+    caption.text.text = "\xc3\xa9";
+    OA_CHECK(at(draw(), 8, 14) == 0x83e0);
+    name.text_colour = {};
+    OA_CHECK(at(draw(), 8, 14) == 0xffff);
+
+    // The installed font has no Cyrillic, so the bundled fonts draw the whole name.
+    const auto lit = [&](const auto& frame) {
+        int count = 0;
+        for (int y = name.y; y < name.y + name.height; ++y)
+            for (int x = name.x; x < name.x + name.width; ++x)
+                count += (at(frame, x, y) & 0x7fff) != 0;
+        return count;
+    };
+    caption.text.text = "\xd0\x96";
+    OA_CHECK(lit(draw()) > 12);
+    oa::kingdoms::present::surface::Frame screen(8, 8);
+    const auto width = [&](const char* text) {
+        return cache.text_width(store, screen, "row.gaf", text);
+    };
+    OA_CHECK(width("AA") == 2);
+    OA_CHECK(width("\xc3\xa9") == 1);
+    OA_CHECK(width("\xd0\x96") > 4);
+    OA_CHECK(width("\xd0\x96\xd0\x96") == 2 * width("\xd0\x96"));
+    // A plain letter beside it keeps its own shape, and a bold font's stand-in is bold.
+    OA_CHECK(width("W\xd0\x96") > width("?\xd0\x96"));
+    OA_CHECK(cache.text_width(store, screen, "b_row.gaf", "\xd0\x96") > width("\xd0\x96"));
+    OA_CHECK(cache.text_width(store, screen, "absent.gaf", "A") == 0);
+
+    // A name at the screen's edge is cut there.
+    const auto line_lit = [&](const auto& frame, int y) {
+        int count = 0;
+        for (int x = 0; x < frame.width(); ++x)
+            count += (at(frame, x, y) & 0x7fff) != 0;
+        return count;
+    };
+    const auto whole = draw();
+    const int top = name.y;
+    for (const int moved : {-8, 26}) {
+        name.y = top + moved;
+        const auto cut = draw();
+        // The first and the last row of the screen; the mark and the icon stay above row 5.
+        const int row = moved < 0 ? 0 : 39;
+        OA_CHECK(line_lit(cut, row) == line_lit(whole, row - moved));
+        OA_CHECK(line_lit(cut, row) > 0);
+    }
+    name.y = top;
+    const auto column_lit = [&](const auto& frame, int x) {
+        int count = 0;
+        for (int y = 5; y < frame.height(); ++y)
+            count += (at(frame, x, y) & 0x7fff) != 0;
+        return count;
+    };
+    const int side = name.x;
+    for (const int moved : {-12, 26}) {
+        name.x = side + moved;
+        const auto cut = draw();
+        const int column = moved < 0 ? 0 : 39;
+        OA_CHECK(column_lit(cut, column) == column_lit(whole, column - moved));
+        OA_CHECK(column_lit(cut, column) > 0);
+        // Nothing comes back in on the other side.
+        OA_CHECK(column_lit(cut, 39 - column) == 0);
+    }
+    name.x = side;
+
+    // Only a framed window is filled, and only when it asks for it.
+    name.fill_client = 1;
+    name.colour = {3, {248, 0, 0, 255}};
+    root.children[0].fill_client = 0;
+    caption.text.text = "A";
+    const auto plain = draw();
+    OA_CHECK(at(plain, 8, 14) == 0xffff);
+    OA_CHECK(at(plain, 20, 20) == 0);
+    OA_CHECK(at(plain, 1, 1) == 0);
+
+    picture.sequence.text = "absent";
+    OA_CHECK(picture_count(store, cache, picture) == 0);
+    {
+        oa::kingdoms::present::surface::Frame refused(40, 40);
+        OA_CHECK(
+            draw_controls(store, root, refused, cache).problem ==
+            "The picture anims/ranks/icons.tsf has no frame 0 of absent."
+        );
+    }
+    picture.sequence.text = "icons";
+
+    picture.frame = 1;
+    oa::kingdoms::present::surface::Frame frame(40, 40);
+    OA_CHECK(
+        draw_controls(store, root, frame, cache).problem ==
+        "The picture anims/ranks/icons.tsf has no frame 1 of icons."
+    );
+    // A released list is read again.
+    const char* layer = "[Layer0]\n{\nXColor = 9;\nFilename = one.png;\n}\n";
+    std::ofstream(folder / "anims/ranks/icons.tsf") << "[Icons]\n{\n[Frame0]\n{\n"
+                                                    << layer << "}\n[Frame1]\n{\n"
+                                                    << layer << "}\n}\n";
+    OA_CHECK(picture_count(store, cache, picture) == 1);
+    cache.release_pictures();
+    OA_CHECK(picture_count(store, cache, picture) == 2);
+    std::filesystem::remove_all(folder);
+}
+
 void a_run_draws_the_frames_it_is_given() {
     using oa::kingdoms::app::another_frame;
     const std::optional<std::size_t> none;
@@ -299,6 +487,7 @@ int main() {
     help_uses_the_fonts_pictures();
     font_limits();
     button_picture();
+    list_rows_show_colour_icons_and_other_scripts();
     a_run_draws_the_frames_it_is_given();
     names_are_compared_ignoring_case();
     return oa::test::check_exit_status();

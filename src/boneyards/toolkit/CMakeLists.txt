@@ -21,6 +21,7 @@ target_link_libraries(oa-boneyards-toolkit PRIVATE oa-formats-gaf oa-options)
 target_compile_features(oa-boneyards-toolkit PUBLIC cxx_std_20)
 target_compile_definitions(oa-boneyards-toolkit PUBLIC
   OA_BONEYARDS_MATCHMAKING_RELEASED=$<BOOL:${OA_BONEYARDS_MATCHMAKING_RELEASED}>
+  OA_BONEYARDS_QUICKPLAY_RELEASED=$<BOOL:${OA_BONEYARDS_QUICKPLAY_RELEASED}>
   OA_BONEYARDS_REGISTRATION_FORM_RELEASED=$<BOOL:${OA_BONEYARDS_REGISTRATION_FORM_RELEASED}>)
 
 # The faces that travel with the game. The extension and the chat tests link

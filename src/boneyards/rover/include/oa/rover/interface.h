@@ -343,8 +343,11 @@ typedef void(ROVER_CALL* RoverGameLocatedFn)(
 typedef void(ROVER_CALL* RoverHttpLoginFn)(void*, int32_t);
 /* Called synchronously inside slot 70 with each server's location text. */
 typedef void(ROVER_CALL* RoverAreaEntryFn)(const char* location);
-/* A callback of no fixed signature. Slot 68 takes one and ignores it. */
-typedef void(ROVER_CALL* RoverOpaqueFn)(void);
+/* One chat area of slot 68's answer: its id, by address, its name, how busy it is and
+   whether it ends the list. */
+typedef void(ROVER_CALL* RoverAreaListFn)(
+    uint32_t* area_id, const char* name, int32_t activity, int32_t last
+);
 /* The metagame entry confirmation: its result and a bag of all its fields,
    freed when the callback returns. */
 typedef void(ROVER_CALL* RoverMetagameEnterConfFn)(int32_t result, RoverPropertyBag* fields);
@@ -688,7 +691,7 @@ typedef void(ROVER_CALL* RoverCommandHandlerFn)(const char* command, RoverProper
          const char* cd_key,                                                                       \
          RoverHttpLoginFn complete)                                                                \
     )                                                                                              \
-    SLOT(void, request_areas, (uint32_t area_mask, uint32_t area_id, RoverOpaqueFn areas))         \
+    SLOT(void, request_areas, (uint32_t area_mask, uint32_t area_id, RoverAreaListFn areas))       \
     SLOT(                                                                                          \
         void,                                                                                      \
         create_room,                                                                               \

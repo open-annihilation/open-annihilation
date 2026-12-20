@@ -591,6 +591,12 @@ struct NamedDialogue final : mp::WarRoomDialogue {
     mp::DialogueNotice notice{};
     std::vector<std::string> pressed{};
     int agreed{};
+    mp::DialogueList list{};
+    mp::DialogueWindow over{};
+    int32_t chosen = -1;
+    int32_t scrolled = -1;
+    mp::DialogueScroll page{};
+    bool leaving{};
 
     std::string_view screen() const override { return name; }
 
@@ -614,9 +620,22 @@ struct NamedDialogue final : mp::WarRoomDialogue {
 
     std::span<const mp::DialoguePicture> pictures() const override { return {&picture, 1}; }
 
-    mp::DialogueScroll scroll() const override { return {}; }
+    mp::DialogueScroll scroll() const override { return page; }
 
-    void scroll_to(int32_t) override {}
+    void scroll_to(int32_t position) override { scrolled = position; }
+
+    std::span<const mp::DialogueList> lists() const override {
+        return {&list, list.control.empty() ? 0U : 1U};
+    }
+
+    void choose(oa::formats::gui::Widget&, std::string_view control, int32_t row) override {
+        OA_CHECK(control == list.control);
+        chosen = row;
+    }
+
+    mp::DialogueWindow window() const override { return over; }
+
+    bool leaves() override { return std::exchange(leaving, false); }
 };
 
 /// The screens show whatever dialogue the session has over the War Room.
@@ -685,6 +704,77 @@ void war_room_dialogues(oa::AssetStore& store) {
     OA_CHECK(screens.update() && screens.current() == "byupdateconsole");
     OA_CHECK(dialogue.name.empty() && screens.notice() == "Could not open nosuchdialogue");
     OA_CHECK(!screens.update());
+}
+
+/// A dialogue's window adds its controls, its list shows what the dialogue
+/// gives it, a press chooses a row, and the dialogue can end the visit.
+void war_room_lists(oa::AssetStore& store) {
+    NamedDialogue dialogue;
+    auto session = settings();
+    session.context = &dialogue;
+    session.war_room_dialogue = [](void* context) -> mp::WarRoomDialogue* {
+        return static_cast<NamedDialogue*>(context);
+    };
+    app::fixture::bind_chat_font(session, store);
+    Screens screens(store, session);
+    OA_CHECK(click(screens, "Boneyards") == Action::online);
+    std::vector<mp::DialogueRow> rows{{"Athri Hall", "2", true}, {"Locked Keep", "11"}};
+    dialogue.name = "bywarconsole";
+    dialogue.over = {"bywarconsole", "bywargatheringwindow"};
+    dialogue.list = {"ChatRoomList", mp::DialogueRows::counted, rows, 1};
+    OA_CHECK(screens.update() && screens.current() == "bywarconsole");
+    const auto cells = [&] {
+        std::vector<std::string> texts;
+        for (const auto& cell : screens.controls()[index_of(screens, "ChatRoomList")].children)
+            texts.push_back(cell.texts.front().text.text);
+        return texts;
+    };
+    OA_CHECK(cells() == (std::vector<std::string>{"Athri Hall", "2", "Locked Keep", "11"}));
+    const auto second = screens.controls()[index_of(screens, "ChatRoomList")].children[2];
+    OA_CHECK(screens.pointer(second.x + 2, second.y + 2, true) == Action::none);
+    OA_CHECK(screens.pointer(second.x + 2, second.y + 2, false) == Action::none);
+    OA_CHECK(dialogue.chosen == 1);
+    // The rows change with the revision.
+    rows.pop_back();
+    dialogue.list.rows = rows;
+    dialogue.list.revision = 2;
+    OA_CHECK(screens.update() && cells() == (std::vector<std::string>{"Athri Hall", "2"}));
+
+    // A key chooses another row, and none at the list's end. The list's bar moves
+    // its own rows, not the dialogue's page.
+    dialogue.name = "oa_by_quickplay";
+    dialogue.over = {};
+    rows = {{"For Fun"}, {"Duel"}, {"Winner Takes All"}, {"Clash of Nations"}};
+    dialogue.list = {"GameType", mp::DialogueRows::lines, rows, 3};
+    OA_CHECK(screens.update() && screens.current() == "oa_by_quickplay");
+    const auto types = [&]() -> const auto& {
+        return screens.controls()[index_of(screens, "GameType")];
+    };
+    const auto& first = types().children.front();
+    OA_CHECK(screens.pointer(first.x + 2, first.y + 2, true) == Action::none);
+    OA_CHECK(screens.pointer(first.x + 2, first.y + 2, false) == Action::none);
+    for (const auto& [key, row] : {std::pair{0x40000052, -1}, {0x40000051, 1}}) {
+        dialogue.chosen = -1;
+        OA_CHECK(screens.key(key) == Action::none && dialogue.chosen == row);
+    }
+    const auto& down = screens.controls()[index_of(screens, "decbutton")];
+    OA_CHECK(screens.pointer(down.x + 2, down.y + 2, true) == Action::none);
+    OA_CHECK(screens.pointer(down.x + 2, down.y + 2, false) == Action::none);
+    OA_CHECK(types().first_row == 1 && dialogue.scrolled == -1);
+
+    // The page's bar keeps its dialogue until it is let go.
+    dialogue.page = {"HTMLSlider", 5, 0};
+    dialogue.name = "byviewgatheringdialogue";
+    OA_CHECK(screens.update() && screens.current() == "byviewgatheringdialogue");
+    const auto more = screens.controls()[index_of(screens, "decbutton")];
+    OA_CHECK(screens.pointer(more.x + 2, more.y + 2, true) == Action::none);
+    OA_CHECK(dialogue.scrolled == 1);
+    dialogue.dismiss();
+    OA_CHECK(screens.update() && screens.current() == "byviewgatheringdialogue");
+    OA_CHECK(screens.pointer(more.x + 2, more.y + 2, false) == Action::none);
+    OA_CHECK(screens.update() && screens.current() == "byupdateconsole");
+    dialogue.leaving = true;
+    OA_CHECK(screens.update() && screens.current() == "selectgame" && !screens.in_war_room());
 }
 
 /// Every entry stops taking characters at its own length.
@@ -1038,6 +1128,53 @@ void panel_rows(oa::AssetStore& assets) {
         OA_CHECK(list.selection == 0 && list.item_count > 0 && list.hide_selection == 1);
         OA_CHECK(displays(panels.page(), "Isle"));
     }
+}
+
+/// A custom layout can give a slider's button a sound; the installed ones are silent.
+void slider_button_sound(oa::AssetStore& installed) {
+    namespace fs = std::filesystem;
+    namespace layout = oa::formats::gui;
+    const auto root = oa::test::make_scratch_directory("kingdoms-slider-sound");
+    fs::create_directory(root / "guis");
+    const auto bytes = installed.read("guis/selectgame.gui").bytes;
+    auto doc = layout::parse({reinterpret_cast<const char*>(bytes.data()), bytes.size()});
+    OA_CHECK(doc.ok());
+    if (!doc.ok())
+        return;
+    const auto change = [&](auto& visit, layout::Widget& w) -> void {
+        if (w.name.text == "decbutton") {
+            w.sounds.resize(1);
+            w.sounds.front().name = {8, "step.wav"};
+        }
+        for (auto& child : w.children)
+            visit(visit, child);
+    };
+    change(change, doc.value->roots.front());
+    {
+        std::ofstream output(root / "guis/selectgame.gui", std::ios::binary);
+        for (const auto& token : layout::tokens(*doc.value))
+            output << token << ' ';
+    }
+    oa::AssetStore assets(root);
+    auto session = settings();
+    std::vector<std::string> sounds;
+    session.context = &sounds;
+    session.sound = [](void* context, std::string_view name) {
+        static_cast<std::vector<std::string>*>(context)->emplace_back(name);
+    };
+    Screens s(assets, session);
+    std::vector<front::messages::ListedGame> games(24);
+    for (auto& game : games) {
+        game.description.version = 17;
+        game.description.stored_mark = 21;
+        std::memcpy(game.game, "Cloud", 6);
+    }
+    s.discovered(games);
+    const auto& box = s.controls()[index_of(s, "GameList")];
+    OA_CHECK(click(s, "decbutton") == Action::none);
+    OA_CHECK(box.first_row == 1);
+    OA_CHECK(sounds == std::vector<std::string>{"step.wav"});
+    fs::remove_all(root);
 }
 
 /// A custom layout can omit the host column or a slider button, or leave a
@@ -3793,12 +3930,14 @@ int main(int argc, char** argv) {
         store.discover(oa::kingdoms_discovery_plan());
         navigation(store);
         war_room_dialogues(store);
+        war_room_lists(store);
         entry_lengths(store);
         search_and_join(store);
         game_list(store);
         panel_storage(store);
         panel_rows(store);
         loose_layouts(store);
+        slider_button_sound(store);
         room_choices(store);
         cheat_choices(store);
         room_settings(store);
