@@ -55,6 +55,12 @@ enum class QuickPlaySide : int32_t {
     arm = 0,
     core = 1,
     either = 2,
+    // Kingdoms' sides. Its Any side is `either`.
+    aramon = 3,
+    taros = 4,
+    veruna = 5,
+    zhon = 6,
+    creon = 7,
 };
 
 /// One planet the search considered. The sentence is written from these fields.

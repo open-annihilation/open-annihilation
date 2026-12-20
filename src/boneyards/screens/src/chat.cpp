@@ -329,6 +329,15 @@ void close_create_dialog(ChatConsole* c) {
 
 constexpr std::int32_t kEntryTakesInput = 1;
 
+/// Returns a rule's limit, or the Chat Frequencies console's when the rule sets none.
+///
+/// @param rule the game's limit, 0 for none
+/// @param standard the console's own limit
+/// @return the limit in characters
+int32_t limit_or(int32_t rule, std::size_t standard) {
+    return rule > 0 ? rule : static_cast<int32_t>(standard);
+}
+
 // The pane counts as shown only while the console holding it is.
 bool create_dialog_shown(const ChatConsole* c) {
     return c->visible && c->create_dialog.visible;
@@ -1118,7 +1127,7 @@ bool chat_go_to_room(
         s->pending_room_name,
         sizeof s->pending_room_name,
         name != nullptr ? name : "",
-        static_cast<int32_t>(kRoomNameMax)
+        limit_or(rules_of(c).name_max, kRoomNameMax)
     );
     return true;
 }
@@ -1315,25 +1324,25 @@ bool chat_create_room(
     if (d->submitting || c->session->pending_room_id != 0)
         return false;
     create_dialog_open(c);
+    const ChatRules& rules = rules_of(c);
     copy_chars(
-        d->name, sizeof d->name, name != nullptr ? name : "", static_cast<int32_t>(kRoomNameMax)
+        d->name, sizeof d->name, name != nullptr ? name : "", limit_or(rules.name_max, kRoomNameMax)
     );
     copy_chars(
         d->password,
         sizeof d->password,
         password != nullptr ? password : "",
-        static_cast<int32_t>(kRoomPasswordMax)
+        limit_or(rules.password_max, kRoomPasswordMax)
     );
     copy_chars(
         d->description,
         sizeof d->description,
         description != nullptr ? description : "",
-        static_cast<int32_t>(kRoomDescriptionMax)
+        limit_or(rules.description_max, kRoomDescriptionMax)
     );
     d->submitting = true;
-    c->service->create_room(
-        c->service->user, c->session->area_id, d->name, d->description, d->password
-    );
+    const uint32_t area = rules.create_area != 0 ? rules.create_area : c->session->area_id;
+    c->service->create_room(c->service->user, area, d->name, d->description, d->password);
     chat_create_dialog_pulse(c);
     return true;
 }
@@ -1343,7 +1352,8 @@ void chat_on_room_created(
 ) {
     c->create_dialog.submitting = false;
     if (area_id == 0 || room_id == 0) {
-        show_message(c, "Unable to Create New Frequency");
+        const char* failed = rules_of(c).create_failed;
+        show_message(c, failed != nullptr ? failed : "Unable to Create New Frequency");
         return;
     }
     chat_go_to_room(c, area_id, room_id, c->create_dialog.password, name);

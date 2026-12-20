@@ -31,6 +31,8 @@ void RoomTree::put(Area area) {
 }
 
 void RoomTree::put(Room room) {
+    if (const Room* old = find(room.area, room.id))
+        room.hidden = old->hidden;
     remove(room.area, room.id);
     const auto at = std::ranges::upper_bound(rooms_, room.name, name_before, &Room::name);
     rooms_.insert(at, std::move(room));
@@ -67,7 +69,7 @@ std::vector<TreeRow> RoomTree::rows(uint32_t current, uint32_t opened) const {
     std::vector<TreeRow> list;
     const auto add_rooms = [&](uint32_t area) {
         for (const Room& room : rooms_)
-            if (room.area == area)
+            if (room.area == area && !room.hidden)
                 list.push_back({nullptr, &room});
     };
     if (std::ranges::find(areas_, current, &Area::id) == areas_.end())

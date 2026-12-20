@@ -427,6 +427,14 @@ void check_gatherings() {
     OA_CHECK(rows[3].room->name == "Shut Gate");
     OA_CHECK(rows[4].area->id == 2);
     OA_CHECK(tree.rows(1, 2).size() == 6);
+    // A hidden gathering stays hidden when its number of people changes, until it closes.
+    tree.find(1, 12)->hidden = true;
+    OA_CHECK(tree.rows(1, 2).size() == 5 && tree.rows(1, 2)[1].room->id == 11);
+    tree.put(Room{1, 12, "Anvil", 21, false});
+    OA_CHECK(tree.rows(1, 2).size() == 5);
+    tree.remove(1, 12);
+    tree.put(Room{1, 12, "Anvil", 21, false});
+    OA_CHECK(tree.rows(1, 2).size() == 6);
     tree.remove(1, 12);
     tree.keep_rooms_of(1);
     OA_CHECK(tree.rows(1, 2).size() == 4);

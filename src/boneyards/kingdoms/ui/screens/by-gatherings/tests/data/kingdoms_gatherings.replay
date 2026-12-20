@@ -1,0 +1,43 @@
+# The War Room's gatherings, searches and Quick Play for a Beta Tester.
+# Login, then the dossier for oa_check.
+delay 1
+progress 4 0 0 0
+progress 7 0 0 0
+progress 8 0 1 0
+dossier USER_STATUS int 5
+dossier LOGINNAME string oa_check
+dossier ALLEGIANCE string U
+
+# Area 1 holds the persistent gatherings. The second asks for a password,
+# and the server refuses the one the check gives.
+room 1 101 3 1 0 Athri Hall|A quiet place to talk
+room 1 102 2 3 1 Locked Keep|Friends only|vera
+entered 1 101 0
+member 1 101 1 1 1 0 U oa_check
+member 1 101 77 1 1 0 U vera
+entered 1 102 1
+
+# Area 4097 holds the gatherings players make.
+created 4097 900 hall
+room 4097 900 1 3 1 hall|well met|oa_check
+entered 4097 900 0
+member 4097 900 1 1 1 0 U oa_check
+
+located vera 1 77 3
+located_field area_id uint 1
+located_field area_name string Veruna Coast
+located_field room_id uint 101
+located_field room_name string Athri Hall
+located kirenna 1 78 3
+located_field area_id uint 8193
+located_field area_name string Crusades Front
+located_field room_name string War Council
+located nobody 5 0 0
+
+battle 2 lake1 1 1 U Lake Siege
+battle 8194 lake2 5 1 U Lake Crusade
+
+# Quick Play: the search is queued, then no battle fits.
+delay 0
+reply {[Rover<S:command=quickplay_status><I:fits=0><I:meter=0><I:planets=1><I:queued=1><I:result=0>]}
+reply {[Rover<S:command=quickplay_status><I:fits=0><I:meter=0><I:queued=0><I:result=0>]}

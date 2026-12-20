@@ -10,6 +10,7 @@
 #include "oa/app/shell/extension.hpp"
 #include "oa/boneyards/kingdoms_crusades.hpp"
 #include "oa/boneyards/kingdoms_ui_screens_by_battles.hpp"
+#include "oa/boneyards/kingdoms_ui_screens_by_gatherings.hpp"
 #include "oa/boneyards/kingdoms_ui_screens_by_profile.hpp"
 #include "oa/boneyards/kingdoms_ui_screens_by_war.hpp"
 #include "oa/boneyards/kingdoms_warroom/front_dialogue.hpp"
@@ -145,8 +146,8 @@ class WarRoomSession {
     /// @return the console, which the session passes what the client reports
     [[nodiscard]] kingdoms_ui_screens_by_war::WarConsole& console() noexcept;
 
-    /// Returns what the game's screens show: the console, under the battles and
-    /// the profiles that open over it.
+    /// Returns what the game's screens show: the console, under the battles,
+    /// the gathering dialogues and the profiles that open over it.
     ///
     /// @return the one dialogue of the session
     [[nodiscard]] oa::kingdoms::ui::screens_multiplayer::WarRoomDialogue& dialogue() noexcept;
@@ -261,8 +262,11 @@ class WarRoomSession {
     oa::boneyards::kingdoms_ui_screens_by_profile::ProfileDialogues profiles_{};
     oa::boneyards::kingdoms_ui_screens_by_battles::BattleDialogues battles_{};
     kingdoms_ui_screens_by_war::WarConsole console_{};
+    kingdoms_ui_screens_by_gatherings::Gatherings gatherings_{};
     FrontDialogue over_console_{battles_, console_}; ///< a battle's dialogues over the console
-    FrontDialogue front_{profiles_, over_console_};
+    /// The gathering dialogues over the battles and the console.
+    FrontDialogue gathering_front_{gatherings_, over_console_};
+    FrontDialogue front_{profiles_, gathering_front_};
     bool battles_open_{};       ///< the battles have been asked for this session
     std::string server_list_{}; ///< the list config_.server_list resolved to
     uint32_t clock_ms_{};       ///< the clock the last pump was given

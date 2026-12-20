@@ -8,6 +8,7 @@ Target `oa-boneyards-kingdoms-ui-screens-by-war`, header `oa/boneyards/kingdoms_
 
 - On entry the console asks for the chat areas and goes to a gathering with fewer than 20 people, the first by name. When every gathering is fuller it takes the emptiest. The way out turns while an answer is awaited.
 - People and Gatherings switch the list at the right. An area opens and closes with a click, and a click on a gathering goes there. A gathering that turns the player away brings them back to the last one.
+- A right click on a gathering opens a menu: its page, entering it, and taking it off the list. Create a Gathering, a gathering's page and its password are [dialogues over the console](../by-gatherings/README.md), as are the locator's search and Quick Play. Locator shows the last search at the right.
 - A right click on a person opens a menu: the profile, which [its own dialogue](../by-profile/README.md) shows over the console, the whisper lock and mute. `+whisper`, `+page`, `+sortpeoplebyname`, `+sortpeoplebyrank` and `+sortpeoplebytime` are typed. The other commands are those of the shared [chat console](../../../../screens/README.md).
 - Whispers are blue, the game's own lines grey and the staff's green.
 - A page opens a box. With Reply to Page ticked, OK opens the page dialog addressed to its sender. The horn under the people list opens the same dialog for a page by name.
@@ -17,7 +18,7 @@ Target `oa-boneyards-kingdoms-ui-screens-by-war`, header `oa/boneyards/kingdoms_
 
 ## Parts
 
-- `src/war_console.cpp`: `WarConsole`, the dialogue the game's [multiplayer screens](../../../../../kingdoms/ui/screens/multiplayer/README.md) show for the installed screens `bywarconsole`, `bywarpeoplewindow`, `bywargatheringwindow`, `bywarbattleswindow`, `bywarplayerpagedialogue`, `bypagemessagedialogue` and `rc3line`.
+- `src/war_console.cpp`: `WarConsole`, the dialogue the game's [multiplayer screens](../../../../../kingdoms/ui/screens/multiplayer/README.md) show for the installed screens `bywarconsole`, `bywarpeoplewindow`, `bywargatheringwindow`, `bywarfinderwindow`, `bywarbattleswindow`, `bywarplayerpagedialogue`, `bypagemessagedialogue` and `rc3line`.
 - `src/room_tree.cpp`: the areas and gatherings, in the order they are listed, and the choice of the first gathering.
 - `src/chat_text.cpp`: what a line says and its colour.
 
@@ -31,5 +32,5 @@ The console says what each screen holds and what its controls do. The multiplaye
 
 ## Known limitations
 
-- The locator, new gatherings, gatherings with a password, the news, the help, the Darien Crusades and the Quick Play console say that they are not in this build.
+- The news, the help and the Darien Crusades say that they are not in this build.
 - News ticker lines are not shown, and there is no filter for bad language.

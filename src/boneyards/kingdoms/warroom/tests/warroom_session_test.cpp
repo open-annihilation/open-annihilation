@@ -25,10 +25,13 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <span>
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -113,12 +116,14 @@ void check_session_replay_lifecycle() {
     // Leaving closes the player's own profile.
     OA_CHECK(session.profiles().edit());
     OA_CHECK(session.profiles().screen() == "byprofileeditdialogue");
+    OA_CHECK(session.console().screen() == "bywarconsole");
+    OA_CHECK(session.dialogue().screen() == "byprofileeditdialogue");
 
     session.leave();
     OA_CHECK(!session.status().open);
     OA_CHECK(session.status().closing);
     OA_CHECK(session.status().logout_requested);
-    OA_CHECK(session.profiles().screen().empty() && !session.profiles().view(1));
+    OA_CHECK(session.dialogue().screen().empty() && !session.profiles().view(1));
     // Login while closing (service bound, session not open) is refused cleanly.
     OA_CHECK(session.login(early) == ServiceResult::not_connected);
 
@@ -628,6 +633,61 @@ void check_extension_hooks() {
     fs::remove_all(scratch, ignored);
 }
 
+/// A dialogue that has a screen while it is named, and counts what it is told.
+struct Spoken final : oa::kingdoms::ui::screens_multiplayer::WarRoomDialogue {
+    using Widget = oa::formats::gui::Widget;
+    std::string_view name{};
+    std::string sentence{};
+    int agreed{};
+
+    explicit Spoken(std::string_view shown) : name(shown) {}
+
+    std::string_view screen() const override { return name; }
+
+    void opened(Widget&, const oa::AssetStore&) override {}
+
+    bool refresh(Widget&, const oa::AssetStore&) override { return false; }
+
+    void press(Widget&, std::string_view) override {}
+
+    void dismiss() override { name = {}; }
+
+    oa::kingdoms::ui::screens_multiplayer::DialogueNotice take_notice() override {
+        return {std::exchange(sentence, {}), true};
+    }
+
+    void agree() override { ++agreed; }
+
+    std::size_t text_limit(std::string_view) const override { return 0; }
+
+    bool masked(std::string_view) const override { return false; }
+
+    std::span<const oa::kingdoms::ui::screens_multiplayer::DialoguePicture>
+    pictures() const override {
+        return {};
+    }
+
+    oa::kingdoms::ui::screens_multiplayer::DialogueScroll scroll() const override { return {}; }
+
+    void scroll_to(int32_t) override {}
+};
+
+/// The dialogue over the others is the one closed and agreed with; both are heard.
+void check_front_dialogue() {
+    Spoken over("byviewprofiledialogue"), under("bywarconsole");
+    oa::boneyards::kingdoms_warroom::FrontDialogue front(over, under);
+    under.sentence = "Below.";
+    OA_CHECK(front.take_notice().text == "Below." && front.take_notice().text.empty());
+    over.sentence = "Above.";
+    OA_CHECK(front.take_notice().text == "Above.");
+    front.agree();
+    OA_CHECK(over.agreed == 1 && under.agreed == 0);
+    front.dismiss();
+    OA_CHECK(front.screen() == "bywarconsole");
+    front.agree();
+    OA_CHECK(over.agreed == 1 && under.agreed == 1);
+}
+
 /// Writes one made-up indexed picture of a territory install.
 void write_territory_picture(
     const std::filesystem::path& path,
@@ -947,6 +1007,7 @@ void check_empty_territory_install() {
 } // namespace
 
 int main() {
+    check_front_dialogue();
     check_session_replay_lifecycle();
     check_territory_replay();
     check_crusades_entry();

@@ -4,6 +4,8 @@
 // The War Room's chat areas and the gatherings listed in each.
 #pragma once
 
+#include "oa/boneyards/kingdoms_ui_screens_by_gatherings.hpp"
+
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -25,14 +27,7 @@ struct Area {
     std::string name{};
 };
 
-/// One gathering.
-struct Room {
-    uint32_t area{};
-    uint32_t id{};
-    std::string name{};
-    int32_t people{};
-    bool password{};
-};
+using Room = kingdoms_ui_screens_by_gatherings::Gathering;
 
 /// One row of the gathering list: an area, or a gathering under it.
 struct TreeRow {
@@ -46,7 +41,7 @@ class RoomTree {
 
     /// Adds an area or renames the one with its id.
     void put(Area area);
-    /// Adds a gathering or refreshes the one with its area and id.
+    /// Adds a gathering or refreshes the one with its area and id, which stays hidden if it was.
     void put(Room room);
     /// Takes a gathering away. One that is not listed is ignored.
     void remove(uint32_t area, uint32_t room);
@@ -64,7 +59,8 @@ class RoomTree {
     /// @return the gathering, or null when the area lists none
     [[nodiscard]] const Room* default_room(uint32_t area) const;
 
-    /// Lists every area, with the gatherings of those that are open under them.
+    /// Lists every area, with the gatherings of those that are open under them,
+    /// without the hidden ones.
     ///
     /// Gatherings whose area has not been listed yet come first.
     ///

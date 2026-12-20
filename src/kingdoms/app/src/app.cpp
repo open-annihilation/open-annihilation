@@ -866,9 +866,10 @@ bool compose_menu(Runtime& runtime) {
                     }
                 }
                 if (w.kind == Kind::single_edit || w.kind == Kind::edit_box) {
-                    // A War Room line starts at the left, where its caret is measured from.
-                    const bool from_left =
-                        w.kind == Kind::single_edit && runtime.opponents->in_war_room();
+                    // A War Room line starts at the left, where its caret is
+                    // measured from, and a box of several lines at its top left.
+                    const bool from_left = runtime.opponents->in_war_room();
+                    const bool one_line = w.kind == Kind::single_edit;
                     w.kind = Kind::static_widget;
                     w.text_colour = {};
                     if (w.font.name.text.empty())
@@ -876,9 +877,9 @@ bool compose_menu(Runtime& runtime) {
                     if (w.state >= 0 && w.state < formats::gui::limit::states) {
                         w.texts.resize(static_cast<std::size_t>(w.state) + 1);
                         set_hover_text(w.texts.back(), runtime.opponents->shown_text(w));
-                        constexpr int32_t left = 1;
+                        constexpr int32_t left = 1, top = 4, wrapped = 0x10;
                         if (from_left)
-                            w.texts.back().alignment = left;
+                            w.texts.back().alignment = one_line ? left : left | top | wrapped;
                     }
                 } else if (
                     w.kind == Kind::check_box || w.kind == Kind::radio_button ||

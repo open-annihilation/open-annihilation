@@ -11,8 +11,11 @@
 
 # Unfinished features. Off, Matchmaking stays behind an Admin or Beta Tester
 # account and the registration form behind the BetaLoginUX preference.
-# QuickPlay and the Locator are released to every account and have no option.
+# Total Annihilation's QuickPlay and the Locator are released to every account
+# and have no option. Kingdoms' Quick Play stays behind the same accounts as
+# Matchmaking.
 option(OA_BONEYARDS_MATCHMAKING_RELEASED "Show Matchmaking to every account" OFF)
+option(OA_BONEYARDS_QUICKPLAY_RELEASED "Show Kingdoms' Quick Play to every account" OFF)
 option(OA_BONEYARDS_REGISTRATION_FORM_RELEASED
   "Show the in-game registration form to every account" OFF)
 
@@ -195,6 +198,8 @@ add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/extension"
 # only when the online client is built.
 add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/kingdoms/crusades"
   "${CMAKE_BINARY_DIR}/src/boneyards/kingdoms/crusades")
+add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/kingdoms/ui/screens/by-gatherings"
+  "${CMAKE_BINARY_DIR}/src/boneyards/kingdoms/ui/screens/by-gatherings")
 add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/kingdoms/ui/screens/by-houses"
   "${CMAKE_BINARY_DIR}/src/boneyards/kingdoms/ui/screens/by-houses")
 add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/kingdoms/ui/screens/by-meta"

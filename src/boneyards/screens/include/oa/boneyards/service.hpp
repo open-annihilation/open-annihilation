@@ -599,7 +599,7 @@ struct QuickPlayQuery {
     int32_t game_type{};
     int32_t where{}; // 0 any planet, 1 Fuel Dump
     int32_t skill{}; // 0 Novice, 1 Seasoned, 2 Expert
-    int32_t side{};  // 0 Arm, 1 Core, 2 Either
+    int32_t side{};  // 0 Arm, 1 Core, 2 Either; Kingdoms 3 Aramon to 7 Creon (QuickPlaySide)
     int32_t prefer_favorite{};
     char favorite[kQuickPlayMapBytes]{};
     uint32_t area_id{};

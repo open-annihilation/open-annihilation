@@ -117,7 +117,7 @@ struct FrequencyDialog {
     bool visible;
     bool submitting;                            // request sent, waiting for the reply
     char name[kRoomNameCapacity];               // Frequency Name entry
-    char password[kUserNameCapacity];           // Password entry
+    char password[kRoomNameCapacity];           // Password entry
     char description[kRoomDescriptionCapacity]; // Description entry
     int32_t create_value;                       // CREATE: widget_value enabled or disabled
     int32_t entry_value;                        // the three entries: 1 takes input, 0 disabled
@@ -223,6 +223,15 @@ struct ChatRules {
     // Runs the game's own commands in place of every one but +whisper and
     // +page; false sends the line as chat.
     bool (*command)(ChatConsole* console, const char* word){};
+    // Area a room the player makes goes in. 0 makes it in the current area.
+    uint32_t create_area{};
+    // Most characters kept of a room's name, password and description. 0
+    // keeps kRoomNameMax, kRoomPasswordMax or kRoomDescriptionMax.
+    int32_t name_max{};
+    int32_t password_max{};
+    int32_t description_max{};
+    // What a refused creation says. Null says the Chat Frequencies console's.
+    const char* create_failed{};
 };
 
 struct ChatConsole {

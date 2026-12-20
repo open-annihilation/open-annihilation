@@ -52,7 +52,8 @@ takes a QuickPlay search from every logged-in account. Matchmaking still
 shows only to Admin and Beta Tester accounts, as in 3.1c, and the server
 still queues only those accounts; its constant,
 `OA_BONEYARDS_MATCHMAKING_RELEASED`, and the registration form's,
-`OA_BONEYARDS_REGISTRATION_FORM_RELEASED`, are both 0 for now.
+`OA_BONEYARDS_REGISTRATION_FORM_RELEASED`, are both 0 for now. Kingdoms'
+Quick Play is gated as Matchmaking is, by `OA_BONEYARDS_QUICKPLAY_RELEASED`.
 
 Where 3.1c has no screen, the new screens
 are built from the Boneyards' own widgets (the green console,

@@ -215,6 +215,7 @@ bool WarRoomSession::open(std::string* error) {
     profiles_.set_font_folder(fonts);
     battles_.set_font_folder(fonts);
     battles_.set_crusades(false);
+    gatherings_.set_font_folder(fonts);
     profiles_.bind(&service_);
     const oa::rover::GameProfile& profile = oa::rover::active_profile();
     std::cout << "War Room: session opened (port " << profile.default_yard_port << ", service "
@@ -429,6 +430,25 @@ const SessionStatus& WarRoomSession::status() const noexcept {
     return status_;
 }
 
+namespace {
+
+/// Returns a gathering as the client reports one, whose texts may be null.
+kingdoms_ui_screens_by_gatherings::Gathering gathering(
+    uint32_t area,
+    uint32_t room,
+    const char* name,
+    const char* description,
+    bool password,
+    int32_t people,
+    int32_t type,
+    const char* creator
+) {
+    const auto text = [](const char* words) { return words != nullptr ? words : ""; };
+    return {area, room, text(name), people, password, text(description), type, text(creator)};
+}
+
+} // namespace
+
 void WarRoomSession::bind_console() {
     events_.area_listed = [](void* user, uint32_t area, const char* name, int32_t, bool) {
         static_cast<WarRoomSession*>(user)->console_.area_listed(area, name);
@@ -438,16 +458,18 @@ void WarRoomSession::bind_console() {
                              uint32_t area,
                              uint32_t room,
                              const char* name,
-                             const char*,
+                             const char* description,
                              bool password,
                              int32_t people,
-                             int32_t,
-                             const char*,
+                             int32_t type,
+                             const char* creator,
                              bool last,
                              bool,
                              int32_t) {
         static_cast<WarRoomSession*>(user)->console_.room_listed(
-            change != 0, area, room, name, password, people, last
+            change != 0,
+            gathering(area, room, name, description, password, people, type, creator),
+            last
         );
     };
     events_.room_updated = [](void* user,
@@ -455,14 +477,19 @@ void WarRoomSession::bind_console() {
                               uint32_t area,
                               uint32_t room,
                               const char* name,
-                              const char*,
+                              const char* description,
                               bool password,
                               int32_t people,
-                              int32_t,
-                              const char*) {
+                              int32_t type,
+                              const char* creator) {
         static_cast<WarRoomSession*>(user)->console_.room_listed(
-            change != 0, area, room, name, password, people, false
+            change != 0,
+            gathering(area, room, name, description, password, people, type, creator),
+            false
         );
+    };
+    events_.room_created = [](void* user, uint32_t area, uint32_t room, const char* name) {
+        static_cast<WarRoomSession*>(user)->console_.room_created(area, room, name);
     };
     events_.room_entered = [](void* user, int32_t result) {
         static_cast<WarRoomSession*>(user)->console_.room_entered(result);
@@ -512,7 +539,7 @@ void WarRoomSession::on_session_changed(const SessionRecord* record) {
         std::cout << "War Room: dossier loaded for " << record->user_name << " (user "
                   << record->user_id << ").\n"
                   << std::flush;
-        console_.open(service_, *record, profiles_, battles_);
+        console_.open(service_, *record, profiles_, battles_, gatherings_);
     } else if (record->level == SessionLevel::offline && status_.closing) {
         status_.closing = false;
         if (const auto user = replay_logout_user()) {

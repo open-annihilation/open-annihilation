@@ -434,9 +434,9 @@ struct Screens::State {
         return first == controls.end() ? nullptr : &*first;
     }
 
-    /// Measures text as an entry draws it; nothing without a font.
+    /// Measures text as an entry of one line draws it; nothing without a font.
     Measure entry_measure(const Widget& entry) const {
-        if (!session.text_width || entry.font.name.text.empty())
+        if (!session.text_width || entry.kind != Kind::single_edit || entry.font.name.text.empty())
             return nullptr;
         return [this, &entry](const std::string& text) {
             return session.text_width(entry.font.name.text.c_str(), text);

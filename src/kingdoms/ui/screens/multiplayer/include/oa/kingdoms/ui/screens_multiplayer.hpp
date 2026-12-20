@@ -230,7 +230,7 @@ class Screens {
     [[nodiscard]] bool in_war_room() const;
     /// Returns the text an entry shows: asterisks where the War Room's
     /// dialogue hides what is typed, and the part around the caret when a
-    /// dialogue's text is longer than the entry.
+    /// dialogue's text is longer than an entry of one line.
     /// @param entry an entry of the active panel
     [[nodiscard]] std::string shown_text(const formats::gui::Widget& entry) const;
     /// Presents discovered games in their discovery order.

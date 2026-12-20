@@ -91,15 +91,6 @@ const LocatorResult* selected_row(const Locator* locator) {
     return &locator->results[locator->selected];
 }
 
-LocatorResult* add_row(Locator* locator) {
-    if (locator->result_count >= kLocatorResultCapacity)
-        return nullptr;
-    LocatorResult* row = &locator->results[locator->result_count];
-    *row = {};
-    ++locator->result_count;
-    return row;
-}
-
 // The war map's name for a planet, or "" when the copy does not hold it.
 const char* planet_name(const Locator* locator, uint32_t area_id) {
     for (int32_t i = 0; i < locator->planet_count; ++i) {
@@ -228,10 +219,14 @@ void request_next(Locator* locator) {
 }
 
 void finish_walk(Locator* locator) {
+    const bool own_rows = locator->listening_battles && locator->battle_rows != nullptr;
     locator->listening_rooms = false;
     locator->listening_battles = false;
     locator->quiet_pumps = 0;
-    if (locator->result_count > 0 && locator->selected < 0)
+    // A search nobody answered found nothing.
+    if (const GameLocateReport nothing{}; own_rows && locator->result_count == 0)
+        locator->battle_rows(locator, &nothing);
+    if (!own_rows && locator->result_count > 0 && locator->selected < 0)
         locator_select(locator, 0);
     else
         notify(locator);
@@ -262,7 +257,7 @@ void search_planets(Locator* locator) {
         const LocatorPlanet& planet = locator->planets[i];
         if (!contains_ci(planet.name, locator->query))
             continue;
-        LocatorResult* row = add_row(locator);
+        LocatorResult* row = locator_add_row(locator);
         if (row == nullptr)
             break;
         copy_field(row->name, sizeof row->name, planet.name);
@@ -357,7 +352,7 @@ void take_server(void* context, const char* location) {
     auto* locator = static_cast<Locator*>(context);
     if (location == nullptr)
         return;
-    LocatorResult* row = add_row(locator);
+    LocatorResult* row = locator_add_row(locator);
     if (row == nullptr)
         return;
     copy_field(row->name, sizeof row->name, location);
@@ -477,6 +472,15 @@ void locator_select(Locator* locator, int32_t index) {
     if (locator->kind == locator_kind::battle)
         ask_intel(locator);
     notify(locator);
+}
+
+LocatorResult* locator_add_row(Locator* locator) {
+    if (locator == nullptr || locator->result_count >= kLocatorResultCapacity)
+        return nullptr;
+    LocatorResult* row = &locator->results[locator->result_count];
+    *row = {};
+    ++locator->result_count;
+    return row;
 }
 
 bool locator_relocate_enabled(const Locator* locator) {
@@ -600,7 +604,12 @@ void locator_on_located(Locator* locator, const LocateReport* report) {
     if (locator == nullptr || report == nullptr || locator->kind != locator_kind::player)
         return;
     clear_results(locator);
-    LocatorResult* row = add_row(locator);
+    if (locator->player_rows != nullptr) {
+        locator->player_rows(locator, report);
+        notify(locator);
+        return;
+    }
+    LocatorResult* row = locator_add_row(locator);
     if (row == nullptr)
         return;
     copy_field(row->name, sizeof row->name, report->user_name);
@@ -658,7 +667,7 @@ void locator_on_room(
                 frequency_detail(shared);
                 notify(locator);
             }
-        } else if (LocatorResult* row = add_row(locator); row != nullptr) {
+        } else if (LocatorResult* row = locator_add_row(locator); row != nullptr) {
             fill_frequency(locator, row, name, sector_wide);
             std::snprintf(row->status, sizeof row->status, "%d commanders", users);
             row->area_id = area_id;
@@ -679,8 +688,11 @@ void locator_on_game_located(Locator* locator, const GameLocateReport* report) {
     if (locator == nullptr || report == nullptr || !locator->listening_battles)
         return;
     locator->quiet_pumps = 0;
-    if (report->game_id[0] != '\0') {
-        if (LocatorResult* row = add_row(locator); row != nullptr) {
+    if (locator->battle_rows != nullptr) {
+        locator->battle_rows(locator, report);
+        notify(locator);
+    } else if (report->game_id[0] != '\0') {
+        if (LocatorResult* row = locator_add_row(locator); row != nullptr) {
             copy_field(row->name, sizeof row->name, report->name);
             copy_field(row->where, sizeof row->where, planet_name(locator, report->area_id));
             copy_field(row->game_id, sizeof row->game_id, report->game_id);

@@ -430,6 +430,15 @@ void check_list() {
         ) == "0/0 a@0"
     );
 
+    // An empty list stays at its start.
+    {
+        panel::RowList rows(root, 1);
+        rows.clear();
+        rows.show_from(1);
+        rows.display();
+    }
+    OA_CHECK(root.children[1].first_row == 0 && root.children[1].children.empty());
+
     // A list keeps 500 rows.
     constexpr std::size_t many = 501;
     change(

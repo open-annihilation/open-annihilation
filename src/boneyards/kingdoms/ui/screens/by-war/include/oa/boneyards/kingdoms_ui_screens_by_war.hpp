@@ -6,6 +6,7 @@
 // talks to the shared online session, and the multiplayer screens show it.
 #pragma once
 
+#include "oa/boneyards/kingdoms_ui_screens_by_gatherings.hpp"
 #include "oa/boneyards/kingdoms_ui_screens_by_battles.hpp"
 #include "oa/boneyards/kingdoms_ui_screens_by_profile.hpp"
 #include "oa/boneyards/service.hpp"
@@ -40,12 +41,16 @@ class WarConsole final : public oa::kingdoms::ui::screens_multiplayer::WarRoomDi
     /// @param profiles the session's profile dialogues, which a person's menu
     ///        opens; kept until close()
     /// @param battles the session's battles, whose window is the console's
-    ///        third tab; kept until close()
+    ///        fourth tab; kept until close()
+    /// @param gatherings the session's gathering, locator and Quick Play
+    ///        dialogues, which the console's buttons open; kept until close(),
+    ///        which ends them
     void open(
         const BoneyardsService& service,
         const SessionRecord& session,
         kingdoms_ui_screens_by_profile::ProfileDialogues& profiles,
-        kingdoms_ui_screens_by_battles::BattleDialogues& battles
+        kingdoms_ui_screens_by_battles::BattleDialogues& battles,
+        kingdoms_ui_screens_by_gatherings::Gatherings& gatherings
     );
 
     /// Closes the console and forgets what it showed. The session stays with its owner.
@@ -55,7 +60,7 @@ class WarConsole final : public oa::kingdoms::ui::screens_multiplayer::WarRoomDi
     /// @return true from open() to close()
     [[nodiscard]] bool is_open() const noexcept;
 
-    /// Runs the console's clock.
+    /// Runs the console's clock, and that of the gathering dialogues.
     /// @param clock_ms the game's running clock, in milliseconds
     void pump(uint32_t clock_ms);
 
@@ -65,21 +70,18 @@ class WarConsole final : public oa::kingdoms::ui::screens_multiplayer::WarRoomDi
     /// Takes a gathering, or the news that one has gone.
     ///
     /// @param gone true when the gathering no longer exists
-    /// @param area_id its area
-    /// @param room_id its id
-    /// @param name its name
-    /// @param password true when it asks for a password
-    /// @param people how many are in it
+    /// @param gathering the gathering; id 0 marks the end of an empty list
     /// @param last true for the last row of a list that was asked for
     void room_listed(
-        bool gone,
-        uint32_t area_id,
-        uint32_t room_id,
-        const char* name,
-        bool password,
-        int32_t people,
-        bool last
+        bool gone, const kingdoms_ui_screens_by_gatherings::Gathering& gathering, bool last
     );
+
+    /// Takes the answer to making a gathering, and goes there.
+    ///
+    /// @param area_id its area; 0 when refused
+    /// @param room_id its id; 0 when refused
+    /// @param name its name
+    void room_created(uint32_t area_id, uint32_t room_id, const char* name);
 
     /// Takes the answer to entering a gathering.
     /// @param result 0 when the player is in it
@@ -130,7 +132,7 @@ class WarConsole final : public oa::kingdoms::ui::screens_multiplayer::WarRoomDi
     /// @return true when the panel changed
     bool refresh_under(std::string_view screen, oa::formats::gui::Widget& panel) override;
 
-    /// Does what a button, a tab or a line of a person's menu is for.
+    /// Does what a button, a tab or a line of a row's menu is for.
     /// @param[in,out] panel the panel showing, with the text the player typed
     /// @param control the control's name
     void press(oa::formats::gui::Widget& panel, std::string_view control) override;
@@ -141,7 +143,8 @@ class WarConsole final : public oa::kingdoms::ui::screens_multiplayer::WarRoomDi
     /// @param row the row, from 0
     void choose(oa::formats::gui::Widget& panel, std::string_view list, int32_t row) override;
 
-    /// Opens an area or a battle, enters a gathering, or opens a person's menu or profile.
+    /// Opens an area or a battle, enters a gathering, or opens the menu of a
+    /// gathering or a person, or a person's profile.
     /// @param[in,out] panel the panel showing
     /// @param list the list's name
     /// @param pressed the row, the place and the button
@@ -151,10 +154,10 @@ class WarConsole final : public oa::kingdoms::ui::screens_multiplayer::WarRoomDi
         const oa::kingdoms::ui::screens_multiplayer::DialogueRowPress& pressed
     ) override;
 
-    /// Closes a person's menu when the player presses beside it.
+    /// Closes the menu of a row when the player presses beside it.
     void pressed_away() override;
 
-    /// Shades the line of a person's menu under the pointer.
+    /// Shades the line of a row's menu under the pointer.
     /// @param[in,out] panel the panel showing
     /// @param control the control under the pointer; empty for none
     void pointed(oa::formats::gui::Widget& panel, std::string_view control) override;
@@ -198,7 +201,7 @@ class WarConsole final : public oa::kingdoms::ui::screens_multiplayer::WarRoomDi
     [[nodiscard]] std::span<const oa::kingdoms::ui::screens_multiplayer::DialogueList>
     lists() const override;
 
-    /// Returns the window at the console's right: the people, the gatherings or the battles.
+    /// Returns the window at the console's right: the people, the gatherings, the locator or the battles.
     [[nodiscard]] oa::kingdoms::ui::screens_multiplayer::DialogueWindow window() const override;
 
     /// Tells, once, that the player leaves the War Room.

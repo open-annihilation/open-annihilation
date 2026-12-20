@@ -145,13 +145,14 @@ Turning the option on compiles it as `1`. The macros are named in
 | CMake option | Macro | Default | Who sees the feature while it is `0` |
 |---|---|---|---|
 | `OA_BONEYARDS_MATCHMAKING_RELEASED` | `OA_BONEYARDS_MATCHMAKING_RELEASED` | off (`0`) | Admin (4) and Beta Tester (5); other accounts have no MATCHMAKING in Chat and no match control panel on the battle list |
+| `OA_BONEYARDS_QUICKPLAY_RELEASED` | `OA_BONEYARDS_QUICKPLAY_RELEASED` | off (`0`) | Admin (4) and Beta Tester (5), in Kingdoms' War Room; other accounts read "Quick Play (Coming Soon)" |
 | `OA_BONEYARDS_REGISTRATION_FORM_RELEASED` | `OA_BONEYARDS_REGISTRATION_FORM_RELEASED` | off (`0`) | a player whose `BetaLoginUX` is set; account status does not count |
 
 While a constant is `1`, that feature is on screen for every account:
-Matchmaking for every account status, and the registration form without
-waiting on `BetaLoginUX`. When a feature is finished, it stays on for
-every account and its option and macro are removed. They are not written
-into the preferences file.
+Matchmaking and Kingdoms' Quick Play for every account status, and the
+registration form without waiting on `BetaLoginUX`. When a feature is
+finished, it stays on for every account and its option and macro are
+removed. They are not written into the preferences file.
 
 QuickPlay and the Locator are finished. They were released to every
 account on 2026-11-06 and have no option or macro: their buttons on the

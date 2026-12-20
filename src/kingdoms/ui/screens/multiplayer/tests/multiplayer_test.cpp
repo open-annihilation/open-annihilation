@@ -594,6 +594,7 @@ struct NamedDialogue final : mp::WarRoomDialogue {
     mp::DialogueList list{};
     mp::DialogueWindow over{};
     int32_t chosen = -1;
+    std::string_view next{}; ///< the dialogue a chosen row opens
     int32_t scrolled = -1;
     mp::DialogueScroll page{};
     bool leaving{};
@@ -631,6 +632,8 @@ struct NamedDialogue final : mp::WarRoomDialogue {
     void choose(oa::formats::gui::Widget&, std::string_view control, int32_t row) override {
         OA_CHECK(control == list.control);
         chosen = row;
+        if (!next.empty())
+            name = std::exchange(next, {});
     }
 
     mp::DialogueWindow window() const override { return over; }
@@ -758,6 +761,22 @@ void war_room_lists(oa::AssetStore& store) {
         dialogue.chosen = -1;
         OA_CHECK(screens.key(key) == Action::none && dialogue.chosen == row);
     }
+    // A chosen row's own dialogue shows at once, by the pointer and by a key.
+    for (const bool pressed : {true, false}) {
+        dialogue.next = "byviewgatheringdialogue";
+        if (pressed) {
+            const auto line = types().children.front();
+            OA_CHECK(screens.pointer(line.x + 2, line.y + 2, true) == Action::none);
+            OA_CHECK(screens.pointer(line.x + 2, line.y + 2, false) == Action::none);
+        } else
+            OA_CHECK(screens.key(0x40000051) == Action::none);
+        OA_CHECK(screens.current() == "byviewgatheringdialogue");
+        dialogue.name = "oa_by_quickplay";
+        OA_CHECK(screens.update() && screens.current() == "oa_by_quickplay");
+        const auto line = types().children.front();
+        OA_CHECK(screens.pointer(line.x + 2, line.y + 2, true) == Action::none);
+        OA_CHECK(screens.pointer(line.x + 2, line.y + 2, false) == Action::none);
+    }
     const auto& down = screens.controls()[index_of(screens, "decbutton")];
     OA_CHECK(screens.pointer(down.x + 2, down.y + 2, true) == Action::none);
     OA_CHECK(screens.pointer(down.x + 2, down.y + 2, false) == Action::none);
@@ -791,6 +810,101 @@ void war_room_lists(oa::AssetStore& store) {
     OA_CHECK(screens.update() && screens.current() == "byupdateconsole");
     dialogue.leaving = true;
     OA_CHECK(screens.update() && screens.current() == "selectgame" && !screens.in_war_room());
+}
+
+/// Words wider than their list take more rows, none of them lost, and none can be chosen.
+void war_room_wrapped_list(oa::AssetStore& store) {
+    NamedDialogue dialogue;
+    auto session = settings();
+    session.context = &dialogue;
+    session.war_room_dialogue = [](void* context) -> mp::WarRoomDialogue* {
+        return static_cast<NamedDialogue*>(context);
+    };
+    app::fixture::bind_chat_font(session, store);
+    Screens screens(store, session);
+    OA_CHECK(click(screens, "Boneyards") == Action::online);
+    std::string words = "Wanderer";
+    for (int i = 0; i < 30; ++i)
+        words += " of the War Room";
+    const std::vector<mp::DialogueRow> rows{{words}};
+    dialogue.name = "bywarconsole";
+    dialogue.over = {"bywarconsole", "bywarfinderwindow"};
+    dialogue.list = {"List", mp::DialogueRows::wrapped, rows, 1};
+    OA_CHECK(screens.update() && screens.current() == "bywarconsole");
+    const auto& cells = screens.controls()[index_of(screens, "List")].children;
+    OA_CHECK(cells.size() > 1);
+    std::string shown;
+    for (const auto& cell : cells)
+        shown += cell.texts.front().text.text;
+    const auto letters = [](std::string text) {
+        std::erase(text, ' ');
+        return text;
+    };
+    OA_CHECK(letters(shown) == letters(words));
+    const int x = cells.front().x + 2, y = cells.front().y + 2;
+    OA_CHECK(screens.pointer(x, y, true) == Action::none);
+    OA_CHECK(screens.pointer(x, y, false) == Action::none && dialogue.chosen == -1);
+}
+
+/// A panel's help names its buttons for Enter and Escape. One it does not have
+/// leaves the usual button, and a file that holds no single panel does not open.
+void war_room_panel_files(oa::AssetStore& installed) {
+    namespace fs = std::filesystem;
+    namespace layout = oa::formats::gui;
+    const auto root = oa::test::make_scratch_directory("kingdoms-war-room-panels");
+    fs::create_directory(root / "guis");
+    for (const char* name : {"guis/selectgame.gui", "guis/byupdateconsole.gui"}) {
+        const auto host = installed.read(name).bytes;
+        std::ofstream(root / name, std::ios::binary)
+            .write(
+                reinterpret_cast<const char*>(host.data()),
+                static_cast<std::streamsize>(host.size())
+            );
+    }
+    const auto bytes = installed.read("guis/byeditregistrationdialogue.gui").bytes;
+    auto doc = layout::parse({reinterpret_cast<const char*>(bytes.data()), bytes.size()});
+    OA_CHECK(doc.ok());
+    if (!doc.ok())
+        return;
+    const auto write = [&](const char* name, std::string_view keys) {
+        doc.value->roots.front().help.text = {static_cast<int32_t>(keys.size()), std::string(keys)};
+        std::ofstream output(root / "guis" / name, std::ios::binary);
+        for (const auto& token : layout::tokens(*doc.value))
+            output << token << ' ';
+    };
+    write("byeditregistrationdialogue.gui", "#Enter#Cancel#Esc#Okay");
+    write("byviewgatheringdialogue.gui", "#Enter#Nobody#Esc#Nothing");
+    doc.value->roots.push_back(doc.value->roots.front());
+    write("bygatheringcreatedialogue.gui", "#Esc#Cancel");
+    std::ofstream(root / "guis/bylocatordialogue.gui", std::ios::binary) << "broken";
+
+    oa::AssetStore assets(root);
+    NamedDialogue dialogue;
+    auto session = settings();
+    session.context = &dialogue;
+    session.war_room_dialogue = [](void* context) -> mp::WarRoomDialogue* {
+        return static_cast<NamedDialogue*>(context);
+    };
+    Screens screens(assets, session);
+    OA_CHECK(click(screens, "Boneyards") == Action::online);
+    using Presses = std::vector<std::string>;
+    for (const auto& [name, wanted] :
+         {std::pair{"byeditregistrationdialogue", Presses{"Cancel", "Okay"}},
+          {"byviewgatheringdialogue", Presses{"Okay", "Cancel"}}}) {
+        dialogue.name = name;
+        dialogue.pressed.clear();
+        OA_CHECK(screens.update() && screens.current() == name);
+        OA_CHECK(screens.key(13) == Action::none && screens.key(27) == Action::none);
+        OA_CHECK(dialogue.pressed == wanted);
+        dialogue.dismiss();
+        OA_CHECK(screens.update() && screens.current() == "byupdateconsole");
+    }
+    for (const std::string name : {"bygatheringcreatedialogue", "bylocatordialogue"}) {
+        dialogue.name = name;
+        OA_CHECK(screens.update() && screens.current() == "byupdateconsole");
+        OA_CHECK(screens.notice() == "Could not open " + name && dialogue.name.empty());
+    }
+    fs::remove_all(root);
 }
 
 /// Every entry stops taking characters at its own length.
@@ -2742,6 +2856,15 @@ void room_settings(oa::AssetStore& store) {
     OA_CHECK(scripted.controls()[index_of(scripted, "LineOfSight")].state == 3);
     OA_CHECK(tap(scripted, 562, 224) == Action::none);
     OA_CHECK(rules.option_high == 1 && rules.unit_modulus == 500);
+
+    // A slider held while its room closes is let go with it.
+    Screens leaving(store, session);
+    OA_CHECK(leaving.open("battlemenumulti"));
+    OA_CHECK(leaving.pointer(458, 224, true) == Action::none && leaving.update());
+    static_cast<void>(leaving.key(27));
+    OA_CHECK(leaving.current() == "selectgame" && !leaving.update());
+    rules.unit_modulus = 500;
+
     OA_CHECK(scripted.controls()[index_of(scripted, "MaxUnits")].maximum == 780);
     OA_CHECK(tap(scripted, 537, 224) == Action::none);
     OA_CHECK(rules.unit_modulus == 500);
@@ -3976,6 +4099,8 @@ int main(int argc, char** argv) {
         navigation(store);
         war_room_dialogues(store);
         war_room_lists(store);
+        war_room_wrapped_list(store);
+        war_room_panel_files(store);
         entry_lengths(store);
         search_and_join(store);
         game_list(store);

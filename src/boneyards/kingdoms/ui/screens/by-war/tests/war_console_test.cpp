@@ -5,6 +5,7 @@
 // replay through the War Room session. Everything is done with the pointer and
 // the keys, and what is sent is read from the replay.
 
+#include "oa/boneyards/kingdoms_ui_screens_by_gatherings.hpp"
 #include "oa/boneyards/kingdoms_ui_screens_by_profile.hpp"
 #include "oa/boneyards/kingdoms_warroom.hpp"
 #include "oa/boneyards/rover_replay.hpp"
@@ -33,6 +34,7 @@ namespace {
 
 using oa::boneyards::ReplayRequest;
 using oa::boneyards::ReplaySent;
+using oa::boneyards::kingdoms_ui_screens_by_gatherings::Gatherings;
 using oa::boneyards::kingdoms_ui_screens_by_battles::BattleDialogues;
 using oa::boneyards::kingdoms_ui_screens_by_profile::ProfileDialogues;
 using oa::boneyards::kingdoms_ui_screens_by_war::WarConsole;
@@ -527,8 +529,9 @@ void check_gatherings(Yard& yard) {
     OA_CHECK(cells[3].x == 552 && cells[3].width == 22);
 
     yard.click(yard.row("ChatRoomList", 3));
-    OA_CHECK(yard.text("Message") == "This gathering needs a password.");
+    OA_CHECK(yard.on("oa_by_gathering_password"));
     yard.key(kEscape);
+    OA_CHECK(yard.on(kConsole));
     yard.click(yard.row("ChatRoomList", 2));
     OA_CHECK(sent_count(ReplayRequest::switch_room) == 0);
 
@@ -606,8 +609,6 @@ void check_every_control(Yard& yard) {
         {"Metagame", "Darien Crusades", "The Darien Crusades are not in this build."},
         {"News", "News and Information", "The news is not in this build."},
         {"Help", "Help", "The online help is not in this build."},
-        {"Quickplay", "Quick Play", "Quick Play is not in this build."},
-        {"Locator", "Locator", "The locator is not in this build."},
     };
     const auto help = [&](std::string_view control) {
         yard.screens.hover(yard.centre(control).x, yard.centre(control).y);
@@ -624,11 +625,9 @@ void check_every_control(Yard& yard) {
         OA_CHECK(yard.sounds == Rows{"cancel.wav"});
         OA_CHECK(yard.on(kConsole));
     }
+    OA_CHECK(help("Quickplay") == "Quick Play" && help("Locator") == "Locator");
     yard.click("Gatherings");
     OA_CHECK(help("GatherAction") == "Create a Gathering");
-    yard.click("GatherAction");
-    OA_CHECK(yard.text("Message") == "New gatherings are not in this build.");
-    yard.key(kEnter);
     OA_CHECK(help("Battles") == "Battles");
     yard.click("Battles");
     OA_CHECK(yard.on(kConsole) && yard.find("BattleList") != nullptr);
@@ -740,8 +739,10 @@ void check_reports(oa::AssetStore& store) {
     Service service;
     WarConsole console;
     ProfileDialogues profiles;
+    Gatherings gatherings;
     BattleDialogues battles;
-    FrontDialogue front(profiles, console);
+    FrontDialogue under(gatherings, console);
+    FrontDialogue front(profiles, under);
     Stage stage(store, front, [&](uint32_t now) { console.pump(now); });
     oa::boneyards::SessionRecord record{};
     record.user_id = 1;
@@ -762,7 +763,7 @@ void check_reports(oa::AssetStore& store) {
     console.room_entered(0);
 
     battles.open(table, 2);
-    console.open(table, record, profiles, battles);
+    console.open(table, record, profiles, battles, gatherings);
     OA_CHECK(calls() == (Rows{"battles 2", "areas 8192 0", "list 1"}));
     // A message that is there before the console waits until the console stands.
     console.alert({1, "The yard closes at noon.", 7, ""});
@@ -777,10 +778,10 @@ void check_reports(oa::AssetStore& store) {
 
     // The gathering is entered when the list of its own area is complete.
     console.area_listed(1, "Halls");
-    console.room_listed(false, 1, 11, "Great Hall", false, 2, false);
-    console.room_listed(false, 2, 21, "Docks", false, 2, true);
+    console.room_listed(false, {1, 11, "Great Hall", 2}, false);
+    console.room_listed(false, {2, 21, "Docks", 2}, true);
     OA_CHECK(calls().empty());
-    console.room_listed(false, 1, 12, "Anvil", false, 3, true);
+    console.room_listed(false, {1, 12, "Anvil", 3}, true);
     OA_CHECK(calls() == Rows{"join 1 12 Anvil"});
     console.room_entered(0);
     // The battles are those of the gathering's area.
@@ -808,12 +809,30 @@ void check_reports(oa::AssetStore& store) {
     stage.step(1);
     OA_CHECK(!stage.changed);
 
+    // A gathering without a number was not made, and its dialogue stays.
+    gatherings.create();
+    console.room_created(1, 0, "");
+    OA_CHECK(gatherings.screen() == "bygatheringcreatedialogue");
+    OA_CHECK(gatherings.take_notice().text == "The gathering could not be created.");
+    gatherings.dismiss();
+    OA_CHECK(calls().empty());
+
     // Alone in a gathering, the player leaves it empty.
     stage.click("Gatherings");
     OA_CHECK(stage.rows("ChatRoomList") == (Rows{"Halls", "Anvil", "1", "Great Hall", "2"}));
-    // Only the left button chooses a gathering.
+    // The right button opens the menu of a gathering, which closes with it. An area has none.
+    stage.click(stage.row("ChatRoomList", 0), true);
+    OA_CHECK(stage.on(kConsole));
     stage.click(stage.row("ChatRoomList", 2), true);
-    OA_CHECK(calls().empty());
+    OA_CHECK(stage.on(kMenu) && calls().empty());
+    console.room_listed(true, {1, 13}, false);
+    stage.step(1);
+    OA_CHECK(stage.on(kMenu));
+    console.room_listed(true, {1, 11}, false);
+    stage.step(1);
+    OA_CHECK(stage.on(kConsole) && stage.rows("ChatRoomList") == (Rows{"Halls", "Anvil", "1"}));
+    console.room_listed(false, {1, 11, "Great Hall", 2}, false);
+    stage.step(1);
     stage.click(stage.row("ChatRoomList", 2));
     OA_CHECK(calls() == Rows{"switch 1 11 from 1 12 Great Hall"});
     // A second choice waits for the first one's answer.
@@ -902,7 +921,7 @@ void check_reports(oa::AssetStore& store) {
     profiles.dismiss();
     stage.step(1);
     OA_CHECK(stage.on("byupdateconsole") && !console.is_open());
-    console.open(table, record, profiles, battles);
+    console.open(table, record, profiles, battles, gatherings);
     stage.step(1);
     OA_CHECK(stage.on(kConsole) && stage.rows("PeopleList").empty());
 }
@@ -921,9 +940,10 @@ void check_damaged(const std::filesystem::path& installed) {
         Service service;
         WarConsole console;
         ProfileDialogues profiles;
+        Gatherings gatherings;
         BattleDialogues battles;
         Stage stage(store, console, [&](uint32_t now) { console.pump(now); });
-        console.open(service.table(), {}, profiles, battles);
+        console.open(service.table(), {}, profiles, battles, gatherings);
         stage.step(1);
         OA_CHECK(stage.screens.notice() == "Could not open bywarconsole");
         OA_CHECK(console.screen().empty());
@@ -947,12 +967,14 @@ void check_refused(oa::AssetStore& store) {
     yard.step(1);
     OA_CHECK(turn() == (first == 0x15 ? 3 : first + 1) && yard.changed);
     OA_CHECK(yard.text("GatheringName") == "War Room");
-    // An ordinary account has no Quick Play yet.
-    OA_CHECK(yard.at("Quickplay").state == 0);
-    yard.screens.hover(yard.centre("Quickplay").x, yard.centre("Quickplay").y);
-    OA_CHECK(yard.text("HelpText") == "Quick Play (Coming Soon)");
-    yard.click("Quickplay");
-    OA_CHECK(yard.on(kConsole));
+    // An ordinary account has no Quick Play until its release.
+    if (OA_BONEYARDS_QUICKPLAY_RELEASED == 0) {
+        OA_CHECK(yard.at("Quickplay").state == 0);
+        yard.screens.hover(yard.centre("Quickplay").x, yard.centre("Quickplay").y);
+        OA_CHECK(yard.text("HelpText") == "Quick Play (Coming Soon)");
+        yard.click("Quickplay");
+        OA_CHECK(yard.on(kConsole));
+    }
 
     yard.step(50);
     OA_CHECK(yard.text("Message") == "Failed to enter Gathering.\nReturning to default gathering.");
