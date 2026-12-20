@@ -62,8 +62,10 @@ void describe_scene_pipeline(
     pack.release_pipelines();
     auto& kept = pack.scene;
     kept.info = scene;
-    const uint32_t attributes =
-        std::min<uint32_t>(scene.vertex_input_state.num_vertex_attributes, kept.attributes.size());
+    const uint32_t attributes = std::min<uint32_t>(
+        scene.vertex_input_state.num_vertex_attributes,
+        static_cast<uint32_t>(kept.attributes.size())
+    );
     for (uint32_t index = 0; index < attributes; ++index)
         kept.attributes[index] = scene.vertex_input_state.vertex_attributes[index];
     kept.info.vertex_input_state.num_vertex_attributes = attributes;

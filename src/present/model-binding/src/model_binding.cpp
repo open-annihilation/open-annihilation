@@ -677,7 +677,7 @@ DrawnModel drawn_model(const oa::formats::objects3d::Model& shipped, const Docum
     names.reserve(shipped.objects.size());
     for (const auto& object : shipped.objects)
         names.emplace_back(object.name);
-    const BindResult bound = bind(names, document);
+    const BindResult bound = oa::present::model_binding::bind(names, document);
     DrawnModel result;
     if (!bound.accepted) {
         result.message = bound.message;

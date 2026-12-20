@@ -299,9 +299,9 @@ bool read_manifest(std::span<const uint8_t> bytes, Manifest& manifest, std::stri
             read.stage = Stage::unit;
     }
     if (const oamod::Node* draws = oamod::find_entry(root, "draws")) {
-        const auto* found = draws->kind == oamod::NodeKind::string
-                                ? std::find(draws_words.begin(), draws_words.end(), draws->text)
-                                : draws_words.end();
+        const auto found = draws->kind == oamod::NodeKind::string
+                               ? std::find(draws_words.begin(), draws_words.end(), draws->text)
+                               : draws_words.end();
         if (found == draws_words.end())
             shared::add_problem(
                 problems,
@@ -346,7 +346,7 @@ bool read_manifest(std::span<const uint8_t> bytes, Manifest& manifest, std::stri
             );
         } else {
             for (const oamod::Node& item : inputs->children) {
-                const auto* found = std::find_if(
+                const auto found = std::find_if(
                     input_names.begin(), input_names.end(), [&](const InputName& input) {
                         return item.kind == oamod::NodeKind::string && input.word == item.text;
                     }

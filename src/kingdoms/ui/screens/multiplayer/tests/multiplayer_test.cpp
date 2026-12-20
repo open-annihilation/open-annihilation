@@ -2469,7 +2469,8 @@ void battle_controls(oa::AssetStore& store) {
         }
         OA_CHECK(displays(s.panels().back(), "Cay") && displays(s.panels().back(), "350"));
         // The reusable templates are not additional rows on the page.
-        const auto& children = s.panels().back().children;
+        const auto panels = s.panels();
+        const auto& children = panels.back().children;
         for (auto key : {"SettingTemplate", "Setting", "Attribute", "BriefingText"})
             OA_CHECK(std::ranges::none_of(children, [&](const auto& w) {
                 return w.name.text == key;

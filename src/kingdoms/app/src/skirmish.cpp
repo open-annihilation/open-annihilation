@@ -4799,6 +4799,8 @@ void pick_battle_point(Setup& state) {
             );
         };
     sim::map::CellIndex cell{};
+    uint16_t hover_feature = game.hover_feature;
+    uint32_t command_flags = game.command_flags;
     const auto& camera =
         present::live::camera_or_classic(state.picture ? &state.picture->live_camera : nullptr);
     if (present::live::pick_turned(
@@ -4809,8 +4811,8 @@ void pick_battle_point(Setup& state) {
                 .point_z = &game.point_z,
                 .cell_x = &cell.x,
                 .cell_z = &cell.z,
-                .hover_feature = &game.hover_feature,
-                .command_flags = &game.command_flags,
+                .hover_feature = &hover_feature,
+                .command_flags = &command_flags,
                 .mouse_x = game.mouse_x,
                 .mouse_y = game.mouse_y,
                 .view_x = game.view_x,
@@ -4834,8 +4836,11 @@ void pick_battle_point(Setup& state) {
             },
             [&](int32_t x, int32_t z) { return battle_height(state, MapPixel{x, z}); },
             [&](present::live::Cell picked) { return battle_feature(state, picked); }
-        ))
+        )) {
+        game.hover_feature = hover_feature;
+        game.command_flags = command_flags;
         return;
+    }
     present::view::render_pick_hovered_feature(
         game,
         {area.x1, area.y1, area.x2, area.y2},

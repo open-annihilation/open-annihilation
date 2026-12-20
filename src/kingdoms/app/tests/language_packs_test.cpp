@@ -689,7 +689,7 @@ void the_language_page_lists_system_and_speech() {
     int language_parts = 0;
     bool blank_part = false;
     bool modern_listed = false;
-    bool speech = false;
+    bool speech_disabled = false;
     bool speech_value = false;
     for (const oa::ui::kit::Control& control : overlay.controls().controls) {
         if (control.name == "settings.language.language") {
@@ -706,7 +706,7 @@ void the_language_page_lists_system_and_speech() {
             }
         }
         if (control.name == "settings.language.speech")
-            speech = control.label == "Speech" && !control.enabled;
+            speech_disabled = control.label == "Speech" && !control.enabled;
     }
     for (const oa::ui::kit::Item& item : overlay.controls().items)
         if (item.text == "Packed speech")
@@ -720,7 +720,7 @@ void the_language_page_lists_system_and_speech() {
     OA_CHECK(system_rows == 1);
     OA_CHECK(pseudo_listed == 1);
     OA_CHECK(!modern_listed);
-    OA_CHECK(speech);
+    OA_CHECK(speech_disabled);
     OA_CHECK(speech_value);
 
     // Opened again with the same languages, the choice is still one entry per

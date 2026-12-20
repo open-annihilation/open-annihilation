@@ -1554,8 +1554,8 @@ void drive_lobby(const std::filesystem::path& dir, const LobbyExpect& expect) {
             "room gap: team change (the room has no control; the test wrote the team byte)\n"
         );
         auto& own = app::LoadProbe::info(host_room, 0);
-        const uint8_t team = 0;
-        std::memcpy(own.block_after_copied_word, &team, 1);
+        const uint8_t team_byte = 0;
+        std::memcpy(own.block_after_copied_word, &team_byte, 1);
         app::LoadProbe::publish_setup(host_room);
         append_sent(host_sent, app::LoadProbe::take_sent(host_room));
     }

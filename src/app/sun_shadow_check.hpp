@@ -10,6 +10,7 @@
 #include "oa/app/package_install/oagfx.hpp"
 #include "oa/core/unit.h"
 #include "oa/formats/tnt.hpp"
+#include "oa/platform/system.hpp"
 #include "oa/present/gpu_world/sun_shadows.hpp"
 #include "oa/sim/model_runtime/instance.hpp"
 
@@ -28,9 +29,8 @@
 namespace oa::app {
 
 /// The check runs when the environment value is exactly "1".
-inline bool sun_shadow_check_on() noexcept {
-    const char* value = std::getenv("OA_SUN_SHADOWS");
-    return value != nullptr && std::strcmp(value, "1") == 0;
+inline bool sun_shadow_check_on() {
+    return oa::platform::environment_value("OA_SUN_SHADOWS") == "1";
 }
 
 /// Yaw and pitch of the wide view the check turns to. The same pitch the
