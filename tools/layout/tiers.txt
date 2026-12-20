@@ -221,6 +221,7 @@ src/sim/unit-events shared
 src/sim/unit-health totala
 src/sim/unit-movement totala
 src/sim/unit-script shared
+src/sim/unit-slots-shared shared
 src/sim/unit-spawn totala
 src/sim/unit-tests-shared shared
 src/sim/victory shared

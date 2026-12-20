@@ -251,6 +251,29 @@ void last_unit_death_is_reported() {
     std::cout << "last unit death is reported passed\n";
 }
 
+// The death handler empties the dead unit's slot: the type index becomes 0, the
+// unit points at the first type, the live bit and both selection bits go, and
+// the standing orders beside them stay.
+void dead_unit_leaves_an_empty_slot() {
+    Fixture f;
+    auto& victim = f.spawn(1, 64, 64);
+    auto& bystander = f.spawn(1, 160, 64);
+    auto& killer = f.spawn(0, 64, 160);
+    constexpr uint32_t orders = OA_UNIT_FLAG_MOVE_ORDER_MASK | OA_UNIT_FLAG_FIRE_ORDER_MASK;
+    victim.record.flags |= OA_UNIT_FLAG_SELECTED | OA_UNIT_FLAG_SELECTABLE | orders;
+    CHECK(victim.record.type_index == 1 && victim.record.def == oa::oa_ref_from_index(1));
+    const auto bystander_flags = bystander.record.flags;
+    kill(f, victim, killer);
+    CHECK(victim.record.type_index == 0);
+    CHECK(victim.record.def == oa::oa_ref_from_index(0));
+    CHECK(!(victim.record.flags & OA_UNIT_FLAG_LIVE));
+    CHECK(!(victim.record.flags & OA_UNIT_FLAG_SELECTED));
+    CHECK(!(victim.record.flags & OA_UNIT_FLAG_SELECTABLE));
+    CHECK((victim.record.flags & orders) == orders);
+    CHECK(bystander.record.type_index == 1 && bystander.record.flags == bystander_flags);
+    std::cout << "dead unit leaves an empty slot passed\n";
+}
+
 } // namespace
 
 int main() {
@@ -263,6 +286,7 @@ int main() {
         carried_unit_keeps_released_weapons();
         direct_hit_marks_the_shooter();
         last_unit_death_is_reported();
+        dead_unit_leaves_an_empty_slot();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

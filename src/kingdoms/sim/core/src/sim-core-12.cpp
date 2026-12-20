@@ -9,6 +9,7 @@
 #include "oa/kingdoms/sim/core/units.hpp"
 #include "oa/kingdoms/sim/map/cells.hpp"
 #include "oa/kingdoms/sim/map/terrain.hpp"
+#include "oa/sim/unit_slots_shared.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -42,9 +43,6 @@ constexpr int32_t min_units_each = 1;
 
 /// Bytes between one unit's reference and the next.
 constexpr uint32_t unit_stride = 0x138;
-
-/// One spare slot sits outside the ten windows.
-constexpr int32_t spare_slots = 1;
 
 /// The inclusive end is this many slots before the count.
 constexpr int32_t end_slot_back = 1;
@@ -249,7 +247,9 @@ void write_activity_bytes(KingdomsUnit& unit, int8_t severity, uint8_t wreck) no
 /// Slot count stored from the per-player count: the signed short times 10, plus 1.
 [[nodiscard]] uint16_t slots_for(int32_t units_each) noexcept {
     const int32_t shortened = static_cast<int16_t>(units_each);
-    return static_cast<uint16_t>(shortened * seat_windows + spare_slots);
+    return static_cast<uint16_t>(
+        oa::sim::unit_slots_shared::pool_slot_count(shortened, seat_windows)
+    );
 }
 
 /// Motion record of a unit whose object is set, or null.
@@ -273,40 +273,18 @@ void kill_one(units::UnitEnv& env, KingdomsUnit& unit, const DeathHooks& hooks) 
     units::sim_remove_unit(env, unit);
 }
 
-/// Insertion order of the seat pointers.
-///
-/// An element that belongs before the first seat is shifted all the way to
-/// the front. Any other element walks back while it still belongs before the
-/// previous seat. The compare looks two seats back because the shift has not
-/// moved the cursor yet.
+/// Orders the seat pointers with the shared seat order.
 void sort_seats(
     const KingdomsGame& game,
     KingdomsPlayer** first,
     KingdomsPlayer** last,
     const SeatOrderHooks& hooks
 ) {
-    if (first == last) {
-        return;
-    }
-    for (KingdomsPlayer** cursor = first + 1; cursor != last; ++cursor) {
-        KingdomsPlayer* const value = *cursor;
-        KingdomsPlayer** place = cursor;
-        if (!sim_compare_seat_for_pool(game, *value, **first, hooks)) {
-            bool less = sim_compare_seat_for_pool(game, *value, **(cursor - 1), hooks);
-            while (less) {
-                *place = *(place - 1);
-                less = sim_compare_seat_for_pool(game, *value, **(place - 2), hooks);
-                --place;
-            }
-            *place = value;
-        } else {
-            while (place != first) {
-                *place = *(place - 1);
-                --place;
-            }
-            *first = value;
+    oa::sim::unit_slots_shared::order_seats(
+        first, last, [&](KingdomsPlayer* left, KingdomsPlayer* right) {
+            return sim_compare_seat_for_pool(game, *left, *right, hooks);
         }
-    }
+    );
 }
 
 /// Row of `player` in `game.players`. A seat outside the array ends the program.
@@ -377,10 +355,12 @@ bool sim_compare_seat_for_pool(
     const KingdomsPlayer& right,
     const SeatOrderHooks& hooks
 ) {
-    if (need(hooks.order_mode, "order_mode")(hooks.context) == order_by_id) {
-        return left.directplay_id < right.directplay_id;
-    }
-    return seat_row(game, left) < seat_row(game, right);
+    const bool by_id = need(hooks.order_mode, "order_mode")(hooks.context) == order_by_id;
+    return oa::sim::unit_slots_shared::seat_before(
+        {left.directplay_id, seat_row(game, left)},
+        {right.directplay_id, seat_row(game, right)},
+        by_id
+    );
 }
 
 void sim_allocate_unit_pool(
@@ -432,8 +412,9 @@ void sim_allocate_unit_pool(
 
     for (int rank = 0; rank < seat_windows; ++rank) {
         KingdomsPlayer& player = *ordered[rank];
-        const int64_t first = static_cast<int64_t>(units_each) * rank + 1;
-        const int64_t last = first + units_each - 1;
+        const auto window = oa::sim::unit_slots_shared::slot_window(units_each, rank);
+        const int64_t first = window.first;
+        const int64_t last = window.last;
         if (last >= slot_count) {
             end_list_full("units");
         }

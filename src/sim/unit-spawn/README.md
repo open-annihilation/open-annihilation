@@ -65,7 +65,11 @@ single-player unit pool before `spawn_player_commander`: reserve slot 0, allocat
 ten equal owner ranges, initialize indices and type-zero linkage, and set each
 player's first/last unit references. Tables must have exactly the returned size;
 a limit whose pool would pass 65535 slots sizes none, and `init_unit_pool`
-returns false for it.
+returns false for it. The pool size, each window and the slot a creation
+takes (an exact slot, or the first free one) come from
+`oa::sim::unit_slots_shared`, which the other game also uses; a slot here is
+free when it has no type and its reuse tick, when a mod supplies one, has
+been reached.
 Multiplayer ordering and the auxiliary hot-unit and radar caches stay outside
 this helper.
 

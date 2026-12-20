@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/sim/unit_spawn/spawn.hpp"
+#include "oa/sim/unit_slots_shared.hpp"
 #include "oa/sim/unit_spawn/restore_ranges.hpp"
 #include "oa/sim/unit_events/carry.hpp"
 #include <bit>
@@ -262,7 +263,9 @@ SpawnFault attach_model_script(oa::World& w, Tables& tables, oa::Unit& u, Host& 
 }
 
 std::size_t unit_pool_size(uint16_t limit) noexcept {
-    const auto total = static_cast<std::size_t>(limit) * 10 + 1;
+    const auto total = static_cast<std::size_t>(
+        oa::sim::unit_slots_shared::pool_slot_count(limit, OA_PLAYER_COUNT)
+    );
     if (limit == 0 || total > 65535)
         return 0;
     return total;
@@ -291,13 +294,15 @@ bool init_unit_pool(oa::World& w, uint16_t limit) noexcept {
     }
     w.units[0].owner_index = 0xff;
     for (uint32_t player = 0; player < OA_PLAYER_COUNT; ++player) {
-        const auto first = player * limit + 1u;
+        const auto window = oa::sim::unit_slots_shared::slot_window(limit, player);
+        const auto first = static_cast<uint32_t>(window.first);
+        const auto last = static_cast<uint32_t>(window.last);
         auto& owner = w.game.players[player];
         owner.first_unit = oa::oa_ref_from_index(first);
-        owner.last_unit = oa::oa_ref_from_index(first + limit - 1u);
+        owner.last_unit = oa::oa_ref_from_index(last);
         owner.base_unit_id = w.units[first].id;
-        owner.last_unit_id = w.units[first + limit - 1u].id;
-        for (uint32_t i = first; i < first + limit; ++i) {
+        owner.last_unit_id = w.units[last].id;
+        for (uint32_t i = first; i <= last; ++i) {
             w.units[i].owner = oa::oa_ref_from_index(player);
             w.units[i].squad = -1;
             w.units[i].owner_index = owner.index;
@@ -321,7 +326,7 @@ bool init_unit_pool(oa::World& w, uint16_t limit, uint16_t player_mask) noexcept
         w.units[i].def = oa::oa_ref_from_index(0);
     }
     w.units[0].owner_index = 0xff;
-    uint32_t first = 1;
+    int64_t rank = 0;
     for (uint32_t player = 0; player < OA_PLAYER_COUNT; ++player) {
         auto& owner = w.game.players[player];
         owner.first_unit = 0;
@@ -330,17 +335,18 @@ bool init_unit_pool(oa::World& w, uint16_t limit, uint16_t player_mask) noexcept
         owner.last_unit_id = 0;
         if ((player_mask & (1u << player)) == 0)
             continue;
-        const auto end = first + limit;
+        const auto window = oa::sim::unit_slots_shared::slot_window(limit, rank++);
+        const auto first = static_cast<uint32_t>(window.first);
+        const auto last = static_cast<uint32_t>(window.last);
         owner.first_unit = oa::oa_ref_from_index(first);
-        owner.last_unit = oa::oa_ref_from_index(end - 1);
+        owner.last_unit = oa::oa_ref_from_index(last);
         owner.base_unit_id = static_cast<uint16_t>(first);
-        owner.last_unit_id = static_cast<uint16_t>(end - 1);
-        for (auto i = first; i < end; ++i) {
+        owner.last_unit_id = static_cast<uint16_t>(last);
+        for (auto i = first; i <= last; ++i) {
             w.units[i].owner = oa::oa_ref_from_index(player);
             w.units[i].squad = -1;
             w.units[i].owner_index = owner.index;
         }
-        first = end;
     }
     return true;
 }
@@ -367,20 +373,22 @@ bool restore_unit_player_order(oa::World& w, std::span<const uint8_t> order) noe
         player.first_unit = player.last_unit = 0;
         player.base_unit_id = player.last_unit_id = 0;
     }
-    uint32_t first = 1;
+    int64_t rank = 0;
     for (const auto player : order) {
         auto& owner = w.game.players[player];
-        const auto end = first + w.game.units_per_player;
+        const auto window =
+            oa::sim::unit_slots_shared::slot_window(w.game.units_per_player, rank++);
+        const auto first = static_cast<uint32_t>(window.first);
+        const auto last = static_cast<uint32_t>(window.last);
         owner.first_unit = oa::oa_ref_from_index(first);
-        owner.last_unit = oa::oa_ref_from_index(end - 1);
+        owner.last_unit = oa::oa_ref_from_index(last);
         owner.base_unit_id = w.units[first].id;
-        owner.last_unit_id = w.units[end - 1].id;
-        for (auto slot = first; slot < end; ++slot) {
+        owner.last_unit_id = w.units[last].id;
+        for (auto slot = first; slot <= last; ++slot) {
             w.units[slot].owner = oa::oa_ref_from_index(player);
             w.units[slot].owner_index = owner.index;
             w.units[slot].squad = -1;
         }
-        first = end;
     }
     return true;
 }
@@ -435,30 +443,40 @@ oa::Unit* create(oa::World& w, Tables& tables, const Request& r, Host& h, SpawnF
     auto* first = oa::world_player_units(&w, &p, &count);
     if (count == 0 && (p.first_unit || p.last_unit))
         return stop(SpawnFault::player_slot_range);
+    oa::Unit* chosen = nullptr;
+    const auto first_slot = count ? oa::world_unit_slot(&w, first) : 0u;
+    const auto last_slot = count ? first_slot + count - 1 : 0u;
     if (t.player_limit != -1) {
-        int32_t owned = 0;
-        for (uint32_t i = 0; i < count; ++i)
-            if (first[i].type_index == r.type)
-                ++owned;
+        const int32_t owned = count == 0
+                                  ? 0
+                                  : static_cast<int32_t>(oa::sim::unit_slots_shared::count_matching(
+                                        first_slot, last_slot, [&w, &r](uint32_t slot) {
+                                            return w.units[slot].type_index == r.type;
+                                        }
+                                    ));
         if (t.player_limit <= owned)
             return nullptr;
     }
-    oa::Unit* chosen = nullptr;
-    const auto first_slot = count ? oa::world_unit_slot(&w, first) : 0u;
     clear_reuse_ticks(w, tables.rules);
     if (r.requested_slot) {
-        const auto index = static_cast<uint32_t>(r.requested_slot);
-        if (index < first_slot || index - first_slot >= count)
+        const auto picked = oa::sim::unit_slots_shared::explicit_slot(
+            first_slot,
+            last_slot,
+            static_cast<uint32_t>(w.unit_slot_count),
+            static_cast<uint32_t>(r.requested_slot),
+            [&w](uint32_t slot) { return w.units[slot].type_index != 0; }
+        );
+        if (!picked)
             return nullptr;
-        if (w.units[index].type_index)
-            return nullptr;
-        chosen = &w.units[index];
-    } else {
-        for (uint32_t i = 0; i < count; ++i)
-            if (!first[i].type_index && place_reusable(w, tables.rules, r.player, i)) {
-                chosen = &first[i];
-                break;
-            }
+        chosen = &w.units[*picked];
+    } else if (count) {
+        const auto picked =
+            oa::sim::unit_slots_shared::nth_free_slot(first_slot, last_slot, 0, [&](uint32_t slot) {
+                return w.units[slot].type_index != 0 ||
+                       !place_reusable(w, tables.rules, r.player, slot - first_slot);
+            });
+        if (picked)
+            chosen = &w.units[*picked];
     }
     if (!chosen)
         return nullptr;

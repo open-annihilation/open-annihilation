@@ -238,8 +238,40 @@ void facing_turns_the_footprint_and_heading() {
     }
 }
 
+/// A type's build limit counts only units of that type.
+void build_limit_leaves_out_other_types() {
+    SpawnWorld limited(5, 3);
+    limited.range(0, 1, 4);
+    limited.player(0).in_use = 1;
+    limited.player(0).status = 1;
+    for (std::size_t type = 1; type < 3; ++type) {
+        limited.types[type].simulation.flags = OA_UNIT_DEF_FLAG_AVAILABLE;
+        limited.types[type].simulation.maximum_health = 100;
+        limited.types[type].footprint_x = 1;
+        limited.types[type].footprint_z = 1;
+        limited.types[type].model = 10;
+    }
+    limited.types[1].player_limit = 1;
+    limited.load_types();
+    for (auto& unit : limited.units)
+        unit.owner = oa::oa_ref_from_index(0);
+    Fixture host;
+    Request request;
+    request.finished = true;
+    request.type = 2;
+    CHECK(create(*limited, limited.tables, request, host) == &limited.units[1]);
+    CHECK(create(*limited, limited.tables, request, host) == &limited.units[2]);
+    request.type = 1;
+    CHECK(create(*limited, limited.tables, request, host) == &limited.units[3]);
+    CHECK(limited.units[3].type_index == 1);
+    // One of that type is now held, so the next is refused with a slot free.
+    CHECK(create(*limited, limited.tables, request, host) == nullptr);
+    CHECK(limited.units[4].type_index == 0);
+}
+
 int main() {
     slot_reuse_waits_for_its_tick();
+    build_limit_leaves_out_other_types();
     created_under_the_sea_starts_submerged();
     facing_turns_the_footprint_and_heading();
     SpawnWorld sw(4, 3);

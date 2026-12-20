@@ -5,6 +5,7 @@
 
 #include "oa/netgame/match/net_match.hpp"
 #include "oa/netgame/wire.hpp"
+#include "oa/sim/unit_slots_shared.hpp"
 #include "oa/sim/visibility_state.hpp"
 
 #include <algorithm>
@@ -25,17 +26,6 @@ constexpr uint16_t setup_option_locked = 0x0001;
 bool slot_live(uint8_t status) {
     return status == OA_PLAYER_STATUS_LOCAL || status == OA_PLAYER_STATUS_COMPUTER ||
            status == OA_PLAYER_STATUS_MIRRORED;
-}
-
-/// Tells whether one player's unit range comes before another's in a network game.
-///
-/// Outside network games the ranges follow slot order instead.
-///
-/// @param left First player.
-/// @param right Second player.
-/// @return True when left's player id is smaller, compared unsigned.
-bool unit_range_before(const Player& left, const Player& right) noexcept {
-    return left.player_id < right.player_id;
 }
 
 } // namespace
@@ -185,13 +175,18 @@ void match_assign_unit_ranges(World* world) noexcept {
     uint8_t order[OA_PLAYER_COUNT];
     for (uint8_t i = 0; i < OA_PLAYER_COUNT; ++i)
         order[i] = i;
-    std::stable_sort(order, order + OA_PLAYER_COUNT, [world](uint8_t a, uint8_t b) {
-        return unit_range_before(world->game.players[a], world->game.players[b]);
-    });
+    oa::sim::unit_slots_shared::order_seats(
+        order, order + OA_PLAYER_COUNT, [world](uint8_t a, uint8_t b) {
+            return oa::sim::unit_slots_shared::seat_before(
+                {world->game.players[a].player_id, a}, {world->game.players[b].player_id, b}, true
+            );
+        }
+    );
     for (uint32_t rank = 0; rank < OA_PLAYER_COUNT; ++rank) {
         auto& player = world->game.players[order[rank]];
-        const auto first = per_player * rank + 1u;
-        const auto last = first + per_player - 1u;
+        const auto window = oa::sim::unit_slots_shared::slot_window(per_player, rank);
+        const auto first = static_cast<uint32_t>(window.first);
+        const auto last = static_cast<uint32_t>(window.last);
         if (per_player == 0 || last >= world->unit_slot_count) {
             player.first_unit = player.last_unit = 0;
             continue;
@@ -225,22 +220,27 @@ bool match_assign_enhanced_unit_ranges(World* world, uint16_t player_mask) noexc
     constexpr uint32_t wire_unit_slot_capacity = 1u << 15;
     if (per_player == 0 || total > wire_unit_slot_capacity || total != world->unit_slot_count)
         return false;
-    std::stable_sort(order, order + participants, [world](uint8_t a, uint8_t b) {
-        return unit_range_before(world->game.players[a], world->game.players[b]);
-    });
+    oa::sim::unit_slots_shared::order_seats(
+        order, order + participants, [world](uint8_t a, uint8_t b) {
+            return oa::sim::unit_slots_shared::seat_before(
+                {world->game.players[a].player_id, a}, {world->game.players[b].player_id, b}, true
+            );
+        }
+    );
     for (auto& player : world->game.players) {
         player.first_unit = player.last_unit = 0;
         player.base_unit_id = player.last_unit_id = 0;
     }
     for (uint32_t rank = 0; rank < participants; ++rank) {
         auto& player = world->game.players[order[rank]];
-        const auto first = per_player * rank + 1;
-        const auto end = first + per_player;
+        const auto window = oa::sim::unit_slots_shared::slot_window(per_player, rank);
+        const auto first = static_cast<uint32_t>(window.first);
+        const auto last = static_cast<uint32_t>(window.last);
         player.first_unit = oa_ref_from_index(first);
-        player.last_unit = oa_ref_from_index(end - 1);
+        player.last_unit = oa_ref_from_index(last);
         player.base_unit_id = world->units[first].id;
-        player.last_unit_id = world->units[end - 1].id;
-        for (auto slot = first; slot < end; ++slot) {
+        player.last_unit_id = world->units[last].id;
+        for (auto slot = first; slot <= last; ++slot) {
             auto& unit = world->units[slot];
             unit.owner = oa_ref_from_index(order[rank]);
             unit.owner_index = player.index;

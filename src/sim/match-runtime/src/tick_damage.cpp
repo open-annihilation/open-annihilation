@@ -7,6 +7,7 @@
 #include "enhanced_state.hpp"
 #include "oa/data/enhanced_mode.hpp"
 #include "oa/sim/unit_events.hpp"
+#include "oa/sim/unit_slots_shared.hpp"
 #include "oa/sim/weapon_execution/projectile_pool.hpp"
 #include "oa/formats/tdf.hpp"
 
@@ -834,13 +835,14 @@ void Match::teardown_dead_unit(
     bridge_->runtime(slot).instance.reset();
     unit.object_present = false;
     unit.script_present = false;
-    unit.flags = (unit.flags & ~live_unit_flag & ~death_pending_flag) & ~death_clear_mask;
-    unit.record.type_index = 0;
+    sim::unit_slots_shared::clear_slot(
+        slot.record,
+        live_unit_flag | death_pending_flag | death_clear_mask,
+        world_.types.empty() ? slot.record.def : oa::oa_ref_from_index(dummy_type_index)
+    );
     unit.health = 0;
     // The slot waits before a local creation takes it again (units.id-reuse-delay).
     sim::unit_spawn::record_slot_death(state(), state_.tables, slot.record);
-    if (dummy_type_index < world_.types.size())
-        unit.type = &world_.types[dummy_type_index].simulation;
     slot.movement_object = 0;
     if (auto* ground = movement_.at(slot.unit_index).get();
         ground != nullptr && !ground->mirrored_driver)
@@ -861,8 +863,12 @@ void Match::teardown_dead_unit(
             sim::air::air_goal_unlink(&driver.arrived, &slot.record);
     }
     auto& player = world_.players.at(slot.record.owner_index);
-    if (player.current_count && --player.current_count == 0 && last_unit.lost != nullptr)
-        last_unit.lost(last_unit.context, slot.record.owner_index);
+    if (player.current_count) {
+        const auto count = sim::unit_slots_shared::release_from_owner(player.current_count);
+        player.current_count = count.left;
+        if (count.last && last_unit.lost != nullptr)
+            last_unit.lost(last_unit.context, slot.record.owner_index);
+    }
 }
 
 } // namespace oa::sim::match_runtime

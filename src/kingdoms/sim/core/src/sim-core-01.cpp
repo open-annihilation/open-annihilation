@@ -10,6 +10,7 @@
 #include "oa/data/mission_bind.hpp"
 #include "oa/kingdoms/sim/combat/shots.hpp"
 #include "oa/kingdoms/sim/orders/construction_orders.hpp"
+#include "oa/sim/unit_slots_shared.hpp"
 #include "oa/kingdoms/sim/visibility/sight.hpp"
 
 #include <cstddef>
@@ -85,8 +86,11 @@ constexpr uint32_t cloak_order_keep = 0xff3ffdffu;
 constexpr int order_bit_shift = 16;
 constexpr int cloak_bit_shift = 3;
 
-/// Cleared on removal after the live bit is already clear: bits 4, 5, and dying.
-constexpr uint32_t removal_keep = 0xefffffcfu;
+/// Flag bits a removed unit's slot does not keep: alive, dying, and bits 4 and 5.
+constexpr uint32_t removal_clears = OA_KINGDOMS_UNIT_ALIVE | OA_KINGDOMS_UNIT_DYING | 0x30u;
+
+/// Reference to the first type record, held by an empty slot.
+constexpr oa_ref32 first_definition = 0;
 
 /// High half of the script byte, kept when a slot is filled.
 constexpr uint8_t script_high_keep = 0xf0u;
@@ -333,28 +337,26 @@ UnitMotion& motion_block(MotionStore& store, int32_t id) noexcept {
 void count_window(
     UnitEnv& env, const KingdomsPlayer& player, uint16_t type, int32_t& count
 ) noexcept {
-    count = 0;
-    if (player.units_begin > player.units_end)
-        return;
-    for (uint32_t index = player.units_begin;; ++index) {
-        const KingdomsUnit& unit = unit_at(env, index);
-        if (alive_unit(unit) && !held_unit(unit) && unit.type_index == type)
-            ++count;
-        if (index == player.units_end)
-            return;
-    }
+    count = static_cast<int32_t>(oa::sim::unit_slots_shared::count_matching(
+        player.units_begin, player.units_end, [&env, type](uint32_t index) {
+            const KingdomsUnit& unit = unit_at(env, index);
+            return alive_unit(unit) && !held_unit(unit) && unit.type_index == type;
+        }
+    ));
 }
 
 KingdomsUnit* pick_explicit(UnitEnv& env, const KingdomsPlayer& player, uint32_t slot) noexcept {
     const uint32_t index = slot & 0xffffu;
-    if (env.units == nullptr || index >= static_cast<uint32_t>(env.unit_count))
+    if (env.units == nullptr)
         return nullptr;
-    if (index < player.units_begin || index > player.units_end)
-        return nullptr;
-    KingdomsUnit& unit = env.units[index];
-    if (alive_unit(unit))
-        return nullptr;
-    return &unit;
+    const auto picked = oa::sim::unit_slots_shared::explicit_slot(
+        player.units_begin,
+        player.units_end,
+        static_cast<uint32_t>(env.unit_count),
+        index,
+        [&env](uint32_t at) { return alive_unit(unit_at(env, at)); }
+    );
+    return picked ? &env.units[*picked] : nullptr;
 }
 
 KingdomsUnit* pick_random(UnitEnv& env, const KingdomsPlayer& player, int32_t span) noexcept {
@@ -362,19 +364,12 @@ KingdomsUnit* pick_random(UnitEnv& env, const KingdomsPlayer& player, int32_t sp
         not_implemented("slot seed");
     const uint32_t draw = static_cast<uint32_t>(oa::base::rand15::draw15(*env.slot_seed));
     const int32_t quotient = slot_quotient(draw, span);
-    if (player.units_begin > player.units_end)
-        return nullptr;
-    int32_t seen = 0;
-    for (uint32_t index = player.units_begin;; ++index) {
-        KingdomsUnit& unit = unit_at(env, index);
-        if (!alive_unit(unit)) {
-            if (seen == quotient)
-                return alive_unit(unit) ? nullptr : &unit;
-            ++seen;
+    const auto picked = oa::sim::unit_slots_shared::nth_free_slot(
+        player.units_begin, player.units_end, static_cast<uint32_t>(quotient), [&env](uint32_t at) {
+            return alive_unit(unit_at(env, at));
         }
-        if (index == player.units_end)
-            return nullptr;
-    }
+    );
+    return picked ? &env.units[*picked] : nullptr;
 }
 
 void merge_low_flags(KingdomsUnit& unit, uint32_t flag_merge) noexcept {
@@ -1020,12 +1015,10 @@ void sim_remove_unit(UnitEnv& env, KingdomsUnit& unit) {
     }
     release_motion(env, unit);
 
-    unit.type_index = 0;
-    unit.flags &= ~OA_KINGDOMS_UNIT_ALIVE;
-    unit.flags &= removal_keep;
-    unit.def = 0;
-    owner.unit_limit = static_cast<uint16_t>(owner.unit_limit - 1u);
-    if (owner.unit_limit == 0)
+    oa::sim::unit_slots_shared::clear_slot(unit, removal_clears, first_definition);
+    const auto count = oa::sim::unit_slots_shared::release_from_owner(owner.unit_limit);
+    owner.unit_limit = count.left;
+    if (count.last)
         on_count_zero(env, owner);
 }
 

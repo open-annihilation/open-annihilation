@@ -60,8 +60,12 @@ void restored_range_order() {
     CHECK(restore_unit_player_order(*world, order));
     CHECK(world.player(second_player).base_unit_id == 1);
     CHECK(world.player(second_player).last_unit_id == army_size);
+    CHECK(world.player(second_player).first_unit == oa::oa_ref_from_index(1));
+    CHECK(world.player(second_player).last_unit == oa::oa_ref_from_index(army_size));
     CHECK(world.player(first_player).base_unit_id == army_size + 1);
     CHECK(world.player(first_player).last_unit_id == 2 * army_size);
+    CHECK(world.player(first_player).first_unit == oa::oa_ref_from_index(army_size + 1));
+    CHECK(world.player(first_player).last_unit == oa::oa_ref_from_index(2 * army_size));
     for (uint32_t slot = 1; slot < world.units.size(); ++slot) {
         const auto player = slot <= army_size ? second_player : first_player;
         const auto& unit = world.units[slot];
@@ -154,6 +158,9 @@ void full_armies() {
             CHECK(first == nullptr && count == 0);
             CHECK(owner.base_unit_id == 0 && owner.last_unit_id == 0);
             CHECK(create(*world, world.tables, request, host) == nullptr);
+            request.requested_slot = 1;
+            CHECK(create(*world, world.tables, request, host) == nullptr);
+            request.requested_slot = 0;
             continue;
         }
         CHECK(first == &world.units[next_slot] && count == army_size);
