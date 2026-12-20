@@ -258,6 +258,8 @@ struct LanRoom::Room : MatchState {
     bool wire_empty{};
     /// Several frames are being applied as one; the late-player scan waits for the last.
     bool catching_up{};
+    /// How the match being dispatched keeps time with the other machines.
+    LanPace pace{LanPace::live};
     // Battle-room chat lines received from the other players, in arrival
     // order, and how many of them the room's screen has already taken.
     std::vector<LanChatLine> chat_lines;
@@ -1325,7 +1327,12 @@ struct LanRoom::Room : MatchState {
         if (decoded != wire::transport_result::ok)
             return false;
         if (connection.recv_from == wire::system_message_sender_id) {
-            if (stage == LanStage::placed && game.match_phase == 3)
+            // On fixed steps the other machine leaves once it has played its
+            // ticks. Its units stay as its last update left them: only a live
+            // match drops a player who leaves.
+            const bool playing = stage == LanStage::placed && game.match_phase == 3;
+            const bool stepped = playing && pace == LanPace::locked;
+            if (playing && !stepped)
                 return dispatch_system_message(size);
             // Once the other seat has gone, no further owner tick can arrive.
             wire::dplay::PlayerDestroyedView player{};
@@ -1335,7 +1342,7 @@ struct LanRoom::Room : MatchState {
                 out << "The other Kingdoms player left the game.\n";
                 // The losing player may already be back at the menu. Let the
                 // normal result check run after the final death has completed.
-                if (stream && !awaiting_owner()) {
+                if (stream && (stepped || !awaiting_owner())) {
                     remote_id = 0;
                     peers_gone = true;
                     return true;
@@ -2268,6 +2275,7 @@ bool LanRoom::dispatch(
         return false;
     if (r.peers_gone || (!r.remote_id && pace == LanPace::locked))
         return true;
+    r.pace = pace;
     r.rules = &rules;
     r.events = &events;
     r.match.scripts = events.scripts;
