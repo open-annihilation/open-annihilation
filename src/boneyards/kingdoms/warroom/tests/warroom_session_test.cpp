@@ -1,0 +1,527 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Kingdoms War Room session and extension hooks: verifies the Kingdoms Rover
+// profile (port 9120, HousesManager), replay login and dossier delivery through
+// per-frame pumping, the sector wait measured in time and not in frames, clean
+// logout recorded by the replay on leave (at both logged_in and
+// dossier_loaded), shutdown drain, shell option peeking, the server's port, a
+// bad option refused at start, and a client that cannot start refusing the
+// entry with its reason.
+#include "oa/boneyards/kingdoms_warroom.hpp"
+
+#include "oa/boneyards/network_link.hpp"
+#include "oa/boneyards/rover_calls.hpp"
+#include "oa/boneyards/rover_replay.hpp"
+#include "oa/boneyards/rover_session.hpp"
+#include "oa/platform/files.hpp"
+#include "oa/rover/profile.hpp"
+#include "oa/test/check.hpp"
+#include "oa/test/scratch_directory.hpp"
+
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <system_error>
+
+namespace {
+
+using oa::boneyards::LoginRequest;
+using oa::boneyards::ReplayRequest;
+using oa::boneyards::ReplaySent;
+using oa::boneyards::ServiceResult;
+using oa::boneyards::SessionLevel;
+using oa::boneyards::kingdoms_warroom::SessionConfig;
+using oa::boneyards::kingdoms_warroom::WarRoomSession;
+using oa::boneyards::kingdoms_warroom::fill_kingdoms_extension;
+using oa::boneyards::kingdoms_warroom::fill_shell_extension;
+
+constexpr const char* kEntryReplay = OA_KINGDOMS_WARROOM_TEST_DATA "/kingdoms_warroom_entry.replay";
+
+struct CaptureStdout {
+    std::ostringstream buffer;
+    std::streambuf* previous{};
+
+    CaptureStdout() : previous(std::cout.rdbuf(buffer.rdbuf())) {}
+
+    ~CaptureStdout() { std::cout.rdbuf(previous); }
+};
+
+void check_session_replay_lifecycle() {
+    WarRoomSession session;
+    SessionConfig config{};
+    config.replay_file = kEntryReplay;
+    OA_CHECK(session.configure(config));
+
+    // Login before open is refused cleanly.
+    const LoginRequest early{"oa_check", "", false, nullptr};
+    OA_CHECK(session.login(early) == ServiceResult::not_connected);
+
+    CaptureStdout captured;
+    std::string error;
+    OA_CHECK(session.open(&error));
+    OA_CHECK(error.empty());
+    OA_CHECK(session.status().open);
+    OA_CHECK(session.status().replay_installed);
+    OA_CHECK(oa::rover::active_profile().default_yard_port == 9120);
+    OA_CHECK(std::strcmp(oa::rover::active_profile().houses_service_name, "HousesManager") == 0);
+    OA_CHECK(
+        captured.buffer.str().find(
+            "War Room: session opened (port 9120, service HousesManager)."
+        ) != std::string::npos
+    );
+    // Dossier line must not appear before dossier_loaded.
+    OA_CHECK(captured.buffer.str().find("dossier loaded") == std::string::npos);
+
+    // Opening while already open is idempotent.
+    OA_CHECK(session.open(&error));
+
+    for (int frame = 0; frame < 6 && session.status().record.level != SessionLevel::dossier_loaded;
+         ++frame) {
+        session.pump(0);
+    }
+    OA_CHECK(session.status().record.level == SessionLevel::dossier_loaded);
+    OA_CHECK(session.status().record.user_id == 1);
+    OA_CHECK(std::strcmp(session.status().record.user_name, "oa_check") == 0);
+    OA_CHECK(session.status().record.allegiance == 'A');
+    OA_CHECK(session.status().last_status == "Verifying Clearance");
+    OA_CHECK(captured.buffer.str().find("War Room: logged in (user 1).") != std::string::npos);
+    OA_CHECK(
+        captured.buffer.str().find("War Room: dossier loaded for oa_check (user 1).") !=
+        std::string::npos
+    );
+
+    session.leave();
+    OA_CHECK(!session.status().open);
+    OA_CHECK(session.status().closing);
+    OA_CHECK(session.status().logout_requested);
+    // Login while closing (service bound, session not open) is refused cleanly.
+    OA_CHECK(session.login(early) == ServiceResult::not_connected);
+
+    // Replay recorded the logout request immediately when leave() called close().
+    bool saw_logout = false;
+    ReplaySent sent{};
+    for (std::size_t index = 0; oa::boneyards::rover_replay_sent(index, &sent); ++index) {
+        if (sent.request == ReplayRequest::logout && sent.target_user_id == 1)
+            saw_logout = true;
+    }
+    OA_CHECK(saw_logout);
+
+    // Pumping completes the replay's logout callback and drops Rover to offline.
+    for (int frame = 0; frame < 4 && session.status().closing; ++frame)
+        session.pump(0);
+    OA_CHECK(!session.status().closing);
+    OA_CHECK(session.status().logout_confirmed);
+    OA_CHECK(session.status().record.level == SessionLevel::offline);
+    OA_CHECK(!oa::boneyards::rover_module_state()->bound);
+    OA_CHECK(
+        captured.buffer.str().find("War Room: session closed (logout received for user 1).") !=
+        std::string::npos
+    );
+
+    session.shutdown();
+    OA_CHECK(!session.status().replay_installed);
+    OA_CHECK(oa::boneyards::rover_replay_sent_count() == 0);
+    OA_CHECK(oa::boneyards::rover_session()->events.user == nullptr);
+}
+
+/// Counts the times `text` was printed.
+int printed(const CaptureStdout& captured, const std::string& text) {
+    const std::string all = captured.buffer.str();
+    int count = 0;
+    for (auto at = all.find(text); at != std::string::npos; at = all.find(text, at + text.size()))
+        ++count;
+    return count;
+}
+
+/// A second login on one session is told again, and a session that goes away closes itself.
+void check_second_login_and_destruction() {
+    CaptureStdout captured;
+    {
+        WarRoomSession session;
+        SessionConfig config{};
+        config.replay_file = kEntryReplay;
+        OA_CHECK(session.configure(config));
+        OA_CHECK(session.open());
+        for (int frame = 0; frame < 6; ++frame)
+            session.pump(0);
+        OA_CHECK(printed(captured, "War Room: logged in (user 1).\n") == 1);
+        OA_CHECK(printed(captured, "War Room: dossier loaded for oa_check (user 1).\n") == 1);
+        const LoginRequest again{"oa_check", "", false, nullptr};
+        OA_CHECK(session.login(again) == ServiceResult::pending);
+        for (int frame = 0; frame < 6; ++frame)
+            session.pump(0);
+        OA_CHECK(printed(captured, "War Room: logged in (user 1).\n") == 2);
+        OA_CHECK(printed(captured, "War Room: dossier loaded for oa_check (user 1).\n") == 2);
+
+        // Entering again straight after leaving finishes the first session and opens a new one.
+        session.leave();
+        OA_CHECK(session.status().closing);
+        OA_CHECK(session.open());
+        OA_CHECK(
+            printed(captured, "War Room: session closed (logout received for user 1).\n") == 1
+        );
+        OA_CHECK(session.status().open && !session.status().closing);
+        OA_CHECK(!session.status().logout_requested);
+    }
+    OA_CHECK(!oa::boneyards::rover_module_state()->bound);
+    OA_CHECK(oa::boneyards::rover_session()->events.user == nullptr);
+    OA_CHECK(printed(captured, "War Room: session closed.\n") == 1);
+}
+
+void check_leave_at_logged_in_and_shutdown_drain() {
+    WarRoomSession session;
+    SessionConfig config{};
+    config.replay_file = kEntryReplay;
+    OA_CHECK(session.configure(config));
+    OA_CHECK(session.open());
+
+    // One pump delivers progress 4, 7, 8 -> SessionLevel::logged_in (before dossier).
+    session.pump(0);
+    OA_CHECK(session.status().record.level == SessionLevel::logged_in);
+
+    // Shutdown while open calls leave() at logged_in and drains the logout callback.
+    session.shutdown();
+    OA_CHECK(!session.status().open);
+    OA_CHECK(!session.status().closing);
+    OA_CHECK(session.status().logout_requested);
+    OA_CHECK(session.status().logout_confirmed);
+    OA_CHECK(session.status().record.level == SessionLevel::offline);
+    OA_CHECK(!oa::boneyards::rover_module_state()->bound);
+    OA_CHECK(!session.status().replay_installed);
+    OA_CHECK(oa::boneyards::rover_replay_sent_count() == 0);
+    OA_CHECK(oa::boneyards::rover_session()->events.user == nullptr);
+}
+
+void check_sector_clock_and_non_logout_records() {
+    namespace fs = std::filesystem;
+    const fs::path scratch = oa::test::make_scratch_directory("oa-kingdoms-warroom-sector-test");
+    const fs::path replay = scratch / "darien_area.replay";
+    {
+        std::ofstream out(replay, std::ios::binary | std::ios::trunc);
+        out << "delay 1\n"
+               "progress 4 0 0 0\n"
+               "progress 7 0 0 0\n"
+               "progress 8 0 7 0\n"
+               "delay 1\n"
+               "dossier USER_STATUS int 1\n"
+               "dossier LOGINNAME string darien_user\n"
+               "dossier ALLEGIANCE string A\n"
+               "area_name darien\n";
+    }
+
+    WarRoomSession session;
+    SessionConfig config{};
+    config.replay_file = oa::platform::path_to_utf8(replay);
+    OA_CHECK(session.configure(config));
+    OA_CHECK(session.open());
+
+    // The wait is three seconds of the game's clock, however many frames it draws.
+    // The clock starts well past zero, as a menu left open does.
+    constexpr uint32_t start_ms = 600'000;
+    // After 5 pumps, dossier arrived and sector fetch is pending (level stays logged_in,
+    // and rover_replay_sent holds a non-logout ReplayRequest::record entry).
+    for (int frame = 0; frame < 5; ++frame)
+        session.pump(start_ms);
+    OA_CHECK(session.status().record.level == SessionLevel::logged_in);
+    OA_CHECK(oa::boneyards::rover_session_sector_fetch_pending());
+    OA_CHECK(oa::boneyards::rover_replay_sent_count() >= 1);
+
+    // Ninety frames inside one second do not end it, nor does the last moment before three.
+    for (uint32_t frame = 1; frame <= 90; ++frame)
+        session.pump(start_ms + frame * 11);
+    OA_CHECK(session.status().record.level == SessionLevel::logged_in);
+    session.pump(start_ms + 2'999);
+    OA_CHECK(session.status().record.level == SessionLevel::logged_in);
+    OA_CHECK(oa::boneyards::rover_session_sector_fetch_pending());
+    session.pump(start_ms + 3'000);
+    OA_CHECK(!oa::boneyards::rover_session_sector_fetch_pending());
+    OA_CHECK(session.status().record.level == SessionLevel::dossier_loaded);
+    OA_CHECK(session.status().record.user_id == 7);
+
+    // Leaving sends logout for user 7 alongside the earlier non-logout record.
+    session.shutdown();
+    OA_CHECK(session.status().logout_confirmed);
+    OA_CHECK(session.status().record.level == SessionLevel::offline);
+    std::error_code ignored;
+    fs::remove_all(scratch, ignored);
+}
+
+/// A replay or a server that cannot be used is refused when the options are read.
+void check_bad_options_refused() {
+    WarRoomSession session;
+    SessionConfig config{};
+    config.replay_file = OA_KINGDOMS_WARROOM_TEST_DATA "/no_such_file.replay";
+    std::string error;
+    OA_CHECK(!session.configure(config, &error));
+    OA_CHECK(error.find("--boneyards-replay: ") == 0);
+    OA_CHECK(error.size() > std::strlen("--boneyards-replay: "));
+    OA_CHECK(!session.status().replay_installed);
+    OA_CHECK(!session.configure(config));
+
+    SessionConfig server{};
+    server.server_list = ":9120";
+    error.clear();
+    OA_CHECK(!session.configure(server, &error));
+    OA_CHECK(error == "--boneyards-server: neither a server list nor a host name: :9120");
+    OA_CHECK(!session.configure(server));
+
+    server.server_list = "127.0.0.1:9110";
+    error.clear();
+    OA_CHECK(!session.configure(server, &error));
+    OA_CHECK(
+        error == "--boneyards-server: Rover dials the yard master on port 9120 only: 127.0.0.1:9110"
+    );
+}
+
+/// Kingdoms' own port is accepted, and the session then reads a list holding that host.
+void check_server_port() {
+    WarRoomSession session;
+    SessionConfig config{};
+    config.server_list = "127.0.0.1:9120";
+    config.replay_file = kEntryReplay;
+    std::string error;
+    OA_CHECK(session.configure(config, &error));
+    OA_CHECK(error.empty());
+    // The file is only read here. Nothing stands in for Rover until the War Room opens.
+    OA_CHECK(!session.status().replay_installed);
+    CaptureStdout captured;
+    OA_CHECK(session.open(&error));
+    OA_CHECK(session.status().open);
+    OA_CHECK(oa::boneyards::rover_session_uses_host_list());
+    session.shutdown();
+    OA_CHECK(!session.status().open);
+
+    // Without a server the next configuration reads the saved list again.
+    config.server_list.clear();
+    OA_CHECK(session.configure(config));
+    OA_CHECK(session.open());
+    OA_CHECK(!oa::boneyards::rover_session_uses_host_list());
+    session.shutdown();
+}
+
+const RoverInterface* g_real_table = nullptr;
+RoverInterface g_failing_table{};
+int g_deactivates = 0;
+int g_detaches = 0;
+
+void ROVER_CALL count_deactivate() {
+    ++g_deactivates;
+    g_real_table->deactivate();
+}
+
+void ROVER_CALL count_detach() {
+    ++g_detaches;
+    g_real_table->detach();
+}
+
+bool ROVER_CALL refuse_step() {
+    return false;
+}
+
+void ROVER_CALL give_failing_table(const RoverInterface** table) {
+    *table = &g_failing_table;
+}
+
+/// Gives Rover's own table with one step failing, as a machine out of sockets or threads would.
+void use_failing_client(bool attach_fails) {
+    rover_get_interface(&g_real_table);
+    g_failing_table = *g_real_table;
+    if (attach_fails)
+        g_failing_table.attach = refuse_step;
+    else
+        g_failing_table.activate = refuse_step;
+    g_failing_table.deactivate = count_deactivate;
+    g_failing_table.detach = count_detach;
+    g_deactivates = 0;
+    g_detaches = 0;
+    oa::boneyards::rover_module_set_source(give_failing_table);
+}
+
+/// A client that cannot start refuses the entry with a reason, and a later press can open it.
+void check_failed_client_refuses_entry() {
+    oa::kingdoms::app::Extension table{};
+    oa_extension_init_kingdoms_warroom(&table);
+    table.run_paths(table.context, oa::kingdoms::app::RunPaths{});
+    const auto& status = WarRoomSession::instance().status();
+    using oa::kingdoms::app::OnlineEntry;
+
+    const char* reason = nullptr;
+    oa::boneyards::rover_module_set_source(nullptr);
+    OA_CHECK(table.online_entry(table.context, &reason) == OnlineEntry::refused);
+    OA_CHECK(std::strcmp(reason, "The War Room could not be loaded.") == 0);
+    OA_CHECK(!status.open);
+
+    use_failing_client(true);
+    OA_CHECK(table.online_entry(table.context, &reason) == OnlineEntry::refused);
+    OA_CHECK(
+        std::strcmp(
+            reason, "The War Room could not be attached. Close other programs and try again."
+        ) == 0
+    );
+    OA_CHECK(!status.open && !oa::boneyards::rover_module_state()->bound);
+
+    use_failing_client(false);
+    OA_CHECK(table.online_entry(table.context, &reason) == OnlineEntry::refused);
+    OA_CHECK(
+        std::strcmp(
+            reason, "The War Room could not be started. Close other programs and try again."
+        ) == 0
+    );
+    OA_CHECK(!status.open && !oa::boneyards::rover_module_state()->bound);
+    OA_CHECK(g_deactivates == 1 && g_detaches == 1);
+
+    // The game goes on: frames, leaving and shutting down touch nothing.
+    table.online_pump(table.context, 40);
+    table.online_leave(table.context);
+    OA_CHECK(!status.closing);
+
+    oa::boneyards::rover_module_set_source(rover_get_interface);
+    reason = nullptr;
+    CaptureStdout captured;
+    OA_CHECK(table.online_entry(table.context, &reason) == OnlineEntry::taken);
+    OA_CHECK(reason == nullptr && status.open);
+    table.online_leave(table.context);
+    // Nobody was logged in, so leaving waits for no answer.
+    OA_CHECK(!status.closing && !status.logout_requested);
+    OA_CHECK(captured.buffer.str().find("War Room: session closed.\n") != std::string::npos);
+    table.shutdown(table.context);
+}
+
+/// The entry's network check is the one Enter Boneyards asks.
+void check_network_hook() {
+    using oa::boneyards::NetworkInterface;
+    oa::kingdoms::app::Extension table{};
+    oa_extension_init_kingdoms_warroom(&table);
+    static NetworkInterface only{};
+    const auto list = [](void*, NetworkInterface* out, std::size_t) -> std::size_t {
+        out[0] = only;
+        return 1;
+    };
+    only = {.up = true, .loopback = true};
+    oa::boneyards::rover_session_set_network_interfaces(list, nullptr);
+    OA_CHECK(!table.network_available(table.context));
+    only = {.up = true, .loopback = false};
+    OA_CHECK(table.network_available(table.context));
+    oa::boneyards::rover_session_set_network_interfaces(nullptr, nullptr);
+}
+
+struct FakeCursor {
+    const char* value{};
+};
+
+const char* fake_following(void* arguments) {
+    return static_cast<FakeCursor*>(arguments)->value;
+}
+
+void check_extension_hooks() {
+    namespace fs = std::filesystem;
+    const fs::path scratch = oa::test::make_scratch_directory("oa-kingdoms-warroom-hooks-test");
+    const fs::path install_dir = scratch / "install";
+    const fs::path player_dir = scratch / "player";
+    fs::create_directories(install_dir);
+    fs::create_directories(player_dir);
+    const std::string install_utf8 = oa::platform::path_to_utf8(install_dir);
+    const std::string player_utf8 = oa::platform::path_to_utf8(player_dir);
+
+    oa::app::ShellExtension shell{};
+    oa_extension_init_kingdoms_warroom_shell(&shell);
+    OA_CHECK(shell.context != nullptr);
+    OA_CHECK(shell.take_option != nullptr);
+
+    FakeCursor cursor{kEntryReplay};
+    oa::app::OptionValues values{&cursor, nullptr, fake_following};
+    oa::app::OptionValues no_follow{&cursor, nullptr, nullptr};
+    uint32_t effects = 0;
+    // Null guards on shell.take_option return false safely.
+    OA_CHECK(!shell.take_option(nullptr, "--boneyards-replay", values, effects));
+    OA_CHECK(!shell.take_option(shell.context, nullptr, values, effects));
+    OA_CHECK(!shell.take_option(shell.context, "--boneyards-replay", no_follow, effects));
+    // Peeking returns false so Total Annihilation's handler still consumes the option.
+    OA_CHECK(!shell.take_option(shell.context, "--boneyards-replay", values, effects));
+    OA_CHECK(effects == 0);
+
+    oa::kingdoms::app::Extension table{};
+    oa_extension_init_kingdoms_warroom(&table);
+    OA_CHECK(table.context == &WarRoomSession::instance());
+    OA_CHECK(table.honours_option != nullptr);
+    OA_CHECK(table.run_paths != nullptr);
+    OA_CHECK(table.network_available != nullptr);
+    OA_CHECK(table.online_entry != nullptr);
+    OA_CHECK(table.online_pump != nullptr);
+    OA_CHECK(table.online_leave != nullptr);
+    OA_CHECK(table.shutdown != nullptr);
+
+    OA_CHECK(table.honours_option(table.context, "--boneyards-replay"));
+    OA_CHECK(table.honours_option(table.context, "--boneyards-server"));
+    OA_CHECK(!table.honours_option(table.context, "--content"));
+    OA_CHECK(!table.honours_option(table.context, nullptr));
+
+    const oa::kingdoms::app::RunPaths paths{install_utf8.c_str(), player_utf8.c_str()};
+    table.run_paths(table.context, paths);
+    const char* reason = nullptr;
+    OA_CHECK(table.online_entry(table.context, &reason) == oa::kingdoms::app::OnlineEntry::taken);
+    OA_CHECK(reason == nullptr);
+    OA_CHECK(
+        oa::boneyards::rover_session_write_path("check.txt").find(player_utf8) == 0 &&
+        oa::boneyards::rover_session_placed_path("install_only.txt").find(install_utf8) == 0
+    );
+
+    for (int frame = 0; frame < 6; ++frame)
+        table.online_pump(table.context, static_cast<uint32_t>(frame * 33));
+    OA_CHECK(WarRoomSession::instance().status().record.level == SessionLevel::dossier_loaded);
+
+    table.online_leave(table.context);
+    for (int frame = 0; frame < 4; ++frame)
+        table.online_pump(table.context, static_cast<uint32_t>(300 + frame * 33));
+    OA_CHECK(WarRoomSession::instance().status().logout_confirmed);
+    OA_CHECK(WarRoomSession::instance().status().record.level == SessionLevel::offline);
+
+    table.shutdown(table.context);
+    OA_CHECK(!WarRoomSession::instance().status().replay_installed);
+
+    // Null tables and null run_paths fields are ignored safely.
+    fill_kingdoms_extension(nullptr);
+    fill_shell_extension(nullptr);
+    const oa::kingdoms::app::RunPaths null_paths{nullptr, nullptr};
+    table.run_paths(table.context, null_paths);
+
+    // A bad replay ends the start with its reason.
+    FakeCursor bad{OA_KINGDOMS_WARROOM_TEST_DATA "/missing.replay"};
+    oa::app::OptionValues bad_values{&bad, nullptr, fake_following};
+    OA_CHECK(!shell.take_option(shell.context, "--boneyards-replay", bad_values, effects));
+    bool threw = false;
+    try {
+        table.run_paths(table.context, paths);
+    } catch (const std::runtime_error& err) {
+        threw = std::string(err.what()).find("--boneyards-replay") != std::string::npos;
+    }
+    OA_CHECK(threw);
+
+    // Reset shell replay option so nothing leaks past this test.
+    FakeCursor clear{""};
+    oa::app::OptionValues clear_values{&clear, nullptr, fake_following};
+    OA_CHECK(!shell.take_option(shell.context, "--boneyards-replay", clear_values, effects));
+    OA_CHECK(!shell.take_option(shell.context, "--boneyards-server", clear_values, effects));
+    std::error_code ignored;
+    fs::remove_all(scratch, ignored);
+}
+
+} // namespace
+
+int main() {
+    check_session_replay_lifecycle();
+    check_second_login_and_destruction();
+    check_leave_at_logged_in_and_shutdown_drain();
+    check_sector_clock_and_non_logout_records();
+    check_bad_options_refused();
+    check_server_port();
+    check_failed_client_refuses_entry();
+    check_network_hook();
+    check_extension_hooks();
+    return oa::test::check_exit_status();
+}

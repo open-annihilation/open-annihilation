@@ -24,7 +24,7 @@ struct KingdomsProbe {
 KingdomsProbe probe;
 int ta_calls = 0;
 
-oa::kingdoms::app::OnlineEntry kingdoms_online(void*) {
+oa::kingdoms::app::OnlineEntry kingdoms_online(void*, const char**) {
     ++probe.online;
     return oa::kingdoms::app::OnlineEntry::taken;
 }

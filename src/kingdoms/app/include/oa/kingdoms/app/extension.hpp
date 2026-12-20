@@ -11,8 +11,10 @@
 //
 // The list combines the running extensions by these rules:
 // - the first that takes it, asking the last extension in the list first:
-//   online_entry and lobby_launch;
-// - every extension, in list order: battle_handover and end_of_game_report.
+//   honours_option, network_available, online_entry and lobby_launch;
+// - every extension, in list order: run_paths, online_pump, battle_handover
+//   and end_of_game_report;
+// - every extension, in reverse list order: online_leave and shutdown.
 // An extension later in the list builds on those before it. With one
 // extension the combined table behaves as that extension's own. A hook no
 // running extension fills keeps the game's own behaviour.
@@ -43,7 +45,7 @@
 /// with static_assert. Raise it when a hook here is added, removed or
 /// renamed, or its parameters, return, null meaning, call order or error
 /// behaviour change.
-#define OA_KINGDOMS_EXTENSION_API_VERSION 1
+#define OA_KINGDOMS_EXTENSION_API_VERSION 2
 
 namespace oa::kingdoms::app {
 
@@ -65,10 +67,14 @@ struct WarRoomEntryResult {
 /// screen and the player is told this.
 inline constexpr const char* war_room_not_in_this_build = "The War Room is not in this build.";
 
+/// The sentence offer_war_room gives when an extension refuses without a reason.
+inline constexpr const char* war_room_could_not_open = "The War Room could not open.";
+
 /// What an extension does with the War Room entry (Extension::online_entry).
 enum class OnlineEntry : uint8_t {
     unavailable, ///< no answer: the next extension is asked; with none, the entry stays
     taken,       ///< the extension opened the War Room
+    refused,     ///< the extension has the War Room and could not open it: nobody else is asked
 };
 
 /// What an extension does with a lobby launch (Extension::lobby_launch).
@@ -101,29 +107,103 @@ struct GameReport {
     int32_t winner{};
 };
 
+/// Directories the Kingdoms runtime passes to its extensions at start-up
+/// (Extension::run_paths).
+struct RunPaths {
+    /// UTF-8 path of the Kingdoms installation folder. Null when none.
+    const char* install_dir{};
+    /// UTF-8 path of the player's own folder. Null when none.
+    const char* player_folder{};
+};
+
 /// Kingdoms' extension table.
 ///
-/// Four hooks: the War Room entry, a lobby launch, a battle hand-over and an
-/// end-of-game report. An extension fills a zeroed table from its init and
-/// leaves null every hook it does not serve. OA_KINGDOMS_EXTENSION_API_VERSION
-/// is this table's version.
+/// Hooks for command-line option acceptance, start-up paths, the network
+/// check, the War Room lifecycle (entry, per-frame pump, leave and shutdown),
+/// a lobby launch, a battle hand-over and an end-of-game report. An extension fills a zeroed
+/// table from its init and leaves null every hook it does not serve.
+/// OA_KINGDOMS_EXTENSION_API_VERSION is this table's version.
 struct Extension {
     /// Passed back to every hook; owned by the extension.
     void* context{};
 
+    /// Tells whether this extension honours a command-line option that the
+    /// Kingdoms start does not list in honoured_options().
+    ///
+    /// Called during command-line validation for each option word not in
+    /// honoured_options(). The last extension in the list is asked first.
+    ///
+    /// @param context Extension::context
+    /// @param option the option word (for example "--some-option")
+    /// @return true when this extension honours `option`
+    bool (*honours_option)(void* context, const char* option){};
+
+    /// Passes the installation and player folders to the extension at start-up.
+    ///
+    /// Called once on a full installation before the menu loop starts. Every
+    /// running extension is called, in list order. A null hook does nothing.
+    /// An extension whose own option cannot be used throws here, and the start
+    /// ends with its message.
+    ///
+    /// @param context Extension::context
+    /// @param paths the run's directories; valid for this call
+    void (*run_paths)(void* context, const RunPaths& paths){};
+
+    /// Tells whether this machine has a network connection.
+    ///
+    /// Asked when the player chooses the War Room entry, before online_entry.
+    /// With no true answer the player is asked whether to go on without a
+    /// connection. The last extension in the list is asked first. A null hook
+    /// counts as false.
+    ///
+    /// @param context Extension::context
+    /// @return true when a network interface other than the loopback is up
+    bool (*network_available)(void* context){};
+
     /// Opens the War Room from its entry, or leaves the entry to the game.
     ///
     /// Called when the player chooses the War Room entry. The extension may
-    /// open the War Room and answer taken. A null hook, or an answer the
-    /// enum does not hold, counts as unavailable. When no running extension
-    /// answers taken, the entry stays on the connection screen and the player
-    /// is told war_room_not_in_this_build. The last extension in the list is
-    /// asked first.
+    /// open the War Room and answer taken. One that has the War Room and
+    /// cannot open it answers refused and says why: the player stays on the
+    /// connection screen and reads the reason. A null hook, or an answer the
+    /// enum does not hold, counts as unavailable. When every running extension
+    /// answers unavailable, the entry stays on the connection screen and the
+    /// player is told war_room_not_in_this_build. The last extension in the
+    /// list is asked first.
     ///
     /// @param context Extension::context
+    /// @param[out] reason set with a refused answer: the sentence the player
+    ///        is told, which the extension keeps until this hook is called
+    ///        again. Left null, the player is told war_room_could_not_open.
     /// @return unavailable when this extension does not open the War Room;
-    ///         taken when it has opened it
-    OnlineEntry (*online_entry)(void* context){};
+    ///         taken when it has opened it; refused when it could not
+    OnlineEntry (*online_entry)(void* context, const char** reason){};
+
+    /// Pumps the extension's online session once per menu frame.
+    ///
+    /// Called each frame while Kingdoms is running. Every running extension is
+    /// called, in list order. A null hook does nothing.
+    ///
+    /// @param context Extension::context
+    /// @param clock_ms the runtime clock, in milliseconds
+    void (*online_pump)(void* context, uint32_t clock_ms){};
+
+    /// Closes the War Room session when the player leaves the War Room.
+    ///
+    /// Called when the player leaves the War Room back to the connection
+    /// screen or closes multiplayer while in the War Room. Every running
+    /// extension is called, in reverse list order. A null hook does nothing.
+    ///
+    /// @param context Extension::context
+    void (*online_leave)(void* context){};
+
+    /// Stops any active extension work when Kingdoms shuts down.
+    ///
+    /// Called once as the Kingdoms session shuts down. Every running extension
+    /// is called, in reverse list order. A null hook does nothing.
+    ///
+    /// @param context Extension::context
+    void (*shutdown)(void* context){};
 
     /// Starts a lobby, or leaves the launch to the game.
     ///
@@ -275,14 +355,58 @@ class RunningExtensions {
     ExtensionList list_;
 };
 
+/// Asks the combined table whether a running extension honours `option`.
+///
+/// @param table the combined table; a zeroed table is a build with no extension
+/// @param option the option word
+/// @return true when a running extension honours `option`
+[[nodiscard]] bool extension_honours_option(const Extension& table, const char* option);
+
+/// Passes the run's directories to every running extension.
+///
+/// A null hook does nothing.
+///
+/// @param table the combined table
+/// @param paths the installation and player folders
+void notify_run_paths(const Extension& table, const RunPaths& paths);
+
+/// Asks the combined table whether this machine has a network connection.
+///
+/// @param table the combined table
+/// @return true when a running extension found one; false with a null hook
+[[nodiscard]] bool war_room_network_available(const Extension& table);
+
 /// Offers the War Room entry to the combined table.
 ///
-/// An answer of taken opens the War Room. Any other answer, and a null hook,
+/// An answer of taken opens the War Room. A refused answer gives the
+/// extension's reason as the notice. Any other answer, and a null hook,
 /// leaves the player on the connection screen with war_room_not_in_this_build.
 ///
 /// @param table the combined table; a zeroed table is a build with no extension
 /// @return whether the War Room opened, and the sentence when it did not
 [[nodiscard]] WarRoomEntryResult offer_war_room(const Extension& table);
+
+/// Pumps every running extension's online session for one frame.
+///
+/// A null hook does nothing.
+///
+/// @param table the combined table
+/// @param clock_ms the runtime clock, in milliseconds
+void pump_war_room(const Extension& table, uint32_t clock_ms);
+
+/// Tells every running extension that the player left the War Room.
+///
+/// A null hook does nothing.
+///
+/// @param table the combined table
+void leave_war_room(const Extension& table);
+
+/// Shuts down every running extension when Kingdoms exits.
+///
+/// A null hook does nothing.
+///
+/// @param table the combined table
+void shutdown_extensions(const Extension& table);
 
 /// Offers a lobby launch to the combined table.
 ///

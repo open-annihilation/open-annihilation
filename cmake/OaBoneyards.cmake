@@ -195,8 +195,6 @@ add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/extension"
 # only when the online client is built.
 add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/kingdoms/crusades"
   "${CMAKE_BINARY_DIR}/src/boneyards/kingdoms/crusades")
-add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/kingdoms/online-unclassified"
-  "${CMAKE_BINARY_DIR}/src/boneyards/kingdoms/online-unclassified")
 add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/kingdoms/ui/screens/by-houses"
   "${CMAKE_BINARY_DIR}/src/boneyards/kingdoms/ui/screens/by-houses")
 add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/kingdoms/ui/screens/by-meta"
@@ -395,3 +393,13 @@ function(oa_boneyards_add_extension engine_source atlas_dir)
 endfunction()
 
 oa_boneyards_add_extension("${open_annihilation_SOURCE_DIR}" "${OA_FONT_ATLASES_DIR}")
+
+# Register Kingdoms' War Room extension after Total Annihilation's so its shell
+# option peeker runs first and leaves --boneyards-replay / --boneyards-server
+# for Total Annihilation's handler to consume.
+if(TARGET oa-boneyards-kingdoms-warroom AND TARGET oa-kingdoms-app)
+  oa_add_extension(oa-boneyards-kingdoms-warroom
+    INIT oa_extension_init_kingdoms_warroom
+    SHELL_INIT oa_extension_init_kingdoms_warroom_shell
+    GAME kingdoms)
+endif()

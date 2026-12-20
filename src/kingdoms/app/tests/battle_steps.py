@@ -65,11 +65,12 @@ def ppm_pixel(data, x, y):
 def check(command, name, steps, digest, *facts, moves=(), display=None, turned=False, snapshot=False,
           region=None, preferences=None, preferences_file=None, size=(640, 480), menu=None,
           timeout=60, pixel=None, without=(), extra=(), label_box=None, profile_home=None,
-          pictures=None):
+          pictures=None, ordered=()):
     """Pin the entire native PPM and verify the matching report from this run.
 
     profile_home reuses one directory. The caller removes it.
     A list passed as `pictures` receives the snapshot's bytes.
+    Each fact in `ordered` must follow the one before it in the report.
     """
     folder = tempfile.mkdtemp() if profile_home is None else os.fspath(profile_home)
     try:
@@ -107,6 +108,12 @@ def check(command, name, steps, digest, *facts, moves=(), display=None, turned=F
         for fact in facts:
             if fact not in report:
                 sys.exit(f"{name} missing {fact!r}\n{report}")
+        place = 0
+        for fact in ordered:
+            found = report.find(fact, place)
+            if found < 0:
+                sys.exit(f"{name} missing {fact!r} after offset {place}\n{report}")
+            place = found + len(fact)
         for fact in without:
             if fact in report:
                 sys.exit(f"{name} unexpectedly has {fact!r}\n{report}")

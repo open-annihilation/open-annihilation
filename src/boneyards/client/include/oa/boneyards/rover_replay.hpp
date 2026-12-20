@@ -189,6 +189,7 @@ enum class ReplayRequest : uint8_t {
     create_room, // slot 69
     fetch,       // fetch_http_file (slot 32): the URL in text, the file in path
     record,      // a record oa-rover queued for the Boneyards: its text
+    logout,      // send_logout (slot 8): the user id in target_user_id
 };
 
 inline constexpr std::size_t kReplaySentNameCapacity = 0x40;

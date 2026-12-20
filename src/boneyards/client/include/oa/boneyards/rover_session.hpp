@@ -262,17 +262,30 @@ inline constexpr const char* kHostServerLocation = "Command Line Server";
 inline constexpr const char* kLoginEmailUnconfirmedText =
     "Confirm your email address first: check your inbox for the Core Prime email.";
 
-/// Resolves a server given in place of the saved server list.
+/// Resolves a Total Annihilation server given in place of the saved server list.
 ///
-/// An existing file is the list itself. Otherwise `server` names the yard
-/// master's host (":9110", the port Rover always dials, may follow) and a
-/// list holding just that host, selected, is written to the temporary
-/// directory.
+/// The same as the call below with totala_profile(), whose port is 9110.
 ///
 /// @param server server list file or host name
 /// @param[out] error reason when the server cannot be resolved
 /// @return the list's path, or "" with `error` set
 std::string rover_session_server_list(const std::string& server, std::string* error);
+
+/// Resolves a server given in place of the saved server list.
+///
+/// An existing file is the list itself. Otherwise `server` names the yard
+/// master's host and a list holding just that host, selected, is written to
+/// the temporary directory. The game's own port (default_yard_port), the one
+/// Rover always dials, may follow the host after a colon. Any other port is
+/// refused.
+///
+/// @param server server list file or host name
+/// @param profile the game whose yard master is named
+/// @param[out] error reason when the server cannot be resolved
+/// @return the list's path, or "" with `error` set
+std::string rover_session_server_list(
+    const std::string& server, const oa::rover::GameProfile& profile, std::string* error
+);
 
 /// Tells whether the configured server list is one written for a host.
 ///
@@ -301,12 +314,16 @@ BoneyardsService rover_session_service(const oa::rover::GameProfile& profile);
 /// @param session session to pump; null does nothing
 void rover_session_idle(const RoverSession* session);
 
+// Frontend clock units in one second.
+inline constexpr uint32_t kFrontendClockHz = 30;
+
 /// Remembers the frontend clock, in the same units the game draws by.
 ///
-/// Thirty units are one second. The idle tick ends a sector request once this
-/// clock has moved that far, or once three seconds of real time have passed,
-/// whichever is first. A run that steps the clock and does not sleep still
-/// finishes. Without a reading, only real time bounds the wait.
+/// Thirty units (kFrontendClockHz) are one second. The idle tick ends a sector
+/// request once this clock has moved kSectorFetchWaitTicks, or once three
+/// seconds of real time have passed, whichever is first. A run that steps the
+/// clock and does not sleep still finishes. Without a reading, only real time
+/// bounds the wait.
 ///
 /// @param tick the clock's current reading
 void rover_session_note_clock(uint32_t tick);

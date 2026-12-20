@@ -58,8 +58,6 @@ constexpr const char* kPlayerBoneyardsFolder = "Boneyards";
 // Room for a folder path the query copies, including the terminating NUL.
 constexpr std::size_t kPlayerFolderCapacity = 4096;
 
-// Rover dials every yard master on this port.
-constexpr uint16_t kYardMasterPort = 9110;
 // Longest host a server list entry holds (its name field is 0xff bytes).
 constexpr std::size_t kHostCapacity = 0xfe;
 // A host list's line: the bare host (a domain of one space), a cluster size
@@ -663,6 +661,12 @@ const RoverPlatform* rover_session_platform() {
 }
 
 std::string rover_session_server_list(const std::string& server, std::string* error) {
+    return rover_session_server_list(server, oa::rover::totala_profile(), error);
+}
+
+std::string rover_session_server_list(
+    const std::string& server, const oa::rover::GameProfile& profile, std::string* error
+) {
     std::error_code status;
     if (fs::is_regular_file(server, status))
         return server;
@@ -673,9 +677,10 @@ std::string rover_session_server_list(const std::string& server, std::string* er
     std::string host = server;
     const std::size_t colon = host.find(':');
     if (colon != std::string::npos) {
-        if (host.substr(colon + 1) != std::to_string(kYardMasterPort)) {
-            *error = "Rover dials the yard master on port " + std::to_string(kYardMasterPort) +
-                     " only: " + server;
+        // Rover dials every yard master of a game on that game's port.
+        const std::string port = std::to_string(profile.default_yard_port);
+        if (host.substr(colon + 1) != port) {
+            *error = "Rover dials the yard master on port " + port + " only: " + server;
             return {};
         }
         host.erase(colon);

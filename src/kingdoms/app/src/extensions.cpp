@@ -37,13 +37,74 @@ ListState& state_of(void* context) {
 void install(ListState& state) {
     state.combined.context = &state;
     oa::app::combine_extension_hook(
-        state.items, &Item::slot, state.combined, &Extension::online_entry, [](void* context) {
+        state.items,
+        &Item::slot,
+        state.combined,
+        &Extension::honours_option,
+        [](void* context, const char* option) {
+            return oa::app::first_extension_to_take(
+                state_of(context).items, &Item::slot, &Extension::honours_option, option
+            );
+        }
+    );
+    oa::app::combine_extension_hook(
+        state.items,
+        &Item::slot,
+        state.combined,
+        &Extension::run_paths,
+        [](void* context, const RunPaths& paths) {
+            oa::app::call_every_extension(
+                state_of(context).items, &Item::slot, &Extension::run_paths, paths
+            );
+        }
+    );
+    oa::app::combine_extension_hook(
+        state.items, &Item::slot, state.combined, &Extension::network_available, [](void* context) {
+            return oa::app::first_extension_to_take(
+                state_of(context).items, &Item::slot, &Extension::network_available
+            );
+        }
+    );
+    oa::app::combine_extension_hook(
+        state.items,
+        &Item::slot,
+        state.combined,
+        &Extension::online_entry,
+        [](void* context, const char** reason) {
             return oa::app::first_extension_to_take(
                 state_of(context).items,
                 &Item::slot,
                 &Extension::online_entry,
-                [](OnlineEntry answer) { return answer == OnlineEntry::taken; },
-                OnlineEntry::unavailable
+                [](OnlineEntry answer) {
+                    return answer == OnlineEntry::taken || answer == OnlineEntry::refused;
+                },
+                OnlineEntry::unavailable,
+                reason
+            );
+        }
+    );
+    oa::app::combine_extension_hook(
+        state.items,
+        &Item::slot,
+        state.combined,
+        &Extension::online_pump,
+        [](void* context, uint32_t clock_ms) {
+            oa::app::call_every_extension(
+                state_of(context).items, &Item::slot, &Extension::online_pump, clock_ms
+            );
+        }
+    );
+    oa::app::combine_extension_hook(
+        state.items, &Item::slot, state.combined, &Extension::online_leave, [](void* context) {
+            oa::app::call_every_extension_reversed(
+                state_of(context).items, &Item::slot, &Extension::online_leave
+            );
+        }
+    );
+    oa::app::combine_extension_hook(
+        state.items, &Item::slot, state.combined, &Extension::shutdown, [](void* context) {
+            oa::app::call_every_extension_reversed(
+                state_of(context).items, &Item::slot, &Extension::shutdown
             );
         }
     );
@@ -171,14 +232,44 @@ const Extension& RunningExtensions::table() const noexcept {
     return list_.table();
 }
 
+bool extension_honours_option(const Extension& table, const char* option) {
+    return call_hook_or_raise<&Extension::honours_option>(table, option);
+}
+
+void notify_run_paths(const Extension& table, const RunPaths& paths) {
+    call_hook_or_raise<&Extension::run_paths>(table, paths);
+}
+
+bool war_room_network_available(const Extension& table) {
+    return call_hook_or_raise<&Extension::network_available>(table);
+}
+
 WarRoomEntryResult offer_war_room(const Extension& table) {
     WarRoomEntryResult result;
-    if (call_hook_or_raise<&Extension::online_entry>(table) == OnlineEntry::taken) {
+    const char* reason = nullptr;
+    const OnlineEntry answer = call_hook_or_raise<&Extension::online_entry>(table, &reason);
+    if (answer == OnlineEntry::refused) {
+        result.notice = reason != nullptr ? reason : war_room_could_not_open;
+        return result;
+    }
+    if (answer == OnlineEntry::taken) {
         result.opened = true;
         return result;
     }
     result.notice = war_room_not_in_this_build;
     return result;
+}
+
+void pump_war_room(const Extension& table, uint32_t clock_ms) {
+    call_hook_or_raise<&Extension::online_pump>(table, clock_ms);
+}
+
+void leave_war_room(const Extension& table) {
+    call_hook_or_raise<&Extension::online_leave>(table);
+}
+
+void shutdown_extensions(const Extension& table) {
+    call_hook_or_raise<&Extension::shutdown>(table);
 }
 
 LobbyLaunch offer_lobby_launch(const Extension& table, const LobbyRequest& request) {

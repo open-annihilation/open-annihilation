@@ -1,0 +1,12 @@
+# Recorded Rover replies for the Kingdoms War Room entry and login checks.
+# Contact, clearance, login_confirmed for user id 1, then dossier for oa_check.
+
+delay 1
+progress 4 0 0 0
+progress 7 0 0 0
+progress 8 0 1 0
+
+delay 1
+dossier USER_STATUS int 1
+dossier LOGINNAME string oa_check
+dossier ALLEGIANCE string A

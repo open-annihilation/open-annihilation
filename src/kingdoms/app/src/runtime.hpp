@@ -15,6 +15,7 @@
 #include "terrain.hpp"
 
 #include "oa/app/shell/game_hooks.hpp"
+#include "oa/kingdoms/app/extension.hpp"
 #include "oa/kingdoms/app/start.hpp"
 #include "oa/kingdoms/platform/options.hpp"
 #include "oa/kingdoms/ui/screens_ingame_menus.hpp"
@@ -236,6 +237,8 @@ struct Runtime {
 
     bool in_multiplayer{};
     bool in_room{};
+    bool in_war_room{};
+    Extension online_table{};
     std::unique_ptr<LanRoom> lan{};
     /// The campaign panels use the same game and clock until the player returns to the menu.
     std::unique_ptr<KingdomsGame> game{};

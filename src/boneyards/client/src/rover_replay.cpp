@@ -1739,7 +1739,11 @@ bool ROVER_CALL replay_fetch_http_file(
     return true;
 }
 
-bool ROVER_CALL replay_send_logout(int32_t, RoverLogoutFn logged_out) {
+bool ROVER_CALL replay_send_logout(int32_t user_id, RoverLogoutFn logged_out) {
+    ReplaySent sent{};
+    sent.request = ReplayRequest::logout;
+    sent.target_user_id = static_cast<uint32_t>(user_id);
+    record_send(sent);
     g_logout = logged_out;
     queue(ReplyKind::logout, 0, kDefaultDelay);
     return true;

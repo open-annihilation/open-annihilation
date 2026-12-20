@@ -21,6 +21,13 @@ target_sources(oa-kingdoms-app PRIVATE src/match_end.cpp src/result_room.cpp
   src/brain_order.cpp src/brain_play.cpp src/pad_menus.cpp)
 add_library(oa::kingdoms::app ALIAS oa-kingdoms-app)
 target_include_directories(oa-kingdoms-app PUBLIC include)
+
+# Public headers of the Kingdoms app, linked by oa-kingdoms-app-extension so
+# extensions reach oa/kingdoms/app/extension.hpp without linking oa-kingdoms-app.
+add_library(oa-kingdoms-app-headers INTERFACE)
+add_library(oa::kingdoms::app::headers ALIAS oa-kingdoms-app-headers)
+target_include_directories(oa-kingdoms-app-headers INTERFACE include)
+target_compile_features(oa-kingdoms-app-headers INTERFACE cxx_std_20)
 target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game oa-kingdoms-sim-brains
   oa-data-mutators oa-netgame-room-loadout oa-formats-hpi oa-formats-gui
   oa-kingdoms-ui-gui oa-kingdoms-ui-screens-skirmish oa-kingdoms-ui-screens-mainmenu
@@ -462,6 +469,17 @@ if(BUILD_TESTING)
   target_link_libraries(oa-kingdoms-app-extension-test PRIVATE oa-kingdoms-app oa-test-support oa-platform-shims
     oa-options)
   add_test(NAME kingdoms-app-extension COMMAND oa-kingdoms-app-extension-test)
+
+  # The War Room entry pressed in the running game, with an extension of the
+  # test's own in the list the build generates.
+  add_executable(oa-kingdoms-app-war-room-test tests/war_room_entry_test.cpp)
+  target_link_libraries(oa-kingdoms-app-war-room-test PRIVATE oa-kingdoms-app
+    oa-test-support oa-test-game-data oa-platform-shims ${oa_kingdoms_app_test_pattern} oa-options)
+  add_test(NAME kingdoms-app-war-room-entry-data COMMAND oa-kingdoms-app-war-room-test)
+  oa_kingdoms_game_data_tests(kingdoms-app-war-room-entry-data)
+  set_tests_properties(kingdoms-app-war-room-entry-data PROPERTIES TIMEOUT 180)
+  set_property(TEST kingdoms-app-war-room-entry-data APPEND PROPERTY ENVIRONMENT
+    "SDL_VIDEO_DRIVER=dummy" "SDL_AUDIO_DRIVER=dummy" "SDL_RENDER_DRIVER=software")
 
   add_executable(oa-kingdoms-app-data-test tests/install_test.cpp)
   target_include_directories(oa-kingdoms-app-data-test PRIVATE src)

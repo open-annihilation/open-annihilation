@@ -1346,6 +1346,17 @@ void test_host_server_list() {
     CHECK(file_text(list) == "127.0.0.1\t \t0\tCommand Line Server\tD\r\n");
     CHECK(rover_session_server_list("yard.example.net", &error) != list);
 
+    // Each game's port is accepted for that game alone.
+    error.clear();
+    CHECK(rover_session_server_list("127.0.0.1:9120", &error).empty());
+    CHECK(error == "Rover dials the yard master on port 9110 only: 127.0.0.1:9120");
+    const oa::rover::GameProfile& kingdoms = oa::rover::kingdoms_profile();
+    error.clear();
+    CHECK(rover_session_server_list("127.0.0.1:9110", kingdoms, &error).empty());
+    CHECK(error == "Rover dials the yard master on port 9120 only: 127.0.0.1:9110");
+    error.clear();
+    CHECK(rover_session_server_list("127.0.0.1:9120", kingdoms, &error) == list && error.empty());
+
     reset_all();
     g_table.find_current_area = fake_no_current_area;
     rover_session_configure(root.string().c_str(), existing.c_str());

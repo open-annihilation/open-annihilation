@@ -3074,6 +3074,9 @@ bool connect_room(
 void bind_lan(Runtime& runtime) {
     using ui::frontend::messages::ListedGame;
     runtime.session.context = &runtime;
+    runtime.session.connected = [](void* p) {
+        return war_room_network_available(static_cast<Runtime*>(p)->online_table);
+    };
     runtime.session.discover = [](void* p,
                                   std::string_view address) -> std::span<const ListedGame> {
         auto& owner = *static_cast<Runtime*>(p);
@@ -4764,9 +4767,24 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         } else {
             if (before == "battlemenumulti" && screens.current() == "selectgame")
                 runtime.lan.reset();
+            if (runtime.in_war_room && screens.current() != "byupdateconsole") {
+                runtime.in_war_room = false;
+                leave_war_room(runtime.online_table);
+            }
             auto& owner = runtime.session;
             using multiplayer::Action;
             switch (action) {
+            case Action::online:
+                if (runtime.launch->multiplayer == nullptr) {
+                    const WarRoomEntryResult entry = offer_war_room(runtime.online_table);
+                    if (entry.opened) {
+                        runtime.in_war_room = true;
+                    } else {
+                        screens.open("selectgame");
+                        screens.refuse(entry.notice);
+                    }
+                }
+                break;
             case Action::search:
                 runtime.searching = true;
                 break;
@@ -5219,6 +5237,7 @@ bool receive_input(void* context) {
                 "Multiplayer screen " + std::string(runtime.opponents->current())
             );
     }
+    pump_war_room(runtime.online_table, runtime.now);
     if (!runtime.match && runtime.options_dialog && !runtime.overlay.modal())
         changed = runtime.options_dialog->pulse() || changed;
     auto& cinema = runtime.cinema;
@@ -5510,6 +5529,9 @@ void produce_frame(void* context) {
 
 void shutdown_game(void* context) {
     auto& runtime = *static_cast<Runtime*>(context);
+    if (runtime.in_war_room)
+        leave_war_room(runtime.online_table);
+    shutdown_extensions(runtime.online_table);
     if (runtime.story && runtime.story->journal.screen == Screen::movie)
         runtime.cinema.end_chapter();
     // Exit clicked before the first frame still reports the menu it reached.
@@ -5733,7 +5755,7 @@ void bind_played_profile(Runtime& runtime) {
     }
 }
 
-int started(const Launch& launch) {
+int started(const Launch& launch, const RunningExtensions* active_extensions = nullptr) {
     if (launch.check_map_side && (!launch.headless || launch.mod_folder.empty())) {
         write_problem(
             "Kingdoms takes --check-map-side with --headless-check and a mod folder (--mod-dir)."
@@ -6045,7 +6067,13 @@ int started(const Launch& launch) {
         }
     } else {
         // Active for this run. An empty registration leaves the printed report unchanged.
-        [[maybe_unused]] const RunningExtensions online;
+        std::optional<RunningExtensions> owned_online;
+        const RunningExtensions& online =
+            active_extensions != nullptr ? *active_extensions : owned_online.emplace();
+        runtime.online_table = online.table();
+        const std::string install_utf8 = oa::platform::path_to_utf8(runtime.folder);
+        const std::string player_utf8 = oa::platform::path_to_utf8(folder);
+        notify_run_paths(runtime.online_table, RunPaths{install_utf8.c_str(), player_utf8.c_str()});
         const auto placed = oa::app::list_mods_in(folder / "Mods");
         const auto installed = oa::kingdoms::data::mods::publish_installed(placed);
         oa::ui::settings::set_kingdoms_mod_choices(
@@ -6118,15 +6146,23 @@ resolve_command_mutators(const Launch& launch, const std::filesystem::path& user
     return out;
 }
 
-int run(const Launch& launch) {
+namespace {
+
+int run_with_extensions(const Launch& launch, const RunningExtensions* active_extensions) {
     try {
-        return started(launch);
+        return started(launch, active_extensions);
     } catch (const std::exception& error) {
         std::string message("Kingdoms could not start: ");
         message.append(error.what());
         write_problem(message);
         return 1;
     }
+}
+
+} // namespace
+
+int run(const Launch& launch) {
+    return run_with_extensions(launch, nullptr);
 }
 
 namespace {
@@ -6175,6 +6211,7 @@ std::span<const std::string_view> honoured_options() noexcept {
 int start_from_command_line(const oa::app::GameStartFacts& facts) {
     std::string interface_language;
     std::string_view refused;
+    std::optional<RunningExtensions> early_online;
     for (std::size_t index = 0; index < facts.command_words.size(); ++index) {
         const std::string& word = facts.command_words[index];
         // The word is kept as given. Packs are read later, so a language the
@@ -6197,6 +6234,11 @@ int start_from_command_line(const oa::app::GameStartFacts& facts) {
                 honoured = true;
                 break;
             }
+        }
+        if (!honoured) {
+            if (!early_online)
+                early_online.emplace();
+            honoured = extension_honours_option(early_online->table(), word.c_str());
         }
         if (!honoured) {
             refused = word;
@@ -6325,7 +6367,7 @@ int start_from_command_line(const oa::app::GameStartFacts& facts) {
     if (launch.terrain_map.empty() && !launch.brain_map.empty())
         launch.terrain_map = launch.brain_map;
     launch.interface_language = std::move(interface_language);
-    return run(launch);
+    return run_with_extensions(launch, early_online ? &*early_online : nullptr);
 }
 
 int start_program(const oa::app::GameStartFacts& facts) {

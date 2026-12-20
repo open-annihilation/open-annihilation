@@ -27,25 +27,45 @@ using oa::kingdoms::app::LobbyLaunch;
 using oa::kingdoms::app::LobbyRequest;
 using oa::kingdoms::app::OnlineEntry;
 using oa::kingdoms::app::RegisteredExtension;
+using oa::kingdoms::app::RunPaths;
 using oa::kingdoms::app::RunningExtensions;
 using oa::kingdoms::app::HookError;
 using oa::kingdoms::app::call_hook;
+using oa::kingdoms::app::extension_honours_option;
 using oa::kingdoms::app::hand_over_battle;
+using oa::kingdoms::app::leave_war_room;
+using oa::kingdoms::app::notify_run_paths;
 using oa::kingdoms::app::offer_lobby_launch;
 using oa::kingdoms::app::offer_war_room;
+using oa::kingdoms::app::pump_war_room;
 using oa::kingdoms::app::registered_extensions;
 using oa::kingdoms::app::report_end_of_game;
+using oa::kingdoms::app::shutdown_extensions;
+using oa::kingdoms::app::war_room_network_available;
 
 struct Probe {
     int inits{0};
     int releases{0};
+    int options{0};
+    int paths{0};
+    int networks{0};
     int online{0};
+    int pumps{0};
+    int leaves{0};
+    int shutdowns{0};
     int lobby{0};
     int battles{0};
     int reports{0};
+    bool honours_answer{false};
+    bool network_answer{false};
+    const char* refusal{};
     OnlineEntry online_answer{OnlineEntry::unavailable};
     LobbyLaunch lobby_answer{LobbyLaunch::declined};
     bool throw_online{false};
+    const char* seen_option{};
+    const char* seen_install{};
+    const char* seen_player_folder{};
+    uint32_t seen_clock{0};
     const char* seen_address{};
     const char* seen_player{};
     const char* seen_map{};
@@ -62,13 +82,57 @@ void note(Probe& probe, const char* what) {
         probe.order->push_back(std::string(probe.label) + " " + what);
 }
 
-OnlineEntry probe_online(void* context) {
+bool probe_honours_option(void* context, const char* option) {
     auto& probe = *static_cast<Probe*>(context);
+    ++probe.options;
+    probe.seen_option = option;
+    note(probe, "option");
+    return probe.honours_answer;
+}
+
+void probe_run_paths(void* context, const RunPaths& paths) {
+    auto& probe = *static_cast<Probe*>(context);
+    ++probe.paths;
+    probe.seen_install = paths.install_dir;
+    probe.seen_player_folder = paths.player_folder;
+    note(probe, "paths");
+}
+
+bool probe_network(void* context) {
+    auto& probe = *static_cast<Probe*>(context);
+    ++probe.networks;
+    note(probe, "network");
+    return probe.network_answer;
+}
+
+OnlineEntry probe_online(void* context, const char** reason) {
+    auto& probe = *static_cast<Probe*>(context);
+    if (probe.online_answer == OnlineEntry::refused)
+        *reason = probe.refusal;
     ++probe.online;
     note(probe, "online");
     if (probe.throw_online)
         throw std::runtime_error("online entry refused");
     return probe.online_answer;
+}
+
+void probe_pump(void* context, uint32_t clock_ms) {
+    auto& probe = *static_cast<Probe*>(context);
+    ++probe.pumps;
+    probe.seen_clock = clock_ms;
+    note(probe, "pump");
+}
+
+void probe_leave(void* context) {
+    auto& probe = *static_cast<Probe*>(context);
+    ++probe.leaves;
+    note(probe, "leave");
+}
+
+void probe_shutdown(void* context) {
+    auto& probe = *static_cast<Probe*>(context);
+    ++probe.shutdowns;
+    note(probe, "shutdown");
 }
 
 LobbyLaunch probe_lobby(void* context, const LobbyRequest& request) {
@@ -99,7 +163,13 @@ void probe_report(void* context, const GameReport& report) {
 void init_probe(Extension* table, Probe& probe) {
     ++probe.inits;
     table->context = &probe;
+    table->honours_option = probe_honours_option;
+    table->run_paths = probe_run_paths;
+    table->network_available = probe_network;
     table->online_entry = probe_online;
+    table->online_pump = probe_pump;
+    table->online_leave = probe_leave;
+    table->shutdown = probe_shutdown;
     table->lobby_launch = probe_lobby;
     table->battle_handover = probe_battle;
     table->end_of_game_report = probe_report;
@@ -139,10 +209,16 @@ const RegisteredExtension kExtensions[] = {
 
 void check_absent() {
     const Extension empty{};
+    OA_CHECK(!extension_honours_option(empty, "--example"));
+    notify_run_paths(empty, RunPaths{"/install", "/player"});
+    OA_CHECK(!war_room_network_available(empty));
     const auto stayed = offer_war_room(empty);
     OA_CHECK(!stayed.opened);
     OA_CHECK(stayed.notice != nullptr);
     OA_CHECK(std::strcmp(stayed.notice, "The War Room is not in this build.") == 0);
+    pump_war_room(empty, 42);
+    leave_war_room(empty);
+    shutdown_extensions(empty);
     const LobbyRequest launch{"alpha.example", "Ada"};
     OA_CHECK(offer_lobby_launch(empty, launch) == LobbyLaunch::declined);
     hand_over_battle(empty, BattleHandover{"Athri Cay", 2});
@@ -223,6 +299,29 @@ void check_only_while_running() {
     OA_CHECK(calls[1] == "later online");
     OA_CHECK(calls[2] == "early online");
 
+    // A refusal gives its own reason and nobody else is asked.
+    later_probe.online_answer = OnlineEntry::refused;
+    later_probe.refusal = "The yard is closed.";
+    calls.clear();
+    const auto closed = offer_war_room(list.table());
+    OA_CHECK(!closed.opened);
+    OA_CHECK(std::strcmp(closed.notice, "The yard is closed.") == 0);
+    OA_CHECK(calls == (std::vector<std::string>{"kept online", "later online"}));
+    later_probe.refusal = nullptr;
+    const auto unexplained = offer_war_room(list.table());
+    OA_CHECK(!unexplained.opened);
+    OA_CHECK(std::strcmp(unexplained.notice, "The War Room could not open.") == 0);
+    later_probe.online_answer = OnlineEntry::unavailable;
+
+    calls.clear();
+    OA_CHECK(!war_room_network_available(list.table()));
+    OA_CHECK(calls == (std::vector<std::string>{"kept network", "later network", "early network"}));
+    later_probe.network_answer = true;
+    calls.clear();
+    OA_CHECK(war_room_network_available(list.table()));
+    OA_CHECK(calls == (std::vector<std::string>{"kept network", "later network"}));
+    OA_CHECK(kept_probe.networks == 2 && later_probe.networks == 2 && early_probe.networks == 1);
+
     later_probe.lobby_answer = LobbyLaunch::started;
     calls.clear();
     const LobbyRequest launch{"alpha.example", "Ada"};
@@ -249,6 +348,36 @@ void check_only_while_running() {
     OA_CHECK(calls[2] == "kept battle");
 
     calls.clear();
+    later_probe.honours_answer = true;
+    OA_CHECK(extension_honours_option(list.table(), "--example"));
+    OA_CHECK(kept_probe.options == 1 && later_probe.options == 1 && early_probe.options == 0);
+    OA_CHECK(std::strcmp(later_probe.seen_option, "--example") == 0);
+    OA_CHECK(calls.size() == 2 && calls[0] == "kept option" && calls[1] == "later option");
+
+    calls.clear();
+    notify_run_paths(list.table(), RunPaths{"/game", "/user"});
+    OA_CHECK(early_probe.paths == 1 && later_probe.paths == 1 && kept_probe.paths == 1);
+    OA_CHECK(std::strcmp(early_probe.seen_install, "/game") == 0);
+    OA_CHECK(std::strcmp(early_probe.seen_player_folder, "/user") == 0);
+    OA_CHECK(calls.size() == 3 && calls[0] == "early paths" && calls[2] == "kept paths");
+
+    calls.clear();
+    pump_war_room(list.table(), 123);
+    OA_CHECK(early_probe.pumps == 1 && later_probe.pumps == 1 && kept_probe.pumps == 1);
+    OA_CHECK(early_probe.seen_clock == 123);
+    OA_CHECK(calls.size() == 3 && calls[0] == "early pump" && calls[2] == "kept pump");
+
+    calls.clear();
+    leave_war_room(list.table());
+    OA_CHECK(early_probe.leaves == 1 && later_probe.leaves == 1 && kept_probe.leaves == 1);
+    OA_CHECK(calls.size() == 3 && calls[0] == "kept leave" && calls[2] == "early leave");
+
+    calls.clear();
+    shutdown_extensions(list.table());
+    OA_CHECK(early_probe.shutdowns == 1 && later_probe.shutdowns == 1 && kept_probe.shutdowns == 1);
+    OA_CHECK(calls.size() == 3 && calls[0] == "kept shutdown" && calls[2] == "early shutdown");
+
+    calls.clear();
     report_end_of_game(list.table(), GameReport{"Athri Cay", 2});
     OA_CHECK(early_probe.reports == 1);
     OA_CHECK(later_probe.reports == 1);
@@ -269,8 +398,8 @@ void check_only_while_running() {
         OA_CHECK(std::strcmp(error.what(), "online entry refused") == 0);
     }
     OA_CHECK(threw);
-    OA_CHECK(kept_probe.online == 4);
-    OA_CHECK(later_probe.online == 3);
+    OA_CHECK(kept_probe.online == 6);
+    OA_CHECK(later_probe.online == 5);
     OA_CHECK(early_probe.online == 1);
     later_probe.throw_online = false;
 
@@ -342,11 +471,11 @@ void init_partial(Extension* table) {
     init_probe(table, owned_probe);
 }
 
-OnlineEntry throw_online_message(void*) {
+OnlineEntry throw_online_message(void*, const char**) {
     throw std::runtime_error("online entry refused");
 }
 
-OnlineEntry throw_other(void*) {
+OnlineEntry throw_other(void*, const char**) {
     throw 1;
 }
 
@@ -407,13 +536,14 @@ void check_call_hook_resets() {
     HookError error;
     Extension table{};
     table.online_entry = throw_online_message;
-    const OnlineEntry refused = call_hook<&Extension::online_entry>(table, error);
+    const char* reason = nullptr;
+    const OnlineEntry refused = call_hook<&Extension::online_entry>(table, error, &reason);
     OA_CHECK(refused == OnlineEntry::unavailable);
     OA_CHECK(error.caught);
     OA_CHECK(error.message == "online entry refused");
 
     table.online_entry = nullptr;
-    const OnlineEntry quiet = call_hook<&Extension::online_entry>(table, error);
+    const OnlineEntry quiet = call_hook<&Extension::online_entry>(table, error, &reason);
     OA_CHECK(quiet == OnlineEntry::unavailable);
     OA_CHECK(!error.caught);
     OA_CHECK(error.message.empty());
@@ -475,14 +605,17 @@ void check_this_build_starts() {
     if (online.table().online_entry == nullptr) {
         OA_CHECK(!stayed.opened);
         OA_CHECK(std::strcmp(stayed.notice, "The War Room is not in this build.") == 0);
+    } else if (stayed.opened) {
+        leave_war_room(online.table());
+        shutdown_extensions(online.table());
     }
 }
 
 } // namespace
 
 int main() {
-    OA_CHECK(oa::kingdoms::app::kingdoms_extension_api_version == 1);
-    OA_CHECK(OA_KINGDOMS_EXTENSION_API_VERSION == 1);
+    OA_CHECK(oa::kingdoms::app::kingdoms_extension_api_version == 2);
+    OA_CHECK(OA_KINGDOMS_EXTENSION_API_VERSION == 2);
     check_absent();
     check_only_while_running();
     check_destructor_releases();
