@@ -78,6 +78,11 @@ uint8_t next_team(uint8_t current) noexcept {
     return current < no_team ? static_cast<uint8_t>(current + 1) : uint8_t{0};
 }
 
+std::string recording_notice(std::string_view name) {
+    return name.empty() ? "The recording will be named after the date, time and map."
+                        : "The recording will be named " + std::string(name) + ".";
+}
+
 uint32_t password_code(const char* text) noexcept {
     if (text == nullptr)
         return 0;

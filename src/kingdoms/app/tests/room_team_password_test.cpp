@@ -9,12 +9,15 @@
 #include "menu_controls.hpp"
 #include "runtime.hpp"
 
+#include "oa/base/bytes.hpp"
 #include "oa/kingdoms/app/multiplayer_fixture.hpp"
 #include "oa/kingdoms/app/start.hpp"
 #include "oa/kingdoms/data/languages.hpp"
 #include "oa/kingdoms/netgame/lobby/seats.hpp"
 #include "oa/kingdoms/netgame/session.hpp"
 #include "oa/kingdoms/present/surface.hpp"
+#include "oa/kingdoms/session/recorder.hpp"
+#include "oa/kingdoms/session/recording/game_file.hpp"
 #include "oa/kingdoms/ui/multiplayer.hpp"
 #include "oa/kingdoms/ui/screens_multiplayer.hpp"
 #include "oa/platform/system.hpp"
@@ -42,6 +45,7 @@
 #include <thread>
 #include <vector>
 #if defined(__linux__)
+#include <sys/wait.h>
 #include <unistd.h>
 #endif
 
@@ -254,6 +258,10 @@ void bind_lan_callbacks_without_room() {
                 captured_password_lo | (static_cast<uint16_t>(captured_password_hi) << 8)
             )
         );
+    OA_CHECK(runtime.session.record != nullptr);
+    if (runtime.session.record)
+        runtime.session.record(runtime.session.context, "Sunday");
+    OA_CHECK(runtime.recording_name == "Sunday");
     OA_CHECK(runtime.session.choose_team != nullptr);
     OA_CHECK(runtime.session.seat_team != nullptr);
     if (runtime.session.choose_team)
@@ -998,11 +1006,370 @@ void app_run_locked_room_team_change(const std::filesystem::path& installed) {
 
     std::filesystem::remove_all(scratch);
 }
+
+/// A click at a point, as the steps of an input script write it.
+std::string click(int x, int y) {
+    const auto at = R"(,"x":)" + std::to_string(x) + R"(,"y":)" + std::to_string(y) + "}";
+    return R"({"kind":"pointer_move")" + at + R"(,{"kind":"button_down")" + at +
+           R"(,{"kind":"button_up")" + at;
+}
+
+/// The key presses that type a text.
+std::string typed(std::string_view text) {
+    std::string keys;
+    for (const char letter : text)
+        keys += (keys.empty() ? "" : ",") + (R"({"kind":"key_down","scancode":4,"keycode":)" +
+                                             std::to_string(static_cast<int>(letter)) + "}");
+    return keys;
+}
+
+/// Writes an input script of menu frames, and of battle ticks when any are given.
+void write_steps(
+    const std::filesystem::path& file,
+    const std::vector<std::pair<int, std::string>>& frames,
+    const std::vector<std::pair<int, std::string>>& ticks = {}
+) {
+    std::ofstream out(file);
+    const auto list = [&](const char* name, const auto& steps) {
+        const char* before = "";
+        for (const auto& [at, what] : steps) {
+            out << before << R"({")" << name << R"(":)" << at << R"(,"events":[)" << what << "]}";
+            before = ",";
+        }
+    };
+    out << R"({"steps":[)";
+    list("frame", frames);
+    if (!ticks.empty()) {
+        out << R"(],"battle":[)";
+        list("tick", ticks);
+    }
+    out << "]}";
+}
+
+/// Writes preferences that keep the run off the network, and one more line.
+void write_offline_preferences(const std::filesystem::path& file, std::string_view setting) {
+    std::ofstream(file) << "open-annihilation-preferences 1\n"
+                           "\"open-annihilation.update-check\" \"never\"\n"
+                           "\"open-annihilation.content-updates\" \"never\"\n"
+                        << setting;
+}
+
+/// Hosts from the menus in a window, types in the battle room and starts the
+/// game, whose guest then leaves. Returns the game's output.
+/// @param[out] heard the lines the guest got
+std::string run_recording_host(
+    const std::filesystem::path& installed,
+    const std::filesystem::path& scratch,
+    int base,
+    std::string_view setting,
+    const std::filesystem::path& net_record,
+    std::string_view lines,
+    std::vector<std::string>& heard
+) {
+    const auto pid = static_cast<unsigned>(::getpid());
+    const auto ip = [&](int net) {
+        return "127." + std::to_string(net) + "." + std::to_string((pid >> 8) & 255) + "." +
+               std::to_string(pid & 255);
+    };
+    const auto host_ip = ip(base);
+    const auto guest_ip = ip(base + 1);
+    ScopedEnv bind_env("OA_KINGDOMS_BIND_ADDRESS", host_ip.c_str());
+    ScopedEnv video("SDL_VIDEO_DRIVER", "dummy");
+    ScopedEnv audio("SDL_AUDIO_DRIVER", "dummy");
+    ScopedEnv render("SDL_RENDER_DRIVER", "software");
+    std::filesystem::create_directories(scratch);
+
+    ListeningLog host_log;
+    std::atomic<bool> stop{};
+    std::ostringstream guest_log;
+    std::thread guest_thread([&] {
+        while (!stop && !host_log.listening.load())
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        app::LanRoom guest(false, guest_log);
+        if (stop || !guest.name("Join", "match") || !guest.addresses(guest_ip, host_ip))
+            return;
+        for (int attempt = 0; attempt < 20 && !stop && !guest.selection(); ++attempt)
+            if (!guest.search().empty())
+                return;
+        if (!guest.selection() || !guest.connect().empty())
+            return;
+        bool readied = false;
+        while (!stop && guest.stage() < app::LanStage::starting && guest.poll(true).empty()) {
+            if (guest.stage() == app::LanStage::seated && !readied) {
+                static_cast<void>(guest.toggle_guest_ready());
+                readied = true;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        for (const auto& line : guest.chat_lines())
+            heard.push_back(line.text);
+    });
+
+    std::vector<std::pair<int, std::string>> steps{
+        {2, click(518, 300)},
+        {5, click(495, 435)},
+        {8, typed("host\tmatch\r")},
+        {100, typed(lines)},
+    };
+    for (int frame = 130; frame < 250; frame += 30)
+        steps.emplace_back(frame, click(560, 430));
+    const auto events = scratch / "events.json";
+    write_steps(events, steps);
+    const auto preferences = scratch / "preferences.conf";
+    write_offline_preferences(preferences, setting);
+
+    const std::vector<std::string> words{"--skip-intro", "--mute"};
+    oa::app::GameStartFacts facts;
+    facts.command_words = words;
+    facts.folder = installed;
+    facts.user_folder = scratch / "user";
+    facts.preferences_file = preferences;
+    facts.input_events = events;
+    facts.frame_limit = 260;
+    facts.net_record = net_record;
+    auto* previous = std::cout.rdbuf(&host_log);
+    static_cast<void>(app::start_from_command_line(facts));
+    std::cout.rdbuf(previous);
+    stop = true;
+    guest_thread.join();
+    return host_log.str();
+}
+
+/// What decides whether a game is recorded, and where.
+enum class Asked { setting_on, setting_off, file_named };
+
+/// Types in the battle room and starts the game. The host's `.record` line stays
+/// on its machine and names the file of the game that starts next. With the
+/// setting off, the line is answered and no game is recorded. A file named on the
+/// command line is written whatever the setting and the line say. A `/` in the name
+/// names no folder, and a recording that has the name already is kept.
+void app_records_the_game_the_room_starts(
+    const std::filesystem::path& installed, int base, Asked asked
+) {
+    const auto scratch = oa::test::make_scratch_directory("kingdoms-room-recording");
+    const auto given = scratch / "given.tkd";
+    const bool on = asked == Asked::setting_on;
+    const bool named = asked == Asked::file_named;
+    const auto folder = scratch / "user" / "Recordings" / "default";
+    const auto earlier = folder / "our_friday.tkd";
+    if (on) {
+        std::filesystem::create_directories(folder);
+        std::ofstream(earlier) << "kept";
+    }
+    std::vector<std::string> heard;
+    const auto log = run_recording_host(
+        installed,
+        scratch,
+        base,
+        on ? "" : "\"open-annihilation.replays.record\" \"off\"\n",
+        named ? given : std::filesystem::path{},
+        "  .record our/friday\rgood luck\r",
+        heard
+    );
+    std::vector<std::filesystem::path> files;
+    if (std::filesystem::is_directory(folder))
+        for (const auto& entry : std::filesystem::directory_iterator(folder))
+            if (entry.path() != earlier)
+                files.push_back(entry.path().filename());
+    const auto told = [&](const char* line) { return log.find(line) != std::string::npos; };
+    const bool answered = told("The recording will be named our/friday.\n") == (on || named) &&
+                          told("Recording of network games is off.\n") == !(on || named) &&
+                          told("This game is being recorded as our_friday (2).\n") == on &&
+                          told("This game is being recorded as given.\n") == named;
+    if (!answered)
+        std::fprintf(stderr, "%s\n", log.c_str());
+    OA_CHECK(answered);
+    OA_CHECK(files.size() == (on ? 1 : 0));
+    OA_CHECK(files.empty() || files[0] == "our_friday (2).tkd");
+    OA_CHECK(!on || std::filesystem::file_size(earlier) == 4);
+    OA_CHECK(std::filesystem::exists(given) == named);
+    OA_CHECK(heard == std::vector<std::string>{"good luck"});
+    // Either way Play started the game, which the guest had left by then.
+    OA_CHECK(told("The other Kingdoms player did not start loading."));
+    std::filesystem::remove_all(scratch);
+}
+
+/// The places this machine's player pressed a button in the battle, from a recording.
+std::vector<std::pair<int32_t, int32_t>> recorded_presses(const std::filesystem::path& file) {
+    namespace game_file = oa::kingdoms::session::recording::game_file;
+    namespace recorder = oa::kingdoms::session::recorder;
+    std::ifstream in(file, std::ios::binary);
+    const std::vector<uint8_t> bytes{std::istreambuf_iterator<char>(in), {}};
+    std::vector<std::pair<int32_t, int32_t>> presses;
+    game_file::Header header;
+    std::size_t at = 0;
+    if (game_file::take_header(bytes, header, at) != nullptr)
+        return presses;
+    game_file::Chunk chunk;
+    while (game_file::next_chunk(bytes, at, chunk) == game_file::Next::chunk)
+        if (chunk.kind == game_file::ChunkKind::input &&
+            chunk.payload[0] == static_cast<uint8_t>(recorder::InputKind::press))
+            presses.emplace_back(
+                static_cast<int32_t>(oa::base::bytes::load_le32(chunk.payload.data() + 8)),
+                static_cast<int32_t>(oa::base::bytes::load_le32(chunk.payload.data() + 12))
+            );
+    return presses;
+}
+
+/// Plays a battle as the guest, with no window, in a process of its own.
+/// @return what the process exits with
+int play_as_guest(
+    const std::filesystem::path& installed,
+    const std::filesystem::path& scratch,
+    const std::filesystem::path& recording,
+    const std::vector<std::pair<int, std::string>>& battle
+) {
+    const auto events = scratch / "guest.json";
+    write_steps(
+        events,
+        {{2, click(518, 300)}, {3, click(212, 389)}, {4, click(558, 430)}, {5, click(560, 430)}},
+        battle
+    );
+    const auto preferences = scratch / "guest.conf";
+    write_offline_preferences(preferences, "");
+    app::Launch launch;
+    launch.headless = true;
+    launch.mute = true;
+    launch.skip_intro = true;
+    launch.folder = installed;
+    launch.user_folder = scratch / "guest";
+    launch.preferences_file = preferences;
+    launch.input_events = events;
+    launch.frame_limit = 6;
+    launch.match_ticks = 60;
+    launch.net_record = recording;
+    std::ofstream log(scratch / "guest.log");
+    std::cout.rdbuf(log.rdbuf());
+    const int status = app::run(launch);
+    log.flush();
+    return status;
+}
+
+/// Two whole games play a battle, the host in a window and the guest without one.
+/// Each recording holds its own player's clicks, and the host's battle shows the
+/// line that names its recording.
+void both_machines_record_the_battle(const std::filesystem::path& installed) {
+    const auto scratch = oa::test::make_scratch_directory("kingdoms-battle-recording");
+    const auto guest_file = scratch / "guest.tkd";
+    // The line is longer than any other the battle shows here.
+    const auto host_file = scratch / "a long evening beside the quiet water.tkd";
+    const auto pid = static_cast<unsigned>(::getpid());
+    const auto low = "." + std::to_string((pid >> 8) & 255) + "." + std::to_string(pid & 255);
+    const auto host_ip = "127.100" + low;
+    const auto guest_ip = "127.101" + low;
+    int ready[2]{};
+    OA_CHECK(::pipe(ready) == 0);
+    const auto guest = ::fork();
+    OA_CHECK(guest >= 0);
+    if (guest == 0) {
+        ::close(ready[1]);
+        char listening{};
+        if (::read(ready[0], &listening, 1) != 1)
+            ::_exit(3);
+        ::setenv("OA_KINGDOMS_BIND_ADDRESS", guest_ip.c_str(), 1);
+        ::setenv("OA_KINGDOMS_JOIN_ADDRESS", host_ip.c_str(), 1);
+        ::_exit(play_as_guest(
+            installed, scratch, guest_file, {{5, click(256, 185)}, {7, click(320, 185)}}
+        ));
+    }
+    ::close(ready[0]);
+
+    ScopedEnv bind_env("OA_KINGDOMS_BIND_ADDRESS", host_ip.c_str());
+    ScopedEnv video("SDL_VIDEO_DRIVER", "dummy");
+    ScopedEnv audio("SDL_AUDIO_DRIVER", "dummy");
+    ScopedEnv render("SDL_RENDER_DRIVER", "software");
+    // Play is pressed until the guest is ready. Later presses land in the battle.
+    const std::pair<int32_t, int32_t> play{560, 430};
+    std::vector<std::pair<int, std::string>> steps{
+        {2, click(518, 300)}, {5, click(495, 435)}, {8, typed("host\tmatch\r")}
+    };
+    constexpr int frames = 600;
+    for (int frame = 120; frame < frames; frame += 30)
+        steps.emplace_back(frame, click(play.first, play.second));
+    const auto events = scratch / "host.json";
+    write_steps(events, steps);
+    const auto preferences = scratch / "host.conf";
+    write_offline_preferences(preferences, "");
+    app::Launch launch;
+    launch.mute = true;
+    launch.skip_intro = true;
+    launch.folder = installed;
+    launch.user_folder = scratch / "host";
+    launch.preferences_file = preferences;
+    launch.input_events = events;
+    launch.frame_limit = frames;
+    launch.snapshot = scratch / "battle.ppm";
+    launch.net_record = host_file;
+
+    ListeningLog host_log;
+    std::atomic<bool> stop{};
+    std::thread starter([&] {
+        while (!stop && !host_log.listening.load())
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        if (!stop)
+            OA_CHECK(::write(ready[1], "1", 1) == 1);
+        ::close(ready[1]);
+    });
+    auto* previous = std::cout.rdbuf(&host_log);
+    const int status = app::run(launch);
+    std::cout.rdbuf(previous);
+    stop = true;
+    starter.join();
+    int guest_status{};
+    OA_CHECK(::waitpid(guest, &guest_status, 0) == guest);
+    const bool played = status == 0 && WIFEXITED(guest_status) && WEXITSTATUS(guest_status) == 0;
+    OA_CHECK(played);
+
+    const auto host_presses = recorded_presses(host_file);
+    const bool pressed = !host_presses.empty() &&
+                         std::ranges::all_of(host_presses, [&](auto at) { return at == play; });
+    OA_CHECK(pressed);
+    const std::vector<std::pair<int32_t, int32_t>> guest_clicks{{256, 185}, {320, 185}};
+    const bool clicked = recorded_presses(guest_file) == guest_clicks;
+    OA_CHECK(clicked);
+    // White is the colour of the battle's messages, and no ground has it. The
+    // first of them starts ten dots in, and this one alone reaches the box.
+    const auto line = ppm_rect(launch.snapshot, 330, 22, 100, 14);
+    std::size_t white = 0;
+    for (std::size_t at = 0; at + 2 < line.size(); at += 3)
+        white += line[at] == 255 && line[at + 1] == 255 && line[at + 2] == 255;
+    OA_CHECK(white > 50);
+    if (!played || !pressed || !clicked || white <= 50) {
+        std::ifstream log(scratch / "guest.log");
+        std::fprintf(
+            stderr,
+            "host %d, %zu presses, %zu white\n%s\nguest %d\n%s\n",
+            status,
+            host_presses.size(),
+            white,
+            host_log.str().c_str(),
+            guest_status,
+            std::string{std::istreambuf_iterator<char>(log), {}}.c_str()
+        );
+    }
+    std::filesystem::remove_all(scratch);
+}
 #endif
 
 } // namespace
 
-int main() {
+int main(int argc, char** argv) {
+    if (const std::string_view asked = argc > 1 ? argv[1] : ""; asked.starts_with("recording")) {
+#if defined(__linux__)
+        const auto installed = oa::test::require_kingdoms_game_directory("battle room recording");
+        if (asked == "recording-off")
+            app_records_the_game_the_room_starts(installed, 96, Asked::setting_off);
+        else if (asked == "recording-battle")
+            both_machines_record_the_battle(installed);
+        else if (asked == "recording-named")
+            app_records_the_game_the_room_starts(installed, 98, Asked::file_named);
+        else
+            app_records_the_game_the_room_starts(installed, 94, Asked::setting_on);
+#else
+        std::puts("Two games need two loopback addresses, which only Linux routes by default.");
+#endif
+        return oa::test::check_exit_status();
+    }
     room_team_change_exchanges_settings();
     room_password_sets_settings_bytes();
     bind_lan_callbacks_without_room();

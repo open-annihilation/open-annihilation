@@ -1261,23 +1261,6 @@ uint64_t recording_clock_ms() {
                                      .count());
 }
 
-/// Formats the local date and time for a recording.
-///
-/// @param pattern strftime pattern
-/// @return the text
-std::string local_time_text(const char* pattern) {
-    const std::time_t now = std::time(nullptr);
-    std::tm parts{};
-#if defined(_WIN32)
-    localtime_s(&parts, &now);
-#else
-    localtime_r(&now, &parts);
-#endif
-    char formatted[64];
-    const auto length = std::strftime(formatted, sizeof formatted, pattern, &parts);
-    return std::string(formatted, length);
-}
-
 /// Formats the clock's time in UTC as a replay writes an instant.
 ///
 /// @return the time as `YYYY-MM-DDTHH:MM:SSZ`
@@ -2254,20 +2237,16 @@ struct NetworkPlay::NetHost {
         // The file the recording becomes.
         std::string file_name;
         if (replay_layout) {
-            file_name = oa::session::demo::recording_file_name(
-                local_time_text("%Y-%m-%d %H%M"), map, ".oademo"
-            );
+            file_name = recording_file_name(local_time_text("%Y-%m-%d %H%M"), map, ".oademo");
         } else if (!asked.empty()) {
             // .record names the file; it takes the recorder's manual extension.
             const std::string extension =
                 profile != nullptr ? profile->recorder.ta_demo_recorder.manual_extension : ".tad";
-            file_name = oa::session::demo::recording_file_name("", asked, extension);
+            file_name = recording_file_name("", asked, extension);
         } else {
             const std::string extension =
                 profile != nullptr ? profile->recorder.ta_demo_recorder.auto_extension : ".tad";
-            file_name = oa::session::demo::recording_file_name(
-                local_time_text("%Y-%m-%d %H%M"), map, extension
-            );
+            file_name = recording_file_name(local_time_text("%Y-%m-%d %H%M"), map, extension);
         }
         // --record-game's and --net-record's file as it is given, else the mod's folder in
         // Recordings.
@@ -4352,15 +4331,11 @@ void NetworkPlay::consider_skirmish_recording() {
         }
         std::string file_name;
         if (replay_layout) {
-            file_name = oa::session::demo::recording_file_name(
-                local_time_text("%Y-%m-%d %H%M"), map, ".oademo"
-            );
+            file_name = recording_file_name(local_time_text("%Y-%m-%d %H%M"), map, ".oademo");
         } else {
             const std::string extension =
                 profile != nullptr ? profile->recorder.ta_demo_recorder.auto_extension : ".tad";
-            file_name = oa::session::demo::recording_file_name(
-                local_time_text("%Y-%m-%d %H%M"), map, extension
-            );
+            file_name = recording_file_name(local_time_text("%Y-%m-%d %H%M"), map, extension);
         }
         const auto& record_game = net_options().record_game;
         const auto& net_record = net_options().net_record;

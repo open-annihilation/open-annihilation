@@ -29,6 +29,8 @@ struct Recordings {
     /// Matches confirmation and dismissal sounds to the current dialog.
     void sound(const Session& session, std::string_view name) const;
     std::string message;
+    /// The recording whose map picture has been asked for.
+    std::filesystem::path pictured;
     std::unique_ptr<oa::platform::text_font::FontStack> fonts;
 
     /// Reads the active mod's folder without following file links.
@@ -48,8 +50,8 @@ struct Recordings {
     /// Paints the connection button and optionally the list.
     /// @param[in,out] frame the menu
     /// @param list true while the dialog is open
-    /// @param folder the active mod's folder
-    void draw(present::surface::Frame& frame, bool list, const std::filesystem::path& folder);
+    /// @param session the active mod's folder and the map pictures
+    void draw(present::surface::Frame& frame, bool list, const Session& session);
 };
 
 /// Builds controls with the same bounds the kit paints.

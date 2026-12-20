@@ -15,6 +15,7 @@ import json
 import os
 from pathlib import Path
 import re
+import struct
 import subprocess
 import sys
 import time
@@ -43,8 +44,8 @@ def click(x, y):
 
 
 def type_keys(text):
-    """The key presses that type lower-case letters; a tab moves to the next field."""
-    codes = {"\t": (43, 9), "\r": (40, 13)}
+    """The key presses that type lower-case letters, spaces and full stops; a tab moves to the next field."""
+    codes = {"\t": (43, 9), "\r": (40, 13), " ": (44, 32), ".": (55, 46)}
     pressed = [codes.get(letter, (ord(letter) - 93, ord(letter))) for letter in text]
     return [
         {"kind": kind, "scancode": scancode, "keycode": keycode}
@@ -53,12 +54,14 @@ def type_keys(text):
     ]
 
 
-def live_steps(host):
+def live_steps(host, line=""):
     """The steps that take a windowed game without --match-ticks into a battle.
 
     Such a game opens the full connection screens, which ask for the names. It
     presses Play once a second for a minute: the guest's press counts once it
     is seated, the host's once the guest is ready, and the rest do nothing.
+    A guest given a line types it in the battle room before each press, which
+    then start four seconds later, when it has been seated.
     """
     opponent, play = HOST_BUTTONS[0], HOST_BUTTONS[-1]
     if host:
@@ -68,7 +71,9 @@ def live_steps(host):
         steps = {
             2: click(*opponent), 5: click(*update), 30: type_keys("\tguest"), 60: click(*join),
         }  # fmt: skip
-    return steps | {frame: click(*play) for frame in range(120, 3720, 60)}
+    first = 360 if line else 120
+    typed = type_keys(line + "\r") if line else []
+    return steps | {frame: typed + click(*play) for frame in range(first, 3720, 60)}
 
 
 def script(path, buttons, battle=None):
@@ -109,6 +114,20 @@ def start(command, folder, name, buttons, arguments, environment, battle=None, f
     env.pop("XDG_DATA_HOME", None)
     process = subprocess.Popen(launched, env=env, stdout=log, stderr=subprocess.STDOUT, cwd=folder)
     return process, log, folder / f"{name}.log"
+
+
+def recorded_presses(path):
+    """The tick and the place of every button press a recording keeps of its own player."""
+    data = path.read_bytes()
+    at = int.from_bytes(data[6:8], "little")
+    presses = []
+    while at < len(data):
+        kind, _direction, _zero, _ms, tick, size = struct.unpack_from("<BBHIII", data, at)
+        at += 16
+        if kind == 5 and data[at] == 1:
+            presses.append((tick, *struct.unpack_from("<ii", data, at + 8)))
+        at += size
+    return presses
 
 
 def fail(message, logs, lines=40):

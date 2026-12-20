@@ -22,6 +22,7 @@
 #include "oa/base/text/line_break.hpp"
 #include "oa/formats/url.hpp"
 #include "oa/netgame/http/lookup.hpp"
+#include "oa/netgame/recorder_commands.hpp"
 #include "oa/platform/system.hpp"
 
 #include <algorithm>
@@ -2333,11 +2334,13 @@ Action Screens::key(int32_t code) {
                     return Action::none;
                 }
             }
-            constexpr auto record = ".record"sv;
-            if (input == record || input.starts_with(".record ")) {
-                s.recording_name = input == record ? ""sv : input.substr(record.size() + 1);
+            const auto typed = oa::netgame::parse_recorder_command(line.c_str());
+            if (typed.command == oa::netgame::RecorderCommand::record) {
+                s.recording_name = typed.argument;
                 s.value = s.recording_name;
-                s.label("HelpText", s.recording_name);
+                if (owner.record)
+                    owner.record(owner.context, s.recording_name);
+                s.label("HelpText", multiplayer::recording_notice(s.recording_name));
                 return Action::none;
             }
             s.value = std::move(line);
@@ -2493,7 +2496,7 @@ void Screens::draw(present::surface::Frame& frame) const {
     const bool modal =
         current() == host || current() == address || current() == password || current() == search;
     if (modal || current() == recordings || current() == connection)
-        state_->recordings_list.draw(frame, current() == recordings, state_->session.folder);
+        state_->recordings_list.draw(frame, current() == recordings, state_->session);
     if (modal) {
         constexpr uint16_t black = 0x8000;
         present::blit::Draw shade{};

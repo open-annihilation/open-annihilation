@@ -160,7 +160,9 @@ it for the next one. **Edit keys…** opens Kingdoms' own key bindings from the
 main menu or a paused battle.
 
 The descriptions below say what each setting does in Total Annihilation.
-Kingdoms keeps every choice, and does not use all of them yet.
+Kingdoms keeps every choice, and does not use all of them yet. Under
+**Replays**, **Record my games** also decides whether Kingdoms keeps
+[a recording](kingdoms/recordings.md) of your network games.
 
 ## OK, Cancel and Restore defaults
 

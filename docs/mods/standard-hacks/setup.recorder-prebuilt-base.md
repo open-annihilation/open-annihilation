@@ -161,9 +161,11 @@ without it there are none.
   `available`). The battle room reads it through `Lobby::rules`, the game
   through `NetMatch::match_rules`.
 - In
+  [src/netgame/recorder-commands/src/recorder_commands.cpp](../../../src/netgame/recorder-commands/src/recorder_commands.cpp),
+  `parse_recorder_command` reads the commands and `recorder_command_host_only`
+  makes `.base` and `.baseoff` the host's. In
   [src/netgame/wire/recorder_session.cpp](../../../src/netgame/wire/recorder_session.cpp),
-  `parse_recorder_command` reads the commands, `recorder_command_host_only`
-  makes `.base` and `.baseoff` the host's, `recorder_read_base` reads a
+  `recorder_read_base` reads a
   base file, `recorder_standard_base` fills in the standard base and
   `recorder_base_read_text` gives the error lines. The list and the offers
   are `RecorderBase`, part of `RecorderSession`
@@ -186,10 +188,12 @@ without it there are none.
   and received, `recorder_do_base` and `build_base` carry out `.dobase`,
   and `turn_bases_off` carries out `.baseoff` in the game.
 - Tests:
-  - `net-wire-rules` (`recorder_take_and_base_commands_parse` and
-    `recorder_base_files_read` in `src/netgame/tests/wire_rules_test.cpp`):
-    which commands are the host's, reading base files and their errors,
-    and the standard base.
+  - `net-recorder-commands` (`recorder_take_and_base_commands_parse` in
+    `src/netgame/recorder-commands/tests/recorder_commands_test.cpp`):
+    which commands are the host's.
+  - `net-wire-rules` (`recorder_base_files_read` in
+    `src/netgame/tests/wire_rules_test.cpp`): reading base files and their
+    errors, and the standard base.
   - `ui-multiplayer-lobby` (`test_recorder_prebuilt_base_in_the_battle_room`
     in `src/ui/frontend-multiplayer/tests/lobby_test.cpp`): without the
     rule `.base` is only chat; the standard base and a file are offered to

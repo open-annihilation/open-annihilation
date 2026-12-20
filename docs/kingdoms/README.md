@@ -17,6 +17,8 @@ The main menu opens the installed screens.
   Annihilation on the local network. The host chooses the map. Network
   play needs no extra file: any Kingdoms folder the engine accepts will
   do, including the copy the engine makes.
+  Your network games are recorded, and **Recordings** there plays them
+  back ([recordings](recordings.md)).
 - **Play the Adventure** opens the book and can start a chapter.
 - **Settings**, the gear, has Games, Mods, Controls, Common Tweaks,
   Language and Graphics. **Atlas of Darien** is on Games, below **Open

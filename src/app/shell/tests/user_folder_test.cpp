@@ -184,6 +184,10 @@ void recordings_go_in_the_folder_of_the_mod_played() {
     OA_CHECK(
         oa::app::recording_file({}, chosen, {}, name) == option / "Recordings" / "default" / name
     );
+    OA_CHECK(
+        oa::app::recording_file_name("2026-10-03 0800", "Seven: Islands", ".ted") ==
+        "2026-10-03 0800 Seven_ Islands.ted"
+    );
 }
 
 void recordings_being_made_are_streamed_beside_the_recordings() {

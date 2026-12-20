@@ -28,16 +28,24 @@ The check requires:
 - each game receives the other's update (0x2C) of the last tick before it
   closes, whichever of the two finishes first;
 - with --fight, each game's own monarch has lost health by the end of the
-  match: the monarchs reached and hurt each other.
+  match: the monarchs reached and hurt each other;
+- with --record, each game records the match with --net-record, the two games
+  end with the same units, and each recording plays to its end with the same
+  units again: the owner, slot, type, place and facing of every one. A unit's
+  health reaches other machines only in its turn for a full state, so each
+  recorded unit is held to the copy of it the other game ended with, down to
+  the fraction of its place and its health.
 """
 
 import argparse
+import os
 from pathlib import Path
 import re
 import shutil
+import subprocess
 import sys
 
-from kingdoms_lan import SEAT, fail, play
+from kingdoms_lan import DRIVERS, SEAT, fail, native_offline, play
 
 LOADED = re.compile(r"^Kingdoms loaded (\d+) (\d+) starts (\d+) (\d+)$", re.M)
 ATTACK = re.compile(r"^ATTACK slot (\d+) \S+ target slot (\d+)$", re.M)
@@ -45,6 +53,9 @@ TICKS = re.compile(r"^Ticks run: (\d+) of (\d+)\.$", re.M)
 FINAL = re.compile(r"^FINAL slot (\d+) .* health (\d+)$", re.M)
 MAX_HEALTH = re.compile(r"^Seat \d+ .*, max health (\d+)$", re.M)
 ATTACK_TICK = 60
+DIGEST = re.compile(r"^Unit digest ([0-9a-f]+ of \d+ units at tick \d+)\.$", re.M)
+UNIT = re.compile(r"^FINAL slot (\d+) (.*)$", re.M)
+ENDED = re.compile(r"^Recording ended at tick (\d+), (\d+) records played\.$", re.M)
 SENT = re.compile(r"^Kingdoms sent frame ([0-9a-f]+) sealed ", re.M)
 RECEIVED = re.compile(r"^Kingdoms received frame ([0-9a-f]+)$", re.M)
 FRAME_HEADER = 8  # hex digits of the frame number before the records
@@ -52,11 +63,65 @@ PROGRESS = 3  # bytes of a loading progress record
 CLOCK = 9  # bytes of a clock record
 
 
+def watch(command, scratch, recordings, ticks):
+    """Plays the recordings at the same time, each to its end; returns their output and logs."""
+    watching = []
+    for name, recording in recordings.items():
+        folder = scratch / f"watch-{name}"
+        folder.mkdir()
+        preferences = native_offline.ensure(folder / "preferences.conf")
+        log = folder / "watch.log"
+        launched = [
+            *command, "--preferences-file", str(preferences), "--play-demo", str(recording),
+            "--match-ticks", str(ticks),
+        ]  # fmt: skip
+        with log.open("w", encoding="utf-8") as out:
+            process = subprocess.Popen(
+                launched, env=dict(os.environ, HOME=str(folder), **DRIVERS),
+                stdout=out, stderr=subprocess.STDOUT, cwd=folder,
+            )  # fmt: skip
+        watching.append((process, log))
+    logs = [log for _process, log in watching]
+    try:
+        statuses = [process.wait(timeout=300) for process, _log in watching]
+    except subprocess.TimeoutExpired:
+        for process, _log in watching:
+            process.kill()
+        fail("a recording did not play to its end", logs)
+    if any(statuses):
+        fail(f"the recordings exited {statuses}", logs)
+    return [log.read_text(errors="replace") for log in logs], logs
+
+
+def check_recordings(command, scratch, texts, logs, ticks):
+    """Compares the final units of the two games and of the two recordings."""
+    live = [DIGEST.findall(text) for text in texts]
+    if any(len(found) != 1 for found in live) or live[0] != live[1]:
+        fail(f"the games ended with different units: {live}", logs)
+    copies = {}
+    for text in texts:
+        for _seat, status, _side, first, last, _label in SEAT.findall(text):
+            if status == "remote":
+                copies |= {slot: unit for slot, unit in UNIT.findall(text) if int(first) <= int(slot) <= int(last)}
+    recordings = {name: scratch / name / "match.tkd" for name in ("host", "join")}
+    replayed, watch_logs = watch(command, scratch, recordings, ticks)
+    for text, name in zip(replayed, recordings):
+        ended = ENDED.findall(text)
+        if len(ended) != 1 or int(ended[0][0]) != ticks:
+            fail(f"the {name}'s recording did not play to tick {ticks}: {ended}", watch_logs)
+        if DIGEST.findall(text) != live[0]:
+            fail(f"the {name}'s recording ended with other units: {live[0]}", watch_logs)
+        if not copies or dict(UNIT.findall(text)) != copies:
+            fail(f"the {name}'s recording ended with other units than the copies: {copies}", watch_logs)
+    return live[0][0]
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--scratch", type=Path, required=True)
     parser.add_argument("--ticks", type=int, default=90)
     parser.add_argument("--fight", action="store_true")
+    parser.add_argument("--record", action="store_true")
     parser.add_argument("game", nargs=argparse.REMAINDER)
     args = parser.parse_args()
     command = args.game[1:] if args.game[:1] == ["--"] else args.game
@@ -71,6 +136,7 @@ def main():
         lambda folder, name: [
             "--seed", "7", "--match-ticks", str(args.ticks), "--give-orders",
             "--trace-digest", str(folder / f"{name}.trace"),
+            *(["--net-record", str(folder / "match.tkd")] if args.record else []),
         ],
     )  # fmt: skip
     for text in texts:
@@ -128,11 +194,13 @@ def main():
             hurt += [int(health) < full for slot, health in FINAL.findall(text) if slot == unit]
         if not hurt or not all(hurt):
             fail("the monarchs did not hurt each other", logs)
+    digest = check_recordings(command, args.scratch, texts, logs, args.ticks) if args.record else ""
     print(
         f"Kingdoms LAN match: both games played {args.ticks} ticks with the starts the host assigned "
         f"(host StartPos{host_start + 1}, guest StartPos{guest_start + 1})"
         + (", and each monarch was sent against the other" if args.ticks > ATTACK_TICK else "")
         + (", and both monarchs were hurt" if args.fight else "")
+        + (f", and both recordings end with the games' units, {digest}" if args.record else "")
     )
 
 

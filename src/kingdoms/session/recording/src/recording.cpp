@@ -6,6 +6,7 @@
 
 #include "oa/kingdoms/session/recording.hpp"
 
+#include "oa/kingdoms/session/recording/game_file.hpp"
 #include "oa/kingdoms/session/recording/recording_walk.hpp"
 
 #include "oa/kingdoms/netgame/records.hpp"
@@ -14,6 +15,7 @@
 #include "oa/netgame/match_records/shaped.hpp"
 #include "oa/netgame/transport/dplay/engine.hpp"
 #include "oa/netgame/transport/frame.hpp"
+#include "oa/netgame/transport/presence.hpp"
 #include "oa/netgame/transport/session.hpp"
 
 #include <algorithm>
@@ -47,6 +49,8 @@ constexpr int kSenders = 16;
 constexpr int kRosterSeats = 10;
 constexpr uint8_t kUnitState = 0x2c;
 constexpr uint8_t kRoster = 0x1c;
+/// The most a recorded game may hold: many hours of the largest battles.
+constexpr std::size_t kGameFileLimit = std::size_t{512} << 20;
 
 struct Walk {
     Read* read{};
@@ -277,6 +281,11 @@ bool take_datagram(Walk& walk, std::span<const uint8_t> sealed) {
         fail(read, kTail);
         return false;
     }
+    // Two Open Annihilation machines compare their mods in a frame of its own.
+    // It is no record of the game.
+    if (clear.size() > net::frame_header_bytes &&
+        clear[net::frame_header_bytes] == net::presence_record_type)
+        return true;
     const auto sequence = net::load_u32(clear.data());
     auto ring = std::make_unique<net::PeerRecords>();
     net::UnpackOutcome outcome{};
@@ -341,9 +350,63 @@ void take_session_message(void* hook, std::span<const uint8_t> bytes) {
             note_player(*walk.read, player);
 }
 
-bool zstd_magic(std::span<const uint8_t> bytes) {
-    return bytes.size() >= 4 && bytes[0] == 0x28 && bytes[1] == 0xb5 && bytes[2] == 0x2f &&
-           bytes[3] == 0xfd;
+/// Notes the player a player chunk names. A player without a name has none to show.
+void name_player(Read& read, std::span<const uint8_t> payload) {
+    if (payload.size() <= sizeof(uint32_t))
+        return;
+    const auto name = payload.subspan(sizeof(uint32_t));
+    read.named.push_back(
+        {net::load_u32(payload.data()),
+         std::string(reinterpret_cast<const char*>(name.data()), name.size())}
+    );
+}
+
+/// Reads a recorded game's chunks in order. The last chunk may be cut short: a
+/// game that ended in a crash plays as far as its file goes.
+void walk_game(Walk& walk, std::span<const uint8_t> view) {
+    auto& read = *walk.read;
+    auto& frames = *walk.frames;
+    game_file::Header header;
+    std::size_t at = 0;
+    if (const auto* problem = game_file::take_header(view, header, at)) {
+        read.problem = problem;
+        return;
+    }
+    read.map = header.map;
+    read.game = header.game;
+    read.player = header.player;
+    read.mod = header.mod;
+    frames.base = view.data();
+    const auto layout = oa::kingdoms::netgame::records::kingdoms_record_layout();
+    CaptureCounts counts;
+    const auto ignore = [](std::span<const uint8_t>) { return true; };
+    game_file::Chunk chunk;
+    uint32_t before = 0;
+    auto next = game_file::next_chunk(view, at, chunk);
+    for (; next == game_file::Next::chunk && !walk.stop;
+         next = game_file::next_chunk(view, at, chunk)) {
+        using enum game_file::ChunkKind;
+        frames.delta = chunk.ms - before;
+        before = chunk.ms;
+        const auto payload = chunk.payload;
+        const bool relayed_payload = chunk.kind == relayed;
+        if (chunk.kind == sent || chunk.kind == received || relayed_payload) {
+            frames.direction = relayed_payload ? chunk.direction : chunk.kind == received;
+            read.relayed = read.relayed || relayed_payload;
+            const auto framing = relayed_payload ? CaptureFraming::relay : CaptureFraming::datagram;
+            if (!split_capture_payload(payload, &layout, counts, framing, ignore, frames)) {
+                fail(read, kIncomplete);
+                return;
+            }
+        } else if (chunk.kind == player) {
+            name_player(read, payload);
+        } else if (chunk.kind == left && payload.size() >= sizeof(uint32_t)) {
+            read.left.push_back({net::load_u32(payload.data()), chunk.tick});
+        } else if (chunk.kind == end)
+            return;
+    }
+    if (next == game_file::Next::bad)
+        fail(read, kIncomplete);
 }
 
 void finish(Walk& walk) {
@@ -481,18 +544,20 @@ Read walk_recording(
 ) {
     Read read;
     std::ifstream in(path, std::ios::binary);
-    if (!in) {
+    std::error_code error;
+    if (!in || std::filesystem::file_size(path, error) > kGameFileLimit) {
         read.problem = kUnreadable;
         return read;
     }
     std::vector<uint8_t> bytes(std::istreambuf_iterator<char>(in), {});
-    if (bytes.size() > kRecordingExpandLimit) {
+    const bool own = game_file::recognised(bytes);
+    if (!own && bytes.size() > kRecordingExpandLimit) {
         read.problem = kUnreadable;
         return read;
     }
     std::vector<uint8_t> opened;
     std::span<const uint8_t> view = bytes;
-    if (zstd_magic(bytes)) {
+    if (zstd_frame(bytes)) {
         if (!inflate_recording(bytes, opened)) {
             read.kind = Kind::relay;
             read.problem = kUnreadable;
@@ -512,14 +577,21 @@ Read walk_recording(
     const auto layout = oa::kingdoms::netgame::records::kingdoms_record_layout();
     CaptureCounts counts;
     const auto ignore = [](std::span<const uint8_t>) { return true; };
-    if (view.size() >= 4 && std::memcmp(view.data(), "CGR1", 4) == 0) {
+    if (own) {
+        read.kind = Kind::game;
+        walk_game(walk, view);
+    } else if (view.size() >= 4 && std::memcmp(view.data(), "CGR1", 4) == 0) {
         read.kind = Kind::relay;
         read.sent_only = true;
+        read.relayed = true;
         std::vector<Cgr1Record> payloads;
-        if (!parse_cgr1(view, payloads, &read.player)) {
+        Cgr1Header header;
+        if (!parse_cgr1(view, payloads, &header)) {
             read.problem = kIncomplete;
             return read;
         }
+        read.player = header.player;
+        read.game = header.game;
         frames.base = view.data();
         for (const auto& payload : payloads) {
             if (walk.stop)
@@ -547,6 +619,48 @@ Read walk_recording(
 
 Read read_file(const std::filesystem::path& path) {
     return walk_recording(path, nullptr, nullptr);
+}
+
+bool summarise_game(const std::filesystem::path& path, Summary& summary) {
+    // The header and the players come first; the end chunk comes last.
+    constexpr std::size_t front_bytes = std::size_t{64} << 10;
+    std::ifstream in(path, std::ios::binary | std::ios::ate);
+    if (!in)
+        return false;
+    const auto size = static_cast<std::size_t>(in.tellg());
+    std::vector<uint8_t> front(std::min(size, front_bytes));
+    in.seekg(0);
+    in.read(reinterpret_cast<char*>(front.data()), static_cast<std::streamsize>(front.size()));
+    if (!in || !game_file::recognised(front))
+        return false;
+    game_file::Header header;
+    std::size_t at = 0;
+    if (const auto* problem = game_file::take_header(front, header, at)) {
+        summary.refusal = problem;
+        return true;
+    }
+    Read read;
+    read.kind = Kind::game;
+    read.player = header.player;
+    game_file::Chunk chunk;
+    while (game_file::next_chunk(front, at, chunk) == game_file::Next::chunk) {
+        summary.relayed = summary.relayed || chunk.kind == game_file::ChunkKind::relayed;
+        if (chunk.kind == game_file::ChunkKind::player)
+            name_player(read, chunk.payload);
+    }
+    // The header alone is longer than the end chunk.
+    std::vector<uint8_t> last(game_file::chunk_header_bytes);
+    in.seekg(static_cast<std::streamoff>(size - last.size()));
+    in.read(reinterpret_cast<char*>(last.data()), static_cast<std::streamsize>(last.size()));
+    std::size_t end_at = 0;
+    if (in && game_file::next_chunk(last, end_at, chunk) == game_file::Next::chunk &&
+        chunk.kind == game_file::ChunkKind::end)
+        read.length = std::to_string(chunk.tick) + " ticks";
+    describe_recording(read, summary.players, summary.length, summary.refusal);
+    summary.map = header.map;
+    summary.game = header.game;
+    summary.player = header.player;
+    return true;
 }
 
 } // namespace oa::kingdoms::session::recording

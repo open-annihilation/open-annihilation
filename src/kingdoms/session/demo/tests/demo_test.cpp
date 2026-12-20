@@ -6,8 +6,11 @@
 // kingdoms-app-playback.
 
 #include "oa/kingdoms/netgame/lobby/roster.hpp"
+#include "oa/base/bytes.hpp"
 #include "oa/kingdoms/session/demo.hpp"
+#include "oa/kingdoms/session/recorder.hpp"
 #include "oa/kingdoms/session/recording.hpp"
+#include "oa/kingdoms/session/recording/game_file.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/game_data.hpp"
 #include "oa/test/scratch_directory.hpp"
@@ -288,6 +291,49 @@ void records_leave_at_their_ticks(const std::filesystem::path& corpus) {
     OA_CHECK(game->players[2 - shorter].body_tick == 0);
 }
 
+/// A player the recording says was dropped leaves at that tick, once.
+void dropped_players_leave(const std::filesystem::path& corpus) {
+    namespace game_file = session::recording::game_file;
+    const auto folder = oa::test::make_scratch_directory("kingdoms-demo-departures");
+    const auto log = folder / "steve.cgr1";
+    std::filesystem::copy_file(relay(corpus, "steve"), log);
+    const auto file = session::recorder::import_relay_log(log, "").file;
+    const auto whole = demo::prepare_watch(file);
+    OA_CHECK(whole.problem.empty() && whole.departures.empty() && !whole.names_mod);
+
+    // After the last record, as when the connection closes.
+    const uint32_t dropped = whole.last_tick + 1;
+    std::ifstream in(file, std::ios::binary);
+    std::vector<uint8_t> bytes{std::istreambuf_iterator<char>(in), {}};
+    // The end chunk has no payload. The departure goes before it.
+    bytes.resize(bytes.size() - game_file::chunk_header_bytes);
+    uint8_t id[4];
+    oa::base::bytes::store_le32(id, whole.seats.at(1).id);
+    game_file::put_chunk(
+        {.kind = game_file::ChunkKind::left, .tick = dropped, .payload = id}, bytes
+    );
+    const auto cut = folder / "dropped.tkd";
+    std::ofstream(cut, std::ios::binary)
+        .write(
+            reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size())
+        );
+    const auto watch = demo::prepare_watch(cut);
+    OA_CHECK(watch.problem.empty());
+    OA_CHECK(watch.departures.size() == 1);
+    OA_CHECK(watch.last_tick == dropped);
+    demo::Playback playback(watch);
+    std::vector<uint8_t> packet(watch.largest);
+    KingdomsNetSession network{};
+    while (playback.receive(dropped, packet, network, 77)) {
+    }
+    OA_CHECK(playback.taken() == watch.records.size());
+    OA_CHECK(playback.next_departure(dropped - 1) == -1);
+    OA_CHECK(!playback.ended());
+    OA_CHECK(playback.next_departure(dropped) == 1);
+    OA_CHECK(playback.ended());
+    OA_CHECK(playback.next_departure(dropped) == -1);
+}
+
 void other_files_are_refused(const std::filesystem::path& corpus) {
     const auto watch = demo::prepare_watch(corpus / "index.tsv");
     OA_CHECK(!watch.problem.empty());
@@ -309,6 +355,7 @@ int main() {
     unplayable_seats_are_refused(corpus);
     battle_chat_and_speed_are_kept(corpus);
     records_leave_at_their_ticks(corpus);
+    dropped_players_leave(corpus);
     other_files_are_refused(corpus);
     return oa::test::check_exit_status();
 }

@@ -87,6 +87,7 @@
 #include "oa/kingdoms/ui/hud/playfield.hpp"
 #include "oa/kingdoms/present/view/projection.hpp"
 #include "oa/kingdoms/ui/hud/radar.hpp"
+#include "oa/kingdoms/session/recorder.hpp"
 #include "oa/kingdoms/sim/movement/goals.hpp"
 #include "oa/kingdoms/sim/movement/vtol_goal.hpp"
 #include "oa/kingdoms/sim/orders/air_patrol.hpp"
@@ -8116,6 +8117,43 @@ std::optional<std::size_t> report_units(
     return live;
 }
 
+/// Sums up the live units in one line, so a network game, its other machines
+/// and a recording of it can be compared. It covers what every machine holds
+/// alike once the units are at rest: the owner, slot, type, whole position and
+/// the facing as it is sent. Health is left out: a unit's owner sends it only in
+/// the unit's turn for a full state, so another machine's copy is often behind.
+/// A dying unit is not live: its owner removes a monarch at once, and the other
+/// machines show it falling first.
+std::string unit_digest(const Setup& state) {
+    constexpr int fraction_bits = 16;
+    sha::Hasher hasher;
+    std::size_t live = 0;
+    for (const auto& unit : state.slots) {
+        if (!(unit.flags & OA_KINGDOMS_UNIT_ALIVE) || (unit.flags & OA_KINGDOMS_UNIT_DYING) ||
+            unit.seat_byte >= OA_KINGDOMS_PLAYER_COUNT)
+            continue;
+        ++live;
+        const uint32_t words[]{
+            state.game.players[unit.seat_byte].directplay_id,
+            static_cast<uint32_t>(unit.slot_index),
+            static_cast<uint32_t>(unit.type_index),
+            static_cast<uint32_t>(unit.pos_x >> fraction_bits),
+            static_cast<uint32_t>(unit.pos_y >> fraction_bits),
+            static_cast<uint32_t>(unit.pos_z >> fraction_bits),
+            static_cast<uint32_t>(static_cast<uint16_t>(unit.heading) >> 8)
+        };
+        for (const auto word : words) {
+            uint8_t bytes[sizeof word];
+            oa::base::bytes::store_le32(bytes, word);
+            sha::update(hasher, bytes);
+        }
+    }
+    const auto hex = sha::to_hex(sha::finish(hasher));
+    constexpr std::size_t shown = 16;
+    return "Unit digest " + std::string(hex.data(), shown) + " of " + std::to_string(live) +
+           " units at tick " + std::to_string(state.game.sim_tick) + ".";
+}
+
 /// The owner clock can run ahead of the local clock. Sample only after
 /// the corresponding unit walk or receipt of the complete update.
 void report_owner_update(Setup& state, uint8_t seat) {
@@ -11602,6 +11640,9 @@ void play_recorded_tick(void* owner) {
     records::net_dispatch_records(active.session);
     if (active.session.malformed && active.load_failure.empty())
         active.load_failure = "a recorded game record";
+    // The player's machine had stopped sending, so no record ends their units.
+    for (int seat; (seat = playback.next_departure(active.game.sim_tick)) >= 0;)
+        sim::combat::sim_destroy_player_units(active.announcements, static_cast<uint8_t>(seat + 1));
     playback.release_ended_players(active.game);
     if (ended || !playback.ended())
         return;
@@ -11613,6 +11654,7 @@ void play_recorded_tick(void* owner) {
         if (seat.occupied && seat.index != active.game.local_seat)
             *active.report << "Recorded player " << seat.name << " ended with " << seat.kills
                            << " kills, " << seat.losses << " losses, score " << seat.score << ".\n";
+    *active.report << unit_digest(active) << '\n';
     // A run counted in ticks lists its units once it has stopped.
     if (active.presenting && !report_units(active, "WATCH", *active.report))
         active.load_failure = "a recorded unit";
@@ -15404,6 +15446,58 @@ static void pick_resting_cursor(Setup& state) {
                       << ',' << state.game.mouse_y << '\n';
 }
 
+/// Adds a device event to the recording of a network game.
+static void record_input(const Setup& state, const MenuEvent& event) {
+    namespace recorder = oa::kingdoms::session::recorder;
+    if (!state.room || !state.room->listening())
+        return;
+    recorder::InputKind kind{};
+    switch (event.kind) {
+    case MenuEvent::Kind::move:
+        kind = recorder::InputKind::move;
+        break;
+    case MenuEvent::Kind::press:
+        kind = recorder::InputKind::press;
+        break;
+    case MenuEvent::Kind::release:
+        kind = recorder::InputKind::release;
+        break;
+    case MenuEvent::Kind::key:
+        kind = recorder::InputKind::key_down;
+        break;
+    case MenuEvent::Kind::key_up:
+        kind = recorder::InputKind::key_up;
+        break;
+    case MenuEvent::Kind::pad:
+        kind = event.released ? recorder::InputKind::pad_up : recorder::InputKind::pad_down;
+        break;
+    case MenuEvent::Kind::wheel:
+        kind = recorder::InputKind::wheel;
+        break;
+    case MenuEvent::Kind::text: // a battle takes the keys, not the text they type
+    case MenuEvent::Kind::accept_exit:
+    case MenuEvent::Kind::decline_exit:
+        return;
+    }
+    namespace flag = recorder::input_flag;
+    const auto mark = [](bool set, uint8_t bit) { return set ? bit : uint8_t{}; };
+    state.room->record_input(
+        {.kind = kind,
+         .flags = static_cast<uint8_t>(
+             mark(event.right, flag::right) | mark(event.middle, flag::middle) |
+             mark(event.shift, flag::shift) | mark(event.primary, flag::primary) |
+             mark(event.double_click, flag::double_click) | mark(event.finger, flag::finger)
+         ),
+         .scancode = event.scancode,
+         .key = event.key,
+         .x = event.x,
+         .y = event.y,
+         .view_x = static_cast<int32_t>(state.game.view_x),
+         .view_y = static_cast<int32_t>(state.game.view_y),
+         .notches = event.notches}
+    );
+}
+
 /// Applies a device event to the last displayed battle frame.
 ///
 /// Save and Load are returned to the caller, which opens the matching screen.
@@ -15767,6 +15861,7 @@ battle_input(LiveBattle& battle, const MenuEvent& event, std::vector<std::string
     if (!battle.state->presenting || battle.state->game.finish_clock >= 0)
         return BattleAction::none;
     auto& state = *battle.state;
+    record_input(state, event);
     auto action = BattleAction::none;
     if (state.pause_menu) {
         auto& dialog = state.exit_menu ? state.exit_menu : state.pause_menu;
@@ -15957,6 +16052,10 @@ std::string step_battle(
     if (first) {
         if (auto problem = open_battle_desktop(state, store); !problem.empty())
             return problem;
+        // Only this machine's player is told: nothing about a recording is sent.
+        if (const auto note = state.room ? state.room->take_recording_note() : std::string{};
+            !note.empty())
+            leader_board_hooks(state).announce(&state, note.c_str());
     }
     pick_resting_cursor(state);
     const bool paused = (game.pause_bit & OA_KINGDOMS_PAUSE_BIT) != 0;
@@ -17000,6 +17099,7 @@ std::string check_match(
                 if (event.kind == MenuEvent::Kind::key || event.kind == MenuEvent::Kind::key_up)
                     keyboard.update(event.key, event.kind == MenuEvent::Kind::key);
                 BattleAction chosen = BattleAction::none;
+                record_input(*setup, event);
                 apply_battle_input(*setup, event, chosen);
                 ++next_input;
             }
@@ -17133,6 +17233,8 @@ std::string check_match(
     }
     if (setup->sampled && !report_units(*setup, "FINAL", out))
         return "Live unit has an invalid type or order queue.";
+    if (setup->sampled && lan)
+        out << unit_digest(*setup) << '\n';
     report_move(*setup, out);
     if (setup->trace.is_open())
         setup->trace.close();

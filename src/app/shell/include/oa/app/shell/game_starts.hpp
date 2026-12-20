@@ -55,6 +55,8 @@ struct GameStartFacts {
     int match_height{};
     /// Recording named by `--play-demo`, empty when that option was not given.
     std::filesystem::path play_demo{};
+    /// File named by `--net-record`, empty when that option was not given.
+    std::filesystem::path net_record{};
     /// The Kingdoms mod folder: `--mod-dir` when given, else the stored
     /// preference. Empty when none. The running game mounts it over the game
     /// data before units, maps and menus are read.

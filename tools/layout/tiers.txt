@@ -131,6 +131,7 @@ src/netgame/match totala
 src/netgame/match-records shared
 src/netgame/room-loadout shared
 src/netgame/messages totala
+src/netgame/recorder-commands shared
 src/netgame/replication totala
 src/netgame/socket shared
 src/netgame/sync totala

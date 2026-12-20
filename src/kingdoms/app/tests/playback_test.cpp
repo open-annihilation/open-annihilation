@@ -196,6 +196,8 @@ void relay_logs_play_to_their_ends(oa::AssetStore& store, const std::filesystem:
     // states at ticks 525 and 925 hold 5896,62,3504 and 5912,68,3415 world units.
     const auto start = play(store, steve, 325);
     expect(start, {"FINAL slot 126 ARAKING #14 XYZ 382730240,4849664,217055232 "});
+    // Only a network match and the end of a recording sum up the units.
+    OA_CHECK(start.find("Unit digest ") == std::string::npos);
     OA_CHECK(count(start, "FINAL slot ") == 1);
     const auto walked = play(store, steve, 525);
     expect(walked, {"FINAL slot 126 ARAKING #14 XYZ 386400256,4063232,229638144 "});
@@ -361,6 +363,23 @@ void recorded_speed_follows_the_display(
     OA_CHECK(steps(true).find("Game speed ") == std::string::npos);
 }
 
+/// A player who left takes their units with them, on the tick they leave.
+void a_departure_ends_the_units(oa::AssetStore& store, const std::filesystem::path& corpus) {
+    auto watch = session::demo::prepare_watch(
+        corpus / "relay" / "513a65dedcef72" / "513a65dedcef72-steve-out.rec.zst"
+    );
+    // Only the placement of steve's monarch is left of the log. Steve has the first seat.
+    constexpr uint32_t last_tick = 5;
+    watch.records.resize(1);
+    watch.last_tick = last_tick;
+    OA_CHECK(watch.seats.front().name == "steve");
+    watch.departures.push_back({0, last_tick});
+    const auto left = play(store, watch, last_tick);
+    expect(left, {ended(last_tick).c_str(), " of 0 units at tick 5."});
+    watch.departures.front().seat = 1;
+    expect(play(store, watch, last_tick), {ended(last_tick).c_str(), " of 1 units at tick 5."});
+}
+
 /// The battle says that the recording has ended, in the message list.
 void the_end_is_announced(oa::AssetStore& store, const std::filesystem::path& corpus) {
     auto watch = session::demo::prepare_watch(
@@ -418,6 +437,8 @@ int main(int argc, char** argv) {
         recorded_speed_follows_the_display(store, corpus);
     else if (argc > 1 && std::string_view(argv[1]) == "notice")
         the_end_is_announced(store, corpus);
+    else if (argc > 1 && std::string_view(argv[1]) == "departure")
+        a_departure_ends_the_units(store, corpus);
     else
         captures_play_to_their_ends(store, corpus);
     return oa::test::check_exit_status();

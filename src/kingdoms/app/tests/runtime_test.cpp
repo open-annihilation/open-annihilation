@@ -15,6 +15,10 @@
 #include "stand_in_menu.hpp"
 
 #include "oa/test/blank_movie.hpp"
+#include "oa/kingdoms/session/recorder.hpp"
+#include "oa/kingdoms/session/recording/game_file.hpp"
+#include "oa/kingdoms/ui/screens_skirmish/preview.hpp"
+#include "relay_datagrams.hpp"
 #include "oa/test/check.hpp"
 
 #include "oa/kingdoms/platform/options.hpp"
@@ -55,6 +59,7 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <set>
 #include <iostream>
 #include <optional>
 #include <random>
@@ -3266,11 +3271,194 @@ void watching_reaches_the_battle() {
     OA_CHECK(out.find("Tick 2100: state ") == std::string::npos);
 }
 
+/// One pixel box of a binary picture file, empty when the file has no such box.
+std::string pixels_in(const std::filesystem::path& picture, int x0, int y0, int width, int height) {
+    std::ifstream in(picture, std::ios::binary);
+    std::string magic;
+    int across{};
+    int down{};
+    int most{};
+    in >> magic >> across >> down >> most;
+    in.get();
+    std::string found;
+    if (magic != "P6" || across < x0 + width || down < y0 + height)
+        return found;
+    std::string pixels(static_cast<std::size_t>(across) * down * 3, 0);
+    in.read(pixels.data(), static_cast<std::streamsize>(pixels.size()));
+    for (int y = y0; y < y0 + height; ++y)
+        found += pixels.substr(
+            (static_cast<std::size_t>(y) * across + x0) * 3, static_cast<std::size_t>(width) * 3
+        );
+    return found;
+}
+
+/// The colours of one pixel box of a binary picture file.
+std::set<std::string>
+colours_in(const std::filesystem::path& picture, int x0, int y0, int width, int height) {
+    const auto pixels = pixels_in(picture, x0, y0, width, height);
+    std::set<std::string> found;
+    for (std::size_t at = 0; at < pixels.size(); at += 3)
+        found.insert(pixels.substr(at, 3));
+    return found;
+}
+
+/// A recording plays only with the mod it was made with.
+void a_recording_names_its_mod(const std::filesystem::path& log, const std::filesystem::path& mod) {
+    const TemporaryDirectory root("oa-kingdoms-recorded-mod");
+    namespace recorder = oa::kingdoms::session::recorder;
+    const auto watched = [&](const char* recorded, bool with_mod, std::string& err) {
+        const auto file = root.path() / "game.tkd";
+        oa::kingdoms::session::recording::game_file::Header header;
+        header.mod = recorded;
+        recorder::Recorder kept;
+        OA_CHECK(kept.open(header, {}, file).empty());
+        for (const auto& datagram : oa::test::relay::datagrams(log))
+            kept.sent(0, datagram.from, datagram.to, datagram.sealed);
+        kept.finish(0);
+        oa::kingdoms::app::Launch launch;
+        launch.folder = oa::test::require_kingdoms_game_directory("a recorded mod");
+        launch.headless = true;
+        launch.mute = true;
+        launch.user_folder = root.path() / "user";
+        launch.play_demo = file;
+        launch.match_ticks = 1;
+        if (with_mod) {
+            launch.mod_folder = mod;
+            launch.mod_file = mod / "oamod.yaml";
+        }
+        std::string out;
+        return run_launch(launch, out, err);
+    };
+    std::string err;
+    OA_CHECK(watched("sunday-mod", false, err) != 0);
+    OA_CHECK(err.find("The recording was played with the mod sunday-mod.") != std::string::npos);
+    OA_CHECK(watched("", true, err) != 0);
+    OA_CHECK(err.find("The recording was played without a mod.") != std::string::npos);
+    const bool played = watched("sunday-mod", true, err) == 0;
+    if (!played)
+        std::fprintf(stderr, "a recorded mod: %s\n", err.c_str());
+    OA_CHECK(played);
+}
+
+/// The Recordings screen lists the played mod's folder, shows a game's map and
+/// turns a relay log into a recording once.
+void recordings_of_a_mod_are_listed() {
+    const auto corpus = oa::test::kingdoms_corpus_directory();
+    if (corpus.empty())
+        return;
+    const TemporaryDirectory root("oa-kingdoms-mod-recordings");
+    const auto mod = root.path() / "mod";
+    write_bytes(
+        mod / "oamod.yaml",
+        "oamod: 1\n"
+        "id: sunday-mod\n"
+        "name: t\n"
+        "version: \"1\"\n"
+        "requires: {base: tak-30bb, catalogue: 1}\n"
+        "author: {name: unknown}\n"
+        "packaging: {revision: 1, date: 2026-10-04, packager: t}\n"
+    );
+    const auto click = [](int x, int y) {
+        const auto at = R"(, "x": )" + std::to_string(x) + R"(, "y": )" + std::to_string(y) + "}";
+        return R"({"kind": "pointer_move")" + at + R"(, {"kind": "button_down")" + at +
+               R"(, {"kind": "button_up")" + at;
+    };
+    const auto shown = [&](uint64_t frames, std::string& out) {
+        const auto input = root.path() / "input.json";
+        std::string script = R"({"steps": [{"frame": 5, "events": [)" + click(518, 300) +
+                             R"(]}, {"frame": 8, "events": [)" + click(570, 60) + "]}";
+        // Watch, then Stop watching from the menu, twice.
+        for (const int frame : {11, 40})
+            script += R"(, {"frame": )" + std::to_string(frame) + R"(, "events": [)" +
+                      click(543, 397) + R"(]}, {"frame": )" + std::to_string(frame + 14) +
+                      R"(, "events": [{"kind": "key_down", "key": "F1", "scancode": 58, )" +
+                      R"("keycode": 1073741882}]}, {"frame": )" + std::to_string(frame + 19) +
+                      R"(, "events": [)" + click(274, 139) + "]}";
+        write_bytes(input, script + "]}");
+        oa::kingdoms::app::Launch launch;
+        launch.folder = oa::test::require_kingdoms_game_directory("a mod's recordings");
+        launch.headless = true;
+        launch.mute = true;
+        launch.skip_intro = true;
+        launch.mod_folder = mod;
+        launch.mod_file = mod / "oamod.yaml";
+        launch.user_folder = root.path() / "user";
+        launch.input_events = input;
+        launch.frame_limit = frames;
+        launch.snapshot = root.path() / "list.ppm";
+        std::string err;
+        const int status = run_launch(launch, out, err);
+        if (status != 0)
+            std::fprintf(stderr, "a mod's recordings %d\n%s%s", status, out.c_str(), err.c_str());
+        OA_CHECK(status == 0);
+        return launch.snapshot;
+    };
+    const auto folder = root.path() / "user" / "Recordings" / "sunday-mod";
+    const auto log = corpus / "relay" / "513a65dedcef72" / "513a65dedcef72-steve-out.rec.zst";
+    a_recording_names_its_mod(log, mod);
+
+    // A game with a short name: its map is drawn on the card, and its own name is
+    // all the list says of it.
+    std::string out;
+    std::vector<uint8_t> game;
+    namespace game_file = oa::kingdoms::session::recording::game_file;
+    game_file::Header header;
+    header.map = "Athri Cay";
+    header.game = "77";
+    header.player = "Ada";
+    header.mod = "sunday-mod";
+    game_file::put_header(header, game);
+    write_bytes(folder / "a.tkd", {reinterpret_cast<const char*>(game.data()), game.size()});
+    const auto listed = shown(10, out);
+    OA_CHECK(out.find("Multiplayer screen oa_recordings") != std::string::npos);
+    constexpr std::size_t plain = 2;
+    OA_CHECK(colours_in(listed, 130, 115, 160, 22).size() == 1);
+    // The picture is the room's own preview of the map, dot for dot.
+    oa::AssetStore store(oa::test::require_kingdoms_game_directory("a mod's recordings"));
+    store.discover(oa::kingdoms_discovery_plan());
+    oa::kingdoms::ui::screens_skirmish::Preview map;
+    map.read(store, "Athri Cay", nullptr);
+    oa::formats::gui::Widget card{};
+    card.width = 140;
+    card.height = 90;
+    oa::kingdoms::present::surface::Frame drawn(card.width, card.height);
+    map.draw(drawn, card);
+    std::string preview;
+    for (const auto sample :
+         std::span(drawn.pixels(), static_cast<std::size_t>(drawn.pixel_count()))) {
+        const auto colour = oa::kingdoms::present::output::display_colour(sample);
+        for (const int shift : {16, 8, 0})
+            preview.push_back(static_cast<char>(colour >> shift));
+    }
+    OA_CHECK(std::set<char>(preview.begin(), preview.end()).size() > 16);
+    OA_CHECK(pixels_in(listed, 324, 124, 140, 90) == preview);
+    OA_CHECK(colours_in(listed, 380, 222, 100, 16).size() > plain);
+
+    // A log's title names its game. It tells no map, so the card has no picture.
+    std::filesystem::remove(folder / "a.tkd");
+    std::filesystem::copy_file(log, folder / "a.cgr1");
+    const auto relay = shown(10, out);
+    OA_CHECK(colours_in(relay, 130, 115, 160, 22).size() > plain);
+    OA_CHECK(colours_in(relay, 334, 134, 120, 70).size() == 1);
+
+    // Watched twice, imported once.
+    static_cast<void>(shown(65, out));
+    const std::string_view imported = "Imported 1 relay logs into a.tkd.";
+    const auto first = out.find(imported);
+    OA_CHECK(first != std::string::npos);
+    OA_CHECK(out.find(imported, first + 1) == std::string::npos);
+    OA_CHECK(std::filesystem::is_regular_file(folder / "a.tkd"));
+    const auto battle = out.find("Recorded battle at tick 1,");
+    OA_CHECK(battle != std::string::npos);
+    OA_CHECK(out.find("Recorded battle at tick 1,", battle + 1) != std::string::npos);
+}
+
 int main(int argc, char** argv) {
     if (oa::test::game_data_requested(argc, argv)) {
         missing_options_artwork();
         wide_ground_reaches_the_match();
         watching_reaches_the_battle();
+        recordings_of_a_mod_are_listed();
         saved_names_open_the_host_room();
 #ifdef OA_KINGDOMS_TEST_WINDOW
         settings_reach_the_running_game();
@@ -3300,10 +3488,13 @@ int main(int argc, char** argv) {
     expect_refused(present, out, err, "This folder does not hold a Kingdoms installation.");
 
     const std::vector<std::string> honoured{
-        "--game",           "--game-dir", "--skip-intro",   "--mute",         "--preferences-file",
-        "--headless-check", "--frames",   "--snapshot",     "--input-events", "--terrain",
-        "--match-ticks",    "--seed",     "--trace-digest", "--give-orders",  "--resolution",
-        "--play-demo",      "--mutator",  "--no-mutators",  "--user-folder",
+        "--game",         "--game-dir",         "--skip-intro",
+        "--mute",         "--preferences-file", "--headless-check",
+        "--frames",       "--snapshot",         "--input-events",
+        "--terrain",      "--match-ticks",      "--seed",
+        "--trace-digest", "--give-orders",      "--resolution",
+        "--play-demo",    "--net-record",       "--mutator",
+        "--no-mutators",  "--user-folder",
     };
     const int from_options = run_options(empty.path(), honoured, out, err);
     expect_refused(from_options, out, err, "This folder does not hold a Kingdoms installation.");
@@ -3353,6 +3544,7 @@ int main(int argc, char** argv) {
         " asks yet. This start takes only --game, --game-dir, --skip-intro, --mute, "
         "--preferences-file, --headless-check, --frames, --snapshot, --input-events, --terrain, "
         "--match-ticks, --seed, --trace-digest, --give-orders, --resolution, --play-demo, "
+        "--net-record, "
         "--mutator, --no-mutators, --user-folder, --host, --join, --player-name, --game-name, "
         "--game-password, --mod, --mod-dir, --check-map-side, --brain-match, --brain-levels, "
         "--brain-sides, --brain-map and --language.";

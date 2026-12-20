@@ -55,8 +55,9 @@ and OK stay on the parent dialog while the embedded page changes.
 players in turn. Cancel leaves the player's choice alone.
 
 Recordings reads the active folder, newest first within each file type.
-The session supplies the thumbnail, map, player names, duration and any reason
-a file cannot play. Enter, Watch and a double click request playback.
+The session supplies the map, player names, duration and any reason a file
+cannot play, and the map picture of the selected file. A relay log is not
+listed once its recording is beside it. Enter, Watch and a double click request playback.
 A playback refusal opens an OK dialog. Enter confirms deletion and Escape
 keeps the file. The dialog checks that the file is still
 present and unchanged before asking the system to remove it.

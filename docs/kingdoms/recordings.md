@@ -1,0 +1,96 @@
+# Kingdoms recordings
+
+Open Annihilation records the network games you play in Kingdoms and plays
+them back. The other players are not told and nothing extra is sent, so a
+game with players on the original is recorded too. It holds what your
+machine sent and received.
+
+## Recording
+
+**Settings** › **Replays** › [**Record my games**](../settings.md#replays) is
+on until you turn it off. Both games read it, so turning it off in one game
+turns it off in both. A game is recorded from the opening of its battle room.
+
+- Files go in **Recordings** in the Kingdoms folder of your Open Annihilation
+  folder, in a folder named after the mod, or `default` without one.
+- A file is named after the date, time and map: `2026-10-05 1432 Athri Cay.tkd`.
+  If the name is taken, ` (2)` is added.
+- To choose the name, type `.record NAME` in the battle room's chat line and press Enter.
+  `NAME` is one word of at most 31 bytes. The line stays on your machine. `.record` alone goes back to the date, time and map.
+- When the battle opens, the message list says, to you alone, that the game
+  is being recorded and under which name, or why it is not.
+- `--net-record FILE` records the next network game to `FILE`, replacing it,
+  whatever the setting says. A run without a window records only this way.
+
+## Watching
+
+Choose **Recordings** on the Play an Opponent screen, or start the game with
+`--play-demo FILE`. A recording is refused, with the reason, if its map is
+not installed, if it was played with another mod, or if a newer version of
+Open Annihilation made it.
+
+## Core Prime's relay logs
+
+Put a log (`.cgr1`) in the Recordings folder. It is listed as "Core Prime: game N,
+player". The first time you watch it, the game writes a `.tkd` of the same name
+beside it and lists that from then on. Other logs of the same game in the folder
+are joined into it, so put both players' logs there to have the whole game.
+`--play-demo` also plays a log by itself, without writing anything.
+
+## The file
+
+Numbers are little-endian. A text is a 16-bit length and that many bytes of
+UTF-8 or, for a player's name, the bytes the game sent. At most 1024 bytes
+of a header text are kept.
+
+The header:
+
+| Offset | Size | What it holds |
+|---|---|---|
+| 0 | 4 | `TKD1` |
+| 4 | 2 | Version, 1. A reader refuses a later one. |
+| 6 | 2 | Size of the whole header, texts included. The first chunk starts here. |
+| 8 | 8 | When the recording began, in milliseconds since 1970, UTC |
+| 16 | | Five texts: the map, the relay's id for the game, the recording player, the mod's id, and the version of Open Annihilation that wrote the file |
+
+A text is empty when there is nothing to say. An imported log names no map or
+mod; its map is in the records. A later version may add texts at the end.
+
+Chunks follow until the file ends:
+
+| Offset | Size | What it holds |
+|---|---|---|
+| 0 | 1 | Kind |
+| 1 | 1 | Direction, the relay log's own byte; 0 in other chunks |
+| 2 | 2 | 0 |
+| 4 | 4 | Milliseconds since the recording began |
+| 8 | 4 | The tick the recording machine was on, 0 before the battle |
+| 12 | 4 | Size of the payload, at most 1,048,576 |
+| 16 | | The payload |
+
+| Kind | Payload |
+|---|---|
+| 1, player | The player's 32-bit network id, then the name. These come first. |
+| 2, sent | The 32-bit ids of the sender and the recipient (0 for everyone), then the datagram, sealed as the network carries it |
+| 3, received | The same |
+| 4, left | The 32-bit id of a player who was dropped |
+| 5, input | What the recording player did, below |
+| 6, relayed | One payload of a relay log, unchanged |
+| 7, end | Nothing. The tick is the game's last. No chunk follows. |
+
+A reader passes over a kind it does not know. A file without an end, or cut
+inside its last chunk, was left by a crash and plays as far as it goes.
+
+An input is 28 bytes:
+
+| Offset | Size | What it holds |
+|---|---|---|
+| 0 | 1 | 0 the pointer moved, 1 a button went down, 2 a button came up, 3 a key went down, 4 a key came up, 5 a gamepad button went down, 6 a gamepad button came up, 7 the wheel turned |
+| 1 | 1 | Added together: 1 right button, 2 middle button, 4 Shift, 8 Control (Command on a Mac), 16 double click, 32 a finger |
+| 2 | 2 | The key's scancode, 0 for none |
+| 4 | 4 | The key or gamepad button |
+| 8 | 8 | The pointer's column and row on the battle's screen |
+| 16 | 8 | The left and top of the map on screen, in pixels |
+| 24 | 4 | How far the wheel turned, a 32-bit float |
+
+Playback does not use the inputs: the records already hold what they did.

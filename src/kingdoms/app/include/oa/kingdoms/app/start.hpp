@@ -140,6 +140,9 @@ struct Launch {
     MessageSource messages{};
     /// Recording named by `--play-demo`. Empty when this start is not watching one.
     std::filesystem::path play_demo{};
+    /// File named by `--net-record` for the next network game's recording.
+    /// Empty when the option was not given.
+    std::filesystem::path net_record{};
     /// Player name from `--player-name`. Empty when the option was not given.
     std::string host_player{};
     /// Battle name from `--game-name`. Empty when the option was not given.
@@ -225,7 +228,7 @@ struct Launch {
 /// The options this start honours: `--game`, `--game-dir`, `--skip-intro`,
 /// `--mute`, `--preferences-file`, `--headless-check`, `--frames`,
 /// `--snapshot`, `--input-events`, `--terrain`, `--match-ticks`, `--seed`,
-/// `--trace-digest`, `--give-orders`, `--resolution`, `--play-demo`, `--mutator`,
+/// `--trace-digest`, `--give-orders`, `--resolution`, `--play-demo`, `--net-record`, `--mutator`,
 /// `--no-mutators`, `--user-folder`, `--host`, `--join`, `--player-name`,
 /// `--game-name`, `--game-password`, `--mod`, `--mod-dir`, `--check-map-side`,
 /// `--brain-match`, `--brain-levels`, `--brain-sides`, `--brain-map` and

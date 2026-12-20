@@ -140,6 +140,7 @@ template <class Command, class Choose>
         .match_width = size_match ? options.match_width : 0,
         .match_height = size_match ? options.match_height : 0,
         .play_demo = net_options().play_demo,
+        .net_record = net_options().net_record,
         .mod_folder = kingdoms_mod,
         .mutators = options.mutators,
         .mutator_versions = options.mutator_versions,

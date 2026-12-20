@@ -123,7 +123,7 @@ agree that the commands are available; the hack is part of the profile hash.
   `NetMatch::match_rules`; the commands need the recorder's protocol
   (`WireRules::recorder_protocol`) as well.
 - `parse_recorder_command` in
-  [src/netgame/wire/recorder_session.cpp](../../../src/netgame/wire/recorder_session.cpp)
+  [src/netgame/recorder-commands/src/recorder_commands.cpp](../../../src/netgame/recorder-commands/src/recorder_commands.cpp)
   recognises `.give`, `.stopgive`, `.take` and `.takecmd` and keeps the words after them, and
   `recorder_arguments_name` matches a name among them. `RecorderTake` and `RecorderTakeState`
   ([src/netgame/include/oa/netgame/recorder_session.hpp](../../../src/netgame/include/oa/netgame/recorder_session.hpp))
@@ -144,8 +144,8 @@ agree that the commands are available; the hack is part of the profile hash.
   ([src/netgame/match/src/match_binding.cpp](../../../src/netgame/match/src/match_binding.cpp))
   installs.
 - Tests:
-  - `net-wire-rules` (`recorder_take_and_base_commands_parse` in
-    `src/netgame/tests/wire_rules_test.cpp`): names matched as whole words without regard to case,
+  - `net-recorder-commands` (`recorder_take_and_base_commands_parse` in
+    `src/netgame/recorder-commands/tests/recorder_commands_test.cpp`): names matched as whole words without regard to case,
     and `.stopgive`, `.take` and `.takecmd` read.
   - `net-match` (`recorder_take_hands_a_silent_players_units_over` in
     `src/netgame/match/tests/net_match_test.cpp`): `.give`, `.stopgive` and an alliance granting,

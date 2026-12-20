@@ -77,6 +77,11 @@ void bind_host_command(netgame::lobby::HostedNames& launch, HostCommand& command
 /// @return the next team mark in `0..no_team`
 [[nodiscard]] uint8_t next_team(uint8_t current) noexcept;
 
+/// Tells the player what `.record` did.
+/// @param name the name that was given, empty for the date, time and map
+/// @return a sentence for the room's help line
+[[nodiscard]] std::string recording_notice(std::string_view name);
+
 /// Computes the 32-bit password code whose low 16 bits identify a game password.
 ///
 /// Hashes `text` with `oa::formats::tdf::buffer_hash` and folds bit 17 and above

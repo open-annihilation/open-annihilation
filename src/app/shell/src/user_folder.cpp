@@ -12,6 +12,7 @@
 #include <cctype>
 #include <charconv>
 #include <cstddef>
+#include <ctime>
 #include <exception>
 #include <initializer_list>
 #include <optional>
@@ -241,6 +242,35 @@ bool replays_record_setting(const platform::preferences::Values& values) {
     return stored == values.end() || stored->second != "off";
 }
 
+std::string local_time_text(const char* pattern) {
+    const std::time_t now = std::time(nullptr);
+    std::tm parts{};
+#if defined(_WIN32)
+    localtime_s(&parts, &now);
+#else
+    localtime_r(&now, &parts);
+#endif
+    char formatted[64];
+    const auto length = std::strftime(formatted, sizeof formatted, pattern, &parts);
+    return std::string(formatted, length);
+}
+
+std::string recording_file_name(
+    std::string_view date_time, std::string_view map_name, std::string_view extension
+) {
+    std::string name;
+    name.append(date_time);
+    if (!date_time.empty())
+        name.push_back(' ');
+    name.append(map_name);
+    for (auto& c : name)
+        if (c == '/' || c == '\\' || c == ':' || c == '*' || c == '?' || c == '"' || c == '<' ||
+            c == '>' || c == '|' || static_cast<unsigned char>(c) < 0x20)
+            c = '_';
+    name.append(extension);
+    return name;
+}
+
 fs::path recording_file(
     const fs::path& net_record,
     const fs::path& user_folder,
@@ -324,6 +354,15 @@ std::optional<fs::path> entry_without_case(const fs::path& folder, std::string_v
         if (capitals(to_utf8(entry->path().filename())) == wanted)
             return entry->path();
     return std::nullopt;
+}
+
+std::string free_file_name(const std::string& name, const fs::path& folder) {
+    std::vector<std::string> taken;
+    std::error_code error;
+    for (fs::directory_iterator entry{folder, error}, end; !error && entry != end;
+         entry.increment(error))
+        taken.push_back(capitals(to_utf8(entry->path().filename())));
+    return free_file_name(name, taken);
 }
 
 std::string free_file_name(const std::string& name, const std::vector<std::string>& taken) {

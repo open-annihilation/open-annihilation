@@ -17,7 +17,8 @@ The check requires, in each run and on each game:
   the selection line for the monarch's slot;
 - the ground click orders that monarch: its MOVE or ORDER line;
 - the order went on the wire: the other game's copy of that monarch ends
-  the match away from the position it started at.
+  the match away from the position it started at;
+- each game's recording holds its own two clicks, in order and in place.
 """
 
 import argparse
@@ -29,7 +30,7 @@ import shutil
 import subprocess
 import sys
 
-from kingdoms_lan import SEAT, click, fail, play
+from kingdoms_lan import SEAT, click, fail, play, recorded_presses
 import native_offline
 
 KING = (256, 185)  # the local monarch, centred in the opening view
@@ -151,10 +152,17 @@ def main():
     texts, logs = play(
         command,
         args.scratch / "headless",
-        lambda _folder, _name: ["--seed", "7", "--match-ticks", str(TICKS), "--headless-check"],
+        lambda folder, _name: [
+            "--seed", "7", "--match-ticks", str(TICKS), "--headless-check",
+            "--net-record", str(folder / "match.tkd"),
+        ],
         battle_steps(),
-    )
+    )  # fmt: skip
     headless_monarchs = require_click(texts, logs, "headless")
+    for log in logs:
+        presses = recorded_presses(log.parent / "match.tkd")
+        if [(x, y) for _tick, x, y in presses] != [KING, GROUND]:
+            fail(f"headless: {log.stem} recorded other clicks: {presses}", logs)
     text, logs = play_windowed(command, args.scratch / "windowed")
     if "not implemented" in text:
         fail("windowed: the game aborted on an unimplemented call", logs)

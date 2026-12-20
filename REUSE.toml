@@ -232,6 +232,13 @@ path = "src/formats/inno-setup/tests/data/**"
 SPDX-FileCopyrightText = "The Open Annihilation Authors; see COPYRIGHT"
 SPDX-License-Identifier = "GPL-3.0-only"
 
+# The recording of a Kingdoms network game that native-kingdoms-playback-original-hosts
+# plays, as the game wrote it. It holds the players' records and no game data.
+[[annotations]]
+path = "src/kingdoms/app/tests/data/**"
+SPDX-FileCopyrightText = "The Open Annihilation Authors; see COPYRIGHT"
+SPDX-License-Identifier = "GPL-3.0-only"
+
 # Made-up Ridge packages the mutation pipeline tests share. Their text files
 # carry their own header lines; the small pictures, which the tests compare
 # byte for byte, cannot.

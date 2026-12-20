@@ -145,6 +145,9 @@ struct Session {
     void (*host)(void*, const HostedGame&){};
     /// Starts play with the locally chosen recording name, empty for automatic naming.
     void (*play)(void*, std::string_view){};
+    /// Keeps the name `.record` gave the game's recording, empty for automatic
+    /// naming. Called as the line is typed, since the room may start at any time.
+    void (*record)(void*, std::string_view){};
     /// Supplies the next incoming line and its seat, or false when none is queued.
     /// Seat ten identifies a room announcement. Null disables incoming chat.
     bool (*receive_chat)(void*, uint32_t&, std::string&){};
@@ -188,6 +191,9 @@ struct Session {
     uint32_t (*password_code)(const char*){};
     /// Reads the map, players, length and playability of a recording when available.
     void (*describe)(Recording&){};
+    /// Fills in the map picture of the recording the card shows, once each time it
+    /// is selected. A map that is not installed has none.
+    void (*picture)(void*, Recording&){};
     /// Names the command line gave the host form. Empty fields keep the saved text.
     multiplayer::HostCommand command{};
     /// Saved host-form text. A field the command left unset keeps this.

@@ -65,7 +65,8 @@ target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game oa-kingdoms-sim-b
   oa-kingdoms-media-video oa-kingdoms-sim-map oa-kingdoms-sim-scenario oa-kingdoms-sim-economy
   oa-kingdoms-netgame-lobby oa-kingdoms-netgame-records oa-kingdoms-netgame-launch oa-kingdoms-netgame-match-status
   oa-kingdoms-netgame-control oa-kingdoms-netgame-session
-  oa-netgame-socket oa-kingdoms-netgame-transport oa-kingdoms-session-recording
+  oa-netgame-socket oa-netgame-recorder-commands oa-kingdoms-netgame-transport oa-kingdoms-session-recording
+  oa-kingdoms-session-recorder
   oa-kingdoms-core-net oa-kingdoms-sim-ai
   oa::data::mission_bind oa-base-sha256 oa-base-bytes oa-sim-trace-stream
   oa-kingdoms-sim-features-placement oa-kingdoms-present-core oa-sim-occupancy-shared oa-sim-sight oa-sim-feature-lists oa-kingdoms-sim-visibility
@@ -241,8 +242,10 @@ if(BUILD_TESTING)
   add_test(NAME kingdoms-app-playback-refused COMMAND oa-kingdoms-app-playback-test refused)
   add_test(NAME kingdoms-app-playback-speed COMMAND oa-kingdoms-app-playback-test speed)
   add_test(NAME kingdoms-app-playback-notice COMMAND oa-kingdoms-app-playback-test notice)
+  add_test(NAME kingdoms-app-playback-departure COMMAND oa-kingdoms-app-playback-test departure)
   foreach(oa_playback_test kingdoms-app-playback kingdoms-app-playback-relay
-          kingdoms-app-playback-refused kingdoms-app-playback-speed kingdoms-app-playback-notice)
+          kingdoms-app-playback-refused kingdoms-app-playback-speed kingdoms-app-playback-notice
+          kingdoms-app-playback-departure)
     oa_kingdoms_corpus_tests(${oa_playback_test})
     oa_kingdoms_game_data_tests(${oa_playback_test})
   endforeach()
@@ -269,7 +272,7 @@ if(BUILD_TESTING)
   target_include_directories(oa-kingdoms-app-room-team-password-test PRIVATE src)
   target_link_libraries(oa-kingdoms-app-room-team-password-test PRIVATE
     oa-kingdoms-app oa-kingdoms-app-multiplayer-fixture oa-kingdoms-netgame-lobby
-    oa-kingdoms-netgame-session oa-netgame oa-kingdoms-session-recording oa-kingdoms-platform
+    oa-kingdoms-netgame-session oa-netgame oa-kingdoms-session-recorder oa-kingdoms-platform
     oa-kingdoms-data-languages oa-kingdoms-ui-multiplayer oa-kingdoms-ui-screens-loadsave
     oa-kingdoms-ui-screens-multiplayer oa-kingdoms-ui-screens-options
     oa-kingdoms-ui-screens-ingame-menus oa-kingdoms-ui-screens-dialogs oa-kingdoms-ui-screens-movies
@@ -286,10 +289,20 @@ if(BUILD_TESTING)
   add_test(NAME kingdoms-room-team-password COMMAND oa-kingdoms-app-room-team-password-test)
   oa_kingdoms_corpus_tests(kingdoms-room-team-password)
   oa_kingdoms_game_data_tests(kingdoms-room-team-password)
+  add_test(NAME kingdoms-room-recording COMMAND oa-kingdoms-app-room-team-password-test recording)
+  add_test(NAME kingdoms-room-recording-off COMMAND oa-kingdoms-app-room-team-password-test recording-off)
+  add_test(NAME kingdoms-room-recording-named
+    COMMAND oa-kingdoms-app-room-team-password-test recording-named)
+  add_test(NAME kingdoms-room-recording-battle
+    COMMAND oa-kingdoms-app-room-team-password-test recording-battle)
+  foreach(oa_recording_test kingdoms-room-recording kingdoms-room-recording-off
+          kingdoms-room-recording-named kingdoms-room-recording-battle)
+    oa_kingdoms_game_data_tests(${oa_recording_test})
+  endforeach()
   add_executable(oa-kingdoms-app-lan-room-test tests/lan_room_test.cpp)
   target_include_directories(oa-kingdoms-app-lan-room-test PRIVATE src)
   target_link_libraries(oa-kingdoms-app-lan-room-test PRIVATE oa-kingdoms-app oa-kingdoms-media-video
-    oa-test-support oa-options)
+    oa-kingdoms-session-recording oa-test-support oa-options)
   # Four rooms on four loopback addresses settle one battle room.
   add_test(NAME kingdoms-app-lan-room COMMAND oa-kingdoms-app-lan-room-test)
   set_tests_properties(kingdoms-app-lan-room PROPERTIES TIMEOUT 180)
@@ -427,7 +440,8 @@ if(BUILD_TESTING)
   add_executable(oa-kingdoms-app-test tests/runtime_test.cpp)
   target_link_libraries(oa-kingdoms-app-test PRIVATE oa-kingdoms-app oa-kingdoms-ui-gui oa-formats-hpi oa-test-support oa-ui-settings oa-ui-settings-pointer oa-platform-preferences
     oa-kingdoms-present-output oa-kingdoms-present-surface oa-platform-shims oa-platform-display-modes
-    oa-kingdoms-ui-screens-multiplayer
+    oa-kingdoms-ui-screens-multiplayer oa-kingdoms-session-recorder
+    oa-kingdoms-session-recorder-test-relay oa-kingdoms-ui-screens-skirmish
     ${oa_kingdoms_app_test_pattern} oa-options oa-app-automation-input oa-formats-gui oa-test-game-data)
   add_test(NAME kingdoms-app COMMAND oa-kingdoms-app-test)
   add_test(NAME kingdoms-app-options-artwork COMMAND oa-kingdoms-app-test --data)
@@ -798,12 +812,24 @@ if(BUILD_TESTING)
     # through the menus and play 2400 ticks with --give-orders: both place
     # every player at the start the host drew, each sends its monarch
     # against the other's, and the two monarchs meet and hurt each other.
+    # Both record the match, and both recordings play to the same end.
     oa_add_kingdoms_native_check(native-kingdoms-lan-match ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_lan_match.py"
-      --scratch "${oa_kingdoms_checks}/lan-match" --ticks 2400 --fight
+      --scratch "${oa_kingdoms_checks}/lan-match" --ticks 2400 --fight --record
       -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute --headless-check)
     if(TEST native-kingdoms-lan-match)
       set_tests_properties(native-kingdoms-lan-match PROPERTIES TIMEOUT 600)
+    endif()
+    # The guest's recording of a game the original Kingdoms hosted, both monarchs moved and
+    # hurt. The digest is the one the guest printed when the live game ended.
+    oa_add_kingdoms_native_check(native-kingdoms-playback-original-hosts ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_playback.py"
+      --home "${oa_kingdoms_checks}/playback-original-hosts"
+      --recording "${CMAKE_CURRENT_SOURCE_DIR}/tests/data/original-hosts-game.tkd"
+      5000 1b963c553aca5f76
+      -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute)
+    if(TEST native-kingdoms-playback-original-hosts)
+      set_tests_properties(native-kingdoms-playback-original-hosts PROPERTIES TIMEOUT 120)
     endif()
     # Two live matches whose guests go away: one guest falls silent and is
     # counted down and dropped, the other's connection closes. The silent one

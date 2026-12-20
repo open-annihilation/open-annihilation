@@ -81,8 +81,10 @@
 #include "oa/data/languages/language_pack.hpp"
 #include "oa/kingdoms/ui/screens_ingame_menus.hpp"
 #include "oa/kingdoms/session/demo.hpp"
+#include "oa/kingdoms/session/recorder.hpp"
 #include "oa/kingdoms/session/recording.hpp"
 #include "oa/kingdoms/ui/multiplayer.hpp"
+#include "oa/netgame/recorder_commands.hpp"
 #include "oa/kingdoms/ui/screens_multiplayer.hpp"
 #include "oa/platform/preferences.hpp"
 #include "oa/app/shell/user_folder.hpp"
@@ -1721,6 +1723,13 @@ void register_language_hooks() {
     settings::set_kingdoms_language_hooks({speech_for});
 }
 
+/// @return the id of the mod this run plays, empty for none
+std::string played_mod(const Runtime& runtime) {
+    if (runtime.launch && !runtime.launch->mod_id.empty())
+        return runtime.launch->mod_id;
+    return runtime.profile ? runtime.profile->id : std::string{};
+}
+
 /// Readies one recording for watching. The battle is always the recorded map's.
 /// @param runtime the run whose battle will show the recording
 /// @param path recording to watch
@@ -1735,6 +1744,10 @@ std::string ready_watch(
     ready = std::make_unique<Watch>(oa::kingdoms::session::demo::prepare_watch(path));
     if (!ready->problem.empty())
         return ready->problem;
+    const auto mod = played_mod(runtime);
+    if (ready->names_mod && ready->mod != mod)
+        return ready->mod.empty() ? "The recording was played without a mod."
+                                  : "The recording was played with the mod " + ready->mod + ".";
     if (!runtime.terrain_map.empty() && !same_name(runtime.terrain_map, ready->map))
         return "The recording was played on " + ready->map + ".";
     return {};
@@ -2391,6 +2404,8 @@ bool open_panel(
         runtime.pending.push_back(caption.text.text);
     }
     runtime.dialog = next;
+    // The room's panel is made again whenever the other player changes a setting.
+    const auto chat = runtime.menu && runtime.menu->chatting() ? runtime.menu->edit_text() : "";
     // A panel can replace another over the same covered menu. The pointer is
     // where the last live panel left it. A paused battle has neither menu.
     const auto* previous = runtime.menu ? runtime.menu.get() : runtime.covered_menu.get();
@@ -2415,6 +2430,8 @@ bool open_panel(
     else
         runtime.menu =
             std::make_unique<MenuInput>(runtime.panel_root, nullptr, nullptr, runtime.sound.get());
+    if (!chat.empty())
+        runtime.menu->set_chat(chat, {});
     if (runtime.in_setup)
         runtime.menu->bind_skirmish(solo_rules(runtime));
     if (address) {
@@ -2525,6 +2542,57 @@ start_watch(Runtime& runtime, std::unique_ptr<oa::kingdoms::session::demo::Watch
     return {};
 }
 
+/// Fills a row of the Recordings screen from its file.
+/// @param[in,out] item the row, whose file is set
+void describe_listed(multiplayer::Recording& item) {
+    namespace recording = oa::kingdoms::session::recording;
+    recording::Summary seen;
+    if (!recording::summarise_game(item.file, seen)) {
+        const auto read = recording::read_file(item.file);
+        recording::describe_recording(read, seen.players, seen.length, seen.refusal);
+        seen.map = read.map;
+        seen.game = read.game;
+        seen.player = read.player;
+        seen.relayed = read.relayed;
+    }
+    item.map = std::move(seen.map);
+    item.players = std::move(seen.players);
+    item.length = std::move(seen.length);
+    item.refusal = std::move(seen.refusal);
+    item.relay = seen.relayed;
+    if (seen.relayed && !seen.game.empty())
+        item.title =
+            "Core Prime: game " + seen.game + (seen.player.empty() ? "" : ", " + seen.player);
+}
+
+/// Fills in the map picture of the recording the Recordings screen shows.
+/// @param context the run, as the session's owner
+/// @param[in,out] item the recording, whose map is named
+void picture_listed(void* context, multiplayer::Recording& item) {
+    const auto& runtime = *static_cast<const Runtime*>(context);
+    if (!runtime.store)
+        return;
+    ui::screens_skirmish::Preview map;
+    map.read(*runtime.store, item.map, runtime.played_side());
+    if (map.image.palette_indices.empty())
+        return;
+    formats::gui::Widget card{};
+    card.width = 140;
+    card.height = 90;
+    Frame drawn(card.width, card.height);
+    map.draw(drawn, card);
+    item.width = static_cast<uint32_t>(card.width);
+    item.height = static_cast<uint32_t>(card.height);
+    item.thumbnail.clear();
+    for (const auto sample :
+         std::span(drawn.pixels(), static_cast<std::size_t>(drawn.pixel_count()))) {
+        const auto colour = present::output::expand_sample(sample);
+        item.thumbnail.insert(
+            item.thumbnail.end(), {colour.red, colour.green, colour.blue, UINT8_MAX}
+        );
+    }
+}
+
 /// Starts the recording chosen on the Recordings screen.
 /// @param context the run, as the session's owner
 /// @param path recording chosen on the Recordings screen
@@ -2533,8 +2601,20 @@ std::string watch_recording(void* context, const std::filesystem::path& path) {
     auto& runtime = *static_cast<Runtime*>(context);
     if (!runtime.store)
         return "Playback is unavailable.";
+    auto file = path;
+    if (path.extension() == ".cgr1") {
+        auto made = oa::kingdoms::session::recorder::import_relay_log(path, OA_ENGINE_VERSION);
+        if (!made.problem.empty())
+            return made.problem;
+        if (made.logs != 0)
+            runtime.pending.push_back(
+                "Imported " + std::to_string(made.logs) + " relay logs into " +
+                oa::platform::path_to_utf8(made.file.filename()) + "."
+            );
+        file = std::move(made.file);
+    }
     std::unique_ptr<oa::kingdoms::session::demo::Watch> watch;
-    if (auto problem = ready_watch(runtime, path, watch); !problem.empty())
+    if (auto problem = ready_watch(runtime, file, watch); !problem.empty())
         return problem;
     if (auto problem = start_watch(runtime, std::move(watch)); !problem.empty())
         return problem;
@@ -3128,6 +3208,68 @@ bool ask_password(Runtime& runtime, const ui::frontend::messages::ListedGame& ga
     return true;
 }
 
+/// Tells whether the next network game is recorded. A run with no window
+/// records only the file `--net-record` names.
+bool records_network_games(const Runtime& runtime) {
+    if (!runtime.net_record.empty())
+        return true;
+    if (runtime.headless)
+        return false;
+    return oa::app::replays_record_setting(
+        prefs::load(runtime.preferences_file.value_or(prefs::default_file()))
+    );
+}
+
+/// Opens the recording of the game the room has just started, and leaves the
+/// line the battle shows this machine's player about it.
+void open_recording(Runtime& runtime, LanRoom& lan) {
+    if (!lan.listening())
+        return;
+    const auto mod = played_mod(runtime);
+    const auto& asked = runtime.recording_name;
+    const auto name = oa::app::recording_file_name(
+        asked.empty() ? oa::app::local_time_text("%Y-%m-%d %H%M") : std::string{},
+        asked.empty() ? std::string_view(lan.host_info().map_name) : std::string_view(asked),
+        oa::kingdoms::session::recorder::extension
+    );
+    const auto free =
+        oa::app::free_file_name(name, oa::app::recordings_folder(runtime.user_folder, mod));
+    const auto file = oa::app::recording_file(
+        std::exchange(runtime.net_record, {}),
+        runtime.user_folder,
+        mod,
+        oa::platform::path_from_utf8(free)
+    );
+    const auto problem = lan.open_recording(file, mod, OA_ENGINE_VERSION);
+    auto line = problem.empty() ? "This game is being recorded as " +
+                                      oa::platform::path_to_utf8(file.stem()) + "."
+                                : "This game is not being recorded. " + problem;
+    runtime.pending.push_back(line);
+    lan.note_recording(std::move(line));
+}
+
+/// Takes the line typed in the battle room. `.record` stays on this machine.
+bool take_room_line(Runtime& runtime) {
+    const auto typed = runtime.menu->edit_text();
+    const auto start = typed.find_first_not_of(' ');
+    const auto line =
+        start == std::string::npos ? std::string_view{} : std::string_view(typed).substr(start);
+    const auto command = oa::netgame::parse_recorder_command(typed.c_str());
+    std::string notice;
+    if (command.command == oa::netgame::RecorderCommand::record) {
+        runtime.recording_name = command.argument;
+        notice = runtime.lan->listening() ? ui::multiplayer::recording_notice(command.argument)
+                                          : "Recording of network games is off.";
+        runtime.pending.push_back(notice);
+    } else if (!line.empty()) {
+        notice = runtime.lan->send_chat(line);
+        if (notice.empty())
+            notice = line;
+    }
+    runtime.menu->set_chat({}, std::move(notice));
+    return true;
+}
+
 /// Keeps the same connection from Update through Join, and while waiting for a guest.
 bool connect_room(
     Runtime& runtime,
@@ -3192,6 +3334,9 @@ bool connect_room(
         return ask_password(runtime, *lan.selection());
     if (runtime.maps.empty() && !list_maps(runtime))
         return false;
+    if (records_network_games(runtime))
+        lan.listen();
+    runtime.recording_name.clear();
     if (auto error = lan.connect(runtime.maps); !error.empty())
         return connection_error(runtime, std::move(error));
     for (auto& control : runtime.panel_root.children)
@@ -3243,6 +3388,9 @@ void bind_lan(Runtime& runtime) {
         auto& owner = *static_cast<Runtime*>(p);
         if (owner.lan)
             static_cast<void>(owner.lan->send_chat(text));
+    };
+    runtime.session.record = [](void* p, std::string_view name) {
+        static_cast<Runtime*>(p)->recording_name = name;
     };
     runtime.session.receive_chat = [](void* p, uint32_t& seat, std::string& text) {
         auto& owner = *static_cast<Runtime*>(p);
@@ -3305,6 +3453,7 @@ bool poll_room(Runtime& runtime) {
                 ? nullptr
                 : begin_battle(runtime.options, runtime.saves != nullptr, live_pace(runtime));
         runtime.ground.moves = runtime.script.moves;
+        open_recording(runtime, lan);
         std::string report;
         // The host plays its own mutators; a guest plays the host's list.
         const auto room_list = lan.match_mutators();
@@ -4907,6 +5056,7 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     // A dialog takes its own navigation keys before the menu checks accelerators.
     if (runtime.overlay.modal() && key)
         return take_settings_input(runtime, event);
+    const bool chatting = runtime.in_room && runtime.menu->chatting();
     const bool typing = runtime.opponents && event.key >= ' ' && event.key <= '~';
     if (key || event.kind == MenuEvent::Kind::key_up) {
         if (shortcut && !panel && runtime.overlay.settings_shortcut())
@@ -4915,7 +5065,7 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             return false;
         // The address field uses Shift to extend its selection and takes punctuation.
         // Localized Options prompts also use keys outside the menu accelerators.
-        if (!typing && !runtime.entering_address() && !runtime.options_dialog &&
+        if (!typing && !chatting && !runtime.entering_address() && !runtime.options_dialog &&
             (event.key == menu_keys::left_shift || event.key == menu_keys::right_shift ||
              (!event.settings_shortcut && !menu_key(static_cast<uint32_t>(event.key)))))
             return false;
@@ -5272,6 +5422,10 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
                 return connection_error(runtime, std::move(error));
             return open_panel(runtime, "battlemenumulti");
         }
+        break;
+    case MenuAction::chat:
+        if (runtime.in_room)
+            return take_room_line(runtime);
         break;
     case MenuAction::none:
         break;
@@ -6079,15 +6233,13 @@ int started(const Launch& launch, const RunningExtensions* active_extensions = n
     runtime.session.folder = oa::app::recordings_folder(folder, launch.mod_id);
     if (runtime.session.describe == nullptr) {
         runtime.session.describe = [](oa::kingdoms::ui::screens_multiplayer::Recording& item) {
-            const auto read = oa::kingdoms::session::recording::read_file(item.file);
-            oa::kingdoms::session::recording::describe_recording(
-                read, item.players, item.length, item.refusal
-            );
-            item.relay = read.sent_only;
+            describe_listed(item);
         };
     }
     if (runtime.session.watch == nullptr)
         runtime.session.watch = watch_recording;
+    if (runtime.session.context == &runtime)
+        runtime.session.picture = picture_listed;
     CommandMutators command_mutators = resolve_command_mutators(launch, folder);
     if (!command_mutators.error.empty()) {
         write_problem(command_mutators.error);
@@ -6130,6 +6282,7 @@ int started(const Launch& launch, const RunningExtensions* active_extensions = n
     runtime.give_orders = launch.give_orders;
     runtime.ground.presenter = launch.ground;
     runtime.play_demo = launch.play_demo;
+    runtime.net_record = launch.net_record;
     runtime.folder = launch.folder;
     runtime.mod_file = launch.mod_file;
     runtime.check_map_side = launch.check_map_side;
@@ -6319,6 +6472,7 @@ int started(const Launch& launch, const RunningExtensions* active_extensions = n
             {installed.ids, installed.names, installed.details, installed.folders}
         );
         bind_played_profile(runtime);
+        runtime.session.folder = oa::app::recordings_folder(folder, played_mod(runtime));
         drive_game(runtime);
     }
     if (!runtime.reported || runtime.failed) {
@@ -6406,7 +6560,7 @@ int run(const Launch& launch) {
 
 namespace {
 
-constexpr std::array<std::string_view, 32> kHonouredOptions{
+constexpr std::array<std::string_view, 33> kHonouredOptions{
     "--game",
     "--game-dir",
     "--skip-intro",
@@ -6423,6 +6577,7 @@ constexpr std::array<std::string_view, 32> kHonouredOptions{
     "--give-orders",
     "--resolution",
     "--play-demo",
+    "--net-record",
     "--mutator",
     "--no-mutators",
     "--user-folder",
@@ -6491,7 +6646,7 @@ int start_from_command_line(const oa::app::GameStartFacts& facts) {
             " asks yet. This start takes only --game, --game-dir, --skip-intro, --mute, "
             "--preferences-file, --headless-check, --frames, --snapshot, --input-events, "
             "--terrain, --match-ticks, --seed, --trace-digest, --give-orders, --resolution, "
-            "--play-demo, --mutator, --no-mutators, --user-folder, --host, --join, "
+            "--play-demo, --net-record, --mutator, --no-mutators, --user-folder, --host, --join, "
             "--player-name, --game-name, --game-password, --mod, --mod-dir, "
             "--check-map-side, --brain-match, --brain-levels, --brain-sides, "
             "--brain-map and --language."
@@ -6585,6 +6740,7 @@ int start_from_command_line(const oa::app::GameStartFacts& facts) {
     launch.match_height = facts.match_height;
     if (std::ranges::find(facts.command_words, "--play-demo") != facts.command_words.end())
         launch.play_demo = facts.play_demo;
+    launch.net_record = facts.net_record;
     launch.mutators = facts.mutators;
     launch.mutator_versions = facts.mutator_versions;
     if (facts.no_mutators)

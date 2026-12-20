@@ -154,14 +154,4 @@ void recording_add(
 /// @return the bytes, or the container's error
 [[nodiscard]] formats::tad::WriteResult recording_header(const RecordingSetup& setup);
 
-/// Builds the file name an automatic recording takes: the date and time, then the map.
-///
-/// @param date_time the date and time as "YYYY-MM-DD HHMM"; empty leaves the map's name alone
-/// @param map_name the map
-/// @param extension the recorder's automatic extension, such as ".tad"
-/// @return the name, without directories; characters a file name cannot hold become '_'
-[[nodiscard]] std::string recording_file_name(
-    std::string_view date_time, std::string_view map_name, std::string_view extension
-);
-
 } // namespace oa::session::demo

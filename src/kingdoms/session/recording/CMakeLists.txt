@@ -1,13 +1,13 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-# Playback of a recorded Kingdoms game. Reads a relay log or a rig capture.
-add_library(oa-kingdoms-session-recording src/recording.cpp)
+# Reads a recorded Kingdoms game: the engine's own file, a relay log or a rig capture.
+add_library(oa-kingdoms-session-recording src/recording.cpp src/game_file.cpp)
 add_library(oa::kingdoms::session::recording ALIAS oa-kingdoms-session-recording)
 target_include_directories(oa-kingdoms-session-recording PUBLIC include)
 target_link_libraries(oa-kingdoms-session-recording
   PUBLIC oa-kingdoms-netgame-transport oa-kingdoms-netgame-records oa-base-zstd
-  PRIVATE oa-options)
+  PRIVATE oa-base-bytes oa-options)
 target_compile_features(oa-kingdoms-session-recording PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)

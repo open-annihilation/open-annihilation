@@ -26,6 +26,13 @@ struct WatchRecord {
     uint32_t tick{};
 };
 
+/// A player who left the recorded battle.
+struct Departure {
+    /// Index of the player's seat in `Watch::seats`.
+    std::size_t seat{};
+    uint32_t tick{};
+};
+
 /// One recorded player.
 struct WatchSeat {
     /// Network id. The match orders the unit windows by it.
@@ -54,6 +61,12 @@ struct Watch {
     std::string unit_names;
     /// Records the battle takes, in tick order. Records of one tick keep the file's order.
     std::vector<WatchRecord> records;
+    /// Players who left or were dropped during the battle, in order.
+    std::vector<Departure> departures;
+    /// Mod the game was played with, when the file says so.
+    std::string mod;
+    /// True when the file says which mod was played, or that none was.
+    bool names_mod{};
     /// Every record in the file, including those from before the battle.
     int total{};
     /// Unit-state records in the file.
@@ -67,7 +80,7 @@ struct Watch {
 
 /// Reads one recording for watching.
 ///
-/// @param path relay log or packet capture to watch
+/// @param path recorded game, relay log or packet capture to watch
 /// @return the readied watch; `problem` names why it cannot be watched
 [[nodiscard]] Watch prepare_watch(const std::filesystem::path& path);
 
@@ -114,8 +127,16 @@ class Playback {
     /// @param[in,out] game match the recorded players are seated in
     void release_ended_players(KingdomsGame& game) const noexcept;
 
-    /// @return true once every record has been taken
-    [[nodiscard]] bool ended() const noexcept { return next_ == watch_->records.size(); }
+    /// Takes the next player whose departure is due by a tick.
+    ///
+    /// @param tick tick the battle is on
+    /// @return index in `Watch::seats` of the player who left, or -1 for none
+    [[nodiscard]] int next_departure(uint32_t tick) noexcept;
+
+    /// @return true once every record and departure has been taken
+    [[nodiscard]] bool ended() const noexcept {
+        return next_ == watch_->records.size() && next_departure_ == watch_->departures.size();
+    }
 
     /// @return records taken so far
     [[nodiscard]] std::size_t taken() const noexcept { return next_; }
@@ -127,6 +148,7 @@ class Playback {
 
     const Watch* watch_;
     std::size_t next_{};
+    std::size_t next_departure_{};
 };
 
 } // namespace oa::kingdoms::session::demo

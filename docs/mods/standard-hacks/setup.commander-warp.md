@@ -120,7 +120,9 @@ the profile hash, so every machine plays under the same rule.
 - The rule is `MatchRules::setup.commander_warp` (`enabled`, `available`).
   The battle room reads it through `Lobby::rules`, the game through
   `NetMatch::match_rules` (`net_match_bind_rules`).
-- `parse_recorder_command` reads `.cmdwarp`, and
+- `parse_recorder_command`
+  ([src/netgame/recorder-commands/src/recorder_commands.cpp](../../../src/netgame/recorder-commands/src/recorder_commands.cpp))
+  reads `.cmdwarp`, and
   `recorder_apply_host_command` turns the warp on or off, in
   [src/netgame/wire/recorder_session.cpp](../../../src/netgame/wire/recorder_session.cpp).
   In the battle room, `recorder_chat_line` and `commander_warp_available`
@@ -157,7 +159,7 @@ the profile hash, so every machine plays under the same rule.
   done, and `net_match_set_pause` and the pause record's handler end the
   warp on any unpause.
 - Tests:
-  - `net-wire-rules` (`recorder_commands_parse` in
+  - `net-wire-rules` (`recorder_host_commands_apply` in
     `src/netgame/tests/wire_rules_test.cpp`): `.cmdwarp` turns the warp on
     and the next one off.
   - `ui-multiplayer-lobby` (`test_recorder_commands_in_the_battle_room` in

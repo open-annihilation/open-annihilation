@@ -46,11 +46,12 @@ uint32_t net_decode_condenser_frame(
     net::session::Session& session,
     net::TrafficStats& stats,
     uint8_t* packet,
-    uint32_t& size
+    uint32_t& size,
+    const net::NetTransport* wire
 ) noexcept {
     return net::condenser_receive(
         &condenser,
-        net::session::session_transport(&session),
+        wire ? *wire : net::session::session_transport(&session),
         &stats,
         &session.recv_from,
         &session.recv_to,

@@ -228,6 +228,7 @@ struct MenuInput::Records {
     oa_ref32 held_cursor{};
     bool choosing_map{};
     bool entering_address{};
+    bool chatting{};
     oa_ref32 line_edit{};
     oa_ref32 accept{};
     static constexpr uint32_t player_limit = OA_KINGDOMS_PLAYER_NAME_BYTES - 1;
@@ -611,7 +612,7 @@ struct MenuInput::Records {
             return;
         }
         if (same_name(name, "OK")) {
-            action = line_edit ? MenuAction::accept : MenuAction::previous;
+            action = line_edit && !chatting ? MenuAction::accept : MenuAction::previous;
             return;
         }
         if (same_name(name, "ChangeUser")) {
@@ -972,14 +973,18 @@ struct MenuInput::Records {
         for (size_t index = 0; index < children.size(); ++index) {
             const auto& widget = root.children[index];
             const oa_ref32 window = children[index];
-            if (widget.kind == formats::gui::Kind::single_edit &&
-                (same_name(widget.name.text, "PlayerEditName") ||
-                 same_name(widget.name.text, "TCPIPAddress"))) {
+            const bool chat = !setup && !external && !adventure &&
+                              widget.kind == formats::gui::Kind::single_edit &&
+                              same_name(widget.name.text, "Chat");
+            chatting = chatting || chat;
+            if (chat || (widget.kind == formats::gui::Kind::single_edit &&
+                         (same_name(widget.name.text, "PlayerEditName") ||
+                          same_name(widget.name.text, "TCPIPAddress")))) {
                 line_edit = window;
                 if (entering_address)
                     record<netgame::lobby::AddressDialog>(panel).edit = window;
-                constexpr uint32_t address_limit = 253;
-                const auto limit = entering_address ? address_limit : player_limit;
+                constexpr uint32_t long_limit = 253;
+                const auto limit = entering_address || chat ? long_limit : player_limit;
                 auto& edit = record<KingdomsSingleEdit>(window);
                 edit.text.characters = allocate(limit + 1);
                 edit.text.capacity = limit;
@@ -3117,6 +3122,17 @@ bool MenuInput::handle(const MenuEvent& event) {
     message.y = r.pointer_y;
     message.buttons = r.held;
     r.changed = false;
+    const bool empty_line = r.chatting && edit_text().empty();
+    if (r.chatting && !empty_line && event.kind == MenuEvent::Kind::key &&
+        event.key == menu_keys::enter) {
+        r.action = MenuAction::chat;
+        return true;
+    }
+    if (r.chatting && event.kind == MenuEvent::Kind::move)
+        r.notice.clear();
+    // The room's buttons keep the space bar and the arrows until a line is begun.
+    const bool for_buttons = empty_line && (event.key == ' ' || event.key == menu_keys::left ||
+                                            event.key == menu_keys::right);
     if (r.line_edit &&
         (event.kind == MenuEvent::Kind::key || event.kind == MenuEvent::Kind::key_up)) {
         if (event.key == menu_keys::left_shift)
@@ -3124,7 +3140,7 @@ bool MenuInput::handle(const MenuEvent& event) {
         if (event.key == menu_keys::right_shift)
             r.shift_right = event.kind == MenuEvent::Kind::key;
     }
-    if (r.line_edit && event.kind == MenuEvent::Kind::key &&
+    if (r.line_edit && !for_buttons && event.kind == MenuEvent::Kind::key &&
         (event.key == '\b' || (event.key >= ' ' && event.key <= menu_keys::del) ||
          event.key == menu_keys::left || event.key == menu_keys::right)) {
         message.key = desktop_key(event.key);
@@ -3185,6 +3201,19 @@ std::string MenuInput::edit_text() const {
         return {};
     const auto& edit = r.record<KingdomsSingleEdit>(r.line_edit);
     return {reinterpret_cast<const char*>(r.at(edit.text.characters)), edit.text.length};
+}
+
+bool MenuInput::chatting() const noexcept {
+    return records_->chatting;
+}
+
+void MenuInput::set_chat(std::string_view text, std::string notice) {
+    auto& r = *records_;
+    if (!r.chatting)
+        return;
+    gui::set_edit_line(r.record<KingdomsSingleEdit>(r.line_edit), text, r.store);
+    r.notice = std::move(notice);
+    r.help_text = r.notice;
 }
 
 int32_t MenuInput::state(std::size_t index) const {

@@ -234,6 +234,18 @@ Watch prepare_watch(const std::filesystem::path& path) {
         if (seat.described && watch.rules.host == 0)
             watch.rules = seat.info;
     }
+    // An imported relay log does not say which mod was played.
+    watch.names_mod = read.kind == recording::Kind::game && !read.relayed;
+    watch.mod = read.mod;
+    for (const auto& player : read.left) {
+        const auto at = std::ranges::find(watch.seats, player.id, &WatchSeat::id);
+        if (at == watch.seats.end())
+            continue;
+        watch.departures.push_back(
+            {static_cast<std::size_t>(at - watch.seats.begin()), player.tick}
+        );
+        watch.last_tick = std::max(watch.last_tick, player.tick);
+    }
     // Streams of different players interleave in the file a few ticks apart.
     std::ranges::stable_sort(watch.records, {}, &WatchRecord::tick);
     watch.unit_limit = unit_limit(watch);
@@ -305,7 +317,7 @@ std::string seat_players(
 std::size_t Playback::receive(
     uint32_t tick, std::span<uint8_t> packet, KingdomsNetSession& network, uint32_t watcher
 ) noexcept {
-    if (ended())
+    if (next_ == watch_->records.size())
         return 0;
     const auto& record = watch_->records[next_];
     if (record.tick > tick)
@@ -316,6 +328,13 @@ std::size_t Playback::receive(
     const auto size = std::min(packet.size(), record.bytes.size());
     std::memcpy(packet.data(), record.bytes.data(), size);
     return record.bytes.size();
+}
+
+int Playback::next_departure(uint32_t tick) noexcept {
+    if (next_departure_ == watch_->departures.size() ||
+        watch_->departures[next_departure_].tick > tick)
+        return -1;
+    return static_cast<int>(watch_->departures[next_departure_++].seat);
 }
 
 void Playback::release_ended_players(KingdomsGame& game) const noexcept {

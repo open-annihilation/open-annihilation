@@ -1,10 +1,10 @@
 # Playback of a recorded Kingdoms game
 
-Reads a relay log or a rig packet capture, opens each sealed datagram with the Kingdoms condenser, splits it with the Kingdoms record sizes, and sends the opened body again.
+Reads a game Open Annihilation recorded, a relay log or a rig packet capture, opens each sealed datagram with the Kingdoms condenser, splits it with the Kingdoms record sizes, and sends the opened body again.
 
 Target `oa-kingdoms-session-recording`, header `oa/kingdoms/session/recording.hpp`, namespace `oa::kingdoms::session::recording`.
 
-`read_file` and `each_record` recognise two kinds of file. A relay log, including one stored compressed, is one player's sent stream (`sent_only`). A rig capture is the link, not one player's sends: direction 0 is the first IPv4 source in the file and direction 1 is the other. A source that sent no game record yields none. A file that is neither is left unrecognised and does not stop the battle. A recognised file that does not open, that holds a record this game does not accept, or that does not send back to the same bytes, does stop the battle.
+`read_file` and `each_record` recognise three kinds of file. A recorded game (`.tkd`, [its bytes](../../../../docs/kingdoms/recordings.md)) holds what one machine sent, direction 0, and received, direction 1; one cut short by a crash is read as far as it goes. `summarise_game` reads what the recordings list shows of one without opening its records. A relay log, including one stored compressed, is one player's sent stream (`sent_only`). A rig capture is the link, not one player's sends: direction 0 is the first IPv4 source in the file and direction 1 is the other. A source that sent no game record yields none. A file that is none of these is left unrecognised and does not stop the battle. A recognised file that does not open, that holds a record this game does not accept, or that does not send back to the same bytes, does stop the battle.
 
 Sending again means the condenser writes the datagram once more from the opened body. A stored datagram must match the capture byte for byte. A compressed datagram must match, or differ only in the unused literal after the end marker (the engine sends zero there; the capture may hold a leftover). The eight record bodies the field visitor fills are decoded and written again, and the written bytes are compared with the capture. A record whose writer does not emit the captured bytes is counted as owed and named by `owed_reason`. Owed records do not by themselves make the file unreadable.
 

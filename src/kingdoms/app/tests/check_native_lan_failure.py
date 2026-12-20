@@ -16,7 +16,11 @@ same time on Linux.
   20 of the countdown. The rejection (record 0x19 with the guest's player ID
   and reason 6) still goes out to the stopped guest.
 - Gone: the guest's window is closed, so its game leaves the session. The host
-  is told that the player has left and drops the player at once.
+  is told that the player has left and drops the player at once. Both games
+  record this match without being asked to. The guest types `.record` and a
+  name in the battle room: the line is not sent, and the file has that name.
+  The host's file has the date, time and map. It was cut short, and still plays
+  to its last tick, with the player's units gone once the player has left.
 
 In both the host's match ends by its own result, not by a network error. The
 result is not looked at in the first 900 ticks, 30 seconds of play, and the
@@ -31,10 +35,11 @@ from pathlib import Path
 import re
 import shutil
 import signal
+import subprocess
 import sys
 import time
 
-from kingdoms_lan import DRIVERS, addresses, live_steps, start
+from kingdoms_lan import DRIVERS, HOST_BUTTONS, addresses, live_steps, recorded_presses, start
 
 TIMEOUT = 30  # the option's shortest wait
 COUNTDOWN = 20  # seconds the window counts down
@@ -46,6 +51,9 @@ COUNT = re.compile(r"^(.+) will be rejected in (-?\d+) seconds$", re.M)
 DROPPED = re.compile(r"^Kingdoms dropped player (.+) at tick (\d+)\.$", re.M)
 PEER = re.compile(r"^Kingdoms local \d+ remote (\d+)$", re.M)
 LEFT = "The other Kingdoms player left the game."
+NAME = "friday"
+RECORDING = re.compile(r"^This game is being recorded as (.+)\.$", re.M)
+DATED = re.compile(r"\d{4}-\d\d-\d\d \d{4} \S.*")
 MANY_FRAMES = 10_000_000  # the most --frames takes; the check stops the games itself
 TRAFFIC = re.compile(r"^Kingdoms (sent|received) frame ")
 
@@ -66,7 +74,7 @@ def wait_for(found, seconds, process):
     return False
 
 
-def scenario(command, scratch, pair, leave, seconds):
+def scenario(command, scratch, pair, leave, seconds, line=""):
     """Plays one pair until the host's match ends. Returns the host's log and how long the drop took."""
     host_address, guest_address = addresses(pair)
     host, host_log, host_path = start(
@@ -78,7 +86,7 @@ def scenario(command, scratch, pair, leave, seconds):
         if not wait_for(lambda: "Kingdoms host listening" in text_of(host_path), 60, host):
             return None, "the host did not start listening", host_path
         guest, guest_log, guest_path = start(
-            command, scratch / "join", "join", live_steps(False), [],
+            command, scratch / "join", "join", live_steps(False, line), [],
             {**DRIVERS, "OA_KINGDOMS_BIND_ADDRESS": guest_address, "OA_KINGDOMS_JOIN_ADDRESS": host_address},
             frames=MANY_FRAMES, options=OPTIONS,
         )  # fmt: skip
@@ -128,11 +136,49 @@ def silent(command, scratch):
 
 
 def gone(command, scratch):
-    took, problem, path = scenario(command, scratch, 2, signal.SIGTERM, 15)
+    took, problem, path = scenario(command, scratch, 2, signal.SIGTERM, 15, f".record {NAME}")
     text = text_of(path)
     if not problem and (LEFT not in text or COUNT.search(text)):
         problem = "the host was not told that the player left"
-    return "gone", took, problem, path
+    return "gone", took, problem or recordings(command, scratch, path), path
+
+
+def recordings(command, scratch, host_log):
+    """What is wrong with the two recordings the pair made, empty for nothing."""
+    files = {}
+    for name in ("host", "join"):
+        text = text_of(scratch / name / f"{name}.log")
+        found = list((scratch / name).rglob("*.tkd"))
+        told = RECORDING.findall(text)
+        if len(found) != 1 or told != [found[0].stem] or found[0].parent.name != "default":
+            return f"the {name} said it recorded {told} and left {found}"
+        files[name] = found[0]
+    if files["join"].stem != NAME or not DATED.fullmatch(files["host"].stem):
+        return f"the recordings have the wrong names: {files}"
+    if NAME.encode().hex() in text_of(host_log):
+        return "the .record line reached the host"
+    # The host's script goes on pressing where Play was, now in the battle.
+    if HOST_BUTTONS[-1] not in [(x, y) for _tick, x, y in recorded_presses(files["host"])]:
+        return "the host's recording holds none of its clicks in the battle"
+    watch = [
+        *command, "--headless-check", "--preferences-file", str(scratch / "host" / "preferences.conf"),
+        "--play-demo", str(files["host"]), "--match-ticks",
+    ]  # fmt: skip
+    told = re.search(r"The recording ends at tick (\d+)\.", watched([*watch, "1000000"], scratch).stderr)
+    if not told:
+        return "the host's recording does not tell its last tick"
+    result = watched([*watch, told[1]], scratch)
+    units = re.findall(r"^FINAL slot (\d+) ", result.stdout, re.M)
+    if result.returncode or f"Recording ended at tick {told[1]}, " not in result.stdout or len(units) != 1:
+        return f"the host's recording did not end with one monarch: {units}\n{result.stdout[-2000:]}{result.stderr}"
+    return ""
+
+
+def watched(command, scratch):
+    return subprocess.run(
+        command, env=dict(os.environ, HOME=str(scratch / "host"), **DRIVERS),
+        capture_output=True, text=True, errors="replace", timeout=120, check=False,
+    )  # fmt: skip
 
 
 def main():

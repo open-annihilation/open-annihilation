@@ -11,6 +11,7 @@ add_subdirectory(transport)
 add_subdirectory(socket)
 add_subdirectory(match-records)
 add_subdirectory(room-loadout)
+add_subdirectory(recorder-commands)
 add_library(oa-netgame
   network.cpp
   wire/records.cpp
@@ -24,7 +25,7 @@ add_library(oa::netgame ALIAS oa-netgame)
 target_link_libraries(oa-netgame PRIVATE oa-base-game-math oa-base-text oa-present)
 target_include_directories(oa-netgame PUBLIC include)
 target_link_libraries(oa-netgame PUBLIC oa-netgame-transport oa-netgame-socket oa-netgame-match-records
-  oa-base-bytes oa-formats-sqsh oa-options oa-core-types
+  oa-netgame-recorder-commands oa-base-bytes oa-formats-sqsh oa-options oa-core-types
   PRIVATE oa-base-game-loop)
 
 # The frame commands: condenser frames decoded, re-encoded, stored and
@@ -88,7 +89,7 @@ if(BUILD_TESTING)
 
   # The wire forms a mod profile's network rules add.
   add_executable(oa-netgame-wire-rules-test tests/wire_rules_test.cpp)
-  target_link_libraries(oa-netgame-wire-rules-test PRIVATE oa-netgame)
+  target_link_libraries(oa-netgame-wire-rules-test PRIVATE oa-netgame oa-test-support)
   add_test(NAME net-wire-rules COMMAND oa-netgame-wire-rules-test)
   set_tests_properties(net-wire-rules PROPERTIES TIMEOUT 30)
 

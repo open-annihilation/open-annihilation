@@ -55,6 +55,10 @@ namespace oa::kingdoms::present::surface {
 class Frame;
 }
 
+namespace oa::kingdoms::session::recorder {
+struct Input;
+}
+
 namespace oa::kingdoms::sim::combat {
 struct Announcements;
 }
@@ -161,6 +165,28 @@ class LanRoom {
     [[nodiscard]] std::span<const oa::data::mutators::ResolvedMutator> match_mutators() const;
     /// @return true when the other player's machine runs Open Annihilation
     [[nodiscard]] bool engine_peer() const;
+    /// Starts keeping every datagram sent and received, for a recording of the
+    /// game. Nothing reaches the other players. Call before `connect`.
+    void listen();
+    /// @return true while the room keeps what a recording needs
+    [[nodiscard]] bool listening() const;
+    /// Opens the recording's file, once the room has chosen its map and players.
+    /// @param file where the recording goes, replacing a file of that name
+    /// @param mod id of the mod played, empty for none
+    /// @param engine this version of Open Annihilation
+    /// @return why the game is not recorded, empty when it is
+    [[nodiscard]] std::string open_recording(
+        const std::filesystem::path& file, std::string_view mod, std::string_view engine
+    );
+    /// Adds what this machine's player did in the battle to the recording.
+    /// @param input a key, button or pointer event
+    void record_input(const session::recorder::Input& input);
+    /// Sets the line about the recording the battle shows when it opens.
+    /// @param line what to tell this machine's player
+    void note_recording(std::string line);
+    /// Takes the line `note_recording` set.
+    /// @return the line, empty when there is none or it was taken
+    [[nodiscard]] std::string take_recording_note();
     /// Sets the socket interface and directed search target before opening a room.
     /// @param local local interface, empty to listen on all interfaces and route replies automatically
     /// @param target host address, empty for a subnet search, unused by a host

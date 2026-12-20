@@ -28,6 +28,9 @@
 #include "oa/kingdoms/netgame/control.hpp"
 #include "oa/kingdoms/netgame/lobby/battle_room.hpp"
 #include "oa/kingdoms/netgame/session.hpp"
+#include "oa/kingdoms/session/recorder.hpp"
+#include "oa/kingdoms/session/recording.hpp"
+#include "oa/kingdoms/session/recording/game_file.hpp"
 #include "oa/kingdoms/netgame/lobby/roster.hpp"
 #include "oa/kingdoms/netgame/lobby/seats.hpp"
 #include "oa/kingdoms/sim/combat.hpp"
@@ -277,6 +280,11 @@ struct LanRoom::Room : MatchState {
     // Frames from players the session has not listed yet, with their senders.
     std::vector<std::pair<uint32_t, std::vector<uint8_t>>> early;
     std::string player_name, game_title;
+    /// Keeps the game for a recording. Null when it is not recorded.
+    std::unique_ptr<oa::kingdoms::session::recorder::Recorder> recorder;
+    /// The last datagram taken from the socket, sealed as it arrived.
+    std::vector<uint8_t> arrived;
+    std::string recording_note;
     bool game_named{};
     std::string received{};
     // Each machine lists its own controller first and the other players
@@ -327,6 +335,8 @@ struct LanRoom::Room : MatchState {
     }
 
     ~Room() {
+        if (recorder)
+            recorder->finish(game.sim_tick);
         if (connected)
             sock::host_close(&socket);
     }
@@ -538,6 +548,10 @@ struct LanRoom::Room : MatchState {
             self.failed = true;
             return;
         }
+        if (self.recorder && to != self.local_id)
+            self.recorder->sent(
+                self.game.sim_tick, from, to, {self.condenser.frame, stats.condensed_bytes - before}
+            );
         const bool agreement = size > wire::frame_header_bytes &&
                                data[wire::frame_header_bytes] == wire::presence_record_type;
         self.out << (to == self.local_id ? "Kingdoms local frame "
@@ -965,6 +979,8 @@ struct LanRoom::Room : MatchState {
 
     /// Drops a rejected or disconnected seat and updates host ownership on handover.
     void drop_seat(uint32_t id) {
+        if (recorder)
+            recorder->left(game.sim_tick, id);
         if (const auto slot = seat_of(id); slot != seat_limit)
             out << "Kingdoms dropped player " << game.players[slot].name << " at tick "
                 << game.sim_tick << ".\n";
@@ -1317,8 +1333,27 @@ struct LanRoom::Room : MatchState {
         }
         sock::host_pump(&socket, wait);
         auto size = static_cast<uint32_t>(packet.size());
+        // Opening a datagram changes its bytes, so a recording copies them first.
+        const wire::NetTransport arrivals{
+            this,
+            nullptr,
+            [](void* context, uint32_t* from, uint32_t* to, uint8_t* buffer, uint32_t* length) {
+                auto& self = *static_cast<Room*>(context);
+                const auto link = session::session_transport(&self.connection);
+                const auto status = link.receive(link.context, from, to, buffer, length);
+                self.arrived.clear();
+                if (status == wire::transport_result::ok)
+                    self.arrived.assign(buffer, buffer + *length);
+                return status;
+            }
+        };
         const auto decoded = transport::net_decode_condenser_frame(
-            condenser, connection, delivery.traffic, packet.data(), size
+            condenser,
+            connection,
+            delivery.traffic,
+            packet.data(),
+            size,
+            recorder ? &arrivals : nullptr
         );
         if (decoded == wire::transport_result::no_messages) {
             wire_empty = true;
@@ -1358,6 +1393,8 @@ struct LanRoom::Room : MatchState {
         }
         if (connection.recv_from == local_id)
             return true;
+        if (recorder)
+            recorder->received(game.sim_tick, connection.recv_from, connection.recv_to, arrived);
         // Seat any player who has arrived before reading records about them.
         // A new guest's own records can come before the session lists that
         // guest: keep them until it does.
@@ -1734,6 +1771,58 @@ bool LanRoom::password(std::string_view text) {
         return false;
     ui::multiplayer::apply_game_password(r.info[Room::local], text);
     return true;
+}
+
+void LanRoom::listen() {
+    room->recorder = std::make_unique<oa::kingdoms::session::recorder::Recorder>();
+}
+
+bool LanRoom::listening() const {
+    return room->recorder != nullptr;
+}
+
+std::string LanRoom::open_recording(
+    const std::filesystem::path& file, std::string_view mod, std::string_view engine
+) {
+    auto& r = *room;
+    if (!r.recorder)
+        return "The battle room was not kept.";
+    const auto& host = host_info();
+    const std::string_view map(host.map_name, strnlen(host.map_name, sizeof host.map_name));
+    std::vector<oa::kingdoms::session::recording::NamedPlayer> players;
+    for (const auto& seat : std::span(r.game.players).first(seat_limit))
+        if (seat.occupied)
+            players.push_back(
+                {seat.directplay_id, {seat.name, strnlen(seat.name, sizeof seat.name)}}
+            );
+    auto problem = r.recorder->open(
+        {.started_ms = {},
+         .map = std::string(map),
+         .game = {},
+         .player = r.player_name,
+         .mod = std::string(mod),
+         .engine = std::string(engine)},
+        players,
+        file
+    );
+    if (!problem.empty()) {
+        r.recorder.reset();
+        return problem;
+    }
+    return {};
+}
+
+void LanRoom::record_input(const oa::kingdoms::session::recorder::Input& input) {
+    if (room->recorder)
+        room->recorder->input(room->game.sim_tick, input);
+}
+
+void LanRoom::note_recording(std::string line) {
+    room->recording_note = std::move(line);
+}
+
+std::string LanRoom::take_recording_note() {
+    return std::exchange(room->recording_note, {});
 }
 
 std::string LanRoom::connect(std::span<const std::string> maps) {

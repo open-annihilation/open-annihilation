@@ -397,20 +397,4 @@ bool recording_stream_to(
     return true;
 }
 
-std::string recording_file_name(
-    std::string_view date_time, std::string_view map_name, std::string_view extension
-) {
-    std::string name;
-    name.append(date_time);
-    if (!date_time.empty())
-        name.push_back(' ');
-    name.append(map_name);
-    for (auto& c : name)
-        if (c == '/' || c == '\\' || c == ':' || c == '*' || c == '?' || c == '"' || c == '<' ||
-            c == '>' || c == '|' || static_cast<unsigned char>(c) < 0x20)
-            c = '_';
-    name.append(extension);
-    return name;
-}
-
 } // namespace oa::session::demo

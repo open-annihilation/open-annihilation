@@ -15,9 +15,10 @@ namespace oa::kingdoms::session::recording {
 
 /// Which captured file a read recognised.
 enum class Kind {
-    unrecognized, ///< not a relay log or a packet capture
+    unrecognized, ///< none of the files below
     relay,        ///< a relay log, including one stored compressed
-    capture       ///< a packet capture
+    capture,      ///< a packet capture
+    game          ///< a game Open Annihilation recorded, or imported from relay logs
 };
 
 /// One record, in the order the file holds it. The bytes view lasts for the callback only.
@@ -57,13 +58,29 @@ struct NamedPlayer {
     std::string name;
 };
 
+/// A player who left or was dropped, and the recording machine's tick then.
+struct DepartedPlayer {
+    uint32_t id{};
+    uint32_t tick{};
+};
+
 /// What a read of one captured file found.
 struct Read {
     Kind kind{Kind::unrecognized};
     /// True for a relay log: the file is that player's sent stream. A rig capture is not.
     bool sent_only{};
-    /// Player named by a relay log. Empty for a packet capture.
+    /// Player whose machine or relay log holds the records. Empty for a packet capture.
     std::string player;
+    /// Map a recorded game names. Empty for any other file.
+    std::string map;
+    /// Mod a recorded game was played with. Empty for none and for any other file.
+    std::string mod;
+    /// The relay's id for the game. Empty for a local network game and a packet capture.
+    std::string game;
+    /// True when the records came through Core Prime's relay log, imported or not.
+    bool relayed{};
+    /// Players a recorded game saw leave, in order.
+    std::vector<DepartedPlayer> left;
     /// Every player the file's session messages name, in the order they arrive.
     /// The host's and each guest's join message name their player.
     std::vector<NamedPlayer> named;
@@ -111,6 +128,25 @@ struct PlayChoice {
     std::string line;
 };
 
+/// What the recordings list shows of a recorded game.
+struct Summary {
+    std::string map;     ///< the map's name
+    std::string players; ///< the players, separated by commas
+    std::string length;  ///< the last tick, empty when the game was cut short
+    std::string game;    ///< the relay's id for the game, empty for a local network game
+    std::string player;  ///< the player whose machine or relay log it is
+    std::string refusal; ///< why it cannot be played, empty when its header can be read
+    bool relayed{};      ///< it was made from Core Prime's relay logs
+};
+
+/// Reads what the list shows of a recorded game without opening its records,
+/// so a folder of long games lists at once.
+///
+/// @param path a file
+/// @param[out] summary what the file says of its game
+/// @return false when the file is not a recorded game
+[[nodiscard]] bool summarise_game(const std::filesystem::path& path, Summary& summary);
+
 /// Decides whether a named recording stops the battle before it starts.
 [[nodiscard]] inline PlayChoice play_choice(const Read& read) {
     PlayChoice choice;
@@ -126,6 +162,7 @@ struct PlayChoice {
 }
 
 /// Fills the recording list from a read. An unrecognised file is left as it was.
+/// A recorded game shows every player it names, any other file its own player.
 inline void describe_recording(
     const Read& read, std::string& players, std::string& length, std::string& refusal
 ) {
@@ -133,6 +170,16 @@ inline void describe_recording(
         return;
     if (!read.player.empty())
         players = read.player;
+    if (read.kind == Kind::game && !read.named.empty()) {
+        players.clear();
+        for (std::size_t i = 0; i < read.named.size(); ++i) {
+            bool told = false;
+            for (std::size_t earlier = 0; earlier < i; ++earlier)
+                told = told || read.named[earlier].id == read.named[i].id;
+            if (!told)
+                players += (players.empty() ? "" : ", ") + read.named[i].name;
+        }
+    }
     if (!read.length.empty())
         length = read.length;
     if (!read.acceptable())
@@ -142,11 +189,11 @@ inline void describe_recording(
 /// Why a record of this type is not written again, or null when the field visitor writes it.
 [[nodiscard]] const char* owed_reason(uint8_t type) noexcept;
 
-/// Reads a relay log or a packet capture, and calls `fn` with each record in order.
+/// Reads a recorded game, a relay log or a packet capture, and calls `fn` with each record in order.
 ///
 /// `fn` returns false to stop. A relay log is one player's sent stream. A rig capture
-/// is the link, and `direction` separates its IPv4 sources. Watching the match is not
-/// implemented.
+/// is the link, and `direction` separates its IPv4 sources. A recorded game holds what one
+/// machine sent (direction 0) and received (1).
 ///
 /// @param path file to read
 /// @param fn called with each record; the record's bytes last for that call only
@@ -154,7 +201,7 @@ inline void describe_recording(
 template <class F>
 [[nodiscard]] Read each_record(const std::filesystem::path& path, F&& fn);
 
-/// Reads a relay log or a packet capture from disk.
+/// Reads a recorded game, a relay log or a packet capture from disk.
 ///
 /// @param path file to read
 /// @return what the file holds; an unrecognised file has kind `unrecognized`

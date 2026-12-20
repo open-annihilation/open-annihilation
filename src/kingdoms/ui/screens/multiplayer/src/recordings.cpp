@@ -192,6 +192,7 @@ void Recordings::select(int row) {
 
 void Recordings::read(const Session& session) {
     files.clear();
+    pictured.clear();
     refused = false;
     hover.clear();
     held.clear();
@@ -208,6 +209,9 @@ void Recordings::read(const Session& session) {
             const bool relay = path.extension() == ".cgr1";
             if ((!relay && path.extension() != ".tkd") ||
                 !fs::is_regular_file(it->symlink_status(fault)))
+                continue;
+            // Watching a relay log leaves a recording of its game beside it.
+            if (relay && fs::is_regular_file(fs::path(path).replace_extension(".tkd"), fault))
                 continue;
             Recording item;
             item.file = path;
@@ -282,7 +286,11 @@ Action Recordings::press(std::string_view name, bool twice, std::string& value) 
     return Action::none;
 }
 
-void Recordings::draw(present::surface::Frame& frame, bool list, const fs::path& folder) {
+void Recordings::draw(present::surface::Frame& frame, bool list, const Session& session) {
+    if (list && session.picture && !files.empty() && pictured != files[selected].file) {
+        pictured = files[selected].file;
+        session.picture(session.context, files[selected]);
+    }
     const ToneSetGuard tone(ToneSet::kingdoms);
     if (!fonts)
         fonts = oa::platform::text_font::FontStack::open(
@@ -322,7 +330,7 @@ void Recordings::draw(present::surface::Frame& frame, bool list, const fs::path&
     fill_corner_rect(c, {539, 57, 6, 6}, 3, shadow);
     fill_rect(c, {542, 57, 2, 2}, paper);
     if (list)
-        dialog(c, *this, folder);
+        dialog(c, *this, session.folder);
     std::size_t offset = 0;
     for (int y = 0; y < frame.height(); ++y)
         for (int x = 0; x < frame.width(); ++x, offset += 4)

@@ -1032,7 +1032,13 @@ void search_and_join(oa::AssetStore& store) {
     std::memcpy(games[2].game, "Night", 6);
     std::memcpy(games[2].host, "Bea", 4);
     std::memcpy(games[2].map, "Cay", 4);
-    Screens s(store, settings());
+    std::string recorded;
+    auto naming = settings();
+    naming.context = &recorded;
+    naming.record = [](void* context, std::string_view name) {
+        *static_cast<std::string*>(context) = name;
+    };
+    Screens s(store, naming);
     s.discovered(games);
     OA_CHECK(s.controls()[index_of(s, "Game")].texts.at(1).text.text == "");
     const auto& list = s.controls()[index_of(s, "GameList")];
@@ -1063,6 +1069,11 @@ void search_and_join(oa::AssetStore& store) {
     type(s, ".record Sunday");
     OA_CHECK(s.key(13) == Action::none);
     OA_CHECK(s.value() == "Sunday");
+    OA_CHECK(recorded == "Sunday");
+    OA_CHECK(
+        s.controls()[index_of(s, "HelpText")].texts.at(1).text.text ==
+        "The recording will be named Sunday."
+    );
     type(s, ".recording");
     OA_CHECK(s.key(13) == Action::chat);
     OA_CHECK(s.value() == ".recording");
@@ -2942,6 +2953,8 @@ void recording_rows(oa::AssetStore& store) {
         std::ofstream(file) << i;
         fs::last_write_time(file, recent - 1h * i);
     }
+    // A relay log whose recording is there already is not listed beside it.
+    std::ofstream(path / "Round 0.cgr1") << "log";
     Screens s(store, session);
     OA_CHECK(s.open("oa_recordings"));
     OA_CHECK(s.notice().empty());
@@ -3052,6 +3065,13 @@ void recordings(oa::AssetStore& store) {
         if (item.relay)
             item.refusal = "Map missing";
     };
+    std::vector<fs::path> pictured;
+    session.context = &pictured;
+    session.picture = [](void* context, mp::Recording& item) {
+        static_cast<std::vector<fs::path>*>(context)->push_back(item.file.filename());
+        item.width = item.height = 1;
+        item.thumbnail = {UINT8_MAX, 0, 0, UINT8_MAX};
+    };
     Screens s(store, session);
     OA_CHECK(!s.controls().empty());
     present::surface::Frame normal(640, 480), over(640, 480), pressed(640, 480);
@@ -3128,8 +3148,13 @@ void recordings(oa::AssetStore& store) {
     OA_CHECK(s.key(0x40000052) == Action::none);
     OA_CHECK(s.key(13) == Action::watch);
     OA_CHECK(fs::path(s.value()).filename() == "one.tkd");
+    pictured.clear();
     present::surface::Frame frame(640, 480);
     s.draw(frame);
+    s.draw(frame);
+    OA_CHECK(pictured == std::vector<fs::path>{"one.tkd"});
+    constexpr uint16_t red = 0xfc00;
+    OA_CHECK(frame.pixels()[169 * 640 + 394] == red);
     OA_CHECK(caption_drawn(frame, 324, 222, 208, 16));
     OA_CHECK(caption_drawn(frame, 324, 240, 208, 16));
     OA_CHECK(caption_drawn(frame, 324, 258, 208, 16));
@@ -3155,6 +3180,10 @@ void recordings(oa::AssetStore& store) {
     fs::remove(path / "three.cgr1");
     OA_CHECK(tap(s, 514, 33) == Action::none);
     OA_CHECK(s.key(0x40000051) == Action::none);
+    // The screen opened again shows its picture again.
+    pictured.clear();
+    s.draw(frame);
+    OA_CHECK(pictured == std::vector<fs::path>{"one.tkd"});
     OA_CHECK(s.key(13) == Action::watch);
     OA_CHECK(fs::path(s.value()).filename() == "one.tkd");
     OA_CHECK(tap(s, 100, 385) == Action::none);
@@ -3961,8 +3990,18 @@ int main(int argc, char** argv) {
         room_chat_names(store);
         battle_controls(store);
         hosting(store);
+#if defined(__linux__)
+        // Deleted recordings go to a trash of this run's own. The player's trash
+        // takes a file name no more than a thousand times.
+        const auto trash = oa::test::make_scratch_directory("kingdoms-recordings-trash");
+        OA_CHECK(::setenv("XDG_DATA_HOME", trash.c_str(), 1) == 0);
+#endif
         recordings(store);
         recording_rows(store);
+#if defined(__linux__)
+        ::unsetenv("XDG_DATA_HOME");
+        std::filesystem::remove_all(trash);
+#endif
         from_main_menu();
 #if defined(__linux__)
         interactive_lan();

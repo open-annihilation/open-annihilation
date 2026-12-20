@@ -181,6 +181,7 @@ enum class MenuAction : uint8_t {
     join,
     toggle_ready,
     play,
+    chat,
     previous,
 };
 
@@ -467,7 +468,16 @@ class MenuInput {
     /// @return the edit, or null if this child has no edit buffer
     [[nodiscard]] KingdomsSingleEdit* single_edit(std::size_t index);
 
-    /// Returns the player name or search address typed into the current dialog.
+    /// Tells whether this is the battle room, whose keys write a chat line.
+    [[nodiscard]] bool chatting() const noexcept;
+
+    /// Replaces the battle room's chat line and shows a notice in the help line.
+    /// The notice stays until the pointer moves. Other panels ignore the call.
+    /// @param text the line to go on writing, empty once a line has been taken
+    /// @param notice what to show, empty for the help of the control under the pointer
+    void set_chat(std::string_view text, std::string notice);
+
+    /// Returns the player name, search address or chat line typed into the current dialog.
     /// @return text from the single-line edit, empty on other screens
     [[nodiscard]] std::string edit_text() const;
 

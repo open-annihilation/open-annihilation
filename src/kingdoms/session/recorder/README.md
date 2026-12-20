@@ -1,7 +1,12 @@
-# Recording a Kingdoms game as it is played
+# Recording a Kingdoms network game
 
-Recording a Kingdoms game as it is played. The library is registered. The behaviour is not in it yet.
+Keeps every datagram a network game sends and receives, sealed as the network carries it, with what this machine's player did. Nothing is sent to the other players. [Kingdoms recordings](../../../../docs/kingdoms/recordings.md) gives the file's bytes.
 
 Target `oa-kingdoms-session-recorder`, header `oa/kingdoms/session/recorder.hpp`, namespace `oa::kingdoms::session::recorder`.
 
-`module_present` reports that the library is linked. The test `kingdoms-session-recorder` checks that.
+- `Recorder` listens from the opening of the battle room. It holds the room's datagrams in memory, up to 16 MB, because the file is named after the map and the room may close without a game. `open` writes them out, and each later datagram goes to the file. The file is brought up to date about once a second, so a crash leaves a recording that plays as far as it goes. A failed write ends the recording and never the game.
+- `import_relay_log` turns a log of Core Prime's relay into the same file beside it, joined with the folder's other logs of that game.
+
+The network room (`LanRoom` in `src/kingdoms/app`) owns the recorder and hands it the datagrams. The format itself is in `oa/kingdoms/session/recording/game_file.hpp`, which the reader shares.
+
+The test `kingdoms-session-recorder` records the corpus's relay game again and requires every record back unchanged.

@@ -273,6 +273,22 @@ recordings_partial_root(const std::filesystem::path& user_folder);
 /// @return false only when replays_record_preference is the word `off`
 [[nodiscard]] bool replays_record_setting(const platform::preferences::Values& values);
 
+/// Formats the local date and time for a recording.
+///
+/// @param pattern strftime pattern
+/// @return the text
+[[nodiscard]] std::string local_time_text(const char* pattern);
+
+/// Builds the file name an automatic recording takes: the date and time, then the map.
+///
+/// @param date_time the date and time as "YYYY-MM-DD HHMM"; empty leaves the map's name alone
+/// @param map_name the map, or the name .record gave
+/// @param extension the recording's extension, such as ".tad"
+/// @return the name, with every character a file name may not hold written as '_'
+[[nodiscard]] std::string recording_file_name(
+    std::string_view date_time, std::string_view map_name, std::string_view extension
+);
+
 /// Returns the file a network game's recording is written to: the file
 /// --net-record or --record-game names, as it is given, else the file of that name in the
 /// folder of the mod played in Recordings (recordings_folder).
@@ -363,6 +379,15 @@ struct SavesMove {
 /// @return the free name
 [[nodiscard]] std::string
 free_file_name(const std::string& name, const std::vector<std::string>& taken);
+
+/// Returns a name for a file that takes no name the folder holds now, as the
+/// free_file_name above does.
+///
+/// @param name the file's name
+/// @param folder the folder; one that is missing or cannot be listed holds none
+/// @return the free name
+[[nodiscard]] std::string
+free_file_name(const std::string& name, const std::filesystem::path& folder);
 
 /// Moves the files of an earlier saves folder into a Saves folder, never
 /// overwriting one: a name the Saves folder holds already, matched without

@@ -124,6 +124,10 @@ struct Runtime {
     bool note_help{};
     /// Recording this run is watching. Empty while the player is in the battle.
     std::filesystem::path play_demo{};
+    /// File `--net-record` named for the next network game's recording.
+    std::filesystem::path net_record{};
+    /// Name typed with `.record` for the recording of the game in the battle room.
+    std::string recording_name{};
     /// Recording readied for watching in this run's battle, when watching.
     std::unique_ptr<oa::kingdoms::session::demo::Watch> watch{};
     /// F2 is showing the playback menu over the battle.

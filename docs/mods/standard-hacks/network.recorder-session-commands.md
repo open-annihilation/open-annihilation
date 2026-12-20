@@ -92,17 +92,18 @@ profile hash.
 - The profile's `network.recorder_session_commands` (`enabled` and
   `available`) becomes `WireRules::recorder_session_commands` in
   `src/app/netgame/wire_rules_binding.cpp`.
-- `parse_recorder_command`, `recorder_session_command` and
+- `parse_recorder_command` and `recorder_session_command` in
+  `src/netgame/recorder-commands/src/recorder_commands.cpp` read and
+  classify the commands (`RecorderCommand`), and
   `recorder_apply_host_command` in `src/netgame/wire/recorder_session.cpp`
-  read and classify the commands (`RecorderCommand` in
-  `src/netgame/include/oa/netgame/recorder_session.hpp`).
+  applies the host's.
 - `recorder_chat_line` in `src/ui/frontend-multiplayer/src/battleroom.cpp`
   handles the battle room. `recorder_chat_line`,
   `net_match_recorder_start` and the `pause_speed` record handler in
   `src/netgame/match/src/net_match.cpp` handle the game.
 - Tests:
-  - `recorder_commands_parse` in `net-wire-rules`
-    (`src/netgame/tests/wire_rules_test.cpp`).
+  - `recorder_commands_parse` in `net-recorder-commands`
+    (`src/netgame/recorder-commands/tests/recorder_commands_test.cpp`).
   - `autopause_holds_for_the_host` and
     `recorder_session_commands_in_the_match` in `net-match`
     (`src/netgame/match/tests/net_match_test.cpp`).

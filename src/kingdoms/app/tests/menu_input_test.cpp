@@ -31,6 +31,7 @@
 #include "oa/test/scratch_directory.hpp"
 
 #include <cstring>
+#include "oa/app/shell/user_folder.hpp"
 #include "oa/platform/preferences.hpp"
 
 #include "oa/formats/gui.hpp"
@@ -462,6 +463,14 @@ void settings_sections_on_both_menus() {
             return oa::test::overlay_control(overlay, name).has_value();
         };
         OA_CHECK(!available("settings.common.record"));
+        // Both games record by the one setting on the shared page.
+        press("settings.nav.replays");
+        OA_CHECK(control("settings.record-games").checked);
+        press("settings.record-games");
+        press("settings.ok");
+        OA_CHECK(!oa::app::replays_record_setting(prefs::load(profile)));
+        OA_CHECK(overlay.open_settings());
+        OA_CHECK(!control("settings.record-games").checked);
         using Key = settings::Key;
         press("settings.nav.graphics");
         for (auto [item, caption] :
@@ -514,6 +523,7 @@ void settings_sections_on_both_menus() {
                             {std::string(stored::max_frame_rate), "75"},
                             {std::string(stored::menu_scaling), "whole-steps"},
                             {std::string(stored::native_density), "1"},
+                            {std::string(stored::replays_record), "off"},
                             {std::string(stored::screen_size), "desktop"},
                             {std::string(stored::vertical_sync), "1"},
                             {std::string(stored::window_frame), "always-shown"},
@@ -1740,6 +1750,50 @@ void player_names_follow_the_edit_control() {
     OA_CHECK(full.edit_text() == "abcdefghijklmnopqrstuvwxyz01236");
 }
 
+/// The battle room's chat line takes typing beside the panel's buttons.
+void the_room_line_shares_the_keys_with_the_buttons() {
+    constexpr int32_t left = 0x40000050;
+    auto root = control(gui::Kind::panel, "BattleMenuMulti", 0, 0, 640, 480, 1, 2, {}, "");
+    root.children.push_back(
+        control(gui::Kind::button, "Play", 482, 349, 39, 51, 0, 3, {"", "", ""}, "Start the battle")
+    );
+    root.children.push_back(
+        control(gui::Kind::single_edit, "Chat", 129, 126, 141, 24, 1, 2, {}, "")
+    );
+    MenuInput menu(root);
+    OA_CHECK(menu.chatting());
+    // No line is begun by the keys that press and move between the buttons.
+    OA_CHECK(!menu.handle(key(13)) || menu.take_action() != MenuAction::chat);
+    (void)menu.handle(key(' '));
+    (void)menu.handle(key(left));
+    OA_CHECK(menu.edit_text().empty());
+    (void)menu.take_action();
+    for (char c : std::string_view("gg b"))
+        (void)menu.handle(key(c));
+    (void)menu.handle(key(left));
+    (void)menu.handle(key('m'));
+    OA_CHECK(menu.edit_text() == "gg mb");
+    OA_CHECK(menu.handle(key(13)));
+    OA_CHECK(menu.take_action() == MenuAction::chat);
+    OA_CHECK(menu.edit_text() == "gg mb");
+
+    // The answer to a line takes the help line until the pointer moves.
+    menu.set_chat("", "Recording as Sunday");
+    OA_CHECK(menu.edit_text().empty());
+    OA_CHECK(menu.help_text() == "Recording as Sunday");
+    (void)menu.handle(key(left));
+    OA_CHECK(menu.help_text() == "Recording as Sunday");
+    (void)menu.handle({MenuEvent::Kind::move, 1, 1});
+    OA_CHECK(menu.help_text().empty());
+
+    // Another panel's lines are not the room's.
+    root.children.back().name = span("PlayerEditName");
+    MenuInput other(root);
+    OA_CHECK(!other.chatting());
+    other.set_chat("x", "y");
+    OA_CHECK(other.edit_text().empty() && other.help_text().empty());
+}
+
 void captions_and_keys_are_translated() {
     using oa::kingdoms::app::cross_platform_caption;
     using oa::kingdoms::app::menu_key;
@@ -2115,6 +2169,7 @@ int main() {
     information_request();
     escape_clicks_what_the_help_text_names();
     player_names_follow_the_edit_control();
+    the_room_line_shares_the_keys_with_the_buttons();
     captions_and_keys_are_translated();
     the_input_file_is_read_step_by_step();
     result_help_and_activation_follow_the_pointer();

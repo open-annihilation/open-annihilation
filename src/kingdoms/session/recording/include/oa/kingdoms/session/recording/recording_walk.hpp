@@ -104,14 +104,21 @@ class Frames {
     std::unique_ptr<Pipe> pipe_;
 };
 
+/// What a relay log says of its game.
+struct Cgr1Header {
+    uint64_t started_ms{}; ///< when the log starts, in milliseconds since 1970
+    std::string game;      ///< the relay's id for the game
+    std::string player;    ///< the player whose datagrams the log holds
+};
+
 /// Reads one CGR1 blob into timed payloads. A short or damaged blob is refused.
 ///
 /// @param blob relay log after decompression
 /// @param[out] out payloads in order; each views `blob`
-/// @param[out] player name from the header, when not null
+/// @param[out] header what the log says of its game, when not null
 /// @return false when the header or a payload length does not fit
 inline bool parse_cgr1(
-    std::span<const uint8_t> blob, std::vector<Cgr1Record>& out, std::string* player = nullptr
+    std::span<const uint8_t> blob, std::vector<Cgr1Record>& out, Cgr1Header* header = nullptr
 ) {
     if (blob.size() < 28 || std::memcmp(blob.data(), "CGR1", 4) != 0)
         return false;
@@ -122,13 +129,17 @@ inline bool parse_cgr1(
     std::size_t at = 28;
     if (at + game_len + player_len > blob.size())
         return false;
-    if (player != nullptr) {
-        player->assign(
-            reinterpret_cast<const char*>(blob.data() + at + game_len),
-            reinterpret_cast<const char*>(blob.data() + at + game_len + player_len)
-        );
-        while (!player->empty() && player->back() == '\0')
-            player->pop_back();
+    if (header != nullptr) {
+        const auto text = [&](std::size_t from, std::size_t size) {
+            std::string value(reinterpret_cast<const char*>(blob.data() + from), size);
+            while (!value.empty() && value.back() == '\0')
+                value.pop_back();
+            return value;
+        };
+        header->started_ms = oa::netgame::load_u32(blob.data() + 20) |
+                             static_cast<uint64_t>(oa::netgame::load_u32(blob.data() + 24)) << 32;
+        header->game = text(at, game_len);
+        header->player = text(at + game_len, player_len);
     }
     at += static_cast<std::size_t>(game_len) + player_len;
     at += (4 - (at % 4)) % 4;
@@ -148,6 +159,12 @@ inline bool parse_cgr1(
         out.push_back(record);
     }
     return true;
+}
+
+/// Tells whether bytes start a zstd frame, as a relay log stored compressed does.
+[[nodiscard]] inline bool zstd_frame(std::span<const uint8_t> bytes) {
+    return bytes.size() >= 4 && bytes[0] == 0x28 && bytes[1] == 0xb5 && bytes[2] == 0x2f &&
+           bytes[3] == 0xfd;
 }
 
 /// Expands one zstd frame. An empty result or a damaged frame is refused.

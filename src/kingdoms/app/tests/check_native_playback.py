@@ -4,12 +4,18 @@
 
 """Watch corpus recordings in the battle the game runs.
 
-A relay log plays from --play-demo on its recorded map. The same log, listed on
-the Recordings screen, plays from that screen. The playback menu holds the
-battle, Resume goes on from the held tick, and Stop watching returns to where
-the battle was started.
+A relay log plays from --play-demo on its recorded map. Both players' logs of the
+same game, in the Recordings folder, become one recording when the first is watched
+from the Recordings screen, and that recording plays to its end: each player has
+the units in mid-game, and the kills and losses at the end, of their own log. The
+playback menu holds the battle, Resume goes on from the held tick, and Stop watching
+returns to where the battle was started.
+
+With --recording FILE TICK DIGEST it plays that recording alone, which must end at that
+tick with the units the live game ended with.
 """
 
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -71,7 +77,60 @@ def stopped_tick(result, label):
 RESUME = (454, 212)
 STOP = (274, 139)
 # The monarch's placement record in the relay log.
+MIDDLE = "8000"  # a tick of the corpus game with both armies in the field
 MONARCH = "WATCH slot 126 ARAKING #14 XYZ 382730240,4849664,217055232 "
+
+
+def units(text):
+    """The type of each unit listed at the end of a run, by the name of its player.
+
+    A unit lives and dies by its owner's records alone. Its place and health also
+    follow the other player's shots and units, which the owner's log does not hold.
+    """
+    seats = re.findall(r"^Recorded player (.+): [A-Z]+, colour \d+, slots (\d+)-(\d+)", text, re.M)
+    final = re.findall(r"^FINAL slot (\d+) (\S+) ", text, re.M)
+    return {
+        name: {slot: unit for slot, unit in final if int(first) <= int(slot) <= int(last)}
+        for name, first, last in seats
+    }
+
+
+def play(command, profile, home, file):
+    """Each player's units in the middle of a recording, and what each came to at its end."""
+    watch = ["--headless-check", *profile, "--play-demo", str(file), "--match-ticks"]
+    told = re.search(r"The recording ends at tick (\d+)\.", run(command, [*watch, "1000000"], home).stderr)
+    if not told:
+        sys.exit(f"{file.name} does not tell its last tick")
+    with ThreadPoolExecutor() as pool:
+        middle, end = pool.map(lambda tick: run(command, [*watch, tick], home), (MIDDLE, told[1]))
+    if middle.returncode or end.returncode or f"Recording ended at tick {told[1]}, " not in end.stdout:
+        sys.exit(f"{file.name} did not play to its end\n{end.stdout[-4000:]}\n{middle.stderr}{end.stderr}")
+    results = re.findall(r"^Recorded player (.+) ended with (.*)\.$", end.stdout, re.M)
+    return units(middle.stdout), dict(results)
+
+
+def check_recording(command, profile, home, file, tick, digest):
+    """Plays a recording to its end and compares its final units with the live game's."""
+    played = run(command, ["--headless-check", *profile, "--play-demo", file, "--match-ticks", tick], home)
+    if played.returncode:
+        sys.exit(f"{file} exited {played.returncode}\n{played.stdout[-4000:]}\n{played.stderr}")
+    require(
+        played.stdout,
+        [f"Recording ended at tick {tick}, ", f"Unit digest {digest} of 2 units at tick {tick}."],
+        "recording",
+    )
+    print(f"playback check: the recording ends with the live game's units, {digest}")
+
+
+def check_import(command, profile, home, logs, recording):
+    """Plays each log and the recording made of them, and compares each log's own player."""
+    files = {**logs, "joined": recording}
+    with ThreadPoolExecutor() as pool:
+        played = dict(zip(files, pool.map(lambda file: play(command, profile, home, file), files.values())))
+    for name in logs:
+        for joined, alone, what in zip(played["joined"], played[name], ("units", "result")):
+            if not alone[name] or joined[name] != alone[name]:
+                sys.exit(f"{name}'s {what} differ:\n{joined[name]}\n{alone[name]}")
 
 
 def main(argv):
@@ -80,10 +139,14 @@ def main(argv):
         sys.exit("pass --home and the game after --")
     home = Path(args[args.index("--home") + 1])
     command = args[args.index("--") + 1 :]
-    corpus = Path(os.environ["OA_KINGDOMS_CORPUS_DIR"])
     shutil.rmtree(home, ignore_errors=True)
     home.mkdir(parents=True)
     profile = ["--preferences-file", str(native_offline.ensure(home / "preferences.conf"))]
+    if "--recording" in args:
+        at = args.index("--recording")
+        check_recording(command, profile, home, *args[at + 1 : at + 4])
+        return 0
+    corpus = Path(os.environ["OA_KINGDOMS_CORPUS_DIR"])
     relay = corpus / "relay" / "513a65dedcef72" / "513a65dedcef72-steve-out.rec.zst"
     loaded = [
         "Terrain: Athri Cay,",
@@ -127,7 +190,10 @@ def main(argv):
     user = home / "user"
     listed = user / "Recordings" / "default"
     listed.mkdir(parents=True)
-    shutil.copyfile(relay, listed / "relay.tkd")
+    second = relay.with_name("513a65dedcef72-second-out.rec.zst")
+    shutil.copyfile(relay, listed / "steve.cgr1")
+    shutil.copyfile(second, listed / "second.cgr1")
+    os.utime(listed / "second.cgr1", (0, 0))  # the list starts at the newest, steve's
     script = steps(
         home / "watch.json",
         [
@@ -146,9 +212,17 @@ def main(argv):
         script=script,
     )
     stopped_tick(screen, "recordings watch")
-    require(screen.stdout, [*loaded, MONARCH], "recordings watch")
+    both = [line.replace("Player 2", "second") for line in loaded]
+    require(
+        screen.stdout,
+        [*both, MONARCH, "Imported 2 relay logs into steve.tkd."],
+        "recordings watch",
+    )
     after = screen.stdout.split("Stop watching\n", 1)[1]
     require(after, ["Multiplayer screen oa_recordings"], "recordings screen after the battle")
+    if [path.name for path in listed.glob("*.tkd*")] != ["steve.tkd"]:
+        sys.exit(f"the import left {sorted(listed.iterdir())}")
+    check_import(command, profile, home, {"steve": relay, "second": second}, listed / "steve.tkd")
     print("playback check: relay and recordings watch ok")
     return 0
 

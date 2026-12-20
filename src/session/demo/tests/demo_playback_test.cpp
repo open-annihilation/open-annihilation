@@ -1974,10 +1974,6 @@ void live_recording_round_trips(bool compress) {
     CHECK(playback.players.size() == 2 && playback.players[0].from_status);
     CHECK(playback.players[1].info.color == 1 && playback.players[0].info.role == 1);
     CHECK(playback.recorded_definitions == 3);
-    CHECK(
-        recording_file_name("2026-10-03 0800", "Seven: Islands", ".ted") ==
-        "2026-10-03 0800 Seven_ Islands.ted"
-    );
 }
 
 // ---- The recording kept as the game goes, and finished into a replay ----

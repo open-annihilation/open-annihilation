@@ -7,13 +7,20 @@
 
 #include "lan.hpp"
 
+#include "oa/kingdoms/session/recording.hpp"
+#include "oa/kingdoms/session/recording/game_file.hpp"
 #include "oa/test/check.hpp"
+#include "oa/test/scratch_directory.hpp"
 
 #include <algorithm>
 #include <array>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <map>
 #include <regex>
 #include <set>
 #include <sstream>
@@ -39,6 +46,23 @@ void names_fit_the_short_name() {
     OA_CHECK(room.name("Twelve-chars", "Quartet"));
 }
 
+/// The line about the recording is shown once, and a room records only when asked.
+void the_recording_line_is_told_once() {
+    std::ostringstream log;
+    LanRoom room(true, log);
+    OA_CHECK(!room.listening());
+    OA_CHECK(!room.open_recording("never.tkd", "", "").empty());
+    room.listen();
+    OA_CHECK(room.listening());
+    OA_CHECK(room.take_recording_note().empty());
+    room.note_recording("This game is being recorded as Sunday.");
+    OA_CHECK(room.take_recording_note() == "This game is being recorded as Sunday.");
+    OA_CHECK(room.take_recording_note().empty());
+    // A file that cannot be written ends the recording, and nothing is kept for it.
+    OA_CHECK(!room.open_recording(std::filesystem::temp_directory_path(), "", "").empty());
+    OA_CHECK(!room.listening());
+}
+
 #if defined(__linux__)
 constexpr std::size_t players = 4;
 constexpr std::array<const char*, players> names{"Ada", "Bea", "Cy", "Di"};
@@ -48,6 +72,10 @@ struct Machine {
     std::ostringstream log;
     std::string error;
     std::string address;
+    /// Where the room's recording goes once every room has settled.
+    std::filesystem::path recording;
+    std::string recording_problem;
+    uint32_t id{};
     std::atomic<bool> settled{};
     // Set once error holds the reason the room stopped.
     std::atomic<bool> failed{};
@@ -101,6 +129,7 @@ void play(Machine& machine, std::size_t index, const std::string& host, std::ato
             }
         }
     }
+    room.listen();
     if (auto error = room.connect(); !error.empty()) {
         stop_with(machine, error);
         return;
@@ -110,8 +139,9 @@ void play(Machine& machine, std::size_t index, const std::string& host, std::ato
         if (auto error = room.poll(true); !error.empty()) {
             // Once the check is over, the rooms close one by one and the
             // others see their players leave.
-            if (!stop)
-                stop_with(machine, error);
+            if (stop)
+                break;
+            stop_with(machine, error);
             return;
         }
         if (!hosting && !toggled && room.stage() == LanStage::seated) {
@@ -122,15 +152,93 @@ void play(Machine& machine, std::size_t index, const std::string& host, std::ato
             toggled = true;
         }
         machine.settled = room.stage() == LanStage::ready && room.game().player_count == players;
+        if (machine.settled && machine.id == 0) {
+            machine.id = room.game().players[0].directplay_id;
+            machine.recording_problem = room.open_recording(machine.recording, "a-mod", "1.0");
+        }
+    }
+}
+
+/// The sealed datagrams of one kind in a recording, each with its sender, as hex digits.
+std::multimap<uint32_t, std::string> recorded_datagrams(
+    const std::filesystem::path& path, oa::kingdoms::session::recording::game_file::ChunkKind kind
+) {
+    namespace game_file = oa::kingdoms::session::recording::game_file;
+    std::ifstream in(path, std::ios::binary);
+    const std::vector<uint8_t> bytes(std::istreambuf_iterator<char>(in), {});
+    game_file::Header header;
+    std::size_t at = 0;
+    OA_CHECK(game_file::take_header(bytes, header, at) == nullptr);
+    std::multimap<uint32_t, std::string> found;
+    game_file::Chunk chunk;
+    while (game_file::next_chunk(bytes, at, chunk) == game_file::Next::chunk) {
+        if (chunk.kind != kind)
+            continue;
+        OA_CHECK(chunk.payload.size() > 8);
+        std::string digits;
+        for (const uint8_t byte : chunk.payload.subspan(8)) {
+            digits += "0123456789abcdef"[byte >> 4];
+            digits += "0123456789abcdef"[byte & 15];
+        }
+        const auto* id = chunk.payload.data();
+        found.emplace(
+            id[0] | id[1] << 8 | id[2] << 16 | static_cast<uint32_t>(id[3]) << 24, digits
+        );
+    }
+    return found;
+}
+
+/// Each room's recording holds every datagram the room put on the wire, as it
+/// was sealed, and only datagrams that the other rooms recorded as sent.
+void check_recordings(const std::array<Machine, players>& machines) {
+    namespace recording = oa::kingdoms::session::recording;
+    using recording::game_file::ChunkKind;
+    std::multimap<uint32_t, std::string> all_sent;
+    for (std::size_t i = 0; i < players; ++i) {
+        const auto& machine = machines[i];
+        OA_CHECK(machine.recording_problem.empty());
+        const auto read = recording::read_file(machine.recording);
+        OA_CHECK(read.acceptable());
+        OA_CHECK(read.map == "abnar's terrace" && read.mod == "a-mod" && read.player == names[i]);
+        std::multiset<std::string> named;
+        for (std::size_t at = 0; at < players && at < read.named.size(); ++at)
+            named.insert(read.named[at].name);
+        OA_CHECK(named == std::multiset<std::string>(names.begin(), names.end()));
+        std::multiset<std::string> logged;
+        const std::regex wire("Kingdoms (?:sent|agreement) frame [0-9a-f]+ sealed ([0-9a-f]+)");
+        const auto log = machine.log.str();
+        for (std::sregex_iterator line(log.begin(), log.end(), wire), end; line != end; ++line)
+            logged.insert((*line)[1]);
+        std::multiset<std::string> sent;
+        for (const auto& [from, sealed] : recorded_datagrams(machine.recording, ChunkKind::sent)) {
+            OA_CHECK(from == machine.id);
+            sent.insert(sealed);
+            all_sent.emplace(from, sealed);
+        }
+        OA_CHECK(!sent.empty() && sent == logged);
+    }
+    for (const auto& machine : machines) {
+        const auto received = recorded_datagrams(machine.recording, ChunkKind::received);
+        OA_CHECK(!received.empty());
+        for (const auto& [from, sealed] : received) {
+            const auto [first, last] = all_sent.equal_range(from);
+            OA_CHECK(from != machine.id);
+            OA_CHECK(std::any_of(first, last, [&](const auto& each) {
+                return each.second == sealed;
+            }));
+        }
     }
 }
 
 void four_players_settle_the_room() {
     const auto pid = static_cast<unsigned>(::getpid());
     std::array<Machine, players> machines{};
-    for (std::size_t i = 0; i < players; ++i)
+    const auto scratch = oa::test::make_scratch_directory("kingdoms-lan-room");
+    for (std::size_t i = 0; i < players; ++i) {
+        machines[i].recording = scratch / (std::string(names[i]) + ".tkd");
         machines[i].address = "127." + std::to_string(81 + i) + "." +
                               std::to_string((pid >> 8) & 255) + "." + std::to_string(pid & 255);
+    }
     std::atomic<bool> stop{};
     std::vector<std::thread> threads;
     threads.emplace_back(play, std::ref(machines[0]), 0, machines[0].address, std::ref(stop));
@@ -200,6 +308,9 @@ void four_players_settle_the_room() {
     OA_CHECK(groups.size() == players);
     for (const auto& roster : rosters)
         OA_CHECK(roster == rosters[0]);
+    if (settled)
+        check_recordings(machines);
+    std::filesystem::remove_all(scratch);
 }
 
 /// A guest that gives the other players another address, as one inside a
@@ -257,6 +368,7 @@ void guest_announces_the_advertised_address() {
 
 int main() {
     names_fit_the_short_name();
+    the_recording_line_is_told_once();
 #if defined(__linux__)
     four_players_settle_the_room();
     guest_announces_the_advertised_address();

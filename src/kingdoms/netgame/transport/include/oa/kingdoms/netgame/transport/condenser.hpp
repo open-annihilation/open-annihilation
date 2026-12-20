@@ -58,13 +58,16 @@ namespace oa::kingdoms::netgame::transport {
 /// @param[in,out] stats match traffic counters
 /// @param[out] packet destination with room for size bytes
 /// @param[in,out] size capacity in bytes, then the delivered or required length
+/// @param wire where the datagram comes from, null for the session's own transport;
+///        a recorder passes one that keeps the sealed bytes as they arrive
 /// @return network status, keeping a decoded body for retry if it did not fit
 [[nodiscard]] uint32_t net_decode_condenser_frame(
     oa::netgame::Condenser& condenser,
     oa::netgame::session::Session& session,
     oa::netgame::TrafficStats& stats,
     uint8_t* packet,
-    uint32_t& size
+    uint32_t& size,
+    const oa::netgame::NetTransport* wire = nullptr
 ) noexcept;
 
 /// Takes one record while sending is enabled, growing the receive capacity on retry.
