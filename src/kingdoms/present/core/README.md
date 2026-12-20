@@ -11,7 +11,7 @@ Target `oa-kingdoms-present-core`, header `oa/kingdoms/present/core.hpp`, namesp
 | Cached pictures, team colours, palette ramps, markers and frame statistics. | `render_core_03.hpp` | `src/render-core-03.cpp` | 0 |
 | Draw targets, saved surfaces, model packing and bounds, and display palette updates. | `render_core_04.hpp` | `src/render-core-04.cpp` | 1 |
 | Pixel sampling, clipped points, polylines, alpha lines, XOR rectangles and polygon tests. | `render_core_05.hpp` | `src/render-core-05.cpp` | 15 |
-| GIF frames and the LZW decode. | `render_core_06.hpp` | `src/render-core-06.cpp` | 0 |
+| GIF frame playback. The file reader is `oa/formats/gif`. | `render_core_06.hpp` | `src/render-core-06.cpp` | 0 |
 | The graphics handler, the cursor, and the brush. | `render_core_07.hpp` | `src/render-core-07.cpp` | 0 |
 | Image slots and the fire surface. | `render_core_08.hpp` | `src/render-core-08.cpp` | 0 |
 | Renderer factories, draw state, tile averages, surface sizes and vector lengths. | `render_core_14.hpp` | `src/render-core-14.cpp` | 0 |

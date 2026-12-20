@@ -94,6 +94,7 @@ src/formats/cob shared
 src/formats/cpio shared
 src/formats/fnt shared
 src/formats/gaf shared
+src/formats/gif shared
 src/formats/hfsplus shared
 src/formats/hpi shared
 src/formats/inno-setup shared

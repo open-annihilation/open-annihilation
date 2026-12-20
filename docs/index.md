@@ -315,6 +315,7 @@ Game data formats:
   [COB unit scripts](../src/formats/cob/README.md),
   [fonts](../src/formats/fnt/README.md),
   [GAF sprites](../src/formats/gaf/README.md),
+  [GIF pictures](../src/formats/gif/README.md),
   [languages and translations](../src/data/languages/README.md),
   [unit-order names](../src/data/mission-types/README.md),
   [Smacker intro movies](../src/formats/smacker/README.md),
