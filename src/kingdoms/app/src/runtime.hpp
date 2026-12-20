@@ -121,6 +121,8 @@ struct Runtime {
     bool pad_left{};
     /// Recording this run is watching. Empty while the player is in the battle.
     std::filesystem::path play_demo{};
+    /// Recording readied for watching in this run's battle, when watching.
+    std::unique_ptr<oa::kingdoms::session::demo::Watch> watch{};
     /// F2 is showing the playback menu over the battle.
     bool playback_menu{};
     const Launch* launch{};
@@ -261,6 +263,8 @@ struct Runtime {
     bool left_command{};
     bool right_command{};
     std::unique_ptr<ui::screens_multiplayer::Screens> opponents{};
+    /// The Recordings screen, kept while the battle it started plays.
+    std::unique_ptr<ui::screens_multiplayer::Screens> recordings{};
     ui::screens_multiplayer::Session session{};
     bool searching{};
     std::unique_ptr<ui::screens_options::Screen> options_dialog{};

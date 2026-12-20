@@ -80,6 +80,7 @@
 #include "oa/kingdoms/ui/language.hpp"
 #include "oa/data/languages/language_pack.hpp"
 #include "oa/kingdoms/ui/screens_ingame_menus.hpp"
+#include "oa/kingdoms/session/demo.hpp"
 #include "oa/kingdoms/session/recording.hpp"
 #include "oa/kingdoms/ui/multiplayer.hpp"
 #include "oa/kingdoms/ui/screens_multiplayer.hpp"
@@ -1632,6 +1633,10 @@ bool walk_campaigns(Runtime& runtime);
 void write_pending(Runtime& runtime);
 bool open_playback_menu(Runtime& runtime);
 void release_battle(Runtime& runtime);
+const char* battle_parent(const Runtime& runtime);
+std::string
+start_watch(Runtime& runtime, std::unique_ptr<oa::kingdoms::session::demo::Watch> watch);
+void enter_battle(Runtime& runtime, std::shared_ptr<LiveBattle> battle);
 
 /// Writes a map past 1280 cells into the mod folder and asks the map picker.
 ///
@@ -1722,6 +1727,25 @@ void register_language_hooks() {
     settings::set_kingdoms_language_hooks({speech_for});
 }
 
+/// Readies one recording for watching. The battle is always the recorded map's.
+/// @param runtime the run whose battle will show the recording
+/// @param path recording to watch
+/// @param[out] ready the recording, for start_watch
+/// @return why the recording cannot be watched, empty when it is readied
+std::string ready_watch(
+    const Runtime& runtime,
+    const std::filesystem::path& path,
+    std::unique_ptr<oa::kingdoms::session::demo::Watch>& ready
+) {
+    using oa::kingdoms::session::demo::Watch;
+    ready = std::make_unique<Watch>(oa::kingdoms::session::demo::prepare_watch(path));
+    if (!ready->problem.empty())
+        return ready->problem;
+    if (!runtime.terrain_map.empty() && !same_name(runtime.terrain_map, ready->map))
+        return "The recording was played on " + ready->map + ".";
+    return {};
+}
+
 bool create_game(void* context) {
     auto& runtime = *static_cast<Runtime*>(context);
     // The keys folder is a root even before Keys.tdf exists, so the first save
@@ -1774,15 +1798,19 @@ bool create_game(void* context) {
         return false;
     }
     if (!runtime.play_demo.empty()) {
-        const auto read = oa::kingdoms::session::recording::each_record(
-            runtime.play_demo, [](const oa::kingdoms::session::recording::Record&) { return true; }
-        );
+        const auto read = oa::kingdoms::session::recording::read_file(runtime.play_demo);
         const auto choice = oa::kingdoms::session::recording::play_choice(read);
         if (choice.stop)
             return (fail(runtime, choice.problem), false);
-        if (!choice.line.empty())
-            std::cout << choice.line << '\n';
-        runtime.pending.emplace_back("The recording is not played yet: this battle runs live.");
+        const auto problem = ready_watch(runtime, runtime.play_demo, runtime.watch);
+        if (!problem.empty())
+            return (fail(runtime, problem), false);
+        // A run counted in ticks plays that far and stops. Any other run
+        // opens the battle over the main menu once the window is ready.
+        if (runtime.match_ticks)
+            runtime.terrain_map = runtime.watch->map;
+        else
+            runtime.terrain_map.clear();
     }
     runtime.sound = std::make_unique<GameSound>();
     runtime.cinema.sound_device = runtime.sound.get();
@@ -1855,6 +1883,7 @@ bool create_game(void* context) {
             runtime.terrain_map,
             runtime.launch != nullptr ? std::string_view{runtime.launch->brain_levels}
                                       : std::string_view{},
+            runtime.watch.get(),
             options::show_blood(runtime.options)
         );
         if (!runtime.problem.empty())
@@ -1912,6 +1941,10 @@ bool create_game(void* context) {
     }
     if (runtime.campaign_walk && !walk_campaigns(runtime))
         return false;
+    if (runtime.watch) {
+        if (auto problem = start_watch(runtime, std::move(runtime.watch)); !problem.empty())
+            return (fail(runtime, std::move(problem)), false);
+    }
     return true;
 }
 
@@ -2438,16 +2471,110 @@ bool open_pause(Runtime& runtime) {
     return open_panel(runtime, menus::resource(runtime.pause_mode, Destination::pause));
 }
 
-/// Leaves the recording and opens the main menu.
-bool stop_watching(Runtime& runtime) {
+/// Opens the battle that plays the readied recording.
+/// @param[in,out] runtime the run, which keeps the recording while its battle is open
+/// @param watch the recording
+/// @return why the battle could not start, empty when it is on screen
+std::string
+start_watch(Runtime& runtime, std::unique_ptr<oa::kingdoms::session::demo::Watch> watch) {
+    release_menu_pictures(runtime);
+    auto battle = begin_battle(runtime.options, true);
+    std::string report;
+    const auto problem = check_terrain(
+        runtime.keyboard,
+        *runtime.store,
+        watch->map,
+        false,
+        std::size_t{0},
+        runtime.frame,
+        report,
+        runtime.match_completed,
+        runtime.seed,
+        runtime.trace_digest,
+        nullptr,
+        false,
+        &runtime.ground,
+        battle.get(),
+        nullptr,
+        nullptr,
+        runtime.sound.get(),
+        nullptr,
+        runtime.options.language(),
+        nullptr,
+        runtime.profile.get(),
+        {},
+        runtime.mutators_folder,
+        true,
+        {},
+        runtime.user_folder,
+        watch->map,
+        {},
+        watch.get(),
+        options::show_blood(runtime.options)
+    );
+    if (!report.empty())
+        runtime.pending.push_back(std::move(report));
+    if (!problem.empty())
+        return problem;
+    if (!runtime.match_completed)
+        return "The recorded battle did not start.";
+    runtime.watch = std::move(watch);
+    enter_battle(runtime, std::move(battle));
+    runtime.overlay.open_menu(
+        battle_parent(runtime), {runtime.screen.width, runtime.screen.height}
+    );
+    return {};
+}
+
+/// Starts the recording chosen on the Recordings screen.
+/// @param context the run, as the session's owner
+/// @param path recording chosen on the Recordings screen
+/// @return why the recording could not be played, empty when its battle is open
+std::string watch_recording(void* context, const std::filesystem::path& path) {
+    auto& runtime = *static_cast<Runtime*>(context);
+    if (!runtime.store)
+        return "Playback is unavailable.";
+    std::unique_ptr<oa::kingdoms::session::demo::Watch> watch;
+    if (auto problem = ready_watch(runtime, path, watch); !problem.empty())
+        return problem;
+    if (auto problem = start_watch(runtime, std::move(watch)); !problem.empty())
+        return problem;
+    // The battle draws and reads its own menus until the player stops watching.
+    runtime.recordings = std::move(runtime.opponents);
+    runtime.covered_menu.reset();
+    return {};
+}
+
+/// Leaves the recording. The Recordings screen returns when it started the
+/// battle, and the main menu otherwise.
+/// @param[in,out] runtime the run whose battle plays the recording
+/// @param problem why the recording stopped by itself, for the Recordings screen to show
+bool stop_watching(Runtime& runtime, std::string problem = {}) {
     runtime.pending.emplace_back("Stop watching");
+    if (runtime.battle)
+        runtime.pending.push_back(watched_units(*runtime.battle));
     runtime.playback_menu = false;
-    runtime.paused.reset();
+    if (runtime.paused) {
+        const auto paused = std::move(runtime.paused);
+        paused->restore(runtime);
+    }
     runtime.covered_menu.reset();
     runtime.dialog = Destination::pause;
-    if (runtime.battle)
-        release_battle(runtime);
-    return open_main_menu(runtime, runtime.script.earlier_menu);
+    release_battle(runtime);
+    runtime.watch.reset();
+    if (!runtime.recordings)
+        return open_main_menu(runtime, runtime.script.earlier_menu);
+    runtime.opponents = std::move(runtime.recordings);
+    runtime.in_multiplayer = true;
+    runtime.pending.emplace_back("Multiplayer screen " + std::string(runtime.opponents->current()));
+    if (!problem.empty()) {
+        runtime.pending.push_back(problem);
+        runtime.opponents->refuse(std::move(problem));
+    }
+    runtime.overlay.open_menu("selectgame", {runtime.screen.width, runtime.screen.height});
+    if (!compose_menu(runtime))
+        return false;
+    return draw_pointer(runtime);
 }
 
 /// Draws the playback menu over the frozen battle and routes its buttons.
@@ -3205,6 +3332,7 @@ bool poll_room(Runtime& runtime) {
             {},
             {},
             {},
+            nullptr,
             options::show_blood(runtime.options)
         );
         if (!problem.empty())
@@ -3427,6 +3555,7 @@ bool resume_skirmish(Runtime& runtime, const char* path) {
         {},
         {},
         {},
+        nullptr,
         options::show_blood(runtime.options)
     );
     if (!problem.empty()) {
@@ -3476,6 +3605,7 @@ bool start_skirmish(Runtime& runtime) {
         runtime.user_folder,
         edited ? edited->map : runtime.maps.at(runtime.map_list.selection),
         {},
+        nullptr,
         options::show_blood(runtime.options)
     );
     if (!problem.empty()) {
@@ -3576,6 +3706,7 @@ bool start_chapter(Runtime& runtime, const char* saved) {
         {},
         {},
         {},
+        nullptr,
         options::show_blood(runtime.options)
     );
     runtime.showing_battle = error.empty() && runtime.match_completed && runtime.match_ticks &&
@@ -4600,7 +4731,7 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         const bool start = pad && event.key == static_cast<int32_t>(Button::start);
         const bool menu_key = start || (key && event.key == menu_keys::f1);
         // The battle menu key while a recording is open draws the playback menu.
-        if (!runtime.play_demo.empty() && menu_key && !held)
+        if (runtime.watch && menu_key && !held)
             return open_playback_menu(runtime);
         if (!held && runtime.battle && runtime.launch && runtime.launch->live_menus && menu_key)
             return open_pause(runtime);
@@ -4613,7 +4744,7 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
                 return true;
         }
         if (key && event.key == menu_keys::escape && !held)
-            return return_from_battle(runtime);
+            return runtime.watch ? stop_watching(runtime) : return_from_battle(runtime);
         if (runtime.battle) {
             // Start runs the installed battle menu command and closes the open menu as F1 does.
             auto routed = play;
@@ -5391,6 +5522,9 @@ bool step_game(void* context) {
         runtime.failed = true;
         return false;
     }
+    // The recording failed, not the game: the list shows why.
+    if (!problem.empty() && runtime.recordings)
+        return stop_watching(runtime, std::move(problem));
     if (problem.empty() && !result) {
         if (runtime.battle && !battle_menu_open(*runtime.battle) &&
             (runtime.touch_finger || runtime.touch_pad))
@@ -5774,13 +5908,16 @@ int started(const Launch& launch, const RunningExtensions* active_extensions = n
         write_problem("--give-orders requires a positive --match-ticks count.");
         return 2;
     }
-    const bool scripted_match =
-        launch.headless && launch.terrain_map.empty() && !launch.input_events.empty();
+    // A recording names its own map, so it needs no --terrain.
+    const bool watched_ticks = launch.match_ticks && !launch.play_demo.empty();
+    const bool scripted_match = launch.headless && launch.terrain_map.empty() &&
+                                !launch.input_events.empty() && !watched_ticks;
     if (!launch.match_ticks && ((launch.seed && !scripted_match) || !launch.trace_digest.empty())) {
         write_problem("--seed and --trace-digest require --match-ticks.");
         return 2;
     }
-    if (launch.match_ticks && !scripted_match && (launch.terrain_map.empty() || !single_view)) {
+    if (launch.match_ticks && !scripted_match &&
+        ((launch.terrain_map.empty() && !watched_ticks) || !single_view)) {
         write_problem(
             "--match-ticks needs --headless-check with either --terrain and one frame "
             "or menu --input-events."
@@ -5843,13 +5980,8 @@ int started(const Launch& launch, const RunningExtensions* active_extensions = n
             item.relay = read.sent_only;
         };
     }
-    if (runtime.session.watch == nullptr) {
-        runtime.session.watch = [](void*, const std::filesystem::path& path) {
-            return oa::kingdoms::session::recording::watch_refusal(
-                oa::kingdoms::session::recording::read_file(path)
-            );
-        };
-    }
+    if (runtime.session.watch == nullptr)
+        runtime.session.watch = watch_recording;
     CommandMutators command_mutators = resolve_command_mutators(launch, folder);
     if (!command_mutators.error.empty()) {
         write_problem(command_mutators.error);

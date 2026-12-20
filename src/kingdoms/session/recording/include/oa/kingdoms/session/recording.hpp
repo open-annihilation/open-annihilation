@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <span>
 #include <string>
+#include <vector>
 
 namespace oa::kingdoms::session::recording {
 
@@ -50,6 +51,12 @@ struct Record {
 /// One slot per type byte.
 inline constexpr std::size_t type_slots = 0x2f;
 
+/// A player the session named when it joined.
+struct NamedPlayer {
+    uint32_t id{};
+    std::string name;
+};
+
 /// What a read of one captured file found.
 struct Read {
     Kind kind{Kind::unrecognized};
@@ -57,6 +64,9 @@ struct Read {
     bool sent_only{};
     /// Player named by a relay log. Empty for a packet capture.
     std::string player;
+    /// Every player the file's session messages name, in the order they arrive.
+    /// The host's and each guest's join message name their player.
+    std::vector<NamedPlayer> named;
     /// Length a player can read: the last unit-state tick, or the record count.
     std::string length;
     /// Why the file cannot be read. Empty when it can.
@@ -127,14 +137,6 @@ inline void describe_recording(
         length = read.length;
     if (!read.acceptable())
         refusal = read.problem;
-}
-
-/// The reason watching refuses, or the notice that playback is not available yet.
-[[nodiscard]] inline std::string watch_refusal(const Read& read) {
-    if (!read.acceptable() && (read.kind != Kind::unrecognized || !read.problem.empty()))
-        return read.problem.empty() ? std::string("The recording could not be read.")
-                                    : read.problem;
-    return "Playback is unavailable.";
 }
 
 /// Why a record of this type is not written again, or null when the field visitor writes it.

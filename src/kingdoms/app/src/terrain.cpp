@@ -155,6 +155,7 @@ std::string check_terrain(
     const std::filesystem::path& user_folder,
     std::string_view map_name,
     std::string_view brain_levels,
+    const session::demo::Watch* watch,
     uint8_t show_blood
 ) {
     match_completed = false;
@@ -251,6 +252,7 @@ std::string check_terrain(
             shown,
             brain_levels,
             profile,
+            watch,
             show_blood
         );
         if (!problem.empty()) {

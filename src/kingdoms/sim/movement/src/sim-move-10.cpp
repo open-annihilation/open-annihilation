@@ -143,19 +143,14 @@ void put_pair(Navigator& nav, int32_t index, PathWaypoint point) noexcept {
     return nav.points[static_cast<std::size_t>(index)];
 }
 
-/// Copies the kind, the goal and the unit from the navigator constructor.
-void copy_prefix(
-    uint32_t& kind,
-    oa_ref32& goal,
-    oa_ref32& unit,
-    const KingdomsUnit* source,
-    const UnitWindow& units
-) noexcept {
+/// Copies the goal and the unit from the navigator constructor. The record is
+/// packed and can stand at any address, so its fields are written by value.
+template <typename Path>
+void copy_prefix(Path& nav, const KingdomsUnit* source, const UnitWindow& units) noexcept {
     Navigator base{};
     path_init_navigator(base, source, units);
-    kind = base.kind;
-    goal = base.goal;
-    unit = base.unit;
+    nav.goal = base.goal;
+    nav.unit = base.unit;
 }
 
 } // namespace
@@ -532,7 +527,7 @@ void path_poll_path_goal(
 
 RemotePath&
 path_init_remote_path(RemotePath& nav, const KingdomsUnit* unit, const UnitWindow& units) {
-    copy_prefix(nav.kind, nav.goal, nav.unit, unit, units);
+    copy_prefix(nav, unit, units);
     nav.kind = navigator_kind_remote_path;
     nav.count = path_remote_clear;
     nav.spare = path_remote_clear;
@@ -604,7 +599,7 @@ void path_copy_remote_dword(const RemotePath& nav, int32_t& out) {
 
 VtolNavigator&
 path_init_vtol_navigator(VtolNavigator& nav, const KingdomsUnit* unit, const UnitWindow& units) {
-    copy_prefix(nav.kind, nav.goal, nav.unit, unit, units);
+    copy_prefix(nav, unit, units);
     nav.kind = navigator_kind_vtol_base;
     if (unit == nullptr) {
         return nav;

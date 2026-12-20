@@ -10,7 +10,7 @@ Sending again means the condenser writes the datagram once more from the opened 
 
 ## What watching takes
 
-Watching a recording is not implemented. Playback (K7.8) takes this from the reader, one record at a time, in the order the file holds them:
+`oa-kingdoms-session-demo` takes this from the reader for playback, one record at a time, in the order the file holds them:
 
 - The records in order for each sender and tick. `each_record` yields every record. `tick` is the tick carried by a unit-state record, or that sender's latest such tick. `seat` is the seat the roster gives that sender, or -1 until a roster names the DirectPlay id.
 - The relay log's timing and direction: `delta` is the gap since the previous payload, and `direction` is the log's own direction byte. A rig capture has no delta; `time_sec` and `time_usec` are the packet time, and `direction` keeps the two IPv4 sources apart.

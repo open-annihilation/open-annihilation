@@ -212,6 +212,7 @@
 #include <memory>
 #include <optional>
 #include <ostream>
+#include <ranges>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -260,6 +261,7 @@ namespace mission = oa::data::mission_bind;
 // The battle room applies the favourite limit to every seat. The marker
 // draw precedes both slot draws even when the seats keep their order.
 constexpr int32_t skirmish_kind = 2;
+constexpr int32_t network_kind = 3;
 constexpr int32_t favourite_units = 150;
 constexpr int32_t timeout_seconds = 60;
 constexpr KingdomsMatchSettings settings{
@@ -967,6 +969,11 @@ struct Setup {
     std::array<std::vector<uint8_t>, OA_KINGDOMS_PLAYER_COUNT> los{};
 
     LanRoom* room{};
+    /// The recording this battle shows, when it shows one, and its records' buffer.
+    std::optional<session::demo::Playback> recorded{};
+    std::vector<uint8_t> recorded_packet{};
+    /// The battle follows the display's clock, and not one tick for each frame.
+    bool display_clock{};
     /// Canonical loadout text recorded with a match save. Empty writes no account.
     std::string mutator_loadout;
     /// The mod recorded with a match save. Empty writes no account.
@@ -10662,6 +10669,8 @@ void bind_player_status(Setup& setup) {
             [](void* owner, KingdomsPlayer& seat, uint32_t destination, uint8_t request) {
                 match(owner).room->send_status(seat, destination, request);
             };
+    else if (setup.recorded)
+        services.send_status = [](void*, KingdomsPlayer&, uint32_t, uint8_t) {};
     services.step_countdown = [](void*) {
         netgame::match_status::core_step_countdown_timer(nullptr, false, {});
     };
@@ -10741,6 +10750,9 @@ void bind_player_status(Setup& setup) {
         auto& active = match(owner);
         if (ref != active.game.mission_end)
             records::not_implemented("mission end reference");
+        // A watcher has no side in the battle. The recording decides when it ends.
+        if (active.recorded)
+            return 0;
         if (active.chapter)
             ++active.chapter->victory_checks;
         auto& victory = current_victory(active);
@@ -11078,7 +11090,8 @@ void battle_step_speed(ui::console::CommandContext& command, int32_t step) {
         return;
     const auto& seat = state.game.players[state.game.local_seat];
     if (seat.occupied && seat.player_info &&
-        (player_info(&state, seat.player_info)->flags_hi & OA_KINGDOMS_INFO_HI_OPEN))
+        (player_info(&state, seat.player_info)->flags_hi & OA_KINGDOMS_INFO_HI_OPEN) &&
+        !state.recorded)
         return;
     const int32_t target = state.speed.target;
     if (step > 0 ? target >= fastest : target <= slowest)
@@ -11509,6 +11522,140 @@ static void fill_battle_issue_tables(Setup& active) {
     view.tables.hot_capacity = static_cast<uint32_t>(active.hot.size());
     view.tables.plots = active.radar.data();
     view.tables.plot_capacity = static_cast<uint32_t>(active.radar.size());
+}
+
+/// Tests whether a recorded record names units the battle can hold. A hit must
+/// name a slot of a seated player, and a placement a free slot of its sender's.
+bool playable_record(const Setup& state, std::span<const uint8_t> bytes, uint32_t from) {
+    constexpr uint8_t placement = 0x06, hit = 0x08;
+    const auto holds = [](const KingdomsPlayer& seat, uint32_t slot) {
+        return seat.occupied && slot >= seat.units_begin && slot <= seat.units_end;
+    };
+    if (bytes.front() == hit) {
+        sim::combat::HitRecord record{};
+        std::memcpy(&record, bytes.data(), std::min(bytes.size(), sizeof record));
+        return std::ranges::any_of(state.game.players, [&](const KingdomsPlayer& seat) {
+            return holds(seat, record.target);
+        });
+    }
+    if (bytes.front() != placement)
+        return true;
+    units::UnitSpawnMessage spawn{};
+    std::memcpy(&spawn, bytes.data(), std::min(bytes.size(), sizeof spawn));
+    return spawn.type && spawn.type < state.env.def_count &&
+           std::ranges::any_of(
+               state.game.players,
+               [&](const KingdomsPlayer& seat) {
+                   return seat.directplay_id == from && holds(seat, spawn.slot);
+               }
+           ) &&
+           !(state.slots.at(spawn.slot).flags & OA_KINGDOMS_UNIT_ALIVE);
+}
+
+/// Applies the records due by this tick, then holds the battle once the last
+/// one has been played.
+void play_recorded_tick(void* owner) {
+    auto& active = match(owner);
+    auto& playback = *active.recorded;
+    if (!active.load_failure.empty())
+        return;
+    const bool ended = playback.ended();
+    records::net_dispatch_records(active.session);
+    if (active.session.malformed && active.load_failure.empty())
+        active.load_failure = "a recorded game record";
+    playback.release_ended_players(active.game);
+    if (ended || !playback.ended())
+        return;
+    leader_board_hooks(active).announce(owner, "The recording has ended.");
+    active.game.pause_bit |= OA_KINGDOMS_PAUSE_BIT;
+    *active.report << "Recording ended at tick " << active.game.sim_tick << ", " << playback.taken()
+                   << " records played.\n";
+    for (const auto& seat : active.game.players)
+        if (seat.occupied && seat.index != active.game.local_seat)
+            *active.report << "Recorded player " << seat.name << " ended with " << seat.kills
+                           << " kills, " << seat.losses << " losses, score " << seat.score << ".\n";
+    // A run counted in ticks lists its units once it has stopped.
+    if (active.presenting && !report_units(active, "WATCH", *active.report))
+        active.load_failure = "a recorded unit";
+}
+
+/// Feeds the recording to the step that receives a network match's records.
+/// Nothing is sent: the recorded players are not there to answer.
+void bind_playback(Setup& setup) {
+    auto& hooks = setup.hooks;
+    hooks.send_ping = [](void*) {};
+    hooks.sync_object = [](void*, int32_t) {};
+    hooks.dispatch_records = play_recorded_tick;
+    setup.game.send_enable |= OA_KINGDOMS_SEND_ENABLE;
+    setup.delivery.hooks.send =
+        [](oa::netgame::session::Session*, uint32_t, uint32_t, const uint8_t*, uint32_t) noexcept {
+            return uint32_t{};
+        };
+    setup.delivery.hooks.directed = [](void*, uint32_t, uint32_t, std::span<const uint8_t>) {
+        return uint32_t{};
+    };
+    constexpr std::size_t reply_bytes = 256;
+    setup.recorded_packet.resize(std::max(setup.recorded->watch().largest, reply_bytes));
+    setup.session.packet = setup.recorded_packet;
+    auto& events = setup.session.hooks;
+    events.receive = [](void* owner,
+                        std::span<uint8_t> packet,
+                        KingdomsNetSession& network,
+                        records::SessionNotice&) -> size_t {
+        auto& active = match(owner);
+        if (!active.load_failure.empty())
+            return 0;
+        const auto& watcher = active.game.players[active.game.local_seat];
+        const auto size =
+            active.recorded->receive(active.game.sim_tick, packet, network, watcher.directplay_id);
+        if (size && !playable_record(active, packet.first(size), network.receive_from)) {
+            active.load_failure = "a recorded game record";
+            return {};
+        }
+        return size;
+    };
+    events.tick = [](void* owner) { return match(owner).game.sim_tick; };
+    events.groups = [](void*) {};
+    events.timeout = [](void*) {};
+    // The recorded speed changes how fast a player sees the ticks pass. A run
+    // that steps by frames or ticks has no such clock and stays at normal speed.
+    events.speed = [](void* owner, uint8_t speed, int32_t) {
+        auto& active = match(owner);
+        if (!active.display_clock)
+            return;
+        records::net_send_speed(active.delivery, active.speed, speed, false, speed_hooks(active));
+        *active.report << "Game speed " << active.speed.target << " at tick "
+                       << active.game.sim_tick << ".\n";
+    };
+    events.state = [](void* owner, KingdomsPlayer& sender, std::span<const uint8_t> bytes) {
+        auto& active = match(owner);
+        if (active.load_failure.empty() &&
+            netgame::match_status::net_apply_unit_state(
+                active.env, &sender, bytes, active.rules, owner_stream(active)
+            ) != oa::netgame::WireError::ok)
+            active.load_failure = "a recorded unit state";
+    };
+    events.placement = [](void* owner, std::span<const uint8_t> bytes, KingdomsPlayer& sender) {
+        auto& active = match(owner);
+        records::wire::PlayerStatus message{};
+        std::memcpy(&message, bytes.data(), sizeof message);
+        // The players answered each other when the game was played. An answer
+        // from the watcher would hold the sender's score at its present value.
+        message.request = 0;
+        records::StatusSession status{
+            active.delivery, std::span(active.info).first<OA_KINGDOMS_PLAYER_COUNT>()
+        };
+        const auto seats = victory_seats(active);
+        records::net_handle_player_status(
+            status, message, &sender, {current_victory(active), active.selected.header, seats, {}}
+        );
+    };
+    events.tile = [](void* owner, uint16_t x, uint16_t z, int32_t reclaim) {
+        sim::features::net_apply_map_tile_action(match(owner).feature_events, x, z, reclaim);
+    };
+    events.remove_tile = [](void* owner, uint16_t x, uint16_t z, int32_t received) {
+        sim::features::net_send_map_tile_action(match(owner).feature_events, x, z, received);
+    };
 }
 
 void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
@@ -12420,7 +12567,8 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
                 ))
                 active.load_failure = "network state dispatch";
         };
-    }
+    } else if (setup.recorded)
+        bind_playback(setup);
     hooks.scan_units = [](void* owner) { match(owner).formations.scan(); };
     hooks.virtual_slot = [](void* owner) {
         auto& state = match(owner);
@@ -13111,9 +13259,16 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
         return state.hooks.mission_ready(owner, ref, name) && state.selected.strings[1][0] &&
                state.game.unit_def_count > 1;
     };
-    hooks.host_id = [](void* owner) { return match(owner).room->host_id(); };
+    hooks.host_id = [](void* owner) {
+        auto& state = match(owner);
+        return state.room ? state.room->host_id()
+                          : static_cast<int32_t>(records::net_setup_host_id(state.session));
+    };
     hooks.sleep = [](void* owner, uint32_t) {
         auto& state = match(owner);
+        // The recorded players finished loading before their battle was played.
+        if (state.recorded)
+            std::ranges::fill(state.game.loaded_ack, uint8_t{1});
         if (!state.room)
             poll_load(state.game, owner, send_roster);
         else if (!state.room->poll_load(owner, send_roster))
@@ -13533,6 +13688,8 @@ bool select_types(
     bind_saved_units(setup);
     if (setup.room)
         setup.walk.send_state = send_owner_state;
+    else if (setup.recorded)
+        setup.walk.send_state = [](void*, KingdomsPlayer&) {};
     setup.walk_state.bind(setup.walk);
     sim::combat::bind_weapon_slots<clear_target>(env.calls);
     setup.images.resize(setup.types.units.size());
@@ -14339,7 +14496,8 @@ static std::size_t advance_match(Setup& state, std::size_t count, tick::ReplayOu
             state.hooks,
             batch,
             output,
-            state.room ? tick::ReplaySession::network : tick::ReplaySession::local,
+            state.room || state.recorded ? tick::ReplaySession::network
+                                         : tick::ReplaySession::local,
             {.quiet = static_cast<uint8_t>(!state.presenting)}
         );
         if (ran == 0)
@@ -15570,6 +15728,16 @@ static std::optional<bool> match_result(const KingdomsGame& game) {
     return (game.link_flags & OA_KINGDOMS_LINK_CLEARED) != 0;
 }
 
+std::string watched_units(const LiveBattle& battle) {
+    auto& state = *battle.state;
+    std::ostringstream lines;
+    lines << "Stopped at tick " << state.game.sim_tick << ".\n";
+    (void)report_units(state, "WATCH", lines);
+    auto text = lines.str();
+    text.pop_back();
+    return text;
+}
+
 std::optional<bool> battle_result(const LiveBattle& battle) {
     return match_result(battle.state->game);
 }
@@ -15659,6 +15827,7 @@ std::string step_battle(
 ) {
     auto& state = *battle.state;
     auto& game = state.game;
+    state.display_clock = !fixed;
     if (fixed) {
         auto& clock = state.status.finish.clock;
         clock.context = &battle;
@@ -15718,9 +15887,10 @@ std::string step_battle(
     if (first || finished)
         messages.push_back(
             std::string(
-                state.chapter ? "Campaign"
-                : state.room  ? "Network"
-                              : "Skirmish"
+                state.chapter    ? "Campaign"
+                : state.room     ? "Network"
+                : state.recorded ? "Recorded"
+                                 : "Skirmish"
             ) +
             " battle at tick " + std::to_string(game.sim_tick) + ", visible units " +
             std::to_string(game.hot_index) + "."
@@ -15960,6 +16130,44 @@ void note_played_mutators(
     out << '\n';
 }
 
+/// Writes the player rows the loading screen last drew.
+void report_loading_players(const formats::gui::Widget& panel, std::ostream& out) {
+    const auto captions = [&](std::string_view column) {
+        std::vector<std::string> rows;
+        for (const auto& child : panel.children)
+            if (child.enabled && child.name.text.starts_with(column) && !child.texts.empty())
+                rows.push_back(child.texts.front().text.text);
+        return rows;
+    };
+    const auto names = captions("PlayerName");
+    const auto loaded = captions("PlayerPercent");
+    out << "Loading screen players:";
+    for (std::size_t row = 0; row != std::min(names.size(), loaded.size()); ++row)
+        if (!names[row].empty())
+            out << ' ' << names[row] << ' ' << loaded[row];
+    out << '\n';
+}
+
+/// Compares this match's unit catalogue with the one the recorded players
+/// agreed. Records name units by their place in it.
+std::string check_recorded_names(Setup& setup, const session::demo::Watch& watch) {
+    const auto& types = setup.types.units;
+    std::vector<records::UnitName> names(types.size() - 1);
+    std::ranges::transform(types | std::views::drop(1), names.begin(), [](const auto& type) {
+        records::UnitName name{};
+        base::text::copy_terminated(name.text, type.stem);
+        return name;
+    });
+    std::array<KingdomsNetPlayerSetup, OA_KINGDOMS_PLAYER_COUNT> seats{};
+    records::UnitNameExchange exchange{setup.delivery, setup.selected.header, seats};
+    exchange.storage[0] = names;
+    exchange.list.names[0].names_begin = 1;
+    exchange.list.names[0].names_end = static_cast<uint32_t>(names.size()) + 1;
+    if (records::net_checksum_unit_names(exchange, 0) != watch.names_checksum)
+        return "The recording was played with other unit files than this installation's.";
+    return {};
+}
+
 } // namespace
 
 std::string check_match(
@@ -16000,6 +16208,7 @@ std::string check_match(
     std::string_view map_name,
     std::string_view brain_levels,
     const oa::data::mod_profile::ModProfile* played_profile,
+    const session::demo::Watch* watch,
     uint8_t show_blood
 ) {
     completed = false;
@@ -16041,6 +16250,20 @@ std::string check_match(
         sound_device = setup->silent_device.get();
     }
     setup->sound_device = sound_device;
+    if (watch) {
+        if (!watch->problem.empty())
+            return watch->problem;
+        if (ticks > watch->last_tick)
+            return "The recording ends at tick " + std::to_string(watch->last_tick) + ".";
+        setup->recorded.emplace(*watch);
+        setup->selected.header.kind = network_kind;
+        // The recorded map is installed, so nothing is fetched from a host.
+        setup->selected.after_kingdom = 1;
+        setup->schema.header = setup->selected.header;
+        setup->rules = host_settings(watch->rules);
+        setup->rules.unit_modulus = watch->unit_limit;
+        setup->gods.second = watch->rules.copied_word;
+    }
     if (lan) {
         setup->room = lan;
         lan->bind_load_clock(setup->display, {.seconds = elapsed});
@@ -16141,6 +16364,18 @@ std::string check_match(
     if (battle) {
         if (auto error = take_room(*setup, *battle); !error.empty())
             return error;
+    } else if (watch) {
+        auto hooks = match_roster(*setup);
+        hooks.clear_chat = [](void*, KingdomsGame& match_game) {
+            ui::console::clear_message_ring(match_game);
+        };
+        if (auto error = session::demo::seat_players(game, setup->info, hooks, *watch);
+            !error.empty())
+            return error;
+        setup->rules.side = setup->info[0].side;
+        setup->markers.resize(watch->seats.size());
+        update_loading();
+        report_loading_players(loading.panel(), out);
     } else if (!story && sides) {
         const auto playable = [&game](const std::string& name) -> int32_t {
             for (int32_t i = 0; i < game.side_count; ++i) {
@@ -16188,8 +16423,10 @@ std::string check_match(
             return reason;
     }
     MutatorLayerHold layers{store};
+    // A recording is played with the installed units, whatever the run asks for.
+    const bool play_none = no_mutators || watch;
     if (const std::string mutator_reason = mount_match_mutators(
-            store, *setup, mutators, mutators_folder, seed, live, layers.hold, no_mutators
+            store, *setup, mutators, mutators_folder, seed, live, layers.hold, play_none
         );
         !mutator_reason.empty())
         return mutator_reason;
@@ -16209,8 +16446,10 @@ std::string check_match(
         setup->definitions.push_back(type.def);
 
     auto& env = setup->env;
-    open_pool(*setup, env, !story && !battle && !lan, story != nullptr, seed);
-    if (!story && !battle && !lan)
+    // No campaign, room or recording has chosen the players of such a battle.
+    const bool own_players = !story && !battle && !lan && !watch;
+    open_pool(*setup, env, own_players, story != nullptr, seed);
+    if (own_players)
         seat_builtin_computers(*setup, brain_match);
     const auto& map = *terrain.kingdoms;
     setup->window_width = static_cast<int32_t>(display_width);
@@ -16262,8 +16501,11 @@ std::string check_match(
         word(hash, setup->rules.random_start_locations);
         word(hash, setup->rules.crusades_balance);
         hash_pool(hash, *setup);
-        out << (lan ? "Network setup: " : "Skirmish setup: ") << game.side_count << " sides, "
-            << env.def_count - 1 << " unit types, " << game.feature_def_count << " feature types\n"
+        out << (lan     ? "Network setup: "
+                : watch ? "Recorded setup: "
+                        : "Skirmish setup: ")
+            << game.side_count << " sides, " << env.def_count - 1 << " unit types, "
+            << game.feature_def_count << " feature types\n"
             << "Unit pool: " << env.unit_count << " slots, " << game.units_per_player
             << " per seat, one spare\n";
         if (battle)
@@ -16274,6 +16516,8 @@ std::string check_match(
                 continue;
             const auto& info = setup->info[player.player_info - 1];
             const auto& side = game.sides[info.side];
+            if (watch && player.index == game.local_seat)
+                continue;
             const auto* unit = defs::find_by_unitname(&types, side.commander);
             if (!unit || unit->def.id == 0 || unit->def.id >= env.def_count)
                 return "Missing commander for " + std::string(side.nameprefix) + ".";
@@ -16330,6 +16574,13 @@ std::string check_match(
                 );
                 continue;
             }
+            if (watch) {
+                // The recording places the players' units itself.
+                out << "Recorded player " << player.name << ": " << side.name << ", colour "
+                    << +info.colour << ", slots " << player.units_begin << '-' << player.units_end
+                    << ", definition " << name << '\n';
+                continue;
+            }
             out << "Seat " << +player.index << " ("
                 << (player.status == tick::seat_mode_local ? "local"
                                                            : (lan ? "remote" : "computer"))
@@ -16357,6 +16608,11 @@ std::string check_match(
     }
     if (!select_types(*setup, store, context, out))
         return "Missing commander in the match unit table.";
+    if (watch) {
+        if (auto error = check_recorded_names(*setup, *watch); !error.empty())
+            return error;
+        out << "Recorded unit names agreed.\n";
+    }
     if (lan) {
         if (auto error = lan->exchange_units(types); !error.empty())
             return error;
@@ -16436,6 +16692,9 @@ std::string check_match(
         out << '\n';
     } else if (story) {
         out << "Mission started. Live units: " << *live_count << ".\n";
+    } else if (watch) {
+        out << "Watching " << watch->map << " to tick " << watch->last_tick << ": "
+            << watch->records.size() << " records.\n";
     } else {
         const auto& script = setup->load.script_hooks.owner;
         for (std::size_t i = 0; i < OA_KINGDOMS_PLAYER_COUNT; ++i) {
@@ -16787,7 +17046,7 @@ std::string check_match(
         out << "\nPending:" << pending << missing;
     out << '\n';
     if (!setup->mutator_loadout.empty())
-        note_played_mutators(*setup, out, mutators_folder, live, !no_mutators && !mutators.empty());
+        note_played_mutators(*setup, out, mutators_folder, live, !play_none && !mutators.empty());
     if (budget_run && setup) {
         namespace cache = present::terrain_cache;
         const auto& xp = cache::budget_for(cache::Platform::windows_xp);

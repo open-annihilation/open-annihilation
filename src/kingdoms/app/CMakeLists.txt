@@ -28,7 +28,7 @@ add_library(oa-kingdoms-app-headers INTERFACE)
 add_library(oa::kingdoms::app::headers ALIAS oa-kingdoms-app-headers)
 target_include_directories(oa-kingdoms-app-headers INTERFACE include)
 target_compile_features(oa-kingdoms-app-headers INTERFACE cxx_std_20)
-target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game oa-kingdoms-sim-brains
+target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game oa-kingdoms-sim-brains oa-kingdoms-session-demo
   oa-data-mutators oa-netgame-room-loadout oa-formats-hpi oa-formats-gui
   oa-kingdoms-ui-gui oa-kingdoms-ui-screens-skirmish oa-kingdoms-ui-screens-mainmenu
   oa-kingdoms-ui-text oa-kingdoms-ui-touch
@@ -225,6 +225,22 @@ if(BUILD_TESTING)
     oa-kingdoms-session-recording oa-test-game-data oa-test-support oa-options)
   add_test(NAME kingdoms-ui-multiplayer-capture COMMAND oa-kingdoms-app-capture-test)
   oa_kingdoms_corpus_tests(kingdoms-ui-multiplayer-capture)
+  add_executable(oa-kingdoms-app-playback-test tests/playback_test.cpp)
+  target_include_directories(oa-kingdoms-app-playback-test PRIVATE src)
+  target_link_libraries(oa-kingdoms-app-playback-test PRIVATE
+    oa-kingdoms-app oa-kingdoms-session-demo oa-kingdoms-platform oa-kingdoms-ui-frontend
+    oa-kingdoms-sim-combat oa-kingdoms-sim-core oa-kingdoms-sim-scenario oa-kingdoms-netgame-match-status
+    oa-formats-ota oa-formats-tnt oa-test-game-data oa-test-support oa-options)
+  add_test(NAME kingdoms-app-playback COMMAND oa-kingdoms-app-playback-test)
+  add_test(NAME kingdoms-app-playback-relay COMMAND oa-kingdoms-app-playback-test relay)
+  add_test(NAME kingdoms-app-playback-refused COMMAND oa-kingdoms-app-playback-test refused)
+  add_test(NAME kingdoms-app-playback-speed COMMAND oa-kingdoms-app-playback-test speed)
+  add_test(NAME kingdoms-app-playback-notice COMMAND oa-kingdoms-app-playback-test notice)
+  foreach(oa_playback_test kingdoms-app-playback kingdoms-app-playback-relay
+          kingdoms-app-playback-refused kingdoms-app-playback-speed kingdoms-app-playback-notice)
+    oa_kingdoms_corpus_tests(${oa_playback_test})
+    oa_kingdoms_game_data_tests(${oa_playback_test})
+  endforeach()
   add_executable(oa-kingdoms-app-room-chat-test tests/room_chat_test.cpp)
   target_include_directories(oa-kingdoms-app-room-chat-test PRIVATE src)
   target_link_libraries(oa-kingdoms-app-room-chat-test PRIVATE
@@ -386,6 +402,7 @@ if(BUILD_TESTING)
   add_test(NAME kingdoms-app COMMAND oa-kingdoms-app-test)
   add_test(NAME kingdoms-app-options-artwork COMMAND oa-kingdoms-app-test --data)
   oa_kingdoms_game_data_tests(kingdoms-app-options-artwork)
+  oa_kingdoms_corpus_tests(kingdoms-app-options-artwork)
   # With the platform layer, the stand-in menu is also presented in a window
   # on SDL's dummy video driver and its software renderer, and the window
   # itself is tested: what it presents, read back from its renderer, its
@@ -1245,87 +1262,119 @@ Ticks run: 100 of 100.
       e58d233cb0b2e64d0f8c9609a3df4d6eb1b06710bd7f89507edd36b58ee4a9a4
       ${oa_frame_digest} 100 --give-orders --input-events "${oa_setup_path}-pointer.json")
 
-    # F1, the battle menu key, while --play-demo is set draws the playback menu over the same battle.
-    file(WRITE "${oa_setup_path}-playback.txt" "playback\n")
-    file(WRITE "${oa_setup_path}-playback.json"
-      [=[{"steps":[{"frame":1,"events":[{"kind":"key_down","key":"F1","scancode":58,"keycode":1073741882}]}]}]=])
-    file(WRITE "${oa_setup_path}-playback-out.txt" ${oa_frame_setup}
-      "Model slot 127 at 256,185 layers 236,149..275,218 empty shadow projected\n"
-      ${oa_frame_panels} "Mixed shroud cells: 0.\n"
-      "Ticks run: 0 of 0. No simulation digest.\n"
-      "The recording is not played yet: this battle runs live.\n"
-      "Playback menu oa_f2menu_replay\n"
-      "OA screen oa_f2menu_replay\n")
-    # The picture is the drawn menu: grey diplomacy, the crown, and the OA letters.
-    oa_add_kingdoms_native_check(native-kingdoms-playback-menu ${oa_kingdoms_start_check}
-      --status 0 --stdout "${oa_setup_path}-playback-out.txt"
-      --home "${oa_setup_path}-playback-home" ${oa_kingdoms_window}
-      --picture "${oa_setup_path}-playback.ppm" --size 640x480
-      --sha256 1633678caa546a608c41b1eb0a5f5414048085a84695e061f9933e8c5af58aa6
-      -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute --headless-check
-      --terrain "Abnar's Terrace" --resolution 640x480 --match-ticks 0 --seed 7
-      --snapshot "${oa_setup_path}-playback.ppm"
-      --play-demo "${oa_setup_path}-playback.txt"
-      --input-events "${oa_setup_path}-playback.json")
+    if(OA_KINGDOMS_CORPUS_DIR)
+      # While a recording plays, F1, the battle menu key, draws the playback menu over the battle.
+      # These checks name no map: the recording gives its own. They play one corpus capture to
+      # tick 200, when a full state of each recorded commander has arrived.
+      set(oa_playback_recording "${OA_KINGDOMS_CORPUS_DIR}/captures/2026-12-12-two-client-tcp/host.pcap")
+      set(oa_playback_battle [==[
+Total Annihilation: Kingdoms
+Archives mounted: 16
+Terrain: abnar's terrace, 288x224 cells
+StartPos1: 37,190 cells
+Loading screen players: Join 100% Host 100%
+Loading screen: 41% to 75%, movie picture 154 of 234
+Recorded setup: 8 sides, 203 unit types, 31 feature types
+Unit pool: 1501 slots, 150 per seat, one spare
+Recorded player Join: ARAMON, colour 1, slots 1-150, definition ARAKING
+Recorded player Host: ARAMON, colour 0, slots 151-300, definition ARAKING
+Setup SHA-256: f1277ddbd95875c7c56f0a099f52b86d406495d0deef475ff805fe361fa2519c
+Start 1 ground height: 62
+Start 2 ground height: 62
+Match types: 33, ARAKING #14, ARAKING #14, ARAKING #14
+Recorded unit names agreed.
+Play area: 512x432 pixels.
+Loading: Player 0 / Join / Host, acknowledgements 1,0,0, gate 1
+Terrain loaded: 208 sections, 64512 plots, 16128 sight words.
+Terrain file: maps/abnar's terrace.tnt, 16128 graphic cells, veruna palette, 256 grey entries.
+Mission load: 100%, 87 texture archives, 412 feature files, 300 smoke slots, 2048 splash slots, damage flames 1/1/1, 31 explosion classes, gate 11.
+Match phase: 3
+Watching abnar's terrace to tick 1939: 3883 records.
+Requested match seed: 7
+Tick 100: state 9aa6780b, units 2, players 3, projectiles 0
+Tick 200: state fe1b637c, units 2, players 3, projectiles 0
+FINAL slot 44 ARAKING #14 XYZ 225443840,4063232,39845888 facing 32768 health 16000
+FINAL slot 252 ARAKING #14 XYZ 38797312,4063232,199229440 facing 32768 health 16000
+Panel BottomBar at 0,431 size 512x49 state 1
+Panel UnitMenu at 512,128 size 128x352 state 0
+Battle view: 640x480 at 256,216 pixels, visible units: 0.
+Mixed shroud cells: 0.
+Ticks run: 200 of 200.
+]==])
+      # The picture is the drawn menu: grey diplomacy, the crown, and the OA letters.
+      file(WRITE "${oa_setup_path}-playback-menu.json"
+        [=[{"steps":[{"frame":1,"events":[{"kind":"key_down","key":"F1","scancode":58,"keycode":1073741882}]}]}]=])
+      file(WRITE "${oa_setup_path}-playback-menu-out.txt" "${oa_playback_battle}"
+        "Playback menu oa_f2menu_replay\n"
+        "OA screen oa_f2menu_replay\n")
+      oa_add_kingdoms_native_check(native-kingdoms-playback-menu ${oa_kingdoms_start_check}
+        --status 0 --stdout "${oa_setup_path}-playback-menu-out.txt"
+        --home "${oa_setup_path}-playback-menu-home" ${oa_kingdoms_window}
+        --picture "${oa_setup_path}-playback-menu.ppm" --size 640x480
+        --sha256 e2a619aed747e0535e435a0bc7d36a9b0e21b3baeecbc898bb5c5264e5e3b9cd
+        -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute --headless-check
+        --resolution 640x480 --match-ticks 200 --seed 7
+        --snapshot "${oa_setup_path}-playback-menu.ppm"
+        --play-demo "${oa_playback_recording}"
+        --input-events "${oa_setup_path}-playback-menu.json")
+      # The same F1, then Resume, Stop watching, or the OA square.
+      file(WRITE "${oa_setup_path}-playback-resume.json"
+        [=[{"steps":[{"frame":1,"events":[{"kind":"key_down","key":"F1","scancode":58,"keycode":1073741882},{"kind":"button_down","x":454,"y":212,"button":"left"},{"kind":"button_up","x":454,"y":212,"button":"left"}]}]}]=])
+      file(WRITE "${oa_setup_path}-playback-resume-out.txt" "${oa_playback_battle}"
+        "Playback menu oa_f2menu_replay\n"
+        "OA screen oa_f2menu_replay\n"
+        "OA screen battlemenusingle\n")
+      oa_add_kingdoms_native_check(native-kingdoms-playback-resume ${oa_kingdoms_start_check}
+        --status 0 --stdout "${oa_setup_path}-playback-resume-out.txt"
+        --home "${oa_setup_path}-playback-resume-home" ${oa_kingdoms_window}
+        --picture "${oa_setup_path}-playback-resume.ppm" --size 640x480
+        --sha256 7158cee5b1825013a3ffbcf4116ed6ff372c0ed593ade131dc25185efdb49646
+        -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute --headless-check
+        --resolution 640x480 --match-ticks 200 --seed 7
+        --snapshot "${oa_setup_path}-playback-resume.ppm"
+        --play-demo "${oa_playback_recording}"
+        --input-events "${oa_setup_path}-playback-resume.json")
+      file(WRITE "${oa_setup_path}-playback-stop.json"
+        [=[{"steps":[{"frame":1,"events":[{"kind":"key_down","key":"F1","scancode":58,"keycode":1073741882},{"kind":"button_down","x":274,"y":139,"button":"left"},{"kind":"button_up","x":274,"y":139,"button":"left"}]}]}]=])
+      file(WRITE "${oa_setup_path}-playback-stop-out.txt" "${oa_playback_battle}"
+        "Playback menu oa_f2menu_replay\n"
+        "OA screen oa_f2menu_replay\n"
+        "Stop watching\n"
+        "OA screen mainmenu1\n")
+      oa_add_kingdoms_native_check(native-kingdoms-playback-stop ${oa_kingdoms_start_check}
+        --status 0 --stdout "${oa_setup_path}-playback-stop-out.txt"
+        --home "${oa_setup_path}-playback-stop-home" ${oa_kingdoms_window}
+        -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute --headless-check
+        --resolution 640x480 --match-ticks 200 --seed 7
+        --snapshot "${oa_setup_path}-playback-stop.ppm"
+        --play-demo "${oa_playback_recording}"
+        --input-events "${oa_setup_path}-playback-stop.json")
+      file(WRITE "${oa_setup_path}-playback-oa.json"
+        [=[{"steps":[{"frame":1,"events":[{"kind":"key_down","key":"F1","scancode":58,"keycode":1073741882},{"kind":"button_down","x":416,"y":226,"button":"left"},{"kind":"button_up","x":416,"y":226,"button":"left"}]}]}]=])
+      file(WRITE "${oa_setup_path}-playback-oa-out.txt" "${oa_playback_battle}"
+        "Playback menu oa_f2menu_replay\n"
+        "OA screen oa_f2menu_replay\n"
+        "OA screen oa_settings\n")
+      oa_add_kingdoms_native_check(native-kingdoms-playback-oa ${oa_kingdoms_start_check}
+        --status 0 --stdout "${oa_setup_path}-playback-oa-out.txt"
+        --home "${oa_setup_path}-playback-oa-home" ${oa_kingdoms_window}
+        -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute --headless-check
+        --resolution 640x480 --match-ticks 200 --seed 7
+        --snapshot "${oa_setup_path}-playback-oa.ppm"
+        --play-demo "${oa_playback_recording}"
+        --input-events "${oa_setup_path}-playback-oa.json")
 
-    # The same F1, then Resume, Stop watching, or the OA square.
-    file(WRITE "${oa_setup_path}-playback-resume.json"
-      [=[{"steps":[{"frame":1,"events":[{"kind":"key_down","key":"F1","scancode":58,"keycode":1073741882},{"kind":"button_down","x":454,"y":212,"button":"left"},{"kind":"button_up","x":454,"y":212,"button":"left"}]}]}]=])
-    file(WRITE "${oa_setup_path}-playback-resume-out.txt" ${oa_frame_setup}
-      "Model slot 127 at 256,185 layers 236,149..275,218 empty shadow projected\n"
-      ${oa_frame_panels} "Mixed shroud cells: 0.\n"
-      "Ticks run: 0 of 0. No simulation digest.\n"
-      "The recording is not played yet: this battle runs live.\n"
-      "Playback menu oa_f2menu_replay\n"
-      "OA screen oa_f2menu_replay\n"
-      "OA screen battlemenusingle\n")
-    oa_add_kingdoms_native_check(native-kingdoms-playback-resume ${oa_kingdoms_start_check}
-      --status 0 --stdout "${oa_setup_path}-playback-resume-out.txt"
-      --home "${oa_setup_path}-playback-resume-home" ${oa_kingdoms_window}
-      --picture "${oa_setup_path}-playback-resume.ppm" --size 640x480
-      --sha256 e7dc0347f037ed42abdbcf307f17f3a51761598304f7fd854915c0b26b050a7a
-      -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute --headless-check
-      --terrain "Abnar's Terrace" --resolution 640x480 --match-ticks 0 --seed 7
-      --snapshot "${oa_setup_path}-playback-resume.ppm"
-      --play-demo "${oa_setup_path}-playback.txt"
-      --input-events "${oa_setup_path}-playback-resume.json")
-    file(WRITE "${oa_setup_path}-playback-stop.json"
-      [=[{"steps":[{"frame":1,"events":[{"kind":"key_down","key":"F1","scancode":58,"keycode":1073741882},{"kind":"button_down","x":274,"y":139,"button":"left"},{"kind":"button_up","x":274,"y":139,"button":"left"}]}]}]=])
-    file(WRITE "${oa_setup_path}-playback-stop-out.txt" ${oa_frame_setup}
-      "Model slot 127 at 256,185 layers 236,149..275,218 empty shadow projected\n"
-      ${oa_frame_panels} "Mixed shroud cells: 0.\n"
-      "Ticks run: 0 of 0. No simulation digest.\n"
-      "The recording is not played yet: this battle runs live.\n"
-      "Playback menu oa_f2menu_replay\n"
-      "OA screen oa_f2menu_replay\n"
-      "Stop watching\n"
-      "OA screen mainmenu1\n")
-    oa_add_kingdoms_native_check(native-kingdoms-playback-stop ${oa_kingdoms_start_check}
-      --status 0 --stdout "${oa_setup_path}-playback-stop-out.txt"
-      --home "${oa_setup_path}-playback-stop-home" ${oa_kingdoms_window}
-      -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute --headless-check
-      --terrain "Abnar's Terrace" --resolution 640x480 --match-ticks 0 --seed 7
-      --snapshot "${oa_setup_path}-playback-stop.ppm"
-      --play-demo "${oa_setup_path}-playback.txt"
-      --input-events "${oa_setup_path}-playback-stop.json")
-    file(WRITE "${oa_setup_path}-playback-oa.json"
-      [=[{"steps":[{"frame":1,"events":[{"kind":"key_down","key":"F1","scancode":58,"keycode":1073741882},{"kind":"button_down","x":416,"y":226,"button":"left"},{"kind":"button_up","x":416,"y":226,"button":"left"}]}]}]=])
-    file(WRITE "${oa_setup_path}-playback-oa-out.txt" ${oa_frame_setup}
-      "Model slot 127 at 256,185 layers 236,149..275,218 empty shadow projected\n"
-      ${oa_frame_panels} "Mixed shroud cells: 0.\n"
-      "Ticks run: 0 of 0. No simulation digest.\n"
-      "The recording is not played yet: this battle runs live.\n"
-      "Playback menu oa_f2menu_replay\n"
-      "OA screen oa_f2menu_replay\n"
-      "OA screen oa_settings\n")
-    oa_add_kingdoms_native_check(native-kingdoms-playback-oa ${oa_kingdoms_start_check}
-      --status 0 --stdout "${oa_setup_path}-playback-oa-out.txt"
-      --home "${oa_setup_path}-playback-oa-home" ${oa_kingdoms_window}
-      -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute --headless-check
-      --terrain "Abnar's Terrace" --resolution 640x480 --match-ticks 0 --seed 7
-      --snapshot "${oa_setup_path}-playback-oa.ppm"
-      --play-demo "${oa_setup_path}-playback.txt"
-      --input-events "${oa_setup_path}-playback-oa.json")
+      # Watching a relay log from the command line and from the Recordings screen: the menu
+      # holds it, Resume goes on, and Stop watching returns to where it was started.
+      oa_add_kingdoms_native_check(native-kingdoms-playback-relay ${Python3_EXECUTABLE}
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_playback.py"
+        --home "${oa_setup_path}-playback-relay-home" ${oa_kingdoms_window}
+        -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute)
+      if(TEST native-kingdoms-playback-relay)
+        set_tests_properties(native-kingdoms-playback-relay PROPERTIES TIMEOUT 300)
+        oa_kingdoms_corpus_tests(native-kingdoms-playback-relay)
+      endif()
+    endif()
 
     # The commander is still walking here. It reaches its destination at tick 37.
     file(WRITE "${oa_setup_path}-frame-walking.txt" [==[

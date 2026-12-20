@@ -10,10 +10,12 @@
 #include "oa/test/check.hpp"
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <iterator>
 #include <memory>
+#include <new>
 #include <string>
 #include <vector>
 
@@ -562,8 +564,22 @@ void check_expand() {
     });
 }
 
+/// A match keeps these records packed, so one can stand at an odd address.
+template <typename Path, typename Start>
+void check_odd_address(World& world, Start start) {
+    std::array<std::byte, sizeof(Path) + 1> storage{};
+    auto& path = *new (storage.data() + 1) Path{};
+    path.goal = 9;
+    path.unit = 9;
+    start(path, &world.live(), world.window());
+    OA_CHECK(path.goal == 0);
+    OA_CHECK(path.unit == 1);
+}
+
 void check_remote_and_vtol() {
     World world;
+    check_odd_address<RemotePath>(world, path_init_remote_path);
+    check_odd_address<VtolNavigator>(world, path_init_vtol_navigator);
     RemotePath remote{};
     remote.kind = 9;
     remote.goal = 9;

@@ -24,6 +24,7 @@
 #include <memory>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -317,6 +318,29 @@ bool deliver_sealed(void* hook, std::span<const uint8_t> sealed) {
     return take_datagram(*static_cast<Walk*>(hook), sealed);
 }
 
+/// Keeps the name a join message or the host's player list gives a player.
+/// The machine's own system player has no name to show.
+void note_player(Read& read, const net::dplay::PlayerInfo& player) {
+    if (player.flags & net::dplay::player_flag::system_player)
+        return;
+    const std::string_view name = player.has_long_name ? player.long_name : player.short_name;
+    if (!name.empty())
+        read.named.push_back({player.id, std::string(name)});
+}
+
+void take_session_message(void* hook, std::span<const uint8_t> bytes) {
+    auto& walk = *static_cast<Walk*>(hook);
+    const auto message = std::make_unique<net::dplay::Message>();
+    if (net::dplay::decode_message(bytes.data(), bytes.size(), message.get()) !=
+        net::dplay::ParseError::ok)
+        return;
+    if (message->command == net::dplay::command::create_player)
+        note_player(*walk.read, message->player);
+    else if (message->command == net::dplay::command::super_enum_players_reply)
+        for (const auto& player : std::span(message->roster).first(message->roster_count))
+            note_player(*walk.read, player);
+}
+
 bool zstd_magic(std::span<const uint8_t> bytes) {
     return bytes.size() >= 4 && bytes[0] == 0x28 && bytes[1] == 0xb5 && bytes[2] == 0x2f &&
            bytes[3] == 0xfd;
@@ -484,6 +508,7 @@ Read walk_recording(
     walk.hook = hook;
     frames.deliver = deliver_sealed;
     frames.hook = &walk;
+    frames.session_message = take_session_message;
     const auto layout = oa::kingdoms::netgame::records::kingdoms_record_layout();
     CaptureCounts counts;
     const auto ignore = [](std::span<const uint8_t>) { return true; };

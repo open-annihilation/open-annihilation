@@ -229,9 +229,18 @@ void check_one(
     }
     if (pin.relay) {
         OA_CHECK(!read.player.empty());
+        // The log names its own player alone.
+        OA_CHECK(read.named.size() == 1 && read.named[0].name == read.player);
         add_totals(relay, read);
     } else {
         OA_CHECK(read.player.empty());
+        // The host creates its own player before the guest joins.
+        OA_CHECK(read.named.size() == 2);
+        if (read.named.size() == 2) {
+            OA_CHECK(read.named[0].name == "Host");
+            OA_CHECK(read.named[1].name == "Join");
+            OA_CHECK(read.named[0].id != read.named[1].id);
+        }
         saw_direction_zero = saw_direction_zero || direction_zero;
         saw_direction_one = saw_direction_one || direction_one;
         add_totals(capture, read);
@@ -255,7 +264,6 @@ void check_one(
         OA_CHECK(players == read.player);
     else
         OA_CHECK(players.empty());
-    OA_CHECK(recording::watch_refusal(read) == "Playback is unavailable.");
 }
 
 void check_damaged(const std::filesystem::path& capture) {
@@ -315,7 +323,6 @@ void check_damaged(const std::filesystem::path& capture) {
     const auto other = recording::read_file(plain);
     OA_CHECK(other.kind == recording::Kind::unrecognized);
     OA_CHECK(!recording::play_choice(other).stop);
-    OA_CHECK(recording::watch_refusal(other) == "Playback is unavailable.");
     std::filesystem::remove_all(scratch);
 }
 

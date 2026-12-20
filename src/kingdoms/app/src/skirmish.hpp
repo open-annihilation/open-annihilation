@@ -9,6 +9,7 @@
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/core/unit.hpp"
 #include "oa/kingdoms/app/finish.hpp"
+#include "oa/kingdoms/session/demo.hpp"
 #include "oa/kingdoms/sim/scenario/mission_state.hpp"
 #include "oa/kingdoms/platform/options.hpp"
 #include "oa/ui/touch_hud.hpp"
@@ -346,6 +347,11 @@ void set_battle_order_button(LiveBattle& battle, bool left) noexcept;
 /// @param show one to spray and draw blood, zero for none
 void set_battle_blood(LiveBattle& battle, uint8_t show) noexcept;
 
+/// Lists the live units of a recording when the player stops watching it.
+/// @param battle battle that plays the recording
+/// @return the tick reached and one line for each live unit
+[[nodiscard]] std::string watched_units(const LiveBattle& battle);
+
 /// Reads an earned result even when the player dismisses its banner early.
 /// @param battle running match
 /// @return victory, defeat or no result while play is still in progress
@@ -447,6 +453,7 @@ void set_battle_blood(LiveBattle& battle, uint8_t show) noexcept;
     std::string_view map_name = {},
     std::string_view brain_levels = {},
     const oa::data::mod_profile::ModProfile* played_profile = nullptr,
+    const session::demo::Watch* watch = nullptr,
     uint8_t show_blood = 0
 );
 

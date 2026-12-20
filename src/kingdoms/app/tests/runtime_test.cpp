@@ -2883,10 +2883,144 @@ void saved_names_open_the_host_room() {
     OA_CHECK(caught.password == "secret");
 }
 
+/// A recording plays on its own map from the command line and from the
+/// Recordings screen, and an unreadable one stops the start.
+void watching_reaches_the_battle() {
+    const auto corpus = oa::test::kingdoms_corpus_directory();
+    if (corpus.empty())
+        return;
+    const auto game = oa::test::require_kingdoms_game_directory("watching a recording");
+    const TemporaryDirectory root("oa-kingdoms-watching");
+    oa::kingdoms::app::Launch launch;
+    launch.folder = game;
+    launch.headless = true;
+    launch.mute = true;
+    launch.skip_intro = true;
+    launch.frame_limit = 1;
+    launch.match_ticks = 100;
+    launch.play_demo = corpus / "captures" / "2026-12-12-two-client-tcp" / "host.pcap";
+    std::string out;
+    std::string err;
+    const int status = run_launch(launch, out, err);
+    if (status != 0)
+        std::fprintf(stderr, "watching %d\n%s%s", status, out.c_str(), err.c_str());
+    OA_CHECK(status == 0);
+    OA_CHECK(out.find("Terrain: abnar's terrace,") != std::string::npos);
+    OA_CHECK(out.find("Loading screen players: Join 100% Host 100%") != std::string::npos);
+    OA_CHECK(out.find("FINAL slot 252 ARAKING #14") != std::string::npos);
+    OA_CHECK(out.find("Ticks run: 100 of 100.") != std::string::npos);
+
+    // Another map cannot be named for it.
+    launch.terrain_map = "Athri Cay";
+    OA_CHECK(run_launch(launch, out, err) != 0);
+    OA_CHECK(err.find("The recording was played on abnar's terrace.") != std::string::npos);
+    launch.terrain_map.clear();
+
+    launch.play_demo = corpus / "index.tsv";
+    const int refused = run_launch(launch, out, err);
+    OA_CHECK(refused != 0);
+    OA_CHECK(out.find("Watching ") == std::string::npos);
+
+    // A relay log, picked on the Recordings screen and watched from it.
+    const TemporaryDirectory user("oa-kingdoms-recordings");
+    const auto listed = user.path() / "Recordings" / "default";
+    std::filesystem::create_directories(listed);
+    std::filesystem::copy_file(
+        corpus / "relay" / "513a65dedcef72" / "513a65dedcef72-steve-out.rec.zst",
+        listed / "relay.tkd"
+    );
+    const auto input = user.path() / "input.json";
+    const auto click = [](int x, int y) {
+        const auto at = ", \"x\": " + std::to_string(x) + ", \"y\": " + std::to_string(y);
+        return R"({"kind": "pointer_move")" + at + R"(}, {"kind": "button_down")" + at +
+               R"(, "button": "left"}, {"kind": "button_up")" + at + R"(, "button": "left"})";
+    };
+    const auto key = [](const char* name, int scancode, int keycode) {
+        return std::string(R"({"kind": "key_down", "key": ")") + name + R"(", "scancode": )" +
+               std::to_string(scancode) + R"(, "keycode": )" + std::to_string(keycode) + "}";
+    };
+    const auto menu = key("F1", 58, 1073741882);
+    const auto escape = key("Escape", 41, 27);
+    const auto stop = click(274, 139);
+    const auto watch = click(543, 397);
+    const std::pair<int, std::string> steps[] = {
+        {5, click(518, 300)},
+        {8, click(570, 60)},
+        {11, watch},
+        {15, R"({"kind": "pointer_move", "x": 300, "y": 300})"},
+        {18, key("=", 46, '=') + ", " + key("-", 45, '-')},
+        {30, menu},
+        {35, stop},
+        {40, watch},
+        {60, menu},
+        {65, stop},
+        {70, escape},
+        {75, escape},
+    };
+    std::string script;
+    for (const auto& [frame, events] : steps)
+        script += (script.empty() ? R"({"steps": [{"frame": )" : R"(, {"frame": )") +
+                  std::to_string(frame) + R"(, "events": [)" + events + "]}";
+    write_bytes(input, script + "]}");
+    oa::kingdoms::app::Launch menus;
+    menus.folder = game;
+    menus.headless = true;
+    menus.mute = true;
+    menus.skip_intro = true;
+    menus.frame_limit = 80;
+    menus.user_folder = user.path();
+    menus.input_events = input;
+    const int watched = run_launch(menus, out, err);
+    if (watched != 0)
+        std::fprintf(stderr, "recordings %d\n%s%s", watched, out.c_str(), err.c_str());
+    OA_CHECK(watched == 0);
+    OA_CHECK(out.find("Multiplayer screen oa_recordings") != std::string::npos);
+    OA_CHECK(out.find("Terrain: Athri Cay,") != std::string::npos);
+    OA_CHECK(out.find("Loading screen players: steve 100% Player 2 100%") != std::string::npos);
+    // Watched twice: the menu opened once each time, and Stop watching showed the list again.
+    const auto count = [&](std::string_view part) {
+        int found = 0;
+        for (auto at = out.find(part); at != std::string::npos; at = out.find(part, at + 1))
+            ++found;
+        return found;
+    };
+    OA_CHECK(count("Recorded battle at tick 1,") == 2);
+    OA_CHECK(count("Playback menu oa_f2menu_replay") == 2);
+    OA_CHECK(count("Stop watching\nStopped at tick ") == 2);
+    OA_CHECK(count("Multiplayer screen oa_recordings") == 3);
+    OA_CHECK(count("WATCH slot 126 ARAKING #14 XYZ 382730240,4849664,217055232 ") == 2);
+    OA_CHECK(count("\n\nMultiplayer screen") == 0);
+    OA_CHECK(count("Game speed 11 at tick ") == 1);
+    OA_CHECK(count("Game speed 10 at tick ") == 1);
+    OA_CHECK(out.rfind("Multiplayer screen ") > out.rfind("Stopped at tick "));
+
+    // A recording that changes the speed goes on under a clock of one tick a frame.
+    oa::kingdoms::app::Launch faster;
+    faster.folder = game;
+    faster.headless = true;
+    faster.mute = true;
+    faster.skip_intro = true;
+    faster.frame_limit = 1310;
+    faster.play_demo = corpus / "relay" / "513a65dedcef72" / "513a65dedcef72-second-out.rec.zst";
+    OA_CHECK(run_launch(faster, out, err) == 0);
+    OA_CHECK(out.find("Tick 1300: state ") != std::string::npos);
+
+    // The battle stays on screen after the last record, and its ticks stop there.
+    auto& held = faster;
+    held.frame_limit = 2150;
+    held.play_demo = corpus / "captures" / "password" / "host.pcap";
+    OA_CHECK(run_launch(held, out, err) == 0);
+    OA_CHECK(out.find("Tick 1900: state ") != std::string::npos);
+    OA_CHECK(out.find("Recording ended at tick 1910, ") != std::string::npos);
+    OA_CHECK(out.find("Tick 2000: state ") == std::string::npos);
+    OA_CHECK(out.find("Tick 2100: state ") == std::string::npos);
+}
+
 int main(int argc, char** argv) {
     if (oa::test::game_data_requested(argc, argv)) {
         missing_options_artwork();
         wide_ground_reaches_the_match();
+        watching_reaches_the_battle();
         saved_names_open_the_host_room();
         return oa::test::check_exit_status();
     }

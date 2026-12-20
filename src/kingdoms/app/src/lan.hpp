@@ -69,6 +69,12 @@ struct LanChatLine {
     std::string text;
 };
 
+/// Reads the match rules from a host's setup block.
+///
+/// @param host setup block the host sent
+/// @return the rules, with the sides left at their defaults
+[[nodiscard]] KingdomsMatchSettings host_settings(const KingdomsPlayerInfo& host);
+
 /// Keeps one session from a connection screen search through loading.
 class LanRoom {
   public:

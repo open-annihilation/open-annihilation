@@ -7,6 +7,7 @@
 #include "oa/kingdoms/app/menu_event.hpp"
 #include "oa/app/shell/ground_picture.hpp"
 #include "oa/kingdoms/present/surface.hpp"
+#include "oa/kingdoms/session/demo.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -172,6 +173,7 @@ played_side_of(const oa::data::mod_profile::ModProfile* profile);
     const std::filesystem::path& user_folder = {},
     std::string_view map_name = {},
     std::string_view brain_levels = {},
+    const session::demo::Watch* watch = nullptr,
     uint8_t show_blood = 0
 );
 

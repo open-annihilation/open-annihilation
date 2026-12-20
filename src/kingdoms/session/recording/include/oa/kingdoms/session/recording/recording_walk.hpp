@@ -95,6 +95,8 @@ class Frames {
     /// When set, a sealed datagram is delivered here and not walked by record length.
     bool (*deliver)(void* hook, std::span<const uint8_t> sealed){};
     void* hook{};
+    /// When set, a session message that carries no game data is given here whole.
+    void (*session_message)(void* hook, std::span<const uint8_t> message){};
 
   private:
 
@@ -289,10 +291,13 @@ bool split_payload(
         if (declared == 0 || declared > payload.size())
             return framing == CaptureFraming::relay;
         dplay::DataMessage message;
+        const auto whole = payload.first(declared);
         const auto parsed = dplay::decode_stream_data(payload.data(), declared, &message);
         payload = payload.subspan(declared);
         if (parsed == dplay::ParseError::unsupported) {
             ++counts.control;
+            if (frames.session_message != nullptr)
+                frames.session_message(frames.hook, whole);
             continue;
         }
         if (parsed != dplay::ParseError::ok && framing == CaptureFraming::relay)

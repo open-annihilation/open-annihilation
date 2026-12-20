@@ -1484,10 +1484,14 @@ std::string LanRoom::player_name(uint32_t seat) const {
 
 /// Reads the host's settings and the side selected by each player.
 KingdomsMatchSettings LanRoom::settings() const {
-    auto rules = skirmish_settings();
-    const auto& host = host_info();
+    auto rules = host_settings(host_info());
     rules.side = info(0).side;
     rules.enemy_side = info(1).side;
+    return rules;
+}
+
+KingdomsMatchSettings host_settings(const KingdomsPlayerInfo& host) {
+    auto rules = skirmish_settings();
     rules.unit_modulus = host.unit_modulus_low;
     rules.mapping_on = (host.flags & OA_KINGDOMS_INFO_MAPPING) != 0;
     rules.los_on = (host.flags & OA_KINGDOMS_INFO_LINE_OF_SIGHT) != 0;
