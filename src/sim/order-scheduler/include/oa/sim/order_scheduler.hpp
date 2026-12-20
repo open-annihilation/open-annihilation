@@ -13,10 +13,59 @@
 // links the caller's records hold, so the lists are changed in place.
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 
 namespace oa::sim::order_scheduler {
+
+/// Maximum nodes tracked by the cycle guard of a bounded primary-queue walk.
+inline constexpr std::size_t cycle_guard_limit = 256;
+
+/// Command bytes that never take the unit under the pointer as their target:
+/// unload (5), stop (10) and build (14).
+inline constexpr uint8_t unload_command = 5;
+inline constexpr uint8_t stop_command = 10;
+inline constexpr uint8_t build_command = 0x0e;
+
+/// Half-width in 16.16 world units (16 pixels) within which a queued order
+/// matches a click on the same coordinate axis.
+inline constexpr uint32_t cancel_reach = 0x100000u;
+
+/// Tests whether an armed command binds the unit under the pointer as its target.
+///
+/// @param command armed command byte
+/// @return false for unload (5), stop (10) and build (14), true otherwise
+[[nodiscard]] inline constexpr bool command_binds_cursor_unit(uint8_t command) noexcept {
+    return command != unload_command && command != stop_command && command != build_command;
+}
+
+/// Tests whether two 16.16 world coordinates on one axis lie within
+/// `cancel_reach` of each other, using 32-bit wrap-around subtraction.
+///
+/// @param a first signed 16.16 coordinate
+/// @param b second signed 16.16 coordinate
+/// @return true when `uint32_t(a) - uint32_t(b)` lies in `[-cancel_reach, cancel_reach]`
+[[nodiscard]] inline constexpr bool within_cancel_reach(int32_t a, int32_t b) noexcept {
+    return static_cast<uint32_t>(a) - static_cast<uint32_t>(b) + cancel_reach <= 2u * cancel_reach;
+}
+
+/// Sums the counts of a unit's orders that count builds of one type.
+///
+/// @param type build type to match
+/// @param walk called with a visitor; it passes each order of both lists to
+///        the visitor as whether the order counts builds, its type and its count
+/// @return the sum, 0 when nothing matches
+/// @quirk The signed sum wraps at 32 bits.
+template <typename Walk>
+[[nodiscard]] int32_t queued_count(uint32_t type, Walk&& walk) {
+    uint32_t total = 0;
+    walk([&](bool counts_builds, uint32_t order_type, int32_t count) {
+        if (counts_builds && order_type == type)
+            total += static_cast<uint32_t>(count);
+    });
+    return static_cast<int32_t>(total);
+}
 
 /// Why a pass stopped before the lists were finished.
 enum class Fault : uint8_t {
@@ -372,6 +421,187 @@ template <typename Binder>
             return order;
     }
     return nullptr;
+}
+
+/// Inserts an order before `before` on the list its list mark selects.
+///
+/// Passing null for `before` appends the order at the tail of that list. When
+/// `before` is non-null, `order` inherits the overlay mark of `before`. An
+/// unbounded walk that reaches the end without finding a non-null `before`
+/// leaves the list unchanged and returns `not_queued`.
+///
+/// @tparam Binder supplies the lists, link resolution and overlay inheritance
+/// @param binder the caller's lists
+/// @param order order to insert
+/// @param before successor in the selected list, or null to append
+/// @return `not_queued` when an unbounded walk cannot find `before`, else `none`
+template <typename Binder>
+[[nodiscard]] Fault
+insert_before(Binder& binder, typename Binder::Order& order, typename Binder::Order* before) {
+    const Parameters& settings = binder.parameters();
+    typename Binder::Link& selected =
+        binder.on_secondary(order) ? binder.secondary() : binder.primary();
+    typename Binder::Link* link = &selected;
+    std::size_t budget = settings.walk_budget;
+    while (binder.at(*link) != nullptr && binder.at(*link) != before) {
+        if (!detail::take_walk(settings, budget))
+            break;
+        link = &binder.link(*binder.at(*link));
+    }
+    if (!settings.bound_walks && before != nullptr && binder.at(*link) == nullptr)
+        return Fault::not_queued;
+    *link = binder.of(order);
+    binder.link(order) = before != nullptr ? binder.of(*before) : binder.empty();
+    if (before != nullptr)
+        binder.inherit_overlay(order, *before);
+    return Fault::none;
+}
+
+/// Queues an order after the primary order carrying the queue-tail mark,
+/// moving that mark to it, or appends it at the end of the primary list.
+///
+/// When walks are bounded, the scan tracks visited nodes up to the lesser of
+/// `walk_budget` and `cycle_guard_limit`, breaks a cycle by linking `order`
+/// after the repeated node, and links `order` in place of any node the caller
+/// does not own.
+///
+/// @tparam Binder supplies the primary list, queue-tail mark and ownership test
+/// @param binder the caller's lists
+/// @param order order to queue; receives the queue-tail mark
+template <typename Binder>
+void insert_after_tail(Binder& binder, typename Binder::Order& order) {
+    const Parameters& settings = binder.parameters();
+    binder.mark_queue_tail(order);
+    binder.link(order) = binder.empty();
+    typename Binder::Link* link = &binder.primary();
+    if (!settings.bound_walks) {
+        for (typename Binder::Order* current = binder.at(*link); current != nullptr;
+             current = binder.at(*link)) {
+            if (binder.is_queue_tail(*current)) {
+                binder.clear_queue_tail(*current);
+                binder.link(order) = binder.link(*current);
+                binder.link(*current) = binder.of(order);
+                return;
+            }
+            link = &binder.link(*current);
+        }
+        *link = binder.of(order);
+        return;
+    }
+    typename Binder::Order* seen[cycle_guard_limit]{};
+    const std::size_t limit = std::min(settings.walk_budget, cycle_guard_limit);
+    std::size_t count = 0;
+    while (binder.at(*link) != nullptr && count < limit) {
+        typename Binder::Order* const current = binder.at(*link);
+        if (current == &order)
+            break;
+        if (std::find(seen, seen + count, current) != seen + count) {
+            binder.link(*current) = binder.of(order);
+            return;
+        }
+        seen[count++] = current;
+        if (!binder.owned(*current)) {
+            *link = binder.of(order);
+            return;
+        }
+        if (binder.is_queue_tail(*current)) {
+            binder.clear_queue_tail(*current);
+            typename Binder::Order* next = binder.at(binder.link(*current));
+            if (next == &order || next == current ||
+                std::find(seen, seen + count, next) != seen + count) {
+                next = nullptr;
+            }
+            binder.link(order) = next != nullptr ? binder.of(*next) : binder.empty();
+            binder.link(*current) = binder.of(order);
+            return;
+        }
+        link = &binder.link(*current);
+    }
+    *link = binder.of(order);
+}
+
+/// Removes overlay orders from the head of the primary list until a non-overlay
+/// order, `stop_at`, an empty list or the walk bound is reached.
+///
+/// When walks are bounded, an unowned head empties the primary list and stops
+/// the walk.
+///
+/// @tparam Binder supplies the primary list, overlay test, ownership test and
+///         head removal
+/// @param binder the caller's lists
+/// @param stop_at optional order at which the scan stops without removing it
+/// @return any fault returned by `remove_head`, else `none`
+template <typename Binder>
+[[nodiscard]] Fault drop_head_overlays(Binder& binder, typename Binder::Order* stop_at = nullptr) {
+    const Parameters& settings = binder.parameters();
+    std::size_t budget = settings.walk_budget;
+    for (;;) {
+        typename Binder::Order* const head = binder.at(binder.primary());
+        if (head == nullptr || head == stop_at)
+            return Fault::none;
+        if (!detail::take_walk(settings, budget))
+            return Fault::none;
+        if (settings.bound_walks && !binder.owned(*head)) {
+            binder.primary() = binder.empty();
+            return Fault::none;
+        }
+        if (!binder.is_overlay(*head))
+            return Fault::none;
+        if (const Fault fault = binder.remove_head(*head); fault != Fault::none)
+            return fault;
+        if (binder.at(binder.primary()) == head)
+            return Fault::none;
+    }
+}
+
+/// Ensures one patrol-return anchor order is queued on the primary list, then
+/// marks `order` as cloned.
+///
+/// Scans the primary list for an order already carrying the patrol-cloned mark.
+/// If found, marks `order` and returns. Otherwise, when `order` has a nonzero
+/// kind, asks the caller to append a patrol copy at the unit's current position
+/// and marks `order` when that copy was queued.
+///
+/// @tparam Binder supplies the primary list, patrol-cloned mark, kind and copy
+///         creation
+/// @param binder the caller's lists
+/// @param order patrol order being anchored
+template <typename Binder>
+void ensure_patrol_cloned(Binder& binder, typename Binder::Order& order) {
+    const Parameters& settings = binder.parameters();
+    bool cloned = false;
+    if (!settings.bound_walks) {
+        for (typename Binder::Order* node = binder.at(binder.primary()); node != nullptr;
+             node = binder.at(binder.link(*node))) {
+            if (binder.is_patrol_cloned(*node)) {
+                cloned = true;
+                break;
+            }
+        }
+    } else {
+        typename Binder::Order* seen[cycle_guard_limit]{};
+        const std::size_t limit = std::min(settings.walk_budget, cycle_guard_limit);
+        std::size_t count = 0;
+        for (typename Binder::Order* node = binder.at(binder.primary());
+             node != nullptr && count < limit;
+             node = binder.at(binder.link(*node))) {
+            if (std::find(seen, seen + count, node) != seen + count)
+                break;
+            seen[count++] = node;
+            if (binder.is_patrol_cloned(*node)) {
+                cloned = true;
+                break;
+            }
+        }
+    }
+    if (cloned) {
+        binder.mark_patrol_cloned(order);
+        return;
+    }
+    if (binder.kind(order) == 0)
+        return;
+    if (binder.append_patrol_copy(order))
+        binder.mark_patrol_cloned(order);
 }
 
 } // namespace oa::sim::order_scheduler

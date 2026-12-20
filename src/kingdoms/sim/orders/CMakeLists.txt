@@ -59,6 +59,7 @@ target_link_libraries(oa-kingdoms-sim-orders
     oa::kingdoms::sim::ai
     oa::sim::ai_shared
     oa::sim::air_goal_shared
+    oa::sim::build_site
     oa::sim::order_scheduler
     oa::sim::selection_shared
     oa-options)

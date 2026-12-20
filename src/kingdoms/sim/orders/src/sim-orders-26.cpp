@@ -3,6 +3,8 @@
 
 // The piece on a unit's order queue.
 
+#include "unit_queues.hpp"
+
 #include "oa/kingdoms/sim/orders.hpp"
 #include "oa/kingdoms/sim/orders/order_pieces.hpp"
 
@@ -189,31 +191,6 @@ constexpr scheduler::Parameters settings{
     .guard_primary = true,
 };
 
-// A scheduler word may straddle an alignment boundary. Keep the address of its
-// bytes, and copy a value in or out on each access.
-struct Word {
-    unsigned char* bytes{};
-
-    operator uint32_t() const {
-        uint32_t value;
-        std::memcpy(&value, bytes, sizeof value);
-        return value;
-    }
-
-    void operator=(uint32_t value) const { std::memcpy(bytes, &value, sizeof value); }
-
-    void operator=(const Word& other) const { *this = uint32_t(other); }
-
-    void operator|=(uint32_t bits) const { *this = *this | bits; }
-
-    void operator&=(uint32_t bits) const { *this = *this & bits; }
-};
-
-template <class Record>
-unsigned char* bytes_of(Record& record) {
-    return reinterpret_cast<unsigned char*>(&record);
-}
-
 struct PieceTimer {
     using Order = KingdomsOrder;
     const KingdomsGame& game;
@@ -227,63 +204,28 @@ struct PieceTimer {
     Word wake(Order& order) const { return {bytes_of(order) + offsetof(Order, wake_tick)}; }
 };
 
-struct PieceLists {
-    using Order = KingdomsOrder;
-    using Link = Word;
-    KingdomsUnit& unit;
+struct PieceLists : UnitQueues {
     const OrderPieceEnv& env;
-    Link first{bytes_of(unit) + offsetof(KingdomsUnit, node_list)};
-    Link flagged{bytes_of(unit) + offsetof(KingdomsUnit, flagged_node_list)};
+    // A partial clear holds the last kept link across any number of removals.
+    Link retained{}, other{};
 
     const scheduler::Parameters& parameters() const { return settings; }
-
-    Link& primary() { return first; }
-
-    Link& secondary() { return flagged; }
 
     Order* at(uint32_t slot) const { return piece_at(*queue_of(env).orders, slot); }
 
     uint32_t of(const Order& order) const { return slot_of(*queue_of(env).orders, order); }
 
-    uint32_t empty() const { return 0; }
-
     uint32_t next_of(const Order& order) const { return order.next; }
-
-    uint8_t kind(const Order& order) const { return order.kind; }
 
     uint32_t list_for_kind(uint8_t kind) const {
         return piece_list(unit, script_for(env.hooks, kind));
     }
 
-    // A splice needs the incoming and outgoing links at the same time.
-    // A rotation also retains both links around the dispatched order while
-    // walking to the tail. Keep those two addresses stable across that walk.
-    // A partial clear holds the last kept link across any number of removals.
-    Order* dispatched{};
-    Link incoming{}, outgoing{}, retained{}, other{};
-
     Link& link(Order& order) {
-        auto* bytes = bytes_of(order) + offsetof(Order, next);
-        if (dispatched == &order) {
-            outgoing.bytes = bytes;
-            return outgoing;
-        }
-        if (dispatched != nullptr && order.next == of(*dispatched)) {
-            incoming.bytes = bytes;
-            return incoming;
-        }
-        Link& cursor = kept(order) ? retained : other;
-        cursor.bytes = bytes;
-        return cursor;
+        return link_at(order, held != nullptr ? of(*held) : 0, kept(order) ? retained : other);
     }
 
     bool kept(const Order& order) const { return (order.marks & settings.keep_mask) != 0; }
-
-    bool on_secondary(const Order& order) const {
-        return (order.marks & settings.secondary_mask) != 0;
-    }
-
-    void mark_detached(Order& order) const { order.marks |= settings.detached_mask; }
 
     void destroy(Order& order) const { destroy_piece(env, order); }
 };
@@ -340,7 +282,7 @@ struct PiecePass : PieceLists {
         need(env.hooks.run_handler, "run_handler");
         const int32_t result =
             env.hooks.run_handler(env.hooks.context, script, order.bound, order, events);
-        dispatched = &order;
+        held = &order;
         return static_cast<uint32_t>(result);
     }
 
@@ -419,11 +361,7 @@ void sim_sleep_piece(KingdomsOrder& piece, uint32_t delay, const KingdomsGame& g
 }
 
 uint32_t sim_order_code_passes(uint32_t code) noexcept {
-    const uint8_t byte = static_cast<uint8_t>(code);
-    if (byte == k_order_code_hold || byte == k_order_code_build || byte == k_order_code_stop) {
-        return 0;
-    }
-    return 1;
+    return scheduler::command_binds_cursor_unit(static_cast<uint8_t>(code)) ? 1u : 0u;
 }
 
 KingdomsOrder* sim_find_piece(KingdomsUnit& unit, uint32_t type_word, const OrderPieceEnv& env) {

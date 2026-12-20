@@ -673,15 +673,21 @@ class TickHost::GroundMissions {
     ///     command flag of the order it precedes.
     /// @param before Order to link in front of, or null for the queue's end.
     void link_order(Match::RuntimeOrder& entry, sim::simulation_state::Order* before) {
-        auto** link = &queue_head(entry.order);
-        size_t steps = overlay_order_budget;
-        while (*link && *link != before && steps-- > 0)
-            link = &(*link)->next;
-        *link = &entry.order;
-        entry.order.next = before;
-        if (before)
-            entry.extra.command_flags |=
-                host.owned(*before).extra.command_flags & ground::order_inherited;
+        struct InsertBinder : MatchQueue {
+            TickHost& host;
+
+            bool on_secondary(const Order& item) const noexcept {
+                return (item.flags & ground::order_secondary) != 0;
+            }
+
+            void inherit_overlay(Order& item, Order& next) const {
+                host.owned(item).extra.command_flags |=
+                    host.owned(next).extra.command_flags & ground::order_inherited;
+            }
+        };
+
+        InsertBinder binder{{*s.unit}, host};
+        (void)oa::sim::order_scheduler::insert_before(binder, entry.order, before);
     }
 
     /// Links an order at the head of its queue.
@@ -695,16 +701,27 @@ class TickHost::GroundMissions {
     /// once per queue, so the route loops back to its start, then marks this
     /// order as cloned (order_patrol_cloned).
     void clone_patrol() {
-        bool cloned = false;
-        for_each_primary_uncycled(s.unit->primary, [&](sim::simulation_state::Order* queued) {
-            if (host.owned(*queued).extra.command_flags & ground::order_patrol_cloned)
-                cloned = true;
-        });
-        if (!cloned) {
-            const auto here = ground::position_of(s.record);
-            link_order(create_order(order.kind, nullptr, &here, 0, 0, 0), nullptr);
-        }
-        record.extra.command_flags |= ground::order_patrol_cloned;
+        struct PatrolBinder : MatchQueue {
+            GroundMissions& self;
+
+            bool is_patrol_cloned(Order& item) const {
+                return (self.host.owned(item).extra.command_flags & ground::order_patrol_cloned) !=
+                       0;
+            }
+
+            void mark_patrol_cloned(Order&) const {
+                self.record.extra.command_flags |= ground::order_patrol_cloned;
+            }
+
+            bool append_patrol_copy(const Order& item) const {
+                const auto here = ground::position_of(self.s.record);
+                self.link_order(self.create_order(item.kind, nullptr, &here, 0, 0, 0), nullptr);
+                return true;
+            }
+        };
+
+        PatrolBinder binder{{*s.unit}, *this};
+        oa::sim::order_scheduler::ensure_patrol_cloned(binder, order);
     }
 
     /// Returns the order kind the command resolver picks for the repair
@@ -1335,14 +1352,23 @@ class TickHost::GroundMissions {
         const bool secondary = (entry.order.flags & ground::order_secondary) != 0;
         if (!secondary) {
             // Inherited orders ahead of it are dropped, never the order being dispatched.
-            size_t steps = overlay_order_budget;
-            while (s.unit->primary && s.unit->primary != &order && steps-- > 0 &&
-                   (host.owned(*s.unit->primary).extra.command_flags & ground::order_inherited)) {
-                auto* head = s.unit->primary;
-                host.match.note_step(sim::simulation_state::remove_order(*s.unit, *head, host));
-                if (s.unit->primary == head)
-                    break;
-            }
+            struct OverlayBinder : MatchQueue {
+                TickHost& host;
+
+                bool owned(const Order&) const noexcept { return true; }
+
+                bool is_overlay(Order& item) const {
+                    return (host.owned(item).extra.command_flags & ground::order_inherited) != 0;
+                }
+
+                oa::sim::order_scheduler::Fault remove_head(Order& head) const {
+                    host.match.note_step(sim::simulation_state::remove_order(unit, head, host));
+                    return oa::sim::order_scheduler::Fault::none;
+                }
+            };
+
+            OverlayBinder binder{{*s.unit}, host};
+            (void)oa::sim::order_scheduler::drop_head_overlays(binder, &order);
         }
         entry.order.preserve_flags |= ground::order_queued;
         if (!secondary && !(entry.order.preserve_flags & ground::order_at_head)) {

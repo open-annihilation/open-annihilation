@@ -33,24 +33,28 @@ template <typename Extra>
 sim::simulation_state::StepFault drop_head_overlays(
     sim::simulation_state::Unit& unit, Extra&& extra, sim::simulation_state::Host& host
 ) {
-    std::size_t idle_steps = overlay_order_budget;
-    while (unit.primary && idle_steps-- > 0) {
-        auto* head = unit.primary;
-        const auto* head_extra = extra(head);
-        // A head order the match does not own ends the queue there.
-        if (!head_extra) {
-            unit.primary = nullptr;
-            break;
+    struct OverlayBinder : MatchQueue {
+        Extra& extra;
+        sim::simulation_state::Host& host;
+        sim::simulation_state::StepFault fault{sim::simulation_state::StepFault::none};
+
+        bool owned(Order& order) const { return extra(&order) != nullptr; }
+
+        bool is_overlay(Order& order) const {
+            return (extra(&order)->command_flags & command_overlay) != 0;
         }
-        if ((head_extra->command_flags & command_overlay) == 0)
-            break;
-        if (const auto fault = sim::simulation_state::remove_order(unit, *head, host);
-            fault != sim::simulation_state::StepFault::none)
-            return fault;
-        if (unit.primary == head)
-            break;
-    }
-    return sim::simulation_state::StepFault::none;
+
+        oa::sim::order_scheduler::Fault remove_head(Order& head) {
+            fault = sim::simulation_state::remove_order(unit, head, host);
+            return fault == sim::simulation_state::StepFault::none
+                       ? oa::sim::order_scheduler::Fault::none
+                       : oa::sim::order_scheduler::Fault::budget_spent;
+        }
+    };
+
+    OverlayBinder binder{{unit}, extra, host};
+    (void)oa::sim::order_scheduler::drop_head_overlays(binder);
+    return binder.fault;
 }
 
 // Preserve flags (the descriptor's low byte) the order-queue insert tests or
@@ -62,8 +66,6 @@ constexpr uint8_t descriptor_keeps_queue = 0x40; // an unqueued order leaves the
 // overlays saw its target unit and kept the cell in seen_x and seen_z.
 constexpr uint8_t flags_secondary = 0x04;
 constexpr uint8_t order_target_seen = 0x20;
-// A queued order cancels one already queued within 16 pixels (16.16).
-constexpr uint32_t cancel_reach = 0x100000;
 // Whole pixels a snapped click may lie from a queued order's point.
 constexpr uint32_t snapped_cancel_reach = 8;
 /// A torn-down mission must accept the next rally command normally.
@@ -494,8 +496,7 @@ bool Match::cancel_queued_order(
                 static_cast<uint32_t>(static_cast<uint16_t>(std::bit_cast<uint32_t>(b) >> 16));
             return order - click + snapped_cancel_reach < 2 * snapped_cancel_reach;
         }
-        return std::bit_cast<uint32_t>(a) - std::bit_cast<uint32_t>(b) + cancel_reach <=
-               2 * cancel_reach;
+        return oa::sim::order_scheduler::within_cancel_reach(a, b);
     };
     sim::simulation_state::Order* found = nullptr;
     for_each_primary_uncycled(unit.primary, [&](sim::simulation_state::Order* order) {
@@ -693,17 +694,19 @@ Match::issue_building_build(uint16_t index, uint16_t type, int32_t count, bool q
 }
 
 int32_t Match::queued_build_count(uint16_t index, int32_t type) const {
-    int32_t total = 0;
     const auto& unit = units_.at(index);
-    const auto count = [&](sim::simulation_state::Order* order) {
-        const auto* candidate = runtime_order(order);
-        if (candidate && (candidate->extra.command_flags & command_counts_builds) != 0 &&
-            candidate->construction.type_index == type)
-            total += candidate->construction.remaining;
-    };
-    for_each_primary_uncycled(unit.primary, count);
-    for_each_primary_uncycled(unit.secondary, count);
-    return total;
+    return oa::sim::order_scheduler::queued_count(static_cast<uint32_t>(type), [&](auto&& visit) {
+        const auto count = [&](sim::simulation_state::Order* order) {
+            if (const auto* candidate = runtime_order(order))
+                visit(
+                    (candidate->extra.command_flags & command_counts_builds) != 0,
+                    static_cast<uint32_t>(candidate->construction.type_index),
+                    candidate->construction.remaining
+                );
+        };
+        for_each_primary_uncycled(unit.primary, count);
+        for_each_primary_uncycled(unit.secondary, count);
+    });
 }
 
 void Match::change_queued_count(uint16_t index, uint8_t kind, uint16_t type, int32_t delta) {

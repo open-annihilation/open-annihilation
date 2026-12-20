@@ -8,6 +8,7 @@
 #include "oa/sim/air/host.hpp"
 #include "oa/sim/build_site.hpp"
 #include "oa/sim/match_runtime/command.hpp"
+#include "oa/sim/order_scheduler.hpp"
 #include <algorithm>
 #include <bit>
 #include <cmath>
@@ -43,6 +44,50 @@ inline constexpr std::size_t overlay_order_budget = 256;
 // marker in the top nibble once counting has started.
 inline constexpr uint32_t self_destruct_countdown_marker = 0xf0000000u;
 
+/// Shared order-scheduler walk settings for match-runtime queue helpers.
+inline constexpr oa::sim::order_scheduler::Parameters ta_queue_settings{
+    .bound_walks = true,
+    .walk_budget = overlay_order_budget,
+};
+
+/// A unit's order lists, as the shared order scheduler reads them.
+struct MatchQueue {
+    using Order = sim::simulation_state::Order;
+    using Link = Order*;
+
+    sim::simulation_state::Unit& unit;
+
+    /// @return the walk settings every match queue uses
+    const oa::sim::order_scheduler::Parameters& parameters() const noexcept {
+        return ta_queue_settings;
+    }
+
+    /// @return the head link of the primary list
+    Link& primary() noexcept { return unit.primary; }
+
+    /// @return the head link of the second list
+    Link& secondary() noexcept { return unit.secondary; }
+
+    /// @param order order whose next link is wanted
+    /// @return the link to the order after it
+    Link& link(Order& order) const noexcept { return order.next; }
+
+    /// @param link list head or next link
+    /// @return the order it names, or null at the end of a list
+    Order* at(Link link) const noexcept { return link; }
+
+    /// @param order order to name
+    /// @return the link value that names it
+    Link of(Order& order) const noexcept { return &order; }
+
+    /// @return the link value that names no order
+    Link empty() const noexcept { return nullptr; }
+
+    /// @param order order to read
+    /// @return its mission kind, 0 for a blank order
+    uint8_t kind(const Order& order) const noexcept { return order.kind; }
+};
+
 /// Queues an order after the one carrying the queue-tail mark, moving the
 /// mark to it, or at the end of the primary queue when no order carries it.
 ///
@@ -58,51 +103,27 @@ template <typename Extra>
 inline void insert_after_queue_tail(
     sim::simulation_state::Unit& unit, sim::simulation_state::Order& record, Extra&& extra
 ) {
-    if (auto* own = extra(&record))
-        own->command_flags |= command_queue_tail;
-    record.next = nullptr;
-    auto** link = &unit.primary;
-    sim::simulation_state::Order* seen[overlay_order_budget]{};
-    std::size_t n = 0;
-    while (*link && n < overlay_order_budget) {
-        auto* current = *link;
-        if (current == &record)
-            break;
-        for (std::size_t i = 0; i < n; ++i) {
-            if (seen[i] == current) {
-                current->next = &record;
-                record.next = nullptr;
-                return;
-            }
+    struct TailBinder : MatchQueue {
+        Extra& extra;
+
+        bool owned(Order& order) const { return extra(&order) != nullptr; }
+
+        bool is_queue_tail(Order& order) const {
+            return (extra(&order)->command_flags & command_queue_tail) != 0;
         }
-        seen[n++] = current;
-        auto* current_extra = extra(current);
-        if (!current_extra) {
-            // current is not in orders_ — do not read current->next (use-after-free).
-            record.next = nullptr;
-            *link = &record;
-            return;
+
+        void mark_queue_tail(Order& order) const {
+            if (auto* own = extra(&order))
+                own->command_flags |= command_queue_tail;
         }
-        if (current_extra->command_flags & command_queue_tail) {
-            current_extra->command_flags &= static_cast<uint8_t>(~command_queue_tail);
-            auto* next = current->next;
-            if (next == &record || next == current)
-                next = nullptr;
-            else {
-                for (std::size_t i = 0; i < n; ++i)
-                    if (seen[i] == next) {
-                        next = nullptr;
-                        break;
-                    }
-            }
-            record.next = next;
-            current->next = &record;
-            return;
+
+        void clear_queue_tail(Order& order) const {
+            extra(&order)->command_flags &= static_cast<uint8_t>(~command_queue_tail);
         }
-        link = &current->next;
-    }
-    record.next = nullptr;
-    *link = &record;
+    };
+
+    TailBinder binder{{unit}, extra};
+    oa::sim::order_scheduler::insert_after_tail(binder, record);
 }
 
 /// Calls a function on each order of a queue from its head, stopping at the

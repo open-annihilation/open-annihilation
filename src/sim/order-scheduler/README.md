@@ -59,6 +59,31 @@ chooses for that kind.
 tick. The sum wraps at 32 bits. The passes sleep by drawing below a bound
 and arming the timer for the draw plus the bias.
 
+`insert_before` splices an order before a successor on the list its list
+mark selects (or appends it when the successor is null), propagating the
+successor's overlay mark onto the inserted order.
+
+`insert_after_tail` moves the queue-tail mark onto the new order and links
+it behind the primary order that previously carried that mark, or at the
+end of the primary list. Bounded walks track visited nodes up to
+`cycle_guard_limit` and stop on cycles or unowned nodes.
+
+`drop_head_overlays` removes consecutive overlay orders from the head of
+the primary list up to an optional stop order or walk bound.
+
+`ensure_patrol_cloned` checks whether any primary order already carries the
+patrol-cloned mark; if not, and the order has a nonzero kind, it asks the
+caller to append a patrol return copy before marking the order.
+
+`command_binds_cursor_unit` tells whether an armed command byte binds the
+unit under the pointer (every byte except unload 5, stop 10 and build 14).
+
+`queued_count` sums the counts of the orders, on both lists, that count builds
+of one type. The caller walks its own lists.
+
+`within_cancel_reach` tests whether two 16.16 coordinates on one axis lie
+within 16 pixels (`0x100000`) under 32-bit wrap-around subtraction.
+
 ## Callers
 
 Each game passes its own order type, its own list heads and its own

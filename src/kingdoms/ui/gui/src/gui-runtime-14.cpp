@@ -9,6 +9,7 @@
 #include "oa/boneyards/toolkit.hpp"
 #include "oa/kingdoms/ui/gui/desktop_routing.hpp"
 #include "oa/kingdoms/ui/gui/toolkit_access.hpp"
+#include "oa/sim/order_scheduler.hpp"
 
 #include <cstdlib>
 #include <memory>
@@ -112,20 +113,18 @@ void read_name(KingdomsWindow& window, std::istream& stream, const ToolkitAccess
 } // namespace
 
 int32_t gui_sum_flagged_links(const KingdomsUnit& unit, const UnitLinkReader& links, uint32_t id) {
-    uint32_t sum = 0;
-    for (oa_ref32 link : {unit.node_list, unit.flagged_node_list}) {
-        while (link != 0) {
-            uint32_t marks{}, parameter{};
-            int32_t amount{};
-            link = required(links.read, "read order piece")(
-                links.context, link, marks, parameter, amount
-            );
-            if ((marks & k_link_in_sum) != 0 && parameter == id) {
-                sum += static_cast<uint32_t>(amount);
+    return oa::sim::order_scheduler::queued_count(id, [&](auto&& visit) {
+        for (oa_ref32 link : {unit.node_list, unit.flagged_node_list}) {
+            while (link != 0) {
+                uint32_t marks{}, parameter{};
+                int32_t amount{};
+                link = required(links.read, "read order piece")(
+                    links.context, link, marks, parameter, amount
+                );
+                visit((marks & k_link_in_sum) != 0, parameter, amount);
             }
         }
-    }
-    return static_cast<int32_t>(sum);
+    });
 }
 
 uint32_t gui_find_id_for_name(const char* name, oa_ref32 catalog, const ToolkitStore& store) {

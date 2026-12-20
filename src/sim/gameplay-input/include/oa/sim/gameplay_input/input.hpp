@@ -174,13 +174,6 @@ hit_candidates(std::span<const PickUnit> units, const Camera& camera, ScreenPoin
     int32_t shown_height
 ) noexcept;
 
-// Command bytes that never take the unit under the pointer as their target. 5 is
-// UNLOAD. 10 is the command that resolves to STOP. 0x0e is the build cursor a
-// structure button on the build panel arms.
-inline constexpr uint8_t unload_command = 5;
-inline constexpr uint8_t stop_command = 10;
-inline constexpr uint8_t build_command = 0x0e;
-
 /// Tests whether an armed command takes the unit under the pointer (Game.cursor_unit_id) as its target.
 ///
 /// @param command armed command byte

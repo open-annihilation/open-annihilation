@@ -173,24 +173,36 @@ void TickHost::AttackAdapter::assign_ground(const AttackPoint& point, int32_t sl
 
 void TickHost::PatrolAdapter::clone_patrol() {
     constexpr uint8_t cloned_mark = 0x80;
-    bool already = false;
-    for_each_primary_uncycled(source.unit->primary, [&](sim::simulation_state::Order* order) {
-        const auto* extra = host.match.owned_extra(order);
-        if (extra && (extra->command_flags & cloned_mark))
-            already = true;
-    });
-    record.extra.command_flags |= cloned_mark;
-    if (already)
-        return;
-    sim::ground_orders::Point here{
-        signed_word(source.unit->position[0]),
-        signed_word(source.unit->position[1]),
-        signed_word(source.unit->position[2])
+
+    struct PatrolBinder : MatchQueue {
+        PatrolAdapter& self;
+
+        bool is_patrol_cloned(Order& item) const {
+            const auto* extra = self.host.match.owned_extra(&item);
+            return extra != nullptr && (extra->command_flags & cloned_mark) != 0;
+        }
+
+        void mark_patrol_cloned(Order&) const { self.record.extra.command_flags |= cloned_mark; }
+
+        bool append_patrol_copy(const Order& item) const {
+            sim::ground_orders::Point here{
+                signed_word(self.source.unit->position[0]),
+                signed_word(self.source.unit->position[1]),
+                signed_word(self.source.unit->position[2])
+            };
+            (void)self.host.match.issue_queued_command(
+                self.source.unit_index,
+                item.kind,
+                here,
+                true,
+                mission_descriptor_table.at(item.kind)
+            );
+            return true;
+        }
     };
-    const auto kind = record.order.kind;
-    (void)host.match.issue_queued_command(
-        source.unit_index, kind, here, true, mission_descriptor_table.at(kind)
-    );
+
+    PatrolBinder binder{{*source.unit}, *this};
+    oa::sim::order_scheduler::ensure_patrol_cloned(binder, record.order);
 }
 
 } // namespace oa::sim::match_runtime

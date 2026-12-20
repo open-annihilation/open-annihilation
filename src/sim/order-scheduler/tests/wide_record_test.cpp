@@ -66,7 +66,7 @@ static_assert(sizeof(WideQueue::first) == 2);
 
 /// Orders a test links together. A link is a slot of `orders`.
 struct WidePool {
-    WideOrder orders[12]{};
+    WideOrder orders[260]{};
 
     /// The link that names `order`, which must be one of `orders`.
     uint16_t ref(const WideOrder& order) const {
@@ -127,6 +127,12 @@ struct WideBinder {
     bool idle_called = false;
     sched::Guard guard_answer = sched::Guard::proceed;
     std::size_t steps = 0;
+    uint16_t unowned_slot = none;
+    uint16_t stuck_head_slot = none;
+    sched::Fault remove_head_fault = sched::Fault::none;
+    int patrol_copies = 0;
+    bool patrol_copy_ok = true;
+    uint16_t patrol_copy_slot = none;
 
     WideBinder(WideQueue& lists, WidePool& slots)
         : queue(lists), pool(slots), settings(made_up()) {}
@@ -216,6 +222,43 @@ struct WideBinder {
 
     sched::Guard guard() { return guard_answer; }
 
+    void inherit_overlay(Order& order, const Order& before) {
+        order.marks |= before.marks & 0x2000u;
+    }
+
+    bool owned(const Order& order) const { return pool.ref(order) != unowned_slot; }
+
+    bool is_queue_tail(const Order& order) const { return (order.marks & 0x1000u) != 0; }
+
+    void mark_queue_tail(Order& order) { order.marks |= 0x1000u; }
+
+    void clear_queue_tail(Order& order) { order.marks &= ~0x1000u; }
+
+    bool is_overlay(const Order& order) const { return (order.marks & 0x2000u) != 0; }
+
+    sched::Fault remove_head(Order& head) {
+        if (remove_head_fault != sched::Fault::none)
+            return remove_head_fault;
+        if (pool.ref(head) == stuck_head_slot)
+            return sched::Fault::none;
+        return sched::remove_order(*this, head);
+    }
+
+    bool is_patrol_cloned(const Order& order) const { return (order.marks & 0x4000u) != 0; }
+
+    void mark_patrol_cloned(Order& order) { order.marks |= 0x4000u; }
+
+    bool append_patrol_copy(const Order& order) {
+        ++patrol_copies;
+        if (!patrol_copy_ok || patrol_copy_slot == none)
+            return false;
+        Order& copy = pool.orders[patrol_copy_slot];
+        copy = {};
+        copy.kind = order.kind;
+        (void)sched::insert_before(*this, copy, nullptr);
+        return true;
+    }
+
     void wipe() {
         dispatches = 0;
         destroys = 0;
@@ -231,6 +274,12 @@ struct WideBinder {
         fallback = 13;
         guard_answer = sched::Guard::proceed;
         steps = 0;
+        unowned_slot = none;
+        stuck_head_slot = none;
+        remove_head_fault = sched::Fault::none;
+        patrol_copies = 0;
+        patrol_copy_ok = true;
+        patrol_copy_slot = none;
         settings = made_up();
         clock = 50;
         unit_word = 0;
@@ -882,6 +931,382 @@ void arm_timer_wraps_the_callers_clock() {
     OA_CHECK(order.wait == 0x10);
 }
 
+// Reference cases, generated: set gstnxrqpjj, 11 cases. Do not edit by hand.
+struct CommandBindsCursorUnitCase {
+    const char* name{};
+    uint32_t command{};
+    uint32_t result{};
+};
+
+inline constexpr CommandBindsCursorUnitCase command_binds_cursor_unit_cases[] = {
+    {"zero", 0u, 1u},
+    {"before_unload", 4u, 1u},
+    {"unload", 5u, 0u},
+    {"after_unload", 6u, 1u},
+    {"before_stop", 9u, 1u},
+    {"stop", 10u, 0u},
+    {"after_stop", 11u, 1u},
+    {"before_build", 13u, 1u},
+    {"build", 14u, 0u},
+    {"after_build", 15u, 1u},
+    {"max_byte", 255u, 1u},
+};
+// End of reference cases gstnxrqpjj.
+
+void command_cursor_binding_excludes_three_codes() {
+    for (const auto& row : command_binds_cursor_unit_cases) {
+        const uint32_t got =
+            sched::command_binds_cursor_unit(static_cast<uint8_t>(row.command)) ? 1u : 0u;
+        OA_CHECK(got == row.result);
+    }
+}
+
+void cancel_reach_wraps_and_pins_sixteen_pixels() {
+    OA_CHECK(sched::within_cancel_reach(0, 0));
+    OA_CHECK(sched::within_cancel_reach(0x100000, 0));
+    OA_CHECK(!sched::within_cancel_reach(0x100001, 0));
+    OA_CHECK(sched::within_cancel_reach(-0x100000, 0));
+    OA_CHECK(!sched::within_cancel_reach(-0x100001, 0));
+    OA_CHECK(sched::within_cancel_reach(0x7ff80000, static_cast<int32_t>(0x80080000u)));
+    OA_CHECK(!sched::within_cancel_reach(0x7ff80000, static_cast<int32_t>(0x80080001u)));
+}
+
+void insert_before_splices_and_inherits_overlay() {
+    WideQueue queue;
+    WidePool pool;
+    WideBinder binder(queue, pool);
+    WideOrder& first = pool.orders[0];
+    WideOrder& second = pool.orders[1];
+    WideOrder& inserted = pool.orders[2];
+    WideOrder& appended = pool.orders[3];
+    WideOrder& side = pool.orders[4];
+    WideOrder& missing = pool.orders[5];
+    second.marks = 0x2000u;
+    first.next = pool.ref(second);
+    queue.first = pool.ref(first);
+    OA_CHECK(sched::insert_before(binder, inserted, &second) == sched::Fault::none);
+    OA_CHECK(first.next == pool.ref(inserted));
+    OA_CHECK(inserted.next == pool.ref(second));
+    OA_CHECK((inserted.marks & 0x2000u) != 0);
+
+    OA_CHECK(sched::insert_before(binder, appended, nullptr) == sched::Fault::none);
+    OA_CHECK(second.next == pool.ref(appended));
+    OA_CHECK(appended.next == none);
+    OA_CHECK((appended.marks & 0x2000u) == 0);
+
+    side.marks = 0x20000u;
+    OA_CHECK(sched::insert_before(binder, side, nullptr) == sched::Fault::none);
+    OA_CHECK(queue.second == pool.ref(side));
+    OA_CHECK(side.next == none);
+
+    WideOrder& orphan = pool.orders[6];
+    OA_CHECK(sched::insert_before(binder, orphan, &missing) == sched::Fault::not_queued);
+    OA_CHECK(appended.next == none);
+
+    binder.wipe();
+    binder.settings.bound_walks = true;
+    binder.settings.walk_budget = 1;
+    WideOrder& capped = pool.orders[7];
+    OA_CHECK(sched::insert_before(binder, capped, &appended) == sched::Fault::none);
+    OA_CHECK(first.next == pool.ref(capped));
+    OA_CHECK(capped.next == pool.ref(appended));
+}
+
+void insert_after_tail_moves_mark_and_guards_cycles() {
+    WideQueue queue;
+    WidePool pool;
+    WideBinder binder(queue, pool);
+    WideOrder& a = pool.orders[0];
+    WideOrder& b = pool.orders[1];
+    WideOrder& c = pool.orders[2];
+    WideOrder& d = pool.orders[3];
+    sched::insert_after_tail(binder, a);
+    OA_CHECK(queue.first == pool.ref(a));
+    OA_CHECK((a.marks & 0x1000u) != 0);
+    OA_CHECK(a.next == none);
+
+    a.next = pool.ref(c);
+    sched::insert_after_tail(binder, b);
+    OA_CHECK((a.marks & 0x1000u) == 0);
+    OA_CHECK((b.marks & 0x1000u) != 0);
+    OA_CHECK(a.next == pool.ref(b));
+    OA_CHECK(b.next == pool.ref(c));
+
+    b.marks = 0;
+    sched::insert_after_tail(binder, d);
+    OA_CHECK(c.next == pool.ref(d));
+    OA_CHECK(d.next == none);
+    OA_CHECK((d.marks & 0x1000u) != 0);
+
+    // Bounded walk: normal tail splice, unowned stop, cycle break, self-loop next, and budget cap.
+    binder.wipe();
+    binder.settings.bound_walks = true;
+    binder.settings.walk_budget = 8;
+    a = {};
+    b = {};
+    c = {};
+    d = {};
+    a.marks = 0x1000u;
+    a.next = pool.ref(c);
+    queue.first = pool.ref(a);
+    sched::insert_after_tail(binder, b);
+    OA_CHECK((a.marks & 0x1000u) == 0);
+    OA_CHECK((b.marks & 0x1000u) != 0);
+    OA_CHECK(a.next == pool.ref(b));
+    OA_CHECK(b.next == pool.ref(c));
+
+    binder.wipe();
+    binder.settings.bound_walks = true;
+    binder.settings.walk_budget = 8;
+    a = {};
+    b = {};
+    c = {};
+    a.next = pool.ref(b);
+    queue.first = pool.ref(a);
+    binder.unowned_slot = pool.ref(b);
+    sched::insert_after_tail(binder, c);
+    OA_CHECK(a.next == pool.ref(c));
+    OA_CHECK(c.next == none);
+
+    binder.wipe();
+    binder.settings.bound_walks = true;
+    binder.settings.walk_budget = 8;
+    a = {};
+    b = {};
+    c = {};
+    a.next = pool.ref(b);
+    b.next = pool.ref(a);
+    queue.first = pool.ref(a);
+    sched::insert_after_tail(binder, c);
+    OA_CHECK(a.next == pool.ref(c));
+    OA_CHECK(c.next == none);
+
+    binder.wipe();
+    binder.settings.bound_walks = true;
+    binder.settings.walk_budget = 8;
+    a = {};
+    b = {};
+    c = {};
+    a.next = pool.ref(b);
+    b.marks = 0x1000u;
+    b.next = pool.ref(a);
+    queue.first = pool.ref(a);
+    sched::insert_after_tail(binder, c);
+    OA_CHECK(b.next == pool.ref(c));
+    OA_CHECK(c.next == none);
+
+    binder.wipe();
+    binder.settings.bound_walks = true;
+    binder.settings.walk_budget = 8;
+    a = {};
+    b = {};
+    a.next = pool.ref(b);
+    b.next = pool.ref(c);
+    queue.first = pool.ref(a);
+    sched::insert_after_tail(binder, b);
+    OA_CHECK(a.next == pool.ref(b));
+    OA_CHECK(b.next == none);
+
+    binder.wipe();
+    binder.settings.bound_walks = true;
+    binder.settings.walk_budget = 8;
+    a = {};
+    b = {};
+    c = {};
+    a.next = pool.ref(b);
+    b.marks = 0x1000u;
+    b.next = pool.ref(c);
+    queue.first = pool.ref(a);
+    sched::insert_after_tail(binder, c);
+    OA_CHECK(b.next == pool.ref(c));
+    OA_CHECK(c.next == none);
+
+    binder.wipe();
+    binder.settings.bound_walks = true;
+    binder.settings.walk_budget = 300;
+    for (uint16_t i = 0; i < 258; ++i) {
+        pool.orders[i] = {};
+        if (i + 1 < 258)
+            pool.orders[i].next = static_cast<uint16_t>(i + 1);
+    }
+    pool.orders[258] = {};
+    queue.first = 0;
+    sched::insert_after_tail(binder, pool.orders[258]);
+    OA_CHECK(pool.orders[255].next == 258);
+    OA_CHECK(pool.orders[256].next == 257);
+    OA_CHECK(pool.orders[258].next == none);
+
+    binder.wipe();
+    binder.settings.bound_walks = true;
+    binder.settings.walk_budget = 1;
+    a = {};
+    b = {};
+    c = {};
+    a.next = pool.ref(b);
+    queue.first = pool.ref(a);
+    sched::insert_after_tail(binder, c);
+    OA_CHECK(a.next == pool.ref(c));
+    OA_CHECK(c.next == none);
+}
+
+void drop_head_overlays_respects_stop_budget_and_ownership() {
+    WideQueue queue;
+    WidePool pool;
+    WideBinder binder(queue, pool);
+    WideOrder& a = pool.orders[0];
+    WideOrder& b = pool.orders[1];
+    WideOrder& c = pool.orders[2];
+    a.marks = 0x2000u;
+    b.marks = 0x2000u;
+    a.next = pool.ref(b);
+    b.next = pool.ref(c);
+    queue.first = pool.ref(a);
+    OA_CHECK(sched::drop_head_overlays(binder) == sched::Fault::none);
+    OA_CHECK(queue.first == pool.ref(c));
+    OA_CHECK(binder.destroys == 2);
+
+    binder.wipe();
+    a = {};
+    b = {};
+    a.marks = 0x2000u;
+    b.marks = 0x2000u;
+    a.next = pool.ref(b);
+    queue.first = pool.ref(a);
+    OA_CHECK(sched::drop_head_overlays(binder, &b) == sched::Fault::none);
+    OA_CHECK(queue.first == pool.ref(b));
+    OA_CHECK(binder.destroys == 1);
+
+    binder.wipe();
+    binder.settings.bound_walks = true;
+    binder.settings.walk_budget = 1;
+    a = {};
+    b = {};
+    a.marks = 0x2000u;
+    b.marks = 0x2000u;
+    a.next = pool.ref(b);
+    queue.first = pool.ref(a);
+    OA_CHECK(sched::drop_head_overlays(binder) == sched::Fault::none);
+    OA_CHECK(queue.first == pool.ref(b));
+    OA_CHECK(binder.destroys == 1);
+
+    binder.wipe();
+    binder.settings.bound_walks = true;
+    binder.settings.walk_budget = 4;
+    a = {};
+    queue.first = pool.ref(a);
+    binder.unowned_slot = pool.ref(a);
+    OA_CHECK(sched::drop_head_overlays(binder) == sched::Fault::none);
+    OA_CHECK(queue.first == none);
+
+    binder.wipe();
+    a = {};
+    a.marks = 0x2000u;
+    queue.first = pool.ref(a);
+    binder.stuck_head_slot = pool.ref(a);
+    OA_CHECK(sched::drop_head_overlays(binder) == sched::Fault::none);
+    OA_CHECK(queue.first == pool.ref(a));
+
+    binder.wipe();
+    a = {};
+    a.marks = 0x2000u;
+    queue.first = pool.ref(a);
+    binder.remove_head_fault = sched::Fault::budget_spent;
+    OA_CHECK(sched::drop_head_overlays(binder) == sched::Fault::budget_spent);
+}
+
+void ensure_patrol_cloned_appends_once_and_guards_cycles() {
+    WideQueue queue;
+    WidePool pool;
+    WideBinder binder(queue, pool);
+    WideOrder& head = pool.orders[0];
+    WideOrder& leg = pool.orders[1];
+    head.kind = 7;
+    head.next = pool.ref(leg);
+    queue.first = pool.ref(head);
+    binder.patrol_copy_slot = 2;
+    sched::ensure_patrol_cloned(binder, head);
+    OA_CHECK(binder.patrol_copies == 1);
+    OA_CHECK((head.marks & 0x4000u) != 0);
+    OA_CHECK(leg.next == 2);
+    OA_CHECK(pool.orders[2].kind == 7);
+
+    // Second call finds the cloned mark and does not append another copy.
+    sched::ensure_patrol_cloned(binder, leg);
+    OA_CHECK(binder.patrol_copies == 1);
+    OA_CHECK((leg.marks & 0x4000u) != 0);
+
+    // Zero kind neither clones nor marks.
+    binder.wipe();
+    head = {};
+    queue.first = pool.ref(head);
+    binder.patrol_copy_slot = 3;
+    sched::ensure_patrol_cloned(binder, head);
+    OA_CHECK(binder.patrol_copies == 0);
+    OA_CHECK((head.marks & 0x4000u) == 0);
+
+    // Failed copy leaves order unmarked.
+    binder.wipe();
+    head = {};
+    head.kind = 9;
+    queue.first = pool.ref(head);
+    binder.patrol_copy_ok = false;
+    sched::ensure_patrol_cloned(binder, head);
+    OA_CHECK(binder.patrol_copies == 1);
+    OA_CHECK((head.marks & 0x4000u) == 0);
+
+    // Bounded walk stops on a cycle and clones once.
+    binder.wipe();
+    binder.settings.bound_walks = true;
+    binder.settings.walk_budget = 6;
+    head = {};
+    leg = {};
+    head.kind = 4;
+    head.next = pool.ref(leg);
+    leg.next = pool.ref(head);
+    queue.first = pool.ref(head);
+    binder.patrol_copy_ok = false;
+    sched::ensure_patrol_cloned(binder, head);
+    OA_CHECK(binder.patrol_copies == 1);
+
+    // Bounded walk finds an already-cloned node inside the cycle.
+    binder.wipe();
+    binder.settings.bound_walks = true;
+    binder.settings.walk_budget = 6;
+    leg.marks = 0x4000u;
+    sched::ensure_patrol_cloned(binder, head);
+    OA_CHECK(binder.patrol_copies == 0);
+    OA_CHECK((head.marks & 0x4000u) != 0);
+
+    // Bounded walk stops at walk_budget before reaching a cloned node later in the list,
+    // and reaches it when walk_budget covers both nodes.
+    binder.wipe();
+    binder.settings.bound_walks = true;
+    binder.settings.walk_budget = 1;
+    head = {};
+    leg = {};
+    head.kind = 4;
+    leg.marks = 0x4000u;
+    head.next = pool.ref(leg);
+    queue.first = pool.ref(head);
+    binder.patrol_copy_ok = false;
+    sched::ensure_patrol_cloned(binder, head);
+    OA_CHECK(binder.patrol_copies == 1);
+    OA_CHECK((head.marks & 0x4000u) == 0);
+
+    binder.wipe();
+    binder.settings.bound_walks = true;
+    binder.settings.walk_budget = 2;
+    head = {};
+    leg = {};
+    head.kind = 4;
+    leg.marks = 0x4000u;
+    head.next = pool.ref(leg);
+    queue.first = pool.ref(head);
+    sched::ensure_patrol_cloned(binder, head);
+    OA_CHECK(binder.patrol_copies == 0);
+    OA_CHECK((head.marks & 0x4000u) != 0);
+}
+
 } // namespace
 
 int main() {
@@ -895,5 +1320,11 @@ int main() {
     secondary_skips_stops_and_continues();
     remove_walk_stops_at_the_callers_budget();
     arm_timer_wraps_the_callers_clock();
+    command_cursor_binding_excludes_three_codes();
+    cancel_reach_wraps_and_pins_sixteen_pixels();
+    insert_before_splices_and_inherits_overlay();
+    insert_after_tail_moves_mark_and_guards_cycles();
+    drop_head_overlays_respects_stop_budget_and_ownership();
+    ensure_patrol_cloned_appends_once_and_guards_cycles();
     return oa::test::check_exit_status();
 }

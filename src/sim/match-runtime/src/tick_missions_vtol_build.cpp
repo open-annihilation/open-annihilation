@@ -458,23 +458,33 @@ class TickHost::VtolBuildMissions {
     /// the queue, once per patrol loop, then marks this order
     /// (patrol_clone_flag).
     void clone_patrol_leg() {
-        bool present = false;
-        for_each_primary_uncycled(s.unit->primary, [&](sim::simulation_state::Order* queued) {
-            if (host.owned(*queued).extra.command_flags & patrol_clone_flag)
-                present = true;
-        });
-        if (!present) {
-            auto& copy = push_order(order.kind, nullptr, &unit.position);
-            auto& queue = s.unit->primary;
-            queue = copy.order.next;
-            auto** tail = &queue;
-            size_t steps = overlay_order_budget;
-            while (*tail && steps-- > 0)
-                tail = &(*tail)->next;
-            copy.order.next = nullptr;
-            *tail = &copy.order;
-        }
-        record.extra.command_flags |= patrol_clone_flag;
+        struct PatrolBinder : MatchQueue {
+            VtolBuildMissions& self;
+
+            bool is_patrol_cloned(Order& item) const {
+                return (self.host.owned(item).extra.command_flags & patrol_clone_flag) != 0;
+            }
+
+            void mark_patrol_cloned(Order&) const {
+                self.record.extra.command_flags |= patrol_clone_flag;
+            }
+
+            bool append_patrol_copy(const Order& item) const {
+                auto& copy = self.push_order(item.kind, nullptr, &self.unit.position);
+                auto& queue = self.s.unit->primary;
+                queue = copy.order.next;
+                auto** tail = &queue;
+                size_t steps = overlay_order_budget;
+                while (*tail && steps-- > 0)
+                    tail = &(*tail)->next;
+                copy.order.next = nullptr;
+                *tail = &copy.order;
+                return true;
+            }
+        };
+
+        PatrolBinder binder{{*s.unit}, *this};
+        oa::sim::order_scheduler::ensure_patrol_cloned(binder, order);
     }
 
     /// Returns the order kind the command resolver picks for a plain move to

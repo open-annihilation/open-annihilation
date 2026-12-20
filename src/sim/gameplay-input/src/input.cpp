@@ -3,6 +3,7 @@
 
 #include "oa/sim/gameplay_input/input.hpp"
 #include "oa/core/map_plot.h"
+#include "oa/sim/order_scheduler.hpp"
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -192,7 +193,7 @@ bool footprint_within_shown_map(
 }
 
 bool command_binds_cursor_unit(uint8_t command) noexcept {
-    return command != unload_command && command != stop_command && command != build_command;
+    return oa::sim::order_scheduler::command_binds_cursor_unit(command);
 }
 
 } // namespace oa::sim::gameplay_input

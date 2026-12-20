@@ -144,9 +144,9 @@ int main() {
     OA_CHECK(command_binds_cursor_unit(1));
     OA_CHECK(command_binds_cursor_unit(2));
     OA_CHECK(command_binds_cursor_unit(3));
-    OA_CHECK(!command_binds_cursor_unit(unload_command));
-    OA_CHECK(!command_binds_cursor_unit(stop_command));
-    OA_CHECK(!command_binds_cursor_unit(build_command));
+    OA_CHECK(!command_binds_cursor_unit(5));
+    OA_CHECK(!command_binds_cursor_unit(10));
+    OA_CHECK(!command_binds_cursor_unit(14));
     OA_CHECK(command_binds_cursor_unit(0xff));
     return oa::test::check_exit_status();
 }

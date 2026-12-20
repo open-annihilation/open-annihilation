@@ -46,7 +46,7 @@ target_link_libraries(oa-kingdoms-ui-gui INTERFACE oa-boneyards-toolkit)
 target_link_libraries(oa-kingdoms-ui-gui PUBLIC oa-kingdoms-core-ui PRIVATE oa-base-game-math)
 target_link_libraries(oa-kingdoms-ui-gui PRIVATE oa-base-text oa-kingdoms-data-tdf)
 target_link_libraries(oa-kingdoms-ui-gui PRIVATE oa-kingdoms-present-core)
-target_link_libraries(oa-kingdoms-ui-gui PRIVATE oa-kingdoms-ui-text)
+target_link_libraries(oa-kingdoms-ui-gui PRIVATE oa-kingdoms-ui-text oa::sim::order_scheduler)
 target_link_libraries(oa-kingdoms-ui-gui PUBLIC oa-kingdoms-core-unit)
 target_compile_features(oa-kingdoms-ui-gui PUBLIC cxx_std_20)
 

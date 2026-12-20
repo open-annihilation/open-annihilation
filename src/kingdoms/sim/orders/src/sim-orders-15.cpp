@@ -5,12 +5,15 @@
 
 #include "oa/kingdoms/sim/orders.hpp"
 #include "unit_callback.hpp"
+#include "unit_queues.hpp"
 #include "oa/kingdoms/sim/orders/flying_goal.hpp"
 #include "oa/kingdoms/sim/movement/goals.hpp"
 
 #include "oa/base/bytes.hpp"
 #include "oa/data/save_orders.hpp"
 #include "oa/formats/tdf.hpp"
+#include "oa/sim/build_site.hpp"
+#include "oa/sim/order_scheduler.hpp"
 #include "oa/sim/unit_events.hpp"
 
 #include <cstddef>
@@ -245,41 +248,80 @@ player_of(const OrderQueueEnv& env, const KingdomsUnit& unit) noexcept {
     return (unit.flags & OA_KINGDOMS_UNIT_ALIVE) != 0 && (unit.flags & unit_held) != 0;
 }
 
-// A link of an order list: the bytes of the unit's list head or of an order's
-// `next` field. Both records are packed and either field may sit at an
-// unaligned address, so a link is read and written by copying its four bytes.
-using ListLink = unsigned char*;
+namespace scheduler = oa::sim::order_scheduler;
 
-[[nodiscard]] ListLink link_to(uint32_t* field) noexcept {
-    return reinterpret_cast<ListLink>(field);
-}
-
-/// The link word of an order, by its byte address.
-[[nodiscard]] ListLink next_link(KingdomsOrder* order) noexcept {
-    return reinterpret_cast<ListLink>(order) + offsetof(KingdomsOrder, next);
-}
-
-[[nodiscard]] uint32_t load_link(ListLink link) noexcept {
-    uint32_t value = 0;
-    std::memcpy(&value, link, sizeof value);
-    return value;
-}
-
-void store_link(ListLink link, uint32_t value) noexcept {
-    std::memcpy(link, &value, sizeof value);
-}
-
-[[nodiscard]] ListLink selected_head(KingdomsUnit& unit, uint32_t marks) noexcept {
-    if ((marks & 0x20000u) != 0) {
-        return link_to(&unit.flagged_node_list);
-    }
-    return link_to(&unit.node_list);
-}
+constexpr scheduler::Parameters queue_settings{
+    .secondary_mask = second_list_mark,
+    .detached_mask = detached_mark,
+    .skip_zero_kind = true,
+};
 
 void release_order(KingdomsOrder& order, OrderQueueEnv& env) noexcept {
     order_destroy(order, env);
     order_store_release(env, order);
 }
+
+struct QueueLists : UnitQueues {
+    OrderQueueEnv& env;
+    bool strict_links{};
+    Link cursor{};
+
+    const scheduler::Parameters& parameters() const noexcept { return queue_settings; }
+
+    Order* at(uint32_t slot) const noexcept {
+        if (slot == 0)
+            return nullptr;
+        Order* found = order_from_slot(env, slot);
+        if (found == nullptr && strict_links)
+            not_implemented("order link");
+        return found;
+    }
+
+    uint32_t of(const Order& order) const noexcept { return order_slot(env, &order); }
+
+    Link& link(Order& order) noexcept {
+        return link_at(order, held != nullptr ? of(*held) : 0, cursor);
+    }
+
+    void destroy(Order& order) const noexcept { release_order(order, env); }
+
+    void inherit_overlay(Order& order, const Order& before) const noexcept {
+        order.marks |= before.marks & 0x2000u;
+    }
+
+    bool is_queue_tail(const Order& order) const noexcept { return (order.marks & 0x1000u) != 0; }
+
+    void mark_queue_tail(Order& order) const noexcept { order.marks |= 0x1000u; }
+
+    void clear_queue_tail(Order& order) const noexcept { order.marks &= 0xffffefffu; }
+
+    bool owned(const Order&) const noexcept { return true; }
+
+    bool is_overlay(const Order& order) const noexcept { return (order.marks & 0x2000u) != 0; }
+
+    scheduler::Fault remove_head(Order& head) const noexcept {
+        order_unlink_and_destroy(unit, head, env);
+        return scheduler::Fault::none;
+    }
+
+    bool is_patrol_cloned(const Order& order) const noexcept {
+        return (order.marks & 0x4000u) != 0;
+    }
+
+    void mark_patrol_cloned(Order& order) const noexcept { order.marks |= 0x4000u; }
+
+    bool append_patrol_copy(const Order& order) const noexcept {
+        KingdomsOrder& parked = order_store_take(env);
+        const int32_t position[3] = {unit.pos_x, unit.pos_y, unit.pos_z};
+        order_construct(parked, order.kind, nullptr, position, 0, 0, 0, 0, 0, 0, 0, 0, 0, env);
+        if (parked.kind == 0) {
+            release_order(parked, env);
+            return false;
+        }
+        order_queue_front_or_drop(unit, &parked, env);
+        return true;
+    }
+};
 
 [[nodiscard]] const KingdomsUnitDef&
 definition_of(const OrderQueueEnv& env, const KingdomsUnit& unit) noexcept {
@@ -380,13 +422,6 @@ feature_result(const FeatureHit& hit, uint32_t def_mask, bool def_byte, uint8_t 
     return 1;
 }
 
-[[nodiscard]] int32_t footprint_cell(int32_t world, int16_t footprint) noexcept {
-    const uint32_t adjusted = static_cast<uint32_t>(world) -
-                              (static_cast<uint32_t>(static_cast<int32_t>(footprint)) << 0x13) +
-                              0x80000u;
-    return static_cast<int16_t>(static_cast<int32_t>(adjusted) >> 0x14);
-}
-
 [[nodiscard]] bool footprints_overlap(
     int32_t ax,
     int32_t az,
@@ -397,10 +432,10 @@ feature_result(const FeatureHit& hit, uint32_t def_mask, bool def_byte, uint8_t 
     int16_t bfx,
     int16_t bfz
 ) noexcept {
-    const int32_t acx = footprint_cell(ax, afx);
-    const int32_t acz = footprint_cell(az, afz);
-    const int32_t bcx = footprint_cell(bx, bfx);
-    const int32_t bcz = footprint_cell(bz, bfz);
+    const int32_t acx = oa::sim::build_site::footprint_origin_cell(ax, afx);
+    const int32_t acz = oa::sim::build_site::footprint_origin_cell(az, afz);
+    const int32_t bcx = oa::sim::build_site::footprint_origin_cell(bx, bfx);
+    const int32_t bcz = oa::sim::build_site::footprint_origin_cell(bz, bfz);
     if (acx >= static_cast<int32_t>(bfx) + bcx) {
         return false;
     }
@@ -429,15 +464,8 @@ void queue_built(
         need(env.hooks.drop_marked_orders, "drop_marked_orders")(env.hooks.context, unit, 0);
     }
     if ((order.marks & 0x20000u) == 0) {
-        uint32_t head = unit.node_list;
-        while (head != 0) {
-            KingdomsOrder* queued = order_from_slot(env, head);
-            if (queued == nullptr || (queued->marks & 0x2000u) == 0) {
-                break;
-            }
-            order_unlink_and_destroy(unit, *queued, env);
-            head = unit.node_list;
-        }
+        QueueLists lists{unit, env};
+        (void)scheduler::drop_head_overlays(lists);
     }
     const uint32_t saved = order.marks;
     order.marks = saved | 1u;
@@ -770,28 +798,18 @@ void order_insert_in_queue(
     if (before_slot != 0 && (order->marks & 0x20020u) == 0 && (unit.activity & 0x10u) != 0) {
         before_slot = order_from_slot(env, before_slot)->next;
     }
-    ListLink link = selected_head(unit, order->marks);
-    uint32_t cursor = load_link(link);
-    while (cursor != before_slot) {
-        KingdomsOrder* node = order_from_slot(env, cursor);
-        if (node == nullptr) {
-            not_implemented("order link");
-        }
-        link = next_link(node);
-        cursor = node->next;
+    KingdomsOrder* const following = order_from_slot(env, before_slot);
+    QueueLists lists{unit, env, true};
+    lists.held = order;
+    if (scheduler::insert_before(lists, *order, following) != scheduler::Fault::none) {
+        not_implemented("order link");
     }
-    store_link(link, order_slot(env, order));
     order->bound = unit_token(env, &unit);
-    order->next = before_slot;
-    if (before_slot != 0) {
-        KingdomsOrder* following = order_from_slot(env, before_slot);
-        order->marks |= following->marks & 0x2000u;
-        if ((order->marks & 0x60u) == 0) {
-            following->state = 0;
-            following->pieces = 0;
-            if ((unit.script_bits & 1u) != 0 || (unit.activity & 8u) != 0) {
-                net_send_unit_activity(unit, 8, 0, must(env.activity_hooks, "activity_hooks"));
-            }
+    if (following != nullptr && (order->marks & 0x60u) == 0) {
+        following->state = 0;
+        following->pieces = 0;
+        if ((unit.script_bits & 1u) != 0 || (unit.activity & 8u) != 0) {
+            net_send_unit_activity(unit, 8, 0, must(env.activity_hooks, "activity_hooks"));
         }
     }
 }
@@ -799,83 +817,27 @@ void order_insert_in_queue(
 void order_unlink_and_destroy(
     KingdomsUnit& unit, KingdomsOrder& order, OrderQueueEnv& env
 ) noexcept {
-    const uint32_t primary = unit.node_list;
-    ListLink link = selected_head(unit, order.marks);
-    uint32_t cursor = load_link(link);
-    if (cursor == 0) {
-        return;
-    }
-    const uint32_t self = order_slot(env, &order);
-    while (cursor != self) {
-        KingdomsOrder* node = order_from_slot(env, cursor);
-        if (node == nullptr) {
-            return;
-        }
-        link = next_link(node);
-        cursor = node->next;
-        if (cursor == 0) {
-            return;
-        }
-    }
-    store_link(link, order.next);
-    if (self != primary) {
-        order.marks |= 0x8000u;
-    }
-    release_order(order, env);
+    QueueLists lists{unit, env};
+    lists.held = &order;
+    (void)scheduler::remove_order(lists, order);
 }
 
 void order_move_to_queue_tail(
     KingdomsUnit& unit, KingdomsOrder* order, OrderQueueEnv& env
 ) noexcept {
-    if (order == nullptr || order->kind == 0) {
+    if (order == nullptr) {
         return;
     }
-    const uint32_t self = order_slot(env, order);
-    ListLink link = link_to(&unit.node_list);
-    uint32_t cursor = load_link(link);
-    while (cursor != self) {
-        KingdomsOrder* node = order_from_slot(env, cursor);
-        if (node == nullptr) {
-            not_implemented("order link");
-        }
-        link = next_link(node);
-        cursor = node->next;
+    QueueLists lists{unit, env, true};
+    lists.held = order;
+    if (scheduler::rotate_primary(lists, *order) == scheduler::Fault::not_queued) {
+        not_implemented("order link");
     }
-    uint32_t rest = order->next;
-    store_link(link, rest);
-    while (rest != 0) {
-        KingdomsOrder* node = order_from_slot(env, rest);
-        link = next_link(node);
-        rest = node->next;
-    }
-    store_link(link, self);
-    order->next = 0;
 }
 
 void order_ensure_parked(KingdomsUnit& unit, KingdomsOrder& order, OrderQueueEnv& env) noexcept {
-    for (uint32_t cursor = unit.node_list; cursor != 0;) {
-        KingdomsOrder* queued = order_from_slot(env, cursor);
-        if (queued == nullptr) {
-            break;
-        }
-        if ((queued->marks & 0x4000u) != 0) {
-            order.marks |= 0x4000u;
-            return;
-        }
-        cursor = queued->next;
-    }
-    if (order.kind == 0) {
-        return;
-    }
-    KingdomsOrder& parked = order_store_take(env);
-    const int32_t position[3] = {unit.pos_x, unit.pos_y, unit.pos_z};
-    order_construct(parked, order.kind, nullptr, position, 0, 0, 0, 0, 0, 0, 0, 0, 0, env);
-    if (parked.kind == 0) {
-        release_order(parked, env);
-        return;
-    }
-    order_queue_front_or_drop(unit, &parked, env);
-    order.marks |= 0x4000u;
+    QueueLists lists{unit, env};
+    scheduler::ensure_patrol_cloned(lists, order);
 }
 
 void order_queue_at_head(KingdomsUnit& unit, KingdomsOrder* order, OrderQueueEnv& env) noexcept {
@@ -924,25 +886,9 @@ void order_queue_interrupt(KingdomsUnit& unit, KingdomsOrder* order, OrderQueueE
         return;
     }
     order->bound = unit_token(env, &unit);
-    order->marks |= 0x1000u;
-    ListLink link = link_to(&unit.node_list);
-    for (uint32_t cursor = load_link(link); cursor != 0;) {
-        KingdomsOrder* queued = order_from_slot(env, cursor);
-        if (queued == nullptr) {
-            break;
-        }
-        if ((queued->marks & 0x1000u) != 0) {
-            queued->marks &= 0xffffefffu;
-            order->bound = unit_token(env, &unit);
-            order->next = queued->next;
-            queued->next = order_slot(env, order);
-            return;
-        }
-        link = next_link(queued);
-        cursor = queued->next;
-    }
-    order->next = 0;
-    store_link(link, order_slot(env, order));
+    QueueLists lists{unit, env};
+    lists.held = order;
+    scheduler::insert_after_tail(lists, *order);
 }
 
 void order_issue_built(
@@ -1606,11 +1552,8 @@ int32_t sim_issue_pickup(
                 matched = false;
             }
             if (matched && position != nullptr) {
-                const uint32_t dx = static_cast<uint32_t>(position[0]) -
-                                    static_cast<uint32_t>(queued->pos_x) + 0x100000u;
-                const uint32_t dz = static_cast<uint32_t>(position[2]) -
-                                    static_cast<uint32_t>(queued->pos_z) + 0x100000u;
-                if (dx > 0x200000u || dz > 0x200000u) {
+                if (!scheduler::within_cancel_reach(position[0], queued->pos_x) ||
+                    !scheduler::within_cancel_reach(position[2], queued->pos_z)) {
                     matched = false;
                 }
             }

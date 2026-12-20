@@ -77,11 +77,6 @@ inline constexpr uint32_t k_sleep_add = 15;
 inline constexpr uint8_t k_seat_status_active = 1;
 inline constexpr uint8_t k_seat_status_allied = 2;
 
-/// Order codes that do not pass.
-inline constexpr uint8_t k_order_code_hold = 5;
-inline constexpr uint8_t k_order_code_build = 10;
-inline constexpr uint8_t k_order_code_stop = 14;
-
 /// Command codes for helping a unit and moving to a point.
 inline constexpr uint32_t k_help_command = 8;
 inline constexpr uint32_t k_move_command = 2;
