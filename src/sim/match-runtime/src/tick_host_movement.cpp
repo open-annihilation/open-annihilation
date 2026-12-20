@@ -463,13 +463,9 @@ void TickHost::movement_tick(oa::Unit& record) {
             signed_word(world[0]), signed_word(world[1]), signed_word(world[2])
         };
         if (u.type && (u.type->flags & floater_type_flag) != 0) {
-            const auto water = static_cast<sim::unit_movement::Fixed>(
-                (static_cast<uint32_t>(u.type->waterline_offset) * 0xffffu +
-                 match.simulation_.sea_level)
-                << 16
+            next[1] = sim::air_flight_shared::floating_height(
+                next[1], u.type->waterline_offset, match.simulation_.sea_level
             );
-            if (!(water < next[1]))
-                next[1] = water;
         }
         // The carried unit's cell, bucket and sight follow the piece; an
         // attached unit stays out of the bucket chains.
@@ -492,14 +488,14 @@ void TickHost::movement_tick(oa::Unit& record) {
         }
         g.geometry.heading = s.yaw;
         g.geometry.pitch = s.record.pitch;
-        if (auto* parent_ground = match.ground_runtime(parent.unit_index)) {
-            g.movement.velocity = parent_ground->movement.velocity;
-            g.movement.speed = parent_ground->movement.speed;
-        } else {
-            g.movement.velocity = {};
-            g.movement.speed = 0;
-        }
-        g.geometry.flags &= ~sim::unit_movement::position_dirty;
+        const auto* parent_ground = match.ground_runtime(parent.unit_index);
+        sim::air_flight_shared::follow_carrier(
+            g.geometry,
+            g.movement,
+            parent_ground ? &parent_ground->movement : nullptr,
+            sim::unit_movement::position_dirty,
+            sim::air_flight_shared::ArrayFields{}
+        );
     } else {
         if (enhanced_flow && !air_driven)
             sim::unit_movement::integrate_local_flow(
@@ -645,11 +641,7 @@ void Match::set_movement_layer(uint16_t unit, uint8_t layer) {
 void Match::set_movement_layer(
     sim::unit_spawn::Slot& s, sim::ground_orders::GroundRuntime& g, uint8_t layer
 ) {
-    if ((g.movement.flags & sim::unit_movement::occupancy_mask) == layer)
-        return;
-    if (layer == sim::air::layer_ground) {
-        g.movement.velocity = {0, 0, 0};
-        g.movement.speed = 0;
+    const auto level = [&] {
         const oa::UnitDef* def = oa::world_unit_def_of(&state(), &s.record);
         int16_t bank = 0;
         sim::air::air_attitude(
@@ -663,11 +655,12 @@ void Match::set_movement_layer(
         );
         s.record.bank = bank;
         s.record.pitch = g.geometry.pitch;
-        set_activation(s, sim::unit_activation::active_mask, false);
-    } else
-        set_activation(s, sim::unit_activation::active_mask, true);
-    g.movement.flags = static_cast<uint8_t>(
-        ((g.movement.flags ^ layer) & sim::unit_movement::occupancy_mask) ^ g.movement.flags
+    };
+    const auto activate = [&](bool active) {
+        set_activation(s, sim::unit_activation::active_mask, active);
+    };
+    sim::air_flight_shared::change_layer(
+        g.movement, layer, sim::air_flight_shared::ArrayFields{}, level, activate
     );
 }
 

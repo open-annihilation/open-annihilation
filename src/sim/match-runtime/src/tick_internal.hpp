@@ -6,6 +6,7 @@
 #include "match_state.hpp"
 #include "oa/sim/air/goal.hpp"
 #include "oa/sim/air/host.hpp"
+#include "oa/sim/air_flight_shared/steering.hpp"
 #include "oa/sim/build_site.hpp"
 #include "oa/sim/match_runtime/command.hpp"
 #include "oa/sim/order_scheduler.hpp"
@@ -333,19 +334,14 @@ using namespace tick_detail;
 /// @param movement The unit's movement object after the tick.
 /// @param unit The moving unit.
 /// @param def Its type.
-/// @return 0 for a carried unit, a movement object whose flags hold the
-///     rate-held bit (0x04), or no speed and no turn; otherwise 1, 2 past
-///     moverate1 and 3 past moverate2 (signed compares).
+/// @return 0 for a carried or blocked unit, or no speed and no turn;
+///     otherwise 1, 2 past moverate1 and 3 past moverate2 (signed compares).
 inline uint32_t movement_rate(
     const sim::unit_movement::Movement& movement, const oa::Unit& unit, const oa::UnitDef& def
 ) noexcept {
-    constexpr uint8_t rate_held = 0x04; // Movement.flags
-    if ((movement.flags & rate_held) != 0 || unit.attach_parent != 0 ||
-        (movement.speed == 0 && movement.turn == 0))
-        return 0;
-    if (!(def.move_rate1 < movement.speed))
-        return 1;
-    return def.move_rate2 < movement.speed ? 3 : 2;
+    return sim::air_flight_shared::move_rate(movement, unit.attach_parent != 0, [&] {
+        return sim::air_flight_shared::MoveRates{movement.speed, def.move_rate1, def.move_rate2};
+    });
 }
 
 class TickHost final : public sim::simulation_state::Host,

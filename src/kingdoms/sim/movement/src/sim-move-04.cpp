@@ -4,12 +4,13 @@
 // Motion flags, one carried or ground step, and the movement-class grids.
 
 #include "oa/kingdoms/sim/movement/class_motion.hpp"
+#include "motion_fields.hpp"
 
 #include "oa/base/game_math.hpp"
 #include "oa/kingdoms/sim/movement/grades.hpp"
 #include "oa/kingdoms/sim/movement/ground.hpp"
 #include "oa/kingdoms/sim/script/calls.hpp"
-#include "oa/sim/air_flight_shared.hpp"
+#include "oa/sim/air_flight_shared/steering.hpp"
 #include "oa/sim/movement_grid.hpp"
 
 #include <cmath>
@@ -47,7 +48,6 @@ constexpr uint32_t k_mode_mask = 3;
 constexpr uint32_t k_flag_keep = 0xe001;
 constexpr int32_t k_open_depth = 10000;
 constexpr int32_t k_closed_depth = -10000;
-namespace flight = oa::sim::air_flight_shared;
 constexpr uint32_t k_slope_open = 0xff;
 
 [[noreturn]] void missing_record(const char* routine, const char* name) noexcept {
@@ -254,41 +254,6 @@ turn_divisor(uint16_t rate, uint16_t flags, const KingdomsUnitDef& def) noexcept
     return value;
 }
 
-/// Reads and writes each packed coordinate by value.
-struct MotionFields {
-    /// Reads the centre in world coordinates.
-    static flight::Vector position(const KingdomsUnit& unit) {
-        return {unit.pos_x, unit.pos_y, unit.pos_z};
-    }
-
-    /// Stores the centre without changing the cell.
-    static void set_position(KingdomsUnit& unit, flight::Vector point) {
-        unit.pos_x = point[0];
-        unit.pos_y = point[1];
-        unit.pos_z = point[2];
-    }
-
-    /// Reads the displacement for this tick.
-    static flight::Vector velocity(const Motion& motion) {
-        return {motion.along, motion.cross, motion.lateral};
-    }
-
-    /// Stores the displacement in world axes.
-    static void set_velocity(Motion& motion, flight::Vector value) {
-        motion.along = value[0];
-        motion.cross = value[1];
-        motion.lateral = value[2];
-    }
-
-    /// Reads the width along each map axis.
-    static flight::Cell footprint(const KingdomsUnit& unit) {
-        return {unit.footprint_x, unit.footprint_z};
-    }
-
-    /// Records the tick of the last position or layer change.
-    static void moved(Motion& motion, uint32_t tick) { motion.moved_tick = tick; }
-};
-
 struct GroundMap {
     KingdomsUnit& unit;
     const UnitLinks& links;
@@ -358,23 +323,14 @@ void sim_set_motion_mode(
     int32_t mode,
     const ClassMotionHooks& hooks
 ) {
-    if ((motion.flags & k_mode_mask) == static_cast<uint32_t>(mode)) {
-        return;
-    }
-    if (mode == 1) {
-        motion.along = 0;
-        motion.speed = 0;
-        motion.cross = 0;
-        motion.lateral = 0;
-        const int32_t zero[3] = {};
-        sim_damp_and_bank(motion, unit, game, links, zero);
-        require_hook(hooks.send_activity, "send_activity")(hooks.context, unit, mode, 0);
-    } else {
-        require_hook(hooks.send_activity, "send_activity")(hooks.context, unit, 1, 1);
-    }
-    const uint16_t flags = motion.flags;
-    const auto low = static_cast<uint16_t>(static_cast<uint8_t>(mode));
-    motion.flags = static_cast<uint16_t>(((flags ^ low) & k_mode_mask) ^ flags);
+    const auto level = [&] {
+        const int32_t still[3] = {};
+        sim_damp_and_bank(motion, unit, game, links, still);
+    };
+    const auto activate = [&](bool active) {
+        require_hook(hooks.send_activity, "send_activity")(hooks.context, unit, 1, active ? 1 : 0);
+    };
+    flight::change_layer(motion, static_cast<uint32_t>(mode), MotionFields{}, level, activate);
 }
 
 void sim_step_flyer_velocity(
@@ -457,14 +413,8 @@ void sim_step_carried_or_ground(
         int32_t place_x = written->x;
         int32_t place_y = written->y;
         int32_t place_z = written->z;
-        if ((definition->trait_flags & OA_KINGDOMS_TRAIT_FLOATER) != 0) {
-            const uint32_t line = definition->waterline;
-            const uint32_t sea = game.sea_level;
-            const auto water_y = static_cast<int32_t>(((line << 16) - line + sea) << 16);
-            if (place_y <= water_y) {
-                place_y = water_y;
-            }
-        }
+        if ((definition->trait_flags & OA_KINGDOMS_TRAIT_FLOATER) != 0)
+            place_y = flight::floating_height(place_y, definition->waterline, game.sea_level);
         const uint32_t occupy = motion.flags & k_mode_mask;
         map::sim_move_unit_cell(unit, place_x, place_y, place_z, occupy, world, footprint);
         const float remaining = unit.build_remaining;
@@ -481,21 +431,12 @@ void sim_step_carried_or_ground(
             unit.heading = static_cast<uint16_t>(oriented->bank_heading >> 16);
             unit.pitch = oriented->pitch;
         }
-        if (links.carrier->motion != 0) {
-            if (links.carrier_motion == nullptr) {
-                missing_record("sim_step_carried_or_ground", "carrier motion");
-            }
-            motion.speed = links.carrier_motion->speed;
-            motion.along = links.carrier_motion->along;
-            motion.cross = links.carrier_motion->cross;
-            motion.lateral = links.carrier_motion->lateral;
-        } else {
-            motion.speed = 0;
-            motion.along = 0;
-            motion.cross = 0;
-            motion.lateral = 0;
+        const bool carrier_moves = links.carrier->motion != 0;
+        if (carrier_moves && links.carrier_motion == nullptr) {
+            missing_record("sim_step_carried_or_ground", "carrier motion");
         }
-        unit.flags &= ~k_position_written;
+        const Motion* carrier = carrier_moves ? links.carrier_motion : nullptr;
+        flight::follow_carrier(unit, motion, carrier, k_position_written, MotionFields{});
         motion.flags = static_cast<uint16_t>(motion.flags & k_drop_surface);
         return;
     }
@@ -513,38 +454,27 @@ void sim_set_move_rate(
 ) {
     const KingdomsUnitDef* definition = definition_of(links, "sim_set_move_rate");
     const bool flyer = (definition->trait_flags & OA_KINGDOMS_TRAIT_CAN_FLY) != 0;
-    int32_t band = 0;
-    const bool stopped = motion.speed == 0 && motion.turn == 0;
-    if ((motion.flags & k_blocked_bit) == 0 && unit.carrier == 0 && !stopped) {
-        const int32_t measured = flyer ? length_of(motion.along, motion.lateral) : motion.speed;
+    const uint32_t band = flight::move_rate(motion, unit.carrier != 0, [&] {
         const uint16_t flags = named_motion(unit, links, "sim_set_move_rate")->flags;
-        const int32_t first = three_way(
-            flags,
-            definition->move_rate_1,
-            definition->road_multiplier,
-            definition->water_multiplier
-        );
-        if (measured <= first) {
-            band = 1;
-        } else {
-            const int32_t again = flyer ? length_of(motion.along, motion.lateral) : motion.speed;
-            const int32_t second = three_way(
-                flags,
-                definition->move_rate_2,
-                definition->road_multiplier,
-                definition->water_multiplier
+        const auto threshold = [&](int32_t rate) {
+            return three_way(
+                flags, rate, definition->road_multiplier, definition->water_multiplier
             );
-            band = 2 + (again > second ? 1 : 0);
-        }
-    }
-    const int32_t held = static_cast<int32_t>((unit.flags >> 2) & k_mode_mask);
+        };
+        return flight::MoveRates{
+            flyer ? length_of(motion.along, motion.lateral) : motion.speed,
+            threshold(definition->move_rate_1),
+            threshold(definition->move_rate_2)
+        };
+    });
+    const uint32_t held = (unit.flags >> 2) & k_mode_mask;
     if (band == held) {
         return;
     }
     require_hook(scripts.start_named_script, "start_named_script")(
-        scripts.context, unit.script, "MoveRate", 0, 1, 1, band, 0, 0, 0
+        scripts.context, unit.script, "MoveRate", 0, 1, 1, static_cast<int32_t>(band), 0, 0, 0
     );
-    unit.flags = (unit.flags & k_band_clear) | (static_cast<uint32_t>(band & 3) << 2);
+    unit.flags = (unit.flags & k_band_clear) | (band << 2);
 }
 
 int32_t sim_speed_percent(const Motion& motion, const KingdomsUnit& unit, const UnitLinks& links) {

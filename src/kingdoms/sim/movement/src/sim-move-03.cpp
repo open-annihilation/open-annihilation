@@ -4,11 +4,13 @@
 // The start of a flight, a pitched speed limit, and steering.
 
 #include "oa/kingdoms/sim/movement/ground.hpp"
+#include "motion_fields.hpp"
 
 #include "oa/base/game_math.hpp"
 #include "oa/kingdoms/sim/movement/surface_rates.hpp"
 #include "oa/kingdoms/sim/movement/not_implemented.hpp"
 #include "oa/kingdoms/sim/script/calls.hpp"
+#include "oa/sim/air_flight_shared/steering.hpp"
 #include "oa/sim/sight.hpp"
 
 #include <array>
@@ -53,18 +55,6 @@ constexpr int32_t mode_fast_mul = 0xaac0;
 /// 16.16 scale for mode 0x200. 0x10000 becomes 21823.
 constexpr int32_t mode_slow_mul = 0x553f;
 
-/// Pitch index is the signed pitch shifted by this many bits.
-constexpr int32_t pitch_shift = 11;
-
-/// Lowest pitch index. A lower index uses this row.
-constexpr int32_t pitch_min = -5;
-
-/// Highest pitch index. A higher index uses this row.
-constexpr int32_t pitch_max = 5;
-
-/// Percent of the limit kept at each pitch index from -5 through 5.
-constexpr int32_t pitch_percent_table[] = {25, 55, 70, 85, 100, 100, 75, 50, 25, 20, 15};
-
 /// One hundredth. The pitch percent is scaled through this.
 constexpr double speed_percent = 0.01;
 
@@ -85,9 +75,6 @@ constexpr int32_t lookahead_bits = 7;
 
 /// How far a lookahead cell reaches, as a shift of the cell count.
 constexpr int32_t radius_shift = 20;
-
-/// A segment shorter than one world unit is not pulled back.
-constexpr int32_t segment_minimum = 0x10000;
 
 /// A second aim farther than this is the far speed choice.
 constexpr int32_t far_span = 0x500000;
@@ -147,11 +134,6 @@ Fn* require_hook(Fn* hook, const char* name) {
     return oa::base::game_math::truncate_low32(std::sqrt(sum));
 }
 
-/// High 32 bits of a signed 64-bit product.
-[[nodiscard]] int32_t high32(int64_t value) noexcept {
-    return static_cast<int32_t>(static_cast<uint64_t>(value) >> 32);
-}
-
 /// Second scale from this motion's mode bits. Any other mode leaves `value`.
 [[nodiscard]] int32_t scale_mode(int32_t value, uint16_t flags) noexcept {
     const uint16_t mode = static_cast<uint16_t>(flags & mode_mask);
@@ -185,33 +167,21 @@ Fn* require_hook(Fn* hook, const char* name) {
     return *returned;
 }
 
-/// High halves of dx^2 and dz^2, added, with no carry from the low halves.
-[[nodiscard]] int32_t square_high(int32_t dx, int32_t dz) noexcept {
-    const int32_t hx = high32(static_cast<int64_t>(dx) * dx);
-    const int32_t hz = high32(static_cast<int64_t>(dz) * dz);
-    return static_cast<int32_t>(static_cast<uint32_t>(hx) + static_cast<uint32_t>(hz));
+/// Pulls the end of a route span back to within `radius` of the unit.
+void pull_back(RouteSpan& span, int32_t distance, int32_t radius) noexcept {
+    const auto aim = flight::shorten_aim(
+        {span.from.x, span.from.z}, {span.to.x, span.to.z}, distance, radius, hypot_low
+    );
+    span.to.x = aim.x;
+    span.to.z = aim.z;
 }
 
-/// Pulls `to` back along the segment when `dist` is past `radius`.
-void pull_back(WorldPoint& to, const WorldPoint& from, int32_t dist, int32_t radius) noexcept {
-    if (dist <= radius)
-        return;
-    const int32_t seg_dx =
-        static_cast<int32_t>(static_cast<uint32_t>(to.x) - static_cast<uint32_t>(from.x));
-    const int32_t seg_dz =
-        static_cast<int32_t>(static_cast<uint32_t>(to.z) - static_cast<uint32_t>(from.z));
-    const int32_t seg_len = hypot_low(seg_dx, seg_dz);
-    if (seg_len < segment_minimum)
-        return;
-    const int32_t unit_x =
-        static_cast<int32_t>((static_cast<int64_t>(seg_dx) << scale_bits) / seg_len);
-    const int32_t unit_z =
-        static_cast<int32_t>((static_cast<int64_t>(seg_dz) << scale_bits) / seg_len);
-    int32_t pull = dist - radius;
-    if (pull > seg_len)
-        pull = seg_len;
-    to.x -= mul_shift(unit_x, pull);
-    to.z -= mul_shift(unit_z, pull);
+/// Finds the offset from a unit to a route point.
+[[nodiscard]] flight::Offset offset_to(const KingdomsUnit& unit, const WorldPoint& point) noexcept {
+    return {
+        static_cast<int32_t>(static_cast<uint32_t>(point.x) - static_cast<uint32_t>(unit.pos_x)),
+        static_cast<int32_t>(static_cast<uint32_t>(point.z) - static_cast<uint32_t>(unit.pos_z))
+    };
 }
 
 /// Applies one turn. `steering` carries the road and water bits. A zero step does not read them.
@@ -344,7 +314,7 @@ int32_t terrain_turn_rate(const KingdomsUnitDef& definition, uint16_t flags) noe
     return definition.turn_rate;
 }
 
-/// Speed-up or brake from the two square highs, then the pitched speed.
+/// Speeds up when the unit can turn and stop in the room ahead, or brakes.
 void apply_pace(
     Motion& motion,
     KingdomsUnit& unit,
@@ -355,33 +325,23 @@ void apply_pace(
     const LiveNavigator& unit_navigator,
     const GroundHooks& hooks,
     const Pace& pace,
-    int32_t goal_high,
-    int32_t first_high,
+    flight::Offset aim,
+    flight::Offset end,
     int32_t abs_delta
 ) {
     if (unit_motion == nullptr)
         missing_record("sim_steer_toward_goal", "unit.motion");
     const uint16_t flags = unit_motion->flags;
     const auto rate = terrain_turn_rate(definition, flags);
-    int32_t quot = 0;
-    const uint32_t rate16 = static_cast<uint32_t>(rate) & 0xffffu;
-    if (rate16 != 0) {
-        const int64_t product =
-            static_cast<int64_t>(motion.speed) * static_cast<int32_t>(abs_delta & 0xffff);
-        quot = static_cast<int32_t>(product / static_cast<int64_t>(rate16));
-    }
-    const int32_t quot_high = high32(static_cast<int64_t>(quot) * quot);
-
-    int32_t ratio = 0;
-    if (pace.brake > 0) {
-        const int32_t doubled = static_cast<int32_t>(static_cast<uint32_t>(pace.brake) << 1);
-        const int32_t shifted =
-            static_cast<int32_t>((static_cast<int64_t>(motion.speed) * motion.speed) >> scale_bits);
-        ratio = scale_ratio(shifted, doubled);
-    }
-    const int32_t ratio_high = high32(static_cast<int64_t>(ratio) * ratio);
-    const int32_t four = static_cast<int32_t>(static_cast<uint32_t>(quot_high) << 2);
-    const int32_t delta = (goal_high > four && first_high > ratio_high) ? pace.accel : -pace.brake;
+    const auto turn_rate = static_cast<uint16_t>(rate);
+    const int32_t turning =
+        turn_rate != 0 ? flight::turning_distance(motion.speed, abs_delta, turn_rate) : 0;
+    int32_t stopping = 0;
+    if (pace.brake > 0)
+        stopping =
+            static_cast<int32_t>(flight::stopping_distance(motion.speed, pace.brake).value_or(0));
+    const int32_t delta =
+        flight::room_to_speed_up(turning, stopping, aim, end) ? pace.accel : -pace.brake;
     sim_limit_speed_by_pitch(
         motion, unit, unit_motion, definition, seat, delta, navigator, unit_navigator, hooks
     );
@@ -615,7 +575,7 @@ int32_t movement_segment_offset(const RouteSpan& line, const WorldPoint& point) 
             static_cast<int32_t>(static_cast<uint32_t>(point.x) - static_cast<uint32_t>(a.x));
         const auto dz =
             static_cast<int32_t>(static_cast<uint32_t>(point.z) - static_cast<uint32_t>(a.z));
-        return square_high(a.x == b.x ? dx : 0, a.z == b.z ? dz : 0);
+        return flight::squared_units({a.x == b.x ? dx : 0, a.z == b.z ? dz : 0});
     }
     const double ax = a.x / unit_scale;
     const double az = a.z / unit_scale;
@@ -672,21 +632,21 @@ void sim_begin_flight(
         sim_set_motion_mode(*motion, unit, game, links, flight_next_mode, class_hooks);
 }
 
-void sim_limit_speed_by_pitch(
-    Motion& motion,
-    KingdomsUnit& unit,
-    Motion* unit_motion,
+namespace {
+/// Finds a ground unit's top speed on its surface, in its mode, with its squad and on a slope.
+/// @param percent percent of the speed the slope leaves
+/// @return top speed in 16.16
+[[nodiscard]] int32_t ground_top_speed(
+    const Motion& motion,
+    const KingdomsUnit& unit,
+    const Motion* unit_motion,
     const KingdomsUnitDef& definition,
     KingdomsPlayer* seat,
-    int32_t speed_delta,
     const LiveNavigator& navigator,
     const LiveNavigator& unit_navigator,
-    const GroundHooks& hooks
+    const GroundHooks& hooks,
+    int32_t percent
 ) {
-    const int32_t summed = static_cast<int32_t>(
-        static_cast<uint32_t>(motion.speed) + static_cast<uint32_t>(speed_delta)
-    );
-    motion.speed = summed < 0 ? 0 : summed;
     if (unit_motion == nullptr)
         missing_record("sim_limit_speed_by_pitch", "unit.motion");
 
@@ -756,25 +716,31 @@ void sim_limit_speed_by_pitch(
         }
     }
 
-    int32_t pitch_index = static_cast<int32_t>(static_cast<int16_t>(unit.pitch)) >> pitch_shift;
-    if (pitch_index < pitch_min)
-        pitch_index = pitch_min;
-    if (pitch_index > pitch_max)
-        pitch_index = pitch_max;
-    const int32_t percent = pitch_percent_table[pitch_index - pitch_min];
     const int32_t scaled_percent = percent << scale_bits;
     volatile double hundredth = speed_percent;
     const int32_t trunc =
         oa::base::game_math::truncate_low32(static_cast<double>(scaled_percent) * hundredth);
-    const int32_t product = mul_shift(trunc, limit);
-    if (motion.speed > product)
-        motion.speed = product;
+    return mul_shift(trunc, limit);
+}
+} // namespace
 
-    const int32_t speed = motion.speed;
-    const uint16_t heading = unit.heading;
-    motion.along = -oa::base::game_math::sine_scaled(heading, speed);
-    motion.cross = 0;
-    motion.lateral = -oa::base::game_math::cosine_scaled(heading, speed);
+void sim_limit_speed_by_pitch(
+    Motion& motion,
+    KingdomsUnit& unit,
+    Motion* unit_motion,
+    const KingdomsUnitDef& definition,
+    KingdomsPlayer* seat,
+    int32_t speed_delta,
+    const LiveNavigator& navigator,
+    const LiveNavigator& unit_navigator,
+    const GroundHooks& hooks
+) {
+    const auto limit = [&](int32_t percent) {
+        return ground_top_speed(
+            motion, unit, unit_motion, definition, seat, navigator, unit_navigator, hooks, percent
+        );
+    };
+    flight::change_speed(unit, motion, speed_delta, MotionFields{}, limit);
 }
 
 void sim_steer_toward_goal(
@@ -816,20 +782,17 @@ void sim_steer_toward_goal(
 
     RouteSpan first{};
     read_route(navigator, first, route_first, hooks);
-    const int32_t dist = hypot_low(first.to.x - unit.pos_x, first.to.z - unit.pos_z);
-    pull_back(first.to, first.from, dist, radius);
+    const auto ahead = offset_to(unit, first.to);
+    pull_back(first, hypot_low(ahead.x, ahead.z), radius);
     const int16_t step = heading_step(unit, first.to);
     apply_turn(motion, unit, definition, turn_steering(unit_motion, step), step, 0, scripts);
 
     RouteSpan second{};
     read_route(navigator, second, route_second, hooks);
-    const int32_t dist2 = hypot_low(second.to.x - unit.pos_x, second.to.z - unit.pos_z);
+    const auto beyond = offset_to(unit, second.to);
+    const int32_t dist2 = hypot_low(beyond.x, beyond.z);
     const bool near = dist2 <= far_span;
-    if (!near)
-        pull_back(second.to, second.from, dist2, far_span);
-
-    const int32_t goal_high = square_high(second.to.x - unit.pos_x, second.to.z - unit.pos_z);
-    const int32_t first_high = square_high(first.to.x - unit.pos_x, first.to.z - unit.pos_z);
+    pull_back(second, dist2, far_span);
     const int32_t gap = heading_gap(unit, second.to);
     const Pace pace = near ? pace_near(unit, unit_motion, definition, hooks)
                            : pace_far(unit, unit_motion, definition, hooks);
@@ -843,8 +806,8 @@ void sim_steer_toward_goal(
         unit_navigator,
         hooks,
         pace,
-        goal_high,
-        first_high,
+        offset_to(unit, second.to),
+        offset_to(unit, first.to),
         gap
     );
 }

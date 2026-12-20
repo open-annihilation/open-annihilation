@@ -7,6 +7,7 @@
 // same on such a map.
 #include "match_tick_access.hpp"
 #include "installed_units.hpp"
+#include "oa/sim/unit_activation.hpp"
 #include "oa/sim/weapon_execution/interceptor.hpp"
 #include "oa/sim/weapon_execution/projectile_pool.hpp"
 #include <cstdint>
@@ -369,6 +370,47 @@ void submarine_runs_submerged() {
     CHECK(near(sub, 10, 24, 2));
     // Under the waterline the enemy sees nothing without a sonar contact.
     CHECK(!f.match->unit_visible(0, sub.unit_index));
+}
+
+/// A carried ship rides at its waterline when its carrier is lower, and a carried submarine goes
+/// down with the carrier. The set heights give what the game gives for this sea and hull.
+void carried_ship_keeps_its_waterline() {
+    Fixture f;
+    auto& carrier = f.spawn(0, submarine, 8, 8);
+    auto& boat = f.spawn(0, ship, 8, 12);
+    auto& diver = f.spawn(0, submarine, 8, 4);
+    f.run(2);
+    f.match->set_carry_link(boat.unit_index, carrier.unit_index, -1, 1);
+    f.match->set_carry_link(diver.unit_index, carrier.unit_index, -1, 1);
+    f.run(1);
+    CHECK(f.height(carrier) == deep_floor);
+    CHECK(boat.unit->position[1] == static_cast<uint32_t>(sea_level - ship_waterline) << 16);
+    CHECK(f.height(diver) == deep_floor);
+    CHECK(boat.unit->position[0] == carrier.unit->position[0]);
+    CHECK(boat.unit->position[2] == carrier.unit->position[2]);
+
+    // The boat takes the moving carrier's speed, but its own move rate stays at rest.
+    f.match->issue_ground_move(carrier.unit_index, point(8, 20), false);
+    f.run(20);
+    const auto* towed = f.match->ground_runtime(boat.unit_index);
+    CHECK(towed != nullptr && towed->movement.speed != 0);
+    CHECK((carrier.record.flags & OA_UNIT_FLAG_MOVE_RATE_MASK) != 0);
+    CHECK((boat.record.flags & OA_UNIT_FLAG_MOVE_RATE_MASK) == 0);
+    CHECK(!f.match->fault());
+}
+
+/// Leaving the ground layer switches a unit on, and landing switches it off.
+void changing_layer_switches_an_aircraft() {
+    Fixture f;
+    auto& aircraft = f.spawn(0, plane, 8, 8);
+    const auto active = [&] {
+        return (aircraft.record.state_flags & sim::unit_activation::active_mask) != 0;
+    };
+    CHECK(!active());
+    f.match->set_movement_layer(aircraft.unit_index, 2);
+    CHECK(active());
+    f.match->set_movement_layer(aircraft.unit_index, 1);
+    CHECK(!active());
 }
 
 void sonar_finds_the_submarine() {
@@ -1003,6 +1045,8 @@ int main(int argc, char** argv) {
         idle_ship_leaves_its_berth();
         ship_stops_at_the_shore();
         submarine_runs_submerged();
+        carried_ship_keeps_its_waterline();
+        changing_layer_switches_an_aircraft();
         sonar_finds_the_submarine();
         hovercraft_crosses_the_shore();
         hovercraft_dips_under_the_surface();

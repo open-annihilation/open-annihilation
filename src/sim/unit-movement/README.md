@@ -13,8 +13,11 @@ No floating-point replacements are used. Scaled sine and cosine are
 1.13 table in `src/base/game-math/include/oa/base/game_math/trig_table.inc`
 (512 little-endian int16 entries). Lookup uses the game's angle-index bias,
 quarter-turn offset, rounding bias and arithmetic shift. This module calls
-those functions, and so does the presenter's polygon filler. The eleven slope
-speed percentages are the game's table. Intermediate
+those functions, and so does the presenter's polygon filler. Kingdoms turns,
+paces and brakes its units the same way, so the limited turn, the eleven slope
+speed percentages and the braking distance are in
+[src/sim/air-flight-shared](../air-flight-shared/README.md). The type's top
+speed and the underwater half are here. Intermediate
 narrowing and wraparound in acceleration and braking are intentional.
 
 Collision response clamps the attempted X/Z coordinates to the current

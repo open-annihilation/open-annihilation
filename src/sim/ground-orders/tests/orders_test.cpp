@@ -6,6 +6,7 @@
 #include "oa/sim/ground_orders/movement_map.hpp"
 #include "oa/sim/ground_orders/search_trace.hpp"
 #include "oa/sim/ground_orders/steering_target.hpp"
+#include <algorithm>
 #include <array>
 #include <cstdlib>
 #include <iostream>
@@ -90,8 +91,87 @@ void test_steering_target_contract() {
     CHECK(rejoin.point[2] > points[0][2] && rejoin.point[2] < unit.position[2]);
 }
 
+/// Steers along three route points with the results the game gives.
+void test_steering_results() {
+    constexpr Fixed pixel = 65536;
+
+    struct Case {
+        std::array<RoutePoint, 3> points;
+        RoutePoint position;
+        uint16_t heading;
+        uint16_t turn_rate;
+        int16_t turned;
+        Fixed speed;
+        std::array<Fixed, 3> velocity;
+    };
+
+    const Case cases[]{
+        // Near points: speeding up, then held back by each of the two distances.
+        {{{{0, 16}, {0, -64}, {0, -128}}}, {0, 0}, 0, 1000, 0, 135168, {0, 0, -135168}},
+        {{{{0, 16}, {0, -16}, {0, -208}}}, {0, 0}, 0, 1000, 0, 135168, {0, 0, -135168}},
+        {{{{0, 16}, {0, -64}, {0, -16}}}, {0, 0}, 0, 1000, 0, 122880, {0, 0, -122880}},
+        {{{{0, 16}, {48, -16}, {48, -64}}}, {0, 0}, 0, 200, -200, 122880, {3015, 0, -122850}},
+        // Distant points pulled back along their segment.
+        {{{{-16, 16}, {96, -160}, {96, -320}}},
+         {0, 0},
+         60000,
+         1000,
+         264,
+         135168,
+         {65175, 0, -118421}},
+        {{{{160, -16}, {32, -160}, {32, -320}}},
+         {16, 32},
+         0,
+         8000,
+         -7304,
+         135168,
+         {87021, 0, -103422}},
+        {{{{64, -192}, {80, -208}, {96, -224}}},
+         {0, 0},
+         0,
+         8000,
+         -3356,
+         135168,
+         {42405, 0, -128354}},
+        // A pulled point inside twice the turning distance, and both sides of that bound.
+        {{{{0, 16}, {0, -160}, {0, -320}}}, {0, 0}, 25500, 1000, -1000, 122880, {-87945, 0, 85815}},
+        {{{{0, 16}, {0, -64}, {0, -320}}},
+         {0, 0},
+         15500,
+         1000,
+         -1000,
+         135168,
+         {-132891, 0, -24734}},
+        {{{{0, 16}, {0, -64}, {0, -320}}},
+         {0, 0},
+         16500,
+         1000,
+         -1000,
+         122880,
+         {-122430, 0, -10545}},
+    };
+    for (const Case& item : cases) {
+        oa::sim::unit_movement::Unit unit;
+        unit.position = {item.position[0] * pixel, 0, item.position[1] * pixel};
+        unit.heading = item.heading;
+        unit.type.maximum_turn = item.turn_rate;
+        unit.type.maximum_speed = 3 * pixel;
+        oa::sim::unit_movement::Movement motion;
+        motion.speed = 2 * pixel;
+        Navigation route;
+        std::copy(item.points.begin(), item.points.end(), route.points.begin());
+        route.count = 3;
+        route.flags = route_present_flag;
+        steer_ground(unit, motion, route, 4096, 8192, 0, FastUnitSteering::as_3_1c);
+        CHECK(motion.turn == item.turned);
+        CHECK(unit.heading == static_cast<uint16_t>(item.heading + item.turned));
+        CHECK(motion.speed == item.speed && motion.velocity == item.velocity);
+    }
+}
+
 int main() {
     test_steering_target_contract();
+    test_steering_results();
     oa::sim::unit_spawn::LegacyWorld world(2);
     auto& state = world.unit(1);
     oa::sim::simulation_state::Order order;

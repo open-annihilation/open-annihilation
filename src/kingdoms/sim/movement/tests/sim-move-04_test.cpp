@@ -13,6 +13,8 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
+#include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <memory>
@@ -247,6 +249,23 @@ uint32_t load_carried(const MovementClass& move_class, int offset) {
 Motion g_motion{};
 KingdomsUnit g_unit{};
 KingdomsUnitDef g_def{};
+
+void call_missing_carrier_motion() {
+    ClassMotionHooks hooks{};
+    map::FootprintHooks footprint{};
+    bind_carry(hooks, footprint);
+    auto game = std::make_unique<KingdomsGame>();
+    KingdomsUnit carrier{};
+    carrier.motion = 1;
+    g_unit.carrier = 1;
+    UnitLinks links = links_of(&g_def, nullptr, &g_motion);
+    links.carrier = &carrier;
+    map::MapWorld world{};
+    world.game = game.get();
+    oa::kingdoms::sim::movement::sim_step_carried_or_ground(
+        g_motion, g_unit, *game, links, hooks, world, footprint
+    );
+}
 
 void call_unset_send() {
     ClassMotionHooks hooks{};
@@ -1021,7 +1040,7 @@ inline constexpr TurnPercentCase turn_percent_cases[] = {
 };
 // End of reference cases zvsmtngsvq.
 
-// Reference cases, generated: set ywstwsxhnj, 6 cases. Do not edit by hand.
+// Reference cases, generated: set yzrphnnyhq, 11 cases. Do not edit by hand.
 enum MoveRateBuffer : int8_t { move_rate_motion, move_rate_unit, move_rate_definition };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -1177,6 +1196,106 @@ inline constexpr MoveRateCase move_rate_cases[] = {
      1,
      5,
      1},
+    {"carried while moving",
+     {move_rate_motion, 0},
+     {move_rate_unit, 0},
+     0,
+     0,
+     30,
+     0,
+     0u,
+     {move_rate_motion, 0},
+     0u,
+     1u,
+     {move_rate_definition, 0},
+     12u,
+     10,
+     20,
+     0u,
+     6,
+     1,
+     6,
+     1},
+    {"still carrying a band",
+     {move_rate_motion, 0},
+     {move_rate_unit, 0},
+     0,
+     0,
+     0,
+     0,
+     0u,
+     {move_rate_motion, 0},
+     0u,
+     0u,
+     {move_rate_definition, 0},
+     8u,
+     10,
+     20,
+     0u,
+     7,
+     1,
+     7,
+     1},
+    {"turning by one on the spot",
+     {move_rate_motion, 0},
+     {move_rate_unit, 0},
+     0,
+     0,
+     0,
+     1,
+     0u,
+     {move_rate_motion, 0},
+     0u,
+     0u,
+     {move_rate_definition, 0},
+     0u,
+     10,
+     20,
+     0u,
+     8,
+     1,
+     8,
+     1},
+    {"band three kept beside other flags",
+     {move_rate_motion, 0},
+     {move_rate_unit, 0},
+     0,
+     0,
+     21,
+     0,
+     0u,
+     {move_rate_motion, 0},
+     0u,
+     0u,
+     {move_rate_definition, 0},
+     268435759u,
+     10,
+     20,
+     0u,
+     9,
+     0,
+     9,
+     0},
+    {"flyer measured on both axes",
+     {move_rate_motion, 0},
+     {move_rate_unit, 0},
+     3000,
+     -4000,
+     1,
+     0,
+     0u,
+     {move_rate_motion, 0},
+     0u,
+     0u,
+     {move_rate_definition, 0},
+     19u,
+     4999,
+     5000,
+     2048u,
+     9,
+     1,
+     9,
+     1},
 };
 
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
@@ -1193,6 +1312,10 @@ inline constexpr MoveRateChange move_rate_changes[] = {
     {move_rate_unit, 304, 0x00},
     {move_rate_unit, 304, 0x04},
     {move_rate_unit, 304, 0x08},
+    {move_rate_unit, 304, 0x00},
+    {move_rate_unit, 304, 0x00},
+    {move_rate_unit, 304, 0x04},
+    {move_rate_unit, 304, 0x1b},
 };
 
 enum MoveRateCalled : uint8_t { move_rate_calls_start };
@@ -1231,8 +1354,24 @@ inline constexpr MoveRateCall move_rate_calls[] = {
      9,
      {{-1, 0}, {-3, 0}, {-1, 0}, {-1, 1}, {-1, 1}, {-1, 2}, {-1, 0}, {-1, 0}, {-1, 0}},
      {-1, 0}},
+    {move_rate_calls_start,
+     9,
+     {{-1, 0}, {-3, 0}, {-1, 0}, {-1, 1}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}},
+     {-1, 0}},
+    {move_rate_calls_start,
+     9,
+     {{-1, 0}, {-3, 0}, {-1, 0}, {-1, 1}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}},
+     {-1, 0}},
+    {move_rate_calls_start,
+     9,
+     {{-1, 0}, {-3, 0}, {-1, 0}, {-1, 1}, {-1, 1}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}},
+     {-1, 0}},
+    {move_rate_calls_start,
+     9,
+     {{-1, 0}, {-3, 0}, {-1, 0}, {-1, 1}, {-1, 1}, {-1, 2}, {-1, 0}, {-1, 0}, {-1, 0}},
+     {-1, 0}},
 };
-// End of reference cases ywstwsxhnj.
+// End of reference cases yzrphnnyhq.
 
 // Reference cases, generated: set pjhgpzsmkm, 3 cases. Do not edit by hand.
 enum MotionModeBuffer : int8_t {
@@ -1617,109 +1756,397 @@ void check_percents() {
     );
 }
 
+// clang-format off
+// Reference cases, generated: set yjzzxnyhhw, 9 cases. Do not edit by hand.
+enum CarriedStepBuffer : int8_t { carried_step_motion, carried_step_carrier_motion, carried_step_unit, carried_step_carrier, carried_step_definition, carried_step_game, carried_step_place, carried_step_pose };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct CarriedStepRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct CarriedStepCase {
+    const char* name{};
+    CarriedStepRef motion_ref{};
+    CarriedStepRef unit_ref{};
+    int32_t motion_along{};
+    int32_t motion_cross{};
+    int32_t motion_lateral{};
+    int32_t motion_speed{};
+    uint16_t motion_flags{};
+    int32_t carrier_motion_along{};
+    int32_t carrier_motion_cross{};
+    int32_t carrier_motion_lateral{};
+    int32_t carrier_motion_speed{};
+    uint16_t carrier_motion_flags{};
+    uint16_t unit_bank{};
+    uint16_t unit_heading{};
+    uint16_t unit_pitch{};
+    CarriedStepRef unit_carrier{};
+    CarriedStepRef unit_definition{};
+    /// Bit pattern.
+    uint32_t unit_build_remaining{};
+    int8_t unit_piece{};
+    uint32_t unit_flags{};
+    CarriedStepRef carrier_motion{};
+    uint8_t definition_waterline{};
+    uint32_t definition_trait_flags{};
+    uint8_t game_sea_level{};
+    int32_t place_point[3]{};
+    uint32_t pose_bank_heading{};
+    uint16_t pose_pitch{};
+    CarriedStepRef match_slot{};
+    /// Index into carried_step_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into carried_step_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr CarriedStepCase carried_step_cases[] = {
+    {"carrier that moves", {carried_step_motion, 0}, {carried_step_unit, 0}, 1, 2, 3, 4, 6146u, 70000, -5, -80000, 106301, 2u, 9u, 8u, 7u, {carried_step_carrier, 0}, {carried_step_definition, 0}, 0x00000000u, 2, 16793602u, {carried_step_carrier_motion, 0}, 0u, 0u, 0u, {4096, 5, 8192}, 572657937u, 13107u, {carried_step_game, 0}, 0, 22, 0, 3},
+    {"carrier that cannot move", {carried_step_motion, 0}, {carried_step_unit, 0}, 1, 2, 3, 4, 6146u, 70000, -5, -80000, 106301, 2u, 9u, 8u, 7u, {carried_step_carrier, 0}, {carried_step_definition, 0}, 0x00000000u, 2, 16793602u, {-1, 0}, 0u, 0u, 0u, {4096, 5, 8192}, 572657937u, 13107u, {carried_step_game, 0}, 22, 12, 3, 3},
+    {"floater above its waterline", {carried_step_motion, 0}, {carried_step_unit, 0}, 1, 2, 3, 4, 6146u, 70000, -5, -80000, 106301, 2u, 9u, 8u, 7u, {carried_step_carrier, 0}, {carried_step_definition, 0}, 0x00000000u, 2, 16793602u, {carried_step_carrier_motion, 0}, 5u, 524288u, 13u, {4096, 524289, 8192}, 572657937u, 13107u, {carried_step_game, 0}, 34, 22, 6, 3},
+    {"floater lifted to its waterline", {carried_step_motion, 0}, {carried_step_unit, 0}, 1, 2, 3, 4, 6146u, 70000, -5, -80000, 106301, 2u, 9u, 8u, 7u, {carried_step_carrier, 0}, {carried_step_definition, 0}, 0x00000000u, 2, 16793602u, {carried_step_carrier_motion, 0}, 5u, 524288u, 13u, {4096, 458752, 8192}, 572657937u, 13107u, {carried_step_game, 0}, 56, 22, 9, 3},
+    {"floater with a hull below the sea floor", {carried_step_motion, 0}, {carried_step_unit, 0}, 1, 2, 3, 4, 6146u, 70000, -5, -80000, 106301, 2u, 9u, 8u, 7u, {carried_step_carrier, 0}, {carried_step_definition, 0}, 0x00000000u, 2, 16793602u, {carried_step_carrier_motion, 0}, 5u, 524288u, 3u, {4096, -589824, 8192}, 572657937u, 13107u, {carried_step_game, 0}, 78, 22, 12, 3},
+    {"ground unit under the sea", {carried_step_motion, 0}, {carried_step_unit, 0}, 1, 2, 3, 4, 6146u, 70000, -5, -80000, 106301, 2u, 9u, 8u, 7u, {carried_step_carrier, 0}, {carried_step_definition, 0}, 0x00000000u, 2, 16793602u, {carried_step_carrier_motion, 0}, 5u, 0u, 13u, {4096, 65536, 8192}, 572657937u, 13107u, {carried_step_game, 0}, 100, 22, 15, 3},
+    {"carried under water", {carried_step_motion, 0}, {carried_step_unit, 0}, 1, 2, 3, 4, 6146u, 70000, -5, -80000, 106301, 2u, 9u, 8u, 7u, {carried_step_carrier, 0}, {carried_step_definition, 0}, 0x00000000u, 2, 16781314u, {carried_step_carrier_motion, 0}, 0u, 0u, 0u, {4096, 5, 8192}, 572657937u, 13107u, {carried_step_game, 0}, 122, 15, 18, 2},
+    {"carried while dead", {carried_step_motion, 0}, {carried_step_unit, 0}, 1, 2, 3, 4, 6146u, 70000, -5, -80000, 106301, 2u, 9u, 8u, 7u, {carried_step_carrier, 0}, {carried_step_definition, 0}, 0x00000000u, 2, 16386u, {carried_step_carrier_motion, 0}, 0u, 0u, 0u, {4096, 5, 8192}, 572657937u, 13107u, {carried_step_game, 0}, 137, 16, 20, 2},
+    {"carried while being built", {carried_step_motion, 0}, {carried_step_unit, 0}, 1, 2, 3, 4, 6146u, 70000, -5, -80000, 106301, 2u, 9u, 8u, 7u, {carried_step_carrier, 0}, {carried_step_definition, 0}, 0x3f000000u, 2, 16793602u, {carried_step_carrier_motion, 0}, 0u, 0u, 0u, {4096, 5, 8192}, 572657937u, 13107u, {carried_step_game, 0}, 153, 16, 22, 2},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct CarriedStepChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr CarriedStepChange carried_step_changes[] = {
+    {carried_step_motion, 8, 0x70},
+    {carried_step_motion, 9, 0x11},
+    {carried_step_motion, 10, 0x01},
+    {carried_step_motion, 12, 0xfb},
+    {carried_step_motion, 13, 0xff},
+    {carried_step_motion, 14, 0xff},
+    {carried_step_motion, 15, 0xff},
+    {carried_step_motion, 16, 0x80},
+    {carried_step_motion, 17, 0xc7},
+    {carried_step_motion, 18, 0xfe},
+    {carried_step_motion, 19, 0xff},
+    {carried_step_motion, 32, 0x3d},
+    {carried_step_motion, 33, 0x9f},
+    {carried_step_motion, 34, 0x01},
+    {carried_step_motion, 55, 0x00},
+    {carried_step_unit, 124, 0x11},
+    {carried_step_unit, 125, 0x11},
+    {carried_step_unit, 126, 0x22},
+    {carried_step_unit, 127, 0x22},
+    {carried_step_unit, 128, 0x33},
+    {carried_step_unit, 129, 0x33},
+    {carried_step_unit, 305, 0x00},
+    {carried_step_motion, 8, 0x00},
+    {carried_step_motion, 12, 0x00},
+    {carried_step_motion, 16, 0x00},
+    {carried_step_motion, 32, 0x00},
+    {carried_step_motion, 55, 0x00},
+    {carried_step_unit, 124, 0x11},
+    {carried_step_unit, 125, 0x11},
+    {carried_step_unit, 126, 0x22},
+    {carried_step_unit, 127, 0x22},
+    {carried_step_unit, 128, 0x33},
+    {carried_step_unit, 129, 0x33},
+    {carried_step_unit, 305, 0x00},
+    {carried_step_motion, 8, 0x70},
+    {carried_step_motion, 9, 0x11},
+    {carried_step_motion, 10, 0x01},
+    {carried_step_motion, 12, 0xfb},
+    {carried_step_motion, 13, 0xff},
+    {carried_step_motion, 14, 0xff},
+    {carried_step_motion, 15, 0xff},
+    {carried_step_motion, 16, 0x80},
+    {carried_step_motion, 17, 0xc7},
+    {carried_step_motion, 18, 0xfe},
+    {carried_step_motion, 19, 0xff},
+    {carried_step_motion, 32, 0x3d},
+    {carried_step_motion, 33, 0x9f},
+    {carried_step_motion, 34, 0x01},
+    {carried_step_motion, 55, 0x00},
+    {carried_step_unit, 124, 0x11},
+    {carried_step_unit, 125, 0x11},
+    {carried_step_unit, 126, 0x22},
+    {carried_step_unit, 127, 0x22},
+    {carried_step_unit, 128, 0x33},
+    {carried_step_unit, 129, 0x33},
+    {carried_step_unit, 305, 0x00},
+    {carried_step_motion, 8, 0x70},
+    {carried_step_motion, 9, 0x11},
+    {carried_step_motion, 10, 0x01},
+    {carried_step_motion, 12, 0xfb},
+    {carried_step_motion, 13, 0xff},
+    {carried_step_motion, 14, 0xff},
+    {carried_step_motion, 15, 0xff},
+    {carried_step_motion, 16, 0x80},
+    {carried_step_motion, 17, 0xc7},
+    {carried_step_motion, 18, 0xfe},
+    {carried_step_motion, 19, 0xff},
+    {carried_step_motion, 32, 0x3d},
+    {carried_step_motion, 33, 0x9f},
+    {carried_step_motion, 34, 0x01},
+    {carried_step_motion, 55, 0x00},
+    {carried_step_unit, 124, 0x11},
+    {carried_step_unit, 125, 0x11},
+    {carried_step_unit, 126, 0x22},
+    {carried_step_unit, 127, 0x22},
+    {carried_step_unit, 128, 0x33},
+    {carried_step_unit, 129, 0x33},
+    {carried_step_unit, 305, 0x00},
+    {carried_step_motion, 8, 0x70},
+    {carried_step_motion, 9, 0x11},
+    {carried_step_motion, 10, 0x01},
+    {carried_step_motion, 12, 0xfb},
+    {carried_step_motion, 13, 0xff},
+    {carried_step_motion, 14, 0xff},
+    {carried_step_motion, 15, 0xff},
+    {carried_step_motion, 16, 0x80},
+    {carried_step_motion, 17, 0xc7},
+    {carried_step_motion, 18, 0xfe},
+    {carried_step_motion, 19, 0xff},
+    {carried_step_motion, 32, 0x3d},
+    {carried_step_motion, 33, 0x9f},
+    {carried_step_motion, 34, 0x01},
+    {carried_step_motion, 55, 0x00},
+    {carried_step_unit, 124, 0x11},
+    {carried_step_unit, 125, 0x11},
+    {carried_step_unit, 126, 0x22},
+    {carried_step_unit, 127, 0x22},
+    {carried_step_unit, 128, 0x33},
+    {carried_step_unit, 129, 0x33},
+    {carried_step_unit, 305, 0x00},
+    {carried_step_motion, 8, 0x70},
+    {carried_step_motion, 9, 0x11},
+    {carried_step_motion, 10, 0x01},
+    {carried_step_motion, 12, 0xfb},
+    {carried_step_motion, 13, 0xff},
+    {carried_step_motion, 14, 0xff},
+    {carried_step_motion, 15, 0xff},
+    {carried_step_motion, 16, 0x80},
+    {carried_step_motion, 17, 0xc7},
+    {carried_step_motion, 18, 0xfe},
+    {carried_step_motion, 19, 0xff},
+    {carried_step_motion, 32, 0x3d},
+    {carried_step_motion, 33, 0x9f},
+    {carried_step_motion, 34, 0x01},
+    {carried_step_motion, 55, 0x00},
+    {carried_step_unit, 124, 0x11},
+    {carried_step_unit, 125, 0x11},
+    {carried_step_unit, 126, 0x22},
+    {carried_step_unit, 127, 0x22},
+    {carried_step_unit, 128, 0x33},
+    {carried_step_unit, 129, 0x33},
+    {carried_step_unit, 305, 0x00},
+    {carried_step_motion, 8, 0x70},
+    {carried_step_motion, 9, 0x11},
+    {carried_step_motion, 10, 0x01},
+    {carried_step_motion, 12, 0xfb},
+    {carried_step_motion, 13, 0xff},
+    {carried_step_motion, 14, 0xff},
+    {carried_step_motion, 15, 0xff},
+    {carried_step_motion, 16, 0x80},
+    {carried_step_motion, 17, 0xc7},
+    {carried_step_motion, 18, 0xfe},
+    {carried_step_motion, 19, 0xff},
+    {carried_step_motion, 32, 0x3d},
+    {carried_step_motion, 33, 0x9f},
+    {carried_step_motion, 34, 0x01},
+    {carried_step_motion, 55, 0x00},
+    {carried_step_motion, 8, 0x70},
+    {carried_step_motion, 9, 0x11},
+    {carried_step_motion, 10, 0x01},
+    {carried_step_motion, 12, 0xfb},
+    {carried_step_motion, 13, 0xff},
+    {carried_step_motion, 14, 0xff},
+    {carried_step_motion, 15, 0xff},
+    {carried_step_motion, 16, 0x80},
+    {carried_step_motion, 17, 0xc7},
+    {carried_step_motion, 18, 0xfe},
+    {carried_step_motion, 19, 0xff},
+    {carried_step_motion, 32, 0x3d},
+    {carried_step_motion, 33, 0x9f},
+    {carried_step_motion, 34, 0x01},
+    {carried_step_motion, 55, 0x00},
+    {carried_step_unit, 305, 0x00},
+    {carried_step_motion, 8, 0x70},
+    {carried_step_motion, 9, 0x11},
+    {carried_step_motion, 10, 0x01},
+    {carried_step_motion, 12, 0xfb},
+    {carried_step_motion, 13, 0xff},
+    {carried_step_motion, 14, 0xff},
+    {carried_step_motion, 15, 0xff},
+    {carried_step_motion, 16, 0x80},
+    {carried_step_motion, 17, 0xc7},
+    {carried_step_motion, 18, 0xfe},
+    {carried_step_motion, 19, 0xff},
+    {carried_step_motion, 32, 0x3d},
+    {carried_step_motion, 33, 0x9f},
+    {carried_step_motion, 34, 0x01},
+    {carried_step_motion, 55, 0x00},
+    {carried_step_unit, 305, 0x00},
+};
+enum CarriedStepCalled : uint8_t { carried_step_calls_piece_position, carried_step_calls_move_cell, carried_step_calls_piece_angles };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct CarriedStepCall {
+    CarriedStepCalled called{};
+    uint8_t argument_count{};
+    CarriedStepRef arguments[5]{};
+    CarriedStepRef result{};
+};
+inline constexpr CarriedStepCall carried_step_calls[] = {
+    {carried_step_calls_piece_position, 3, {{-2, 0}, {carried_step_carrier, 0}, {-1, 2}}, {carried_step_place, 0}},
+    {carried_step_calls_move_cell, 5, {{carried_step_unit, 0}, {-1, 4096}, {-1, 5}, {-1, 8192}, {-1, 2}}, {-1, 0}},
+    {carried_step_calls_piece_angles, 3, {{-2, 0}, {carried_step_carrier, 0}, {-1, 2}}, {carried_step_pose, 0}},
+    {carried_step_calls_piece_position, 3, {{-2, 0}, {carried_step_carrier, 0}, {-1, 2}}, {carried_step_place, 0}},
+    {carried_step_calls_move_cell, 5, {{carried_step_unit, 0}, {-1, 4096}, {-1, 5}, {-1, 8192}, {-1, 2}}, {-1, 0}},
+    {carried_step_calls_piece_angles, 3, {{-2, 0}, {carried_step_carrier, 0}, {-1, 2}}, {carried_step_pose, 0}},
+    {carried_step_calls_piece_position, 3, {{-2, 0}, {carried_step_carrier, 0}, {-1, 2}}, {carried_step_place, 0}},
+    {carried_step_calls_move_cell, 5, {{carried_step_unit, 0}, {-1, 4096}, {-1, 524289}, {-1, 8192}, {-1, 2}}, {-1, 0}},
+    {carried_step_calls_piece_angles, 3, {{-2, 0}, {carried_step_carrier, 0}, {-1, 2}}, {carried_step_pose, 0}},
+    {carried_step_calls_piece_position, 3, {{-2, 0}, {carried_step_carrier, 0}, {-1, 2}}, {carried_step_place, 0}},
+    {carried_step_calls_move_cell, 5, {{carried_step_unit, 0}, {-1, 4096}, {-1, 524288}, {-1, 8192}, {-1, 2}}, {-1, 0}},
+    {carried_step_calls_piece_angles, 3, {{-2, 0}, {carried_step_carrier, 0}, {-1, 2}}, {carried_step_pose, 0}},
+    {carried_step_calls_piece_position, 3, {{-2, 0}, {carried_step_carrier, 0}, {-1, 2}}, {carried_step_place, 0}},
+    {carried_step_calls_move_cell, 5, {{carried_step_unit, 0}, {-1, 4096}, {-1, 4294836224}, {-1, 8192}, {-1, 2}}, {-1, 0}},
+    {carried_step_calls_piece_angles, 3, {{-2, 0}, {carried_step_carrier, 0}, {-1, 2}}, {carried_step_pose, 0}},
+    {carried_step_calls_piece_position, 3, {{-2, 0}, {carried_step_carrier, 0}, {-1, 2}}, {carried_step_place, 0}},
+    {carried_step_calls_move_cell, 5, {{carried_step_unit, 0}, {-1, 4096}, {-1, 65536}, {-1, 8192}, {-1, 2}}, {-1, 0}},
+    {carried_step_calls_piece_angles, 3, {{-2, 0}, {carried_step_carrier, 0}, {-1, 2}}, {carried_step_pose, 0}},
+    {carried_step_calls_piece_position, 3, {{-2, 0}, {carried_step_carrier, 0}, {-1, 2}}, {carried_step_place, 0}},
+    {carried_step_calls_move_cell, 5, {{carried_step_unit, 0}, {-1, 4096}, {-1, 5}, {-1, 8192}, {-1, 2}}, {-1, 0}},
+    {carried_step_calls_piece_position, 3, {{-2, 0}, {carried_step_carrier, 0}, {-1, 2}}, {carried_step_place, 0}},
+    {carried_step_calls_move_cell, 5, {{carried_step_unit, 0}, {-1, 4096}, {-1, 5}, {-1, 8192}, {-1, 2}}, {-1, 0}},
+    {carried_step_calls_piece_position, 3, {{-2, 0}, {carried_step_carrier, 0}, {-1, 2}}, {carried_step_place, 0}},
+    {carried_step_calls_move_cell, 5, {{carried_step_unit, 0}, {-1, 4096}, {-1, 5}, {-1, 8192}, {-1, 2}}, {-1, 0}},
+};
+// End of reference cases yjzzxnyhhw.
+// clang-format on
+
+/// Runs each recorded choice of a band and checks the flags and the script it left.
 void check_move_rate() {
-    reset_counts();
-    Motion motion{};
-    KingdomsUnit unit{};
-    KingdomsUnitDef def{};
-    ScriptCallHooks scripts{};
-    scripts.start_named_script = on_start;
-    unit.motion = 1;
-    Motion named{};
-    motion.speed = 10;
-    def.move_rate_1 = 10;
-    def.move_rate_2 = 20;
-    oa::kingdoms::sim::movement::sim_set_move_rate(
-        motion, unit, links_of(&def, nullptr, &named), scripts
-    );
-    OA_CHECK(
-        g_move_band == static_cast<int32_t>(
-                           move_rate_calls[move_rate_cases[0].first_call].arguments[5].offset
-                       ) &&
-        g_move_calls == static_cast<int>(move_rate_cases[0].call_count)
-    );
-    OA_CHECK(
-        ((unit.flags >> 2) & 3) ==
-        static_cast<uint32_t>(move_rate_changes[move_rate_cases[0].first_change].value >> 2)
-    );
-    OA_CHECK(g_rate_args[0] == 0 && g_rate_args[1] == 1 && g_rate_args[2] == 1);
-    OA_CHECK(g_rate_args[3] == g_move_band);
-    OA_CHECK(g_rate_args[4] == 0 && g_rate_args[5] == 0 && g_rate_args[6] == 0);
+    for (const MoveRateCase& item : move_rate_cases) {
+        reset_counts();
+        Motion motion{};
+        motion.along = item.motion_along;
+        motion.lateral = item.motion_lateral;
+        motion.speed = item.motion_speed;
+        motion.turn = item.motion_turn;
+        motion.flags = item.motion_flags;
+        KingdomsUnit unit{};
+        unit.motion = 1;
+        unit.script = item.unit_script;
+        unit.carrier = item.unit_carrier;
+        unit.flags = item.unit_flags;
+        KingdomsUnitDef def{};
+        def.move_rate_1 = item.definition_move_rate_1;
+        def.move_rate_2 = item.definition_move_rate_2;
+        def.trait_flags = item.definition_trait_flags;
+        ScriptCallHooks scripts{};
+        scripts.start_named_script = on_start;
+        oa::kingdoms::sim::movement::sim_set_move_rate(
+            motion, unit, links_of(&def, nullptr, &motion), scripts
+        );
+        auto flags = std::bit_cast<std::array<uint8_t, sizeof unit.flags>>(item.unit_flags);
+        for (uint32_t change = 0; change < item.change_count; ++change) {
+            const MoveRateChange& byte = move_rate_changes[item.first_change + change];
+            const uint32_t place = byte.offset - offsetof(KingdomsUnit, flags);
+            OA_CHECK(byte.buffer == move_rate_unit && place < sizeof flags);
+            flags.at(place) = byte.value;
+        }
+        OA_CHECK(unit.flags == std::bit_cast<uint32_t>(flags));
+        OA_CHECK(g_move_calls == static_cast<int>(item.call_count));
+        for (uint32_t call = 0; call < item.call_count; ++call) {
+            // The object and the name come before the seven numbers.
+            const auto& arguments = move_rate_calls[item.first_call + call].arguments;
+            for (std::size_t index = 0; index < g_rate_args.size(); ++index)
+                OA_CHECK(g_rate_args[index] == arguments[index + 2].offset);
+        }
+    }
+}
 
-    reset_counts();
-    motion.speed = 20;
-    oa::kingdoms::sim::movement::sim_set_move_rate(
-        motion, unit, links_of(&def, nullptr, &named), scripts
-    );
-    OA_CHECK(
-        g_move_calls == static_cast<int>(move_rate_cases[1].call_count) &&
-        g_move_band ==
-            static_cast<int32_t>(move_rate_calls[move_rate_cases[1].first_call].arguments[5].offset)
-    );
-    OA_CHECK(
-        ((unit.flags >> 2) & 3) ==
-        static_cast<uint32_t>(move_rate_changes[move_rate_cases[1].first_change].value >> 2)
-    );
+/// Runs each recorded step of a carried unit.
+///
+/// The recording answers the move of the unit's cell, so the place it was given is compared with
+/// the place the unit has here.
+void check_recorded_carries() {
+    auto game = std::make_unique<KingdomsGame>();
+    for (const CarriedStepCase& item : carried_step_cases) {
+        reset_counts();
+        game->sea_level = item.game_sea_level;
+        Motion motion{};
+        motion.along = item.motion_along;
+        motion.cross = item.motion_cross;
+        motion.lateral = item.motion_lateral;
+        motion.speed = item.motion_speed;
+        motion.flags = item.motion_flags;
+        Motion carrier_motion{};
+        carrier_motion.along = item.carrier_motion_along;
+        carrier_motion.cross = item.carrier_motion_cross;
+        carrier_motion.lateral = item.carrier_motion_lateral;
+        carrier_motion.speed = item.carrier_motion_speed;
+        carrier_motion.flags = item.carrier_motion_flags;
+        KingdomsUnit carrier{};
+        const bool moves = item.carrier_motion.buffer == carried_step_carrier_motion;
+        carrier.motion = moves ? 1 : 0;
+        KingdomsUnit unit{};
+        unit.carrier = 1;
+        unit.attach_piece = item.unit_piece;
+        unit.bank = item.unit_bank;
+        unit.heading = item.unit_heading;
+        unit.pitch = item.unit_pitch;
+        unit.flags = item.unit_flags;
+        unit.build_remaining = bits_to_float(item.unit_build_remaining);
+        KingdomsUnitDef def{};
+        def.waterline = item.definition_waterline;
+        def.trait_flags = item.definition_trait_flags;
+        std::copy(std::begin(item.place_point), std::end(item.place_point), std::begin(g_piece));
+        g_pose.bank_heading = item.pose_bank_heading;
+        g_pose.pitch = item.pose_pitch;
+        ClassMotionHooks hooks{};
+        map::FootprintHooks footprint{};
+        bind_carry(hooks, footprint);
+        KingdomsPlayer seat{};
+        UnitLinks links = links_of(&def, &seat, &motion);
+        links.carrier = &carrier;
+        links.carrier_motion = moves ? &carrier_motion : nullptr;
+        map::MapWorld world{};
+        world.game = game.get();
 
-    reset_counts();
-    motion.speed = 21;
-    oa::kingdoms::sim::movement::sim_set_move_rate(
-        motion, unit, links_of(&def, nullptr, &named), scripts
-    );
-    OA_CHECK(
-        g_move_band ==
-        static_cast<int32_t>(move_rate_calls[move_rate_cases[2].first_call].arguments[5].offset)
-    );
+        std::array<uint8_t, sizeof(Motion)> motion_expected{};
+        std::memcpy(motion_expected.data(), &motion, sizeof motion);
+        std::array<uint8_t, sizeof(KingdomsUnit)> unit_expected{};
+        std::memcpy(unit_expected.data(), &unit, sizeof unit);
+        for (uint32_t change = 0; change < item.change_count; ++change) {
+            const CarriedStepChange& byte = carried_step_changes[item.first_change + change];
+            if (byte.buffer == carried_step_motion)
+                motion_expected.at(byte.offset) = byte.value;
+            else
+                unit_expected.at(byte.offset) = byte.value;
+            OA_CHECK(byte.buffer == carried_step_motion || byte.buffer == carried_step_unit);
+        }
+        KingdomsUnit wanted{};
+        std::memcpy(&wanted, unit_expected.data(), sizeof wanted);
 
-    reset_counts();
-    motion.flags = 4;
-    oa::kingdoms::sim::movement::sim_set_move_rate(
-        motion, unit, links_of(&def, nullptr, &named), scripts
-    );
-    OA_CHECK(
-        g_move_band == static_cast<int32_t>(
-                           move_rate_calls[move_rate_cases[3].first_call].arguments[5].offset
-                       ) &&
-        g_move_calls == static_cast<int>(move_rate_cases[3].call_count)
-    );
-
-    reset_counts();
-    unit.flags = 0;
-    motion = {};
-    motion.turn = 5;
-    def.move_rate_1 = 10;
-    def.move_rate_2 = 20;
-    oa::kingdoms::sim::movement::sim_set_move_rate(
-        motion, unit, links_of(&def, nullptr, &named), scripts
-    );
-    OA_CHECK(
-        g_move_calls == static_cast<int>(move_rate_cases[4].call_count) &&
-        g_move_band ==
-            static_cast<int32_t>(move_rate_calls[move_rate_cases[4].first_call].arguments[5].offset)
-    );
-
-    reset_counts();
-    unit.flags = 0;
-    motion = {};
-    def = {};
-    def.trait_flags = OA_KINGDOMS_TRAIT_CAN_FLY;
-    def.move_rate_1 = 0x1000000;
-    def.move_rate_2 = 0x2000000;
-    motion.along = 0x1000001;
-    motion.speed = 1;
-    unit.motion = 1;
-    oa::kingdoms::sim::movement::sim_set_move_rate(
-        motion, unit, links_of(&def, nullptr, &motion), scripts
-    );
-    OA_CHECK(
-        g_move_calls == static_cast<int>(move_rate_cases[5].call_count) &&
-        g_move_band ==
-            static_cast<int32_t>(move_rate_calls[move_rate_cases[5].first_call].arguments[5].offset)
-    );
-    OA_CHECK(
-        ((unit.flags >> 2) & 3) ==
-        static_cast<uint32_t>(move_rate_changes[move_rate_cases[5].first_change].value >> 2)
-    );
+        oa::kingdoms::sim::movement::sim_step_carried_or_ground(
+            motion, unit, *game, links, hooks, world, footprint
+        );
+        OA_CHECK(std::memcmp(&motion, motion_expected.data(), sizeof motion) == 0);
+        OA_CHECK(unit.bank == wanted.bank && unit.heading == wanted.heading);
+        OA_CHECK(unit.pitch == wanted.pitch && unit.flags == wanted.flags);
+        OA_CHECK(g_pieces + g_poses + 1 == static_cast<int>(item.call_count));
+        const CarriedStepCall& placed = carried_step_calls[item.first_call + 1];
+        OA_CHECK(placed.called == carried_step_calls_move_cell);
+        OA_CHECK(unit.pos_x == static_cast<int32_t>(placed.arguments[1].offset));
+        OA_CHECK(unit.pos_y == static_cast<int32_t>(placed.arguments[2].offset));
+        OA_CHECK(unit.pos_z == static_cast<int32_t>(placed.arguments[3].offset));
+    }
 }
 
 void check_init_motion() {
@@ -2634,6 +3061,7 @@ int main() {
     check_init_motion();
     check_step_and_flyer();
     check_carried_and_ground();
+    check_recorded_carries();
     check_classes();
     check_windows();
     check_bad_depth_copy();
@@ -2646,6 +3074,9 @@ int main() {
     expect_program_end("sim_damp_and_bank: missing definition\n", call_damp);
     expect_program_end("sim_step_flyer_velocity: missing navigator\n", call_flyer);
     expect_program_end("sim_step_carried_or_ground: missing seat\n", call_ground_block);
+    expect_program_end(
+        "sim_step_carried_or_ground: missing carrier motion\n", call_missing_carrier_motion
+    );
     expect_program_end("sim_init_motion: missing seat\n", call_missing_seat);
     expect_program_end("sim_alloc_class_grid: missing class_grid\n", call_short_grid);
     expect_program_end("sim_speed_percent: missing motion\n", call_missing_motion);

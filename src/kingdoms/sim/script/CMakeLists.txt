@@ -32,6 +32,7 @@ target_link_libraries(oa-kingdoms-sim-script
     oa::sim::unit_script
   PRIVATE
     oa::base::text
+    oa::sim::air_flight_shared
     oa::sim::piece_query
     oa::sim::occupy
     oa-options)

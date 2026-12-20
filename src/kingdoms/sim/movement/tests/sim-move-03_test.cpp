@@ -700,8 +700,8 @@ inline constexpr LimitSpeedCall limit_speed_calls[] = {
 // clang-format on
 
 // clang-format off
-// Reference cases, generated: set qptvvkryqn, 1 case. Do not edit by hand.
-enum SteerTowardGoalBuffer : int8_t { steer_toward_goal_motion, steer_toward_goal_unit, steer_toward_goal_definition, steer_toward_goal_seat, steer_toward_goal_navigator, steer_toward_goal_methods };
+// Reference cases, generated: set mjhmppnpjj, 34 cases. Do not edit by hand.
+enum SteerTowardGoalBuffer : int8_t { steer_toward_goal_motion, steer_toward_goal_unit, steer_toward_goal_definition, steer_toward_goal_seat, steer_toward_goal_navigator, steer_toward_goal_methods, steer_toward_goal_route, steer_toward_goal_limits };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
 struct SteerTowardGoalRef {
@@ -725,16 +725,24 @@ struct SteerTowardGoalCase {
     uint32_t unit_script{};
     uint32_t unit_squad{};
     int32_t unit_speed_limit{};
+    int32_t unit_pos_x{};
+    int32_t unit_pos_z{};
+    uint16_t unit_pitch{};
     int32_t definition_max_velocity{};
     int32_t definition_brake_rate{};
     int32_t definition_acceleration{};
     uint16_t definition_turn_rate{};
     uint16_t definition_turn_in_place_rate{};
+    int32_t definition_water_multiplier{};
+    int32_t definition_road_multiplier{};
     uint32_t seat_occupied{};
     uint8_t seat_status{};
     SteerTowardGoalRef navigator_methods{};
     uint32_t methods_goal{};
     uint32_t methods_enabled{};
+    uint32_t methods_route{};
+    int32_t route_points[9]{};
+    int32_t limits_scaled{};
     /// Index into steer_toward_goal_changes.
     uint32_t first_change{};
     uint32_t change_count{};
@@ -743,7 +751,40 @@ struct SteerTowardGoalCase {
     uint32_t call_count{};
 };
 inline constexpr SteerTowardGoalCase steer_toward_goal_cases[] = {
-    {"no goal, braking", {steer_toward_goal_motion, 0}, {steer_toward_goal_unit, 0}, {steer_toward_goal_navigator, 0}, 500, 9, 0, 0, 0u, {steer_toward_goal_motion, 0}, 0u, {steer_toward_goal_definition, 0}, {steer_toward_goal_seat, 0}, 7u, 7u, 100000, 200000, 100, 5000, 5000u, 5000u, 1u, 1u, {steer_toward_goal_methods, 0}, 4198432u, 4198400u, 0, 6, 0, 2},
+    {"no goal, braking", {steer_toward_goal_motion, 0}, {steer_toward_goal_unit, 0}, {steer_toward_goal_navigator, 0}, 500, 9, 0, 0, 0u, {steer_toward_goal_motion, 0}, 0u, {steer_toward_goal_definition, 0}, {steer_toward_goal_seat, 0}, 7u, 7u, 100000, 0, 0, 0u, 200000, 100, 5000, 5000u, 5000u, 0, 0, 1u, 1u, {steer_toward_goal_methods, 0}, 4198432u, 4198400u, 4198448u, {0, 0, 0, 0, 0, 0, 0, 0, 0}, 0, 0, 6, 0, 2},
+    {"near aim, speeding up", {steer_toward_goal_motion, 0}, {steer_toward_goal_unit, 0}, {steer_toward_goal_navigator, 0}, 131072, 0, 0, 0, 0u, {steer_toward_goal_motion, 0}, 0u, {steer_toward_goal_definition, 0}, {steer_toward_goal_seat, 0}, 7u, 7u, 196608, 0, 0, 0u, 196608, 8192, 4096, 1000u, 1000u, 65536, 65536, 1u, 1u, {steer_toward_goal_methods, 0}, 4198432u, 4198400u, 4198448u, {0, 0, 524288, 0, 0, -3932160, 0, 0, -3932160}, 196608, 6, 4, 2, 8},
+    {"near aim, stopping distance reaches it", {steer_toward_goal_motion, 0}, {steer_toward_goal_unit, 0}, {steer_toward_goal_navigator, 0}, 131072, 0, 0, 0, 0u, {steer_toward_goal_motion, 0}, 0u, {steer_toward_goal_definition, 0}, {steer_toward_goal_seat, 0}, 7u, 7u, 196608, 0, 0, 0u, 196608, 8192, 4096, 1000u, 1000u, 65536, 65536, 1u, 1u, {steer_toward_goal_methods, 0}, 4198432u, 4198400u, 4198448u, {0, 0, 524288, 0, 0, -786432, 0, 0, -786432}, 196608, 10, 5, 10, 8},
+    {"near aim, turning distance reaches it", {steer_toward_goal_motion, 0}, {steer_toward_goal_unit, 0}, {steer_toward_goal_navigator, 0}, 131072, 0, 0, 0, 0u, {steer_toward_goal_motion, 0}, 0u, {steer_toward_goal_definition, 0}, {steer_toward_goal_seat, 0}, 7u, 7u, 196608, 0, 0, 0u, 196608, 8192, 4096, 200u, 200u, 65536, 65536, 1u, 1u, {steer_toward_goal_methods, 0}, 4198432u, 4198400u, 4198448u, {0, 0, 524288, 3276800, 0, -1310720, 3276800, 0, -1310720}, 196608, 15, 15, 18, 9},
+    {"near aim, brake held to a third of the limit", {steer_toward_goal_motion, 0}, {steer_toward_goal_unit, 0}, {steer_toward_goal_navigator, 0}, 65536, 0, 0, 0, 0u, {steer_toward_goal_motion, 0}, 0u, {steer_toward_goal_definition, 0}, {steer_toward_goal_seat, 0}, 7u, 7u, 196608, 0, 0, 0u, 196608, 131072, 4096, 1000u, 1000u, 65536, 65536, 1u, 1u, {steer_toward_goal_methods, 0}, 4198432u, 4198400u, 4198448u, {0, 0, 524288, 0, 0, -393216, 0, 0, -393216}, 196608, 30, 4, 27, 9},
+    {"far aim pulled back five cells", {steer_toward_goal_motion, 0}, {steer_toward_goal_unit, 0}, {steer_toward_goal_navigator, 0}, 131072, 0, 0, 0, 0u, {steer_toward_goal_motion, 0}, 60000u, {steer_toward_goal_definition, 0}, {steer_toward_goal_seat, 0}, 7u, 7u, 196608, 0, 0, 0u, 196608, 8192, 4096, 1000u, 1000u, 65536, 65536, 1u, 1u, {steer_toward_goal_methods, 0}, 4198432u, 4198400u, 4198448u, {-655360, 0, 655360, 5898240, 0, -9830400, 5898240, 0, -9830400}, 196608, 34, 11, 36, 6},
+    {"far aim pulled back one cell", {steer_toward_goal_motion, 0}, {steer_toward_goal_unit, 0}, {steer_toward_goal_navigator, 0}, 131072, 0, 0, 0, 32u, {steer_toward_goal_motion, 0}, 0u, {steer_toward_goal_definition, 0}, {steer_toward_goal_seat, 0}, 7u, 7u, 196608, 0, 0, 0u, 196608, 8192, 4096, 1000u, 1000u, 65536, 65536, 1u, 1u, {steer_toward_goal_methods, 0}, 4198432u, 4198400u, 4198448u, {-1310720, 0, 655360, 2621440, 0, -4587520, 2621440, 0, -4587520}, 196608, 45, 14, 42, 7},
+    {"segment under one world unit", {steer_toward_goal_motion, 0}, {steer_toward_goal_unit, 0}, {steer_toward_goal_navigator, 0}, 131072, 0, 0, 0, 0u, {steer_toward_goal_motion, 0}, 0u, {steer_toward_goal_definition, 0}, {steer_toward_goal_seat, 0}, 7u, 7u, 196608, 0, 0, 0u, 196608, 8192, 4096, 8000u, 8000u, 65536, 65536, 1u, 1u, {steer_toward_goal_methods, 0}, 4198432u, 4198400u, 4198448u, {1998848, 0, -7864320, 2031616, 0, -7897088, 2031616, 0, -7897088}, 196608, 59, 14, 49, 7},
+    {"segment of one world unit", {steer_toward_goal_motion, 0}, {steer_toward_goal_unit, 0}, {steer_toward_goal_navigator, 0}, 131072, 0, 0, 0, 0u, {steer_toward_goal_motion, 0}, 0u, {steer_toward_goal_definition, 0}, {steer_toward_goal_seat, 0}, 7u, 7u, 196608, 0, 0, 0u, 196608, 8192, 4096, 8000u, 8000u, 65536, 65536, 1u, 1u, {steer_toward_goal_methods, 0}, 4198432u, 4198400u, 4198448u, {1966080, 0, -7864320, 2031616, 0, -7864320, 2031616, 0, -7864320}, 196608, 73, 14, 56, 7},
+    {"pull stops at the start of the segment", {steer_toward_goal_motion, 0}, {steer_toward_goal_unit, 0}, {steer_toward_goal_navigator, 0}, 131072, 0, 0, 0, 0u, {steer_toward_goal_motion, 0}, 0u, {steer_toward_goal_definition, 0}, {steer_toward_goal_seat, 0}, 7u, 7u, 196608, 0, 0, 0u, 196608, 8192, 4096, 8000u, 8000u, 65536, 65536, 1u, 1u, {steer_toward_goal_methods, 0}, 4198432u, 4198400u, 4198448u, {3932160, 0, -13107200, 4063232, 0, -13238272, 4063232, 0, -13238272}, 196608, 87, 14, 63, 7},
+    {"turn scaled by the road", {steer_toward_goal_motion, 0}, {steer_toward_goal_unit, 0}, {steer_toward_goal_navigator, 0}, 131072, 0, 0, 0, 2048u, {steer_toward_goal_motion, 0}, 0u, {steer_toward_goal_definition, 0}, {steer_toward_goal_seat, 0}, 7u, 7u, 196608, 0, 0, 0u, 196608, 8192, 4096, 700u, 700u, 65536, 98304, 1u, 1u, {steer_toward_goal_methods, 0}, 4198432u, 4198400u, 4198448u, {0, 0, 524288, 1966080, 0, -3932160, 1966080, 0, -3932160}, 196608, 101, 14, 70, 9},
+    {"turn scaled by the water", {steer_toward_goal_motion, 0}, {steer_toward_goal_unit, 0}, {steer_toward_goal_navigator, 0}, 131072, 0, 0, 0, 4096u, {steer_toward_goal_motion, 0}, 0u, {steer_toward_goal_definition, 0}, {steer_toward_goal_seat, 0}, 7u, 7u, 196608, 0, 0, 0u, 196608, 8192, 4096, 700u, 700u, 32768, 65536, 1u, 1u, {steer_toward_goal_methods, 0}, 4198432u, 4198400u, 4198448u, {0, 0, 524288, -1966080, 0, -3932160, -1966080, 0, -3932160}, 196608, 115, 16, 79, 9},
+    {"no turn rate on the road", {steer_toward_goal_motion, 0}, {steer_toward_goal_unit, 0}, {steer_toward_goal_navigator, 0}, 131072, 0, 0, 0, 2048u, {steer_toward_goal_motion, 0}, 0u, {steer_toward_goal_definition, 0}, {steer_toward_goal_seat, 0}, 7u, 7u, 196608, 0, 0, 0u, 196608, 8192, 4096, 1000u, 1000u, 65536, 0, 1u, 1u, {steer_toward_goal_methods, 0}, 4198432u, 4198400u, 4198448u, {0, 0, 524288, 1966080, 0, -3932160, 1966080, 0, -3932160}, 196608, 131, 4, 88, 9},
+    {"heading wraps while turning", {steer_toward_goal_motion, 0}, {steer_toward_goal_unit, 0}, {steer_toward_goal_navigator, 0}, 131072, 0, 0, 0, 0u, {steer_toward_goal_motion, 0}, 65300u, {steer_toward_goal_definition, 0}, {steer_toward_goal_seat, 0}, 7u, 7u, 196608, 212992, -98304, 0u, 196608, 8192, 4096, 1000u, 1000u, 65536, 65536, 1u, 1u, {steer_toward_goal_methods, 0}, 4198432u, 4198400u, 4198448u, {327680, 0, 524288, -2621440, 0, -3604480, -2621440, 0, -3604480}, 196608, 135, 15, 97, 9},
+    {"far aim on a climb", {steer_toward_goal_motion, 0}, {steer_toward_goal_unit, 0}, {steer_toward_goal_navigator, 0}, 196608, 0, 0, 0, 0u, {steer_toward_goal_motion, 0}, 0u, {steer_toward_goal_definition, 0}, {steer_toward_goal_seat, 0}, 7u, 7u, 196608, 0, 0, 9216u, 196608, 8192, 4096, 1000u, 1000u, 65536, 65536, 1u, 1u, {steer_toward_goal_methods, 0}, 4198432u, 4198400u, 4198448u, {0, 0, 524288, 327680, 0, -19660800, 327680, 0, -19660800}, 196608, 150, 16, 106, 7},
+    {"far aim, acceleration held to the limit", {steer_toward_goal_motion, 0}, {steer_toward_goal_unit, 0}, {steer_toward_goal_navigator, 0}, 0, 0, 0, 0, 0u, {steer_toward_goal_motion, 0}, 0u, {steer_toward_goal_definition, 0}, {steer_toward_goal_seat, 0}, 7u, 7u, 196608, 0, 0, 0u, 196608, 8192, 327680, 1000u, 1000u, 65536, 65536, 1u, 1u, {steer_toward_goal_methods, 0}, 4198432u, 4198400u, 4198448u, {0, 0, 524288, 0, 0, -19660800, 0, 0, -19660800}, 196608, 166, 3, 113, 5},
+    {"far from the origin", {steer_toward_goal_motion, 0}, {steer_toward_goal_unit, 0}, {steer_toward_goal_navigator, 0}, 131072, 0, 0, 0, 0u, {steer_toward_goal_motion, 0}, 0u, {steer_toward_goal_definition, 0}, {steer_toward_goal_seat, 0}, 7u, 7u, 196608, 26214400, -19660800, 0u, 196608, 8192, 4096, 1000u, 1000u, 65536, 65536, 1u, 1u, {steer_toward_goal_methods, 0}, 4198432u, 4198400u, 4198448u, {26214400, 0, -19136512, 28180480, 0, -23592960, 28180480, 0, -23592960}, 196608, 169, 14, 118, 9},
+    {"brake of one", {steer_toward_goal_motion, 0}, {steer_toward_goal_unit, 0}, {steer_toward_goal_navigator, 0}, 98304, 0, 0, 0, 0u, {steer_toward_goal_motion, 0}, 0u, {steer_toward_goal_definition, 0}, {steer_toward_goal_seat, 0}, 7u, 7u, 196608, 0, 0, 0u, 196608, 1, 4096, 1000u, 1000u, 65536, 65536, 1u, 1u, {steer_toward_goal_methods, 0}, 4198432u, 4198400u, 4198448u, {0, 0, 524288, 0, 0, -3932160, 0, 0, -3932160}, 196608, 183, 6, 127, 8},
+    {"pulled aim inside twice the turning distance", {steer_toward_goal_motion, 0}, {steer_toward_goal_unit, 0}, {steer_toward_goal_navigator, 0}, 131072, 0, 0, 0, 0u, {steer_toward_goal_motion, 0}, 26000u, {steer_toward_goal_definition, 0}, {steer_toward_goal_seat, 0}, 7u, 7u, 196608, 0, 0, 0u, 196608, 8192, 4096, 1000u, 1000u, 65536, 65536, 1u, 1u, {steer_toward_goal_methods, 0}, 4198432u, 4198400u, 4198448u, {0, 0, 524288, 0, 0, -9830400, 0, 0, -9830400}, 196608, 189, 16, 135, 7},
+    {"aim just past twice the turning distance", {steer_toward_goal_motion, 0}, {steer_toward_goal_unit, 0}, {steer_toward_goal_navigator, 0}, 131072, 0, 0, 0, 0u, {steer_toward_goal_motion, 0}, 15500u, {steer_toward_goal_definition, 0}, {steer_toward_goal_seat, 0}, 7u, 7u, 196608, 0, 0, 0u, 196608, 8192, 4096, 1000u, 1000u, 65536, 65536, 1u, 1u, {steer_toward_goal_methods, 0}, 4198432u, 4198400u, 4198448u, {0, 0, 524288, 0, 0, -3932160, 0, 0, -3932160}, 196608, 205, 16, 142, 9},
+    {"aim just inside twice the turning distance", {steer_toward_goal_motion, 0}, {steer_toward_goal_unit, 0}, {steer_toward_goal_navigator, 0}, 131072, 0, 0, 0, 0u, {steer_toward_goal_motion, 0}, 16500u, {steer_toward_goal_definition, 0}, {steer_toward_goal_seat, 0}, 7u, 7u, 196608, 0, 0, 0u, 196608, 8192, 4096, 1000u, 1000u, 65536, 65536, 1u, 1u, {steer_toward_goal_methods, 0}, 4198432u, 4198400u, 4198448u, {0, 0, 524288, 0, 0, -3932160, 0, 0, -3932160}, 196608, 221, 17, 151, 9},
+    {"one count left to turn", {steer_toward_goal_motion, 0}, {steer_toward_goal_unit, 0}, {steer_toward_goal_navigator, 0}, 131072, 0, 0, 0, 0u, {steer_toward_goal_motion, 0}, 2u, {steer_toward_goal_definition, 0}, {steer_toward_goal_seat, 0}, 7u, 7u, 196608, 0, 0, 0u, 196608, 65536, 4096, 1u, 1u, 65536, 65536, 1u, 1u, {steer_toward_goal_methods, 0}, 4198432u, 4198400u, 4198448u, {0, 0, 524288, 0, 0, -196608, 0, 0, -196608}, 196608, 238, 7, 160, 9},
+    {"slope down 11", {steer_toward_goal_motion, 0}, {steer_toward_goal_unit, 0}, {steer_toward_goal_navigator, 0}, 196608, 0, 0, 0, 0u, {steer_toward_goal_motion, 0}, 0u, {steer_toward_goal_definition, 0}, {steer_toward_goal_seat, 0}, 7u, 7u, 196608, 0, 0, 43008u, 196608, 8192, 4096, 1000u, 1000u, 65536, 65536, 1u, 1u, {steer_toward_goal_methods, 0}, 4198432u, 4198400u, 4198448u, {0, 0, 524288, 0, 0, -3932160, 0, 0, -3932160}, 196608, 245, 5, 169, 8},
+    {"slope down 5", {steer_toward_goal_motion, 0}, {steer_toward_goal_unit, 0}, {steer_toward_goal_navigator, 0}, 196608, 0, 0, 0, 0u, {steer_toward_goal_motion, 0}, 0u, {steer_toward_goal_definition, 0}, {steer_toward_goal_seat, 0}, 7u, 7u, 196608, 0, 0, 55296u, 196608, 8192, 4096, 1000u, 1000u, 65536, 65536, 1u, 1u, {steer_toward_goal_methods, 0}, 4198432u, 4198400u, 4198448u, {0, 0, 524288, 0, 0, -3932160, 0, 0, -3932160}, 196608, 250, 5, 177, 8},
+    {"slope down 4", {steer_toward_goal_motion, 0}, {steer_toward_goal_unit, 0}, {steer_toward_goal_navigator, 0}, 196608, 0, 0, 0, 0u, {steer_toward_goal_motion, 0}, 0u, {steer_toward_goal_definition, 0}, {steer_toward_goal_seat, 0}, 7u, 7u, 196608, 0, 0, 57344u, 196608, 8192, 4096, 1000u, 1000u, 65536, 65536, 1u, 1u, {steer_toward_goal_methods, 0}, 4198432u, 4198400u, 4198448u, {0, 0, 524288, 0, 0, -3932160, 0, 0, -3932160}, 196608, 255, 7, 185, 8},
+    {"slope down 3", {steer_toward_goal_motion, 0}, {steer_toward_goal_unit, 0}, {steer_toward_goal_navigator, 0}, 196608, 0, 0, 0, 0u, {steer_toward_goal_motion, 0}, 0u, {steer_toward_goal_definition, 0}, {steer_toward_goal_seat, 0}, 7u, 7u, 196608, 0, 0, 59392u, 196608, 8192, 4096, 1000u, 1000u, 65536, 65536, 1u, 1u, {steer_toward_goal_methods, 0}, 4198432u, 4198400u, 4198448u, {0, 0, 524288, 0, 0, -3932160, 0, 0, -3932160}, 196608, 262, 7, 193, 8},
+    {"slope down 2", {steer_toward_goal_motion, 0}, {steer_toward_goal_unit, 0}, {steer_toward_goal_navigator, 0}, 196608, 0, 0, 0, 0u, {steer_toward_goal_motion, 0}, 0u, {steer_toward_goal_definition, 0}, {steer_toward_goal_seat, 0}, 7u, 7u, 196608, 0, 0, 61440u, 196608, 8192, 4096, 1000u, 1000u, 65536, 65536, 1u, 1u, {steer_toward_goal_methods, 0}, 4198432u, 4198400u, 4198448u, {0, 0, 524288, 0, 0, -3932160, 0, 0, -3932160}, 196608, 269, 7, 201, 8},
+    {"slope down 1", {steer_toward_goal_motion, 0}, {steer_toward_goal_unit, 0}, {steer_toward_goal_navigator, 0}, 196608, 0, 0, 0, 0u, {steer_toward_goal_motion, 0}, 0u, {steer_toward_goal_definition, 0}, {steer_toward_goal_seat, 0}, 7u, 7u, 196608, 0, 0, 65535u, 196608, 8192, 4096, 1000u, 1000u, 65536, 65536, 1u, 1u, {steer_toward_goal_methods, 0}, 4198432u, 4198400u, 4198448u, {0, 0, 524288, 0, 0, -3932160, 0, 0, -3932160}, 196608, 276, 2, 209, 8},
+    {"slope up 1", {steer_toward_goal_motion, 0}, {steer_toward_goal_unit, 0}, {steer_toward_goal_navigator, 0}, 196608, 0, 0, 0, 0u, {steer_toward_goal_motion, 0}, 0u, {steer_toward_goal_definition, 0}, {steer_toward_goal_seat, 0}, 7u, 7u, 196608, 0, 0, 2048u, 196608, 8192, 4096, 1000u, 1000u, 65536, 65536, 1u, 1u, {steer_toward_goal_methods, 0}, 4198432u, 4198400u, 4198448u, {0, 0, 524288, 0, 0, -3932160, 0, 0, -3932160}, 196608, 278, 5, 217, 8},
+    {"slope up 2", {steer_toward_goal_motion, 0}, {steer_toward_goal_unit, 0}, {steer_toward_goal_navigator, 0}, 196608, 0, 0, 0, 0u, {steer_toward_goal_motion, 0}, 0u, {steer_toward_goal_definition, 0}, {steer_toward_goal_seat, 0}, 7u, 7u, 196608, 0, 0, 4096u, 196608, 8192, 4096, 1000u, 1000u, 65536, 65536, 1u, 1u, {steer_toward_goal_methods, 0}, 4198432u, 4198400u, 4198448u, {0, 0, 524288, 0, 0, -3932160, 0, 0, -3932160}, 196608, 283, 5, 225, 8},
+    {"slope up 3", {steer_toward_goal_motion, 0}, {steer_toward_goal_unit, 0}, {steer_toward_goal_navigator, 0}, 196608, 0, 0, 0, 0u, {steer_toward_goal_motion, 0}, 0u, {steer_toward_goal_definition, 0}, {steer_toward_goal_seat, 0}, 7u, 7u, 196608, 0, 0, 6144u, 196608, 8192, 4096, 1000u, 1000u, 65536, 65536, 1u, 1u, {steer_toward_goal_methods, 0}, 4198432u, 4198400u, 4198448u, {0, 0, 524288, 0, 0, -3932160, 0, 0, -3932160}, 196608, 288, 5, 233, 8},
+    {"slope up 4", {steer_toward_goal_motion, 0}, {steer_toward_goal_unit, 0}, {steer_toward_goal_navigator, 0}, 196608, 0, 0, 0, 0u, {steer_toward_goal_motion, 0}, 0u, {steer_toward_goal_definition, 0}, {steer_toward_goal_seat, 0}, 7u, 7u, 196608, 0, 0, 8192u, 196608, 8192, 4096, 1000u, 1000u, 65536, 65536, 1u, 1u, {steer_toward_goal_methods, 0}, 4198432u, 4198400u, 4198448u, {0, 0, 524288, 0, 0, -3932160, 0, 0, -3932160}, 196608, 293, 7, 241, 8},
+    {"slope up 5", {steer_toward_goal_motion, 0}, {steer_toward_goal_unit, 0}, {steer_toward_goal_navigator, 0}, 196608, 0, 0, 0, 0u, {steer_toward_goal_motion, 0}, 0u, {steer_toward_goal_definition, 0}, {steer_toward_goal_seat, 0}, 7u, 7u, 196608, 0, 0, 10240u, 196608, 8192, 4096, 1000u, 1000u, 65536, 65536, 1u, 1u, {steer_toward_goal_methods, 0}, 4198432u, 4198400u, 4198448u, {0, 0, 524288, 0, 0, -3932160, 0, 0, -3932160}, 196608, 300, 7, 249, 8},
+    {"slope up 11", {steer_toward_goal_motion, 0}, {steer_toward_goal_unit, 0}, {steer_toward_goal_navigator, 0}, 196608, 0, 0, 0, 0u, {steer_toward_goal_motion, 0}, 0u, {steer_toward_goal_definition, 0}, {steer_toward_goal_seat, 0}, 7u, 7u, 196608, 0, 0, 22528u, 196608, 8192, 4096, 1000u, 1000u, 65536, 65536, 1u, 1u, {steer_toward_goal_methods, 0}, 4198432u, 4198400u, 4198448u, {0, 0, 524288, 0, 0, -3932160, 0, 0, -3932160}, 196608, 307, 7, 257, 8},
 };
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
 struct SteerTowardGoalChange {
@@ -758,21 +799,592 @@ inline constexpr SteerTowardGoalChange steer_toward_goal_changes[] = {
     {steer_toward_goal_motion, 19, 0xff},
     {steer_toward_goal_motion, 32, 0x90},
     {steer_toward_goal_motion, 36, 0x00},
+    {steer_toward_goal_motion, 17, 0xf0},
+    {steer_toward_goal_motion, 18, 0xfd},
+    {steer_toward_goal_motion, 19, 0xff},
+    {steer_toward_goal_motion, 33, 0x10},
+    {steer_toward_goal_motion, 17, 0x20},
+    {steer_toward_goal_motion, 18, 0xfe},
+    {steer_toward_goal_motion, 19, 0xff},
+    {steer_toward_goal_motion, 33, 0xe0},
+    {steer_toward_goal_motion, 34, 0x01},
+    {steer_toward_goal_motion, 8, 0xc7},
+    {steer_toward_goal_motion, 9, 0x0b},
+    {steer_toward_goal_motion, 16, 0x1e},
+    {steer_toward_goal_motion, 17, 0x20},
+    {steer_toward_goal_motion, 18, 0xfe},
+    {steer_toward_goal_motion, 19, 0xff},
+    {steer_toward_goal_motion, 33, 0xe0},
+    {steer_toward_goal_motion, 34, 0x01},
+    {steer_toward_goal_motion, 36, 0x38},
+    {steer_toward_goal_motion, 37, 0xff},
+    {steer_toward_goal_motion, 38, 0xbc},
+    {steer_toward_goal_motion, 39, 0xff},
+    {steer_toward_goal_unit, 126, 0x38},
+    {steer_toward_goal_unit, 127, 0xff},
+    {steer_toward_goal_unit, 305, 0x40},
+    {steer_toward_goal_motion, 17, 0xf0},
+    {steer_toward_goal_motion, 18, 0xfe},
+    {steer_toward_goal_motion, 19, 0xff},
+    {steer_toward_goal_motion, 33, 0x10},
+    {steer_toward_goal_motion, 8, 0xde},
+    {steer_toward_goal_motion, 9, 0x09},
+    {steer_toward_goal_motion, 10, 0x01},
+    {steer_toward_goal_motion, 16, 0xcd},
+    {steer_toward_goal_motion, 17, 0x37},
+    {steer_toward_goal_motion, 18, 0xfe},
+    {steer_toward_goal_motion, 19, 0xff},
+    {steer_toward_goal_motion, 33, 0x10},
+    {steer_toward_goal_motion, 36, 0x7c},
+    {steer_toward_goal_unit, 126, 0xdc},
+    {steer_toward_goal_unit, 305, 0x40},
+    {steer_toward_goal_motion, 8, 0xdd},
+    {steer_toward_goal_motion, 9, 0x26},
+    {steer_toward_goal_motion, 16, 0x6b},
+    {steer_toward_goal_motion, 17, 0xf1},
+    {steer_toward_goal_motion, 18, 0xfd},
+    {steer_toward_goal_motion, 19, 0xff},
+    {steer_toward_goal_motion, 33, 0x10},
+    {steer_toward_goal_motion, 36, 0x46},
+    {steer_toward_goal_motion, 37, 0xfd},
+    {steer_toward_goal_motion, 38, 0xfd},
+    {steer_toward_goal_motion, 39, 0xff},
+    {steer_toward_goal_unit, 126, 0x46},
+    {steer_toward_goal_unit, 127, 0xfd},
+    {steer_toward_goal_unit, 305, 0x40},
+    {steer_toward_goal_motion, 8, 0x94},
+    {steer_toward_goal_motion, 9, 0x86},
+    {steer_toward_goal_motion, 16, 0x77},
+    {steer_toward_goal_motion, 17, 0x01},
+    {steer_toward_goal_motion, 18, 0xfe},
+    {steer_toward_goal_motion, 19, 0xff},
+    {steer_toward_goal_motion, 33, 0x10},
+    {steer_toward_goal_motion, 36, 0xbe},
+    {steer_toward_goal_motion, 37, 0xf5},
+    {steer_toward_goal_motion, 38, 0xf2},
+    {steer_toward_goal_motion, 39, 0xff},
+    {steer_toward_goal_unit, 126, 0xbe},
+    {steer_toward_goal_unit, 127, 0xf5},
+    {steer_toward_goal_unit, 305, 0x40},
+    {steer_toward_goal_motion, 8, 0x43},
+    {steer_toward_goal_motion, 9, 0x80},
+    {steer_toward_goal_motion, 16, 0xdb},
+    {steer_toward_goal_motion, 17, 0xff},
+    {steer_toward_goal_motion, 18, 0xfd},
+    {steer_toward_goal_motion, 19, 0xff},
+    {steer_toward_goal_motion, 33, 0x10},
+    {steer_toward_goal_motion, 36, 0x05},
+    {steer_toward_goal_motion, 37, 0xf6},
+    {steer_toward_goal_motion, 38, 0xf2},
+    {steer_toward_goal_motion, 39, 0xff},
+    {steer_toward_goal_unit, 126, 0x05},
+    {steer_toward_goal_unit, 127, 0xf6},
+    {steer_toward_goal_unit, 305, 0x40},
+    {steer_toward_goal_motion, 8, 0x45},
+    {steer_toward_goal_motion, 9, 0x99},
+    {steer_toward_goal_motion, 16, 0xc0},
+    {steer_toward_goal_motion, 17, 0x06},
+    {steer_toward_goal_motion, 18, 0xfe},
+    {steer_toward_goal_motion, 19, 0xff},
+    {steer_toward_goal_motion, 33, 0x10},
+    {steer_toward_goal_motion, 36, 0x20},
+    {steer_toward_goal_motion, 37, 0xf4},
+    {steer_toward_goal_motion, 38, 0xf0},
+    {steer_toward_goal_motion, 39, 0xff},
+    {steer_toward_goal_unit, 126, 0x20},
+    {steer_toward_goal_unit, 127, 0xf4},
+    {steer_toward_goal_unit, 305, 0x40},
+    {steer_toward_goal_motion, 8, 0x8a},
+    {steer_toward_goal_motion, 9, 0x34},
+    {steer_toward_goal_motion, 16, 0x8d},
+    {steer_toward_goal_motion, 17, 0xea},
+    {steer_toward_goal_motion, 18, 0xfd},
+    {steer_toward_goal_motion, 19, 0xff},
+    {steer_toward_goal_motion, 33, 0x18},
+    {steer_toward_goal_motion, 36, 0xe6},
+    {steer_toward_goal_motion, 37, 0xfb},
+    {steer_toward_goal_motion, 38, 0xe6},
+    {steer_toward_goal_motion, 39, 0xff},
+    {steer_toward_goal_unit, 126, 0xe6},
+    {steer_toward_goal_unit, 127, 0xfb},
+    {steer_toward_goal_unit, 305, 0x40},
+    {steer_toward_goal_motion, 8, 0x94},
+    {steer_toward_goal_motion, 9, 0xf6},
+    {steer_toward_goal_motion, 10, 0xff},
+    {steer_toward_goal_motion, 11, 0xff},
+    {steer_toward_goal_motion, 16, 0x18},
+    {steer_toward_goal_motion, 17, 0x80},
+    {steer_toward_goal_motion, 18, 0xfe},
+    {steer_toward_goal_motion, 19, 0xff},
+    {steer_toward_goal_motion, 33, 0x80},
+    {steer_toward_goal_motion, 34, 0x01},
+    {steer_toward_goal_motion, 36, 0x5e},
+    {steer_toward_goal_motion, 37, 0x01},
+    {steer_toward_goal_motion, 38, 0x1a},
+    {steer_toward_goal_unit, 126, 0x5e},
+    {steer_toward_goal_unit, 127, 0x01},
+    {steer_toward_goal_unit, 305, 0x40},
+    {steer_toward_goal_motion, 34, 0x00},
+    {steer_toward_goal_motion, 38, 0xe6},
+    {steer_toward_goal_motion, 39, 0xff},
+    {steer_toward_goal_unit, 305, 0x40},
+    {steer_toward_goal_motion, 8, 0x22},
+    {steer_toward_goal_motion, 9, 0xd9},
+    {steer_toward_goal_motion, 10, 0xff},
+    {steer_toward_goal_motion, 11, 0xff},
+    {steer_toward_goal_motion, 16, 0x6b},
+    {steer_toward_goal_motion, 17, 0xf1},
+    {steer_toward_goal_motion, 18, 0xfd},
+    {steer_toward_goal_motion, 19, 0xff},
+    {steer_toward_goal_motion, 33, 0x10},
+    {steer_toward_goal_motion, 36, 0xe8},
+    {steer_toward_goal_motion, 37, 0x03},
+    {steer_toward_goal_motion, 38, 0x28},
+    {steer_toward_goal_unit, 126, 0xfc},
+    {steer_toward_goal_unit, 127, 0x02},
+    {steer_toward_goal_unit, 305, 0x40},
+    {steer_toward_goal_motion, 8, 0xc5},
+    {steer_toward_goal_motion, 9, 0x03},
+    {steer_toward_goal_motion, 16, 0x71},
+    {steer_toward_goal_motion, 17, 0x66},
+    {steer_toward_goal_motion, 18, 0xff},
+    {steer_toward_goal_motion, 19, 0xff},
+    {steer_toward_goal_motion, 32, 0x99},
+    {steer_toward_goal_motion, 33, 0x99},
+    {steer_toward_goal_motion, 34, 0x00},
+    {steer_toward_goal_motion, 36, 0x45},
+    {steer_toward_goal_motion, 37, 0xff},
+    {steer_toward_goal_motion, 38, 0xff},
+    {steer_toward_goal_motion, 39, 0xff},
+    {steer_toward_goal_unit, 126, 0x45},
+    {steer_toward_goal_unit, 127, 0xff},
+    {steer_toward_goal_unit, 305, 0x40},
+    {steer_toward_goal_motion, 18, 0xfd},
+    {steer_toward_goal_motion, 19, 0xff},
+    {steer_toward_goal_motion, 34, 0x03},
+    {steer_toward_goal_motion, 8, 0xc1},
+    {steer_toward_goal_motion, 9, 0x33},
+    {steer_toward_goal_motion, 16, 0x83},
+    {steer_toward_goal_motion, 17, 0xf2},
+    {steer_toward_goal_motion, 18, 0xfd},
+    {steer_toward_goal_motion, 19, 0xff},
+    {steer_toward_goal_motion, 33, 0x10},
+    {steer_toward_goal_motion, 36, 0x18},
+    {steer_toward_goal_motion, 37, 0xfc},
+    {steer_toward_goal_motion, 38, 0xe6},
+    {steer_toward_goal_motion, 39, 0xff},
+    {steer_toward_goal_unit, 126, 0x18},
+    {steer_toward_goal_unit, 127, 0xfc},
+    {steer_toward_goal_unit, 305, 0x40},
+    {steer_toward_goal_motion, 16, 0x01},
+    {steer_toward_goal_motion, 17, 0x80},
+    {steer_toward_goal_motion, 18, 0xfe},
+    {steer_toward_goal_motion, 19, 0xff},
+    {steer_toward_goal_motion, 32, 0xff},
+    {steer_toward_goal_motion, 33, 0x7f},
+    {steer_toward_goal_motion, 8, 0x57},
+    {steer_toward_goal_motion, 9, 0xb9},
+    {steer_toward_goal_motion, 10, 0xfe},
+    {steer_toward_goal_motion, 11, 0xff},
+    {steer_toward_goal_motion, 16, 0xae},
+    {steer_toward_goal_motion, 17, 0x5f},
+    {steer_toward_goal_motion, 18, 0x01},
+    {steer_toward_goal_motion, 33, 0xe0},
+    {steer_toward_goal_motion, 34, 0x01},
+    {steer_toward_goal_motion, 36, 0x18},
+    {steer_toward_goal_motion, 37, 0xfc},
+    {steer_toward_goal_motion, 38, 0x72},
+    {steer_toward_goal_motion, 39, 0xff},
+    {steer_toward_goal_unit, 126, 0xa8},
+    {steer_toward_goal_unit, 127, 0x61},
+    {steer_toward_goal_unit, 305, 0x40},
+    {steer_toward_goal_motion, 8, 0xe5},
+    {steer_toward_goal_motion, 9, 0xf8},
+    {steer_toward_goal_motion, 10, 0xfd},
+    {steer_toward_goal_motion, 11, 0xff},
+    {steer_toward_goal_motion, 16, 0x62},
+    {steer_toward_goal_motion, 17, 0x9f},
+    {steer_toward_goal_motion, 18, 0xff},
+    {steer_toward_goal_motion, 19, 0xff},
+    {steer_toward_goal_motion, 33, 0x10},
+    {steer_toward_goal_motion, 36, 0x18},
+    {steer_toward_goal_motion, 37, 0xfc},
+    {steer_toward_goal_motion, 38, 0xab},
+    {steer_toward_goal_motion, 39, 0xff},
+    {steer_toward_goal_unit, 126, 0xa4},
+    {steer_toward_goal_unit, 127, 0x38},
+    {steer_toward_goal_unit, 305, 0x40},
+    {steer_toward_goal_motion, 8, 0xc2},
+    {steer_toward_goal_motion, 9, 0x21},
+    {steer_toward_goal_motion, 10, 0xfe},
+    {steer_toward_goal_motion, 11, 0xff},
+    {steer_toward_goal_motion, 16, 0xcf},
+    {steer_toward_goal_motion, 17, 0xd6},
+    {steer_toward_goal_motion, 18, 0xff},
+    {steer_toward_goal_motion, 19, 0xff},
+    {steer_toward_goal_motion, 33, 0xe0},
+    {steer_toward_goal_motion, 34, 0x01},
+    {steer_toward_goal_motion, 36, 0x18},
+    {steer_toward_goal_motion, 37, 0xfc},
+    {steer_toward_goal_motion, 38, 0xa6},
+    {steer_toward_goal_motion, 39, 0xff},
+    {steer_toward_goal_unit, 126, 0x8c},
+    {steer_toward_goal_unit, 127, 0x3c},
+    {steer_toward_goal_unit, 305, 0x40},
+    {steer_toward_goal_motion, 18, 0xff},
+    {steer_toward_goal_motion, 19, 0xff},
+    {steer_toward_goal_motion, 34, 0x01},
+    {steer_toward_goal_motion, 36, 0xff},
+    {steer_toward_goal_motion, 37, 0xff},
+    {steer_toward_goal_unit, 126, 0x01},
+    {steer_toward_goal_unit, 305, 0x40},
+    {steer_toward_goal_motion, 17, 0x40},
+    {steer_toward_goal_motion, 18, 0xff},
+    {steer_toward_goal_motion, 19, 0xff},
+    {steer_toward_goal_motion, 33, 0xc0},
+    {steer_toward_goal_motion, 34, 0x00},
+    {steer_toward_goal_motion, 17, 0x40},
+    {steer_toward_goal_motion, 18, 0xff},
+    {steer_toward_goal_motion, 19, 0xff},
+    {steer_toward_goal_motion, 33, 0xc0},
+    {steer_toward_goal_motion, 34, 0x00},
+    {steer_toward_goal_motion, 16, 0x9c},
+    {steer_toward_goal_motion, 17, 0x59},
+    {steer_toward_goal_motion, 18, 0xfe},
+    {steer_toward_goal_motion, 19, 0xff},
+    {steer_toward_goal_motion, 32, 0x64},
+    {steer_toward_goal_motion, 33, 0xa6},
+    {steer_toward_goal_motion, 34, 0x01},
+    {steer_toward_goal_motion, 16, 0x67},
+    {steer_toward_goal_motion, 17, 0xe6},
+    {steer_toward_goal_motion, 18, 0xfd},
+    {steer_toward_goal_motion, 19, 0xff},
+    {steer_toward_goal_motion, 32, 0x99},
+    {steer_toward_goal_motion, 33, 0x19},
+    {steer_toward_goal_motion, 34, 0x02},
+    {steer_toward_goal_motion, 16, 0x35},
+    {steer_toward_goal_motion, 17, 0x73},
+    {steer_toward_goal_motion, 18, 0xfd},
+    {steer_toward_goal_motion, 19, 0xff},
+    {steer_toward_goal_motion, 32, 0xcb},
+    {steer_toward_goal_motion, 33, 0x8c},
+    {steer_toward_goal_motion, 34, 0x02},
+    {steer_toward_goal_motion, 18, 0xfd},
+    {steer_toward_goal_motion, 19, 0xff},
+    {steer_toward_goal_motion, 17, 0xc0},
+    {steer_toward_goal_motion, 18, 0xfd},
+    {steer_toward_goal_motion, 19, 0xff},
+    {steer_toward_goal_motion, 33, 0x40},
+    {steer_toward_goal_motion, 34, 0x02},
+    {steer_toward_goal_motion, 17, 0x80},
+    {steer_toward_goal_motion, 18, 0xfe},
+    {steer_toward_goal_motion, 19, 0xff},
+    {steer_toward_goal_motion, 33, 0x80},
+    {steer_toward_goal_motion, 34, 0x01},
+    {steer_toward_goal_motion, 17, 0x40},
+    {steer_toward_goal_motion, 18, 0xff},
+    {steer_toward_goal_motion, 19, 0xff},
+    {steer_toward_goal_motion, 33, 0xc0},
+    {steer_toward_goal_motion, 34, 0x00},
+    {steer_toward_goal_motion, 16, 0x67},
+    {steer_toward_goal_motion, 17, 0x66},
+    {steer_toward_goal_motion, 18, 0xff},
+    {steer_toward_goal_motion, 19, 0xff},
+    {steer_toward_goal_motion, 32, 0x99},
+    {steer_toward_goal_motion, 33, 0x99},
+    {steer_toward_goal_motion, 34, 0x00},
+    {steer_toward_goal_motion, 16, 0xce},
+    {steer_toward_goal_motion, 17, 0x8c},
+    {steer_toward_goal_motion, 18, 0xff},
+    {steer_toward_goal_motion, 19, 0xff},
+    {steer_toward_goal_motion, 32, 0x32},
+    {steer_toward_goal_motion, 33, 0x73},
+    {steer_toward_goal_motion, 34, 0x00},
+    {steer_toward_goal_motion, 16, 0xce},
+    {steer_toward_goal_motion, 17, 0x8c},
+    {steer_toward_goal_motion, 18, 0xff},
+    {steer_toward_goal_motion, 19, 0xff},
+    {steer_toward_goal_motion, 32, 0x32},
+    {steer_toward_goal_motion, 33, 0x73},
+    {steer_toward_goal_motion, 34, 0x00},
 };
-enum SteerTowardGoalCalled : uint8_t { steer_toward_goal_calls_goal_present, steer_toward_goal_calls_terrain_enabled, steer_toward_goal_calls_start_named_script };
+enum SteerTowardGoalCalled : uint8_t { steer_toward_goal_calls_goal_present, steer_toward_goal_calls_terrain_enabled, steer_toward_goal_calls_start_named_script, steer_toward_goal_calls_route_points, steer_toward_goal_calls_scaled_speed_limit };
 /// Every call a case made to another routine, in order: which one, its arguments as it
 /// received them (the object first where it has one) and the value it was made to return.
 struct SteerTowardGoalCall {
     SteerTowardGoalCalled called{};
     uint8_t argument_count{};
-    SteerTowardGoalRef arguments[1]{};
+    SteerTowardGoalRef arguments[9]{};
     SteerTowardGoalRef result{};
 };
 inline constexpr SteerTowardGoalCall steer_toward_goal_calls[] = {
     {steer_toward_goal_calls_goal_present, 1, {{steer_toward_goal_navigator, 0}}, {-1, 0}},
     {steer_toward_goal_calls_terrain_enabled, 1, {{steer_toward_goal_navigator, 0}}, {-1, 0}},
+    {steer_toward_goal_calls_goal_present, 1, {{steer_toward_goal_navigator, 0}}, {-1, 1}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 2}}, {-1, 0}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 3}}, {-1, 0}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_terrain_enabled, 1, {{steer_toward_goal_navigator, 0}}, {-1, 0}},
+    {steer_toward_goal_calls_goal_present, 1, {{steer_toward_goal_navigator, 0}}, {-1, 1}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 2}}, {-1, 0}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 3}}, {-1, 0}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_terrain_enabled, 1, {{steer_toward_goal_navigator, 0}}, {-1, 0}},
+    {steer_toward_goal_calls_goal_present, 1, {{steer_toward_goal_navigator, 0}}, {-1, 1}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 2}}, {-1, 0}},
+    {steer_toward_goal_calls_start_named_script, 9, {{-1, 7}, {-3, 0}, {-1, 0}, {-1, 1}, {-1, 1}, {-1, 4294967228}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 3}}, {-1, 0}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_terrain_enabled, 1, {{steer_toward_goal_navigator, 0}}, {-1, 0}},
+    {steer_toward_goal_calls_goal_present, 1, {{steer_toward_goal_navigator, 0}}, {-1, 1}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 2}}, {-1, 0}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 3}}, {-1, 0}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_terrain_enabled, 1, {{steer_toward_goal_navigator, 0}}, {-1, 0}},
+    {steer_toward_goal_calls_goal_present, 1, {{steer_toward_goal_navigator, 0}}, {-1, 1}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 2}}, {-1, 0}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 3}}, {-1, 0}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141616}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_terrain_enabled, 1, {{steer_toward_goal_navigator, 0}}, {-1, 0}},
+    {steer_toward_goal_calls_goal_present, 1, {{steer_toward_goal_navigator, 0}}, {-1, 1}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 2}}, {-1, 0}},
+    {steer_toward_goal_calls_start_named_script, 9, {{-1, 7}, {-3, 0}, {-1, 0}, {-1, 1}, {-1, 1}, {-1, 4294967293}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 3}}, {-1, 0}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141616}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_terrain_enabled, 1, {{steer_toward_goal_navigator, 0}}, {-1, 0}},
+    {steer_toward_goal_calls_goal_present, 1, {{steer_toward_goal_navigator, 0}}, {-1, 1}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 2}}, {-1, 0}},
+    {steer_toward_goal_calls_start_named_script, 9, {{-1, 7}, {-3, 0}, {-1, 0}, {-1, 1}, {-1, 1}, {-1, 4294967282}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 3}}, {-1, 0}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141616}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_terrain_enabled, 1, {{steer_toward_goal_navigator, 0}}, {-1, 0}},
+    {steer_toward_goal_calls_goal_present, 1, {{steer_toward_goal_navigator, 0}}, {-1, 1}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 2}}, {-1, 0}},
+    {steer_toward_goal_calls_start_named_script, 9, {{-1, 7}, {-3, 0}, {-1, 0}, {-1, 1}, {-1, 1}, {-1, 4294967282}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 3}}, {-1, 0}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141616}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_terrain_enabled, 1, {{steer_toward_goal_navigator, 0}}, {-1, 0}},
+    {steer_toward_goal_calls_goal_present, 1, {{steer_toward_goal_navigator, 0}}, {-1, 1}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 2}}, {-1, 0}},
+    {steer_toward_goal_calls_start_named_script, 9, {{-1, 7}, {-3, 0}, {-1, 0}, {-1, 1}, {-1, 1}, {-1, 4294967280}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 3}}, {-1, 0}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141616}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_terrain_enabled, 1, {{steer_toward_goal_navigator, 0}}, {-1, 0}},
+    {steer_toward_goal_calls_goal_present, 1, {{steer_toward_goal_navigator, 0}}, {-1, 1}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 2}}, {-1, 0}},
+    {steer_toward_goal_calls_start_named_script, 9, {{-1, 7}, {-3, 0}, {-1, 0}, {-1, 1}, {-1, 1}, {-1, 4294967270}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 3}}, {-1, 0}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_terrain_enabled, 1, {{steer_toward_goal_navigator, 0}}, {-1, 0}},
+    {steer_toward_goal_calls_goal_present, 1, {{steer_toward_goal_navigator, 0}}, {-1, 1}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 2}}, {-1, 0}},
+    {steer_toward_goal_calls_start_named_script, 9, {{-1, 7}, {-3, 0}, {-1, 0}, {-1, 1}, {-1, 1}, {-1, 26}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 3}}, {-1, 0}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_terrain_enabled, 1, {{steer_toward_goal_navigator, 0}}, {-1, 0}},
+    {steer_toward_goal_calls_goal_present, 1, {{steer_toward_goal_navigator, 0}}, {-1, 1}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 2}}, {-1, 0}},
+    {steer_toward_goal_calls_start_named_script, 9, {{-1, 7}, {-3, 0}, {-1, 0}, {-1, 1}, {-1, 1}, {-1, 4294967270}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 3}}, {-1, 0}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_terrain_enabled, 1, {{steer_toward_goal_navigator, 0}}, {-1, 0}},
+    {steer_toward_goal_calls_goal_present, 1, {{steer_toward_goal_navigator, 0}}, {-1, 1}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 2}}, {-1, 0}},
+    {steer_toward_goal_calls_start_named_script, 9, {{-1, 7}, {-3, 0}, {-1, 0}, {-1, 1}, {-1, 1}, {-1, 40}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 3}}, {-1, 0}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_terrain_enabled, 1, {{steer_toward_goal_navigator, 0}}, {-1, 0}},
+    {steer_toward_goal_calls_goal_present, 1, {{steer_toward_goal_navigator, 0}}, {-1, 1}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 2}}, {-1, 0}},
+    {steer_toward_goal_calls_start_named_script, 9, {{-1, 7}, {-3, 0}, {-1, 0}, {-1, 1}, {-1, 1}, {-1, 4294967295}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 3}}, {-1, 0}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141616}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_terrain_enabled, 1, {{steer_toward_goal_navigator, 0}}, {-1, 0}},
+    {steer_toward_goal_calls_goal_present, 1, {{steer_toward_goal_navigator, 0}}, {-1, 1}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 2}}, {-1, 0}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 3}}, {-1, 0}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141616}},
+    {steer_toward_goal_calls_terrain_enabled, 1, {{steer_toward_goal_navigator, 0}}, {-1, 0}},
+    {steer_toward_goal_calls_goal_present, 1, {{steer_toward_goal_navigator, 0}}, {-1, 1}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 2}}, {-1, 0}},
+    {steer_toward_goal_calls_start_named_script, 9, {{-1, 7}, {-3, 0}, {-1, 0}, {-1, 1}, {-1, 1}, {-1, 4294967270}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 3}}, {-1, 0}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_terrain_enabled, 1, {{steer_toward_goal_navigator, 0}}, {-1, 0}},
+    {steer_toward_goal_calls_goal_present, 1, {{steer_toward_goal_navigator, 0}}, {-1, 1}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 2}}, {-1, 0}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 3}}, {-1, 0}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_terrain_enabled, 1, {{steer_toward_goal_navigator, 0}}, {-1, 0}},
+    {steer_toward_goal_calls_goal_present, 1, {{steer_toward_goal_navigator, 0}}, {-1, 1}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 2}}, {-1, 0}},
+    {steer_toward_goal_calls_start_named_script, 9, {{-1, 7}, {-3, 0}, {-1, 0}, {-1, 1}, {-1, 1}, {-1, 4294967154}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 3}}, {-1, 0}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141616}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_terrain_enabled, 1, {{steer_toward_goal_navigator, 0}}, {-1, 0}},
+    {steer_toward_goal_calls_goal_present, 1, {{steer_toward_goal_navigator, 0}}, {-1, 1}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 2}}, {-1, 0}},
+    {steer_toward_goal_calls_start_named_script, 9, {{-1, 7}, {-3, 0}, {-1, 0}, {-1, 1}, {-1, 1}, {-1, 4294967211}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 3}}, {-1, 0}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_terrain_enabled, 1, {{steer_toward_goal_navigator, 0}}, {-1, 0}},
+    {steer_toward_goal_calls_goal_present, 1, {{steer_toward_goal_navigator, 0}}, {-1, 1}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 2}}, {-1, 0}},
+    {steer_toward_goal_calls_start_named_script, 9, {{-1, 7}, {-3, 0}, {-1, 0}, {-1, 1}, {-1, 1}, {-1, 4294967206}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 3}}, {-1, 0}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_terrain_enabled, 1, {{steer_toward_goal_navigator, 0}}, {-1, 0}},
+    {steer_toward_goal_calls_goal_present, 1, {{steer_toward_goal_navigator, 0}}, {-1, 1}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 2}}, {-1, 0}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 3}}, {-1, 0}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_terrain_enabled, 1, {{steer_toward_goal_navigator, 0}}, {-1, 0}},
+    {steer_toward_goal_calls_goal_present, 1, {{steer_toward_goal_navigator, 0}}, {-1, 1}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 2}}, {-1, 0}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 3}}, {-1, 0}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_terrain_enabled, 1, {{steer_toward_goal_navigator, 0}}, {-1, 0}},
+    {steer_toward_goal_calls_goal_present, 1, {{steer_toward_goal_navigator, 0}}, {-1, 1}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 2}}, {-1, 0}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 3}}, {-1, 0}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_terrain_enabled, 1, {{steer_toward_goal_navigator, 0}}, {-1, 0}},
+    {steer_toward_goal_calls_goal_present, 1, {{steer_toward_goal_navigator, 0}}, {-1, 1}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 2}}, {-1, 0}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 3}}, {-1, 0}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_terrain_enabled, 1, {{steer_toward_goal_navigator, 0}}, {-1, 0}},
+    {steer_toward_goal_calls_goal_present, 1, {{steer_toward_goal_navigator, 0}}, {-1, 1}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 2}}, {-1, 0}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 3}}, {-1, 0}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_terrain_enabled, 1, {{steer_toward_goal_navigator, 0}}, {-1, 0}},
+    {steer_toward_goal_calls_goal_present, 1, {{steer_toward_goal_navigator, 0}}, {-1, 1}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 2}}, {-1, 0}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 3}}, {-1, 0}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_terrain_enabled, 1, {{steer_toward_goal_navigator, 0}}, {-1, 0}},
+    {steer_toward_goal_calls_goal_present, 1, {{steer_toward_goal_navigator, 0}}, {-1, 1}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 2}}, {-1, 0}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 3}}, {-1, 0}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_terrain_enabled, 1, {{steer_toward_goal_navigator, 0}}, {-1, 0}},
+    {steer_toward_goal_calls_goal_present, 1, {{steer_toward_goal_navigator, 0}}, {-1, 1}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 2}}, {-1, 0}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 3}}, {-1, 0}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_terrain_enabled, 1, {{steer_toward_goal_navigator, 0}}, {-1, 0}},
+    {steer_toward_goal_calls_goal_present, 1, {{steer_toward_goal_navigator, 0}}, {-1, 1}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 2}}, {-1, 0}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 3}}, {-1, 0}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_terrain_enabled, 1, {{steer_toward_goal_navigator, 0}}, {-1, 0}},
+    {steer_toward_goal_calls_goal_present, 1, {{steer_toward_goal_navigator, 0}}, {-1, 1}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 2}}, {-1, 0}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 3}}, {-1, 0}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_terrain_enabled, 1, {{steer_toward_goal_navigator, 0}}, {-1, 0}},
+    {steer_toward_goal_calls_goal_present, 1, {{steer_toward_goal_navigator, 0}}, {-1, 1}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 2}}, {-1, 0}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 3}}, {-1, 0}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_terrain_enabled, 1, {{steer_toward_goal_navigator, 0}}, {-1, 0}},
+    {steer_toward_goal_calls_goal_present, 1, {{steer_toward_goal_navigator, 0}}, {-1, 1}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 2}}, {-1, 0}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 3}}, {-1, 0}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_terrain_enabled, 1, {{steer_toward_goal_navigator, 0}}, {-1, 0}},
+    {steer_toward_goal_calls_goal_present, 1, {{steer_toward_goal_navigator, 0}}, {-1, 1}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 2}}, {-1, 0}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 3}}, {-1, 0}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_terrain_enabled, 1, {{steer_toward_goal_navigator, 0}}, {-1, 0}},
 };
-// End of reference cases qptvvkryqn.
+// End of reference cases mjhmppnpjj.
 // clang-format on
 
 struct FlightLog {
@@ -1054,40 +1666,89 @@ void check_recorded_speeds() {
     }
 }
 
+/// What one recorded steer has asked for. `next` counts its calls.
 struct SteerLog {
     const SteerTowardGoalCase* item = nullptr;
     uint32_t next = 0;
     const LiveNavigator* navigator = nullptr;
+    const KingdomsUnit* unit = nullptr;
 };
 
-const SteerTowardGoalCall& steer_recorded_call(SteerLog* log) {
-    const SteerTowardGoalCall& call = steer_toward_goal_calls[log->item->first_call + log->next];
-    ++log->next;
+/// Takes the next recorded call, which must be to `called`.
+const SteerTowardGoalCall& steer_recorded_call(SteerLog& log, SteerTowardGoalCalled called) {
+    static constexpr SteerTowardGoalCall none{};
+    OA_CHECK(log.next < log.item->call_count);
+    if (log.next >= log.item->call_count)
+        return none;
+    const SteerTowardGoalCall& call = steer_toward_goal_calls[log.item->first_call + log.next];
+    ++log.next;
+    OA_CHECK(call.called == called);
     return call;
 }
 
-int32_t steer_recorded_goal(void* context, const LiveNavigator& navigator) {
-    auto* log = static_cast<SteerLog*>(context);
-    const SteerTowardGoalCall& call = steer_recorded_call(log);
-    OA_CHECK(call.called == steer_toward_goal_calls_goal_present);
-    OA_CHECK(call.argument_count == 1);
+int32_t
+steer_recorded_answer(SteerLog& log, const LiveNavigator& navigator, SteerTowardGoalCalled called) {
+    const auto& call = steer_recorded_call(log, called);
     OA_CHECK(call.arguments[0].buffer == steer_toward_goal_navigator);
-    OA_CHECK(&navigator == log->navigator);
-    OA_CHECK(call.result.buffer == -1);
+    OA_CHECK(&navigator == log.navigator);
     return static_cast<int32_t>(call.result.offset);
+}
+
+int32_t steer_recorded_goal(void* context, const LiveNavigator& navigator) {
+    return steer_recorded_answer(
+        *static_cast<SteerLog*>(context), navigator, steer_toward_goal_calls_goal_present
+    );
 }
 
 int32_t steer_recorded_enabled(void* context, const LiveNavigator& navigator) {
-    auto* log = static_cast<SteerLog*>(context);
-    const SteerTowardGoalCall& call = steer_recorded_call(log);
-    OA_CHECK(call.called == steer_toward_goal_calls_terrain_enabled);
-    OA_CHECK(call.argument_count == 1);
-    OA_CHECK(call.arguments[0].buffer == steer_toward_goal_navigator);
-    OA_CHECK(&navigator == log->navigator);
-    OA_CHECK(call.result.buffer == -1);
+    return steer_recorded_answer(
+        *static_cast<SteerLog*>(context), navigator, steer_toward_goal_calls_terrain_enabled
+    );
+}
+
+void steer_recorded_route(
+    void* context, const LiveNavigator& navigator, RouteSpan* out, int32_t count
+) {
+    auto& log = *static_cast<SteerLog*>(context);
+    const auto& call = steer_recorded_call(log, steer_toward_goal_calls_route_points);
+    OA_CHECK(&navigator == log.navigator);
+    OA_CHECK(call.arguments[2].offset == count);
+    const auto& points = log.item->route_points;
+    out->from = {points[0], points[1], points[2]};
+    out->to = {points[3], points[4], points[5]};
+}
+
+int32_t* steer_recorded_limit(void* context, KingdomsUnit* unit, int32_t* out) {
+    auto& log = *static_cast<SteerLog*>(context);
+    steer_recorded_call(log, steer_toward_goal_calls_scaled_speed_limit);
+    OA_CHECK(unit == log.unit);
+    *out = log.item->limits_scaled;
+    return out;
+}
+
+int32_t steer_recorded_script(
+    void* context,
+    uint32_t script,
+    const char* name,
+    uint32_t,
+    int32_t,
+    int32_t,
+    int32_t degrees,
+    int32_t,
+    int32_t,
+    int32_t
+) {
+    auto& log = *static_cast<SteerLog*>(context);
+    const auto& call = steer_recorded_call(log, steer_toward_goal_calls_start_named_script);
+    OA_CHECK(call.arguments[0].offset == script);
+    OA_CHECK(std::strcmp(name, "TurnDirection") == 0);
+    OA_CHECK(static_cast<int32_t>(call.arguments[5].offset) == degrees);
     return static_cast<int32_t>(call.result.offset);
 }
 
+/// Runs each recorded steer and checks its calls and every byte it left.
+///
+/// The second and third route points of a case are the same place.
 void check_recorded_steers() {
     for (const SteerTowardGoalCase& item : steer_toward_goal_cases) {
         Motion motion{};
@@ -1100,6 +1761,9 @@ void check_recorded_steers() {
         motion.flags = item.motion_flags;
         KingdomsUnit unit{};
         unit.heading = item.unit_heading;
+        unit.pitch = item.unit_pitch;
+        unit.pos_x = item.unit_pos_x;
+        unit.pos_z = item.unit_pos_z;
         unit.script = item.unit_script;
         unit.squad_index = item.unit_squad;
         unit.speed_limit = item.unit_speed_limit;
@@ -1109,42 +1773,43 @@ void check_recorded_steers() {
         definition.acceleration = item.definition_acceleration;
         definition.turn_rate = item.definition_turn_rate;
         definition.turn_in_place_rate = item.definition_turn_in_place_rate;
+        definition.water_multiplier = item.definition_water_multiplier;
+        definition.road_multiplier = item.definition_road_multiplier;
         KingdomsPlayer seat{};
         seat.occupied = item.seat_occupied;
         seat.status = item.seat_status;
         LiveNavigator navigator{};
-        SteerLog log;
-        log.item = &item;
-        log.navigator = &navigator;
+        SteerLog log{&item, 0, &navigator, &unit};
         GroundHooks hooks{};
         hooks.context = &log;
         hooks.goal_present = steer_recorded_goal;
         hooks.terrain_enabled = steer_recorded_enabled;
-        const ScriptCallHooks scripts{};
+        hooks.read_route = steer_recorded_route;
+        hooks.scaled_speed_limit = steer_recorded_limit;
+        ScriptCallHooks scripts{};
+        scripts.context = &log;
+        scripts.start_named_script = steer_recorded_script;
         OA_CHECK(item.motion_arg.buffer == steer_toward_goal_motion);
         OA_CHECK(item.unit_motion.buffer == steer_toward_goal_motion);
         OA_CHECK(item.unit_seat.buffer == steer_toward_goal_seat);
-        uint8_t before[sizeof(Motion)]{};
-        std::memcpy(before, &motion, sizeof(Motion));
-        uint8_t unit_before[sizeof(KingdomsUnit)]{};
-        std::memcpy(unit_before, &unit, sizeof(KingdomsUnit));
+        uint8_t motion_expected[sizeof(Motion)]{};
+        std::memcpy(motion_expected, &motion, sizeof(Motion));
+        uint8_t unit_expected[sizeof(KingdomsUnit)]{};
+        std::memcpy(unit_expected, &unit, sizeof(KingdomsUnit));
+        for (uint32_t change = 0; change < item.change_count; ++change) {
+            const SteerTowardGoalChange& byte =
+                steer_toward_goal_changes[item.first_change + change];
+            const bool on_unit = byte.buffer == steer_toward_goal_unit;
+            OA_CHECK(on_unit || byte.buffer == steer_toward_goal_motion);
+            OA_CHECK(byte.offset < (on_unit ? sizeof unit_expected : sizeof motion_expected));
+            (on_unit ? unit_expected : motion_expected)[byte.offset] = byte.value;
+        }
         sim_steer_toward_goal(
             motion, unit, &motion, definition, &seat, navigator, navigator, hooks, scripts
         );
         OA_CHECK(log.next == item.call_count);
-        uint8_t after[sizeof(Motion)]{};
-        std::memcpy(after, &motion, sizeof(Motion));
-        for (uint32_t change = 0; change < item.change_count; ++change) {
-            const SteerTowardGoalChange& byte =
-                steer_toward_goal_changes[item.first_change + change];
-            OA_CHECK(byte.buffer == steer_toward_goal_motion);
-            OA_CHECK(byte.offset < sizeof before);
-            before[byte.offset] = byte.value;
-        }
-        OA_CHECK(std::memcmp(after, before, sizeof after) == 0);
-        uint8_t unit_after[sizeof(KingdomsUnit)]{};
-        std::memcpy(unit_after, &unit, sizeof(KingdomsUnit));
-        OA_CHECK(std::memcmp(unit_after, unit_before, sizeof unit_after) == 0);
+        OA_CHECK(std::memcmp(&motion, motion_expected, sizeof(Motion)) == 0);
+        OA_CHECK(std::memcmp(&unit, unit_expected, sizeof(KingdomsUnit)) == 0);
     }
 }
 

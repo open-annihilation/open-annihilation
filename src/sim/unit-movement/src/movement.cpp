@@ -4,25 +4,18 @@
 #include "oa/sim/unit_movement/movement.hpp"
 #include "oa/base/game_math.hpp"
 #include "oa/sim/air_flight_shared.hpp"
-#include <algorithm>
+#include "oa/sim/air_flight_shared/steering.hpp"
 #include <bit>
-#include <limits>
 #include <optional>
 
 namespace oa::sim::unit_movement {
 namespace {
-constexpr std::array<int8_t, 11> slope_speed_percent{25, 55, 70, 85, 100, 100, 75, 50, 25, 20, 15};
-constexpr int fraction_bits = 16, slope_shift = 11, maximum_slope_bucket = 5;
-constexpr int64_t fixed_one = 65536;
+constexpr int fraction_bits = 16;
 namespace flight = oa::sim::air_flight_shared;
 using flight::cell_for;
 
 Fixed bits(uint32_t v) noexcept {
     return std::bit_cast<Fixed>(v);
-}
-
-Fixed add(Fixed a, Fixed b) noexcept {
-    return bits(uint32_t(a) + uint32_t(b));
 }
 
 Fixed negate(Fixed a) noexcept {
@@ -31,10 +24,6 @@ Fixed negate(Fixed a) noexcept {
 
 Fixed low(int64_t a) noexcept {
     return bits(static_cast<uint32_t>(a));
-}
-
-void velocity(Unit& u, Movement& m) noexcept {
-    m.velocity = aim_velocity(u.heading, 0, m.speed);
 }
 
 int16_t narrow16(uint32_t a) noexcept {
@@ -83,30 +72,19 @@ std::array<Fixed, 3> aim_velocity(uint16_t heading, uint16_t pitch, Fixed speed)
 }
 
 void turn(Unit& u, Movement& m, int16_t requested) noexcept {
-    if (requested == 0) {
-        m.turn = 0;
-        return;
-    }
-    const int limit = u.type.maximum_turn;
-    m.turn = narrow16(uint32_t(std::clamp(int(requested), -limit, limit)));
-    u.heading = static_cast<uint16_t>(u.heading + static_cast<uint16_t>(m.turn));
-    u.flags |= position_dirty;
+    m.turn = flight::turn_heading(u, requested, u.type.maximum_turn, position_dirty);
 }
 
 void accelerate(Unit& u, Movement& m, Fixed acceleration, uint8_t sea_level) noexcept {
-    m.speed = std::max(add(m.speed, acceleration), 0);
-    const int slope =
-        std::clamp(int(u.pitch) >> slope_shift, -maximum_slope_bucket, maximum_slope_bucket);
-    // The game narrows the product to 32 bits between its two 64-bit operations.
-    const auto weighted =
-        low(int64_t(u.type.maximum_speed) *
-            slope_speed_percent[std::size_t(slope + maximum_slope_bucket)]);
-    Fixed maximum = low(int64_t(weighted) / 100);
-    const auto height = narrow16(uint32_t(u.position[1]) >> fraction_bits);
-    if (height < sea_level && (u.type.flags & water_speed_exemption_mask) == 0)
-        maximum >>= 1;
-    m.speed = std::min(m.speed, maximum);
-    velocity(u, m);
+    const auto limit = [&](int32_t percent) {
+        // The game narrows the product to 32 bits between its two 64-bit operations.
+        Fixed maximum = low(int64_t(u.type.maximum_speed) * percent) / 100;
+        const auto height = narrow16(uint32_t(u.position[1]) >> fraction_bits);
+        if (height < sea_level && (u.type.flags & water_speed_exemption_mask) == 0)
+            maximum >>= 1;
+        return maximum;
+    };
+    flight::change_speed(u, m, acceleration, flight::ArrayFields{}, limit);
 }
 
 bool facing_toward(
@@ -142,11 +120,7 @@ AimAngles aim_angles(std::array<Fixed, 3> from, std::array<Fixed, 3> to) noexcep
 }
 
 std::optional<int64_t> braking_distance(Fixed speed, Fixed deceleration) noexcept {
-    const auto denominator = add(deceleration, deceleration);
-    if (denominator == 0)
-        return std::nullopt;
-    const auto squared = low((int64_t(speed) * speed) >> fraction_bits);
-    return (int64_t(squared) * fixed_one) / denominator;
+    return flight::stopping_distance(speed, deceleration);
 }
 
 void integrate_unattached(Unit& u, Movement& m, uint32_t tick, bool local_simulation, Host& host) {

@@ -8,6 +8,7 @@
 #include "oa/base/game_math.hpp"
 #include "oa/kingdoms/sim/core/cache.hpp"
 #include "oa/kingdoms/sim/map/terrain.hpp"
+#include "oa/sim/air_flight_shared/steering.hpp"
 #include "oa/sim/debris_pool.hpp"
 #include "oa/sim/occupy.hpp"
 #include "oa/sim/piece_query.hpp"
@@ -24,11 +25,6 @@ namespace {
 /// Divisor of the road and water multipliers. They are stored in 16.16.
 constexpr int32_t scale_divisor = 65536;
 
-/// Low sixteen bits, kept as a signed step.
-[[nodiscard]] int16_t low16(int32_t value) noexcept {
-    return static_cast<int16_t>(static_cast<uint16_t>(value));
-}
-
 /// `multiplier * rate / 65536`, truncated toward zero.
 ///
 /// Both factors are whole numbers whose product fits in a double's significand,
@@ -37,18 +33,6 @@ constexpr int32_t scale_divisor = 65536;
     const double product = static_cast<double>(multiplier) * static_cast<double>(rate);
     const double scaled = product * (1.0 / static_cast<double>(scale_divisor));
     return oa::base::game_math::truncate_low32(scaled);
-}
-
-/// Limits `step` by the low sixteen bits of `full`, as an unsigned bound.
-[[nodiscard]] int16_t clamp_to_full(int16_t step, int32_t full) noexcept {
-    const int32_t step_s = step;
-    const uint32_t bound = static_cast<uint16_t>(full);
-    if (step_s >= static_cast<int32_t>(bound))
-        return low16(full);
-    if (step_s > -static_cast<int32_t>(bound))
-        return step;
-    const uint32_t negated = 0u - static_cast<uint32_t>(full);
-    return low16(static_cast<int32_t>(negated));
 }
 
 /// Wrapped 32-bit sum.
@@ -126,23 +110,14 @@ void turn_direction(
     int32_t in_place,
     const ScriptCallHooks& hooks
 ) noexcept {
-    if (step == 0) {
-        turn.clamped_step = 0;
-    } else {
-        const uint16_t rate = in_place != 0 ? definition.turn_in_place_rate : definition.turn_rate;
-        int16_t clamped = 0;
-        if ((steering & road_turn_scale) != 0)
-            clamped = clamp_to_full(step, scaled_limit(definition.road_multiplier, rate));
-        else if ((steering & water_turn_scale) != 0)
-            clamped = clamp_to_full(step, scaled_limit(definition.water_multiplier, rate));
-        else
-            clamped = clamp_to_full(step, static_cast<int32_t>(rate));
-        turn.clamped_step = clamped;
-        unit.heading = static_cast<uint16_t>(
-            static_cast<uint16_t>(unit.heading) + static_cast<uint16_t>(clamped)
-        );
-        unit.flags |= heading_changed_bit;
-    }
+    const uint16_t rate = in_place != 0 ? definition.turn_in_place_rate : definition.turn_rate;
+    uint16_t limit = rate;
+    if ((steering & road_turn_scale) != 0)
+        limit = static_cast<uint16_t>(scaled_limit(definition.road_multiplier, rate));
+    else if ((steering & water_turn_scale) != 0)
+        limit = static_cast<uint16_t>(scaled_limit(definition.water_multiplier, rate));
+    turn.clamped_step =
+        oa::sim::air_flight_shared::turn_heading(unit, step, limit, heading_changed_bit);
 
     const int32_t degrees = static_cast<int32_t>(step) / angle_units_per_degree;
     const int32_t previous = turn.started_degrees;

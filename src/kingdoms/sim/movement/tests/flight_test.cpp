@@ -3880,7 +3880,7 @@ inline constexpr GroundCall ground_calls[] = {
 };
 
 // End of reference cases ztwsjzrqyv.
-// Reference cases, generated: set ysgspyryyx, 2 cases. Do not edit by hand.
+// Reference cases, generated: set vryktnrrht, 4 cases. Do not edit by hand.
 enum StopBuffer : int8_t {
     stop_motion,
     stop_unit,
@@ -4068,6 +4068,114 @@ inline constexpr StopCase stop_cases[] = {
      0,
      1,
      0},
+    {"take off",
+     {stop_motion, 0},
+     {stop_unit, 0},
+     2,
+     {stop_navigator, 0},
+     134567,
+     -21123,
+     -45213,
+     73315,
+     -10171,
+     41421,
+     420117,
+     23,
+     6145u,
+     7u,
+     {stop_linked, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     8121u,
+     0u,
+     {stop_defn, 0},
+     {stop_seat, 0},
+     301005,
+     0u,
+     90018,
+     12221,
+     34567,
+     90521,
+     35123,
+     -81223,
+     75u,
+     0u,
+     0u,
+     0u,
+     4319,
+     11u,
+     32543u,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0u,
+     {stop_table, 0},
+     {stop_game, 0},
+     25,
+     1,
+     1,
+     1},
+    {"land on the road",
+     {stop_motion, 0},
+     {stop_unit, 0},
+     1,
+     {stop_navigator, 0},
+     134567,
+     -21123,
+     -45213,
+     73315,
+     -10171,
+     41421,
+     420117,
+     23,
+     2050u,
+     7u,
+     {stop_linked, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     8121u,
+     0u,
+     {stop_defn, 0},
+     {stop_seat, 0},
+     301005,
+     0u,
+     90018,
+     12221,
+     34567,
+     90521,
+     35123,
+     -81223,
+     75u,
+     0u,
+     0u,
+     0u,
+     4319,
+     11u,
+     32543u,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0u,
+     {stop_table, 0},
+     {stop_game, 0},
+     26,
+     25,
+     2,
+     1},
 };
 
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
@@ -4086,7 +4194,15 @@ inline constexpr StopChange stop_changes[] = {
     {stop_motion, 28, 0xb5}, {stop_motion, 29, 0x99}, {stop_motion, 32, 0x00},
     {stop_motion, 33, 0x00}, {stop_motion, 34, 0x00}, {stop_motion, 54, 0x01},
     {stop_unit, 124, 0x7c},  {stop_unit, 125, 0xfa},  {stop_unit, 128, 0x6e},
-    {stop_unit, 129, 0x0c},
+    {stop_unit, 129, 0x0c},  {stop_motion, 54, 0x02}, {stop_motion, 8, 0x00},
+    {stop_motion, 9, 0x00},  {stop_motion, 10, 0x00}, {stop_motion, 12, 0x00},
+    {stop_motion, 13, 0x00}, {stop_motion, 14, 0x00}, {stop_motion, 15, 0x00},
+    {stop_motion, 16, 0x00}, {stop_motion, 17, 0x00}, {stop_motion, 18, 0x00},
+    {stop_motion, 19, 0x00}, {stop_motion, 20, 0x11}, {stop_motion, 21, 0x10},
+    {stop_motion, 24, 0x41}, {stop_motion, 25, 0xda}, {stop_motion, 28, 0xb5},
+    {stop_motion, 29, 0x99}, {stop_motion, 32, 0x00}, {stop_motion, 33, 0x00},
+    {stop_motion, 34, 0x00}, {stop_motion, 54, 0x01}, {stop_unit, 124, 0x7c},
+    {stop_unit, 125, 0xfa},  {stop_unit, 128, 0x6e},  {stop_unit, 129, 0x0c},
 };
 
 enum StopCalled : uint8_t { stop_calls_send };
@@ -4102,9 +4218,11 @@ struct StopCall {
 
 inline constexpr StopCall stop_calls[] = {
     {stop_calls_send, 3, {{stop_unit, 0}, {-1, 1}, {-1, 0}}, {-1, 0}},
+    {stop_calls_send, 3, {{stop_unit, 0}, {-1, 1}, {-1, 1}}, {-1, 0}},
+    {stop_calls_send, 3, {{stop_unit, 0}, {-1, 1}, {-1, 0}}, {-1, 0}},
 };
 
-// End of reference cases ysgspyryyx.
+// End of reference cases vryktnrrht.
 struct Fixture {
     Motion motion{};
     Motion linked{};
@@ -4193,16 +4311,24 @@ void compare(const Case& row, const Change* changes, Run run) {
 }
 
 void stop(const StopCase& row, Fixture& f) {
+    struct StopLog {
+        Fixture& state;
+        const StopCase& input;
+    };
+
+    StopLog log{f, row};
     ClassMotionHooks hooks{};
-    hooks.context = &f;
+    hooks.context = &log;
     hooks.send_activity = [](void* context, KingdomsUnit& unit, int32_t kind, int32_t active) {
-        auto& state = *static_cast<Fixture*>(context);
-        ++state.calls;
-        const auto& expected = stop_calls[0];
+        auto& [state, input] = *static_cast<StopLog*>(context);
+        const auto& expected = stop_calls[input.first_call + state.calls++];
         OA_CHECK(&state.unit == &unit && expected.arguments[0].buffer == stop_unit);
         OA_CHECK(kind == expected.arguments[1].offset && active == expected.arguments[2].offset);
-        OA_CHECK(state.motion.speed == 0 && state.motion.flags == 2);
-        OA_CHECK(unit.bank != 0 && unit.pitch != 0);
+        // A landing unit has stopped and levelled out by now, but is still in its old layer.
+        const bool lands = input.mode == 1;
+        OA_CHECK(state.motion.speed == (lands ? 0 : input.motion_speed));
+        OA_CHECK(state.motion.flags == input.motion_flags);
+        OA_CHECK((unit.bank != 0) == lands && (unit.pitch != 0) == lands);
     };
     sim_set_motion_mode(f.motion, f.unit, f.game, f.links(), row.mode, hooks);
     OA_CHECK(f.calls == row.call_count);

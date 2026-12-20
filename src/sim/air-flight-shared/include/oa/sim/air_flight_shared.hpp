@@ -260,6 +260,18 @@ void step_velocity(
     );
 }
 
+/// Finds the displacement of a unit moving level along its heading.
+/// @param heading direction of travel, 65536 per turn
+/// @param speed distance per tick in 16.16
+/// @return displacement in world axes, in 16.16
+inline Vector level_velocity(uint16_t heading, int32_t speed) noexcept {
+    return {
+        detail::difference(0, base::game_math::sine_scaled(heading, speed)),
+        0,
+        detail::difference(0, base::game_math::cosine_scaled(heading, speed))
+    };
+}
+
 /// Selects the first collision response and the speed limit after a block.
 /// A zero first bit selects a single response on every collision.
 struct GroundRules {
@@ -345,12 +357,7 @@ void integrate_unattached(
     const int32_t reduced = map.speed_limit() / (first ? first_divisor : rules.blocked_divisor);
     if (motion.speed > reduced) {
         motion.speed = reduced;
-        fields.set_velocity(
-            motion,
-            {detail::difference(0, base::game_math::sine_scaled(unit.heading, reduced)),
-             0,
-             detail::difference(0, base::game_math::cosine_scaled(unit.heading, reduced))}
-        );
+        fields.set_velocity(motion, level_velocity(unit.heading, reduced));
     }
     fields.set_position(unit, next);
     unit.flags |= rules.dirty;

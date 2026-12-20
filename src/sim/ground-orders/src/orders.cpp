@@ -4,6 +4,7 @@
 #include "oa/sim/ground_orders/orders.hpp"
 #include "oa/sim/ground_orders/steering_target.hpp"
 #include "oa/core/unit.h"
+#include "oa/sim/air_flight_shared/steering.hpp"
 #include "oa/sim/ground_orders/movement_map.hpp"
 #include "oa/base/game_math.hpp"
 #include <algorithm>
@@ -13,6 +14,7 @@
 
 namespace oa::sim::ground_orders {
 namespace {
+namespace flight = oa::sim::air_flight_shared;
 constexpr uint8_t route_bit = route_present_flag, search_pending = search_pending_flag,
                   route_changed = route_changed_flag;
 constexpr uint8_t retry_order = 0x80, announce_command = order_announce_flag;
@@ -55,10 +57,6 @@ Fixed abs32(Fixed v) noexcept {
 
 Fixed norm(Fixed x, Fixed z) noexcept {
     return low(static_cast<int64_t>(base::game_math::hypotenuse(double(x), double(z))));
-}
-
-Fixed square_high(Fixed v) noexcept {
-    return low((int64_t(v) * v) >> 32);
 }
 
 // A navigator holds no more points than its capacity.
@@ -316,17 +314,11 @@ SteeringTarget
 steering_target(const sim::unit_movement::Unit& unit, const std::array<Point, 3>& points) noexcept {
     auto target = points[1];
     const auto distance = norm(sub(target[0], unit.position[0]), sub(target[2], unit.position[2]));
-    if (distance > lookahead_limit) {
-        const auto dx = sub(target[0], points[0][0]), dz = sub(target[2], points[0][2]);
-        const auto segment = norm(dx, dz);
-        if (segment >= one_world_unit) {
-            const auto amount = std::min(segment, sub(distance, lookahead_limit));
-            const auto nx = low(int64_t(dx) * one_world_unit / segment),
-                       nz = low(int64_t(dz) * one_world_unit / segment);
-            target[0] = sub(target[0], low((int64_t(nx) * amount) >> 16));
-            target[2] = sub(target[2], low((int64_t(nz) * amount) >> 16));
-        }
-    }
+    const auto aim = flight::shorten_aim(
+        {points[0][0], points[0][2]}, {target[0], target[2]}, distance, lookahead_limit, norm
+    );
+    target[0] = aim.x;
+    target[2] = aim.z;
     return {target, distance};
 }
 
@@ -479,15 +471,9 @@ void steer_along(
         hold_to_route(u, m, ahead, fast_units);
         return;
     }
-    const auto turn_distance =
-        low(int64_t(m.speed) * (uint32_t(angle) & 0xffffu) / u.type.maximum_turn);
-    const auto stop = low(*braking);
-    if (mul(square_high(turn_distance), 4) < add(square_high(dx), square_high(dz))) {
-        const auto end_x = sub(points[2][0], u.position[0]),
-                   end_z = sub(points[2][2], u.position[2]);
-        if (square_high(stop) < add(square_high(end_x), square_high(end_z)))
-            adjustment = acceleration;
-    }
+    const auto turning = flight::turning_distance(m.speed, angle, u.type.maximum_turn);
+    if (flight::room_to_speed_up(turning, low(*braking), {dx, dz}, {ahead.end_x, ahead.end_z}))
+        adjustment = acceleration;
     sim::unit_movement::accelerate(u, m, adjustment, sea_level);
     hold_to_route(u, m, ahead, fast_units);
 }

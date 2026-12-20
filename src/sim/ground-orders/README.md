@@ -63,7 +63,8 @@ minus one.
 5. `steer_ground` drives along three navigator waypoints: 80-unit lookahead
    clipping, fixed-point segment normalization, heading delta, the game's
    turn radius and braking comparisons, then the turn and acceleration
-   routines from `unit-movement`. No waypoint is synthesized here.
+   routines from `unit-movement`. The clipping and the comparisons are the
+   steps `air-flight-shared` holds for both games. No waypoint is synthesized here.
    In a match that applied mutators (`FastUnitSteering::held_to_route`,
    which the match passes when it holds a mutator digest), a unit faster
    than any stock unit (more than 6 pixels a tick; the fastest stock unit,

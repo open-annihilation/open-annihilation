@@ -9,7 +9,7 @@ add_library(oa::sim::ground_orders ALIAS oa-sim-ground-orders)
 target_include_directories(oa-sim-ground-orders PUBLIC include)
 target_link_libraries(oa-sim-ground-orders PUBLIC oa-data-match-rules oa-sim-simulation-state oa-sim-unit-spawn oa-sim-spatial-state oa-data-unit-definitions oa-base-game-math)
 target_link_libraries(oa-sim-ground-orders PUBLIC oa-sim-unit-movement oa-base-game-math oa-sim-unit-spawn oa-sim-ai-shared
-  PRIVATE oa-base-bytes oa::sim::movement_grid)
+  PRIVATE oa-base-bytes oa::sim::movement_grid oa::sim::air_flight_shared)
 target_compile_features(oa-sim-ground-orders PUBLIC cxx_std_20)
 if(TARGET oa-options)
   target_link_libraries(oa-sim-ground-orders PUBLIC oa-options)

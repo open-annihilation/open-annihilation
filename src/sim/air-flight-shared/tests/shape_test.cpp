@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Exercise the flight and ground steps on the middle of three differently laid out records.
-#include "oa/sim/air_flight_shared.hpp"
+// Exercise the flight, ground and steering steps on the middle of three differently laid out
+// records.
+#include "oa/sim/air_flight_shared/steering.hpp"
 #include "oa/test/check.hpp"
 
 namespace {
@@ -43,9 +44,40 @@ struct OpenMap {
 
     int32_t speed_limit() const { return 301005; }
 };
+
+/// Turns and paces the middle record of three.
+///
+/// The limited turn and the speed and velocity on the climb are those of two recorded Kingdoms
+/// steers, "turn scaled by the water" and "far aim on a climb".
+void check_ground_steering() {
+    constexpr uint32_t heading_changed = 0x4000;
+    Body bodies[3]{};
+    Drift drifts[3]{};
+    auto& body = bodies[1];
+    auto& drift = drifts[1];
+    OA_CHECK(flight::turn_heading(body, 0, 350, heading_changed) == 0);
+    OA_CHECK(body.heading == 0 && body.flags == 0);
+    OA_CHECK(flight::turn_heading(body, 4836, 350, heading_changed) == 350);
+    OA_CHECK(body.heading == 350 && body.flags == heading_changed);
+
+    body.heading = 65349;
+    body.pitch = 0x2400;
+    drift.speed = 196608;
+    const auto limit = [&](int32_t percent) {
+        OA_CHECK(percent == 20 && drift.speed == 200704);
+        return 196608 * percent / 100;
+    };
+    flight::change_speed(body, drift, 4096, flight::ArrayFields{}, limit);
+    OA_CHECK(drift.speed == 39321);
+    OA_CHECK((drift.velocity == flight::Vector{965, 0, -39311}));
+    OA_CHECK(bodies[0].flags == 0 && bodies[2].flags == 0);
+    OA_CHECK(drifts[0].speed == 0 && drifts[2].speed == 0);
+}
 } // namespace
 
 int main() {
+    check_ground_steering();
+
     Body bodies[3]{};
     Drift drifts[3]{};
     auto& body = bodies[1];

@@ -33,7 +33,96 @@ struct Fixture : Host {
     void update_spatial_membership(Unit&) override { calls = calls * 10 + 4; }
 };
 
+/// Turns with the results the game gives for these requests.
+void check_turns() {
+    struct Case {
+        uint16_t heading;
+        int16_t request;
+        uint16_t limit;
+        int16_t turned;
+        uint16_t after;
+    };
+
+    constexpr Case cases[]{
+        {65500, 200, 100, 100, 64},
+        {40, -200, 100, -100, 65476},
+        {40, -100, 100, -100, 65476},
+        {40, 99, 100, 99, 139},
+        {10, 0, 100, 0, 10},
+        {10, -32768, 40000, -32768, 32778},
+        {10, 50, 0, 0, 10},
+    };
+    for (const Case& item : cases) {
+        Unit unit;
+        Movement movement;
+        movement.turn = 9;
+        unit.heading = item.heading;
+        unit.type.maximum_turn = item.limit;
+        turn(unit, movement, item.request);
+        CHECK(movement.turn == item.turned && unit.heading == item.after);
+        CHECK(unit.flags == (item.request != 0 ? position_dirty : 0u));
+    }
+}
+
+/// Paces a unit with the speeds and velocities the game gives.
+void check_paces() {
+    const auto pace = [](int16_t pitch, Fixed height, uint8_t sea, uint32_t flags) {
+        Unit unit;
+        Movement movement;
+        unit.heading = 0x1234;
+        unit.pitch = pitch;
+        unit.position = {0x7000000, height, 0x7000000};
+        unit.type.maximum_speed = 234567;
+        unit.type.flags = flags;
+        movement.speed = 300001;
+        accelerate(unit, movement, 5, sea);
+        return movement;
+    };
+
+    struct Slope {
+        int16_t pitch;
+        Fixed speed;
+        Fixed x;
+        Fixed z;
+    };
+
+    constexpr Slope slopes[]{
+        {-32768, 58641, -25076, -53007},
+        {-10240, 58641, -25076, -53007},
+        {-8192, 129011, -55167, -116617},
+        {-6144, 164196, -70212, -148422},
+        {-4096, 199381, -85258, -180227},
+        {-1, 234567, -100304, -212032},
+        {0, 234567, -100304, -212032},
+        {2048, 175925, -75228, -159024},
+        {4096, 117283, -50152, -106016},
+        {6144, 58641, -25076, -53007},
+        {8192, 46913, -20061, -42406},
+        {10240, 35185, -15046, -31805},
+        {32767, 35185, -15046, -31805},
+    };
+    for (const Slope& item : slopes) {
+        const auto movement = pace(item.pitch, 0, 0, 0);
+        CHECK(movement.speed == item.speed);
+        CHECK((movement.velocity == std::array<Fixed, 3>{item.x, 0, item.z}));
+    }
+    // The type flags 0x1000 and 0x80000 keep a unit's speed under water.
+    CHECK(pace(0, 655359, 10, 0).speed == 117283);
+    CHECK(pace(0, 655360, 10, 0).speed == 234567);
+    CHECK(pace(0, 589824, 10, 0x80000).speed == 234567);
+    CHECK(pace(0, 589824, 10, 0x1000).speed == 234567);
+    CHECK(pace(0, 589824, 10, 0x40000).speed == 117283);
+    CHECK(pace(0, -65536, 10, 0).speed == 117283);
+
+    CHECK(braking_distance(131072, 8192) == 1048576);
+    CHECK(braking_distance(98304, 1) == 4831838208);
+    CHECK(braking_distance(123457, -777) == -9807964);
+    CHECK(braking_distance(7654321, 321) == 91259548222);
+}
+
 int main() {
+    check_turns();
+    check_paces();
     Unit u;
     Movement m;
     Fixture h;
