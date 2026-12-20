@@ -16,6 +16,7 @@
 #include "parallel_model_cards.hpp"
 #include "renderer_model_shading.hpp"
 
+#include "oa/present/scene/render_profile.hpp"
 #include "oa/present/world_renderer/world_fog.hpp"
 #include "oa/sim/visibility_state.hpp"
 #include "oa/present/rle.hpp"
@@ -3780,28 +3781,19 @@ bool terrain(
 ) {
     // Compare palette bytes once per pass and tile bytes once per visible key.
     // The retained copies detect edits even when the same map object is reused.
-    if (scene.terrain_palette != *in.palette) {
+    present::ColourTables colours;
+    colours.palette = *in.palette;
+    colours.gray = in.gray_table;
+    PaletteBytes grey_palette{};
+    present::write_gray_palette(colours, grey_palette);
+    if (scene.terrain_palette != *in.palette || scene.terrain_grey_palette != grey_palette) {
         // No tile keeps its square, so the kept ground is drawn again, and
         // any ground drawn ahead is drawn afresh.
         scene.ground_kept = false;
         scene.ground_ahead.active = false;
         drop_terrain_materials(scene, std::numeric_limits<uint64_t>::max());
         scene.terrain_palette = *in.palette;
-        const auto entries = present::palette_from_bytes(*in.palette);
-        std::array<uint8_t, OA_PALETTE_COLORS> gray_levels{};
-        present::world_renderer::build_gray_levels(entries, gray_levels);
-        auto& grey_palette = scene.terrain_grey_palette;
-        grey_palette = *in.palette;
-        for (std::size_t index = 0; index < OA_PALETTE_COLORS; ++index) {
-            const auto& colour = entries.entries[index];
-            const auto level = (uint32_t(colour.r) + colour.g + colour.b) / 3;
-            const auto from = std::size_t(gray_levels[level]) * palette_entry_bytes;
-            std::copy_n(
-                in.palette->begin() + from,
-                palette_entry_bytes,
-                grey_palette.begin() + index * palette_entry_bytes
-            );
-        }
+        scene.terrain_grey_palette = grey_palette;
     }
     auto& source = scene.ground_source;
     const auto crop = terrain_crop(in);

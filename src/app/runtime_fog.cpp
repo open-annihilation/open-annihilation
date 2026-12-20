@@ -4,6 +4,7 @@
 // Fog of war over the battlefield: the FOG.GAF tile sets, the gray table,
 // and which map features stay drawn on ground outside line of sight.
 #include "oa/app/runtime.hpp"
+#include "ta_render_profile.hpp"
 
 #include "oa/ui/console/game_fields.hpp"
 #include "oa/core/map_plot.h"
@@ -188,7 +189,8 @@ void Runtime::ensure_fog_frames() {
     for (std::size_t index = 0; index < OA_PALETTE_COLORS; ++index)
         fog_shading_.palette_rgb[index] = palette_rgb(static_cast<uint8_t>(index));
     ensure_ui_colors();
-    fog_shading_.unmapped_rgb = palette_rgb(ui_colors_[0]);
+    render_profile().fog.unexplored = palette_rgb(ui_colors_[0]);
+    fog_shading_.unmapped_rgb = render_profile().fog.unexplored;
     fog_shading_.dither_rgb = palette_rgb(0);
     fog_frames_ready_ = true;
 }

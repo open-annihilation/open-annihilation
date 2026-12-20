@@ -114,7 +114,7 @@ applies, and those bytes are the card's, not today's.
 - **The greyed variant is the Full tier's.** The fog's mapped-but-unseen
   cells show the terrain through the gray table: the same build with a
   palette whose entries are the gray table's, a second atlas the Full
-  tier builds beside this one (`greyed_palette`,
+  tier builds beside this one (`present::write_gray_palette`, called from
   `src/app/runtime_full.cpp`), sharing its slots and grid, and uploads as
   its greyed pages.
 - **No eviction and no budget.** The atlas is the whole map, and

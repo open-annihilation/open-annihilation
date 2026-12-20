@@ -28,6 +28,7 @@
 #include "renderer_legacy_scene.hpp"
 #include "root_prefix_model_plan.hpp"
 #include "renderer_weapon_style.hpp"
+#include "ta_render_profile.hpp"
 #include "oa/app/shell/xrgb_conversion.hpp"
 #include "oa/base/float_precision.hpp"
 #include "oa/present/colour_vision/colour_vision.hpp"
@@ -2168,8 +2169,9 @@ MatchModels& Runtime::match_models() {
     // Game.unit_defs the table start is record 0.
     const auto& game = match_->world().record.game;
     fresh.feature_unit.def = game.unit_defs != 0 ? game.unit_defs : oa::oa_ref_from_index(0);
-    if (model_light_)
-        std::copy(model_light_->begin(), model_light_->end(), std::begin(fresh.renderer.light));
+    const auto& lighting = render_profile().model;
+    std::copy(lighting.light.begin(), lighting.light.end(), std::begin(fresh.renderer.light));
+    fresh.renderer.light_scale = lighting.light_scale;
     if (const auto* shadow = gaf_sequence(match_fx_, "shadow");
         shadow != nullptr && !shadow->frames.empty() && shadow->frames.front().layers.empty() &&
         shadow->frames.front().pixels.size() ==
@@ -2185,6 +2187,25 @@ MatchModels& Runtime::match_models() {
         fresh.projectile_shadow.data = fresh.shadow_pixels.data();
     }
     return fresh;
+}
+
+oa::present::GameRenderProfile& Runtime::render_profile() {
+    if (!ta_render_)
+        ta_render_ = std::make_shared<TaRenderProfile>();
+    auto& tables = ta_render_->tables;
+    tables.set_palette(match_palette_);
+    tables.shade = {};
+    if (match_models_)
+        tables.shade = match_models_->display.shade;
+    tables.light = {};
+    if (const uint8_t* light = display_.context.light_table; light != nullptr)
+        tables.light = {light, static_cast<std::size_t>(oa::present::light_table_size)};
+    return ta_render_->profile;
+}
+
+oa::present::ColourTables Runtime::picture_colours(oa::present::PictureUse use) {
+    const auto& profile = render_profile();
+    return profile.colours(profile.context, use, 0);
 }
 
 void Runtime::release_model_images() {
@@ -2237,7 +2258,7 @@ const oa::present::DisplayContext& Runtime::match_display_context() {
 void Runtime::set_match_model_light(int32_t x, int32_t y, int32_t z) {
     auto& renderer = match_models().renderer;
     model_render::set_model_light(renderer, x, y, z);
-    model_light_ = {renderer.light[0], renderer.light[1], renderer.light[2]};
+    render_profile().model.light = {renderer.light[0], renderer.light[1], renderer.light[2]};
 }
 
 int32_t Runtime::loaded_match_primitives(
@@ -3412,7 +3433,7 @@ bool Runtime::draw_match_surface() {
     // none without the match's light table.
     const auto flash_level = view_rules::explosion_flash_drawn(ui_rules(), explosion_flash());
     const bool flashes_drawn = flash_level != oa::ui::engine_settings::ExplosionFlash::off &&
-                               display_.context.light_table != nullptr;
+                               !picture_colours(oa::present::PictureUse::effect).light.empty();
     draw_list.flash_strength = flash_level == oa::ui::engine_settings::ExplosionFlash::reduced
                                    ? FlashStrength::reduced
                                    : FlashStrength::full;
@@ -3906,6 +3927,8 @@ bool Runtime::draw_match_surface() {
     // Every band of the frame draws the list: on the drawing threads at
     // once, or in order on this one.
     std::ignore = collect_match_effect_sources();
+    const auto band_colours = picture_colours(oa::present::PictureUse::effect);
+    const oa::PaletteBytes band_palette = palette_bytes(band_colours);
     WorldFrameDraw frame_draw{};
     frame_draw.target = {
         world_surface.rgb.data(),
@@ -3930,11 +3953,11 @@ bool Runtime::draw_match_surface() {
         );
         frame_draw.shown_map = {across.first, down.first, across.end, down.end};
     }
-    frame_draw.palette = &match_palette_;
+    frame_draw.palette = &band_palette;
     frame_draw.scale = scene_view.scale;
     frame_draw.bridge = &models.bridge;
     frame_draw.display = &models.display;
-    frame_draw.light_table = display_.context.light_table;
+    frame_draw.light_table = band_colours.light.empty() ? nullptr : band_colours.light.data();
     frame_draw.projectile_shadow = &models.projectile_shadow;
     frame_draw.debris_view = {0, 0, vis_w - 1, vis_h - 1};
     // A scene the area pass reduces draws its thin lines about one screen

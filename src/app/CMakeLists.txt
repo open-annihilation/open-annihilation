@@ -1,6 +1,26 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
+# The game's render profile (ta_render_profile.hpp), which its drawing reads
+# its palette and tables from.
+add_library(oa-app-ta-render-profile ta_render_profile.cpp)
+add_library(oa::app::ta_render_profile ALIAS oa-app-ta-render-profile)
+target_include_directories(oa-app-ta-render-profile PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(oa-app-ta-render-profile PUBLIC oa-present-scene oa-formats-hpi
+  PRIVATE oa-present oa-present-model oa-options)
+if(BUILD_TESTING)
+  # Every picture's tables, and the gray table against the one the fog on the
+  # processor is drawn by, over made-up palettes; with --data, over the
+  # installed game's.
+  add_executable(oa-app-ta-render-profile-test ta_render_profile_test.cpp)
+  target_link_libraries(oa-app-ta-render-profile-test PRIVATE oa-app-ta-render-profile
+    oa-present oa-present-world-renderer oa-formats-hpi oa-test-game-data oa-test-support
+    oa-options)
+  add_test(NAME app-ta-render-profile COMMAND oa-app-ta-render-profile-test)
+  add_test(NAME app-ta-render-profile-data COMMAND oa-app-ta-render-profile-test --data)
+  oa_game_data_tests(app-ta-render-profile-data)
+endif()
+
 # The running game, with one face in a scratch Graphics folder. Full 3D
 # packs the lit picture; Legacy 3D binds none; Software and Hardware 2D
 # stay on the classic picture. The game is built with this program.

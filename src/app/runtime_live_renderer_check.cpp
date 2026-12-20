@@ -4,6 +4,7 @@
 // Windowless Skirmish coverage of the live camera, rendered world, command
 // picking and orders, camera reset, render target resizing and advancing simulation.
 #include "oa/app/runtime.hpp"
+#include "ta_render_profile.hpp"
 #include "sun_shadow_check.hpp"
 #include "oa/present/gpu_world/sun_shadows.hpp"
 #include "bench_timers.hpp"
@@ -2845,6 +2846,7 @@ int Runtime::check_live_renderer() {
         renderer_live_scene::Inputs inputs;
         inputs.map = &*selected_tnt_;
         inputs.palette = &match_palette_;
+        inputs.gray_table = picture_colours(oa::present::PictureUse::terrain).gray;
         inputs.draws = &flashes;
         inputs.sight.mapping = false;
         inputs.sight.line_of_sight = false;
@@ -3799,6 +3801,7 @@ int Runtime::check_live_renderer() {
             renderer_live_scene::Inputs inputs{};
             inputs.map = &water_map;
             inputs.palette = &match_palette_;
+            inputs.gray_table = picture_colours(oa::present::PictureUse::terrain).gray;
             inputs.draws = &draws;
             inputs.graphics_flags = planned.renderer.graphics_flags;
             inputs.shade_table = planned.display.shade;

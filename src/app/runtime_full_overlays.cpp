@@ -13,6 +13,7 @@
 #include "full_fog.hpp"
 #include "full_presentation.hpp"
 #include "renderer_live_overlay.hpp"
+#include "ta_render_profile.hpp"
 #include "oa/app/shell/xrgb_conversion.hpp"
 
 #include <algorithm>
@@ -154,7 +155,7 @@ void Runtime::note_full_fog_grid(
     fog.camera_z = camera_z;
     fog.dithered = dithered;
     const auto* gamma = gamma_identity_ ? nullptr : &gamma_table_;
-    fog.unmapped = full::flat_colour(fog_shading_.unmapped_rgb, gamma);
+    fog.unmapped = full::flat_colour(render_profile().fog.unexplored, gamma);
     fog.dither = full::flat_colour(fog_shading_.dither_rgb, gamma);
     for (std::size_t index = 0; index < fog.palette.size(); ++index)
         fog.palette[index] = full::flat_colour(fog_shading_.palette_rgb[index], gamma);

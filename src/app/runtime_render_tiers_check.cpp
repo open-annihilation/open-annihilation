@@ -39,6 +39,7 @@
 #include "runtime_check_support.hpp"
 #include "runtime_classic_overlay_check.hpp"
 #include "runtime_full.hpp"
+#include "ta_render_profile.hpp"
 #include "oa/app/shell/xrgb_conversion.hpp"
 
 #include "oa/formats/png.hpp"
@@ -4633,12 +4634,12 @@ void Runtime::check_full_models(const fs::path& report_directory) {
     inputs.draws = &models.draws;
     inputs.world = &world;
     inputs.library = &models.library;
-    inputs.display = &models.display;
+    inputs.shade = picture_colours(oa::present::PictureUse::unit).shade;
     inputs.graphics_flags = models.renderer.graphics_flags;
     inputs.build_pulse_tick = models.renderer.tick - models.renderer.build_pulse_lag;
     std::copy_n(models.renderer.team_colors, full::team_colour_players, inputs.team_colors.begin());
-    inputs.light = {models.renderer.light[0], models.renderer.light[1], models.renderer.light[2]};
-    inputs.light_scale = models.renderer.light_scale;
+    inputs.light = render_profile().model.light;
+    inputs.light_scale = render_profile().model.light_scale;
     inputs.projectile_shadow = shadow_sprite.width != 0 ? &shadow_sprite : nullptr;
     full::SceneView view;
     view.zoom = 1.0F;

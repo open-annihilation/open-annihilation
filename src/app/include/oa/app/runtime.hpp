@@ -170,6 +170,12 @@ namespace oa::app::preplanning_visibility {
 struct FrameView;
 } // namespace oa::app::preplanning_visibility
 
+namespace oa::present {
+struct ColourTables;
+struct GameRenderProfile;
+enum class PictureUse : uint8_t;
+} // namespace oa::present
+
 namespace oa::present::model {
 struct RgbBridge;
 struct RgbFrame;
@@ -337,6 +343,7 @@ void attach_screen_reader_and_show(
 struct MatchConsole;
 class PhotoWriter;
 struct MatchModels;
+struct TaRenderProfile;
 struct RootPrefixActivationCounts;
 struct WorldDrawList;
 class GafFrameCache;
@@ -16473,10 +16480,10 @@ class Runtime final : public menu::Host,
     /// Throws FullCardError when the match has no map, the atlas cannot be
     /// built, the memory guard refuses the pages or the card refuses a page.
     ///
-    /// @param palette the palette the tiles are shown in: the match's once
-    ///     the match view is entered, and the game's active palette, which
-    ///     is the same, while the match loads
-    void ensure_full_terrain_pages(const oa::PaletteBytes& palette);
+    /// @param colours the terrain's colours (GameRenderProfile::colours): in
+    ///     the match's palette once the match view is entered, and in the
+    ///     game's active palette, which is the same, while the match loads
+    void ensure_full_terrain_pages(const oa::present::ColourTables& colours);
 
     /// Makes the Full tier's card resources for the match as it loads, when
     /// the tier decided for its frames is Full: Full's trial first
@@ -20979,6 +20986,21 @@ class Runtime final : public menu::Host,
     // The display options the console sets (runtime_console_display.cpp and
     // runtime_match_render.cpp).
 
+    /// Returns the rules the game's pictures are drawn by, its tables the match's as they stand.
+    ///
+    /// The profile is the same object for the whole run; its tables are set again at each call.
+    /// [runtime_match_render.cpp]
+    ///
+    /// @return the profile
+    [[nodiscard]] oa::present::GameRenderProfile& render_profile();
+
+    /// Returns the colours the profile gives for one kind of picture, in the game's one colour
+    /// set. [runtime_match_render.cpp]
+    ///
+    /// @param use the kind of picture
+    /// @return the colours, valid until the match's palette or models change
+    [[nodiscard]] oa::present::ColourTables picture_colours(oa::present::PictureUse use);
+
     /// Drops every cached model image and building silhouette, which are built again from their
     /// pieces at the next draw.
     ///
@@ -20992,7 +21014,7 @@ class Runtime final : public menu::Host,
     /// @return the count
     [[nodiscard]] std::size_t cached_model_images() const;
 
-    /// Sets the model light, as "Light" does; the light outlives the match.
+    /// Sets the render profile's model light, as "Light" does; the light outlives the match.
     ///
     /// @param x light x
     /// @param y light y
@@ -24756,7 +24778,8 @@ class Runtime final : public menu::Host,
     void apply_pointer_keys(bool on);
     int radar_map_h_ = 0;
     std::optional<oa::present::world_renderer::TextureCatalog> texture_catalog_;
-    std::shared_ptr<MatchModels> match_models_; // 3DO renderer state, runtime_match_render.cpp
+    std::shared_ptr<MatchModels> match_models_;  // 3DO renderer state, runtime_match_render.cpp
+    std::shared_ptr<TaRenderProfile> ta_render_; // the game's render profile (render_profile)
     oa::formats::gaf::Archive match_fx_{};
     oa::formats::gaf::Archive match_fog_{};
 
@@ -25541,8 +25564,6 @@ class Runtime final : public menu::Host,
     // load (Extension::frontend_entry); empty for none.
     std::string entry_nickname_{};
     std::string entry_game_name_{};
-    // Model light direction once "Light" set it; later matches keep it.
-    std::optional<std::array<float, 3>> model_light_;
     // Per-channel table of the display gamma for the RGB layers.
     std::array<uint8_t, 256> gamma_table_{};
     bool gamma_identity_ = true;

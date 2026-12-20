@@ -1195,7 +1195,7 @@ struct Scene {
         in.draws = &list;
         in.world = world;
         in.library = &library;
-        in.display = &display;
+        in.shade = display.shade;
         in.graphics_flags = world->game.graphics_flags;
         std::copy(std::begin(renderer.light), std::end(renderer.light), in.light.begin());
         in.light_scale = renderer.light_scale;

@@ -42,6 +42,7 @@
 #include "oa/app/shell/render_host.hpp"
 #include "render_run.hpp"
 #include "runtime_full.hpp"
+#include "ta_render_profile.hpp"
 #include "renderer_water_classic.hpp"
 #include "oa/sim/visibility_state.hpp"
 #include "oa/app/shell/xrgb_conversion.hpp"
@@ -81,7 +82,6 @@ namespace {
 namespace gw = oa::present::gpu_world;
 namespace ft = full_terrain;
 namespace policy = render_policy;
-namespace wr = oa::present::world_renderer;
 
 /// What --render-fault card makes the card's frame fail with.
 constexpr std::string_view forced_card_failure =
@@ -126,10 +126,6 @@ constexpr int test_centroid_most_difference = 4;
 constexpr uint8_t test_page_levels = 2;
 /// Channels of a texel the read-back compares: red, green and blue.
 constexpr std::size_t compared_channels = 3;
-/// Entries of the display gamma's table, of the gray table and of a palette.
-constexpr std::size_t table_entries = 256;
-/// Bytes one entry of the game's palette bytes takes.
-constexpr std::size_t palette_entry_stride = palette_entry_bytes;
 /// Indices a quad adds to a frame.
 constexpr uint32_t quad_indices = 6;
 
@@ -595,28 +591,6 @@ uint64_t upload_keyed_overlay(
     return bytes;
 }
 
-/// Returns the palette of the gray table's entries: each entry replaced by
-/// the entry the fog grays it to, the palette's nearest to the grey of its
-/// mean channel (build_gray_levels), so that an atlas built with it holds
-/// the fog's picture of the terrain.
-///
-/// @param palette the match's palette, 4 bytes a colour
-/// @return the greyed palette, the same layout
-oa::PaletteBytes greyed_palette(const oa::PaletteBytes& palette) {
-    const oa::Palette entries = oa::present::palette_from_bytes(palette);
-    std::array<uint8_t, table_entries> levels{};
-    wr::build_gray_levels(entries, levels);
-    oa::PaletteBytes greyed = palette;
-    for (std::size_t index = 0; index < OA_PALETTE_COLORS; ++index) {
-        const auto& entry = entries.entries[index];
-        const auto level =
-            static_cast<std::size_t>((static_cast<unsigned>(entry.r) + entry.g + entry.b) / 3U);
-        const std::size_t source = static_cast<std::size_t>(levels[level]) * palette_entry_stride;
-        std::memcpy(&greyed[index * palette_entry_stride], &palette[source], palette_entry_stride);
-    }
-    return greyed;
-}
-
 /// Returns the texel bytes the pages of an atlas take at the levels the
 /// Full tier uploads, which the memory guard counts before they are made.
 ///
@@ -920,27 +894,13 @@ void Runtime::destroy_full_presentation(FullPresentation* full) noexcept {
     delete full;
 }
 
-void Runtime::FullPresentation::ensure_sprite_palette(
-    const oa::PaletteBytes& palette_bytes, float gamma
+void Runtime::FullPresentation::ensure_sprite_colours(
+    const oa::present::ColourTables& colours, float gamma
 ) {
-    const oa::Palette palette = oa::present::palette_from_bytes(palette_bytes);
+    const oa::Palette palette = oa::present::palette_from_bytes(palette_bytes(colours));
     sprite_pages.set_palette(palette, gamma);
-    if (sprite_pages.has_gray_table() && gray_generation == sprite_pages.palette_generation())
-        return;
-    // The fog grays a pixel by its brightness: the entry nearest the grey
-    // of its colour's mean channel, so a frame's greyed cell takes that
-    // entry for each of its indices.
-    std::array<uint8_t, table_entries> levels{};
-    wr::build_gray_levels(palette, levels);
-    std::array<uint8_t, gw::gray_table_entries> gray{};
-    for (std::size_t index = 0; index < gray.size(); ++index) {
-        const auto& entry = palette.entries[index];
-        const auto level =
-            static_cast<std::size_t>((static_cast<unsigned>(entry.r) + entry.g + entry.b) / 3U);
-        gray[index] = levels[level];
-    }
-    sprite_pages.set_gray_table(gray);
-    gray_generation = sprite_pages.palette_generation();
+    if (colours.gray.size() >= gw::gray_table_entries)
+        sprite_pages.set_gray_table(colours.gray.first<gw::gray_table_entries>());
 }
 
 card::PageHandle Runtime::FullPresentation::card_page(uint32_t page) {
@@ -1106,7 +1066,6 @@ void Runtime::free_full_match_state() noexcept {
     full.sprite_pages.reset_memory_limit();
     full.logged_page_memory = 0;
     full.page_memory_full = false;
-    full.gray_generation = 0;
     full.sprites = {};
     full.models_palette = {};
     full.models_gamma = 0.0F;
@@ -1513,8 +1472,12 @@ void Runtime::ensure_full_executor() {
     }
 }
 
-void Runtime::ensure_full_terrain_pages(const oa::PaletteBytes& palette) {
+void Runtime::ensure_full_terrain_pages(const oa::present::ColourTables& colours) {
     auto& full = *full_;
+    const oa::PaletteBytes palette = palette_bytes(colours);
+    // The palette the fog's picture of the terrain is drawn in.
+    oa::PaletteBytes greyed_palette{};
+    oa::present::write_gray_palette(colours, greyed_palette);
     if (!selected_tnt_)
         throw FullCardError("the match has no map");
     const auto& map = *selected_tnt_;
@@ -1524,12 +1487,12 @@ void Runtime::ensure_full_terrain_pages(const oa::PaletteBytes& palette) {
     );
     const bool gamma = !gamma_identity_;
     const FullPresentation::AtlasSource source = FullPresentation::AtlasSource::of(map);
-    const bool same_source = full.atlas_source == source && !full.pages.empty() &&
-                             full.pages.size() == full.atlas.pages.size() &&
-                             full.greyed_pages.size() == full.pages.size() &&
-                             full.atlas_page_edge == page_edge && full.atlas_palette == palette &&
-                             full.atlas_gamma == gamma &&
-                             (!gamma || full.atlas_gamma_table == gamma_table_);
+    const bool same_source =
+        full.atlas_source == source && !full.pages.empty() &&
+        full.pages.size() == full.atlas.pages.size() &&
+        full.greyed_pages.size() == full.pages.size() && full.atlas_page_edge == page_edge &&
+        full.atlas_palette == palette && full.atlas_greyed_palette == greyed_palette &&
+        full.atlas_gamma == gamma && (!gamma || full.atlas_gamma_table == gamma_table_);
     if (same_source)
         return;
     for (const card::PageHandle page : full.pages)
@@ -1565,13 +1528,7 @@ void Runtime::ensure_full_terrain_pages(const oa::PaletteBytes& palette) {
     // apart by their indices; its texels go once uploaded.
     gw::TerrainAtlas greyed;
     const gw::TerrainAtlasError greyed_error = gw::build_terrain_atlas(
-        map,
-        columns,
-        rows,
-        greyed_palette(palette),
-        gamma ? &gamma_table_ : nullptr,
-        page_edge,
-        greyed
+        map, columns, rows, greyed_palette, gamma ? &gamma_table_ : nullptr, page_edge, greyed
     );
     full.atlas_build_ns = nanoseconds_since(build_start);
     if (greyed_error != gw::TerrainAtlasError::none)
@@ -1619,6 +1576,7 @@ void Runtime::ensure_full_terrain_pages(const oa::PaletteBytes& palette) {
     full.atlas_source = source;
     full.atlas_page_edge = page_edge;
     full.atlas_palette = palette;
+    full.atlas_greyed_palette = greyed_palette;
     full.atlas_gamma = gamma;
     full.atlas_gamma_table = gamma_table_;
 }
@@ -1636,7 +1594,12 @@ void Runtime::make_full_match_pages() {
         ensure_full_executor();
         // The loading screen's palette is the match's: both are the game's
         // active palette, which the match view loads again as it is entered.
-        ensure_full_terrain_pages(load_active_palette(assets_));
+        const oa::PaletteBytes active = load_active_palette(assets_);
+        TaRenderProfile loading;
+        loading.tables.set_palette(active);
+        ensure_full_terrain_pages(
+            loading.profile.colours(loading.profile.context, oa::present::PictureUse::terrain, 0)
+        );
         full.pages_from_load = true;
     } catch (const FullCardError& error) {
         take_full_failure(error.what());
@@ -1646,14 +1609,16 @@ void Runtime::make_full_match_pages() {
 void Runtime::ensure_full_match_textures() {
     auto& full = *full_;
     ensure_full_executor();
-    ensure_full_terrain_pages(match_palette_);
+    ensure_full_terrain_pages(picture_colours(oa::present::PictureUse::terrain));
     // The sprite pages and the model stage, at the match's palette.
-    full.ensure_sprite_palette(match_palette_, display_gamma_);
+    full.ensure_sprite_colours(picture_colours(oa::present::PictureUse::feature), display_gamma_);
     if (match_models_) {
         auto& models = match_models();
-        if (full.models_gamma != display_gamma_ || full.models_palette != match_palette_) {
-            full.models.set_palette(models.display.palette, display_gamma_);
-            full.models_palette = match_palette_;
+        const oa::PaletteBytes palette =
+            palette_bytes(picture_colours(oa::present::PictureUse::unit));
+        if (full.models_gamma != display_gamma_ || full.models_palette != palette) {
+            full.models.set_palette(oa::present::palette_from_bytes(palette), display_gamma_);
+            full.models_palette = palette;
             full.models_gamma = display_gamma_;
         }
         ensure_projectile_shadow(
@@ -1974,17 +1939,15 @@ bool Runtime::present_full_match_layers(bool dialogs) {
         model_inputs.draws = &models.draws;
         model_inputs.world = &match_->world().record;
         model_inputs.library = &models.library;
-        model_inputs.display = &models.display;
+        model_inputs.shade = picture_colours(oa::present::PictureUse::unit).shade;
         model_inputs.graphics_flags = models.renderer.graphics_flags;
         model_inputs.build_pulse_tick = models.renderer.tick - models.renderer.build_pulse_lag;
         model_inputs.moving_pieces_once_built = models.renderer.moving_pieces_once_built;
         std::copy_n(
             models.renderer.team_colors, full::team_colour_players, model_inputs.team_colors.begin()
         );
-        model_inputs.light = {
-            models.renderer.light[0], models.renderer.light[1], models.renderer.light[2]
-        };
-        model_inputs.light_scale = models.renderer.light_scale;
+        model_inputs.light = render_profile().model.light;
+        model_inputs.light_scale = render_profile().model.light_scale;
         model_inputs.projectile_shadow =
             full.projectile_shadow.width != 0 ? &full.projectile_shadow : nullptr;
         model_inputs.new_unit_shadows = engine_settings().new_unit_shadows;
@@ -2021,7 +1984,9 @@ bool Runtime::present_full_match_layers(bool dialogs) {
             fog_cover.shapes = classic ? &full.fog_shapes : nullptr;
             sprite_inputs.fog = &fog_cover;
         }
-        sprite_inputs.palette = &match_palette_;
+        const oa::PaletteBytes sprite_palette =
+            palette_bytes(picture_colours(oa::present::PictureUse::effect));
+        sprite_inputs.palette = &sprite_palette;
         sprite_inputs.gamma = gamma;
         const full::SpritePageHooks hooks{&full, &FullPresentation::card_page_hook};
         // The frame's sprites and textures stay on their pages until it has

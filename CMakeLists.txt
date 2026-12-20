@@ -712,7 +712,7 @@ if(OA_BUILD_PLATFORM)
     oa-app-full-models oa-formats-tnt oa-app-renderer-water oa-platform-job-pool
     oa-app-renderer-effects
     oa-present-shader-packs
-    PRIVATE oa-app-card-transform oa-present oa-present-photo oa-sim-visibility-state
+    PRIVATE oa-app-card-transform oa-present oa-present-photo oa-present-scene oa-sim-visibility-state
     oa-base-float-precision oa-platform-render-probe oa-ui-hud oa-options
     oa-formats-hpi oa-formats-gaf oa-formats-objects3d oa-present-world-renderer
     oa-sim-model-runtime)
@@ -733,7 +733,8 @@ if(OA_BUILD_PLATFORM)
     # the limit; every other build keeps 60 s.
     set_tests_properties(app-renderer-live-scene PROPERTIES TIMEOUT $<IF:$<CONFIG:Debug>,180,60>)
     # The scene's terrain is held to the simulation's own ground.
-    target_link_libraries(oa-app-renderer-live-scene-test PRIVATE oa-sim-unit-movement)
+    target_link_libraries(oa-app-renderer-live-scene-test PRIVATE oa-sim-unit-movement
+      oa-app-ta-render-profile)
     # The overlay is held to the painters' own blends and text.
     target_link_libraries(oa-app-renderer-live-overlay-test PRIVATE oa-present
       oa-ui-frontend-renderer)
@@ -788,7 +789,7 @@ if(OA_BUILD_PLATFORM)
   target_link_libraries(oa-app-renderer-legacy PUBLIC SDL3::SDL3 oa-app-headers
     oa-app-renderer-live oa-app-full-models oa-formats-tnt oa-app-renderer-water
     oa-platform-job-pool oa-app-renderer-effects
-    PRIVATE oa-present oa-present-photo oa-sim-visibility-state
+    PRIVATE oa-present oa-present-photo oa-present-scene oa-sim-visibility-state
     oa-base-float-precision oa-platform-render-probe oa-options)
   if(BUILD_TESTING)
     foreach(oa_legacy_part scene gpu)
@@ -804,7 +805,8 @@ if(OA_BUILD_PLATFORM)
     # As the live scene's: Debug runs its cases about eight times slower.
     set_tests_properties(app-renderer-legacy-scene PROPERTIES
       TIMEOUT $<IF:$<CONFIG:Debug>,180,60>)
-    target_link_libraries(oa-app-renderer-legacy-scene-test PRIVATE oa-sim-unit-movement)
+    target_link_libraries(oa-app-renderer-legacy-scene-test PRIVATE oa-sim-unit-movement
+      oa-app-ta-render-profile)
   endif()
   # The card's piece transforms: a compute pass that places model vertices
   # on the graphics card as the model runtime does; and Full 3D's
@@ -1769,6 +1771,7 @@ set(oa_game_libraries oa-formats-hpi oa-formats-json oa-app-game-options oa-app-
   oa-platform-display-modes oa-platform-display-modes-sdl
   oa-app-full-terrain oa-app-full-supersampling oa-app-full-fog oa-app-card-executor
   oa-present-gpu-world oa-present-model-binding oa-formats-gltf oa-app-full-models
+  oa-app-ta-render-profile
   oa-app-shell-input oa-ui-paint oa-ui-kit
   oa-ui-oa-layer
   oa-ui-touch-gestures oa-ui-touch-hud oa-app-game-files oa-ui-game-files oa-app-kingdoms-files

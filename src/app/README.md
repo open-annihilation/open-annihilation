@@ -2814,17 +2814,21 @@ prompts, Settings › Updates and the headers name one state with one size.
   colour as the blend within 2, and a triangle with red, green and blue
   corners shows their mean at its centroid pixel within 4; the map's
   terrain atlas (`src/present/gpu-world`) is built within `fit_page_edge`
-  of that limit, through the display gamma, twice, with the palette and
-  with a palette of the gray table's entries, the greyed variant the fog
-  reads (`greyed_palette`), levels 0 and 1 of each uploaded as pages and
-  each page's texels let go once uploaded (`ensure_full_terrain_pages`),
-  so that the match's first frame finds the pages and makes none of them.
-  A frame builds them again only when the renderer was made again, the
-  pages were freed, or the palette, the gamma or the page edge changed
-  since (`ensure_full_match_textures`), which also gives the sprite pages
-  the match's palette at the display gamma and the fog's gray table, and
-  the model stage its palette; the atlas is keyed by the map's own
-  storage, since one map record holds every map of the run in turn. A
+  of that limit, through the display gamma, twice, with the palette and with a
+  palette of the gray table's entries, the greyed variant the fog reads
+  (`present::write_gray_palette`), levels 0 and 1 of each uploaded as pages
+  and each page's texels let go once uploaded (`ensure_full_terrain_pages`),
+  so that the match's first frame finds the pages and makes none of them. A
+  frame builds them again only when the renderer was made again, the pages
+  were freed, or the palette, the gamma or the page edge changed since
+  (`ensure_full_match_textures`), which also gives the sprite pages the
+  match's palette at the display gamma and the fog's gray table, and the model
+  stage its palette; the atlas is keyed by the map's own storage, since one
+  map record holds every map of the run in turn. The palette and the tables,
+  the models' light and the colour of ground never seen come from the game's
+  render profile (`Runtime::render_profile`, `Runtime::picture_colours`,
+  [src/present/scene](../present/scene/README.md)), filled in
+  `ta_render_profile.cpp`, as they do for the bands and the live picture. A
   card failure at the loading screen drops Full for the run and the match
   plays in Basic. Each frame (`present_full_match_layers`) the builder
   appends to one `CardFrame`, in this order. The terrain: one quad per

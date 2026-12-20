@@ -490,9 +490,9 @@ struct ModelFrameInputs {
     const oa::World* world{};
     /// The prepared models and the texture library the frame draws from.
     const oa::present::model::ModelLibrary* library{};
-    /// The models' display tables: the shade table gives the flat polygons
-    /// of a lit building their colours. Null draws them unlit.
-    const oa::present::model::ModelDisplay* display{};
+    /// The models' shade table (ColourTables::shade), which gives the flat
+    /// polygons of a lit building their colours. Empty draws them unlit.
+    std::span<const uint8_t> shade{};
     /// Where given, the stage keeps beside the frame's vertices each one's
     /// world height in map pixels where it draws a unit's polygon at one, and
     /// NaN for every other: the heights Naval reflections mirror a ship by.
@@ -514,13 +514,10 @@ struct ModelFrameInputs {
     bool moving_pieces_once_built{};
     /// Each player's colour, by player index (ModelRenderer::team_colors).
     std::array<uint8_t, team_colour_players> team_colors{};
-    /// The shaded builder's light direction and the scale of its dot product.
-    std::array<float, 3> light{
-        oa::present::model::default_light_x,
-        oa::present::model::default_light_y,
-        oa::present::model::default_light_z
-    };
-    float light_scale{oa::present::model::default_light_scale};
+    /// The shaded builder's light direction and the scale of its dot product
+    /// (ModelPolicy).
+    std::array<float, 3> light{};
+    float light_scale{};
     /// FX.GAF "shadow" frame 0, rendered, for the projectiles' shadows; null
     /// casts none.
     const oa::formats::gaf::RenderedFrame* projectile_shadow{};

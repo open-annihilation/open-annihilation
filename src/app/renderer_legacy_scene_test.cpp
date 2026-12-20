@@ -11,6 +11,7 @@
 #include "water_bank_test_map.hpp"
 #include "renderer_aircraft_shadow.hpp"
 #include "renderer_water_appearance.hpp"
+#include "ta_render_profile.hpp"
 #include "oa/test/allocation_refusal.hpp"
 #include "oa/test/check.hpp"
 #include "oa/present/rle.hpp"
@@ -133,6 +134,13 @@ struct Fixture {
     live::Inputs inputs{};
     live::Scene scene{};
     std::string error{};
+    std::array<uint8_t, 256> gray{};
+
+    /// Gives the frame the gray table of the palette as it now stands.
+    void set_gray_table() {
+        gray = oa::app::gray_table(palette);
+        inputs.gray_table = gray;
+    }
 
     Fixture() {
         map.attribute_width = 2;
@@ -157,6 +165,7 @@ struct Fixture {
         }
         inputs.map = &map;
         inputs.palette = &palette;
+        set_gray_table();
         inputs.draws = &draws;
         inputs.sight.coverage = coverage;
         inputs.sight.player_bits = mapped;
@@ -628,6 +637,7 @@ void fog_materials() {
     Fixture fixture;
     constexpr std::size_t grey_index = 3;
     std::fill_n(fixture.palette.begin() + grey_index * oa::palette_entry_bytes, 3, 70);
+    fixture.set_gray_table();
     fixture.mapped[0] = 0;
     fixture.coverage[0] = 0;
     OA_CHECK(live::build(fixture.inputs, fixture.scene, fixture.error));
@@ -641,6 +651,13 @@ void fog_materials() {
     OA_CHECK(live::build(fixture.inputs, fixture.scene, fixture.error));
     const std::array<uint8_t, 4> grey{70, 70, 70, 255};
     OA_CHECK(triangle_color(fixture.scene, 0) == grey);
+    // Another gray table over the same palette is drawn at once.
+    fixture.gray.fill(alternate_index);
+    OA_CHECK(live::build(fixture.inputs, fixture.scene, fixture.error));
+    const std::array<uint8_t, 4> regrayed{
+        alternate_color[0], alternate_color[1], alternate_color[2], 255
+    };
+    OA_CHECK(triangle_color(fixture.scene, 0) == regrayed);
     // Player presentation uses the whole count, even at the byte wrap boundary.
     fixture.coverage[0] = 256;
     OA_CHECK(live::build(fixture.inputs, fixture.scene, fixture.error));
@@ -2522,6 +2539,7 @@ void persistent_material_sources() {
     Fixture fixture;
     std::fill_n(fixture.palette.begin() + 3 * oa::palette_entry_bytes, 3, 70);
     std::fill_n(fixture.palette.begin() + 4 * oa::palette_entry_bytes, 3, 130);
+    fixture.set_gray_table();
     std::array<oa::formats::gaf::RenderedFrame, 4> frames{};
     constexpr std::array<uint8_t, 4> colors{ground_index, alternate_index, 110, 3};
     constexpr int32_t fixed = oa::formats::objects3d::kThreeDoUnitsPerWorldUnit;
@@ -10015,6 +10033,7 @@ void underwater_features() {
     {
         Fixture fixture;
         std::fill_n(fixture.palette.begin() + grey_index * oa::palette_entry_bytes, 3, 70);
+        fixture.set_gray_table();
         fixture.coverage[0] = 0;
         fixture.inputs.sea_level = 40;
         fixture.inputs.water.wind.strength = 1;
@@ -10071,6 +10090,7 @@ void underwater_features() {
         const auto on_ground = [&](uint16_t explored_by, bool greyed) {
             Fixture fixture;
             std::fill_n(fixture.palette.begin() + grey_index * oa::palette_entry_bytes, 3, 70);
+            fixture.set_gray_table();
             fixture.mapped[0] = explored_by;
             fixture.coverage[0] = 0;
             fixture.inputs.sight.line_of_sight = false;
@@ -10124,6 +10144,7 @@ void underwater_features() {
     {
         Fixture fixture;
         std::fill_n(fixture.palette.begin() + grey_index * oa::palette_entry_bytes, 3, 70);
+        fixture.set_gray_table();
         fixture.map.attribute_width = 6;
         fixture.map.tile_width = 3;
         fixture.map.attributes.assign(12, {});

@@ -30,6 +30,7 @@
 #include "renderer_legacy_scene.hpp"
 #include "runtime_ground_query_check.hpp"
 #include "renderer_water_surface.hpp"
+#include "ta_render_profile.hpp"
 #include "oa/app/shell/renderer_picture.hpp"
 #include "oa/app/shell/xrgb_conversion.hpp"
 #include "oa/data/languages/interface_text.hpp"
@@ -1746,17 +1747,18 @@ bool Runtime::render_live_match_surface() {
         const auto returned = live.turned([&](auto& parts) -> std::optional<bool> {
             using Parts = std::remove_cvref_t<decltype(parts)>;
             auto& models = match_models();
+            const auto terrain_colours = picture_colours(oa::present::PictureUse::terrain);
+            const oa::PaletteBytes palette = palette_bytes(terrain_colours);
             typename Parts::Inputs inputs{};
             inputs.map = &map;
-            inputs.palette = &match_palette_;
+            inputs.palette = &palette;
+            inputs.gray_table = terrain_colours.gray;
             inputs.draws = &models.draws;
             inputs.graphics_flags = models.renderer.graphics_flags;
             inputs.moving_pieces_once_built = models.renderer.moving_pieces_once_built;
-            inputs.shade_table = models.display.shade;
-            inputs.light = {
-                models.renderer.light[0], models.renderer.light[1], models.renderer.light[2]
-            };
-            inputs.light_scale = models.renderer.light_scale;
+            inputs.shade_table = picture_colours(oa::present::PictureUse::unit).shade;
+            inputs.light = render_profile().model.light;
+            inputs.light_scale = render_profile().model.light_scale;
             inputs.sea_level = map.sea_level;
             inputs.detail_scale = zoom;
             // The sliders' strengths, which a lava sea leaves at none.

@@ -12,6 +12,7 @@
 #include "presentation_interpolation.hpp"
 #include "render_corpus_rules.hpp"
 #include "runtime_check_support.hpp"
+#include "ta_render_profile.hpp"
 
 #include "oa/platform/files.hpp"
 #include "oa/sim/effect_particles.hpp"
@@ -239,19 +240,21 @@ int Runtime::check_render_corpus() {
         Runtime& runtime;
         bool shift_held{};
         std::optional<uint32_t> seed{};
-        std::optional<std::array<float, 3>> light{};
+        oa::present::ModelPolicy lighting{};
         settings::EngineSettings saved_settings{};
 
         ~RestoreGuard() {
             runtime.shift_held_by_check_ = shift_held;
             runtime.options_.seed = seed;
-            runtime.model_light_ = light;
+            runtime.render_profile().model = lighting;
             try {
                 runtime.apply_engine_settings(saved_settings);
             } catch (...) {
             }
         }
-    } restore{*this, shift_held_by_check_, options_.seed, model_light_, engine_settings()};
+    } restore{
+        *this, shift_held_by_check_, options_.seed, render_profile().model, engine_settings()
+    };
 
     const auto apply_classic_settings = [&](HardwareAcceleration level) {
         settings::EngineSettings chosen = engine_settings();
@@ -289,7 +292,7 @@ int Runtime::check_render_corpus() {
         leave_match();
         load(Screen::main_menu);
         shift_held_by_check_ = false;
-        model_light_ = std::nullopt;
+        render_profile().model = default_model_policy();
         options_.seed = seed;
         // Load in Full so the loading screen builds and uploads terrain pages.
         apply_classic_settings(HardwareAcceleration::full);
@@ -831,7 +834,7 @@ int Runtime::check_render_corpus() {
                 );
             }
         );
-        model_light_ = std::nullopt;
+        render_profile().model = default_model_policy();
     }
 
     leave_match();

@@ -427,7 +427,8 @@ body_image_batch_key(const ModelFrameInputs& in, const SceneView& view) noexcept
         in.draws,
         in.world,
         in.library,
-        in.display,
+        in.shade.data(),
+        in.shade.size(),
         in.vertex_heights,
         in.water_shimmer,
         in.water_sea_level,
@@ -2179,14 +2180,12 @@ class Emitter {
             impl_.emission.clear();
             // The table changes with the game's data alone: once a frame is
             // enough, and keeps its 8 KiB from being compared at every draw.
-            if (inputs.display != nullptr &&
-                inputs.display->shade.size() >=
-                    static_cast<size_t>(oa::present::shade_table_size) &&
+            if (inputs.shade.size() >= static_cast<size_t>(oa::present::shade_table_size) &&
                 impl_.shade_checked_frame != impl_.frame) {
                 impl_.shade_checked_frame = impl_.frame;
-                if (impl_.texture_shade != inputs.display->shade) {
+                if (!std::ranges::equal(impl_.texture_shade, inputs.shade)) {
                     impl_.shade_pages.clear();
-                    impl_.texture_shade = inputs.display->shade;
+                    impl_.texture_shade.assign(inputs.shade.begin(), inputs.shade.end());
                 }
             }
         }
@@ -3691,9 +3690,9 @@ void Emitter::add_piece_polygons(
             s_.normals
         );
     const uint8_t* shade_table =
-        shading == Shading::rows && in_.display != nullptr &&
-                in_.display->shade.size() >= static_cast<size_t>(oa::present::shade_table_size)
-            ? in_.display->shade.data()
+        shading == Shading::rows &&
+                in_.shade.size() >= static_cast<size_t>(oa::present::shade_table_size)
+            ? in_.shade.data()
             : nullptr;
     const auto& points = state.transformed_vertices;
     for (uint32_t p = piece.first_primitive; p < piece.first_primitive + piece.primitive_count;

@@ -188,7 +188,8 @@ struct Runtime::FullPresentation {
     oa::present::gpu_world::TerrainAtlas atlas;
     AtlasSource atlas_source{}; ///< the map it was built from; every member zero for none
     oa::PaletteBytes atlas_palette{};
-    bool atlas_gamma{}; ///< built through the display gamma table
+    oa::PaletteBytes atlas_greyed_palette{}; ///< the greyed terrain's palette
+    bool atlas_gamma{};                      ///< built through the display gamma table
     std::array<uint8_t, 256> atlas_gamma_table{};
     uint32_t atlas_page_edge{};
     std::vector<card::PageHandle> pages; ///< the executor's page of each atlas page, in order
@@ -300,15 +301,14 @@ struct Runtime::FullPresentation {
         full_sprite_page_memory,
         full_largest_page_memory
     }};
-    uint64_t gray_generation{}; ///< the pages' palette generation the gray table was built for
     std::vector<FullCardPage> card_pages; ///< the card's pages, by the sprite pages' index
     full::SpriteStageResult sprites{};    ///< what the sprite stage did on the last frame built
 
     /// Sets the sprite pages' palette and gray table to the match's.
     ///
-    /// @param palette_bytes the match's palette, 4 bytes a colour
+    /// @param colours the map sprites' colours (GameRenderProfile::colours)
     /// @param gamma the display gamma
-    void ensure_sprite_palette(const oa::PaletteBytes& palette_bytes, float gamma);
+    void ensure_sprite_colours(const oa::present::ColourTables& colours, float gamma);
 
     /// Returns the card's page for a sprite page, making it when the page
     /// is new or has a new size; the page at its old size is destroyed once

@@ -16,6 +16,8 @@
 #include "oa/ui/hud/game_fields.hpp"
 #include "oa/ui/hud/status_panel.hpp"
 #include "match_fault.hpp"
+#include "match_models.hpp"
+#include "ta_render_profile.hpp"
 
 #include <algorithm>
 #include <array>
@@ -359,13 +361,28 @@ void Runtime::check_console_display_commands(const std::function<void(const char
     // Light a b c: the light is a%, b%, c% and the arena goes.
     enter_line("+light 10 20 30");
     require(
-        model_light_ && (*model_light_)[0] == static_cast<float>(10 * 0.01) &&
-            (*model_light_)[1] == static_cast<float>(20 * 0.01) &&
-            (*model_light_)[2] == static_cast<float>(30 * 0.01),
+        render_profile().model.light[0] == static_cast<float>(10 * 0.01) &&
+            render_profile().model.light[1] == static_cast<float>(20 * 0.01) &&
+            render_profile().model.light[2] == static_cast<float>(30 * 0.01),
         "+light 10 20 30 did not set the model light to 0.1, 0.2, 0.3"
     );
     require(cached_model_images() == 0, "+light kept the cached model images");
     require(!same(frame(), base), "+light did not change the shaded building");
+    {
+        // The renderer of the next match takes the light and its scale as they stand.
+        auto& lighting = render_profile().model;
+        const float usual = lighting.light_scale;
+        lighting.light_scale = usual - 1.0F;
+        match_models_.reset();
+        const auto& afresh = match_models().renderer;
+        require(
+            std::equal(lighting.light.begin(), lighting.light.end(), std::begin(afresh.light)) &&
+                afresh.light_scale == lighting.light_scale,
+            "a renderer made after +light did not take the light and its scale"
+        );
+        lighting.light_scale = usual;
+    }
+    match_models_.reset();
     enter_line("+light -80 100 25");
     require(same(frame(), base), "+light -80 100 25 did not restore the default light");
 
