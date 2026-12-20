@@ -48,6 +48,9 @@ struct TaRenderTables {
 struct TaRenderProfile {
     TaRenderTables tables{};
     oa::present::GameRenderProfile profile{};
+    /// The game's minimap source, which profile.minimap points to. Its owner
+    /// fills it (Runtime::bind_minimap).
+    oa::present::scene::MinimapSource minimap_source{};
 
     /// Fills the profile with the game's rules. The tables stay empty until
     /// their owner sets them, and so does FogLook::unexplored, which the

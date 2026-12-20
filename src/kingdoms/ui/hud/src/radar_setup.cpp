@@ -3,7 +3,6 @@
 
 #include "oa/kingdoms/ui/hud/radar_setup.hpp"
 
-#include "oa/base/geometry/camera.hpp"
 #include "oa/kingdoms/present/core/render_core_04.hpp"
 #include "oa/kingdoms/present/core/render_core_14.hpp"
 #include "oa/kingdoms/ui/hud.hpp"
@@ -17,13 +16,11 @@ namespace {
 /// Fits the camera marker to the current map image.
 void project_camera(const KingdomsGame& game, Radar& radar) {
     auto& panel = radar.blink.panel;
-    render_project_view_to_widget(game, radar);
-    const auto span = [](int32_t cells, int32_t extent, int32_t divisor) {
-        const auto pixels = static_cast<int32_t>(static_cast<uint32_t>(cells) * 16u);
-        return oa::base::geometry::project_view_axis(pixels, extent, divisor, 0);
-    };
-    panel.camera_width = span(game.view_columns, panel.map_width, game.screen_div_x);
-    panel.camera_height = span(game.view_rows, panel.map_height, game.screen_div_y);
+    const auto box = radar_camera_box(game, panel);
+    panel.camera_x = box.x;
+    panel.camera_y = box.y;
+    panel.camera_width = box.width;
+    panel.camera_height = box.height;
 }
 
 /// Recomputes the display rectangles through the active renderer.
@@ -122,37 +119,39 @@ core::PictureSurface& image(const RadarDisplay& display, oa_ref32 slot) {
     return display.surface(display.context, slot);
 }
 
-/// Centers the map after adjusting a square source to the map's proportions.
+/// Draws the map's picture centred in the panel through the game's picture draw.
 drawing::RadarFit blit_radar_picture(
     const KingdomsGame& game,
     const RadarPanel& panel,
     core::PictureSurface& target,
-    const core::Picture& source,
+    const oa::present::scene::MinimapSource& source,
     const RadarSetup& setup
 ) {
-    int32_t width = source.width;
-    int32_t height = source.height;
-    if (width == height) {
-        const auto area = drawing::fit_radar(game.screen_div_x, game.screen_div_y, width, height);
-        width = area.width;
-        height = area.height;
-    }
-    const auto fit = drawing::fit_radar(width, height, panel.width, panel.height);
     const auto& pixels = setup.display.pixels;
-    (void)core::render_fill_surface(pixels, target, 9);
-    if (!setup.blit)
-        not_implemented("scaled radar map");
-    setup.blit(
-        setup.display.context,
-        target,
-        source,
-        fit.x,
-        fit.y,
-        static_cast<double>(fit.width) / width,
-        static_cast<double>(fit.height) / height,
-        pixels
+    const auto scale = [&](const oa::present::scene::MinimapPicture& map,
+                           const drawing::RadarFit& shown,
+                           const drawing::RadarFit& fit) {
+        (void)core::render_fill_surface(pixels, target, source.empty);
+        if (map.indices.empty() || !setup.blit || !pixels.refer)
+            not_implemented("scaled radar map");
+        core::Picture picture{};
+        picture.width = static_cast<uint16_t>(map.width);
+        picture.height = static_cast<uint16_t>(map.height);
+        picture.data = pixels.refer(pixels.context, map.indices.data());
+        setup.blit(
+            setup.display.context,
+            target,
+            picture,
+            fit.x,
+            fit.y,
+            static_cast<double>(fit.width) / shown.width,
+            static_cast<double>(fit.height) / shown.height,
+            pixels
+        );
+    };
+    return drawing::place_radar_picture(
+        source, game.screen_div_x, game.screen_div_y, panel.width, panel.height, scale
     );
-    return fit;
 }
 
 /// Stores the fitted map after the draw, leaving the camera marker unchanged.
@@ -202,22 +201,21 @@ void render_size_radar_pictures(const KingdomsGame& game, Radar& radar, const Ra
     if (!setup.picture)
         not_implemented("radar picture lookup");
     const auto& display = setup.display;
-    const auto slot =
-        radar.expanded && game.full_screen_radar ? game.full_screen_radar : game.minimap;
-    const auto& source = setup.picture(display.context, slot);
+    RadarMinimapContext minimap_context{&game, &radar, &display, setup.picture, display.context};
+    const auto minimap_source = radar_minimap_source(minimap_context);
     auto& picture = image(display, radar.picture_surface);
-    const auto fit = blit_radar_picture(game, panel, picture, source, setup);
+    const auto fit = blit_radar_picture(game, panel, picture, minimap_source, setup);
     fit_radar_picture(panel, fit);
     auto& mapped = image(display, radar.mapped_surface);
-    (void)core::render_fill_surface(display.pixels, mapped, 9);
+    (void)core::render_fill_surface(display.pixels, mapped, minimap_source.empty);
     auto& final_image = image(display, radar.final_surface);
-    (void)core::render_fill_surface(display.pixels, final_image, 9);
+    (void)core::render_fill_surface(display.pixels, final_image, minimap_source.empty);
 
     const auto& draw = setup.draw;
     const auto device = begin_radar(draw);
     if (!setup.set_key || !draw.set_state || !setup.texture || !setup.tiles)
         not_implemented("radar texture setup");
-    setup.set_key(display.context, device, 9);
+    setup.set_key(display.context, device, minimap_source.empty);
     draw.set_state(draw.context, device, 8);
     const auto texture = [&](oa_ref32 pixels, oa_ref32 palette) {
         return setup.texture(

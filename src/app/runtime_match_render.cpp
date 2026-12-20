@@ -2210,6 +2210,7 @@ oa::present::GameRenderProfile& Runtime::render_profile() {
     tables.light = {};
     if (const uint8_t* light = display_.context.light_table; light != nullptr)
         tables.light = {light, static_cast<std::size_t>(oa::present::light_table_size)};
+    bind_minimap(ta_render_->minimap_source);
     return ta_render_->profile;
 }
 

@@ -56,6 +56,7 @@ TaRenderProfile::TaRenderProfile() noexcept {
     profile.context = &tables;
     profile.colours = &match_colours;
     profile.model = default_model_policy();
+    profile.minimap = &minimap_source;
 }
 
 oa::PaletteBytes palette_bytes(const oa::present::ColourTables& colours) noexcept {

@@ -4,6 +4,7 @@
 // The radar over the match's Game block: surfaces, blips, the per-tick
 // compose and mapped refresh.
 #include "oa/app/runtime.hpp"
+#include "ta_render_profile.hpp"
 
 #include "oa/present/gaf_sprites.hpp"
 #include "oa/present/palette_tables.hpp"
@@ -62,6 +63,7 @@ void Runtime::RadarState::release() {
     built_for = nullptr;
     hot_unit_count = 0;
     game_picture.clear();
+    mosaic.clear();
 }
 
 Runtime::RadarState::~RadarState() {
@@ -86,6 +88,41 @@ void Runtime::load_radar_sprites() {
     apply_colour_vision();
 }
 
+void Runtime::bind_minimap(oa::present::scene::MinimapSource& minimap) {
+    namespace wr = oa::present::world_renderer;
+    minimap.context = this;
+    minimap.picture = [](void* user, int32_t width, int32_t height) {
+        return static_cast<Runtime*>(user)->minimap_picture(width, height);
+    };
+    // The match's own colours, which a colour-vision mode changes while it runs.
+    const uint8_t* colours = match_ ? match_->state().game.ui_colors : ui_colors_.data();
+    minimap.unexplored = colours[wr::ui_color_unexplored];
+    minimap.shot = colours[wr::ui_color_radar_marks];
+}
+
+oa::present::scene::MinimapPicture Runtime::minimap_picture(int32_t width, int32_t height) {
+    namespace wr = oa::present::world_renderer;
+    if (!match_ || !selected_tnt_ || width <= 0 || height <= 0)
+        return {};
+    const auto& map = *selected_tnt_;
+    wr::RadarPictureSource source;
+    const auto tiles = static_cast<std::size_t>(map.tile_width) * map.tile_height;
+    if (map.attribute_width == map.tile_width * 2U && map.tile_indices.size() >= tiles &&
+        map.tile_palette_indices.size() >= static_cast<std::size_t>(map.tile_count) * 1024U) {
+        source.tile_map = map.tile_indices.data();
+        source.tile_count = static_cast<int32_t>(map.tile_count);
+        source.tile_pixels = map.tile_palette_indices.data();
+    }
+    if (map.minimap.has_value() && map.minimap->width >= static_cast<uint32_t>(2 * width) &&
+        map.minimap->height >= static_cast<uint32_t>(2 * height) &&
+        map.minimap->palette_indices.size() >=
+            static_cast<std::size_t>(map.minimap->width) * map.minimap->height) {
+        source.minimap = map.minimap->palette_indices.data();
+        source.minimap_stride = static_cast<int32_t>(map.minimap->width);
+    }
+    return wr::radar_map_picture(match_->state().game, source, radar_state_.mosaic, width, height);
+}
+
 void Runtime::ensure_radar_surfaces() {
     namespace wr = oa::present::world_renderer;
     auto& radar = radar_state_;
@@ -102,25 +139,10 @@ void Runtime::ensure_radar_surfaces() {
     // PALETTE.PAL, the match palette.
     if (const auto* gray = display_.context.gray_table; gray != nullptr)
         std::copy_n(gray, radar.gray_table.size(), radar.gray_table.begin());
-    const auto& map = *selected_tnt_;
-    wr::RadarPictureSource source;
-    source.display = &display_.context;
-    const auto tiles = static_cast<std::size_t>(map.tile_width) * map.tile_height;
-    if (map.attribute_width == map.tile_width * 2U && map.tile_indices.size() >= tiles &&
-        map.tile_palette_indices.size() >= static_cast<std::size_t>(map.tile_count) * 1024U) {
-        source.tile_map = map.tile_indices.data();
-        source.tile_count = static_cast<int32_t>(map.tile_count);
-        source.tile_pixels = map.tile_palette_indices.data();
-    }
-    const auto edge = static_cast<uint32_t>(2 * wr::radar_picture_size);
-    if (map.minimap.has_value() && map.minimap->width >= edge && map.minimap->height >= edge &&
-        map.minimap->palette_indices.size() >=
-            static_cast<std::size_t>(map.minimap->width) * map.minimap->height) {
-        source.minimap = map.minimap->palette_indices.data();
-        source.minimap_stride = static_cast<int32_t>(map.minimap->width);
-    }
     const auto host = radar_host();
-    wr::radar_build_picture(game, radar.surfaces, source, host);
+    wr::radar_build_picture(
+        game, radar.surfaces, *render_profile().minimap, &display_.context, host
+    );
     enhance_radar_picture();
     wr::radar_init_surfaces(game, radar.surfaces, host);
     radar.well =
@@ -176,7 +198,8 @@ void Runtime::refresh_radar_mapped() {
     wr::radar_fill_mapped(
         game,
         radar.surfaces,
-        {radar.sight_bits.data(), radar.coverage.data(), radar.gray_table.data()}
+        {radar.sight_bits.data(), radar.coverage.data(), radar.gray_table.data()},
+        *render_profile().minimap
     );
 }
 
@@ -216,7 +239,12 @@ void Runtime::compose_radar_final() {
     };
     host.allied_units_shown = ui_rules().allied_unit_display.enabled;
     radar.hot_unit_count = oa::present::world_renderer::radar_compose_final(
-        match_->state(), radar.surfaces, radar.sprites, host, radar.hot_units
+        match_->state(),
+        radar.surfaces,
+        radar.sprites,
+        host,
+        radar.hot_units,
+        *render_profile().minimap
     );
 }
 

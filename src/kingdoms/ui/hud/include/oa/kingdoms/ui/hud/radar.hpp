@@ -9,6 +9,8 @@
 #include "oa/kingdoms/sim/orders/issue_orders.hpp"
 #include "oa/kingdoms/sim/visibility/sight.hpp"
 #include "oa/kingdoms/ui/hud/playfield.hpp"
+#include "oa/present/drawing/radar.hpp"
+#include "oa/present/scene/minimap_source.hpp"
 
 namespace oa::kingdoms::ui::hud {
 
@@ -21,6 +23,35 @@ struct RadarDisplay {
     /// Acquires the display, uploads the named texture and releases the display.
     void (*upload)(void*, oa_ref32){};
 };
+
+/// The match data the game's minimap source reads. The caller keeps it
+/// alive for the source's use.
+struct RadarMinimapContext {
+    const KingdomsGame* game{};
+    const Radar* radar{};
+    const RadarDisplay* display{};
+    /// Resolves the minimap or full-screen picture slot; null gives no picture.
+    const present::core::Picture& (*lookup)(void*, oa_ref32){};
+    void* lookup_context{};
+};
+
+/// Builds this game's one minimap source over a context. Its picture is
+/// the map's minimap, or the full-screen picture when the radar is
+/// expanded and the game has one. A map file holds both as plain planes of
+/// palette indices, so a picture in any other form gives none. Its indices
+/// are the game's unseen, empty and shot indices.
+///
+/// @param context match data the source reads, kept alive by the caller
+/// @return the source the shared radar compositor draws with
+[[nodiscard]] oa::present::scene::MinimapSource radar_minimap_source(RadarMinimapContext& context);
+
+/// Projects the camera's view onto the fitted map, in screen coordinates.
+/// The marker is stroked over the whole span and may pass the map's edges.
+/// @param game match with nonzero visible map spans
+/// @param panel radar with the current map fit
+/// @return the marker's corner and span
+[[nodiscard]] oa::present::drawing::RadarViewBox
+radar_camera_box(const KingdomsGame& game, const RadarPanel& panel) noexcept;
 
 /// Moves the camera marker after the origin has been clamped.
 /// @param game match with nonzero visible map spans

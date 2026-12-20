@@ -3,6 +3,7 @@
 
 #include "oa/present/world_renderer/world_camera.hpp"
 #include "oa/base/geometry/camera.hpp"
+#include "oa/present/drawing/radar.hpp"
 #include "oa/core/map_plot.h"
 
 #include <cstdint>
@@ -263,12 +264,25 @@ bool radar_view_rect(const Game& game, Rect32& rect) noexcept {
         return false;
     const int32_t radar_w = game.radar_width;
     const int32_t radar_h = game.radar_height;
-    rect.x1 =
-        base::geometry::project_view_axis(camera_x(game), radar_w, map_w, game.radar_offset_x);
-    rect.y1 =
-        base::geometry::project_view_axis(camera_y(game), radar_h, map_h, game.radar_offset_y);
-    rect.x2 = radar_w * game.view_cells_width * OA_MAP_CELL_PIXELS / map_w - 1 + rect.x1;
-    rect.y2 = radar_h * game.view_cells_height * OA_MAP_CELL_PIXELS / map_h - 1 + rect.y1;
+    // The shared fitted-picture projection; this game's rectangle is
+    // inclusive, so its far edge is one pixel inside the span.
+    const auto box = drawing::radar_view_box(
+        camera_x(game),
+        camera_y(game),
+        game.view_cells_width,
+        game.view_cells_height,
+        OA_MAP_CELL_PIXELS,
+        radar_w,
+        radar_h,
+        map_w,
+        map_h,
+        game.radar_offset_x,
+        game.radar_offset_y
+    );
+    rect.x1 = box.x;
+    rect.y1 = box.y;
+    rect.x2 = box.x + box.width - 1;
+    rect.y2 = box.y + box.height - 1;
     return true;
 }
 

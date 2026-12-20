@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
+#include "minimap_fixture.hpp"
+
 #include "oa/present/world_renderer/world_camera.hpp"
 #include "oa/present/world_renderer/world_fog.hpp"
 #include "oa/present/world_renderer/world_radar.hpp"
@@ -85,10 +87,37 @@ void fitted_map() {
     game->map_pixel_height = 720;
     SurfacePool pool;
     wr::RadarSurfaces surfaces{};
-    wr::radar_build_picture(*game, surfaces, {}, make_host(pool));
+    TestMap map{*game};
+    wr::radar_build_picture(*game, surfaces, map.minimap(), nullptr, make_host(pool));
     OA_CHECK(game->radar_width == 126 && game->radar_height == 70);
     OA_CHECK(game->radar_offset_x == 0 && game->radar_offset_y == 28);
     wr::radar_free_surfaces(surfaces, make_host(pool));
+}
+
+/// A map with no size gets no radar surface, and one with neither a minimap
+/// nor both halves of its tiles gets a cleared one.
+void maps_without_a_picture() {
+    auto game = std::make_unique<oa::Game>();
+    game->map_pixel_width = 64;
+    SurfacePool pool;
+    wr::RadarSurfaces surfaces{};
+    TestMap map{*game};
+    wr::radar_build_picture(*game, surfaces, map.minimap(), nullptr, make_host(pool));
+    OA_CHECK(pool.surfaces.empty() && surfaces.picture == nullptr);
+
+    game->map_pixel_height = 32;
+    game->map_width = 4;
+    game->map_height = 2;
+    const uint16_t tile_map[2] = {0, 0};
+    const std::vector<uint8_t> tiles(32 * 32, 5);
+    std::vector<uint8_t> mosaic;
+    wr::RadarPictureSource source;
+    source.tile_count = 1;
+    source.tile_map = tile_map;
+    OA_CHECK(wr::radar_map_picture(*game, source, mosaic, 126, 126).indices.empty());
+    source.tile_map = nullptr;
+    source.tile_pixels = tiles.data();
+    OA_CHECK(wr::radar_map_picture(*game, source, mosaic, 126, 126).indices.empty());
 }
 
 void wide_map_from_tiles() {
@@ -102,18 +131,18 @@ void wide_map_from_tiles() {
     for (std::size_t i = 0; i < tiles.size(); ++i)
         tiles[i] = i < 32 * 32 ? 5 : 9;
     FirstOfPair pairs;
-    wr::RadarPictureSource source;
+    TestMap map{*game};
+    auto& source = map.source;
     source.tile_map = tile_map;
     source.tile_count = 2;
     source.tile_pixels = tiles.data();
-    source.display = &pairs.display;
     SurfacePool pool;
     wr::RadarSurfaces surfaces;
-    wr::radar_build_picture(*game, surfaces, source, make_host(pool));
+    wr::radar_build_picture(*game, surfaces, map.minimap(), &pairs.display, make_host(pool));
     OA_CHECK(game->radar_width == 126 && game->radar_height == 63);
     OA_CHECK(game->radar_offset_x == 0 && game->radar_offset_y == 31);
     OA_CHECK(surfaces.picture != nullptr && surfaces.picture->width == 126);
-    OA_CHECK(pool.freed == 1); // the temporary mosaic
+    OA_CHECK(pool.surfaces.size() == 1); // the source keeps the mosaic
     const auto* pixels = surfaces.picture->pixels;
     // Column c samples map x = 64 * 2c / 252: columns 0..62 land in tile 0.
     OA_CHECK(pixels[0] == 5);
@@ -155,18 +184,18 @@ void largest_map_picture_spans_the_map() {
         );
     }
     FirstOfPair pairs;
-    wr::RadarPictureSource source;
+    TestMap map{*game};
+    auto& source = map.source;
     source.tile_map = tile_map.data();
     source.tile_count = 256;
     source.tile_pixels = tile_pixels.data();
-    source.display = &pairs.display;
     SurfacePool pool;
     wr::RadarSurfaces surfaces;
-    wr::radar_build_picture(*game, surfaces, source, make_host(pool));
+    wr::radar_build_picture(*game, surfaces, map.minimap(), &pairs.display, make_host(pool));
     OA_CHECK(game->radar_width == 126 && game->radar_height == 126);
     OA_CHECK(surfaces.picture != nullptr);
     OA_CHECK(surfaces.picture->width == 126 && surfaces.picture->height == 126);
-    OA_CHECK(pool.freed == 1);
+    OA_CHECK(pool.surfaces.size() == 1);
     const auto* pixels = surfaces.picture->pixels;
     constexpr int32_t pitch = 126;
     OA_CHECK(pixels[0] == 0);
@@ -187,13 +216,13 @@ void tall_map_from_minimap() {
         for (std::size_t x = 0; x < 256; ++x)
             minimap[y * 256 + x] = static_cast<uint8_t>(x / 2 + (y / 2) % 3);
     FirstOfPair pairs;
-    wr::RadarPictureSource source;
+    TestMap map{*game};
+    auto& source = map.source;
     source.minimap = minimap.data();
     source.minimap_stride = 256;
-    source.display = &pairs.display;
     SurfacePool pool;
     wr::RadarSurfaces surfaces;
-    wr::radar_build_picture(*game, surfaces, source, make_host(pool));
+    wr::radar_build_picture(*game, surfaces, map.minimap(), &pairs.display, make_host(pool));
     OA_CHECK(game->radar_width == 63 && game->radar_height == 126);
     OA_CHECK(game->radar_offset_x == 31 && game->radar_offset_y == 0);
     OA_CHECK(pool.freed == 0);
@@ -222,13 +251,13 @@ void halving_mixes_rows_then_columns() {
     table[20 * 256 + 40] = 99;
     oa::present::DisplayContext display{};
     display.alpha_table = table.data();
-    wr::RadarPictureSource source;
+    TestMap map{*game};
+    auto& source = map.source;
     source.minimap = minimap.data();
     source.minimap_stride = 252;
-    source.display = &display;
     SurfacePool pool;
     wr::RadarSurfaces surfaces;
-    wr::radar_build_picture(*game, surfaces, source, make_host(pool));
+    wr::radar_build_picture(*game, surfaces, map.minimap(), &display, make_host(pool));
     OA_CHECK(surfaces.picture->pixels[0] == 99);
 }
 
@@ -259,18 +288,18 @@ void acid_foursome_from_assets(const oa::AssetStore& assets) {
     game->map_height = static_cast<int32_t>(map.attribute_height);
     FirstOfPair pairs;
     for (int pass = 0; pass < 2; ++pass) {
-        wr::RadarPictureSource source;
+        TestMap shown{*game};
+        auto& source = shown.source;
         source.tile_map = map.tile_indices.data();
         source.tile_count = static_cast<int32_t>(map.tile_count);
         source.tile_pixels = map.tile_palette_indices.data();
-        source.display = &pairs.display;
         if (pass == 1 && map.minimap.has_value()) {
             source.minimap = map.minimap->palette_indices.data();
             source.minimap_stride = static_cast<int32_t>(map.minimap->width);
         }
         SurfacePool pool;
         wr::RadarSurfaces surfaces;
-        wr::radar_build_picture(*game, surfaces, source, make_host(pool));
+        wr::radar_build_picture(*game, surfaces, shown.minimap(), &pairs.display, make_host(pool));
         const int32_t width = game->radar_width;
         const int32_t height = game->radar_height;
         require_data(
@@ -430,7 +459,9 @@ struct RadarScene {
             host.projectile_hidden = [](void* user, const oa::Projectile& shot) {
                 return &shot == static_cast<RadarScene*>(user)->hidden;
             };
-        listed_count = wr::radar_compose_final(*world, surfaces, blips.sprites(), host, hot);
+        listed_count = wr::radar_compose_final(
+            *world, surfaces, blips.sprites(), host, hot, TestMap{world->game}.minimap()
+        );
     }
 
     [[nodiscard]] uint32_t listed() const { return listed_count; }
@@ -615,7 +646,7 @@ void draw_final_image() {
     std::vector<uint8_t> screen(126 * 126, 0);
     oa::Surface target{};
     oa::present::init_surface(target, 126, 126, 126, screen.data());
-    wr::radar_draw(game, scene.surfaces, target);
+    wr::radar_draw(game, scene.surfaces, target, TestMap{game}.minimap());
     OA_CHECK((game.radar_blink_flags & wr::radar_flag_redraw) == 0);
     OA_CHECK(screen[12 * 126 + 50] == 0);           // above the picture
     OA_CHECK(screen[13 * 126 + 50] == mapped_fill); // first picture row
@@ -623,7 +654,7 @@ void draw_final_image() {
     OA_CHECK(screen[17 * 126 + 5] == mapped_fill); // inside the rectangle
     // Nothing is drawn again until the redraw bit is set.
     screen[13 * 126 + 50] = 0;
-    wr::radar_draw(game, scene.surfaces, target);
+    wr::radar_draw(game, scene.surfaces, target, TestMap{game}.minimap());
     OA_CHECK(screen[13 * 126 + 50] == 0);
 }
 
@@ -847,7 +878,10 @@ void allied_exploration_agrees() {
                         gray[index] = static_cast<uint8_t>(index);
                     gray[radar_ground] = radar_grayed;
                     wr::radar_fill_mapped(
-                        *game, surfaces, {sight_bits.data(), covered.data(), gray.data()}
+                        *game,
+                        surfaces,
+                        {sight_bits.data(), covered.data(), gray.data()},
+                        TestMap{*game}.minimap()
                     );
                     for (std::size_t index = 0; index < cell_count; ++index) {
                         const auto pixel = surfaces.mapped->pixels[index];
@@ -989,6 +1023,7 @@ int main(int argc, char** argv) {
         return oa::test::check_exit_status();
     }
     fitted_map();
+    maps_without_a_picture();
     wide_map_from_tiles();
     largest_map_picture_spans_the_map();
     tall_map_from_minimap();

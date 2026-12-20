@@ -35,15 +35,17 @@ std::unique_ptr<uint8_t[]> render_load_effect_palette(
     if (!ground || !markers)
         not_implemented("radar preview pixels");
 
+    RadarMinimapContext minimap_context{&game, &radar, &display};
+    const auto minimap_source = radar_minimap_source(minimap_context);
     const auto count = width * height;
     auto image = std::make_unique_for_overwrite<uint8_t[]>(count * 2);
     // Both radar planes are contiguous. A clear marker shows the terrain
     // underneath, while clear terrain itself has a fixed grey background.
     for (uint32_t i = 0; i < count; ++i) {
         uint16_t sample = 0xc210;
-        if (markers[i] != 9)
+        if (markers[i] != minimap_source.empty)
             sample = effects.samples[markers[i]] | 0x8000;
-        else if (ground[i] != 9)
+        else if (ground[i] != minimap_source.empty)
             sample = terrain.samples[ground[i]] | 0x8000;
         oa::base::bytes::store_le16(image.get() + i * 2, sample);
     }

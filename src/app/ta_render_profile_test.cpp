@@ -68,6 +68,12 @@ void test_one_palette_for_every_picture() {
         }
 }
 
+/// The profile holds the game's minimap source for the radar compositor.
+void test_minimap_source() {
+    TaRenderProfile game;
+    OA_CHECK(game.profile.minimap == &game.minimap_source);
+}
+
 /// The light of 3.1c, until the player changes it.
 void test_model_light() {
     const TaRenderProfile game;
@@ -142,5 +148,6 @@ int main(int argc, char** argv) {
     test_one_palette_for_every_picture();
     test_gray_table_follows_the_palette();
     test_model_light();
+    test_minimap_source();
     return oa::test::check_exit_status();
 }

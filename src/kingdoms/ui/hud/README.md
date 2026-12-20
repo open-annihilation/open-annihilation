@@ -30,6 +30,9 @@ checks both layouts and the sequence of renderer calls.
 using the fitted picture and its margins. The hover picker and camera each apply
 their own limits. `kingdoms-ui-hud-radar-map` checks both directions of projection.
 
+`radar_minimap_source` in `radar.hpp` gives the shared compositor
+(`oa/present/drawing/radar.hpp`) the map's picture and the radar's palette indices.
+
 `render_size_radar_pictures` uses the same panel. It releases the previous textures
 and owned images, centers the map and creates the sight and contact layers. Large
 panels share one tile buffer between the two texture bindings. The display supplies

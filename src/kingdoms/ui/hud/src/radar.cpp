@@ -27,6 +27,40 @@ uint8_t* first_pixel(
     return pixels + panel.inset_y * surface.width + panel.inset_x;
 }
 
+} // namespace
+
+oa::present::scene::MinimapSource radar_minimap_source(RadarMinimapContext& context) {
+    oa::present::scene::MinimapSource source;
+    source.context = &context;
+    source.picture = [](void* raw, int32_t, int32_t) {
+        auto& ctx = *static_cast<RadarMinimapContext*>(raw);
+        oa::present::scene::MinimapPicture picture;
+        if (!ctx.lookup || !ctx.game || !ctx.radar || !ctx.display)
+            return picture;
+        const auto slot = ctx.radar->expanded && ctx.game->full_screen_radar
+                              ? ctx.game->full_screen_radar
+                              : ctx.game->minimap;
+        const auto& chosen = ctx.lookup(ctx.lookup_context, slot);
+        if (chosen.child_count || chosen.encoding != present::core::picture_encoding_pixels ||
+            !chosen.data)
+            return picture;
+        picture.indices = {
+            ctx.display->pixels.pixels(chosen),
+            static_cast<std::size_t>(chosen.width) * static_cast<std::size_t>(chosen.height)
+        };
+        picture.width = chosen.width;
+        picture.height = chosen.height;
+        picture.stride = chosen.width;
+        return picture;
+    };
+    source.unexplored = 0;
+    source.empty = 9;
+    source.shot = 255;
+    return source;
+}
+
+namespace {
+
 /// Updates one texture after its picture is complete.
 void upload(const RadarDisplay& display, oa_ref32 texture) {
     if (!display.upload)
@@ -36,13 +70,31 @@ void upload(const RadarDisplay& display, oa_ref32 texture) {
 
 } // namespace
 
+oa::present::drawing::RadarViewBox
+radar_camera_box(const KingdomsGame& game, const RadarPanel& panel) noexcept {
+    constexpr int32_t cell_pixels = 16;
+    return oa::present::drawing::radar_view_box(
+        game.view_x,
+        game.view_y,
+        game.view_columns,
+        game.view_rows,
+        cell_pixels,
+        panel.map_width,
+        panel.map_height,
+        game.screen_div_x,
+        game.screen_div_y,
+        panel.x,
+        panel.y,
+        panel.inset_x,
+        panel.inset_y
+    );
+}
+
 void render_project_view_to_widget(const KingdomsGame& game, Radar& radar) noexcept {
-    using oa::base::geometry::project_view_axis;
     auto& panel = radar.blink.panel;
-    panel.camera_x =
-        project_view_axis(game.view_x, panel.map_width, game.screen_div_x, panel.x, panel.inset_x);
-    panel.camera_y =
-        project_view_axis(game.view_y, panel.map_height, game.screen_div_y, panel.y, panel.inset_y);
+    const auto box = radar_camera_box(game, panel);
+    panel.camera_x = box.x;
+    panel.camera_y = box.y;
 }
 
 present::core::PicturePoint render_project_widget_to_world(
@@ -66,6 +118,8 @@ void radar_fill_mapped(
         return;
     radar.blink.mark = 0;
     const auto& panel = radar.blink.panel;
+    RadarMinimapContext minimap_context{&game, &radar, &display};
+    const auto minimap_source = radar_minimap_source(minimap_context);
     if (panel.map_width > 0 && panel.map_height > 0) {
         const auto seat = game.periodic_seat;
         if (seat >= OA_KINGDOMS_PLAYER_RECORD_COUNT || !sight.grid || !sight.los[seat] || !grey ||
@@ -83,7 +137,7 @@ void radar_fill_mapped(
             game.map_tiles_x / 2,
             game.map_tiles_y / 2,
             static_cast<uint16_t>(1U << seat),
-            0,
+            minimap_source,
             sight.grid,
             sight.los[seat],
             grey
@@ -115,10 +169,10 @@ void plot_shots(
     const RadarContacts& contacts,
     const oa::present::drawing::RadarProjection& map,
     present::core::PictureSurface& target,
-    const present::core::PictureAccess& access
+    const present::core::PictureAccess& access,
+    uint8_t colour
 ) {
     constexpr uint32_t show_on_radar = 0x10;
-    constexpr uint8_t colour = 255;
     const auto viewer = game.periodic_seat;
     for (const auto& shot : contacts.shots) {
         if (!shot.weapon || shot.weapon >= contacts.weapons.size())
@@ -152,13 +206,11 @@ void match_plot_visible_units(
     const RadarContacts& contacts,
     const RadarMarkers& markers
 ) {
-    constexpr uint32_t clear_colour = 9;
     constexpr uint32_t visible_flag = 0x100;
     const auto& display = markers.display;
     if (!display.surface)
         not_implemented("radar marker surface");
     auto& target = display.surface(display.context, radar.final_surface);
-    (void)present::core::render_fill_surface(display.pixels, target, clear_colour);
     const auto& settings = contacts.settings;
     const bool reveal = (!settings.mapping_on && !settings.los_on) || contacts.reveal;
     game.plot_count = 0;
@@ -211,8 +263,20 @@ void match_plot_visible_units(
         contacts.plots[n] = {unit.slot_index, x, y};
         game.plot_count += 1;
     };
-    oa::present::drawing::plot_radar_units(contacts.units, map, visible, position, draw, append);
-    plot_shots(game, contacts, map, target, display.pixels);
+    RadarMinimapContext minimap_context{&game, &radar, &display};
+    const auto minimap_source = radar_minimap_source(minimap_context);
+    oa::present::drawing::compose_radar_frame(
+        minimap_source,
+        {display.pixels.pixels(target), target.pitch, target.width, target.height},
+        nullptr,
+        contacts.units,
+        map,
+        visible,
+        position,
+        draw,
+        append,
+        [&](uint8_t shot) { plot_shots(game, contacts, map, target, display.pixels, shot); }
+    );
     upload(display, radar.final_texture);
 }
 

@@ -7,6 +7,8 @@
 // for an unset map, and a seeded sweep whose digest pins what the camera
 // does today.
 
+#include "minimap_fixture.hpp"
+
 #include "oa/present/world_renderer/world_camera.hpp"
 #include "oa/core/map_plot.h"
 #include "oa/present/world_renderer/world_radar.hpp"
@@ -87,7 +89,8 @@ void size_radar(oa::Game& game) {
     wr::RadarSurfaces surfaces{};
     wr::RadarSurfaceHost host{};
     host.create_surface = decline_surface;
-    wr::radar_build_picture(game, surfaces, wr::RadarPictureSource{}, host);
+    TestMap map{game};
+    wr::radar_build_picture(game, surfaces, map.minimap(), nullptr, host);
 }
 
 /// Sets a Game block's map and view sizes, with the view cells they cover.

@@ -3,6 +3,7 @@
 
 // Match chrome, side HUD, resource readout, fog and minimap.
 #include "oa/app/runtime.hpp"
+#include "ta_render_profile.hpp"
 
 #include "oa/present/colour_vision/colour_vision.hpp"
 #include "oa/present/gaf_sprites.hpp"
@@ -1606,7 +1607,9 @@ void Runtime::blit_match_minimap() {
     if (pic_w <= 0 || pic_h <= 0)
         return;
     run_radar_ticks();
-    oa::present::world_renderer::radar_draw(game, radar.surfaces, *radar.well);
+    oa::present::world_renderer::radar_draw(
+        game, radar.surfaces, *radar.well, *render_profile().minimap
+    );
     const int off_x = game.radar_offset_x;
     const int off_y = game.radar_offset_y;
     renderer::Surface mini;

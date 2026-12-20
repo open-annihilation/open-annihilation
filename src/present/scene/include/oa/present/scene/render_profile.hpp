@@ -7,6 +7,8 @@
 // to draw, is not here.
 #pragma once
 
+#include "oa/present/scene/minimap_source.hpp"
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -88,6 +90,10 @@ struct GameRenderProfile {
 
     ModelPolicy model{}; ///< left alone, no light: every lit face reads row 0
     FogLook fog{};       ///< left alone, ground never seen is black
+
+    /// The game's minimap picture and radar colours, read by the shared
+    /// radar compositor. Null: the game has no minimap.
+    const scene::MinimapSource* minimap{};
 };
 
 } // namespace oa::present

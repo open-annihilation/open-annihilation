@@ -98,7 +98,8 @@ void draw_projectiles(
     const World& world,
     ::oa::Surface& target,
     const RadarSprites& sprites,
-    const RadarContactHost& host
+    const RadarContactHost& host,
+    uint8_t shot_colour
 ) noexcept {
     const Game& game = world.game;
     if (world.projectiles == nullptr)
@@ -120,7 +121,7 @@ void draw_projectiles(
         if ((weapon->flags & radar_icon_weapon_flags) == 0) {
             if ((weapon->flags & OA_WEAPON_FLAG_NO_RADAR) == 0 &&
                 (seen || shot.owner_index == viewer))
-                ::oa::present::draw_point(&target, x, y, game_ui_color(game, ui_color_radar_marks));
+                ::oa::present::draw_point(&target, x, y, shot_colour);
             continue;
         }
         const Unit* source = world_unit(&world, shot.source);
@@ -170,65 +171,95 @@ void radar_init_surfaces(
     game.radar_blink_flags = static_cast<uint16_t>(game.radar_blink_flags & ~radar_flag_blink);
 }
 
+scene::MinimapPicture radar_map_picture(
+    const Game& game,
+    const RadarPictureSource& map,
+    std::vector<uint8_t>& mosaic,
+    int32_t width,
+    int32_t height
+) {
+    scene::MinimapPicture picture;
+    const int32_t map_w = game.map_pixel_width;
+    const int32_t map_h = game.map_pixel_height;
+    if (width <= 0 || height <= 0 || map_w <= 0 || map_h <= 0)
+        return picture;
+    if (map.minimap != nullptr) {
+        picture.width = width * 2;
+        picture.height = height * 2;
+        picture.stride = map.minimap_stride;
+        picture.indices = {
+            map.minimap,
+            static_cast<std::size_t>(picture.stride) *
+                    static_cast<std::size_t>(picture.height - 1) +
+                static_cast<std::size_t>(picture.width)
+        };
+        return picture;
+    }
+    if (map.tile_map == nullptr || map.tile_pixels == nullptr)
+        return picture;
+    const auto fit = drawing::fit_radar(map_w, map_h, width, height);
+    const int32_t mosaic_w = fit.width * 2;
+    const int32_t mosaic_h = fit.height * 2;
+    mosaic.resize(static_cast<std::size_t>(mosaic_w) * static_cast<std::size_t>(mosaic_h));
+    const int32_t tiles_per_row = game.map_width / 2;
+    auto out = mosaic.begin();
+    for (int32_t y = 0; y < mosaic_h; ++y) {
+        const int32_t map_y = map_h * y / mosaic_h;
+        for (int32_t x = 0; x < mosaic_w; ++x) {
+            const int32_t map_x = map_w * x / mosaic_w;
+            int32_t tile =
+                map.tile_map
+                    [tiles_per_row * (map_y / radar_tile_pixels) + map_x / radar_tile_pixels];
+            if (tile >= map.tile_count)
+                tile = 0;
+            *out++ =
+                map.tile_pixels
+                    [(tile * radar_tile_pixels + map_y % radar_tile_pixels) * radar_tile_pixels +
+                     map_x % radar_tile_pixels];
+        }
+    }
+    picture.width = mosaic_w;
+    picture.height = mosaic_h;
+    picture.stride = mosaic_w;
+    picture.indices = mosaic;
+    return picture;
+}
+
 void radar_build_picture(
     Game& game,
     RadarSurfaces& surfaces,
-    const RadarPictureSource& source,
+    const scene::MinimapSource& minimap,
+    const ::oa::present::DisplayContext* display,
     const RadarSurfaceHost& host
 ) noexcept {
     const int32_t map_w = game.map_pixel_width;
     const int32_t map_h = game.map_pixel_height;
     if (map_w <= 0 || map_h <= 0 || host.create_surface == nullptr)
         return;
-    const auto fit = drawing::fit_radar(map_w, map_h, radar_picture_size, radar_picture_size);
-    const int32_t width = fit.width;
-    const int32_t height = fit.height;
+    // The halving takes the picture's own size, so the size fitted is not needed.
+    const auto halve = [&](const scene::MinimapPicture& picture,
+                           const drawing::RadarFit&,
+                           const drawing::RadarFit& fit) {
+        surfaces.picture =
+            host.create_surface(host.user, radar_picture_name, fit.width, fit.height);
+        if (surfaces.picture == nullptr || display == nullptr || picture.indices.empty())
+            return;
+        Sprite halved{};
+        ::oa::present::sprite_from_surface(halved, *surfaces.picture);
+        // The halving steps rows by the sprite's width.
+        Sprite doubled{};
+        doubled.width = static_cast<uint16_t>(picture.stride);
+        doubled.height = static_cast<uint16_t>(picture.height);
+        doubled.data = const_cast<uint8_t*>(picture.indices.data());
+        ::oa::present::blend_downsample_sprite(*display, doubled, halved);
+    };
+    const auto fit = drawing::place_radar_picture(
+        minimap, map_w, map_h, radar_picture_size, radar_picture_size, halve
+    );
     game.radar_offset_x = static_cast<int16_t>(fit.x);
     game.radar_offset_y = static_cast<int16_t>(fit.y);
-    game.radar_width = static_cast<int16_t>(width);
-    game.radar_height = static_cast<int16_t>(height);
-    surfaces.picture = host.create_surface(host.user, radar_picture_name, width, height);
-    if (surfaces.picture == nullptr || source.display == nullptr)
-        return;
-    Sprite halved{};
-    ::oa::present::sprite_from_surface(halved, *surfaces.picture);
-    if (source.minimap != nullptr) {
-        Sprite minimap{};
-        minimap.width = static_cast<uint16_t>(source.minimap_stride);
-        minimap.height = static_cast<uint16_t>(height * 2);
-        minimap.data = const_cast<uint8_t*>(source.minimap);
-        ::oa::present::blend_downsample_sprite(*source.display, minimap, halved);
-        return;
-    }
-    if (source.tile_map == nullptr || source.tile_pixels == nullptr)
-        return;
-    const int32_t temp_w = width * 2;
-    const int32_t temp_h = height * 2;
-    ::oa::Surface* temp = host.create_surface(host.user, radar_temp_name, temp_w, temp_h);
-    if (temp == nullptr)
-        return;
-    const int32_t tiles_per_row = game.map_width / 2;
-    for (int32_t y = 0; y < temp_h; ++y) {
-        const int32_t map_y = map_h * y / temp_h;
-        uint8_t* out = temp->pixels + y * temp->pitch;
-        for (int32_t x = 0; x < temp_w; ++x) {
-            const int32_t map_x = map_w * x / temp_w;
-            int32_t tile =
-                source.tile_map
-                    [tiles_per_row * (map_y / radar_tile_pixels) + map_x / radar_tile_pixels];
-            if (tile >= source.tile_count)
-                tile = 0;
-            out[x] =
-                source.tile_pixels
-                    [(tile * radar_tile_pixels + map_y % radar_tile_pixels) * radar_tile_pixels +
-                     map_x % radar_tile_pixels];
-        }
-    }
-    Sprite mosaic{};
-    ::oa::present::sprite_from_surface(mosaic, *temp);
-    ::oa::present::blend_downsample_sprite(*source.display, mosaic, halved);
-    if (host.free_surface != nullptr)
-        host.free_surface(host.user, temp);
+    game.radar_width = static_cast<int16_t>(fit.width);
+    game.radar_height = static_cast<int16_t>(fit.height);
 }
 
 void radar_free_surfaces(RadarSurfaces& surfaces, const RadarSurfaceHost& host) noexcept {
@@ -290,7 +321,10 @@ void radar_read_sight(
 }
 
 void radar_fill_mapped(
-    Game& game, const RadarSurfaces& surfaces, const RadarMapInputs& inputs
+    Game& game,
+    const RadarSurfaces& surfaces,
+    const RadarMapInputs& inputs,
+    const scene::MinimapSource& minimap_source
 ) noexcept {
     if ((game.radar_blink_flags & radar_flag_mapped_dirty) == 0)
         return;
@@ -300,7 +334,6 @@ void radar_fill_mapped(
         inputs.coverage == nullptr || inputs.gray_table == nullptr)
         return;
     const auto viewer_bit = static_cast<uint16_t>(1U << (game.viewpoint_player & 0x1f));
-    const auto unexplored = game_ui_color(game, ui_color_unexplored);
     drawing::map_radar_picture(
         surfaces.mapped->pixels,
         game.radar_width,
@@ -311,7 +344,7 @@ void radar_fill_mapped(
         game.map_width / 2,
         game.map_height / 2,
         viewer_bit,
-        unexplored,
+        minimap_source,
         inputs.sight_grid,
         inputs.coverage,
         inputs.gray_table
@@ -324,7 +357,8 @@ uint32_t radar_compose_final(
     const RadarSurfaces& surfaces,
     const RadarSprites& sprites,
     const RadarContactHost& host,
-    std::span<RadarHotUnit> hot_units
+    std::span<RadarHotUnit> hot_units,
+    const scene::MinimapSource& minimap_source
 ) noexcept {
     Game& game = world.game;
     uint32_t listed = 0;
@@ -332,7 +366,6 @@ uint32_t radar_compose_final(
         game.map_pixel_width == 0 || game.map_pixel_height == 0)
         return listed;
     ::oa::Surface& target = *surfaces.final_image;
-    ::oa::present::blit_surface(&target, surfaces.mapped, 0, 0);
     const auto full_radar = (game.console_flags & console_flag_full_radar) != 0;
     const bool limited = (game.visibility_flags & visibility_flags_radar_limited) != 0;
     const auto viewer = game.viewpoint_player;
@@ -370,20 +403,37 @@ uint32_t radar_compose_final(
         if (listed < hot_units.size())
             hot_units[listed++] = {unit.id, x, y};
     };
-    drawing::plot_radar_units(
+    const drawing::Plane<uint8_t> target_plane{
+        target.pixels, target.pitch, target.width, target.height
+    };
+    const drawing::Plane<uint8_t> mapped_plane{
+        surfaces.mapped->pixels,
+        surfaces.mapped->pitch,
+        surfaces.mapped->width,
+        surfaces.mapped->height
+    };
+    drawing::compose_radar_frame(
+        minimap_source,
+        target_plane,
+        &mapped_plane,
         std::span<const Unit>{world.units, world.unit_slot_count},
         projection(game),
         visible,
         [](const Unit& unit) { return unit.position; },
         draw,
-        append
+        append,
+        [&](uint8_t shot_colour) { draw_projectiles(world, target, sprites, host, shot_colour); }
     );
-    draw_projectiles(world, target, sprites, host);
     game.radar_blink_flags = static_cast<uint16_t>(game.radar_blink_flags | radar_flag_redraw);
     return listed;
 }
 
-void radar_draw(Game& game, const RadarSurfaces& surfaces, ::oa::Surface& target) noexcept {
+void radar_draw(
+    Game& game,
+    const RadarSurfaces& surfaces,
+    ::oa::Surface& target,
+    const scene::MinimapSource& minimap_source
+) noexcept {
     if ((game.radar_blink_flags & radar_flag_redraw) == 0)
         return;
     game.radar_blink_flags = static_cast<uint16_t>(game.radar_blink_flags & ~radar_flag_redraw);
@@ -403,7 +453,7 @@ void radar_draw(Game& game, const RadarSurfaces& surfaces, ::oa::Surface& target
     marked.x2 = std::clamp(marked.x2, left, right);
     marked.y1 = std::clamp(marked.y1, top, bottom);
     marked.y2 = std::clamp(marked.y2, top, bottom);
-    ::oa::present::draw_rect_outline(&target, marked, game_ui_color(game, ui_color_radar_marks));
+    ::oa::present::draw_rect_outline(&target, marked, minimap_source.shot);
 }
 
 void radar_step_blink(Game& game) noexcept {

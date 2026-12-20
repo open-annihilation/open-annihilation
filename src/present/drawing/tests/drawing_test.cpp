@@ -12,6 +12,8 @@
 #include "oa/present/display.hpp"
 #include "oa/present/drawing/caption_layout.hpp"
 #include "oa/present/drawing/copy.hpp"
+#include "oa/present/drawing/radar.hpp"
+#include "oa/present/scene/minimap_source.hpp"
 #include "oa/present/drawing/display.hpp"
 #include "oa/present/drawing/rle.hpp"
 #include "oa/present/drawing/sprite.hpp"
@@ -838,6 +840,162 @@ void check_caption_layout() {
     OA_CHECK(rows.size() == 2 && rows[0] == "ab" && rows[1] == "cd");
 }
 
+void check_radar_compositor() {
+    // A source whose picture and colours the compositor asks for.
+    struct FakeMap {
+        std::array<uint8_t, 8> indices{1, 2, 3, 4, 5, 6, 7, 8};
+        int32_t asked_width{};
+        int32_t asked_height{};
+    };
+
+    FakeMap fake;
+    oa::present::scene::MinimapSource source;
+    source.context = &fake;
+    source.picture = [](void* context, int32_t width, int32_t height) {
+        auto& map = *static_cast<FakeMap*>(context);
+        map.asked_width = width;
+        map.asked_height = height;
+        return oa::present::scene::MinimapPicture{map.indices, 4, 2, 4};
+    };
+    source.unexplored = 7;
+    source.empty = 9;
+    source.shot = 20;
+
+    // The sight sampling colours a never-seen cell with the source's
+    // unexplored index (7), an explored cell in sight with its picture
+    // pixel and an explored cell out of sight greyed.
+    const std::array<uint16_t, 4> mapped_cells{1, 1, 0, 0};
+    const std::array<uint8_t, 4> coverage{1, 0, 0, 0};
+    std::array<uint8_t, 256> grey{};
+    for (std::size_t i = 0; i < grey.size(); ++i)
+        grey[i] = static_cast<uint8_t>(i + 100);
+    std::array<uint8_t, 4> sighted{};
+    drawing::map_radar_picture(
+        sighted.data(),
+        4,
+        fake.indices.data(),
+        4,
+        4,
+        1,
+        4,
+        1,
+        1,
+        source,
+        mapped_cells.data(),
+        coverage.data(),
+        grey.data()
+    );
+    OA_CHECK(sighted[0] == 1 && sighted[1] == 102 && sighted[2] == 7 && sighted[3] == 7);
+
+    // The compositor asks the source for a picture of the panel's size, fits
+    // it and hands both to the scaling step. This picture is not square, so
+    // the map's proportions (1 to 4) do not matter.
+    int32_t scaled = 0;
+    auto fit = drawing::place_radar_picture(
+        source,
+        10,
+        40,
+        6,
+        4,
+        [&](const oa::present::scene::MinimapPicture& picture,
+            const drawing::RadarFit& shown,
+            const drawing::RadarFit& placed) {
+            ++scaled;
+            OA_CHECK(picture.indices.data() == fake.indices.data() && picture.stride == 4);
+            OA_CHECK(shown.width == 4 && shown.height == 2);
+            OA_CHECK(placed.y == 0 && placed.width == 6 && placed.height == 3);
+        }
+    );
+    OA_CHECK(fake.asked_width == 6 && fake.asked_height == 4 && scaled == 1);
+    OA_CHECK(fit.x == 0 && fit.y == 0 && fit.width == 6 && fit.height == 3);
+
+    // A square picture shows the map as far as the map's proportions reach.
+    source.picture = [](void* context, int32_t, int32_t) {
+        auto& map = *static_cast<FakeMap*>(context);
+        return oa::present::scene::MinimapPicture{std::span{map.indices}.first(4), 2, 2, 2};
+    };
+    fit = drawing::place_radar_picture(
+        source, 10, 20, 8, 8, [](const auto&, const drawing::RadarFit& shown, const auto&) {
+            OA_CHECK(shown.width == 1 && shown.height == 2);
+        }
+    );
+    OA_CHECK(fit.x == 2 && fit.y == 0 && fit.width == 4 && fit.height == 8);
+
+    // With no picture the map's own size is fitted.
+    source.picture = [](void*, int32_t, int32_t) { return oa::present::scene::MinimapPicture{}; };
+    fit = drawing::place_radar_picture(
+        source,
+        40,
+        10,
+        8,
+        8,
+        [](const oa::present::scene::MinimapPicture& picture,
+           const drawing::RadarFit& shown,
+           const auto&) {
+            OA_CHECK(picture.indices.empty());
+            OA_CHECK(shown.x == 0 && shown.y == 0 && shown.width == 40 && shown.height == 10);
+        }
+    );
+    OA_CHECK(fit.x == 0 && fit.y == 3 && fit.width == 8 && fit.height == 2);
+
+    // The view box projects the camera's corner and its span.
+    const auto box = drawing::radar_view_box(32, 16, 2, 1, 16, 6, 3, 96, 48, 10, 20, 1, 2);
+    OA_CHECK(box.x == 13 && box.y == 23 && box.width == 2 && box.height == 1);
+
+    // Composing over a mapped picture copies it, plots the visible contact
+    // and then draws shots in the source's shot index; composing apart
+    // from it fills with the source's empty index.
+    struct Contact {
+        int32_t x{};
+        bool visible{};
+    };
+
+    const std::array<Contact, 2> contacts{{{0x10000, true}, {0x20000, false}}};
+    std::array<uint8_t, 24> mapped{};
+    mapped.fill(4);
+    std::array<uint8_t, 24> frame{};
+    const drawing::Plane<uint8_t> mapped_plane{mapped.data(), 6, 6, 4};
+    const drawing::Plane<uint8_t> frame_plane{frame.data(), 6, 6, 4};
+    const drawing::RadarProjection projection{6, 3, 6, 3, 0, 1, 10, 20};
+    int32_t drawn = 0;
+    int32_t appended = 0;
+    uint8_t shot_colour = 0;
+    const auto compose = [&](const drawing::Plane<uint8_t>* base) {
+        drawing::compose_radar_frame(
+            source,
+            frame_plane,
+            base,
+            std::span<const Contact>{contacts},
+            projection,
+            [](const Contact& contact) { return contact.visible; },
+            [](const Contact& contact) {
+                struct Point {
+                    int32_t x, y, z;
+                };
+                return Point{contact.x, 0, 0};
+            },
+            [&](const Contact&, int32_t x, int32_t y) {
+                ++drawn;
+                frame[static_cast<std::size_t>(y) * 6 + static_cast<std::size_t>(x)] = 30;
+            },
+            [&](const Contact&, int32_t x, int32_t y) {
+                ++appended;
+                OA_CHECK(x == 11 && y == 21);
+            },
+            [&](uint8_t colour) { shot_colour = colour; }
+        );
+    };
+    compose(&mapped_plane);
+    OA_CHECK(frame[0] == 4 && drawn == 1 && appended == 1 && shot_colour == 20);
+    OA_CHECK(frame[1 * 6 + 1] == 30);
+    frame.fill(0);
+    drawn = 0;
+    appended = 0;
+    shot_colour = 0;
+    compose(nullptr);
+    OA_CHECK(frame[0] == 9 && frame[1 * 6 + 1] == 30 && drawn == 1 && shot_colour == 20);
+}
+
 } // namespace
 
 int main() {
@@ -853,5 +1011,6 @@ int main() {
     check_game_entry_points();
     check_band_and_display_target();
     check_caption_layout();
+    check_radar_compositor();
     return oa::test::check_exit_status();
 }

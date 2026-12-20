@@ -12,6 +12,7 @@
 #include <cstring>
 #include <span>
 #include <string_view>
+#include <vector>
 
 namespace {
 namespace hud = oa::kingdoms::ui::hud;
@@ -659,6 +660,10 @@ struct Image {
     }
 };
 
+/// The references naming the two map pictures' pixels, clear of the surfaces' own.
+constexpr oa_ref32 mini_pixels_slot = 0xfffffff0u;
+constexpr oa_ref32 large_pixels_slot = 0xfffffff1u;
+
 /// Replays the renderer and picture store while the HUD builds its surfaces.
 struct Store {
     std::span<const RadarPicturesCall> calls;
@@ -666,6 +671,8 @@ struct Store {
     KingdomsTerrainTileSet tiles{};
     core::Picture mini{};
     core::Picture large{};
+    std::vector<uint8_t> mini_pixels{};
+    std::vector<uint8_t> large_pixels{};
     std::array<Image, 3> images{};
     std::size_t created{};
     hud::Radar* radar{};
@@ -781,12 +788,20 @@ struct Store {
         result.display.pixels.context = this;
         result.display.pixels.refer = [](void* context, const void* address) {
             auto& self = *static_cast<Store*>(context);
+            if (address == self.mini_pixels.data())
+                return self.mini.data;
+            if (address == self.large_pixels.data())
+                return self.large.data;
             auto& item = self.images.at(self.created - 1);
             OA_CHECK(address == item.block || address == item.plane());
             return address == item.block ? item.header : item.pixels;
         };
         result.display.pixels.resolve = [](void* context, oa_ref32 slot) {
             auto& self = *static_cast<Store*>(context);
+            if (slot == self.mini.data)
+                return self.mini_pixels.data();
+            if (slot == self.large.data)
+                return self.large_pixels.data();
             const auto call = self.next(radar_pictures_calls_fill);
             auto& item = self.images.at(
                 static_cast<std::size_t>(call.arguments[0].buffer - radar_pictures_picture)
@@ -822,8 +837,10 @@ struct Store {
             OA_CHECK(call.arguments[0].buffer == radar_pictures_picture);
             OA_CHECK(
                 call.arguments[1].buffer ==
-                (&source == &self.mini ? radar_pictures_mini : radar_pictures_large)
+                (source.data == self.mini.data ? radar_pictures_mini : radar_pictures_large)
             );
+            const auto& drawn = source.data == self.mini.data ? self.mini : self.large;
+            OA_CHECK(std::memcmp(&source, &drawn, sizeof(source)) == 0);
             OA_CHECK(x == call.arguments[2].offset && y == call.arguments[3].offset);
             const auto bits = [&](int index) {
                 return static_cast<uint64_t>(call.arguments[index].offset) |
@@ -895,6 +912,13 @@ void run(const RadarPicturesCase& row) {
     store.mini.height = row.mini_height;
     store.large.width = row.large_width;
     store.large.height = row.large_height;
+    const auto area = [](const core::Picture& picture) {
+        return static_cast<std::size_t>(picture.width) * picture.height;
+    };
+    store.mini_pixels.resize(area(store.mini));
+    store.large_pixels.resize(area(store.large));
+    store.mini.data = mini_pixels_slot;
+    store.large.data = large_pixels_slot;
     // The three returned buffers occupy consecutive aligned slots.
     OA_CHECK(expected.final_surface == expected.picture_surface + 256u);
     OA_CHECK(expected.mapped_surface == expected.final_surface + 256u);

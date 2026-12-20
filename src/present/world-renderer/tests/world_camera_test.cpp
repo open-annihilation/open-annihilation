@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
+#include "minimap_fixture.hpp"
+
 #include "oa/present/world_renderer/world_camera.hpp"
 #include "oa/present/world_renderer/world_radar.hpp"
 #include "oa/test/check.hpp"
@@ -348,14 +350,14 @@ void test_radar() {
     sight[1] = 0x3;
     coverage[1] = 1; // explored and covered
     sight[5] = 0x1;  // explored only by player 0
-    wr::radar_fill_mapped(*game, surfaces, {sight, coverage, gray});
+    wr::radar_fill_mapped(*game, surfaces, {sight, coverage, gray}, TestMap{*game}.minimap());
     const auto* mapped = surfaces.mapped->pixels;
     OA_CHECK(mapped[0] == (0x40 ^ 0x80));
     OA_CHECK(mapped[1] == 0x41);
     OA_CHECK(mapped[2] == 0x11 && mapped[5] == 0x11);
     OA_CHECK(game->radar_blink_flags == wr::radar_flag_redraw);
     surfaces.mapped->pixels[0] = 0;
-    wr::radar_fill_mapped(*game, surfaces, {sight, coverage, gray});
+    wr::radar_fill_mapped(*game, surfaces, {sight, coverage, gray}, TestMap{*game}.minimap());
     OA_CHECK(surfaces.mapped->pixels[0] == 0); // clean: no rebuild
 
     wr::radar_free_surfaces(surfaces, host);

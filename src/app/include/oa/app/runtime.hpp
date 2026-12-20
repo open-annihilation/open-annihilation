@@ -18274,6 +18274,13 @@ class Runtime final : public menu::Host,
     /// std::runtime_error listing every case that differs.
     void check_radar_orders();
 
+    /// Checks, on the match check_radar_orders plays, that a shot's dot and the view rectangle
+    /// on the radar take the match's mark colour as each colour-vision mode changes it, and that
+    /// the render profile's minimap source gives the map's picture at any time.
+    ///
+    /// @param shooter slot of a unit of the view player's, which the shot comes from
+    void check_radar_mark_colours(uint16_t shooter);
+
     /// Checks what the open megamap draws, on the match check_megamap_clicks
     /// plays: its terrain takes only colours the map's tiles use; only the
     /// indestructible features that cannot be reclaimed change the terrain
@@ -24457,6 +24464,9 @@ class Runtime final : public menu::Host,
         /// kept under ui.megamap's enhanced minimap (enhance_radar_picture);
         /// empty otherwise.
         std::vector<uint8_t> game_picture{};
+        /// The map's tiles at twice the radar's size, where the map file
+        /// carries no minimap to draw it from (minimap_picture).
+        std::vector<uint8_t> mosaic{};
 
         /// Frees the radar surfaces and well.
         void release();
@@ -24473,6 +24483,23 @@ class Runtime final : public menu::Host,
     /// screen sets on the 640x480 screen. As the camera setter does, a moved view
     /// asks the radar for a redraw once its rectangle is refreshed.
     void bind_match_view();
+
+    /// Fills the render profile's minimap source: its picture is minimap_picture, and its
+    /// palette indices are the match's interface colours as they stand.
+    ///
+    /// render_profile() does so at each call, so a colour-vision mode chosen in a match
+    /// reaches the radar's marks at once.
+    ///
+    /// @param[out] minimap the source
+    void bind_minimap(oa::present::scene::MinimapSource& minimap);
+
+    /// Gives the match map's picture for a radar panel: the map file's minimap where it is at
+    /// least twice the panel each way, else a mosaic of the map's tiles.
+    ///
+    /// @param width columns of the panel
+    /// @param height rows of the panel
+    /// @return the picture, valid until the next call or the next map; empty without a match
+    [[nodiscard]] oa::present::scene::MinimapPicture minimap_picture(int32_t width, int32_t height);
 
     /// Builds the radar surfaces over the match's Game block the first time the match is drawn (at
     /// load).

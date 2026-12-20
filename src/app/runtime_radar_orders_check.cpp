@@ -7,9 +7,13 @@
 // both interface types, for every armed command and the default order,
 // over open ground, the dots of own, allied and enemy units and features on
 // mapped and unmapped ground, through synthetic SDL input on a skirmish.
+// First the colour of the radar's own marks, as a colour-vision mode turned on
+// in the match changes it.
 #include "oa/app/runtime.hpp"
+#include "ta_render_profile.hpp"
 #include "oa/core/map_plot.h"
 #include "oa/data/mission_types.hpp"
+#include "oa/present/colour_vision/colour_vision.hpp"
 #include "oa/sim/feature_runtime.hpp"
 #include "oa/sim/map_runtime/feature_defs.hpp"
 
@@ -99,6 +103,116 @@ struct Expected {
 
 } // namespace
 
+void Runtime::check_radar_mark_colours(uint16_t shooter) {
+    namespace vision = oa::present::colour_vision;
+    namespace wr = oa::present::world_renderer;
+    auto& radar = radar_state_;
+    auto& world = match_->state();
+    auto& game = world.game;
+    require(
+        radar.built_for == &world && radar.surfaces.final_image != nullptr && radar.well != nullptr,
+        "the radar is not built"
+    );
+    // A shot that shows as a dot.
+    oa::Projectile shot{};
+    for (uint32_t index = 0; shot.def == 0 && index < OA_WEAPON_DEF_COUNT; ++index)
+        if (game.weapon_defs[index].range != 0 &&
+            (game.weapon_defs[index].flags &
+             (wr::radar_icon_weapon_flags | OA_WEAPON_FLAG_NO_RADAR)) == 0)
+            shot.def = static_cast<oa_ref32>(index) + 1U;
+    require(shot.def != 0, "no weapon's shot shows as a dot");
+    shot.owner_index = game.viewpoint_player;
+    shot.source = oa::oa_unit_ref_from_slot(shooter);
+    shot.position = {
+        (game.map_pixel_width / 2) << 16, int32_t{0}, (game.map_pixel_height / 2) << 16
+    };
+
+    // The palette index the shot's dot and the view rectangle are drawn in.
+    const auto drawn_marks = [&] {
+        const auto& final_image = *radar.surfaces.final_image;
+        const auto size = static_cast<std::size_t>(final_image.pitch) *
+                          static_cast<std::size_t>(final_image.height);
+        const int32_t shots = game.projectile_count;
+        const oa::Projectile first = world.projectiles[0];
+        game.projectile_count = 0;
+        compose_radar_final();
+        const std::vector<uint8_t> without(final_image.pixels, final_image.pixels + size);
+        world.projectiles[0] = shot;
+        game.projectile_count = 1;
+        compose_radar_final();
+        const std::vector<uint8_t> with(final_image.pixels, final_image.pixels + size);
+        world.projectiles[0] = first;
+        game.projectile_count = shots;
+        compose_radar_final();
+        blit_match_minimap();
+        std::vector<uint8_t> dots;
+        for (std::size_t at = 0; at < size; ++at)
+            if (with[at] != without[at])
+                dots.push_back(with[at]);
+        require(dots.size() == 1, "the shot is not one dot on the radar");
+        const int32_t column = std::clamp<int32_t>(
+            game.radar_view_rect.x1, game.radar_offset_x, game.radar_offset_x + game.radar_width - 1
+        );
+        const int32_t row = std::clamp<int32_t>(
+            game.radar_view_rect.y1,
+            game.radar_offset_y,
+            game.radar_offset_y + game.radar_height - 1
+        );
+        return std::pair{dots.front(), radar.well->pixels[row * radar.well->pitch + column]};
+    };
+    const auto kept = preference_values_;
+    const auto set_mode = [&](vision::Mode mode) {
+        preference_values_[std::string(vision::kColourVisionKey)] = vision::mode_name(mode);
+        apply_colour_vision();
+        return game.ui_colors[wr::ui_color_radar_marks];
+    };
+    const auto check_marks = [&](uint8_t expected, const std::string& when) {
+        const auto [dot, rectangle] = drawn_marks();
+        require(
+            dot == expected && rectangle == expected,
+            "with colour vision " + when + " the radar's marks are colour " +
+                std::to_string(expected) + ", and the shot's dot is " + std::to_string(dot) +
+                " and the view rectangle " + std::to_string(rectangle)
+        );
+    };
+    const auto own = set_mode(vision::Mode::off);
+    check_marks(own, "off");
+    int changed = 0;
+    for (const auto mode :
+         {vision::Mode::protanopia,
+          vision::Mode::deuteranopia,
+          vision::Mode::tritanopia,
+          vision::Mode::achromatopsia}) {
+        const auto marks = set_mode(mode);
+        changed += marks != own;
+        check_marks(marks, std::string(vision::mode_name(mode)));
+    }
+    require(changed != 0, "no colour-vision mode changes the radar's marks");
+    preference_values_ = kept;
+    apply_colour_vision();
+    check_marks(game.ui_colors[wr::ui_color_radar_marks], "as it was");
+
+    // Ground never seen takes the match's own colour as well.
+    const uint8_t unexplored = game.ui_colors[wr::ui_color_unexplored];
+    const auto other = static_cast<uint8_t>(unexplored + 1U);
+    game.ui_colors[wr::ui_color_unexplored] = other;
+    const uint8_t given = render_profile().minimap->unexplored;
+    game.ui_colors[wr::ui_color_unexplored] = unexplored;
+    require(given == other, "the minimap source keeps an old colour for unexplored ground");
+
+    // The source gives the picture whenever it is asked, not only as the
+    // radar is built.
+    const auto& minimap = *render_profile().minimap;
+    const auto picture =
+        minimap.picture(minimap.context, wr::radar_picture_size, wr::radar_picture_size);
+    require(
+        !picture.indices.empty() && picture.width > 0 && picture.height > 0,
+        "the minimap source gives no picture after the radar is built"
+    );
+    std::cout << "radar order check: ok, the radar's marks follow " << changed
+              << " colour-vision modes\n";
+}
+
 void Runtime::check_radar_orders() {
     namespace orders = oa::sim::match_runtime;
     if (sdl_.renderer == nullptr || sdl_.window == nullptr)
@@ -154,6 +268,7 @@ void Runtime::check_radar_orders() {
     // The layout: the units on a grid from the commander toward the map's
     // middle, far enough apart that each has its own dot on the radar.
     render_match_surface();
+    check_radar_mark_colours(commander);
     const auto radar_source_left = game_screen_point(
         static_cast<float>(radar_picture_.x), static_cast<float>(radar_picture_.y)
     );

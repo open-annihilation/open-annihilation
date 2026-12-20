@@ -31,6 +31,8 @@ A member arrives with the first backend that reads it.
 
 `model` is the light and its scale. Left alone there is no light, so a game with lit models sets it. `fog.unexplored` is the colour of ground never seen, black when left alone.
 
+`minimap` (`oa/present/scene/minimap_source.hpp`, `oa::present::scene::MinimapSource`) is the game's map picture and radar colours for the shared radar compositor, `oa/present/drawing/radar.hpp`. `place_radar_picture` asks it for the picture, fits that to the panel and hands both to the game's own scaling step. Its palette indices are ground never seen, a pixel with nothing on it and a shot's dot; the game keeps them current. Null: no minimap. Contact marks are not here: each game draws its own sprites through the compositor's draw step.
+
 The game owns the profile and everything it points to, for as long as a match draws with it. It changes them only between frames.
 
 ## The frame

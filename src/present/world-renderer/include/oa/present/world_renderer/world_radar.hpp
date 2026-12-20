@@ -11,6 +11,7 @@
 #include "oa/core/world.h"
 #include "oa/present/display.hpp"
 #include "oa/present/gaf_sprites.hpp"
+#include "oa/present/scene/minimap_source.hpp"
 #include "oa/present/surface.h"
 #include "oa/present/world_renderer/world_fog.hpp"
 #include "oa/sim/visibility_state.hpp"
@@ -25,8 +26,7 @@ namespace oa::present::world_renderer {
 inline constexpr int16_t radar_blink_reload = 7;
 inline constexpr char radar_final_name[] = "radar composed image";
 inline constexpr char radar_mapped_name[] = "radar mapped layer";
-inline constexpr char radar_picture_name[] = "radar map picture";  // ? surface name
-inline constexpr char radar_temp_name[] = "radar picture scratch"; // ? surface name
+inline constexpr char radar_picture_name[] = "radar map picture"; // ? surface name
 // Edge of the square the radar picture is aspect-fitted into.
 inline constexpr int32_t radar_picture_size = 0x7e;
 inline constexpr int32_t radar_tile_pixels = 0x20;
@@ -60,8 +60,6 @@ struct RadarPictureSource {
     const uint8_t* tile_pixels = nullptr; // the tile set's pixels, 32x32 bytes per tile
     const uint8_t* minimap = nullptr;
     int32_t minimap_stride = 0; // minimap picture width in bytes
-    // Supplies the pair-mix (alpha) table the halving pass reads.
-    const ::oa::present::DisplayContext* display = nullptr;
 };
 
 struct RadarSurfaces {
@@ -102,21 +100,45 @@ void radar_init_surfaces(
     Game& game, RadarSurfaces& surfaces, const RadarSurfaceHost& host
 ) noexcept;
 
+/// Gives the map's picture at twice a panel's size, as the game's
+/// MinimapSource does: the halving of radar_build_picture takes it to the
+/// panel's.
+///
+/// The minimap's top left square of twice the panel, or a mosaic of the tiles
+/// at twice the fitted size when the map carries none.
+///
+/// @param game game block holding the map's size
+/// @param map map picture data
+/// @param[in,out] mosaic holds the mosaic where one is drawn; kept by the caller
+///     for as long as the picture is read
+/// @param width columns of the panel
+/// @param height rows of the panel
+/// @return the picture; empty when `map` holds neither
+[[nodiscard]] scene::MinimapPicture radar_map_picture(
+    const Game& game,
+    const RadarPictureSource& map,
+    std::vector<uint8_t>& mosaic,
+    int32_t width,
+    int32_t height
+);
+
 /// Builds the radar terrain picture.
 ///
-/// Aspect-fits the map into the radar square, stores the centring offsets and
-/// picture size in the Game block, then builds `surfaces.picture` by halving the
-/// minimap, or a temporary full-size tile mosaic when the map carries none,
-/// through the display's pair-mix table.
+/// Asks the minimap source for the map's picture and fits it into the radar
+/// square, stores the centring offsets and picture size in the Game block,
+/// then builds `surfaces.picture` by halving the picture through the
+/// display's pair-mix table.
 ///
 /// @param[in,out] game game block receiving the radar size and offsets
 /// @param[in,out] surfaces radar surfaces; `picture` is set
-/// @param source map picture data and pair-mix table
+/// @param minimap the game's minimap source
+/// @param display supplies the pair-mix table; null leaves the picture blank
 /// @param host surface allocator
 void radar_build_picture(
     Game& game,
     RadarSurfaces& surfaces,
-    const RadarPictureSource& source,
+    const scene::MinimapSource& minimap,
+    const ::oa::present::DisplayContext* display,
     const RadarSurfaceHost& host
 ) noexcept;
 
@@ -182,9 +204,13 @@ struct RadarMapInputs {
 /// @param[in,out] game game block holding the dirty bit and radar size
 /// @param surfaces radar surfaces; `mapped` is written
 /// @param inputs the viewer's sight bits, coverage and gray table
+/// @param minimap the game's minimap source; its unexplored index is drawn
 /// @quirk Rows are written at width stride, as 3.1c does.
 void radar_fill_mapped(
-    Game& game, const RadarSurfaces& surfaces, const RadarMapInputs& inputs
+    Game& game,
+    const RadarSurfaces& surfaces,
+    const RadarMapInputs& inputs,
+    const scene::MinimapSource& minimap
 ) noexcept;
 
 // The FX.GAF sequences the radar draws. A missing sequence or frame draws
@@ -238,7 +264,8 @@ uint32_t radar_compose_final(
     const RadarSurfaces& surfaces,
     const RadarSprites& sprites,
     const RadarContactHost& host,
-    std::span<RadarHotUnit> hot_units
+    std::span<RadarHotUnit> hot_units,
+    const scene::MinimapSource& minimap
 ) noexcept;
 
 /// Blits the final image and outlines the camera rectangle while the redraw bit is set, then clears the bit.
@@ -249,7 +276,13 @@ uint32_t radar_compose_final(
 /// @param[in,out] game game block holding the redraw bit, picture offset and view rectangle
 /// @param surfaces radar surfaces
 /// @param[in,out] target surface to draw on
-void radar_draw(Game& game, const RadarSurfaces& surfaces, ::oa::Surface& target) noexcept;
+/// @param minimap the game's minimap source; the rectangle takes its shot index
+void radar_draw(
+    Game& game,
+    const RadarSurfaces& surfaces,
+    ::oa::Surface& target,
+    const scene::MinimapSource& minimap
+) noexcept;
 
 /// Advances the radar blink clock one step.
 ///
