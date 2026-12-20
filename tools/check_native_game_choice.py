@@ -40,7 +40,7 @@ def check(game, device, choice, presses):
             return run.stdout
 
         first = play(choice, "--input-events", str(events))
-        if "oa_choose_game neutral totala-play 160x44 kingdoms-play 160x44" not in first:
+        if "oa_choose_game neutral totala-play 410x44 kingdoms-play 410x44" not in first:
             sys.exit(f"Missing neutral game chooser for {device}: {first}")
         if first.count("Play the Demo") < 2:
             sys.exit(f"Play the Demo was not offered for {device}: {first}")
@@ -75,7 +75,7 @@ def locate(game):
                    "folder", "--input-events", str(events), "--frames", "3"]
         run = subprocess.run(command, cwd=root, env=env, capture_output=True, text=True, timeout=240)
         copy = root / "Open Annihilation" / "Kingdoms" / "data.hpi"
-        if (run.returncode or "kingdoms-play 160x44 Locate…" not in run.stdout or
+        if (run.returncode or "kingdoms-play 410x44 Locate…" not in run.stdout or
                 run.stdout.count("Play the Demo") < 2 or
                 "game-files check: kingdoms: passed" not in run.stdout or not copy.is_file()):
             sys.exit(f"Locate did not import Kingdoms ({run.returncode})\n{run.stdout}\n{run.stderr}")
@@ -241,7 +241,7 @@ def run_installed(game):
     check(game, "key", "kingdoms", [{"kind": "key_down", "scancode": code} for code in (79, 40)])
     check(game, "pad", "totala", [{"kind": "pad_down", "button": name}
                                   for name in ("right", "left", "a")])
-    check(game, "touch", "kingdoms", [{"kind": kind, "x": 537, "y": 303}
+    check(game, "touch", "kingdoms", [{"kind": kind, "x": 1203, "y": 702}
                                       for kind in ("finger_down", "finger_up")])
 
 

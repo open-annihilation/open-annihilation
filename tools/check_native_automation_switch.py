@@ -328,7 +328,7 @@ def ta_launches(args, root):
     script.write_text(json.dumps({"choose": tap("key", "accept"), "steps": []}),
                       encoding="utf-8")
     run = start(args.game_dir, "--input-events", str(script), "--frames", "1")
-    if run.returncode or "kingdoms-play 160x44 Locate…" not in run.stdout:
+    if run.returncode or "kingdoms-play 410x44 Locate…" not in run.stdout:
         raise Failure(f"TA could not start from the one-install picker: {run.stdout[-1000:]}")
 
 

@@ -1366,6 +1366,102 @@ void the_measure_uses_its_hooks() {
     OA_CHECK(kit::measured_line(hooks, 12, false) == 1);
 }
 
+/// Checks Kit 2's TextLevel overloads on modern_type, text_width,
+/// draw_boxed_text, box_text and measure_text: all levels stay in one
+/// interface family with title larger than label and small smaller than both,
+/// on both crisp and smooth canvases at 1x and 2x.
+void text_levels_scale_in_one_family() {
+    using oa::platform::text_font::Family;
+    using oa::platform::text_font::Weight;
+    const auto title = kit::modern_type(kit::TextLevel::title, kit::SizeClass::large);
+    const auto label = kit::modern_type(kit::TextLevel::label, kit::SizeClass::large);
+    const auto body = kit::modern_type(kit::TextLevel::body, kit::SizeClass::large);
+    const auto small = kit::modern_type(kit::TextLevel::small, kit::SizeClass::large);
+    OA_CHECK(title.family == Family::interface);
+    OA_CHECK(label.family == Family::interface);
+    OA_CHECK(body.family == Family::interface);
+    OA_CHECK(small.family == Family::interface);
+    OA_CHECK(title.weight == Weight::bold);
+    OA_CHECK(label.weight == Weight::semibold);
+    OA_CHECK(body.weight == Weight::regular);
+    OA_CHECK(small.weight == Weight::regular);
+    OA_CHECK(title.points == 24 && label.points == 16 && body.points == 15 && small.points == 13);
+    OA_CHECK(kit::modern_type(kit::TextLevel::title, kit::SizeClass::compact).points == 17);
+    OA_CHECK(kit::modern_type(kit::TextLevel::title, kit::SizeClass::regular).points == 20);
+
+    auto stack = text_font::FontStack::open(text_font::bundled_font_directory());
+    OA_CHECK(stack != nullptr);
+    if (!stack)
+        return;
+    kit::Fonts large;
+    large.modern = stack.get();
+    large.size_class = kit::SizeClass::large;
+    constexpr std::string_view sample = "Choose a game";
+    const int32_t w_title = kit::text_width(large, kit::TextLevel::title, sample);
+    const int32_t w_label = kit::text_width(large, kit::TextLevel::label, sample);
+    const int32_t w_small = kit::text_width(large, kit::TextLevel::small, sample);
+    OA_CHECK(w_title > w_label);
+    OA_CHECK(w_label > w_small);
+    OA_CHECK(w_small > 0);
+
+    // Classic fallback matches classic_font(level).
+    const kit::Fonts classic;
+    OA_CHECK(
+        kit::text_width(classic, kit::TextLevel::title, sample) ==
+        kit::text_width(classic, kit::FontRole::regular, sample)
+    );
+    OA_CHECK(
+        kit::text_width(classic, kit::TextLevel::small, sample) ==
+        kit::text_width(classic, kit::FontRole::small, sample)
+    );
+
+    // Crisp canvas draw_boxed_text and box_text draw visible ink matching the level width.
+    oa::ui::frontend_renderer::Surface surface;
+    surface.width = 240;
+    surface.height = 40;
+    surface.rgb.assign(static_cast<std::size_t>(surface.width) * surface.height * 3U, 0);
+    const kit::Canvas crisp{&surface, {0, 0, 1, {}}, &large, {}};
+    OA_CHECK(kit::measure_text(crisp, kit::TextLevel::title, sample) == w_title);
+    kit::box_text(
+        crisp, kit::TextLevel::title, sample, {10, 4, 220, 32}, kit::Align::left, {255, 255, 255}
+    );
+    const InkColumns ink = ink_columns(surface);
+    OA_CHECK(ink.first >= 10 && ink.end > 10 + w_label);
+    // Untracked by default: the ink spans the measured width, within the
+    // letters' side bearings.
+    OA_CHECK(ink.end - ink.first <= w_title + 2);
+    OA_CHECK(ink.end - ink.first >= w_title - 4);
+
+    // Smooth canvas at 2x draws sharp 2x glyphs and measures in points.
+    auto pixels = oa::ui::paint::make_canvas(480, 80);
+    oa::ui::paint::Painter painter(pixels);
+    kit::Canvas smooth;
+    smooth.fonts = &large;
+    smooth.smooth.painter = &painter;
+    smooth.smooth.fonts = stack.get();
+    smooth.smooth.scale_percent = 200;
+    OA_CHECK(kit::measure_text(smooth, kit::TextLevel::title, sample) == w_title);
+    OA_CHECK(kit::measure_text(smooth, kit::TextLevel::small, sample) == w_small);
+    kit::box_text(
+        smooth, kit::TextLevel::title, sample, {10, 4, 220, 32}, kit::Align::centre, {255, 255, 255}
+    );
+    int lit = 0;
+    int lit_first = static_cast<int>(pixels.width);
+    int lit_end = 0;
+    for (std::size_t i = 0; i < pixels.rgba.size(); i += 4) {
+        if (pixels.rgba[i] > 128) {
+            ++lit;
+            const int column = static_cast<int>((i / 4U) % static_cast<std::size_t>(pixels.width));
+            lit_first = std::min(lit_first, column);
+            lit_end = std::max(lit_end, column + 1);
+        }
+    }
+    OA_CHECK(lit > 100);
+    // Untracked by default at 2x too: the ink spans twice the measure.
+    OA_CHECK(lit_end - lit_first <= w_title * 2 + 4);
+    OA_CHECK(lit_end - lit_first >= w_title * 2 - 8);
+}
+
 } // namespace
 
 int main() {
@@ -1381,5 +1477,6 @@ int main() {
     the_modern_look_draws_in_barlow();
     the_modern_look_takes_the_class_steps();
     the_modern_header_takes_its_words_width();
+    text_levels_scale_in_one_family();
     return oa::test::check_exit_status();
 }

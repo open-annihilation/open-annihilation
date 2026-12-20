@@ -2,8 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Choose a game, drawn before either game is playing. Two cards in the
-// neutral tones. Each card names the game, says whether it was found, and
-// offers its main action with Play the Demo beneath it. No window is opened.
+// neutral tones laid out at the window's own size in points and drawn
+// through the OA UI kit at the display's real pixels. Each card names the
+// game, shows art from the player's data when present, explains its state,
+// and offers its main action with Play the Demo beneath it. No window is
+// opened.
 #pragma once
 
 #include "oa/ui/kit/canvas.hpp"
@@ -11,7 +14,9 @@
 
 #include <array>
 #include <cstdint>
+#include <string>
 #include <string_view>
+#include <vector>
 
 namespace oa::ui::game_picker {
 
@@ -21,6 +26,12 @@ inline constexpr int minimum_target = 44;
 /// How far a finger reaches past a button, in points. The same reach a finger
 /// has on the other menus.
 inline constexpr int finger_reach_points = 22;
+
+/// Default layout width, in points, when opened before a window size is known.
+inline constexpr int default_width = 1280;
+
+/// Default layout height, in points, when opened before a window size is known.
+inline constexpr int default_height = 800;
 
 /// Which game a card is for.
 enum class Game : uint8_t {
@@ -37,11 +48,13 @@ enum class Presence : uint8_t {
 
 /// Which installs the picker is showing.
 struct Installs {
-    bool totala_full{false};   ///< a full Total Annihilation install
-    bool kingdoms_full{false}; ///< a full Kingdoms install
-    bool totala_demo{false};   ///< the Total Annihilation demo
-    bool kingdoms_demo{false}; ///< the Kingdoms demo
-    bool phone{false};         ///< a phone, whose missing game says Set up
+    bool totala_full{false};       ///< a full Total Annihilation install
+    bool kingdoms_full{false};     ///< a full Kingdoms install
+    bool totala_demo{false};       ///< the Total Annihilation demo
+    bool kingdoms_demo{false};     ///< the Kingdoms demo
+    bool phone{false};             ///< a phone, whose missing game says Set up
+    std::string totala_folder{};   ///< UTF-8 folder path of Total Annihilation when found
+    std::string kingdoms_folder{}; ///< UTF-8 folder path of Kingdoms when found
 };
 
 /// What choosing a control does.
@@ -96,11 +109,33 @@ struct Control {
     Action action{Action::none};
 };
 
+/// Decoded RGBA game art shown on a card when the player's data provides it.
+struct CardArt {
+    uint32_t width{};          ///< pixels across
+    uint32_t height{};         ///< pixels down
+    std::vector<uint8_t> rgba; ///< width * height * 4 bytes, straight alpha
+
+    /// Tells whether the art holds a whole picture.
+    ///
+    /// @return true when width and height are positive and rgba holds every pixel
+    [[nodiscard]] bool valid() const noexcept {
+        return width > 0 && height > 0 &&
+               rgba.size() ==
+                   static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4U;
+    }
+};
+
 /// One game's card.
 struct Card {
     Game game{Game::total_annihilation};
     Presence presence{Presence::not_found};
-    const char* name{}; ///< the game's name, in English
+    const char* name{};       ///< the game's name, in English
+    std::string folder{};     ///< UTF-8 folder path when found; empty otherwise
+    CardArt art{};            ///< game art from the player's data; empty when absent
+    kit::Rect bounds{};       ///< card rectangle, in points
+    kit::Rect art_bounds{};   ///< art banner at the top of the card, in points
+    kit::Rect name_bounds{};  ///< game title box inside the card, in points
+    kit::Rect state_bounds{}; ///< state text box inside the card, in points
 };
 
 /// The picker.
@@ -108,10 +143,16 @@ struct Screen {
     const char* id{"oa_choose_game"}; ///< the screen's name on the flow map
     kit::ToneSet tone{kit::ToneSet::neutral};
     const char* title{"Choose a game"};
+    int width{default_width};                         ///< layout width, in points
+    int height{default_height};                       ///< layout height, in points
+    kit::SizeClass size_class{kit::SizeClass::large}; ///< kit size class for this window
+    kit::Rect title_bounds{};                         ///< screen title box, in points
+    kit::Rect footer_bounds{};                        ///< footer box, in points
     std::array<Card, 2> cards{};
     std::array<Control, 4> controls{};
     int control_count{0};
-    int focus{0}; ///< the control keys and the pad act on
+    int focus{0};  ///< the control keys and the pad act on
+    int hover{-1}; ///< the control under the pointer, or -1 for none
 };
 
 /// The words for a presence, in English.
@@ -119,6 +160,18 @@ struct Screen {
 /// @param presence what the machine has
 /// @return Found, Not found, or Demo only
 [[nodiscard]] std::string_view state_english(Presence presence) noexcept;
+
+/// The player-facing state line for a card, translated through the interface
+/// catalogue.
+///
+/// Found with a folder gives "Found at <folder>" (or "Found" without one);
+/// Demo only gives "Demo only"; Not found gives one line explaining how to
+/// locate the game folder or play the demo.
+///
+/// @param presence what the machine has
+/// @param folder UTF-8 install folder when found; empty otherwise
+/// @return the text shown on the card
+[[nodiscard]] std::string state_description(Presence presence, std::string_view folder);
 
 /// The words for a button, in English.
 ///
@@ -134,11 +187,22 @@ struct Screen {
 /// @return the card's state
 [[nodiscard]] Presence presence_of(bool full, bool demo) noexcept;
 
-/// Opens Choose a game in the neutral tones.
+/// Opens Choose a game in the neutral tones, laid out for a window of the
+/// given size in points.
 ///
 /// @param installs what is on the machine
+/// @param width window width, in points
+/// @param height window height, in points
 /// @return the screen
-[[nodiscard]] Screen open(const Installs& installs);
+[[nodiscard]] Screen
+open(const Installs& installs, int width = default_width, int height = default_height);
+
+/// Recomputes card and control rectangles for a window size in points.
+///
+/// @param[in,out] screen the screen
+/// @param width window width, in points
+/// @param height window height, in points
+void layout(Screen& screen, int width, int height);
 
 /// The screen a choice opens.
 ///
@@ -164,6 +228,14 @@ struct Screen {
 /// @return what the button did
 [[nodiscard]] Action press_pad(Screen& screen, PadButton button);
 
+/// Updates which control lies under the pointer, without moving keyboard focus.
+///
+/// @param[in,out] screen the screen; its hover updates
+/// @param x the point, in the screen's points
+/// @param y the point, in the screen's points
+/// @return true when the hovered control changed
+bool hover_pointer(Screen& screen, int x, int y) noexcept;
+
 /// Activates the control under a pointer, or nothing when the point misses.
 /// A pointer has to land on the control.
 ///
@@ -188,7 +260,7 @@ struct Screen {
 /// @return true when every hit is large enough
 [[nodiscard]] bool targets_fit(const Screen& screen) noexcept;
 
-/// Draws the picker in the neutral tones, on the host's 640 by 480 canvas.
+/// Draws the picker in the neutral tones through the OA UI kit.
 ///
 /// @param screen the screen
 /// @param canvas where it is drawn

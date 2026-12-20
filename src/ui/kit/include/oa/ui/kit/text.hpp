@@ -136,6 +136,32 @@ modern_type(FontRole role, bool tracked, SizeClass size_class = SizeClass::compa
                : ModernType{steps.small_size, Weight::regular, Family::interface};
 }
 
+/// Returns the type the modern look draws a level of the type scale in at a
+/// size class, all in the one interface family (Barlow): title in Bold at
+/// title_size, label in SemiBold at label_size, body in Regular at body_size
+/// and small in Regular at small_size.
+///
+/// @param level the level of the type scale
+/// @param size_class the class whose steps it takes (Fonts::size_class)
+/// @return the type
+[[nodiscard]] constexpr ModernType
+modern_type(TextLevel level, SizeClass size_class = SizeClass::compact) noexcept {
+    using oa::platform::text_font::Family;
+    using oa::platform::text_font::Weight;
+    const Metrics& steps = metrics_of(size_class);
+    switch (level) {
+    case TextLevel::title:
+        return {steps.title_size, Weight::bold, Family::interface};
+    case TextLevel::label:
+        return {steps.label_size, Weight::semibold, Family::interface};
+    case TextLevel::body:
+        return {steps.body_size, Weight::regular, Family::interface};
+    case TextLevel::small:
+        return {steps.small_size, Weight::regular, Family::interface};
+    }
+    return {steps.body_size, Weight::regular, Family::interface};
+}
+
 /// Returns a line's width in the modern look: each character's advance at
 /// a scale of 1, and the tracking after each character but the last. The
 /// line is as wide in points at every scale it is drawn at (modern_line).
@@ -219,6 +245,16 @@ struct ModernLine {
 /// @param text the text, in UTF-8
 /// @return the width, in points
 [[nodiscard]] int32_t text_width(const Fonts& fonts, FontRole role, std::string_view text);
+
+/// Returns a UTF-8 text's width at a level of the type scale: in the modern
+/// look, its width in modern_type(level, fonts.size_class); in the classic
+/// look, its width in classic_font(level).
+///
+/// @param fonts the fonts
+/// @param level the level of the type scale
+/// @param text the text, in UTF-8
+/// @return the width, in points
+[[nodiscard]] int32_t text_width(const Fonts& fonts, TextLevel level, std::string_view text);
 
 /// Returns a text's width with extra columns after each character but the last.
 ///
@@ -321,6 +357,32 @@ void draw_boxed_text(
     const oa::ui::frontend_renderer::Placement& placement,
     const Fonts& fonts,
     FontRole role,
+    std::string_view shown,
+    const oa::ui::frontend_renderer::SourceRect& box,
+    Align align,
+    std::array<uint8_t, 3> colour,
+    int32_t tracking = 0
+);
+
+/// Draws a text in a box at a level of the type scale, its capitals centred
+/// on the box's height. In the modern look it draws in
+/// modern_type(level, fonts.size_class); in the classic look it draws in
+/// classic_font(level).
+///
+/// @param[in,out] target the surface
+/// @param placement where the picture lands
+/// @param fonts the fonts
+/// @param level the level of the type scale
+/// @param shown the text to draw, in UTF-8
+/// @param box the box, in points
+/// @param align where the text sits along the box's width
+/// @param colour the text's colour, red, green and blue
+/// @param tracking extra columns after each glyph but the last
+void draw_boxed_text(
+    oa::ui::frontend_renderer::Surface& target,
+    const oa::ui::frontend_renderer::Placement& placement,
+    const Fonts& fonts,
+    TextLevel level,
     std::string_view shown,
     const oa::ui::frontend_renderer::SourceRect& box,
     Align align,

@@ -1,12 +1,17 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The two cards, in the neutral tones.
+// Choose a game, drawn entirely through the OA UI kit in the neutral tones.
 #include "oa/ui/game_picker/picker.hpp"
 
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/ui/kit/components.hpp"
+#include "oa/ui/kit/controls.hpp"
+#include "oa/ui/kit/layout.hpp"
+#include "oa/ui/kit/text.hpp"
+#include "oa/ui/kit/theme.hpp"
 
+#include <cstddef>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -15,34 +20,9 @@ namespace oa::ui::game_picker {
 namespace {
 
 using oa::data::languages::interface_text;
-using namespace kit;
 
-constexpr int width = 640;
-constexpr int height = 480;
-
-void label(const Canvas& canvas, const Rect& area, std::string_view text, Colour colour) {
-    box_text(canvas, FontRole::regular, text, area, Align::centre, colour);
-}
-
-void panel(const Canvas& canvas, const Rect& bounds) {
-    constexpr int corner = 12;
-    fill_corner_rect(canvas, bounds, corner, colour::panel);
-    outline_corner_rect(canvas, bounds, corner, colour::accent);
-}
-
-std::string_view shown_state(Presence presence) {
-    switch (presence) {
-    case Presence::found:
-        return interface_text("Found");
-    case Presence::not_found:
-        return interface_text("Not found");
-    case Presence::demo_only:
-        return interface_text("Demo only");
-    }
-    return interface_text("Not found");
-}
-
-std::string_view shown_caption(ButtonCaption caption) {
+/// Returns the translated caption for one picker button.
+[[nodiscard]] std::string_view shown_caption(ButtonCaption caption) {
     switch (caption) {
     case ButtonCaption::play:
         return interface_text("Play");
@@ -56,7 +36,8 @@ std::string_view shown_caption(ButtonCaption caption) {
     return interface_text("Play");
 }
 
-std::string_view shown_name(Game game) {
+/// Returns the translated display name for one game.
+[[nodiscard]] std::string_view shown_name(Game game) {
     if (game == Game::kingdoms)
         return interface_text("Total Annihilation: Kingdoms");
     return interface_text("Total Annihilation");
@@ -70,44 +51,72 @@ void draw(const Screen& screen, const kit::Canvas& canvas) {
     if (!targets_fit(screen))
         throw std::logic_error("Game button smaller than 44 points");
     kit::set_active_tone_set(screen.tone);
-    fill_rect(canvas, {0, 0, width, height}, colour::band);
-    label(canvas, {0, 28, width, 36}, interface_text(screen.title), colour::text);
+    if (!kit::can_draw(canvas))
+        return;
+
+    kit::fill_rect(canvas, {0, 0, screen.width, screen.height}, kit::colour::band);
+    kit::box_text(
+        canvas,
+        kit::TextLevel::title,
+        interface_text(screen.title),
+        screen.title_bounds,
+        kit::Align::centre,
+        kit::colour::text
+    );
+
+    const kit::Metrics& metrics = kit::metrics_of(screen.size_class);
     for (int i = 0; i < 2; ++i) {
-        const int left = 52 + 276 * i;
-        panel(canvas, {left, 78, 260, 300});
         const Card& card = screen.cards[static_cast<std::size_t>(i)];
-        label(canvas, {left, 96, 260, 32}, shown_name(card.game), colour::text);
-        fill_rect(canvas, {left + 98, 136, 64, 2}, colour::accent);
-        label(
-            canvas,
-            {left, 156, 260, kit::compact_metrics.control_height},
-            shown_state(card.presence),
-            colour::text_tertiary
-        );
+        kit::ArtCardLook look;
+        if (card.art.valid())
+            look.picture = {card.art.width, card.art.height, card.art.rgba};
+        look.title = std::string(shown_name(card.game));
+        if (card.presence == Presence::not_found) {
+            // The empty well says what to do; the line under the name is the
+            // short state, as on the other cards.
+            look.placeholder = state_description(card.presence, card.folder);
+            look.detail = std::string(interface_text("Not found"));
+        } else {
+            look.detail = state_description(card.presence, card.folder);
+        }
+        look.show_detail_dot = true;
+        look.detail_dot_filled = card.presence != Presence::not_found;
+        look.art_height = card.art_bounds.height;
+        look.padding = metrics.padding;
+        look.size_class = screen.size_class;
+        kit::draw_art_card(canvas, card.bounds, look);
     }
+
+    kit::DisplayList list;
     for (int index = 0; index < screen.control_count; ++index) {
         const Control& control = screen.controls[static_cast<std::size_t>(index)];
-        const Rect rect{control.x, control.y, control.width, control.height};
-        const bool selected = index == screen.focus;
-        ButtonLook look;
+        const kit::Rect rect{control.x, control.y, control.width, control.height};
+        kit::ButtonLook look;
         look.caption = std::string(shown_caption(control.caption));
-        look.style =
-            control.caption == ButtonCaption::play_demo ? ButtonStyle::filled : ButtonStyle::accent;
+        look.style = control.caption == ButtonCaption::play_demo ? kit::ButtonStyle::plain
+                                                                 : kit::ButtonStyle::accent;
+        look.font = kit::FontRole::regular;
         look.enabled = true;
-        look.hovered = selected;
-        draw_button(canvas, rect, look);
-        if (selected)
-            outline_rect(
-                canvas,
-                {control.x - 2, control.y - 2, control.width + 4, control.height + 4},
-                colour::focus
-            );
+        look.hovered = index == screen.hover;
+        kit::add_button(list, rect, look, index, control.id ? control.id : "");
+        if (index == screen.focus)
+            kit::add_focus_ring(list, rect, true);
     }
-    label(
+    kit::paint(canvas, list);
+
+    const std::string_view footer =
+        interface_text("Switch games any time from the main menu or from Settings.");
+    const kit::Measure footer_measure = [&canvas](std::string_view text) {
+        return kit::measure_text(canvas, kit::TextLevel::small, text);
+    };
+    const std::string fitted_footer = kit::fit(footer, screen.footer_bounds.width, footer_measure);
+    kit::box_text(
         canvas,
-        {32, 440, 576, 28},
-        interface_text("Switch games any time from the main menu or from Settings."),
-        colour::text_tertiary
+        kit::TextLevel::small,
+        fitted_footer,
+        screen.footer_bounds,
+        kit::Align::centre,
+        kit::colour::switch_idle
     );
 }
 

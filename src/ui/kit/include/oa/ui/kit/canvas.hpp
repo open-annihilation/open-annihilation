@@ -253,6 +253,28 @@ void box_text(
     int32_t tracking = 0
 );
 
+/// Draws a line of text in a box at a level of the type scale, its capitals
+/// centred on the box's height. In the modern look every level draws in the
+/// interface family at its class's size (modern_type); in the classic look
+/// each level draws in classic_font(level).
+///
+/// @param canvas where it is drawn
+/// @param level the level of the type scale
+/// @param text the text, in UTF-8, as it is shown
+/// @param box the box, in points
+/// @param align where the text sits along the box's width
+/// @param ink the text's colour
+/// @param tracking extra points after each character but the last
+void box_text(
+    const Canvas& canvas,
+    TextLevel level,
+    std::string_view text,
+    const Rect& box,
+    Align align,
+    Colour ink,
+    int32_t tracking = 0
+);
+
 /// Returns a line of text's width as the canvas draws it.
 ///
 /// @param canvas the canvas
@@ -263,6 +285,15 @@ void box_text(
 ///     in points (text_width); 0 without fonts
 [[nodiscard]] int32_t measure_text(const Canvas& canvas, FontRole role, std::string_view text);
 
+/// Returns a line of text's width at a level of the type scale as the canvas
+/// draws it.
+///
+/// @param canvas the canvas
+/// @param level the level of the type scale
+/// @param text the text, in UTF-8
+/// @return the width, in points; 0 without fonts
+[[nodiscard]] int32_t measure_text(const Canvas& canvas, TextLevel level, std::string_view text);
+
 /// Draws a picture scaled to fill a rectangle, such as the Open Annihilation
 /// icon or a mod's badge. The smooth form draws it filtered
 /// (oa::ui::paint::Painter::draw_rgba).
@@ -272,6 +303,26 @@ void box_text(
 /// @param picture the picture; an empty one draws nothing
 void draw_picture(
     const Canvas& canvas, const Rect& rect, const oa::ui::frontend_renderer::RgbaPicture& picture
+);
+
+/// Draws a picture scaled proportionally to cover a rectangle, cropping the
+/// excess so there are no letterbox bars and no distortion. Horizontal crops
+/// are centred; vertical crops follow vertical_bias_percent (0 keeps the top,
+/// 50 centres, 100 keeps the bottom). When top_radius is positive, the top
+/// two corners are rounded to that radius in points using the canvas's own
+/// corner coverage.
+///
+/// @param canvas where it is drawn
+/// @param rect the rectangle, in points
+/// @param picture the picture; an empty one draws nothing
+/// @param top_radius top corners' radius, in points; 0 leaves corners square
+/// @param vertical_bias_percent where a vertical crop sits, 0 to 100
+void draw_picture_cover(
+    const Canvas& canvas,
+    const Rect& rect,
+    const oa::ui::frontend_renderer::RgbaPicture& picture,
+    int32_t top_radius = 0,
+    int32_t vertical_bias_percent = 50
 );
 
 /// Draws a one-bit mark in one colour: only its set pixels, each a point, on

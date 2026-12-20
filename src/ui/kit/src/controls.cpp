@@ -2217,6 +2217,205 @@ void add_card(
     );
 }
 
+namespace {
+
+/// An art card body's spacing at one size class, in points.
+struct ArtCardBody {
+    int32_t pad{};          ///< inner padding
+    int32_t top_gap{};      ///< from the divider to the heading
+    int32_t title_h{};      ///< the heading box
+    int32_t title_gap{};    ///< from the heading to the detail
+    int32_t detail_h{};     ///< the two detail lines
+    int32_t controls_gap{}; ///< from the detail to the controls
+};
+
+ArtCardBody art_card_body(const ArtCardLook& look) noexcept {
+    const Metrics& metrics = metrics_of(look.size_class);
+    ArtCardBody body;
+    body.pad = look.padding > 0 ? look.padding : metrics.padding;
+    body.top_gap = std::max(body.pad * 3 / 4, int32_t{8});
+    body.title_h = std::max(metrics.label_size + 6, metrics.regular_line);
+    body.title_gap = std::max(metrics.space / 2, int32_t{4});
+    body.detail_h = std::max(metrics.small_size + 4, metrics.small_line) * 2;
+    body.controls_gap = std::max(metrics.space * 3 / 2, int32_t{8});
+    return body;
+}
+
+/// Draws an empty well's message: body text in the secondary ink, wrapped to
+/// up to three lines no wider than two thirds of the frame (so a sentence
+/// sets as a short centred block rather than one long line), the block
+/// centred both ways in the frame.
+void draw_well_message(const Canvas& canvas, const Rect& frame, const ArtCardLook& look) {
+    const Metrics& metrics = metrics_of(look.size_class);
+    const int32_t inset = std::max(metrics.padding, int32_t{12});
+    const int32_t text_w = std::min(frame.width - 2 * inset, frame.width * 2 / 3);
+    if (text_w <= 0)
+        return;
+    const int32_t line_h = std::max(text_size(metrics, TextLevel::body) + 8, metrics.regular_line);
+    const int32_t most_lines =
+        std::clamp((frame.height - 2 * inset) / line_h, int32_t{1}, int32_t{3});
+    const Measure measure = [&canvas](std::string_view text) {
+        return measure_text(canvas, TextLevel::body, text);
+    };
+    WrapRules rules;
+    rules.most_lines = static_cast<std::size_t>(most_lines);
+    rules.break_word = [&measure, text_w](std::string_view word) {
+        return path_break(word, text_w, measure);
+    };
+    rules.shorten_last = [&measure, text_w](std::string_view tail) {
+        return fit(tail, text_w, measure);
+    };
+    const std::vector<std::string> lines = wrap(look.placeholder, text_w, measure, rules);
+    const int32_t block_h = static_cast<int32_t>(lines.size()) * line_h;
+    const int32_t top = frame.y + (frame.height - block_h) / 2;
+    for (std::size_t idx = 0; idx < lines.size(); ++idx) {
+        const Rect row{
+            frame.x + (frame.width - text_w) / 2,
+            top + static_cast<int32_t>(idx) * line_h,
+            text_w,
+            line_h
+        };
+        box_text(canvas, TextLevel::body, lines[idx], row, Align::centre, colour::text_secondary);
+    }
+}
+
+} // namespace
+
+ArtCardLayout art_card_layout(const Rect& rect, const ArtCardLook& look) noexcept {
+    ArtCardLayout laid;
+    if (rect.width <= 0 || rect.height <= 0)
+        return laid;
+    const ArtCardBody body = art_card_body(look);
+    const int32_t pad = body.pad;
+    const int32_t inner_w = std::max(rect.width - 2 * pad, int32_t{0});
+    const int32_t max_art_h = std::max(rect.height - 2, int32_t{0});
+    const int32_t art_h = look.art_height > 0 ? std::min(look.art_height, max_art_h)
+                                              : std::min(rect.height * 46 / 100, max_art_h);
+    laid.art = {rect.x + 1, rect.y + 1, std::max(rect.width - 2, int32_t{0}), art_h};
+
+    const int32_t body_top = laid.art.y + laid.art.height + 1;
+    laid.title = {rect.x + pad, body_top + body.top_gap, inner_w, body.title_h};
+    laid.detail = {
+        rect.x + pad, laid.title.y + laid.title.height + body.title_gap, inner_w, body.detail_h
+    };
+    const int32_t controls_top = laid.detail.y + laid.detail.height + body.controls_gap;
+    const int32_t controls_bottom = rect.y + rect.height - pad;
+    laid.controls = {
+        rect.x + pad, controls_top, inner_w, std::max(controls_bottom - controls_top, int32_t{0})
+    };
+    return laid;
+}
+
+int32_t art_card_body_height(const ArtCardLook& look, int32_t controls_height) noexcept {
+    const ArtCardBody body = art_card_body(look);
+    // The divider and the border's row above the banner, then the body.
+    return 2 + body.top_gap + body.title_h + body.title_gap + body.detail_h + body.controls_gap +
+           std::max(controls_height, int32_t{0}) + body.pad;
+}
+
+void draw_art_card(const Canvas& canvas, const Rect& rect, const ArtCardLook& look) {
+    if (!drawable(canvas) || rect.width <= 0 || rect.height <= 0)
+        return;
+    const Metrics& metrics = metrics_of(look.size_class);
+    const int32_t radius = std::min(metrics.card_radius, std::min(rect.width, rect.height) / 4);
+    draw_capsule_corners(canvas, rect, radius, colour::panel, colour::control_border);
+
+    const ArtCardLayout laid = art_card_layout(rect, look);
+    const int32_t inner_radius = std::max(radius - 1, int32_t{0});
+    if (laid.art.width > 0 && laid.art.height > 0) {
+        if (renderer::picture_drawable(look.picture)) {
+            draw_picture_cover(
+                canvas, laid.art, look.picture, inner_radius, look.picture_bias_percent
+            );
+        } else {
+            const Canvas art_clip = clipped(canvas, laid.art);
+            fill_corner_rect(
+                art_clip,
+                {laid.art.x, laid.art.y, laid.art.width, laid.art.height + inner_radius},
+                inner_radius,
+                colour::band
+            );
+            const int32_t frame_inset = std::max(metrics.padding, int32_t{10});
+            const Rect inner_frame{
+                laid.art.x + frame_inset,
+                laid.art.y + frame_inset,
+                laid.art.width - 2 * frame_inset,
+                laid.art.height - 2 * frame_inset,
+            };
+            if (inner_frame.width > 24 && inner_frame.height > 24) {
+                outline_corner_rect(
+                    art_clip,
+                    inner_frame,
+                    std::max(metrics.control_radius, int32_t{4}),
+                    colour::list_selected
+                );
+            }
+            if (!look.placeholder.empty() && inner_frame.width > 24 && inner_frame.height > 24)
+                draw_well_message(art_clip, inner_frame, look);
+        }
+        rule_rect(
+            canvas,
+            {rect.x + 1, laid.art.y + laid.art.height, std::max(rect.width - 2, int32_t{0}), 1},
+            colour::rule
+        );
+    }
+
+    if (!look.title.empty() && laid.title.width > 0 && laid.title.height > 0) {
+        const Measure title_measure = [&canvas](std::string_view text) {
+            return measure_text(canvas, TextLevel::label, text);
+        };
+        const std::string fitted_title = fit(look.title, laid.title.width, title_measure);
+        box_text(canvas, TextLevel::label, fitted_title, laid.title, Align::left, colour::text);
+    }
+
+    if (!look.detail.empty() && laid.detail.width > 0 && laid.detail.height > 0) {
+        const int32_t line_h = std::max(laid.detail.height / 2, int32_t{1});
+        int32_t text_x = laid.detail.x;
+        int32_t text_w = laid.detail.width;
+        if (look.show_detail_dot && text_w > 18) {
+            constexpr int32_t dot_side = 6;
+            constexpr int32_t dot_gap = 6;
+            const Rect dot{
+                laid.detail.x,
+                laid.detail.y + (line_h - dot_side) / 2,
+                dot_side,
+                dot_side,
+            };
+            const Colour dot_colour = look.detail_dot_colour.value_or(
+                look.detail_dot_filled ? colour::accent.get() : colour::text_tertiary.get()
+            );
+            if (look.detail_dot_filled)
+                fill_round_rect(canvas, dot, dot_side / 2, dot_colour);
+            else
+                outline_round_rect(canvas, dot, dot_side / 2, dot_colour);
+            text_x += dot_side + dot_gap;
+            text_w -= dot_side + dot_gap;
+        }
+        const Measure detail_measure = [&canvas](std::string_view text) {
+            return measure_text(canvas, TextLevel::small, text);
+        };
+        WrapRules rules;
+        rules.most_lines = 2;
+        rules.break_word = [&detail_measure, text_w](std::string_view word) {
+            return path_break(word, text_w, detail_measure);
+        };
+        rules.shorten_last = [&detail_measure, text_w](std::string_view tail) {
+            return fit(tail, text_w, detail_measure);
+        };
+        const std::vector<std::string> lines = wrap(look.detail, text_w, detail_measure, rules);
+        const Colour ink = look.detail_colour.value_or(colour::text_tertiary.get());
+        for (std::size_t idx = 0; idx < lines.size(); ++idx) {
+            const Rect row{
+                text_x,
+                laid.detail.y + static_cast<int32_t>(idx) * line_h,
+                text_w,
+                line_h,
+            };
+            box_text(canvas, TextLevel::small, lines[idx], row, Align::left, ink);
+        }
+    }
+}
+
 // ---- Hover cards ----
 
 namespace {

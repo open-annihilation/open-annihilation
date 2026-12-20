@@ -17,6 +17,7 @@
 #include "oa/ui/kit/controls.hpp"
 #include "oa/ui/kit/input.hpp"
 #include "oa/ui/kit/text.hpp"
+#include "oa/ui/paint/painter.hpp"
 
 #include <array>
 #include <cstddef>
@@ -1685,6 +1686,231 @@ void a_disabled_control_takes_no_press() {
     OA_CHECK(kit::hit(list, {5, 25}) == kit::no_control);
 }
 
+/// Checks draw_picture_cover cropping, top-corner rounding and draw_art_card
+/// layout and painting on both crisp and smooth canvases.
+void art_card_and_cover_picture_draw_cleanly() {
+    // 20x10 two-band picture: top half red, bottom half blue.
+    std::vector<uint8_t> rgba(20U * 10U * 4U, 0);
+    for (uint32_t y = 0; y < 10; ++y) {
+        for (uint32_t x = 0; x < 20; ++x) {
+            const std::size_t at = (static_cast<std::size_t>(y) * 20U + x) * 4U;
+            rgba[at + 0] = y < 5 ? uint8_t{220} : uint8_t{20};
+            rgba[at + 1] = uint8_t{40};
+            rgba[at + 2] = y < 5 ? uint8_t{20} : uint8_t{220};
+            rgba[at + 3] = uint8_t{255};
+        }
+    }
+    const renderer::RgbaPicture picture{20, 10, rgba};
+
+    // Smooth canvas: cover-crop into a rounded box keeps the corner pixel as
+    // the background colour while filling the centre with picture pixels.
+    auto pixels = oa::ui::paint::make_canvas(240, 260);
+    oa::ui::paint::Painter painter(pixels);
+    kit::Canvas smooth;
+    smooth.fonts = &fonts();
+    smooth.smooth.painter = &painter;
+    smooth.smooth.scale_percent = 100;
+    kit::fill_rect(smooth, {0, 0, 240, 260}, kit::colour::band);
+
+    kit::ArtCardLook look;
+    look.picture = picture;
+    look.title = "Sample Game";
+    look.detail = "Found at /games/sample/very/long/install/folder/path";
+    look.show_detail_dot = true;
+    look.detail_dot_filled = true;
+    look.art_height = 100;
+    look.size_class = kit::SizeClass::large;
+    const kit::Rect card{10, 10, 220, 240};
+    const kit::ArtCardLayout laid = kit::art_card_layout(card, look);
+    OA_CHECK(
+        laid.art.x == 11 && laid.art.y == 11 && laid.art.width == 218 && laid.art.height == 100
+    );
+    OA_CHECK(laid.title.y > laid.art.y + laid.art.height);
+    OA_CHECK(laid.detail.y > laid.title.y + laid.title.height);
+    OA_CHECK(laid.controls.y > laid.detail.y + laid.detail.height);
+    OA_CHECK(laid.controls.y + laid.controls.height == card.y + card.height - 20);
+
+    kit::draw_art_card(smooth, card, look);
+    // Top-left exterior corner pixel stays band colour; art interior carries red/blue picture ink.
+    const auto corner = oa::ui::paint::pixel_at(pixels, card.x, card.y);
+    OA_CHECK(corner.r == kit::colour::band.r && corner.g == kit::colour::band.g);
+    const auto art_mid = oa::ui::paint::pixel_at(pixels, laid.art.x + 100, laid.art.y + 10);
+    OA_CHECK(art_mid.r > 150 && art_mid.b < 80);
+    // The filled status mark before the detail, in the accent.
+    const int32_t dot_line = laid.detail.height / 2;
+    const auto dot =
+        oa::ui::paint::pixel_at(pixels, laid.detail.x + 3, laid.detail.y + (dot_line - 6) / 2 + 3);
+    OA_CHECK(dot.r == kit::colour::accent.r && dot.g == kit::colour::accent.g);
+    OA_CHECK(dot.b == kit::colour::accent.b);
+
+    // A card with no width or no height has no regions.
+    const kit::ArtCardLayout narrow = kit::art_card_layout({10, 10, 0, 240}, look);
+    OA_CHECK(narrow.title.y == 0 && narrow.controls.y == 0 && narrow.art.height == 0);
+    const kit::ArtCardLayout flat = kit::art_card_layout({10, 10, 220, 0}, look);
+    OA_CHECK(flat.title.y == 0 && flat.controls.y == 0 && flat.art.width == 0);
+
+    // A card art_height + art_card_body_height tall leaves its controls
+    // exactly the height asked for.
+    const int32_t body_h = kit::art_card_body_height(look, 96);
+    const kit::Rect sized{10, 10, 220, look.art_height + body_h};
+    const kit::ArtCardLayout sized_laid = kit::art_card_layout(sized, look);
+    OA_CHECK(sized_laid.controls.height == 96);
+    OA_CHECK(kit::art_card_body_height(look, 0) == body_h - 96);
+
+    // Empty art card draws the neutral well with its message in the middle,
+    // cleanly on a crisp surface too.
+    renderer::Surface surface = black(240, 260);
+    const kit::Canvas crisp{&surface, {0, 0, 1, {}}, &fonts(), {}};
+    kit::fill_rect(crisp, {0, 0, 240, 260}, kit::colour::band);
+    kit::ArtCardLook empty_look = look;
+    empty_look.picture = {};
+    empty_look.detail_dot_filled = false;
+    kit::draw_art_card(crisp, card, empty_look);
+    const auto well_ink = [&surface, &laid] {
+        int ink = 0;
+        for (int32_t y = laid.art.y + 30; y < laid.art.y + 70; ++y) {
+            for (int32_t x = laid.art.x + 30; x < laid.art.x + laid.art.width - 30; ++x) {
+                if (!(pixel(surface, x, y) == kit::colour::band))
+                    ++ink;
+            }
+        }
+        return ink;
+    };
+    OA_CHECK(well_ink() == 0);
+    empty_look.placeholder = "Point at the folder";
+    kit::draw_art_card(crisp, card, empty_look);
+    OA_CHECK(well_ink() > 0);
+    OA_CHECK(pixel(surface, laid.art.x + 5, laid.art.y + 50) == kit::colour::band);
+    OA_CHECK(pixel(surface, card.x + 5, card.y + 160) == kit::colour::panel);
+
+    // Cover picture also rounds corners on a crisp surface and honours vertical bias.
+    std::vector<uint8_t> tall_rgba(10U * 40U * 4U, 0);
+    for (uint32_t y = 0; y < 40; ++y) {
+        for (uint32_t x = 0; x < 10; ++x) {
+            const std::size_t at = (static_cast<std::size_t>(y) * 10U + x) * 4U;
+            tall_rgba[at + 0] = y < 20 ? uint8_t{200} : uint8_t{10};
+            tall_rgba[at + 1] = uint8_t{20};
+            tall_rgba[at + 2] = y < 20 ? uint8_t{10} : uint8_t{200};
+            tall_rgba[at + 3] = uint8_t{255};
+        }
+    }
+    const renderer::RgbaPicture tall{10, 40, tall_rgba};
+    kit::draw_picture_cover(crisp, {20, 20, 40, 20}, tall, 6, 0);
+    OA_CHECK(pixel(surface, 40, 30).r > 150);
+    kit::draw_picture_cover(crisp, {20, 20, 40, 20}, tall, 6, 100);
+    OA_CHECK(pixel(surface, 40, 30).b > 150);
+}
+
+/// A cover picture crops where it is asked to: the middle by default, a
+/// fifth of the way down on an art card; its corners stay square unless
+/// rounded, and rounded top corners show what was under them.
+void cover_pictures_crop_where_asked_and_round_their_tops() {
+    // 100 by 1000, each row its own colour: red the low byte of the row,
+    // green the high byte.
+    std::vector<uint8_t> rows(100U * 1000U * 4U, 0);
+    for (uint32_t y = 0; y < 1000; ++y) {
+        for (uint32_t x = 0; x < 100; ++x) {
+            const std::size_t at = (static_cast<std::size_t>(y) * 100U + x) * 4U;
+            rows[at + 0] = static_cast<uint8_t>(y & 0xFFU);
+            rows[at + 1] = static_cast<uint8_t>(y >> 8U);
+            rows[at + 2] = 77;
+            rows[at + 3] = 255;
+        }
+    }
+    const renderer::RgbaPicture tall{100, 1000, rows};
+    const auto row_colour = [](uint32_t row) {
+        return kit::Colour{static_cast<uint8_t>(row & 0xFFU), static_cast<uint8_t>(row >> 8U), 77};
+    };
+
+    // Into 100 by 10: rows 495 to 504 by default, the corner pixel square.
+    renderer::Surface surface = black(120, 40);
+    const kit::Canvas crisp = canvas_on(surface);
+    kit::draw_picture_cover(crisp, {0, 0, 100, 10}, tall);
+    OA_CHECK(pixel(surface, 0, 0) == row_colour(495));
+    OA_CHECK(pixel(surface, 50, 9) == row_colour(504));
+
+    // An art card's banner sits a fifth of the way down: from row 198.
+    renderer::Surface card_surface = black(120, 200);
+    const kit::Canvas card_canvas = canvas_on(card_surface);
+    kit::ArtCardLook look;
+    look.picture = tall;
+    look.art_height = 10;
+    look.size_class = kit::SizeClass::large;
+    kit::draw_art_card(card_canvas, {0, 0, 102, 190}, look);
+    OA_CHECK(pixel(card_surface, 51, 1) == row_colour(198));
+
+    // Rounded top corners on a smooth canvas leave the corner pixel as the
+    // band under it, and the top row is whole picture from 7 pixels in.
+    std::vector<uint8_t> red(60U * 30U * 4U, 0);
+    for (std::size_t i = 0; i < 60U * 30U; ++i) {
+        red[i * 4U + 0U] = 220;
+        red[i * 4U + 3U] = 255;
+    }
+    const renderer::RgbaPicture solid{60, 30, red};
+    auto pixels = oa::ui::paint::make_canvas(120, 60);
+    oa::ui::paint::Painter painter(pixels);
+    kit::Canvas smooth;
+    smooth.fonts = &fonts();
+    smooth.smooth.painter = &painter;
+    smooth.smooth.scale_percent = 100;
+    kit::fill_rect(smooth, {0, 0, 120, 60}, kit::colour::band);
+    // Square by default: the corner pixel is picture.
+    kit::draw_picture_cover(smooth, {80, 10, 30, 30}, solid);
+    const auto square = oa::ui::paint::pixel_at(pixels, 80, 10);
+    OA_CHECK(square.r == 220 && square.g == 0 && square.b == 0);
+    kit::draw_picture_cover(smooth, {10, 10, 60, 30}, solid, 8);
+    const auto corner = oa::ui::paint::pixel_at(pixels, 10, 10);
+    OA_CHECK(corner.r == kit::colour::band.r && corner.g == kit::colour::band.g);
+    int first_whole = -1;
+    for (int x = 10; x < 70 && first_whole < 0; ++x) {
+        const auto at = oa::ui::paint::pixel_at(pixels, x, 10);
+        if (at.r == 220 && at.g == 0 && at.b == 0)
+            first_whole = x;
+    }
+    OA_CHECK(first_whole == 17);
+    // Every pixel of the top row from there to the other corner is picture.
+    int whole = 0;
+    for (int x = 17; x < 53; ++x) {
+        const auto at = oa::ui::paint::pixel_at(pixels, x, 10);
+        whole += at.r == 220 && at.g == 0 && at.b == 0 ? 1 : 0;
+    }
+    OA_CHECK(whole == 53 - 17);
+    const auto below = oa::ui::paint::pixel_at(pixels, 40, 20);
+    OA_CHECK(below.r == 220 && below.g == 0);
+}
+
+/// An empty well too short for more than one line sets its message on one
+/// line.
+void a_short_well_keeps_its_message_to_one_line() {
+    renderer::Surface surface = black(240, 140);
+    const kit::Canvas crisp = canvas_on(surface);
+    kit::fill_rect(crisp, {0, 0, 240, 140}, kit::colour::band);
+    kit::ArtCardLook look;
+    look.placeholder = "Point at your installed game folder, or play the demo, or both";
+    look.art_height = 70;
+    look.size_class = kit::SizeClass::large;
+    const kit::Rect card{0, 0, 220, 130};
+    kit::draw_art_card(crisp, card, look);
+    const kit::ArtCardLayout laid = kit::art_card_layout(card, look);
+    // From the first inked row to the last, no taller than one line.
+    int first_row = -1;
+    int last_row = -1;
+    for (int32_t y = laid.art.y; y < laid.art.y + laid.art.height; ++y) {
+        bool inked = false;
+        for (int32_t x = laid.art.x + 30; x < laid.art.x + laid.art.width - 30 && !inked; ++x) {
+            const kit::Colour at = pixel(surface, x, y);
+            inked = !(at == kit::colour::band) && !(at == kit::colour::list_selected);
+        }
+        if (inked) {
+            first_row = first_row < 0 ? y : first_row;
+            last_row = y;
+        }
+    }
+    const kit::Metrics& metrics = kit::metrics_of(kit::SizeClass::large);
+    OA_CHECK(first_row >= 0);
+    OA_CHECK(last_row - first_row + 1 <= metrics.body_size + 8);
+}
+
 } // namespace
 
 int main() {
@@ -1720,5 +1946,8 @@ int main() {
     paint_matches_each_direct_draw(2);
     a_disabled_control_takes_no_press();
     maker_marks_sit_under_the_icon();
+    art_card_and_cover_picture_draw_cleanly();
+    cover_pictures_crop_where_asked_and_round_their_tops();
+    a_short_well_keeps_its_message_to_one_line();
     return oa::test::check_exit_status();
 }

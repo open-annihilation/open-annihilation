@@ -8,6 +8,7 @@
 
 #include "oa/app/game_switch.hpp"
 #include "oa/ui/game_picker/picker.hpp"
+#include "oa/ui/kit/layout.hpp"
 
 #include <cstdint>
 #include <filesystem>
@@ -41,12 +42,18 @@ struct PickerLaunch {
     bool demo{false};                    ///< play starts the demo
 };
 
-/// Opens Choose a game in the neutral tones.
+/// Opens Choose a game in the neutral tones, laid out for a window of the
+/// given size in points.
 ///
 /// @param installs what is on the machine
+/// @param width window width, in points
+/// @param height window height, in points
 /// @return the screen
-[[nodiscard]] oa::ui::game_picker::Screen
-open_game_picker(const oa::ui::game_picker::Installs& installs);
+[[nodiscard]] oa::ui::game_picker::Screen open_game_picker(
+    const oa::ui::game_picker::Installs& installs,
+    int width = oa::ui::game_picker::default_width,
+    int height = oa::ui::game_picker::default_height
+);
 
 /// The start a choice asks for.
 ///
@@ -66,9 +73,33 @@ open_game_picker(const oa::ui::game_picker::Installs& installs);
 /// @param totala_demo the Total Annihilation demo is present
 /// @param kingdoms_demo the Kingdoms demo is present
 /// @param phone the machine leads with touch
+/// @param totala_folder Total Annihilation's folder, when found
+/// @param kingdoms_folder Kingdoms' folder, when found
 /// @return the install record the picker opens from
 [[nodiscard]] oa::ui::game_picker::Installs installs_present(
-    bool totala_full, bool kingdoms_full, bool totala_demo, bool kingdoms_demo, bool phone
+    bool totala_full,
+    bool kingdoms_full,
+    bool totala_demo,
+    bool kingdoms_demo,
+    bool phone,
+    const std::filesystem::path& totala_folder = {},
+    const std::filesystem::path& kingdoms_folder = {}
+);
+
+/// Loads each card's game art from the player's installed or demo data, when
+/// present. A missing or unreadable archive leaves that card's art empty.
+///
+/// @param[in,out] screen the open picker whose cards receive decoded art
+/// @param totala_folder full Total Annihilation folder, or empty
+/// @param totala_demo Total Annihilation demo folder, or empty
+/// @param kingdoms_folder full Kingdoms folder, or empty
+/// @param kingdoms_demo Kingdoms demo folder, or empty
+void load_picker_art(
+    oa::ui::game_picker::Screen& screen,
+    const std::filesystem::path& totala_folder,
+    const std::filesystem::path& totala_demo,
+    const std::filesystem::path& kingdoms_folder,
+    const std::filesystem::path& kingdoms_demo
 );
 
 /// Writes the line the running choice check reads.
@@ -87,6 +118,24 @@ void note_the_picker(std::ostream& out, const oa::ui::game_picker::Screen& scree
 /// @param screen the open picker
 /// @param canvas where it is drawn
 void show_the_picker(const oa::ui::game_picker::Screen& screen, const oa::ui::kit::Canvas& canvas);
+
+/// Converts one SDL window coordinate into picker layout points.
+///
+/// @param value coordinate reported by SDL
+/// @param points_span layout width or height, in points
+/// @param sdl_span SDL window width or height along the same axis
+/// @return coordinate in layout points
+[[nodiscard]] int picker_layout_point(float value, int points_span, int sdl_span) noexcept;
+
+/// The kit viewport the picker draws in: the window's own pixels, at the
+/// window's density, at the kit's own scale for that room.
+///
+/// @param pixel_width the window's width, in pixels
+/// @param pixel_height the window's height, in pixels
+/// @param density pixels per window point
+/// @return the viewport; frame_of gives the layout area in points
+[[nodiscard]] oa::ui::kit::Viewport
+picker_viewport(int32_t pixel_width, int32_t pixel_height, float density) noexcept;
 
 /// The start the picker chose, in the game the process launches.
 struct ChosenStart {

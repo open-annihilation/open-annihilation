@@ -505,6 +505,45 @@ void add_card(
     DisplayList& list, const Rect& rect, const CardLook& look, ControlId id, std::string name
 );
 
+/// Where an art card's regions lie inside its card rectangle, in points.
+struct ArtCardLayout {
+    Rect art{};      ///< the art banner at the top, inside the card's border
+    Rect title{};    ///< the heading box
+    Rect detail{};   ///< the wrapped detail box (up to two lines)
+    Rect controls{}; ///< the room below the detail for the caller's controls
+};
+
+/// Returns where an art card's banner, heading, detail and controls sit
+/// inside a card rectangle.
+///
+/// @param rect the card, in points
+/// @param look its sizing options (art_height, padding, size_class)
+/// @return the four regions, in points
+[[nodiscard]] ArtCardLayout art_card_layout(const Rect& rect, const ArtCardLook& look) noexcept;
+
+/// Returns how tall an art card's body is below its banner: the divider,
+/// the heading, the two detail lines, the gap and controls_height of
+/// controls, and the bottom padding. A card art_height + this tall gives
+/// art_card_layout(rect, look).controls exactly controls_height.
+///
+/// @param look its sizing options (padding, size_class)
+/// @param controls_height the height the caller's controls take, in points
+/// @return the body's height, in points
+[[nodiscard]] int32_t
+art_card_body_height(const ArtCardLook& look, int32_t controls_height) noexcept;
+
+/// Draws an art card: its rounded panel and border, its cover-cropped top art
+/// banner with rounded top corners (or, when no art is present, a neutral
+/// framed well with the placeholder message centred in it), a hairline divider, the heading
+/// in TextLevel::label, and the detail wrapped to up to two lines in
+/// TextLevel::small. The caller places and draws its own controls inside
+/// art_card_layout(rect, look).controls.
+///
+/// @param canvas where it is drawn
+/// @param rect the card, in points
+/// @param look what the card shows
+void draw_art_card(const Canvas& canvas, const Rect& rect, const ArtCardLook& look);
+
 // ---- Hover cards ----
 
 /// Returns a hover card's size, its arrow not counted: its width, or with

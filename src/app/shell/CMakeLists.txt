@@ -169,7 +169,7 @@ add_library(oa::app::shell_picker ALIAS oa-app-shell-picker)
 target_include_directories(oa-app-shell-picker PUBLIC include)
 target_compile_features(oa-app-shell-picker PUBLIC cxx_std_20)
 target_link_libraries(oa-app-shell-picker PUBLIC oa-ui-game-picker oa-app-game-switch
-  PRIVATE oa-app-shell-tone oa-options)
+  PRIVATE oa-app-shell-tone oa-formats-hpi oa-formats-jpeg oa-platform-shims oa-options)
 
 set(oa_app_shell_parts oa-app-shell-includes oa-app-shell-user-folder oa-app-shell-renderer-records
   oa-app-shell-renderer-state oa-app-shell-window-icon oa-app-shell-render-policy
@@ -430,6 +430,6 @@ if(BUILD_TESTING)
   # The picker opens in the neutral set, and each choice becomes a start.
   add_executable(oa-app-shell-picker-test tests/game_picker_test.cpp)
   target_link_libraries(oa-app-shell-picker-test PRIVATE oa-app-shell-picker oa-ui-kit
-    oa-test-support oa-options)
+    oa-formats-jpeg oa-test-support oa-options)
   add_test(NAME app-game-picker COMMAND oa-app-shell-picker-test)
 endif()

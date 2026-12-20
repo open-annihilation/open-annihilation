@@ -15,6 +15,7 @@
 #include "game_files_check.hpp"
 #include "graphics_card.hpp"
 #include "oa/app/shell/graphics_report.hpp"
+#include "game_files_paint.hpp"
 #include "game_files_screen.hpp"
 #include "oa/app/kingdoms_start.hpp"
 #include "ground_picture.hpp"
@@ -22,6 +23,7 @@
 #include "mod_install_watch.hpp"
 #include "pad_state.hpp"
 #include "oa/app/shell/render_host.hpp"
+#include "window_pixels.hpp"
 #if OA_SELF_CHECKS
 #include "renderer_proof.hpp"
 #endif
@@ -3152,7 +3154,12 @@ namespace menus = oa::ui::settings;
 namespace picker = oa::ui::game_picker;
 
 /// Routes live and scripted presses through the same picker controls.
-picker::Action picker_input(picker::Screen& screen, SDL_Event event, SDL_Renderer* renderer) {
+picker::Action picker_input(
+    picker::Screen& screen,
+    const SDL_Event& event,
+    const WindowSurface& surface,
+    const oa::ui::kit::Frame& frame
+) {
     switch (event.type) {
     case SDL_EVENT_QUIT:
     case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
@@ -3160,11 +3167,15 @@ picker::Action picker_input(picker::Screen& screen, SDL_Event event, SDL_Rendere
     case SDL_EVENT_KEY_DOWN:
         switch (event.key.scancode) {
         case SDL_SCANCODE_RETURN:
+        case SDL_SCANCODE_KP_ENTER:
         case SDL_SCANCODE_SPACE:
             return picker::press_key(screen, picker::Key::enter);
         case SDL_SCANCODE_ESCAPE:
             return picker::press_key(screen, picker::Key::escape);
         case SDL_SCANCODE_TAB:
+            return picker::press_key(
+                screen, (event.key.mod & SDL_KMOD_SHIFT) ? picker::Key::back_tab : picker::Key::tab
+            );
         case SDL_SCANCODE_DOWN:
         case SDL_SCANCODE_RIGHT:
             return picker::press_key(screen, picker::Key::right);
@@ -3191,67 +3202,87 @@ picker::Action picker_input(picker::Screen& screen, SDL_Event event, SDL_Rendere
             break;
         }
         break;
+    case SDL_EVENT_MOUSE_MOTION:
+        if (event.motion.which != SDL_TOUCH_MOUSEID)
+            static_cast<void>(picker::hover_pointer(
+                screen,
+                picker_layout_point(event.motion.x, frame.area.width, surface.sdl_width),
+                picker_layout_point(event.motion.y, frame.area.height, surface.sdl_height)
+            ));
+        break;
     case SDL_EVENT_MOUSE_BUTTON_UP:
-        if (event.button.button == SDL_BUTTON_LEFT && convert_event_to_frame(renderer, event))
+        if (event.button.which != SDL_TOUCH_MOUSEID && event.button.button == SDL_BUTTON_LEFT)
             return picker::press_pointer(
-                screen, static_cast<int>(event.button.x), static_cast<int>(event.button.y)
+                screen,
+                picker_layout_point(event.button.x, frame.area.width, surface.sdl_width),
+                picker_layout_point(event.button.y, frame.area.height, surface.sdl_height)
             );
         break;
     case SDL_EVENT_FINGER_UP:
-        if (convert_event_to_frame(renderer, event))
-            return picker::press_touch(
-                screen, static_cast<int>(event.tfinger.x), static_cast<int>(event.tfinger.y)
-            );
-        break;
+        return picker::press_touch(
+            screen,
+            static_cast<int>(std::lround(event.tfinger.x * static_cast<float>(frame.area.width))),
+            static_cast<int>(std::lround(event.tfinger.y * static_cast<float>(frame.area.height)))
+        );
     default:
         break;
     }
     return picker::Action::none;
 }
 
-/// Opens the neutral picker before either game has a runtime.
+/// Opens the neutral picker before either game has a runtime, drawn at the
+/// window's real pixel size including high-density displays through the OA UI kit.
 std::optional<ChosenStart> pick_game(
     const Options& options,
     const GameFolders& folders,
     const std::vector<automation::InputEvent>& events
 ) {
-    constexpr int width = 640, height = 480;
     apply_stored_interface_language(options);
+    Options picker_options = options;
+    picker_options.native_density_windows = kNativeDensityWindows;
     HostDisplay display;
-    display.initialize(options);
+    display.initialize(picker_options);
     auto* renderer = display.renderer_host.renderer();
-    if (!SDL_SetRenderLogicalPresentation(
-            renderer, width, height, SDL_LOGICAL_PRESENTATION_LETTERBOX
-        ))
-        throw std::runtime_error(SDL_GetError());
+    RenderState render_state(renderer);
+    render_state.use_window_pixels();
+    WindowFrame window_frame(renderer, "the game picker");
+
+    WindowSurface surface = window_surface(display.window, renderer);
+    if (surface.pixel_width <= 0 || surface.pixel_height <= 0) {
+        surface.points_width = picker::default_width;
+        surface.points_height = picker::default_height;
+        surface.pixel_width = picker::default_width;
+        surface.pixel_height = picker::default_height;
+        surface.sdl_width = picker::default_width;
+        surface.sdl_height = picker::default_height;
+        surface.density = 1.0F;
+    }
+    oa::ui::kit::Viewport viewport =
+        picker_viewport(surface.pixel_width, surface.pixel_height, surface.density);
+    oa::ui::kit::Frame frame = oa::ui::kit::frame_of(viewport);
+
     const picker::Installs installs = installs_present(
         !folders.ta.empty(),
         !folders.kingdoms.empty(),
         !folders.ta_demo.empty(),
         !folders.tak_demo.empty(),
-        kTouchFirst
+        kTouchFirst,
+        folders.ta,
+        folders.kingdoms
     );
-    auto screen = open_game_picker(installs);
+    auto screen = open_game_picker(installs, frame.area.width, frame.area.height);
+    load_picker_art(screen, folders.ta, folders.ta_demo, folders.kingdoms, folders.tak_demo);
+
     namespace text = oa::platform::text_font;
     auto fonts = text::FontStack::open(text::bundled_font_directory());
     oa::ui::kit::Fonts type;
     type.modern = fonts.get();
-    auto pixels = oa::ui::paint::make_canvas(width, height);
-    oa::ui::paint::Painter painter(pixels);
-    oa::ui::kit::Canvas canvas;
-    canvas.fonts = &type;
-    canvas.smooth.painter = &painter;
-    canvas.smooth.fonts = fonts.get();
-    std::unique_ptr<SDL_Texture, decltype(&SDL_DestroyTexture)> texture(
-        SDL_CreateTexture(
-            renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING, width, height
-        ),
-        SDL_DestroyTexture
-    );
-    if (!texture)
-        throw std::runtime_error(SDL_GetError());
+    type.size_class = screen.size_class;
+
+    auto pixels = oa::ui::paint::make_canvas(surface.pixel_width, surface.pixel_height);
+
     const automation::WindowPlacement placement{
-        display.window, renderer, SDL_GetWindowID(display.window)
+        display.window, renderer, SDL_GetWindowID(display.window), surface.density
     };
     automation::StepMaker script(placement, {}, 0, 0);
     for (const auto& event : events)
@@ -3264,13 +3295,19 @@ std::optional<ChosenStart> pick_game(
     std::vector<std::unique_ptr<SDL_Gamepad, decltype(&SDL_CloseGamepad)>> pads;
     std::size_t next = 0;
     for (;;) {
+        if (pixels.width != surface.pixel_width || pixels.height != surface.pixel_height)
+            pixels = oa::ui::paint::make_canvas(surface.pixel_width, surface.pixel_height);
+        type.size_class = screen.size_class;
+        oa::ui::paint::Painter painter(pixels);
+        oa::ui::kit::Canvas canvas;
+        canvas.fonts = &type;
+        canvas.smooth.painter = &painter;
+        canvas.smooth.fonts = fonts.get();
+        canvas.smooth.scale_percent = viewport.scale_percent;
         show_the_picker( // each frame, before it is presented
             screen,
             canvas);
-        if (!SDL_UpdateTexture(texture.get(), nullptr, pixels.rgba.data(), width * 4) ||
-            !SDL_RenderClear(renderer) ||
-            !SDL_RenderTexture(renderer, texture.get(), nullptr, nullptr) ||
-            !SDL_RenderPresent(renderer))
+        if (!window_frame.show(pixels, render_state, &display.renderer_host))
             throw std::runtime_error(SDL_GetError());
         SDL_Event event;
         if (!events.empty()) {
@@ -3281,11 +3318,35 @@ std::optional<ChosenStart> pick_game(
             throw std::runtime_error(SDL_GetError());
         if (event.type == SDL_EVENT_GAMEPAD_ADDED)
             pads.emplace_back(SDL_OpenGamepad(event.gdevice.which), SDL_CloseGamepad);
-        const auto choice = choice_from(launch_for(picker_input(screen, event, renderer)));
+        if (event.type == SDL_EVENT_WINDOW_RESIZED ||
+            event.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED ||
+            event.type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED ||
+            event.type == SDL_EVENT_RENDER_DEVICE_RESET ||
+            event.type == SDL_EVENT_RENDER_TARGETS_RESET) {
+            if (event.type == SDL_EVENT_RENDER_DEVICE_RESET)
+                window_frame.drop_texture();
+            const WindowSurface updated = window_surface(display.window, renderer);
+            if (updated.pixel_width > 0 && updated.pixel_height > 0 && updated.points_width > 0 &&
+                updated.points_height > 0) {
+                surface = updated;
+                viewport =
+                    picker_viewport(surface.pixel_width, surface.pixel_height, surface.density);
+                frame = oa::ui::kit::frame_of(viewport);
+                picker::layout(screen, frame.area.width, frame.area.height);
+            }
+            continue;
+        }
+        const auto choice = choice_from(launch_for(picker_input(screen, event, surface, frame)));
         if (choice.stays())
             continue;
-        if (choice.leaves())
+        if (choice.leaves()) {
+            if (!options.snapshot.empty()) {
+                std::string error;
+                if (!write_game_files_png(options.snapshot, pixels, &error))
+                    throw std::runtime_error(error);
+            }
             return std::nullopt;
+        }
         return choice.start;
     }
 }

@@ -458,6 +458,40 @@ struct CardLook {
     bool greyed{};
 };
 
+/// A card with a wide art banner at the top, a heading, a wrapped detail
+/// line and room underneath for the caller's own controls (such as action
+/// buttons). Empty picture draws a neutral framed well holding the
+/// placeholder message.
+struct ArtCardLook {
+    /// The banner's art. Refers to pixels the caller keeps. Empty draws the
+    /// neutral well.
+    oa::ui::frontend_renderer::RgbaPicture picture{};
+    /// A message centred inside the empty well when picture is empty, such
+    /// as what the player can do to fill it, already looked up: body text in
+    /// colour::text_secondary, wrapped to up to three lines no wider than two
+    /// thirds of the well and centred in it, so it fills the space instead of
+    /// leaving an empty block. Empty
+    /// draws the framed well alone.
+    std::string placeholder{};
+    std::string title{};  ///< heading, in TextLevel::label, already looked up
+    std::string detail{}; ///< state or guidance line, in TextLevel::small, already looked up
+    /// Detail line's colour; unset uses colour::text_tertiary.
+    std::optional<Colour> detail_colour{};
+    bool show_detail_dot{false};   ///< draws a small round status mark before the detail line
+    bool detail_dot_filled{false}; ///< true fills the mark, false outlines it
+    /// Colour of the status mark; unset uses colour::accent when filled and
+    /// colour::text_tertiary when outlined.
+    std::optional<Colour> detail_dot_colour{};
+    /// Art banner height, in points; 0 picks a default share of the card.
+    int32_t art_height{};
+    /// Inner body padding, in points; 0 uses metrics_of(size_class).padding.
+    int32_t padding{};
+    /// Where a vertical cover crop sits, 0 (top) to 100 (bottom).
+    int32_t picture_bias_percent{20};
+    /// Size class whose card radius, spacing and type steps are used.
+    SizeClass size_class{SizeClass::compact};
+};
+
 /// An edge of a rectangle.
 enum class Side : uint8_t {
     none,   ///< no edge

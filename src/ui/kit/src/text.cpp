@@ -376,6 +376,12 @@ int32_t text_width(const Fonts& fonts, FontRole role, std::string_view text) {
     return width_of(face_of(fonts, role), drawn);
 }
 
+int32_t text_width(const Fonts& fonts, TextLevel level, std::string_view text) {
+    if (modern_look(fonts))
+        return modern_width(*fonts.modern, text, modern_type(level, fonts.size_class), 0);
+    return text_width(fonts, classic_font(level), text);
+}
+
 int32_t tracked_width(const Fonts& fonts, FontRole role, std::string_view text, int32_t tracking) {
     if (text.empty())
         return 0;
@@ -519,37 +525,40 @@ int32_t draw_text(
     return pen;
 }
 
-void draw_boxed_text(
-    renderer::Surface& target,
+namespace {
+
+/// Where one line of text sits in its box: the pen's first column and the
+/// row above its capitals' tops, in points.
+struct BoxedPen {
+    int32_t pen{};     ///< the first column of the line
+    int32_t pen_row{}; ///< the row above the capitals
+};
+
+/// Places a line of the given width in a box by its alignment, centres its
+/// capitals' band down the box, and records where the line's ink lands for
+/// the text-fit checks.
+BoxedPen place_boxed_text(
     const renderer::Placement& placement,
-    const Fonts& fonts,
-    FontRole role,
     std::string_view shown,
+    int32_t width,
+    int32_t capital_rows,
     const renderer::SourceRect& box,
-    Align align,
-    std::array<uint8_t, 3> colour,
-    int32_t tracking
+    Align align
 ) {
-    const std::string drawn = with_stand_ins(fonts, role, shown);
-    shown = drawn;
-    const int32_t width = tracked_width(fonts, role, shown, tracking);
-    int32_t pen = box.x;
+    BoxedPen placed;
+    placed.pen = box.x;
     if (align == Align::centre)
-        pen = box.x + (box.width - width) / 2;
+        placed.pen = box.x + (box.width - width) / 2;
     else if (align == Align::right)
-        pen = box.x + box.width - width;
-    // The modern look's line takes the tracked type when it has tracking.
-    const ModernType type = modern_type(role, tracking > 0, fonts.size_class);
+        placed.pen = box.x + box.width - width;
     // A game font's capitals start one row under the pen row. The ink is that
     // band, not the whole line box: a title's box and the line under it share
     // two rows, and their glyphs meet at the edge.
-    const int32_t capital_rows =
-        modern_look(fonts) ? modern_capitals(*fonts.modern, type, 100) : capitals(fonts, role);
-    const int32_t pen_row = box.y + (box.height - capital_rows) / 2 - 1;
+    placed.pen_row = box.y + (box.height - capital_rows) / 2 - 1;
     int32_t ink_y = box.y;
     int32_t ink_height = box.height;
     if (capital_rows > 0) {
-        ink_y = pen_row + 1;
+        ink_y = placed.pen_row + 1;
         ink_height = capital_rows;
     }
     // A canvas moved with placed_at draws in its own points. The record is in
@@ -558,7 +567,7 @@ void draw_boxed_text(
     const int32_t origin_y = placement.scale > 0 ? placement.y / placement.scale : 0;
     const int32_t note_x = box.x + origin_x;
     const int32_t note_y = ink_y + origin_y;
-    const int32_t note_pen = pen + origin_x;
+    const int32_t note_pen = placed.pen + origin_x;
     if (placement.scale == 0)
         note_text_fit(shown, width, note_x, note_y, box.width, ink_height, note_pen, 0, 0, -1, 0);
     else if (placement.clip.width > 0 && placement.clip.height > 0)
@@ -577,21 +586,64 @@ void draw_boxed_text(
         );
     else
         note_text_fit(shown, width, note_x, note_y, box.width, ink_height, note_pen);
+    return placed;
+}
+
+/// Lays a placed line in the modern fonts at the placement's scale.
+void lay_boxed_modern(
+    renderer::Surface& target,
+    const renderer::Placement& placement,
+    const Fonts& fonts,
+    std::string_view shown,
+    ModernType type,
+    int32_t tracking,
+    BoxedPen placed,
+    int32_t capital_rows,
+    std::array<uint8_t, 3> colour
+) {
+    const int32_t scale = placement.scale;
+    if (scale < 1)
+        return;
+    const ModernLine line = modern_line(*fonts.modern, shown, type, tracking, scale * 100);
+    lay_modern_line(
+        target,
+        placement,
+        line,
+        placement.x + placed.pen * scale,
+        placement.y + (placed.pen_row + 1 + capital_rows) * scale,
+        colour
+    );
+}
+
+} // namespace
+
+void draw_boxed_text(
+    renderer::Surface& target,
+    const renderer::Placement& placement,
+    const Fonts& fonts,
+    FontRole role,
+    std::string_view shown,
+    const renderer::SourceRect& box,
+    Align align,
+    std::array<uint8_t, 3> colour,
+    int32_t tracking
+) {
+    const std::string drawn = with_stand_ins(fonts, role, shown);
+    shown = drawn;
+    const int32_t width = tracked_width(fonts, role, shown, tracking);
+    // The modern look's line takes the tracked type when it has tracking.
+    const ModernType type = modern_type(role, tracking > 0, fonts.size_class);
+    const int32_t capital_rows =
+        modern_look(fonts) ? modern_capitals(*fonts.modern, type, 100) : capitals(fonts, role);
+    const BoxedPen placed = place_boxed_text(placement, shown, width, capital_rows, box, align);
     if (modern_look(fonts)) {
-        const int32_t scale = placement.scale;
-        if (scale < 1)
-            return;
-        const ModernLine line = modern_line(*fonts.modern, shown, type, tracking, scale * 100);
-        lay_modern_line(
-            target,
-            placement,
-            line,
-            placement.x + pen * scale,
-            placement.y + (pen_row + 1 + capital_rows) * scale,
-            colour
+        lay_boxed_modern(
+            target, placement, fonts, shown, type, tracking, placed, capital_rows, colour
         );
         return;
     }
+    int32_t pen = placed.pen;
+    const int32_t pen_row = placed.pen_row;
     if (tracking == 0) {
         draw_text(target, placement, fonts, role, shown, pen, pen_row, colour);
         return;
@@ -606,6 +658,30 @@ void draw_boxed_text(
               tracking;
         at += bytes;
     }
+}
+
+void draw_boxed_text(
+    renderer::Surface& target,
+    const renderer::Placement& placement,
+    const Fonts& fonts,
+    TextLevel level,
+    std::string_view shown,
+    const renderer::SourceRect& box,
+    Align align,
+    std::array<uint8_t, 3> colour,
+    int32_t tracking
+) {
+    if (!modern_look(fonts)) {
+        draw_boxed_text(
+            target, placement, fonts, classic_font(level), shown, box, align, colour, tracking
+        );
+        return;
+    }
+    const ModernType type = modern_type(level, fonts.size_class);
+    const int32_t width = modern_width(*fonts.modern, shown, type, tracking);
+    const int32_t capital_rows = modern_capitals(*fonts.modern, type, 100);
+    const BoxedPen placed = place_boxed_text(placement, shown, width, capital_rows, box, align);
+    lay_boxed_modern(target, placement, fonts, shown, type, tracking, placed, capital_rows, colour);
 }
 
 Fonts load_game_fonts(oa::AssetStore& assets) {

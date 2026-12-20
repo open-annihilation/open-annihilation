@@ -32683,6 +32683,22 @@
 	it=Scegli un gioco;
 	}
 
+[Found at {folder}]
+	{
+	de=Gefunden in {folder};
+	fr=Trouvé dans {folder};
+	es=Encontrado en {folder};
+	it=Trovato in {folder};
+	}
+
+[Point at your installed game folder, or play the demo.]
+	{
+	de=Wähle deinen installierten Spielordner oder spiele die Demo.;
+	fr=Indique le dossier du jeu installé ou joue à la démo.;
+	es=Señala la carpeta del juego instalado o juega la demo.;
+	it=Indica la cartella del gioco installato o gioca alla demo.;
+	}
+
 [Switch to Total Annihilation?]
 	{
 	de=Zu Total Annihilation wechseln?;

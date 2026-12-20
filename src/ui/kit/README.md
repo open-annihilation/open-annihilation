@@ -413,7 +413,13 @@ contract from version 15 (`src/app/include/oa/app/extension.hpp`).
   - tabs with a count, `tab_rects`;
   - cards with a square preview or a placeholder, chips on the preview, a
     title and a subtitle, greyed or not, `card_height` and `card_cells`, a
-    grid of as many columns as fit or of a fixed number;
+    grid of as many columns as fit or of a fixed number; and art cards
+    (`ArtCardLook`, `art_card_layout`, `draw_art_card`) with a wide
+    cover-cropped art banner (`draw_picture_cover`), a neutral framed well
+    holding a wrapped placeholder message when no art is given, a heading in
+    `TextLevel::label`, a wrapped detail line in `TextLevel::small`, and room
+    below for the caller's own controls, `art_card_body_height` giving the
+    body's height for a given height of controls;
   - a hover card with the OA mark (the logo when the canvas carries the icon,
     otherwise the one-bit mark), a title and an aside, label and value
     rows, a quiet block and an arrow from any edge, `hover_card_size`,
