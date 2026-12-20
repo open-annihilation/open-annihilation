@@ -11,7 +11,8 @@
 //
 // The list combines the running extensions by these rules:
 // - the first that takes it, asking the last extension in the list first:
-//   honours_option, network_available, online_entry and lobby_launch;
+//   honours_option, network_available, online_entry, online_dialogue and
+//   lobby_launch;
 // - every extension, in list order: run_paths, online_pump, battle_handover
 //   and end_of_game_report;
 // - every extension, in reverse list order: online_leave and shutdown.
@@ -45,7 +46,11 @@
 /// with static_assert. Raise it when a hook here is added, removed or
 /// renamed, or its parameters, return, null meaning, call order or error
 /// behaviour change.
-#define OA_KINGDOMS_EXTENSION_API_VERSION 2
+#define OA_KINGDOMS_EXTENSION_API_VERSION 3
+
+namespace oa::kingdoms::ui::screens_multiplayer {
+class WarRoomDialogue;
+}
 
 namespace oa::kingdoms::app {
 
@@ -119,8 +124,8 @@ struct RunPaths {
 /// Kingdoms' extension table.
 ///
 /// Hooks for command-line option acceptance, start-up paths, the network
-/// check, the War Room lifecycle (entry, per-frame pump, leave and shutdown),
-/// a lobby launch, a battle hand-over and an end-of-game report. An extension fills a zeroed
+/// check, the War Room lifecycle (entry, per-frame pump, dialogue, leave and
+/// shutdown), a lobby launch, a battle hand-over and an end-of-game report. An extension fills a zeroed
 /// table from its init and leaves null every hook it does not serve.
 /// OA_KINGDOMS_EXTENSION_API_VERSION is this table's version.
 struct Extension {
@@ -187,6 +192,18 @@ struct Extension {
     /// @param context Extension::context
     /// @param clock_ms the runtime clock, in milliseconds
     void (*online_pump)(void* context, uint32_t clock_ms){};
+
+    /// Gives the dialogue the session shows over the War Room.
+    ///
+    /// Asked while the War Room is on screen, once a frame and at the player's
+    /// input. The game shows, draws and routes input to the dialogue
+    /// (oa/kingdoms/ui/screens_multiplayer/war_room_dialogue.hpp). The last extension in the list
+    /// is asked first. A null hook, or a null answer, has no dialogue.
+    ///
+    /// @param context Extension::context
+    /// @return the session's dialogue, which stays in place until shutdown and
+    ///         names no screen while none is open; null when it has none
+    ui::screens_multiplayer::WarRoomDialogue* (*online_dialogue)(void* context){};
 
     /// Closes the War Room session when the player leaves the War Room.
     ///
@@ -393,6 +410,12 @@ void notify_run_paths(const Extension& table, const RunPaths& paths);
 /// @param table the combined table
 /// @param clock_ms the runtime clock, in milliseconds
 void pump_war_room(const Extension& table, uint32_t clock_ms);
+
+/// Asks the combined table for the dialogue over the War Room.
+///
+/// @param table the combined table
+/// @return the dialogue; null when no running extension has one
+[[nodiscard]] ui::screens_multiplayer::WarRoomDialogue* war_room_dialogue(const Extension& table);
 
 /// Tells every running extension that the player left the War Room.
 ///

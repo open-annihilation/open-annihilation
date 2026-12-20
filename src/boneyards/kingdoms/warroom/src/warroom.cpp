@@ -11,6 +11,7 @@
 #include "oa/boneyards/rover_session.hpp"
 #include "oa/platform/files.hpp"
 #include "oa/platform/system.hpp"
+#include "oa/platform/text_font.hpp"
 #include "oa/rover/profile.hpp"
 
 #include <cstddef>
@@ -161,6 +162,10 @@ bool WarRoomSession::open(std::string* error) {
     }
 
     status_.open = true;
+    profiles_.set_font_folder(
+        oa::platform::path_to_utf8(oa::platform::text_font::bundled_font_directory())
+    );
+    profiles_.bind(&service_);
     const oa::rover::GameProfile& profile = oa::rover::active_profile();
     std::cout << "War Room: session opened (port " << profile.default_yard_port << ", service "
               << (profile.houses_service_name != nullptr ? profile.houses_service_name : "")
@@ -199,6 +204,7 @@ void WarRoomSession::leave() {
         return;
     status_.open = false;
     status_.closing = true;
+    profiles_.bind(nullptr);
     if (status_.record.level >= SessionLevel::logged_in)
         status_.logout_requested = true;
     if (service_.close != nullptr)
@@ -215,6 +221,11 @@ void WarRoomSession::shutdown() {
     drop_replay();
 }
 
+oa::boneyards::kingdoms_ui_screens_by_profile::ProfileDialogues&
+WarRoomSession::profiles() noexcept {
+    return profiles_;
+}
+
 const SessionStatus& WarRoomSession::status() const noexcept {
     return status_;
 }
@@ -228,6 +239,9 @@ void WarRoomSession::on_session_changed(const SessionRecord* record) {
     if (record == nullptr)
         return;
     status_.record = *record;
+    // A profile asked for sooner would take the answer the login waits for.
+    if (status_.open && record->level == SessionLevel::dossier_loaded)
+        profiles_.set_player(record->user_id);
     if (record->level == SessionLevel::logged_in && !logged_in_reported_) {
         logged_in_reported_ = true;
         std::cout << "War Room: logged in (user " << record->user_id << ").\n" << std::flush;

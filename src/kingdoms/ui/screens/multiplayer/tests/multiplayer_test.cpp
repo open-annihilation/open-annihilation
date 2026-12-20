@@ -584,6 +584,125 @@ mp::Session settings() {
     return result;
 }
 
+/// An online session's dialogue that shows what the test names.
+struct NamedDialogue final : mp::WarRoomDialogue {
+    std::string_view name{};
+    mp::DialoguePicture picture{};
+    mp::DialogueNotice notice{};
+    std::vector<std::string> pressed{};
+    int agreed{};
+
+    std::string_view screen() const override { return name; }
+
+    void opened(oa::formats::gui::Widget&, const oa::AssetStore&) override {}
+
+    bool refresh(oa::formats::gui::Widget&, const oa::AssetStore&) override { return false; }
+
+    void press(oa::formats::gui::Widget&, std::string_view control) override {
+        pressed.emplace_back(control);
+    }
+
+    void dismiss() override { name = {}; }
+
+    mp::DialogueNotice take_notice() override { return std::exchange(notice, {}); }
+
+    void agree() override { ++agreed; }
+
+    std::size_t text_limit(std::string_view) const override { return 3; }
+
+    bool masked(std::string_view control) const override { return control == "ChangePassword"; }
+
+    std::span<const mp::DialoguePicture> pictures() const override { return {&picture, 1}; }
+
+    mp::DialogueScroll scroll() const override { return {}; }
+
+    void scroll_to(int32_t) override {}
+};
+
+/// The screens show whatever dialogue the session has over the War Room.
+void war_room_dialogues(oa::AssetStore& store) {
+    NamedDialogue dialogue;
+    auto session = settings();
+    session.context = &dialogue;
+    session.war_room_dialogue = [](void* context) -> mp::WarRoomDialogue* {
+        return static_cast<NamedDialogue*>(context);
+    };
+    Screens screens(store, session);
+    // Outside the War Room nothing of it shows.
+    dialogue.name = "byeditregistrationdialogue";
+    static_cast<void>(screens.update());
+    OA_CHECK(screens.current() == "selectgame" && !screens.in_war_room());
+    OA_CHECK(click(screens, "Boneyards") == Action::online);
+    OA_CHECK(screens.update() && screens.current() == "byeditregistrationdialogue");
+
+    // Typing stops at the dialogue's limit, and a masked entry shows asterisks.
+    type(screens, "pass");
+    const auto& entry = screens.controls()[index_of(screens, "ChangePassword")];
+    OA_CHECK(entry.edit_text.text == "pas" && screens.shown_text(entry) == "***");
+    OA_CHECK(screens.key(13) == Action::none && screens.key(27) == Action::none);
+    OA_CHECK(dialogue.pressed == (std::vector<std::string>{"Okay", "Cancel"}));
+
+    // Only Ok on a question agrees to it.
+    const auto answer = [&](bool asks, int key) {
+        dialogue.notice = {"The gates are shut.", asks};
+        OA_CHECK(screens.update() && screens.current() == (asks ? "okcancel" : "ok"));
+        OA_CHECK(screens.notice() == "The gates are shut.");
+        OA_CHECK(screens.key(key) == Action::none);
+        OA_CHECK(screens.current() == "byeditregistrationdialogue");
+        return std::exchange(dialogue.agreed, 0);
+    };
+    OA_CHECK(answer(true, 13) == 1 && answer(true, 27) == 0);
+    OA_CHECK(answer(false, 13) == 0 && answer(false, 27) == 0);
+
+    // A picture lies at its control, cut at the frame's edges, its clear samples left out.
+    uint16_t samples[12];
+    for (uint16_t i = 0; i < 12; ++i)
+        samples[i] = i == 5 ? mp::dialogue_clear_sample : uint16_t(i + 1);
+    dialogue.picture = {"Page", 4, 3, samples};
+    for (const auto& [left, top] : {std::pair{-1, -2}, {0, 0}, {-2, 5}, {5, -1}, {638, 478}}) {
+        oa::formats::gui::Widget panel, page;
+        page.name.text = "Page";
+        page.x = left;
+        page.y = top;
+        panel.children.push_back(page);
+        present::surface::Frame frame(640, 480);
+        screens.draw_pictures(panel, frame);
+        bool same = true;
+        for (int y = 0; y < 480; ++y)
+            for (int x = 0; x < 640; ++x) {
+                const int column = x - left, row = y - top;
+                const bool covered = column >= 0 && column < 4 && row >= 0 && row < 3;
+                const int at = covered ? row * 4 + column : 5;
+                same = same && frame.pixels()[y * 640 + x] == (at == 5 ? 0 : at + 1);
+            }
+        OA_CHECK(same);
+    }
+
+    // It closes with the session's dialogue; one that is not installed is told of and dropped.
+    dialogue.dismiss();
+    OA_CHECK(screens.update() && screens.current() == "byupdateconsole");
+    dialogue.name = "nosuchdialogue";
+    OA_CHECK(screens.update() && screens.current() == "byupdateconsole");
+    OA_CHECK(dialogue.name.empty() && screens.notice() == "Could not open nosuchdialogue");
+    OA_CHECK(!screens.update());
+}
+
+/// Every entry stops taking characters at its own length.
+void entry_lengths(oa::AssetStore& store) {
+    const auto typed = [&](const char* screen, std::string_view name) {
+        Screens screens(store, settings());
+        OA_CHECK(screens.open(screen));
+        const auto entry = index_of(screens, name);
+        OA_CHECK(screens.activate(entry) == Action::none);
+        for (int i = 0; i < 300; ++i)
+            OA_CHECK(screens.key('1') == Action::none);
+        return screens.controls()[entry].edit_text.text.size();
+    };
+    OA_CHECK(typed("entertcpipaddress", "TCPIPAddress") == 253);
+    OA_CHECK(typed("entergamepassword", "Password") == 15);
+    OA_CHECK(typed("battlemenumulti", "Chat") == 253);
+}
+
 void navigation(oa::AssetStore& store) {
     Screens screens(store, settings());
     std::size_t visited = 0;
@@ -3664,9 +3783,17 @@ void from_main_menu() {
 
 int main(int argc, char** argv) {
     if (oa::test::game_data_requested(argc, argv)) {
+#if defined(__linux__)
+        // The recordings deleted here go to a trash of their own. The machine's
+        // takes a name a thousand times and then refuses it.
+        const auto data = oa::test::make_scratch_directory("kingdoms-screens-data");
+        OA_CHECK(setenv("XDG_DATA_HOME", data.c_str(), 1) == 0);
+#endif
         oa::AssetStore store(oa::test::require_kingdoms_game_directory("multiplayer screens"));
         store.discover(oa::kingdoms_discovery_plan());
         navigation(store);
+        war_room_dialogues(store);
+        entry_lengths(store);
         search_and_join(store);
         game_list(store);
         panel_storage(store);
@@ -3686,6 +3813,10 @@ int main(int argc, char** argv) {
         interactive_lan();
 #endif
         multiplayer_journey();
+#if defined(__linux__)
+        std::error_code ignored;
+        std::filesystem::remove_all(data, ignored);
+#endif
     } else
         watching();
     return oa::test::check_exit_status();

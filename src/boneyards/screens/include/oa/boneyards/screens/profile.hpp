@@ -114,6 +114,16 @@ struct ProfileRecord {
     bool death_given;
 };
 
+/// Adds a field to a profile change, after the ones already in it.
+///
+/// A change that already holds kProfileEditCapacity fields is left as it is;
+/// a longer text is cut to what a field keeps.
+///
+/// @param[in,out] edits the change
+/// @param key field name, a static text the change keeps
+/// @param value the field's text
+void add_profile_edit(ProfileEdits* edits, const char* key, const char* value);
+
 /// Sets the defaults a record holds until a reply fills it: every field empty, no side, the lock
 /// omitted, Active status.
 ///

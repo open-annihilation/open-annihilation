@@ -101,14 +101,6 @@ constexpr const char* kEditFavoriteMap = "FAVORITEMAP";
 constexpr const char* kEditBlank = " ";
 constexpr const char* kDoesntMatter = "Doesn't Matter";
 
-void add_edit(ProfileEdits* edits, const char* key, const char* value) {
-    if (edits->count >= kProfileEditCapacity)
-        return;
-    ProfileEditField& field = edits->fields[edits->count++];
-    field.key = key;
-    copy_bounded(field.value, sizeof field.value, value);
-}
-
 /// Adds a text field that differs from the record's; an emptied one goes as a single space.
 ///
 /// @param[in,out] edits the bag
@@ -118,7 +110,7 @@ void add_edit(ProfileEdits* edits, const char* key, const char* value) {
 void add_changed_text(ProfileEdits* edits, const char* key, const char* text, const char* record) {
     if (same_text(text, record))
         return;
-    add_edit(edits, key, text[0] != '\0' ? text : kEditBlank);
+    add_profile_edit(edits, key, text[0] != '\0' ? text : kEditBlank);
 }
 
 /// Adds an expansion check ("Yes" or "No") that differs from the record's, or whatever it is when
@@ -134,7 +126,7 @@ void add_expansion(
 ) {
     if (checked == record_yes && record_set)
         return;
-    add_edit(edits, key, checked ? "Yes" : "No");
+    add_profile_edit(edits, key, checked ? "Yes" : "No");
 }
 
 /// Adds EMAIL_ALIAS when the Display Email Alias check differs from whether the record has an
@@ -148,7 +140,7 @@ void add_email_alias(ProfileEdits* edits, bool checked, const ProfileRecord* r) 
     if (checked == has_alias)
         return;
     const bool has_email = r->email != nullptr && r->email[0] != '\0';
-    add_edit(edits, kEditEmailAlias, checked && has_email ? r->email : kEditBlank);
+    add_profile_edit(edits, kEditEmailAlias, checked && has_email ? r->email : kEditBlank);
 }
 
 /// Adds ALLEGIANCE while the side can still change: 'U' with neither radio, 'ARM' or 'CORE'
@@ -173,7 +165,7 @@ void add_allegiance(ProfileEdits* edits, bool arm, bool core, const ProfileRecor
         return;
     if (std::strcmp(value, "U") == 0 && r->allegiance != 'U')
         return;
-    add_edit(edits, kEditAllegiance, value);
+    add_profile_edit(edits, kEditAllegiance, value);
 }
 
 /// Adds NUMPLAYERS unless the choice is the record's and the reply gave it; "Doesn't Matter" goes
@@ -185,7 +177,7 @@ void add_allegiance(ProfileEdits* edits, bool arm, bool core, const ProfileRecor
 void add_players(ProfileEdits* edits, const char* name, const ProfileRecord* r) {
     if (same_text(name, r->preferred_players) && r->players_given)
         return;
-    add_edit(edits, kEditPlayers, std::strcmp(name, kDoesntMatter) == 0 ? "1" : name);
+    add_profile_edit(edits, kEditPlayers, std::strcmp(name, kDoesntMatter) == 0 ? "1" : name);
 }
 
 /// Adds PLAYERSKILL unless the choice is the record's and the reply gave it: Novice "1", Seasoned
@@ -204,7 +196,7 @@ void add_skill(ProfileEdits* edits, const char* name, const ProfileRecord* r) {
         value = "2";
     else if (std::strcmp(name, "Expert") == 0)
         value = "3";
-    add_edit(edits, kEditSkill, value);
+    add_profile_edit(edits, kEditSkill, value);
 }
 
 /// Adds ONCOMDEATH unless the choice is the record's and the reply gave it: Continues "0", Ends
@@ -223,7 +215,7 @@ void add_death(ProfileEdits* edits, const char* name, const ProfileRecord* r) {
         value = "1";
     else if (std::strcmp(name, "Deathmatch") == 0)
         value = "2";
-    add_edit(edits, kEditDeath, value);
+    add_profile_edit(edits, kEditDeath, value);
 }
 
 // The answer to the console's profile change.
@@ -232,6 +224,14 @@ void profile_updated(void* console, bool ok) {
 }
 
 } // namespace
+
+void add_profile_edit(ProfileEdits* edits, const char* key, const char* value) {
+    if (edits->count >= kProfileEditCapacity)
+        return;
+    ProfileEditField& field = edits->fields[edits->count++];
+    field.key = key;
+    copy_bounded(field.value, sizeof field.value, value);
+}
 
 void profile_console_init(
     ProfileConsole* c,
@@ -435,7 +435,7 @@ void profile_apply(ProfileConsole* c) {
             );
             return;
         }
-        add_edit(edits, kEditPassword, password);
+        add_profile_edit(edits, kEditPassword, password);
     }
     if (c->tab_dirty[static_cast<int>(ProfileTab::personal)]) {
         add_changed_text(edits, kEditTag, t->tag_line.text, r->tag_line);

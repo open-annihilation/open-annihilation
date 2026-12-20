@@ -27,6 +27,7 @@ OA_HOOK_ENTRY(Extension, run_paths, raise);
 OA_HOOK_ENTRY(Extension, network_available, raise);
 OA_HOOK_ENTRY(Extension, online_entry, raise);
 OA_HOOK_ENTRY(Extension, online_pump, raise);
+OA_HOOK_ENTRY(Extension, online_dialogue, raise);
 OA_HOOK_ENTRY(Extension, online_leave, raise);
 OA_HOOK_ENTRY(Extension, shutdown, raise);
 OA_HOOK_ENTRY(Extension, lobby_launch, raise);

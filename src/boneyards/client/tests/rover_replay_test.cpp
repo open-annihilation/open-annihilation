@@ -753,6 +753,8 @@ void test_profiles() {
         "ladder_profile 7 4 2 SCORE int 1640\n"
         "delay 1\n"
         "profile 9 LOGINNAME string Dan the Man\n"
+        "reply {[Rover<S:command=profile_updated><U:user_id=1><I:result=0>]}\n"
+        "reply {[Rover<S:command=profile_updated><U:user_id=1><I:result=1>]}\n"
     );
     char error[0x200] = {};
     CHECK(rover_replay_install(path.c_str(), error, sizeof error));
@@ -795,6 +797,36 @@ void test_profiles() {
     service.request_profile(service.user, 9, record_profile, record_ladder, nullptr);
     pump(service, 4);
     CHECK_EVENTS({"profile 9,Dan the Man,-,-"});
+
+    // Each recorded player has a name of their own.
+    ReplayProfile recorded{};
+    CHECK(rover_replay_profile(7, &recorded));
+    CHECK(std::strcmp(recorded.name, "Ghost_Commander") == 0);
+    CHECK(rover_replay_profile(9, &recorded) && std::strcmp(recorded.name, "Dan the Man") == 0);
+
+    // A record that asks for no reply leaves them to the profile changes.
+    const std::size_t before = rover_replay_sent_count();
+    CHECK(rover_call_send_score_report_message(0x709, "a1b2c3d4", 0x21, "gg"));
+    pump(service, 3);
+    CHECK(rover_replay_sent_count() == before + 1);
+
+    // Each profile change takes the file's next reply.
+    ProfileEdits edits{};
+    edits.count = 1;
+    edits.fields[0].key = "BIOBOX";
+    std::snprintf(edits.fields[0].value, sizeof edits.fields[0].value, "%s", "Keeper");
+    std::vector<bool> answers;
+    const auto updated = [](void* context, bool ok) {
+        static_cast<std::vector<bool>*>(context)->push_back(ok);
+    };
+    for (int i = 0; i < 2; ++i) {
+        CHECK(
+            service.submit_profile(service.user, 1, &edits, updated, &answers) ==
+            ServiceResult::pending
+        );
+        pump(service, 3);
+    }
+    CHECK((answers == std::vector<bool>{true, false}));
     service.close(service.user);
     pump(service, 2);
     service.set_events(service.user, nullptr);
@@ -1265,7 +1297,7 @@ void test_malformed() {
         {"alert 0 |PROMOTION\n", ":1: alert takes"},
         {"alert ticker hi\n", ":1: alert takes"},
         {"echo maybe\n", ":1: echo takes"},
-        {"profile 7 ICON float 1\n", ":1: a profile field is int or string"},
+        {"profile 7 ICON float 1\n", ":1: a profile field is int, uint or string"},
         {"profile Ghost LOGINNAME string Ghost\n", ":1: profile takes"},
         {"profile 7 ICON int 8 9\n", ":1: a profile int"},
         {"ladder_profile 7 1 0 RANK bool 3\n", ":1: a ladder_profile field"},

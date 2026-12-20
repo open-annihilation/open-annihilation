@@ -105,10 +105,12 @@ struct Progress {
     int32_t delay;
 };
 
+enum class FieldType : uint8_t { int32, uint32, text };
+
 // A dossier, profile or ladder field.
 struct TypedField {
     char key[kKeyCapacity];
-    bool is_int;
+    FieldType type;
     int32_t number;
     char text[kTextCapacity];
 };
@@ -144,8 +146,6 @@ struct Feed {
     char text[kFeedCapacity];
     int32_t delay;
 };
-
-enum class FieldType : uint8_t { int32, uint32, text };
 
 struct LocatedField {
     char key[kKeyCapacity];
@@ -646,37 +646,39 @@ struct FieldProblems {
 };
 
 constexpr FieldProblems kDossierProblems{
-    "dossier takes KEY int VALUE or KEY string TEXT",
+    "dossier takes KEY int|uint VALUE or KEY string TEXT",
     "a dossier int takes one number",
     "dossier text too long",
-    "a dossier field is int or string"
+    "a dossier field is int, uint or string"
 };
 constexpr FieldProblems kProfileProblems{
-    "profile takes USER_ID KEY int VALUE or USER_ID KEY string TEXT",
+    "profile takes USER_ID KEY int|uint VALUE or USER_ID KEY string TEXT",
     "a profile int takes one number",
     "profile text too long",
-    "a profile field is int or string"
+    "a profile field is int, uint or string"
 };
 constexpr FieldProblems kLadderProblems{
-    "ladder_profile takes USER_ID LADDER_ID SUBID KEY int VALUE or ... KEY string TEXT",
+    "ladder_profile takes USER_ID LADDER_ID SUBID KEY int|uint VALUE or ... KEY string TEXT",
     "a ladder_profile int takes one number",
     "ladder_profile text too long",
-    "a ladder_profile field is int or string"
+    "a ladder_profile field is int, uint or string"
 };
 
-// KEY int VALUE or KEY string TEXT; null when read, otherwise the problem.
+// KEY int|uint VALUE or KEY string TEXT; null when read, otherwise the problem.
 const char* parse_field(Line* line, TypedField* f, const FieldProblems& problems) {
     char type[0x10];
     if (!next_word(line, f->key, sizeof f->key) || !next_word(line, type, sizeof type))
         return problems.shape;
-    if (std::strcmp(type, "int") == 0) {
-        f->is_int = true;
+    if (std::strcmp(type, "int") == 0 || std::strcmp(type, "uint") == 0) {
+        f->type = type[0] == 'i' ? FieldType::int32 : FieldType::uint32;
         if (!next_int(line, &f->number) || !at_end(line))
             return problems.number;
         return nullptr;
     }
-    if (std::strcmp(type, "string") == 0)
+    if (std::strcmp(type, "string") == 0) {
+        f->type = FieldType::text;
         return rest_of_line(line, f->text, sizeof f->text) ? nullptr : problems.text;
+    }
     return problems.type;
 }
 
@@ -1168,12 +1170,15 @@ void set_uint(RoverPropertyBag* bag, const char* key, uint32_t value) {
 }
 
 void set_field(RoverPropertyBag* bag, const TypedField& f) {
-    if (!f.is_int) {
+    if (f.type == FieldType::text) {
         set_text(bag, f.key, f.text);
         return;
     }
     RoverString key = rover_text(f.key);
-    g_real->set_field_int(bag, &key, f.number);
+    if (f.type == FieldType::int32)
+        g_real->set_field_int(bag, &key, f.number);
+    else
+        g_real->set_field_uint(bag, &key, static_cast<uint32_t>(f.number));
     rover_string_release(&key, true);
 }
 
@@ -1500,8 +1505,9 @@ void deliver_launch(std::size_t index) {
 void answer_matchmaking();
 
 /// Records, with its text, every record Rover queued for the Boneyards since
-/// the last pump, taking each as the Boneyards would. A matchmaking or QuickPlay
-/// command takes the next reply line, and the then lines chained to it.
+/// the last pump, taking each as the Boneyards would. A matchmaking, QuickPlay
+/// or profile change command takes the next reply line, and the then lines
+/// chained to it.
 void record_outbound() {
     if (g_rover_state == nullptr)
         return;
@@ -1514,7 +1520,8 @@ void record_outbound() {
                 RoverRecordStatus::Ok) {
                 sent.text[length] = '\0';
                 if (std::strstr(sent.text, "command=matchmaking_") != nullptr ||
-                    std::strstr(sent.text, "command=quickplay_") != nullptr)
+                    std::strstr(sent.text, "command=quickplay_") != nullptr ||
+                    std::strstr(sent.text, "command=set_profile>") != nullptr)
                     answer_matchmaking();
             }
             rover_record_destroy(&record);
@@ -2048,7 +2055,7 @@ bool ROVER_CALL replay_get_battle(
     return true;
 }
 
-/// Queues the next reply, and every then line chained to it, for the matchmaking command just sent.
+/// Queues the next reply, and every then line chained to it, for the command just sent.
 void answer_matchmaking() {
     if (g_next_match_reply >= g_script.match_count)
         return;
@@ -2261,7 +2268,7 @@ bool rover_replay_profile(uint32_t user_id, ReplayProfile* out) {
         *out = ReplayProfile{};
         for (std::size_t i = 0; i < g_script.profile_line_count; ++i) {
             const ProfileLine& p = g_script.profile_lines[i];
-            if (p.ladder || p.answer != a || p.field.is_int)
+            if (p.ladder || p.answer != a || p.field.type != FieldType::text)
                 continue;
             if (std::strcmp(p.field.key, "LOGINNAME") == 0)
                 copy_bounded(out->name, sizeof out->name, p.field.text);

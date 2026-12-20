@@ -1,6 +1,14 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
+# The dialogue an online extension shows over the War Room. An extension links
+# this for oa/kingdoms/ui/screens_multiplayer/war_room_dialogue.hpp and not the screens.
+add_library(oa-kingdoms-ui-screens-multiplayer-dialogue INTERFACE)
+add_library(oa::kingdoms::ui::screens_multiplayer_dialogue ALIAS oa-kingdoms-ui-screens-multiplayer-dialogue)
+target_include_directories(oa-kingdoms-ui-screens-multiplayer-dialogue INTERFACE include)
+target_link_libraries(oa-kingdoms-ui-screens-multiplayer-dialogue INTERFACE oa-formats-gui oa-formats-hpi)
+target_compile_features(oa-kingdoms-ui-screens-multiplayer-dialogue INTERFACE cxx_std_20)
+
 # Kingdoms multiplayer setup screens.
 add_library(oa-kingdoms-ui-screens-multiplayer src/multiplayer.cpp src/recordings.cpp src/battle_panels.cpp)
 add_library(oa::kingdoms::ui::screens_multiplayer ALIAS oa-kingdoms-ui-screens-multiplayer)

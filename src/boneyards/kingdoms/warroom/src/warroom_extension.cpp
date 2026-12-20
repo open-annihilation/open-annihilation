@@ -13,7 +13,7 @@
 #include <string_view>
 
 static_assert(
-    oa::kingdoms::app::kingdoms_extension_api_version == 2,
+    oa::kingdoms::app::kingdoms_extension_api_version == 3,
     "Kingdoms extension table version changed: update the War Room extension hooks"
 );
 static_assert(
@@ -129,6 +129,14 @@ void hook_online_pump(void* context, uint32_t clock_ms) {
     static_cast<WarRoomSession*>(context)->pump(clock_ms);
 }
 
+/// Gives the profile dialogues the session shows over the War Room.
+///
+/// @param context pointer to WarRoomSession
+/// @return the session's dialogues
+oa::kingdoms::ui::screens_multiplayer::WarRoomDialogue* hook_online_dialogue(void* context) {
+    return &static_cast<WarRoomSession*>(context)->profiles();
+}
+
 /// Closes the War Room session when the player leaves the War Room.
 ///
 /// @param context pointer to WarRoomSession
@@ -154,6 +162,7 @@ void fill_kingdoms_extension(oa::kingdoms::app::Extension* table) {
     table->network_available = hook_network_available;
     table->online_entry = hook_online_entry;
     table->online_pump = hook_online_pump;
+    table->online_dialogue = hook_online_dialogue;
     table->online_leave = hook_online_leave;
     table->shutdown = hook_shutdown;
 }

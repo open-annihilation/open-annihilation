@@ -1,0 +1,44 @@
+# Recorded Rover replies for the Kingdoms profile dialogues: the login of user
+# 1, whose own profile the edit dialogues change, then user 7's profile with
+# the ladder standings a profile page names. The replies answer the changes in
+# the order they are sent: accepted, refused, accepted, refused.
+
+delay 1
+progress 4 0 0 0
+progress 7 0 0 0
+progress 8 0 1 0
+
+delay 1
+profile 1 USER_STATUS int 1
+profile 1 LOGINNAME string oa_check
+profile 1 ALLEGIANCE string A
+profile 1 EMAIL string check@alpha.example
+profile 1 CONTACTINFO string find me in Athri Cay
+profile 1 BIOBOX string Keeper of the gate
+profile 1 PAGEIGNORE string Yes
+profile 1 TEAM_ID uint 12
+
+ladder_profile 7 5 2 GC int 41
+ladder_profile 7 5 2 WS int 30
+ladder_profile 7 5 2 LS int 11
+ladder_profile 7 5 2 FWP string 73%
+ladder_profile 7 5 2 LGR string Veruna
+ladder_profile 7 4 1 USERSCORE int 1640
+ladder_profile 7 4 1 WS int 9
+ladder_profile 7 1 0 WS int 5
+profile 7 LOGINNAME string Ghost_Commander
+profile 7 VISITCOUNT int 212
+profile 7 BONETIME int 3600
+profile 7 PAGEIGNORE string Yes
+profile 7 DISCONNECTS uint 3
+profile 7 CONTACTINFO string ghost@alpha.example
+profile 7 BIOBOX string Holds the north road
+profile 7 CRUSADES_JOINDATE string 12 May 2000
+profile 7 CRUSADES_ALLEGIANCE int 2
+profile 7 CRUSADES_RANK int 3
+profile 7 CRUSADES_RANK_TITLE string Reaver
+
+reply {[Rover<S:command=profile_updated><U:user_id=1><I:result=0>]}
+reply {[Rover<S:command=profile_updated><U:user_id=1><I:result=1>]}
+reply {[Rover<S:command=profile_updated><U:user_id=1><I:result=0>]}
+reply {[Rover<S:command=profile_updated><U:user_id=1><I:result=1>]}

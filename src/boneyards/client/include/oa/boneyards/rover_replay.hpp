@@ -51,14 +51,14 @@
 //   page USER_ID TEXT
 //                    alert 2 from USER_ID, the bag also holding user_id
 //                    (uint)
-//   dossier KEY int VALUE
+//   dossier KEY int|uint VALUE
 //   dossier KEY string TEXT
 //                    a dossier field; request_get_profile for the user id
 //                    the login confirmed answers, when no profile lines name
 //                    it, with a bag of every field and user_id (uint)
-//   profile USER_ID KEY int VALUE
+//   profile USER_ID KEY int|uint VALUE
 //   profile USER_ID KEY string TEXT
-//   ladder_profile USER_ID LADDER_ID SUBID KEY int VALUE
+//   ladder_profile USER_ID LADDER_ID SUBID KEY int|uint VALUE
 //   ladder_profile USER_ID LADDER_ID SUBID KEY string TEXT
 //                    a field of USER_ID's profile, or of its ladder standing
 //                    LADDER_ID/SUBID; request_get_profile (slot 63) for
@@ -141,9 +141,10 @@
 //   record RECORD    another record oa-rover receives, delivered after the
 //                    launch line it follows (a debriefing, say)
 //   reply RECORD     an inbound record answering the next outbound whose
-//                    text contains command=matchmaking_ or command=quickplay_.
-//                    The delay in force applies. A delay of 0 is delivered
-//                    in that same pump
+//                    text contains command=matchmaking_ or command=quickplay_,
+//                    or is a profile change (command=set_profile). The delay
+//                    in force applies. A delay of 0 is delivered in that same
+//                    pump
 //   then RECORD      another inbound record delivered with the reply it
 //                    follows, in the same answer; it is an error unless a
 //                    reply (or another then) came before it

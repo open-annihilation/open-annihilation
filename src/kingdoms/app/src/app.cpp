@@ -879,7 +879,7 @@ bool compose_menu(Runtime& runtime) {
                         w.font.name.text = "lombardic (cd).gaf";
                     if (w.state >= 0 && w.state < formats::gui::limit::states) {
                         w.texts.resize(static_cast<std::size_t>(w.state) + 1);
-                        set_hover_text(w.texts.back(), w.edit_text.text);
+                        set_hover_text(w.texts.back(), runtime.opponents->shown_text(w));
                     }
                 } else if (
                     w.kind == Kind::check_box || w.kind == Kind::radio_button ||
@@ -895,6 +895,7 @@ bool compose_menu(Runtime& runtime) {
             }
             if (&source == &panels.front())
                 runtime.opponents->draw(*runtime.composed);
+            runtime.opponents->draw_pictures(source, *runtime.composed);
         }
         return true;
     }
@@ -3188,6 +3189,9 @@ void bind_lan(Runtime& runtime) {
     runtime.session.connected = [](void* p) {
         return war_room_network_available(static_cast<Runtime*>(p)->online_table);
     };
+    runtime.session.war_room_dialogue = [](void* p) {
+        return war_room_dialogue(static_cast<Runtime*>(p)->online_table);
+    };
     runtime.session.discover = [](void* p,
                                   std::string_view address) -> std::span<const ListedGame> {
         auto& owner = *static_cast<Runtime*>(p);
@@ -4883,7 +4887,7 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         } else {
             if (before == "battlemenumulti" && screens.current() == "selectgame")
                 runtime.lan.reset();
-            if (runtime.in_war_room && screens.current() != "byupdateconsole") {
+            if (runtime.in_war_room && !screens.in_war_room()) {
                 runtime.in_war_room = false;
                 leave_war_room(runtime.online_table);
             }
@@ -5348,10 +5352,13 @@ bool receive_input(void* context) {
     if (!runtime.match && runtime.opponents) {
         const auto before = runtime.opponents->current();
         changed = runtime.opponents->update() || changed;
-        if (runtime.opponents->current() != before)
+        if (runtime.opponents->current() != before) {
             runtime.pending.emplace_back(
                 "Multiplayer screen " + std::string(runtime.opponents->current())
             );
+            if (!runtime.opponents->notice().empty())
+                runtime.pending.emplace_back(runtime.opponents->notice());
+        }
     }
     pump_war_room(runtime.online_table, runtime.now);
     if (!runtime.match && runtime.options_dialog && !runtime.overlay.modal())

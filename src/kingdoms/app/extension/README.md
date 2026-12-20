@@ -15,13 +15,14 @@ A library registers with [`oa_add_extension`](../../../../cmake/OaExtensions.cma
 | `network_available` | when the player presses the War Room control. Without a true answer the player is asked whether to go on with no connection, and No stays on the connection screen |
 | `online_entry` | when the War Room is entered, after that question. `taken` opens it. `refused` keeps the player on the connection screen and shows the reason |
 | `online_pump` | every menu frame, with the running clock in milliseconds |
+| `online_dialogue` | while the War Room is on screen, each frame and at the player's input. The extension gives the dialogue it shows there ([`war_room_dialogue.hpp`](../../ui/screens/multiplayer/include/oa/kingdoms/ui/screens_multiplayer/war_room_dialogue.hpp)), which the game opens, draws and passes input to |
 | `online_leave` | when the player goes back from the War Room to the connection screen, or the game ends there |
 | `shutdown` | once, as the Kingdoms session ends |
 | `lobby_launch` | when a lobby is launched |
 | `battle_handover` | when a battle is handed over |
 | `end_of_game_report` | when a game ends |
 
-The [War Room extension](../../../boneyards/kingdoms/warroom/README.md), in builds with `OA_BONEYARDS` on, fills the first seven.
+The [War Room extension](../../../boneyards/kingdoms/warroom/README.md), in builds with `OA_BONEYARDS` on, fills the first eight.
 
 With no extension registered, the War Room entry stays on the connection screen. The player is told "The War Room is not in this build." Nothing in such a build reads the network, so the question about the connection comes first. The start activates the table for the menu run ([../README.md](../README.md)).
 

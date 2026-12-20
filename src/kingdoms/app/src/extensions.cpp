@@ -95,6 +95,18 @@ void install(ListState& state) {
         }
     );
     oa::app::combine_extension_hook(
+        state.items, &Item::slot, state.combined, &Extension::online_dialogue, [](void* context) {
+            using Dialogue = ui::screens_multiplayer::WarRoomDialogue;
+            return oa::app::first_extension_to_take(
+                state_of(context).items,
+                &Item::slot,
+                &Extension::online_dialogue,
+                [](Dialogue* answer) { return answer != nullptr; },
+                static_cast<Dialogue*>(nullptr)
+            );
+        }
+    );
+    oa::app::combine_extension_hook(
         state.items, &Item::slot, state.combined, &Extension::online_leave, [](void* context) {
             oa::app::call_every_extension_reversed(
                 state_of(context).items, &Item::slot, &Extension::online_leave
@@ -262,6 +274,10 @@ WarRoomEntryResult offer_war_room(const Extension& table) {
 
 void pump_war_room(const Extension& table, uint32_t clock_ms) {
     call_hook_or_raise<&Extension::online_pump>(table, clock_ms);
+}
+
+ui::screens_multiplayer::WarRoomDialogue* war_room_dialogue(const Extension& table) {
+    return call_hook_or_raise<&Extension::online_dialogue>(table);
 }
 
 void leave_war_room(const Extension& table) {

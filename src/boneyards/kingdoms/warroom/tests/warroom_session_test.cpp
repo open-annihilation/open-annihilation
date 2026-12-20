@@ -67,6 +67,7 @@ void check_session_replay_lifecycle() {
     OA_CHECK(error.empty());
     OA_CHECK(session.status().open);
     OA_CHECK(session.status().replay_installed);
+    OA_CHECK(!session.profiles().edit());
     OA_CHECK(oa::rover::active_profile().default_yard_port == 9120);
     OA_CHECK(std::strcmp(oa::rover::active_profile().houses_service_name, "HousesManager") == 0);
     OA_CHECK(
@@ -80,10 +81,19 @@ void check_session_replay_lifecycle() {
     // Opening while already open is idempotent.
     OA_CHECK(session.open(&error));
 
+    bool seen_logging_in = false;
     for (int frame = 0; frame < 6 && session.status().record.level != SessionLevel::dossier_loaded;
          ++frame) {
         session.pump(0);
+        // Profiles open once the dossier has come. One asked for sooner would
+        // take the answer the login waits for.
+        const bool loaded = session.status().record.level == SessionLevel::dossier_loaded;
+        OA_CHECK(session.profiles().edit() == loaded && session.profiles().view(7) == loaded);
+        seen_logging_in |= session.status().record.level == SessionLevel::logged_in;
+        session.profiles().dismiss();
+        session.profiles().dismiss();
     }
+    OA_CHECK(seen_logging_in);
     OA_CHECK(session.status().record.level == SessionLevel::dossier_loaded);
     OA_CHECK(session.status().record.user_id == 1);
     OA_CHECK(std::strcmp(session.status().record.user_name, "oa_check") == 0);
@@ -95,10 +105,15 @@ void check_session_replay_lifecycle() {
         std::string::npos
     );
 
+    // Leaving closes the player's own profile.
+    OA_CHECK(session.profiles().edit());
+    OA_CHECK(session.profiles().screen() == "byprofileeditdialogue");
+
     session.leave();
     OA_CHECK(!session.status().open);
     OA_CHECK(session.status().closing);
     OA_CHECK(session.status().logout_requested);
+    OA_CHECK(session.profiles().screen().empty() && !session.profiles().view(1));
     // Login while closing (service bound, session not open) is refused cleanly.
     OA_CHECK(session.login(early) == ServiceResult::not_connected);
 
@@ -453,6 +468,10 @@ void check_extension_hooks() {
     OA_CHECK(table.network_available != nullptr);
     OA_CHECK(table.online_entry != nullptr);
     OA_CHECK(table.online_pump != nullptr);
+    OA_CHECK(
+        table.online_dialogue != nullptr &&
+        table.online_dialogue(table.context) == &WarRoomSession::instance().profiles()
+    );
     OA_CHECK(table.online_leave != nullptr);
     OA_CHECK(table.shutdown != nullptr);
 

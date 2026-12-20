@@ -47,7 +47,7 @@ void end_of_game_report(void*, const GameReport&) {
 
 } // namespace
 
-static_assert(oa::kingdoms::app::kingdoms_extension_api_version == 2);
+static_assert(oa::kingdoms::app::kingdoms_extension_api_version == 3);
 
 void oa_kingdoms_extension_probe_init(oa::kingdoms::app::Extension* table) {
     table->online_entry = online_entry;

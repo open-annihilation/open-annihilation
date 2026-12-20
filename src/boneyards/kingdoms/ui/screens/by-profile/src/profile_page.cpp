@@ -1,0 +1,329 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+#include "profile_page.hpp"
+
+#include "oa/base/text.hpp"
+#include "oa/boneyards/html_host_fonts.hpp"
+#include "oa/boneyards/screens/widgets.hpp"
+#include "oa/formats/tsf.hpp"
+#include "oa/platform/fonts.hpp"
+
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <iostream>
+#include <string_view>
+#include <utility>
+
+namespace oa::boneyards::kingdoms_ui_screens_by_profile {
+namespace {
+
+namespace html = oa::boneyards::html;
+using oa::base::text::iequals;
+
+constexpr const char* kPageFile = "boneyards/Profile/Personal_NoName.htm";
+/// What the page reads while its file is missing.
+constexpr const char* kWaitingPage = "<BODY>\nWaiting for contents list to load.\n<BODY>\n";
+constexpr const char* kPageFace = "TIMES NEW ROMAN";
+constexpr int32_t kPageColumns = 270;
+constexpr int32_t kPageRows = 170;
+/// Rows the page moves for a step of its slider.
+constexpr int32_t kRowsPerStep = 3;
+constexpr int32_t kLeftColumns = 256;
+constexpr int32_t kRightColumns = 64;
+
+/// A list of rank pictures and the sequence a page draws from it.
+struct RankPictures {
+    const char* file{};
+    const char* sequence{};
+};
+
+constexpr RankPictures kRanks{"anims/png ranks/BYPlayerRankIcons.tsf", "BYPlayerRankIcons"};
+constexpr RankPictures kCrusadesRanks{
+    "anims/bymetaplayer/BYMetaPlayer.tsf", "BYPlayerMetaRankIcons"
+};
+constexpr const char* kRankKind = "rank";
+constexpr const char* kCrusadesKind = "metarank";
+/// The Crusades side whose ranks follow the other side's in the list.
+constexpr int32_t kSecondSide = 2;
+constexpr int32_t kRanksPerSide = 10;
+
+/// Passes an object the markup only reads through its untyped context.
+template <typename Object>
+void* context_of(const Object& object) {
+    return const_cast<Object*>(&object);
+}
+
+/// Reads a game file for the markup's picture decoder. The War Room's pages
+/// and their pictures are installed as loose files, beside the keyed archives.
+bool read_file(void* user, const char* path, std::vector<uint8_t>* out) {
+    const auto found = static_cast<const oa::AssetStore*>(user)->read_if_present(
+        path, oa::LoosePolicy::prefer_loose
+    );
+    if (!found)
+        return false;
+    const auto* bytes = reinterpret_cast<const uint8_t*>(found->bytes.data());
+    out->assign(bytes, bytes + found->bytes.size());
+    return true;
+}
+
+/// Reads a page's field, a looked-up tag's text.
+bool field_text(void* context, const char* tag, const char** value) {
+    const auto& fields = *static_cast<const PageFields*>(context);
+    const auto found = fields.find(std::string_view(tag));
+    if (found == fields.end())
+        return false;
+    *value = found->second.c_str();
+    return true;
+}
+
+} // namespace
+
+void add_ladder_fields(
+    int32_t ladder_id,
+    int32_t ladder_subid,
+    bool (*field)(void* context, const char* key, std::string& text),
+    void* context,
+    PageFields& page
+) {
+    constexpr int32_t war = 5;
+    std::string text;
+    if (ladder_id == war && (ladder_subid == 1 || ladder_subid == 2)) {
+        constexpr const char* statistics[] = {
+            "GC",
+            "WS",
+            "LS",
+            "FWP",
+            "WVP",
+            "LVP",
+            "STR",
+            "STRC",
+            "FL10",
+            "WPA",
+            "LPA",
+            "WPV",
+            "LPV",
+            "WPZ",
+            "LPZ",
+            "WPT",
+            "LPT",
+            "LGR"
+        };
+        for (const char* key : statistics)
+            if (field(context, key, text))
+                page[std::string("5_1or2_") + key] = text;
+        return;
+    }
+    if (ladder_id >= war)
+        return;
+    const std::string prefix = std::to_string(ladder_id) + "_" + std::to_string(ladder_subid) + "_";
+    const bool scored = field(context, "USERSCORE", text);
+    if (scored)
+        page[prefix + "USERSCORE"] = text;
+    for (const char* key : {"WS", "LS"}) {
+        if (field(context, key, text))
+            page[prefix + key] = text;
+        else if (scored)
+            page[prefix + key] = "0";
+    }
+    if (field(context, "FWP", text))
+        page[prefix + "FWP"] = text;
+}
+
+int32_t rank_picture(const char* kind, const char* param, int32_t count) {
+    int32_t place = 0;
+    if (iequals(kind, kRankKind)) {
+        place = std::atoi(param);
+        if (place <= 0)
+            return -1;
+    } else if (iequals(kind, kCrusadesKind)) {
+        int side = 0;
+        int rank = 0;
+        std::sscanf(param, "%d %d", &side, &rank);
+        if (rank <= 0)
+            return -1;
+        place = rank - 1 + (side == kSecondSide ? kRanksPerSide : 0);
+    } else
+        return -1;
+    return std::min(place, std::max(0, count - 1));
+}
+
+void draw_rank(
+    const oa::AssetStore& files,
+    const char* kind,
+    const char* param,
+    uint16_t* samples,
+    int32_t width,
+    int32_t height
+) {
+    const bool crusades = iequals(kind, kCrusadesKind);
+    if (!crusades && !iequals(kind, kRankKind))
+        return;
+    std::fill_n(
+        samples,
+        static_cast<std::size_t>(width) * static_cast<std::size_t>(height),
+        html::k_canvas_clear_16
+    );
+    const RankPictures& list = crusades ? kCrusadesRanks : kRanks;
+    std::vector<uint8_t> bytes;
+    void* store = context_of(files);
+    if (!read_file(store, list.file, &bytes))
+        return;
+    const auto parsed =
+        oa::formats::tsf::parse({reinterpret_cast<const char*>(bytes.data()), bytes.size()});
+    const auto sequence = std::ranges::find_if(parsed.sequences, [&](const auto& s) {
+        return iequals(s.name, list.sequence);
+    });
+    if (sequence == parsed.sequences.end() || sequence->frames.empty())
+        return;
+    const int32_t index = rank_picture(kind, param, static_cast<int32_t>(sequence->frames.size()));
+    if (index < 0)
+        return;
+    const auto& frame = sequence->frames[static_cast<std::size_t>(index)];
+    if (frame.layers.empty())
+        return;
+    // A list names its pictures beside itself.
+    const std::string_view file = list.file;
+    const std::string path =
+        std::string(file.substr(0, file.rfind('/') + 1)) + frame.layers.front().filename;
+
+    html::Document reader;
+    html::Environment env{};
+    env.files = {store, read_file};
+    env.pictures.game_render = true;
+    html::document_init(reader, env);
+    reader.images.emplace_back();
+    if (!html::image_load_png(reader, 0, path.c_str(), 0, 0, nullptr))
+        return;
+    const html::Image& picture = reader.images.front();
+    if (!picture.loaded)
+        return;
+    const int32_t columns = std::min(width, picture.source_width);
+    const int32_t rows = std::min(height, picture.source_height);
+    // One byte a pixel is a palette picture, whose clear entry shows the page.
+    const bool indexed = picture.row_bytes == picture.source_width;
+    for (int32_t y = 0; y < rows; ++y) {
+        for (int32_t x = 0; x < columns; ++x) {
+            const auto at =
+                static_cast<std::size_t>(y) * static_cast<std::size_t>(picture.row_bytes) +
+                static_cast<std::size_t>(x);
+            if (indexed && picture.pixels[at] == html::k_png_surface_key_index)
+                continue;
+            samples
+                [static_cast<std::size_t>(y) * static_cast<std::size_t>(width) +
+                 static_cast<std::size_t>(x)] =
+                    picture.pixels_16
+                        [static_cast<std::size_t>(y) *
+                             static_cast<std::size_t>(picture.row_pixels) +
+                         static_cast<std::size_t>(x)];
+        }
+    }
+}
+
+ProfilePage::~ProfilePage() {
+    html::service_fonts_clear(fonts_);
+    oa::platform::font_library_close(library_);
+}
+
+void ProfilePage::open_fonts() {
+    if (std::exchange(fonts_tried_, true))
+        return;
+    char error[0x200] = {};
+    library_ = oa::platform::font_library_open(font_folder_.c_str(), error, sizeof error);
+    if (library_ == nullptr) {
+        std::cerr << "error: " << error << "; profiles show no words\n";
+        return;
+    }
+    fonts_.service = html::host_font_service(library_);
+}
+
+void ProfilePage::load(const oa::AssetStore& files, const PageFields& fields) {
+    open_fonts();
+    void* store = context_of(files);
+    std::string markup = kWaitingPage;
+    if (std::vector<uint8_t> bytes; read_file(store, kPageFile, &bytes))
+        markup.assign(bytes.begin(), bytes.end());
+    void* lookup = context_of(fields);
+    std::size_t size = 0;
+    std::string page;
+    if (screens::expand_template_tags(nullptr, &size, markup.c_str(), field_text, lookup)) {
+        page.resize(size);
+        screens::expand_template_tags(page.data(), &size, markup.c_str(), field_text, lookup);
+        page.pop_back();
+    }
+
+    html::Environment env{};
+    if (library_ != nullptr)
+        env.text = html::service_text_backend(&fonts_);
+    env.files = {store, read_file};
+    env.default_face = kPageFace;
+    env.pictures.game_render = true;
+    env.game_images = {
+        store,
+        [](void* user,
+           const char* kind,
+           uint16_t* samples,
+           int32_t width,
+           int32_t height,
+           const char* param) {
+            draw_rank(
+                *static_cast<const oa::AssetStore*>(user), kind, param, samples, width, height
+            );
+        }
+    };
+    position_ = hidden_rows_ = 0;
+    document_ = {};
+    if (library_ != nullptr) {
+        html::document_init(document_, env);
+        html::document_set_width(document_, kPageColumns);
+        if (html::document_load(document_, page) && html::document_paint(document_))
+            hidden_rows_ = std::max(0, html::document_height(document_) - kPageRows);
+    }
+    copy_visible();
+}
+
+int32_t ProfilePage::last() const noexcept {
+    return hidden_rows_ / kRowsPerStep;
+}
+
+void ProfilePage::scroll_to(int32_t position) {
+    position = std::clamp(position, 0, last());
+    if (position == position_)
+        return;
+    position_ = position;
+    copy_visible();
+}
+
+void ProfilePage::copy_visible() {
+    const auto samples = [](int32_t columns) {
+        return static_cast<std::size_t>(columns) * html::k_keyed_page_rows;
+    };
+    left_.assign(samples(kLeftColumns), html::k_canvas_clear_16);
+    right_.assign(samples(kRightColumns), html::k_canvas_clear_16);
+    if (const auto* surface = html::document_surface_16(document_)) {
+        // The slider counts up from the bottom, and a page just loaded is at
+        // its very top even when its range is not a whole number of steps.
+        const int32_t from_bottom =
+            position_ == 0 ? hidden_rows_ : (last() - position_) * kRowsPerStep;
+        html::html_copy_keyed_picture_pages(
+            *surface,
+            hidden_rows_,
+            from_bottom,
+            kPageRows,
+            left_.data(),
+            kLeftColumns,
+            right_.data(),
+            kRightColumns,
+            0,
+            0,
+            {}
+        );
+    }
+    pictures_ = {{
+        {"HTML_Left", kLeftColumns, html::k_keyed_page_rows, left_},
+        {"HTML_Right", kRightColumns, html::k_keyed_page_rows, right_},
+    }};
+}
+
+} // namespace oa::boneyards::kingdoms_ui_screens_by_profile

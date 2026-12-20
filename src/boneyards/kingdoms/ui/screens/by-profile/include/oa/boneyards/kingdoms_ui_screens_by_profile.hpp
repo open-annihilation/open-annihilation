@@ -1,14 +1,126 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// War Room player profiles. The library is registered. The behaviour is not in it yet.
+// The War Room's profile dialogues: viewing a player's profile, editing one's
+// own, and changing the registration's password and e-mail address. They ask
+// and change profiles through the shared Boneyards service, and the
+// multiplayer screens show them.
 #pragma once
+
+#include "oa/boneyards/service.hpp"
+#include "oa/kingdoms/ui/screens_multiplayer/war_room_dialogue.hpp"
+
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <string_view>
 
 namespace oa::boneyards::kingdoms_ui_screens_by_profile {
 
-/// Reports that this library is linked into the program.
+/// The profile dialogues of one War Room session, in the order they opened.
 ///
-/// @return true while the library is part of the program
-[[nodiscard]] bool module_present() noexcept;
+/// The service's replies arrive through its pump on the thread that calls
+/// these functions. The object must stay in place until that service is
+/// closed. A reply to a dialogue that has closed changes nothing.
+class ProfileDialogues final : public oa::kingdoms::ui::screens_multiplayer::WarRoomDialogue {
+  public:
+
+    /// Creates the dialogues with none open.
+    ProfileDialogues();
+    /// Closes the page's fonts.
+    ~ProfileDialogues() override;
+    ProfileDialogues(const ProfileDialogues&) = delete;
+    ProfileDialogues& operator=(const ProfileDialogues&) = delete;
+
+    /// Names the folder of the fonts the profile page is set in.
+    ///
+    /// The fonts are opened with the first page. When they cannot be opened
+    /// the page has no words, and the reason is printed once.
+    ///
+    /// @param folder UTF-8 path of the folder
+    void set_font_folder(std::string folder);
+
+    /// Binds the service the dialogues ask, and closes any dialogue open.
+    ///
+    /// @param service the open session's service; null when the session ends
+    void bind(const BoneyardsService* service);
+
+    /// Names the player whose own profile the edit dialogues change.
+    ///
+    /// The client waits for one profile at a time, and the login's dossier is
+    /// one: no profile opens until the dossier has come and this is called.
+    ///
+    /// @param user_id the logged-in player
+    void set_player(uint32_t user_id);
+
+    /// Opens a player's profile and asks the server for it.
+    ///
+    /// @param user_id the player to view
+    /// @return false when no service is bound or nobody is logged in
+    [[nodiscard]] bool view(uint32_t user_id);
+
+    /// Opens the player's own profile for editing and asks the server for it.
+    ///
+    /// @return false when no service is bound or nobody is logged in
+    [[nodiscard]] bool edit();
+
+    /// Returns the dialogue in front, by its panel's name; empty when none is open.
+    [[nodiscard]] std::string_view screen() const override;
+
+    /// Fills a panel the screens have just loaded.
+    ///
+    /// @param panel the dialogue's controls
+    /// @param files the installed game files
+    void opened(oa::formats::gui::Widget& panel, const oa::AssetStore& files) override;
+
+    /// Puts the server's latest answer in the panel.
+    ///
+    /// @param panel the dialogue's controls
+    /// @param files the installed game files
+    /// @return true when something on the screen changed
+    bool refresh(oa::formats::gui::Widget& panel, const oa::AssetStore& files) override;
+
+    /// Acts on a control the player pressed.
+    ///
+    /// @param panel the dialogue's controls
+    /// @param control the control's name
+    void press(oa::formats::gui::Widget& panel, std::string_view control) override;
+
+    /// Closes the dialogue in front without sending anything.
+    void dismiss() override;
+
+    /// Returns what the player is to read in a message box, once.
+    [[nodiscard]] oa::kingdoms::ui::screens_multiplayer::DialogueNotice take_notice() override;
+
+    /// Goes on after the player accepts the question shown last.
+    void agree() override;
+
+    /// Returns the characters an entry takes.
+    ///
+    /// @param control the entry's name
+    [[nodiscard]] std::size_t text_limit(std::string_view control) const override;
+
+    /// Returns whether an entry shows asterisks for its text.
+    ///
+    /// @param control the entry's name
+    [[nodiscard]] bool masked(std::string_view control) const override;
+
+    /// Returns the pictures the profile's page is shown in.
+    [[nodiscard]] std::span<const oa::kingdoms::ui::screens_multiplayer::DialoguePicture>
+    pictures() const override;
+
+    /// Returns where the page stands in its slider's range.
+    [[nodiscard]] oa::kingdoms::ui::screens_multiplayer::DialogueScroll scroll() const override;
+
+    /// Moves the page.
+    ///
+    /// @param position steps below the top
+    void scroll_to(int32_t position) override;
+
+  private:
+
+    struct State;
+    std::unique_ptr<State> state_;
+};
 
 } // namespace oa::boneyards::kingdoms_ui_screens_by_profile

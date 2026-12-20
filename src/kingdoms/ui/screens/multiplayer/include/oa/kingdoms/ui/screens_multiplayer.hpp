@@ -9,6 +9,7 @@
 #include "oa/kingdoms/netgame/lobby/battle_room.hpp"
 #include "oa/kingdoms/netgame/records/session_records.hpp"
 #include "oa/kingdoms/ui/multiplayer.hpp"
+#include "oa/kingdoms/ui/screens_multiplayer/war_room_dialogue.hpp"
 #include "oa/kingdoms/ui/ingame_menus/menu_actions.hpp"
 #include "oa/kingdoms/present/surface.hpp"
 
@@ -135,6 +136,9 @@ struct Session {
     bool (*connected)(void*){};
     /// Opens the online screen after the connection check or the player's consent.
     void (*connect)(void*, int32_t){};
+    /// Gives the online session's dialogue over the War Room. Null, or a null
+    /// answer, has none.
+    WarRoomDialogue* (*war_room_dialogue)(void*){};
     /// Lists sessions for a numeric address or the local subnet when empty.
     std::span<const frontend::messages::ListedGame> (*discover)(void*, std::string_view){};
     /// Registers the accepted hosting fields with the room.
@@ -210,6 +214,12 @@ class Screens {
     [[nodiscard]] std::span<const formats::gui::Widget> panels() const;
     /// Returns the latest notice, or an empty string.
     [[nodiscard]] std::string_view notice() const;
+    /// Tells whether the War Room is showing, under a dialogue or not.
+    [[nodiscard]] bool in_war_room() const;
+    /// Returns the text an entry shows: asterisks where the War Room's
+    /// dialogue hides what is typed.
+    /// @param entry an entry of the active panel
+    [[nodiscard]] std::string shown_text(const formats::gui::Widget& entry) const;
     /// Presents discovered games in their discovery order.
     /// @param games session descriptions from the network
     void discovered(std::span<const frontend::messages::ListedGame> games);
@@ -246,8 +256,17 @@ class Screens {
     /// Paints the connection controls and shades the list behind modal dialogs.
     /// @param[in,out] frame the composed screen
     void draw(present::surface::Frame& frame) const;
+    /// Paints the War Room dialogue's pictures over the controls they cover.
+    /// @param panel the panel just drawn, one of panels()
+    /// @param[in,out] frame the composed screen
+    void draw_pictures(const formats::gui::Widget& panel, present::surface::Frame& frame) const;
 
   private:
+
+    /// Opens, refreshes and closes the panels of the War Room's dialogue and
+    /// shows what it has to say.
+    /// @return true when the visible panels changed
+    bool follow_dialogue();
 
     struct State;
     std::unique_ptr<State> state_;

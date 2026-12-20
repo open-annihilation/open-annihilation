@@ -41,6 +41,7 @@ using oa::kingdoms::app::pump_war_room;
 using oa::kingdoms::app::registered_extensions;
 using oa::kingdoms::app::report_end_of_game;
 using oa::kingdoms::app::shutdown_extensions;
+using oa::kingdoms::app::war_room_dialogue;
 using oa::kingdoms::app::war_room_network_available;
 
 struct Probe {
@@ -73,6 +74,7 @@ struct Probe {
     int32_t seen_winner{0};
     std::vector<std::string>* order{};
     const char* label{};
+    oa::kingdoms::ui::screens_multiplayer::WarRoomDialogue* dialogue{};
 };
 
 std::vector<std::string> calls;
@@ -123,6 +125,12 @@ void probe_pump(void* context, uint32_t clock_ms) {
     note(probe, "pump");
 }
 
+oa::kingdoms::ui::screens_multiplayer::WarRoomDialogue* probe_dialogue(void* context) {
+    auto& probe = *static_cast<Probe*>(context);
+    note(probe, "dialogue");
+    return probe.dialogue;
+}
+
 void probe_leave(void* context) {
     auto& probe = *static_cast<Probe*>(context);
     ++probe.leaves;
@@ -168,6 +176,7 @@ void init_probe(Extension* table, Probe& probe) {
     table->network_available = probe_network;
     table->online_entry = probe_online;
     table->online_pump = probe_pump;
+    table->online_dialogue = probe_dialogue;
     table->online_leave = probe_leave;
     table->shutdown = probe_shutdown;
     table->lobby_launch = probe_lobby;
@@ -217,6 +226,7 @@ void check_absent() {
     OA_CHECK(stayed.notice != nullptr);
     OA_CHECK(std::strcmp(stayed.notice, "The War Room is not in this build.") == 0);
     pump_war_room(empty, 42);
+    OA_CHECK(war_room_dialogue(empty) == nullptr);
     leave_war_room(empty);
     shutdown_extensions(empty);
     const LobbyRequest launch{"alpha.example", "Ada"};
@@ -321,6 +331,20 @@ void check_only_while_running() {
     OA_CHECK(war_room_network_available(list.table()));
     OA_CHECK(calls == (std::vector<std::string>{"kept network", "later network"}));
     OA_CHECK(kept_probe.networks == 2 && later_probe.networks == 2 && early_probe.networks == 1);
+
+    // The last extension with a dialogue shows it; without one there is none.
+    calls.clear();
+    OA_CHECK(war_room_dialogue(list.table()) == nullptr);
+    OA_CHECK(
+        calls == (std::vector<std::string>{"kept dialogue", "later dialogue", "early dialogue"})
+    );
+    early_probe.dialogue =
+        reinterpret_cast<oa::kingdoms::ui::screens_multiplayer::WarRoomDialogue*>(&early_probe);
+    later_probe.dialogue =
+        reinterpret_cast<oa::kingdoms::ui::screens_multiplayer::WarRoomDialogue*>(&later_probe);
+    calls.clear();
+    OA_CHECK(war_room_dialogue(list.table()) == later_probe.dialogue);
+    OA_CHECK(calls == (std::vector<std::string>{"kept dialogue", "later dialogue"}));
 
     later_probe.lobby_answer = LobbyLaunch::started;
     calls.clear();
@@ -614,8 +638,8 @@ void check_this_build_starts() {
 } // namespace
 
 int main() {
-    OA_CHECK(oa::kingdoms::app::kingdoms_extension_api_version == 2);
-    OA_CHECK(OA_KINGDOMS_EXTENSION_API_VERSION == 2);
+    OA_CHECK(oa::kingdoms::app::kingdoms_extension_api_version == 3);
+    OA_CHECK(OA_KINGDOMS_EXTENSION_API_VERSION == 3);
     check_absent();
     check_only_while_running();
     check_destructor_releases();

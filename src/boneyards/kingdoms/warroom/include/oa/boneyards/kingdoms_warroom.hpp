@@ -8,6 +8,7 @@
 #pragma once
 
 #include "oa/app/shell/extension.hpp"
+#include "oa/boneyards/kingdoms_ui_screens_by_profile.hpp"
 #include "oa/boneyards/service.hpp"
 #include "oa/kingdoms/app/extension.hpp"
 
@@ -92,6 +93,14 @@ class WarRoomSession {
     /// Finishes any pending logout and uninstalls any installed replay.
     void shutdown();
 
+    /// Returns the dialogues over a player's profile and one's own.
+    ///
+    /// They open only while the session is open, and leaving closes them.
+    ///
+    /// @return the session's profile dialogues
+    [[nodiscard]] oa::boneyards::kingdoms_ui_screens_by_profile::ProfileDialogues&
+    profiles() noexcept;
+
     /// Returns the current session status.
     ///
     /// @return session status snapshot
@@ -124,6 +133,7 @@ class WarRoomSession {
     SessionStatus status_{};
     oa::boneyards::BoneyardsService service_{};
     oa::boneyards::ServiceEvents events_{};
+    oa::boneyards::kingdoms_ui_screens_by_profile::ProfileDialogues profiles_{};
     std::string server_list_{}; ///< the list config_.server_list resolved to
     uint32_t clock_ms_{};       ///< the clock the last pump was given
     bool logged_in_reported_{false};

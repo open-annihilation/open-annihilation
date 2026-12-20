@@ -15,6 +15,12 @@ Page Up and Page Down also move the selected game.
 The session supplies the language of the connection prompts. Accepting an
 offline connection continues online. Acknowledging a failed join searches again.
 
+The War Room's dialogues open over its first console. `Session::war_room_dialogue`
+supplies the one in front (`oa/kingdoms/ui/screens_multiplayer/war_room_dialogue.hpp`). The screens
+load its panels, pass it presses and typed text, move its page slider and draw
+its pictures. They show its notices and questions in the installed message
+boxes. A password is drawn as asterisks.
+
 The battle room focuses Chat on arrival and on return from another panel.
 Enter clears the edit, sends ordinary text through `Session::chat` and
 shows it under the local player's name. The room takes incoming seat numbers
