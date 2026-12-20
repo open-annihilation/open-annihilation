@@ -35,11 +35,8 @@ def intercept_steps():
     # cell (82, 124), and sink it on the way.
     steps.extend([None] * (3200 - len(steps)))
     steps.append(scroll(80, 139) + scroll(81, 40) + key(109, 16) + click(240, 200))
-    # The leading transport is past that course by then. It rounds the south
-    # shore and turns north along the west edge. At tick 4650 the ship is
-    # sent on to cell (18, 88), across that last leg.
-    steps.extend([None] * (4650 - len(steps)))
-    steps.append(scroll(80, 64) + scroll(82, 45) + key(109, 16) + click(240, 338))
+    # The last transport is sunk on the second course, at tick 4170, before
+    # a third order is needed.
     steps.extend([None] * (6500 - len(steps)))
     # The result panel stays up. Proceed returns to the book, then Play opens the next chapter.
     # Victory Proceed is 534,407 39x51, so its centre is 553,432.
@@ -416,8 +413,8 @@ def main(command):
         sys.exit(f"Expected a single victory and a live move in the next mission\n{won}")
 
     # The ship outranges the transports and its flying escort follows it. It
-    # sinks what comes to it and catches the last one on the way to the
-    # lighthouse. Proceed returns to the book, then play the start of Dark Hulls.
+    # sinks what comes to it and catches the last one on the second course.
+    # Proceed returns to the book, then play the start of Dark Hulls.
     naval = check([*command, "--seed", "7"], "intercept and advance", intercept_steps(), None,
                   "The Iron Plague, chapter 1: Blood and Gold", "MakeSelectable,VTOL_Follow",
                   "MOVE slot 162 Move_Ground", "MOVE slot 162 final", "Victory at tick",
@@ -425,8 +422,8 @@ def main(command):
                   "The Iron Plague, chapter 2: Dark Hulls", "Campaign mission: missions/takx02_ph.ota",
                   timeout=120)
     results = re.findall(r"^(Victory|Defeat) at tick (\d+)\.", naval, re.MULTILINE)
-    if len(results) != 1 or results[0][0] != "Victory" or naval.count("MOVE slot 162 Move_Ground") != 3:
-        sys.exit(f"Expected three orders to the ship and a single victory\n{naval}")
+    if results != [("Victory", "4170")] or naval.count("MOVE slot 162 Move_Ground") != 2:
+        sys.exit(f"Expected two orders to the ship and a single victory at tick 4170\n{naval}")
     if naval.count("Campaign battle at tick 1,") != 2 or naval.count("Tick 100:") != 2:
         sys.exit(f"Expected both Iron Plague battles to run through tick 100\n{naval}")
 

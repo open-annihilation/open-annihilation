@@ -22,8 +22,8 @@ not beat the built-in player.
 Seat the folder `brains/examples/home-levy`. Two headless matches against
 the built-in player, on Alkhest Quadrille, seed 1. The first puts the
 example on seat 1, side 0. The built-in player is last standing. The
-second puts the example on seat 2, side 2. The tick limit arrives with
-both monarchs alive.
+second puts the example on seat 2, side 2. The built-in player is last
+standing there too.
 
 ```sh
 open-annihilation --game kingdoms --game-dir "$OA_KINGDOMS_GAME_DIR" \
@@ -47,8 +47,8 @@ open-annihilation --game kingdoms --game-dir "$OA_KINGDOMS_GAME_DIR" \
 ```
 
 ```text
-brain match: end tick 54000 winner none reason time
-brain match: digest 65f1806d1c79736b
+brain match: end tick 53112 winner seat 1 reason last-standing
+brain match: digest 628b2b4058dc2d74
 ```
 
 Each of those digests repeated on a second run. The same lines are the

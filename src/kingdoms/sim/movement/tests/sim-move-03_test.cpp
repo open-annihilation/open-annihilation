@@ -34,6 +34,7 @@ using oa::kingdoms::sim::movement::LiveNavigator;
 using oa::kingdoms::sim::movement::Motion;
 using oa::kingdoms::sim::movement::RouteSpan;
 using oa::kingdoms::sim::movement::UnitLinks;
+using oa::kingdoms::sim::movement::WorldPoint;
 using oa::kingdoms::sim::movement::not_implemented_routines;
 using oa::kingdoms::sim::movement::sim_begin_flight;
 using oa::kingdoms::sim::movement::sim_limit_speed_by_pitch;
@@ -192,6 +193,8 @@ void read_route(void* context, const LiveNavigator& navigator, RouteSpan* out, i
         seen->route_index[seen->routes] = index;
     const int slot = index == 3 ? 1 : 0;
     *out = seen->spans[slot];
+    if (index == 3)
+        out->after = seen->spans[0].to;
     ++seen->routes;
 }
 
@@ -700,7 +703,7 @@ inline constexpr LimitSpeedCall limit_speed_calls[] = {
 // clang-format on
 
 // clang-format off
-// Reference cases, generated: set mjhmppnpjj, 34 cases. Do not edit by hand.
+// Reference cases, generated: set whgzwgvgxp, 36 cases. Do not edit by hand.
 enum SteerTowardGoalBuffer : int8_t { steer_toward_goal_motion, steer_toward_goal_unit, steer_toward_goal_definition, steer_toward_goal_seat, steer_toward_goal_navigator, steer_toward_goal_methods, steer_toward_goal_route, steer_toward_goal_limits };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -785,6 +788,8 @@ inline constexpr SteerTowardGoalCase steer_toward_goal_cases[] = {
     {"slope up 4", {steer_toward_goal_motion, 0}, {steer_toward_goal_unit, 0}, {steer_toward_goal_navigator, 0}, 196608, 0, 0, 0, 0u, {steer_toward_goal_motion, 0}, 0u, {steer_toward_goal_definition, 0}, {steer_toward_goal_seat, 0}, 7u, 7u, 196608, 0, 0, 8192u, 196608, 8192, 4096, 1000u, 1000u, 65536, 65536, 1u, 1u, {steer_toward_goal_methods, 0}, 4198432u, 4198400u, 4198448u, {0, 0, 524288, 0, 0, -3932160, 0, 0, -3932160}, 196608, 293, 7, 241, 8},
     {"slope up 5", {steer_toward_goal_motion, 0}, {steer_toward_goal_unit, 0}, {steer_toward_goal_navigator, 0}, 196608, 0, 0, 0, 0u, {steer_toward_goal_motion, 0}, 0u, {steer_toward_goal_definition, 0}, {steer_toward_goal_seat, 0}, 7u, 7u, 196608, 0, 0, 10240u, 196608, 8192, 4096, 1000u, 1000u, 65536, 65536, 1u, 1u, {steer_toward_goal_methods, 0}, 4198432u, 4198400u, 4198448u, {0, 0, 524288, 0, 0, -3932160, 0, 0, -3932160}, 196608, 300, 7, 249, 8},
     {"slope up 11", {steer_toward_goal_motion, 0}, {steer_toward_goal_unit, 0}, {steer_toward_goal_navigator, 0}, 196608, 0, 0, 0, 0u, {steer_toward_goal_motion, 0}, 0u, {steer_toward_goal_definition, 0}, {steer_toward_goal_seat, 0}, 7u, 7u, 196608, 0, 0, 22528u, 196608, 8192, 4096, 1000u, 1000u, 65536, 65536, 1u, 1u, {steer_toward_goal_methods, 0}, 4198432u, 4198400u, 4198448u, {0, 0, 524288, 0, 0, -3932160, 0, 0, -3932160}, 196608, 307, 7, 257, 8},
+    {"third point far past the second", {steer_toward_goal_motion, 0}, {steer_toward_goal_unit, 0}, {steer_toward_goal_navigator, 0}, 131072, 0, 0, 0, 0u, {steer_toward_goal_motion, 0}, 0u, {steer_toward_goal_definition, 0}, {steer_toward_goal_seat, 0}, 7u, 7u, 196608, 0, 0, 0u, 196608, 8192, 4096, 1000u, 1000u, 65536, 65536, 1u, 1u, {steer_toward_goal_methods, 0}, 4198432u, 4198400u, 4198448u, {0, 0, 524288, 0, 0, -786432, 0, 0, -13107200}, 196608, 314, 4, 265, 8},
+    {"third point behind a longer second", {steer_toward_goal_motion, 0}, {steer_toward_goal_unit, 0}, {steer_toward_goal_navigator, 0}, 131072, 0, 0, 0, 0u, {steer_toward_goal_motion, 0}, 0u, {steer_toward_goal_definition, 0}, {steer_toward_goal_seat, 0}, 7u, 7u, 196608, 0, 0, 0u, 196608, 8192, 4096, 1000u, 1000u, 65536, 65536, 1u, 1u, {steer_toward_goal_methods, 0}, 4198432u, 4198400u, 4198448u, {0, 0, 524288, 0, 0, -3932160, 0, 0, -262144}, 196608, 318, 5, 273, 8},
 };
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
 struct SteerTowardGoalChange {
@@ -1107,6 +1112,15 @@ inline constexpr SteerTowardGoalChange steer_toward_goal_changes[] = {
     {steer_toward_goal_motion, 32, 0x32},
     {steer_toward_goal_motion, 33, 0x73},
     {steer_toward_goal_motion, 34, 0x00},
+    {steer_toward_goal_motion, 17, 0xf0},
+    {steer_toward_goal_motion, 18, 0xfd},
+    {steer_toward_goal_motion, 19, 0xff},
+    {steer_toward_goal_motion, 33, 0x10},
+    {steer_toward_goal_motion, 17, 0x20},
+    {steer_toward_goal_motion, 18, 0xfe},
+    {steer_toward_goal_motion, 19, 0xff},
+    {steer_toward_goal_motion, 33, 0xe0},
+    {steer_toward_goal_motion, 34, 0x01},
 };
 enum SteerTowardGoalCalled : uint8_t { steer_toward_goal_calls_goal_present, steer_toward_goal_calls_terrain_enabled, steer_toward_goal_calls_start_named_script, steer_toward_goal_calls_route_points, steer_toward_goal_calls_scaled_speed_limit };
 /// Every call a case made to another routine, in order: which one, its arguments as it
@@ -1383,8 +1397,24 @@ inline constexpr SteerTowardGoalCall steer_toward_goal_calls[] = {
     {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
     {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
     {steer_toward_goal_calls_terrain_enabled, 1, {{steer_toward_goal_navigator, 0}}, {-1, 0}},
+    {steer_toward_goal_calls_goal_present, 1, {{steer_toward_goal_navigator, 0}}, {-1, 1}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 2}}, {-1, 0}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 3}}, {-1, 0}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_terrain_enabled, 1, {{steer_toward_goal_navigator, 0}}, {-1, 0}},
+    {steer_toward_goal_calls_goal_present, 1, {{steer_toward_goal_navigator, 0}}, {-1, 1}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 2}}, {-1, 0}},
+    {steer_toward_goal_calls_route_points, 3, {{steer_toward_goal_navigator, 0}, {-2, 0}, {-1, 3}}, {-1, 0}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141628}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_scaled_speed_limit, 2, {{steer_toward_goal_unit, 0}, {-2, 0}}, {-1, 3141604}},
+    {steer_toward_goal_calls_terrain_enabled, 1, {{steer_toward_goal_navigator, 0}}, {-1, 0}},
 };
-// End of reference cases mjhmppnpjj.
+// End of reference cases whgzwgvgxp.
 // clang-format on
 
 struct FlightLog {
@@ -1716,6 +1746,7 @@ void steer_recorded_route(
     const auto& points = log.item->route_points;
     out->from = {points[0], points[1], points[2]};
     out->to = {points[3], points[4], points[5]};
+    out->after = count == 3 ? WorldPoint{points[6], points[7], points[8]} : out->to;
 }
 
 int32_t* steer_recorded_limit(void* context, KingdomsUnit* unit, int32_t* out) {
@@ -1748,7 +1779,7 @@ int32_t steer_recorded_script(
 
 /// Runs each recorded steer and checks its calls and every byte it left.
 ///
-/// The second and third route points of a case are the same place.
+/// The third route point is the same place as the second except in the last two cases.
 void check_recorded_steers() {
     for (const SteerTowardGoalCase& item : steer_toward_goal_cases) {
         Motion motion{};

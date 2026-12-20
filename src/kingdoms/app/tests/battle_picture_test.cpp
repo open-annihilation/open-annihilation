@@ -159,16 +159,15 @@ void inspect_effects(
     }
     // A shot crosses the shore toward the ship. Its half-blended shadow at
     // ground height must stay in the terrain page, below both flight layers.
-    // The shot comes over the shore from the Taros monarch in the east, and
-    // the second layer is the fire of an earlier hit on the ship's deck.
+    // The shot comes over the shore from the Taros monarch in the east, which
+    // has closed with the ship by now, and the second layer is the fire of
+    // an earlier hit on the ship's deck.
     if constexpr (scene == Encounter::shore) {
-        check_colours(pixels, "00281445e7f9b5696cea6a721cddc732bf77ae1e6b67a89225827d07396ef90f");
-        check_colours(page, "f78f7691c65cd13ff26933e3f6bf9a765a790e1a7101595186817236fdc45f94");
-        OA_CHECK(labels.size() == 2);
-        if (labels.size() == 2) {
-            OA_CHECK(labels[0].x == 1636 && labels[0].elevation == 84 && labels[0].z == 3819);
-            OA_CHECK(labels[1].x == 1438 && labels[1].elevation == 76 && labels[1].z == 3845);
-        }
+        check_colours(pixels, "c390a5bdf4dcaae34709533ec468a5d16b306591b02d50cb8d89d49ed15b7f2c");
+        check_colours(page, "e73c4c3a3f0e930ae28beb80db45b1a12641d8a2d377ec5336a82e5606e93df6");
+        OA_CHECK(labels.size() == 1);
+        if (labels.size() == 1)
+            OA_CHECK(labels[0].x == 1449 && labels[0].elevation == 86 && labels[0].z == 3826);
         return;
     }
     constexpr bool burning = scene == Encounter::fire;
@@ -619,11 +618,10 @@ int main() {
     );
     // The yard is slot 131 and the ship it launches slot 108. The ship sails
     // to the water off the Taros base, west of the monarch, and arrives at
-    // tick 4418. No Taros unit there fires on ships until the monarch steps
-    // toward it: the first hit is near tick 9450, and at tick 9530 the deck
-    // burns and another shot is on its way. Only the camera following the
-    // product announces its completion.
-    replay(9530, inspect_effects<Encounter::shore>, 108);
+    // tick 4418. The monarch closes with it and keeps firing: by tick 19500
+    // the deck burns from an earlier hit and another shot is at the ship.
+    // Only the camera following the product announces its completion.
+    replay(19500, inspect_effects<Encounter::shore>, 108);
     OA_CHECK(report.find("Factory slot 131 completed slot 108.\n") != std::string::npos);
     OA_CHECK(report.find("Model slot 108 at 256,216 ") != std::string::npos);
     replay(9530, inspect_effects<Encounter::yard>, 131);

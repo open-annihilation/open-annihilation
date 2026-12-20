@@ -43,12 +43,12 @@ SEAT_TWO = (
     "brain match: map Alkhest Quadrille seed 1 ticks 54000",
     "brain match: seat 1 built-in level hard side 1",
     "brain match: seat 2 home-levy 1.0 level levy side 2",
-    "brain match: end tick 54000 winner none reason time",
-    "brain match: seat 1 units 52 built 0 lost 0 kills 0 metal 0 energy 0 "
+    "brain match: end tick 53112 winner seat 1 reason last-standing",
+    "brain match: seat 1 units 47 built 0 lost 0 kills 0 metal 0 energy 0 "
     "metal-produced 0 energy-produced 0 instructions - status built-in",
-    "brain match: seat 2 units 1 built 0 lost 0 kills 0 metal 1118 energy 0 "
-    "metal-produced 0 energy-produced 0 instructions 3807758 status playing",
-    "brain match: digest 65f1806d1c79736b",
+    "brain match: seat 2 units 0 built 0 lost 0 kills 0 metal 1 energy 0 "
+    "metal-produced 0 energy-produced 0 instructions 3805034 status playing",
+    "brain match: digest 628b2b4058dc2d74",
 )
 
 

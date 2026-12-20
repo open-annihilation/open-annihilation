@@ -193,6 +193,8 @@ struct Fixture {
                 );
                 out->from = {points[0], points[1], points[2]};
                 out->to = {points[3], points[4], points[5]};
+                out->after =
+                    count == 3 ? movement::WorldPoint{points[6], points[7], points[8]} : out->to;
             };
         ground.scaled_speed_limit = [](void*, KingdomsUnit* unit, int32_t* out) {
             *out = unit->speed_limit;

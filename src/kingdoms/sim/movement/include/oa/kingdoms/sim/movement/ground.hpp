@@ -21,17 +21,22 @@ struct ScriptCallHooks;
 
 namespace oa::kingdoms::sim::movement {
 
-/// One straight span of a route: the point left and the point aimed at.
+/// One straight span of a route: the point left, the point aimed at and
+/// the point after that.
 ///
-/// y is the height. Steering reads x and z.
+/// y is the height. Steering reads x and z. `after` is the point the
+/// stopping test measures to; a span asked for only two points leaves it
+/// where `to` is.
 struct RouteSpan {
     WorldPoint from{};
     WorldPoint to{};
+    WorldPoint after{};
 };
 
-OA_ASSERT_SIZE(RouteSpan, 24);
+OA_ASSERT_SIZE(RouteSpan, 36);
 OA_ASSERT_OFFSET(RouteSpan, from, 0);
 OA_ASSERT_OFFSET(RouteSpan, to, 12);
+OA_ASSERT_OFFSET(RouteSpan, after, 24);
 
 /// Low two flag bits select the motion mode. Mode 1 is the one a flight leaves.
 inline constexpr uint16_t motion_mode_mask = 0x3;
@@ -110,7 +115,8 @@ struct GroundHooks {
     /// Writes route span `index` through `out`. Called on this motion's navigator.
     ///
     /// The whole return is ignored. Index 2 is the first aim and index 3 is the
-    /// aim after that. The goal driver binds this.
+    /// aim after that, with the point after that aim in `after`. The goal
+    /// driver binds this.
     void (*read_route)(
         void* context, const LiveNavigator& navigator, RouteSpan* out, int32_t index
     ){};
@@ -280,17 +286,18 @@ void sim_limit_speed_by_pitch(
 /// aim. A nonzero step reads the road and water bits from `unit_motion`. The
 /// next span is index 3. Its distance is taken before it is pulled, and a
 /// distance above 0x500000 is the far choice. The far pull uses that same
-/// distance as its radius. The squares that choose braking use the points after
-/// any pull. The high halves of the two squares are added with no carry from the
-/// low halves.
+/// distance as its radius. The squares that choose braking use the aim after
+/// any pull and the point after that aim, which that span carries in its
+/// third point. The high halves of the two squares are added with no carry
+/// from the low halves.
 ///
 /// The near choice and the far choice each read the scaled speed limit once per
 /// site and then read the road and water bits again. The turn rate is the
 /// definition's rate, or that rate times the road or water multiplier when those
-/// bits are set, truncated toward zero. The unit speeds up only when the goal
-/// square is above four times the high half of the squared turn quotient and the
-/// first aim's square is above the high half of the squared brake ratio.
-/// Otherwise it brakes.
+/// bits are set, truncated toward zero. The unit speeds up only when the aim
+/// square is above four times the high half of the squared turn quotient and
+/// the square of the point after the aim is above the high half of the
+/// squared brake ratio. Otherwise it brakes.
 ///
 /// @param[in,out] motion motion being steered. Its navigator word selects the goal.
 /// @param[in,out] unit unit whose position, heading and speed limit change

@@ -807,7 +807,7 @@ void sim_steer_toward_goal(
         hooks,
         pace,
         offset_to(unit, second.to),
-        offset_to(unit, first.to),
+        offset_to(unit, second.after),
         gap
     );
 }

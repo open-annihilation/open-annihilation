@@ -8,7 +8,7 @@ One folder brain moves every unit on every tick against the built-in
 computer player, on Alkhest Quadrille, seed 7. The same command runs
 twice. Both end with seat 2 last standing at tick 21682 and digest
 c98daec75b53535f. With the seats swapped, the built-in player on seat 1
-wins at tick 21906, digest 0780d5678931a820. A built-in pair at easy and
+wins at tick 23482, digest 992502ae87355d80. A built-in pair at easy and
 medium builds on both seats. A second brain has its monarch build a
 Barracks and queues Swordsmen at it by name: the seat ends with more
 units than it began with. The built-in pair on Zhon and Taros (sides 3
@@ -38,8 +38,8 @@ RUN_TIMEOUT_SECONDS = 180
 END_LINE = "brain match: end tick 21682 winner seat 2 reason last-standing"
 DIGEST_TEXT = "c98daec75b53535f"
 
-SWAPPED_LINE = "brain match: end tick 21906 winner seat 1 reason last-standing"
-SWAPPED_DIGEST = "0780d5678931a820"
+SWAPPED_LINE = "brain match: end tick 23482 winner seat 1 reason last-standing"
+SWAPPED_DIGEST = "992502ae87355d80"
 BUILD_TICKS = "9000"
 END = re.compile(r"^brain match: end tick (\d+) winner seat ([12]) reason last-standing$")
 DIGEST = re.compile(r"^brain match: digest ([0-9a-f]{16})$")

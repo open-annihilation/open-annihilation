@@ -361,21 +361,24 @@ def production(command):
 
 def mind_control(command):
     """Train a Mind Mage, switch to Area Mind Control and catch the expanding purple rings."""
-    # The hall raised at tick 1 is slot 22. The mage it trains is slot 138.
-    # He waits at the left of the opening view: model anchor (70, 162),
-    # picture covering (28, 113) to (109, 205). A click on the hall misses him.
+    # The hall raised at tick 1 is slot 22. The mage it trains is slot 36.
+    # He waits at the left edge of the opening view; the visible strip of
+    # his picture takes the selecting click.
     moves = [dict(tick=1, slot=54, x=34, z=164, build="TARHELL"),
-             dict(tick=12510, slot=22, x=41, z=164, build="TARMIND")]
-    steps = [dict(frame=20900, events=click(70, 160)), dict(frame=20910, events=click(578, 322)),
-             dict(frame=20915, events=key(97, 4)), dict(frame=20920, events=click(402, 265))]
+             dict(tick=10100, slot=54, x=64, z=155, build="tarlode"),
+             dict(tick=10500, slot=22, x=41, z=164, build="TARMIND"),
+             dict(tick=12500, slot=54, x=60, z=158)]
+    steps = [dict(frame=20500, events=click(24, 163)),
+             dict(frame=20510, events=click(578, 322)),
+             dict(frame=20520, events=key(97, 4) + click(402, 265))]
     # The eastern arcs cross open ground, clear of the caster, buildings and pointer.
-    check([*command, "--terrain", "Inner Circle", "--resolution", "640x480", "--match-ticks", "21110"],
-          "Area Mind Control", [None], None, "Selected spell 1 for slot 138.",
-          "ORDER slot 138 Suppress target XYZ 38928384,4128768,177209344", "FINAL slot 138 TARMIND ",
-          "Ticks run: 21110 of 21110.",
+    check([*command, "--terrain", "Inner Circle", "--resolution", "640x480", "--match-ticks", "20710"],
+          "Area Mind Control", [None], None, "Selected spell 1 for slot 36.",
+          "ORDER slot 36 Suppress target XYZ 38928384,4128768,177209344", "FINAL slot 36 TARMIND ",
+          "Ticks run: 20710 of 20710.",
           display=dict(sides=dict(player="Taros", computer="Aramon"), random_start_locations=False,
                        steps=steps, moves=moves),
-          region=(420, 200, 60, 132, "76ae365cacc0e604e462c774321524569441adc62cd5022c8e97aef9d2e2a013"))
+          region=(420, 200, 60, 132, "412c3467929d7016becafde71049aa80e4736e70f9c73f79b448ea95301ad582"))
 
 
 def conversion(command):
@@ -383,59 +386,64 @@ def conversion(command):
     # The lodestone on the sacred site south of the start pays for the hall
     # and the mage. The hall is slot 30 and the mage it trains is slot 134;
     # he waits beside the start, inside the opening view. The computer's
-    # first raid reaches the lodestone near tick 10550: two Executioners, a
-    # zombie and a TARBLACK trained at its castle, slots 181, 268, 281 and 213,
-    # with a second zombie, slot 163, behind them.
+    # first raid reaches the lodestone near tick 11400: two Executioners and
+    # two TARBLACK trained at its castle, slots 181, 268, 281 and 213.
     moves = [dict(tick=1, slot=54, x=200, z=106, build="tarlode"),
              dict(tick=1200, slot=54, x=206, z=89, build="TARHELL"),
              dict(tick=7000, slot=30, x=213, z=89, build="TARMIND"),
-             dict(tick=9000, slot=134, x=196, z=96)]
+             dict(tick=9000, slot=134, x=196, z=96),
+             # The three the spell will capture (slots 77, 101 and 136) are
+             # walked north as soon as they change sides.
+             dict(tick=12150, slot=77, x=193, z=107), dict(tick=12150, slot=101, x=191, z=106),
+             dict(tick=12150, slot=136, x=189, z=106)]
     raid = ("181", "213", "268", "281")
     down = key(1073741905, 81)
     steps = [
         # Select the mage and Area Mind Control before the raid arrives.
         dict(frame=10300, events=click(223, 297)), dict(frame=10310, events=click(578, 322)),
-        # Ten cells down brings the raid into view. The spell lands on the
-        # ground beside the four, so the order is not an attack.
-        dict(frame=10500, events=[down[0]] * 10 + [down[1]]),
-        dict(frame=10600, events=key(97, 4) + click(262, 370)),
-        # All four change sides and turn on the second zombie. It falls, and
-        # the captured TARBLACK with it; by tick 11200 the zombie and both
-        # Executioners stand still. The zombie goes west, an Executioner
-        # east; he arrives at tick 11546 and the zombie is on its goal by
-        # 11900. The orders fall clear of the hundredth tick, so each
+        # Fifteen cells down brings the raid into view. The spell lands on
+        # the ground beside the raid, so the order is not an attack.
+        dict(frame=11400, events=[down[0]] * 15 + [down[1]]),
+        dict(frame=11450, events=key(97, 4) + click(310, 418)),
+        dict(frame=12050, events=[down[0]] * 7 + [down[1]]),
+        dict(frame=13200, events=click(112, 73)[:2]), dict(frame=13201, events=[click(160, 137)[0]]),
+        dict(frame=13202, events=[click(160, 137)[2]]), dict(frame=13205, events=click(48, 169)),
+        dict(frame=13220, events=click(16, 25)[:2]), dict(frame=13221, events=[click(112, 121)[0]]),
+        dict(frame=13222, events=[click(112, 121)[2]]), dict(frame=13225, events=click(352, 137)),
+        # Three of the raid change sides: a TARBLACK, an Executioner and a
+        # zombie. They are first walked north, clear of the trailing
+        # zombies, and stand there by tick 13200. The TARBLACK goes west,
+        # the zombie east. Each order is a box over one unit, so each
         # selection is the line before its move.
-        dict(frame=11310, events=click(318, 250)), dict(frame=11313, events=click(120, 250)),
-        dict(frame=11316, events=click(199, 282)), dict(frame=11319, events=click(420, 250)),
     ]
-    cast = (209059840, 115933184)
-    west, east = (199753728, 108068864), (219414528, 108068864)
+    cast = (212205568, 124321792)
+    west, east = (195035136, 115343360), (214958080, 113246208)
     report = check([*command, "--terrain", "Mud Fern Lakes", "--resolution", "640x480",
-                    "--match-ticks", "11900"], "command captured units", [None], None,
+                    "--match-ticks", "15000"], "command captured units", [None], None,
                    "Selected slot 134", "Selected spell 1 for slot 134.",
                    f"ORDER slot 134 Suppress target XYZ {cast[0]},4063232,{cast[1]}",
-                   "Ticks run: 11900 of 11900.",
+                   "Ticks run: 15000 of 15000.",
                    display=dict(sides=dict(player="Taros", computer="Taros"), random_start_locations=False,
                                 steps=steps, moves=moves), snapshot=True)
     built = dict(re.findall(r"^Construction slot (\d+) (\S+) XYZ \S+ by slot \d+ ", report, re.MULTILINE))
     if built.get("30") != "TARHELL" or built.get("134") != "TARMIND":
         sys.exit(f"The hall did not train the Mind Mage\n{report}")
     # Beside his own monarch, slot 54, the three the player holds were never
-    # built by him: the raid's two Executioners and its zombie. None of the
-    # raid is left in the computer's slots.
+    # built by him: the raid's TARBLACK, Executioner and zombie. None of
+    # the raid is left in the computer's slots.
     final = {slot: (name, int(x), int(z)) for slot, name, x, z in re.findall(
         r"^FINAL slot (\d+) (\S+) #\d+ XYZ (\d+),\d+,(\d+) ", report, re.MULTILINE)}
     held = sorted(slot for slot in final if int(slot) <= 150 and slot != "54" and slot not in built)
-    if (sorted(final[slot][0] for slot in held) != ["TARTROOP", "TARTROOP", "TARZOM"] or
-            sorted(built.get(slot) for slot in raid) != ["TARBLACK", "TARTROOP", "TARTROOP", "TARZOM"]):
-        sys.exit(f"Expected the raid's two Executioners and its zombie in the player's slots\n{report}")
+    if (sorted(final[slot][0] for slot in held) != ["TARBLACK", "TARTROOP", "TARZOM"] or
+            sorted(built.get(slot) for slot in raid) != ["TARBLACK", "TARBLACK", "TARTROOP", "TARTROOP"]):
+        sys.exit(f"Expected the raid's TARBLACK, Executioner and zombie in the player's slots\n{report}")
     if any(slot in final for slot in raid):
         sys.exit(f"The enemy still has a captured unit\n{report}")
     orders = re.findall(r"^Selected slot (\d+)\nMOVE slot (\d+) Move_Ground target XYZ (\d+),4063232,(\d+)$",
                         report[report.index(" Suppress target "):], re.MULTILINE)
     if (len(orders) != 2 or any(slot not in held for slot, _, _, _ in orders) or
             any(slot != moved for slot, moved, _, _ in orders) or
-            [final[slot][0] for slot, _, _, _ in orders] != ["TARZOM", "TARTROOP"] or
+            [final[slot][0] for slot, _, _, _ in orders] != ["TARBLACK", "TARZOM"] or
             [(int(x), int(z)) for _, _, x, z in orders] != [west, east]):
         sys.exit(f"The captured units did not take one order each\n{report}")
     # Each stands within a cell of its own goal, on opposite sides of the spell.
@@ -447,7 +455,7 @@ def conversion(command):
     if not final[orders[0][0]][1] < cast[0] < final[orders[1][0]][1]:
         sys.exit(f"The captured units did not part\n{report}")
     if not re.search(rf"^MOVE slot {orders[1][0]} final XYZ \S+ arrived at tick \d+$", report, re.MULTILINE):
-        sys.exit(f"The captured Executioner did not report its arrival\n{report}")
+        sys.exit(f"The captured unit sent east did not report its arrival\n{report}")
 
 
 def attack(flight, command):

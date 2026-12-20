@@ -284,8 +284,8 @@ def fleet_steps():
     steps[2405] = scroll(81, 5)
     steps[2410] = drag(90, 320, 225, 420)
     steps[2412] = key(108, 15)
-    steps[2413] = [dict(kind="pointer_move", x=300, y=88)]
-    steps[2416] = click(300, 88)
+    steps[2413] = [dict(kind="pointer_move", x=128, y=38)]
+    steps[2416] = click(128, 38)
     steps[3600] = drag(10, 10, 500, 280)
     steps[3620] = [dict(kind="pointer_move", x=600, y=10)]
     return [dict(frame=frame, events=events) for frame, events in steps.items()]

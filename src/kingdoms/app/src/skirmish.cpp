@@ -7307,7 +7307,8 @@ void bind_waypoints(Setup& setup) {
                              movement::RouteSpan* out,
                              int32_t count) {
         // The second query asks for three points into an area overlapping
-        // the first pair. Both queries aim from the first to the second.
+        // the first pair. Both queries aim from the first to the second, and
+        // the three-point query also keeps the point after that aim.
         std::array<int32_t, 9> points{};
         if (count < 2 || count > 3)
             records::not_implemented("steering span");
@@ -7317,6 +7318,7 @@ void bind_waypoints(Setup& setup) {
             movement::path_expand_waypoints(ground_path(navigator.object), points.data(), count);
         out->from = {points[0], points[1], points[2]};
         out->to = {points[3], points[4], points[5]};
+        out->after = count == 3 ? movement::WorldPoint{points[6], points[7], points[8]} : out->to;
     };
     steering.toggle_activity = [](void* owner, KingdomsUnit* unit, int32_t kind, int32_t mode) {
         sim::orders::net_send_unit_activity(
