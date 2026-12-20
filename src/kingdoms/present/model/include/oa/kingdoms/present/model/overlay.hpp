@@ -13,7 +13,9 @@ namespace oa::kingdoms::present::model {
 /// Redraw budget and detail thresholds shared by the units in a frame.
 struct ModelRefresh {
     uint32_t updates{};
-    int32_t rate{};
+    /// Follows the measured rate by one for each model drawn.
+    int32_t rate{15};
+    /// Pictures a second, from the time between the last two.
     double measured_rate{};
     /// The automatic range repeats across successive groups of unit slots.
     static constexpr int32_t detail_start = 5;
@@ -54,6 +56,16 @@ bool redraw(ModelRefresh& budget, int32_t percent, Painter& painter) {
     const auto probability =
         static_cast<float>(double(budget.rate) / 40.0 + 5.0 / (double(budget.rate) + 1.0));
     return double(painter.random()) * (1.0f / 32767.0f) <= probability;
+}
+
+/// Measures the picture rate from the time since the previous picture.
+/// @param[in,out] budget receives the rate
+/// @param last seconds at the previous picture; zero means there was none
+/// @param now seconds at this picture
+inline void measure(ModelRefresh& budget, double last, double now) noexcept {
+    constexpr double shortest = 0.0001;
+    const double spent = now - last;
+    budget.measured_rate = last == 0.0 ? 0.0 : 1.0 / (spent < shortest ? shortest : spent);
 }
 
 /// Selects the detail range in automatic mode.

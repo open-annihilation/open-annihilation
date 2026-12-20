@@ -37,6 +37,7 @@
 #include "match_trace.hpp"
 #include "match_types.hpp"
 #include "match_walk.hpp"
+#include "picture_pace.hpp"
 #include "prepare_seat.hpp"
 #include "seat_picture.hpp"
 #include "saved_units.hpp"
@@ -776,7 +777,10 @@ struct Setup {
     MatchPalette ground{}, scenery_colours{};
     std::array<MatchPalette, OA_KINGDOMS_SIDE_SLOT_COUNT> model_colours{}, build_colours{};
     std::array<uint8_t, 512 * 512> model_tile{};
-    present::model::ModelRefresh model_refresh{};
+    /// The pace of a match with no window to time.
+    FixedPace fixed_pace{};
+    /// The program's own pace, or the fixed one above.
+    PicturePace* pace{&fixed_pace.pace};
     int32_t texture_key{};
     std::vector<const char*> sound_names{};
     std::optional<ChapterLoad> chapter{};
@@ -800,8 +804,8 @@ struct Setup {
     /// facing and the slots of a mission's own units. It starts at the match
     /// seed and is separate from the tick's stream, which starts there too.
     uint32_t load_seed{1};
-    /// Stream of the per-frame redraw rolls. It starts where the tick's stream
-    /// stands when the match is ready.
+    /// Stream of the per-frame redraw rolls. The menus drew from it first: the
+    /// order of their music, then the order of the computer players' names.
     uint32_t picture_seed{1};
     // Each model owns a list head. Construction particles share the following slots.
     std::vector<effects::EnergyNode> sparks{};
@@ -1853,17 +1857,15 @@ uint32_t reserve_roster_names(const AssetStore& store) {
     return count;
 }
 
-/// The computer's label is the second shuffled roster name. Menu tracks are drawn on the same
-/// private copy of the match seed, so the shared generator and the tick stream stay put.
-bool computer_roster_name(Setup& setup, uint32_t match_seed, std::span<char> label) {
+/// The computer's label is the second shuffled roster name. The menu's own stream draws it, so
+/// the shared generator and the tick stream stay put.
+bool computer_roster_name(Setup& setup, uint32_t& stream, std::span<char> label) {
     if (label.empty())
         return false;
     label[0] = '\0';
     const uint32_t count = reserve_roster_names(setup.artwork);
     if (count < 2)
         return false;
-    uint32_t stream = match_seed;
-    shuffle_menu_playlist(setup.artwork, stream);
 
     RosterNames names(setup);
     namespace roster = sim::ai::knowledge;
@@ -1979,6 +1981,8 @@ void open_pool(
     bool chapter,
     std::optional<uint32_t> match_seed
 ) {
+    setup.picture_seed = match_seed.value_or(setup.runtime_seed);
+    shuffle_menu_playlist(setup.artwork, setup.picture_seed);
     if (fixed_seats || chapter) {
         // The roster labels every seat, and gives a vacant seat no network id,
         // before the occupied seats are named. The local label is written over
@@ -1991,7 +1995,7 @@ void open_pool(
         setup.game.player_count = occupied_seats;
         std::array<char, 16> computer_label{};
         const char* computer = nullptr;
-        if (match_seed && computer_roster_name(setup, *match_seed, computer_label))
+        if (match_seed && computer_roster_name(setup, setup.picture_seed, computer_label))
             computer = computer_label.data();
         for (uint8_t index = 0; index < occupied_seats; ++index) {
             const auto mode = index == 0 ? tick::seat_mode_local : tick::seat_mode_remote;
@@ -3730,8 +3734,8 @@ void bind_models(Setup& setup) {
                 names,
                 state.animations.sequence(definition.shadow),
                 true,
-                15,
-                15
+                state.pace->refresh.detail_limit,
+                present::model::ModelRefresh::detail_end
             };
             auto& build = reserve_emitter(state, slot);
             auto& instance = state.models[slot - 1];
@@ -5339,7 +5343,7 @@ void draw_match_model(void* context, present::model::ModelView view) {
         setup.software->bind_model_layer(layer, access.refer(access.context, ramp.ramp), packed);
     };
     MatchPainter painter{indexed, active, colours.set.ramp};
-    model::ui_hud_draw_overlay_scene(painter, scene, active.model_refresh);
+    model::ui_hud_draw_overlay_scene(painter, scene, active.pace->refresh);
     if (active.sampled == active.snapshot_tick) {
         auto& out = *active.report;
         if (placed)
@@ -12883,6 +12887,10 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
             state.battle.sight.effect_hooks
         );
     };
+    auto& display = setup.battle.display;
+    display.automatic = true;
+    display.margin = 2;
+    display.speed = setup.pace->refresh.detail_limit;
     auto& battle = setup.battle.hooks;
     battle.bounds = [](void* target,
                        oa_ref32 root,
@@ -13079,7 +13087,13 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
         fill_battle_issue_tables(active);
         view.shots = active.shot_env;
         view.phases = env.phase;
-        active.model_refresh.updates = 0;
+        if (active.pace == &active.fixed_pace.pace)
+            active.fixed_pace.step();
+        auto& pace = *active.pace;
+        // The battle display moves its detail speed toward this rate after the
+        // picture is drawn, so the models below use the speed it left last time.
+        view.display.rate = static_cast<uint16_t>(pace.counted);
+        pace.refresh.updates = 0;
         active.next_layer = 0;
         // A display frame steps twice. The result is latched on its own step,
         // and this draw is the picture of the frame that reached it.
@@ -13095,6 +13109,7 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
             );
         const bool widened = countable && widen_turned_list(active, view);
         ui::hud::ui_hud_refresh_ingame_desktop(view, draw);
+        pace.refresh.detail_limit = view.display.speed;
         if (widened) {
             std::copy(classic_ids.begin(), classic_ids.end(), active.hot.begin());
             active.game.hot_index = classic_count;
@@ -13985,7 +14000,6 @@ std::string ui_start_match_loading(Setup& setup, std::ostream& out) {
     if (!pending.empty())
         return pending;
     setup.impact_seed = setup.runtime_seed;
-    setup.picture_seed = setup.runtime_seed;
     if (setup.resume_loaded)
         setup.script.holder.loaded = 1;
     setup.sound_device->battle(setup.player);
@@ -14603,6 +14617,7 @@ struct LiveBattle {
     std::optional<data::persist::SavedGame> resume{};
     bool external_saves{};
     bool use_left_click{};
+    PicturePace* pace{};        ///< the window's pace, absent without one
     GroundPicture* ground{};    ///< shell choice, including changes accepted during play
     oa::app::GroundPath path{}; ///< path used for the previous frame
     uint32_t display_frames{};
@@ -14866,8 +14881,10 @@ int32_t battle_cursor_frame(LiveBattle& battle) {
     return controls ? controls->cursor_frame(battle_cursor(battle)) : 0;
 }
 
-std::shared_ptr<LiveBattle> begin_battle(const platform::Options& options, bool external_saves) {
+std::shared_ptr<LiveBattle>
+begin_battle(const platform::Options& options, bool external_saves, PicturePace* pace) {
     auto battle = std::make_shared<LiveBattle>();
+    battle->pace = pace;
     battle->external_saves = external_saves;
     set_battle_order_button(*battle, options.flag("InterfaceOptions", "UseLeftClickIface", true));
     return battle;
@@ -16305,7 +16322,11 @@ std::string check_match(
     setup->pointer_cursor_report = pointer_flag && *pointer_flag == "1";
     if (!story && !lan && solo_rules)
         setup->rules = *solo_rules;
+    if (story)
+        setup->fixed_pace.follow_briefing();
     if (live) {
+        if (live->pace)
+            setup->pace = live->pace;
         setup->external_saves = live->external_saves;
         setup->options.use_left_click = live->use_left_click;
         setup->speed = std::bit_cast<sim::core::commands::GameSpeed>(setup->options);
@@ -16954,8 +16975,11 @@ std::string check_match(
                         return done;
                 }
                 // Drawing only the last snapshot must not leave earlier events
-                // hitting terrain through a build or command button.
-                if (!next_input || picture->input[next_input - 1].first != frame) {
+                // hitting terrain through a build or command button. A press that
+                // follows another input in its frame also needs the panels that
+                // input brought up, as a player sees them before pressing again.
+                if (!next_input || picture->input[next_input - 1].first != frame ||
+                    event.kind == MenuEvent::Kind::press) {
                     formats::gui::Widget root{};
                     panel_error = prepare_battle_panels(*setup, store, root);
                     if (!panel_error.empty())

@@ -11,6 +11,7 @@
 #include "menu_controls.hpp"
 #include "menu_panels.hpp"
 #include "pad_menus.hpp"
+#include "picture_pace.hpp"
 #include "oa/kingdoms/ui/screens_mainmenu/menu_movie.hpp"
 #include "terrain.hpp"
 
@@ -254,6 +255,8 @@ struct Runtime {
     std::unique_ptr<Campaign> story{};
     /// Keep the loaded battle alive across shell frames, including the mission briefing.
     std::shared_ptr<LiveBattle> battle{};
+    /// Counts every picture of a run with a window, from the menus on.
+    PicturePace pace{};
     /// Highest playable page per player and installed book for this session.
     std::map<std::pair<std::string, std::string>, uint32_t> progress{};
     oa::ui::settings::Overlay overlay{};

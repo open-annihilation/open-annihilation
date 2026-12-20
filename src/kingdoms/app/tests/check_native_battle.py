@@ -17,9 +17,9 @@ from check_native_skirmish import FRAMES, fallen_gate, outcome_orders
 # Camera origin, visible units, mixed sight cells, standing cutouts and posed triangles.
 CIRCLE = {
     "aramon": (249, 2377, 2, 53, 1, 489),
-    "taros": (2233, 312, 2, 75, 67, 264),
+    "taros": (2264, 312, 2, 68, 85, 264),
     "factory": (249, 2377, 2, 53, 1, 489),
-    "factory-late": (2271, 705, 5, 55, 86, 445),
+    "factory-late": (2264, 312, 2, 68, 85, 264),
     "siege": (2320, 633, 2, 27, 0, 288),
     "duel": (2248, 828, 1, 65, 0, 264),
     "remains": (2253, 817, 1, 65, 0, 264),
@@ -71,24 +71,24 @@ def circle_frame(scene, setup, facts):
         # Slot 285 was the computer's castle. This opening never builds it.
         slot = 277
         if scene == "factory-late":
-            frame = "b25f59e298d017bfe51a95e8b49eee8497a9fecb96cf66526c7438c5364b7226"
+            frame = "02a869053917e117f971d2aacf0bb385a51e039a3007c229a6c55d52ef885136"
     display.update(view_unit=slot)
     if base:
         # The tower the monarch ordered is slot 22. Five units are in the
         # field at tick 3000: the king and his tower, the enemy monarch, his
-        # lodestone and the dungeon he is raising at (161, 42).
-        facts += ["Tick 3000: state 5e4cd3ec, units 5, players 2, projectiles 0",
+        # lodestone and the hall he is raising at (164, 40).
+        facts += ["Tick 3000: state d003de29, units 5, players 2, projectiles 0",
                   "FINAL slot 22 ARAAT #2 XYZ 36175872,4128768,172490752 ", "FINAL slot 54 ARAKING ",
-                  "FINAL slot 203 tarlode #54 XYZ 134217728,4128768,38797312 ",
-                  "FINAL slot 195 TARDUNG #44 XYZ 168820736,4063232,44040192 ",
+                  "FINAL slot 299 tarlode #54 XYZ 134217728,4128768,38797312 ",
+                  "FINAL slot 264 TARHELL #50 XYZ 171966464,4128768,41943040 ",
                   "FINAL slot 277 TARNECRO "]
         if slot == 54:
             facts += ["Model slot 54 at 256,217", "Model slot 22 at 303,224"]
         else:
             facts.append("Viewing seat 1, slot 277")
         if ticks == 6000:
-            # The ordered tower is still standing. The computer has kept building.
-            facts += ["Tick 6000: state e4e00b7d, units 8, players 2, projectiles 0"]
+            # The ordered tower is still standing, and the hall has grown.
+            facts += ["Tick 6000: state 0a8a100a, units 5, players 2, projectiles 0"]
     elif scene == "siege":
         facts += ["Tick 5600: state 90b945a2, units 4, players 2, projectiles 1",
                   "Model slot 74 at 256,216", "FINAL slot 74 ARANGATE "]
@@ -134,7 +134,7 @@ def main(scene, setup, renderer, comparison, *args):
     elif scene == "alkhest":
         steps = [None]
         command += ["--terrain", "Alkhest Quadrille", "--resolution", "640x480", "--give-orders"]
-        frame = "b4d86fea5c6e04a14943ebcbaa2c90da2f0685072adc8afc9093a8530d19b604"
+        frame = "5b5ff73ef12a29f11dcd1db4da10048e5347cd9418fcc40243654cf496100dce"
         trace = "0580fd3d460b18f43aeb1ce2ad136b3dc65e44eb0f35ed227b698c912c78afdf"
         facts += ["Terrain: Alkhest Quadrille, 322x328 cells", "arrived at tick 34"]
         view, mixed, standing, triangles = "528,664 pixels, visible units: 1", 58, 3, 241

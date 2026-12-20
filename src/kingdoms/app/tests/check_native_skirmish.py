@@ -488,24 +488,24 @@ def attack(flight, command):
 
 # Full PPM and OAT1 hashes for the same seed and move queue, including the
 # last tick when a result interrupts a longer request.
-BASE_TRACE = "6fca76feb639720a2ada625c91786009f69daeb1fa991fd24ddddec26eb4507b"
+BASE_TRACE = "21c25817932996de10aebec7b50cc4ca4e27c077acb3463f0c3287f724f951f7"
 # The pictures with a Taros player moved when the bottom bar's unit-info
 # group began aligning on its card windows: seven pixels left.
 FRAMES = {
-    "target-barracks": (900, 54, "7b9cdedb4ab3be6523b9feb4202ec2e108608cb688be4adf8820d1bf8274778b",
-                        "78f8c78bed797a1fac6f38096755e8926670a87d0f97098f04bf5b009ea2a30e"),
-    "target-tower": (900, 54, "4885beeb3e4639d1206cea0a06d154f72cd20f6bda0051fef1f7bde1a0a239a4",
-                     "6a250ac4c28318fcc4dae1afc7f84d08b47ff3fc70d12d626b9538b4491fd26b"),
+    "target-barracks": (900, 54, "f1b387737e32c3d68a8cb7b5d615f2d3781347ce3103c7d91ed8475e928e52cf",
+                        "3dd00aaf4663b6e44100f09f013753fdbf592e17c3051713f32caa2f95ef75be"),
+    "target-tower": (900, 54, "1826ee0621ef0c68c4185f916933c5dbde8ee47fcbef05323aa088c1686e04cc",
+                     "ffd7c96ba68a6480072b93866a1014db3ed85db7286d85258d82242da9e77b14"),
     "target-cleared": (1800, 54, "d922e361561791e913593148dca4133046ca055d21111e91897ecaafa0ad0274",
-                       "eadf2c36a19e24c082a281f6ea33db5e6319bd0e79edb0ba6359a41e43969806"),
+                       "18757ac337ac58732ed81d59da72b703dbb05c07ffaf0506678726e66a35e5a8"),
     "spells-early": (10, None, "0d2ef73eee365e0bb6a15ebcf4b8db9b16c02b65461677c33c8e3976674e5f23",
                      "e4823710fd37bf2a1810de493198d2e932d7543fda3af983313b1cb9891b62a8"),
     "spells-ready": (2400, None, "9af7103fc61d863b24a017efeaca5859e2d72b5e02e986fda702beb3299b9718",
                      "e568a42d25e071880bf15b144887b430961d6420d0d1082e1ce3ba6a6648f7c6"),
     "aramon": (3000, 54, "4515542b8197ac636790ba662c5dcd4ce6a2fa24d426f7bf374f6a53ecb93216", BASE_TRACE),
-    "taros": (3000, 277, "50f79922b35095867e610b08b5e76454254d29d616ae9a25f6cedd7d63f7a4b8", BASE_TRACE),
+    "taros": (3000, 277, "45a70223cfb6efc304ab0227be0e15aae14b26e8091cae056e1792d00cfa9602", BASE_TRACE),
     "factory": (6000, 54, "d255b1e584e856afadcffe0abb4dcd165ad8e45a0c5632bb6b3e0c6d8e0eddf0",
-                "b31f6d16794933bd695bd72daa021e8fdcb98512b0d54d91abee69123cbf6c3e"),
+                "819c43905f8a77e0707d9f8bfca9fa0591cbb80ddf222b9a08948e8e678f8faa"),
     # The gate at (161, 55) is slot 74. The enemy monarch, south of it,
     # has a fireball in flight toward it at tick 5600. It falls at tick
     # 6439, where the wreck first replaces it. The enemy monarch then walks
@@ -575,18 +575,18 @@ def battle_frame(name, orders, command):
               select_visible=True)
     elif name in ("aramon", "taros"):
         # Five units are in the field at tick 3000: the king and his tower,
-        # the enemy monarch, his lodestone and the dungeon he is raising on
-        # the site his builder claimed, at (161, 42).
-        frame(command, name, moves, "Tick 3000: state 5e4cd3ec, units 5, players 2, projectiles 0",
+        # the enemy monarch, his lodestone and the hall he is raising on
+        # the site his builder claimed, at (164, 40).
+        frame(command, name, moves, "Tick 3000: state d003de29, units 5, players 2, projectiles 0",
               "FINAL slot 22 ARAAT #2 XYZ 36175872,4128768,172490752 ", "FINAL slot 54 ARAKING ",
-              "FINAL slot 203 tarlode #54 XYZ 134217728,4128768,38797312 ",
-              "FINAL slot 195 TARDUNG #44 XYZ 168820736,4063232,44040192 ", "FINAL slot 277 TARNECRO ")
+              "FINAL slot 299 tarlode #54 XYZ 134217728,4128768,38797312 ",
+              "FINAL slot 264 TARHELL #50 XYZ 171966464,4128768,41943040 ", "FINAL slot 277 TARNECRO ")
     elif name == "factory":
-        # By tick 6000 the computer has finished its dungeon and started a
-        # hall, and has two fire mages in the field. The ordered tower still
-        # stands.
-        frame(command, name, moves, "FINAL slot 22 ARAAT ", "FINAL slot 195 TARDUNG ",
-              "FINAL slot 186 TARHELL ", "FINAL slot 197 TARFIRE ", "FINAL slot 287 TARFIRE ")
+        # At tick 6000 the same five units are in the field. The computer's
+        # hall has grown and the ordered tower still stands.
+        frame(command, name, moves, "Tick 6000: state 0a8a100a, units 5, players 2, projectiles 0",
+              "FINAL slot 22 ARAAT ", "FINAL slot 264 TARHELL #50 XYZ 171966464,4128768,41943040 ",
+              "FINAL slot 299 tarlode ")
     elif name == "siege":
         frame(command, name, moves, "FINAL slot 74 ARANGATE ",
               "Tick 5600: state 90b945a2, units 4, players 2, projectiles 1",
@@ -693,7 +693,7 @@ def contact(command, hover):
         route = [(690, 154, 164), (1969, 154, 135), (2299, 162, 131), (2459, 162, 36), (3499, 150, 36)]
         # A frame is two steps: he falls on the first, and the second still runs.
         facts = ("Defeat at tick 5190.", "Ticks run: 5191 of 6000.", "FINAL slot 277 TARNECRO ",
-                 "FINAL slot 203 tarlode ")
+                 "FINAL slot 299 tarlode ")
     else:
         # The tower order takes the king off the road to the enemy start
         # while the computer finishes its dungeon at (164, 42) and raises a

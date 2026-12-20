@@ -255,6 +255,11 @@ void ui_hud_pose_unit_model(const BattleView& view, const KingdomsUnit& unit);
 /// @quirk The row lists are rebuilt even when units are hidden.
 void ui_hud_refresh_selection(BattleView& view, int32_t draw);
 
+/// Moves the detail limit one step toward the picture rate, once a picture.
+/// @param[in,out] display the limit, the rate and the margin it may stay behind
+/// @quirk Without automatic detail the limit is 30.
+void ui_hud_follow_rate(BattleFrameDisplay& display);
+
 /// Draws the battle frame, diagnostics, clock and panel fills.
 /// @param[in,out] view match and display state, including the automatic speed setting
 /// @param draw nonzero to show units, previews and messages

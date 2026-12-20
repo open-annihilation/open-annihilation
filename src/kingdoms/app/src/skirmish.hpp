@@ -112,6 +112,7 @@ struct SkirmishMatch {
 void take_vacant_seats(KingdomsGame& match, const KingdomsGame& room) noexcept;
 
 struct GroundPicture;
+struct PicturePace;
 
 struct BattleKeyboard;
 class LanRoom;
@@ -321,9 +322,11 @@ battle_order_availability(const LiveBattle& battle);
 /// Reserves the session that receives the loaded match after Start.
 /// @param options active Kingdoms preferences
 /// @param external_saves the launcher accepts both save and load requests
+/// @param pace the window's pace, which must outlive the session; absent in a run with fixed steps
 /// @return session with the player's command button choice
-[[nodiscard]] std::shared_ptr<LiveBattle>
-begin_battle(const platform::Options& options = {}, bool external_saves = false);
+[[nodiscard]] std::shared_ptr<LiveBattle> begin_battle(
+    const platform::Options& options = {}, bool external_saves = false, PicturePace* pace = nullptr
+);
 
 /// Marks a loaded campaign match won or lost and keeps a desktop for its result.
 /// A load that stops before the first tick has the in-game panel, not the live controls.

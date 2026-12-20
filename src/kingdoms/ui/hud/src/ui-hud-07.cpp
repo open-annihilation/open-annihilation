@@ -650,11 +650,20 @@ void panel_fills(const BattleView& v, oa_ref32 device) {
 
 } // namespace
 
+void ui_hud_follow_rate(BattleFrameDisplay& d) {
+    constexpr int32_t normal_speed = 30;
+    if (!d.automatic)
+        d.speed = normal_speed;
+    else if (d.rate < sub(d.speed, d.margin))
+        d.speed = sub(d.speed, 1);
+    else if (add(d.speed, d.margin) < d.rate)
+        d.speed = add(d.speed, 1);
+}
+
 void ui_hud_refresh_ingame_desktop(BattleView& v, int32_t draw) {
     constexpr int32_t base_width = 640;
     constexpr int32_t base_height = 480;
     constexpr uint16_t slowing = 4;
-    constexpr int32_t normal_speed = 30;
     const auto& h = v.hooks;
     auto& d = v.display;
     const auto device = acquire(h);
@@ -718,12 +727,7 @@ void ui_hud_refresh_ingame_desktop(BattleView& v, int32_t draw) {
         need(h.traffic, "traffic readout")(h.context);
     if (d.debug && d.cheats && draw)
         debug_lines(v);
-    if (!d.automatic)
-        d.speed = normal_speed;
-    else if (d.rate < sub(d.speed, d.margin))
-        d.speed = sub(d.speed, 1);
-    else if (add(d.speed, d.margin) < d.rate)
-        d.speed = add(d.speed, 1);
+    ui_hud_follow_rate(d);
     phase(v, 5);
     if (draw)
         ui_hud_draw_messages(v.game, d.message_limit, d.show_all_messages, d.width, v.messages);

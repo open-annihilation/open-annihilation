@@ -1621,6 +1621,12 @@ bool seat_brain_sides(Runtime& runtime) {
     return true;
 }
 
+/// The pace a battle shares with the menus, or null for a run without a window, whose battles
+/// step at a fixed pace.
+PicturePace* live_pace(Runtime& runtime) {
+    return runtime.headless ? nullptr : &runtime.pace;
+}
+
 bool walk_campaigns(Runtime& runtime);
 void write_pending(Runtime& runtime);
 bool open_playback_menu(Runtime& runtime);
@@ -2470,7 +2476,7 @@ bool open_pause(Runtime& runtime) {
 std::string
 start_watch(Runtime& runtime, std::unique_ptr<oa::kingdoms::session::demo::Watch> watch) {
     release_menu_pictures(runtime);
-    auto battle = begin_battle(runtime.options, true);
+    auto battle = begin_battle(runtime.options, true, live_pace(runtime));
     std::string report;
     const auto problem = check_terrain(
         runtime.keyboard,
@@ -3281,7 +3287,9 @@ bool poll_room(Runtime& runtime) {
     if (lan.stage() == LanStage::starting) {
         release_menu_pictures(runtime);
         auto battle =
-            runtime.match_ticks ? nullptr : begin_battle(runtime.options, runtime.saves != nullptr);
+            runtime.match_ticks
+                ? nullptr
+                : begin_battle(runtime.options, runtime.saves != nullptr, live_pace(runtime));
         runtime.ground.moves = runtime.script.moves;
         std::string report;
         // The host plays its own mutators; a guest plays the host's list.
@@ -3509,7 +3517,7 @@ std::string map_stem(std::string_view path) {
 /// Load a skirmish bank and leave the match ready at its saved tick.
 bool resume_skirmish(Runtime& runtime, const char* path) {
     release_menu_pictures(runtime);
-    auto battle = begin_battle(runtime.options, runtime.saves != nullptr);
+    auto battle = begin_battle(runtime.options, runtime.saves != nullptr, live_pace(runtime));
     const auto ground = prepare_skirmish_resume(*battle, path);
     if (!ground)
         return false;
@@ -3559,7 +3567,7 @@ bool resume_skirmish(Runtime& runtime, const char* path) {
 /// Load the chosen map and seats for either Play or Restart.
 bool start_skirmish(Runtime& runtime) {
     release_menu_pictures(runtime);
-    auto battle = begin_battle(runtime.options, runtime.saves != nullptr);
+    auto battle = begin_battle(runtime.options, runtime.saves != nullptr, live_pace(runtime));
     std::string report;
     // The edited room owns Play and Restart. A returned score room keeps the
     // map and seats the panel is showing.
@@ -3633,7 +3641,7 @@ bool start_chapter(Runtime& runtime, const char* saved) {
         }
     }
     if (!runtime.match_ticks) {
-        auto battle = begin_battle(runtime.options, runtime.saves != nullptr);
+        auto battle = begin_battle(runtime.options, runtime.saves != nullptr, live_pace(runtime));
         if (saved) {
             const auto chapter = prepare_chapter_resume(*battle, story, *runtime.store, saved);
             if (!chapter) {
@@ -5049,6 +5057,7 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         runtime.story->moves = runtime.script.moves;
         if (runtime.window)
             runtime.story->present_loading = [&runtime](const Frame& frame) {
+                runtime.pace.sample();
                 runtime.window->present(frame, true, nullptr);
             };
         auto& options = runtime.options;
@@ -5490,6 +5499,8 @@ void paint_touch_overlay(Runtime& runtime) {
 
 bool step_game(void* context) {
     auto& runtime = *static_cast<Runtime*>(context);
+    if (auto* pace = live_pace(runtime))
+        pace->sample();
     if (!runtime.showing_battle || !runtime.battle)
         return true;
     // QUEUE, ADD and FORCE change the pointer for the events just handled.
