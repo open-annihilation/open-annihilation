@@ -3,6 +3,7 @@
 
 #include "game_sound.hpp"
 
+#include "oa/audio/game_audio.hpp"
 #include "oa/audio/sound_output.hpp"
 #include "oa/base/text/variant_path.hpp"
 #include "oa/formats/hpi.hpp"
@@ -21,9 +22,7 @@ namespace output = oa::audio;
 struct GameSound::Device {
     const AssetStore& files;
     std::string language;
-    KingdomsSoundHandler channels{};
-    sound::SoundHooks hooks{};
-    sound::SoundHandler handler{channels, hooks};
+    output::game_audio::ChannelRegistry channels;
 #ifdef OA_KINGDOMS_AUDIO
     std::unique_ptr<output::SdlAudioDevice, decltype(&output::sdl_audio_device_destroy)> sink{
         output::sdl_audio_device_create(), output::sdl_audio_device_destroy
@@ -33,33 +32,35 @@ struct GameSound::Device {
 
     /// Keeps one loader for the interface's channel references.
     Device(const AssetStore& assets, const platform::Options& options, GameSound& owner)
-        : files(assets), language(options.language()) {
-        hooks.context = &owner;
-        hooks.load = [](void* p, oa_ref32, const char* path) {
-            return static_cast<int32_t>(
-                output::mixer_load_sample(static_cast<GameSound*>(p)->mixer, path)
-            );
-        };
-        hooks.unload = [](void* p, oa_ref32, int32_t sample) {
-            output::mixer_release_sample(
-                static_cast<GameSound*>(p)->mixer, static_cast<uint32_t>(sample)
-            );
-        };
-        hooks.play = [](void* p,
-                        oa_ref32,
-                        int32_t sample,
-                        int32_t level,
-                        int32_t priority,
-                        int32_t pan,
-                        uint8_t repeat) {
-            return static_cast<GameSound*>(p)->play(
-                static_cast<uint32_t>(sample), level, priority, pan, repeat
-            );
-        };
-        handler.construct(0);
-        handler.names[channels.prefix] = "sounds\\";
-        channels.loader = 1;
-    }
+        : files(assets), language(options.language()),
+          channels(
+              OA_KINGDOMS_SOUND_CHANNELS,
+              "sounds\\",
+              {
+                  &owner,
+                  [](void* p, const char* path) {
+                      return static_cast<int32_t>(
+                          output::mixer_load_sample(static_cast<GameSound*>(p)->mixer, path)
+                      );
+                  },
+                  [](void* p, int32_t sample) {
+                      output::mixer_release_sample(
+                          static_cast<GameSound*>(p)->mixer, static_cast<uint32_t>(sample)
+                      );
+                  },
+                  [](void* p,
+                     int32_t sample,
+                     int32_t level,
+                     int32_t priority,
+                     int32_t pan,
+                     uint8_t repeat) {
+                      return static_cast<GameSound*>(p)->play(
+                          static_cast<uint32_t>(sample), level, priority, pan, repeat
+                      );
+                  },
+              },
+              sound::channel_play_params
+          ) {}
 };
 
 GameSound::GameSound() {
@@ -71,7 +72,7 @@ GameSound::~GameSound() {
 #ifdef OA_KINGDOMS_AUDIO
         device_->score.reset();
 #endif
-        device_->handler.destroy(0);
+        device_->channels.clear();
         output::mixer_stop_voices(mixer);
         output::mixer_teardown(mixer);
         device_.reset();
@@ -97,7 +98,7 @@ void GameSound::open(const AssetStore& files, const platform::Options& options) 
         return true;
     };
     output::mixer_init(mixer);
-    mixer.voice_rules = {output::default_voice_limit, 0, true};
+    output::mixer_reset_voices(mixer, sound::wave_device_voice_rules);
     if (!output::mixer_open_device(
             mixer, {sound::device_sample_rate, sound::device_bits, sound::device_channels}
         ))
@@ -140,16 +141,15 @@ void GameSound::apply(const platform::Options& options) {
 }
 
 void GameSound::button(const char* file) {
-    if (!gate.armed || !gate.mark)
+    if (!file || !gate.armed || !gate.mark)
         return;
-    auto& handler = device_->handler;
-    const auto slot = handler.find_or_claim_channel(file);
+    const auto slot = device_->channels.find_or_claim(file);
     if (slot < 0)
         return;
-    handler.play(slot);
+    device_->channels.play(slot);
     // One reference per name lasts until the last menu closes.
-    if (handler.record.channels[slot].use_count > 1)
-        handler.release_channel(slot);
+    if (device_->channels.use_count(slot) > 1)
+        device_->channels.release(slot);
 }
 
 uint32_t GameSound::load(const char* name) {

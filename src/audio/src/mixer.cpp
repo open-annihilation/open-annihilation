@@ -191,14 +191,7 @@ void mixer_init(Mixer& mixer) noexcept {
     for (auto& slot : mixer.transients)
         slot = no_sample;
     mixer_init_volume_devices(mixer);
-    mixer.voice_rules = VoiceRules{};
-    mixer.voice_limit = default_voice_limit;
-    mixer.voice_count = 0;
-    mixer.voice_serial = 1;
-    for (auto& voice : mixer.voices)
-        voice = Voice{};
-    for (auto& source : mixer.copy_sources)
-        source = no_sample;
+    mixer_reset_voices(mixer, VoiceRules{});
     mixer.stream.buffer = no_buffer;
     mixer.stream.timer = no_timer;
     mixer.primary = PcmFormat{};
@@ -297,6 +290,26 @@ void mixer_set_voice_limit(Mixer& mixer, int32_t limit) noexcept {
 
 int32_t mixer_voice_limit(const Mixer& mixer) noexcept {
     return mixer.voice_limit;
+}
+
+void mixer_reset_voices(Mixer& mixer, const VoiceRules& rules) noexcept {
+    mixer.voice_rules = rules;
+    mixer.voice_limit = rules.voice_limit;
+    mixer.voice_count = 0;
+    mixer.voice_serial = 1;
+    for (auto& voice : mixer.voices) {
+        voice = Voice{};
+        voice.priority = rules.idle_priority;
+    }
+    for (auto& source : mixer.copy_sources)
+        source = no_sample;
+}
+
+int32_t mixer_available_voices(const Mixer& mixer) noexcept {
+    const uint32_t available =
+        static_cast<uint32_t>(mixer_voice_limit(mixer)) - static_cast<uint32_t>(mixer.voice_count);
+    const auto remaining = static_cast<int32_t>(available);
+    return remaining < 0 ? 0 : remaining;
 }
 
 SampleId

@@ -5,7 +5,6 @@
 #include "oa/kingdoms/audio/sound.hpp"
 
 #include "oa/base/game_math.hpp"
-#include "oa/formats/tdf.hpp"
 #include "oa/kingdoms/sim/core/phases.hpp"
 
 #include <cstdlib>
@@ -21,9 +20,6 @@ constexpr int32_t alert_priority = 7;
 constexpr int32_t alert_volume = 127;
 constexpr double milliseconds_per_second = 1000.0;
 constexpr uint32_t alarm_interval_ms = 15000;
-constexpr int32_t channel_level = 85;
-constexpr int32_t channel_priority = 4;
-constexpr int32_t channel_pan = 64;
 constexpr oa_ref32 prefix_slot = 1;
 constexpr oa_ref32 first_name = 2;
 constexpr int32_t sound_version = 1;
@@ -37,15 +33,87 @@ Fn* required(Fn* service, const char* name) {
     return service;
 }
 
-/// Checks both signed bounds before reading the count.
-bool occupied(const KingdomsSoundHandler& handler, int32_t slot) {
-    return slot >= 0 && slot < OA_KINGDOMS_SOUND_CHANNELS && handler.channels[slot].use_count != 0;
-}
+/// Adapts KingdomsSoundHandler to the shared named sound-channel operations.
+struct SoundHandlerAccess {
+    SoundHandler& owner;
 
-/// Adds one use with 32-bit wraparound.
-void add_use(KingdomsSoundChannel& channel) {
-    channel.use_count = static_cast<int32_t>(static_cast<uint32_t>(channel.use_count) + 1u);
-}
+    [[nodiscard]] std::size_t capacity() const noexcept { return OA_KINGDOMS_SOUND_CHANNELS; }
+
+    [[nodiscard]] std::string& name(std::size_t slot) noexcept {
+        const oa_ref32 key = owner.record.channels[slot].name;
+        return owner.names[key];
+    }
+
+    [[nodiscard]] const std::string& name(std::size_t slot) const noexcept {
+        const oa_ref32 key = owner.record.channels[slot].name;
+        return owner.names[key];
+    }
+
+    [[nodiscard]] int32_t use_count(std::size_t slot) const noexcept {
+        return owner.record.channels[slot].use_count;
+    }
+
+    void set_use_count(std::size_t slot, int32_t count) noexcept {
+        owner.record.channels[slot].use_count = count;
+    }
+
+    [[nodiscard]] int32_t sample(std::size_t slot) const noexcept {
+        return owner.record.channels[slot].loaded;
+    }
+
+    void set_sample(std::size_t slot, int32_t handle) noexcept {
+        owner.record.channels[slot].loaded = handle;
+    }
+
+    [[nodiscard]] bool has_loader() const noexcept { return owner.record.loader != 0; }
+
+    [[nodiscard]] std::string_view prefix() const noexcept {
+        const oa_ref32 key = owner.record.prefix;
+        return owner.names[key];
+    }
+
+    [[nodiscard]] int32_t load(const char* path) const {
+        const oa_ref32 loader = owner.record.loader;
+        return required(owner.hooks.load, "load channel")(owner.hooks.context, loader, path);
+    }
+
+    void unload(int32_t handle) const {
+        const oa_ref32 loader = owner.record.loader;
+        required(owner.hooks.unload, "unload channel")(owner.hooks.context, loader, handle);
+    }
+
+    void on_clear_slot(std::size_t slot) noexcept { owner.record.channels[slot].name = 0; }
+};
+
+/// Read-only adapter for channel occupancy checks and playback.
+struct ConstSoundHandlerAccess {
+    const SoundHandler& owner;
+
+    [[nodiscard]] std::size_t capacity() const noexcept { return OA_KINGDOMS_SOUND_CHANNELS; }
+
+    [[nodiscard]] int32_t use_count(std::size_t slot) const noexcept {
+        return owner.record.channels[slot].use_count;
+    }
+
+    [[nodiscard]] int32_t sample(std::size_t slot) const noexcept {
+        return owner.record.channels[slot].loaded;
+    }
+
+    [[nodiscard]] bool has_loader() const noexcept { return owner.record.loader != 0; }
+
+    void play(int32_t handle, const oa::audio::game_audio::ChannelPlayParams& params) const {
+        const oa_ref32 loader = owner.record.loader;
+        required(owner.hooks.play, "play channel")(
+            owner.hooks.context,
+            loader,
+            handle,
+            params.level,
+            params.priority,
+            params.pan,
+            params.repeat
+        );
+    }
+};
 
 } // namespace
 
@@ -165,57 +233,26 @@ KingdomsSoundHandler& SoundHandler::construct(oa_ref32 calls) {
 }
 
 void SoundHandler::destroy(oa_ref32 base_calls) {
-    for (auto& channel : record.channels) {
-        if (channel.use_count != 0 && record.loader != 0)
-            required(hooks.unload, "unload channel")(hooks.context, record.loader, channel.loaded);
-        std::string{}.swap(names[channel.name]);
-        channel.name = 0;
-    }
-    std::string{}.swap(names[record.prefix]);
+    SoundHandlerAccess access{*this};
+    oa::audio::game_audio::clear_channels(access);
+    const oa_ref32 prefix_key = record.prefix;
+    std::string{}.swap(names[prefix_key]);
     record.calls = base_calls;
 }
 
 int32_t SoundHandler::find_or_claim_channel(const char* name) {
-    for (int32_t i = 0; i < OA_KINGDOMS_SOUND_CHANNELS; ++i) {
-        auto& channel = record.channels[i];
-        if (formats::tdf::compare_nocase(names[channel.name].c_str(), name) == 0) {
-            add_use(channel);
-            return i;
-        }
-    }
-    for (int32_t i = 0; i < OA_KINGDOMS_SOUND_CHANNELS; ++i) {
-        auto& channel = record.channels[i];
-        if (channel.use_count != 0)
-            continue;
-        channel.loaded = 0;
-        if (record.loader != 0) {
-            const std::string path = names[record.prefix] + name;
-            channel.loaded =
-                required(hooks.load, "load channel")(hooks.context, record.loader, path.c_str());
-        }
-        names[channel.name] = name;
-        add_use(channel);
-        return i;
-    }
-    return no_sound;
+    SoundHandlerAccess access{*this};
+    return oa::audio::game_audio::find_or_claim_channel(access, name);
 }
 
 void SoundHandler::release_channel(int32_t slot) {
-    if (!occupied(record, slot))
-        return;
-    auto& channel = record.channels[slot];
-    channel.use_count = static_cast<int32_t>(static_cast<uint32_t>(channel.use_count) - 1u);
-    if (channel.use_count != 0)
-        return;
-    std::string{}.swap(names[channel.name]);
-    if (record.loader != 0)
-        required(hooks.unload, "unload channel")(hooks.context, record.loader, channel.loaded);
-    channel.loaded = 0;
+    SoundHandlerAccess access{*this};
+    oa::audio::game_audio::release_channel(access, slot);
 }
 
 void SoundHandler::retain(int32_t slot) {
-    if (occupied(record, slot))
-        add_use(record.channels[slot]);
+    SoundHandlerAccess access{*this};
+    oa::audio::game_audio::retain_channel(access, slot);
 }
 
 int32_t SoundHandler::load_from_stream(std::istream& input) {
@@ -235,8 +272,10 @@ int32_t SoundHandler::load_from_stream(std::istream& input) {
 
 void SoundHandler::write(std::ostream& output, int32_t slot) const {
     output << sound_version << ' ';
-    if (occupied(record, slot)) {
-        const auto& name = names[record.channels[slot].name];
+    const ConstSoundHandlerAccess access{*this};
+    if (oa::audio::game_audio::channel_occupied(access, slot)) {
+        const oa_ref32 key = record.channels[slot].name;
+        const auto& name = names[key];
         output << name.size() << ' ' << name << ' ';
     } else {
         output << 0 << ' ';
@@ -246,16 +285,8 @@ void SoundHandler::write(std::ostream& output, int32_t slot) const {
 }
 
 void SoundHandler::play(int32_t slot) const {
-    if (occupied(record, slot) && record.loader != 0)
-        required(hooks.play, "play channel")(
-            hooks.context,
-            record.loader,
-            record.channels[slot].loaded,
-            channel_level,
-            channel_priority,
-            channel_pan,
-            play_once
-        );
+    const ConstSoundHandlerAccess access{*this};
+    oa::audio::game_audio::play_channel(access, slot, channel_play_params);
 }
 
 } // namespace oa::kingdoms::audio::sound

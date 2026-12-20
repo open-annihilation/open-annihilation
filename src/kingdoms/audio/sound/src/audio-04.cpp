@@ -10,9 +10,7 @@
 namespace oa::kingdoms::audio::sound {
 namespace {
 
-constexpr int32_t idle_priority = 4;
 constexpr int32_t no_selection = -1;
-constexpr int32_t first_serial = 1;
 constexpr int32_t centre_pan = 64;
 constexpr uint32_t priority_mask = 7;
 constexpr int32_t global_priority = 7;
@@ -23,10 +21,7 @@ constexpr uint32_t repeat_mask = 1;
 } // namespace
 
 int32_t audio_available_voices(const oa::audio::Mixer& mixer) noexcept {
-    const uint32_t available = static_cast<uint32_t>(oa::audio::mixer_voice_limit(mixer)) -
-                               static_cast<uint32_t>(mixer.voice_count);
-    const auto remaining = static_cast<int32_t>(available);
-    return remaining < 0 ? 0 : remaining;
+    return oa::audio::mixer_available_voices(mixer);
 }
 
 void audio_wave_out_device_count(WaveDevice& device, oa::audio::Mixer& mixer) {
@@ -47,21 +42,17 @@ WaveDevice* audio_init_wave_device(WaveDevice& device, oa::audio::Mixer& mixer) 
     device.stream = 0;
     device.music_started = 0;
     audio_wave_out_device_count(device, mixer);
-    oa::audio::mixer_set_voice_limit(mixer, oa::audio::default_voice_limit);
+    oa::audio::mixer_reset_voices(mixer, wave_device_voice_rules);
     device.voice_limit = oa::audio::mixer_voice_limit(mixer);
-    device.voice_count = 0;
-    device.voice_serial = first_serial;
-    mixer.voice_count = 0;
-    mixer.voice_serial = first_serial;
+    device.voice_count = mixer.voice_count;
+    device.voice_serial = static_cast<uint32_t>(mixer.voice_serial);
     for (size_t i = 0; i < oa::audio::voice_slots; ++i) {
         WaveVoice& voice = device.voices[i];
         voice.sample = 0;
         voice.copy = 0;
         voice.repeating = 0;
-        voice.priority = idle_priority;
+        voice.priority = mixer.voices[i].priority;
         voice.stamp = 0;
-        mixer.voices[i] = {};
-        mixer.voices[i].priority = idle_priority;
     }
     device.initial_selection = no_selection;
     return &device;

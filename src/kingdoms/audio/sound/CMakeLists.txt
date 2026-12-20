@@ -17,7 +17,7 @@ target_link_libraries(oa-kingdoms-audio-sound
   PRIVATE oa::kingdoms::sim::visibility oa-options)
 target_link_libraries(oa-kingdoms-audio-sound
   PUBLIC oa::kingdoms::core::ui oa::kingdoms::core::unit oa::kingdoms::data::defs_sounds
-  PRIVATE oa::kingdoms::sim::core oa::base::game_math oa::formats::tdf)
+  PRIVATE oa::kingdoms::sim::core oa::base::game_math)
 target_compile_features(oa-kingdoms-audio-sound PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)

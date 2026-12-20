@@ -233,9 +233,9 @@ struct Voice {
     int32_t priority{};    ///< compared only when a full table drops lower priorities
 };
 
-/// How many voices may repeat, how many copies one sound keeps, and what a full table does.
+/// How many voices may play and repeat, how many copies one sound keeps, and what a full table does.
 ///
-/// The game that plays supplies the three values. A fresh mixer uses one repeating voice,
+/// The game that plays supplies the values. A fresh mixer uses one repeating voice,
 /// sample_buffers copies of a sound, and stops the oldest non-repeating voice when the table
 /// is full.
 struct VoiceRules {
@@ -251,6 +251,10 @@ struct VoiceRules {
     /// request (the lowest such priority, then the smallest stamp) and otherwise
     /// the new sound does not play.
     bool drop_unless_lower_priority{false};
+    /// Simultaneous voices allowed on the mixer.
+    int32_t voice_limit{default_voice_limit};
+    /// Priority written into each cleared voice slot on reset.
+    int32_t idle_priority{0};
 };
 
 struct Mixer {
@@ -334,6 +338,18 @@ void mixer_set_voice_limit(Mixer& mixer, int32_t limit) noexcept;
 /// @param mixer Mixer to query.
 /// @return Voice limit.
 [[nodiscard]] int32_t mixer_voice_limit(const Mixer& mixer) noexcept;
+
+/// Resets the voice table and applies the game's voice limits and slot priorities.
+///
+/// @param[in,out] mixer Mixer whose voice state is reset.
+/// @param rules Repeating limit, copy limit, eviction rule, voice limit and idle slot priority.
+void mixer_reset_voices(Mixer& mixer, const VoiceRules& rules) noexcept;
+
+/// Returns how many additional voices may start before reaching the voice limit.
+///
+/// @param mixer Mixer to query.
+/// @return Remaining voice count, floored at zero.
+[[nodiscard]] int32_t mixer_available_voices(const Mixer& mixer) noexcept;
 
 /// Creates a sample buffer and fills it with bytes from the cursor.
 ///

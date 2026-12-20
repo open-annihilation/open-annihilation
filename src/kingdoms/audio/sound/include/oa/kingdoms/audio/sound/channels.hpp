@@ -4,6 +4,7 @@
 // Match sounds, timed alerts and the interface sound channels.
 #pragma once
 
+#include "oa/audio/game_audio.hpp"
 #include "oa/kingdoms/audio/sound/playback.hpp"
 #include "oa/kingdoms/core/ui.hpp"
 #include "oa/kingdoms/core/unit.hpp"
@@ -108,6 +109,9 @@ void audio_play_weighted_category_sound(
     std::span<float> weights,
     const SoundHooks& hooks
 );
+
+/// Playback level, priority, pan and repeat flag for interface sound channels.
+inline constexpr oa::audio::game_audio::ChannelPlayParams channel_play_params{85, 4, 64, play_once};
 
 /// Owns the strings referenced by one interface sound handler. Slot zero is
 /// null. Each handler needs one prefix and one name for each of its channels.

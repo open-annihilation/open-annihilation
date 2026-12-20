@@ -15,7 +15,7 @@ add_library(oa-audio
 )
 add_library(oa::audio ALIAS oa-audio)
 target_include_directories(oa-audio PUBLIC include)
-target_link_libraries(oa-audio PUBLIC oa-formats-hpi oa-options oa-core-types
+target_link_libraries(oa-audio PUBLIC oa-base-text oa-formats-hpi oa-options oa-core-types
   PRIVATE oa-base-bytes oa-formats-tdf oa-data-defs)
 
 # The offline mix of the game's sound effects that director renders take

@@ -87,6 +87,11 @@ OA_ASSERT_OFFSET(WaveDevice, music_enabled, 0x2370);
 OA_ASSERT_OFFSET(WaveDevice, music_state, 0x2374);
 OA_ASSERT_OFFSET(WaveDevice, music_tail, 0x2378);
 
+/// Voice limits and slot priority rules for the Kingdoms wave device.
+inline constexpr oa::audio::VoiceRules wave_device_voice_rules{
+    oa::audio::default_voice_limit, 0, true, oa::audio::default_voice_limit, 4
+};
+
 /// Sight query made before a unit plays a sound.
 struct UnitSoundHooks {
     void* context{};
