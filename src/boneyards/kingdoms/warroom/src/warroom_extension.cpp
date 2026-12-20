@@ -129,7 +129,7 @@ void hook_online_pump(void* context, uint32_t clock_ms) {
     static_cast<WarRoomSession*>(context)->pump(clock_ms);
 }
 
-/// Gives the War Room console and the profile dialogues over it.
+/// Gives the War Room console with the battle and profile dialogues over it.
 ///
 /// @param context pointer to WarRoomSession
 /// @return the session's one dialogue

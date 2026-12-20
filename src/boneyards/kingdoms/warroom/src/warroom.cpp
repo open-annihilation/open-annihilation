@@ -20,6 +20,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace oa::boneyards::kingdoms_warroom {
 namespace {
@@ -131,8 +132,7 @@ bool WarRoomSession::open(std::string* error) {
     last_visit_ = CrusadesVisit{};
     selected_territory_ = 0;
     crusades_asked_ = false;
-    last_launch_result_ = 0;
-    last_launch_text_.clear();
+    battles_open_ = false;
     logged_in_reported_ = false;
     dossier_reported_ = false;
 
@@ -192,9 +192,11 @@ bool WarRoomSession::open(std::string* error) {
                       << std::flush;
         }
     }
-    profiles_.set_font_folder(
-        oa::platform::path_to_utf8(oa::platform::text_font::bundled_font_directory())
-    );
+    const std::string fonts =
+        oa::platform::path_to_utf8(oa::platform::text_font::bundled_font_directory());
+    profiles_.set_font_folder(fonts);
+    battles_.set_font_folder(fonts);
+    battles_.set_crusades(false);
     profiles_.bind(&service_);
     const oa::rover::GameProfile& profile = oa::rover::active_profile();
     std::cout << "War Room: session opened (port " << profile.default_yard_port << ", service "
@@ -266,6 +268,7 @@ void WarRoomSession::on_territory_answer(const oa::boneyards::TerritoryAnswer* a
     if (answer == nullptr || !status_.territories_loaded)
         return;
     kingdoms_crusades::apply_answer(&territories_, *answer);
+    battles_.set_crusades(territories_.map.entered);
     std::string_view result;
     for (const auto& field : answer->fields)
         if (field.key == "result")
@@ -299,12 +302,6 @@ ServiceResult WarRoomSession::login(const LoginRequest& request) {
     return service_.login(service_.user, &request);
 }
 
-ServiceResult WarRoomSession::join_battle(const char* game_id, const char* password) {
-    if (!status_.open || service_.join_game == nullptr)
-        return ServiceResult::not_connected;
-    return service_.join_game(service_.user, battles_.area_id, game_id, password);
-}
-
 void WarRoomSession::pump(uint32_t clock_ms) {
     if (!status_.open && !status_.closing)
         return;
@@ -319,11 +316,7 @@ void WarRoomSession::leave() {
     if (!status_.open)
         return;
     console_.close();
-    if (battles_open_) {
-        screens::battle_list_release(&battles_);
-        battles_open_ = false;
-        battle_notice_.clear();
-    }
+    battles_.close();
     status_.open = false;
     status_.closing = true;
     (void)leave_crusades();
@@ -352,88 +345,22 @@ oa::kingdoms::ui::screens_multiplayer::WarRoomDialogue& WarRoomSession::dialogue
     return front_;
 }
 
-oa::boneyards::screens::BattleList& WarRoomSession::battles() noexcept {
-    return battles_;
-}
-
-const std::string& WarRoomSession::battle_notice() const noexcept {
-    return battle_notice_;
-}
-
-uint32_t WarRoomSession::battle_panels_revision() const noexcept {
-    return battle_panels_revision_;
-}
-
-int32_t WarRoomSession::last_launch_result() const noexcept {
-    return last_launch_result_;
-}
-
-const std::string& WarRoomSession::last_launch_text() const noexcept {
-    return last_launch_text_;
-}
-
 void WarRoomSession::bind_battles() {
     events_.battles_done = [](void* user, bool) {
-        auto* session = static_cast<WarRoomSession*>(user);
-        if (session->battles_open_)
-            screens::battle_list_on_done(&session->battles_);
+        static_cast<WarRoomSession*>(user)->battles_.on_done();
     };
     events_.battle_listed = [](void* user, const BattleListing* battle) {
-        auto* session = static_cast<WarRoomSession*>(user);
-        if (session->battles_open_)
-            screens::battle_list_on_battle_listed(
-                &session->battles_, session->battles_.area_id, battle
-            );
+        static_cast<WarRoomSession*>(user)->battles_.on_listed(*battle);
     };
     events_.battle_intel = [](void* user, const BattleIntel* intel) {
-        auto* session = static_cast<WarRoomSession*>(user);
-        if (session->battles_open_)
-            screens::battle_list_on_battle_intel(&session->battles_, intel);
+        static_cast<WarRoomSession*>(user)->battles_.on_intel(*intel);
     };
     events_.battle_report = [](void* user, const BattleReport* report) {
-        auto* session = static_cast<WarRoomSession*>(user);
-        if (session->battles_open_)
-            screens::battle_list_on_battle_report(&session->battles_, report);
+        static_cast<WarRoomSession*>(user)->battles_.on_report(*report);
     };
     events_.launch = [](void* user, const LaunchReport* launch) {
-        auto* session = static_cast<WarRoomSession*>(user);
-        session->last_launch_result_ = launch->result;
-        const char* refusal = kingdoms_ui_screens_by_battles::launch_refusal_text(
-            launch->result, session->territories_.map.entered
-        );
-        session->last_launch_text_ = refusal != nullptr ? refusal : "";
+        static_cast<WarRoomSession*>(user)->battles_.on_launch(*launch);
     };
-}
-
-void WarRoomSession::open_battles() {
-    if (battles_open_)
-        return;
-    screens::BattleUi ui{};
-    ui.user = this;
-    ui.panels_changed = [](void* user) {
-        static_cast<WarRoomSession*>(user)->on_battle_panels_changed();
-    };
-    ui.battle_gone = [](void* user, const char* name) {
-        static_cast<WarRoomSession*>(user)->on_battle_gone(name);
-    };
-    screens::battle_list_init(
-        &battles_, &service_, ui, kingdoms_ui_screens_by_battles::battle_list_rules()
-    );
-    battles_open_ = true;
-    battle_panels_revision_ = 0;
-    battle_notice_.clear();
-    const uint32_t area = status_.record.area_id != 0 ? status_.record.area_id : kFirstArea;
-    screens::battle_list_open(&battles_, area);
-}
-
-void WarRoomSession::on_battle_panels_changed() {
-    ++battle_panels_revision_;
-}
-
-void WarRoomSession::on_battle_gone(const char* name) {
-    battle_notice_ = "The game formerly known as '";
-    battle_notice_ += name != nullptr ? name : "";
-    battle_notice_ += "' went away";
 }
 
 oa::boneyards::kingdoms_ui_screens_by_profile::ProfileDialogues&
@@ -516,7 +443,8 @@ void WarRoomSession::on_session_changed(const SessionRecord* record) {
     // A profile asked for sooner would take the answer the login waits for.
     if (status_.open && record->level == SessionLevel::dossier_loaded) {
         profiles_.set_player(record->user_id);
-        open_battles();
+        if (!std::exchange(battles_open_, true))
+            battles_.open(service_, record->area_id != 0 ? record->area_id : kFirstArea);
     }
     if (record->level == SessionLevel::logged_in && !logged_in_reported_) {
         logged_in_reported_ = true;
@@ -526,7 +454,7 @@ void WarRoomSession::on_session_changed(const SessionRecord* record) {
         std::cout << "War Room: dossier loaded for " << record->user_name << " (user "
                   << record->user_id << ").\n"
                   << std::flush;
-        console_.open(service_, *record, profiles_);
+        console_.open(service_, *record, profiles_, battles_);
     } else if (record->level == SessionLevel::offline && status_.closing) {
         status_.closing = false;
         if (const auto user = replay_logout_user()) {

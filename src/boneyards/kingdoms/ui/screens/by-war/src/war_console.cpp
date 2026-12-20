@@ -38,6 +38,7 @@ namespace panels = oa::kingdoms::ui::gui::panel;
 constexpr std::string_view kConsoleScreen = "bywarconsole";
 constexpr std::string_view kPeopleScreen = "bywarpeoplewindow";
 constexpr std::string_view kGatheringScreen = "bywargatheringwindow";
+constexpr std::string_view kBattlesScreen = "bywarbattleswindow";
 constexpr std::string_view kPageScreen = "bywarplayerpagedialogue";
 constexpr std::string_view kMessageScreen = "bypagemessagedialogue";
 constexpr std::string_view kMenuScreen = "rc3line";
@@ -45,6 +46,8 @@ constexpr std::string_view kMenuScreen = "rc3line";
 constexpr std::string_view kChatList = "ChatResults";
 constexpr std::string_view kPeopleList = "PeopleList";
 constexpr std::string_view kRoomList = "ChatRoomList";
+constexpr std::string_view kBattleList = "BattleList";
+constexpr std::size_t kOwnLists = 3; ///< the chat, the people and the gatherings
 constexpr std::string_view kChatEntry = "ChatEntry";
 constexpr std::string_view kReplyCaption = "ReplyCaption";
 constexpr std::string_view kMenuShade = "MenuShade";
@@ -93,7 +96,7 @@ constexpr int32_t kPlainColour = 3;
 constexpr int32_t kNameLimit = 15;
 constexpr int32_t kMessageLimit = 255;
 
-enum class Tab : uint8_t { people, gatherings };
+enum class Tab : uint8_t { people, gatherings, battles };
 enum class Order : uint8_t { name, rank, time };
 
 /// Which panel takes the player's input.
@@ -129,12 +132,6 @@ Widget label(std::string_view name, const Widget& place, std::string_view font) 
     w.height = place.height;
     w.font.name.text = font;
     return w;
-}
-
-/// Returns an entry's text; empty when the panel has no such entry.
-std::string typed_in(Widget& panel, std::string_view name) {
-    const Widget* entry = panels::find(panel, name);
-    return entry != nullptr ? entry->edit_text.text : std::string{};
 }
 
 /// Puts a text in an entry.
@@ -214,6 +211,7 @@ struct WarConsole::State {
     BoneyardsService service{};
     SessionRecord record{};
     kingdoms_ui_screens_by_profile::ProfileDialogues* profiles{};
+    kingdoms_ui_screens_by_battles::BattleDialogues* battles{};
     screens::ChatSession session{};
     screens::ChatConsole chat{};
     screens::ChatRules rules{};
@@ -231,7 +229,8 @@ struct WarConsole::State {
     Order order{Order::name};
     std::vector<uint32_t> people{}; ///< the people list's rows
     Rows chat_rows{}, people_rows{}, room_rows{};
-    std::array<shown::DialogueList, 3> lists{};
+    /// The console's own lists, then those of the battles.
+    std::vector<shown::DialogueList> lists = std::vector<shown::DialogueList>(kOwnLists);
 
     std::string last_paged{};
     std::optional<Page> page{};
@@ -356,6 +355,7 @@ struct WarConsole::State {
         screens::chat_enter_pending_room(&chat);
         opened_area = 0;
         tree.keep_rooms_of(area);
+        battles->enter_area(area);
         say("<Entered Gathering: " + title + ">", LineStyle::system);
     }
 
@@ -438,11 +438,11 @@ struct WarConsole::State {
     void open_page(uint32_t reply_to) { page = Page{reply_to, true}; }
 
     void send_page(Widget& panel) {
-        const std::string text = typed_in(panel, "Message");
+        const std::string text = panels::typed(panel, "Message");
         if (page->reply_to != 0)
             service.page_user_id(service.user, page->reply_to, text.c_str());
         else {
-            last_paged = typed_in(panel, "Name");
+            last_paged = panels::typed(panel, "Name");
             service.page_user(service.user, last_paged.c_str(), text.c_str());
         }
         page.reset();
@@ -586,6 +586,9 @@ struct WarConsole::State {
         bool differs = write(panel, "GatheringName", title);
         differs |= set_state(panel, "People", tab == Tab::people ? kPressed : kRaised);
         differs |= set_state(panel, "Gatherings", tab == Tab::gatherings ? kPressed : kRaised);
+        differs |= set_state(panel, "Battles", tab == Tab::battles ? kPressed : kRaised);
+        if (tab == Tab::battles)
+            differs |= battles->show_window(panel);
         return turn_way_out(panel) || differs;
     }
 
@@ -610,8 +613,8 @@ struct WarConsole::State {
                 panels::caption(*name, answers ? kReplyName : "");
             }
         }
-        const bool ready = !typed_in(panel, "Message").empty() &&
-                           (page->reply_to != 0 || !typed_in(panel, "Name").empty());
+        const bool ready = !panels::typed(panel, "Message").empty() &&
+                           (page->reply_to != 0 || !panels::typed(panel, "Name").empty());
         return set_state(panel, "Okay", ready ? kRaised : kDisabled) || fresh;
     }
 
@@ -721,10 +724,9 @@ struct WarConsole::State {
             page.reset();
     }
 
-    void press_console(std::string_view name) {
+    void press_console(Widget& panel, std::string_view name) {
         static constexpr std::pair<std::string_view, std::string_view> left_out[] = {
             {"GatherAction", "New gatherings are"},
-            {"Battles", "Battles are"},
             {"Locator", "The locator is"},
             {"Metagame", "The Darien Crusades are"},
             {"News", "The news is"},
@@ -735,6 +737,10 @@ struct WarConsole::State {
             leaving = true;
         else if (name == "People" || name == "Gatherings")
             tab = name == "People" ? Tab::people : Tab::gatherings;
+        else if (name == "Battles")
+            tab = Tab::battles;
+        else if (name == "BattleAction")
+            battles->press(panel, name);
         else if (name == "PageAction")
             open_page(0);
         else
@@ -752,13 +758,15 @@ WarConsole::~WarConsole() = default;
 void WarConsole::open(
     const BoneyardsService& service,
     const SessionRecord& session,
-    kingdoms_ui_screens_by_profile::ProfileDialogues& profiles
+    kingdoms_ui_screens_by_profile::ProfileDialogues& profiles,
+    kingdoms_ui_screens_by_battles::BattleDialogues& battles
 ) {
     state_ = std::make_unique<State>();
     State& s = *state_;
     s.service = service;
     s.record = session;
     s.profiles = &profiles;
+    s.battles = &battles;
     s.open = true;
     s.start();
 }
@@ -875,10 +883,11 @@ std::string_view WarConsole::screen() const {
     return {};
 }
 
-void WarConsole::opened(Widget& panel, const AssetStore& /*files*/) {
+void WarConsole::opened(Widget& panel, const AssetStore& files) {
     State& s = *state_;
     switch (s.front()) {
     case Front::console:
+        s.battles->set_installed(files);
         s.open_console(panel);
         break;
     case Front::menu:
@@ -920,7 +929,7 @@ void WarConsole::press(Widget& panel, std::string_view control) {
     State& s = *state_;
     switch (s.front()) {
     case Front::console:
-        s.press_console(control);
+        s.press_console(panel, control);
         break;
     case Front::menu:
         for (const std::string_view line : {"1", "2", "3"})
@@ -940,10 +949,19 @@ void WarConsole::press(Widget& panel, std::string_view control) {
     }
 }
 
+void WarConsole::choose(Widget& panel, std::string_view list, int32_t row) {
+    if (list == kBattleList)
+        state_->battles->choose(panel, list, row);
+}
+
 void WarConsole::press_row(
-    Widget& /*panel*/, std::string_view list, const shown::DialogueRowPress& pressed
+    Widget& panel, std::string_view list, const shown::DialogueRowPress& pressed
 ) {
     State& s = *state_;
+    if (list == kBattleList) {
+        s.battles->press_row(panel, list, pressed);
+        return;
+    }
     if (list == kRoomList) {
         if (!pressed.secondary && !pressed.twice)
             s.press_room(pressed.row);
@@ -976,7 +994,7 @@ bool WarConsole::entered(Widget& panel) {
     if (s.front() != Front::console)
         return false;
     utf8::copy(
-        s.chat.input, sizeof s.chat.input, typed_in(panel, kChatEntry).c_str(), kMessageLimit
+        s.chat.input, sizeof s.chat.input, panels::typed(panel, kChatEntry).c_str(), kMessageLimit
     );
     (void)screens::chat_submit_input(&s.chat);
     fill_entry(panel, kChatEntry, s.chat.input);
@@ -1044,14 +1062,25 @@ void WarConsole::scroll_to(int32_t /*position*/) {
 std::span<const shown::DialogueList> WarConsole::lists() const {
     if (!state_->open)
         return {};
-    state_->fill_lists();
-    return state_->lists;
+    State& s = *state_;
+    s.lists.resize(kOwnLists);
+    s.fill_lists();
+    std::ranges::copy(s.battles->lists(), std::back_inserter(s.lists));
+    return s.lists;
 }
 
 shown::DialogueWindow WarConsole::window() const {
     if (!state_->open)
         return {};
-    return {kConsoleScreen, state_->tab == Tab::people ? kPeopleScreen : kGatheringScreen};
+    switch (state_->tab) {
+    case Tab::gatherings:
+        return {kConsoleScreen, kGatheringScreen};
+    case Tab::battles:
+        return {kConsoleScreen, kBattlesScreen};
+    case Tab::people:
+        break;
+    }
+    return {kConsoleScreen, kPeopleScreen};
 }
 
 bool WarConsole::leaves() {

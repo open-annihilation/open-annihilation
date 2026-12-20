@@ -40,6 +40,20 @@ Widget* find(Widget& root, std::string_view name) {
     return nullptr;
 }
 
+std::string typed(Widget& root, std::string_view name) {
+    const Widget* entry = find(root, name);
+    return entry != nullptr ? entry->edit_text.text : std::string{};
+}
+
+void hide(Widget& root, std::string_view name) {
+    if (Widget* w = find(root, name)) {
+        w->frames.clear();
+        w->texts.clear();
+        w->width = 0;
+        w->state = 0;
+    }
+}
+
 void caption(Widget& w, std::string_view text, std::optional<int32_t> alignment) {
     if (w.state < 0 || w.state >= formats::gui::limit::states)
         return;

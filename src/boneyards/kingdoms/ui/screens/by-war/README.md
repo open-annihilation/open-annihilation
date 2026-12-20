@@ -12,11 +12,12 @@ Target `oa-boneyards-kingdoms-ui-screens-by-war`, header `oa/boneyards/kingdoms_
 - Whispers are blue, the game's own lines grey and the staff's green.
 - A page opens a box. With Reply to Page ticked, OK opens the page dialog addressed to its sender. The horn under the people list opens the same dialog for a page by name.
 - Chat, names and pages take any language the menu's fonts hold.
+- Battles shows the area's battles, which [their own dialogues](../by-battles/README.md) host, join and watch over the console. Going to another area's gathering lists that area's battles.
 - Quick Play is open to administrators and beta testers.
 
 ## Parts
 
-- `src/war_console.cpp`: `WarConsole`, the dialogue the game's [multiplayer screens](../../../../../kingdoms/ui/screens/multiplayer/README.md) show for the installed screens `bywarconsole`, `bywarpeoplewindow`, `bywargatheringwindow`, `bywarplayerpagedialogue`, `bypagemessagedialogue` and `rc3line`.
+- `src/war_console.cpp`: `WarConsole`, the dialogue the game's [multiplayer screens](../../../../../kingdoms/ui/screens/multiplayer/README.md) show for the installed screens `bywarconsole`, `bywarpeoplewindow`, `bywargatheringwindow`, `bywarbattleswindow`, `bywarplayerpagedialogue`, `bypagemessagedialogue` and `rc3line`.
 - `src/room_tree.cpp`: the areas and gatherings, in the order they are listed, and the choice of the first gathering.
 - `src/chat_text.cpp`: what a line says and its colour.
 
@@ -30,5 +31,5 @@ The console says what each screen holds and what its controls do. The multiplaye
 
 ## Known limitations
 
-- Battles, the locator, new gatherings, gatherings with a password, the news, the help, the Darien Crusades and the Quick Play console say that they are not in this build.
+- The locator, new gatherings, gatherings with a password, the news, the help, the Darien Crusades and the Quick Play console say that they are not in this build.
 - News ticker lines are not shown, and there is no filter for bad language.

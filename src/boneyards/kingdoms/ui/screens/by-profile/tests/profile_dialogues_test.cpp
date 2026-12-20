@@ -9,6 +9,7 @@
 
 #include "oa/boneyards/html.hpp"
 #include "oa/boneyards/kingdoms_ui_screens_by_profile.hpp"
+#include "oa/boneyards/kingdoms_ui_screens_by_profile/profile_page.hpp"
 #include "oa/boneyards/rover_replay.hpp"
 #include "oa/boneyards/rover_session.hpp"
 #include "oa/kingdoms/ui/screens_multiplayer.hpp"
@@ -16,7 +17,6 @@
 #include "oa/test/check.hpp"
 #include "oa/test/game_data.hpp"
 #include "oa/test/scratch_directory.hpp"
-#include "profile_page.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -1252,6 +1252,11 @@ void check_registration(const oa::AssetStore& files) {
 /// Without a session nothing opens, and a session that ends closes what is open.
 void check_unbound() {
     ProfileDialogues alone;
+    // None of its own dialogues is open. Another's screen is not its to close.
+    for (const char* own :
+         {"byviewprofiledialogue", "byprofileeditdialogue", "byeditregistrationdialogue"})
+        OA_CHECK(!alone.holds(own));
+    OA_CHECK(alone.holds("bywarconsole"));
     OA_CHECK(!alone.view(7) && !alone.edit() && alone.screen().empty());
     Session session;
     OA_CHECK(session.dialogues.view(7));

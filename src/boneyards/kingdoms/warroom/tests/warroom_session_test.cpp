@@ -721,6 +721,21 @@ void check_territory_replay() {
     std::filesystem::remove_all(config.install_dir);
 }
 
+/// Hosts a battle the service refuses, and returns what the player is told.
+std::string refusal(WarRoomSession& session) {
+    auto& dialogue = session.dialogue();
+    oa::formats::gui::Widget panel;
+    dialogue.press(panel, "BattleAction");
+    auto& name = panel.children.emplace_back();
+    name.name.text = "GameName";
+    name.edit_text.text = "dawn";
+    dialogue.press(panel, "Okay");
+    OA_CHECK(dialogue.screen() == "bywarconsole");
+    pump_frames(session);
+    pump_frames(session);
+    return dialogue.take_notice().text;
+}
+
 /// What each result of the entry confirmation tells the player and asks for.
 void check_crusades_entry() {
     struct Entry {
@@ -742,7 +757,11 @@ void check_crusades_entry() {
             out << "delay 1\nprogress 4 0 0 0\nprogress 7 0 0 0\nprogress 8 0 1 0\n"
                    "dossier USER_STATUS int 1\n"
                    "crusades_reply {[Rover<S:command=metagame_enter_conf><I:result="
-                << entry.result << "><S:darien_id=d7>]}\n";
+                << entry.result
+                << "><S:darien_id=d7>]}\n"
+                   "answer host_game {[Rover<S:command=launch_game><U:area_id=1>"
+                   "<S:game_id=B-1><S:address=127.0.0.1><S:password=oak><S:session=B-1>"
+                   "<I:result=7>]}\n";
         }
         WarRoomSession session;
         SessionConfig config{};
@@ -765,9 +784,18 @@ void check_crusades_entry() {
         OA_CHECK(records.size() == (entry.refused ? 1u : 2u));
         if (!entry.refused && records.size() == 2)
             OA_CHECK(asks_for(records[1], "2007", "overview"));
+        // In the Crusades a refused battle has its own words.
+        using oa::boneyards::kingdoms_ui_screens_by_battles::launch_refusal_text;
+        OA_CHECK(refusal(session) == launch_refusal_text(7, !entry.refused));
         // Leaving takes the entry's notice away.
         OA_CHECK(session.leave_crusades() == ServiceResult::pending);
         OA_CHECK(session.status().crusades_notice.empty());
+        // The next session is not in the Crusades.
+        session.leave();
+        pump_frames(session);
+        OA_CHECK(session.open());
+        pump_frames(session);
+        OA_CHECK(refusal(session) == launch_refusal_text(7, false));
         session.shutdown();
     }
     std::filesystem::remove_all(install);

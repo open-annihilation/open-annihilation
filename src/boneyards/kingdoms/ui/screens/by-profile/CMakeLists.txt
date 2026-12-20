@@ -3,22 +3,20 @@
 
 # War Room player profiles: the view, edit and registration dialogues over the
 # shared Boneyards service. The multiplayer screens show them through
-# WarRoomDialogue, so only that header's target is linked here.
+# WarRoomDialogue; the shared panel parts find, read and hide their controls.
 add_library(oa-boneyards-kingdoms-ui-screens-by-profile
   src/by_profile.cpp
   src/profile_page.cpp)
 add_library(oa::boneyards::kingdoms_ui_screens_by_profile ALIAS oa-boneyards-kingdoms-ui-screens-by-profile)
 target_include_directories(oa-boneyards-kingdoms-ui-screens-by-profile PUBLIC include)
 target_link_libraries(oa-boneyards-kingdoms-ui-screens-by-profile
-  PUBLIC oa-boneyards-screens oa-kingdoms-ui-screens-multiplayer-dialogue
-  PRIVATE oa-base-text oa-boneyards-html oa-boneyards-html-host-fonts oa-boneyards-platform-fonts
-    oa-formats-tsf oa-options)
+  PUBLIC oa-boneyards-html oa-boneyards-screens oa-kingdoms-ui-screens-multiplayer-dialogue
+  PRIVATE oa-base-text oa-boneyards-html-host-fonts oa-boneyards-platform-fonts
+    oa-formats-tsf oa-kingdoms-ui-gui oa-options)
 target_compile_features(oa-boneyards-kingdoms-ui-screens-by-profile PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
   add_executable(oa-boneyards-kingdoms-ui-screens-by-profile-test tests/profile_dialogues_test.cpp)
-  # The page's ladder fields and rank pictures are private to the library.
-  target_include_directories(oa-boneyards-kingdoms-ui-screens-by-profile-test PRIVATE src)
   target_link_libraries(oa-boneyards-kingdoms-ui-screens-by-profile-test
     PRIVATE oa-boneyards-kingdoms-ui-screens-by-profile oa-boneyards-client oa-boneyards-rover
       oa-boneyards-html oa-kingdoms-ui-screens-multiplayer oa-platform-shims oa-test-support

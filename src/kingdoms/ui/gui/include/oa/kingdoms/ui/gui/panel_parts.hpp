@@ -30,6 +30,20 @@ namespace oa::kingdoms::ui::gui::panel {
 /// @return the control, or null when the panel has none of that name
 [[nodiscard]] formats::gui::Widget* find(formats::gui::Widget& root, std::string_view name);
 
+/// Returns the text in a panel's entry.
+///
+/// @param root the panel
+/// @param name the entry's name in the screen file
+/// @return its text; empty when the panel has no such entry
+[[nodiscard]] std::string typed(formats::gui::Widget& root, std::string_view name);
+
+/// Takes a control of a panel out of sight: no pictures, no words, no width,
+/// and its first face.
+///
+/// @param[in,out] root the panel
+/// @param name the control's name in the screen file; nothing happens when the panel has none
+void hide(formats::gui::Widget& root, std::string_view name);
+
 /// Writes a caption in the control's current state.
 ///
 /// @param[in,out] w the control

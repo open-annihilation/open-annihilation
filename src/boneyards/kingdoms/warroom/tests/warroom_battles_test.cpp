@@ -1,0 +1,436 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The battles window and its dialogues in the running game. Mouse and keys
+// host a battle, join a locked one and look at one in progress, over a
+// recorded Rover session. It checks the screens the game goes through, the
+// requests the server receives, what the player reads and the picture.
+
+#include "war_room_run.hpp"
+
+#include "oa/formats/gui.hpp"
+#include "oa/formats/hpi.hpp"
+
+#include <set>
+#include <utility>
+
+namespace {
+
+/// Gives the War Room the recorded session to play, as the command line does.
+void take_replay_option(const char* file) {
+    oa::app::ShellExtension shell{};
+    oa_extension_init_kingdoms_warroom_shell(&shell);
+    const oa::app::OptionValues values{&file, nullptr, [](void* arguments) {
+                                           return *static_cast<const char**>(arguments);
+                                       }};
+    uint32_t effects = 0;
+    OA_CHECK(!shell.take_option(shell.context, "--boneyards-replay", values, effects));
+}
+
+const std::string kReplay = OA_KINGDOMS_WARROOM_TEST_DATA "/kingdoms_battles.replay";
+constexpr const char* kBattleRequest = "[GameManager<";
+
+/// Rows of the battles window, in the order the recorded list gives them.
+constexpr int kLockedRow = 2, kRunningRow = 5;
+
+const std::string kEscape = key(27, 41);
+const std::string kDown = key(0x40000051, 81);
+const std::string kEnd = key(0x4000004d, 77);
+const std::string kLeft = key(0x40000050, 80);
+/// The window's button, and a dialogue's Okay.
+const std::string kHost = click(510, 368);
+const std::string kOkay = click(503, 376);
+
+std::string row_click(int row) {
+    return click(460, 141 + row * 17 + 8);
+}
+
+/// Clicks a row twice within one frame.
+std::string open_row(int row) {
+    return row_click(row) + "," + row_click(row);
+}
+
+void add(std::vector<Step>& steps, const std::string& events, std::size_t frames = 3) {
+    steps.push_back({events});
+    wait(steps, frames);
+}
+
+struct Box {
+    int x{}, y{}, width{}, height{};
+};
+
+/// Finds a control among another's, at any depth.
+const oa::formats::gui::Widget*
+find(const oa::formats::gui::Widget& control, std::string_view name) {
+    if (control.name.text == name)
+        return &control;
+    for (const auto& child : control.children)
+        if (const auto* found = find(child, name))
+            return found;
+    return nullptr;
+}
+
+/// Returns a control's place on its installed panel, or the panel's own
+/// without a name.
+Box place(const std::filesystem::path& folder, const std::string& screen, std::string_view name) {
+    oa::AssetStore files(folder);
+    files.discover(oa::kingdoms_discovery_plan());
+    const auto data = files.read_if_present("guis/" + screen + ".gui");
+    OA_CHECK(data.has_value());
+    if (!data)
+        return {};
+    const auto panel = oa::formats::gui::parse(
+        {reinterpret_cast<const char*>(data->bytes.data()), data->bytes.size()}
+    );
+    OA_CHECK(panel.ok() && panel.value->roots.size() == 1);
+    if (!panel.ok() || panel.value->roots.empty())
+        return {};
+    const auto& root = panel.value->roots.front();
+    const auto* control = name.empty() ? &root : find(root, name);
+    OA_CHECK(control != nullptr);
+    return control == nullptr ? Box{}
+                              : Box{control->x, control->y, control->width, control->height};
+}
+
+/// Writes a recording whose login finds the named battles records.
+std::string recording(const std::filesystem::path& file, const std::string& records) {
+    std::ofstream(file) << "delay 1\nprogress 4 0 0 0\nprogress 7 0 0 0\nprogress 8 0 1 7\n"
+                           "dossier USER_STATUS int 1\ndossier LOGINNAME string oa_check\n"
+                           "answer enter_battles "
+                           "{[Rover<S:command=battles_entered><U:area_id=7><I:result=0>]}\n"
+                        << records;
+    return file.string();
+}
+
+/// Enters the War Room and opens the console's battles.
+std::vector<Step> on_battles(const std::filesystem::path& folder) {
+    const Box tab = place(folder, "bywarconsole", "Battles");
+    auto steps = entered();
+    add(steps, click(tab.x + tab.width / 2, tab.y + tab.height / 2));
+    return steps;
+}
+
+Run battles(const std::filesystem::path& folder, const std::vector<Step>& steps) {
+    return play(folder, steps, kReplay, kBattleRequest);
+}
+
+void check_requests(const Run& run, const std::vector<std::string>& expected) {
+    OA_CHECK(run.requests == expected);
+    if (run.requests != expected)
+        for (const auto& sent : run.requests)
+            std::fprintf(stderr, "  sent %s\n", sent.c_str());
+}
+
+const std::string kEntered = "{[GameManager<U:area_id=7><S:command=enter_battles>]}";
+
+/// A locked battle: its page, its password, and the service's refusal.
+void check_join(const std::filesystem::path& folder) {
+    auto steps = on_battles(folder);
+    add(steps, row_click(kLockedRow), 40);
+    add(steps, open_row(kLockedRow), 5);
+    add(steps, kOkay);
+    // Nothing is sent while the password is empty.
+    add(steps, click(400, 291));
+    add(steps, letters("joinpass"));
+    add(steps, click(400, 291), 6);
+    const Run run = battles(folder, steps);
+    check_told(
+        run,
+        "Multiplayer screen byupdateconsole\n"
+        "Multiplayer screen bywarconsole\n"
+        "Multiplayer screen bybattleformingdialogue\n"
+        "Multiplayer screen oa_by_battle_password\n"
+        "Multiplayer screen bywarconsole\n"
+        "Multiplayer screen ok\n"
+        "Wrong password for game\n"
+    );
+    check_requests(
+        run,
+        {kEntered,
+         "{[GameManager<U:area_id=7><S:command=get_battle><S:game_id=0c0ffee0d15ea504>]}",
+         "{[GameManager<U:area_id=7><S:command=join_game><S:game_id=0c0ffee0d15ea504>"
+         "<S:password=joinpass>]}"}
+    );
+}
+
+/// The choices the player makes are the ones the service gets.
+void check_host(const std::filesystem::path& folder) {
+    auto steps = on_battles(folder);
+    add(steps, kHost);
+    add(steps, letters("dawn"));
+    add(steps, kTab);
+    add(steps, letters("oak"));
+    // Winner Takes All, for which two players are too few.
+    add(steps, click(170, 257 + 2 * 17 + 8));
+    add(steps, click(365, 233));
+    add(steps, click(448, 233));
+    add(steps, click(365, 180));
+    add(steps, click(365, 281));
+    add(steps, kOkay, 6);
+    const Run chosen = battles(folder, steps);
+    const std::string told = "Multiplayer screen byupdateconsole\n"
+                             "Multiplayer screen bywarconsole\n"
+                             "Multiplayer screen bybattlehostdialogue\n"
+                             "Multiplayer screen bywarconsole\n";
+    check_told(chosen, told);
+    check_requests(
+        chosen,
+        {kEntered,
+         "{[GameManager<I:5th_race=1><U:area_id=7><S:command=host_game><S:name=dawn>"
+         "<I:on_death=2><S:password=oak><I:players=4><I:skill=2><I:type=2>]}"}
+    );
+
+    // The first choices, without Creon and without a password. Neither Okay
+    // nor Enter does anything before the battle has a name.
+    steps = on_battles(folder);
+    add(steps, kHost);
+    add(steps, kOkay);
+    add(steps, kEnter);
+    add(steps, click(366, 328));
+    add(steps, letters("dusk"));
+    add(steps, kEnter, 6);
+    const Run plain = battles(folder, steps);
+    check_told(plain, told);
+    check_requests(
+        plain,
+        {kEntered,
+         "{[GameManager<U:area_id=7><S:command=host_game><S:name=dusk>"
+         "<I:on_death=1><I:players=2><I:skill=1><I:type=0>]}"}
+    );
+
+    // Cancel and Escape send nothing, and leave the console as it was.
+    steps = on_battles(folder);
+    add(steps, kHost);
+    add(steps, letters("dusk"));
+    add(steps, click(142, 376));
+    add(steps, kHost);
+    add(steps, kEscape);
+    const Run left = battles(folder, steps);
+    check_told(
+        left,
+        "Multiplayer screen byupdateconsole\n"
+        "Multiplayer screen bywarconsole\n"
+        "Multiplayer screen bybattlehostdialogue\n"
+        "Multiplayer screen bywarconsole\n"
+        "Multiplayer screen bybattlehostdialogue\n"
+        "Multiplayer screen bywarconsole\n"
+    );
+    check_requests(left, {kEntered});
+}
+
+using Pixel = std::pair<int, int>;
+
+/// Returns the pixels inside a box that two pictures differ in, from the
+/// first column and row with one.
+std::set<Pixel> shape(const Run& a, const Run& b, const Box& box) {
+    std::set<Pixel> pixels;
+    int left = kColumns, top = kRows;
+    for (int y = box.y; y < box.y + box.height; ++y)
+        for (int x = box.x; x < box.x + box.width; ++x) {
+            const auto at = static_cast<std::size_t>(y * kColumns + x) * 3;
+            if (a.picture.compare(at, 3, b.picture, at, 3) == 0)
+                continue;
+            pixels.emplace(x, y);
+            left = std::min(left, x);
+            top = std::min(top, y);
+        }
+    std::set<Pixel> moved;
+    for (const auto& [x, y] : pixels)
+        moved.emplace(x - left, y - top);
+    return moved;
+}
+
+/// The password dialogue draws as many asterisks as letters typed: the marks
+/// the battle in progress draws for a player with that name.
+void check_asterisks(const std::filesystem::path& folder) {
+    const std::string away = "{\"kind\":\"pointer_move\",\"x\":5,\"y\":5}";
+    const auto password = [&](const char* text) {
+        auto steps = on_battles(folder);
+        add(steps, open_row(kLockedRow), 45);
+        add(steps, kOkay);
+        if (*text != '\0')
+            add(steps, letters(text));
+        // The caret stands at the same place whatever was typed.
+        for (std::size_t i = 0; i < std::string_view(text).size(); ++i)
+            add(steps, kLeft, 0);
+        wait(steps, 2);
+        add(steps, away, 1);
+        return battles(folder, steps);
+    };
+    const auto home = oa::test::make_scratch_directory("oa-kingdoms-war-room-marks");
+    const auto player = [&](const std::string& name) {
+        const std::string replay = recording(
+            home / "marks.replay",
+            "then {[Rover<S:command=battle_info><U:area_id=7><S:game_id=B-1><S:name=Night>"
+            "<I:type=0><I:players=2>]}\n"
+            "answer get_battle {[Rover<S:command=battle_intel><U:area_id=7><S:game_id=B-1>"
+            "<U:user_id=47><S:username=Vex><I:password=0><I:result=0>]}\n"
+            "then {[Rover<S:command=battle_report><U:area_id=7><S:game_id=B-1><U:user_id=47>"
+            "<S:username=" +
+                name + "><I:kills=1><I:losses=1><S:message=>]}\n"
+        );
+        auto steps = on_battles(folder);
+        add(steps, open_row(0), 8);
+        add(steps, away, 1);
+        return play(folder, steps, replay, kBattleRequest);
+    };
+    const Run narrow = password("iii");
+    // The password's panel is centred on the screen.
+    const std::string screen = "entergamepassword";
+    const auto root = place(folder, screen, "");
+    auto entry = place(folder, screen, "Password");
+    entry.x += (kColumns - root.width) / 2 - root.x;
+    entry.y += (kRows - root.height) / 2 - root.y;
+    OA_CHECK(shape(narrow, password("mwm"), entry).empty());
+    const auto typed = shape(narrow, password(""), entry);
+    OA_CHECK(!typed.empty());
+    // The caret covers the first column of the first mark.
+    std::set<Pixel> marks;
+    for (const auto& [x, y] : shape(
+             player("***"), player(""), place(folder, "bybattleinprogressdialogue", "PlayerName1")
+         ))
+        if (x > 0)
+            marks.emplace(x - 1, y);
+    OA_CHECK(typed == marks);
+    std::error_code ignored;
+    std::filesystem::remove_all(home, ignored);
+}
+
+/// A battle in progress: each player's rank is asked for and drawn.
+void check_progress(const std::filesystem::path& folder) {
+    struct Rank {
+        std::string control{};
+        std::vector<uint16_t> samples{};
+    };
+
+    std::vector<Rank> ranks;
+    auto steps = on_battles(folder);
+    // The recording gives the locked battle's settings first.
+    add(steps, open_row(kLockedRow), 45);
+    add(steps, kEscape);
+    add(steps, open_row(kRunningRow), 10);
+    steps.push_back({"{\"kind\":\"pointer_move\",\"x\":5,\"y\":5}"});
+    wait(steps, 2);
+    steps.push_back({"", [&](WarRoomSession& session) {
+                         for (const auto& picture : session.dialogue().pictures())
+                             ranks.push_back(
+                                 {std::string(picture.control),
+                                  {picture.samples.begin(), picture.samples.end()}}
+                             );
+                     }});
+    const Run run = battles(folder, steps);
+    check_told(
+        run,
+        "Multiplayer screen byupdateconsole\n"
+        "Multiplayer screen bywarconsole\n"
+        "Multiplayer screen bybattleformingdialogue\n"
+        "Multiplayer screen bywarconsole\n"
+        "Multiplayer screen bybattleinprogressdialogue\n"
+    );
+    OA_CHECK(ranks.size() == 2);
+    if (ranks.size() != 2)
+        return;
+    OA_CHECK(ranks[0].control == "Playercolor1" && ranks[1].control == "Playercolor2");
+    OA_CHECK(ranks[0].samples != ranks[1].samples);
+    for (std::size_t player = 0; player < ranks.size(); ++player) {
+        std::size_t shown = 0, wrong = 0;
+        const auto& samples = ranks[player].samples;
+        const Box box = place(folder, "bybattleinprogressdialogue", ranks[player].control);
+        OA_CHECK(samples.size() == static_cast<std::size_t>(box.width) * box.height);
+        for (std::size_t i = 0; i < samples.size(); ++i) {
+            if (samples[i] == 0x7c1f)
+                continue;
+            const int pixel = static_cast<int>(i);
+            const int row = box.y + pixel / box.width, column = box.x + pixel % box.width;
+            const auto at = static_cast<std::size_t>(row * kColumns + column) * 3;
+            const auto level = [&](std::size_t channel) {
+                return static_cast<unsigned char>(run.picture[at + channel]) >> 3;
+            };
+            ++shown;
+            wrong += level(0) != (samples[i] >> 10 & 31) || level(1) != (samples[i] >> 5 & 31) ||
+                     level(2) != (samples[i] & 31);
+        }
+        OA_CHECK(shown > 20 && wrong == 0);
+    }
+    // Okay closes it, and nothing is sent.
+    add(steps, kOkay);
+    const Run closed = battles(folder, steps);
+    OA_CHECK(closed.requests == run.requests);
+    const auto last = closed.output.rfind("Multiplayer screen ");
+    OA_CHECK(closed.output.substr(last).starts_with("Multiplayer screen bywarconsole\n"));
+}
+
+/// More battles than rows: the keys, the slider and a double click reach them all.
+void check_long_list(const std::filesystem::path& folder) {
+    const auto home = oa::test::make_scratch_directory("oa-kingdoms-war-room-battles");
+    constexpr int count = 30;
+    // The latest reported stands first.
+    std::string records;
+    for (int i = count - 1; i >= 0; --i)
+        records += "then {[Rover<S:command=battle_info><U:area_id=7><S:game_id=B-" +
+                   std::to_string(i) + "><S:name=Battle " + std::to_string(i) +
+                   "><I:type=0><I:forming=1>]}\n";
+    const std::string path = recording(home / "long.replay", records);
+    const auto run = [&](const std::vector<Step>& steps) {
+        return play(folder, steps, path, "command=get_battle>");
+    };
+    const auto wanted = [](int battle) {
+        return std::vector<std::string>{
+            "{[GameManager<U:area_id=7><S:command=get_battle><S:game_id=B-" +
+            std::to_string(battle) + ">]}"
+        };
+    };
+    // The keys go to the list once a row has been clicked.
+    const auto start = [&] {
+        auto steps = on_battles(folder);
+        wait(steps, 40);
+        add(steps, row_click(0), 30);
+        return steps;
+    };
+    // The window has twelve whole rows.
+    auto steps = start();
+    add(steps, kEnd);
+    add(steps, open_row(11));
+    check_requests(run(steps), wanted(count - 1));
+
+    steps = start();
+    for (int i = 0; i < 12; ++i)
+        add(steps, kDown, 0);
+    add(steps, open_row(0));
+    check_requests(run(steps), wanted(1));
+
+    // The slider's lower button, two steps.
+    steps = start();
+    add(steps, click(583, 340), 1);
+    add(steps, click(583, 340), 1);
+    add(steps, open_row(0));
+    check_requests(run(steps), wanted(2));
+
+    // Clicks on two rows are not a second click on either.
+    steps = start();
+    add(steps, row_click(3) + "," + row_click(4));
+    check_requests(run(steps), {});
+    std::error_code ignored;
+    std::filesystem::remove_all(home, ignored);
+}
+
+} // namespace
+
+/// Plays the part named, or every part: each takes the game's whole start
+/// several times over, so the suite runs them side by side.
+int main(int argc, char** argv) {
+    const auto folder = oa::test::require_kingdoms_game_directory("the War Room's battles");
+    const std::string_view part = argc > 1 ? argv[1] : "";
+    OA_CHECK(part.empty() || part == "requests" || part == "marks" || part == "lists");
+    if (part.empty() || part == "requests") {
+        check_join(folder);
+        check_host(folder);
+    }
+    if (part.empty() || part == "marks")
+        check_asterisks(folder);
+    if (part.empty() || part == "lists") {
+        check_progress(folder);
+        check_long_list(folder);
+    }
+    return oa::test::check_exit_status();
+}

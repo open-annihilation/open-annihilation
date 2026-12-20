@@ -117,6 +117,12 @@ class ProfileDialogues final : public oa::kingdoms::ui::screens_multiplayer::War
     /// @param position steps below the top
     void scroll_to(int32_t position) override;
 
+    /// Tells whether one of the three dialogues is still open.
+    ///
+    /// @param screen a panel's name
+    /// @return true for a panel of another dialogue too
+    [[nodiscard]] bool holds(std::string_view screen) const override;
+
   private:
 
     struct State;

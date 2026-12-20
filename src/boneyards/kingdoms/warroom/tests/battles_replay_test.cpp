@@ -1,12 +1,12 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Kingdoms War Room battles over Rover replays: the session keeps the
-// area's battle list with Kingdoms' rules, the rows, forming panel and
-// battle in progress panel the formatters give for it, the host and join
-// requests as the service receives them, and the list's release when the
-// session ends.
+// Kingdoms War Room battles over Rover replays: the battles window the
+// session opens, the dialogues a battle's news opens, swaps and closes, what
+// they show, the host and join requests as the service receives them, and
+// their end with the session.
 
+#include "oa/boneyards/kingdoms_ui_screens_by_battles.hpp"
 #include "oa/boneyards/kingdoms_warroom.hpp"
 #include "oa/boneyards/rover_replay.hpp"
 #include "oa/boneyards/rover_session.hpp"
@@ -18,6 +18,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -789,80 +790,143 @@ void check_request(const std::string& expected) {
         std::fprintf(stderr, "  sent %s\n", sent.c_str());
 }
 
+namespace shown = oa::kingdoms::ui::screens_multiplayer;
+using oa::formats::gui::Widget;
+
+/// Returns a panel with one control of each name, its caption on the first face.
+Widget panel_with(const std::vector<std::string>& names) {
+    Widget panel;
+    for (const std::string& name : names) {
+        auto& control = panel.children.emplace_back();
+        control.kind = oa::formats::gui::Kind::static_widget;
+        control.name.text = name;
+    }
+    return panel;
+}
+
+std::string caption(const Widget& panel, std::string_view name) {
+    for (const Widget& control : panel.children)
+        if (control.name.text == name && !control.texts.empty())
+            return control.texts.front().text.text;
+    return {};
+}
+
+/// The battles window's rows, as the multiplayer screens get them.
+std::vector<shown::DialogueRow> window_rows(const shown::WarRoomDialogue& dialogue) {
+    for (const shown::DialogueList& list : dialogue.lists())
+        if (list.control == "BattleList")
+            return {list.rows.begin(), list.rows.end()};
+    return {};
+}
+
+/// Turns the console to the battles and shows what they have now.
+void show_battles(shown::WarRoomDialogue& dialogue, const oa::AssetStore& files) {
+    Widget panel;
+    dialogue.press(panel, "Battles");
+    static_cast<void>(dialogue.refresh(panel, files));
+    OA_CHECK(dialogue.window().file == "bywarbattleswindow");
+}
+
+/// Opens the battle of a row, as a second click on it does.
+void open_row(shown::WarRoomDialogue& dialogue, int32_t row) {
+    Widget panel;
+    dialogue.press_row(panel, "BattleList", {.row = row});
+    dialogue.press_row(panel, "BattleList", {.row = row, .twice = true});
+}
+
+/// Types the password of the forming battle that is showing, and joins it.
+void join(shown::WarRoomDialogue& dialogue, const char* password) {
+    Widget panel = panel_with({"Password"});
+    dialogue.press(panel, "Okay");
+    OA_CHECK(dialogue.screen() == "oa_by_battle_password");
+    panel.children.front().edit_text.text = password;
+    dialogue.press(panel, "Ok");
+}
+
 /// One session over the checked-in replay, from the login to the list's end.
-void check_session() {
+void check_session(const std::filesystem::path& folder) {
+    const oa::AssetStore files(folder);
     WarRoomSession session;
     SessionConfig config{};
     config.replay_file = kBattlesReplay;
     OA_CHECK(session.configure(config));
     OA_CHECK(session.open());
+    shown::WarRoomDialogue& dialogue = session.dialogue();
+    OA_CHECK(dialogue.screen().empty());
     pump(session, 8);
     OA_CHECK(session.status().record.level == SessionLevel::dossier_loaded);
 
-    // The battle list opens with the dossier, on the login's area.
+    // The battles are asked for with the dossier, in the login's area.
     check_request("{[GameManager<U:area_id=7><S:command=enter_battles>]}");
-    screens::BattleList& battles = session.battles();
-    screens::battle_list_rebuild_rows(&battles);
-    OA_CHECK(battles.row_count == 6);
-    std::vector<BattleRowView> rows;
-    std::vector<int32_t> types;
-    for (std::size_t i = 0; i < battles.row_count; ++i) {
-        const screens::BattleEntry* entry =
-            screens::battle_list_entry(&battles, battles.rows[i].battle);
-        OA_CHECK(entry != nullptr);
-        if (entry == nullptr)
-            continue;
-        rows.push_back(battle_row_view(*entry, {}));
-        types.push_back(entry->type);
-    }
-    const std::vector<BattleRowView> expected_rows = {
-        {"Pistols At Dawn", 0, kListCaptionColor, false},
-        {"Last One Standing", 0, kListCaptionColor, false},
-        {"Dawn Clash", 0, kListCaptionColor, false},
-        {"Unit Trial", 0, kListCaptionColor, false},
-        {"Balance Trial", 0, kListCaptionColor, false},
-        {"Night War", 3, kListCaptionColor, false},
+    OA_CHECK(dialogue.screen() == "bywarconsole");
+    show_battles(dialogue, files);
+    const shown::DialogueIcon forming{"BYMetaGameForming.Gaf", "BYMetaGameForming", 0};
+    shown::DialogueIcon running = forming;
+    running.frame = 3;
+    const std::vector<shown::DialogueRow> expected = {
+        {.text = "Pistols At Dawn", .before = forming},
+        {.text = "Last One Standing", .before = forming},
+        {.text = "Dawn Clash", .before = forming},
+        {.text = "Unit Trial", .before = forming},
+        {.text = "Balance Trial", .before = forming},
+        {.text = "Night War", .before = running},
     };
-    OA_CHECK(rows == expected_rows);
-    // A battle of each type a Kingdoms battle can have.
-    OA_CHECK((types == std::vector<int32_t>{1, 2, 4, 6, 7, 0}));
+    OA_CHECK(window_rows(dialogue) == expected);
 
-    // The locked battle's forming panel, from its intel and reports.
-    const int32_t dawn = screens::battle_list_find(&battles, "0c0ffee0d15ea504");
-    OA_CHECK(dawn != screens::kNoBattle);
-    screens::battle_list_request_intel(&battles, dawn);
+    // The locked battle's intel makes its dialogue ask for the password.
+    open_row(dialogue, 2);
+    OA_CHECK(dialogue.screen() == "bybattleformingdialogue");
     pump(session, 6);
     check_request("{[GameManager<U:area_id=7><S:command=get_battle><S:game_id=0c0ffee0d15ea504>]}");
-    const screens::BattleEntry* dawn_entry = screens::battle_list_entry(&battles, dawn);
-    OA_CHECK(dawn_entry != nullptr);
-    if (dawn_entry != nullptr) {
-        const FormingView forming{
-            "Dawn Clash", "Clash of Nations", "Game Continues", "2", "Vex", "Required"
-        };
-        OA_CHECK(forming_view(*dawn_entry) == forming);
-    }
+    Widget panel = panel_with({"GameName"});
+    dialogue.opened(panel, files);
+    OA_CHECK(caption(panel, "GameName") == "Dawn Clash");
+    dialogue.press(panel, "Okay");
+    OA_CHECK(dialogue.screen() == "oa_by_battle_password");
+    OA_CHECK(dialogue.holds("bybattleformingdialogue") && dialogue.masked("Password"));
+    dialogue.dismiss();
+    dialogue.press(panel, "Cancel");
+    OA_CHECK(dialogue.screen() == "bywarconsole");
+    OA_CHECK(!dialogue.holds("bybattleformingdialogue"));
 
     // The battle in progress, with each player's line.
-    const int32_t night = screens::battle_list_find(&battles, "0c0ffee0d15ea500");
-    OA_CHECK(night != screens::kNoBattle);
-    screens::battle_list_request_intel(&battles, night);
+    open_row(dialogue, 5);
+    OA_CHECK(dialogue.screen() == "bybattleinprogressdialogue");
     pump(session, 8);
-    const screens::BattleEntry* night_entry = screens::battle_list_entry(&battles, night);
-    OA_CHECK(night_entry != nullptr);
-    if (night_entry != nullptr) {
-        ProgressView progress{};
-        progress.time = "45 Minutes";
-        progress.name = "Night War";
-        progress.rows[0] = {"Vex", "12", "3", -1};
-        progress.rows[1] = {"Mor", "3", "12", -1};
-        OA_CHECK(progress_view(*night_entry) == progress);
+    panel = panel_with(
+        {"GameName",
+         "TimeElapsed",
+         "PlayerName1",
+         "Kills1",
+         "Losses1",
+         "PlayerName2",
+         "Kills2",
+         "Losses2",
+         "PlayerName3",
+         "Playercolor1",
+         "Playercolor2"}
+    );
+    for (Widget& control : panel.children)
+        control.width = control.height = 2;
+    dialogue.opened(panel, files);
+    OA_CHECK(caption(panel, "GameName") == "Night War");
+    OA_CHECK(caption(panel, "TimeElapsed") == "45 Minutes");
+    OA_CHECK(caption(panel, "PlayerName1") == "Vex" && caption(panel, "PlayerName2") == "Mor");
+    OA_CHECK(caption(panel, "Kills1") == "12" && caption(panel, "Losses1") == "3");
+    OA_CHECK(caption(panel, "Kills2") == "3" && caption(panel, "Losses2") == "12");
+    OA_CHECK(caption(panel, "PlayerName3").empty());
+    // Ranks are asked for one at a time.
+    OA_CHECK(dialogue.pictures().empty());
+    for (std::size_t rank = 1; rank <= 2; ++rank) {
+        pump(session, 8);
+        OA_CHECK(dialogue.refresh(panel, files));
+        OA_CHECK(dialogue.pictures().size() == rank);
     }
     OA_CHECK(std::string(rank_pictures(false).name) == "BYPlayerRankIcons");
 
-    // The list goes with the session.
+    // Everything closes with the session.
     session.leave();
-    OA_CHECK(session.battles().row_count == 0);
-    OA_CHECK(session.battles().battles == nullptr);
+    OA_CHECK(dialogue.screen().empty() && dialogue.lists().empty());
     pump(session, 4);
     session.shutdown();
 }
@@ -1000,8 +1064,54 @@ std::string battle_record(
            "><I:type=4>" + (forming == 1 ? "<I:forming=1>" : "") + more + "]}\n";
 }
 
-/// Battle news over a replay, through the session: a shown battle that starts
-/// swaps its panel, and one that goes away closes the panel with the notice.
+/// The battle dialogues in the Crusades, on the service alone.
+struct Crusades {
+    BoneyardsService service{};
+    ServiceEvents events{};
+    BattleDialogues dialogues{};
+
+    explicit Crusades(const std::filesystem::path& replay) {
+        char error[0x200] = {};
+        OA_CHECK(rover_replay_install(replay.string().c_str(), error, sizeof error));
+        *rover_session() = RoverSession{};
+        service = rover_session_service(oa::rover::kingdoms_profile());
+        events.user = this;
+        events.battle_listed = [](void* user, const BattleListing* battle) {
+            static_cast<Crusades*>(user)->dialogues.on_listed(*battle);
+        };
+        service.set_events(service.user, &events);
+        OA_CHECK(service.activate(service.user) == ActivationResult::ok);
+        dialogues.set_crusades(true);
+        dialogues.open(service, 7);
+    }
+
+    ~Crusades() {
+        dialogues.close();
+        service.close(service.user);
+        service.pump(service.user);
+        service.set_events(service.user, nullptr);
+        rover_replay_uninstall();
+    }
+
+    Crusades(const Crusades&) = delete;
+    Crusades& operator=(const Crusades&) = delete;
+
+    void pump(int frames) {
+        for (int frame = 0; frame < frames; ++frame)
+            service.pump(service.user);
+    }
+};
+
+/// Returns a battle's place in the window; its row when the window has none.
+std::size_t row_named(const std::vector<shown::DialogueRow>& rows, std::string_view start) {
+    for (std::size_t i = 0; i < rows.size(); ++i)
+        if (rows[i].text.starts_with(start))
+            return i;
+    return rows.size();
+}
+
+/// Battle news over a replay: a shown battle that starts swaps its dialogue,
+/// and one that goes away closes the dialogue with the notice.
 void check_news(const std::filesystem::path& folder) {
     for (const BattleNewsCase& c : battle_news_cases) {
         const std::string title = c.name;
@@ -1065,9 +1175,7 @@ void check_news(const std::filesystem::path& folder) {
         const bool progress_shown = c.console_progress_panel.buffer >= 0;
         const bool other_shown = title.rfind("another ", 0) == 0 || title.rfind("unknown ", 0) == 0;
 
-        std::string replay = "delay 1\nprogress 4 0 0 0\nprogress 7 0 0 0\nprogress 8 0 1 7\n"
-                             "dossier USER_STATUS int 1\ndossier LOGINNAME string oa_check\n"
-                             "answer enter_battles "
+        std::string replay = "delay 1\nanswer enter_battles "
                              "{[Rover<S:command=battles_entered><U:area_id=7><I:result=0>]}\n";
         if (other_shown)
             replay += "then " + battle_record("B-2", "Other", forming_shown ? 1 : 0, "");
@@ -1077,86 +1185,99 @@ void check_news(const std::filesystem::path& folder) {
 
         const std::filesystem::path path = folder / "news.replay";
         std::ofstream(path, std::ios::binary) << replay;
-        WarRoomSession session;
-        SessionConfig config{};
-        config.replay_file = path.string();
-        OA_CHECK(session.configure(config));
-        OA_CHECK(session.open());
-        pump(session, 8);
-        screens::BattleList& battles = session.battles();
-        if (forming_shown || progress_shown) {
-            const int32_t shown = screens::battle_list_find(&battles, other_shown ? "B-2" : "A-1");
-            OA_CHECK(shown != screens::kNoBattle);
-            screens::battle_list_hold(
-                &battles,
-                forming_shown ? screens::BattlePanel::join : screens::BattlePanel::scoreboard,
-                shown
+        Crusades war(path);
+        BattleDialogues& dialogue = war.dialogues;
+        war.pump(8);
+        const std::string_view window{};
+        Widget console;
+        static_cast<void>(dialogue.show_window(console));
+        const std::string_view forming_screen = "bybattleformingdialogue";
+        const std::string_view progress_screen = "bybattleinprogressdialogue";
+        const std::string_view before = forming_shown    ? forming_screen
+                                        : progress_shown ? progress_screen
+                                                         : window;
+        auto rows = window_rows(dialogue);
+        if (before != window)
+            open_row(
+                dialogue,
+                static_cast<int32_t>(row_named(rows, other_shown ? "Other" : "Dawn Clash"))
             );
-        }
-        const bool panel_before =
-            screens::battle_list_panel_shown(&battles, screens::BattlePanel::join) ||
-            screens::battle_list_panel_shown(&battles, screens::BattlePanel::scoreboard);
-        OA_CHECK(panel_before == (forming_shown || progress_shown));
-        const uint32_t revision_before = session.battle_panels_revision();
+        OA_CHECK(dialogue.screen() == before);
+        war.pump(4);
         const std::size_t requests = battle_requests().size();
-        pump(session, 40);
+        war.pump(40);
         OA_CHECK(battle_requests().size() == requests);
-        if (message) {
-            OA_CHECK(
-                session.battle_notice() == "The game formerly known as 'Dawn Clash' went away"
-            );
-            OA_CHECK(!screens::battle_list_panel_shown(&battles, screens::BattlePanel::join));
-            OA_CHECK(!screens::battle_list_panel_shown(&battles, screens::BattlePanel::scoreboard));
-            OA_CHECK(session.battle_panels_revision() > revision_before);
-        } else if (forming_opens) {
-            OA_CHECK(screens::battle_list_panel_shown(&battles, screens::BattlePanel::join));
-            OA_CHECK(session.battle_panels_revision() > revision_before);
-        } else if (progress_opens) {
-            OA_CHECK(screens::battle_list_panel_shown(&battles, screens::BattlePanel::scoreboard));
-            OA_CHECK(session.battle_panels_revision() > revision_before);
-        } else {
-            OA_CHECK(
-                screens::battle_list_panel_shown(&battles, screens::BattlePanel::join) ==
-                forming_shown
-            );
-            OA_CHECK(
-                screens::battle_list_panel_shown(&battles, screens::BattlePanel::scoreboard) ==
-                progress_shown
-            );
-            OA_CHECK(session.battle_panels_revision() == revision_before);
-        }
-        if (!message)
-            OA_CHECK(session.battle_notice().empty());
+        const std::string notice = dialogue.take_notice().text;
+        OA_CHECK(notice == (message ? "The game formerly known as 'Dawn Clash' went away" : ""));
+        OA_CHECK(
+            dialogue.screen() == (message          ? window
+                                  : forming_opens  ? forming_screen
+                                  : progress_opens ? progress_screen
+                                                   : before)
+        );
+        if (dialogue.screen() != window)
+            dialogue.dismiss();
         const bool listed = (known || c.event == 0) && !removed;
-        screens::battle_list_rebuild_rows(&battles);
-        const screens::BattleEntry* row = nullptr;
-        for (std::size_t i = 0; i < battles.row_count; ++i) {
-            const screens::BattleEntry* entry =
-                screens::battle_list_entry(&battles, battles.rows[i].battle);
-            if (entry != nullptr && std::string(entry->game_id) == "A-1")
-                row = entry;
-        }
-        OA_CHECK((row != nullptr) == listed);
-        if (row != nullptr && c.event == 0) {
-            const std::string caption = name.substr(0, 32);
-            if (written.size() >= caption.size())
-                OA_CHECK(written == caption);
-            // In the Crusades, whose rows also show the players and the side.
-            const BattleRowView shown = battle_row_view(*row, {true, false});
-            OA_CHECK(shown.caption == caption);
-            const bool forming = c.forming == 1;
-            const int32_t icon = !forming ? 3 : players == 2 ? 1 : players == 4 ? 2 : 0;
-            OA_CHECK(shown.icon == icon);
-            const uint32_t side_color = !forming || side == 0 ? kListCaptionColor
-                                        : side == 1           ? 0xa6775eu
-                                                              : 0x9cad82u;
-            OA_CHECK(
-                shown.caption_color == (fifth_race != 0 && icon == 0 ? 0x999999u : side_color)
-            );
-            OA_CHECK(forming_view(*row).password == (locked != 0 ? "Required" : ""));
-        }
-        session.shutdown();
+        static_cast<void>(dialogue.show_window(console));
+        rows = window_rows(dialogue);
+        const std::string caption = name.substr(0, 32);
+        const std::size_t at = row_named(rows, c.event == 0 ? caption : "Dawn Clash");
+        OA_CHECK((at < rows.size()) == listed);
+        if (at == rows.size() || c.event != 0)
+            continue;
+        if (written.size() >= caption.size())
+            OA_CHECK(written == caption);
+        const bool forming = c.forming == 1;
+        const int32_t icon = !forming ? 3 : players == 2 ? 1 : players == 4 ? 2 : 0;
+        // Red, green and blue of the side's colour, or of a battle for a race
+        // the player does not have.
+        std::optional<shown::DialogueColour> colour;
+        if (fifth_race != 0 && icon == 0)
+            colour = {0x99, 0x99, 0x99};
+        else if (forming && side == 1)
+            colour = {0xa6, 0x77, 0x5e};
+        else if (forming && side != 0)
+            colour = {0x9c, 0xad, 0x82};
+        OA_CHECK(
+            (rows[at] == shown::DialogueRow{
+                             .text = caption,
+                             .colour = colour,
+                             .before = {"BYMetaGameForming.Gaf", "BYMetaGameForming", icon}
+                         })
+        );
+        if (!forming)
+            continue;
+        // Only a locked battle asks for its password.
+        open_row(dialogue, static_cast<int32_t>(at));
+        Widget panel;
+        dialogue.press(panel, "Okay");
+        OA_CHECK(
+            dialogue.screen() == (locked != 0 ? std::string_view("oa_by_battle_password") : window)
+        );
     }
+}
+
+/// Another area's battles take the place of the last one's. The same area asks for nothing.
+void check_area(const std::filesystem::path& folder) {
+    const std::filesystem::path path = folder / "area.replay";
+    std::ofstream(path, std::ios::binary)
+        << "delay 1\nanswer enter_battles "
+           "{[Rover<S:command=battles_entered><U:area_id=7><I:result=0>]}\n"
+           "then " +
+               battle_record("A-1", "Dawn Clash", 1, "");
+    Crusades war(path);
+    war.pump(8);
+    Widget console;
+    OA_CHECK(war.dialogues.show_window(console) && window_rows(war.dialogues).size() == 1);
+    war.dialogues.enter_area(7);
+    war.pump(4);
+    OA_CHECK(battle_requests().size() == 1);
+    war.dialogues.enter_area(9);
+    war.pump(8);
+    // The replay keeps no request to leave; the console's test checks it.
+    OA_CHECK(battle_requests().size() == 2);
+    check_request("{[GameManager<U:area_id=9><S:command=enter_battles>]}");
+    OA_CHECK(war.dialogues.show_window(console) && window_rows(war.dialogues).empty());
 }
 
 /// Hosting through the shared host panel: the request as sent to the service.
@@ -1199,28 +1320,37 @@ void check_host_panel(const std::filesystem::path& folder) {
     rover_replay_uninstall();
 }
 
-/// A refused launch does not carry into the next session on the same object.
-void check_launch_reset() {
+/// A refused battle is told once, and not in the next session on the same object.
+void check_refusal() {
     WarRoomSession session;
     SessionConfig config{};
     config.replay_file = kBattlesReplay;
     OA_CHECK(session.configure(config));
-    OA_CHECK(session.open());
-    pump(session, 8);
-    OA_CHECK(session.join_battle("0c0ffee0d15ea504", "joinpass") == ServiceResult::pending);
-    pump(session, 4);
-    check_request(
-        "{[GameManager<U:area_id=7><S:command=join_game><S:game_id=0c0ffee0d15ea504>"
-        "<S:password=joinpass>]}"
-    );
-    pump(session, 8);
-    OA_CHECK(session.last_launch_result() == 5);
-    OA_CHECK(session.last_launch_text() == "Wrong password for game");
-    session.shutdown();
-    OA_CHECK(session.open());
-    OA_CHECK(session.last_launch_result() == 0);
-    OA_CHECK(session.last_launch_text().empty());
-    pump(session, 4);
+    const oa::AssetStore files(".");
+    shown::WarRoomDialogue& dialogue = session.dialogue();
+    for (const bool read : {false, true}) {
+        OA_CHECK(session.open());
+        pump(session, 8);
+        OA_CHECK(dialogue.take_notice().text.empty());
+        show_battles(dialogue, files);
+        OA_CHECK(window_rows(dialogue).size() == 6);
+        open_row(dialogue, 2);
+        pump(session, 6);
+        join(dialogue, "joinpass");
+        OA_CHECK(dialogue.screen() == "bywarconsole");
+        pump(session, 4);
+        check_request(
+            "{[GameManager<U:area_id=7><S:command=join_game><S:game_id=0c0ffee0d15ea504>"
+            "<S:password=joinpass>]}"
+        );
+        pump(session, 8);
+        if (read) {
+            OA_CHECK(dialogue.take_notice().text == "Wrong password for game");
+            OA_CHECK(dialogue.take_notice().text.empty());
+        }
+        session.leave();
+        pump(session, 4);
+    }
     session.shutdown();
 }
 
@@ -1228,12 +1358,13 @@ void check_launch_reset() {
 
 int main() {
     const std::filesystem::path folder = oa::test::make_scratch_directory("kingdoms-battles");
-    check_session();
+    check_session(folder);
     check_first_area(folder);
     check_requests(folder);
     check_news(folder);
+    check_area(folder);
     check_host_panel(folder);
-    check_launch_reset();
+    check_refusal();
     std::error_code ignored;
     std::filesystem::remove_all(folder, ignored);
     return oa::test::check_exit_status();

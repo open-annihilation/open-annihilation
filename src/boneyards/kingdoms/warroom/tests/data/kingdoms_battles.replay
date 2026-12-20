@@ -13,7 +13,7 @@ dossier ALLEGIANCE string A
 
 profile 71 ICON int 5
 profile 71 LOGINNAME string Vex
-profile 72 ICON int 9
+profile 72 ICON int 0
 profile 72 LOGINNAME string Mor
 
 answer enter_battles {[Rover<S:command=battles_entered><U:area_id=7><I:result=0>]}

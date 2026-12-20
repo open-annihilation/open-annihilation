@@ -50,10 +50,11 @@ struct DialogueScroll {
 
 /// The shape of a list's rows.
 enum class DialogueRows {
-    lines,   ///< one line across the list each, the selected one shaded
-    wrapped, ///< words over as many rows as they need; the player cannot choose one
-    counted, ///< words, and a number at the right
-    people,  ///< a name between two pictures, with no shade but the row's own
+    lines,    ///< one line across the list each, the selected one shaded
+    pictured, ///< lines with a picture before the words
+    wrapped,  ///< words over as many rows as they need; the player cannot choose one
+    counted,  ///< words, and a number at the right
+    people,   ///< a name between two pictures, with no shade but the row's own
 };
 
 /// Red, green, blue and opacity, each 0 to 255.
@@ -62,7 +63,7 @@ struct DialogueColour {
     bool operator==(const DialogueColour&) const = default;
 };
 
-/// A picture of a person's row, from an installed file.
+/// A picture of a row, from an installed file.
 struct DialogueIcon {
     std::string_view file{};     ///< empty for no picture
     std::string_view sequence{}; ///< the sequence in the file
@@ -77,7 +78,7 @@ struct DialogueRow {
     bool current{};                         ///< in bold letters
     std::string_view font{};                ///< a font file for these words alone
     std::optional<DialogueColour> colour{}; ///< the letters' own colour
-    DialogueIcon before{}, after{};         ///< a person's pictures
+    DialogueIcon before{}, after{};         ///< a person's pictures, or a line's first one
     /// Shades under a person's row, the lower one first, and the one over it.
     std::optional<DialogueColour> shade{}, second_shade{}, cover{};
     bool operator==(const DialogueRow&) const = default;
@@ -100,7 +101,7 @@ struct DialogueList {
     std::span<const DialogueRow> rows{};
     /// A number that changes with the rows.
     uint32_t revision{};
-    /// The row of a list of lines that is selected.
+    /// The selected row of a list of lines, with or without pictures.
     int32_t selected{};
     /// Whether the list shows its newest row, unless the player has scrolled back.
     bool follows{};

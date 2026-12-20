@@ -33,6 +33,7 @@ namespace {
 
 using oa::boneyards::ReplayRequest;
 using oa::boneyards::ReplaySent;
+using oa::boneyards::kingdoms_ui_screens_by_battles::BattleDialogues;
 using oa::boneyards::kingdoms_ui_screens_by_profile::ProfileDialogues;
 using oa::boneyards::kingdoms_ui_screens_by_war::WarConsole;
 using oa::boneyards::kingdoms_warroom::FrontDialogue;
@@ -606,7 +607,6 @@ void check_every_control(Yard& yard) {
         {"News", "News and Information", "The news is not in this build."},
         {"Help", "Help", "The online help is not in this build."},
         {"Quickplay", "Quick Play", "Quick Play is not in this build."},
-        {"Battles", "Battles", "Battles are not in this build."},
         {"Locator", "Locator", "The locator is not in this build."},
     };
     const auto help = [&](std::string_view control) {
@@ -629,7 +629,19 @@ void check_every_control(Yard& yard) {
     yard.click("GatherAction");
     OA_CHECK(yard.text("Message") == "New gatherings are not in this build.");
     yard.key(kEnter);
+    OA_CHECK(help("Battles") == "Battles");
+    yard.click("Battles");
+    OA_CHECK(yard.on(kConsole) && yard.find("BattleList") != nullptr);
+    OA_CHECK(yard.find("PeopleList") == nullptr && yard.find("GatherAction") == nullptr);
+    OA_CHECK(yard.at("Battles").state == 1 && yard.at("People").state == 2);
+    yard.click("BattleAction");
+    OA_CHECK(yard.on("bybattlehostdialogue"));
+    // The box for Creon has a picture for each of its states, and is ticked.
+    OA_CHECK(yard.at("Creon_CB").frames.size() == 5 && yard.at("Creon_CB").state == 4);
+    yard.key(kEscape);
+    OA_CHECK(yard.on(kConsole) && yard.find("BattleList") != nullptr);
     yard.click("People");
+    OA_CHECK(yard.at("Battles").state == 2 && yard.at("People").state == 1);
     OA_CHECK(help("PageAction") == "Page a Player");
 
     // A double click opens a person's profile. After a click, letters still go to the chat.
@@ -673,6 +685,14 @@ struct Service {
         };
         t.request_room_list = [](void* user, uint32_t area) {
             of(user).calls.push_back("list " + std::to_string(area));
+            return ServiceResult{};
+        };
+        t.enter_battles = [](void* user, uint32_t area) {
+            of(user).calls.push_back("battles " + std::to_string(area));
+            return ServiceResult{};
+        };
+        t.leave_battles = [](void* user, uint32_t area) {
+            of(user).calls.push_back("leave battles " + std::to_string(area));
             return ServiceResult{};
         };
         t.join_room = [](void* user, uint32_t area, uint32_t room, const char*, const char* name) {
@@ -720,6 +740,7 @@ void check_reports(oa::AssetStore& store) {
     Service service;
     WarConsole console;
     ProfileDialogues profiles;
+    BattleDialogues battles;
     FrontDialogue front(profiles, console);
     Stage stage(store, front, [&](uint32_t now) { console.pump(now); });
     oa::boneyards::SessionRecord record{};
@@ -740,8 +761,9 @@ void check_reports(oa::AssetStore& store) {
     console.alert({1, "early", 0, ""});
     console.room_entered(0);
 
-    console.open(table, record, profiles);
-    OA_CHECK(calls() == (Rows{"areas 8192 0", "list 1"}));
+    battles.open(table, 2);
+    console.open(table, record, profiles, battles);
+    OA_CHECK(calls() == (Rows{"battles 2", "areas 8192 0", "list 1"}));
     // A message that is there before the console waits until the console stands.
     console.alert({1, "The yard closes at noon.", 7, ""});
     stage.step(1);
@@ -761,6 +783,23 @@ void check_reports(oa::AssetStore& store) {
     console.room_listed(false, 1, 12, "Anvil", false, 3, true);
     OA_CHECK(calls() == Rows{"join 1 12 Anvil"});
     console.room_entered(0);
+    // The battles are those of the gathering's area.
+    OA_CHECK(calls() == (Rows{"leave battles 2", "battles 1"}));
+    // A click, then the keys, choose a battle.
+    oa::boneyards::BattleListing battle{};
+    battle.forming = 1;
+    for (const char* name : {"Dusk", "Dawn"}) {
+        battle.game_id = battle.name = name;
+        battles.on_listed(battle);
+    }
+    stage.click("Battles");
+    OA_CHECK(stage.rows("BattleList") == (Rows{"Dawn", "Dusk"}));
+    stage.click(stage.row("BattleList", 0));
+    OA_CHECK(battles.lists()[0].selected == 0);
+    constexpr int32_t key_down = 0x40000051;
+    stage.key(key_down);
+    OA_CHECK(battles.lists()[0].selected == 1);
+    stage.click("People");
     member(1, "me", 5);
     // An answer nobody waits for changes nothing.
     console.room_entered(0);
@@ -863,7 +902,7 @@ void check_reports(oa::AssetStore& store) {
     profiles.dismiss();
     stage.step(1);
     OA_CHECK(stage.on("byupdateconsole") && !console.is_open());
-    console.open(table, record, profiles);
+    console.open(table, record, profiles, battles);
     stage.step(1);
     OA_CHECK(stage.on(kConsole) && stage.rows("PeopleList").empty());
 }
@@ -882,8 +921,9 @@ void check_damaged(const std::filesystem::path& installed) {
         Service service;
         WarConsole console;
         ProfileDialogues profiles;
+        BattleDialogues battles;
         Stage stage(store, console, [&](uint32_t now) { console.pump(now); });
-        console.open(service.table(), {}, profiles);
+        console.open(service.table(), {}, profiles, battles);
         stage.step(1);
         OA_CHECK(stage.screens.notice() == "Could not open bywarconsole");
         OA_CHECK(console.screen().empty());

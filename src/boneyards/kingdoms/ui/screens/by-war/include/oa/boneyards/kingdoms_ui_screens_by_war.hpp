@@ -6,6 +6,7 @@
 // talks to the shared online session, and the multiplayer screens show it.
 #pragma once
 
+#include "oa/boneyards/kingdoms_ui_screens_by_battles.hpp"
 #include "oa/boneyards/kingdoms_ui_screens_by_profile.hpp"
 #include "oa/boneyards/service.hpp"
 #include "oa/kingdoms/ui/screens_multiplayer/war_room_dialogue.hpp"
@@ -38,10 +39,13 @@ class WarConsole final : public oa::kingdoms::ui::screens_multiplayer::WarRoomDi
     /// @param session the player's session record
     /// @param profiles the session's profile dialogues, which a person's menu
     ///        opens; kept until close()
+    /// @param battles the session's battles, whose window is the console's
+    ///        third tab; kept until close()
     void open(
         const BoneyardsService& service,
         const SessionRecord& session,
-        kingdoms_ui_screens_by_profile::ProfileDialogues& profiles
+        kingdoms_ui_screens_by_profile::ProfileDialogues& profiles,
+        kingdoms_ui_screens_by_battles::BattleDialogues& battles
     );
 
     /// Closes the console and forgets what it showed. The session stays with its owner.
@@ -131,7 +135,13 @@ class WarConsole final : public oa::kingdoms::ui::screens_multiplayer::WarRoomDi
     /// @param control the control's name
     void press(oa::formats::gui::Widget& panel, std::string_view control) override;
 
-    /// Opens an area, enters a gathering, or opens a person's menu or profile.
+    /// Takes the choice of a battle by the keys.
+    /// @param[in,out] panel the panel showing
+    /// @param list the list's name
+    /// @param row the row, from 0
+    void choose(oa::formats::gui::Widget& panel, std::string_view list, int32_t row) override;
+
+    /// Opens an area or a battle, enters a gathering, or opens a person's menu or profile.
     /// @param[in,out] panel the panel showing
     /// @param list the list's name
     /// @param pressed the row, the place and the button
@@ -184,11 +194,11 @@ class WarConsole final : public oa::kingdoms::ui::screens_multiplayer::WarRoomDi
     /// Does nothing: there is no page.
     void scroll_to(int32_t position) override;
 
-    /// Returns the chat, the people of the gathering, and the areas with their gatherings.
+    /// Returns the chat, the people, the areas with their gatherings, and the battles.
     [[nodiscard]] std::span<const oa::kingdoms::ui::screens_multiplayer::DialogueList>
     lists() const override;
 
-    /// Returns the window at the console's right: the people or the gatherings.
+    /// Returns the window at the console's right: the people, the gatherings or the battles.
     [[nodiscard]] oa::kingdoms::ui::screens_multiplayer::DialogueWindow window() const override;
 
     /// Tells, once, that the player leaves the War Room.

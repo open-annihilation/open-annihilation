@@ -1,21 +1,25 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// War Room battles: Kingdoms' rules for the shared battle list and host
-// panel, and what its battle rows, forming panel, battle in progress panel
-// and rank strip show. The dialogues that draw these are built on the
-// Kingdoms GUI toolkit separately; this module holds the shared battle data
-// and its formatters, which the War Room session keeps and calls.
+// War Room battles: the battles window and the dialogues over it, which host
+// a battle, join one that is forming, ask for its password and show one in
+// progress. Also Kingdoms' rules for the shared battle list and host panel,
+// and what each panel shows for a battle's record. The multiplayer screens
+// draw the dialogues and route the player's input to them.
 #pragma once
 
 #include "oa/boneyards/screens/battle_list.hpp"
 #include "oa/boneyards/screens/profile.hpp"
 #include "oa/boneyards/service.hpp"
+#include "oa/kingdoms/ui/screens_multiplayer/war_room_dialogue.hpp"
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
+#include <span>
 #include <string>
+#include <string_view>
 
 namespace oa::boneyards::kingdoms_ui_screens_by_battles {
 
@@ -75,8 +79,7 @@ inline constexpr uint32_t kListCaptionColor = 0xffffffff;
 struct BattleRowView {
     std::string caption{};                     ///< the battle's name
     int32_t icon{};                            ///< frame of the battle icons
-    uint32_t caption_color{kListCaptionColor}; ///< 0x00bbggrr, or kListCaptionColor
-    bool marked{};                             ///< the row a click marked
+    uint32_t caption_color{kListCaptionColor}; ///< 0x00rrggbb, or kListCaptionColor
 
     bool operator==(const BattleRowView&) const = default;
 };
@@ -85,9 +88,17 @@ struct BattleRowView {
 ///
 /// @param battle the battle's record
 /// @param options what the battle rows depend on
-/// @return the row, unmarked
+/// @return the row
 [[nodiscard]] BattleRowView
 battle_row_view(const BattleEntry& battle, const BattlesOptions& options);
+
+/// One player the forming panel names.
+struct FormingPlayer {
+    std::string name{};
+    int32_t rank{}; ///< frame of the page's rank pictures
+
+    bool operator==(const FormingPlayer&) const = default;
+};
 
 /// What the forming panel shows.
 struct FormingView {
@@ -96,7 +107,8 @@ struct FormingView {
     std::string on_death{};
     std::string players{}; ///< players reported in the battle, empty when none is
     std::string host{};
-    std::string password{}; ///< "Required" for a locked battle, otherwise empty
+    std::string password{};               ///< "Required" for a locked battle, otherwise empty
+    std::vector<FormingPlayer> in_game{}; ///< the players who have joined
 
     bool operator==(const FormingView&) const = default;
 };
@@ -151,5 +163,116 @@ struct PictureSet {
 /// @param crusades true in the Darien Crusades
 /// @return the pictures
 [[nodiscard]] PictureSet rank_pictures(bool crusades);
+
+/// The battles window of one War Room session and the dialogues over it.
+///
+/// The service's answers arrive through its pump on the thread that calls
+/// these functions, and the session hands them on. The object must stay in
+/// place until that service is closed.
+class BattleDialogues final : public oa::kingdoms::ui::screens_multiplayer::WarRoomDialogue {
+  public:
+
+    /// Creates the dialogues with none open.
+    BattleDialogues();
+    /// Frees the battle list and the page's fonts.
+    ~BattleDialogues() override;
+    BattleDialogues(const BattleDialogues&) = delete;
+    BattleDialogues& operator=(const BattleDialogues&) = delete;
+
+    /// Names the folder of the fonts the forming battle's page is set in.
+    ///
+    /// @param folder UTF-8 path of the folder
+    void set_font_folder(std::string folder);
+
+    /// Lists an area's battles from now on.
+    ///
+    /// @param service the open session's service, copied
+    /// @param area_id the area the login named
+    void open(const BoneyardsService& service, uint32_t area_id);
+
+    /// Goes on to another area: leaves the battles of the last one and asks
+    /// for those of the new one.
+    ///
+    /// @param area_id the area the player has entered
+    void enter_area(uint32_t area_id);
+
+    /// Finds out whether The Iron Plague, whose battles the rows mark, is installed.
+    ///
+    /// @param files the installed game files
+    void set_installed(const oa::AssetStore& files);
+
+    /// Puts what the service told in the battles window, which stands on the
+    /// War Room console.
+    ///
+    /// @param[in,out] panel the console's panel with the window's controls
+    /// @return true when something changed
+    bool show_window(oa::formats::gui::Widget& panel);
+
+    /// Closes every dialogue and frees the list. Sends nothing.
+    void close();
+
+    /// Tells the dialogues whether the player is in the Darien Crusades,
+    /// which colour the rows and have ranks and refusals of their own.
+    ///
+    /// @param crusades true while the player is
+    void set_crusades(bool crusades);
+
+    /// Takes the end of the service's answer to entering the battles.
+    void on_done();
+    /// Takes a battle added, changed or removed.
+    void on_listed(const BattleListing& battle);
+    /// Takes a battle's settings.
+    void on_intel(const BattleIntel& intel);
+    /// Takes one player's line of a battle.
+    void on_report(const BattleReport& report);
+    /// Takes the answer to a battle hosted or joined: tells the player why
+    /// the service refused it.
+    void on_launch(const LaunchReport& launch);
+
+    /// Returns the dialogue in front; empty when none is open over the
+    /// battles window.
+    [[nodiscard]] std::string_view screen() const override;
+    /// Fills a panel the screens have just loaded.
+    void opened(oa::formats::gui::Widget& panel, const oa::AssetStore& files) override;
+    /// Puts what the service told since the last call in the panel.
+    bool refresh(oa::formats::gui::Widget& panel, const oa::AssetStore& files) override;
+    /// Acts on a control the player pressed, on a dialogue or on the window.
+    void press(oa::formats::gui::Widget& panel, std::string_view control) override;
+    /// Closes the dialogue in front.
+    void dismiss() override;
+    /// Returns what the player is to read in a message box, once.
+    [[nodiscard]] oa::kingdoms::ui::screens_multiplayer::DialogueNotice take_notice() override;
+    /// Does nothing: no battle notice asks the player anything.
+    void agree() override;
+    /// Returns the characters an entry takes.
+    [[nodiscard]] std::size_t text_limit(std::string_view control) const override;
+    /// Returns whether an entry is a password.
+    [[nodiscard]] bool masked(std::string_view control) const override;
+    /// Returns the forming battle's page, or the ranks of a battle in progress.
+    [[nodiscard]] std::span<const oa::kingdoms::ui::screens_multiplayer::DialoguePicture>
+    pictures() const override;
+    /// Returns where the forming battle's page stands in its slider's range.
+    [[nodiscard]] oa::kingdoms::ui::screens_multiplayer::DialogueScroll scroll() const override;
+    /// Moves the forming battle's page.
+    void scroll_to(int32_t position) override;
+    /// Returns the battles, and the types a battle can be hosted with.
+    [[nodiscard]] std::span<const oa::kingdoms::ui::screens_multiplayer::DialogueList>
+    lists() const override;
+    /// Takes the battle or the type the player selected.
+    void choose(oa::formats::gui::Widget& panel, std::string_view list, int32_t row) override;
+    /// Takes a press on a row. The second press of a double click opens the battle.
+    void press_row(
+        oa::formats::gui::Widget& panel,
+        std::string_view list,
+        const oa::kingdoms::ui::screens_multiplayer::DialogueRowPress& pressed
+    ) override;
+    /// Tells whether a dialogue under the one in front is still open.
+    [[nodiscard]] bool holds(std::string_view screen) const override;
+
+  private:
+
+    struct State;
+    std::unique_ptr<State> state_;
+};
 
 } // namespace oa::boneyards::kingdoms_ui_screens_by_battles

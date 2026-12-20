@@ -93,14 +93,6 @@ class WarRoomSession {
     /// @return service result; not_connected when the session is not open
     [[nodiscard]] oa::boneyards::ServiceResult login(const oa::boneyards::LoginRequest& request);
 
-    /// Asks to join a battle of the session's area.
-    ///
-    /// @param game_id the battle's id
-    /// @param password the battle's password, or null for none
-    /// @return service result; not_connected when the session is not open
-    [[nodiscard]] oa::boneyards::ServiceResult
-    join_battle(const char* game_id, const char* password);
-
     /// Pumps the shared Rover session for one frame.
     ///
     /// Tells Rover the frontend clock, thirty units a second, and runs the
@@ -117,37 +109,6 @@ class WarRoomSession {
 
     /// Finishes any pending logout and uninstalls any installed replay.
     void shutdown();
-
-    /// Returns the shared battle list the session keeps for the area, with
-    /// Kingdoms' types and window rules. It opens with the player's dossier
-    /// and is released when the session ends. The battle dialogues draw it
-    /// through the formatters of the by-battles module.
-    ///
-    /// @return the session's battle list
-    [[nodiscard]] oa::boneyards::screens::BattleList& battles() noexcept;
-
-    /// Returns the notice shown when a battle went away while a panel was
-    /// open, or an empty string.
-    ///
-    /// @return the notice text
-    [[nodiscard]] const std::string& battle_notice() const noexcept;
-
-    /// Returns how often the battle list's panels opened, closed or swapped.
-    ///
-    /// @return the panel change count since the list opened
-    [[nodiscard]] uint32_t battle_panels_revision() const noexcept;
-
-    /// Returns the result of the last host or join reply, or 0 while none
-    /// has arrived. A refusal's text is `launch_refusal_text` of this value.
-    ///
-    /// @return the launch reply's result
-    [[nodiscard]] int32_t last_launch_result() const noexcept;
-
-    /// Returns the text of the last launch refusal, or an empty string while
-    /// the last host or join was accepted or none has arrived.
-    ///
-    /// @return the refusal text
-    [[nodiscard]] const std::string& last_launch_text() const noexcept;
 
     /// Returns the dialogues over a player's profile and one's own.
     ///
@@ -167,7 +128,8 @@ class WarRoomSession {
     /// @return the console, which the session passes what the client reports
     [[nodiscard]] kingdoms_ui_screens_by_war::WarConsole& console() noexcept;
 
-    /// Returns what the game's screens show: the console, under the profiles that open over it.
+    /// Returns what the game's screens show: the console, under the battles and
+    /// the profiles that open over it.
     ///
     /// @return the one dialogue of the session
     [[nodiscard]] oa::kingdoms::ui::screens_multiplayer::WarRoomDialogue& dialogue() noexcept;
@@ -263,16 +225,8 @@ class WarRoomSession {
     [[nodiscard]] bool install_replay(std::string* error);
     /// Uninstalls the replay while one is installed.
     void drop_replay();
-    /// Binds the service's five battle events to the battle list.
+    /// Binds the service's five battle events to the battle dialogues.
     void bind_battles();
-    /// Opens the battle list on the area the login named.
-    void open_battles();
-    /// Notes that the battle list's panels opened, closed or swapped.
-    void on_battle_panels_changed();
-    /// Notes the battle that went away while a panel was open.
-    ///
-    /// @param name the battle's name
-    void on_battle_gone(const char* name);
 
     SessionConfig config_{};
     SessionStatus status_{};
@@ -283,14 +237,11 @@ class WarRoomSession {
     oa::boneyards::BoneyardsService service_{};
     oa::boneyards::ServiceEvents events_{};
     oa::boneyards::kingdoms_ui_screens_by_profile::ProfileDialogues profiles_{};
+    oa::boneyards::kingdoms_ui_screens_by_battles::BattleDialogues battles_{};
     kingdoms_ui_screens_by_war::WarConsole console_{};
-    FrontDialogue front_{profiles_, console_};
-    oa::boneyards::screens::BattleList battles_{};
-    bool battles_open_{};
-    std::string battle_notice_{};
-    uint32_t battle_panels_revision_{};
-    int32_t last_launch_result_{};
-    std::string last_launch_text_{};
+    FrontDialogue over_console_{battles_, console_}; ///< a battle's dialogues over the console
+    FrontDialogue front_{profiles_, over_console_};
+    bool battles_open_{};       ///< the battles have been asked for this session
     std::string server_list_{}; ///< the list config_.server_list resolved to
     uint32_t clock_ms_{};       ///< the clock the last pump was given
     bool logged_in_reported_{false};

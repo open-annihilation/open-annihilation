@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-#include "profile_page.hpp"
+#include "oa/boneyards/kingdoms_ui_screens_by_profile/profile_page.hpp"
 
 #include "oa/base/text.hpp"
 #include "oa/boneyards/html_host_fonts.hpp"
@@ -22,7 +22,6 @@ namespace {
 namespace html = oa::boneyards::html;
 using oa::base::text::iequals;
 
-constexpr const char* kPageFile = "boneyards/Profile/Personal_NoName.htm";
 /// What the page reads while its file is missing.
 constexpr const char* kWaitingPage = "<BODY>\nWaiting for contents list to load.\n<BODY>\n";
 constexpr const char* kPageFace = "TIMES NEW ROMAN";
@@ -35,14 +34,13 @@ constexpr int32_t kRightColumns = 64;
 
 /// A list of rank pictures and the sequence a page draws from it.
 struct RankPictures {
-    const char* file{};
-    const char* sequence{};
+    std::string_view file{};
+    std::string_view sequence{};
 };
 
-constexpr RankPictures kRanks{"anims/png ranks/BYPlayerRankIcons.tsf", "BYPlayerRankIcons"};
-constexpr RankPictures kCrusadesRanks{
-    "anims/bymetaplayer/BYMetaPlayer.tsf", "BYPlayerMetaRankIcons"
-};
+constexpr RankPictures kRanks{"png ranks/BYPlayerRankIcons.tsf", "BYPlayerRankIcons"};
+constexpr RankPictures kCrusadesRanks{"bymetaplayer/BYMetaPlayer.tsf", "BYPlayerMetaRankIcons"};
+constexpr std::string_view kPictureFolder = "anims/";
 constexpr const char* kRankKind = "rank";
 constexpr const char* kCrusadesKind = "metarank";
 /// The Crusades side whose ranks follow the other side's in the list.
@@ -66,6 +64,81 @@ bool read_file(void* user, const char* path, std::vector<uint8_t>* out) {
     const auto* bytes = reinterpret_cast<const uint8_t*>(found->bytes.data());
     out->assign(bytes, bytes + found->bytes.size());
     return true;
+}
+
+/// Reads the pictures a list names, in order, each a file in the list's folder.
+std::vector<std::string>
+listed_pictures(const oa::AssetStore& files, std::string_view list, std::string_view sequence) {
+    std::string path = std::string(kPictureFolder) + std::string(list);
+    std::ranges::replace(path, '\\', '/');
+    std::vector<uint8_t> bytes;
+    if (!read_file(context_of(files), path.c_str(), &bytes))
+        return {};
+    const auto parsed =
+        oa::formats::tsf::parse({reinterpret_cast<const char*>(bytes.data()), bytes.size()});
+    const auto found = std::ranges::find_if(parsed.sequences, [&](const auto& s) {
+        return iequals(s.name, sequence);
+    });
+    if (found == parsed.sequences.end())
+        return {};
+    std::vector<std::string> pictures;
+    for (const auto& frame : found->frames)
+        pictures.push_back(
+            frame.layers.empty()
+                ? std::string{}
+                : path.substr(0, path.rfind('/') + 1) + frame.layers.front().filename
+        );
+    return pictures;
+}
+
+/// Draws an installed picture, or leaves the samples as they are without one.
+void draw_file(
+    const oa::AssetStore& files,
+    const std::string& path,
+    uint16_t* samples,
+    int32_t width,
+    int32_t height
+) {
+    html::Document reader;
+    html::Environment env{};
+    env.files = {context_of(files), read_file};
+    env.pictures.game_render = true;
+    html::document_init(reader, env);
+    reader.images.emplace_back();
+    if (path.empty() || !html::image_load_png(reader, 0, path.c_str(), 0, 0, nullptr))
+        return;
+    const html::Image& picture = reader.images.front();
+    if (!picture.loaded)
+        return;
+    const int32_t columns = std::min(width, picture.source_width);
+    const int32_t rows = std::min(height, picture.source_height);
+    // One byte a pixel is a palette picture, whose clear entry shows the page.
+    const bool indexed = picture.row_bytes == picture.source_width;
+    for (int32_t y = 0; y < rows; ++y) {
+        for (int32_t x = 0; x < columns; ++x) {
+            const auto at =
+                static_cast<std::size_t>(y) * static_cast<std::size_t>(picture.row_bytes) +
+                static_cast<std::size_t>(x);
+            if (indexed && picture.pixels[at] == html::k_png_surface_key_index)
+                continue;
+            samples
+                [static_cast<std::size_t>(y) * static_cast<std::size_t>(width) +
+                 static_cast<std::size_t>(x)] =
+                    picture.pixels_16
+                        [static_cast<std::size_t>(y) *
+                             static_cast<std::size_t>(picture.row_pixels) +
+                         static_cast<std::size_t>(x)];
+        }
+    }
+}
+
+/// Leaves every sample clear.
+void clear(uint16_t* samples, int32_t width, int32_t height) {
+    std::fill_n(
+        samples,
+        static_cast<std::size_t>(width) * static_cast<std::size_t>(height),
+        html::k_canvas_clear_16
+    );
 }
 
 /// Reads a page's field, a looked-up tag's text.
@@ -160,65 +233,27 @@ void draw_rank(
     const bool crusades = iequals(kind, kCrusadesKind);
     if (!crusades && !iequals(kind, kRankKind))
         return;
-    std::fill_n(
-        samples,
-        static_cast<std::size_t>(width) * static_cast<std::size_t>(height),
-        html::k_canvas_clear_16
-    );
+    clear(samples, width, height);
     const RankPictures& list = crusades ? kCrusadesRanks : kRanks;
-    std::vector<uint8_t> bytes;
-    void* store = context_of(files);
-    if (!read_file(store, list.file, &bytes))
-        return;
-    const auto parsed =
-        oa::formats::tsf::parse({reinterpret_cast<const char*>(bytes.data()), bytes.size()});
-    const auto sequence = std::ranges::find_if(parsed.sequences, [&](const auto& s) {
-        return iequals(s.name, list.sequence);
-    });
-    if (sequence == parsed.sequences.end() || sequence->frames.empty())
-        return;
-    const int32_t index = rank_picture(kind, param, static_cast<int32_t>(sequence->frames.size()));
-    if (index < 0)
-        return;
-    const auto& frame = sequence->frames[static_cast<std::size_t>(index)];
-    if (frame.layers.empty())
-        return;
-    // A list names its pictures beside itself.
-    const std::string_view file = list.file;
-    const std::string path =
-        std::string(file.substr(0, file.rfind('/') + 1)) + frame.layers.front().filename;
+    const auto pictures = listed_pictures(files, list.file, list.sequence);
+    const int32_t index = rank_picture(kind, param, static_cast<int32_t>(pictures.size()));
+    if (index >= 0 && !pictures.empty())
+        draw_file(files, pictures[static_cast<std::size_t>(index)], samples, width, height);
+}
 
-    html::Document reader;
-    html::Environment env{};
-    env.files = {store, read_file};
-    env.pictures.game_render = true;
-    html::document_init(reader, env);
-    reader.images.emplace_back();
-    if (!html::image_load_png(reader, 0, path.c_str(), 0, 0, nullptr))
-        return;
-    const html::Image& picture = reader.images.front();
-    if (!picture.loaded)
-        return;
-    const int32_t columns = std::min(width, picture.source_width);
-    const int32_t rows = std::min(height, picture.source_height);
-    // One byte a pixel is a palette picture, whose clear entry shows the page.
-    const bool indexed = picture.row_bytes == picture.source_width;
-    for (int32_t y = 0; y < rows; ++y) {
-        for (int32_t x = 0; x < columns; ++x) {
-            const auto at =
-                static_cast<std::size_t>(y) * static_cast<std::size_t>(picture.row_bytes) +
-                static_cast<std::size_t>(x);
-            if (indexed && picture.pixels[at] == html::k_png_surface_key_index)
-                continue;
-            samples
-                [static_cast<std::size_t>(y) * static_cast<std::size_t>(width) +
-                 static_cast<std::size_t>(x)] =
-                    picture.pixels_16
-                        [static_cast<std::size_t>(y) *
-                             static_cast<std::size_t>(picture.row_pixels) +
-                         static_cast<std::size_t>(x)];
-        }
-    }
+void draw_listed_picture(
+    const oa::AssetStore& files,
+    std::string_view list,
+    std::string_view sequence,
+    int32_t index,
+    uint16_t* samples,
+    int32_t width,
+    int32_t height
+) {
+    clear(samples, width, height);
+    const auto pictures = listed_pictures(files, list, sequence);
+    if (index >= 0 && static_cast<std::size_t>(index) < pictures.size())
+        draw_file(files, pictures[static_cast<std::size_t>(index)], samples, width, height);
 }
 
 ProfilePage::~ProfilePage() {
@@ -242,7 +277,7 @@ void ProfilePage::load(const oa::AssetStore& files, const PageFields& fields) {
     open_fonts();
     void* store = context_of(files);
     std::string markup = kWaitingPage;
-    if (std::vector<uint8_t> bytes; read_file(store, kPageFile, &bytes))
+    if (std::vector<uint8_t> bytes; read_file(store, file_.c_str(), &bytes))
         markup.assign(bytes.begin(), bytes.end());
     void* lookup = context_of(fields);
     std::size_t size = 0;

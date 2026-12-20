@@ -36,28 +36,47 @@ if(BUILD_TESTING)
   add_test(NAME boneyards-kingdoms-warroom-battles COMMAND oa-boneyards-kingdoms-warroom-battles-test)
   set_tests_properties(boneyards-kingdoms-warroom-battles PROPERTIES TIMEOUT 60)
 
-  # The profile dialogues in the running game, over a recorded session.
+  # The dialogues in the running game, each over a recorded session.
   if(TARGET oa-kingdoms-app)
-    add_executable(oa-boneyards-kingdoms-warroom-profiles-test tests/warroom_profiles_test.cpp)
-    target_link_libraries(oa-boneyards-kingdoms-warroom-profiles-test
-      PRIVATE oa-kingdoms-app oa-boneyards-kingdoms-warroom oa-boneyards-client oa-platform-shims
-        oa-test-support oa-test-game-data oa-options)
-    if(OA_BUILD_PLATFORM)
-      target_link_libraries(oa-boneyards-kingdoms-warroom-profiles-test
-        PRIVATE oa-app-shell-render-host oa-app-render-pattern)
-    endif()
-    target_compile_definitions(oa-boneyards-kingdoms-warroom-profiles-test PRIVATE
-      "OA_PROFILES_REPLAY=\"${CMAKE_CURRENT_SOURCE_DIR}/../ui/screens/by-profile/tests/data/profiles.replay\"")
-    # The pages' fonts stand beside the program, as they do beside the game.
-    set_property(GLOBAL PROPERTY OA_TEXT_FONT_STAGE_FOLLOWS_oa-boneyards-kingdoms-warroom-profiles-test
-      COMMAND ${CMAKE_COMMAND} -E copy_directory "${OA_FONTS_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/fonts")
-    oa_copy_text_fonts(oa-boneyards-kingdoms-warroom-profiles-test "${CMAKE_CURRENT_BINARY_DIR}")
+    function(oa_warroom_in_game_program program folder)
+      target_link_libraries(${program}
+        PRIVATE oa-kingdoms-app oa-boneyards-kingdoms-warroom oa-boneyards-client oa-platform-shims
+          oa-test-support oa-test-game-data oa-options)
+      if(OA_BUILD_PLATFORM)
+        target_link_libraries(${program} PRIVATE oa-app-shell-render-host oa-app-render-pattern)
+      endif()
+      target_compile_definitions(${program} PRIVATE
+        "OA_KINGDOMS_WARROOM_TEST_DATA=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/data\""
+        "OA_PROFILES_REPLAY=\"${CMAKE_CURRENT_SOURCE_DIR}/../ui/screens/by-profile/tests/data/profiles.replay\"")
+      # The pages' fonts stand beside the program, as they do beside the game.
+      set_target_properties(${program} PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/${folder}")
+      set_property(GLOBAL PROPERTY OA_TEXT_FONT_STAGE_FOLLOWS_${program}
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "${OA_FONTS_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/${folder}/fonts")
+      oa_copy_text_fonts(${program} "${CMAKE_CURRENT_BINARY_DIR}/${folder}")
+    endfunction()
+
+    add_executable(oa-boneyards-kingdoms-warroom-profiles-data-test tests/warroom_profiles_test.cpp)
+    oa_warroom_in_game_program(oa-boneyards-kingdoms-warroom-profiles-data-test profiles)
     add_test(NAME kingdoms-warroom-profiles-data
-      COMMAND oa-boneyards-kingdoms-warroom-profiles-test)
-    oa_kingdoms_game_data_tests(kingdoms-warroom-profiles-data)
-    set_tests_properties(kingdoms-warroom-profiles-data PROPERTIES TIMEOUT 180)
-    set_property(TEST kingdoms-warroom-profiles-data APPEND PROPERTY ENVIRONMENT
-      "SDL_VIDEO_DRIVER=dummy" "SDL_AUDIO_DRIVER=dummy" "SDL_RENDER_DRIVER=software")
+      COMMAND oa-boneyards-kingdoms-warroom-profiles-data-test)
+
+    add_executable(oa-boneyards-kingdoms-warroom-battles-data-test tests/warroom_battles_test.cpp)
+    oa_warroom_in_game_program(oa-boneyards-kingdoms-warroom-battles-data-test battles)
+    add_test(NAME kingdoms-warroom-battles-data
+      COMMAND oa-boneyards-kingdoms-warroom-battles-data-test requests)
+    add_test(NAME kingdoms-warroom-battles-marks-data
+      COMMAND oa-boneyards-kingdoms-warroom-battles-data-test marks)
+    add_test(NAME kingdoms-warroom-battles-lists-data
+      COMMAND oa-boneyards-kingdoms-warroom-battles-data-test lists)
+
+    foreach(test IN ITEMS kingdoms-warroom-profiles-data kingdoms-warroom-battles-data
+        kingdoms-warroom-battles-marks-data kingdoms-warroom-battles-lists-data)
+      oa_kingdoms_game_data_tests(${test})
+      set_tests_properties(${test} PROPERTIES TIMEOUT 180)
+      set_property(TEST ${test} APPEND PROPERTY ENVIRONMENT
+        "SDL_VIDEO_DRIVER=dummy" "SDL_AUDIO_DRIVER=dummy" "SDL_RENDER_DRIVER=software")
+    endforeach()
   endif()
 
   if(TARGET oa-game)
@@ -67,7 +86,8 @@ if(BUILD_TESTING)
         ${Python3_EXECUTABLE}
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_warroom_entry.py"
         --game $<TARGET_FILE:oa-game>
-        --replay "${CMAKE_CURRENT_SOURCE_DIR}/tests/data/kingdoms_warroom_entry.replay")
+        --replay "${CMAKE_CURRENT_SOURCE_DIR}/tests/data/kingdoms_warroom_entry.replay"
+        --battles "${CMAKE_CURRENT_SOURCE_DIR}/tests/data/kingdoms_battles.replay")
       if(TEST native-kingdoms-warroom-entry)
         set_tests_properties(native-kingdoms-warroom-entry PROPERTIES TIMEOUT 120)
       endif()

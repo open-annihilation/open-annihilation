@@ -18,6 +18,8 @@ Target `oa-boneyards-kingdoms-ui-screens-by-profile`, header `oa/boneyards/kingd
 - The page is drawn by the shared Boneyards markup (`oa-boneyards-html`) with its fields put in first. The page and its pictures are installed as loose files.
 - Rank pictures come from `anims/bymetaplayer/BYMetaPlayer.tsf` (Crusades ranks, ten a side) and `anims/png ranks/BYPlayerRankIcons.tsf`.
 
+- `profile_page.hpp` draws a page or a listed picture of the installation for the War Room's other dialogues too.
+
 ## Tests
 
 - `boneyards-kingdoms-ui-screens-by-profile`: recorded cases for the ladder fields a page names and the rank picture it chooses, and each dialogue over a recorded Rover session: what it loads, sends and tells the player.

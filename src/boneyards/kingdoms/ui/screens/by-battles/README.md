@@ -1,8 +1,7 @@
-# War Room battles: the shared battle data and its formatters
+# War Room battles
 
-Kingdoms' rules for the shared battle list and host panel, and what the
-battle rows, the forming panel, the battle in progress panel and the rank
-strip show.
+The War Room's battles window and the four dialogues it opens: hosting a
+battle, a battle that is forming, its password, and a battle in progress.
 
 Target `oa-boneyards-kingdoms-ui-screens-by-battles`, header
 `oa/boneyards/kingdoms_ui_screens_by_battles.hpp`, namespace
@@ -28,9 +27,22 @@ Target `oa-boneyards-kingdoms-ui-screens-by-battles`, header
 - A refused battle shows the service's reason: the shared
   `launch_message` texts, with Kingdoms' own wording for the few that
   differ.
+- The battles window is the Battles tab of the War Room console. A second click
+  on a row opens the battle: the forming dialogue, or the battle in progress.
+  Okay in the forming dialogue joins, and asks for the password of a locked
+  battle first. The password is shown as asterisks.
+- The battles are those of the area the player is in. Entering a gathering of
+  another area leaves the old area's battles and asks for the new one's.
+- The host dialogue asks for a name and says "You must enter a game name"
+  without one. Escape closes the dialogue in front.
 
 ## How it is put together
 
+- `BattleDialogues` is the one `WarRoomDialogue`
+  ([`war_room_dialogue.hpp`](../../../../../kingdoms/ui/screens/multiplayer/include/oa/kingdoms/ui/screens_multiplayer/war_room_dialogue.hpp))
+  of all five panels. Kingdoms' multiplayer screens load the installed
+  panels, and run their lists, entries, buttons and keys with the game's GUI
+  toolkit. `BattleDialogues` gives them the rows and answers the presses.
 - `battle_list_rules()` gives the shared `BattleList` Kingdoms' types and
   window rules; `host_rules()` gives the shared `GameSetupPanel` its types
   and on-death codes.
@@ -38,11 +50,9 @@ Target `oa-boneyards-kingdoms-ui-screens-by-battles`, header
   give what each panel shows for a battle record.
 - `progress_show_rank` puts a player's rank, from the player's profile, on
   the row that names the player.
-- The War Room session (`src/boneyards/kingdoms/warroom`) keeps the shared
-  list with these rules, binds the service's battle events to it and keeps
-  the launch refusal's text from `launch_refusal_text` beside its result. The
-  row, forming, in-progress and rank formatters are for the dialogues that
-  draw the panels, which are built on the Kingdoms GUI toolkit separately.
+- The [War Room session](../../../warroom/README.md) owns the dialogues and hands
+  them the service's battle events. The [console](../by-war/README.md) shows
+  the window and passes it its presses.
 
 ## Tests
 
@@ -50,5 +60,14 @@ Target `oa-boneyards-kingdoms-ui-screens-by-battles`, header
   in-progress panels, its eight player lines and the rank pictures against
   recorded cases, the shared list's order, panel swap and removal, and the
   shared host panel's type choices and host requests.
-- `boneyards-kingdoms-warroom-battles` runs the War Room session over a
-  Rover replay and checks the requests as the service receives them.
+- `boneyards-kingdoms-warroom-battles` runs the dialogues over a Rover
+  replay and checks the requests as the service receives them.
+- `kingdoms-warroom-battles-data`, with its `marks` and `lists` parts, plays
+  them in the running game, and `native-kingdoms-warroom-entry` in the
+  installed program.
+
+## Known limitations
+
+- The request that asks the service to launch is sent. The launch itself and
+  the battle room follow in their own module.
+- In the Crusades the host's rank picture comes from the battle's own record.

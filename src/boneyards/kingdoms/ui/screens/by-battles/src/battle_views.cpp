@@ -49,7 +49,7 @@ constexpr int32_t kIconFormingForTwo = 1;
 constexpr int32_t kIconFormingForFour = 2;
 constexpr int32_t kIconInProgress = 3;
 
-// Caption colours, 0x00bbggrr: the host's side in the Crusades, and a battle
+// Caption colours, 0x00rrggbb: the host's side in the Crusades, and a battle
 // for an expansion the player does not have.
 constexpr uint32_t kFirstSideColor = 0xa6775e;
 constexpr uint32_t kSecondSideColor = 0x9cad82;
@@ -142,6 +142,11 @@ FormingView forming_view(const BattleEntry& battle) {
     view.host = battle.host_name;
     if (battle.has_password != 0)
         view.password = kPasswordRequired;
+    for (const screens::BattlePlayer& player : battle.scores) {
+        if (player.user_id == 0)
+            break;
+        view.in_game.push_back({player.name, player.icon});
+    }
     return view;
 }
 

@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The page a player's profile is shown on: the installed markup with the
-// server's fields in it and the player's rank pictures.
+// The page a War Room dialogue shows, such as a player's profile: installed
+// markup with the server's fields in it and the players' rank pictures.
 #pragma once
 
 #include "oa/boneyards/html.hpp"
@@ -13,7 +13,10 @@
 #include <array>
 #include <cstdint>
 #include <map>
+#include <span>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace oa::platform {
@@ -57,6 +60,28 @@ void add_ladder_fields(
 ///         any other kind
 [[nodiscard]] int32_t rank_picture(const char* kind, const char* param, int32_t count);
 
+/// Draws one picture of a list of them, each a file beside the list.
+///
+/// A picture the list does not have, or one whose file is not installed,
+/// leaves every sample clear.
+///
+/// @param files the installed game files
+/// @param list the list's file, in the `anims` folder
+/// @param sequence the sequence in the list
+/// @param index the picture's place, from 0
+/// @param[out] samples `width` by `height` samples, top row first
+/// @param width columns
+/// @param height rows
+void draw_listed_picture(
+    const oa::AssetStore& files,
+    std::string_view list,
+    std::string_view sequence,
+    int32_t index,
+    uint16_t* samples,
+    int32_t width,
+    int32_t height
+);
+
 /// Draws a rank picture the page asks for.
 ///
 /// A rank with no picture, or one whose file is not installed, leaves every
@@ -77,11 +102,17 @@ void draw_rank(
     int32_t height
 );
 
+/// The installed page of a player's profile.
+inline constexpr std::string_view kProfilePage = "boneyards/Profile/Personal_NoName.htm";
+
 /// The page's markup, pictures and place under its slider.
 class ProfilePage {
   public:
 
-    ProfilePage() = default;
+    /// Creates an empty page.
+    /// @param file the installed page
+    explicit ProfilePage(std::string_view file = kProfilePage) : file_(file) {}
+
     /// Closes the page's fonts.
     ~ProfilePage();
     ProfilePage(const ProfilePage&) = delete;
@@ -93,7 +124,7 @@ class ProfilePage {
 
     /// Reads the installed page, puts the fields in it and shows its top.
     /// @param files the installed game files
-    /// @param fields the player's fields
+    /// @param fields the page's fields
     void load(const oa::AssetStore& files, const PageFields& fields);
     /// Moves the page.
     /// @param position steps below the top, cut to the page's range
@@ -117,6 +148,7 @@ class ProfilePage {
     /// Copies the rows in view into the two pictures.
     void copy_visible();
 
+    std::string file_;
     std::string font_folder_{};
     bool fonts_tried_{};
     oa::platform::FontLibrary* library_{};

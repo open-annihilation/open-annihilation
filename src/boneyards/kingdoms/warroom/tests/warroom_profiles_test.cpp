@@ -7,57 +7,14 @@
 // the screens the game goes through, the changes the server receives, what the
 // player reads, and the picture on the screen.
 
-#include "oa/boneyards/kingdoms_warroom.hpp"
-#include "oa/boneyards/rover_replay.hpp"
-#include "oa/kingdoms/app/extension.hpp"
-#include "oa/kingdoms/app/start.hpp"
-#include "oa/test/check.hpp"
-#include "oa/test/game_data.hpp"
-#include "oa/test/scratch_directory.hpp"
-
-#include <algorithm>
-#include <cstdint>
-#include <cstdio>
-#include <cstring>
-#include <filesystem>
-#include <fstream>
-#include <functional>
-#include <iostream>
-#include <iterator>
-#include <span>
-#include <sstream>
-#include <string>
-#include <system_error>
-#include <vector>
+#include "war_room_run.hpp"
 
 namespace {
 
-using oa::boneyards::kingdoms_warroom::WarRoomSession;
-using oa::kingdoms::app::Extension;
-
-constexpr int32_t kColumns = 640;
-constexpr int32_t kRows = 480;
-
-/// One frame's input, and what a console does after the session's pump.
-struct Step {
-    std::string events{};
-    std::function<void(WarRoomSession&)> act{};
-};
-
-/// The run in progress.
-struct Script {
-    const std::vector<Step>* steps{};
-    std::size_t frame{};
-    std::vector<std::string> changes{};
-};
-
-Script script;
-Extension real;
-
-void take_replay_option() {
+/// Gives the War Room the recorded session to play, as the command line does.
+void take_replay_option(const char* file) {
     oa::app::ShellExtension shell{};
     oa_extension_init_kingdoms_warroom_shell(&shell);
-    const char* file = OA_PROFILES_REPLAY;
     const oa::app::OptionValues values{&file, nullptr, [](void* arguments) {
                                            return *static_cast<const char**>(arguments);
                                        }};
@@ -65,153 +22,8 @@ void take_replay_option() {
     OA_CHECK(!shell.take_option(shell.context, "--boneyards-replay", values, effects));
 }
 
-/// Runs the frame's console action, then keeps the changes the server has had.
-void pump(void* context, uint32_t clock_ms) {
-    real.online_pump(context, clock_ms);
-    if (script.frame < script.steps->size())
-        if (const auto& act = (*script.steps)[script.frame].act)
-            act(*static_cast<WarRoomSession*>(context));
-    ++script.frame;
-    script.changes.clear();
-    oa::boneyards::ReplaySent sent{};
-    for (std::size_t i = 0; oa::boneyards::rover_replay_sent(i, &sent); ++i)
-        if (std::strstr(sent.text, "command=set_profile>") != nullptr)
-            script.changes.emplace_back(sent.text);
-}
-
-/// The game's own War Room extension, with a connection and the script's actions.
-void init(Extension* table) {
-    oa_extension_init_kingdoms_warroom(table);
-    real = *table;
-    table->network_available = [](void*) { return true; };
-    table->online_pump = pump;
-}
-
-constexpr oa::kingdoms::app::RegisteredExtension kExtensions[] = {{"war room", init, nullptr}};
-
-} // namespace
-
-// Stands in for the list the build generates, which is then left out of this program.
-std::span<const oa::kingdoms::app::RegisteredExtension>
-oa::kingdoms::app::registered_extensions() noexcept {
-    return kExtensions;
-}
-
-namespace {
-
-struct Run {
-    int status{};
-    std::string output{};
-    std::string errors{};
-    std::vector<std::string> changes{};
-    std::string picture{}; ///< the last frame, three bytes a pixel
-};
-
-std::string click(int x, int y) {
-    return "{\"kind\":\"pointer_move\",\"x\":" + std::to_string(x) + ",\"y\":" + std::to_string(y) +
-           "},{\"kind\":\"button_down\"},{\"kind\":\"button_up\"}";
-}
-
-std::string key(int code, int scan) {
-    const std::string fields =
-        "\"keycode\":" + std::to_string(code) + ",\"scancode\":" + std::to_string(scan) + "}";
-    return "{\"kind\":\"key_down\"," + fields + ",{\"kind\":\"key_up\"," + fields;
-}
-
-/// Types lower-case letters, one key after the other.
-std::string letters(const char* text) {
-    std::string events;
-    for (; *text != '\0'; ++text)
-        events += (events.empty() ? "" : ",") + key(*text, *text - 'a' + 4);
-    return events;
-}
-
-const std::string kEnter = key(13, 40);
-const std::string kTab = key(9, 43);
-
-/// Returns the steps into the War Room and through the recorded login.
-std::vector<Step> entered() {
-    std::vector<Step> steps{{}, {click(518, 300)}, {click(450, 43)}};
-    steps.resize(12);
-    return steps;
-}
-
-void wait(std::vector<Step>& steps, std::size_t frames) {
-    steps.resize(steps.size() + frames);
-}
-
-/// Plays one step a frame from the main menu, without a window.
-Run play(const std::filesystem::path& folder, const std::vector<Step>& steps) {
-    const auto home = oa::test::make_scratch_directory("oa-kingdoms-war-room-profiles");
-    const auto events = home / "events.json";
-    {
-        std::ofstream file(events);
-        file << "{\"steps\":[";
-        const char* between = "";
-        for (std::size_t index = 0; index < steps.size(); ++index) {
-            if (steps[index].events.empty())
-                continue;
-            file << between << "{\"frame\":" << index + 1 << ",\"events\":[" << steps[index].events
-                 << "]}";
-            between = ",";
-        }
-        file << "]}";
-    }
-    script = {&steps, 0, {}};
-    take_replay_option();
-    oa::kingdoms::app::Launch launch;
-    launch.folder = folder;
-    launch.profiles = home;
-    launch.user_folder = home;
-    launch.preferences_file = home / "options";
-    launch.headless = true;
-    launch.skip_intro = true;
-    launch.mute = true;
-    launch.frame_limit = steps.size();
-    launch.input_events = events;
-    launch.snapshot = home / "frame.ppm";
-
-    std::ostringstream output;
-    std::ostringstream errors;
-    auto* previous = std::cout.rdbuf(output.rdbuf());
-    auto* previous_errors = std::cerr.rdbuf(errors.rdbuf());
-    Run run;
-    run.status = oa::kingdoms::app::run(launch);
-    std::cout.rdbuf(previous);
-    std::cerr.rdbuf(previous_errors);
-    run.output = output.str();
-    run.errors = errors.str();
-    run.changes = script.changes;
-    {
-        std::ifstream file(launch.snapshot, std::ios::binary);
-        const std::string bytes{std::istreambuf_iterator<char>(file), {}};
-        constexpr std::size_t samples = std::size_t{kColumns} * kRows * 3;
-        if (bytes.size() > samples)
-            run.picture = bytes.substr(bytes.size() - samples);
-    }
-    OA_CHECK(run.status == 0);
-    OA_CHECK(run.picture.size() == std::size_t{kColumns} * kRows * 3);
-    OA_CHECK(run.errors.empty());
-    if (!run.errors.empty())
-        std::fprintf(stderr, "%s\n", run.errors.c_str());
-    std::error_code ignored;
-    std::filesystem::remove_all(home, ignored);
-    return run;
-}
-
-/// Checks the screens and the sentences the game told of from the War Room on,
-/// each once and in order.
-void check_told(const Run& run, const std::string& expected) {
-    const auto first = run.output.find("Multiplayer screen byupdateconsole");
-    std::istringstream lines(first == std::string::npos ? "" : run.output.substr(first));
-    std::string told;
-    for (std::string line; std::getline(lines, line);)
-        if (!line.starts_with("War Room: "))
-            told += line + "\n";
-    OA_CHECK(told == expected);
-    if (told != expected)
-        std::fprintf(stderr, "told:\n%s\n", told.c_str());
-}
+const std::string kReplay = OA_PROFILES_REPLAY;
+constexpr const char* kChange = "command=set_profile>";
 
 /// A profile opens, fills from the server, scrolls, and its page is on the screen.
 void check_view(const std::filesystem::path& folder) {
@@ -233,7 +45,7 @@ void check_view(const std::filesystem::path& folder) {
                          right.assign(pictures[1].samples.begin(), pictures[1].samples.end());
                          moved = session.profiles().scroll().position;
                      }});
-    const Run run = play(folder, steps);
+    const Run run = play(folder, steps, kReplay, kChange);
     check_told(
         run,
         "Multiplayer screen byupdateconsole\n"
@@ -286,7 +98,7 @@ void check_edits(const std::filesystem::path& folder) {
     wait(steps, 4);
     steps.push_back({kEnter});
     wait(steps, 2);
-    const Run run = play(folder, steps);
+    const Run run = play(folder, steps, kReplay, kChange);
     check_told(
         run,
         "Multiplayer screen byupdateconsole\n"
@@ -301,7 +113,7 @@ void check_edits(const std::filesystem::path& folder) {
         "Multiplayer screen bywarconsole\n"
     );
     OA_CHECK(
-        run.changes ==
+        run.requests ==
         (std::vector<std::string>{
             "{[UserManager<S:EMAIL=check@alpha.example><S:PASSWORD=oak>"
             "<S:command=set_profile><U:user_id=1>]}",
@@ -320,7 +132,7 @@ Run typed_password(const std::filesystem::path& folder, const char* text) {
     wait(steps, 4);
     steps.push_back({*text != '\0' ? letters(text) : std::string{}});
     wait(steps, 2);
-    return play(folder, steps);
+    return play(folder, steps, kReplay, kChange);
 }
 
 /// The password on the screen is as many marks as letters, and never the letters.
@@ -350,7 +162,7 @@ void check_affiliation(const std::filesystem::path& folder) {
     wait(steps, 4);
     steps.push_back({click(375, 300)});
     wait(steps, 2);
-    const Run asked = play(folder, steps);
+    const Run asked = play(folder, steps, kReplay, kChange);
     check_told(
         asked,
         "Multiplayer screen byupdateconsole\n"
@@ -360,7 +172,7 @@ void check_affiliation(const std::filesystem::path& folder) {
         "You are currently a member of a house. You may not change your affiliation while you "
         "are a house member. To resign from your house press ok.\n"
     );
-    OA_CHECK(asked.changes.empty());
+    OA_CHECK(asked.requests.empty());
 }
 
 } // namespace

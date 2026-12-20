@@ -3,16 +3,19 @@
 
 // War Room battles against recorded cases: the list's rows and order, the
 // forming panel, the battle in progress panel, its players and the rank
-// pictures. The dialogues that draw these are built separately.
+// pictures. The host dialogue closes, and asks for a name, as recorded.
 
 #include "oa/boneyards/kingdoms_ui_screens_by_battles.hpp"
 
+#include "oa/formats/hpi.hpp"
 #include "oa/test/check.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <iterator>
 #include <string>
 #include <utility>
@@ -22,6 +25,8 @@ namespace {
 
 using namespace oa::boneyards;
 using namespace oa::boneyards::kingdoms_ui_screens_by_battles;
+using oa::formats::gui::Kind;
+using oa::formats::gui::Widget;
 
 // Reference cases, generated: set zzkjjyywxx, 25 cases. Do not edit by hand.
 enum BattleRowBuffer : int8_t { battle_row_row, battle_row_session };
@@ -2611,9 +2616,21 @@ struct FakeService {
     std::vector<HostGameRequest> hosted{};
     std::string name{};
     std::string password{};
+    /// Players whose profile was asked for, and where the last answer goes.
+    std::vector<uint32_t> asked{};
+    ProfileCallback answer{};
+    void* answer_context{};
 
     FakeService() {
         service.user = this;
+        service.request_profile =
+            [](void* user, uint32_t id, ProfileCallback done, LadderCallback, void* context) {
+                auto& fake = *static_cast<FakeService*>(user);
+                fake.asked.push_back(id);
+                fake.answer = done;
+                fake.answer_context = context;
+                return ServiceResult::pending;
+            };
         service.enter_battles = [](void*, uint32_t) { return ServiceResult::pending; };
         service.get_battle = [](void*, uint32_t, const char*) { return ServiceResult::pending; };
         service.host_game = [](void* user, const HostGameRequest* request) {
@@ -2628,6 +2645,41 @@ struct FakeService {
 
 void copy_text(char* out, std::size_t size, const std::string& text) {
     std::snprintf(out, size, "%s", text.c_str());
+}
+
+Widget& add(Widget& panel, Kind kind, const char* name) {
+    auto& control = panel.children.emplace_back();
+    control.kind = kind;
+    control.name.text = name;
+    control.width = control.height = 2;
+    control.state = 2;
+    control.state_count = 1;
+    return control;
+}
+
+Widget& named(Widget& panel, std::string_view name) {
+    return *std::ranges::find_if(panel.children, [&](const Widget& w) {
+        return w.name.text == name;
+    });
+}
+
+/// The controls of the host dialogue that its choices move, in the installed panel's order.
+Widget host_panel() {
+    Widget panel;
+    panel.children.reserve(32);
+    add(panel, Kind::list_box, "GameType").height = 70;
+    add(panel, Kind::single_edit, "GameName");
+    add(panel, Kind::single_edit, "GamePassword");
+    add(panel, Kind::group_box, "PlayerSkillBox");
+    for (const char* skill : {"Novice", "Seasoned", "Expert"})
+        add(panel, Kind::radio_button, skill);
+    add(panel, Kind::group_box, "NumPlayersBox");
+    for (const char* players : {"Two", "Three", "Four", "ThreePlus"})
+        add(panel, Kind::radio_button, players);
+    add(panel, Kind::group_box, "MonarchDeathBox");
+    for (const char* death : {"Continues", "Ends"})
+        add(panel, Kind::radio_button, death);
+    return panel;
 }
 
 void check_rows() {
@@ -2657,8 +2709,8 @@ void check_rows() {
             if (asked && installed != plague)
                 continue;
             const BattleRowView row = battle_row_view(battle, {c.session_crusades != 0, installed});
-            const bool same = row.caption == "Dawn Clash" && row.icon == icon &&
-                              row.caption_color == color && !row.marked;
+            const bool same =
+                row.caption == "Dawn Clash" && row.icon == icon && row.caption_color == color;
             OA_CHECK(same);
             if (!same)
                 std::fprintf(stderr, "  %s\n", c.name);
@@ -2686,7 +2738,15 @@ void check_forming() {
         battle.report_count = c.row_count;
         battle.player_count = c.row_count + 1; // the players it takes are not shown
         copy_text(battle.host_name, sizeof battle.host_name, lengths.back() != 0 ? "Vex" : "");
+        battle.scores[0].user_id = 47;
+        copy_text(battle.scores[0].name, sizeof battle.scores[0].name, "Vex");
+        battle.scores[0].icon = 5;
+        battle.scores[1].user_id = 1;
+        copy_text(battle.scores[1].name, sizeof battle.scores[1].name, "Mor");
+        // The players end with the first place nobody took.
+        copy_text(battle.scores[2].name, sizeof battle.scores[2].name, "gone");
         const FormingView view = forming_view(battle);
+        OA_CHECK((view.in_game == std::vector<FormingPlayer>{{"Vex", 5}, {"Mor", 0}}));
         OA_CHECK(view.name == "Dawn Clash");
         const std::pair<int32_t, const char*> type_names[] = {
             {0, "For Fun"},
@@ -3028,6 +3088,21 @@ void check_type_choices() {
         OA_CHECK(panel.selected_type == index);
         for (std::size_t i = 0; i < states.size(); ++i)
             OA_CHECK(panel.players.members[i].value == states[i]);
+
+        // The dialogue's radio buttons take the same faces. A button the group does not have keeps
+        // its own.
+        BattleDialogues dialogues;
+        dialogues.open(fake.service, 7);
+        Widget shown = host_panel();
+        dialogues.press(shown, "BattleAction");
+        named(shown, "ThreePlus").state = 7;
+        dialogues.choose(shown, "GameType", index == 1 ? 2 : 1);
+        dialogues.choose(shown, "GameType", index);
+        OA_CHECK(dialogues.lists()[1].selected == index);
+        const char* buttons[] = {"Two", "Three", "Four"};
+        for (std::size_t i = 0; i < states.size(); ++i)
+            OA_CHECK(named(shown, buttons[i]).state == states[i]);
+        OA_CHECK(named(shown, "ThreePlus").state == 7);
     }
 }
 
@@ -3118,6 +3193,193 @@ void check_host_requests() {
     }
 }
 
+/// Okay and Cancel over the host dialogue: what is sent, what is told and
+/// whether the dialogue closes are the recorded ones.
+void check_host_dialogue() {
+    for (const HostSubmitCase& c : host_submit_cases) {
+        // The screens never press a greyed button.
+        if (c.okay_state == 0)
+            continue;
+        std::vector<int64_t> numbers;
+        int64_t type = 0;
+        bool ticked = false;
+        for (const HostSubmitCall& call : calls_of(host_submit_calls, c)) {
+            if (call.called == host_submit_calls_chosen_type)
+                type = call.result.offset;
+            else if (call.called == host_submit_calls_put_number)
+                numbers.push_back(call.arguments[2].offset);
+            else if (call.called == host_submit_calls_box_ticked)
+                ticked = call.result.offset != 0;
+        }
+        FakeService fake;
+        BattleDialogues dialogues;
+        dialogues.open(fake.service, c.session_lobby);
+        Widget panel = host_panel();
+        dialogues.press(panel, "BattleAction");
+        OA_CHECK(dialogues.screen() == "bybattlehostdialogue");
+        dialogues.opened(panel, oa::AssetStore(std::filesystem::path(".")));
+        named(panel, "GameName").edit_text.text = std::string(c.name_entry_length, 'n');
+        named(panel, "GamePassword").edit_text.text = std::string(c.password_entry_length, 'p');
+        // The player's choices, in the recorded order of the types' modes.
+        const int64_t modes[] = {0, 1, 2, 4};
+        dialogues.choose(
+            panel, "GameType", static_cast<int32_t>(std::ranges::find(modes, type) - modes)
+        );
+        const std::pair<int32_t, const char*> choices[] = {
+            {c.novice_state, "Novice"},
+            {c.seasoned_state, "Seasoned"},
+            {c.expert_state, "Expert"},
+            {c.two_state, "Two"},
+            {c.three_state, "Three"},
+            {c.four_state, "Four"},
+            {c.ends_state, "Ends"}
+        };
+        for (const auto& [state, radio] : choices)
+            if (state == 1)
+                dialogues.press(panel, radio);
+        if (c.ends_state != 1)
+            dialogues.press(panel, "Continues");
+        add(panel, Kind::check_box, "Creon_CB").state = ticked ? 4 : 3;
+        dialogues.press(panel, c.event_control.buffer == host_submit_okay ? "Okay" : "Cancel");
+
+        bool hosted = false, told = false, closed = false;
+        for (const HostSubmitCall& call : calls_of(host_submit_calls, c)) {
+            hosted |= call.called == host_submit_calls_host_game;
+            told |= call.called == host_submit_calls_show_message;
+        }
+        // The dialogue's own flag for closing is its byte 23.
+        for (std::size_t n = 0; n < c.change_count; ++n) {
+            const HostSubmitChange& change = host_submit_changes[c.first_change + n];
+            closed |=
+                change.buffer == host_submit_dialogue && change.offset == 23 && change.value != 0;
+        }
+        OA_CHECK(fake.hosted.size() == (hosted ? 1u : 0u));
+        if (hosted && fake.hosted.size() == 1 && numbers.size() >= 3) {
+            const HostGameRequest& sent = fake.hosted.front();
+            OA_CHECK(sent.game_mode == type && sent.fifth_race == ticked);
+            OA_CHECK(sent.skill == numbers[0] && sent.players + 2 == numbers[1]);
+            OA_CHECK(sent.commander_death == numbers[2]);
+        }
+        OA_CHECK(dialogues.take_notice().text.empty() == !told);
+        OA_CHECK(dialogues.screen().empty() == closed);
+    }
+}
+
+/// The window's rows, and the dialogues over it, as battles and players come in.
+void check_dialogues() {
+    const oa::AssetStore files(std::filesystem::path("."));
+    FakeService fake;
+    BattleDialogues dialogues;
+    dialogues.open(fake.service, 7);
+    BattleListing listing{};
+    listing.forming = 1;
+    for (const auto& [id, name] : {std::pair{"B-1", "Dusk"}, {"A-1", "Dawn Clash"}}) {
+        listing.game_id = id;
+        listing.name = name;
+        dialogues.on_listed(listing);
+    }
+    listing.game_id = "C-1";
+    listing.name = "Night War";
+    listing.forming = 0;
+    dialogues.on_listed(listing);
+
+    Widget console;
+    console.children.reserve(1);
+    add(console, Kind::list_box, "BattleList");
+    OA_CHECK(dialogues.show_window(console) && !dialogues.show_window(console));
+    constexpr int32_t window_colour[] = {50, 50, 50, 150};
+    OA_CHECK(
+        std::ranges::equal(window_colour, named(console, "BattleList").selected_colour.component)
+    );
+    OA_CHECK(dialogues.lists().size() == 1 && dialogues.lists()[0].rows.size() == 3);
+    for (const int32_t row : {1, 0}) {
+        dialogues.choose(console, "BattleList", row);
+        OA_CHECK(!dialogues.show_window(console) && dialogues.lists()[0].selected == row);
+    }
+
+    // The host dialogue, opened twice: its list is new each time.
+    for (const uint32_t revision : {1u, 2u}) {
+        Widget host = host_panel();
+        dialogues.press(host, "BattleAction");
+        dialogues.opened(host, files);
+        OA_CHECK(dialogues.lists().size() == 2 && dialogues.lists()[1].revision == revision);
+        constexpr int32_t type_colour[] = {190, 175, 90, 100};
+        const Widget& types = named(host, "GameType");
+        OA_CHECK(std::ranges::equal(type_colour, types.selected_colour.component));
+        OA_CHECK(types.height == 75);
+        OA_CHECK(named(host, "ThreePlus").width == 0 && named(host, "ThreePlus").state == 0);
+        OA_CHECK(named(host, "Seasoned").state == 1 && named(host, "Ends").state == 1);
+        OA_CHECK(dialogues.scroll().slider.empty());
+        dialogues.dismiss();
+    }
+    OA_CHECK(dialogues.masked("GamePassword") && dialogues.masked("Password"));
+    OA_CHECK(!dialogues.masked("GameName"));
+
+    // A battle that forms: the page changes only with what is told of it.
+    dialogues.press_row(console, "BattleList", {.row = 0, .twice = true});
+    OA_CHECK(dialogues.screen() == "bybattleformingdialogue");
+    OA_CHECK(dialogues.holds("bybattleformingdialogue"));
+    OA_CHECK(!dialogues.holds("oa_by_battle_password") && dialogues.holds("bywarconsole"));
+    OA_CHECK(dialogues.scroll().slider == "HTMLSlider");
+    Widget forming;
+    dialogues.opened(forming, files);
+    OA_CHECK(!dialogues.refresh(forming, files));
+    BattleReport report{};
+    report.game_id = "A-1";
+    report.user_id = 47;
+    report.user_name = "Vex";
+    report.message = "";
+    dialogues.on_report(report);
+    OA_CHECK(dialogues.refresh(forming, files) && !dialogues.refresh(forming, files));
+    dialogues.dismiss();
+    OA_CHECK(dialogues.screen().empty() && !dialogues.holds("bybattleformingdialogue"));
+
+    // A battle in progress: one rank is asked for at a time, and shows where the panel has a place.
+    dialogues.press_row(console, "BattleList", {.row = 2, .twice = true});
+    OA_CHECK(dialogues.screen() == "bybattleinprogressdialogue");
+    report.game_id = "C-1";
+    dialogues.on_report(report);
+    report.user_id = 48;
+    report.user_name = "Mor";
+    dialogues.on_report(report);
+    Widget progress;
+    add(progress, Kind::static_widget, "Playercolor1");
+    dialogues.opened(progress, files);
+    OA_CHECK(!dialogues.refresh(progress, files) && !dialogues.refresh(progress, files));
+    OA_CHECK(fake.asked == std::vector<uint32_t>{47});
+    OA_CHECK(dialogues.pictures().empty());
+    const auto answer = [&](const char* name) {
+        screens::ProfileFields fields{};
+        fields.user = const_cast<char*>(name);
+        fields.get_int = [](void*, const char*, int32_t* out) {
+            *out = 0;
+            return true;
+        };
+        fields.get_string = [](void* user, const char*, char* out, std::size_t capacity) {
+            std::snprintf(out, capacity, "%s", static_cast<const char*>(user));
+            return true;
+        };
+        fake.answer(fake.answer_context, true, &fields);
+    };
+    if (fake.answer == nullptr)
+        return;
+    answer("Vex");
+    OA_CHECK(dialogues.refresh(progress, files) && dialogues.pictures().size() == 1);
+    OA_CHECK((fake.asked == std::vector<uint32_t>{47, 48}));
+    answer("Mor");
+    OA_CHECK(dialogues.refresh(progress, files) && dialogues.pictures().size() == 1);
+
+    // Each refusal is told, in order.
+    LaunchReport launch{};
+    for (const int32_t result : {5, 6}) {
+        launch.result = result;
+        dialogues.on_launch(launch);
+    }
+    OA_CHECK(dialogues.take_notice().text == "Wrong password for game");
+    OA_CHECK(dialogues.take_notice().text == "Game is full");
+    OA_CHECK(dialogues.take_notice().text.empty());
+}
+
 void check_words() {
     OA_CHECK(launch_refusal_text(0, false) == nullptr);
     OA_CHECK(std::string(launch_refusal_text(-1, false)) == "INTERNAL:  Unknown failure");
@@ -3157,6 +3419,8 @@ int main() {
     check_list_order();
     check_type_choices();
     check_host_requests();
+    check_host_dialogue();
+    check_dialogues();
     check_words();
     return oa::test::check_exit_status();
 }

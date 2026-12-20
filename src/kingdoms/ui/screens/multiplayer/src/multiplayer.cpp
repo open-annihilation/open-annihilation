@@ -93,6 +93,10 @@ constexpr OnlineScreen session_screens[] = {
     {"byviewgatheringdialogue", "byviewgatheringdialogue"},
     {"oa_by_gathering_password", password},
     {"bylocatordialogue", "bylocatordialogue"},
+    {"bybattlehostdialogue", "bybattlehostdialogue"},
+    {"bybattleformingdialogue", "bybattleformingdialogue"},
+    {"oa_by_battle_password", password},
+    {"bybattleinprogressdialogue", "bybattleinprogressdialogue"},
     {"oa_by_quickplay", "bybattlehostdialogue"},
     {"oa_by_quickplay_searching", "bybattlehostdialogue"},
 };

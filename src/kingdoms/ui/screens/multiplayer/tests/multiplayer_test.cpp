@@ -716,6 +716,7 @@ void war_room_lists(oa::AssetStore& store) {
         return static_cast<NamedDialogue*>(context);
     };
     app::fixture::bind_chat_font(session, store);
+    session.picture_frames = [](const mp::DialogueIcon&) { return 4; };
     Screens screens(store, session);
     OA_CHECK(click(screens, "Boneyards") == Action::online);
     std::vector<mp::DialogueRow> rows{{"Athri Hall", "2", true}, {"Locked Keep", "11"}};
@@ -761,6 +762,21 @@ void war_room_lists(oa::AssetStore& store) {
     OA_CHECK(screens.pointer(down.x + 2, down.y + 2, true) == Action::none);
     OA_CHECK(screens.pointer(down.x + 2, down.y + 2, false) == Action::none);
     OA_CHECK(types().first_row == 1 && dialogue.scrolled == -1);
+
+    // Lines can start with a picture. They are chosen like the others.
+    rows = {{"Pistols At Dawn"}, {"Night War"}};
+    for (auto& row : rows)
+        row.before = {"BYMetaGameForming.Gaf", "BYMetaGameForming", 0};
+    dialogue.list = {"GameType", mp::DialogueRows::pictured, rows, 4};
+    OA_CHECK(screens.update() && types().children.size() == 4);
+    const auto& words = types().children[2];
+    const auto& picture = types().children[3];
+    OA_CHECK(words.texts.front().text.text == "Night War");
+    OA_CHECK(words.x + words.width == types().x + types().width - 17);
+    OA_CHECK(picture.texts.empty() && picture.x + 14 == words.x && picture.y == words.y + 2);
+    OA_CHECK(!picture.frames.empty() && !picture.frames.front().gaf.text.empty());
+    dialogue.chosen = -1;
+    OA_CHECK(screens.key(0x40000051) == Action::none && dialogue.chosen == 1);
 
     // The page's bar keeps its dialogue until it is let go.
     dialogue.page = {"HTMLSlider", 5, 0};

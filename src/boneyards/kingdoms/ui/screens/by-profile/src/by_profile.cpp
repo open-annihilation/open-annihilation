@@ -8,8 +8,9 @@
 #include "oa/boneyards/kingdoms_ui_screens_by_profile.hpp"
 
 #include "oa/base/text.hpp"
+#include "oa/boneyards/kingdoms_ui_screens_by_profile/profile_page.hpp"
 #include "oa/boneyards/screens/profile.hpp"
-#include "profile_page.hpp"
+#include "oa/kingdoms/ui/gui/panel_parts.hpp"
 
 #include <algorithm>
 #include <optional>
@@ -21,6 +22,9 @@ namespace {
 
 using oa::formats::gui::Widget;
 namespace shown = oa::kingdoms::ui::screens_multiplayer;
+using oa::kingdoms::ui::gui::panel::find;
+using oa::kingdoms::ui::gui::panel::hide;
+using oa::kingdoms::ui::gui::panel::typed;
 
 constexpr std::string_view kViewScreen = "byviewprofiledialogue";
 constexpr std::string_view kEditScreen = "byprofileeditdialogue";
@@ -82,19 +86,6 @@ bool read_field(void* context, const char* key, std::string& text) {
     return true;
 }
 
-Widget* find(Widget& panel, std::string_view name) {
-    for (Widget& control : panel.children)
-        if (control.name.text == name)
-            return &control;
-    return nullptr;
-}
-
-/// Returns an entry's text; empty when the panel has no such entry.
-std::string entry(Widget& panel, std::string_view name) {
-    const Widget* control = find(panel, name);
-    return control != nullptr ? control->edit_text.text : std::string{};
-}
-
 void fill_entry(Widget& panel, std::string_view name, const std::string& text) {
     if (Widget* control = find(panel, name))
         control->edit_text = {static_cast<int32_t>(text.size()), text};
@@ -103,16 +94,6 @@ void fill_entry(Widget& panel, std::string_view name, const std::string& text) {
 void set_face(Widget& panel, std::string_view name, int32_t face) {
     if (Widget* control = find(panel, name))
         control->state = face;
-}
-
-/// Takes a control out of sight.
-void hide(Widget& panel, std::string_view name) {
-    if (Widget* control = find(panel, name)) {
-        control->frames.clear();
-        control->texts.clear();
-        control->width = 0;
-        control->state = 0;
-    }
 }
 
 /// An edit dialogue's fields as the server last gave them.
@@ -200,8 +181,8 @@ struct ProfileDialogues::State {
             close(kEditScreen);
             return;
         }
-        const std::string contact = entry(panel, "EMail");
-        const std::string biography = entry(panel, "Biography");
+        const std::string contact = typed(panel, "EMail");
+        const std::string biography = typed(panel, "Biography");
         const Widget* pages = find(panel, "PagesOkay");
         const bool ignores_pages = pages != nullptr && pages->state == kChecked;
         if (contact == edit->contact && biography == edit->biography &&
@@ -227,8 +208,8 @@ struct ProfileDialogues::State {
     }
 
     void save_registration(Widget& panel) {
-        const std::string password = entry(panel, kPasswordEntry);
-        const std::string email = entry(panel, "ChangeEmail");
+        const std::string password = typed(panel, kPasswordEntry);
+        const std::string email = typed(panel, "ChangeEmail");
         if (!registration || (email == registration->email && password.empty())) {
             close(kRegistrationScreen);
             return;
@@ -435,6 +416,12 @@ void ProfileDialogues::agree() {
         s.ask_about_house(kLeaveHouse);
     else if (s.house_question == kLeaveHouse)
         s.tell(kLeaveUnfinished);
+}
+
+bool ProfileDialogues::holds(std::string_view screen) const {
+    const bool own =
+        screen == kViewScreen || screen == kEditScreen || screen == kRegistrationScreen;
+    return !own || state_->is_open(screen);
 }
 
 std::size_t ProfileDialogues::text_limit(std::string_view control) const {
