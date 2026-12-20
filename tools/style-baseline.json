@@ -146,7 +146,7 @@
    "member-initializer": 4
   },
   "src/boneyards/html/include/oa/boneyards/html.hpp": {
-   "member-initializer": 70
+   "member-initializer": 59
   },
   "src/boneyards/html/include/oa/boneyards/html_fnt.hpp": {
    "member-initializer": 11
@@ -157,13 +157,7 @@
   "src/boneyards/html/include/oa/boneyards/html_scripts.hpp": {
    "member-initializer": 4
   },
-  "src/boneyards/html/src/draw.cpp": {
-   "member-initializer": 4
-  },
   "src/boneyards/html/src/font_service.cpp": {
-   "member-initializer": 2
-  },
-  "src/boneyards/html/src/image.cpp": {
    "member-initializer": 2
   },
   "src/boneyards/html/src/parse.cpp": {

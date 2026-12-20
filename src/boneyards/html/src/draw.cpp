@@ -1,8 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Off-screen canvas, text and cell drawing, images and the placeholder
-// shimmer.
+// Off-screen canvas, text, cell and image drawing.
 
 #include <cstring>
 
@@ -23,16 +22,6 @@ constexpr uint8_t k_reserved_high_last = 254;
 constexpr uint8_t k_ramp_first = 0x10;
 constexpr uint8_t k_ramp_end = 0xf1;
 constexpr int32_t k_ramp_worst_distance = 0x2fa03; // 3 * 255^2
-constexpr uint32_t k_random_modulus = 0x7fffffff;
-constexpr uint32_t k_random_multiplier = 16807;
-constexpr double k_random_scale = 4.656612875245797e-10; // 2^-31
-constexpr double k_phase_step = 0.00390625;              // 1/256
-constexpr float k_displacement = 0.005f;
-constexpr int32_t k_ramp_steps = 255;
-// Placeholder colour ramp: grey-blue from (32,32,32) to (64,64,255).
-constexpr float k_ramp_red_green_span = -32.0f;
-constexpr float k_ramp_blue_span = -223.0f;
-constexpr int32_t k_ramp_base = 32;
 
 /// Returns the canvas row pitch for a width: the width rounded up to a
 /// multiple of 4.
@@ -45,172 +34,52 @@ int32_t aligned_pitch(int32_t width) {
     return width;
 }
 
-/// Converts a floating-point value to an integer by truncation towards zero.
-///
-/// @param value value to convert
-/// @return the truncated value
-int32_t truncate(double value) {
-    return static_cast<int32_t>(value);
-}
-
-/// Returns the placeholder ramp colour for a height-field value, animated by
-/// the shimmer phase.
-///
-/// The phase is added to the value and folded into a triangle wave; the
-/// resulting step picks a colour between (32, 32, 32) and (64, 64, 255),
-/// whose nearest ramp index is cached per step.
-///
-/// @param[in,out] doc document holding the shimmer state and palette
-/// @param value height-field value, 0-1
-/// @return the palette index
-uint8_t shimmer_color(Document& doc, float value) {
-    double t = static_cast<double>(doc.shimmer.phase) + static_cast<double>(value);
-    if (t > 1.0)
-        t -= 1.0;
-    if (t > 0.5)
-        t = 1.0 - t;
-    t += t;
-    const int32_t step = truncate(t * k_ramp_steps);
-    const auto slot = static_cast<std::size_t>(step & 0xff);
-    if (doc.shimmer.ramp[slot] == 0) {
-        const int32_t red_green = k_ramp_base - truncate(t * k_ramp_red_green_span);
-        const int32_t blue = k_ramp_base - truncate(t * k_ramp_blue_span);
-        doc.shimmer.ramp[slot] = ramp_palette_index(
-            doc.env.palette,
-            static_cast<uint8_t>(red_green),
-            static_cast<uint8_t>(red_green),
-            static_cast<uint8_t>(blue)
-        );
-    }
-    return doc.shimmer.ramp[slot];
-}
-
 void put_pixel(Canvas& canvas, int32_t x, int32_t y, uint8_t index) {
     if (uint8_t* pixel = canvas_pixel(canvas, x, y))
         *pixel = index;
 }
 
-struct HeightField {
-    float* cells;
-    int32_t stride;
-    int32_t origin_x;
-    int32_t origin_y;
-
-    float& at(int32_t x, int32_t y) { return cells[(y - origin_y) * stride + (x - origin_x)]; }
-};
-
-float displaced(float a, float b, uint32_t random, int32_t span) {
-    const double length = span;
-    const double offset =
-        static_cast<double>(random) * static_cast<double>(k_displacement) * length * k_random_scale;
-    const double value = (offset + (static_cast<double>(a) + static_cast<double>(b)) * 0.5) -
-                         static_cast<double>(k_displacement) * length * 0.5;
-    float stored = static_cast<float>(value);
-    if (value < 0.0)
-        stored = 0.0f;
-    if (stored > 1.0f)
-        stored = 1.0f;
-    return stored;
-}
-
-void subdivide_point(
-    Document& doc,
-    HeightField& field,
-    uint32_t* seed,
-    int32_t x,
-    int32_t y,
-    int32_t ax,
-    int32_t ay,
-    int32_t bx,
-    int32_t by,
-    int32_t span
-) {
-    float& cell = field.at(x, y);
-    if (cell != 0.0f)
-        return;
-    const uint32_t random = shimmer_random(seed);
-    cell = displaced(field.at(ax, ay), field.at(bx, by), random, span);
-    put_pixel(doc.canvas, x, y, shimmer_color(doc, cell));
-}
-
-/// Fills a rectangle of the placeholder by midpoint displacement, splitting
-/// the longer side first.
-///
-/// Each new point is the mean of its two neighbours plus a random offset
-/// scaled by the side length, clamped to 0-1, and is drawn in its ramp
-/// colour; points already set are kept.
-///
-/// @param[in,out] doc document holding the canvas and shimmer state
-/// @param[in,out] field height field covering the rectangle
-/// @param[in,out] seed shimmer_random state
-/// @param left left column
-/// @param top top row
-/// @param right right column (inclusive)
-/// @param bottom bottom row (inclusive)
-void subdivide(
-    Document& doc,
-    HeightField& field,
-    uint32_t* seed,
-    int32_t left,
-    int32_t top,
-    int32_t right,
-    int32_t bottom
-) {
-    for (;;) {
-        if (right <= left)
-            return;
-        const int32_t mid_y = (bottom + top) >> 1;
-        const int32_t mid_x = (left + right) >> 1;
-        if (bottom <= top)
-            return;
-        const int32_t height = bottom - top;
-        const int32_t width = right - left;
-        int32_t remaining;
-        if (height < width) {
-            subdivide_point(doc, field, seed, mid_x, top, left, top, right, top, width);
-            subdivide_point(doc, field, seed, mid_x, bottom, left, bottom, right, bottom, width);
-            if (mid_x - left > 1 || height > 1)
-                subdivide(doc, field, seed, left, top, mid_x, bottom);
-            left = mid_x;
-            if (right - mid_x > 1)
-                continue;
-            remaining = height;
-        } else {
-            subdivide_point(doc, field, seed, left, mid_y, left, top, left, bottom, height);
-            subdivide_point(doc, field, seed, right, mid_y, right, top, right, bottom, height);
-            if (width > 1 || mid_y - top > 1)
-                subdivide(doc, field, seed, left, top, right, mid_y);
-            top = mid_y;
-            if (width > 1)
-                continue;
-            remaining = bottom - mid_y;
-        }
-        if (remaining < 2)
-            return;
-    }
-}
-
 /// Draws a word in its font and colour with its top at its bottom less its
-/// height.
+/// height, on the 16-bit page when the game has one and on the 8-bit page
+/// otherwise.
+///
+/// The 8-bit page takes the palette's nearest entry to the font's colour, the
+/// 16-bit page the colour itself.
 ///
 /// @param[in,out] doc document holding the word and the canvas
 /// @param index word index
 void text_draw(Document& doc, int32_t index) {
     const int32_t font = doc.texts[index].font;
-    canvas_apply_font(doc, font);
+    html_select_markup_font(doc, font);
     const TextRun& run = doc.texts[index];
-    const int32_t height = node_box_height(doc, NodeRef{NodeKind::text, index});
+    const int32_t top = run.head.y - node_box_height(doc, NodeRef{NodeKind::text, index});
     const MarkupFont& style = doc.fonts[font];
-    doc.env.text.draw(
-        doc.env.text.user,
-        doc.canvas.surface,
-        style,
-        run.text,
-        static_cast<int32_t>(std::strlen(run.text)),
-        run.head.x,
-        run.head.y - height,
-        nearest_color_index(doc.env.palette, style.colorref)
-    );
+    const TextBackend& text = doc.env.text;
+    const auto length = static_cast<int32_t>(std::strlen(run.text));
+    if (doc.env.pictures.game_render) {
+        text.draw_16(
+            text.user,
+            doc.canvas.surface_16,
+            style,
+            run.text,
+            length,
+            run.head.x,
+            top,
+            colorref_rgb555(style.colorref)
+        );
+    } else {
+        text.draw(
+            text.user,
+            doc.canvas.surface,
+            style,
+            run.text,
+            length,
+            run.head.x,
+            top,
+            nearest_color_index(doc.env.palette, style.colorref)
+        );
+    }
+    html_clear_previous_font(doc);
 }
 
 /// Draws a cell: its TD BGCOLOR background over its box, then its flow.
@@ -224,14 +93,21 @@ void cell_draw(Document& doc, int32_t index) {
         const Cell& cell = doc.cells[index];
         const uint32_t rgb = cell.background_rgb;
         const uint32_t colorref = ((rgb >> 16) & 0xffu) | (rgb & 0xff00u) | ((rgb & 0xffu) << 16);
-        canvas_fill_rect(
-            doc.canvas,
-            cell.head.x,
-            cell.head.y - height,
-            cell.head.x + node_width_raw(doc, ref),
-            cell.head.y,
-            nearest_color_index(doc.env.palette, colorref)
-        );
+        const int32_t left = cell.head.x;
+        const int32_t top = cell.head.y - height;
+        const int32_t right = cell.head.x + node_width_raw(doc, ref);
+        const int32_t bottom = cell.head.y;
+        if (doc.env.pictures.game_render) {
+            const uint16_t color = colorref_rgb555(colorref);
+            for (int32_t y = top; y < bottom; ++y)
+                for (int32_t x = left; x < right; ++x)
+                    if (uint16_t* pixel = html_dib_pixel_address(doc.canvas.surface_16, x, y))
+                        *pixel = color;
+        } else {
+            canvas_fill_rect(
+                doc.canvas, left, top, right, bottom, nearest_color_index(doc.env.palette, colorref)
+            );
+        }
     }
     flow_draw(doc, doc.cells[index].flow);
 }
@@ -267,28 +143,9 @@ void canvas_fill_rect(
             put_pixel(canvas, x, y, index);
 }
 
-void canvas_apply_font(Document& doc, int32_t font) {
-    Canvas& canvas = doc.canvas;
-    if (canvas.font == font)
-        return;
-    canvas.font = font;
-    const TextExtent space = doc.env.text.stock_space(doc.env.text.user);
-    canvas.metrics_dirty = true;
-    canvas.space_cx = space.cx;
-    canvas.space_cy = space.cy;
-}
-
-void canvas_forget_font(Canvas& canvas) {
-    canvas.font = -1;
-}
-
-const TextMetrics& canvas_metrics(Document& doc) {
-    Canvas& canvas = doc.canvas;
-    if (canvas.metrics_dirty) {
-        canvas.metrics = doc.env.text.metrics(doc.env.text.user, doc.fonts[canvas.font]);
-        canvas.metrics_dirty = false;
-    }
-    return canvas.metrics;
+void canvas_forget_font(Document& doc) {
+    doc.canvas.font = -1;
+    html_clear_previous_font(doc);
 }
 
 uint8_t nearest_color_index(const Palette& palette, uint32_t colorref) {
@@ -330,6 +187,15 @@ bool canvas_create(Document& doc) {
         static_cast<std::size_t>(pitch) * static_cast<std::size_t>(height), k_canvas_clear_index
     );
     oa::present::init_surface(canvas.surface, width, height, pitch, canvas.pixels.data());
+    if (doc.env.pictures.game_render) {
+        canvas.surface_16.width = width;
+        canvas.surface_16.height = height;
+        const int32_t pitch_16 = html_even_pixel_pitch(canvas.surface_16);
+        canvas.pixels_16.assign(
+            static_cast<std::size_t>(pitch_16) * static_cast<std::size_t>(height), k_canvas_clear_16
+        );
+        canvas.surface_16.pixels = canvas.pixels_16.data();
+    }
     canvas.font = -1;
     canvas.metrics_dirty = true;
     canvas.space_cx = 0;
@@ -367,11 +233,31 @@ void node_draw(Document& doc, NodeRef node) {
 }
 
 void image_draw(Document& doc, int32_t index) {
-    const Image& image = doc.images[index];
+    Image& image = doc.images[static_cast<std::size_t>(index)];
     const int32_t x = image.head.x;
     const int32_t y = image.head.y;
     const int32_t width = image.width;
     const int32_t height = image.height;
+    if (doc.env.pictures.game_render) {
+        if (image.game_picture) {
+            image.game.head.x = x;
+            image.game.head.y = y;
+            html_draw_game_image(image.game, doc.canvas.surface_16, doc.shimmer);
+            return;
+        }
+        const PagePicture picture{
+            image.pixels_16.empty() ? nullptr : image.pixels_16.data(),
+            image.source_width,
+            image.source_height,
+            image.row_pixels,
+            x,
+            y,
+            width,
+            height
+        };
+        draw_picture_16(doc.canvas.surface_16, doc.shimmer, picture);
+        return;
+    }
     int32_t copy_width = doc.canvas.surface.width - x;
     if (width < copy_width)
         copy_width = width;
@@ -391,49 +277,10 @@ void image_draw(Document& doc, int32_t index) {
         }
         return;
     }
-    const auto ux = static_cast<uint32_t>(x);
-    const auto uy = static_cast<uint32_t>(y);
-    const auto uw = static_cast<uint32_t>(width);
-    const auto uh = static_cast<uint32_t>(height);
-    uint32_t seed = (ux + (uy + (uw + uh * 2u) * 2u) * 2u) % k_random_modulus;
-    doc.shimmer.frame = (doc.shimmer.frame + 1) & 0xffu;
-    doc.shimmer.phase = static_cast<float>(static_cast<double>(doc.shimmer.frame) * k_phase_step);
-    float corner[4];
-    for (float& value : corner)
-        value = static_cast<float>(static_cast<double>(shimmer_random(&seed)) * k_random_scale);
-    const int32_t left = x;
-    const int32_t top = y - height;
-    const int32_t right = x + width - 1;
-    const int32_t bottom = y - 1;
-    const int32_t rows = height + 1;
-    const int32_t columns = width + 1;
-    std::vector<float> cells;
-    if (rows > 0 && columns > 0)
-        cells.assign(static_cast<std::size_t>(rows) * static_cast<std::size_t>(columns), 0.0f);
-    for (int32_t row = 0; row < height; ++row)
-        for (int32_t column = 0; column < width; ++column)
-            put_pixel(doc.canvas, x + column, y - row, 0);
-    put_pixel(doc.canvas, left, top, shimmer_color(doc, corner[0]));
-    put_pixel(doc.canvas, right, top, shimmer_color(doc, corner[1]));
-    put_pixel(doc.canvas, left, bottom, shimmer_color(doc, corner[2]));
-    put_pixel(doc.canvas, right, bottom, shimmer_color(doc, corner[3]));
-    if (cells.empty())
-        return;
-    HeightField field{cells.data(), columns, left, top};
-    subdivide(doc, field, &seed, left, top, right, bottom);
+    draw_placeholder(doc, x, y, width, height);
 }
 
 } // namespace detail
-
-uint32_t shimmer_random(uint32_t* seed) {
-    const uint32_t low = (*seed & 0xffffu) * k_random_multiplier;
-    uint32_t high = (*seed >> 16) * k_random_multiplier + (low >> 16);
-    high = ((high & 0x7fffu) << 16) + (high >> 15) + (low & 0xffffu);
-    *seed = high;
-    if (high > k_random_modulus - 1)
-        *seed = high + 0x80000001u;
-    return *seed;
-}
 
 uint8_t ramp_palette_index(const Palette& palette, uint8_t r, uint8_t g, uint8_t b) {
     int32_t best = k_ramp_worst_distance;
@@ -493,6 +340,10 @@ bool document_paint(Document& doc) {
 
 const Surface* document_surface(const Document& doc) {
     return doc.has_canvas ? &doc.canvas.surface : nullptr;
+}
+
+const PixelSurface* document_surface_16(const Document& doc) {
+    return (doc.has_canvas && doc.env.pictures.game_render) ? &doc.canvas.surface_16 : nullptr;
 }
 
 } // namespace oa::boneyards::html

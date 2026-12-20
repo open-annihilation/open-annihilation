@@ -3,6 +3,8 @@
 
 // Parser, layout, hit-test and painting behaviour of the markup renderer.
 
+#include <algorithm>
+#include <cstdlib>
 #include <cstring>
 #include <map>
 #include <string>
@@ -10,7 +12,9 @@
 #include <zlib.h>
 
 #include "../src/internal.hpp"
+#include "oa/formats/jpeg.hpp"
 #include "oa/formats/png.hpp"
+#include "oa/present/pcx.hpp"
 #include "test_support.hpp"
 
 using namespace html_test;
@@ -572,6 +576,34 @@ void test_images() {
     document_reload_image(missing.doc, "gone.png", "p.png");
     CHECK(missing.doc.images[0].loaded && missing.doc.images[0].width == 8);
     CHECK(std::string(missing.doc.images[0].name) == "p.png");
+    // A picture that was shown is not asked for again when a later reload
+    // finds no file.
+    document_reload_image(missing.doc, "p.png", "lost.png");
+    CHECK(missing.doc.images[0].loaded && missing.doc.images[0].pixels.empty());
+    CHECK(!document_pending_images(missing.doc, &pending));
+}
+
+// The pattern TA's 8-bit page has always drawn in a 7x5 box at frame 37.
+void test_placeholder_pattern() {
+    constexpr uint8_t k_expected[5][7] = {
+        {59, 59, 60, 60, 59, 60, 69},
+        {59, 60, 60, 60, 60, 60, 60},
+        {61, 60, 59, 59, 60, 59, 59},
+        {60, 60, 60, 60, 60, 60, 59},
+        {105, 59, 59, 59, 59, 59, 95}
+    };
+    Fixture f(12);
+    CHECK(
+        document_load(f.doc, "<BODY LEFTMARGIN=2><IMG WIDTH=7 HEIGHT=5 SRC=\"gone.png\"></BODY>")
+    );
+    CHECK(document_height(f.doc) == 7);
+    f.doc.shimmer.frame = 36;
+    CHECK(document_paint(f.doc));
+    for (int32_t y = 0; y < 7; ++y)
+        for (int32_t x = 0; x < 12; ++x) {
+            const bool inside = y >= 2 && x >= 2 && x < 9;
+            CHECK(pixel(f.doc, x, y) == (inside ? k_expected[y - 2][x - 2] : k_canvas_clear_index));
+        }
 }
 
 void test_shimmer_primitives() {
@@ -579,6 +611,9 @@ void test_shimmer_primitives() {
     CHECK(shimmer_random(&seed) == 16807u);
     CHECK(shimmer_random(&seed) == 282475249u);
     CHECK(shimmer_random(&seed) == 1622650073u);
+    // 16807 * 739806647 is 2^31 - 2 modulo 2^31 - 1, the largest value.
+    seed = 739806647;
+    CHECK(shimmer_random(&seed) == 0x7ffffffeu);
     const Palette grey = grey_palette();
     CHECK(ramp_palette_index(grey, 32, 32, 32) == 32);
     CHECK(ramp_palette_index(grey, 40, 40, 255) == 112);
@@ -723,9 +758,559 @@ void test_flow_fields() {
     CHECK(node_height(rows.doc, NodeRef{NodeKind::cell, 0}) == 18);
 }
 
+std::vector<uint8_t> sample_pcx(int32_t width, int32_t height, uint8_t value) {
+    std::vector<uint8_t> pixels(static_cast<std::size_t>(width * height), value);
+    uint8_t color_map[oa::present::pcx_color_map_size]{};
+    for (int32_t i = 0; i < 256; ++i) {
+        color_map[i * 3] = static_cast<uint8_t>(i);
+        color_map[i * 3 + 1] = static_cast<uint8_t>(i / 2);
+        color_map[i * 3 + 2] = static_cast<uint8_t>(255 - i);
+    }
+    oa::present::MemoryWriter writer;
+    oa::present::ByteStream stream = oa::present::memory_writer_stream(writer);
+    CHECK(
+        oa::present::write_pcx_image(stream, pixels.data(), width, height, color_map) ==
+        oa::present::PcxStatus::ok
+    );
+    return writer.bytes;
+}
+
+std::vector<uint8_t> sample_jpeg(uint32_t width, uint32_t height) {
+    std::vector<uint8_t> rgb(static_cast<std::size_t>(width) * height * 3u, 0);
+    for (std::size_t i = 0; i < rgb.size(); i += 3) {
+        rgb[i] = 240;
+        rgb[i + 1] = 120;
+        rgb[i + 2] = 40;
+    }
+    std::FILE* tmp = std::tmpfile();
+    CHECK(tmp != nullptr);
+    if (tmp == nullptr)
+        return {};
+    CHECK(oa::formats::jpeg::encode(tmp, rgb, width, height, 95));
+    std::fseek(tmp, 0, SEEK_END);
+    const long size = std::ftell(tmp);
+    std::fseek(tmp, 0, SEEK_SET);
+    std::vector<uint8_t> out(static_cast<std::size_t>(size));
+    if (size > 0)
+        CHECK(std::fread(out.data(), 1, out.size(), tmp) == out.size());
+    std::fclose(tmp);
+    return out;
+}
+
+// Under TA's default Environment::pictures, GAME_RENDER is skipped like any
+// unknown tag, PCX IMGs are not decoded (PNG only), the side cap stays 256
+// and no 16-bit surface is allocated.
+void test_ta_defaults_unchanged() {
+    Fixture f(120);
+    CHECK(!f.doc.env.pictures.by_extension);
+    CHECK(!f.doc.env.pictures.game_render);
+    CHECK(f.doc.env.pictures.max_side == k_image_max_side);
+
+    f.files.files["pic.pcx"] = sample_pcx(4, 3, 200);
+    CHECK(document_load(
+        f.doc,
+        "<BODY>hi <GAME_RENDER TYPE=\"rank\" PARAM=\"-1\" WIDTH=11 HEIGHT=11>"
+        "<IMG SRC=\"pic.pcx\"></BODY>"
+    ));
+    // GAME_RENDER is ignored under TA defaults; only the IMG node is created,
+    // and the PNG-only loader rejects the PCX file.
+    CHECK(f.doc.images.size() == 1);
+    CHECK(!f.doc.images[0].game_picture);
+    CHECK(!f.doc.images[0].loaded && f.doc.images[0].pixels.empty());
+    CHECK(document_paint(f.doc));
+    CHECK(document_surface(f.doc) != nullptr);
+    CHECK(document_surface_16(f.doc) == nullptr);
+}
+
+// With Kingdoms picture rules enabled, GAME_RENDER goes through the 16-bit
+// game image routines, GIFs copy 16-bit samples directly through env.gif with
+// no palette search, PCX/JPEG/PNG decode into the 16-bit surface up to
+// max_side, and missing readers invoke env.missing.
+void test_kingdoms_16bit_drawer() {
+    FixedBackend backend;
+    MemoryFiles files;
+    files.files["icon.gif"] = {'G', 'I', 'F', '8', '9', 'a'};
+    files.files["tile.pcx"] = sample_pcx(3, 2, 160);
+    files.files["photo.jpg"] = sample_jpeg(4, 2);
+    files.files["big.png"] =
+        encode_png({300, 2, 8, oa::formats::png::ColorType::grey}, std::vector<uint8_t>(600, 128));
+    files.files["sprite.gaf"] = {1, 2, 3, 4};
+
+    struct GifState {
+        int32_t calls{};
+        std::vector<uint16_t> samples{0x1111u, 0x2222u, 0x3333u, 0x4444u};
+    } gif_state{};
+
+    struct MissingState {
+        std::vector<std::string> exts;
+    } missing_state{};
+
+    struct SupplierState {
+        int32_t calls{};
+        std::string last_kind;
+        std::string last_param;
+    } supplier_state{};
+
+    Environment env{};
+    env.text = fixed_backend(&backend);
+    env.files = FileReader{&files, read_memory};
+    env.palette = grey_palette();
+    env.default_face = "TIMES NEW ROMAN";
+    env.pictures.by_extension = true;
+    env.pictures.game_render = true;
+    env.pictures.max_side = 4096;
+    env.gif.user = &gif_state;
+    env.gif.read = [](void* user, const std::vector<uint8_t>&, GifPicture* out) {
+        auto* s = static_cast<GifState*>(user);
+        ++s->calls;
+        out->width = 2;
+        out->height = 2;
+        out->row_pixels = 2;
+        out->pixels = s->samples;
+        out->loaded = true;
+        return true;
+    };
+    env.missing.user = &missing_state;
+    env.missing.fail = [](void* user, const char* ext) {
+        static_cast<MissingState*>(user)->exts.emplace_back(ext);
+    };
+
+    struct FontState {
+        int32_t binds{};
+        int32_t selects{};
+    } font_state{};
+
+    env.font_device.user = &font_state;
+    env.font_device.bind_font = [](void* user, const MarkupFont&) {
+        ++static_cast<FontState*>(user)->binds;
+        return 42u;
+    };
+    env.font_device.select_object = [](void* user, uint32_t) {
+        ++static_cast<FontState*>(user)->selects;
+        return 7u;
+    };
+    env.game_images.user = &supplier_state;
+    env.game_images.fill = [](void* user,
+                              const char* kind,
+                              uint16_t* bitmap,
+                              int32_t width,
+                              int32_t height,
+                              const char* param) {
+        auto* s = static_cast<SupplierState*>(user);
+        ++s->calls;
+        s->last_kind = kind;
+        s->last_param = param;
+        for (int32_t i = 0; i < width * height; ++i)
+            bitmap[i] = static_cast<uint16_t>(0x1000u + i);
+    };
+
+    Document doc;
+    document_init(doc, env);
+    document_set_width(doc, 320);
+    CHECK(document_load(
+        doc,
+        "<BODY>"
+        "<GAME_RENDER TYPE=\"rank\" PARAM=\"-1\" WIDTH=3 HEIGHT=2> "
+        "<IMG SRC=\"icon.gif\"> "
+        "<IMG SRC=\"tile.pcx\"> "
+        "<IMG SRC=\"photo.jpg\"> "
+        "<IMG SRC=\"big.png\"> "
+        "<IMG SRC=\"sprite.gaf\">"
+        "<BR>tail"
+        "</BODY>"
+    ));
+    CHECK(std::string(doc.fonts[0].face) == "TIMES NEW ROMAN");
+    CHECK(doc.images.size() == 6);
+    // 0: GAME_RENDER prepared via html_construct_game_image + html_prepare_game_image
+    CHECK(doc.images[0].game_picture && doc.images[0].loaded);
+    CHECK(
+        supplier_state.calls == 1 && supplier_state.last_kind == "rank" &&
+        supplier_state.last_param == "-1"
+    );
+    // 1: GIF 16-bit samples stored directly with no palette conversion
+    CHECK(gif_state.calls == 1 && doc.images[1].loaded);
+    CHECK(doc.images[1].pixels_16 == gif_state.samples);
+    CHECK(doc.images[1].pixels.empty());
+    // 2: PCX loaded into 16-bit pixels; colour 160 in the file's colour map
+    // is (160, 80, 95), which packs to RGB555 (20, 10, 11).
+    CHECK(doc.images[2].loaded && doc.images[2].pixels_16.size() == 6);
+    CHECK(doc.images[2].pixels_16[0] == 0x514bu);
+    // 3: JPEG loaded into 16-bit pixels; the file's (240, 120, 40) is RGB555
+    // (30, 15, 5), which the compression may move by one step.
+    CHECK(doc.images[3].loaded && doc.images[3].pixels_16.size() == 8);
+    for (const uint16_t sample : doc.images[3].pixels_16) {
+        CHECK(std::abs((sample >> 10) - 30) <= 1);
+        CHECK(std::abs(((sample >> 5) & 0x1f) - 15) <= 1);
+        CHECK(std::abs((sample & 0x1f) - 5) <= 1);
+    }
+    // 4: 300px PNG allowed because max_side is 4096
+    CHECK(
+        doc.images[4].loaded && doc.images[4].width == 300 && doc.images[4].pixels_16.size() == 600
+    );
+    // Grey 128 packs to RGB555 (16, 16, 16).
+    CHECK(doc.images[4].pixels_16[0] == 0x4210u);
+    // 5: GAF invoked env.missing
+    CHECK((missing_state.exts == std::vector<std::string>{"gaf"}));
+
+    // Painting selects the markup font into the device again for its text.
+    CHECK(document_height(doc) > 0);
+    font_state.selects = 0;
+    CHECK(document_paint(doc));
+    CHECK(font_state.binds > 0 && font_state.selects > 0);
+    CHECK(doc.canvas.bound_font == 42u);
+    const PixelSurface* s16 = document_surface_16(doc);
+    CHECK(s16 != nullptr && s16->pixels != nullptr && s16->width == 320);
+    CHECK(s16->height == doc.canvas.surface.height && s16->height > 0);
+    const int32_t pitch16 = html_even_pixel_pitch(*s16);
+    // Verify GAME_RENDER bottom-up 16-bit copy on the 16-bit canvas:
+    // row 1 (0x1003, 0x1004, 0x1005) sits at y = head.y; row 0 (0x1000..) at head.y - 1.
+    const Image& gi = doc.images[0];
+    CHECK(s16->pixels[gi.head.y * pitch16 + gi.head.x] == 0x1003u);
+    CHECK(s16->pixels[(gi.head.y - 1) * pitch16 + gi.head.x] == 0x1000u);
+    // Verify GIF 16-bit samples went straight to the 16-bit canvas bottom-up.
+    const Image& gif_img = doc.images[1];
+    CHECK(s16->pixels[gif_img.head.y * pitch16 + gif_img.head.x] == 0x3333u);
+    CHECK(s16->pixels[(gif_img.head.y - 1) * pitch16 + gif_img.head.x] == 0x1111u);
+
+    // Without a supplier, GAME_RENDER paints the 16-bit midpoint-displacement placeholder.
+    Environment no_supplier = env;
+    no_supplier.game_images = {};
+    Document placeholder_doc;
+    document_init(placeholder_doc, no_supplier);
+    document_set_width(placeholder_doc, 40);
+    CHECK(document_load(
+        placeholder_doc, "<BODY><GAME_RENDER TYPE=\"minimap\" PARAM=\"1\" WIDTH=4 HEIGHT=4></BODY>"
+    ));
+    CHECK(placeholder_doc.images.size() == 1 && !placeholder_doc.images[0].loaded);
+    CHECK(document_paint(placeholder_doc));
+    const PixelSurface* ps16 = document_surface_16(placeholder_doc);
+    CHECK(ps16 != nullptr && placeholder_doc.shimmer.frame == 1u);
+    const int32_t ppitch = html_even_pixel_pitch(*ps16);
+    const Image& pimg = placeholder_doc.images[0];
+    CHECK(ps16->pixels[(pimg.head.y - pimg.height) * ppitch + pimg.head.x] != k_canvas_clear_16);
+    CHECK(
+        ps16->pixels[(pimg.head.y - 1) * ppitch + pimg.head.x + pimg.width - 1] != k_canvas_clear_16
+    );
+
+    // Reloading a game picture without a supplier keeps it unloaded.
+    document_reload_image(placeholder_doc, "", "");
+    CHECK(!placeholder_doc.images[0].loaded);
+
+    // Reloading a document destroys previous game images cleanly.
+    CHECK(document_load(doc, "<BODY>reloaded</BODY>"));
+    CHECK(doc.images.empty());
+}
+
+// Picture-size limits are strict comparisons: a side equal to max_side
+// loads, a wider side does not load even when the other side is small.
+// Unknown extensions and TSF files report through env.missing, and a bad
+// PNG reached by extension reports failure to its caller.
+void test_kingdoms_picture_boundaries() {
+    FixedBackend backend;
+    MemoryFiles files;
+    files.files["tile.pcx"] = sample_pcx(3, 2, 160);
+    files.files["wide.pcx"] = sample_pcx(5, 2, 160);
+    files.files["photo.jpg"] = sample_jpeg(4, 2);
+    files.files["small.png"] =
+        encode_png({4, 1, 8, oa::formats::png::ColorType::grey}, std::vector<uint8_t>(4, 128));
+    files.files["big.png"] =
+        encode_png({300, 2, 8, oa::formats::png::ColorType::grey}, std::vector<uint8_t>(600, 128));
+    files.files["bad.png"] = {'n', 'o'};
+    files.files["data.xyz"] = {1, 2, 3};
+    files.files["a.tsf"] = {4, 5, 6};
+    files.files["icon.gif"] = {'G', 'I', 'F', '8', '9', 'a'};
+
+    struct GifState {
+        int32_t width = 5;
+        int32_t height = 2;
+    } gif_state{};
+
+    struct MissingState {
+        std::vector<std::string> exts;
+    } missing_state{};
+
+    Environment env{};
+    env.text = fixed_backend(&backend);
+    env.files = FileReader{&files, read_memory};
+    env.palette = grey_palette();
+    env.pictures.by_extension = true;
+    env.pictures.game_render = true;
+    env.pictures.max_side = 4;
+    env.gif.user = &gif_state;
+    env.gif.read = [](void* user, const std::vector<uint8_t>&, GifPicture* out) {
+        auto* s = static_cast<GifState*>(user);
+        out->width = s->width;
+        out->height = s->height;
+        out->row_pixels = 0;
+        out->pixels.assign(
+            static_cast<std::size_t>(s->width) * static_cast<std::size_t>(s->height), 0x1111u
+        );
+        out->loaded = true;
+        return true;
+    };
+    env.missing.user = &missing_state;
+    env.missing.fail = [](void* user, const char* ext) {
+        static_cast<MissingState*>(user)->exts.emplace_back(ext);
+    };
+
+    Document doc;
+    document_init(doc, env);
+    document_set_width(doc, 320);
+    CHECK(document_load(
+        doc,
+        "<BODY>"
+        "<IMG SRC=\"tile.pcx\" WIDTH=9 HEIGHT=7> "
+        "<IMG SRC=\"wide.pcx\"> "
+        "<IMG SRC=\"photo.jpg\"> "
+        "<IMG SRC=\"small.png\"> "
+        "<IMG SRC=\"big.png\"> "
+        "<IMG SRC=\"icon.gif\"> "
+        "<IMG SRC=\"data.xyz\"> "
+        "<IMG SRC=\"a.tsf\">"
+        "</BODY>"
+    ));
+    CHECK(doc.images.size() == 8);
+    CHECK(doc.images[0].loaded && doc.images[0].width == 4 && doc.images[0].height == 4);
+    CHECK(!doc.images[1].loaded && doc.images[1].pixels_16.empty());
+    CHECK(doc.images[2].loaded);
+    CHECK(doc.images[3].loaded);
+    CHECK(!doc.images[4].loaded && doc.images[4].pixels_16.empty());
+    CHECK(!doc.images[5].loaded);
+    CHECK((missing_state.exts == std::vector<std::string>{"xyz", "tsf"}));
+
+    // Reloading keeps the displayed size overrides.
+    document_reload_image(doc, "tile.pcx", "tile.pcx");
+    CHECK(doc.images[0].loaded && doc.images[0].width == 4 && doc.images[0].height == 4);
+
+    // A PNG without a signature fails through the extension dispatch.
+    CHECK(!image_load_picture(doc, 3, "bad.png", 0, 0, nullptr));
+    // A TSF file reports success once its missing reader has been told.
+    CHECK(image_load_picture(doc, 7, "a.tsf", 0, 0, nullptr));
+    files.files["sprite.gaf"] = {1, 2, 3, 4};
+    CHECK(image_load_picture(doc, 6, "sprite.gaf", 0, 0, nullptr));
+
+    // A PCX exactly as wide as the limit loads; a wider JPEG does not.
+    files.files["exact.pcx"] = sample_pcx(4, 2, 160);
+    files.files["big.jpg"] = sample_jpeg(8, 2);
+    Document limits;
+    document_init(limits, env);
+    document_set_width(limits, 320);
+    CHECK(
+        document_load(limits, "<BODY><IMG SRC=\"exact.pcx\" HEIGHT=1> <IMG SRC=\"big.jpg\"></BODY>")
+    );
+    CHECK(limits.images.size() == 2);
+    CHECK(limits.images[0].loaded && limits.images[0].height == 1);
+    CHECK(!limits.images[1].loaded);
+
+    // An explicit size of 1 on a GIF keeps 1, not the reader's size.
+    gif_state.width = 2;
+    gif_state.height = 3;
+    Document gif_doc;
+    document_init(gif_doc, env);
+    document_set_width(gif_doc, 40);
+    CHECK(document_load(gif_doc, "<BODY><IMG SRC=\"icon.gif\" WIDTH=1 HEIGHT=1></BODY>"));
+    CHECK(gif_doc.images.size() == 1 && gif_doc.images[0].loaded);
+    CHECK(gif_doc.images[0].width == 1 && gif_doc.images[0].height == 1);
+    // A GIF as tall as the limit loads.
+    gif_state.width = 2;
+    gif_state.height = 4;
+    Document gif_tall;
+    document_init(gif_tall, env);
+    document_set_width(gif_tall, 40);
+    CHECK(document_load(gif_tall, "<BODY><IMG SRC=\"icon.gif\"></BODY>"));
+    CHECK(gif_tall.images.size() == 1 && gif_tall.images[0].loaded);
+    CHECK(gif_tall.images[0].row_pixels == 2);
+
+    // A 1x1 PNG and a PNG as tall as the limit both fill their 16-bit rows.
+    files.files["one.png"] =
+        encode_png({1, 1, 8, oa::formats::png::ColorType::grey}, std::vector<uint8_t>(1, 128));
+    files.files["tall.png"] =
+        encode_png({1, 4, 8, oa::formats::png::ColorType::grey}, std::vector<uint8_t>(4, 128));
+    Document tiny;
+    document_init(tiny, env);
+    document_set_width(tiny, 40);
+    CHECK(document_load(tiny, "<BODY><IMG SRC=\"one.png\"> <IMG SRC=\"tall.png\"></BODY>"));
+    CHECK(tiny.images.size() == 2);
+    files.files["rgb.png"] = encode_png(
+        {2, 1, 8, oa::formats::png::ColorType::rgb}, std::vector<uint8_t>{255, 0, 0, 0, 0, 255}
+    );
+    files.files["one.jpg"] = sample_jpeg(4, 1);
+    CHECK(document_load(
+        tiny,
+        "<BODY><IMG SRC=\"one.png\"> <IMG SRC=\"tall.png\" HEIGHT=1> <IMG SRC=\"rgb.png\"> "
+        "<IMG SRC=\"one.jpg\"></BODY>"
+    ));
+    CHECK(tiny.images.size() == 4);
+    CHECK(tiny.images[1].height == 1);
+    CHECK(tiny.images[2].loaded && tiny.images[2].pixels_16.size() == 2);
+    CHECK(tiny.images[2].pixels_16[0] == 0x7c00u && tiny.images[2].pixels_16[1] == 0x001fu);
+    CHECK(tiny.images[3].loaded && tiny.images[3].pixels_16.size() == 4);
+    CHECK(tiny.images[0].loaded && tiny.images[0].pixels_16.size() == 1);
+    CHECK(tiny.images[0].pixels_16[0] == 0x4210u);
+    CHECK(tiny.images[1].loaded && tiny.images[1].pixels_16.size() == 4);
+
+    // A palette index beyond the palette reads as that grey value, and an
+    // in-range index reads its palette colour: index 200 packs to
+    // RGB555 (25, 25, 25), index 8, the first one past the palette, to
+    // (1, 1, 1) and palette blue 255 to (0, 0, 31).
+    const oa::formats::png::Rgb pal[8] = {{255, 0, 0}, {0, 0, 255}};
+    std::vector<uint8_t> pal_file;
+    CHECK(
+        oa::formats::png::write(
+            oa::formats::png::Image{
+                {3, 1, 8, oa::formats::png::ColorType::palette},
+                pal,
+                std::vector<uint8_t>{200, 1, 8}
+            },
+            &pal_file
+        )
+    );
+    files.files["pal.png"] = pal_file;
+    Document pal_doc;
+    document_init(pal_doc, env);
+    document_set_width(pal_doc, 40);
+    CHECK(document_load(pal_doc, "<BODY><IMG SRC=\"pal.png\"></BODY>"));
+    CHECK(pal_doc.images.size() == 1 && pal_doc.images[0].loaded);
+    CHECK(pal_doc.images[0].pixels_16.size() == 3);
+    CHECK(pal_doc.images[0].pixels_16[0] == 0x6739u);
+    CHECK(pal_doc.images[0].pixels_16[1] == 0x001fu);
+    CHECK(pal_doc.images[0].pixels_16[2] == 0x0421u);
+
+    // Drawing a picture whose bottom row sits above the 16-bit surface
+    // writes nothing into it.
+    Document above;
+    document_init(above, env);
+    document_set_width(above, 40);
+    CHECK(document_load(above, "<BODY><IMG SRC=\"icon.gif\"></BODY>"));
+    gif_state.width = 2;
+    gif_state.height = 2;
+    CHECK(document_load(above, "<BODY><IMG SRC=\"icon.gif\"></BODY>"));
+    CHECK(document_paint(above));
+    above.images[0].head.y = -1;
+    above.canvas.pixels_16.assign(8, k_canvas_clear_16);
+    above.canvas.surface_16.pixels = above.canvas.pixels_16.data();
+    above.canvas.surface_16.width = 4;
+    above.canvas.surface_16.height = 2;
+
+    struct FlushLog {
+        int32_t calls{};
+    } flush_log{};
+
+    above.canvas.surface_16.flush_user = &flush_log;
+    above.canvas.surface_16.flush = [](void* user) { ++static_cast<FlushLog*>(user)->calls; };
+    detail::image_draw(above, 0);
+    CHECK(flush_log.calls == 1);
+    CHECK(std::all_of(above.canvas.pixels_16.begin(), above.canvas.pixels_16.end(), [](uint16_t v) {
+        return v == k_canvas_clear_16;
+    }));
+    // A picture with no rows above the surface still runs its placeholder
+    // fill, which advances the shimmer frame without writing a pixel.
+    above.images[0].pixels_16.clear();
+    above.shimmer.frame = 0;
+    detail::image_draw(above, 0);
+    CHECK(above.shimmer.frame == 1);
+    // A surface with no recorded height still receives the copy.
+    above.images[0].pixels_16 = {0x1111u, 0x1111u, 0x1111u, 0x1111u};
+    above.images[0].head.y = 1;
+    above.canvas.surface_16.height = 0;
+    detail::image_draw(above, 0);
+    CHECK(above.canvas.pixels_16[4] == 0x1111u);
+
+    // A document with no text leaves the canvas with no current font.
+    Document image_only;
+    document_init(image_only, env);
+    document_set_width(image_only, 40);
+    CHECK(document_load(image_only, "<BODY><IMG SRC=\"tile.pcx\"></BODY>"));
+    CHECK(document_height(image_only) > 0);
+    CHECK(image_only.canvas.font == -1);
+}
+
+// A table with three unlike columns places the second row's cells under
+// their own columns, and a cell's 16-bit background stops at its right edge.
+void test_kingdoms_table_and_cell_fill() {
+    Fixture f(200);
+    CHECK(document_load(
+        f.doc,
+        "<TABLE><TR><TD WIDTH=10>a</TD><TD WIDTH=20>b</TD><TD WIDTH=30>c</TD></TR>"
+        "<TR><TD>d</TD><TD>e</TD><TD><H1>f</H1></TD></TR></TABLE>"
+    ));
+    CHECK(f.doc.cells.size() == 6);
+    CHECK(document_height(f.doc) > 0);
+    CHECK(f.doc.cells[3].head.x == 0);
+    CHECK(f.doc.cells[5].head.x == 32);
+    CHECK(f.doc.cells[5].head.y > f.doc.cells[2].head.y);
+    CHECK(f.doc.tables[0].row_heights[1] > f.doc.tables[0].row_heights[0]);
+    // Laying out again after painting forgets the current font.
+    CHECK(document_paint(f.doc));
+    f.doc.canvas.font = 0;
+    const int32_t rect[4] = {0, 0, 200, 100};
+    CHECK(flow_layout(f.doc, 0, rect));
+    CHECK(f.doc.canvas.font == -1);
+
+    FixedBackend backend;
+    MemoryFiles files;
+    Environment env{};
+    env.text = fixed_backend(&backend);
+    env.files = FileReader{&files, read_memory};
+    env.palette = grey_palette();
+    env.pictures.by_extension = true;
+    env.pictures.game_render = true;
+    env.pictures.max_side = 4096;
+    Document doc;
+    document_init(doc, env);
+    document_set_width(doc, 120);
+    CHECK(document_load(
+        doc, "<TABLE><TR><TD BGCOLOR=\"404040\" WIDTH=20>x</TD><TD>y</TD></TR></TABLE>"
+    ));
+    CHECK(document_paint(doc));
+    const PixelSurface* s16 = document_surface_16(doc);
+    CHECK(s16 != nullptr && s16->pixels != nullptr);
+    const int32_t pitch16 = html_even_pixel_pitch(*s16);
+    const Cell& cell = doc.cells[0];
+    const int32_t y = cell.head.y - 1;
+    // Grey 64 packs to RGB555 (8, 8, 8) inside the cell and stops there.
+    CHECK(s16->pixels[y * pitch16 + cell.head.x] == 0x2108u);
+    CHECK(s16->pixels[y * pitch16 + cell.head.x + 20] == k_canvas_clear_16);
+    // With the game picture rules switched off, the 16-bit cell fill stops
+    // even though the surface is still there.
+    doc.env.pictures.game_render = false;
+    std::fill(doc.canvas.pixels_16.begin(), doc.canvas.pixels_16.end(), k_canvas_clear_16);
+    CHECK(document_paint(doc));
+    CHECK(s16->pixels[y * pitch16 + cell.head.x] == k_canvas_clear_16);
+}
+
+// Loads a picture whose reader does not exist with no missing hook
+// installed: the program ends here, so this only returns when run as the
+// probe child and the end-the-program path is broken.
+int missing_probe() {
+    FixedBackend backend;
+    MemoryFiles files;
+    files.files["sprite.gaf"] = {1, 2, 3, 4};
+    Environment env{};
+    env.text = fixed_backend(&backend);
+    env.files = FileReader{&files, read_memory};
+    env.palette = grey_palette();
+    env.pictures.by_extension = true;
+    env.pictures.game_render = true;
+    Document doc;
+    document_init(doc, env);
+    document_set_width(doc, 40);
+    (void)document_load(doc, "<BODY><IMG SRC=\"sprite.gaf\"></BODY>");
+    return 0;
+}
+
+// With no missing hook, a picture whose reader does not exist ends the
+// program: the probe child must not exit cleanly.
+void test_missing_reader_ends_program(const char* argv0) {
+    const std::string command = std::string("\"") + argv0 + "\" missing-probe";
+    CHECK(std::system(command.c_str()) != 0);
+}
+
 } // namespace
 
-int main() {
+int main(int argc, char** argv) {
+    if (argc > 1 && std::strcmp(argv[1], "missing-probe") == 0)
+        return missing_probe();
     test_key_matching();
     test_entities();
     test_decode_int();
@@ -742,12 +1327,18 @@ int main() {
     test_paint();
     test_png_loading();
     test_images();
+    test_placeholder_pattern();
     test_shimmer_primitives();
     test_markup_palette();
     test_reload_keeps_width();
     test_base_node_defaults();
     test_body_color_and_valign();
     test_flow_fields();
+    test_ta_defaults_unchanged();
+    test_kingdoms_16bit_drawer();
+    test_kingdoms_picture_boundaries();
+    test_kingdoms_table_and_cell_fill();
+    test_missing_reader_ends_program(argv[0]);
     if (g_failures != 0) {
         std::fprintf(stderr, "%d failure(s)\n", g_failures);
         return 1;

@@ -3,6 +3,7 @@
 
 // Markup tokenizer, tag handlers and document lifecycle.
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 
@@ -24,6 +25,7 @@ constexpr const char k_tag_bold[] = "B";
 constexpr const char k_tag_italic[] = "I";
 constexpr const char k_tag_underline[] = "U";
 constexpr const char k_tag_img[] = "IMG";
+constexpr const char k_tag_game_render[] = "GAME_RENDER";
 constexpr const char k_tag_br[] = "BR";
 constexpr const char k_tag_p[] = "P";
 constexpr const char k_tag_h1[] = "H1";
@@ -478,10 +480,11 @@ bool handle_style(Document& doc, int32_t flow, char** cursor, const char* key) {
     return ok;
 }
 
-/// Handles IMG WIDTH HEIGHT SRC: appends an image loaded from a local PNG.
+/// Handles IMG WIDTH HEIGHT SRC: appends an image loaded according to
+/// `env.pictures`.
 ///
-/// WIDTH and HEIGHT are clamped to 256. An IMG without SRC, or with an
-/// "http:" source, adds nothing.
+/// WIDTH and HEIGHT are clamped to `env.pictures.max_side`. An IMG without
+/// SRC, or with an "http:" source, adds nothing.
 ///
 /// @param[in,out] doc document receiving the image
 /// @param flow flow index the tag appears in
@@ -495,15 +498,52 @@ bool handle_img(Document& doc, int32_t flow, char** cursor, const char* /*key*/)
     if (src == nullptr ||
         std::strncmp(src, k_remote_image_prefix, k_remote_image_prefix_length) == 0)
         return true;
-    int32_t width = slots[0].number;
-    int32_t height = slots[1].number;
-    if (width > k_image_max_side)
-        width = k_image_max_side;
-    if (height > k_image_max_side)
-        height = k_image_max_side;
+    const int32_t width = std::min(slots[0].number, doc.env.pictures.max_side);
+    const int32_t height = std::min(slots[1].number, doc.env.pictures.max_side);
     const int32_t image = new_image(doc);
-    image_load_png(doc, image, src, width, height, doc.flows[flow].href);
+    image_load_picture(doc, image, src, width, height, doc.flows[flow].href);
     doc.flows[flow].items.push_back(NodeRef{NodeKind::image, image});
+    return true;
+}
+
+/// Handles GAME_RENDER TYPE PARAM WIDTH HEIGHT when `env.pictures.game_render`
+/// is enabled; otherwise skips the tag as an unrecognised tag.
+///
+/// @param[in,out] doc document receiving the game picture
+/// @param flow flow index the tag appears in
+/// @param[in,out] cursor parse position at the tag name; left after the tag
+/// @param key the tag's key (unused)
+/// @return true
+bool handle_game_render(Document& doc, int32_t flow, char** cursor, const char* /*key*/) {
+    if (!doc.env.pictures.game_render) {
+        skip_past_tag(cursor);
+        return true;
+    }
+    AttributeSlot slots[4] = {
+        {"TYPE", nullptr, 0}, {"PARAM", nullptr, 0}, {"WIDTH", nullptr, 0}, {"HEIGHT", nullptr, 0}
+    };
+    scan_attributes(cursor, slots, 4);
+    const int32_t index = new_image(doc);
+    Image& image = doc.images[static_cast<std::size_t>(index)];
+    image.game_picture = true;
+    html_construct_game_image(image.game);
+    html_prepare_game_image(
+        image.game,
+        slots[0].value,
+        slots[2].number,
+        slots[3].number,
+        slots[1].value,
+        doc.env.game_images.user,
+        doc.env.game_images.fill,
+        doc.flows[flow].href
+    );
+    image.head.href = image.game.head.href;
+    image.width = image.game.width;
+    image.height = image.game.height;
+    image.source_width = image.game.source_width;
+    image.source_height = image.game.source_height;
+    image.loaded = image.game.ready && image.game.callback != nullptr && !image.game.bitmap.empty();
+    doc.flows[flow].items.push_back(NodeRef{NodeKind::image, index});
     return true;
 }
 
@@ -711,6 +751,7 @@ constexpr TagEntry k_tags[] = {
     {k_tag_italic, 1, handle_style},
     {k_tag_underline, 1, handle_style},
     {k_tag_img, 3, handle_img},
+    {k_tag_game_render, 11, handle_game_render},
     {k_tag_br, 2, handle_break},
     {k_tag_p, 1, handle_break},
     {k_tag_h1, 2, handle_heading},
@@ -1153,16 +1194,26 @@ void flow_init_fields(Flow& flow) {
 
 } // namespace detail
 
-void document_init(Document& doc, const Environment& env) {
-    doc.env = env;
-    doc.buffer.clear();
-    doc.flows.assign(1, Flow{});
-    flow_init_fields(doc.flows[k_root_flow]);
+/// Drops every node and font of a document, destroying its game pictures.
+///
+/// @param[in,out] doc document to empty
+static void drop_nodes(Document& doc) {
+    for (Image& image : doc.images)
+        if (image.game_picture)
+            html_destroy_game_image(image.game);
     doc.texts.clear();
     doc.images.clear();
     doc.tables.clear();
     doc.cells.clear();
     doc.fonts.clear();
+}
+
+void document_init(Document& doc, const Environment& env) {
+    drop_nodes(doc);
+    doc.env = env;
+    doc.buffer.clear();
+    doc.flows.assign(1, Flow{});
+    flow_init_fields(doc.flows[k_root_flow]);
     doc.canvas = Canvas{};
     doc.has_canvas = false;
     doc.shimmer = Shimmer{};
@@ -1201,13 +1252,9 @@ bool copy_and_parse(Document& doc, std::string_view markup) {
 
 bool document_load(Document& doc, std::string_view markup) {
     canvas_free(doc);
+    drop_nodes(doc);
     const int32_t width = flow_width(doc.flows[k_root_flow]);
     doc.flows.resize(1);
-    doc.texts.clear();
-    doc.images.clear();
-    doc.tables.clear();
-    doc.cells.clear();
-    doc.fonts.clear();
     flow_reset(doc, k_root_flow, 0);
     doc.flows[k_root_flow].width = width;
     doc.flows[k_root_flow].height = -1;

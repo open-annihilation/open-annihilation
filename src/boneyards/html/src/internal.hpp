@@ -5,6 +5,8 @@
 // operation below switches on NodeKind to the behaviour of the node's class.
 #pragma once
 
+#include <cstddef>
+
 #include "oa/boneyards/html.hpp"
 
 namespace oa::boneyards::html::detail {
@@ -226,26 +228,11 @@ void table_fill_auto_columns(Document& doc, int32_t table, int32_t width);
 /// @param width TD WIDTH in pixels, 0 for an automatic column
 void table_add_cell_slot(Table& table, int32_t cell, int32_t width);
 
-/// Makes a font the canvas's current font and takes the space width lines
-/// use.
+/// Forgets the canvas's current font and clears its previous device font
+/// handle, so the next html_select_markup_font takes effect.
 ///
-/// The space is measured before the font is selected, so it is always the
-/// device context's stock font space. The metrics are refreshed on the next
-/// canvas_metrics.
-///
-/// @param[in,out] doc document holding the canvas and fonts
-/// @param font font index; the current font changes nothing
-void canvas_apply_font(Document& doc, int32_t font);
-/// Forgets the canvas's current font, so the next canvas_apply_font takes
-/// effect.
-///
-/// @param[out] canvas canvas to change
-void canvas_forget_font(Canvas& canvas);
-/// Returns the current font's metrics, refreshing them after a font change.
-///
-/// @param[in,out] doc document holding the canvas; a current font must be set
-/// @return the cached height and ascent
-const TextMetrics& canvas_metrics(Document& doc);
+/// @param[in,out] doc document whose canvas font state is reset
+void canvas_forget_font(Document& doc);
 /// Maps a 0x00BBGGRR colour to the nearest palette entry, as Windows does for
 /// a bitmap's colour table; the first of equally near entries wins.
 ///
@@ -286,6 +273,102 @@ bool canvas_create(Document& doc);
 ///
 /// @param[in,out] doc document whose canvas is released
 void canvas_free(Document& doc);
+
+/// Packs a colour into RGB555, dropping each channel's low three bits.
+///
+/// @param r red component, 0-255
+/// @param g green component, 0-255
+/// @param b blue component, 0-255
+/// @return the 16-bit colour
+constexpr uint16_t pack_rgb555(uint8_t r, uint8_t g, uint8_t b) noexcept {
+    return static_cast<uint16_t>(((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3));
+}
+
+/// Packs a 0x00BBGGRR colour into RGB555.
+///
+/// @param colorref colour as 0x00BBGGRR
+/// @return the 16-bit colour
+constexpr uint16_t colorref_rgb555(uint32_t colorref) noexcept {
+    return pack_rgb555(
+        static_cast<uint8_t>(colorref),
+        static_cast<uint8_t>(colorref >> 8),
+        static_cast<uint8_t>(colorref >> 16)
+    );
+}
+
+/// Returns the first pixel of a 16-bit surface row, without flushing it.
+///
+/// @param surface 16-bit surface; a height of 0 leaves the rows below unbounded
+/// @param y row
+/// @return the row's pixels, or null outside the surface
+uint16_t* surface_row_16(const PixelSurface& surface, int32_t y) noexcept;
+
+/// Writes a pixel of a word on the 8-bit page, clipped to it.
+///
+/// @param[in,out] surface page to draw on
+/// @param x column
+/// @param y row
+/// @param color palette index
+inline void plot_text(Surface& surface, int32_t x, int32_t y, uint8_t color) {
+    if (x < 0 || y < 0 || x >= surface.width || y >= surface.height)
+        return;
+    surface.pixels[static_cast<std::ptrdiff_t>(y) * surface.pitch + x] = color;
+}
+
+/// Writes a pixel of a word on the 16-bit page, clipped to it.
+///
+/// @param[in,out] surface page to draw on
+/// @param x column
+/// @param y row
+/// @param color RGB555 colour
+inline void plot_text(PixelSurface& surface, int32_t x, int32_t y, uint16_t color) {
+    if (x < 0 || x >= surface.width)
+        return;
+    if (uint16_t* row = surface_row_16(surface, y))
+        row[x] = color;
+}
+
+/// A picture to draw on the 16-bit page and the box it stands in.
+struct PagePicture {
+    const uint16_t* pixels{}; // RGB555 rows, top row first; null draws the placeholder
+    int32_t source_width{};   // pixels copied per row
+    int32_t source_height{};  // rows
+    int32_t row_pixels{};     // pixels from one row to the next
+    int32_t x{};              // left column on the page
+    int32_t y{};              // page row of the picture's bottom row
+    int32_t width{};          // displayed width, used by the placeholder
+    int32_t height{};         // displayed height, used by the placeholder
+};
+
+/// Flushes the 16-bit page and draws a picture on it, bottom row first and
+/// clipped to the page, or the placeholder when the picture has no pixels.
+///
+/// @param[in,out] surface 16-bit page; one without pixels draws nothing
+/// @param[in,out] shimmer animation state shared by every placeholder
+/// @param picture picture and its box
+void draw_picture_16(PixelSurface& surface, Shimmer& shimmer, const PagePicture& picture);
+
+/// Draws the midpoint-displacement placeholder on the 8-bit page and moves
+/// the shimmer on by a frame.
+///
+/// @param[in,out] doc document holding the canvas, palette and shimmer state
+/// @param x left column of the box
+/// @param y row of the picture's bottom row
+/// @param width box width in pixels
+/// @param height box height in pixels
+void draw_placeholder(Document& doc, int32_t x, int32_t y, int32_t width, int32_t height);
+
+/// Draws the same placeholder on the 16-bit page (see draw_placeholder).
+///
+/// @param[in,out] surface 16-bit page
+/// @param[in,out] shimmer animation state shared by every placeholder
+/// @param x left column of the box
+/// @param y row of the picture's bottom row
+/// @param width box width in pixels
+/// @param height box height in pixels
+void draw_placeholder_16(
+    PixelSurface& surface, Shimmer& shimmer, int32_t x, int32_t y, int32_t width, int32_t height
+);
 
 /// Draws an image whose bottom row lies on its position's y.
 ///

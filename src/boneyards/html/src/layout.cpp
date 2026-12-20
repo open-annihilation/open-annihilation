@@ -39,7 +39,7 @@ int32_t node_unmeasured() {
 int32_t text_measure(Document& doc, int32_t index) {
     if (doc.texts[index].cx == -1) {
         const int32_t font = doc.texts[index].font;
-        canvas_apply_font(doc, font);
+        html_select_markup_font(doc, font);
         TextRun& run = doc.texts[index];
         const TextExtent extent = doc.env.text.extent(
             doc.env.text.user,
@@ -49,7 +49,8 @@ int32_t text_measure(Document& doc, int32_t index) {
         );
         run.cx = extent.cx;
         run.cy = extent.cy;
-        run.ascent = canvas_metrics(doc).ascent;
+        run.ascent = html_refresh_text_metrics(doc).ascent;
+        html_clear_previous_font(doc);
     }
     return doc.texts[index].cx;
 }
@@ -92,22 +93,6 @@ int32_t table_width(const Table& table) {
     return width;
 }
 
-/// Returns the cell at a grid position, reading the parse-order cell list
-/// as rows x columns.
-///
-/// @param table table to read
-/// @param row row index
-/// @param column column index
-/// @return the cell, or no node outside the grid
-NodeRef table_cell_at(const Table& table, int32_t row, int32_t column) {
-    if (column < table.columns && row < table.rows) {
-        const auto index = static_cast<std::size_t>(table.columns * row + column);
-        if (index < table.cells.size())
-            return table.cells[index];
-    }
-    return NodeRef{};
-}
-
 /// Returns a column's width.
 ///
 /// The widths come from the first row; a column past them, in a later and
@@ -134,7 +119,7 @@ int32_t table_height(Document& doc, int32_t index) {
         if (doc.tables[index].row_heights[row] == 0) {
             int32_t tallest = 0;
             for (int32_t column = 0; column < doc.tables[index].columns; ++column) {
-                const NodeRef cell = table_cell_at(doc.tables[index], row, column);
+                const NodeRef cell = html_table_cell_at(doc.tables[index], row, column);
                 if (cell.kind != NodeKind::cell)
                     continue;
                 cell_set_width(doc, cell.index, column_width(doc.tables[index], column));
@@ -149,19 +134,6 @@ int32_t table_height(Document& doc, int32_t index) {
         total += doc.tables[index].row_heights[row];
     }
     return total;
-}
-
-/// Lays out a cell's flow inside the cell's box.
-///
-/// @param[in,out] doc document holding the cell
-/// @param index cell index
-void cell_layout(Document& doc, int32_t index) {
-    const NodeRef ref{NodeKind::cell, index};
-    const int32_t height = node_box_height(doc, ref);
-    const int32_t x = doc.cells[index].head.x;
-    const int32_t y = doc.cells[index].head.y;
-    const int32_t rect[4] = {x, y - height, x + node_width_raw(doc, ref), y};
-    flow_layout(doc, doc.cells[index].flow, rect);
 }
 
 /// Places a table's cells, bottom row first, from the table's bottom-left
@@ -181,7 +153,7 @@ void table_place(Document& doc, int32_t index, int32_t x, int32_t y) {
         int32_t column_x = x;
         for (int32_t column = 0; column < doc.tables[index].columns; ++column) {
             const Table& table = doc.tables[index];
-            const NodeRef cell = table_cell_at(table, row, column);
+            const NodeRef cell = html_table_cell_at(table, row, column);
             const int32_t width = column_width(table, column);
             const int32_t height = table.row_heights[row];
             if (cell.kind == NodeKind::cell) {
@@ -190,7 +162,7 @@ void table_place(Document& doc, int32_t index, int32_t x, int32_t y) {
                     cell_set_width(doc, cell.index, width);
                 if (height != 0)
                     cell_set_height(doc, cell.index, height);
-                cell_layout(doc, cell.index);
+                html_layout_cell(doc, cell.index);
             }
             column_x += width + doc.tables[index].column_spacing;
         }
@@ -438,7 +410,10 @@ int32_t new_default_font(Document& doc) {
     font.italic = false;
     font.underline = false;
     font.charset = k_default_charset;
-    std::snprintf(font.face, sizeof font.face, "%s", k_default_face);
+    const char* face = (doc.env.default_face != nullptr && doc.env.default_face[0] != '\0')
+                           ? doc.env.default_face
+                           : k_default_face;
+    std::snprintf(font.face, sizeof font.face, "%s", face);
     font.face[k_face_bytes - 1] = '\0';
     font.colorref = k_default_text_colorref;
     font.dirty = true;
@@ -630,7 +605,7 @@ bool flow_layout(Document& doc, int32_t flow, const int32_t rect[4]) {
     const int32_t top = rect[1];
     const int32_t right = rect[2];
     const int32_t bottom = rect[3];
-    canvas_forget_font(doc.canvas);
+    canvas_forget_font(doc);
     int32_t y = top;
     std::size_t start = 0;
     while (start != doc.flows[flow].items.size()) {
@@ -718,6 +693,25 @@ int32_t document_height(Document& doc) {
 
 const char* document_link_at(Document& doc, int32_t x, int32_t y) {
     return flow_find_link(doc, k_root_flow, x, y);
+}
+
+NodeRef html_table_cell_at(const Table& table, int32_t row, int32_t column) noexcept {
+    if (row >= 0 && column >= 0 && column < table.columns && row < table.rows) {
+        const auto index = static_cast<std::size_t>(table.columns) * static_cast<std::size_t>(row) +
+                           static_cast<std::size_t>(column);
+        if (index < table.cells.size())
+            return table.cells[index];
+    }
+    return NodeRef{};
+}
+
+void html_layout_cell(Document& doc, int32_t index) {
+    const NodeRef ref{NodeKind::cell, index};
+    const int32_t height = node_box_height(doc, ref);
+    const int32_t x = doc.cells[static_cast<std::size_t>(index)].head.x;
+    const int32_t y = doc.cells[static_cast<std::size_t>(index)].head.y;
+    const int32_t rect[4] = {x, y - height, x + node_width_raw(doc, ref), y};
+    flow_layout(doc, doc.cells[static_cast<std::size_t>(index)].flow, rect);
 }
 
 } // namespace oa::boneyards::html

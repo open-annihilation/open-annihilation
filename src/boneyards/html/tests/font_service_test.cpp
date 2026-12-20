@@ -398,6 +398,120 @@ void test_fnt_script_fallback() {
     CHECK(chain.looked > looked);
 }
 
+// A word covers the same pixels on both pages: a palette index on the 8-bit
+// one, an RGB555 colour on the 16-bit one, clipped at the page's width even
+// where its rows are a pixel longer and at its last row. `ink_x` is its first
+// inked column.
+void check_same_word(
+    const TextBackend& text,
+    const MarkupFont& style,
+    const char* word,
+    int32_t x,
+    int32_t ink_x,
+    int32_t y = 2
+) {
+    constexpr int32_t k_width = 15;
+    constexpr int32_t k_row_pixels = 16;
+    constexpr int32_t k_height = 16;
+    constexpr int32_t k_rows = k_height + 1; // one past the page's last
+    constexpr uint16_t k_word_color = 0x7d18;
+    const auto length = static_cast<int32_t>(std::strlen(word));
+    std::vector<uint8_t> flat(k_row_pixels * k_rows, k_canvas_clear_index);
+    Surface surface{};
+    oa::present::init_surface(surface, k_width, k_height, k_row_pixels, flat.data());
+    text.draw(text.user, surface, style, word, length, x, y, 200);
+    std::vector<uint16_t> deep(k_row_pixels * k_rows, k_canvas_clear_16);
+    PixelSurface page{};
+    page.pixels = deep.data();
+    page.width = k_width;
+    page.height = k_height;
+    text.draw_16(text.user, page, style, word, length, x, y, k_word_color);
+    int32_t first = k_row_pixels;
+    for (int32_t i = 0; i < k_row_pixels * k_rows; ++i) {
+        const bool inked = flat[static_cast<std::size_t>(i)] == 200;
+        CHECK(deep[static_cast<std::size_t>(i)] == (inked ? k_word_color : k_canvas_clear_16));
+        if (inked)
+            first = std::min(first, i % k_row_pixels);
+    }
+    CHECK(first == ink_x);
+    for (int32_t row = 0; row < k_height; ++row)
+        CHECK(flat[static_cast<std::size_t>(row * k_row_pixels + k_width)] == k_canvas_clear_index);
+    for (int32_t column = 0; column < k_row_pixels; ++column)
+        CHECK(
+            flat[static_cast<std::size_t>(k_height * k_row_pixels + column)] == k_canvas_clear_index
+        );
+}
+
+// A chain whose one glyph, U+0391, starts a column to the right of the pen.
+bool offset_lookup(void* user, uint32_t code_point, int32_t em, bool bold, ScriptGlyph* out) {
+    const bool found = fake_lookup(user, code_point, em, bold, out);
+    out->left = 1;
+    return found;
+}
+
+void test_word_on_both_pages() {
+    oa::formats::fnt::Font fnt = synthetic_fnt();
+    FntFonts plain{&fnt, nullptr, 0, nullptr};
+    FakeChain chain;
+    ScriptFonts scripts{&chain, offset_lookup};
+    FntFonts chained{&fnt, nullptr, 0, &scripts};
+    SyntheticService service;
+    service.installed = {"Arial"};
+    ServiceFonts faces{};
+    faces.service = synthetic_service(&service);
+    SyntheticService empty;
+    ServiceFonts fallback{};
+    fallback.service = synthetic_service(&empty);
+    fallback.fallback = &chained;
+    MarkupFont style = markup_font(-8, k_weight_bold, "ARIAL");
+    // The face's first column is below the coverage that takes the colour.
+    check_same_word(service_text_backend(&faces), style, "abc", 9, 10);
+    check_same_word(fnt_text_backend(&plain), style, "aI", 9, 9);
+    check_same_word(fnt_text_backend(&plain), style, "a", 0, 0);
+    // Off the page's left and bottom edges only the part on the page shows.
+    check_same_word(fnt_text_backend(&plain), style, "a", -2, 0);
+    check_same_word(fnt_text_backend(&plain), style, "a", 4, 4, 12);
+    check_same_word(service_text_backend(&fallback), style, "a", 9, 9);
+    check_same_word(service_text_backend(&fallback), style, "\xce\x91", 9, 10);
+    style.underline = true;
+    check_same_word(service_text_backend(&faces), style, "abc", 9, 9);
+    check_same_word(fnt_text_backend(&plain), style, " aI", 9, 9);
+    check_same_word(service_text_backend(&fallback), style, "\xce\x91", 9, 9);
+}
+
+// A page painted for a game with 16-bit pages shows its words there, in the
+// colour the page gives them, and leaves the 8-bit canvas clear.
+void test_words_on_16_bit_page() {
+    oa::formats::fnt::Font fnt = synthetic_fnt();
+    FntFonts fnt_fonts{&fnt, nullptr, 0};
+    ServiceFonts fonts{};
+    fonts.fallback = &fnt_fonts;
+    Environment env{};
+    env.text = service_text_backend(&fonts);
+    env.palette = grey_palette();
+    env.pictures.by_extension = true;
+    env.pictures.game_render = true;
+    Document doc;
+    document_init(doc, env);
+    document_set_width(doc, 40);
+    CHECK(document_load(doc, "<BODY>a <FONT COLOR=\"FF40C0\">a</FONT></BODY>"));
+    CHECK(document_paint(doc));
+    const PixelSurface* page = document_surface_16(doc);
+    CHECK(page != nullptr && doc.texts.size() == 2);
+    if (page == nullptr || doc.texts.size() != 2)
+        return;
+    // The glyph inks all of its 5x8 cell: the default colour E6E6E6 is
+    // (28, 28, 28) in RGB555 and FF40C0 is (31, 8, 24).
+    CHECK(std::count(doc.canvas.pixels_16.begin(), doc.canvas.pixels_16.end(), 0x739c) == 40);
+    CHECK(std::count(doc.canvas.pixels_16.begin(), doc.canvas.pixels_16.end(), 0x7d18) == 40);
+    const TextRun& word = doc.texts[1];
+    const int32_t top = word.head.y - word.cy;
+    CHECK(page->pixels[top * html_even_pixel_pitch(*page) + word.head.x] == 0x7d18);
+    CHECK(std::all_of(doc.canvas.pixels.begin(), doc.canvas.pixels.end(), [](uint8_t index) {
+        return index == k_canvas_clear_index;
+    }));
+}
+
 } // namespace
 
 int main() {
@@ -407,6 +521,8 @@ int main() {
     test_face_fallback();
     test_coverage_threshold();
     test_fnt_script_fallback();
+    test_word_on_both_pages();
+    test_words_on_16_bit_page();
     if (g_failures != 0) {
         std::fprintf(stderr, "%d failure(s)\n", g_failures);
         return 1;

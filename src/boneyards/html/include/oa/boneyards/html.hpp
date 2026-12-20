@@ -12,7 +12,8 @@
 // words joined without whitespace), images, tables and table cells; each cell owns
 // a nested flow. Layout wraps runs into baseline-aligned lines inside a
 // rectangle; painting draws into an 8-bit off-screen canvas that the owning
-// widget blits with index 9 as the transparent key.
+// widget blits with index 9 as the transparent key. A game that sets
+// `pictures.game_render` has its pages painted into a 16-bit canvas instead.
 //
 // 3.1c draws text with Windows TrueType fonts into an 8-bit bitmap and
 // decodes PNG images for IMG sources. Here text measurement and
@@ -22,6 +23,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -31,6 +33,16 @@ namespace oa::boneyards::html {
 
 // Canvas fill index; the palette maps it to magenta for colour keying.
 inline constexpr uint8_t k_canvas_clear_index = 9;
+// 16-bit RGB555 transparent key colour (magenta) and opaque pixel bit.
+inline constexpr uint16_t k_canvas_clear_16 = 0x7c1f;
+inline constexpr uint16_t k_opaque_pixel_bit = 0x8000;
+// Height in rows of each keyed picture upload page.
+inline constexpr int32_t k_keyed_page_rows = 256;
+// Default colour-key palette index passed to PNG surface loaders.
+inline constexpr int32_t k_png_surface_key_index = 9;
+// Bounds of a page-command token buffer.
+inline constexpr int32_t k_page_command_max_words = 128;
+inline constexpr int32_t k_page_command_storage_bytes = 128;
 // Face, height and weights of the default markup font.
 inline constexpr const char* k_default_face = "ARIAL";
 inline constexpr int32_t k_default_font_height = -12;
@@ -76,6 +88,8 @@ struct TextMetrics {
     int32_t ascent;
 };
 
+struct PixelSurface;
+
 struct TextBackend {
     void* user;
     // GetTextExtentPoint32 of `length` bytes of `text`.
@@ -96,6 +110,18 @@ struct TextBackend {
         int32_t y,
         uint8_t color_index
     );
+    // The same onto the 16-bit page, in an RGB555 colour. Called only when
+    // `pictures.game_render` is set.
+    void (*draw_16)(
+        void* user,
+        PixelSurface& surface,
+        const MarkupFont& font,
+        const char* text,
+        int32_t length,
+        int32_t x,
+        int32_t y,
+        uint16_t color
+    ){};
 };
 
 // Reads a file (an IMG source); returns false when it cannot be opened.
@@ -138,18 +164,54 @@ struct TextRun {
     int32_t font;     // Document::fonts index
 };
 
-// One IMG.
+/// A 16-bit RGB555 page surface: pixels, dimensions in pixels, and an optional
+/// flush hook invoked before addressing pixels.
+struct PixelSurface {
+    uint16_t* pixels{};
+    int32_t width{};
+    int32_t height{};
+    void* flush_user{};
+    void (*flush)(void* user){};
+};
+
+/// A 16-bit game picture element filled by the game's callback.
+struct GameImage {
+    NodeHeader head{};
+    std::vector<uint16_t> bitmap;
+    int32_t source_width{};
+    int32_t source_height{};
+    int32_t width = -1;
+    int32_t height = -1;
+    std::string kind;
+    std::string param;
+    void* callback_user{};
+    void (*callback)(
+        void* user,
+        const char* kind,
+        uint16_t* bitmap,
+        int32_t width,
+        int32_t height,
+        const char* param
+    ){};
+    bool ready{};
+};
+
+// One IMG, or one game picture element.
 struct Image {
     NodeHeader head;
-    char name[k_image_name_bytes]; // SRC as given
-    std::vector<uint8_t> pixels;   // decoded rows, empty when not loaded
-    int32_t row_bytes;             // stride of pixels
-    int32_t source_width;          // PNG width
-    int32_t source_height;         // PNG height
-    int32_t width;                 // displayed width, -1 unknown
-    int32_t height;
-    bool raw_indices; // PNG palette entry 0 is black: copy indices
-    bool loaded;
+    char name[k_image_name_bytes];   // SRC as given
+    std::vector<uint8_t> pixels;     // decoded 8-bit rows, empty when not loaded
+    std::vector<uint16_t> pixels_16; // decoded 16-bit RGB555 rows for 16-bit pages
+    int32_t row_bytes{};             // stride of 8-bit pixels in bytes
+    int32_t row_pixels{};            // stride of 16-bit pixels in pixels
+    int32_t source_width{};          // decoded picture width
+    int32_t source_height{};         // decoded picture height
+    int32_t width{};                 // displayed width, -1 unknown
+    int32_t height{};
+    bool raw_indices{}; // PNG palette entry 0 is black: copy indices
+    bool loaded{};
+    bool game_picture{}; // true for a game picture element
+    GameImage game{};    // 16-bit game picture state when game_picture is true
 };
 
 // TABLE, or the one-cell table CENTER builds.
@@ -195,15 +257,20 @@ struct Flow {
     int32_t table;                      // table under construction, -1 none
 };
 
-// Off-screen 8-bit canvas and its cached text state.
+// Off-screen canvas (8-bit, and 16-bit when enabled by the rules) and its
+// cached text state.
 struct Canvas {
-    Surface surface{}; // view of pixels; pitch is width rounded up to 4
+    Surface surface{}; // view of 8-bit pixels; pitch is width rounded up to 4
     std::vector<uint8_t> pixels;
-    int32_t font; // font whose colour/space width are current, -1 none
-    bool metrics_dirty;
-    TextMetrics metrics; // font's cached height and ascent
-    int32_t space_cx;    // stock-font space width used between runs
-    int32_t space_cy;
+    PixelSurface surface_16{}; // view of 16-bit pixels; pitch is width rounded up to 2
+    std::vector<uint16_t> pixels_16;
+    int32_t font{};           // font whose colour/space width are current, -1 none
+    uint32_t bound_font{};    // active device font handle
+    uint32_t previous_font{}; // previously selected device font handle
+    bool metrics_dirty{};
+    TextMetrics metrics{}; // font's cached height and ascent
+    int32_t space_cx{};    // stock-font space width used between runs
+    int32_t space_cy{};
 };
 
 // Placeholder shimmer state shared by every image drawn without pixels.
@@ -213,11 +280,115 @@ struct Shimmer {
     uint8_t ramp[256]; // palette index per ramp step, 0 = not yet computed
 };
 
+/// Decoded GIF picture: 16-bit RGB555 pixels from the product's GIF reader.
+struct GifPicture {
+    int32_t width{};
+    int32_t height{};
+    int32_t row_pixels{}; // stride in 16-bit pixels; 0 means width
+    std::vector<uint16_t> pixels;
+    bool loaded{};
+};
+
+/// Reads a GIF through the GIF reader the product supplies, returning 16-bit
+/// samples directly.
+struct GifReader {
+    void* user{};
+    bool (*read)(void* user, const std::vector<uint8_t>& bytes, GifPicture* out){};
+};
+
+/// Supplies the 16-bit RGB555 bitmap of a game picture element.
+struct GameImageCallback {
+    void* user{};
+    void (*fill)(
+        void* user,
+        const char* kind,
+        uint16_t* bitmap,
+        int32_t width,
+        int32_t height,
+        const char* param
+    ){};
+};
+
+/// Optional device-context callbacks for markup font selection.
+struct FontDeviceHooks {
+    void* user{};
+    /// Sets the device text colour (0x00BBGGRR); null skips it.
+    void (*set_text_color)(void* user, uint32_t colorref){};
+    /// Creates or retrieves the device font handle for `font`; null leaves it 0.
+    uint32_t (*bind_font)(void* user, const MarkupFont& font){};
+    /// Selects `handle` into the device context and returns the previous handle; null skips it.
+    uint32_t (*select_object)(void* user, uint32_t handle){};
+};
+
+/// Ends the program when a picture reader does not exist yet. An unset hook
+/// ends the program naming the extension.
+struct MissingReader {
+    void* user{};
+    void (*fail)(void* user, const char* extension){};
+};
+
+/// Which picture readers, pixel depth and extra tags a game enables.
+struct PictureRules {
+    /// Largest picture side decoded, in pixels.
+    int32_t max_side = k_image_max_side;
+    /// Choose the picture reader by file extension instead of the file heading.
+    bool by_extension{};
+    /// Enable the game picture element and the 16-bit page surface.
+    bool game_render{};
+};
+
+/// Callbacks for submitting two keyed texture pages to a locked draw device.
+struct KeyedPageDevice {
+    void* user{};
+    /// Locks the draw device before submitting pages; null skips it.
+    void (*lock)(void* user){};
+    /// Submits one texture handle while the device is locked; null skips it.
+    void (*submit)(void* user, uint32_t texture_handle){};
+    /// Unlocks the draw device after submitting pages; null skips it.
+    void (*unlock)(void* user){};
+};
+
+/// Callbacks for extension-based surface loading. `alloc_slot` and the loader
+/// of every extension a page can name must be set.
+struct SurfaceExtensionHandlers {
+    void* user{};
+    /// Allocates a surface slot and returns its index, or -1 when full.
+    int32_t (*alloc_slot)(void* user){};
+    /// Loads a GAF sequence and frame into a slot; returns slot index or -1.
+    int32_t (*load_gaf)(void* user, const char* path, const char* sequence, int32_t frame){};
+    /// Loads a TSF entry into an allocated slot; returns true on success.
+    bool (*load_tsf)(
+        void* user, const char* path, const char* sequence, int32_t frame, int32_t slot
+    ){};
+    /// Loads a PCX file into an allocated slot; returns true on success.
+    bool (*load_pcx)(void* user, const char* path, int32_t slot){};
+    /// Loads a PNG file into an allocated slot with colour-key index; returns true on success.
+    bool (*load_png)(void* user, const char* path, int32_t slot, int32_t key_index){};
+    /// Loads a JPEG file into an allocated slot; returns true on success.
+    bool (*load_jpg)(void* user, const char* path, int32_t slot){};
+};
+
+/// Word list produced by boneyards_parse_page_text.
+struct PageCommandTokens {
+    const char* words[k_page_command_max_words]{};
+    char storage[k_page_command_storage_bytes]{};
+    int32_t count{};
+};
+
 struct Environment {
     TextBackend text;
     FileReader files;
     Palette palette;  // see markup_palette()
     Notifier notices; // PNG decoder warnings and errors
+    // Face of the default markup font; null or empty keeps k_default_face.
+    const char* default_face{};
+    // 16-bit game picture supplier; null leaves every game picture unfilled
+    // so the midpoint-displacement placeholder is drawn instead.
+    GameImageCallback game_images{};
+    PictureRules pictures{};
+    GifReader gif{};
+    MissingReader missing{};
+    FontDeviceHooks font_device{};
 };
 
 struct Document {
@@ -403,12 +574,20 @@ int32_t node_height(Document& doc, NodeRef node);
 /// @return true
 bool document_paint(Document& doc);
 
-/// Returns the canvas surface.
+/// Returns the 8-bit canvas surface, which stays clear when
+/// `pictures.game_render` has the page painted in 16 bits.
 ///
 /// @param doc document to read
-/// @return the canvas after document_paint or document_height, or null while
-///     there is none
+/// @return the 8-bit canvas after document_paint or document_height, or null
+///     while there is none
 const Surface* document_surface(const Document& doc);
+
+/// Returns the 16-bit canvas surface when enabled by `pictures.game_render`.
+///
+/// @param doc document to read
+/// @return the 16-bit canvas after document_paint or document_height, or null
+///     when disabled or not yet created
+const PixelSurface* document_surface_16(const Document& doc);
 
 /// Draws a flow's items into the canvas, laying the flow out over the canvas
 /// first when it has not been laid out.
@@ -506,5 +685,217 @@ void png_decoder_warning(const Environment& env, const char* file, const char* t
 /// @param file image file name, or null
 /// @param text decoder message
 void png_decoder_error(const Environment& env, const char* file, const char* text);
+
+/// Loads an image's picture file according to `env.pictures`.
+///
+/// With the default rules only PNG files are loaded (via image_load_png).
+/// With `pictures.by_extension` set, GIF files go through `env.gif` and all
+/// other extensions dispatch through boneyards_load_surface_by_extension; a
+/// reader that does not exist invokes `env.missing` or ends the program.
+///
+/// @param[in,out] doc document holding the image
+/// @param image image index
+/// @param path file to read; null does nothing
+/// @param width displayed width override; values below 1 keep the current
+///     width
+/// @param height displayed height override; values below 1 keep the current
+///     height
+/// @param href link target for the image, or null to keep the current one
+/// @return false when the file cannot be read or is not recognised; true
+///     otherwise
+bool image_load_picture(
+    Document& doc, int32_t image, const char* path, int32_t width, int32_t height, const char* href
+);
+
+// ---- 16-bit page surface, game pictures and extension dispatch ----------
+
+/// Returns the even pixel pitch of a 16-bit surface, rounding an odd width up
+/// by one pixel.
+///
+/// @param surface 16-bit surface whose width is read
+/// @return pixel stride in 16-bit pixels
+[[nodiscard]] int32_t html_even_pixel_pitch(const PixelSurface& surface) noexcept;
+
+/// Flushes the surface and returns the address of the 16-bit pixel at (x, y)
+/// using the even pixel pitch.
+///
+/// @param[in,out] surface 16-bit surface to address
+/// @param x column in pixels
+/// @param y row in pixels
+/// @return pointer to the pixel, or null when the surface has no pixels or
+///     (x, y) lies outside the surface
+[[nodiscard]] uint16_t*
+html_dib_pixel_address(PixelSurface& surface, int32_t x, int32_t y) noexcept;
+
+/// Selects a markup font into the document canvas, updating text colour,
+/// bound font handle, stock space extent and dirty metrics flag on a font
+/// change, and selecting the bound font handle when non-zero.
+///
+/// @param[in,out] doc document holding the canvas and font pool
+/// @param font font index in `doc.fonts`
+void html_select_markup_font(Document& doc, int32_t font);
+
+/// Clears the previously selected font handle stored on the document canvas.
+///
+/// @param[in,out] doc document whose canvas font handle is cleared
+void html_clear_previous_font(Document& doc) noexcept;
+
+/// Refreshes the cached text metrics of the document canvas when marked dirty
+/// and returns them.
+///
+/// @param[in,out] doc document holding the canvas; a current font must be set
+/// @return the cached height and ascent
+[[nodiscard]] const TextMetrics& html_refresh_text_metrics(Document& doc);
+
+/// Returns the cell at a table grid position, or an empty reference when
+/// outside the grid.
+///
+/// @param table table to inspect
+/// @param row row index
+/// @param column column index
+/// @return the cell reference at `(row, column)`, or `NodeRef{}`
+[[nodiscard]] NodeRef html_table_cell_at(const Table& table, int32_t row, int32_t column) noexcept;
+
+/// Builds a cell's rectangle from its left edge, bottom edge, width and
+/// height and lays the cell's nested flow out inside it.
+///
+/// @param[in,out] doc document holding the cell and its nested flow
+/// @param cell cell index in `doc.cells`
+void html_layout_cell(Document& doc, int32_t cell);
+
+/// Fills a 16-bit surface rectangle by midpoint displacement over a float
+/// height field, clamping each computed sample to [0, 1] and writing its
+/// 16-bit RGB555 shimmer colour.
+///
+/// @param[in,out] surface destination 16-bit surface
+/// @param[in,out] rows row pointers into the float height field
+/// @param[in,out] seed Park-Miller generator state
+/// @param phase current shimmer phase in [0, 1)
+/// @param origin_x x coordinate corresponding to column 0 of `rows`
+/// @param origin_y y coordinate corresponding to row 0 of `rows`
+/// @param left left column of the rectangle (inclusive)
+/// @param top top row of the rectangle (inclusive)
+/// @param right right column of the rectangle (inclusive)
+/// @param bottom bottom row of the rectangle (inclusive)
+void html_subdivide_image_placeholder(
+    PixelSurface& surface,
+    float* const* rows,
+    uint32_t* seed,
+    float phase,
+    int32_t origin_x,
+    int32_t origin_y,
+    int32_t left,
+    int32_t top,
+    int32_t right,
+    int32_t bottom
+) noexcept;
+
+/// Initialises a game picture node: resets its base header, clears its
+/// bitmap, source dimensions, callback and strings, and marks displayed sizes
+/// unknown (-1).
+///
+/// @param[out] image game picture to initialise
+void html_construct_game_image(GameImage& image) noexcept;
+
+/// Releases a game picture's bitmap and strings and resets its base header.
+///
+/// @param[in,out] image game picture to destroy
+void html_destroy_game_image(GameImage& image) noexcept;
+
+/// Prepares a game picture: clamps non-positive dimensions to 0, allocates a
+/// 16-bit bitmap, stores the kind, parameter and optional link, and invokes
+/// `callback` when non-null.
+///
+/// @param[in,out] image game picture to prepare
+/// @param kind picture kind text; null reads as empty
+/// @param width requested width in pixels; values below 1 become 0
+/// @param height requested height in pixels; values below 1 become 0
+/// @param param picture parameter text; null reads as empty
+/// @param callback_user caller context passed back to `callback`
+/// @param callback optional 16-bit bitmap filler
+/// @param href optional link target; null keeps the existing link
+/// @return true
+bool html_prepare_game_image(
+    GameImage& image,
+    const char* kind,
+    int32_t width,
+    int32_t height,
+    const char* param,
+    void* callback_user,
+    void (*callback)(
+        void* user,
+        const char* kind,
+        uint16_t* bitmap,
+        int32_t width,
+        int32_t height,
+        const char* param
+    ),
+    const char* href = nullptr
+);
+
+/// Draws a game picture into a 16-bit surface, copying its bitmap bottom-up
+/// from `(image.head.x, image.head.y)`, or painting a 16-bit
+/// midpoint-displacement placeholder when the bitmap or callback is missing.
+///
+/// @param image game picture to draw
+/// @param[in,out] surface destination 16-bit surface
+/// @param[in,out] shimmer shared placeholder animation state
+void html_draw_game_image(const GameImage& image, PixelSurface& surface, Shimmer& shimmer);
+
+/// Copies a 16-bit picture into two 256-row page buffers split horizontally,
+/// leaving `k_canvas_clear_16` as the transparent key and setting
+/// `k_opaque_pixel_bit` on every other pixel, then submits both textures to
+/// the locked draw device.
+///
+/// @param source 16-bit source picture; a null pixel pointer returns at once
+/// @param scroll_range scroll range in rows
+/// @param scroll_index current scroll position in rows; first copied row is
+///     `scroll_range - scroll_index`
+/// @param max_rows maximum number of source rows to copy
+/// @param[out] first_page left page buffer (`first_width * 256` pixels)
+/// @param first_width width of the left page in pixels
+/// @param[out] second_page right page buffer (`second_width * 256` pixels)
+/// @param second_width width of the right page in pixels
+/// @param first_texture texture handle for the left page
+/// @param second_texture texture handle for the right page
+/// @param device device lock, submit and unlock callbacks
+void html_copy_keyed_picture_pages(
+    const PixelSurface& source,
+    int32_t scroll_range,
+    int32_t scroll_index,
+    int32_t max_rows,
+    uint16_t* first_page,
+    int32_t first_width,
+    uint16_t* second_page,
+    int32_t second_width,
+    uint32_t first_texture,
+    uint32_t second_texture,
+    const KeyedPageDevice& device
+);
+
+/// Dispatches a surface load by the file name's three-character extension
+/// (`gaf`, `tsf`, `pcx`, `png`, `jpg`, case-insensitive).
+///
+/// @param path file path; null returns -1
+/// @param sequence GAF/TSF sequence name; null returns -1
+/// @param frame frame index for GAF/TSF sequences
+/// @param handlers slot allocator and per-extension loader callbacks
+/// @return allocated slot index on success, or -1 on failure or unknown
+///     extension
+[[nodiscard]] int32_t boneyards_load_surface_by_extension(
+    const char* path, const char* sequence, int32_t frame, const SurfaceExtensionHandlers& handlers
+);
+
+/// Splits a page-command line into whitespace-separated words, stopping at
+/// '#', and hands the resulting token buffer to `handler`.
+///
+/// @param text NUL-terminated command text; null yields zero words
+/// @param handler_user caller context passed back to `handler`
+/// @param handler callback receiving the populated token buffer; null skips it
+void boneyards_parse_page_text(
+    const char* text,
+    void* handler_user,
+    void (*handler)(void* user, const PageCommandTokens& tokens)
+);
 
 } // namespace oa::boneyards::html

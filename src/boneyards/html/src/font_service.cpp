@@ -5,10 +5,14 @@
 
 #include <cctype>
 #include <cstring>
+#include <type_traits>
 
+#include "internal.hpp"
 #include "oa/boneyards/html_fonts.hpp"
 
 namespace oa::boneyards::html {
+
+using detail::plot_text;
 
 namespace {
 
@@ -100,12 +104,6 @@ CachedFont open_font(const FontService& service, const MarkupFont& font) {
     return entry;
 }
 
-void plot(Surface& surface, int32_t x, int32_t y, uint8_t color) {
-    if (x < 0 || y < 0 || x >= surface.width || y >= surface.height)
-        return;
-    surface.pixels[static_cast<std::ptrdiff_t>(y) * surface.pitch + x] = color;
-}
-
 ServiceFonts& fonts_of(void* user) {
     return *static_cast<ServiceFonts*>(user);
 }
@@ -156,22 +154,28 @@ TextMetrics metrics(void* user, const MarkupFont& style) {
     return TextMetrics{font.metrics.height, font.metrics.ascent};
 }
 
+// Draws a word on the 8-bit page in a palette index or on the 16-bit page in
+// an RGB555 colour.
+template <typename Page, typename Color>
 void draw(
     void* user,
-    Surface& surface,
+    Page& surface,
     const MarkupFont& style,
     const char* text,
     int32_t length,
     int32_t x,
     int32_t y,
-    uint8_t color
+    Color color
 ) {
     ServiceFonts& fonts = fonts_of(user);
     const CachedFont& font = service_font(fonts, style);
     if (font.handle == nullptr) {
         if (fonts.fallback != nullptr) {
             const TextBackend fnt = fallback_of(fonts);
-            fnt.draw(fnt.user, surface, style, text, length, x, y, color);
+            if constexpr (std::is_same_v<Page, PixelSurface>)
+                fnt.draw_16(fnt.user, surface, style, text, length, x, y, color);
+            else
+                fnt.draw(fnt.user, surface, style, text, length, x, y, color);
         }
         return;
     }
@@ -189,11 +193,11 @@ void draw(
     for (int32_t row = 0; row < height; ++row)
         for (int32_t col = 0; col < width; ++col)
             if (fonts.coverage[static_cast<std::size_t>(row) * width + col] >= k_coverage_threshold)
-                plot(surface, x + col, y + row, color);
+                plot_text(surface, x + col, y + row, color);
     if (font.underline)
         for (int32_t row = 0; row < font.metrics.underline_rows; ++row)
             for (int32_t col = 0; col < advance; ++col)
-                plot(surface, x + col, y + font.metrics.underline_top + row, color);
+                plot_text(surface, x + col, y + font.metrics.underline_top + row, color);
 }
 
 } // namespace
@@ -230,7 +234,9 @@ bool service_fonts_usable(const ServiceFonts& fonts) {
 }
 
 TextBackend service_text_backend(ServiceFonts* fonts) {
-    return TextBackend{fonts, extent, stock_space, metrics, draw};
+    return TextBackend{
+        fonts, extent, stock_space, metrics, draw<Surface, uint8_t>, draw<PixelSurface, uint16_t>
+    };
 }
 
 } // namespace oa::boneyards::html
