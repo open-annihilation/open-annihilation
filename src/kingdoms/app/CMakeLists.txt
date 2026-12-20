@@ -2461,6 +2461,13 @@ Ticks run: 1470 of 1470.
     oa_kingdoms_ground_renderer(legacy-3d-turned "live GPU" "CPU depth fallback")
     oa_kingdoms_ground_renderer(full-3d-turned "live GPU" "CPU depth fallback")
 
+    oa_add_kingdoms_native_check(native-kingdoms-card-fidelity ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_card_fidelity.py"
+      $<TARGET_FILE:oa-game> "${oa_setup_path}")
+    if(TEST native-kingdoms-card-fidelity)
+      set_tests_properties(native-kingdoms-card-fidelity PROPERTIES TIMEOUT 300)
+    endif()
+
     function(oa_kingdoms_terrain_refusal id status message)
       set(path "${oa_kingdoms_checks}/terrain-${id}")
       file(WRITE "${path}.txt" "${message}\n")

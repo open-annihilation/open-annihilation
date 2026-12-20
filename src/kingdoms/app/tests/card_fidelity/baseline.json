@@ -1,0 +1,275 @@
+{
+  "thresholds": {
+    "hardware_2d_differing_pixels": 0,
+    "full_3d_above_two_levels_pct": 0.5,
+    "full_3d_tile_seam_pixels": 0,
+    "full_3d_luminance_ssim_min": 0.985,
+    "full_3d_aa_luminance_ssim_min": 0.97
+  },
+  "scenes": {
+    "aramon-castle-640x480": {
+      "description": "Aramon terrain, commander with shadow, selection drag lines, fog edge and HUD",
+      "width": 640,
+      "height": 480,
+      "play_width": 512,
+      "play_height": 432,
+      "renderers": {
+        "hardware-2d": {
+          "differing_pixels": 0,
+          "hud_differing_pixels": 0,
+          "battlefield_differing_pixels": 0,
+          "within_two_levels_pixels": 0,
+          "above_two_levels_pixels": 0,
+          "above_two_levels_pct": 0.0,
+          "above_two_levels_outside_one_px": 0,
+          "tile_seam_pixels": 0,
+          "max_channel_delta": 0,
+          "luminance_ssim": 1.0
+        },
+        "full-3d": {
+          "differing_pixels": 0,
+          "hud_differing_pixels": 0,
+          "battlefield_differing_pixels": 0,
+          "within_two_levels_pixels": 0,
+          "above_two_levels_pixels": 0,
+          "above_two_levels_pct": 0.0,
+          "above_two_levels_outside_one_px": 0,
+          "tile_seam_pixels": 0,
+          "max_channel_delta": 0,
+          "luminance_ssim": 1.0
+        }
+      }
+    },
+    "veruna-construction-640x480": {
+      "description": "Veruna terrain, building under construction, models with shadows, health plate and fog edge",
+      "width": 640,
+      "height": 480,
+      "play_width": 512,
+      "play_height": 432,
+      "renderers": {
+        "hardware-2d": {
+          "differing_pixels": 0,
+          "hud_differing_pixels": 0,
+          "battlefield_differing_pixels": 0,
+          "within_two_levels_pixels": 0,
+          "above_two_levels_pixels": 0,
+          "above_two_levels_pct": 0.0,
+          "above_two_levels_outside_one_px": 0,
+          "tile_seam_pixels": 0,
+          "max_channel_delta": 0,
+          "luminance_ssim": 1.0
+        },
+        "full-3d": {
+          "differing_pixels": 0,
+          "hud_differing_pixels": 0,
+          "battlefield_differing_pixels": 0,
+          "within_two_levels_pixels": 0,
+          "above_two_levels_pixels": 0,
+          "above_two_levels_pct": 0.0,
+          "above_two_levels_outside_one_px": 0,
+          "tile_seam_pixels": 0,
+          "max_channel_delta": 0,
+          "luminance_ssim": 1.0
+        }
+      }
+    },
+    "taros-alkhest-640x480": {
+      "description": "Taros terrain, Necromancer model with shadow, fog edge and HUD",
+      "width": 640,
+      "height": 480,
+      "play_width": 512,
+      "play_height": 432,
+      "renderers": {
+        "hardware-2d": {
+          "differing_pixels": 0,
+          "hud_differing_pixels": 0,
+          "battlefield_differing_pixels": 0,
+          "within_two_levels_pixels": 0,
+          "above_two_levels_pixels": 0,
+          "above_two_levels_pct": 0.0,
+          "above_two_levels_outside_one_px": 0,
+          "tile_seam_pixels": 0,
+          "max_channel_delta": 0,
+          "luminance_ssim": 1.0
+        },
+        "full-3d": {
+          "differing_pixels": 0,
+          "hud_differing_pixels": 0,
+          "battlefield_differing_pixels": 0,
+          "within_two_levels_pixels": 0,
+          "above_two_levels_pixels": 0,
+          "above_two_levels_pct": 0.0,
+          "above_two_levels_outside_one_px": 0,
+          "tile_seam_pixels": 0,
+          "max_channel_delta": 0,
+          "luminance_ssim": 1.0
+        }
+      }
+    },
+    "water-per-mare-640x480": {
+      "description": "Coastal water terrain, Zhon flying commander with shadow, fog edge and HUD",
+      "width": 640,
+      "height": 480,
+      "play_width": 512,
+      "play_height": 432,
+      "renderers": {
+        "hardware-2d": {
+          "differing_pixels": 0,
+          "hud_differing_pixels": 0,
+          "battlefield_differing_pixels": 0,
+          "within_two_levels_pixels": 0,
+          "above_two_levels_pixels": 0,
+          "above_two_levels_pct": 0.0,
+          "above_two_levels_outside_one_px": 0,
+          "tile_seam_pixels": 0,
+          "max_channel_delta": 0,
+          "luminance_ssim": 1.0
+        },
+        "full-3d": {
+          "differing_pixels": 0,
+          "hud_differing_pixels": 0,
+          "battlefield_differing_pixels": 0,
+          "within_two_levels_pixels": 0,
+          "above_two_levels_pixels": 0,
+          "above_two_levels_pct": 0.0,
+          "above_two_levels_outside_one_px": 0,
+          "tile_seam_pixels": 0,
+          "max_channel_delta": 0,
+          "luminance_ssim": 1.0
+        }
+      }
+    },
+    "zhon-lightning-640x480": {
+      "description": "Zhon terrain, monarchs in combat with spell shot in flight, models and fog edge",
+      "width": 640,
+      "height": 480,
+      "play_width": 512,
+      "play_height": 432,
+      "renderers": {
+        "hardware-2d": {
+          "differing_pixels": 0,
+          "hud_differing_pixels": 0,
+          "battlefield_differing_pixels": 0,
+          "within_two_levels_pixels": 0,
+          "above_two_levels_pixels": 0,
+          "above_two_levels_pct": 0.0,
+          "above_two_levels_outside_one_px": 0,
+          "tile_seam_pixels": 0,
+          "max_channel_delta": 0,
+          "luminance_ssim": 1.0
+        },
+        "full-3d": {
+          "differing_pixels": 0,
+          "hud_differing_pixels": 0,
+          "battlefield_differing_pixels": 0,
+          "within_two_levels_pixels": 0,
+          "above_two_levels_pixels": 0,
+          "above_two_levels_pct": 0.0,
+          "above_two_levels_outside_one_px": 0,
+          "tile_seam_pixels": 0,
+          "max_channel_delta": 0,
+          "luminance_ssim": 1.0
+        }
+      }
+    },
+    "darien-group-640x480": {
+      "description": "Book of Darien opening group of twelve units with shadows, selection rings, health plates and fog",
+      "width": 640,
+      "height": 480,
+      "play_width": 512,
+      "play_height": 432,
+      "renderers": {
+        "hardware-2d": {
+          "differing_pixels": 0,
+          "hud_differing_pixels": 0,
+          "battlefield_differing_pixels": 0,
+          "within_two_levels_pixels": 0,
+          "above_two_levels_pixels": 0,
+          "above_two_levels_pct": 0.0,
+          "above_two_levels_outside_one_px": 0,
+          "tile_seam_pixels": 0,
+          "max_channel_delta": 0,
+          "luminance_ssim": 1.0
+        },
+        "full-3d": {
+          "differing_pixels": 0,
+          "hud_differing_pixels": 0,
+          "battlefield_differing_pixels": 0,
+          "within_two_levels_pixels": 0,
+          "above_two_levels_pixels": 0,
+          "above_two_levels_pct": 0.0,
+          "above_two_levels_outside_one_px": 0,
+          "tile_seam_pixels": 0,
+          "max_channel_delta": 0,
+          "luminance_ssim": 1.0
+        }
+      }
+    },
+    "creon-keep-640x480": {
+      "description": "Iron Plague Creon terrain, Sage model with shadow, fog edge and HUD",
+      "width": 640,
+      "height": 480,
+      "play_width": 512,
+      "play_height": 432,
+      "renderers": {
+        "hardware-2d": {
+          "differing_pixels": 0,
+          "hud_differing_pixels": 0,
+          "battlefield_differing_pixels": 0,
+          "within_two_levels_pixels": 0,
+          "above_two_levels_pixels": 0,
+          "above_two_levels_pct": 0.0,
+          "above_two_levels_outside_one_px": 0,
+          "tile_seam_pixels": 0,
+          "max_channel_delta": 0,
+          "luminance_ssim": 1.0
+        },
+        "full-3d": {
+          "differing_pixels": 0,
+          "hud_differing_pixels": 0,
+          "battlefield_differing_pixels": 0,
+          "within_two_levels_pixels": 0,
+          "above_two_levels_pixels": 0,
+          "above_two_levels_pct": 0.0,
+          "above_two_levels_outside_one_px": 0,
+          "tile_seam_pixels": 0,
+          "max_channel_delta": 0,
+          "luminance_ssim": 1.0
+        }
+      }
+    },
+    "veruna-construction-1024x768": {
+      "description": "Larger 1024x768 battle with wider play area, placed HUD, construction, models and fog edge",
+      "width": 1024,
+      "height": 768,
+      "play_width": 896,
+      "play_height": 720,
+      "renderers": {
+        "hardware-2d": {
+          "differing_pixels": 0,
+          "hud_differing_pixels": 0,
+          "battlefield_differing_pixels": 0,
+          "within_two_levels_pixels": 0,
+          "above_two_levels_pixels": 0,
+          "above_two_levels_pct": 0.0,
+          "above_two_levels_outside_one_px": 0,
+          "tile_seam_pixels": 0,
+          "max_channel_delta": 0,
+          "luminance_ssim": 1.0
+        },
+        "full-3d": {
+          "differing_pixels": 0,
+          "hud_differing_pixels": 0,
+          "battlefield_differing_pixels": 0,
+          "within_two_levels_pixels": 0,
+          "above_two_levels_pixels": 0,
+          "above_two_levels_pct": 0.0,
+          "above_two_levels_outside_one_px": 0,
+          "tile_seam_pixels": 0,
+          "max_channel_delta": 0,
+          "luminance_ssim": 1.0
+        }
+      }
+    }
+  }
+}
