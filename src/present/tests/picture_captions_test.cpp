@@ -226,6 +226,75 @@ void draws_in_the_ink_given() {
     OA_CHECK(present::word_index(picture, palette, *spot) == old_word);
 }
 
+void aligns_captions_across_a_spot() {
+    const auto first_column = [](const Face& canvas) {
+        for (int32_t x = 0; x < Face::width; ++x)
+            for (int32_t y = 0; y < Face::height; ++y)
+                if (canvas.pixels[y * Face::width + x] == old_word)
+                    return x;
+        return -1;
+    };
+    const auto first_row = [](const Face& canvas) {
+        for (int32_t y = 0; y < Face::height; ++y)
+            for (int32_t x = 0; x < Face::width; ++x)
+                if (canvas.pixels[y * Face::width + x] == old_word)
+                    return y;
+        return -1;
+    };
+    const present::CaptionArea spot{4, 3, 24, 10};
+    Face left_face;
+    std::fill(left_face.pixels.begin(), left_face.pixels.end(), face);
+    OA_CHECK(
+        present::draw_caption(
+            left_face.picture(), "A", spot, present::CaptionAlign::left, {old_word, 1}, block_font()
+        )
+    );
+    Face centre_face;
+    std::fill(centre_face.pixels.begin(), centre_face.pixels.end(), face);
+    OA_CHECK(
+        present::draw_caption(
+            centre_face.picture(),
+            "A",
+            spot,
+            present::CaptionAlign::centre,
+            {old_word, 1},
+            block_font()
+        )
+    );
+    Face right_face;
+    std::fill(right_face.pixels.begin(), right_face.pixels.end(), face);
+    OA_CHECK(
+        present::draw_caption(
+            right_face.picture(),
+            "A",
+            spot,
+            present::CaptionAlign::right,
+            {old_word, 1},
+            block_font()
+        )
+    );
+    OA_CHECK(first_column(left_face) == 5);
+    OA_CHECK(first_column(centre_face) == 12);
+    OA_CHECK(first_column(right_face) == 19);
+    OA_CHECK(first_row(centre_face) == 4);
+
+    // A right-aligned caption wider than its spot clamps to the spot's left edge.
+    const present::CaptionArea narrow{4, 3, 10, 10};
+    Face wide_right;
+    std::fill(wide_right.pixels.begin(), wide_right.pixels.end(), face);
+    OA_CHECK(
+        present::draw_caption(
+            wide_right.picture(),
+            "AAA",
+            narrow,
+            present::CaptionAlign::right,
+            {old_word, 1},
+            block_font()
+        )
+    );
+    OA_CHECK(first_column(wide_right) == 5);
+}
+
 } // namespace
 
 int main() {
@@ -236,5 +305,6 @@ int main() {
     clears_a_title();
     places_captions_over_frames();
     draws_in_the_ink_given();
+    aligns_captions_across_a_spot();
     return oa::test::check_exit_status();
 }

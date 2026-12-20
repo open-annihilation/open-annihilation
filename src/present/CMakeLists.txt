@@ -27,14 +27,18 @@ if(BUILD_TESTING)
   # Register these checks by name so a focused build can select them.
   list(REMOVE_ITEM oa_present_tests
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/blit_test.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/tests/game_text_test.cpp")
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/game_text_test.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/picture_captions_test.cpp")
   add_executable(oa-present-blit-test tests/blit_test.cpp)
   target_link_libraries(oa-present-blit-test PRIVATE oa-present oa-options)
   add_test(NAME present-blit COMMAND oa-present-blit-test)
   add_executable(oa-present-game-text-test tests/game_text_test.cpp)
   target_link_libraries(oa-present-game-text-test PRIVATE oa-present oa-options oa-test-support)
   add_test(NAME present-game-text COMMAND oa-present-game-text-test)
-  set_tests_properties(present-blit present-game-text PROPERTIES TIMEOUT 120)
+  add_executable(oa-present-picture-captions-test tests/picture_captions_test.cpp)
+  target_link_libraries(oa-present-picture-captions-test PRIVATE oa-present oa-options oa-test-support)
+  add_test(NAME present-picture-captions COMMAND oa-present-picture-captions-test)
+  set_tests_properties(present-blit present-game-text present-picture-captions PROPERTIES TIMEOUT 120)
 
   foreach(test_source IN LISTS oa_present_tests)
     # tests/<case>_test.cpp builds oa-present-<case>-test, run as
@@ -50,7 +54,6 @@ if(BUILD_TESTING)
   target_link_libraries(oa-present-gaf-sprites-test PRIVATE oa-formats-gaf)
   target_link_libraries(oa-present-font-raster-test PRIVATE oa-test-support)
   target_link_libraries(oa-present-typed-text-test PRIVATE oa-test-support)
-  target_link_libraries(oa-present-picture-captions-test PRIVATE oa-test-support)
   # The installed game's GAF files (compared with the GAF reader), palette
   # tables and PCX images.
   foreach(test_case IN ITEMS gaf-sprites palette-tables pcx)

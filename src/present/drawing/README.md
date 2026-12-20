@@ -21,6 +21,7 @@ Target `oa-present-drawing` (header only), namespace
 | `rle.hpp` | The row-command decoders (plain, blended, shaded, remapped), the encoder (`emit_literal_runs`, `emit_repeat_runs`, `encode_rle_row`, `encode_rle_sprite`) and the keyed table copies (`copy_rect_blended`, `remap_under_mask`, `copy_rect_shaded`). 8-bit pixels. |
 | `sprite.hpp` | `place_sprite`, `draw_sprite`, `draw_sprite_blended`, `draw_sprite_lit`, `draw_sprite_shadow`, `draw_sprite_opaque`, `draw_sprite_gray`, `erase_sprite_dithered`. |
 | `display.hpp` | `lock_display_surface`, `unlock_display_surface`, `set_active_surface`, `clear_surface`, `with_target`. |
+| `caption_layout.hpp` | `GlyphSource`, `WrappableGlyphSource`, `advance_pen`, `resolve_span_align`, `align_span`, `measure_caption`, `fit_caption_line`, `wrap_caption_in_place`, `wrapped_caption_height`, `layout_caption_box`, `fit_glyph_prefix`, `fit_glyph_tail`, `wrap_glyph_rows`. |
 
 ## What a caller chooses
 

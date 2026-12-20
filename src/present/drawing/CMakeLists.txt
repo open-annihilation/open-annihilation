@@ -7,6 +7,7 @@
 add_library(oa-present-drawing INTERFACE)
 add_library(oa::present::drawing ALIAS oa-present-drawing)
 target_include_directories(oa-present-drawing INTERFACE include)
+target_link_libraries(oa-present-drawing INTERFACE oa-base-text)
 target_compile_features(oa-present-drawing INTERFACE cxx_std_20)
 
 if(BUILD_TESTING)

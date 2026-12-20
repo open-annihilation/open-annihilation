@@ -3,6 +3,8 @@
 
 #include "oa/present/display.hpp"
 
+#include "oa/present/game_text.hpp"
+
 #include "oa/present/blit.hpp"
 #include "oa/present/display_tables.hpp"
 #include "oa/present/palette_tables.hpp"
@@ -251,25 +253,10 @@ uint8_t font_height(const uint8_t* font) noexcept {
 }
 
 int32_t measure_text_width(const uint8_t* font, const char* text) noexcept {
-    constexpr std::size_t first_char_offset = 3;
-    constexpr std::size_t glyph_table_offset = 4;
-    int32_t width = 0;
     if (text == nullptr || font == nullptr) {
         return 0;
     }
-    const uint8_t first = font[first_char_offset];
-    for (const auto* p = reinterpret_cast<const uint8_t*>(text); *p != 0 && *p != '\n'; ++p) {
-        if (*p < first) {
-            continue;
-        }
-        const std::size_t slot =
-            glyph_table_offset + static_cast<std::size_t>((*p - first) & 0xFFFF) * 2;
-        const uint16_t glyph = static_cast<uint16_t>(font[slot] | (font[slot + 1] << 8));
-        if (glyph != 0) {
-            width += font[glyph];
-        }
-    }
-    return width;
+    return drawing::measure_caption(FntGlyphSource{font}, text, '\n').width;
 }
 
 void reset_view_defaults(DisplayContext& display) noexcept {

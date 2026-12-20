@@ -3,7 +3,6 @@
 
 #include "oa/present/game_text.hpp"
 
-#include "oa/base/text/line_break.hpp"
 #include "oa/base/threads.hpp"
 #include "oa/present/blit.hpp"
 
@@ -692,14 +691,6 @@ modern_text_advance(std::string_view text, TextFace face, int32_t scale, int32_t
 
 namespace {
 
-/// One character of a line the modern fonts drew: its bytes and where the
-/// pen stands after it.
-struct DrawnCharacter {
-    std::size_t offset{}; ///< its first byte
-    std::size_t bytes{};  ///< its bytes
-    int32_t end{};        ///< the pen's column after it, from the line's start
-};
-
 /// Draws a line once and lists its characters with the pen after each.
 ///
 /// @param text UTF-8 text
@@ -707,9 +698,9 @@ struct DrawnCharacter {
 /// @param scale screen pixels to a game pixel
 /// @param size the text size, in percent
 /// @return the characters; none when the modern fonts cannot draw the text
-std::vector<DrawnCharacter>
+std::vector<drawing::GlyphEnd>
 drawn_characters(std::string_view text, TextFace face, int32_t scale, int32_t size) {
-    std::vector<DrawnCharacter> characters;
+    std::vector<drawing::GlyphEnd> characters;
     if (installed_hooks.draw == nullptr || text.empty())
         return characters;
     const auto mask = installed_hooks.draw(
@@ -745,29 +736,14 @@ int32_t border_reach(int32_t scale, int32_t size) {
 
 std::size_t
 modern_text_fit(std::string_view text, TextFace face, int32_t scale, int32_t size, int32_t width) {
-    std::size_t fitted = 0;
-    for (const DrawnCharacter& character : drawn_characters(text, face, scale, size)) {
-        if (character.end > width)
-            break;
-        fitted = character.offset + character.bytes;
-    }
-    return fitted;
+    const auto characters = drawn_characters(text, face, scale, size);
+    return drawing::fit_glyph_prefix(characters, width);
 }
 
 std::size_t
 modern_text_tail(std::string_view text, TextFace face, int32_t scale, int32_t size, int32_t width) {
     const auto characters = drawn_characters(text, face, scale, size);
-    if (characters.empty())
-        return 0;
-    // The tail from a character takes the pen's columns from the end of the
-    // one before it to the line's end.
-    const int32_t end = characters.back().end;
-    for (std::size_t index = 0; index < characters.size(); ++index) {
-        const int32_t start = index == 0 ? 0 : characters[index - 1].end;
-        if (end - start <= width)
-            return characters[index].offset;
-    }
-    return characters.back().offset;
+    return drawing::fit_glyph_tail(characters, width);
 }
 
 std::optional<TextUnderline> modern_text_underline(
@@ -789,7 +765,7 @@ std::optional<TextUnderline> modern_text_underline(
     // the pen after its own last character.
     int32_t left = 0;
     std::optional<int32_t> right;
-    for (const DrawnCharacter& character : drawn_characters(text, face, scale, size)) {
+    for (const drawing::GlyphEnd& character : drawn_characters(text, face, scale, size)) {
         if (character.offset + character.bytes <= from)
             left = character.end;
         else if (character.offset < to)
@@ -816,32 +792,9 @@ modern_text_rows(std::string_view text, TextFace face, int32_t scale, int32_t si
         return rows;
     }
     const int32_t room = width - border_reach(scale, size);
-    std::size_t offset = 0;
-    while (offset < text.size()) {
-        // The row's first character, and the pen where the row starts.
-        const auto first = std::lower_bound(
-            characters.begin(),
-            characters.end(),
-            offset,
-            [](const DrawnCharacter& character, std::size_t at) { return character.offset < at; }
-        );
-        const int32_t start = first == characters.begin() ? 0 : std::prev(first)->end;
-        const auto row =
-            oa::base::text::first_row(text.substr(offset), [&](std::string_view start_of_row) {
-                const std::size_t ends = offset + start_of_row.size();
-                const auto last = std::lower_bound(
-                    first,
-                    characters.end(),
-                    ends,
-                    [](const DrawnCharacter& character, std::size_t at) {
-                        return character.offset + character.bytes < at;
-                    }
-                );
-                return last == characters.end() || last->end - start <= room;
-            });
-        rows.push_back({offset, row.bytes});
-        offset += row.next;
-    }
+    drawing::wrap_glyph_rows(text, characters, room, [&](const drawing::CaptionRow& row) {
+        rows.push_back(row);
+    });
     return rows;
 }
 

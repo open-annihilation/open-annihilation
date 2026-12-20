@@ -10,18 +10,23 @@
 // not have, and must keep it.
 #include "oa/present/blit.hpp"
 #include "oa/present/display.hpp"
+#include "oa/present/drawing/caption_layout.hpp"
 #include "oa/present/drawing/copy.hpp"
 #include "oa/present/drawing/display.hpp"
 #include "oa/present/drawing/rle.hpp"
 #include "oa/present/drawing/sprite.hpp"
 #include "oa/present/drawing/surface.hpp"
+#include "oa/present/game_text.hpp"
 #include "oa/present/rle.hpp"
 #include "oa/present/surface.hpp"
 
 #include "oa/test/check.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
+#include <string>
 #include <vector>
 
 namespace {
@@ -706,6 +711,133 @@ void check_band_and_display_target() {
     oa::present::bind_display(nullptr);
 }
 
+void check_caption_layout() {
+    // Wrapping 32-bit pen step and alignment along one axis.
+    OA_CHECK(drawing::advance_pen(10, -3) == 7);
+    OA_CHECK(
+        drawing::advance_pen(std::numeric_limits<int32_t>::max(), 1) ==
+        std::numeric_limits<int32_t>::min()
+    );
+    OA_CHECK(drawing::resolve_span_align(true, true) == drawing::SpanAlign::near);
+    OA_CHECK(drawing::resolve_span_align(true, false) == drawing::SpanAlign::near);
+    OA_CHECK(drawing::resolve_span_align(false, true) == drawing::SpanAlign::far);
+    OA_CHECK(drawing::resolve_span_align(false, false) == drawing::SpanAlign::centre);
+    OA_CHECK(drawing::align_span(10, 40, 12, drawing::SpanAlign::near) == 10);
+    OA_CHECK(drawing::align_span(10, 40, 12, drawing::SpanAlign::centre) == 24);
+    OA_CHECK(drawing::align_span(10, 40, 12, drawing::SpanAlign::far) == 38);
+    OA_CHECK(drawing::align_span(10, 8, 12, drawing::SpanAlign::far, false) == 6);
+    OA_CHECK(drawing::align_span(10, 8, 12, drawing::SpanAlign::far, true) == 10);
+    OA_CHECK(drawing::align_span(10, 8, 12, drawing::SpanAlign::centre, true) == 8);
+
+    // TA 1-bit FNT glyph source: height at byte 0, first code at byte 3,
+    // 16-bit glyph offsets from byte 4.
+    std::array<uint8_t, 32> fnt{};
+    fnt[0] = 9;
+    fnt[3] = 'A';
+    // Glyph 'A' at offset 16 (width 5), 'B' absent (0), 'C' at offset 18 (width 7).
+    fnt[4] = 16;
+    fnt[8] = 18;
+    fnt[16] = 5;
+    fnt[18] = 7;
+    const oa::present::FntGlyphSource fnt_source{fnt.data()};
+    const auto fnt_extent = drawing::measure_caption(fnt_source, "@ABC\nA", '\n');
+    OA_CHECK(fnt_extent.width == 12 && fnt_extent.height == 9);
+    OA_CHECK(oa::present::measure_text_width(fnt.data(), "@ABC\nA") == 12);
+    OA_CHECK(drawing::measure_caption(fnt_source, "AC").width == 12);
+
+    // Wrappable glyph source with kerning and distinct line spacing.
+    struct MockSource {
+        int32_t advance_at(const char* at, bool include_end) const {
+            const int32_t base = *at == ' ' ? 2 : 4;
+            const int32_t pair = (include_end || at[1] != '\0') && *at == 'A' && at[1] == 'B' ? -1
+                                 : (include_end && *at == 'B' && at[1] == '\0')               ? 2
+                                                                                              : 0;
+            return base + pair;
+        }
+
+        int32_t wrap_advance_at(const char* at) const {
+            if (*at == '\n')
+                return 0;
+            return *at == ' ' ? 2 : 4;
+        }
+
+        int32_t line_height() const noexcept { return 6; }
+
+        int32_t wrapped_line_spacing() const noexcept { return 9; }
+    };
+
+    static_assert(drawing::WrappableGlyphSource<MockSource>);
+    const MockSource source{};
+
+    const auto measured = drawing::measure_caption(source, "AB");
+    OA_CHECK(measured.width == 7 && measured.height == 6);
+    const auto fitted = drawing::fit_caption_line(source, "AB\nC", 10, true);
+    OA_CHECK(*fitted.end == '\n' && fitted.count == 2 && fitted.width == 7);
+    const auto fitted_end = drawing::fit_caption_line(source, "AB", 10, true);
+    OA_CHECK(*fitted_end.end == '\0' && fitted_end.count == 2 && fitted_end.width == 9);
+    const auto overflow = drawing::fit_caption_line(source, "AB", 8, true);
+    OA_CHECK(*overflow.end == '\0' && overflow.count == 1 && overflow.width == 8);
+
+    std::string empty;
+    OA_CHECK(drawing::wrap_caption_in_place(source, 0, empty.data()) == 0);
+    OA_CHECK(drawing::wrap_caption_in_place(source, 10, nullptr) == 0);
+    OA_CHECK(drawing::wrap_caption_in_place(source, 10, empty.data()) == 1);
+    std::string too_wide = "ABCD";
+    OA_CHECK(drawing::wrap_caption_in_place(source, 10, too_wide.data()) == 0);
+    std::string words = "AA BB\nCC";
+    OA_CHECK(drawing::wrap_caption_in_place(source, 11, words.data()) == 3);
+    OA_CHECK(words == "AA\nBB\nCC");
+    OA_CHECK(drawing::wrapped_caption_height(1, 6, 9) == 6);
+    OA_CHECK(drawing::wrapped_caption_height(3, 6, 9) == 24);
+    OA_CHECK(drawing::wrapped_caption_height(0, 6, 9) == -3);
+
+    struct Emitted {
+        int32_t x{};
+        int32_t y{};
+        std::string text{};
+    };
+
+    std::vector<Emitted> lines;
+    const drawing::CaptionBoxStyle style{drawing::SpanAlign::far, drawing::SpanAlign::near, true};
+    drawing::layout_caption_box(
+        source,
+        5,
+        2,
+        11,
+        20,
+        "AA BB",
+        style,
+        [&](int32_t col, int32_t row, const char* line, int32_t count) {
+            lines.push_back({col, row, std::string(line, static_cast<std::size_t>(count))});
+        }
+    );
+    OA_CHECK(lines.size() == 2);
+    OA_CHECK(lines[0].x == 8 && lines[0].y == 2 && lines[0].text == "AA");
+    OA_CHECK(lines[1].x == 6 && lines[1].y == 11 && lines[1].text == "BB");
+
+    // Positioned glyph runs: prefix fit, tail fit and line-broken rows.
+    const std::string_view phrase = "ab cd";
+    const std::array<drawing::GlyphEnd, 5> glyphs{{
+        {0, 1, 3},
+        {1, 1, 6},
+        {2, 1, 8},
+        {3, 1, 11},
+        {4, 1, 14},
+    }};
+    OA_CHECK(drawing::fit_glyph_prefix(glyphs, 7) == 2);
+    OA_CHECK(drawing::fit_glyph_prefix(glyphs, 14) == 5);
+    OA_CHECK(drawing::fit_glyph_prefix(glyphs, 2) == 0);
+    OA_CHECK(drawing::fit_glyph_tail({}, 10) == 0);
+    OA_CHECK(drawing::fit_glyph_tail(glyphs, 14) == 0);
+    OA_CHECK(drawing::fit_glyph_tail(glyphs, 6) == 3);
+    OA_CHECK(drawing::fit_glyph_tail(glyphs, 1) == 4);
+    std::vector<std::string_view> rows;
+    drawing::wrap_glyph_rows(phrase, glyphs, 8, [&](const drawing::CaptionRow& row) {
+        rows.push_back(phrase.substr(row.offset, row.bytes));
+    });
+    OA_CHECK(rows.size() == 2 && rows[0] == "ab" && rows[1] == "cd");
+}
+
 } // namespace
 
 int main() {
@@ -720,5 +852,6 @@ int main() {
     check_leaf_and_other_form();
     check_game_entry_points();
     check_band_and_display_target();
+    check_caption_layout();
     return oa::test::check_exit_status();
 }

@@ -464,6 +464,7 @@ void draws_through_the_hooks() {
     drawn.settings.style.background = false;
     const std::string mixed = "a" + std::string(sun) + "b";
     OA_CHECK(present::modern_text_fit(mixed, present::TextFace::label, 1, full, 9) == mixed.size());
+    OA_CHECK(drawn.scale == 1 && drawn.size == full);
     OA_CHECK(present::modern_text_fit(mixed, present::TextFace::label, 1, full, 8) == 4);
     OA_CHECK(present::modern_text_fit(mixed, present::TextFace::label, 1, full, 2) == 0);
     // A size past the setting's range reaches the fonts held to it.
@@ -720,7 +721,7 @@ void underlines_a_stretch() {
     // Twice the scale, twice the thickness.
     const auto scaled =
         present::modern_text_underline("abcd", present::TextFace::label, 2, full, 0, 1);
-    OA_CHECK(scaled && scaled->thickness == 2);
+    OA_CHECK(scaled && scaled->thickness == 2 && drawn.scale == 2 && drawn.size == full);
     OA_CHECK(!underline("abcd", 2, 2) && !underline("abcd", 4, 6) && !underline("", 0, 1));
     present::set_game_text_hooks({});
 }

@@ -11,6 +11,7 @@
 // saved game or what a shared game sends.
 #pragma once
 
+#include "oa/present/drawing/caption_layout.hpp"
 #include "oa/present/surface.hpp"
 #include "oa/present/text_style.hpp"
 
@@ -486,11 +487,41 @@ struct TextUnderline {
     std::size_t to
 );
 
-/// Where one row of a broken line lies in its text.
-struct TextRowSpan {
-    std::size_t offset{}; ///< the row's first byte
-    std::size_t bytes{};  ///< the row's bytes, the spaces it was broken at left out
+/// Glyph source reading advances and line height from a 1-bit FNT font record.
+///
+/// Byte 0 holds the line height, byte 3 the first character code, and byte 4
+/// starts the 16-bit little-endian glyph offset table where each present glyph
+/// begins with its pixel width byte.
+struct FntGlyphSource {
+    const uint8_t* font{}; ///< non-null 1-bit FNT font record
+
+    /// Returns the pixel width of the character at `at`, or 0 when absent.
+    ///
+    /// @param at current byte in the zero-terminated text
+    /// @return glyph width in pixels
+    [[nodiscard]] int32_t advance_at(const char* at, bool) const noexcept {
+        constexpr std::size_t first_char_offset = 3;
+        constexpr std::size_t glyph_table_offset = 4;
+        const auto byte = static_cast<uint8_t>(*at);
+        const uint8_t first = font[first_char_offset];
+        if (byte < first)
+            return 0;
+        const std::size_t slot =
+            glyph_table_offset + static_cast<std::size_t>((byte - first) & 0xFFFFU) * 2;
+        const uint16_t glyph = static_cast<uint16_t>(font[slot] | (font[slot + 1] << 8));
+        return glyph != 0 ? font[glyph] : 0;
+    }
+
+    /// Returns the font's single-line height in pixels.
+    ///
+    /// @return line height from byte 0 of the font record
+    [[nodiscard]] int32_t line_height() const noexcept { return font[0]; }
 };
+
+static_assert(drawing::GlyphSource<FntGlyphSource>);
+
+/// Where one row of a broken line lies in its text.
+using TextRowSpan = drawing::CaptionRow;
 
 /// Breaks a line of modern text into rows no wider than a width, as
 /// modern_text draws them with the borders the settings choose.

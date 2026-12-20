@@ -5,6 +5,8 @@
 // read, and each caption painted over its spot of an 8-bit picture.
 #include "oa/present/picture_captions.hpp"
 
+#include "oa/present/drawing/caption_layout.hpp"
+
 #include <algorithm>
 #include <array>
 #include <charconv>
@@ -422,14 +424,19 @@ bool draw_caption(
         return false;
     const auto& [drawn_line, box] = *line;
     const int32_t outline = 2 * outline_pixels;
-    const int32_t free_columns = spot->width - (box.width + outline);
-    const int32_t left = spot->x + outline_pixels +
-                         (align == CaptionAlign::left    ? 0
-                          : align == CaptionAlign::right ? std::max(free_columns, 0)
-                                                         : free_columns / 2) -
-                         box.left;
+    const auto horizontal = align == CaptionAlign::left    ? drawing::SpanAlign::near
+                            : align == CaptionAlign::right ? drawing::SpanAlign::far
+                                                           : drawing::SpanAlign::centre;
+    const int32_t left =
+        drawing::align_span(
+            spot->x + outline_pixels, spot->width, box.width + outline, horizontal, true
+        ) -
+        box.left;
     const int32_t top =
-        spot->y + outline_pixels + (spot->height - (box.height + outline)) / 2 - box.top;
+        drawing::align_span(
+            spot->y + outline_pixels, spot->height, box.height + outline, drawing::SpanAlign::centre
+        ) -
+        box.top;
     const auto covered = [&drawn_line](int32_t x, int32_t y) {
         return x >= 0 && y >= 0 && x < drawn_line.width && y < drawn_line.height &&
                drawn_line.alpha[static_cast<std::size_t>(y) * drawn_line.width + x] != 0;
