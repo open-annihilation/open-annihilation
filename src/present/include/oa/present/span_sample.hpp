@@ -3,10 +3,10 @@
 
 #pragma once
 
-// Texel samplers and depth-plane sprite compositing. The row samplers read a
-// 64 KiB texture addressed by 16.16 (u, v) coordinates whose row stride is
-// fixed per sampler; the sprite compositors treat Sprite::aux as an 8-bit
-// depth plane of the same size as the pixels.
+// Segment resampling and depth-plane sprite compositing. The textured row
+// and span samplers shared by every game's model draw live in
+// oa/present/drawing/span_sample.hpp; the sprite compositors here treat
+// Sprite::aux as an 8-bit depth plane of the same size as the pixels.
 
 #include "oa/present/surface.h"
 
@@ -39,94 +39,6 @@ void sample_surface_line(
     int32_t x1,
     int32_t y1,
     uint32_t count
-) noexcept;
-
-/// Writes texels from a 128x512 texture along a 16.16 (u, v) walk.
-///
-/// Each texel is read at row v >> 16 (masked to the texture height) and
-/// column u >> 16, then (u, v) steps by (du, dv).
-///
-/// @param[out] out `count` output bytes
-/// @param texture 64 KiB texture, 128 bytes per row
-/// @param count number of texels
-/// @param u start column in 16.16
-/// @param v start row in 16.16
-/// @param du column step per texel in 16.16
-/// @param dv row step per texel in 16.16
-void sample_texture_row_w128(
-    uint8_t* out,
-    const uint8_t* texture,
-    uint32_t count,
-    uint32_t u,
-    uint32_t v,
-    uint32_t du,
-    uint32_t dv
-) noexcept;
-
-/// Writes texels from a 64x1024 texture along a 16.16 (u, v) walk.
-///
-/// Each texel is read at row v >> 16 (masked to the texture height) and
-/// column u >> 16, then (u, v) steps by (du, dv).
-///
-/// @param[out] out `count` output bytes
-/// @param texture 64 KiB texture, 64 bytes per row
-/// @param count number of texels
-/// @param u start column in 16.16
-/// @param v start row in 16.16
-/// @param du column step per texel in 16.16
-/// @param dv row step per texel in 16.16
-void sample_texture_row_w64(
-    uint8_t* out,
-    const uint8_t* texture,
-    uint32_t count,
-    uint32_t u,
-    uint32_t v,
-    uint32_t du,
-    uint32_t dv
-) noexcept;
-
-/// Writes texels from a 32x2048 texture along a 16.16 (u, v) walk.
-///
-/// Each texel is read at row v >> 16 (masked to the texture height) and
-/// column u >> 16, then (u, v) steps by (du, dv).
-///
-/// @param[out] out `count` output bytes
-/// @param texture 64 KiB texture, 32 bytes per row
-/// @param count number of texels
-/// @param u start column in 16.16
-/// @param v start row in 16.16
-/// @param du column step per texel in 16.16
-/// @param dv row step per texel in 16.16
-void sample_texture_row_w32(
-    uint8_t* out,
-    const uint8_t* texture,
-    uint32_t count,
-    uint32_t u,
-    uint32_t v,
-    uint32_t du,
-    uint32_t dv
-) noexcept;
-
-/// Writes texels from a 16x4096 texture along a 16.16 (u, v) walk.
-///
-/// Each texel is read at row v >> 16 (masked to the texture height) and
-/// column u >> 16, then (u, v) steps by (du, dv).
-///
-/// @param[out] out `count` output bytes
-/// @param texture 64 KiB texture, 16 bytes per row
-/// @param count number of texels
-/// @param u start column in 16.16
-/// @param v start row in 16.16
-/// @param du column step per texel in 16.16
-/// @param dv row step per texel in 16.16
-void sample_texture_row_w16(
-    uint8_t* out,
-    const uint8_t* texture,
-    uint32_t count,
-    uint32_t u,
-    uint32_t v,
-    uint32_t du,
-    uint32_t dv
 ) noexcept;
 
 /// Depth-composites the non-key pixels of one depth-plane sprite into another.

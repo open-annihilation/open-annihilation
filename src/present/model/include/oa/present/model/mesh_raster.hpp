@@ -22,22 +22,8 @@
 
 namespace oa::present::model {
 
-// One scanline of a projected quad. Same 0x28-byte layout as
-// present::PolygonSpanRow.
-struct MeshSpanRow {
-    int32_t left{};
-    int32_t right{};  // exclusive
-    int32_t u_left{}; // 16.16
-    int32_t v_left{};
-    int32_t u_right{};
-    int32_t v_right{};
-    int32_t depth_left{}; // 16.16
-    int32_t depth_right{};
-    int32_t shade_left{}; // 16.16 shade-table row
-    int32_t shade_right{};
-};
-
-static_assert(sizeof(MeshSpanRow) == 0x28);
+// One scanline of a projected quad: the shared span row.
+using MeshSpanRow = drawing::PolygonSpanRow;
 
 // Texture coordinate of one quad corner, in texels.
 struct TexturePoint {

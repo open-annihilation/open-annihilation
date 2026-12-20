@@ -187,12 +187,12 @@ void test_span_clip() {
     MeshSpanRow row{};
     row.left = -4;
     row.right = 12;
-    row.u_left = 0;
-    row.u_right = 16 << 16;
-    row.v_left = 2 << 16;
-    row.v_right = 2 << 16;
-    row.depth_left = 3 << 16;
-    row.depth_right = 3 << 16;
+    row.left_u = 0;
+    row.right_u = 16 << 16;
+    row.left_v = 2 << 16;
+    row.right_v = 2 << 16;
+    row.left_depth = 3 << 16;
+    row.right_depth = 3 << 16;
     sample_mesh_span(1, row, target.sprite, texture.sprite);
     CHECK(row.left == 0);
     CHECK(row.right == 7);

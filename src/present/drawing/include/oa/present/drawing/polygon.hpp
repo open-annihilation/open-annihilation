@@ -73,6 +73,14 @@ constexpr uint32_t fixed(int32_t value) noexcept {
 
 } // namespace polygon
 
+/// The dividing step rule for edges and spans: each difference is divided by
+/// the extent, truncated toward zero.
+/// @param extent rows or columns the difference is spread over, above zero
+/// @return the rule turning a difference into its per-row or per-column step
+constexpr auto divide_steps(int32_t extent) noexcept {
+    return [extent](int32_t delta) noexcept { return delta / extent; };
+}
+
 /// Walks backwards for the left crossings and forwards for the right ones.
 /// Each side starts in the first output row, even on a vertically clipped face.
 /// @param[out] rows span table starting at the first visible line

@@ -3,6 +3,8 @@
 
 #include "oa/kingdoms/present/core/polygon.hpp"
 
+#include "oa/present/drawing/span_sample.hpp"
+
 #include <array>
 #include <cmath>
 #include <bit>
@@ -153,52 +155,44 @@ void ui_hud_project_overlay_span(
 
 namespace {
 
-/// Steps the texture and depth at the original span width, then crops the line.
-template <bool shifted>
-void sample_face(PolygonSpanRow& row, FaceLine line, FaceTexture texture, int32_t width) {
-    const auto extent = static_cast<int32_t>(uint32_t(row.right) - uint32_t(row.left));
-    if (extent <= 0)
-        return;
-    const auto rounded = face_step(extent);
-    const auto step = [&](int32_t a, int32_t b) {
-        const auto delta = static_cast<int32_t>(uint32_t(b) - uint32_t(a));
-        return static_cast<uint32_t>(shifted ? rounded(delta) : delta / extent);
-    };
-    const auto du = step(row.left_u, row.right_u);
-    const auto dv = step(row.left_v, row.right_v);
-    const auto dz = step(row.left_depth, row.right_depth);
-    const auto ds = shifted ? 0u : step(row.left_shade, row.right_shade);
-    if (line.left != line.right) {
-        if (row.left < line.left) {
-            const auto skip = uint32_t(line.left) - uint32_t(row.left);
-            const auto advance = [skip](int32_t start, uint32_t delta) {
-                return static_cast<int32_t>(uint32_t(start) + skip * delta);
-            };
-            row.left_u = advance(row.left_u, du);
-            row.left_v = advance(row.left_v, dv);
-            row.left_depth = advance(row.left_depth, dz);
-            row.left_shade = advance(row.left_shade, ds);
-            row.left = line.left;
-        }
-        row.right = std::min(row.right, line.right);
-    }
-    uint32_t u = row.left_u, v = row.left_v, z = row.left_depth, s = row.left_shade;
-    const bool strict = shifted && texture.shades.empty();
-    for (auto x = row.left; x < row.right; ++x, u += du, v += dv, z += dz, s += ds) {
-        const auto d = static_cast<uint8_t>(z >> 16);
-        if (line.depth && (line.depth[x] > d || (strict && line.depth[x] == d)))
-            continue;
+/// Finds one texel of a face texture, refusing coordinates outside it.
+auto face_address(FaceTexture texture, int32_t width) {
+    return [texture, width](uint32_t u, uint32_t v) {
         const auto source = (v >> 16) * static_cast<uint32_t>(width) + (u >> 16);
         if (source >= texture.samples.size())
             throw std::runtime_error("Model texture coordinate out of bounds.");
-        const auto sample = texture.samples[source];
-        if (sample == texture.key)
-            continue;
-        const auto level = shifted ? texture.level : static_cast<uint8_t>(s >> 16);
-        line.pixels[x] = face_shade(texture.shades, level, sample);
-        if (line.depth)
-            line.depth[x] = d;
-    }
+        return texture.samples[source];
+    };
+}
+
+/// Samples one face span through the shared span sampler, with this game's
+/// texture bounds, transparent index and shade rule.
+template <bool shifted>
+void draw_face_span(PolygonSpanRow& row, FaceLine line, FaceTexture texture, int32_t width) {
+    const auto address = face_address(texture, width);
+    const auto shade = [texture](uint8_t sample, uint32_t shade_value) {
+        const auto level = shifted ? texture.level : drawing::span_shade_level(shade_value);
+        return face_shade(texture.shades, level, sample);
+    };
+    const drawing::TexturedSpanSource<uint8_t, decltype(address), decltype(shade)> source{
+        address, shade, texture.key, true, !shifted, shifted && texture.shades.empty()
+    };
+    const auto sample = [&](auto step) {
+        drawing::sample_textured_span(
+            row,
+            line.pixels,
+            line.depth,
+            line.left,
+            line.right,
+            line.left != line.right,
+            source,
+            step
+        );
+    };
+    if constexpr (shifted)
+        sample(face_step);
+    else
+        sample(drawing::divide_steps);
 }
 
 } // namespace
@@ -206,13 +200,13 @@ void sample_face(PolygonSpanRow& row, FaceLine line, FaceTexture texture, int32_
 void ui_hud_overlay_span_edge(
     PolygonSpanRow& row, FaceLine line, FaceTexture texture, int32_t width
 ) {
-    sample_face<false>(row, line, texture, width);
+    draw_face_span<false>(row, line, texture, width);
 }
 
 void ui_hud_overlay_span_case(
     PolygonSpanRow& row, FaceLine line, FaceTexture texture, uint8_t shift
 ) {
-    sample_face<true>(row, line, texture, static_cast<int32_t>(1u << (shift & 31)));
+    draw_face_span<true>(row, line, texture, static_cast<int32_t>(1u << (shift & 31)));
 }
 
 void ui_hud_build_overlay_span(

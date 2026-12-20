@@ -114,26 +114,6 @@ void run_error_walk(
     }
 }
 
-template <unsigned RowShift>
-void sample_texture_row(
-    uint8_t* out,
-    const uint8_t* texture,
-    uint32_t count,
-    uint32_t u,
-    uint32_t v,
-    uint32_t du,
-    uint32_t dv
-) noexcept {
-    // Row index bits of v land at bit 16 + (16 - RowShift) of the offset.
-    constexpr uint32_t row_mask = ~0u << (fixed_shift + 16 - RowShift);
-    for (; count != 0; --count) {
-        const uint32_t offset = (((v << (16 - RowShift)) & row_mask) + u) >> fixed_shift;
-        v += dv;
-        u += du;
-        *out++ = texture[offset];
-    }
-}
-
 } // namespace
 
 void sample_surface_line(
@@ -207,54 +187,6 @@ void sample_surface_line(
     s.x_carry = x_dir;
     s.y_carry = y_unit;
     run_stepper(out, origin, start, s, count);
-}
-
-void sample_texture_row_w128(
-    uint8_t* out,
-    const uint8_t* texture,
-    uint32_t count,
-    uint32_t u,
-    uint32_t v,
-    uint32_t du,
-    uint32_t dv
-) noexcept {
-    sample_texture_row<9>(out, texture, count, u, v, du, dv);
-}
-
-void sample_texture_row_w64(
-    uint8_t* out,
-    const uint8_t* texture,
-    uint32_t count,
-    uint32_t u,
-    uint32_t v,
-    uint32_t du,
-    uint32_t dv
-) noexcept {
-    sample_texture_row<10>(out, texture, count, u, v, du, dv);
-}
-
-void sample_texture_row_w32(
-    uint8_t* out,
-    const uint8_t* texture,
-    uint32_t count,
-    uint32_t u,
-    uint32_t v,
-    uint32_t du,
-    uint32_t dv
-) noexcept {
-    sample_texture_row<11>(out, texture, count, u, v, du, dv);
-}
-
-void sample_texture_row_w16(
-    uint8_t* out,
-    const uint8_t* texture,
-    uint32_t count,
-    uint32_t u,
-    uint32_t v,
-    uint32_t du,
-    uint32_t dv
-) noexcept {
-    sample_texture_row<12>(out, texture, count, u, v, du, dv);
 }
 
 void composite_depth_sprite(
