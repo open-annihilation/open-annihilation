@@ -8,6 +8,7 @@
 #include "oa/kingdoms/sim/core.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/rand15.hpp"
 #include "oa/kingdoms/sim/health.hpp"
 
 #include <algorithm>
@@ -96,15 +97,6 @@ constexpr int32_t wind_usage_fourth = 10;
 /// Text of the wind usage line.
 constexpr char wind_usage[] = "usage : wind speed direction";
 
-/// Generator step. The state becomes state times this, plus the addend.
-constexpr uint32_t generator_multiplier = 0x343fdu;
-
-/// Added after the generator multiplies.
-constexpr uint32_t generator_addend = 0x269ec3u;
-
-/// Low bits of the generator's high half. The draw is this mask wide.
-constexpr uint32_t generator_mask = 0x7fffu;
-
 /// Divisor of the wind draw. The quotient truncates toward zero.
 constexpr int32_t wind_draw_divisor = 0x8000;
 
@@ -186,12 +178,6 @@ float stored_balance(double result, float current, float amount) noexcept {
 /// Negation. The most negative integer stays the most negative integer.
 [[nodiscard]] int32_t wrapping_neg(int32_t value) noexcept {
     return static_cast<int32_t>(0u - static_cast<uint32_t>(value));
-}
-
-/// One draw. The state wraps as a 32-bit sum, and the draw is non-negative.
-[[nodiscard]] int32_t next_draw(uint32_t& generator) noexcept {
-    generator = generator * generator_multiplier + generator_addend;
-    return static_cast<int32_t>((generator >> 16) & generator_mask);
 }
 
 void send_activity(const ActivityHooks& activity, KingdomsUnit& unit, int32_t mode) noexcept {
@@ -337,7 +323,7 @@ void sim_command_set_wind(
         extra = wind_short_extra;
     }
     const int32_t scaled = static_cast<int32_t>(
-        (static_cast<int64_t>(next_draw(generator)) * span) / wind_draw_divisor
+        (static_cast<int64_t>(oa::base::rand15::draw15(generator)) * span) / wind_draw_divisor
     );
     const uint32_t gap =
         static_cast<uint32_t>(scaled + extra) * static_cast<uint32_t>(wind_gap_ticks);

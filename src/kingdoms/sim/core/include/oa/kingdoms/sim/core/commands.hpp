@@ -238,7 +238,7 @@ void sim_set_selected_experience(
 /// token 1 is the speed, the whole integer, and token 2 is the direction,
 /// stored as its low 16 bits. The scaled sine of that direction becomes
 /// `wind_x` and the scaled cosine becomes `wind_y`. The caller's generator
-/// advances once: the state becomes state times 214093 plus 2531011, and the
+/// advances once: the state becomes state times 214013 plus 2531011, and the
 /// draw is the low 15 bits of the high half. When the absolute value of
 /// `wind_y` is greater than `wind_x`, the gap is (draw times 6 divided by
 /// 32768, plus 3) times 30 ticks. Otherwise, including when the two are

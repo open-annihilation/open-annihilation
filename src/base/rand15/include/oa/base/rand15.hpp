@@ -13,6 +13,18 @@ namespace oa::base::rand15 {
 
 inline constexpr int32_t kRand15Max = 0x7fff;
 
+/// Advances a caller-owned generator state one step, without drawing.
+///
+/// @param[in,out] state generator state
+/// @return the new state
+uint32_t step(uint32_t& state);
+
+/// Advances a caller-owned generator state one step and draws from it.
+///
+/// @param[in,out] state generator state
+/// @return the next value, 0..kRand15Max
+int32_t draw15(uint32_t& state);
+
 /// Advances a generator state one step.
 ///
 /// @param[in,out] holdrand generator state

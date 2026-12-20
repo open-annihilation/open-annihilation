@@ -7,6 +7,7 @@
 #include "oa/kingdoms/sim/core/phases.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/rand15.hpp"
 #include "oa/base/game_math/extended.hpp"
 
 #include <bit>
@@ -23,10 +24,6 @@ constexpr uint32_t k_weight_widen = 0x8000u;
 constexpr uint32_t k_weight_narrow = 0x8000u;
 constexpr uint32_t k_weight_scale_bits = 0x38000000u;
 constexpr int32_t k_empty_weights = 0;
-constexpr uint32_t k_rand_mul = 0x343fdu;
-constexpr uint32_t k_rand_add = 0x269ec3u;
-constexpr uint32_t k_rand_mask = 0x7fffu;
-
 constexpr double k_phase_million = 1000000.0;
 constexpr int32_t k_count_stops = 0;
 constexpr int32_t k_div250_magic = 0x10624dd3;
@@ -91,11 +88,6 @@ void store_qword(uint32_t& low, uint32_t& high, uint64_t value) noexcept {
     high >>= k_div250_shift;
     const int32_t sign = static_cast<int32_t>(static_cast<uint32_t>(high) >> 31);
     return high + sign;
-}
-
-[[nodiscard]] uint32_t next_draw(uint32_t& state) noexcept {
-    state = state * k_rand_mul + k_rand_add;
-    return (state >> 16) & k_rand_mask;
 }
 
 void store_result(KingdomsPhaseSample& sample, int32_t value) noexcept {
@@ -231,7 +223,7 @@ void calibrate(PhaseClock& clock, const PhaseClockHooks& hooks) noexcept {
 
 int32_t
 sim_pick_by_weight(const WeightPick& table, const float* weights, uint32_t& random_state) noexcept {
-    const uint32_t draw = next_draw(random_state);
+    const uint32_t draw = static_cast<uint32_t>(oa::base::rand15::draw15(random_state));
     const int32_t scaled = static_cast<int32_t>(
         (static_cast<int64_t>(draw) * static_cast<int64_t>(k_weight_widen)) /
         static_cast<int64_t>(k_weight_narrow)

@@ -15,9 +15,18 @@ uint32_t g_holdrand = kRand15DefaultSeed;
 
 } // namespace
 
+uint32_t step(uint32_t& state) {
+    state = state * kRand15Multiplier + kRand15Increment;
+    return state;
+}
+
+int32_t draw15(uint32_t& state) {
+    step(state);
+    return static_cast<int32_t>((state >> kRand15Shift) & static_cast<uint32_t>(kRand15Max));
+}
+
 int32_t rand15_step(uint32_t* holdrand) {
-    *holdrand = *holdrand * kRand15Multiplier + kRand15Increment;
-    return static_cast<int32_t>((*holdrand >> kRand15Shift) & static_cast<uint32_t>(kRand15Max));
+    return draw15(*holdrand);
 }
 
 void rand15_seed(uint32_t seed) {

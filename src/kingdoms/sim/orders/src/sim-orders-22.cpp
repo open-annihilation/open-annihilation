@@ -8,6 +8,7 @@
 #include "seat_selection.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/rand15.hpp"
 #include "oa/sim/selection_shared.hpp"
 
 #include <cstdint>
@@ -43,10 +44,6 @@ constexpr int32_t k_hot_best = 0x7fff0000;
 constexpr int64_t k_score_scale = 0x8000;
 constexpr int32_t k_score_shift = 16;
 constexpr int32_t k_square_shift = 32;
-constexpr uint32_t k_crt_multiplier = 214013u;
-constexpr uint32_t k_crt_increment = 2531011u;
-constexpr int32_t k_crt_shift = 16;
-constexpr uint32_t k_crt_mask = 0x7fffu;
 constexpr uint32_t k_low_mask = 0xffffff00u;
 constexpr uint32_t k_slot_mask = 0xffffu;
 constexpr uint32_t k_low_bit = 1u;
@@ -283,11 +280,6 @@ void issue_one(
         tail_b,
         *hooks.envs.queue
     );
-}
-
-[[nodiscard]] int32_t crt_draw(uint32_t& seed) noexcept {
-    seed = seed * k_crt_multiplier + k_crt_increment;
-    return static_cast<int32_t>((seed >> k_crt_shift) & k_crt_mask);
 }
 
 [[nodiscard]] int32_t group_bits_of(uint32_t flags) noexcept {
@@ -1047,7 +1039,7 @@ void sim_issue_build_or_move(
     work.center_x = scale_center(sum_x / count);
     work.center_z = scale_center(sum_z / count);
     work.limit = static_cast<int32_t>(static_cast<uint32_t>(count) * k_distance_unit);
-    const int32_t draw = crt_draw(crt_seed);
+    const int32_t draw = oa::base::rand15::draw15(crt_seed);
     const auto product = static_cast<int64_t>(draw) * static_cast<int64_t>(count);
     work.countdown = static_cast<int32_t>(product / k_rand_span);
     for (uint32_t address = window.begin; address <= window.end; address += k_unit_stride) {

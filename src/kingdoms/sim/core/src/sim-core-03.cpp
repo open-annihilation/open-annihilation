@@ -10,6 +10,7 @@
 #include "oa/kingdoms/sim/scenario/mission_units.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/rand15.hpp"
 
 #include <bit>
 #include <cmath>
@@ -42,8 +43,6 @@ constexpr int32_t k_wind_wide_gap = 5;
 constexpr int32_t k_wind_narrow_gap = 3;
 constexpr int32_t k_wind_multiple = 30;
 constexpr int32_t k_rand_divisor = 0x8000;
-constexpr uint32_t k_crt_multiplier = 0x343fd;
-constexpr uint32_t k_crt_increment = 0x269ec3;
 constexpr uint64_t k_lag_unit_bits = 0x3f32d50a012d50a0ull;
 constexpr int32_t k_resend_gap = 60;
 constexpr uint32_t k_download_wait = 0x3e8;
@@ -80,11 +79,6 @@ uint32_t& runtime_seed(MatchClock& clock) noexcept {
 void reseed(MatchClock& clock) noexcept {
     oa::base::game_math::seed_random(clock.generator, autostop_seed);
     runtime_seed(clock) = autostop_seed;
-}
-
-uint32_t runtime_draw(uint32_t& seed) noexcept {
-    seed = seed * k_crt_multiplier + k_crt_increment;
-    return (seed >> 16) & 0x7fffu;
 }
 
 int32_t absolute(int32_t value) noexcept {
@@ -333,7 +327,7 @@ void sim_step_wind(KingdomsGame& game, MatchClock& clock) noexcept {
     const int32_t abs_y = absolute(game.wind_y);
     const int32_t scale = abs_y <= game.wind_x ? k_wind_wide : k_wind_narrow;
     const int32_t gap = abs_y <= game.wind_x ? k_wind_wide_gap : k_wind_narrow_gap;
-    const int32_t roll = static_cast<int32_t>(runtime_draw(runtime_seed(clock)));
+    const int32_t roll = oa::base::rand15::draw15(runtime_seed(clock));
     const int32_t quot =
         static_cast<int32_t>((static_cast<int64_t>(roll) * scale) / k_rand_divisor);
     const int32_t grown = (quot + gap) * k_wind_multiple;

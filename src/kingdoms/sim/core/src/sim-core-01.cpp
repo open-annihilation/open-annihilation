@@ -6,6 +6,7 @@
 #include "oa/kingdoms/sim/core.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/rand15.hpp"
 #include "oa/data/mission_bind.hpp"
 #include "oa/kingdoms/sim/combat/shots.hpp"
 #include "oa/kingdoms/sim/orders/construction_orders.hpp"
@@ -135,11 +136,7 @@ constexpr int cell_coord_shift = 20;
 /// Saved cell stored on a new unit.
 constexpr uint16_t unset_saved_cell = 0xd8f1;
 
-/// Multiplier, addend, and kept bits of the slot draw.
-constexpr uint32_t slot_multiplier = 214013u;
-constexpr uint32_t slot_increment = 2531011u;
-constexpr int slot_draw_shift = 16;
-constexpr uint32_t slot_draw_mask = 0x7fffu;
+/// Divisor of the slot draw.
 constexpr int32_t slot_divisor = 0x8000;
 
 /// Delay added to the simulation tick when the owner's sight is queued.
@@ -282,11 +279,6 @@ int32_t cell_of(int32_t pos, int16_t footprint) noexcept {
     return static_cast<int32_t>(moved) >> cell_coord_shift;
 }
 
-uint32_t next_slot_draw(uint32_t& seed) noexcept {
-    seed = seed * slot_multiplier + slot_increment;
-    return (seed >> slot_draw_shift) & slot_draw_mask;
-}
-
 int32_t slot_quotient(uint32_t draw, int32_t span) noexcept {
     const int64_t product =
         static_cast<int64_t>(static_cast<int32_t>(draw)) * static_cast<int64_t>(span);
@@ -368,7 +360,7 @@ KingdomsUnit* pick_explicit(UnitEnv& env, const KingdomsPlayer& player, uint32_t
 KingdomsUnit* pick_random(UnitEnv& env, const KingdomsPlayer& player, int32_t span) noexcept {
     if (env.slot_seed == nullptr)
         not_implemented("slot seed");
-    const uint32_t draw = next_slot_draw(*env.slot_seed);
+    const uint32_t draw = static_cast<uint32_t>(oa::base::rand15::draw15(*env.slot_seed));
     const int32_t quotient = slot_quotient(draw, span);
     if (player.units_begin > player.units_end)
         return nullptr;

@@ -51,6 +51,7 @@ target_link_libraries(oa-kingdoms-sim-orders
     oa::formats::tdf
     oa::base::bytes
     oa::base::game_math
+    oa::base::rand15
     oa::sim::unit_events
     oa::sim::unit_tests_shared
     oa::kingdoms::sim::movement
