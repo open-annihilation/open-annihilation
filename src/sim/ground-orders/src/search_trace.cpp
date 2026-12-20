@@ -2,14 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/sim/ground_orders/search_trace.hpp"
-#include <algorithm>
+
+#include "oa/sim/ai_shared/path_search.hpp"
 
 namespace oa::sim::ground_orders {
-namespace {
-constexpr std::size_t retained_turns = 64;
-constexpr std::array<int8_t, 8> direction_x{0, -1, -1, -1, 0, 1, 1, 1};
-constexpr std::array<int8_t, 8> direction_z{-1, -1, 0, 1, 1, 1, 0, -1};
-} // namespace
 
 std::vector<std::array<int16_t, 2>> reconstruct_search_path(
     uint32_t width,
@@ -22,50 +18,25 @@ std::vector<std::array<int16_t, 2>> reconstruct_search_path(
 ) {
     if (cells.size() < std::size_t(width) * height)
         return {};
-    std::array<std::array<int16_t, 2>, retained_turns> ring{};
-    ring[0] = finish;
-    auto current = finish;
-    uint32_t written = 1;
-    auto inside = [&](const std::array<int16_t, 2>& p) {
-        return p[0] >= 0 && p[1] >= 0 && uint32_t(p[0]) < width && uint32_t(p[1]) < height;
-    };
-    auto index = [&](const std::array<int16_t, 2>& p) {
-        return std::size_t(uint32_t(p[1])) * width + uint32_t(p[0]);
-    };
-    if (!inside(current))
-        return {};
-    auto previous = cells[index(current)].predecessor;
-    if (previous >= direction_x.size())
-        return {};
-    std::size_t guard = 0;
-    while (current != start) {
-        if (!inside(current))
-            return {};
-        const auto direction = cells[index(current)].predecessor;
-        if (direction >= direction_x.size())
-            return {};
-        if (direction != previous) {
-            ring[written & 63u] = current;
-            ++written;
-            previous = direction;
+    constexpr int32_t no_direction = -1;
+    // A walk longer than the map has cells goes round in a circle.
+    std::size_t visited = 0;
+    const auto corners = ai_shared::trace_route(
+        {start[0], start[1]},
+        {finish[0], finish[1]},
+        [&](ai_shared::RouteCell) { ++visited; },
+        [&](ai_shared::RouteCell cell) -> int32_t {
+            const auto x = static_cast<uint32_t>(int32_t{cell.x});
+            const auto z = static_cast<uint32_t>(int32_t{cell.y});
+            if (x >= width || z >= height || visited > cells.size())
+                return no_direction;
+            return cells[static_cast<std::size_t>(z) * width + x].predecessor;
         }
-        current[0] = static_cast<int16_t>(int32_t(current[0]) - direction_x[direction]);
-        current[1] = static_cast<int16_t>(int32_t(current[1]) - direction_z[direction]);
-        if (++guard > cells.size())
-            return {};
-    }
-    ring[written & 63u] = start;
-    const auto count = std::min<uint32_t>(written + 1, retained_turns);
+    );
     std::vector<std::array<int16_t, 2>> result;
-    result.reserve(count);
-    for (uint32_t i = 0; i < count; ++i) {
-        const auto cell = ring[written & 63u];
-        --written;
-        result.push_back(
-            {static_cast<int16_t>((int32_t(cell[0]) * 2 + footprint_x) * 8),
-             static_cast<int16_t>((int32_t(cell[1]) * 2 + footprint_z) * 8)}
-        );
-    }
+    ai_shared::emit_route(corners, footprint_x, footprint_z, [&](int16_t x, int16_t z) {
+        result.push_back({x, z});
+    });
     return result;
 }
 } // namespace oa::sim::ground_orders

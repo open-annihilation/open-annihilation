@@ -10,9 +10,11 @@
 #include "oa/kingdoms/sim/map/path_heap.hpp"
 #include "oa/test/check.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <iterator>
 #include <memory>
 
 #ifndef _WIN32
@@ -251,6 +253,212 @@ void check_marked_cells() {
     OA_CHECK(edge_marks[0] == 0);
     OA_CHECK(edge_marks[1] == 1);
     OA_CHECK(open_is(edge, 0, 1));
+}
+
+// Reference cases, generated: set thhxntgjxn, 11 cases. Do not edit by hand.
+enum PathClearMarkedCellsBuffer : int8_t {
+    path_clear_marked_cells_search,
+    path_clear_marked_cells_cells,
+    path_clear_marked_cells_marks
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct PathClearMarkedCellsRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct PathClearMarkedCellsCase {
+    const char* name{};
+    PathClearMarkedCellsRef self{};
+    PathClearMarkedCellsRef search_cells{};
+    int32_t search_count{};
+    PathClearMarkedCellsRef search_marks{};
+    uint32_t marks_words[3]{};
+    /// Index into path_clear_marked_cells_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+
+inline constexpr PathClearMarkedCellsCase path_clear_marked_cells_cases[] = {
+    {"last group, first bits",
+     {path_clear_marked_cells_search, 0},
+     {path_clear_marked_cells_cells, 0},
+     264,
+     {path_clear_marked_cells_marks, 0},
+     {0u, 3u, 0u},
+     0,
+     17},
+    {"count inside the last eight",
+     {path_clear_marked_cells_search, 0},
+     {path_clear_marked_cells_cells, 0},
+     261,
+     {path_clear_marked_cells_marks, 0},
+     {0u, 1u, 0u},
+     17,
+     6},
+    {"later bit past a short count",
+     {path_clear_marked_cells_search, 0},
+     {path_clear_marked_cells_cells, 0},
+     261,
+     {path_clear_marked_cells_marks, 0},
+     {0u, 4u, 0u},
+     23,
+     6},
+    {"full group then last",
+     {path_clear_marked_cells_search, 0},
+     {path_clear_marked_cells_cells, 0},
+     312,
+     {path_clear_marked_cells_marks, 0},
+     {2147483649u, 65u, 0u},
+     29,
+     35},
+    {"whole first group is the last",
+     {path_clear_marked_cells_search, 0},
+     {path_clear_marked_cells_cells, 0},
+     8,
+     {path_clear_marked_cells_marks, 0},
+     {1u, 0u, 0u},
+     64,
+     9},
+    {"count inside the first eight",
+     {path_clear_marked_cells_search, 0},
+     {path_clear_marked_cells_cells, 0},
+     5,
+     {path_clear_marked_cells_marks, 0},
+     {3u, 0u, 0u},
+     73,
+     11},
+    {"no cells",
+     {path_clear_marked_cells_search, 0},
+     {path_clear_marked_cells_cells, 0},
+     0,
+     {path_clear_marked_cells_marks, 0},
+     {3u, 0u, 0u},
+     84,
+     1},
+    {"negative count",
+     {path_clear_marked_cells_search, 0},
+     {path_clear_marked_cells_cells, 0},
+     -1,
+     {path_clear_marked_cells_marks, 0},
+     {1u, 0u, 0u},
+     85,
+     1},
+    {"count of one group",
+     {path_clear_marked_cells_search, 0},
+     {path_clear_marked_cells_cells, 0},
+     256,
+     {path_clear_marked_cells_marks, 0},
+     {2147483648u, 1u, 0u},
+     86,
+     9},
+    {"second full group",
+     {path_clear_marked_cells_search, 0},
+     {path_clear_marked_cells_cells, 0},
+     513,
+     {path_clear_marked_cells_marks, 0},
+     {0u, 2u, 1u},
+     95,
+     11},
+    {"word past the last group",
+     {path_clear_marked_cells_search, 0},
+     {path_clear_marked_cells_cells, 0},
+     264,
+     {path_clear_marked_cells_marks, 0},
+     {0u, 0u, 1u},
+     106,
+     0},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct PathClearMarkedCellsChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr PathClearMarkedCellsChange path_clear_marked_cells_changes[] = {
+    {path_clear_marked_cells_cells, 1024, 0x00}, {path_clear_marked_cells_cells, 1028, 0x00},
+    {path_clear_marked_cells_cells, 1032, 0x00}, {path_clear_marked_cells_cells, 1036, 0x00},
+    {path_clear_marked_cells_cells, 1040, 0x00}, {path_clear_marked_cells_cells, 1044, 0x00},
+    {path_clear_marked_cells_cells, 1048, 0x00}, {path_clear_marked_cells_cells, 1052, 0x00},
+    {path_clear_marked_cells_cells, 1056, 0x00}, {path_clear_marked_cells_cells, 1060, 0x00},
+    {path_clear_marked_cells_cells, 1064, 0x00}, {path_clear_marked_cells_cells, 1068, 0x00},
+    {path_clear_marked_cells_cells, 1072, 0x00}, {path_clear_marked_cells_cells, 1076, 0x00},
+    {path_clear_marked_cells_cells, 1080, 0x00}, {path_clear_marked_cells_cells, 1084, 0x00},
+    {path_clear_marked_cells_marks, 4, 0x00},    {path_clear_marked_cells_cells, 1024, 0x00},
+    {path_clear_marked_cells_cells, 1028, 0x00}, {path_clear_marked_cells_cells, 1032, 0x00},
+    {path_clear_marked_cells_cells, 1036, 0x00}, {path_clear_marked_cells_cells, 1040, 0x00},
+    {path_clear_marked_cells_marks, 4, 0x00},    {path_clear_marked_cells_cells, 1088, 0x00},
+    {path_clear_marked_cells_cells, 1092, 0x00}, {path_clear_marked_cells_cells, 1096, 0x00},
+    {path_clear_marked_cells_cells, 1100, 0x00}, {path_clear_marked_cells_cells, 1104, 0x00},
+    {path_clear_marked_cells_marks, 4, 0x00},    {path_clear_marked_cells_cells, 0, 0x00},
+    {path_clear_marked_cells_cells, 4, 0x00},    {path_clear_marked_cells_cells, 8, 0x00},
+    {path_clear_marked_cells_cells, 12, 0x00},   {path_clear_marked_cells_cells, 16, 0x00},
+    {path_clear_marked_cells_cells, 20, 0x00},   {path_clear_marked_cells_cells, 24, 0x00},
+    {path_clear_marked_cells_cells, 28, 0x00},   {path_clear_marked_cells_cells, 992, 0x00},
+    {path_clear_marked_cells_cells, 996, 0x00},  {path_clear_marked_cells_cells, 1000, 0x00},
+    {path_clear_marked_cells_cells, 1004, 0x00}, {path_clear_marked_cells_cells, 1008, 0x00},
+    {path_clear_marked_cells_cells, 1012, 0x00}, {path_clear_marked_cells_cells, 1016, 0x00},
+    {path_clear_marked_cells_cells, 1020, 0x00}, {path_clear_marked_cells_cells, 1024, 0x00},
+    {path_clear_marked_cells_cells, 1028, 0x00}, {path_clear_marked_cells_cells, 1032, 0x00},
+    {path_clear_marked_cells_cells, 1036, 0x00}, {path_clear_marked_cells_cells, 1040, 0x00},
+    {path_clear_marked_cells_cells, 1044, 0x00}, {path_clear_marked_cells_cells, 1048, 0x00},
+    {path_clear_marked_cells_cells, 1052, 0x00}, {path_clear_marked_cells_cells, 1216, 0x00},
+    {path_clear_marked_cells_cells, 1220, 0x00}, {path_clear_marked_cells_cells, 1224, 0x00},
+    {path_clear_marked_cells_cells, 1228, 0x00}, {path_clear_marked_cells_cells, 1232, 0x00},
+    {path_clear_marked_cells_cells, 1236, 0x00}, {path_clear_marked_cells_cells, 1240, 0x00},
+    {path_clear_marked_cells_cells, 1244, 0x00}, {path_clear_marked_cells_marks, 0, 0x00},
+    {path_clear_marked_cells_marks, 3, 0x00},    {path_clear_marked_cells_marks, 4, 0x00},
+    {path_clear_marked_cells_cells, 0, 0x00},    {path_clear_marked_cells_cells, 4, 0x00},
+    {path_clear_marked_cells_cells, 8, 0x00},    {path_clear_marked_cells_cells, 12, 0x00},
+    {path_clear_marked_cells_cells, 16, 0x00},   {path_clear_marked_cells_cells, 20, 0x00},
+    {path_clear_marked_cells_cells, 24, 0x00},   {path_clear_marked_cells_cells, 28, 0x00},
+    {path_clear_marked_cells_marks, 0, 0x00},    {path_clear_marked_cells_cells, 0, 0x00},
+    {path_clear_marked_cells_cells, 4, 0x00},    {path_clear_marked_cells_cells, 8, 0x00},
+    {path_clear_marked_cells_cells, 12, 0x00},   {path_clear_marked_cells_cells, 16, 0x00},
+    {path_clear_marked_cells_cells, 32, 0x00},   {path_clear_marked_cells_cells, 36, 0x00},
+    {path_clear_marked_cells_cells, 40, 0x00},   {path_clear_marked_cells_cells, 44, 0x00},
+    {path_clear_marked_cells_cells, 48, 0x00},   {path_clear_marked_cells_marks, 0, 0x00},
+    {path_clear_marked_cells_marks, 0, 0x00},    {path_clear_marked_cells_marks, 0, 0x00},
+    {path_clear_marked_cells_cells, 992, 0x00},  {path_clear_marked_cells_cells, 996, 0x00},
+    {path_clear_marked_cells_cells, 1000, 0x00}, {path_clear_marked_cells_cells, 1004, 0x00},
+    {path_clear_marked_cells_cells, 1008, 0x00}, {path_clear_marked_cells_cells, 1012, 0x00},
+    {path_clear_marked_cells_cells, 1016, 0x00}, {path_clear_marked_cells_cells, 1020, 0x00},
+    {path_clear_marked_cells_marks, 3, 0x00},    {path_clear_marked_cells_cells, 1056, 0x00},
+    {path_clear_marked_cells_cells, 1060, 0x00}, {path_clear_marked_cells_cells, 1064, 0x00},
+    {path_clear_marked_cells_cells, 1068, 0x00}, {path_clear_marked_cells_cells, 1072, 0x00},
+    {path_clear_marked_cells_cells, 1076, 0x00}, {path_clear_marked_cells_cells, 1080, 0x00},
+    {path_clear_marked_cells_cells, 1084, 0x00}, {path_clear_marked_cells_cells, 2048, 0x00},
+    {path_clear_marked_cells_marks, 4, 0x00},    {path_clear_marked_cells_marks, 8, 0x00},
+};
+// End of reference cases thhxntgjxn.
+
+/// Clears the cells of each recorded case and holds every byte of the cells and the
+/// marks to what the game left there.
+void check_clear_cases() {
+    constexpr PathCell filled{0xee, {0xee, 0xee, 0xee}};
+    for (const auto& given : path_clear_marked_cells_cases) {
+        PathCell cells[520];
+        std::fill(std::begin(cells), std::end(cells), filled);
+        uint32_t marks[3]{};
+        uint8_t want_cells[sizeof cells];
+        uint8_t want_marks[sizeof marks];
+        std::memcpy(marks, given.marks_words, sizeof marks);
+        std::memcpy(want_cells, cells, sizeof cells);
+        std::memcpy(want_marks, marks, sizeof marks);
+        for (uint32_t row = 0; row < given.change_count; ++row) {
+            const auto& change = path_clear_marked_cells_changes[given.first_change + row];
+            auto* want = change.buffer == path_clear_marked_cells_cells ? want_cells : want_marks;
+            want[change.offset] = change.value;
+        }
+        MarkedCells path{cells, given.search_count, marks};
+        path_clear_marked_cells(path);
+        OA_CHECK(std::memcmp(cells, want_cells, sizeof cells) == 0);
+        OA_CHECK(std::memcmp(marks, want_marks, sizeof marks) == 0);
+    }
 }
 
 struct HeldLog {
@@ -969,6 +1177,7 @@ int main() {
     check_byte_words();
     check_erase();
     check_marked_cells();
+    check_clear_cases();
     check_held_call();
     check_octant();
     check_sift();

@@ -8,6 +8,7 @@
 
 #include "oa/kingdoms/sim/map/path_heap.hpp"
 #include "oa/kingdoms/sim/map/paths.hpp"
+#include "oa/sim/ai_shared/path_search.hpp"
 
 #include <cstdint>
 #include <cstdio>
@@ -20,12 +21,6 @@ namespace {
 static_assert(sizeof(KingdomsPlayer) == 0x110);
 static_assert(10 * 0x110 == 0xaa0);
 static_assert(OA_KINGDOMS_PLAYER_RECORD_COUNT == 11);
-
-/// East, west and the diagonals, indexed by the step octant.
-constexpr int8_t k_step_x[8] = {0, -1, -1, -1, 0, 1, 1, 1};
-
-/// North is negative. Indexed by the same octant as k_step_x.
-constexpr int8_t k_step_y[8] = {-1, -1, 0, 1, 1, 1, 0, -1};
 
 /// Names `name` and ends the program.
 [[noreturn]] void end_not_implemented(const char* name) noexcept {
@@ -87,12 +82,6 @@ Fn require_hook(Fn fn, const char* name) {
     return divide_by_20(area);
 }
 
-/// The start distance times the distance weight, shifted down by 16 with the sign kept.
-[[nodiscard]] int32_t scaled_cost(int32_t distance, int32_t scale) noexcept {
-    const int64_t product = static_cast<int64_t>(distance) * static_cast<int64_t>(scale);
-    return static_cast<int32_t>(product >> 16);
-}
-
 /// Cell index width * y + x, wrapping in 32 bits. Ends when the cell is absent.
 [[nodiscard]] uint32_t
 cell_index(const PathSearch& search, int32_t x, int32_t y, std::size_t cells) {
@@ -106,52 +95,26 @@ cell_index(const PathSearch& search, int32_t x, int32_t y, std::size_t cells) {
 
 /// ORs the cell's touched bit. Ends when the word is absent.
 void touch_cell(std::span<uint32_t> touched, uint32_t index) {
-    const uint32_t word = index >> 8;
+    const uint32_t word = ::oa::sim::ai_shared::touched_word(index);
     if (word >= touched.size()) {
         end_list_full("touched cells");
     }
-    const uint32_t bit = 1u << ((index >> 3) & 31u);
-    touched[word] |= bit;
-}
-
-/// Three direction bits. The touched bit's high half is mixed in and does not
-/// reach them; its low half is replaced by the heading.
-[[nodiscard]] uint8_t direction_bits(uint32_t index, uint16_t heading) noexcept {
-    const uint32_t bit = 1u << ((index >> 3) & 31u);
-    const uint32_t mixed = (bit & 0xffff0000u) | heading;
-    const uint32_t sum = mixed + 0x1000u;
-    return static_cast<uint8_t>(static_cast<int32_t>(sum) >> 13) & 7u;
+    touched[word] |= ::oa::sim::ai_shared::touched_bit(index);
 }
 
 /// Adds the octant's step. The octant is one of the eight table entries.
 void step_by(int32_t direction, int32_t& x, int32_t& y) {
     const uint32_t index = static_cast<uint32_t>(direction);
-    x += k_step_x[index];
-    y += k_step_y[index];
+    x += ::oa::sim::ai_shared::step_x[index];
+    y += ::oa::sim::ai_shared::step_y[index];
 }
 
 /// The wall point lies on the segment from the follow point to the goal.
 [[nodiscard]] bool
 colinear_with_goal(const PathSearch& search, int32_t step_x, int32_t step_y) noexcept {
-    int32_t goal_x = search.goal_x - search.follow_x;
-    int32_t goal_y = search.goal_y - search.follow_y;
-    int32_t move_x = step_x - search.follow_x;
-    int32_t move_y = step_y - search.follow_y;
-    if (goal_x < 0) {
-        goal_x = static_cast<int32_t>(0U - static_cast<uint32_t>(goal_x));
-        move_x = static_cast<int32_t>(0U - static_cast<uint32_t>(move_x));
-    }
-    if (goal_y < 0) {
-        goal_y = static_cast<int32_t>(0U - static_cast<uint32_t>(goal_y));
-        move_y = static_cast<int32_t>(0U - static_cast<uint32_t>(move_y));
-    }
-    if (move_y == 0 && move_x > 0 && move_x <= goal_x) {
-        return true;
-    }
-    if (move_x == goal_x && move_y > 0 && move_y <= goal_y) {
-        return true;
-    }
-    return false;
+    return ::oa::sim::ai_shared::crossed_start_goal_axis(
+        search.follow_x, search.follow_y, search.goal_x, search.goal_y, step_x, step_y
+    );
 }
 
 /// Keeps the smaller distance.
@@ -353,7 +316,8 @@ void plant_node(
 ) {
     PathHeap open({search, nodes, heap});
     open.reset();
-    const int32_t key = scaled_cost(search.start_distance, search.distance_weight);
+    const int32_t key =
+        ::oa::sim::ai_shared::scaled_distance(search.start_distance, search.distance_weight);
     search.expand_limit = expand_limit_of(game, search.retry);
     const uint32_t index = cell_index(
         search,
@@ -367,7 +331,10 @@ void plant_node(
     if (unit == nullptr) {
         end_not_implemented("search unit");
     }
-    cell.direction = direction_bits(index, unit->heading);
+    // The touched bit for this cell does not reach the three direction bits:
+    // its high half falls outside them and its low half is replaced by the
+    // heading, so the direction is the heading's octant alone.
+    cell.direction = ::oa::sim::ai_shared::heading_octant(unit->heading);
     SearchNode node{};
     node.x = search.start_x;
     node.y = search.start_y;
@@ -396,12 +363,11 @@ void fill_touched(std::span<uint32_t> touched, int32_t aligned, int32_t byte_cou
     uint32_t cursor = static_cast<uint32_t>(aligned - 0x100);
     if (cursor < static_cast<uint32_t>(aligned)) {
         while (cursor < static_cast<uint32_t>(aligned)) {
-            const uint32_t word = cursor >> 8;
+            const uint32_t word = ::oa::sim::ai_shared::touched_word(cursor);
             if (word >= touched.size()) {
                 end_list_full("touched cells");
             }
-            const uint32_t bit = 1u << ((cursor >> 3) & 31u);
-            touched[word] |= bit;
+            touched[word] |= ::oa::sim::ai_shared::touched_bit(cursor);
             cursor += 1;
         }
     }
@@ -924,9 +890,9 @@ PathSearch& path_alloc_search_grid(
     search.cells_slot = 0;
     search.width = game.map_tiles_x;
     search.height = game.map_tiles_y;
-    const uint32_t product =
-        static_cast<uint32_t>(game.map_tiles_x) * static_cast<uint32_t>(game.map_tiles_y);
-    const uint32_t aligned_u = (product + 7u) & ~7u;
+    const uint32_t aligned_u = ::oa::sim::ai_shared::rounded_cell_count(
+        static_cast<uint32_t>(game.map_tiles_x), static_cast<uint32_t>(game.map_tiles_y)
+    );
     if (aligned_u > static_cast<uint32_t>(INT32_MAX) ||
         (aligned_u != 0 && aligned_u > cells.size())) {
         end_list_full("search cells");
@@ -945,7 +911,7 @@ PathSearch& path_alloc_search_grid(
     MarkedCells marked;
     marked.cells = reinterpret_cast<PathCell*>(cells.data());
     marked.count = search.cell_count;
-    marked.marks = touched.data();
+    marked.marks = touched;
     path_clear_marked_cells(marked);
     search.unit_slot = 0;
     search.work_spent = 0;
@@ -956,15 +922,15 @@ PathSearch& path_alloc_search_grid(
     search.before_band_a = 0;
     const int32_t wide = 0x10;
     const int32_t diag = 0x17;
-    search.move_cost[0] = wide;
-    search.move_cost[2] = wide;
-    search.move_cost[4] = wide;
-    search.move_cost[6] = wide;
+    search.move_cost[0] = ::oa::sim::ai_shared::move_cost_for(0, wide, diag);
+    search.move_cost[2] = ::oa::sim::ai_shared::move_cost_for(2, wide, diag);
+    search.move_cost[4] = ::oa::sim::ai_shared::move_cost_for(4, wide, diag);
+    search.move_cost[6] = ::oa::sim::ai_shared::move_cost_for(6, wide, diag);
+    search.move_cost[1] = ::oa::sim::ai_shared::move_cost_for(1, wide, diag);
+    search.move_cost[3] = ::oa::sim::ai_shared::move_cost_for(3, wide, diag);
+    search.move_cost[5] = ::oa::sim::ai_shared::move_cost_for(5, wide, diag);
+    search.move_cost[7] = ::oa::sim::ai_shared::move_cost_for(7, wide, diag);
     search.turn_cost[0] = 0;
-    search.move_cost[1] = diag;
-    search.move_cost[3] = diag;
-    search.move_cost[5] = diag;
-    search.move_cost[7] = diag;
     search.turn_cost[1] = 0;
     search.turn_cost[2] = 0;
     search.turn_cost[3] = 0;

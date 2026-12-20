@@ -4,94 +4,34 @@
 #include "oa/sim/ground_orders/search_worker.hpp"
 #include "oa/sim/ground_orders/search_trace.hpp"
 
+#include <algorithm>
 #include <bit>
-#include <limits>
+#include <utility>
 
 namespace oa::sim::ground_orders {
 namespace {
 
 constexpr int32_t preferred_pick_period = 4;
 
-int32_t wrap_neg(int32_t value) noexcept {
-    return static_cast<int32_t>(0u - static_cast<uint32_t>(value));
+// The open set holds the shared node as its four words.
+SearchHeap::Payload pack_node(const ai_shared::OpenNode& node) noexcept {
+    return std::bit_cast<SearchHeap::Payload>(node);
 }
 
-SearchHeap::Payload
-pack_node(int16_t x, int16_t z, int32_t g, int32_t f, int16_t extra, int16_t consecutive) {
-    SearchHeap::Payload value{};
-    value[0] = static_cast<uint32_t>(static_cast<uint16_t>(x)) |
-               (static_cast<uint32_t>(static_cast<uint16_t>(z)) << 16);
-    value[1] = std::bit_cast<uint32_t>(g);
-    value[2] = std::bit_cast<uint32_t>(f);
-    value[3] = static_cast<uint32_t>(static_cast<uint16_t>(extra)) |
-               (static_cast<uint32_t>(static_cast<uint16_t>(consecutive)) << 16);
-    return value;
-}
-
-int16_t packed_x(const SearchHeap::Payload& value) noexcept {
-    return std::bit_cast<int16_t>(static_cast<uint16_t>(value[0]));
-}
-
-int16_t packed_z(const SearchHeap::Payload& value) noexcept {
-    return std::bit_cast<int16_t>(static_cast<uint16_t>(value[0] >> 16));
-}
-
-int32_t packed_g(const SearchHeap::Payload& value) noexcept {
-    return std::bit_cast<int32_t>(value[1]);
-}
-
-int16_t packed_extra(const SearchHeap::Payload& value) noexcept {
-    return std::bit_cast<int16_t>(static_cast<uint16_t>(value[3]));
-}
-
-int16_t packed_run(const SearchHeap::Payload& value) noexcept {
-    return std::bit_cast<int16_t>(static_cast<uint16_t>(value[3] >> 16));
+ai_shared::OpenNode unpack_node(const SearchHeap::Payload& value) noexcept {
+    return std::bit_cast<ai_shared::OpenNode>(value);
 }
 
 uint8_t heading_direction(uint16_t heading) noexcept {
     // The heading is zero-extended before the bias and the shift, so the
     // direction depends on the heading alone.
-    const auto biased = static_cast<int32_t>(static_cast<uint32_t>(heading) + search_heading_bias);
-    return static_cast<uint8_t>(biased >> static_cast<int32_t>(search_heading_shift)) & 7u;
+    return ai_shared::heading_octant(heading);
 }
 
 void clear_dirty_cells(std::span<SearchMapCell> cells, std::span<uint32_t> dirty) {
-    const auto cell_count = static_cast<int32_t>(cells.size());
-    auto groups = (cell_count + 0xff) >> 8;
-    groups -= 1;
-    int32_t group = 0;
-    auto clear_eight = [&](int32_t index, bool bounded) {
-        for (int n = 8; n != 0; --n) {
-            if (!bounded || index < cell_count)
-                cells[static_cast<std::size_t>(index)].flags = 0;
-            ++index;
-        }
-    };
-    if (groups > 0) {
-        do {
-            auto bits = dirty[static_cast<std::size_t>(group)];
-            if (bits != 0) {
-                dirty[static_cast<std::size_t>(group)] = 0;
-                auto index = group << 8;
-                for (; bits != 0; bits >>= 1) {
-                    if ((bits & 1u) != 0)
-                        clear_eight(index, false);
-                    index += 8;
-                }
-            }
-            ++group;
-        } while (group < groups);
-    }
-    auto bits = dirty[static_cast<std::size_t>(group)];
-    if (bits == 0)
-        return;
-    dirty[static_cast<std::size_t>(group)] = 0;
-    auto index = group << 8;
-    for (; bits != 0; bits >>= 1) {
-        if ((bits & 1u) != 0)
-            clear_eight(index, true);
-        index += 8;
-    }
+    ai_shared::clear_marked_cells(dirty, static_cast<int32_t>(cells.size()), [&](int32_t index) {
+        cells[static_cast<std::size_t>(index)].flags = 0;
+    });
 }
 
 } // namespace
@@ -99,9 +39,9 @@ void clear_dirty_cells(std::span<SearchMapCell> cells, std::span<uint32_t> dirty
 void SearchCellGrid::allocate(int32_t map_width, int32_t map_height) {
     width = map_width;
     height = map_height;
-    // 32-bit multiply, then `product + 7` masked with ~7.
-    const auto product = static_cast<uint32_t>(map_width) * static_cast<uint32_t>(map_height);
-    const auto rounded = (product + uint32_t{7}) & ~uint32_t{7};
+    const auto rounded = ai_shared::rounded_cell_count(
+        static_cast<uint32_t>(map_width), static_cast<uint32_t>(map_height)
+    );
     count = rounded;
     // Every cell starts cleared, so a reused grid cannot keep old flags.
     cells.assign(static_cast<std::size_t>(rounded), {});
@@ -110,25 +50,11 @@ void SearchCellGrid::allocate(int32_t map_width, int32_t map_height) {
 bool crossed_start_goal_axis(
     int32_t start_x, int32_t start_z, int32_t goal_x, int32_t goal_z, int32_t cell_x, int32_t cell_z
 ) noexcept {
-    auto dx_goal = goal_x - start_x;
-    auto dx_cell = cell_x - start_x;
-    auto dz_cell = cell_z - start_z;
-    auto dz_goal = goal_z - start_z;
-    if (dx_goal < 0) {
-        dx_goal = wrap_neg(dx_goal);
-        dx_cell = wrap_neg(dx_cell);
-    }
-    if (dz_goal < 0) {
-        dz_goal = wrap_neg(dz_goal);
-        dz_cell = wrap_neg(dz_cell);
-    }
-    if (dz_cell == 0 && dx_cell > 0)
-        return dx_cell <= dx_goal;
-    if (dx_cell != dx_goal)
-        return false;
-    if (dz_cell <= 0)
-        return false;
-    return dz_cell <= dz_goal;
+    return ai_shared::crossed_start_goal_axis(start_x, start_z, goal_x, goal_z, cell_x, cell_z);
+}
+
+bool search_map_fits(uint32_t width, uint32_t height) noexcept {
+    return static_cast<uint64_t>(width) * height <= 0x7fffff00u;
 }
 
 int32_t search_player_credit(int32_t tick_credit, uint16_t player_count) noexcept {
@@ -175,27 +101,11 @@ void construct_search(
 ) {
     heap = SearchHeap{};
     grid.allocate(world_width, world_height);
-    // Arithmetic shift of (count + 0xff). Zero words is the empty grid, which
-    // clears nothing.
-    // A count of 2^31 - 255 cells or more gives no words either; its cells
-    // start cleared all the same.
+    // The words are the count plus 0xff, shifted arithmetically: none for the
+    // empty grid, and none for a count of 2^31 - 255 cells or more. The cells
+    // start cleared, so no word starts with a bit set.
     const auto words = static_cast<int32_t>(grid.count + 0xffu) >> 8;
-    if (words <= 0) {
-        touched.clear();
-    } else {
-        touched.assign(static_cast<std::size_t>(words), 0xffffffffu);
-        touched.back() = 0;
-        auto index = grid.count - 0x100u;
-        if (index < grid.count) {
-            // index >> 8 stays below words, as index stays below the count.
-            do {
-                const auto word = static_cast<std::size_t>(index >> 8);
-                touched[word] |= 1u << ((index >> 3) & 31u);
-                ++index;
-            } while (index < grid.count);
-        }
-        clear_dirty_cells(grid.cells, touched);
-    }
+    touched.assign(static_cast<std::size_t>(std::max(words, 0)), 0u);
 
     jobs.tick_credit = search_tick_credit;
     jobs.slice_cost = 0;
@@ -230,11 +140,13 @@ const SearchMapCell& SearchWorker::at(uint32_t x, uint32_t z) const {
 void SearchWorker::install_turn_tables() {
     turn_penalty_ = search_turn_penalty;
     for (std::size_t direction = 0; direction < move_cost_.size(); ++direction)
-        move_cost_[direction] = (direction & 1u) ? search_diagonal_cost : search_cardinal_cost;
+        move_cost_[direction] = ai_shared::move_cost_for(
+            static_cast<uint32_t>(direction), search_cardinal_cost, search_diagonal_cost
+        );
 }
 
 void SearchWorker::mark_dirty(uint32_t index) {
-    dirty_[index >> 8] |= 1u << ((index >> 3) & 31u);
+    dirty_[ai_shared::touched_word(index)] |= ai_shared::touched_bit(index);
 }
 
 void SearchWorker::clear_dirty() {
@@ -242,13 +154,14 @@ void SearchWorker::clear_dirty() {
 }
 
 void SearchWorker::mark_goal(int32_t x, int32_t z) {
-    const auto ux = static_cast<uint32_t>(x);
-    const auto uz = static_cast<uint32_t>(z);
-    if (!in_map(ux, uz))
-        return;
-    const auto index = uz * width_ + ux;
-    at(ux, uz).flags = search_goal_bit;
-    mark_dirty(index);
+    ai_shared::mark_goal_cell(
+        width_,
+        height_,
+        static_cast<uint32_t>(x),
+        static_cast<uint32_t>(z),
+        [&](uint32_t index) { cells_[index].flags = search_goal_bit; },
+        [&](uint32_t index) { mark_dirty(index); }
+    );
 }
 
 uint32_t SearchWorker::classify(int32_t x, int32_t z) const {
@@ -275,90 +188,88 @@ uint32_t SearchWorker::classify(int32_t x, int32_t z) const {
 
 int32_t SearchWorker::heuristic(int32_t x, int32_t z) const {
     const auto cost = goal_cost(*record_.goal, x, z);
-    const auto product = int64_t(cost) * int64_t(heuristic_scale_);
-    return static_cast<int32_t>(product >> 16);
+    return ai_shared::scaled_distance(cost, heuristic_scale_);
 }
 
-void SearchWorker::expand_neighbor(
-    const SearchHeap::Payload& parent, uint8_t parent_direction, uint32_t relative_turn
-) {
-    const auto direction = (static_cast<uint32_t>(parent_direction) + relative_turn) & 7u;
-    const auto x = static_cast<int32_t>(packed_x(parent)) + search_direction_x[direction];
-    const auto z = static_cast<int32_t>(packed_z(parent)) + search_direction_z[direction];
-    const auto ux = static_cast<uint32_t>(x);
-    const auto uz = static_cast<uint32_t>(z);
-    if (!in_map(ux, uz))
-        return;
-    auto& cell = at(ux, uz);
-    const auto visit = static_cast<SearchCellVisit>(cell.flags & 3u);
-    if (visit == SearchCellVisit::unvisited) {
-        const auto index = uz * width_ + ux;
-        mark_dirty(index);
-        const auto classification = classify(x, z);
-        if (classification < 1 && (cell.flags & search_seed_bit) == 0) {
-            cell.flags = static_cast<uint8_t>(cell.flags | 3u);
-            return;
-        }
-        const auto estimate = heuristic(x, z);
-        if (estimate > threshold_)
-            cell.flags = static_cast<uint8_t>(cell.flags | 1u);
-        else
-            cell.flags = static_cast<uint8_t>(cell.flags | 5u);
-        cell.predecessor = static_cast<uint8_t>(direction);
-        const auto extra = static_cast<int16_t>(
-            (1 < static_cast<int32_t>(classification)) ? 0 : search_difficult_extra
-        );
-        auto g = static_cast<int32_t>(move_cost_[direction]) +
-                 static_cast<int32_t>(turn_penalty_[relative_turn]) + packed_g(parent) + extra;
-        const auto run =
-            relative_turn == 0 ? static_cast<int16_t>(packed_run(parent) + 1) : int16_t{1};
-        if (relative_turn != 0 && packed_run(parent) < search_early_run_limit)
-            g += search_early_turn_penalty;
-        const auto f = g + estimate;
-        const auto handle = heap_.insert(
-            pack_node(static_cast<int16_t>(x), static_cast<int16_t>(z), g, f, extra, run)
-        );
-        cell.handle = handle;
-        return;
+// The worker's records and costs, as the shared expansion asks for them.
+struct SearchWorker::Records {
+    SearchWorker& worker;
+
+    SearchMapCell& cell(int32_t x, int32_t z) {
+        return worker.at(static_cast<uint32_t>(x), static_cast<uint32_t>(z));
     }
-    if (visit != SearchCellVisit::open)
-        return;
-    auto& node = heap_.payload(cell.handle);
-    auto g = static_cast<int32_t>(move_cost_[direction]) +
-             static_cast<int32_t>(turn_penalty_[relative_turn]) + packed_extra(node) +
-             packed_g(parent);
-    if (relative_turn != 0 && packed_run(parent) < search_early_run_limit)
-        g += search_early_turn_penalty;
-    if (g >= packed_g(node))
-        return;
-    cell.predecessor = static_cast<uint8_t>(direction);
-    const auto delta = g - packed_g(node);
-    node[1] = std::bit_cast<uint32_t>(g);
-    node[2] = std::bit_cast<uint32_t>(std::bit_cast<int32_t>(node[2]) + delta);
-    const auto run = relative_turn == 0 ? static_cast<int16_t>(packed_run(parent) + 1) : int16_t{1};
-    node[3] = (node[3] & 0xffffu) | (static_cast<uint32_t>(static_cast<uint16_t>(run)) << 16);
-    heap_.decrease_key(cell.handle);
-}
+
+    static uint8_t mark(const SearchMapCell& cell) noexcept { return cell.flags; }
+
+    static void set_mark(SearchMapCell& cell, uint8_t mark) noexcept { cell.flags = mark; }
+
+    static void set_direction(SearchMapCell& cell, uint8_t octant) noexcept {
+        cell.predecessor = octant;
+    }
+
+    void touch(uint32_t index) { worker.mark_dirty(index); }
+
+    uint32_t classify(const SearchMapCell&, int32_t x, int32_t z, uint32_t) const {
+        return worker.classify(x, z);
+    }
+
+    int32_t estimate(int32_t x, int32_t z) const { return worker.heuristic(x, z); }
+
+    // The heuristic is weighted before it meets the threshold.
+    static int32_t weighted(int32_t estimate) noexcept { return estimate; }
+
+    int32_t move_cost(uint32_t octant) const noexcept { return worker.move_cost_[octant]; }
+
+    int32_t turn_cost(uint32_t turn) const noexcept { return worker.turn_penalty_[turn]; }
+
+    static int16_t terrain_cost(uint32_t terrain_class) noexcept {
+        return terrain_class > 1 ? int16_t{0} : search_difficult_extra;
+    }
+
+    void open(SearchMapCell& cell, const ai_shared::OpenNode& node) {
+        cell.handle = worker.heap_.insert(pack_node(node));
+    }
+
+    ai_shared::OpenNode node(const SearchMapCell& cell) const {
+        return unpack_node(std::as_const(worker.heap_).payload(cell.handle));
+    }
+
+    void lower(const SearchMapCell& cell, const ai_shared::OpenNode& node) {
+        worker.heap_.payload(cell.handle) = pack_node(node);
+        worker.heap_.decrease_key(cell.handle);
+    }
+
+    ai_shared::OpenNode take_best() {
+        const auto node = unpack_node(worker.heap_.peek());
+        worker.heap_.pop();
+        return node;
+    }
+
+    SearchMapCell& cell_of(const ai_shared::OpenNode& node) { return cell(node.x, node.y); }
+
+    void finish(const ai_shared::OpenNode& node) noexcept { worker.finish_ = {node.x, node.y}; }
+
+    static void close(SearchMapCell& cell) noexcept { cell.flags = ai_shared::cell_closed; }
+
+    int32_t fan() const noexcept { return worker.fan_; }
+
+    void expand(const ai_shared::OpenNode& parent, const SearchMapCell& cell, uint32_t turn) {
+        const ai_shared::ExpandRules rules{
+            .width = worker.width_,
+            .height = worker.height_,
+            .passable_class = 1,
+            .pass_marks = search_seed_bit,
+            .goal_estimate = worker.threshold_,
+            .early_turn_cost = search_early_turn_penalty,
+            .early_run_limit = search_early_run_limit,
+        };
+        ai_shared::expand_neighbor(*this, rules, parent, cell.predecessor, turn);
+    }
+};
 
 uint32_t SearchWorker::expand_best() {
-    const auto parent = heap_.peek();
-    heap_.pop();
-    const auto x = static_cast<uint32_t>(static_cast<int32_t>(packed_x(parent)));
-    const auto z = static_cast<uint32_t>(static_cast<int32_t>(packed_z(parent)));
-    auto& cell = at(x, z);
-    if ((cell.flags & search_goal_bit) != 0) {
-        finish_ = {packed_x(parent), packed_z(parent)};
-        return 1;
-    }
-    cell.flags = 2;
-    auto relative = -fan_;
-    if (relative <= fan_) {
-        do {
-            expand_neighbor(parent, cell.predecessor, static_cast<uint32_t>(relative) & 7u);
-            ++relative;
-        } while (relative <= fan_);
-    }
-    return 0;
+    Records records{*this};
+    return ai_shared::expand_best_node(records) ? 1 : 0;
 }
 
 int32_t SearchWorker::seed_wall_follow(uint32_t step_limit, bool& capped) {
@@ -515,12 +426,8 @@ SearchAdvance SearchWorker::begin(
     budget_ = 0;
     if (!record.unit || !record.navigation || !record.goal || !record.movement_map)
         return SearchAdvance::failed;
-    {
-        const auto& map = *record.movement_map;
-        const auto count = static_cast<std::size_t>(map.width()) * map.height();
-        if (map.width() != 0 && count / map.width() != map.height())
-            return SearchAdvance::failed;
-    }
+    if (!search_map_fits(record.movement_map->width(), record.movement_map->height()))
+        return SearchAdvance::failed;
     record_ = record;
     sight_grid_ = sight_grid;
     mask_bit_ = begin.mask_bit;
@@ -532,13 +439,15 @@ SearchAdvance SearchWorker::begin(
     world_height_ = begin.world_height ? begin.world_height : map.height();
     const auto next_width = map.width();
     const auto next_height = map.height();
-    const auto count = static_cast<std::size_t>(next_width) * next_height;
-    const auto dirty_words = static_cast<std::size_t>((static_cast<uint64_t>(count) + 0xff) >> 8);
+    // Touched cells are cleared eight at a time, past the map's last cell when
+    // its area is not a multiple of eight.
+    const auto count = ai_shared::rounded_cell_count(next_width, next_height);
     if (width_ != next_width || height_ != next_height || cells_.size() != count) {
         width_ = next_width;
         height_ = next_height;
         cells_.assign(count, {});
-        dirty_.assign(dirty_words == 0 ? 1 : dirty_words, 0);
+        const auto last_word = ai_shared::last_touched_word(static_cast<int32_t>(count));
+        dirty_.assign(static_cast<std::size_t>(last_word) + 1, 0);
     }
     const auto& unit = record_.unit->record;
     start_ = {unit.cell_x, unit.cell_z};
@@ -552,17 +461,13 @@ SearchAdvance SearchWorker::begin(
     install_turn_tables();
     clear_dirty();
     nearest_ = {start_[0], start_[1]};
-    auto best = std::numeric_limits<int32_t>::max();
-    for_each_goal_cell(*record_.goal, [&](int32_t x, int32_t z) {
-        mark_goal(x, z);
-        const auto dz = static_cast<int32_t>(start_[1]) - z;
-        const auto dx = static_cast<int32_t>(start_[0]) - x;
-        const auto distance = dz * dz + dx * dx;
-        if (distance < best) {
-            nearest_ = {static_cast<int16_t>(x), static_cast<int16_t>(z)};
-            best = distance;
-        }
-    });
+    ai_shared::mark_goal_cells(
+        start_[0],
+        start_[1],
+        [&](auto&& each) { for_each_goal_cell(*record_.goal, each); },
+        [&](int32_t x, int32_t z) { mark_goal(x, z); },
+        [&](int32_t x, int32_t z) { nearest_ = {static_cast<int16_t>(x), static_cast<int16_t>(z)}; }
+    );
     if (goal_contains(*record_.goal, start_[0], start_[1])) {
         order_flags_ |= search_goal_contact_flag;
         if (record_.goal->order)
@@ -605,9 +510,8 @@ SearchAdvance SearchWorker::begin(
     start_cell.predecessor = heading_direction(unit.heading);
     // The start node's extra (payload word 3) is zero; it is never read, because
     // the start cell is closed on first pop and closed cells are not reopened.
-    const auto handle =
-        heap_.insert(pack_node(start_[0], start_[1], 0, start_cost, 0, search_start_run));
-    start_cell.handle = handle;
+    start_cell.handle =
+        heap_.insert(pack_node({start_[0], start_[1], 0, start_cost, 0, search_start_run}));
     fan_ = search_initial_fan;
     return SearchAdvance::in_progress;
 }

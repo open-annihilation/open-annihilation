@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "oa/sim/ai_shared/path_search.hpp"
 #include "oa/sim/ground_orders/movement_map.hpp"
 #include "oa/sim/ground_orders/orders.hpp"
 #include "oa/sim/ground_orders/search_heap.hpp"
@@ -16,8 +17,8 @@
 namespace oa::sim::ground_orders {
 
 // Step direction tables. Index is the predecessor-direction byte.
-inline constexpr std::array<int8_t, 8> search_direction_x{0, -1, -1, -1, 0, 1, 1, 1};
-inline constexpr std::array<int8_t, 8> search_direction_z{-1, -1, 0, 1, 1, 1, 0, -1};
+inline constexpr std::array<int8_t, 8> search_direction_x = ai_shared::step_x;
+inline constexpr std::array<int8_t, 8> search_direction_z = ai_shared::step_y;
 
 // The path search's turn penalties, indexed by relative turn & 7.
 inline constexpr std::array<uint8_t, 8> search_turn_penalty{0, 40, 60, 80, 100, 80, 60, 40};
@@ -35,10 +36,6 @@ inline constexpr int32_t search_tick_credit = 0x535;       // initial per-tick n
 inline constexpr int32_t search_scale_period = 0x96;       // heuristic refresh period
 inline constexpr uint8_t search_goal_bit = 4;
 inline constexpr uint8_t search_seed_bit = 8;
-inline constexpr uint16_t search_heading_bias = 0x1000;
-inline constexpr uint32_t search_heading_shift = 13;
-
-enum class SearchCellVisit : uint8_t { unvisited = 0, open = 1, closed = 2, blocked = 3 };
 
 enum class SearchAdvance : uint8_t { in_progress, succeeded, failed };
 
@@ -94,6 +91,16 @@ struct SearchBegin {
     int32_t start_x, int32_t start_z, int32_t goal_x, int32_t goal_z, int32_t cell_x, int32_t cell_z
 ) noexcept;
 
+/// Tests whether a job accepts a map of this size.
+///
+/// The largest has 2^31 - 256 cells, so that its rounded cell count, and the
+/// 0xff added to count the touched words, stay within 31 bits.
+///
+/// @param width map width in cells
+/// @param height map height in cells
+/// @return true when the map is small enough
+[[nodiscard]] bool search_map_fits(uint32_t width, uint32_t height) noexcept;
+
 /// Divides the tick credit by the live player count (Game.player_count).
 ///
 /// @param tick_credit search budget per tick (SearchPlayerJobState::tick_credit)
@@ -138,11 +145,11 @@ struct SearchPlayerJobState {
 
 /// Constructs the search controller state.
 ///
-/// Empties the open set (free head -1), sizes the cell grid from the map, sets
-/// the touched-map bits then clears them with the cells, and resets the credits
-/// and the ten cursors to the first unit (index 0). Leaves job_picks and
-/// refresh_tick untouched. A zero cell count, or one of 2^31 - 255 or more,
-/// keeps no touched-map words.
+/// Empties the open set (free head -1), sizes the cell grid from the map with
+/// every cell and touched-map word cleared, and resets the credits and the ten
+/// cursors to the first unit (index 0). Leaves job_picks and refresh_tick
+/// untouched. A zero cell count, or one of 2^31 - 255 or more, keeps no
+/// touched-map words.
 ///
 /// @param[out] heap open-set heap to reset
 /// @param[out] grid cell grid to allocate
@@ -175,7 +182,7 @@ class SearchWorker {
     /// @param sight_grid Game.sight_grid, one player bit per 32-unit cell
     /// @return in_progress, or failed when the job ends at once (start inside the goal, off the map, or unreachable);
     ///         failed too, with nothing but budget() changed (to zero), for a record with a missing field
-    ///         or a map whose cell count does not fit in memory
+    ///         or a map of more than 2^31 - 256 cells
     [[nodiscard]] SearchAdvance
     begin(SearchRecord record, const SearchBegin& begin, std::span<const uint16_t> sight_grid);
     /// Pops the best open node and expands its neighbours within the fan.
@@ -266,20 +273,8 @@ class SearchWorker {
     /// @param x cell column
     /// @param z cell row
     void mark_goal(int32_t x, int32_t z);
-    /// Opens or improves one neighbour of an expanded node.
-    ///
-    /// An unvisited cell is closed as blocked when it classifies below 1 (unless on
-    /// the wall-follow seed), otherwise opened with its move cost, turn penalty,
-    /// difficult-terrain extra and early-turn penalty, and marked as a goal cell
-    /// when its heuristic is within the threshold. An open cell whose new cost is
-    /// lower takes the new predecessor and moves up the heap.
-    ///
-    /// @param parent the expanded node's payload
-    /// @param parent_direction the direction the search reached the parent from
-    /// @param relative_turn turn from that direction, 0..7
-    void expand_neighbor(
-        const SearchHeap::Payload& parent, uint8_t parent_direction, uint32_t relative_turn
-    );
+    /// The worker's cells, open set and costs, as the shared expansion asks for them.
+    struct Records;
     /// Walks from the start toward the nearest goal, following walls both ways, and marks the path as seed cells.
     ///
     /// @param step_limit maximum charged seed-walk steps, zero for the map-sized bound

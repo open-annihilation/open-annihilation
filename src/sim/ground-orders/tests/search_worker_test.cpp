@@ -645,9 +645,128 @@ void preferred_jobs_keep_the_active_unit_goal_and_work_debt() {
     CHECK(rebuilt.controller.active().goal == &rebuilt_goal);
     CHECK(rebuilt_route.last_search_tick == 400 && route.last_search_tick == 300);
 }
+
+/// Reads an open cell's node from the worker's open set.
+oa::sim::ai_shared::OpenNode open_node(const SearchWorker& worker, uint32_t x, uint32_t z) {
+    return std::bit_cast<oa::sim::ai_shared::OpenNode>(
+        worker.heap().payload(worker.cell(x, z).handle)
+    );
+}
+
+constexpr uint16_t facing_east = 49152;
+
+/// Reaches an open cell again for less, from the first node whose run is long enough to turn freely.
+void a_cheaper_step_improves_an_open_cell() {
+    GridSampler sampler;
+    sampler.width = 12;
+    sampler.height = 2;
+    sampler.cells.assign(24, 3);
+    sampler.cells[12 + 1] = 1; // difficult ground at (1, 1)
+    MovementMap map(12, 2, 1, 1, sampler);
+    fill(map);
+    oa::sim::unit_spawn::LegacyWorld world(2);
+    auto& unit = world.unit(1);
+    place(unit, 0, 0);
+    unit.record.heading = 0;
+    Navigation navigation;
+    Goal goal;
+    goal.cell = {10, 0};
+    SearchWorker worker;
+    CHECK(
+        worker.begin(make_record(unit, navigation, goal, map), SearchBegin{}, all_seen) ==
+        SearchAdvance::in_progress
+    );
+    CHECK(worker.expand_best() == 0);
+    worker.set_fan(search_continue_fan);
+    // Difficult ground is open, and costs 30 more to enter: 22 for the diagonal,
+    // 80 for the turn and 30 for the ground.
+    CHECK((worker.cell(1, 1).flags & 3) == 1);
+    CHECK(open_node(worker, 1, 1).terrain_cost == 30);
+    CHECK(open_node(worker, 1, 1).cost == 132);
+    // Four steps east along the first row; the fourth opens (5, 1) with an early turn.
+    for (int step = 0; step < 4; ++step)
+        CHECK(worker.expand_best() == 0);
+    const auto early = open_node(worker, 5, 1);
+    CHECK(worker.cell(5, 1).predecessor == 5);
+    // 76 for the first step and its turn, 48 for the next three, then 22 for the
+    // diagonal, 40 for the turn and 75 for turning early.
+    CHECK(early.cost == 261 && early.run == 1);
+    // The fifth has run far enough to turn south for less.
+    CHECK(open_node(worker, 5, 0).run == 5 && open_node(worker, 5, 0).cost == 140);
+    CHECK(worker.expand_best() == 0);
+    const auto improved = open_node(worker, 5, 1);
+    CHECK(worker.cell(5, 1).predecessor == 4);
+    CHECK(improved.cost == 216); // 16 for the step and 60 for the turn
+    CHECK(improved.key - improved.cost == early.key - early.cost);
+    CHECK(improved.run == 1);
+    // It moves up the open set, past the difficult cell it was below.
+    CHECK(improved.key < open_node(worker, 1, 1).key);
+    CHECK(
+        worker.heap().position(worker.cell(5, 1).handle) <
+        worker.heap().position(worker.cell(1, 1).handle)
+    );
+}
+
+/// Reaches one cell at the same cost from both sides of a blocked cell.
+void an_equal_step_keeps_the_first_direction() {
+    GridSampler sampler;
+    sampler.width = 8;
+    sampler.height = 4;
+    sampler.cells.assign(32, 3);
+    sampler.cells[8 + 1] = 0;
+    MovementMap map(8, 4, 1, 1, sampler);
+    fill(map);
+    oa::sim::unit_spawn::LegacyWorld world(2);
+    auto& unit = world.unit(1);
+    place(unit, 0, 1);
+    unit.record.heading = facing_east;
+    Navigation navigation;
+    Goal goal;
+    goal.cell = {6, 1};
+    SearchWorker worker;
+    CHECK(
+        worker.begin(make_record(unit, navigation, goal, map), SearchBegin{}, all_seen) ==
+        SearchAdvance::in_progress
+    );
+    CHECK(worker.expand_best() == 0);
+    worker.set_fan(search_continue_fan);
+    CHECK(worker.expand_best() == 0);
+    const auto first = worker.cell(2, 1).predecessor;
+    const auto cost = open_node(worker, 2, 1).cost;
+    CHECK(first == 5 || first == 7);
+    CHECK((worker.cell(1, 0).flags & 3) + (worker.cell(1, 2).flags & 3) == 3);
+    CHECK(worker.expand_best() == 0);
+    CHECK((worker.cell(1, 0).flags & 3) == 2 && (worker.cell(1, 2).flags & 3) == 2);
+    CHECK(worker.cell(2, 1).predecessor == first);
+    CHECK(open_node(worker, 2, 1).cost == cost);
+}
+
+/// Stands in the middle of an outline, as far from each of its sides.
+void the_first_of_equally_near_goal_cells_is_the_nearest() {
+    OpenSampler sampler;
+    MovementMap map(8, 8, 1, 1, sampler);
+    fill(map);
+    oa::sim::unit_spawn::LegacyWorld world(2);
+    auto& unit = world.unit(1);
+    place(unit, 3, 3);
+    Navigation navigation;
+    Goal goal;
+    goal.shape = GoalShape::outline;
+    goal.left = goal.top = 1;
+    goal.right = goal.bottom = 5;
+    SearchWorker worker;
+    CHECK(
+        worker.begin(make_record(unit, navigation, goal, map), SearchBegin{}, all_seen) ==
+        SearchAdvance::in_progress
+    );
+    CHECK(worker.nearest_goal()[0] == 3 && worker.nearest_goal()[1] == 1);
+}
 } // namespace
 
 int main() {
+    a_cheaper_step_improves_an_open_cell();
+    an_equal_step_keeps_the_first_direction();
+    the_first_of_equally_near_goal_cells_is_the_nearest();
     preferred_pick_phase_survives_heuristic_resets();
     capped_wall_detours_continue_to_the_actual_goal();
     capped_progress_guides_keep_the_goal_and_requeue_until_arrival();
@@ -684,6 +803,12 @@ int main() {
     CHECK(crossed_start_goal_axis(5, 5, 1, 5, 3, 5));
     CHECK(crossed_start_goal_axis(5, 5, 5, 1, 5, 3));
     CHECK(!crossed_start_goal_axis(0, 0, 4, 0, 2, 1));
+    CHECK(crossed_start_goal_axis(0, 4, 4, 4, 2, 4));
+    CHECK(crossed_start_goal_axis(4, 0, 4, 4, 4, 2));
+
+    CHECK(search_map_fits(512, 512));
+    CHECK(search_map_fits(256, 0x7fffff) && search_map_fits(0x7fffff00, 1));
+    CHECK(!search_map_fits(0x7fffff01, 1) && !search_map_fits(0x10000, 0x10000));
 
     CHECK(search_player_credit(search_tick_credit, 0) == 0);
     CHECK(search_player_credit(search_tick_credit, 1) == search_tick_credit);
@@ -863,6 +988,41 @@ int main() {
         );
         CHECK((worker.cell(2, 0).flags & search_goal_bit) == 0);
         CHECK((worker.cell(4, 1).flags & search_goal_bit) != 0);
+    }
+
+    {
+        // A map of 308 cells ends inside a group of eight. The walk to its last cell
+        // leaves marks there, and the next job starts without them.
+        OpenSampler sampler;
+        MovementMap map(22, 14, 1, 1, sampler);
+        fill(map);
+        Goal corner;
+        corner.cell = {21, 13};
+        Goal near;
+        near.cell = {2, 0};
+        SearchWorker worker;
+        SearchBegin begin;
+        place(unit, 0, 0);
+        CHECK(
+            worker.begin(make_record(unit, navigation, corner, map), begin, mask) ==
+            SearchAdvance::in_progress
+        );
+        CHECK((worker.cell(21, 13).flags & search_goal_bit) != 0);
+        CHECK((worker.cell(21, 12).flags & search_seed_bit) != 0);
+        CHECK(
+            worker.begin(make_record(unit, navigation, near, map), begin, mask) ==
+            SearchAdvance::in_progress
+        );
+        for (uint32_t z = 1; z < 14; ++z) {
+            for (uint32_t x = 0; x < 22; ++x)
+                CHECK(worker.cell(x, z).flags == 0);
+        }
+        CHECK((worker.cell(2, 0).flags & search_goal_bit) != 0);
+        uint32_t reached = 0;
+        while (reached == 0 && !worker.exhausted())
+            reached = worker.expand_best();
+        CHECK(reached == 1);
+        CHECK(worker.finish_cell()[0] == 2 && worker.finish_cell()[1] == 0);
     }
 
     {

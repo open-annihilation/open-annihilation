@@ -113,7 +113,9 @@ The asynchronous expander is in `search_worker.cpp`. `SearchWorker` holds
 predecessor-relative expansion, pop, wall-follow seeding, the start-to-goal
 axis test, job start, and the 100-expansion / fan-4-then-2 slice. Turn
 tables are the game's turn penalty table plus the cardinal/diagonal move
-costs. Successful slices rebuild the route through
+costs. The expansion, the pop, the goal marking, the clearing of touched
+cells and the trace are the shared steps of `oa/sim/ai_shared/path_search.hpp`;
+the worker supplies its cells, heap and costs. Successful slices rebuild the route through
 `reconstruct_search_path`; failed slices produce an empty route.
 
 `scan_player_jobs` is the whole job scan: heuristic refresh, per-player

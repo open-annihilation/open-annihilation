@@ -6397,6 +6397,173 @@ void check_trace() {
     }
 }
 
+// Reference cases, generated: set spvmjxnshv, 2 cases. Do not edit by hand.
+enum PathTraceWaypointsDepthBuffer : int8_t {
+    path_trace_waypoints_depth_search,
+    path_trace_waypoints_depth_cells,
+    path_trace_waypoints_depth_unit,
+    path_trace_waypoints_depth_nav,
+    path_trace_waypoints_depth_footprint,
+    path_trace_waypoints_depth_definition
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct PathTraceWaypointsDepthRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct PathTraceWaypointsDepthCase {
+    const char* name{};
+    PathTraceWaypointsDepthRef self{};
+    uint32_t mode{};
+    PathTraceWaypointsDepthRef search_cells{};
+    int32_t search_width{};
+    int32_t search_height{};
+    int16_t search_start_x{};
+    int16_t search_start_y{};
+    int16_t search_found_x{};
+    int16_t search_found_y{};
+    PathTraceWaypointsDepthRef search_unit{};
+    PathTraceWaypointsDepthRef search_nav{};
+    PathTraceWaypointsDepthRef search_footprint{};
+    uint32_t cells_words[11]{};
+    PathTraceWaypointsDepthRef unit_definition{};
+    int16_t footprint_x{};
+    int16_t footprint_y{};
+    uint8_t definition_speed{};
+    /// Index into path_trace_waypoints_depth_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+
+inline constexpr PathTraceWaypointsDepthCase path_trace_waypoints_depth_cases[] = {
+    {"marked cell as far down as the limit",
+     {path_trace_waypoints_depth_search, 0},
+     0u,
+     {path_trace_waypoints_depth_cells, 0},
+     1,
+     11,
+     0,
+     0,
+     0,
+     10,
+     {path_trace_waypoints_depth_unit, 0},
+     {path_trace_waypoints_depth_nav, 0},
+     {path_trace_waypoints_depth_footprint, 0},
+     {0u, 1024u, 1024u, 1024u, 1024u, 1024u, 1024u, 1024u, 1024u, 1024u, 1088u},
+     {path_trace_waypoints_depth_definition, 0},
+     1,
+     2,
+     5u,
+     0,
+     7},
+    {"marked cell one nearer than the limit",
+     {path_trace_waypoints_depth_search, 0},
+     0u,
+     {path_trace_waypoints_depth_cells, 0},
+     1,
+     11,
+     0,
+     0,
+     0,
+     10,
+     {path_trace_waypoints_depth_unit, 0},
+     {path_trace_waypoints_depth_nav, 0},
+     {path_trace_waypoints_depth_footprint, 0},
+     {0u, 1024u, 1024u, 1024u, 1024u, 1024u, 1024u, 1024u, 1024u, 1088u, 1024u},
+     {path_trace_waypoints_depth_definition, 0},
+     1,
+     2,
+     5u,
+     7,
+     7},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct PathTraceWaypointsDepthChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr PathTraceWaypointsDepthChange path_trace_waypoints_depth_changes[] = {
+    {path_trace_waypoints_depth_unit, 308, 0x02},
+    {path_trace_waypoints_depth_nav, 12, 0x08},
+    {path_trace_waypoints_depth_nav, 14, 0x10},
+    {path_trace_waypoints_depth_nav, 16, 0x08},
+    {path_trace_waypoints_depth_nav, 18, 0xb0},
+    {path_trace_waypoints_depth_nav, 268, 0x02},
+    {path_trace_waypoints_depth_nav, 276, 0x09},
+    {path_trace_waypoints_depth_unit, 308, 0x01},
+    {path_trace_waypoints_depth_nav, 12, 0x08},
+    {path_trace_waypoints_depth_nav, 14, 0x10},
+    {path_trace_waypoints_depth_nav, 16, 0x08},
+    {path_trace_waypoints_depth_nav, 18, 0xb0},
+    {path_trace_waypoints_depth_nav, 268, 0x02},
+    {path_trace_waypoints_depth_nav, 276, 0x09},
+};
+// End of reference cases spvmjxnshv.
+
+/// Walks a column whose marked cell lies at, then just inside, the near limit.
+void check_trace_depth() {
+    for (const PathTraceWaypointsDepthCase& item : path_trace_waypoints_depth_cases) {
+        map::PathSearch search{};
+        search.width = item.search_width;
+        search.height = item.search_height;
+        search.start_x = item.search_start_x;
+        search.start_y = item.search_start_y;
+        search.found_x = item.search_found_x;
+        search.found_y = item.search_found_y;
+        std::vector<map::SearchCell> cells;
+        for (const uint32_t word : item.cells_words) {
+            map::SearchCell cell{};
+            cell.mark = static_cast<uint8_t>(word);
+            cell.direction = static_cast<uint8_t>(word >> 8);
+            cells.push_back(cell);
+        }
+        KingdomsUnitDef definition{};
+        definition.speed_byte = item.definition_speed;
+        KingdomsUnit unit{};
+        data::defs_movement::MovementClass footprint{};
+        footprint.footprint_x = item.footprint_x;
+        footprint.footprint_z = item.footprint_y;
+        KingdomsPlayer seat{};
+        Navigator nav{};
+        int32_t counts[OA_KINGDOMS_PLAYER_COUNT] = {};
+        SeatChoice choice{};
+        choice.seat = &seat;
+        choice.definition = &definition;
+        choice.footprint_class = &footprint;
+        SearchCaller caller{};
+        caller.navigator = &nav;
+        caller.counts = counts;
+        caller.units = UnitWindow{&unit, &unit};
+        const auto check = [&](int8_t id, const auto& live, const auto& before) {
+            expect_recorded(
+                item.name,
+                id,
+                &live,
+                sizeof live,
+                before,
+                path_trace_waypoints_depth_changes,
+                item.first_change,
+                item.change_count,
+                nullptr,
+                0
+            );
+        };
+        const auto search_before = snap_of(search);
+        const auto unit_before = snap_of(unit);
+        const auto nav_before = snap_of(nav);
+        path_trace_waypoints(search, cells, &unit, choice, item.mode, caller);
+        check(path_trace_waypoints_depth_search, search, search_before);
+        check(path_trace_waypoints_depth_unit, unit, unit_before);
+        check(path_trace_waypoints_depth_nav, nav, nav_before);
+    }
+}
+
 void check_prepare() {
     const ByteSkip navigator_word{0x68, 0x6c};
     for (const PathPrepareSearchCase& item : path_prepare_search_cases) {
@@ -8026,6 +8193,13 @@ void call_route_without_unit() {
     path_trace_waypoints(search, cells, nullptr, choice, 1, caller);
 }
 
+void call_short_marks() {
+    Prepared prepared;
+    prepared.search.cell_count = 264;
+    prepared.marks.resize(1);
+    prepared.run();
+}
+
 void expect_program_end(const char* expected, void (*call)()) {
     int pipe_fds[2] = {-1, -1};
     OA_CHECK(pipe(pipe_fds) == 0);
@@ -8119,6 +8293,7 @@ void check_ends() {
     caller.navigator = &nav;
     expect_program_end("path_prepare_search: missing mark_goal\n", call_unset_mark);
     expect_program_end("path_prepare_search: missing definition\n", call_missing_definition);
+    expect_program_end("not implemented: path marks\n", call_short_marks);
     expect_program_end("path_advance_seat_searches: missing active paths\n", call_active_nine);
     expect_program_end("path_advance_seat_searches: missing seat walks\n", call_seat_past);
     expect_program_end("path_advance_seat_searches: missing seat choices\n", call_choice_short);
@@ -8487,6 +8662,7 @@ int main() {
     check_expand();
     check_pop();
     check_trace();
+    check_trace_depth();
     check_prepare();
     check_advance();
     check_live_path_claims();

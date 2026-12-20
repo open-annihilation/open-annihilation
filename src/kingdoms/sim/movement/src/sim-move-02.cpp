@@ -7,6 +7,7 @@
 #include "oa/kingdoms/sim/movement/path_search.hpp"
 
 #include "oa/kingdoms/sim/map/path_heap.hpp"
+#include "oa/sim/ai_shared/path_search.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -18,6 +19,8 @@
 
 namespace oa::kingdoms::sim::movement {
 namespace {
+
+namespace shared = ::oa::sim::ai_shared;
 
 constexpr int32_t age_cap = 300;
 constexpr int32_t age_young = 7;
@@ -41,29 +44,14 @@ constexpr int32_t live_share = 5;
 constexpr uint8_t seat_open = 1;
 constexpr uint8_t seat_placing = 2;
 constexpr uint8_t seat_playing = 3;
-constexpr int32_t corner_cap = 0x40;
-constexpr int32_t cell_double = 2;
-constexpr int32_t cell_shift = 3;
 constexpr int32_t near_dividend = 0x32;
-constexpr int32_t distance_sentinel = 0x7fffffff;
 constexpr int32_t class_rough = 4;
 constexpr int32_t class_wide = 5;
 constexpr int32_t class_steep = 7;
 constexpr int32_t octant_count = 8;
 constexpr int32_t float_depth_shift = 1;
-constexpr int32_t mark_state = 3;
-constexpr int32_t mark_goal = 4;
-constexpr int32_t mark_closed_state = 2;
-constexpr int32_t mark_open_state = 1;
-constexpr int32_t mark_blocked_state = 3;
-constexpr int32_t mark_reached = 5;
 constexpr int32_t mark_class_wide = 0x40;
 constexpr int32_t mark_class_skip = 0x18;
-constexpr int32_t group_shift = 8;
-constexpr int32_t bit_in_word = 3;
-constexpr int32_t bit_in_group = 0x1f;
-constexpr int32_t cells_per_bit = 8;
-constexpr int32_t mark_round = 0xff;
 constexpr int32_t note_blocked = 0x1000;
 constexpr int32_t note_outside = 0x2000;
 constexpr int32_t retry_give_up = 3;
@@ -106,8 +94,6 @@ constexpr uint64_t scale_unit_bits = 0x40f0000000000000ull;
 constexpr uint64_t road_plain_bits = 0x3f38000000000000ull;
 constexpr uint64_t road_unit_bits = 0x3ef0000000000000ull;
 constexpr uint64_t road_wide_bits = 0x3f54000000000000ull;
-constexpr int8_t step_dx[8] = {0, -1, -1, -1, 0, 1, 1, 1};
-constexpr int8_t step_dy[8] = {-1, -1, 0, 1, 1, 1, 0, -1};
 
 [[nodiscard]] int32_t wrap_add(int32_t left, int32_t right) noexcept {
     return static_cast<int32_t>(static_cast<uint32_t>(left) + static_cast<uint32_t>(right));
@@ -205,10 +191,9 @@ cell_at(const map::PathSearch& search, SearchStores& stores, int32_t x, int32_t 
     return slot_at(stores.cells, static_cast<int32_t>(index), "path grid");
 }
 
-void set_block_bit(SearchStores& stores, uint32_t index) {
-    const int32_t word = static_cast<int32_t>(index >> group_shift);
-    const uint32_t bit = (index >> bit_in_word) & static_cast<uint32_t>(bit_in_group);
-    slot_at(stores.touched, word, "path marks") |= 1u << bit;
+void set_block_bit(std::span<uint32_t> touched, uint32_t index) {
+    const auto word = static_cast<int32_t>(shared::touched_word(index));
+    slot_at(touched, word, "path marks") |= shared::touched_bit(index);
 }
 
 [[nodiscard]] int16_t class_step(const map::PathSearch& search, int32_t kind) noexcept {
@@ -223,79 +208,20 @@ void set_block_bit(SearchStores& stores, uint32_t index) {
     return static_cast<int16_t>(word);
 }
 
-[[nodiscard]] int32_t grown_cost(
-    const map::PathSearch& search,
-    int32_t octant,
-    int32_t step,
-    int32_t step_cost,
-    int32_t parent_cost,
-    int16_t parent_depth
-) noexcept {
-    int32_t grown = wrap_add(search.move_cost[octant], search.turn_cost[step]);
-    grown = wrap_add(grown, step_cost);
-    grown = wrap_add(grown, parent_cost);
-    if (step != 0 && static_cast<int32_t>(parent_depth) < search.depth_limit) {
-        grown = wrap_add(grown, search.extra_cost);
-    }
-    return grown;
-}
-
-[[nodiscard]] int32_t keyed(int32_t weight, int32_t cost, int32_t grown) noexcept {
-    const int64_t wide = static_cast<int64_t>(weight) * static_cast<int64_t>(cost);
-    const int32_t shifted = static_cast<int32_t>(wide >> 16);
-    const auto summed = static_cast<uint32_t>(grown) + static_cast<uint32_t>(shifted);
-    return static_cast<int32_t>(summed);
-}
-
 void clear_bit(std::span<map::SearchCell> cells, int32_t slot) {
     map::SearchCell& cell = slot_at(cells, slot, "path grid");
     cell.mark = 0;
 }
 
-/// Clears one mark word. A full group clears each set bit's own eight cells.
-/// The last group judges every bit by the group's first eight indexes.
-void clear_group(
-    std::span<map::SearchCell> cells,
-    std::span<uint32_t> touched,
-    int32_t group,
-    int32_t count,
-    bool last
-) {
-    uint32_t mask = slot_at(touched, group, "path marks");
-    if (mask == 0) {
-        return;
-    }
-    touched[static_cast<std::size_t>(group)] = 0;
-    int32_t bit = 0;
-    while (mask != 0) {
-        if ((mask & 1u) != 0) {
-            const int32_t base = (group << group_shift) + bit * cells_per_bit;
-            int32_t check = group << group_shift;
-            for (int32_t left = cells_per_bit; left != 0; --left) {
-                const int32_t slot = base + (cells_per_bit - left);
-                if (!last || check < count) {
-                    clear_bit(cells, slot);
-                }
-                ++check;
-            }
-        }
-        mask >>= 1;
-        ++bit;
-    }
-}
-
 void clear_marked(
     map::PathSearch& search, std::span<map::SearchCell> cells, std::span<uint32_t> touched
 ) {
-    const int32_t summed = static_cast<int32_t>(
-        static_cast<uint32_t>(search.cell_count) + static_cast<uint32_t>(mark_round)
-    );
-    const int32_t groups = (summed >> group_shift) - 1;
-    int32_t group = 0;
-    for (; group < groups; ++group) {
-        clear_group(cells, touched, group, search.cell_count, false);
+    if (touched.size() <= static_cast<std::size_t>(shared::last_touched_word(search.cell_count))) {
+        not_implemented("path marks");
     }
-    clear_group(cells, touched, group, search.cell_count, true);
+    shared::clear_marked_cells(touched, search.cell_count, [&](int32_t slot) {
+        clear_bit(cells, slot);
+    });
 }
 
 void scale_road(map::PathSearch& search, const KingdomsUnitDef& definition) {
@@ -361,13 +287,6 @@ void write_turn_costs(
                          static_cast<int32_t>(unit.footprint_x);
 }
 
-[[nodiscard]] uint16_t world_axis(uint16_t cell, uint16_t along) noexcept {
-    const auto doubled =
-        static_cast<uint16_t>(static_cast<uint32_t>(cell) * static_cast<uint32_t>(cell_double));
-    const auto summed = static_cast<uint16_t>(static_cast<uint32_t>(doubled) + along);
-    return static_cast<uint16_t>(static_cast<uint32_t>(summed) << cell_shift);
-}
-
 void note_goal(const SearchCaller& caller, uint32_t bits, const char* routine) {
     if (caller.navigator == nullptr) {
         missing_record(routine, "navigator");
@@ -381,8 +300,7 @@ void note_goal(const SearchCaller& caller, uint32_t bits, const char* routine) {
 void store_corners(
     const SearchCaller& caller,
     const SeatChoice& choice,
-    const PathWaypoint* ring,
-    int32_t raw,
+    const shared::RouteCorners& corners,
     const char* routine
 ) {
     if (caller.navigator == nullptr) {
@@ -391,23 +309,22 @@ void store_corners(
     if (choice.seat == nullptr) {
         missing_record(routine, "seat");
     }
-    const int32_t passed = std::min(raw, corner_cap);
-    PathWaypoint worlds[corner_cap]{};
-    if (passed) {
+    PathWaypoint worlds[shared::route_corner_limit]{};
+    int32_t passed = 0;
+    if (corners.written != 0) {
         if (choice.footprint_class == nullptr) {
             missing_record(routine, "footprint");
         }
-        const auto along_x = static_cast<uint16_t>(choice.footprint_class->footprint_x);
-        const auto along_z = static_cast<uint16_t>(choice.footprint_class->footprint_z);
-        int32_t index = raw;
-        for (int32_t wrote = 0; wrote < passed; ++wrote) {
-            index -= 1;
-            const PathWaypoint& point = ring[index & (corner_cap - 1)];
-            worlds[wrote].x =
-                static_cast<int16_t>(world_axis(static_cast<uint16_t>(point.x), along_x));
-            worlds[wrote].z =
-                static_cast<int16_t>(world_axis(static_cast<uint16_t>(point.z), along_z));
-        }
+        shared::emit_route(
+            corners,
+            static_cast<int16_t>(choice.footprint_class->footprint_x),
+            static_cast<int16_t>(choice.footprint_class->footprint_z),
+            [&](int16_t x, int16_t z) {
+                worlds[passed].x = x;
+                worlds[passed].z = z;
+                passed += 1;
+            }
+        );
     }
     if (caller.counts.size() != static_cast<std::size_t>(OA_KINGDOMS_PLAYER_COUNT)) {
         missing_record(routine, "active paths");
@@ -520,21 +437,115 @@ void rotate_seat(map::PathSearch& search) {
     }
 }
 
-void cheapen_open(
-    map::PathSearch& search,
-    SearchStores& stores,
-    map::SearchNode& node,
-    int32_t step,
-    int32_t grown,
-    int16_t parent_depth
-) {
-    const int32_t old_cost = node.cost_so_far;
-    node.cost_so_far = grown;
-    node.key = wrap_add(node.key, wrap_sub(grown, old_cost));
-    node.depth = step == 0 ? static_cast<int16_t>(parent_depth + 1) : static_cast<int16_t>(1);
-    map::PathHeap({search, stores.nodes, stores.heap})
-        .decrease_key(static_cast<std::size_t>(node.heap_slot));
-}
+/// The search's records and costs, as the shared expansion asks for them.
+struct SearchRecords {
+    map::PathSearch& search;
+    SearchStores& stores;
+    const TerrainClassHooks& terrain;
+    void* held{};
+    const map::HeldCallHooks& held_hooks;
+
+    map::PathNodes nodes() { return {search, stores.nodes, stores.heap}; }
+
+    map::SearchCell& cell(int32_t x, int32_t y) { return cell_at(search, stores, x, y); }
+
+    static uint8_t mark(const map::SearchCell& cell) noexcept { return cell.mark; }
+
+    static void set_mark(map::SearchCell& cell, uint8_t mark) noexcept { cell.mark = mark; }
+
+    static void set_direction(map::SearchCell& cell, uint8_t octant) noexcept {
+        cell.direction = octant;
+    }
+
+    void touch(uint32_t index) { set_block_bit(stores.touched, index); }
+
+    /// Class of the cell. A wide cell keeps a mark that the route reads.
+    uint32_t classify(map::SearchCell& cell, int32_t x, int32_t y, uint32_t octant) {
+        if (terrain.terrain_class == nullptr) {
+            not_implemented("terrain_class");
+        }
+        const int32_t kind =
+            terrain.terrain_class(terrain.context, search, x, y, static_cast<int32_t>(octant));
+        if (kind == class_wide) {
+            cell.mark = static_cast<uint8_t>(cell.mark | mark_class_wide);
+        }
+        return static_cast<uint32_t>(kind);
+    }
+
+    int32_t estimate(int32_t x, int32_t y) {
+        return static_cast<int32_t>(map::forward_held_call(
+            held, static_cast<uint32_t>(x), static_cast<uint32_t>(y), held_hooks
+        ));
+    }
+
+    /// The estimate meets the search result unweighted, and the key weighted.
+    int32_t weighted(int32_t estimate) const noexcept {
+        return shared::scaled_distance(estimate, search.distance_weight);
+    }
+
+    int32_t move_cost(uint32_t octant) const noexcept { return search.move_cost[octant]; }
+
+    int32_t turn_cost(uint32_t turn) const noexcept { return search.turn_cost[turn]; }
+
+    int16_t terrain_cost(uint32_t kind) const noexcept {
+        return class_step(search, static_cast<int32_t>(kind));
+    }
+
+    void open(map::SearchCell& cell, const shared::OpenNode& node) {
+        map::SearchNode value;
+        value.x = node.x;
+        value.y = node.y;
+        value.cost_so_far = node.cost;
+        value.key = node.key;
+        value.step_cost = node.terrain_cost;
+        value.depth = node.run;
+        map::PathHeap heap(nodes());
+        cell.node_index = static_cast<int16_t>(heap.insert(value));
+    }
+
+    static shared::OpenNode open_node(const map::SearchNode& node) noexcept {
+        return {node.x, node.y, node.cost_so_far, node.key, node.step_cost, node.depth};
+    }
+
+    shared::OpenNode node(const map::SearchCell& cell) {
+        return open_node(nodes().node(static_cast<uint16_t>(cell.node_index)));
+    }
+
+    void lower(const map::SearchCell& cell, const shared::OpenNode& lowered) {
+        map::SearchNode& node = nodes().node(static_cast<uint16_t>(cell.node_index));
+        node.cost_so_far = lowered.cost;
+        node.key = lowered.key;
+        node.depth = lowered.run;
+        map::PathHeap(nodes()).decrease_key(static_cast<std::size_t>(node.heap_slot));
+    }
+
+    map::SearchNode take_best() {
+        map::PathHeap heap(nodes());
+        const map::SearchNode best = nodes().node(heap.peek());
+        heap.pop();
+        return best;
+    }
+
+    map::SearchCell& cell_of(const map::SearchNode& node) { return cell(node.x, node.y); }
+
+    void finish(const map::SearchNode& node) noexcept {
+        search.found_x = node.x;
+        search.found_y = node.y;
+    }
+
+    /// Closing keeps the marks above the cell's state.
+    static void close(map::SearchCell& cell) noexcept {
+        cell.mark = static_cast<uint8_t>((cell.mark & ~shared::cell_open) | shared::cell_closed);
+    }
+
+    int32_t fan() const noexcept { return search.neighbor_span; }
+
+    void expand(const map::SearchNode& parent, map::SearchCell& cell, uint32_t turn) {
+        path_expand_neighbor(
+            search, stores, parent, cell, static_cast<int32_t>(turn), terrain, held, held_hooks
+        );
+    }
+};
 
 } // namespace
 
@@ -545,15 +556,17 @@ void path_mark_cell(
     uint32_t x,
     uint32_t y
 ) {
-    if (x >= static_cast<uint32_t>(search.width) || y >= static_cast<uint32_t>(search.height)) {
-        return;
-    }
-    const uint32_t index = static_cast<uint32_t>(search.width) * y + x;
-    map::SearchCell& cell = slot_at(cells, static_cast<int32_t>(index), "path grid");
-    cell.mark = static_cast<uint8_t>(cell.mark | mark_goal);
-    const int32_t word = static_cast<int32_t>(index >> group_shift);
-    const uint32_t bit = (index >> bit_in_word) & static_cast<uint32_t>(bit_in_group);
-    slot_at(touched, word, "path marks") |= 1u << bit;
+    shared::mark_goal_cell(
+        static_cast<uint32_t>(search.width),
+        static_cast<uint32_t>(search.height),
+        x,
+        y,
+        [&](uint32_t index) {
+            map::SearchCell& cell = slot_at(cells, static_cast<int32_t>(index), "path grid");
+            cell.mark = static_cast<uint8_t>(cell.mark | shared::cell_goal);
+        },
+        [&](uint32_t index) { set_block_bit(touched, index); }
+    );
 }
 
 void path_expand_neighbor(
@@ -570,73 +583,23 @@ void path_expand_neighbor(
     if (step < 0 || step >= octant_count) {
         missing_record(routine, "direction");
     }
-    const int32_t octant = (static_cast<int32_t>(cell.direction) + step) & octant_mask;
-    const int32_t next_x = static_cast<int32_t>(parent.x) + step_dx[octant];
-    const int32_t next_y = static_cast<int32_t>(parent.y) + step_dy[octant];
-    if (static_cast<uint32_t>(next_x) >= static_cast<uint32_t>(search.width) ||
-        static_cast<uint32_t>(next_y) >= static_cast<uint32_t>(search.height)) {
-        return;
-    }
-    map::SearchCell& grid = cell_at(search, stores, next_x, next_y);
-    const uint32_t low = grid.mark & static_cast<uint32_t>(mark_state);
-    if (low == static_cast<uint32_t>(mark_closed_state) ||
-        low == static_cast<uint32_t>(mark_blocked_state)) {
-        return;
-    }
-    if (low == 0u) {
-        const uint32_t index = static_cast<uint32_t>(search.width) * static_cast<uint32_t>(next_y) +
-                               static_cast<uint32_t>(next_x);
-        set_block_bit(stores, index);
-        if (terrain.terrain_class == nullptr) {
-            not_implemented("terrain_class");
-        }
-        const int32_t kind = terrain.terrain_class(terrain.context, search, next_x, next_y, octant);
-        if (kind == class_wide) {
-            grid.mark = static_cast<uint8_t>(grid.mark | mark_class_wide);
-        } else if (
-            static_cast<uint32_t>(kind) < static_cast<uint32_t>(class_rough) &&
-            (grid.mark & mark_class_skip) == 0
-        ) {
-            grid.mark = static_cast<uint8_t>(grid.mark | mark_blocked_state);
-            return;
-        }
-        const int32_t cost = static_cast<int32_t>(map::forward_held_call(
-            held, static_cast<uint32_t>(next_x), static_cast<uint32_t>(next_y), held_hooks
-        ));
-        if (cost > search.cell_search_result) {
-            grid.mark = static_cast<uint8_t>(grid.mark | mark_open_state);
-        } else {
-            grid.mark = static_cast<uint8_t>(grid.mark | mark_reached);
-        }
-        grid.direction = static_cast<uint8_t>(octant);
-        const int16_t depth =
-            step == 0 ? static_cast<int16_t>(parent.depth + 1) : static_cast<int16_t>(1);
-        const int16_t step_cost = class_step(search, kind);
-        const int32_t grown =
-            grown_cost(search, octant, step, step_cost, parent.cost_so_far, parent.depth);
-        const int32_t key = keyed(search.distance_weight, cost, grown);
-        const map::SearchNode value{
-            0,
-            static_cast<int16_t>(next_x),
-            static_cast<int16_t>(next_y),
-            grown,
-            key,
-            step_cost,
-            depth
-        };
-        map::PathHeap open({search, stores.nodes, stores.heap});
-        grid.node_index = static_cast<int16_t>(open.insert(value));
-        return;
-    }
-    const auto slot = static_cast<uint16_t>(grid.node_index);
-    map::SearchNode& node = map::PathNodes{search, stores.nodes, stores.heap}.node(slot);
-    const int32_t grown =
-        grown_cost(search, octant, step, node.step_cost, parent.cost_so_far, parent.depth);
-    if (grown >= node.cost_so_far) {
-        return;
-    }
-    grid.direction = static_cast<uint8_t>(octant);
-    cheapen_open(search, stores, node, step, grown, parent.depth);
+    const shared::ExpandRules rules{
+        .width = static_cast<uint32_t>(search.width),
+        .height = static_cast<uint32_t>(search.height),
+        .passable_class = static_cast<uint32_t>(class_rough),
+        .pass_marks = mark_class_skip,
+        .goal_estimate = search.cell_search_result,
+        .early_turn_cost = search.extra_cost,
+        .early_run_limit = search.depth_limit,
+    };
+    SearchRecords records{search, stores, terrain, held, held_hooks};
+    shared::expand_neighbor(
+        records,
+        rules,
+        SearchRecords::open_node(parent),
+        cell.direction,
+        static_cast<uint32_t>(step)
+    );
 }
 
 int32_t path_pop_and_expand(
@@ -654,32 +617,8 @@ int32_t path_pop_and_expand(
             search.distance_weight = expand_weight_cap;
         }
     }
-    map::PathNodes nodes{search, stores.nodes, stores.heap};
-    map::PathHeap open(nodes);
-    const map::SearchNode parent = nodes.node(open.peek());
-    open.pop();
-    map::SearchCell& grid = cell_at(search, stores, parent.x, parent.y);
-    if ((grid.mark & mark_goal) != 0) {
-        search.found_x = parent.x;
-        search.found_y = parent.y;
-        return 1;
-    }
-    grid.mark = static_cast<uint8_t>(
-        (grid.mark & static_cast<uint8_t>(~mark_open_state)) | mark_closed_state
-    );
-    const int32_t span = search.neighbor_span;
-    int32_t step = wrap_sub(0, span);
-    if (step > span) {
-        return 0;
-    }
-    while (step <= search.neighbor_span) {
-        const map::SearchNode copy = parent;
-        path_expand_neighbor(
-            search, stores, copy, grid, step & octant_mask, terrain, held, held_hooks
-        );
-        step = wrap_add(step, 1);
-    }
-    return 0;
+    SearchRecords records{search, stores, terrain, held, held_hooks};
+    return shared::expand_best_node(records) ? 1 : 0;
 }
 
 void path_trace_waypoints(
@@ -691,14 +630,12 @@ void path_trace_waypoints(
     const SearchCaller& caller
 ) {
     constexpr const char* routine = "path_trace_waypoints";
-    PathWaypoint ring[corner_cap]{};
-    int32_t raw = 0;
+    const shared::RouteCell start{search.start_x, search.start_y};
+    const shared::RouteCell finish{search.found_x, search.found_y};
     if (mode != 0) {
-        ring[0].x = search.found_x;
-        ring[0].z = search.found_y;
-        ring[1].x = search.start_x;
-        ring[1].z = search.start_y;
-        raw = 2;
+        shared::RouteCorners ends;
+        ends.add(finish);
+        ends.add(start);
         if (search.class5_near_start != 0) {
             require_unit_for_route(unit, routine);
             unit->flag_tail |= route_near;
@@ -706,72 +643,56 @@ void path_trace_waypoints(
             require_unit_for_route(unit, routine);
             unit->flag_tail |= route_beyond;
         }
-        store_corners(caller, choice, ring, raw, routine);
+        store_corners(caller, choice, ends, routine);
         return;
     }
     if (search.cell_search_result > 0) {
         require_unit_for_route(unit, routine);
         unit->flag_tail |= route_result;
     }
-    int16_t walk_x = search.found_x;
-    int16_t walk_y = search.found_y;
-    ring[0].x = walk_x;
-    ring[0].z = walk_y;
-    raw = 1;
-    const int32_t goal_index = static_cast<int32_t>(search.width) * walk_y + walk_x;
-    int32_t direction = static_cast<int8_t>(slot_at(cells, goal_index, "path grid").direction);
-    const int32_t manhattan = abs_diff(static_cast<int32_t>(walk_x) - search.start_x) +
-                              abs_diff(static_cast<int32_t>(walk_y) - search.start_y);
+    const int32_t manhattan =
+        abs_diff(int32_t{finish.x} - start.x) + abs_diff(int32_t{finish.y} - start.y);
+    const auto cell_on_route = [&](shared::RouteCell at) -> const map::SearchCell& {
+        return slot_at(cells, search.width * at.y + at.x, "path grid");
+    };
     int32_t walked = 0;
-    while (walk_x != search.start_x || walk_y != search.start_y) {
+    const auto note_wide = [&](shared::RouteCell at) {
         walked += 1;
-        const int32_t here_index = static_cast<int32_t>(search.width) * walk_y + walk_x;
-        map::SearchCell& here = slot_at(cells, here_index, "path grid");
-        if ((here.mark & mark_class_wide) != 0 && search.cell_search_result == 0) {
-            if (choice.definition == nullptr) {
-                missing_record(routine, "definition");
-            }
-            if (unit == nullptr) {
-                missing_record(routine, "path unit");
-            }
-            if (choice.definition->speed_byte != 0) {
-                uint32_t route = unit->flag_tail;
-                const int32_t threshold =
-                    near_dividend / static_cast<int32_t>(choice.definition->speed_byte);
-                const int32_t away_x = abs_diff(static_cast<int32_t>(walk_x) - search.start_x);
-                const int32_t away_y = abs_diff(static_cast<int32_t>(walk_y) - search.start_y);
-                if ((route & route_near) == 0 && away_x < threshold && away_y < threshold) {
-                    route |= route_near;
-                    unit->flag_tail = route;
-                } else if ((route & route_beyond) == 0) {
-                    route |= route_beyond;
-                    unit->flag_tail = route;
-                }
-            }
+        if ((cell_on_route(at).mark & mark_class_wide) == 0 || search.cell_search_result != 0) {
+            return;
         }
-        const int32_t next_dir = static_cast<int8_t>(here.direction);
-        if (next_dir != direction) {
-            ring[raw & (corner_cap - 1)].x = walk_x;
-            ring[raw & (corner_cap - 1)].z = walk_y;
-            raw += 1;
-            direction = next_dir;
+        if (choice.definition == nullptr) {
+            missing_record(routine, "definition");
         }
-        if (direction < 0 || direction > octant_mask) {
-            missing_record(routine, "direction");
+        require_unit_for_route(unit, routine);
+        if (choice.definition->speed_byte == 0) {
+            return;
         }
-        walk_x = static_cast<int16_t>(walk_x - step_dx[direction]);
-        walk_y = static_cast<int16_t>(walk_y - step_dy[direction]);
-    }
-    ring[raw & (corner_cap - 1)].x = search.start_x;
-    ring[raw & (corner_cap - 1)].z = search.start_y;
-    raw += 1;
+        const int32_t threshold =
+            near_dividend / static_cast<int32_t>(choice.definition->speed_byte);
+        const int32_t away_x = abs_diff(int32_t{at.x} - start.x);
+        const int32_t away_y = abs_diff(int32_t{at.y} - start.y);
+        if ((unit->flag_tail & route_near) == 0 && away_x < threshold && away_y < threshold) {
+            unit->flag_tail |= route_near;
+        } else {
+            unit->flag_tail |= route_beyond;
+        }
+    };
+    const auto corners =
+        shared::trace_route(start, finish, note_wide, [&](shared::RouteCell at) -> int32_t {
+            const auto direction = static_cast<int8_t>(cell_on_route(at).direction);
+            if (direction < 0 || direction > octant_mask) {
+                missing_record(routine, "direction");
+            }
+            return direction;
+        });
     if (walked > manhattan) {
         require_unit_for_route(unit, routine);
         unit->flag_tail |= route_long;
         unit->flag_tail &= route_clear_near;
         unit->flag_tail &= route_clear_beyond;
     }
-    store_corners(caller, choice, ring, raw, routine);
+    store_corners(caller, choice, corners, routine);
 }
 
 void path_prepare_search(
@@ -838,25 +759,27 @@ void path_prepare_search(
     if (caller.prepare)
         caller.prepare(caller.context, unit, choice, search.retry == retry_give_up, prepared);
     clear_marked(search, cells, touched);
-    int32_t best = distance_sentinel;
-    for (const PathWaypoint& probe : prepared.probes) {
-        const int32_t px = probe.x;
-        const int32_t py = probe.z;
-        path_mark_cell(
-            search, cells, touched, static_cast<uint32_t>(px), static_cast<uint32_t>(py)
-        );
-        const auto dx = static_cast<uint32_t>(static_cast<int32_t>(search.start_x) - px);
-        const auto dy = static_cast<uint32_t>(static_cast<int32_t>(search.start_y) - py);
-        const int32_t distance = static_cast<int32_t>(dx * dx + dy * dy);
-        if (distance < best) {
-            best = distance;
-            search.goal_x = px;
-            search.goal_y = py;
+    shared::mark_goal_cells(
+        search.start_x,
+        search.start_y,
+        [&](auto&& each) {
+            for (const PathWaypoint& probe : prepared.probes) {
+                each(probe.x, probe.z);
+            }
+        },
+        [&](int32_t x, int32_t y) {
+            path_mark_cell(
+                search, cells, touched, static_cast<uint32_t>(x), static_cast<uint32_t>(y)
+            );
+        },
+        [&](int32_t x, int32_t y) {
+            search.goal_x = x;
+            search.goal_y = y;
         }
-    }
+    );
     if (prepared.start_blocked != 0) {
         note_goal(caller, static_cast<uint32_t>(note_blocked), routine);
-        store_corners(caller, choice, nullptr, 0, routine);
+        store_corners(caller, choice, {}, routine);
         path_release_search(
             search, &unit, choice.motion, choice.footprint_class, choice.class_grid
         );
@@ -872,7 +795,7 @@ void path_prepare_search(
     const auto sy = static_cast<uint32_t>(static_cast<int32_t>(search.start_y));
     if (sx >= static_cast<uint32_t>(search.width) || sy >= static_cast<uint32_t>(search.height)) {
         note_goal(caller, static_cast<uint32_t>(note_outside), routine);
-        store_corners(caller, choice, nullptr, 0, routine);
+        store_corners(caller, choice, {}, routine);
         path_release_search(
             search, &unit, choice.motion, choice.footprint_class, choice.class_grid
         );
@@ -1022,7 +945,7 @@ void give_up(
     const SeatChoice& choice,
     const char* routine
 ) {
-    store_corners(caller, choice, nullptr, 0, routine);
+    store_corners(caller, choice, {}, routine);
     path_release_search(search, unit, choice.motion, choice.footprint_class, choice.class_grid);
 }
 
@@ -1061,7 +984,7 @@ struct SeedStep {
         };
         result.close_waypoints = [](void* context, map::PathSearch&, int32_t, int32_t) {
             const auto& step = *static_cast<SeedStep*>(context);
-            store_corners(step.caller, step.choice, nullptr, 0, "path_seed_search_node");
+            store_corners(step.caller, step.choice, {}, "path_seed_search_node");
         };
         result.clear_path = [](void* context, map::PathSearch& search) {
             const auto& step = *static_cast<SeedStep*>(context);

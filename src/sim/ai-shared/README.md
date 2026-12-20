@@ -27,6 +27,45 @@ link and how to grow. A squad can measure used members or capacity by
 choosing the end of its range. The computer player's host supplies the
 used range in 3.1c. `sim-ai-slots` exercises both on different layouts.
 
+`oa/sim/ai_shared/path_search.hpp` holds the path search of Total
+Annihilation and TA: Kingdoms. Each game keeps its own cells, nodes and
+search record, and passes the shared routine an object that reads and
+writes them, so a routine is written once over both.
+
+| Search step | Shared | What each game supplies |
+|---|---|---|
+| Octant steps | `step_x`, `step_y` | nothing |
+| Rounded cell count | `rounded_cell_count` | the map size |
+| Scaled distance | `scaled_distance` | its distance weight |
+| Heading octant | `heading_octant` | the unit's heading |
+| Crossed axis | `crossed_start_goal_axis` | the cells |
+| Touched word and bit | `touched_word`, `touched_bit` | its touched words |
+| Clearing the touched cells | `last_touched_word`, `clear_marked_cells` | how one cell is cleared |
+| Marking a goal cell | `mark_goal_cell` | the mark: Total Annihilation stores 4, Kingdoms adds 4 to the marks there |
+| Choosing the nearest goal cell | `mark_goal_cells` | the goal's cells, and where the nearest is kept |
+| Move cost by parity | `move_cost_for` | 0x10 straight in both; 0x16 diagonal in Total Annihilation, 0x17 in Kingdoms |
+| Step cost | `step_cost` | its turn and terrain costs; the early turn costs 0x4b below a run of 5 in Total Annihilation, and is set from the unit in Kingdoms |
+| Expanding a neighbour | `expand_neighbor` | its records and `ExpandRules`: the lowest passable class (1, and 4 in Kingdoms) and the marks that let a blocked cell through (8, and 0x18 in Kingdoms). Kingdoms marks a class 5 cell for the route |
+| Taking the best node | `expand_best_node` | how a cell closes: Total Annihilation stores 2, Kingdoms keeps the marks above the state. Kingdoms first raises its distance weight after 100 expansions |
+| Tracing the route | `trace_route`, `emit_route` | the direction of a cell, and what it does at each cell: Kingdoms counts the steps and sets the unit's route marks. Its route of two points skips the walk |
+
+Total Annihilation compares the weighted estimate with the goal estimate;
+Kingdoms compares the plain one and weights it for the key alone.
+
+These stay in each game, because the routines differ:
+
+- The terrain class. Both read a packed grid after the sight test. Total
+  Annihilation has four classes and calls an unseen cell class 2. Kingdoms
+  has eight, calls an unseen cell class 5 unless it is next to the unit, and
+  looks at what stands on a class 3 cell before it blocks the step.
+- The walk round walls that seeds the search. Total Annihilation's runs to
+  its end in one call. Kingdoms' stops when its work for the tick is spent
+  and carries on later, starts with a straight walk that counts rough and
+  steep cells, and gives up after a number of probes.
+- The search budget. Total Annihilation gives each player an equal share of
+  a fixed credit. Kingdoms shares its budget among the seats with active
+  paths, and a seat with units gets five times the share of one without.
+
 `oa/sim/ai_shared/open_list.hpp` keeps the path heap in signed score order.
 The owner supplies the storage and payload access. A pending pop lets the
 next insertion reuse the root, while a decrease that displaces the root

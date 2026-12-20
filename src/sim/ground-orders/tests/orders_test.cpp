@@ -338,6 +338,13 @@ int main() {
         trace.size() == 2 && trace[0][0] == 8 && trace[0][1] == 8 && trace[1][0] == 56 &&
         trace[1][1] == 8
     );
+    // A walk that leaves the map or meets no direction gives no route. The cell
+    // one past the first row is the second row's first, which leads to the start.
+    std::array<SearchMapCell, 4> broken{};
+    broken[2].predecessor = 6;
+    CHECK(reconstruct_search_path(2, 2, {1, 0}, {2, 0}, 1, 1, broken).empty());
+    broken[1].predecessor = 9;
+    CHECK(reconstruct_search_path(2, 2, {0, 0}, {1, 0}, 1, 1, broken).empty());
 
     // A mirrored navigator holds the shared route head and drives the same
     // ground steering.

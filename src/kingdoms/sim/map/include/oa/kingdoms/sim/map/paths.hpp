@@ -56,11 +56,11 @@ struct ByteWords {
 /// Path cells and the mark words that select them.
 ///
 /// One mark word covers 256 cells, eight cells to a bit. The last group is
-/// the only one that stops at `count`. `marks` holds at least one word.
+/// the only one that stops at `count`, and `marks` holds its word.
 struct MarkedCells {
     PathCell* cells{};
     int32_t count{};
-    uint32_t* marks{};
+    std::span<uint32_t> marks{};
 };
 
 /// Forwards two words to the call held on a path.

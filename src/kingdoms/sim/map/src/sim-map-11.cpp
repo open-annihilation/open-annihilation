@@ -7,6 +7,7 @@
 #include "oa/kingdoms/sim/map/paths.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/sim/ai_shared/path_search.hpp"
 
 #include <cstdint>
 #include <cstdio>
@@ -31,20 +32,8 @@ constexpr uint32_t octant_class_last = 7;
 /// Scale applied to a delta before it is compared with the corner.
 constexpr uint32_t octant_scale = 10;
 
-/// Added to a cell count before the group count is shifted out.
-constexpr int32_t mark_round = 0xff;
-
-/// Shift from a cell count to its group of 256.
-constexpr int32_t mark_group_shift = 8;
-
-/// Cells one mark bit covers, and the loop that clears them.
-constexpr int32_t cells_per_mark_bit = 8;
-
 /// Bytes from one cell's open byte to the next.
 constexpr int32_t path_cell_bytes = 4;
-
-/// Bytes from one mark bit's cells to the next bit's cells.
-constexpr int32_t mark_bit_bytes = 0x20;
 
 /// Seconds to milliseconds.
 constexpr double milliseconds_per_second = 1000.0;
@@ -142,56 +131,11 @@ void resize_store(Store& store, uint32_t count, Value fill, Value* values, const
     grow_or_stop(store, count, fill, values, name);
 }
 
-/// Clears eight open bytes, one cell apart, with no count check.
-void clear_bit_cells(uint8_t* slot) noexcept {
-    for (int32_t left = cells_per_mark_bit; left != 0; --left) {
-        *slot = 0;
-        slot += path_cell_bytes;
-    }
-}
-
-/// Clears a full group. Every set bit clears its eight cells.
-void clear_full_group(MarkedCells& path, int32_t group) noexcept {
-    uint32_t mask = path.marks[group];
-    if (mask == 0) {
-        return;
-    }
-    path.marks[group] = 0;
-    const int32_t group_bytes = (1 << mark_group_shift) * path_cell_bytes;
-    uint8_t* window = reinterpret_cast<uint8_t*>(path.cells) + group * group_bytes;
-    while (mask != 0) {
-        if ((mask & 1u) != 0) {
-            clear_bit_cells(window);
-        }
-        mask >>= 1;
-        window += mark_bit_bytes;
-    }
-}
-
-/// Clears the last group. Each set bit is judged by the group's first indexes.
-void clear_last_group(MarkedCells& path, int32_t group) noexcept {
-    uint32_t mask = path.marks[group];
-    if (mask == 0) {
-        return;
-    }
-    path.marks[group] = 0;
-    const int32_t group_bytes = (1 << mark_group_shift) * path_cell_bytes;
-    uint8_t* window = reinterpret_cast<uint8_t*>(path.cells) + group * group_bytes;
-    while (mask != 0) {
-        if ((mask & 1u) != 0) {
-            int32_t index = group << mark_group_shift;
-            uint8_t* slot = window;
-            for (int32_t left = cells_per_mark_bit; left != 0; --left) {
-                if (index < path.count) {
-                    *slot = 0;
-                }
-                ++index;
-                slot += path_cell_bytes;
-            }
-        }
-        mask >>= 1;
-        window += mark_bit_bytes;
-    }
+/// Clears the first byte of the cell at `index`, one cell apart.
+void clear_cell_at(MarkedCells& path, int32_t index) noexcept {
+    uint8_t* slot = reinterpret_cast<uint8_t*>(path.cells) +
+                    static_cast<std::size_t>(index) * static_cast<std::size_t>(path_cell_bytes);
+    *slot = 0;
 }
 
 /// True when the two names are the same, compared two bytes at a time.
@@ -257,16 +201,9 @@ void util_erase_byte_span(ByteWords& store, uint8_t* dest, uint8_t* src) {
 }
 
 void path_clear_marked_cells(MarkedCells& path) {
-    const int32_t summed =
-        static_cast<int32_t>(static_cast<uint32_t>(path.count) + static_cast<uint32_t>(mark_round));
-    const int32_t groups = (summed >> mark_group_shift) - 1;
-    int32_t group = 0;
-    if (groups > 0) {
-        for (; group < groups; ++group) {
-            clear_full_group(path, group);
-        }
-    }
-    clear_last_group(path, group);
+    ::oa::sim::ai_shared::clear_marked_cells(path.marks, path.count, [&](int32_t index) {
+        clear_cell_at(path, index);
+    });
 }
 
 uint32_t
