@@ -14,7 +14,9 @@ The main menu opens the installed screens.
   buildings. The arrow keys and the edge of the screen scroll the map.
   The view stays at the classic angle.
 - **Play an Opponent** hosts or joins a game with another copy of Open
-  Annihilation on the local network. The host chooses the map.
+  Annihilation on the local network. The host chooses the map. Network
+  play needs no extra file: any Kingdoms folder the engine accepts will
+  do, including the copy the engine makes.
 - **Play the Adventure** opens the book and can start a chapter.
 - **Settings**, the gear, has Games, Mods, Controls, Common Tweaks,
   Language and Graphics. **Atlas of Darien** is on Games, below **Open

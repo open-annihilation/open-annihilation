@@ -2,9 +2,15 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Drive Game files in a new home and reopen its Kingdoms copy without the source."""
+"""Drive Game files in a new home and reopen its Kingdoms copy without the source.
+
+The copy holds no module file. From its main menu, Play an Opponent opens the
+game list, with the picture the source folder gives, and Host Game opens the
+battle room of a LAN game.
+"""
 
 import hashlib
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -12,6 +18,57 @@ import sys
 import tempfile
 
 import native_offline
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src/kingdoms/app/tests"))
+from kingdoms_lan import HOST_BUTTONS, addresses, click, type_keys
+
+
+def play(command, home, env, name, steps, frames):
+    """Runs the menu steps, one list of events a frame; returns the output and the last picture."""
+    events = home / f"{name}.json"
+    events.write_text(json.dumps(
+        {"steps": [{"frame": frame, "events": step} for frame, step in steps.items()]}))
+    picture = home / f"{name}.ppm"
+    result = subprocess.run(
+        [*command, "--headless-check", "--frames", str(frames), "--input-events", str(events),
+         "--snapshot", str(picture)],
+        cwd=home, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=120)
+    print(result.stdout, end="", flush=True)
+    result.check_returncode()
+    return result.stdout, picture.read_bytes()
+
+
+def require_in_order(text, lines):
+    """Exits unless the output holds the lines in this order."""
+    at = 0
+    for line in lines:
+        found = text.find(line + "\n", at)
+        if found < 0:
+            sys.exit(f"Missing or out of order: {line}")
+        at = found + len(line) + 1
+
+
+def multiplayer(command, home, env, source, menu):
+    """Opens the game list of the copy and hosts a LAN game from it."""
+    copy = home / "Open Annihilation" / "Kingdoms"
+    modules = [path.name for path in copy.rglob("*") if path.suffix.lower() == ".icd"]
+    if modules:
+        sys.exit(f"The copy holds module files: {modules}")
+    opponent = {2: click(*HOST_BUTTONS[0])}
+    text, games = play(command, home, env, "selectgame", opponent, 4)
+    require_in_order(text, ["Opened guis/selectgame.gui", "Multiplayer screen selectgame"])
+    _, expected = play([*command, "--game-dir", source], home, env, "source-selectgame", opponent, 4)
+    if games == menu or games != expected:
+        sys.exit("The copy does not show the game list the source folder shows")
+    env = dict(env, OA_KINGDOMS_BIND_ADDRESS=addresses()[0])
+    steps = opponent | {5: click(*HOST_BUTTONS[1]), 8: type_keys("host\tmatch\r")}
+    text, room = play(command, home, env, "battle-room", steps, 12)
+    require_in_order(text, [
+        "Multiplayer screen selectgame", "Multiplayer screen hostgame",
+        "Kingdoms host listening", "Multiplayer screen battlemenumulti"])
+    if room in (menu, games):
+        sys.exit("The battle room was not drawn")
+    print("Kingdoms copy without a module file: game list and hosted battle room")
 
 
 def main():
@@ -41,6 +98,7 @@ def main():
         if digest != "0cc1a397ba604b9104643bf4b3207912685610a561cb62017815b48bb3913be7":
             sys.exit(f"Unexpected Kingdoms main menu: {digest}")
         print(f"Kingdoms main menu from copy: {digest}")
+        multiplayer(common, home, env, source, picture.read_bytes())
 
 
 if __name__ == "__main__":

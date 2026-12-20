@@ -324,9 +324,6 @@ void SettingsDialog::open(
             "expansion",
             details.expansion ? "The Iron Plague: installed" : "The Iron Plague: not installed"
         );
-        line(
-            "network", details.network ? "Network play: ready" : "Network play needs KINGDOMS.icd"
-        );
     }
     if (request.may_switch(GameShown::totala) == SwitchRefusal::none)
         games_.push_back(kit::link<Model>("play", "Play Total Annihilation", play));

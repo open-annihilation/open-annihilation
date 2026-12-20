@@ -303,7 +303,6 @@ struct GameDetails {
     std::string other{};
     bool gog{};
     bool expansion{};
-    bool network{};
 };
 
 /// The controls on a game's menu and the modal screens above it.

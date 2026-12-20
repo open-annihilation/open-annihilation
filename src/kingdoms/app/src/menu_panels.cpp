@@ -413,11 +413,6 @@ void MenuPanels::open(menu::Destination target, void* storage, int32_t mode, uin
     state.panel.reset();
     root.reset();
     problem.clear();
-    network_missing =
-        target == menu::Destination::opponent &&
-        state.store.provider("KINGDOMS.icd", LoosePolicy::prefer_loose).kind == ProviderKind::none;
-    if (network_missing)
-        return;
     const auto file = state.store.read_if_present(path);
     if (!file)
         return;

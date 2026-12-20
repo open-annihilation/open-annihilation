@@ -157,7 +157,8 @@ demo's installer are named and refused until a later reader fills them.
 The native check `native-kingdoms-game-files` uses a new home and a scripted
 folder pick. It checks the seven rows and the Iron Plague label, taps Copy
 and Play, then starts again without a source folder and checks the main
-menu picture. To exercise the screen in a check build with an empty profile:
+menu picture. From that menu it opens the multiplayer game list and hosts a
+LAN game up to the battle room. To exercise the screen in a check build with an empty profile:
 
 ```sh
 scratch=$(mktemp -d)

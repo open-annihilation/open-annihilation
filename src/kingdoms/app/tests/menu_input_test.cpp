@@ -530,7 +530,7 @@ void settings_sections_on_both_menus() {
         OA_CHECK(std::string_view(overlay.screen().id) == "oa_confirm_switch");
         OA_CHECK(overlay.key(settings::Key::escape));
         OA_CHECK(std::string_view(overlay.screen().id) == menu);
-        overlay.details = {"Kingdoms", "TA", true, true, true};
+        overlay.details = {"Kingdoms", "TA", true, true};
         OA_CHECK(overlay.open_settings());
         press("settings.games.open");
         OA_CHECK(overlay.take_folder_request() && !overlay.other_folder());
@@ -839,7 +839,6 @@ void panel_constructors_and_movie_pauses() {
         check_sides("[SIDE0]{name=ARAMON;}[SIDE1]{name=VERUNA;}") ==
         "Could not read the movement classes."
     );
-    std::ofstream(folder / "KINGDOMS.icd") << "present";
     std::ofstream(files / "options.gui")
         << window("Options", 640, 480, 2) << ' '
         << stand_in::button_control("Interface", 0, 0, 40, 16, "Knobs.gaf", "Knob") << ' '
@@ -914,7 +913,7 @@ void panel_constructors_and_movie_pauses() {
         for (bool focused : {false, true}) {
             browser(focused);
             OA_CHECK(choose(518, 300).destination == menu::Destination::opponent);
-            OA_CHECK(!panels.network_missing && panels.root && panels.root->children.size() == 3);
+            OA_CHECK(panels.root && panels.root->children.size() == 3);
             if (panels.root && panels.root->children.size() == 3) {
                 const auto& controls = panels.root->children;
                 OA_CHECK(controls[1].enabled == 1);

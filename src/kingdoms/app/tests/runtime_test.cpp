@@ -1713,7 +1713,6 @@ void menu_soundtrack() {
     // interrupting the current song. The third completed selection must
     // open track four. Track seven is deliberately absent.
     write_bytes(root / "Music/track4.wav", {wave, sizeof(wave) - 1});
-    write_bytes(root / "KINGDOMS.icd", "present");
     write_bytes(
         root / "guis/selectgame.gui", oa::kingdoms::app::stand_in::window("SelectGame", 640, 480, 0)
     );
@@ -2060,12 +2059,8 @@ void installation_notices() {
     write_bytes(
         input,
         R"({"steps":[{"frame":1,"events":[{"kind":"pointer_move","x":510,"y":230},)"
-        R"({"kind":"button_down","x":510,"y":230}]},)"
-        R"({"frame":2,"events":[{"kind":"pad_down","button":"a"}]}]})"
+        R"({"kind":"button_down","x":510,"y":230}]}]})"
     );
-    OA_CHECK(run_input(root, true, 2, {}, input, out, err) == 0);
-    OA_CHECK(out.ends_with("OA screen oa_box_no_kingdoms_icd\nOA screen mainmenu1\n"));
-    write_bytes(root / "KINGDOMS.icd", "present");
     OA_CHECK(run_input(root, true, 1, {}, input, out, err) == 0);
     OA_CHECK(out.ends_with("Missing screen guis/selectgame.gui\n"));
 }
@@ -2692,7 +2687,6 @@ void install_join_font(const std::filesystem::path& root) {
 }
 
 void install_join_screens(const std::filesystem::path& root) {
-    write_bytes(root / "KINGDOMS.icd", "present");
     install_join_font(root);
     write_bytes(
         root / "guis" / "selectgame.gui",

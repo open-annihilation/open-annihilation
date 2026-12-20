@@ -1293,9 +1293,7 @@ bool open_main_menu(Runtime& runtime, bool earlier) {
             oa::platform::path_to_utf8(runtime.folder),
             request.ta_folder ? oa::platform::path_to_utf8(*request.ta_folder) : std::string{},
             installation.gog,
-            installation.iron_plague,
-            runtime.store->provider("KINGDOMS.icd", LoosePolicy::prefer_loose).kind !=
-                ProviderKind::none
+            installation.iron_plague
         };
         installation_notices(runtime, request.found_folder);
     }
@@ -2705,14 +2703,6 @@ const char* campaign_chooser(const Runtime& runtime) {
 /// until the player returns, including the first visit to the book.
 bool open_choice(Runtime& runtime, const menu::Selection& choice) {
     auto& panels = *runtime.panels;
-    if (choice.destination == menu::Destination::opponent && panels.network_missing) {
-        runtime.overlay.notice(
-            "oa_box_no_kingdoms_icd",
-            "Network games need KINGDOMS.icd",
-            "Choose a complete game folder to play an opponent. You can still play alone."
-        );
-        return true;
-    }
     if (!choice.panel.empty()) {
         if (!panels.problem.empty()) {
             fail(runtime, panels.problem);
@@ -5007,8 +4997,8 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             break;
         {
             const auto selection = runtime.menu->take_selection();
-            // A missing network driver or screen stays on the notice the menu prepared.
-            if (runtime.panels->network_missing || !runtime.panels->root)
+            // Without its connection screen the menu stays open and names the missing file.
+            if (!runtime.panels->root)
                 return open_choice(runtime, selection);
             if (!selection.panel.empty())
                 runtime.pending.push_back("Opened " + std::string(selection.panel));

@@ -43,7 +43,6 @@ class MenuPanels final : public menu::MenuSession {
     void exit_front() override;
     std::optional<formats::gui::Widget> root{};
     std::string problem{};
-    bool network_missing{};
 
   private:
 
