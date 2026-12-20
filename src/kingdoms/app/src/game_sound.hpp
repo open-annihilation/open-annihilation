@@ -33,6 +33,10 @@ class GameSound {
     /// @param options the session's sound and music choices
     void apply(const platform::Options& options);
 
+    /// Chooses the language of the voices loaded from now on.
+    /// @param word the interface language, as the installation names it
+    void set_language(const std::string& word);
+
     /// Starts a menu channel, keeping it available across panel changes.
     /// @param file name from the control's sound row
     void button(const char* file);

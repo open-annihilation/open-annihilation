@@ -124,46 +124,49 @@ FaceTexel truecolour_texel(const FacePicture& picture, int64_t x, int64_t y) noe
 ///
 /// A coordinate past the window, or past the frame, is palette index 0.
 FaceTexel palette_sample(
-    const Sprite& sprite, int64_t u_fixed, int64_t v_fixed, const Palette& palette, float gamma
+    const scene::FacePicture& frame,
+    int64_t u_fixed,
+    int64_t v_fixed,
+    const Palette& palette,
+    float gamma
 ) noexcept {
     const int32_t u = static_cast<int32_t>(u_fixed);
     const int32_t v = static_cast<int32_t>(v_fixed);
-    if (u_fixed != u || v_fixed != v || sprite.data == nullptr)
+    if (u_fixed != u || v_fixed != v || frame.indices == nullptr)
         return palette_texel(palette, 0, gamma);
-    const int32_t offset = wrap_add(u >> 16, wrap_mul(v >> 16, static_cast<int32_t>(sprite.width)));
+    const int32_t offset = wrap_add(u >> 16, wrap_mul(v >> 16, frame.width));
     uint8_t index = 0;
-    const auto count = static_cast<uint32_t>(sprite.width) * sprite.height;
+    const auto count = static_cast<uint32_t>(frame.width) * static_cast<uint32_t>(frame.height);
     if (offset >= 0 && static_cast<uint32_t>(offset) < palette_sampler_window &&
         static_cast<uint32_t>(offset) < count)
-        index = static_cast<const uint8_t*>(sprite.data)[offset];
+        index = frame.indices[offset];
     return palette_texel(palette, index, gamma);
 }
 
 /// The palette frame a texture shows, or null when that frame cannot be read.
-const Sprite* palette_frame_of(const MeshTexture& texture, uint8_t team, uint16_t animated_frame) {
-    if (texture.sequence == nullptr)
-        return nullptr;
+const scene::FacePicture*
+palette_frame_of(const MeshTexture& texture, uint8_t team, uint16_t animated_frame) {
     std::size_t index = 0;
     if (texture.kind == TextureKind::team)
         index = team;
     else if (texture.kind == TextureKind::animated)
         index = animated_frame;
-    if (index >= texture.sequence->frames.size())
+    if (index >= texture.frames.size())
         return nullptr;
-    const Sprite& frame = texture.sequence->frames[index];
-    if (frame.data == nullptr || frame.width == 0 || frame.height == 0)
+    const scene::FacePicture& frame = texture.frames[index];
+    if (frame.indices == nullptr || frame.width == 0 || frame.height == 0)
         return nullptr;
     return &frame;
 }
 
 /// A face picture of one palette frame.
-FacePicture from_palette(const Sprite* frame) {
+FacePicture from_palette(const scene::FacePicture* frame) {
     FacePicture picture;
     if (frame == nullptr)
         return picture;
     picture.palette_frame = frame;
-    picture.width = frame->width;
-    picture.height = frame->height;
+    picture.width = static_cast<uint32_t>(frame->width);
+    picture.height = static_cast<uint32_t>(frame->height);
     return picture;
 }
 

@@ -49,7 +49,7 @@ The app registers four pictures
 
 - Software and Hardware 2D enter the classic picture. The draw is the world
   bands. The context is the band drawer, and the prepared frame holds the
-  `WorldFrameDraw` and the thread pool.
+  `BandInputs` and the thread pool.
 - While Legacy 3D or Full 3D draws the battlefield on the card, the
   executor is the classic picture. The context is the executor, and the
   prepared frame holds the card frame and its target.

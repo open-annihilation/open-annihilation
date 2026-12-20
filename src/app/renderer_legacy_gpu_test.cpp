@@ -3435,16 +3435,17 @@ void scene_marker_readback() {
             sprite.pixels.assign(9, 3);
             sprite.coverage.assign(9, 1);
             draws.sprites.push_back({&sprite, {16, 16}});
-            draws.sprites.back().world_position = oa::FixedVec3{16 * scale, 6 * scale, 19 * scale};
+            draws.sprites.back().world_position =
+                oa::present::scene::FixedPoint{16 * scale, 6 * scale, 19 * scale};
             draws.sprites.back().effect_opacity = 0.5F;
             draws.spatial_particles.push_back(
                 {{14 * scale, 5 * scale, 17 * scale}, {230, 210, 70}, false}
             );
-            draws.projectiles.emplace_back();
-            auto& shot = draws.projectiles.back();
+            oa::app::ProjectileDraw shot{};
             shot.position = {20 * scale, 0, 16 * scale};
-            shot.object = &instances[0].model().objects[0];
-            shot.prepared = &prepared.objects[0];
+            shot.body =
+                oa::app::object_part(instances[0].model().objects[0], prepared.objects[0], {});
+            oa::app::add_projectile(draws, shot, {{}, &prepared.objects[0]});
         }
     } fixture;
 
@@ -3679,13 +3680,14 @@ void frame_effect_material_readback() {
     art[1].coverage.assign(24 * 24, 1);
     oa::app::WorldDrawList draws{};
     draws.sprites.push_back({&art[0], {40, 52}});
-    draws.sprites[0].world_position = oa::FixedVec3{40 * fixed + fixed / 4, 8 * fixed, 56 * fixed};
+    draws.sprites[0].world_position =
+        oa::present::scene::FixedPoint{40 * fixed + fixed / 4, 8 * fixed, 56 * fixed};
     draws.sprites[0].soft_effect = true;
     draws.sprites[0].surface_effect = true;
     draws.sprites[0].effect_scale = 1.25F;
     draws.sprites[0].effect_opacity = 0.7F;
     draws.sprites.push_back({&art[1], {44, 52}});
-    draws.sprites[1].world_position = oa::FixedVec3{44 * fixed, 0, 52 * fixed};
+    draws.sprites[1].world_position = oa::present::scene::FixedPoint{44 * fixed, 0, 52 * fixed};
     draws.sprites.push_back(draws.sprites[1]);
     draws.sprites[2].world_position->x += 4 * fixed;
     draws.draws.push_back({oa::app::WorldDrawKind::blended_sprite, 0});
@@ -3820,7 +3822,7 @@ void parallel_ground_indices_readback() {
     oa::app::WorldDrawList draws{};
     draws.sprites.push_back({&art, {centre, centre}});
     auto& sprite = draws.sprites[0];
-    sprite.world_position = oa::FixedVec3{centre * fixed, 0, centre * fixed};
+    sprite.world_position = oa::present::scene::FixedPoint{centre * fixed, 0, centre * fixed};
     sprite.soft_effect = true;
     sprite.effect_opacity = 0.7F;
     draws.draws.push_back({oa::app::WorldDrawKind::blended_sprite, 0});
@@ -4275,8 +4277,7 @@ void strategic_marker_bands_readback() {
                 0,
                 static_cast<int32_t>(index / columns * spacing) * fixed + 9 * fixed / 2
             };
-            draws.unit_markers[index].unit = &unit;
-            draws.unit_markers[index].shown_position = shown;
+            draws.unit_markers[index] = oa::app::unit_marker_draw(&unit, shown);
         }
         if (frame == 3) {
             palette[oa::palette_entry_bytes] += 11;
@@ -4947,7 +4948,7 @@ void contained_ground_readback() {
     marker.id = 19;
     marker.position = {512 * fixed, 20 * fixed, 512 * fixed};
     oa::app::WorldDrawList draws{};
-    draws.unit_markers = {{&marker, marker.position}};
+    draws.unit_markers = {oa::app::unit_marker_draw(&marker, marker.position)};
     live::Inputs in{};
     in.map = &map;
     in.palette = &palette;

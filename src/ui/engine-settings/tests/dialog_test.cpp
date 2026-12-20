@@ -12193,6 +12193,82 @@ void a_finger_reaches_a_registered_action() {
     CHECK((actions == std::vector<kit::ActionId>{17, 17}));
 }
 
+/// A registered choice with more items than a list shows at once opens with
+/// its chosen item in view, and shows only the items that fit.
+void a_long_registered_list_scrolls() {
+    namespace kit = oa::ui::kit;
+    static const std::array<std::string_view, 14> ids{
+        "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n"
+    };
+    static const kit::PreferenceRow row =
+        kit::preference_choice("letter", "Letter", "check.letter", "a", ids, ids);
+    settings::RegisteredPage page;
+    page.id = "long";
+    page.title = "Long";
+    page.owner = "Check";
+    page.rows = &row;
+    page.row_count = 1;
+    settings::Dialog dialog = opened(Page::controls);
+    settings::set_registered_pages(dialog, std::span(&page, 1), {{"check.letter", "n"}});
+    dialog.page = Page::registered;
+    dialog.focused = settings::first_row_control;
+    dialog.focus_shown = true;
+    CHECK(settings::dialog_key(dialog, DialogKey::space) == DialogAction::redraw);
+    const int32_t fits = geometry::shown_choices(ids.size());
+    CHECK(fits > 1 && fits < static_cast<int32_t>(ids.size()));
+    const auto names = [&] {
+        std::vector<std::string> listed;
+        for (const auto& control : geometry::dialog_list(dialog, nullptr).controls)
+            if (control.kind == kit::ControlKind::list_item)
+                listed.push_back(control.text);
+        return listed;
+    };
+    const std::vector<std::string> last(ids.end() - fits, ids.end());
+    CHECK(names() == last);
+    for (std::size_t step = 1; step < ids.size(); ++step)
+        CHECK(settings::dialog_key(dialog, DialogKey::up) == DialogAction::redraw);
+    const std::vector<std::string> first(ids.begin(), ids.begin() + fits);
+    CHECK(names() == first);
+    for (const auto& item : geometry::dialog_list(dialog, nullptr).items)
+        if (const auto* look = std::get_if<kit::ChoiceMenuLook>(&item.look))
+            CHECK(look->focus_shown);
+}
+
+/// Another registered page opens at its top. Pressing the open page's own
+/// entry leaves the page where it is.
+void a_registered_page_opens_at_its_top() {
+    namespace kit = oa::ui::kit;
+    std::vector<kit::PreferenceRow> rows;
+    for (int index = 0; index < 20; ++index)
+        rows.push_back(kit::preference_toggle("row", "Row", "check.row", "1"));
+    std::array<settings::RegisteredPage, 2> pages{};
+    for (auto& page : pages) {
+        page.owner = "Check";
+        page.rows = rows.data();
+        page.row_count = rows.size();
+    }
+    pages[0].id = pages[0].title = "one";
+    pages[1].id = pages[1].title = "two";
+    settings::Dialog dialog = opened(Page::controls);
+    settings::set_registered_pages(dialog, pages, {});
+    dialog.nav_scroll = 100000;
+    const auto open = [&](std::size_t index) {
+        const auto parts = settings::dialog_layout(dialog);
+        const auto* entry = find_part(parts, {}, settings::registered_nav_control(index));
+        CHECK(entry != nullptr);
+        if (entry != nullptr)
+            static_cast<void>(click(dialog, centre(entry->rect)));
+        CHECK(dialog.page == Page::registered && dialog.registered_page == index);
+    };
+    int32_t& scroll = dialog.scroll[static_cast<std::size_t>(Page::registered)];
+    open(0);
+    scroll = 30;
+    open(0);
+    CHECK(scroll == 30);
+    open(1);
+    CHECK(scroll == 0);
+}
+
 /// Registered pages: two owners in order under labelled dividers, sixteen
 /// pages scrolling at Compact with Tab reaching every entry, each page's
 /// rows inside the dialog at every size class, Tab in row order, OK writing
@@ -12312,6 +12388,72 @@ void registered_pages_list_under_their_owners_and_write_on_ok() {
     CHECK(dialog.focused == settings::first_row_control + 1);
     CHECK(settings::dialog_key(dialog, DialogKey::right) == DialogAction::changed);
     CHECK(dialog.registered_values.values.at("check.mode") == "loud");
+
+    // The choice opens the same list the engine's own drop-downs open. Its
+    // items are named, a press on one takes it, and Escape closes the list
+    // and leaves the dialog open.
+    const int32_t mode = settings::first_row_control + 1;
+    const auto listed_item = [&](std::string_view name) -> std::optional<Point> {
+        for (const auto& control : geometry::dialog_list(dialog, nullptr).controls)
+            if (control.name == name)
+                return Point{
+                    control.rect.x + control.rect.width / 2,
+                    control.rect.y + control.rect.height / 2
+                };
+        return std::nullopt;
+    };
+    CHECK(!listed_item("settings.check.page.mode.quiet"));
+    const auto closed_parts = settings::dialog_layout(dialog);
+    const auto* field = find_part(closed_parts, {}, mode);
+    CHECK(field != nullptr);
+    CHECK(click(dialog, centre(field->rect)) == DialogAction::redraw);
+    CHECK(dialog.open_list == mode && dialog.list_marked == 1);
+    CHECK(dialog.list_pressed == -1);
+    CHECK(dialog.registered_values.values.at("check.mode") == "loud");
+    const auto looks = [&](bool focus) {
+        const auto list = geometry::dialog_list(dialog, nullptr);
+        const kit::ChoiceMenuLook* menu = nullptr;
+        bool opened_field = false;
+        for (const auto& item : list.items) {
+            if (const auto* look = std::get_if<kit::ChoiceMenuLook>(&item.look))
+                menu = look;
+            if (const auto* look = std::get_if<kit::ChoiceLook>(&item.look))
+                opened_field = opened_field || look->open;
+        }
+        CHECK(opened_field);
+        CHECK(menu != nullptr && menu->focus_shown == focus);
+        CHECK(menu != nullptr && menu->chosen == 1);
+        CHECK(menu != nullptr && (menu->shown == std::vector<std::string>{"Quiet", "Loud"}));
+    };
+    // The click put the keyboard's ring away.
+    looks(false);
+    settings::Dialog by_pointer = dialog;
+    dialog.focused = mode;
+    dialog.focus_shown = true;
+    dialog.pointer_hid_ring = false;
+    looks(true);
+    dialog = by_pointer;
+    const auto quiet = listed_item("settings.check.page.mode.quiet");
+    CHECK(quiet && listed_item("settings.check.page.mode.loud"));
+    const auto listed_parts = settings::dialog_layout(dialog);
+    const auto* listed_text = find_part(listed_parts, "Quiet", settings::no_control);
+    CHECK(listed_text != nullptr && listed_text->tracking == 0);
+    if (quiet)
+        CHECK(click(dialog, *quiet) == DialogAction::changed);
+    CHECK(dialog.open_list == settings::no_control);
+    CHECK(dialog.registered_values.values.at("check.mode") == "quiet");
+    dialog.focused = mode;
+    dialog.focus_shown = true;
+    CHECK(settings::dialog_key(dialog, DialogKey::space) == DialogAction::redraw);
+    CHECK(dialog.open_list == mode && dialog.list_marked == 0);
+    CHECK(settings::dialog_key(dialog, DialogKey::escape) == DialogAction::redraw);
+    CHECK(dialog.open_list == settings::no_control);
+    CHECK(settings::dialog_key(dialog, DialogKey::space) == DialogAction::redraw);
+    CHECK(settings::dialog_key(dialog, DialogKey::down) == DialogAction::redraw);
+    CHECK(settings::dialog_key(dialog, DialogKey::enter) == DialogAction::changed);
+    CHECK(dialog.registered_values.values.at("check.mode") == "loud");
+    a_long_registered_list_scrolls();
+    a_registered_page_opens_at_its_top();
 
     const auto toggled = settings::dialog_layout(dialog);
     const settings::LayoutPart* off = nullptr;

@@ -20,6 +20,7 @@
 #include "oa/sim/effect_particles.hpp"
 #include "oa/sim/model_runtime/instance.hpp"
 #include "oa/present/model/model_library.hpp"
+#include "oa/present/scene/frame.hpp"
 #include "oa/present/surface.hpp"
 #include "oa/present/model/sprite_placement.hpp"
 
@@ -65,8 +66,8 @@ inline constexpr int32_t pass_moving_pieces = 0;
 inline constexpr int32_t pass_cached_pieces = 1;
 
 // Remap value of remap_depth_bands: keep the pixel, or make it transparent.
-inline constexpr int32_t remap_keep = -1;
-inline constexpr int32_t remap_clear = -2;
+inline constexpr int32_t remap_keep = scene::band_keep;
+inline constexpr int32_t remap_clear = scene::band_clear;
 
 // Game.graphics_flags bits read here.
 inline constexpr uint16_t graphics_anti_alias = 0x2;
@@ -106,33 +107,13 @@ enum class ModelImagePlan : uint8_t { pixels, metadata };
 struct FinerModel;
 
 /// A build preview's scanline as it sweeps along the ground
-/// (ui.build-preview sweep: facing): the visible surfaces whose ground
-/// point, in pixels from the model's origin measured along the axis, lies
-/// from low up to high take `colour`, whatever their height. Between
-/// sweeps the strip is empty, low and high the same.
-struct BuildEffectScan {
-    float axis_x{}; ///< the axis on the map: east is +x
-    float axis_z{}; ///< south is +z
-    float low{};
-    float high{}; ///< first coordinate beyond the strip
-    uint8_t colour{};
-};
+/// (ui.build-preview sweep: facing).
+using BuildEffectScan = scene::BuildScan;
 
 /// A build effect drawn in place of the one a unit's build progress and
-/// pulse give it (apply_build_effect): the image's depths from band_low up
-/// to band_end take `band`, those below `below` and those from band_end up
-/// `above`, each a colour, remap_keep or remap_clear; a preview that sweeps
-/// along the ground then lights its strip (`scan`); then the model is
-/// outlined in `outline`.
-struct BuildEffectBands {
-    uint8_t band_low{};
-    uint8_t band_end{};
-    int32_t below{remap_keep};
-    int32_t band{remap_keep};
-    int32_t above{remap_keep};
-    uint8_t outline{};                     ///< palette entry
-    std::optional<BuildEffectScan> scan{}; ///< the sweep along the ground; none as it climbs
-};
+/// pulse give it (apply_build_effect); a preview that sweeps along the
+/// ground has its strip in `scan`.
+using BuildEffectBands = scene::BuildBands;
 
 // Draw state kept with a model instance; the pieces themselves live in
 // sim::model_runtime::Instance.
@@ -685,27 +666,40 @@ struct GroundShadow {
 /// part a digger has below the ground and, where the image has a depth
 /// plane, without the part under the water. The shadow lies shadow_offset_x
 /// right of the model, at the ground's height under it. The model's images
-/// are read as its last plan or draw left them; nothing is built.
+/// are read as the mesh names them; nothing is built.
 ///
-/// @param graphics_flags Game.graphics_flags as the draw reads them: shadows
-///     and vehicle shadows
-/// @param game the match's game record: its sea level
-/// @param model the model
+/// @param mesh the model (describe_mesh)
 /// @param camera_x camera x in 16.16 map pixels
 /// @param camera_z camera z in 16.16 map pixels
-/// @param ground the terrain height under the unit, pixels (ModelDrawPlan::ground)
 /// @param[out] shadow the shadow; its coverage keeps its memory from call to call
-/// @return false where the draw casts none: shadows off, a type that casts
-///     none, a vehicle without vehicle shadows, a building's image not built,
-///     or a sunken feature's building shadow
+/// @return false where the draw casts none: no cached image, no shadow of
+///     its own (MeshShadow::shape), or a building's image not built
 bool ground_shadow(
-    uint16_t graphics_flags,
-    const Game& game,
+    const scene::MeshDraw& mesh, int32_t camera_x, int32_t camera_z, GroundShadow& shadow
+);
+
+/// Describes a model's draw as the shared backends read it.
+///
+/// What the mesh points at is the model's own: its pieces' vertices, its
+/// images and the textures it was prepared with, read as its last plan left
+/// them. The mesh's buffers keep their memory from call to call. A model
+/// without an instance, a prepared model, a draw state or a unit gives a
+/// mesh of nothing.
+///
+/// @param renderer the drawing context the draw was planned with: its world,
+///     graphics flags, team colours and the build effect's clock
+/// @param model the model
+/// @param linked what the draw's readying gave (prepare_linked_draw)
+/// @param plan the model's draw (plan_model_draw)
+/// @param[out] mesh the draw; `on_map`, `plain` and `scenery` are left off
+/// @param[in,out] pieces the frame's pieces, which the model's are added to
+void describe_mesh(
+    const ModelRenderer& renderer,
     const ModelRef& model,
-    int32_t camera_x,
-    int32_t camera_z,
-    int32_t ground,
-    GroundShadow& shadow
+    const LinkedDraw& linked,
+    const ModelDrawPlan& plan,
+    scene::MeshDraw& mesh,
+    std::vector<scene::MeshPiece>& pieces
 );
 
 /// Stores a new root shift when any rotation word moved by at least shift_threshold.

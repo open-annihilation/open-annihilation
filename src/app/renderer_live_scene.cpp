@@ -3917,7 +3917,7 @@ void decal(
     float top,
     float opacity,
     bool shadow,
-    const FixedVec3* anchor = nullptr,
+    const present::scene::FixedPoint* anchor = nullptr,
     float footprint_scale = 1,
     bool water_receiver = false,
     bool soft_edges = false,
@@ -6994,7 +6994,8 @@ void unit_marker(
     const Inputs& in,
     Pass& pass,
     const UnitDetail& detail,
-    const Unit& unit,
+    uint16_t id,
+    uint8_t owner,
     std::optional<AtlasRect>& white_material,
     const PaletteBytes& white_palette,
     bool strategic = false
@@ -7017,7 +7018,7 @@ void unit_marker(
         white_material = material(pass, white_palette, 1, 1, pixel, {}, -1, Fog::seen);
     }
     const auto rect = *white_material;
-    const auto& color = in.owner_colors[unit.owner_index % in.owner_colors.size()];
+    const auto& color = in.owner_colors[owner % in.owner_colors.size()];
     const auto corner = [&](float x, float y) {
         Vertex vertex{
             center[0] + radius * (x * across[0] + y * down[0]),
@@ -7035,10 +7036,10 @@ void unit_marker(
     const auto first = pass.list.vertices.size();
     const std::array corners{corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)};
     if (strategic && in.markers_on_card)
-        marker_on_card(in, pass, corners, unit.id);
+        marker_on_card(in, pass, corners, id);
     else {
         polygon(pass, corners);
-        pass.list.unit_ranges.push_back({unit.id, first, 6});
+        pass.list.unit_ranges.push_back({id, first, 6});
     }
     ++pass.list.drawn;
 }
@@ -8015,11 +8016,10 @@ void strategic_marker(
     const PaletteBytes& white_palette
 ) {
     const auto& marker = in.draws->unit_markers[index];
-    const auto* unit = marker.unit;
-    if (unit == nullptr || unit->id == 0 || unit->attach_parent != 0 ||
-        !(pass.scene.unit_marker_radius > 0))
+    if (marker.id == 0 || !(pass.scene.unit_marker_radius > 0))
         return;
-    const auto& position = marker.shown_position;
+    const auto id = static_cast<uint16_t>(marker.id);
+    const auto& position = marker.position;
     const float x = position.x / fixed_scale;
     const float y = position.y / fixed_scale;
     const float z = position.z / fixed_scale;
@@ -8039,8 +8039,8 @@ void strategic_marker(
         z
     };
     detail.brightness = brightness_at(in.sight, x, fog_z);
-    UnitEmission emitted(pass, unit->id, true);
-    unit_marker(in, pass, detail, *unit, white_material, white_palette, true);
+    UnitEmission emitted(pass, id, true);
+    unit_marker(in, pass, detail, id, marker.owner, white_material, white_palette, true);
     return;
 }
 
@@ -8294,7 +8294,13 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
         );
         if (detail && detail->marker) {
             unit_marker(
-                in, pass, pass.scene.unit_detail[draw_index], *unit, white_material, white_palette
+                in,
+                pass,
+                pass.scene.unit_detail[draw_index],
+                unit->id,
+                unit->owner_index,
+                white_material,
+                white_palette
             );
             continue;
         }
@@ -8829,6 +8835,7 @@ void projectiles(const Inputs& in, Pass& pass, std::size_t first, std::size_t la
     for (std::size_t shot_index = first; shot_index < last; ++shot_index) {
         begin_draw(pass, shot_index);
         const auto& shot = in.draws->projectiles[shot_index];
+        const auto& raster = in.draws->projectile_rasters[shot_index];
         const float x = in.camera_x + shot.position.x / fixed_scale;
         const float height = shot.position.y / fixed_scale;
         const float z = in.camera_y + shot.position.z / fixed_scale;
@@ -8919,8 +8926,8 @@ void projectiles(const Inputs& in, Pass& pass, std::size_t first, std::size_t la
                 polygon(pass, corners);
             }
         };
-        object(shot.object, shot.prepared, shot.rotation);
-        object(shot.child, shot.child_prepared, shot.child_rotation);
+        object(shot.body.object, raster.body, rotation_words(shot.body.turn));
+        object(shot.child.object, raster.child, rotation_words(shot.child.turn));
     }
 }
 

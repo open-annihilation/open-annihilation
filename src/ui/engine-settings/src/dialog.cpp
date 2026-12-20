@@ -1257,8 +1257,6 @@ NavLayout nav_layout(const Dialog& dialog, const Sizes* sizes) {
     NavGroup group = NavGroup::play;
     for (const Page page :
          dialog_pages(dialog.kind, dialog.touch, dialog.game_files, dialog.controller)) {
-        if (dialog.registered_only)
-            break;
         if (any && nav_group(page) != group)
             add_rule();
         else if (any)
@@ -1923,7 +1921,9 @@ void step(Dialog& dialog, Setting setting, bool up) {
 
 /// An open drop-down list, as it lies now.
 struct OpenList {
-    const layout::Row* row{};  ///< the drop-down's row
+    const layout::Row* row{}; ///< the drop-down's row; null for a registered page's
+    /// A registered page's row; null for the engine's own.
+    const kit::PreferenceRow* registered{};
     layout::SourceRect rect{}; ///< the list, its border included
     std::size_t choices{};     ///< the items it offers
     int32_t shown{};           ///< the items it shows at once
@@ -1937,6 +1937,21 @@ struct OpenList {
 std::optional<OpenList> open_list(const Dialog& dialog, const layout::ScrolledRows& open) {
     if (dialog.open_list == no_control)
         return std::nullopt;
+    if (dialog.page == Page::registered) {
+        const layout::Sizes sized = layout::shown_sizes(dialog, dialog.drawn_fonts);
+        const auto found = registered_choice(dialog, &sized);
+        if (!found)
+            return std::nullopt;
+        const auto choices =
+            static_cast<std::size_t>(kit::row_count(*found->row, dialog.registered_values));
+        return OpenList{
+            nullptr,
+            found->row,
+            layout::choice_list(found->area, choices, dialog.size_class),
+            choices,
+            layout::shown_choices(choices)
+        };
+    }
     const layout::Row* row = row_of(open.rows, dialog.open_list);
     const bool choice =
         row != nullptr && row->lock == Lock::none &&
@@ -1954,6 +1969,7 @@ std::optional<OpenList> open_list(const Dialog& dialog, const layout::ScrolledRo
               ));
     return OpenList{
         row,
+        nullptr,
         layout::choice_list(row->control_area, choices, dialog.size_class),
         choices,
         layout::shown_choices(choices)
@@ -2012,6 +2028,7 @@ DialogAction open_choices(Dialog& dialog, const layout::Row& row) {
                                           : static_cast<std::size_t>(kit::row_count(spec, model));
     const OpenList list{
         &row,
+        nullptr,
         layout::choice_list(row.control_area, choices, dialog.size_class),
         choices,
         layout::shown_choices(choices)
@@ -2033,6 +2050,12 @@ DialogAction open_choices(Dialog& dialog, const layout::Row& row) {
 /// @param item the item, from 0
 /// @return DialogAction::changed when the choice moved, else DialogAction::redraw
 DialogAction choose(Dialog& dialog, const OpenList& list, int32_t item) {
+    if (list.registered != nullptr) {
+        close_list(dialog);
+        const kit::RowResult result = kit::choose(*list.registered, dialog.registered_values, item);
+        return result.event == kit::RowEvent::changed ? DialogAction::changed
+                                                      : DialogAction::redraw;
+    }
     if (list.row->downloads >= 0) {
         close_list(dialog);
         const EngineSettings before = dialog.chosen;
@@ -2090,7 +2113,7 @@ list_key(Dialog& dialog, layout::ScrolledRows& open, const OpenList& list, Dialo
     case DialogKey::end:
         // Language's divider is not an item the keys can mark. A step that
         // lands on it continues one further in the same direction.
-        if (list.row->setting == Setting::language) {
+        if (list.row != nullptr && list.row->setting == Setting::language) {
             int32_t moved = 0;
             if (key == DialogKey::up)
                 moved = -1;
@@ -3985,6 +4008,22 @@ std::vector<LayoutPart> dialog_layout(const Dialog& dialog, const DialogFonts* f
             if (item >= static_cast<int32_t>(list->choices))
                 break;
             const layout::SourceRect box = layout::choice_item(list->rect, shown);
+            if (list->registered != nullptr) {
+                parts.push_back(
+                    LayoutPart{
+                        box,
+                        std::string(
+                            layout::shown_text(
+                                kit::row_caption(*list->registered, dialog.registered_values, item)
+                            )
+                        ),
+                        DialogFont::regular,
+                        0,
+                        no_control,
+                    }
+                );
+                continue;
+            }
             if (list->row->downloads >= 0) {
                 parts.push_back(
                     LayoutPart{

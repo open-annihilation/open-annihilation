@@ -345,6 +345,12 @@ battle_order_availability(const LiveBattle& battle);
 /// @param left true for left-click orders and false for right-click orders
 void set_battle_order_button(LiveBattle& battle, bool left) noexcept;
 
+/// Shows the words of a running match in another interface language.
+/// @param[in,out] battle match whose panels and menus change
+/// @param store mounted game data with the installed translations
+/// @param language interface language, as the installation names it
+void set_battle_language(LiveBattle& battle, AssetStore& store, const char* language);
+
 /// Applies the Visual page's show-blood choice to a running match from its next hit on.
 /// @param[in,out] battle match receiving the choice
 /// @param show one to spray and draw blood, zero for none

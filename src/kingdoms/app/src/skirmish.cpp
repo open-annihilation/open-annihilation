@@ -617,6 +617,9 @@ struct Setup {
     PictureCache battle_fonts{};
     KingdomsTextHandler battle_text{};
     InterfaceLabels battle_labels{};
+    /// The words of the languages shown earlier in this match. A line already
+    /// on screen may still point at them.
+    std::vector<std::unique_ptr<InterfaceLabels>> earlier_labels{};
     bool pointer_received{};
     int32_t window_width{};
     int32_t window_height{};
@@ -14894,6 +14897,15 @@ void set_battle_order_button(LiveBattle& battle, bool left) noexcept {
     battle.use_left_click = left;
     if (battle.state)
         battle.state->options.use_left_click = left;
+}
+
+void set_battle_language(LiveBattle& battle, AssetStore& store, const char* language) {
+    if (!battle.state)
+        return;
+    using Words = data::languages::TranslationTable;
+    auto& words = *battle.state->earlier_labels.emplace_back(std::make_unique<InterfaceLabels>());
+    words.load(store, language);
+    std::swap<Words>(words, battle.state->battle_labels);
 }
 
 void set_battle_blood(LiveBattle& battle, uint8_t show) noexcept {

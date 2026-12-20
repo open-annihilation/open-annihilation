@@ -140,7 +140,7 @@ int main(int argc, char** argv) {
                 vertices
             );
         }
-        return 0;
+        return oa::test::check_exit_status();
     }
     oa::formats::tnt::Map map;
     map.attribute_width = 32;
@@ -469,7 +469,7 @@ int main(int argc, char** argv) {
     input.shimmer = 1;
     ship.position.y = 20 * 65536;
     SpriteDraw submerged;
-    submerged.world_position = ship.position;
+    submerged.world_position = oa::app::scene_position(ship.position);
     submerged.terrain_decal = true;
     draws.sprites.push_back(submerged);
     draw.kind = WorldDrawKind::sprite;
@@ -607,7 +607,7 @@ int main(int argc, char** argv) {
         SpriteDraw patch;
         patch.on_map = true;
         patch.terrain_decal = true;
-        patch.world_position = oa::FixedVec3{128 * 65536, 16 * 65536, 128 * 65536};
+        patch.world_position = oa::present::scene::FixedPoint{128 * 65536, 16 * 65536, 128 * 65536};
         sea_bed_draws.sprites.push_back(patch);
         const WorldDraw lying{WorldDrawKind::sprite, 0};
         const auto quad = [&](float top) {

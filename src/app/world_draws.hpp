@@ -1,19 +1,15 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The battlefield's draws of one frame, in the order they draw, so that the
-// frame can be drawn in horizontal bands. The drawing thread works the list
-// out first (Runtime::render_match_surface): everything drawing builds or
-// changes on the way is done then, once, in the draws' order: the piece
-// transforms, the units' cached images and silhouettes, the texture
-// animations, the projectiles' models, the GAF frames decoded for the
-// particles. Each band then draws the whole list with its own rows of the
-// frame alone (draw_world_band), reading the list and the models and
-// writing only its rows of the frame and of the model bridge, so that the
-// bands give the frame drawn whole byte for byte, one after another or at
-// the same time. A projectile's lens reads the frame around it, rows of
-// other bands among them, so a frame with one is drawn as a single band. A
-// large explosion file is drawn a frame at a time: each of
+// TA's plan of the battlefield's draws of one frame, in the order they draw:
+// the shared record (oa/present/scene/frame.hpp) and what TA's rasteriser
+// needs besides. The drawing thread works the list out first
+// (Runtime::render_match_surface): everything drawing builds or changes on
+// the way is done then, once, in the draws' order: the piece transforms, the
+// units' cached images and silhouettes, the texture animations, the
+// projectiles' models, the GAF frames decoded for the particles. The bands
+// (world_bands.hpp) or the graphics card then draw the list, changing
+// nothing of it. A large explosion file is drawn a frame at a time: each of
 // its frames is rendered from the file's bytes as it is drawn, through a
 // cache of rendered frames with a budget of bytes (GafFrameCache).
 #pragma once
@@ -28,7 +24,9 @@
 #include "oa/present/model/shadow_fade.hpp"
 #include "oa/present/model/unit_supersampling.hpp"
 #include "oa/present/palette_tables.hpp"
+#include "oa/present/scene/frame.hpp"
 #include "oa/present/world_renderer.hpp"
+#include "oa/present/world_renderer/world_fog.hpp"
 #include "oa/sim/effect_particles.hpp"
 #include "oa/sim/model_runtime/instance.hpp"
 #include "root_prefix_geometry.hpp"
@@ -38,7 +36,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
-#include <limits>
 #include <list>
 #include <memory>
 #include <optional>
@@ -47,256 +44,6 @@
 #include <vector>
 
 namespace oa::app {
-
-/// The frame a draw of the battlefield writes, and what it may write: the
-/// RGB battlefield, the visible world rectangle every draw clips to, and the
-/// rows of the band being drawn.
-struct WorldTarget {
-    uint8_t* rgb{};        ///< packed RGB rows of `width` pixels
-    int32_t width{};       ///< pixels in a row
-    int32_t height{};      ///< rows
-    int32_t clip_x{};      ///< the visible world rectangle's left column
-    int32_t clip_y{};      ///< its top row
-    int32_t clip_width{};  ///< its columns
-    int32_t clip_height{}; ///< its rows
-    /// The first row the draw may change. A line or sprite over the band's
-    /// edge works out its pixels as over the whole frame and writes only
-    /// those in the band.
-    int32_t first_row{};
-    int32_t end_row{}; ///< the row after the last one the draw may change
-    /// How far into its map pixel the frame's first column starts, in 16.16
-    /// parts of the scene's step (oa/present/scene_grid.hpp's phase), which
-    /// the sprites are laid on the scene grid with, as the terrain is.
-    uint32_t phase_x{};
-    uint32_t phase_y{}; ///< the same for the frame's first row
-};
-
-/// Writes one pixel of the battlefield frame, clipped to the visible world
-/// rectangle, the frame and the band.
-///
-/// @param target the frame and what may be written
-/// @param x frame column
-/// @param y frame row
-/// @param color RGB colour
-void put_world_pixel(
-    const WorldTarget& target, int x, int y, const std::array<uint8_t, 3>& color
-) noexcept;
-
-/// Draws a line on the battlefield frame, clipped to the visible world
-/// rectangle first; only its pixels in the band are written.
-///
-/// Clipping before stepping keeps off-map endpoints (a build ghost under an
-/// off-map cursor, say) from walking billions of steps or overflowing.
-///
-/// @param target the frame and what may be written
-/// @param x0 first endpoint column
-/// @param y0 first endpoint row
-/// @param x1 second endpoint column
-/// @param y1 second endpoint row
-/// @param color RGB colour
-void draw_world_line(
-    const WorldTarget& target, int x0, int y0, int x1, int y1, const std::array<uint8_t, 3>& color
-) noexcept;
-
-/// Draws one band of a queued building's box on the battlefield frame: the
-/// inner line of one of its sides, or the outer line beside it, `width`
-/// pixels thick, clipped like draw_world_line.
-///
-/// A side of the box is an inner line and an outer line one pixel beyond it,
-/// away from the box's middle in the game, a pixel longer at each end.
-/// Given the inner line alone, the two bands lie against each other at any
-/// thickness: the inner band is the `width` pixels that end at the inner
-/// line, counted away from the outer one, and the outer band the `width`
-/// after it, reaching `width` pixels past each end of the inner line. At
-/// width 1 and a vertical or horizontal line the bands are the two lines
-/// the game draws, pixel for pixel. A band is the pixels whose centres lie
-/// in a rectangle laid on the line, so that a diagonal side of a turned
-/// camera's view is solid and its two bands share no pixel and leave none
-/// between them.
-///
-/// @param target the frame and what may be written
-/// @param x0 first endpoint column of the side's inner line
-/// @param y0 first endpoint row
-/// @param x1 second endpoint column
-/// @param y1 second endpoint row
-/// @param outward_x the unit vector from the inner line toward the outer
-///     one; only its direction across the line is used
-/// @param outward_y the same, down the frame
-/// @param outer true draws the outer band, false the inner one
-/// @param width the pixels each band is thick; under 1 is 1
-/// @param color RGB colour
-void draw_world_site_band(
-    const WorldTarget& target,
-    int x0,
-    int y0,
-    int x1,
-    int y1,
-    float outward_x,
-    float outward_y,
-    bool outer,
-    int width,
-    const std::array<uint8_t, 3>& color
-) noexcept;
-
-/// Returns how many pixels each band of a queued building's box is thick
-/// when the graphics card draws the battlefield.
-///
-/// The card draws at the window's size, where the game's one-pixel lines
-/// would be hairlines on a tall window. A band is as thick as a build
-/// ghost's outline at the zoom, and at least as many pixels as the window's
-/// rows are of the game's 480: a window of 1080 rows draws two.
-///
-/// @param outline_width pixels each outline of a build ghost is at the
-///     zoom (Runtime::build_site_outline_width); at least 1
-/// @param screen_height rows of the window's frame
-/// @return the band's thickness in pixels, at least 1
-[[nodiscard]] int full_site_band_width(int outline_width, int screen_height) noexcept;
-
-/// Blits the covered pixels of a rendered GAF frame onto the battlefield frame, scaled nearest-pixel.
-///
-/// @param target the frame and what may be written
-/// @param frame rendered frame
-/// @param destination_x frame column of the frame's left edge
-/// @param destination_y frame row of the frame's top edge
-/// @param palette 4 bytes per colour
-/// @param scale size factor; 0 or less draws at 1
-/// @param shadow_level how much of the frame's colour each covered pixel
-///     takes, in steps of 1 / oa::present::model::shadow_full_level
-///     (oa::present::model::fade_shadow_channel): the frame's colour
-///     alone at shadow_full_level, as every frame but a faded shadow draws
-void blit_world_frame(
-    const WorldTarget& target,
-    const oa::formats::gaf::RenderedFrame& frame,
-    int destination_x,
-    int destination_y,
-    const oa::PaletteBytes& palette,
-    float scale,
-    uint32_t shadow_level = oa::present::model::shadow_full_level
-) noexcept;
-
-/// Blits a rendered GAF frame onto the battlefield frame with its origin at a screen point.
-///
-/// @param target the frame and what may be written
-/// @param frame rendered frame
-/// @param screen frame point the GAF origin lands on
-/// @param palette 4 bytes per colour
-/// @param scale size factor; 0 or less draws at 1
-/// @param shadow_level as blit_world_frame's
-void blit_world_hotspot(
-    const WorldTarget& target,
-    const oa::formats::gaf::RenderedFrame& frame,
-    const oa::present::world_renderer::ScreenPoint& screen,
-    const oa::PaletteBytes& palette,
-    float scale,
-    uint32_t shadow_level = oa::present::model::shadow_full_level
-) noexcept;
-
-/// Blits a rendered GAF frame standing on the battlefield onto the scene,
-/// its origin at a place on the map, laid on the scene grid.
-///
-/// The frame's pixel (i, j) lies on the map pixel `place - origin + (i, j)`
-/// from the scene's first, and covers the scene pixels the grid gives that
-/// map pixel at the scale (oa/present/scene_grid.hpp), the pixels the
-/// terrain of that map pixel fills: what the frame shows stays over the
-/// same ground at every scale and from every camera. At a scale of 1 the
-/// frame is copied with its origin at the place.
-///
-/// @param target the frame and what may be written
-/// @param frame rendered frame
-/// @param place where the GAF origin lies, in map pixels from the scene's
-///     first, raised by its height (place_world_point)
-/// @param palette 4 bytes per colour
-/// @param scale scene pixels per map pixel; 0 or less draws at 1
-/// @param shadow_level as blit_world_frame's
-void blit_world_sprite(
-    const WorldTarget& target,
-    const oa::formats::gaf::RenderedFrame& frame,
-    const oa::present::world_renderer::ScreenPoint& place,
-    const oa::PaletteBytes& palette,
-    float scale,
-    uint32_t shadow_level = oa::present::model::shadow_full_level
-) noexcept;
-
-/// Blends a rendered GAF frame's covered pixels into the battlefield frame
-/// through the display's alpha table, its origin at a place on the map,
-/// laid on the scene grid as blit_world_sprite lays it.
-///
-/// Each covered pixel takes table[source * 256 + destination], the
-/// destination's palette index read back from the frame through the model
-/// bridge's colour lookup, mixed with the frame's colour under it by a
-/// shadow level. Nothing is drawn without an alpha table.
-///
-/// @param target the frame and what may be written
-/// @param frame rendered frame
-/// @param place where the GAF origin lies, in map pixels from the scene's first
-/// @param scale scene pixels per map pixel; 0 or less draws at 1
-/// @param display the models' display: its alpha table and palette
-/// @param[in,out] bridge the frame's model bridge, whose colour lookup remembers nearest entries
-/// @param[in,out] band the band being drawn, whose own colour memory is used
-///     when it has one; null for the bridge's
-/// @param shadow_level how much of the blend each covered pixel takes, as
-///     blit_world_frame's: the blend alone at shadow_full_level
-void blit_world_blended_hotspot(
-    const WorldTarget& target,
-    const oa::formats::gaf::RenderedFrame& frame,
-    const oa::present::world_renderer::ScreenPoint& place,
-    float scale,
-    const oa::present::model::ModelDisplay& display,
-    oa::present::model::RgbBridge& bridge,
-    oa::present::model::BridgeBand* band,
-    uint32_t shadow_level = oa::present::model::shadow_full_level
-);
-
-/// How strongly a frame's explosion flashes light what is under them.
-enum class FlashStrength : uint8_t {
-    /// Each pixel lights through the light table's row its value names, as
-    /// 3.1c draws it: about twice as bright at the centre.
-    full,
-    /// Through half that row, rounded down: about one and a half times as
-    /// bright at the centre.
-    reduced,
-};
-
-/// Lights the pixels under a rendered explosion flash frame through the
-/// light table, its origin at a place on the map, laid on the scene grid as
-/// blit_world_sprite lays it.
-///
-/// Each covered pixel of the frame but its transparent index names a row of
-/// the table: its value less oa::present::shade_ramp_base, halved at
-/// FlashStrength::reduced. The pixel under it, its palette index read back
-/// from the frame through the model bridge's colour lookup, becomes
-/// table[row * 256 + under], so a flash drawn over another lights what that
-/// one lit. A value whose row lies outside the table's
-/// oa::present::ramp_table_rows draws nothing.
-///
-/// @param target the frame and what may be written
-/// @param frame rendered flash frame
-/// @param place where the frame's origin lies, in map pixels from the scene's first
-/// @param scale scene pixels per map pixel; 0 or less draws at 1
-/// @param light_table oa::present::ramp_table_rows rows of 256 palette
-///     indices; null draws nothing
-/// @param display the models' display: its palette
-/// @param[in,out] bridge the frame's model bridge, whose colour lookup remembers nearest entries
-/// @param[in,out] band the band being drawn, whose own colour memory is used
-///     when it has one; null for the bridge's
-/// @param strength how strongly the flash lights
-void blit_world_lit_hotspot(
-    const WorldTarget& target,
-    const oa::formats::gaf::RenderedFrame& frame,
-    const oa::present::world_renderer::ScreenPoint& place,
-    float scale,
-    const uint8_t* light_table,
-    const oa::present::model::ModelDisplay& display,
-    oa::present::model::RgbBridge& bridge,
-    oa::present::model::BridgeBand* band,
-    FlashStrength strength
-);
-
-/// Side of the square a projectile of render type 2 draws its lens over, in
-/// map pixels; its centre is the square's middle.
-inline constexpr int32_t projectile_lens_side = 22;
-/// How strongly that lens magnifies: oa::present::build_lens_frame's scale.
-inline constexpr int32_t projectile_lens_strength = 8;
 
 /// How a point's height raises it on the battlefield frame.
 enum class HeightLift : uint8_t {
@@ -360,137 +107,22 @@ enum class HeightLift : uint8_t {
     const oa::sim::effect_particles::ExplosionView& view, const std::array<uint32_t, 3>& position
 ) noexcept;
 
-/// Draws a projectile's lens on the battlefield frame, its centre at a
-/// screen point.
-///
-/// The lens covers a square of projectile_lens_side map pixels, placed as a
-/// GAF frame of that side whose origin is its middle would be. Only the
-/// five by five map pixels at its middle change: each takes the pixel the
-/// lens table names (oa::present::build_lens_frame), one step nearer the
-/// centre in each direction it lies off it, read from the frame as it
-/// stood before the lens. The centre pixel grows to a block of three by
-/// three, and the eight around it move out by one to frame it, those beside
-/// it stretched to three. A lens drawn over another reads what that one
-/// drew. At a scale each map pixel is a block of the frame, found as a GAF
-/// frame's pixels are, and moves by its step times the scale, rounded.
-///
-/// The lens reads rows outside the band being drawn, so a frame with a lens
-/// is drawn as one band (draw_world_bands).
-///
-/// @param target the frame and what may be written
-/// @param screen frame point the lens's centre lands on
-/// @param scale size factor; 0 or less draws at 1
-void draw_world_lens(
-    const WorldTarget& target, const oa::present::world_renderer::ScreenPoint& screen, float scale
-);
+// The frame's draws, as the shared record declares them.
+using WorldDrawKind = oa::present::scene::DrawKind;
+using WorldDraw = oa::present::scene::Draw;
+using oa::present::scene::DebrisDraw;
+using oa::present::scene::FlashStrength;
+using oa::present::scene::FragmentDraw;
+using oa::present::scene::LineDraw;
+using oa::present::scene::MeshDraw;
+using oa::present::scene::ProjectileDraw;
+using oa::present::scene::SpriteDraw;
+using oa::present::scene::SquareDraw;
 
-/// What one draw of the battlefield is; WorldDraw::index names it in the
-/// list of its kind.
-enum class WorldDrawKind : uint8_t {
-    commit,         ///< the bridge's draws go to the frame, when it holds any
-    commit_always,  ///< the bridge's captured tiles go to the frame
-    pixel_square,   ///< a square of one colour (WorldDrawList::squares)
-    sprite,         ///< a GAF frame in the palette's colours (WorldDrawList::sprites)
-    blended_sprite, ///< a GAF frame blended through the alpha table (sprites)
-    /// An explosion's flash, lighting what is under it through the light
-    /// table (sprites; blit_world_lit_hotspot).
-    lit_sprite,
-    line,           ///< a line of one colour (WorldDrawList::lines)
-    selection_line, ///< a selection box's line through the bridge (selection_lines)
-    model,          ///< a unit or a 3D feature (WorldDrawList::models)
-    projectile,     ///< a projectile's 3DO object (WorldDrawList::projectiles)
-    debris,         ///< a debris piece (WorldDrawList::debris)
-    fragment,       ///< a shatter fragment (WorldDrawList::fragments)
-    lens,           ///< a projectile's lens (WorldDrawList::lenses; draw_world_lens)
-};
-
-/// One draw of the battlefield.
-struct WorldDraw {
-    WorldDrawKind kind{};
-    uint32_t index{}; ///< its place in its kind's list; unused for the commits
-};
-
-/// A particle's square, already clipped to the frame: the rows from `top` up
-/// to `bottom` and the columns from `left` up to `right`.
-struct SquareDraw {
-    int32_t left{};
-    int32_t top{};
-    int32_t right{};
-    int32_t bottom{};
-    std::array<uint8_t, 3> color{};
-};
-
-/// A GAF frame drawn at a place on the battlefield.
-struct SpriteDraw {
-    /// The rendered frame. Its width, height and origin are the ones
-    /// `render_normal` produced, so a layer that reaches past the frame
-    /// record is drawn with that canvas, not with the record's box.
-    const oa::formats::gaf::RenderedFrame* frame{};
-    /// Where the frame's origin lies, in map pixels from the scene's first,
-    /// raised by its height (place_world_point): the point the game's
-    /// unscaled view draws it at, which the scene's scale lays on the scene
-    /// grid (blit_world_sprite).
-    oa::present::world_renderer::ScreenPoint place{};
-    /// A feature's shadow frame, drawn as dark as the list's shadow_level.
-    bool shadow{};
-    /// A feature's frame, cut off where the map the view shows ends
-    /// (WorldFrameDraw::shown_map), so that nothing of it lies on the black
-    /// past the map's edges.
-    bool on_map{};
-    /// A low feature or a shadow lies on terrain in the spatial renderer;
-    /// standing features keep their upright cutout.
-    bool terrain_decal{};
-    /// Canonical feature or interpolated effect origin, retained for spatial cameras.
-    std::optional<oa::FixedVec3> world_position{};
-    /// An explosion sprite may need clearance above the rendered ground at impact.
-    bool surface_effect{};
-    /// Presentation-only size and opacity for compact rapid-fire effects.
-    float effect_scale{1};
-    float effect_opacity{1};
-    /// Filter only effect art; scenery keeps its original pixel sampling.
-    bool soft_effect{};
-    /// An explosion's sprite or flash, which keeps its colours under the
-    /// water: Underwater shimmer leaves it as the game draws it.
-    bool explosion{};
-};
-
-/// A rectangle of scene pixels: the columns from `left` up to `right` and
-/// the rows from `top` up to `bottom`.
-struct SceneRect {
-    int64_t left{};
-    int64_t top{};
-    int64_t right{};
-    int64_t bottom{};
-};
-
-/// Returns the scene pixels a sprite's frame covers at a scale, laid on the
-/// scene grid as blit_world_sprite lays it; unclipped.
-///
-/// @param sprite the sprite; its frame must be set
-/// @param scale scene pixels per map pixel; 0 or less is 1
-/// @param phase_x the scene's phase across (WorldTarget::phase_x)
-/// @param phase_y the scene's phase down
-/// @return the rectangle
-[[nodiscard]] SceneRect sprite_scene_rect(
-    const SpriteDraw& sprite, float scale, uint32_t phase_x = 0, uint32_t phase_y = 0
-) noexcept;
-
-/// A line of the frame (WorldDrawKind::line) in RGB, or of the bridge
-/// (WorldDrawKind::selection_line) in a palette index, in its pixels.
-struct LineDraw {
-    int32_t x0{};
-    int32_t y0{};
-    int32_t x1{};
-    int32_t y1{};
-    std::array<uint8_t, 3> color{}; ///< the RGB of a frame's line
-    uint8_t palette_index{};        ///< the palette index of a bridge's line
-};
-
-/// A spatial particle retains its interpolated world position for alternate cameras.
-struct SpatialParticle {
-    oa::FixedVec3 position{};
-    std::array<uint8_t, 3> color{};
-    bool emissive{};
+/// What the model bridge draws a line with: one for each of the list's lines.
+struct LineRaster {
+    bool selection{};        ///< a selection box's line, drawn through the bridge
+    uint8_t palette_index{}; ///< its palette index there; 0 for any other line
 };
 
 /// A unit or a 3D feature, as plan_unit_supersampled planned it.
@@ -516,42 +148,29 @@ struct ModelDraw {
     bool preplan_omitted{};
 };
 
-/// A projectile drawn as a 3DO object (render types 1, 3 and 6): its ground
-/// shadow, its model and, for a missile with flight time left, its first
-/// child.
-struct ProjectileDraw {
+/// What the model bridge draws a projectile's 3DO object from (render types
+/// 1, 3 and 6): one for each of the list's projectiles.
+struct ProjectileRaster {
     /// The bridge region captured, in its 8-bit pixels. Rect32 is packed, so
     /// each draw's region is aligned: the bridge takes its fields by reference.
     alignas(4) oa::Rect32 region{};
-    bool shadow{};                                   ///< the shadow sprite is drawn
-    int32_t x{};                                     ///< the shadow's column
-    int32_t shadow_y{};                              ///< the shadow's row
-    oa::formats::objects3d::FixedVector3 position{}; ///< 16.16, camera-relative
-    const oa::formats::objects3d::Object* object{};
-    const oa::present::model::PreparedObject* prepared{};
-    oa::sim::model_runtime::RotationWords rotation{};
-    const oa::formats::objects3d::Object* child{}; ///< null for none
-    const oa::present::model::PreparedObject* child_prepared{};
-    oa::sim::model_runtime::RotationWords child_rotation{};
+    const oa::present::model::PreparedObject* body{};
+    const oa::present::model::PreparedObject* child{}; ///< null for none
 };
 
-/// A debris piece, turned by its spin and drawn at its origin.
-struct DebrisDraw {
+/// What the model bridge draws a debris piece from: one for each of the
+/// list's pieces.
+struct DebrisRaster {
     alignas(4) oa::Rect32 region{}; ///< the bridge region captured, in its 8-bit pixels
-    const oa::formats::objects3d::Object* object{};
-    const oa::present::model::PreparedObject* prepared{};
-    oa::sim::model_runtime::RotationWords spin{};
-    oa::formats::objects3d::FixedVector3 origin{}; ///< 16.16 world origin
-    uint8_t team{};                                ///< its unit's team colour
+    const oa::present::model::PreparedObject* body{};
 };
 
-/// A shatter fragment, drawn into the bridge and written back at once.
-struct FragmentDraw {
+/// What the model bridge draws a shatter fragment from, written back at once:
+/// one for each of the list's fragments.
+struct FragmentRaster {
     alignas(4) oa::Rect32 region{}; ///< the bridge region captured, in its 8-bit pixels
-    oa::formats::objects3d::FixedVector3 position{}; ///< 16.16, camera-relative
     const oa::sim::effect_particles::ShatterFragment* fragment{};
     const oa::present::model::PreparedPrimitive* primitive{};
-    oa::sim::model_runtime::RotationWords spin{};
 };
 
 /// Bytes of pixels and coverage of decoded GAF frames a draw list keeps from
@@ -559,52 +178,65 @@ struct FragmentDraw {
 /// times what the frames of FX.GAF take.
 inline constexpr std::size_t decoded_frames_kept_bytes = 32U * 1024U * 1024U;
 
-/// A strategic dot in the live view, positioned without preparing a model.
-/// The canonical unit supplies its identity and owner; its displayed position
-/// may be between ticks or on another player's playout.
-struct UnitMarkerDraw {
-    const oa::Unit* unit{};
-    oa::FixedVec3 shown_position{};
-};
+/// Returns a world position as the frame's draws hold it.
+///
+/// @param position the 16.16 position
+/// @return the same three values
+[[nodiscard]] inline oa::present::scene::FixedPoint
+scene_position(const oa::FixedVec3& position) noexcept {
+    return {position.x, position.y, position.z};
+}
 
-/// The battlefield's draws of one frame, in order, and what they draw from.
-struct WorldDrawList {
-    /// How dark the frame's shadows are drawn, from 0 to
-    /// oa::present::model::shadow_full_level, as the game draws them; at 0
-    /// the list holds no shadow (set_frame_shadows).
-    uint32_t shadow_level{oa::present::model::shadow_full_level};
-    /// How strongly the frame's flashes (WorldDrawKind::lit_sprite) light
-    /// what is under them. Like the shadow level, clear_world_draws leaves it.
-    FlashStrength flash_strength{FlashStrength::full};
-    /// The map the view shows, in map pixels across and down from its
-    /// top-left corner, where the features' draws (SpriteDraw::on_map,
-    /// ModelDraw::on_map) are cut off. Like the shadow level,
-    /// clear_world_draws leaves it.
-    int32_t shown_map_width{};
-    int32_t shown_map_height{}; ///< map pixels down
+/// Returns the model runtime's rotation words of a turn of the frame's.
+///
+/// @param turn the turn
+/// @return the same three words
+[[nodiscard]] inline oa::sim::model_runtime::RotationWords
+rotation_words(const oa::present::scene::Turn& turn) noexcept {
+    return {turn.xy, turn.xz, turn.yz};
+}
 
-    std::vector<WorldDraw> draws; ///< in the order they draw
-    /// How many of the draws, from the first, come before the ground pass:
-    /// the effects of layers 0 to 4 and the features lying on the ground,
-    /// such as the metal patches, which the game draws before any unit or
-    /// standing feature, so that every unit's shadow falls over them. The
-    /// Full tier draws New unit shadows after them (ModelStage::emit_shadows).
-    /// A list that does not mark it leaves it at 0: every draw comes after
-    /// those shadows.
-    std::size_t ground_pass_start{};
-    std::vector<SquareDraw> squares;
-    std::vector<SpriteDraw> sprites;
-    std::vector<LineDraw> lines;
+/// Returns an object of a prepared model as the frame's draws name it.
+///
+/// @param object the model's object
+/// @param prepared the object prepared for drawing
+/// @param turn how it is turned
+/// @return the part, valid while the prepared model lives
+[[nodiscard]] inline oa::present::scene::ObjectPart object_part(
+    const oa::formats::objects3d::Object& object,
+    const oa::present::model::PreparedObject& prepared,
+    const oa::sim::model_runtime::RotationWords& turn
+) noexcept {
+    return {&object, oa::present::model::mesh_object(prepared), {turn.xy, turn.xz, turn.yz}};
+}
+
+/// Returns the strategic dot the live view shows a unit as, positioned
+/// without preparing a model.
+///
+/// @param unit the unit; null, a unit without an id and one attached to
+///     another, which shares its carrier's dot, give a dot of no unit
+/// @param shown where the frame shows it, which may be between ticks or on
+///     another player's playout
+/// @return the dot
+[[nodiscard]] inline oa::present::scene::MarkerDraw
+unit_marker_draw(const oa::Unit* unit, const oa::FixedVec3& shown) noexcept {
+    if (unit == nullptr || unit->attach_parent != 0)
+        return {0, 0, scene_position(shown)};
+    return {unit->id, unit->owner_index, scene_position(shown)};
+}
+
+/// The battlefield's draws of one frame, in order, and what TA's bands draw
+/// them from. clear_world_draws leaves the view, the shadow level, the flash
+/// strength, the shown map, the thickness of lines, the shots' shadow and the
+/// fog as they are.
+struct WorldDrawList : oa::present::scene::Frame {
+    oa::present::world_renderer::FogGrid fog_grid{}; ///< the grid `fog` shows
+    std::vector<LineRaster> line_rasters;            ///< one for each of `lines`
     std::vector<ModelDraw> models;
-    /// Units drawn as strategic dots by the live view, with no model plan.
-    std::vector<UnitMarkerDraw> unit_markers{};
-    std::vector<SpatialParticle> spatial_particles;
-    std::vector<oa::Unit> stand_ins; ///< 3D features' stand-in records
-    std::vector<ProjectileDraw> projectiles;
-    std::vector<DebrisDraw> debris;
-    std::vector<FragmentDraw> fragments;
-    /// The centres of the projectiles' lenses, as frame points.
-    std::vector<oa::present::world_renderer::ScreenPoint> lenses;
+    std::vector<oa::Unit> stand_ins;                  ///< 3D features' stand-in records
+    std::vector<ProjectileRaster> projectile_rasters; ///< one for each of `projectiles`
+    std::vector<DebrisRaster> debris_rasters;         ///< one for each of `debris`
+    std::vector<FragmentRaster> fragment_rasters;     ///< one for each of `fragments`
     /// GAF frames decoded for the draws (particles, plasma and flames), each
     /// once, kept from one frame's draws to the next by the GAF frame's
     /// address; empty where the frame cannot be decoded. A map's elements
@@ -628,15 +260,69 @@ struct WorldDrawList {
     std::vector<std::shared_ptr<const oa::formats::gaf::RenderedFrame>> held;
 };
 
+/// Describes a list's models in Frame::meshes, one for each of
+/// WorldDrawList::models in their order, for the backends that read the
+/// shared frame.
+///
+/// Called once every model of the frame is planned, for a frame such a
+/// backend draws. The meshes point at the models' own records, which stay as
+/// they are until the frame is drawn.
+///
+/// @param[in,out] list the draw list
+/// @param renderer the drawing context its models were planned with
+void describe_meshes(WorldDrawList& list, const oa::present::model::ModelRenderer& renderer);
+
 /// Empties a draw list for the next frame, keeping its buffers.
 ///
-/// The ground pass's start goes back to 0 with the draws. The shadow level,
-/// the flash strength and the shown map are left as they are, and so are
-/// the decoded GAF frames (WorldDrawList::kept_decoded) while they take no
+/// The ground pass's start goes back to 0 with the draws. What holds for the
+/// whole frame, such as its view, shadow level and fog, is left as it is for
+/// the planner to set, and so are the decoded GAF frames (WorldDrawList::kept_decoded) while they take no
 /// more than decoded_frames_kept_bytes.
 ///
 /// @param[in,out] list the list
 void clear_world_draws(WorldDrawList& list);
+
+/// Lists a projectile's 3DO object. Its place in the order is
+/// add_world_draw's.
+///
+/// @param[in,out] list the frame's list
+/// @param shot the projectile
+/// @param raster what the bridge draws it from
+inline void
+add_projectile(WorldDrawList& list, const ProjectileDraw& shot, const ProjectileRaster& raster) {
+    list.projectiles.push_back(shot);
+    list.projectile_rasters.push_back(raster);
+}
+
+/// Lists a debris piece. Its place in the order is add_world_draw's.
+///
+/// @param[in,out] list the frame's list
+/// @param piece the piece
+/// @param raster what the bridge draws it from
+inline void add_debris(WorldDrawList& list, const DebrisDraw& piece, const DebrisRaster& raster) {
+    list.debris.push_back(piece);
+    list.debris_rasters.push_back(raster);
+}
+
+/// Lists a shatter fragment, covered as the face it broke from was. Its
+/// place in the order is add_world_draw's.
+///
+/// @param[in,out] list the frame's list
+/// @param fragment the fragment, which the bridge reads as it draws
+/// @param object the prepared object it broke from
+/// @param primitive the face it broke from, in the object's draw order
+/// @param position where it is drawn, counted from the camera
+/// @param spin how it is turned
+/// @param region the bridge region it lies in
+void add_fragment(
+    WorldDrawList& list,
+    const oa::sim::effect_particles::ShatterFragment& fragment,
+    const oa::present::model::PreparedObject& object,
+    uint32_t primitive,
+    const oa::present::scene::FixedPoint& position,
+    const oa::present::scene::Turn& spin,
+    const oa::Rect32& region
+);
 
 /// Sets how dark a frame's shadows are drawn, from the zoom the frame is
 /// drawn at (oa::present::model::shadow_level), before the frame's draws
@@ -669,19 +355,19 @@ void set_frame_shadows(
 ///
 /// @param list the list
 /// @return false at shadow level 0
-[[nodiscard]] inline bool shadows_drawn(const WorldDrawList& list) noexcept {
+[[nodiscard]] inline bool shadows_drawn(const oa::present::scene::Frame& list) noexcept {
     return list.shadow_level != 0;
 }
 
 /// Tells whether a draw of a list comes before the list's ground pass
-/// (WorldDrawList::ground_pass_start).
+/// (oa::present::scene::Frame::ground_pass_start).
 ///
 /// @param list the list
 /// @param draw one of list.draws; a draw held anywhere else is taken as one
 ///             of the ground pass's or after it
 /// @return true for one of the list's first ground_pass_start draws
 [[nodiscard]] inline bool
-before_ground_pass(const WorldDrawList& list, const WorldDraw& draw) noexcept {
+before_ground_pass(const oa::present::scene::Frame& list, const WorldDraw& draw) noexcept {
     const std::less<const WorldDraw*> earlier;
     const WorldDraw* first = list.draws.data();
     const WorldDraw* end = first + std::min(list.ground_pass_start, list.draws.size());
@@ -696,6 +382,23 @@ before_ground_pass(const WorldDrawList& list, const WorldDraw& draw) noexcept {
 /// @return the decoded frame, or null when it cannot be decoded
 const oa::formats::gaf::RenderedFrame*
 decoded_frame(WorldDrawList& list, const oa::formats::gaf::Frame& frame);
+
+/// Returns the key (SpriteDraw::key) of a GAF frame decoded for the frame's
+/// draws (decoded_frame, ranged_frame): the address of its record, which
+/// lives in the match's archives, with the top bit set, so that it never
+/// equals one made from a rendered frame. The rendered frame's own address
+/// would not do, since it may go and another take its place.
+///
+/// @param frame the GAF frame's record
+/// @return the key
+[[nodiscard]] uint64_t sprite_key(const oa::formats::gaf::Frame& frame) noexcept;
+
+/// Returns the key of a rendered frame the match keeps for a feature's
+/// animation: its address.
+///
+/// @param frame the rendered frame
+/// @return the key
+[[nodiscard]] uint64_t sprite_key(const oa::formats::gaf::RenderedFrame& frame) noexcept;
 
 /// Bytes of decoded pixels and coverage past which an explosion file is drawn
 /// a frame at a time (draws_frame_by_frame): 16 MiB. The largest 3.1c
@@ -828,80 +531,19 @@ const oa::formats::gaf::RenderedFrame* ranged_frame(
 /// @param index its place in its kind's list
 void add_world_draw(WorldDrawList& list, WorldDrawKind kind, std::size_t index);
 
-/// A rectangle of the battlefield frame: the columns from `left` up to
-/// `right` and the rows from `top` up to `bottom`.
-struct FrameArea {
-    int32_t left{};
-    int32_t top{};
-    int32_t right{};
-    int32_t bottom{};
-};
-
-/// What every band of one frame draws with.
-struct WorldFrameDraw {
-    /// The whole frame; each band narrows its rows to its own.
-    WorldTarget target{};
-    /// The frame pixels that show the map rather than the black past its
-    /// edges, which a feature's frames (SpriteDraw::on_map) are drawn
-    /// within (oa::present::world_renderer::shown_map_span); the whole
-    /// frame unless set.
-    FrameArea shown_map{
-        std::numeric_limits<int32_t>::min(),
-        std::numeric_limits<int32_t>::min(),
-        std::numeric_limits<int32_t>::max(),
-        std::numeric_limits<int32_t>::max()
-    };
-    const oa::PaletteBytes* palette{}; ///< the match's palette, 4 bytes a colour
-    float scale{1.0F};                 ///< frame pixels per map pixel, as the GAF draws scale
-    oa::present::model::RgbBridge* bridge{};
-    /// The models' display: each band binds it on the thread drawing it.
-    oa::present::model::ModelDisplay* display{};
-    /// The match's light table, oa::present::ramp_table_rows rows of 256
-    /// palette indices, that the flashes light through; null draws none.
-    const uint8_t* light_table{};
-    const oa::Sprite* projectile_shadow{}; ///< FX.GAF "shadow" frame 0; no data for none
-    alignas(4) oa::Rect32 debris_view{};   ///< the rectangle debris origins are culled to
-    /// Pixels across and down a frame line (a laser, lightning or a debug
-    /// beam) is drawn thick, so that it stays visible once the frame is
-    /// reduced to the screen; 1 draws it as the game always has.
-    int32_t line_thickness{1};
-    /// Pixels across and down a selection line is drawn thick in the model
-    /// bridge, at one pixel per map pixel; 1 draws it as the game always has.
-    int32_t bridge_line_thickness{1};
-};
-
-/// The buffers one band draws with, apart from the bridge band.
-struct WorldBandScratch {
-    oa::present::model::ModelRenderer
-        renderer{}; ///< the frame's renderer settings, its own composite
-    oa::present::model::SupersampleScratch supersample{};
-    std::vector<oa::formats::objects3d::FixedVector3> debris_points;
-};
-
-/// Draws one band of a frame's battlefield draws.
+/// Adds a line of the frame (WorldDrawKind::line) to the end of a list.
 ///
-/// Every draw of the list is drawn in order, each changing only the band's
-/// rows of the frame and of the model bridge: the band's own bridge rows are
-/// captured, drawn and written back, sprites, squares and lines write their
-/// pixels in the band. Builds nothing and changes nothing but the band's
-/// rows, the bridge's tiles and capture copy in them, the band and the
-/// scratch. The models' display is bound on the calling thread while the
-/// band draws.
+/// @param[in,out] list the list
+/// @param line the line, in frame pixels
+void add_world_line(WorldDrawList& list, const LineDraw& line);
+
+/// Adds a selection box's line (WorldDrawKind::selection_line) to the end of
+/// a list.
 ///
-/// @param list the frame's draws
-/// @param frame what every band draws with
-/// @param[in,out] band the band of the frame's bridge (bridge_split)
-/// @param[in,out] renderer the renderer the band draws with: the frame's
-///     settings, its composite the band's own
-/// @param[in,out] supersample the band's buffers for units drawn finer
-/// @param[in,out] debris_points the band's buffer for turned debris points
-void draw_world_band(
-    const WorldDrawList& list,
-    const WorldFrameDraw& frame,
-    oa::present::model::BridgeBand& band,
-    oa::present::model::ModelRenderer& renderer,
-    oa::present::model::SupersampleScratch& supersample,
-    std::vector<oa::formats::objects3d::FixedVector3>& debris_points
-);
+/// @param[in,out] list the list
+/// @param line the line, in map pixels from the camera
+/// @param palette_index the palette index of its colour, which the model
+///     bridge draws it in
+void add_selection_line(WorldDrawList& list, const LineDraw& line, uint8_t palette_index);
 
 } // namespace oa::app

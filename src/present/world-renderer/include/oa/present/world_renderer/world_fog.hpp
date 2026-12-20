@@ -12,6 +12,7 @@
 
 #include "oa/present/surface.h"
 #include "oa/sim/visibility_state.hpp"
+#include "oa/present/scene/frame.hpp"
 #include "oa/present/world_renderer.hpp"
 
 #include <array>
@@ -21,14 +22,14 @@
 
 namespace oa::present::world_renderer {
 
-inline constexpr int32_t fog_cell_pixels = 32;
-// Corner bits of a fog tile mask.
-inline constexpr uint8_t fog_corner_top_left = 0x01;
-inline constexpr uint8_t fog_corner_top_right = 0x02;
-inline constexpr uint8_t fog_corner_bottom_left = 0x04;
-inline constexpr uint8_t fog_corner_bottom_right = 0x08;
-// Every corner fogged: the whole tile is filled instead of masked.
-inline constexpr uint8_t fog_mask_full = 0x0f;
+inline constexpr int32_t fog_cell_pixels = scene::fog_tile_pixels;
+// Corner bits of a fog tile mask, and the mask of every corner fogged: the
+// whole tile is filled instead of masked.
+using scene::fog_corner_bottom_left;
+using scene::fog_corner_bottom_right;
+using scene::fog_corner_top_left;
+using scene::fog_corner_top_right;
+using scene::fog_mask_full;
 // FOG.GAF holds four variants of each tile set, chosen per tile.
 inline constexpr int32_t fog_tile_variants = 4;
 // 16.16 zoom of an unscaled view.
@@ -82,10 +83,8 @@ struct FogOptions {
     uint16_t count, uint16_t mapped, uint16_t own_bits, FogOptions options
 ) noexcept;
 
-struct FogTile {
-    uint8_t unmapped{}; // black FOG.GAF mask
-    uint8_t unseen{};   // gray FOG.GAF mask
-};
+// The masks of a tile's black and gray FOG.GAF tiles.
+using scene::FogTile;
 
 struct FogGrid {
     int32_t width{}; // tiles
@@ -110,14 +109,26 @@ struct FogGrid {
             [static_cast<std::size_t>(row) * static_cast<std::size_t>(width) +
              static_cast<std::size_t>(column)];
     }
+
+    /// Returns the grid as a frame's draws hold it, valid while the grid is
+    /// unchanged: without its camera, the dither or shapes.
+    [[nodiscard]] operator scene::FogDraw() const noexcept {
+        return {
+            .width = width,
+            .height = height,
+            .first_cell_x = first_cell_x,
+            .first_cell_z = first_cell_z,
+            .offset_x = offset_x,
+            .offset_z = offset_z,
+            .variant_phase = variant_phase,
+            .tiles = tiles
+        };
+    }
 };
 
 // One 32x32 FOG.GAF tile: the palette index of each texel and whether the
 // texel covers the ground at all.
-struct FogTileArt {
-    std::array<uint8_t, fog_cell_pixels * fog_cell_pixels> index{};
-    std::array<uint8_t, fog_cell_pixels * fog_cell_pixels> opaque{};
-};
+using FogTileArt = scene::FogShape;
 
 // The FOG.GAF tile sets: black tiles for never-mapped corners and gray tiles
 // for corners outside line of sight, four variants of each, one tile per

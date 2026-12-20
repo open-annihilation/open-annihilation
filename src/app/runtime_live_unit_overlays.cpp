@@ -91,9 +91,7 @@ void Runtime::draw_live_unit_overlays() {
     // Strategic dots keep the self-destruct countdown, as the classic view
     // does, while health bars and squad digits leave the dots unobscured.
     for (const auto& marker : match_models().draws.unit_markers) {
-        if (marker.unit == nullptr)
-            continue;
-        const auto id = marker.unit->id;
+        const auto id = static_cast<uint16_t>(marker.id);
         if (id == 0 || id >= slots.size() || painted[id])
             continue;
         const auto bounds = live_unit_bounds(id);

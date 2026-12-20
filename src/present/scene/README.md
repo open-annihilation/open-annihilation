@@ -1,14 +1,21 @@
 # What a game tells the shared backends
 
-The rules by which one game's pictures differ from another's.
+The rules by which one game's pictures differ from another's, and the battlefield's draws of each frame.
 
-Target `oa-present-scene` (headers only), header `oa/present/scene/render_profile.hpp`, type `oa::present::GameRenderProfile`.
+Target `oa-present-scene` (headers only):
+
+| Header | Type | What it holds |
+|---|---|---|
+| `oa/present/scene/render_profile.hpp` | `oa::present::GameRenderProfile` | what holds for a whole match |
+| `oa/present/scene/frame.hpp` | `oa::present::scene::Frame` | one frame's draws, in the order they draw |
+
+## The profile
 
 Total Annihilation fills it in `src/app/ta_render_profile.cpp`, and its runtime hands it out with `Runtime::render_profile` and `Runtime::picture_colours`. Kingdoms does not fill it yet.
 
-## What belongs here
+### What belongs in it
 
-A member is here when two games answer it differently and a shared backend reads the answer. Three kinds of fact are left out:
+A member is in it when two games answer it differently and a shared backend reads the answer. Three kinds of fact are left out:
 
 - what every game does alike, such as how a model is projected, how far its shadow falls or that a shadow takes half the light: a constant of the backend that draws it;
 - what differs from draw to draw, such as whether a unit is lit, casts a shadow or is under construction: a field of the draw;
@@ -16,7 +23,7 @@ A member is here when two games answer it differently and a shared backend reads
 
 A member arrives with the first backend that reads it.
 
-## What a game fills
+### What a game fills
 
 `colours`, with a palette for every `PictureUse`. It is asked for one kind of picture in one colour set. The set is the one the planner chose for the draw. It is neither the owner nor the team's colour: a game whose sides each have a palette numbers its palettes, and a captured or scenery model keeps the one it names. A game with one palette returns the same tables for every use and set.
 
@@ -25,3 +32,18 @@ A member arrives with the first backend that reads it.
 `model` is the light and its scale. Left alone there is no light, so a game with lit models sets it. `fog.unexplored` is the colour of ground never seen, black when left alone.
 
 The game owns the profile and everything it points to, for as long as a match draws with it. It changes them only between frames.
+
+## The frame
+
+A game's planner works out a `Frame`, and the backend draws `draws` from the first to the last, each over the ones before it. `Draw::kind` says which list holds the draw and `Draw::index` where in it. The backend changes nothing, and whatever a draw points at stays valid until the planner clears the frame.
+
+Total Annihilation plans `oa::app::WorldDrawList` (`src/app/world_draws.hpp`), which is a `Frame` with what its own rasteriser needs besides. A shared backend takes a `const Frame&` and never names the derived type.
+
+- Colours are red, green and blue of 8 bits. A game whose colours hold 5 bits each widens them and gets the same ones back.
+- A 16-bit colour's sixteenth bit does not survive that, so a game whose rasteriser reads it sets `marked` on the square, the particle or the line.
+- `view` says which part of the map the frame shows, at what scale, and which of its pixels show the world. The frame names no buffer: each backend is handed the one it writes, in that backend's own format.
+- A model (`MeshDraw`) is its posed pieces and the faces of its type (`MeshModel`), with what its game settled about it: whether it is lit, how it is being built, what shadow it casts. `image` is the picture the game's own rasteriser keeps of it, if it keeps one. A model's pieces lie in `mesh_pieces`; `pieces_of` finds them.
+- `fog` is drawn over the draws. Without `tiles` the frame has none; without `shapes` the edges of the fog fade instead of following the game's cut-outs.
+- `commit` and `commit_always` are where a rasteriser that draws models in a working picture of its own writes it back. A backend without one passes them over.
+
+A member arrives with the first backend that reads it.

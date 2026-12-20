@@ -25,6 +25,7 @@
 #include "presentation_interpolation.hpp"
 #include "plan_work_counts.hpp"
 #include "root_prefix_counts.hpp"
+#include "world_bands.hpp"
 #include "world_draws.hpp"
 #include "oa/formats/png.hpp"
 #include "oa/data/defs/layout.hpp"
@@ -4491,7 +4492,7 @@ int Runtime::check_live_renderer() {
                 const auto torpedo_classic = classic_picture();
                 if (const auto* draws = drawn_match_models())
                     for (const auto& shot : draws->draws.projectiles)
-                        torpedo_model |= shot.object != nullptr && shot.prepared != nullptr;
+                        torpedo_model |= shot.body.object != nullptr;
                 // Headless mode bypasses Full without destroying its cached
                 // targets between paired captures of the same simulation tick.
                 options_.headless_check = true;

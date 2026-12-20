@@ -120,6 +120,8 @@ struct Runtime {
     bool touch_hand_read{};
     bool touch_left{};
     bool pad_left{};
+    /// The language changed in this run, so the help line is reported.
+    bool note_help{};
     /// Recording this run is watching. Empty while the player is in the battle.
     std::filesystem::path play_demo{};
     /// Recording readied for watching in this run's battle, when watching.
@@ -321,6 +323,10 @@ void offer_language_packs(const Runtime& runtime);
 
 /// Binds the interface word, then the packs this run offers.
 void show_interface_language(Runtime& runtime);
+
+/// Returns how the window shows the game now. A frame hidden in play is
+/// hidden only while the battle itself is on screen.
+[[nodiscard]] oa::ui::settings::MenuDisplay window_display(const Runtime& runtime);
 
 /// Binds the multiplayer screen's session services to the runtime's local room.
 void bind_lan(Runtime& runtime);

@@ -20,6 +20,7 @@
 #include "presentation_interpolation.hpp"
 #include "render_run.hpp"
 #include "oa/app/shell/render_state.hpp"
+#include "world_bands.hpp"
 #include "world_draws.hpp"
 #include "model_shadow_metadata.hpp"
 #include "renderer_live_sight.hpp"
@@ -680,12 +681,12 @@ bool mirrored_owner(const oa::World& world, const oa::Unit& unit) noexcept {
 /// draw every band takes, and the pool. The registered context is the drawer.
 struct BandFrame {
     MatchModels* models{};
-    const WorldFrameDraw* draw{};
+    const BandInputs* draw{};
     oa::platform::job_pool::Pool* pool{};
 };
 
 void draw_world_bands(
-    MatchModels& models, const WorldFrameDraw& frame, oa::platform::job_pool::Pool* pool
+    MatchModels& models, const BandInputs& frame, oa::platform::job_pool::Pool* pool
 );
 
 /// The band picture's draw. `context` is the MatchModels the bands run on.
@@ -714,7 +715,7 @@ void draw_registered_bands(void* context, const oa::present::renderer::Scene& sc
 /// @param frame what every band draws with
 /// @param pool the drawing threads; null draws on the calling thread alone
 void draw_world_bands(
-    MatchModels& models, const WorldFrameDraw& frame, oa::platform::job_pool::Pool* pool
+    MatchModels& models, const BandInputs& frame, oa::platform::job_pool::Pool* pool
 ) {
     const auto threads =
         pool != nullptr && models.draws.lenses.empty()
@@ -2178,13 +2179,22 @@ MatchModels& Runtime::match_models() {
             static_cast<std::size_t>(shadow->frames.front().width) *
                 shadow->frames.front().height) {
         const auto& frame = shadow->frames.front();
-        fresh.shadow_pixels = frame.pixels;
+        auto& picture = fresh.projectile_shadow_picture;
+        picture.width = frame.width;
+        picture.height = frame.height;
+        picture.origin_x = frame.origin_x;
+        picture.origin_y = frame.origin_y;
+        picture.transparency_index = frame.transparency_index;
+        picture.pixels = frame.pixels;
+        picture.coverage.resize(frame.pixels.size());
+        for (std::size_t i = 0; i < frame.pixels.size(); ++i)
+            picture.coverage[i] = frame.pixels[i] != frame.transparency_index ? 1 : 0;
         fresh.projectile_shadow.width = frame.width;
         fresh.projectile_shadow.height = frame.height;
         fresh.projectile_shadow.origin_x = frame.origin_x;
         fresh.projectile_shadow.origin_y = frame.origin_y;
         fresh.projectile_shadow.key = frame.transparency_index;
-        fresh.projectile_shadow.data = fresh.shadow_pixels.data();
+        fresh.projectile_shadow.data = picture.pixels.data();
     }
     return fresh;
 }
@@ -2898,6 +2908,7 @@ bool Runtime::draw_match_surface() {
                 shown_shots.size() == shots.size() ? shown_shots[index] : shot_pose(shot);
             const auto shown_position = oa::sim::match_runtime::fixed_words(shown.position);
             ProjectileDraw drawn{};
+            ProjectileRaster raster{};
             drawn.position = {
                 wrapping_sub(shown.position.x, camera_fixed(renderer.camera_x)),
                 shown.position.y,
@@ -2909,48 +2920,47 @@ bool Runtime::draw_match_surface() {
             // As Projectile.plot_height: the terrain height under the shot.
             const int32_t shadow_y =
                 z - (match_->map_height(shown_position[0], shown_position[2]) >> 1);
-            drawn.region = {
+            raster.region = {
                 x - kProjectileReach,
                 y - kProjectileReach,
                 x + kProjectileReach,
                 y + kProjectileReach
             };
             include(
-                drawn.region,
+                raster.region,
                 x - kProjectileReach,
                 shadow_y - kProjectileReach,
                 2 * kProjectileReach,
                 2 * kProjectileReach
             );
             drawn.shadow = models.projectile_shadow.data != nullptr && shadows_drawn(draw_list);
-            drawn.x = x;
-            drawn.shadow_y = shadow_y;
+            drawn.shadow_place = {x, shadow_y};
             // Type 3 draws unrotated.
+            oa::sim::model_runtime::RotationWords rotation{};
             if (type == kRenderMissile)
-                drawn.rotation = {
+                rotation = {
                     0,
                     static_cast<int16_t>(shown.heading + kHalfTurn),
                     static_cast<int16_t>(shown.pitch + kHalfTurn)
                 };
             else if (type == kRenderModel)
-                drawn.rotation = {
+                rotation = {
                     0, static_cast<int16_t>(shown.heading), static_cast<int16_t>(shown.pitch)
                 };
-            drawn.object = &model->objects[0];
-            drawn.prepared = &prepared.objects[0];
+            drawn.body = object_part(model->objects[0], prepared.objects[0], rotation);
+            raster.body = &prepared.objects[0];
             const auto child = model->objects[0].first_child;
             if (type == kRenderMissile && child != oa::formats::objects3d::kNoObject &&
                 child < model->objects.size() &&
                 static_cast<int32_t>(shot.lifetime_tick) > static_cast<int32_t>(renderer.tick)) {
-                drawn.child = &model->objects[child];
-                drawn.child_prepared = &prepared.objects[child];
-                drawn.child_rotation = drawn.rotation;
+                drawn.child = object_part(model->objects[child], prepared.objects[child], rotation);
+                raster.child = &prepared.objects[child];
                 // This match keeps no spin angle for a propeller: it draws
                 // with no roll.
                 if ((weapon->flags & OA_WEAPON_FLAG_PROPELLER) != 0)
-                    drawn.child_rotation.xy = 0;
+                    drawn.child.turn.xy = 0;
             }
-            draw_list.projectiles.push_back(drawn);
+            add_projectile(draw_list, drawn, raster);
             add_draw(WorldDrawKind::projectile, draw_list.projectiles.size() - 1);
         }
     };
@@ -3241,8 +3251,10 @@ bool Runtime::draw_match_surface() {
             const bool lies_on_terrain =
                 sprite.shadow || !oa::present::world_renderer::feature_stands(height);
             draw_list.sprites.push_back({image, place, sprite.shadow, true, lies_on_terrain});
-            draw_list.sprites.back().world_position =
-                oa::FixedVec3{feature.position.x, feature.position.y, feature.position.z};
+            draw_list.sprites.back().key = sprite_key(*image);
+            draw_list.sprites.back().world_position = oa::present::scene::FixedPoint{
+                feature.position.x, feature.position.y, feature.position.z
+            };
             add_draw(
                 sprite.translucent ? WorldDrawKind::blended_sprite : WorldDrawKind::sprite,
                 draw_list.sprites.size() - 1
@@ -3252,17 +3264,33 @@ bool Runtime::draw_match_surface() {
     // Selection boxes go to the bridge: the overlay projects about the
     // game's battlefield corner, the bridge's 8-bit view starts at it, and
     // each line captures the tiles it crosses before drawing.
+    const auto band_colours = picture_colours(oa::present::PictureUse::effect);
+    const oa::PaletteBytes band_palette = palette_bytes(band_colours);
+
+    struct SelectionLines {
+        WorldDrawList* list;
+        const oa::PaletteBytes* palette;
+    } selection_lines{&draw_list, &band_palette};
+
     oa::present::world_renderer::OverlayRaster selection_raster{};
-    selection_raster.user = &draw_list;
+    selection_raster.user = &selection_lines;
     selection_raster.line =
         [](
             void* user, oa::Surface*, int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint8_t color
         ) {
-            auto& list = *static_cast<WorldDrawList*>(user);
+            const auto& into = *static_cast<SelectionLines*>(user);
             constexpr int32_t left = oa::present::world_renderer::battlefield_origin_x;
             constexpr int32_t top = oa::present::world_renderer::battlefield_origin_y;
-            list.lines.push_back({x0 - left, y0 - top, x1 - left, y1 - top, {}, color});
-            add_world_draw(list, WorldDrawKind::selection_line, list.lines.size() - 1);
+            const std::size_t entry = std::size_t{color} * 4U;
+            add_selection_line(
+                *into.list,
+                {x0 - left,
+                 y0 - top,
+                 x1 - left,
+                 y1 - top,
+                 {(*into.palette)[entry], (*into.palette)[entry + 1], (*into.palette)[entry + 2]}},
+                color
+            );
         };
 
     // What the frame drew of the units, for "+stats" and a --frame-rate
@@ -3390,10 +3418,9 @@ bool Runtime::draw_match_surface() {
         // Part of the way through the ticks' flight and spin.
         const FixedVec3 at =
             point_along_step(item.position, item.motion, presentation.batch, presentation.fraction);
-        FragmentDraw drawn{};
-        drawn.spin = {item.spin[0], item.spin[1], item.spin[2]};
+        oa::present::scene::Turn spin{item.spin[0], item.spin[1], item.spin[2]};
         if (between_ticks)
-            drawn.spin = {
+            spin = {
                 angle_along_step(
                     item.spin[0], item.spin_motion[0], presentation.batch, presentation.fraction
                 ),
@@ -3404,14 +3431,13 @@ bool Runtime::draw_match_surface() {
                     item.spin[2], item.spin_motion[2], presentation.batch, presentation.fraction
                 )
             };
-        drawn.position = {
+        const oa::present::scene::FixedPoint position{
             wrapping_sub(at.x, camera_fixed(renderer.camera_x)),
             at.y,
             wrapping_sub(at.z, camera_fixed(renderer.camera_y))
         };
-        const int32_t x = high_word(drawn.position.x) + renderer.origin_x;
-        const int32_t y =
-            high_word(drawn.position.z) - (high_word(drawn.position.y) >> 1) + renderer.origin_y;
+        const int32_t x = high_word(position.x) + renderer.origin_x;
+        const int32_t y = high_word(position.z) - (high_word(position.y) >> 1) + renderer.origin_y;
         // A turned point stays within the sum of its magnitudes.
         int32_t reach = 0;
         for (const auto& point : fragment.points)
@@ -3421,10 +3447,15 @@ bool Runtime::draw_match_surface() {
                     std::abs(high_word(point.z))
             );
         reach += kModelRegionMargin;
-        drawn.region = {x - reach, y - reach, x + reach, y + reach};
-        drawn.fragment = &fragment;
-        drawn.primitive = &prepared->objects[look.object].primitives[look.primitive];
-        draw_list.fragments.push_back(drawn);
+        add_fragment(
+            draw_list,
+            fragment,
+            prepared->objects[look.object],
+            look.primitive,
+            position,
+            spin,
+            {x - reach, y - reach, x + reach, y + reach}
+        );
         add_draw(WorldDrawKind::fragment, draw_list.fragments.size() - 1);
     };
     // The explosions' flashes light the frame as strongly as the player's
@@ -3495,7 +3526,9 @@ bool Runtime::draw_match_surface() {
                 match_palette_[pal], match_palette_[pal + 1], match_palette_[pal + 2]
             };
             draw_list.spatial_particles.push_back(
-                {shown_position, color, effect_layer == oa::sim::effect_particles::layer_nano}
+                {scene_position(shown_position),
+                 color,
+                 effect_layer == oa::sim::effect_particles::layer_nano}
             );
             // The square covers the scene pixels of its map pixels, from
             // its top left corner at the point, and one at least; clipped to
@@ -3530,7 +3563,9 @@ bool Runtime::draw_match_surface() {
         if (decoded == nullptr)
             return;
         draw_list.sprites.push_back({decoded, place});
-        draw_list.sprites.back().world_position = shown_position;
+        draw_list.sprites.back().key =
+            sprite_key(item.sequence->frames[static_cast<std::size_t>(item.frame)]);
+        draw_list.sprites.back().world_position = scene_position(shown_position);
         draw_list.sprites.back().surface_effect = explosion_pass && !flash;
         draw_list.sprites.back().explosion = explosion_pass;
         if (!flash && emg_impact_at(item.position) &&
@@ -3676,7 +3711,7 @@ bool Runtime::draw_match_surface() {
             }
             // Attached children share their carrier's dot, as in the classic view.
             if (slot.record.attach_parent == 0)
-                draw_list.unit_markers.push_back({&slot.record, shown});
+                draw_list.unit_markers.push_back(unit_marker_draw(&slot.record, shown));
             continue;
         }
         const auto model = unit_model(models, slot.unit_index);
@@ -3824,8 +3859,7 @@ bool Runtime::draw_match_surface() {
                       uint8_t,
                       3>{match_palette_[pal], match_palette_[pal + 1], match_palette_[pal + 2]}
                 : std::array<uint8_t, 3>{80, 255, 80};
-        draw_list.lines.push_back({from.x, from.y, to.x, to.y, color, 0});
-        add_draw(WorldDrawKind::line, draw_list.lines.size() - 1);
+        add_world_line(draw_list, {from.x, from.y, to.x, to.y, color});
     }
     // The in-bounds pass starts with the debris pieces: each piece's object is turned
     // by its spin and drawn at its origin, culled on
@@ -3863,12 +3897,13 @@ bool Runtime::draw_match_surface() {
                     std::abs(high_word(vertex.z))
             );
         reach += kModelRegionMargin;
-        drawn.region = {x - reach, y - reach, x + reach, y + reach};
-        drawn.object = &object;
-        drawn.prepared = &prepared->objects[piece.object];
-        drawn.spin = {piece.spin[2], piece.spin[1], piece.spin[0]};
+        const auto& prepared_object = prepared->objects[piece.object];
+        drawn.body =
+            object_part(object, prepared_object, {piece.spin[2], piece.spin[1], piece.spin[0]});
         drawn.origin = {piece.position.x, piece.position.y, piece.position.z};
-        draw_list.debris.push_back(drawn);
+        add_debris(
+            draw_list, drawn, {{x - reach, y - reach, x + reach, y + reach}, &prepared_object}
+        );
         add_draw(WorldDrawKind::debris, draw_list.debris.size() - 1);
     };
     // The pieces' particles start in the match's tick, never here.
@@ -3927,21 +3962,23 @@ bool Runtime::draw_match_surface() {
     // Every band of the frame draws the list: on the drawing threads at
     // once, or in order on this one.
     std::ignore = collect_match_effect_sources();
-    const auto band_colours = picture_colours(oa::present::PictureUse::effect);
-    const oa::PaletteBytes band_palette = palette_bytes(band_colours);
-    WorldFrameDraw frame_draw{};
-    frame_draw.target = {
-        world_surface.rgb.data(),
-        static_cast<int32_t>(world_surface.width),
-        static_cast<int32_t>(world_surface.height),
+    // The card's stages read the models as they stand once every one is
+    // planned: a unit's records are shared by the draws that show it.
+    if (card_world)
+        describe_meshes(draw_list, renderer);
+    auto& view = draw_list.view;
+    view.camera_x = camera_x;
+    view.camera_y = camera_y;
+    view.phase_x = phase[0];
+    view.phase_y = phase[1];
+    view.scale = scene_view.scale;
+    view.width = static_cast<int32_t>(world_surface.width);
+    view.height = static_cast<int32_t>(world_surface.height);
+    view.clip = {
         world_pixel_clip_.x,
         world_pixel_clip_.y,
-        world_pixel_clip_.w,
-        world_pixel_clip_.h,
-        0,
-        static_cast<int32_t>(world_surface.height),
-        phase[0],
-        phase[1]
+        world_pixel_clip_.x + world_pixel_clip_.w,
+        world_pixel_clip_.y + world_pixel_clip_.h
     };
     {
         // The scene's pixels that show the map, as its terrain was filled.
@@ -3951,10 +3988,14 @@ bool Runtime::draw_match_surface() {
         const auto down = oa::present::world_renderer::shown_map_span(
             camera_y, static_cast<uint32_t>(map_height), draw_scale, phase[1]
         );
-        frame_draw.shown_map = {across.first, down.first, across.end, down.end};
+        view.shown_map = {across.first, down.first, across.end, down.end};
     }
+    draw_list.projectile_shadow =
+        models.projectile_shadow_picture.width != 0 ? &models.projectile_shadow_picture : nullptr;
+    draw_list.line_thickness = 1;
+    BandInputs frame_draw{};
+    frame_draw.rgb = world_surface.rgb.data();
     frame_draw.palette = &band_palette;
-    frame_draw.scale = scene_view.scale;
     frame_draw.bridge = &models.bridge;
     frame_draw.display = &models.display;
     frame_draw.light_table = band_colours.light.empty() ? nullptr : band_colours.light.data();
@@ -3963,7 +4004,7 @@ bool Runtime::draw_match_surface() {
     // A scene the area pass reduces draws its thin lines about one screen
     // pixel thick; every other frame draws them as the game always has.
     if (scaling.method == SceneMethod::area) {
-        frame_draw.line_thickness =
+        draw_list.line_thickness =
             oa::present::world_renderer::scene_line_thickness(draw_scale, match_zoom());
         frame_draw.bridge_line_thickness =
             oa::present::world_renderer::scene_line_thickness(1.0F, match_zoom());
@@ -3980,10 +4021,8 @@ bool Runtime::draw_match_surface() {
         prepared.models = &models;
         prepared.draw = &frame_draw;
         prepared.pool = draw_pool_.get();
-        const auto width =
-            frame_draw.target.width > 0 ? static_cast<uint32_t>(frame_draw.target.width) : 0U;
-        const auto height =
-            frame_draw.target.height > 0 ? static_cast<uint32_t>(frame_draw.target.height) : 0U;
+        const auto width = view.width > 0 ? static_cast<uint32_t>(view.width) : 0U;
+        const auto height = view.height > 0 ? static_cast<uint32_t>(view.height) : 0U;
         oa::present::renderer::Hooks hooks;
         hooks.context = &models;
         hooks.create_resources = picture_resources;

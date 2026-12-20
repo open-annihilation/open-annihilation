@@ -6,6 +6,7 @@
 #include "oa/formats/hpi.hpp"
 #include "oa/formats/tnt.hpp"
 #include "oa/platform/job_pool.hpp"
+#include "oa/present/scene/frame.hpp"
 
 #include <cstdint>
 #include <optional>
@@ -41,10 +42,8 @@ struct BattlefieldViewport {
     float scale = 1.0F; // screen pixels per map pixel; 1 is the game's unscaled view
 };
 
-struct ScreenPoint {
-    int32_t x = 0;
-    int32_t y = 0;
-};
+/// A pixel of the surface drawn on, the point a frame's draws hold.
+using ScreenPoint = oa::present::scene::FramePoint;
 
 // A map pixel; below 0 left of or above the map.
 struct MapPixel {

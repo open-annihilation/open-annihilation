@@ -19,6 +19,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <iterator>
 #include <limits>
 #include <span>
 #include <utility>
@@ -55,6 +56,8 @@ constexpr uint32_t nano_wave_second_salt = 9;
 constexpr uint32_t pulse_fraction_bits = 16;
 constexpr uint32_t pulse_fraction_one = 1U << pulse_fraction_bits;
 constexpr float progress_scale = 255.0F;
+// Depths the build effect colours under its threshold.
+constexpr uint8_t build_band_depth = 4;
 constexpr int64_t composite_max_pixels = 16 * 1024 * 1024;
 constexpr double light_input_scale = 0.01;
 // Largest image the arena allocators hand out.
@@ -97,6 +100,11 @@ bool is_building(const Unit& unit) noexcept {
 
 int32_t vertex_depth_base(const ModelRef& model) noexcept {
     return model_depth_base + (is_digger(model) ? digger_depth_bias : 0);
+}
+
+// The lowest depth of the build effect's band: build_band_depth under its end.
+uint8_t band_low_of(uint8_t end) noexcept {
+    return end < build_band_depth ? 0 : static_cast<uint8_t>(end - build_band_depth);
 }
 
 bool has_image(const ModelState& state) noexcept {
@@ -965,8 +973,7 @@ void copy_sparse_depth(const Sprite& source, Sprite& target) noexcept {
 void remap_depth_bands(
     Sprite& image, uint8_t threshold, int32_t above, int32_t below, int32_t band
 ) noexcept {
-    const uint8_t low = threshold < 4 ? 0 : static_cast<uint8_t>(threshold - 4);
-    remap_depth_range(image, low, threshold, above, below, band);
+    remap_depth_range(image, band_low_of(threshold), threshold, above, below, band);
 }
 
 void remap_depth_range(
@@ -1075,6 +1082,47 @@ std::vector<std::size_t> scan_strip_pixels(
     return lit;
 }
 
+/// Returns the build effect's bands of an unfinished unit at a tick of its
+/// pulse.
+///
+/// @param pulse_tick the pulse's tick (build_pulse_colours)
+/// @param unit the unit
+/// @return the bands, the one that takes a colour build_band_depth deep
+BuildEffectBands pulse_bands(uint32_t pulse_tick, const Unit& unit) noexcept {
+    const BuildPulseColours colours = build_pulse_colours(pulse_tick, unit.id);
+    const int32_t color_a = colours.first;
+    const int32_t color_b = colours.second;
+    const int32_t progress =
+        truncate_low32(static_cast<double>(unit.build_remaining) * progress_scale);
+    BuildEffectBands bands;
+    bands.outline = colours.second;
+    if (progress > 0xeb) {
+        bands.band_end = static_cast<uint8_t>(((progress - 0xeb) * 0xff) / 0x14);
+        bands.above = remap_clear;
+        bands.below = remap_clear;
+        bands.band = color_a;
+    } else if (progress > 0xc8) {
+        bands.band_end = static_cast<uint8_t>(((progress - 0xc8) * 0xff) / 0x23);
+        bands.above = remap_clear;
+        bands.below = remap_clear;
+        bands.band = color_a;
+    } else if (progress > 0x73) {
+        bands.band_end = static_cast<uint8_t>(((0x73 - progress) * 0xff) / 0x55 - 1);
+        bands.above = remap_clear;
+        bands.below = color_a;
+        bands.band = color_b;
+    } else if (progress > 0x1e) {
+        bands.band_end = static_cast<uint8_t>(((0x1e - progress) * 0xff) / 0x55 - 1);
+        bands.above = color_a;
+        bands.band = color_b;
+    } else {
+        bands.band_end = static_cast<uint8_t>((progress * 0xff) / 0x1e);
+        bands.band = color_a;
+    }
+    bands.band_low = band_low_of(bands.band_end);
+    return bands;
+}
+
 } // namespace
 
 bool apply_build_effect(const ModelRenderer& renderer, Sprite& image, const ModelRef& model) {
@@ -1097,50 +1145,9 @@ bool apply_build_effect(const ModelRenderer& renderer, Sprite& image, const Mode
         outline_at(image, model, bands.outline, renderer.samples);
         return true;
     }
-    const BuildPulseColours colours =
-        build_pulse_colours(renderer.tick - renderer.build_pulse_lag, unit.id);
-    const int32_t color_a = colours.first;
-    const int32_t color_b = colours.second;
-    const int32_t progress =
-        truncate_low32(static_cast<double>(unit.build_remaining) * progress_scale);
-    if (progress > 0xeb) {
-        remap_depth_bands(
-            image,
-            static_cast<uint8_t>(((progress - 0xeb) * 0xff) / 0x14),
-            remap_clear,
-            remap_clear,
-            color_a
-        );
-    } else if (progress > 0xc8) {
-        remap_depth_bands(
-            image,
-            static_cast<uint8_t>(((progress - 0xc8) * 0xff) / 0x23),
-            remap_clear,
-            remap_clear,
-            color_a
-        );
-    } else if (progress > 0x73) {
-        remap_depth_bands(
-            image,
-            static_cast<uint8_t>(((0x73 - progress) * 0xff) / 0x55 - 1),
-            remap_clear,
-            color_a,
-            color_b
-        );
-    } else if (progress > 0x1e) {
-        remap_depth_bands(
-            image,
-            static_cast<uint8_t>(((0x1e - progress) * 0xff) / 0x55 - 1),
-            color_a,
-            remap_keep,
-            color_b
-        );
-    } else {
-        remap_depth_bands(
-            image, static_cast<uint8_t>((progress * 0xff) / 0x1e), remap_keep, remap_keep, color_a
-        );
-    }
-    outline_at(image, model, static_cast<uint8_t>(color_b), renderer.samples);
+    const BuildEffectBands bands = pulse_bands(renderer.tick - renderer.build_pulse_lag, unit);
+    remap_depth_bands(image, bands.band_end, bands.above, bands.below, bands.band);
+    outline_at(image, model, bands.outline, renderer.samples);
     return true;
 }
 
@@ -1722,92 +1729,236 @@ bool build_shadow_image(ModelRenderer& renderer, const ModelRef& model, const Sp
     return true;
 }
 
-bool ground_shadow(
-    uint16_t graphics_flags,
-    const Game& game,
-    const ModelRef& model,
-    int32_t camera_x,
-    int32_t camera_z,
-    int32_t ground,
-    GroundShadow& shadow
+namespace {
+
+/// Works out what a model drawn from its cached image casts, as draw_model
+/// chooses it at one sample a game pixel.
+///
+/// @param renderer the drawing context
+/// @param model the model, with its image
+/// @param ground the terrain height under it, pixels
+/// @param[out] shadow the shadow
+void choose_shadow(
+    const ModelRenderer& renderer, const ModelRef& model, int32_t ground, scene::MeshShadow& shadow
 ) {
-    shadow.left = shadow.top = shadow.width = shadow.height = 0;
-    shadow.coverage.clear();
-    if (model.state == nullptr || model.unit == nullptr || !has_image(*model.state))
-        return false;
-    const ModelState& state = *model.state;
     const Unit& unit = *model.unit;
+    const Game& game = renderer.world->game;
     const uint32_t flags = def_flags(model);
-    if ((graphics_flags & graphics_shadows) == 0 || (flags & OA_UNIT_DEF_FLAG_NO_SHADOW) != 0)
-        return false;
-    // The choice draw_model makes, at one sample a game pixel.
+    if ((renderer.graphics_flags & graphics_shadows) == 0 ||
+        (flags & OA_UNIT_DEF_FLAG_NO_SHADOW) != 0)
+        return;
     const bool vehicle_shadow =
-        (graphics_flags & graphics_vehicle_shadows) != 0 &&
+        (renderer.graphics_flags & graphics_vehicle_shadows) != 0 &&
         (flags & (OA_UNIT_DEF_FLAG_FLOATER | OA_UNIT_DEF_FLAG_CAN_HOVER)) == 0;
     const int32_t unit_height = hi(unit.position.y);
     const bool submerged_standin =
         unit.type_index == 0 && static_cast<int16_t>(unit_height) < game.sea_level;
     const bool digger = (flags & OA_UNIT_DEF_FLAG_DIGGER) != 0;
-    const bool building = is_building(unit);
-    const Sprite& image = state.image.sprite;
-    bool building_shadow = false;
-    bool silhouette = false;
-    // Depths at or below this are left out of the silhouette; -1 keeps all.
-    int32_t clear_at_or_below = -1;
-    if (image.aux == nullptr) {
-        if (building && !digger)
-            building_shadow = true;
-        else
-            silhouette = vehicle_shadow;
-    } else if (digger) {
-        silhouette = true;
-        clear_at_or_below = static_cast<uint8_t>(vertex_depth_base(model));
-    } else if (building) {
-        building_shadow = true;
+    const bool depth = model.state->image.sprite.aux != nullptr;
+    shadow.ground = ground;
+    shadow.softens = vehicle_shadow && (flags & OA_UNIT_DEF_FLAG_CAN_FLY) != 0;
+    if (is_building(unit) && !digger) {
+        if (submerged_standin)
+            return;
+        shadow.shape = scene::ShadowShape::leaning;
+        const present::SpriteBuffer& built = model.state->shadow;
+        if (built.sprite.data != nullptr)
+            shadow.picture = {
+                built.pixels,
+                built.sprite.width,
+                built.sprite.height,
+                built.sprite.origin_x,
+                built.sprite.origin_y
+            };
+    } else if (depth && digger) {
+        shadow.shape = scene::ShadowShape::outline;
+        shadow.clear_up_to = static_cast<uint8_t>(vertex_depth_base(model));
     } else if (vehicle_shadow) {
-        silhouette = true;
+        shadow.shape = scene::ShadowShape::outline;
         const int32_t lift = static_cast<int32_t>(game.sea_level) - unit_height;
-        if (lift > 0)
-            clear_at_or_below = static_cast<uint8_t>(vertex_depth_base(model) + lift);
+        if (depth && lift > 0)
+            shadow.clear_up_to = static_cast<uint8_t>(vertex_depth_base(model) + lift);
     }
-    if ((!building_shadow && !silhouette) || (building_shadow && submerged_standin))
+}
+
+/// Tells whether a model's cached image shows every piece where it is now:
+/// built whole from pieces that are all cached and have not moved since.
+///
+/// @param model the model
+/// @return true where the image stands for the pieces
+bool image_is_current(const ModelRef& model) {
+    const ModelState& state = *model.state;
+    const Sprite& image = state.image.sprite;
+    const std::size_t size = static_cast<std::size_t>(image.width) * image.height;
+    if (state.deferred_image || state.image_unfinished || !state.cache.has_image ||
+        state.cache.draws == 0 || state.transforms_dirty || model.instance->transforms_dirty() ||
+        image.data == nullptr || image.key != image_key || image.encoding != OA_SPRITE_RAW ||
+        image.child_count != 0 || image.child_draw_mode != 0 ||
+        image.data != state.image.pixels.data() || state.image.pixels.size() < size ||
+        (image.aux != nullptr &&
+         (image.aux != state.image.pixels.data() + size || state.image.pixels.size() < 2 * size)))
         return false;
-    const present::SpriteBuffer& buffer = building_shadow ? state.shadow : state.image;
-    const Sprite& source = buffer.sprite;
-    if (source.data == nullptr || source.width == 0 || source.height == 0)
+    const auto pieces = model.instance->pieces();
+    // A cached piece's parents must be cached too: moving an uncached hidden
+    // parent leaves the image built of its children as it is.
+    return std::equal(
+        pieces.begin(),
+        pieces.end(),
+        state.pieces.begin(),
+        state.pieces.end(),
+        [](const PieceState& piece, const ModelState::PieceSnapshot& seen) {
+            return (piece.flags & piece_cached) != 0 && piece.flags == seen.flags &&
+                   piece.translation.x == seen.translation.x &&
+                   piece.translation.y == seen.translation.y &&
+                   piece.translation.z == seen.translation.z &&
+                   piece.rotation.xy == seen.rotation.xy && piece.rotation.xz == seen.rotation.xz &&
+                   piece.rotation.yz == seen.rotation.yz;
+        }
+    );
+}
+
+static_assert(
+    piece_visible == scene::piece_visible && piece_cached == scene::piece_cached &&
+    piece_shaded == scene::piece_lit
+);
+
+/// Describes what a model's own records say of its draw: its type, its
+/// place, its pieces and how it is coloured (describe_mesh).
+///
+/// @param renderer the drawing context
+/// @param model the model, with an instance, a prepared model and a unit
+/// @param[in,out] mesh the draw
+/// @param[in,out] pieces the frame's pieces
+void describe_model(
+    const ModelRenderer& renderer,
+    const ModelRef& model,
+    scene::MeshDraw& mesh,
+    std::vector<scene::MeshPiece>& pieces
+) {
+    const Unit& unit = *model.unit;
+    const Game& game = renderer.world->game;
+    const uint32_t flags = def_flags(model);
+    mesh.id = unit.id;
+    mesh.type = unit.type_index;
+    mesh.owner = unit.owner_index;
+    mesh.team = renderer.team_colors[unit.owner_index % std::size(renderer.team_colors)];
+    mesh.model = &model.prepared->mesh;
+    mesh.pose = model.instance;
+    mesh.pose_revision = model.instance->materialization_revision();
+    mesh.first_piece = static_cast<uint32_t>(pieces.size());
+    for (const PieceState& piece : model.instance->pieces())
+        pieces.push_back(
+            {piece.object_index,
+             static_cast<uint8_t>(piece.flags & (piece_visible | piece_cached | piece_shaded)),
+             piece.transformed_vertices}
+        );
+    mesh.piece_count = static_cast<uint32_t>(pieces.size()) - mesh.first_piece;
+    mesh.position = {unit.position.x, unit.position.y, unit.position.z};
+    mesh.turn = {unit.bank, static_cast<int16_t>(unit.heading), unit.pitch};
+    if (model.state != nullptr && model.state->build_bands && unit.build_remaining != 0.0F)
+        mesh.build = model.state->build_bands;
+    else if (unit.build_remaining != 0.0F)
+        mesh.build = pulse_bands(renderer.tick - renderer.build_pulse_lag, unit);
+    mesh.structure = is_building(unit);
+    mesh.lit = mesh.structure && (renderer.graphics_flags & graphics_shading) != 0;
+    mesh.own = (unit.flags & OA_UNIT_FLAG_VIEWPOINT_OWNED) != 0 ||
+               unit.owner_index == game.viewpoint_player;
+    mesh.digger = (flags & OA_UNIT_DEF_FLAG_DIGGER) != 0;
+    mesh.floats = (flags & OA_UNIT_DEF_FLAG_FLOATER) != 0;
+    mesh.hovers = (flags & OA_UNIT_DEF_FLAG_CAN_HOVER) != 0;
+    mesh.flies = (flags & OA_UNIT_DEF_FLAG_CAN_FLY) != 0;
+    mesh.translucent = (unit.state_flags & unit_state_cloaked) != 0 || game.debug_overlay != 0;
+}
+
+} // namespace
+
+void describe_mesh(
+    const ModelRenderer& renderer,
+    const ModelRef& model,
+    const LinkedDraw& linked,
+    const ModelDrawPlan& plan,
+    scene::MeshDraw& mesh,
+    std::vector<scene::MeshPiece>& pieces
+) {
+    std::vector<scene::MeshDraw> carried = std::move(mesh.carried);
+    carried.clear();
+    mesh = {};
+    mesh.carried = std::move(carried);
+    if (model.instance == nullptr || model.prepared == nullptr || model.state == nullptr ||
+        model.unit == nullptr)
+        return;
+    describe_model(renderer, model, mesh, pieces);
+    mesh.drawn = linked.drawn;
+    mesh.still = linked.unlit;
+    for (const CarriedDraw& child : plan.carried) {
+        scene::MeshDraw& held = mesh.carried.emplace_back();
+        if (child.model.instance != nullptr && child.model.prepared != nullptr &&
+            child.model.unit != nullptr)
+            describe_model(renderer, child.model, held, pieces);
+    }
+    const Sprite& image = model.state->image.sprite;
+    if (!plan.from_image || image.data == nullptr)
+        return;
+    mesh.image = {
+        static_cast<const uint8_t*>(image.data),
+        static_cast<const uint8_t*>(image.aux),
+        image.key,
+        image.width,
+        image.height,
+        image.origin_x,
+        image.origin_y,
+        model.state->image_builds,
+        image_is_current(model)
+    };
+    choose_shadow(renderer, model, plan.ground, mesh.shadow);
+}
+
+bool ground_shadow(
+    const scene::MeshDraw& mesh, int32_t camera_x, int32_t camera_z, GroundShadow& shadow
+) {
+    shadow.left = shadow.top = shadow.width = shadow.height = 0;
+    shadow.coverage.clear();
+    const bool leaning = mesh.shadow.shape == scene::ShadowShape::leaning;
+    if (mesh.image.indices == nullptr || mesh.shadow.shape == scene::ShadowShape::none ||
+        (leaning && mesh.shadow.picture.rows.empty()))
         return false;
-    const std::size_t count = static_cast<std::size_t>(source.width) * source.height;
+    const int32_t width = leaning ? mesh.shadow.picture.width : mesh.image.width;
+    const int32_t height = leaning ? mesh.shadow.picture.height : mesh.image.height;
+    if (width <= 0 || height <= 0)
+        return false;
+    const std::size_t count = static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
     shadow.coverage.assign(count, 0);
-    if (source.encoding == OA_SPRITE_RAW) {
+    if (!leaning) {
         // The silhouette is every pixel of the image that is not its key.
-        const auto* pixels = static_cast<const uint8_t*>(source.data);
-        const auto* depth = static_cast<const uint8_t*>(source.aux);
+        const uint8_t* pixels = mesh.image.indices;
+        const uint8_t* depth = mesh.image.depth;
+        const int32_t clear = mesh.shadow.clear_up_to;
         for (std::size_t i = 0; i < count; ++i)
             shadow.coverage[i] =
-                pixels[i] != source.key && (clear_at_or_below < 0 || depth == nullptr ||
-                                            depth[i] > static_cast<uint8_t>(clear_at_or_below));
-    } else if (source.encoding == OA_SPRITE_ROW_RLE) {
+                pixels[i] != mesh.image.key &&
+                (clear < 0 || depth == nullptr || depth[i] > static_cast<uint8_t>(clear));
+    } else {
         // A row-RLE stream draws every pixel its literals and runs write,
         // whatever their colour: decoded over two different fills, a pixel
         // either changed is one it writes.
-        const std::span<const uint8_t> stream(buffer.pixels);
-        const Rect32 rectangle{0, 0, source.width - 1, source.height - 1};
+        const std::span<const uint8_t> stream = mesh.shadow.picture.rows;
+        const Rect32 rectangle{0, 0, width - 1, height - 1};
         thread_local std::vector<uint8_t> low;
         thread_local std::vector<uint8_t> high;
         low.assign(count, 0x00);
         high.assign(count, 0xff);
-        if (!present::decode_rle_rows(low.data(), source.width, rectangle, stream, rectangle) ||
-            !present::decode_rle_rows(high.data(), source.width, rectangle, stream, rectangle))
+        if (!present::decode_rle_rows(low.data(), width, rectangle, stream, rectangle) ||
+            !present::decode_rle_rows(high.data(), width, rectangle, stream, rectangle))
             return false;
         for (std::size_t i = 0; i < count; ++i)
             shadow.coverage[i] = low[i] != 0x00 || high[i] != 0xff;
-    } else {
-        return false;
     }
-    shadow.left = hi(wrap_sub(unit.position.x, camera_x)) + shadow_offset_x - source.origin_x;
-    shadow.top = hi(wrap_sub(unit.position.z, camera_z)) - (ground >> 1) - source.origin_y;
-    shadow.width = source.width;
-    shadow.height = source.height;
+    shadow.left = hi(wrap_sub(mesh.position.x, camera_x)) + shadow_offset_x -
+                  (leaning ? mesh.shadow.picture.origin_x : mesh.image.origin_x);
+    shadow.top = hi(wrap_sub(mesh.position.z, camera_z)) - (mesh.shadow.ground >> 1) -
+                 (leaning ? mesh.shadow.picture.origin_y : mesh.image.origin_y);
+    shadow.width = width;
+    shadow.height = height;
     return true;
 }
 

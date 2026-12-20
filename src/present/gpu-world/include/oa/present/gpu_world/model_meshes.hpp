@@ -19,10 +19,11 @@
 // index), the texture frame of each animated texture, the owner's team
 // colour, the light, and whether the unit draws with a depth plane. The
 // sprite pages map a texture's frames to rectangles of an atlas; a mesh
-// names each texture by its sequence, as the texture library holds it.
+// names each texture by its frames, as the texture library holds them.
 
 #include "oa/formats/objects3d.hpp"
 #include "oa/present/model/model_library.hpp"
+#include "oa/present/scene/frame.hpp"
 #include "oa/present/surface.h"
 
 #include <array>
@@ -190,20 +191,18 @@ enum class TextureKind : uint8_t {
     team,     ///< the frame numbered by the owner's team colour, 0 to 9
 };
 
-/// One texture a mesh addresses: a sequence of the texture library.
+/// One texture a mesh addresses: the frames the texture library holds
+/// of it.
 ///
-/// The frame a primitive shows is `sequence->frames[index]`, whose GAF
-/// frame is `sequence->sequence->frames[index]`, the index by `kind`: 0 for
-/// a fixed texture, the running frame of the prepared primitive's cursor
-/// (MeshPrimitive::prepared_index; primitive_texture gives the frame) for
-/// an animated one, the owner's team colour for a team one. The pair of
-/// the sequence and the index names a frame of the library for as long as
-/// the library lives: a consumer that numbers frames for the sprite pages
-/// numbers these pairs.
+/// The frame a primitive shows is `frames[index]`, the index by `kind`: 0
+/// for a fixed texture, the running frame of the face's cursor
+/// (MeshPrimitive::prepared_index) for an animated one, the owner's team
+/// colour for a team one. A frame's address names it for as long as the
+/// library lives: a consumer that numbers frames for the sprite pages
+/// numbers these addresses.
 struct MeshTexture {
     std::string name; ///< the sequence name, case-folded, as the texture library keys it
-    const model::TextureSequence*
-        sequence{}; ///< the library's entry, which the mesh was built from
+    std::span<const scene::FacePicture> frames{}; ///< the library's, which the model's faces name
     uint16_t frame_count{};
     uint16_t width{};  ///< of the first frame, in texels
     uint16_t height{}; ///< of the first frame
@@ -242,7 +241,7 @@ struct MeshPrimitive {
     uint32_t first_vertex{};      ///< its corners in ModelMesh::vertices
     uint32_t texture{no_texture}; ///< index into ModelMesh::textures; no_texture for a colour
     uint32_t source_index{};      ///< index into the 3DO object's primitives
-    uint32_t prepared_index{};    ///< index into the prepared object's primitives
+    uint32_t prepared_index{};    ///< index into the prepared object's faces
     uint16_t corner_count{};
     uint8_t palette_index{}; ///< the palette entry of a colour primitive
     uint8_t flags{};         ///< primitive_flag_* bits
@@ -304,8 +303,8 @@ struct MeshBuildError {
     uint32_t primitive{};  ///< the object's primitive concerned, or 0
 };
 
-/// Builds a model's mesh from its loaded model and the primitives prepared
-/// for drawing it.
+/// Builds a model's mesh from its loaded model and the faces prepared for
+/// drawing it.
 ///
 /// The piece order, the primitive order and the texture of each primitive
 /// are the prepared model's, so the mesh draws what today's raster draws:
@@ -324,16 +323,14 @@ struct MeshBuildError {
 /// bound.
 ///
 /// @param model loaded 3DO model
-/// @param prepared the model's primitives prepared for drawing (prepare_model)
-/// @param textures the texture library the primitives were prepared from
+/// @param prepared the model's faces prepared for drawing
 /// @param palette game palette
 /// @param gamma display gamma; 1 applies the palette unchanged
 /// @param[out] mesh the mesh; emptied first
 /// @return a null message, or why the model was refused
 MeshBuildError build_model_mesh(
     const formats::objects3d::Model& model,
-    const model::PreparedModel& prepared,
-    const model::TextureLibrary& textures,
+    const scene::MeshModel& prepared,
     const Palette& palette,
     float gamma,
     ModelMesh& mesh
@@ -367,6 +364,19 @@ struct VertexNormal {
 /// names is zero. Over the vertices in the loaded orientation it gives
 /// MeshVertex's normals; over a piece's transformed vertices it gives the
 /// normals today's builder shades a turned piece with.
+///
+/// @param object 3DO object
+/// @param prepared the object's faces prepared for drawing
+/// @param points the object's vertices, one per 3DO vertex, in signed 16.16
+/// @param[out] normals one per point
+void vertex_normals(
+    const formats::objects3d::Object& object,
+    const scene::MeshObject& prepared,
+    std::span<const formats::objects3d::FixedVector3> points,
+    std::vector<VertexNormal>& normals
+);
+
+/// The same, over an object's primitives as TA's model library prepares them.
 ///
 /// @param object 3DO object
 /// @param prepared the object's primitives prepared for drawing

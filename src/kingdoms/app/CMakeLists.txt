@@ -425,7 +425,7 @@ if(BUILD_TESTING)
     endif()
   endif()
   add_executable(oa-kingdoms-app-test tests/runtime_test.cpp)
-  target_link_libraries(oa-kingdoms-app-test PRIVATE oa-kingdoms-app oa-kingdoms-ui-gui oa-formats-hpi oa-test-support oa-ui-settings oa-platform-preferences
+  target_link_libraries(oa-kingdoms-app-test PRIVATE oa-kingdoms-app oa-kingdoms-ui-gui oa-formats-hpi oa-test-support oa-ui-settings oa-ui-settings-pointer oa-platform-preferences
     oa-kingdoms-present-output oa-kingdoms-present-surface oa-platform-shims oa-platform-display-modes
     oa-kingdoms-ui-screens-multiplayer
     ${oa_kingdoms_app_test_pattern} oa-options oa-app-automation-input oa-formats-gui oa-test-game-data)
@@ -441,9 +441,12 @@ if(BUILD_TESTING)
     target_compile_definitions(oa-kingdoms-app-test PRIVATE OA_KINGDOMS_TEST_WINDOW=1)
     target_include_directories(oa-kingdoms-app-test PRIVATE src)
     target_link_libraries(oa-kingdoms-app-test PRIVATE SDL3::SDL3 oa-kingdoms-ui-screens-skirmish
+      oa-kingdoms-ui-screens-ingame-menus oa-kingdoms-ui-screens-dialogs
+      oa-kingdoms-ui-screens-options oa-kingdoms-ui-screens-loadsave oa-kingdoms-audio-sound
+      oa-kingdoms-audio-music oa-kingdoms-ui-shell oa-kingdoms-platform oa-ui-engine-settings
       oa-kingdoms-ui-screens-movies oa-audio-output oa-app-shell-folder-open
       oa-app-shell-user-folder)
-    set_tests_properties(kingdoms-app PROPERTIES
+    set_property(TEST kingdoms-app kingdoms-app-options-artwork APPEND PROPERTY
       ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
   endif()
 
@@ -479,7 +482,7 @@ if(BUILD_TESTING)
   target_link_libraries(oa-kingdoms-app-input-test PRIVATE oa-kingdoms-app oa-kingdoms-ui-language oa-kingdoms-ui-gui oa-kingdoms-ui-screens-campaign oa-kingdoms-platform oa-kingdoms-data-campaign oa-kingdoms-sim-scenario oa-formats-tdf oa-formats-gui oa-platform-preferences
     oa-kingdoms-present-surface oa-ui-key-bindings oa-kingdoms-audio-music oa-formats-hpi oa-formats-ota oa-formats-tnt oa-kingdoms-netgame-lobby oa-kingdoms-ui-frontend oa-data-languages
     oa-kingdoms-core-game oa-kingdoms-core-net oa-kingdoms-netgame-transport
-    oa-app-automation-input oa-ui-settings oa-test-support ${oa_kingdoms_app_test_pattern} oa-options)
+    oa-app-automation-input oa-ui-settings oa-ui-settings-pointer oa-test-support ${oa_kingdoms_app_test_pattern} oa-options)
   add_test(NAME kingdoms-app-input COMMAND oa-kingdoms-app-input-test)
 
   add_executable(oa-kingdoms-app-dialogs-test tests/dialogs_test.cpp)
@@ -573,7 +576,7 @@ if(BUILD_TESTING)
       oa-kingdoms-ui-screens-ingame-menus
       oa-kingdoms-ui-screens-loadsave
       oa-kingdoms-ui-screens-movies oa-formats-gui oa-app-automation-input oa-ui-key-bindings
-      oa-ui-settings oa-ui-engine-settings oa-kingdoms-ui-shell oa-platform-shims oa-test-support oa-test-game-data oa-options)
+      oa-ui-settings oa-ui-settings-pointer oa-ui-engine-settings oa-kingdoms-ui-shell oa-platform-shims oa-test-support oa-test-game-data oa-options)
     # Use the game's typefaces for the settings dialog and its slider hit areas.
     oa_copy_text_fonts(oa-kingdoms-app-finish-test "$<TARGET_FILE_DIR:oa-kingdoms-app-finish-test>")
     oa_copy_text_fonts(oa-kingdoms-app-sound-test "$<TARGET_FILE_DIR:oa-kingdoms-app-sound-test>")
@@ -628,6 +631,7 @@ if(BUILD_TESTING)
   # offers that pack and leaves a Total Annihilation pack out.
   add_executable(oa-kingdoms-app-language-packs-test tests/language_packs_test.cpp)
   target_include_directories(oa-kingdoms-app-language-packs-test PRIVATE src)
+  target_link_libraries(oa-kingdoms-app-language-packs-test PRIVATE oa-ui-settings-pointer)
   target_link_libraries(oa-kingdoms-app-language-packs-test PRIVATE oa-kingdoms-app
     oa-kingdoms-ui-language oa-kingdoms-ui-hud oa-kingdoms-ui-screens-movies
     oa-kingdoms-data-languages oa-formats-gui oa-formats-hpi oa-formats-tdf oa-formats-fnt

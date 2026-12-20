@@ -1236,7 +1236,7 @@ wr::FogTileSet seeded_tiles() {
 void classic_shapes_cover_the_art() {
     const wr::FogTileSet tiles = seeded_tiles();
     fog::ClassicShapes shapes;
-    fog::build_classic_shapes(tiles, shapes);
+    fog::build_classic_shapes(tiles.art, shapes);
     OA_CHECK(shapes.built());
     for (const auto bank : {wr::FogTileSet::black, wr::FogTileSet::gray})
         for (int32_t variant = 0; variant < wr::fog_tile_variants; ++variant)
@@ -1264,7 +1264,7 @@ void classic_shapes_cover_the_art() {
         for (int32_t x = 0; x < tile_edge / 2; ++x)
             solid.at(wr::FogTileSet::black, 0, 1)
                 .opaque[static_cast<std::size_t>(y * tile_edge + x)] = 1;
-    fog::build_classic_shapes(solid, shapes);
+    fog::build_classic_shapes(solid.art, shapes);
     const auto one = shapes.at(wr::FogTileSet::black, 0, 1);
     OA_CHECK(one.size() == 1);
     if (one.size() == 1)
@@ -1274,7 +1274,7 @@ void classic_shapes_cover_the_art() {
     OA_CHECK(shapes.at(wr::FogTileSet::black, 0, 0).empty());
     OA_CHECK(shapes.at(wr::FogTileSet::black, 0, wr::fog_mask_full).empty());
     OA_CHECK(shapes.at(wr::FogTileSet::gray, wr::fog_tile_variants, 1).empty());
-    fog::build_classic_shapes(wr::FogTileSet{}, shapes);
+    fog::build_classic_shapes({}, shapes);
     OA_CHECK(!shapes.built() && shapes.at(wr::FogTileSet::black, 0, 1).empty());
 }
 
@@ -1374,7 +1374,7 @@ void classic_passes_draw_the_processors_tiles() {
     const Sight sight = mixed_sight();
     const wr::FogTileSet tiles = seeded_tiles();
     fog::ClassicShapes shapes;
-    fog::build_classic_shapes(tiles, shapes);
+    fog::build_classic_shapes(tiles.art, shapes);
     std::array<card::Colour, OA_PALETTE_COLORS> palette{};
     for (std::size_t index = 0; index < palette.size(); ++index)
         palette[index] = {static_cast<float>(index) / 255.0F, 0.25F, 0.5F, 0.0F};
@@ -1581,7 +1581,7 @@ void classic_dither_keeps_to_the_targets_pixels() {
     const Sight sight = mixed_sight();
     const wr::FogTileSet tiles = seeded_tiles();
     fog::ClassicShapes shapes;
-    fog::build_classic_shapes(tiles, shapes);
+    fog::build_classic_shapes(tiles.art, shapes);
     const card::Colour dither{0.0F, 0.5F, 0.25F, 0.0F};
     constexpr auto page_edge = static_cast<double>(fog::dither_page_edge);
 
@@ -1738,7 +1738,7 @@ void greyed_cover_takes_the_terrains_alphas() {
     const Sight sight = mixed_sight();
     const wr::FogTileSet tiles = seeded_tiles();
     fog::ClassicShapes shapes;
-    fog::build_classic_shapes(tiles, shapes);
+    fog::build_classic_shapes(tiles.art, shapes);
     const fog::GreyedLevel levels[] = {{0, card::Sampling::nearest, 1.0F}};
     std::size_t parts = 0;
     for (const auto& [camera_x, camera_z] :
@@ -1901,5 +1901,5 @@ int main() {
         "the Classic passes draw the processor's FOG.GAF tiles, the dither one pixel fine at every "
         "zoom; a greyed cover takes the terrain's alphas"
     );
-    return 0;
+    return oa::test::check_exit_status();
 }

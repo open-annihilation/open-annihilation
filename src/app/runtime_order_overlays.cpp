@@ -10,6 +10,7 @@
 // drawing), and lying against each other.
 #include "oa/app/runtime.hpp"
 #include "match_models.hpp"
+#include "world_bands.hpp"
 #include "world_draws.hpp"
 
 #include "oa/formats/gaf.hpp"

@@ -20,7 +20,6 @@
 #include <memory>
 #include <optional>
 #include <span>
-#include <unordered_map>
 #include <vector>
 
 namespace oa::app::full {
@@ -28,12 +27,6 @@ namespace oa::app::full {
 namespace {
 
 namespace gpu = oa::present::gpu_world;
-using oa::formats::gaf::RenderedFrame;
-
-/// The bit that tells a key made from a GAF frame, one decoded for this
-/// frame's draws alone, from one made from a rendered frame the match
-/// keeps, so that the two kinds of address never name one cell.
-constexpr uint64_t decoded_key_bit = uint64_t{1} << 63;
 
 /// The vertex colour and alpha of a sprite the planner blends through the
 /// alpha table: one half, which under the premultiplied blend halves the
@@ -47,25 +40,6 @@ constexpr float channel_full = 255.0F;
 /// one half, which halves the light of each texel, as the processor halves
 /// the light table's row.
 constexpr float reduced_flash_light = 0.5F;
-
-/// The GAF frame each decoded frame this frame's draws use was decoded
-/// from, by the decoded frame: WorldDrawList::decoded_of turned around.
-using DecodedFrom = std::unordered_map<const RenderedFrame*, const oa::formats::gaf::Frame*>;
-
-/// Returns the key a sprite's picture is held under on the pages: the
-/// address of the GAF frame it was decoded from, for a frame the list
-/// decoded for its draws (WorldDrawList::decoded_of), which lives in the
-/// match's archives; else the address of the rendered frame itself, which
-/// the match keeps for a feature's animation.
-///
-/// @param frame the rendered frame drawn
-/// @param decoded_from each decoded frame's GAF frame, by the decoded frame
-/// @return the key
-uint64_t frame_key(const RenderedFrame* frame, const DecodedFrom& decoded_from) {
-    if (const auto found = decoded_from.find(frame); found != decoded_from.end())
-        return static_cast<uint64_t>(reinterpret_cast<uintptr_t>(found->second)) | decoded_key_bit;
-    return static_cast<uint64_t>(reinterpret_cast<uintptr_t>(frame));
-}
 
 /// What tells one batch of the stage from the next.
 struct BatchKey {
@@ -89,7 +63,7 @@ class Emitter {
     /// @param view the view every batch draws through
     /// @param list the frame's draws, whose shown map a feature's frames are
     ///     cut off at; null for none
-    Emitter(card::CardFrame& frame, const SceneView& view, const WorldDrawList* list)
+    Emitter(card::CardFrame& frame, const SceneView& view, const oa::present::scene::Frame* list)
         : frame_(frame), view_(view) {
         scissor_.x = static_cast<int32_t>(std::lround(view.origin_x));
         scissor_.y = static_cast<int32_t>(std::lround(view.origin_y));
@@ -402,7 +376,6 @@ struct SpriteFrame::Impl {
     std::size_t indices_before{};
     std::size_t batches_before{};
     uint64_t evictions_before{};
-    DecodedFrom decoded_from{};
     std::vector<Placed> placed{};
     Emitter emitter;
     card::Sampling sampling{card::Sampling::nearest};
@@ -424,7 +397,7 @@ struct SpriteFrame::Impl {
 
     /// Readies the frame's emission.
     ///
-    /// @param stage_inputs the list, the view, the sight, the palette and the gamma
+    /// @param stage_inputs the list, the view, the sight and the gamma
     /// @param sprite_pages the sprite pages
     /// @param page_hooks the host's pages
     /// @param card_frame the card's frame
@@ -443,9 +416,6 @@ struct SpriteFrame::Impl {
         indices_before = frame.indices.size();
         batches_before = frame.batches.size();
         evictions_before = pages.statistics().evictions;
-        for (const auto& [source, decoded] : inputs.list->decoded_of)
-            if (decoded != nullptr)
-                decoded_from.emplace(decoded, source);
         placed.reserve(inputs.list->sprites.size());
         sampling = sprite_sampling(inputs.view.zoom);
         zoom = inputs.view.zoom;
@@ -487,14 +457,14 @@ struct SpriteFrame::Impl {
         // fog's state where it is drawn: the map pixel under its place, as
         // the fog lays its tiles by map column and row alone, whatever
         // height the point was lifted by.
-        const bool fog_by_pixel = inputs.fog != nullptr && inputs.fog->grid != nullptr && greys &&
-                                  !inputs.sight.dithered && sprite.on_map && !sprite.shadow &&
-                                  !blended;
+        const bool fog_by_pixel = inputs.list != nullptr && !inputs.list->fog.tiles.empty() &&
+                                  greys && !inputs.sight.dithered && sprite.on_map &&
+                                  !sprite.shadow && !blended;
         full_fog::Cover cover = full_fog::Cover::none;
         if (fog_by_pixel) {
             cover = full_fog::greyed_cover(
-                *inputs.fog->grid,
-                inputs.fog->shapes,
+                inputs.list->fog,
+                inputs.fog_shapes,
                 fog_placement(),
                 x,
                 y,
@@ -511,7 +481,7 @@ struct SpriteFrame::Impl {
         }
         const bool greyed = cover == full_fog::Cover::whole;
         const auto mode = greyed ? gpu::DrawMode::greyed : gpu::DrawMode::opaque;
-        const uint64_t key = frame_key(sprite.frame, decoded_from);
+        const uint64_t key = sprite.key;
         const auto cell = [&](gpu::DrawMode drawn) -> std::optional<Cell> {
             const gpu::FrameResult found = pages.frame(key, drawn, *sprite.frame);
             if (found.status != gpu::FrameStatus::ok)
@@ -600,13 +570,14 @@ struct SpriteFrame::Impl {
     [[nodiscard]] full_fog::FogPlacement fog_placement() const noexcept {
         const SceneView& view = inputs.view;
         const float scale = zoom * view.scale;
+        const oa::present::scene::FogDraw& fog = inputs.list->fog;
         full_fog::FogPlacement placement;
-        placement.camera_x = inputs.fog->camera_x;
-        placement.camera_z = inputs.fog->camera_z;
+        placement.camera_x = fog.camera_x;
+        placement.camera_z = fog.camera_y;
         placement.origin_x =
-            emitter.place_x(static_cast<float>(inputs.fog->camera_x - view.camera_x) * zoom);
+            emitter.place_x(static_cast<float>(fog.camera_x - view.camera_x) * zoom);
         placement.origin_y =
-            emitter.place_y(static_cast<float>(inputs.fog->camera_z - view.camera_y) * zoom);
+            emitter.place_y(static_cast<float>(fog.camera_y - view.camera_y) * zoom);
         placement.scale = scale;
         return placement;
     }
@@ -622,7 +593,7 @@ struct SpriteFrame::Impl {
             ++result.refused;
             return;
         }
-        const uint64_t key = frame_key(sprite.frame, decoded_from);
+        const uint64_t key = sprite.key;
         const gpu::FrameResult found = pages.frame(key, gpu::DrawMode::lit, *sprite.frame);
         if (found.status != gpu::FrameStatus::ok) {
             ++result.refused;
@@ -669,7 +640,7 @@ struct SpriteFrame::Impl {
     void emit(const WorldDraw& draw) {
         if (!drawing)
             return;
-        const WorldDrawList& list = *inputs.list;
+        const oa::present::scene::Frame& list = *inputs.list;
         const SceneView& view = inputs.view;
         switch (draw.kind) {
         case WorldDrawKind::sprite:
@@ -718,22 +689,18 @@ struct SpriteFrame::Impl {
             break;
         }
         case WorldDrawKind::selection_line: {
-            if (draw.index >= list.lines.size() || inputs.palette == nullptr)
+            if (draw.index >= list.lines.size())
                 break;
             // The line's pixels are map pixels about the camera, which the
             // bridge writes back at the zoom.
             const LineDraw& line = list.lines[draw.index];
-            const auto entry = static_cast<std::size_t>(line.palette_index) * 4U;
-            const std::array<uint8_t, 3> rgb{
-                (*inputs.palette)[entry], (*inputs.palette)[entry + 1], (*inputs.palette)[entry + 2]
-            };
             emitter.line(
                 emitter.place_x((static_cast<float>(line.x0) + 0.5F) * zoom),
                 emitter.place_y((static_cast<float>(line.y0) + 0.5F) * zoom),
                 emitter.place_x((static_cast<float>(line.x1) + 0.5F) * zoom),
                 emitter.place_y((static_cast<float>(line.y1) + 0.5F) * zoom),
                 width,
-                flat_colour(rgb, inputs.gamma)
+                flat_colour(line.color, inputs.gamma)
             );
             ++result.lines;
             break;

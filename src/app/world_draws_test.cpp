@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The battlefield's thin lines drawn band by band (world_draws.hpp): lines
+// The battlefield's thin lines drawn band by band (world_bands.hpp): lines
 // of the frame (lasers, lightning) and selection lines of the model bridge,
 // drawn 2 pixels thick, as the accelerated tier draws them in a scene the
 // area pass reduces, cover each of the line's pixels and the pixels right
@@ -36,6 +36,7 @@
 // outline at the zoom, and at least as many pixels as the window's rows are
 // of the game's 480. The draws before a list's ground pass are the first
 // ones it marks.
+#include "world_bands.hpp"
 #include "world_draws.hpp"
 
 #include "oa/platform/job_pool.hpp"
@@ -178,6 +179,13 @@ std::vector<uint8_t> expected_frame(
     return rgb;
 }
 
+/// Returns the view of a frame of the tests' size, all of it the world's.
+oa::present::scene::View whole_view() {
+    return {
+        .width = frame_width, .height = frame_height, .clip = {0, 0, frame_width, frame_height}
+    };
+}
+
 /// Draws the lines into a frame of the ground in bands, each band on a
 /// drawing thread of its own, through draw_world_band.
 ///
@@ -198,18 +206,20 @@ draw_lines(const oa::PaletteBytes& palette, WorldDrawKind kind, int32_t thicknes
     );
     oa::app::WorldDrawList list;
     for (const Line& line : test_lines()) {
-        list.lines.push_back({line.x0, line.y0, line.x1, line.y1, line_colour, selection_index});
-        oa::app::add_world_draw(list, kind, list.lines.size() - 1);
+        const oa::app::LineDraw drawn{line.x0, line.y0, line.x1, line.y1, line_colour};
+        if (kind == WorldDrawKind::selection_line)
+            oa::app::add_selection_line(list, drawn, selection_index);
+        else
+            oa::app::add_world_line(list, drawn);
     }
     oa::app::add_world_draw(list, WorldDrawKind::commit_always, 0);
-    oa::app::WorldFrameDraw draw;
-    draw.target = {
-        rgb.data(), frame_width, frame_height, 0, 0, frame_width, frame_height, 0, frame_height
-    };
+    oa::app::BandInputs draw;
+    draw.rgb = rgb.data();
+    list.view = whole_view();
     draw.palette = &palette;
     draw.bridge = &bridge;
     draw.display = &display;
-    draw.line_thickness = thickness;
+    list.line_thickness = thickness;
     draw.bridge_line_thickness = thickness;
     std::vector<model_render::BridgeBand> split;
     const int32_t made = model_render::bridge_split(bridge, bands, split);
@@ -305,10 +315,9 @@ draw_square(const oa::PaletteBytes& palette, WorldDrawKind kind, bool shadow, ui
     list.shadow_level = level;
     list.sprites.push_back({&square, {20, 20}, shadow});
     oa::app::add_world_draw(list, kind, 0);
-    oa::app::WorldFrameDraw draw;
-    draw.target = {
-        rgb.data(), frame_width, frame_height, 0, 0, frame_width, frame_height, 0, frame_height
-    };
+    oa::app::BandInputs draw;
+    draw.rgb = rgb.data();
+    list.view = whole_view();
     draw.palette = &palette;
     draw.bridge = &bridge;
     draw.display = &display;
@@ -599,10 +608,9 @@ std::vector<uint8_t> draw_flashes(
         list.sprites.push_back({&flash, point});
         oa::app::add_world_draw(list, WorldDrawKind::lit_sprite, list.sprites.size() - 1);
     }
-    oa::app::WorldFrameDraw draw;
-    draw.target = {
-        rgb.data(), frame_width, frame_height, 0, 0, frame_width, frame_height, 0, frame_height
-    };
+    oa::app::BandInputs draw;
+    draw.rgb = rgb.data();
+    list.view = whole_view();
     draw.palette = &palette;
     draw.bridge = &bridge;
     draw.display = &display;
@@ -1018,12 +1026,12 @@ void test_unit_markers_cleared_between_frames() {
     oa::app::WorldDrawList list;
     OA_CHECK(list.unit_markers.empty());
     list.unit_markers.reserve(2);
-    list.unit_markers.push_back({&unit, shown});
+    list.unit_markers.push_back(oa::app::unit_marker_draw(&unit, shown));
     const auto capacity = list.unit_markers.capacity();
-    OA_CHECK(list.unit_markers.front().unit == &unit);
-    OA_CHECK(list.unit_markers.front().shown_position.x == shown.x);
-    OA_CHECK(list.unit_markers.front().shown_position.y == shown.y);
-    OA_CHECK(list.unit_markers.front().shown_position.z == shown.z);
+    OA_CHECK(list.unit_markers.front().id == unit.id);
+    OA_CHECK(list.unit_markers.front().position.x == shown.x);
+    OA_CHECK(list.unit_markers.front().position.y == shown.y);
+    OA_CHECK(list.unit_markers.front().position.z == shown.z);
     OA_CHECK(std::memcmp(&unit, &before, sizeof(unit)) == 0);
 
     oa::app::clear_world_draws(list);
@@ -1033,17 +1041,84 @@ void test_unit_markers_cleared_between_frames() {
     // Switching back to markers must not retain the previous frame's unit or position.
     oa::Unit next{};
     next.id = 9;
-    list.unit_markers.push_back({&next, next.position});
+    list.unit_markers.push_back(oa::app::unit_marker_draw(&next, next.position));
     OA_CHECK(list.unit_markers.size() == 1);
-    OA_CHECK(list.unit_markers.front().unit == &next);
-    OA_CHECK(list.unit_markers.front().shown_position.x == next.position.x);
-    OA_CHECK(list.unit_markers.front().shown_position.y == next.position.y);
-    OA_CHECK(list.unit_markers.front().shown_position.z == next.position.z);
+    OA_CHECK(list.unit_markers.front().id == next.id);
+    OA_CHECK(list.unit_markers.front().position.x == next.position.x);
+    OA_CHECK(list.unit_markers.front().position.y == next.position.y);
+    OA_CHECK(list.unit_markers.front().position.z == next.position.z);
     oa::app::clear_world_draws(list);
     oa::app::clear_world_draws(list);
     OA_CHECK(list.unit_markers.empty());
     OA_CHECK(list.unit_markers.capacity() == capacity);
     OA_CHECK(std::memcmp(&unit, &before, sizeof(unit)) == 0);
+}
+
+/// Every draw of a frame and what the bands draw it with are listed side by
+/// side and leave together, and a unit another carries is a dot of no unit.
+void test_records_listed_side_by_side() {
+    oa::app::WorldDrawList list;
+    oa::app::add_world_line(list, {.x0 = 1, .y0 = 2, .x1 = 3, .y1 = 4});
+    oa::app::add_selection_line(list, {.x0 = 5, .y0 = 6, .x1 = 7, .y1 = 8}, 11);
+    OA_CHECK(list.lines.size() == 2 && list.line_rasters.size() == 2);
+    OA_CHECK(!list.line_rasters[0].selection && list.line_rasters[0].palette_index == 0);
+    OA_CHECK(list.line_rasters[1].selection && list.line_rasters[1].palette_index == 11);
+    OA_CHECK(list.draws.size() == 2);
+    OA_CHECK(list.draws[0].kind == oa::app::WorldDrawKind::line && list.draws[0].index == 0);
+    OA_CHECK(
+        list.draws[1].kind == oa::app::WorldDrawKind::selection_line && list.draws[1].index == 1
+    );
+
+    oa::present::model::PreparedObject object;
+    object.primitives.resize(2);
+    object.faces.resize(2);
+    object.faces[1].primitive = 6;
+    oa::sim::effect_particles::ShatterFragment fragment{};
+    for (std::size_t at = 0; at < std::size(fragment.points); ++at)
+        fragment.points[at] = {static_cast<int32_t>(at) + 1, static_cast<int32_t>(at) + 20, 40};
+    fragment.look.team_color = 3;
+    oa::app::add_fragment(list, fragment, object, 1, {100, 200, 300}, {4, 5, 6}, {1, 2, 3, 4});
+    OA_CHECK(list.fragments.size() == 1 && list.fragment_rasters.size() == 1);
+    const auto& listed = list.fragments.front();
+    for (std::size_t at = 0; at < listed.points.size(); ++at)
+        OA_CHECK(
+            listed.points[at].x == static_cast<int32_t>(at) + 1 &&
+            listed.points[at].y == static_cast<int32_t>(at) + 20 && listed.points[at].z == 40
+        );
+    OA_CHECK(listed.face.primitive == 6 && listed.team == 3);
+    OA_CHECK(listed.spin.xy == 4 && listed.spin.xz == 5 && listed.spin.yz == 6);
+    OA_CHECK(listed.position.x == 100 && listed.position.y == 200 && listed.position.z == 300);
+    OA_CHECK(list.fragment_rasters.front().fragment == &fragment);
+    OA_CHECK(list.fragment_rasters.front().primitive == &object.primitives[1]);
+
+    oa::app::add_projectile(list, {}, {});
+    oa::app::add_debris(list, {}, {});
+    list.meshes.emplace_back();
+    list.mesh_pieces.emplace_back();
+    oa::app::clear_world_draws(list);
+    OA_CHECK(list.draws.empty() && list.lines.empty() && list.line_rasters.empty());
+    OA_CHECK(list.fragments.empty() && list.fragment_rasters.empty());
+    OA_CHECK(list.projectiles.empty() && list.projectile_rasters.empty());
+    OA_CHECK(list.debris.empty() && list.debris_rasters.empty());
+    OA_CHECK(list.meshes.empty() && list.mesh_pieces.empty());
+
+    oa::Unit carried{};
+    carried.id = 7;
+    carried.owner_index = 2;
+    OA_CHECK(oa::app::unit_marker_draw(&carried, {}).id == 7);
+    OA_CHECK(oa::app::unit_marker_draw(&carried, {}).owner == 2);
+    carried.attach_parent = 5;
+    OA_CHECK(oa::app::unit_marker_draw(&carried, {}).id == 0);
+    OA_CHECK(oa::app::unit_marker_draw(nullptr, {}).id == 0);
+}
+
+/// A GAF frame and a rendered one never share a key, wherever each lies.
+void test_sprite_keys_tell_kinds_apart() {
+    const oa::formats::gaf::Frame frame{};
+    const oa::formats::gaf::RenderedFrame rendered{};
+    constexpr uint64_t kind_bit = uint64_t{1} << 63;
+    OA_CHECK((oa::app::sprite_key(frame) & kind_bit) != 0);
+    OA_CHECK((oa::app::sprite_key(rendered) & kind_bit) == 0);
 }
 
 /// The draws before a list's ground pass are its first ground_pass_start
@@ -1261,8 +1336,9 @@ void test_projectile_lens() {
         oa::app::WorldDrawList list;
         list.lenses.push_back(centre);
         oa::app::add_world_draw(list, WorldDrawKind::lens, 0);
-        oa::app::WorldFrameDraw draw;
-        draw.target = lens_target(rgb);
+        oa::app::BandInputs draw;
+        draw.rgb = rgb.data();
+        list.view = whole_view();
         draw.palette = &palette;
         draw.bridge = &bridge;
         draw.display = &display;
@@ -1760,6 +1836,8 @@ int main() {
     test_ranged_frames();
     test_decoded_frames_kept();
     test_unit_markers_cleared_between_frames();
+    test_records_listed_side_by_side();
+    test_sprite_keys_tell_kinds_apart();
     test_ground_pass_start();
     return oa::test::check_exit_status();
 }

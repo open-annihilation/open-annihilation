@@ -489,6 +489,7 @@ void add_registered_rows(Building& building, const Dialog& dialog) {
     state.hovered = dialog.hovered;
     state.pressed = dialog.pressed;
     state.focused = row_focus(dialog);
+    state.open_menu = dialog.open_list;
     state.group = layout::section_group;
     state.clip = sized.view_clip;
     kit::DisplayList rows;
@@ -1331,6 +1332,44 @@ void add_footer(Building& building, const Dialog& dialog) {
         );
 }
 
+/// Adds the open list of a registered page's row over the dialog, and a
+/// control for each item it shows.
+///
+/// @param[in,out] building the list
+/// @param dialog the dialog
+void add_registered_menu(Building& building, const Dialog& dialog) {
+    const auto found = registered_choice(dialog, building.have_fitted ? &building.fitted : nullptr);
+    if (!found)
+        return;
+    const kit::PreferenceModel& model = dialog.registered_values;
+    const int32_t choices = kit::row_count(*found->row, model);
+    const SourceRect menu =
+        layout::choice_list(found->area, static_cast<std::size_t>(choices), dialog.size_class);
+    kit::ChoiceMenuLook look;
+    look.first = dialog.list_first;
+    look.total = choices;
+    look.chosen = kit::row_index(*found->row, model);
+    look.marked = dialog.list_marked;
+    look.focus_shown = row_focus(dialog) != no_control;
+    const std::string stem =
+        dialog.registered_pages[dialog.registered_page].id + "." + std::string(found->row->id);
+    const int32_t shown = layout::shown_choices(static_cast<std::size_t>(choices));
+    for (int32_t place = 0; place < shown; ++place) {
+        const int32_t choice = look.first + place;
+        look.shown.emplace_back(layout::shown_text(kit::row_caption(*found->row, model, choice)));
+        kit::Control added = control_of(
+            layout::menu_item_control(choice),
+            layout::choice_item(menu, place),
+            named(stem + "." + kit::row_choice_id(*found->row, model, choice)),
+            kit::ControlKind::list_item
+        );
+        added.checked = choice == look.chosen;
+        added.text = look.shown.back();
+        building.menu.push_back(std::move(added));
+    }
+    item(building.list, kit::Role::choice_menu, menu, {}).look = std::move(look);
+}
+
 /// Adds an open drop-down's menu over the dialog, and a control for each
 /// item it shows.
 ///
@@ -1340,6 +1379,10 @@ void add_footer(Building& building, const Dialog& dialog) {
 void add_open_menu(Building& building, const Dialog& dialog, const layout::ScrolledRows& open) {
     if (dialog.open_list == no_control)
         return;
+    if (dialog.page == Page::registered) {
+        add_registered_menu(building, dialog);
+        return;
+    }
     for (const layout::Row& row : open.rows.rows) {
         // Updates is not a setting, so its row carries none. Without the
         // same test Downloads uses, the drop-down test below skips it and

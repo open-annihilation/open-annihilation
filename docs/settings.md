@@ -107,9 +107,10 @@ Ctrl+F2 in a match opens them in a dialog of their own
 
 To switch games, locate a full game or install a demo, open
 [Games in the Library](library.md#games) from the main menu. The gears
-still open Settings. Each game remembers its own folder. Both use the
-same interface language. Mods, Common Tweaks and Developer settings
-apply to Total Annihilation. Kingdoms keeps its files in the **Kingdoms**
+still open Settings. Each game remembers its own folder. Both read
+the same settings. Each keeps its own mod, its own unit limit, pathfinding
+and enhanced mode under [Engine Limits](#engine-limits), its own
+[Developer](#developer) settings, and its own sound levels. Kingdoms keeps its files in the **Kingdoms**
 subfolder of **Open Annihilation**.
 
 ### Settings in Kingdoms
@@ -124,34 +125,42 @@ During a battle, press **F1** and choose **Options** on the left.
 Solo play stays paused until you resume. Multiplayer keeps running while
 you change settings.
 
-Kingdoms opens **Games** first and remembers the last section for the
-session. Open a game folder, choose **Atlas of Darien** to open the
-converted atlas ([the Atlas](kingdoms/atlas.md)), **Change** the folder or
-**Locate** Total Annihilation if its folder is missing. Cancelling the
-picker leaves both games as they were. Choosing a usable folder updates
-the Library immediately. Changing the running Kingdoms installation
-restarts its menu. A match or a game chosen with `--game` locks the
-folder and switch actions. What plays today is
-[Kingdoms](kingdoms/README.md).
+The dialog is the one Total Annihilation shows, with the same sections
+below, and it is the same from the main menu and from a battle. Three
+sections under **Kingdoms** end its list:
 
-**Mods** shows the stock rules and opens the Mods folder. **Controls**
-can make Escape open the game menu, show shortcut keys on buttons,
-and adjust the sound effects, music and unit speech. **Common Tweaks** opens your Saves,
-Screenshots, Recordings and Mods folders. **Language** chooses the language
-of Open Annihilation's interface. **Graphics** controls the window or desktop
-view, frame rate, vertical sync, menu scaling, pixel density, window frame
-and the renderer for the next battle.
+- **Games** opens the game folder, names the language of the voices, and
+  opens the **Atlas of Darien** ([the Atlas](kingdoms/atlas.md)).
+  **Change** picks another Kingdoms folder and **Locate** finds Total
+  Annihilation if its folder is missing. Cancelling the picker leaves both
+  games as they were. Choosing a usable folder updates the Library
+  immediately. Changing the running Kingdoms installation restarts its
+  menu. A match or a game chosen with `--game` locks the folder and switch
+  actions.
+- **Mods** chooses the rules Kingdoms plays by and opens its Mods folder.
+- **Common Tweaks** opens your Saves, Screenshots, Recordings and Mods
+  folders.
 
-**OK** keeps edits in your profile. **Cancel**, Escape or B discards them.
-Native pixel density applies when the next window opens. Kingdoms keeps its
-sound and rendering choices separate from Total Annihilation.
+What plays today is [Kingdoms](kingdoms/README.md).
+
+**OK** keeps edits in your profile, where Total Annihilation finds them too.
+**Cancel**, Escape or B discards them. A change of
+[language](#language--text) shows at once in the menus and in the battle
+being played. The renderer applies from the next battle, and native pixel
+density when the next window opens. Until you choose a
+[screen size](#graphics), Kingdoms opens in a window of its menu's own size.
+
+Settings an earlier version kept for Kingdoms alone are moved the first time
+this one starts. A choice Total Annihilation already has is left as it is.
 
 Under **Controls**, scroll past **Unit speech** to **Left-click orders**.
 Turn it off to give orders with the right mouse button. Left-click still
 selects a unit. **OK** applies the choice to the current battle and saves
-it for the next one.
+it for the next one. **Edit keys…** opens Kingdoms' own key bindings from the
+main menu or a paused battle.
 
-The descriptions below cover Total Annihilation.
+The descriptions below say what each setting does in Total Annihilation.
+Kingdoms keeps every choice, and does not use all of them yet.
 
 ## OK, Cancel and Restore defaults
 

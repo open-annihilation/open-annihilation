@@ -18,6 +18,7 @@
 #include "oa/test/scratch_directory.hpp"
 #include "oa/ui/kit/components.hpp"
 #include "oa/ui/settings/settings.hpp"
+#include "oa/test/overlay_pointer.hpp"
 
 #include <cstdint>
 #include <filesystem>
@@ -200,7 +201,7 @@ void settings_stores_the_folder() {
         {installed.ids, installed.names, installed.details, installed.folders}
     );
     const auto preferences = root / "preferences.conf";
-    prefs::save(preferences, {{"untouched", "kept"}, {"kingdoms.mods.row", "stale"}});
+    prefs::save(preferences, {{"untouched", "kept"}});
     settings::SwitchHooks hooks;
     hooks.request.profile = &preferences;
     hooks.request.playing = settings::GameShown::kingdoms;
@@ -215,15 +216,8 @@ void settings_stores_the_folder() {
         OA_CHECK(false);
         return oa::ui::kit::Control{};
     };
-    const auto press = [&](std::string_view name) {
-        const auto one = control(name);
-        if (one.rect.width <= 0)
-            return;
-        const int x = 80 + one.rect.x + one.rect.width / 2;
-        const int y = 78 + one.rect.y + one.rect.height / 2;
-        (void)overlay.touch(x, y);
-        (void)overlay.release(x, y);
-    };
+    const oa::test::OverlayPointer pointer{overlay};
+    const auto press = [&](std::string_view name) { OA_CHECK(pointer.press(name)); };
     const auto shows = [&](std::string_view sentence) {
         for (const auto& item : overlay.controls().items)
             if (item.text == sentence)
@@ -233,10 +227,10 @@ void settings_stores_the_folder() {
     press("settings.nav.mods");
     OA_CHECK(control("settings.mods.profile").text == "No Mod");
     OA_CHECK(shows(installed.details[0]));
-    press("settings.mods.profile");
+    OA_CHECK(pointer.choose("settings.mods.profile", "picture-only"));
     OA_CHECK(control("settings.mods.profile").text == "Pictures");
     OA_CHECK(shows(installed.details[1]));
-    press("settings.mods.profile");
+    OA_CHECK(pointer.choose("settings.mods.profile", "unit-data"));
     OA_CHECK(control("settings.mods.profile").text == "Unit data");
     press("settings.mods.open");
     OA_CHECK(overlay.take_folder_request());
@@ -255,7 +249,7 @@ void settings_stores_the_folder() {
     press("settings.nav.mods");
     OA_CHECK(control("settings.mods.profile").text == "Unit data");
     OA_CHECK(shows(installed.details[2]));
-    press("settings.mods.profile");
+    OA_CHECK(pointer.choose("settings.mods.profile", mods::none_id));
     OA_CHECK(control("settings.mods.profile").text == "No Mod");
     press("settings.ok");
     const auto cleared = prefs::load(preferences);
@@ -318,18 +312,6 @@ void placed_rows_follow_the_profile() {
     OA_CHECK(!listed(again, "z9"));
 }
 
-void press_control(settings::Overlay& overlay, std::string_view name) {
-    for (const auto& one : overlay.controls().controls) {
-        if (one.name != name || one.rect.width <= 0)
-            continue;
-        const int x = 80 + one.rect.x + one.rect.width / 2;
-        const int y = 78 + one.rect.y + one.rect.height / 2;
-        (void)overlay.touch(x, y);
-        (void)overlay.release(x, y);
-        return;
-    }
-}
-
 void open_mods_page(const fs::path& preferences, settings::Overlay& overlay) {
     settings::SwitchHooks hooks;
     hooks.request.profile = &preferences;
@@ -337,7 +319,7 @@ void open_mods_page(const fs::path& preferences, settings::Overlay& overlay) {
     settings::set_switch_hooks(hooks);
     overlay.open_menu("mainmenu1");
     OA_CHECK(overlay.open_settings());
-    press_control(overlay, "settings.nav.mods");
+    OA_CHECK(oa::test::OverlayPointer{overlay}.press("settings.nav.mods"));
 }
 
 void the_first_saved_row_is_shown() {
@@ -370,11 +352,11 @@ void the_first_saved_row_is_shown() {
             saw_detail = true;
     OA_CHECK(saw_detail);
 
-    // A press moves to the next row, and the last row wraps to the first.
     prefs::save(preferences, {{std::string(mods::folder_preference), unit_folder}});
     open_mods_page(preferences, overlay);
-    press_control(overlay, "settings.mods.profile");
-    press_control(overlay, "settings.ok");
+    const oa::test::OverlayPointer pointer{overlay};
+    OA_CHECK(pointer.choose("settings.mods.profile", picture_id));
+    OA_CHECK(pointer.press("settings.ok"));
     const auto saved = prefs::load(preferences);
     OA_CHECK(saved.contains(std::string(mods::folder_preference)));
     if (saved.contains(std::string(mods::folder_preference)))

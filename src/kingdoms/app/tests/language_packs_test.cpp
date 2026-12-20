@@ -26,6 +26,7 @@
 #include "oa/test/game_data.hpp"
 #include "oa/test/scratch_directory.hpp"
 #include "oa/ui/settings/settings.hpp"
+#include "oa/test/overlay_pointer.hpp"
 
 #include <chrono>
 #include <cstdint>
@@ -265,11 +266,12 @@ fs::path fresh_root(const char* name) {
     return root;
 }
 
-bool lists_language(std::string_view tag) {
-    for (const auto& language : oa::ui::settings::kingdoms_interface_languages())
-        if (language.tag == tag)
-            return true;
-    return false;
+/// Whether the game takes a language stored by the Settings list both games
+/// share. It keeps its own stored word when it does not.
+bool takes_language(const char* tag) {
+    const std::string german = shown::resolve_run(nullptr, tag, "german");
+    const std::string french = shown::resolve_run(nullptr, tag, "french");
+    return german == french;
 }
 
 void the_drawn_menu_names_the_pack_caption(app::Runtime& runtime);
@@ -326,13 +328,13 @@ void a_new_language_is_chosen() {
     const auto hooks = oa::ui::settings::kingdoms_language_hooks();
     OA_CHECK(hooks.speech != nullptr);
     OA_CHECK(std::string_view(hooks.speech("qps-ploc")) == "Pseudo speech");
-    OA_CHECK(lists_language("qps-ploc"));
-    OA_CHECK(lists_language("en"));
-    OA_CHECK(lists_language("de"));
-    OA_CHECK(lists_language("es"));
-    OA_CHECK(lists_language("fr"));
-    OA_CHECK(lists_language("it"));
-    OA_CHECK(!lists_language("zh-Hans"));
+    OA_CHECK(takes_language("qps-ploc"));
+    OA_CHECK(takes_language("en"));
+    OA_CHECK(takes_language("de"));
+    OA_CHECK(takes_language("es"));
+    OA_CHECK(takes_language("fr"));
+    OA_CHECK(takes_language("it"));
+    OA_CHECK(!takes_language("zh-Hans"));
     const auto* added = oa::data::languages::find_by_tag("qps-ploc");
     OA_CHECK(added != nullptr && added->endonym == "Pseudo");
     const auto* french = oa::data::languages::find_by_game_name("french");
@@ -373,7 +375,7 @@ void a_new_language_is_chosen() {
     the_drawn_menu_names_the_pack_caption(runtime);
     release_packs();
     OA_CHECK(shown::command_word("Pseudo") == nullptr);
-    OA_CHECK(!lists_language("qps-ploc"));
+    OA_CHECK(!takes_language("qps-ploc"));
     fs::remove_all(root, error);
 }
 
@@ -526,10 +528,10 @@ void a_hostile_pack_is_reported_and_skipped() {
     OA_CHECK(errors.find("U+4E00 has no code-page form") != std::string::npos);
     OA_CHECK(errors.find("SECRET-OUTSIDE") == std::string::npos);
     OA_CHECK(std::string_view(shown::wording(nullptr, "Play the Machine")) == "Pack caption");
-    OA_CHECK(!lists_language("ja"));
-    OA_CHECK(!lists_language("qps-cjk"));
-    OA_CHECK(!lists_language("qps-link"));
-    OA_CHECK(lists_language("qps-ploc"));
+    OA_CHECK(!takes_language("ja"));
+    OA_CHECK(!takes_language("qps-cjk"));
+    OA_CHECK(!takes_language("qps-link"));
+    OA_CHECK(takes_language("qps-ploc"));
     OA_CHECK(!shown::destination_keeps("zh-Hans", true));
     release_packs();
     fs::remove_all(root, error);
@@ -629,33 +631,40 @@ void a_modern_font_language_is_not_shown() {
     const oa::data::languages::LanguageEntry installed[] = {entry};
     oa::data::languages::set_pack_languages(installed, {});
     OA_CHECK(shown::command_word("Modernish") == nullptr);
-    OA_CHECK(!lists_language("qps-modern"));
+    OA_CHECK(!takes_language("qps-modern"));
     OA_CHECK(!shown::destination_keeps("qps-modern", true));
     OA_CHECK(shown::command_word("french") != nullptr);
     release_packs();
 }
 
-/// The options screen lists a pack language and a disabled speech line.
-void the_language_page_lists_system_and_speech() {
-    oa::ui::settings::KingdomsLanguageHooks language_hooks;
+/// The shared language list offers a pack's language as it is installed, and
+/// the Games page names the language of the voices.
+void the_settings_list_a_pack_language_and_the_speech() {
+    namespace settings = oa::ui::settings;
+    settings::KingdomsLanguageHooks language_hooks;
     language_hooks.speech = [](const char*) { return "Packed speech"; };
-    oa::ui::settings::set_kingdoms_language_hooks(language_hooks);
+    settings::set_kingdoms_language_hooks(language_hooks);
 
-    oa::ui::settings::SwitchHooks hooks;
-    hooks.request.playing = oa::ui::settings::GameShown::kingdoms;
+    settings::SwitchHooks hooks;
+    hooks.request.playing = settings::GameShown::kingdoms;
     hooks.request.both_installed = true;
-    oa::ui::settings::set_switch_hooks(hooks);
-    oa::ui::settings::Overlay overlay;
+    settings::set_switch_hooks(hooks);
+    settings::Overlay overlay;
     overlay.open_menu("mainmenu");
+    const oa::test::OverlayPointer pointer{overlay};
 
-    // The dialog keeps its language lists and reads only as many tags as it
-    // has captions. Open once on the installation's languages, then add a
-    // pack language and open again. The new tag is listed once. Leaving the
-    // old tags in place pairs the new caption with "system", and the pack's
-    // tag never appears.
+    // The list is read each time it opens, so a pack added between two
+    // openings is offered, once.
     oa::data::languages::set_pack_languages({}, {});
     OA_CHECK(overlay.open_settings());
-    (void)overlay.key(oa::ui::settings::Key::escape);
+    OA_CHECK(pointer.press("settings.nav.language"));
+    OA_CHECK(pointer.press("settings.language"));
+    OA_CHECK(oa::test::overlay_control(overlay, "settings.language.system").has_value());
+    OA_CHECK(!oa::test::overlay_control(overlay, "settings.language.qps-ploc"));
+    (void)overlay.key(settings::Key::escape);
+    OA_CHECK(overlay.modal());
+    (void)overlay.key(settings::Key::escape);
+    OA_CHECK(!overlay.modal());
 
     oa::data::languages::LanguageEntry pseudo;
     pseudo.tag = "qps-ploc";
@@ -663,117 +672,24 @@ void the_language_page_lists_system_and_speech() {
     pseudo.english_name = "Pseudo";
     pseudo.word = "Pseudo";
     pseudo.needs = oa::data::languages::TextNeeds::game_fonts;
-    oa::data::languages::LanguageEntry modern;
-    modern.tag = "qps-modern";
-    modern.endonym = "Modernish";
-    modern.english_name = "Modernish";
-    modern.word = "Modernish";
-    modern.needs = oa::data::languages::TextNeeds::modern_fonts;
-    const oa::data::languages::LanguageEntry installed[] = {pseudo, modern};
+    const oa::data::languages::LanguageEntry installed[] = {pseudo};
     oa::data::languages::set_pack_languages(installed, {});
     OA_CHECK(overlay.open_settings());
-    const oa::ui::kit::Control* navigation = nullptr;
-    for (const oa::ui::kit::Control& control : overlay.controls().controls) {
-        if (control.name == "settings.nav.language")
-            navigation = &control;
-    }
-    OA_CHECK(navigation != nullptr);
-    if (navigation != nullptr) {
-        const int x = 80 + navigation->rect.x + navigation->rect.width / 2;
-        const int y = 78 + navigation->rect.y + navigation->rect.height / 2;
-        (void)overlay.touch(x, y);
-        (void)overlay.release(x, y);
-    }
-    int system_rows = 0;
-    int pseudo_listed = 0;
-    int language_parts = 0;
-    bool blank_part = false;
-    bool modern_listed = false;
-    bool speech_disabled = false;
-    bool speech_value = false;
-    for (const oa::ui::kit::Control& control : overlay.controls().controls) {
-        if (control.name == "settings.language.language") {
-            for (const std::string& part : control.parts) {
-                ++language_parts;
-                if (part.empty())
-                    blank_part = true;
-                if (part == "system")
-                    ++system_rows;
-                if (part == "qps-ploc")
-                    ++pseudo_listed;
-                if (part == "qps-modern")
-                    modern_listed = true;
-            }
-        }
-        if (control.name == "settings.language.speech")
-            speech_disabled = control.label == "Speech" && !control.enabled;
-    }
+    OA_CHECK(pointer.choose("settings.language", "qps-ploc"));
+    const auto shown_language = oa::test::overlay_control(overlay, "settings.language");
+    OA_CHECK(shown_language && shown_language->text == "Pseudo");
+    OA_CHECK(pointer.press("settings.nav.games"));
+    int lines = 0;
     for (const oa::ui::kit::Item& item : overlay.controls().items)
         if (item.text == "Packed speech")
-            speech_value = true;
-    // One tag per offered language, plus System. A name list left from the
-    // previous opening is longer than that, and the extra entries are blank.
-    const int offered =
-        static_cast<int>(oa::ui::settings::kingdoms_interface_languages().size()) + 1;
-    OA_CHECK(language_parts == offered);
-    OA_CHECK(!blank_part);
-    OA_CHECK(system_rows == 1);
-    OA_CHECK(pseudo_listed == 1);
-    OA_CHECK(!modern_listed);
-    OA_CHECK(speech_disabled);
-    OA_CHECK(speech_value);
-
-    // Opened again with the same languages, the choice is still one entry per
-    // language. A press cycles one choice; walking the whole list returns to
-    // System default.
-    (void)overlay.key(oa::ui::settings::Key::escape);
-    OA_CHECK(overlay.open_settings());
-    const auto press = [&](const char* name) {
-        int x = 0;
-        int y = 0;
-        bool found = false;
-        for (const oa::ui::kit::Control& control : overlay.controls().controls) {
-            if (control.name == name) {
-                x = 80 + control.rect.x + control.rect.width / 2;
-                y = 78 + control.rect.y + control.rect.height / 2;
-                found = true;
-                break;
-            }
-        }
-        OA_CHECK(found);
-        if (!found)
-            return;
-        (void)overlay.touch(x, y);
-        (void)overlay.release(x, y);
-    };
-    press("settings.nav.language");
-    int pseudo_rows = 0;
-    int choices = 0;
-    bool blank_again = false;
-    for (const oa::ui::kit::Control& control : overlay.controls().controls) {
-        if (control.name != "settings.language.language")
-            continue;
-        choices = static_cast<int>(control.parts.size());
-        for (const std::string& part : control.parts) {
-            if (part.empty())
-                blank_again = true;
-            if (part == "qps-ploc")
-                ++pseudo_rows;
-        }
-    }
-    OA_CHECK(choices == offered);
-    OA_CHECK(!blank_again);
-    OA_CHECK(pseudo_rows == 1);
-    OA_CHECK(choices > 1);
-    for (int step = 0; step < choices; ++step)
-        press("settings.language.language");
-    std::string shown;
-    for (const oa::ui::kit::Control& control : overlay.controls().controls)
-        if (control.name == "settings.language.language")
-            shown = control.text;
-    OA_CHECK(shown == "System default");
-    oa::ui::settings::set_kingdoms_language_hooks({});
-    oa::ui::settings::set_switch_hooks({});
+            ++lines;
+    OA_CHECK(lines == 1);
+    OA_CHECK(pointer.press("settings.ok"));
+    OA_CHECK(!overlay.modal());
+    OA_CHECK(overlay.take_language_change());
+    OA_CHECK(!overlay.take_language_change());
+    settings::set_kingdoms_language_hooks({});
+    settings::set_switch_hooks({});
     release_packs();
 }
 
@@ -1075,7 +991,7 @@ int main() {
     a_surrogate_is_not_utf8();
     a_byte_outside_utf8_is_refused();
     a_modern_font_language_is_not_shown();
-    the_language_page_lists_system_and_speech();
+    the_settings_list_a_pack_language_and_the_speech();
     a_replaced_file_stays_inside_the_pack();
     a_one_letter_word_falls_back();
     a_pack_fallback_skips_another_pack();

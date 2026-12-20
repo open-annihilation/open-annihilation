@@ -392,8 +392,9 @@ of 1 to 4, including one twice the frame drawn at scale 2.
 ## Model meshes
 
 `build_model_mesh` (`include/oa/present/gpu_world/model_meshes.hpp`) turns
-a loaded 3DO model and the primitives prepared for drawing it
-(`prepare_model` in `src/present/model`) into a `ModelMesh`:
+a loaded 3DO model and the faces prepared for drawing it
+(`scene::MeshModel`, which a game fills when it readies a model;
+`prepare_model` in `src/present/model` for TA) into a `ModelMesh`:
 
 - **Triangles.** Every primitive today's raster draws becomes a fan of
   triangles, in the prepared order: the selection primitive left out, the
@@ -403,7 +404,7 @@ a loaded 3DO model and the primitives prepared for drawing it
   than three corners. The mesh counts each. Each run (`MeshPrimitive`) names
   its corners, consecutive vertices in the 3DO's corner order, so that a
   consumer can still walk a whole primitive as today's fills do, and names
-  its 3DO and prepared primitives.
+  its 3DO primitive and its prepared face.
 - **The quad split.** Today's whole walk interpolates a quad's texels along
   its edges and then along each row, which two triangles follow exactly only
   where the quad projects to a parallelogram. The build places each
@@ -435,17 +436,15 @@ a loaded 3DO model and the primitives prepared for drawing it
   indexed like the objects) carry their parent and their offset from it, for
   what wants the rest shape.
 - **Textures** (`MeshTexture`): each texture a mesh addresses, by its
-  sequence name as the texture library keys it and the library's own
-  `TextureSequence`, with its frame count, the size of its first frame and
+  sequence name as the texture library keys it and the library's own frames
+  (`scene::FacePicture`), with its frame count, the size of its first frame and
   whether the others differ from it, how its frame is chosen (fixed,
   animated by the processor's cursor, or the owner's team colour) and
   whether today's samplers can read it. The frame a primitive shows is the
-  sequence's frame at an index the kind gives: 0, the running frame of the
-  prepared primitive's cursor (`MeshPrimitive::prepared_index`;
-  `primitive_texture` gives the frame), or the owner's team colour. The
-  pair of the sequence and the index names a frame of the library for as
-  long as the library lives; a consumer that numbers frames for the sprite
-  pages numbers these pairs.
+  one at an index the kind gives: 0, the running frame of the face's cursor
+  (`MeshPrimitive::prepared_index`), or the owner's team colour. A frame's
+  address names it for as long as the library lives; a consumer that
+  numbers frames for the sprite pages numbers these addresses.
 - **Shade rows.** `vertex_normals` averages the unit normals of an object's
   drawn primitives into its vertices as the building builder does, over any
   points: the loaded vertices give the mesh's normals, which are today's for

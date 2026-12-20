@@ -14,6 +14,7 @@
 #include "oa/ui/kit/input.hpp"
 #include "oa/ui/library/screen.hpp"
 #include "oa/ui/library/uninstall.hpp"
+#include "oa/ui/settings/profile.hpp"
 
 #include <array>
 #include <cstddef>
@@ -27,6 +28,10 @@
 #include <string_view>
 #include <vector>
 
+namespace oa::data::languages {
+struct Language;
+} // namespace oa::data::languages
+
 namespace oa::ui::engine_settings {
 enum class MenuScaling : uint8_t;
 struct EngineSettings;
@@ -36,11 +41,12 @@ namespace oa::ui::settings {
 
 /// The settings the Kingdoms window uses when presenting the menu.
 struct MenuDisplay {
-    uint32_t frame_rate{60};
-    engine_settings::MenuScaling scaling{};
-    bool desktop{};
-    bool sync{true};
-    bool native_density{true};
+    uint32_t frame_rate{60};                ///< frames a second
+    engine_settings::MenuScaling scaling{}; ///< how the picture is scaled
+    bool desktop{};                         ///< Desktop is the stored screen size
+    bool sync{true};                        ///< vertical sync
+    bool native_density{true};              ///< the display's own pixels
+    /// The window's frame stays while a battle is played. Menus always show it.
     bool framed{true};
 };
 
@@ -62,21 +68,6 @@ void set_kingdoms_language_hooks(KingdomsLanguageHooks hooks);
 
 /// The hooks Kingdoms registered, or empty.
 [[nodiscard]] KingdomsLanguageHooks kingdoms_language_hooks();
-
-/// One language the Kingdoms options screen can offer.
-struct KingdomsInterfaceLanguage {
-    std::string tag{};     ///< the shared setting's tag
-    std::string endonym{}; ///< the name in itself, in UTF-8
-};
-
-/// Languages Kingdoms can show on the options screen.
-///
-/// Built-in game-font languages, and an installed pack whose letters are in
-/// the code page. A pack that needs modern fonts is not listed. The order is
-/// the shared registry's order.
-///
-/// @return the languages, without the system choice
-[[nodiscard]] std::vector<KingdomsInterfaceLanguage> kingdoms_interface_languages();
 
 /// The Mods rows Kingdoms publishes. Empty leaves the screen on No Mod alone.
 /// The ids are the row's choices. OK stores folders[i] in the mod-folder
@@ -236,15 +227,6 @@ struct PackageActionResult {
     std::optional<library::UninstallStep> blocked{};
 };
 
-/// Game-owned options stored alongside the engine preferences.
-struct GameOptions {
-    using Values = std::map<std::string, std::string>;
-    /// Reads levels and flags at startup.
-    void (*read)(const Values&, engine_settings::EngineSettings&){};
-    /// Merges the accepted values without replacing unrelated settings.
-    void (*write)(Values&, const engine_settings::EngineSettings&){};
-};
-
 /// What the shell supplies for the duration of one game.
 struct SwitchHooks {
     OpenRequest request{};
@@ -258,11 +240,12 @@ struct SwitchHooks {
     /// Chooses and stores a usable folder. An empty result cancels or gives a problem.
     /// A new folder for the running game requests a fresh start from the shell.
     std::string (*choose_folder)(void*, GameShown, std::string& problem){};
-    /// Reads the saved choice into the shell's interface catalogue.
-    void (*apply_language)(void*){};
     /// Current settings for the active game. Null keeps settings in this dialog only.
-    const engine_settings::EngineSettings* settings{};
-    /// Applies accepted changes. Null leaves them local to the dialog.
+    const ProfileSettings* settings{};
+    /// The operating system's language, which System default names. Null names English.
+    const oa::data::languages::Language* system_language{};
+    /// Applies accepted changes, the interface language among them. Null
+    /// leaves them local to the dialog.
     void (*accept_settings)(void*, const engine_settings::EngineSettings&, bool restored){};
     /// Connects the active game's preferences to this profile.
     void (*bind_options)(void*, GameOptions){};
@@ -322,6 +305,14 @@ class Overlay {
     void open_menu(const char* name, kit::Point size = {640, 480}, kit::Point shift = {});
     /// Installed game details for the Games page, kept between visits.
     GameDetails details{};
+
+    /// The input devices this run has used. Settings lists Touch and
+    /// Controller for them.
+    struct Devices {
+        bool touch{}; ///< a finger has touched the screen
+        bool pad{};   ///< a controller has sent input
+    } devices{};
+
     /// Opens Settings from the application shortcut when no dialog is open.
     bool open_settings();
     /// Shows a menu notice. The id must live as long as this menu.
@@ -335,6 +326,9 @@ class Overlay {
 
     /// Consumes a request to open the key bindings page. Settings stays closed.
     [[nodiscard]] bool take_key_bindings_request() noexcept;
+
+    /// Consumes a change of the interface language, accepted with OK.
+    [[nodiscard]] bool take_language_change() noexcept;
 
     /// Whether Games asked for the other game's installation.
     bool other_folder() const noexcept { return other_folder_; }
@@ -433,6 +427,7 @@ class Overlay {
     bool folder_request_{};
     bool atlas_request_{};
     bool key_bindings_request_{};
+    bool language_changed_{};
     bool other_folder_{};
     std::string_view folder_name_{};
     bool notice_{};

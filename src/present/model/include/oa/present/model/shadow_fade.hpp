@@ -11,6 +11,7 @@
 #pragma once
 
 #include "oa/present/model/model_library.hpp"
+#include "oa/present/scene/frame.hpp"
 
 #include <array>
 #include <cstdint>
@@ -20,7 +21,7 @@ namespace oa::present::model {
 
 /// Steps between no shadow and the game's own darkness a shadow is drawn at:
 /// a level of shadow_full_level draws shadows as the game does, 0 draws none.
-inline constexpr uint32_t shadow_full_level = 64;
+inline constexpr uint32_t shadow_full_level = oa::present::scene::shadow_full_level;
 
 /// The zoom, in window pixels per map pixel, at which the shadows' strength
 /// reaches 0: four times as far out as the game's view.

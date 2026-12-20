@@ -362,7 +362,7 @@ void playing(app::GameSound& sound) {
 /// Make the same sound adjustments on a running menu and on a muted start.
 void sound_controls(const auto& click, const auto& key, int32_t raise_effects) {
     click(610, 80);
-    click(135, 178);
+    click(135, 121);
     key(app::menu_keys::tab, 3);
     key(app::menu_keys::right, raise_effects);
     key(app::menu_keys::tab, 1);
@@ -465,9 +465,9 @@ void play(
     move(320, test);
     if (!test.call_count) {
         // Raise effects after either kind of silent start, then repeat the order.
-        oa::ui::engine_settings::EngineSettings initial{};
-        initial.effects_volume = 0;
-        initial.music_volume = 127;
+        oa::ui::settings::ProfileSettings initial{};
+        initial.current.effects_volume = 0;
+        initial.current.music_volume = 127;
         oa::ui::settings::set_switch_hooks({.settings = &initial, .game_controls = true});
         key(app::menu_keys::f1);
         click(88, 204);
@@ -657,7 +657,7 @@ void play(
     OA_CHECK(audio::mixer_music_line_volume(mixer) == 29 * 65535 / 127);
     const auto toggle_music = [&](int32_t direction) {
         click(610, 80);
-        click(135, 178);
+        click(135, 121);
         press_key(app::menu_keys::tab, 5);
         press_key(direction);
         click(518, 377);
@@ -793,7 +793,7 @@ void muted_start(const std::filesystem::path& folder, const std::filesystem::pat
     struct Profile {
         settings::GameOptions options;
         settings::GameOptions::Values values;
-        oa::ui::engine_settings::EngineSettings current{};
+        settings::ProfileSettings stored{};
     } profile{};
 
     oa::kingdoms::platform::Options disabled;
@@ -804,12 +804,12 @@ void muted_start(const std::filesystem::path& folder, const std::filesystem::pat
 
     settings::SwitchHooks menu{};
     menu.context = &profile;
-    menu.settings = &profile.current;
+    menu.settings = &profile.stored;
     menu.bind_options = [](void* context, settings::GameOptions options) {
         auto& saved = *static_cast<Profile*>(context);
         saved.options = options;
-        options.read(saved.values, saved.current);
-        OA_CHECK(saved.current.effects_volume == 0);
+        options.read(saved.values, saved.stored.current);
+        OA_CHECK(saved.stored.current.effects_volume == 0);
     };
     menu.accept_settings =
         [](void* context, const oa::ui::engine_settings::EngineSettings& chosen, bool) {
@@ -864,7 +864,7 @@ void muted_start(const std::filesystem::path& folder, const std::filesystem::pat
     if (profile.options.write) {
         // Changing only music must keep effects disabled and retain their stored level.
         auto other = disabled.preference_entries();
-        auto music_only = profile.current;
+        auto music_only = profile.stored.current;
         music_only.music_enabled = false;
         profile.options.write(other, music_only);
         oa::kingdoms::platform::Options saved;

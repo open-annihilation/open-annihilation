@@ -59,7 +59,7 @@ struct FacePicture {
     /// Truecolour texels, or palette indices. Empty for a palette frame.
     std::span<const uint8_t> pixels{};
     /// The palette frame. Null for a truecolour picture and for palette indices.
-    const Sprite* palette_frame{};
+    const scene::FacePicture* palette_frame{};
 };
 
 /// Reports whether the picture that is drawing takes a replacement texture.

@@ -701,7 +701,8 @@ void objects(
          draw.kind == WorldDrawKind::lit_sprite) &&
         draw.index < draws.sprites.size() && !draws.sprites[draw.index].shadow
     ) {
-        position = draws.sprites[draw.index].world_position;
+        if (const auto& at = draws.sprites[draw.index].world_position)
+            position = oa::FixedVec3{at->x, at->y, at->z};
     }
     if (!position)
         return;

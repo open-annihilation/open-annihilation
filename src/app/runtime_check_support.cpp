@@ -161,10 +161,11 @@ renderer::Surface draw_models_alone(
         throw std::runtime_error("the models' picture could not be held");
     std::vector<model_render::BridgeBand> bands;
     model_render::bridge_split(bridge, 1, bands);
-    WorldFrameDraw frame{};
-    frame.target = {picture.rgb.data(), columns, rows, 0, 0, columns, rows, 0, rows};
+    models_only.view = {.width = columns, .height = rows, .clip = {0, 0, columns, rows}};
+    models_only.line_thickness = 1;
+    BandInputs frame{};
+    frame.rgb = picture.rgb.data();
     frame.palette = &palette;
-    frame.scale = 1.0F;
     frame.bridge = &bridge;
     frame.display = &models.display;
     frame.projectile_shadow = &models.projectile_shadow;

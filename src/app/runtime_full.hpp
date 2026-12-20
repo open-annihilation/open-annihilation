@@ -299,32 +299,19 @@ struct SpritePageHooks {
     card::PageHandle (*card_page)(void* context, uint32_t page){};
 };
 
-/// The fog's greyed pass as the frame's fog draws it over the ground: the
-/// grid, the camera it was built for and its form, which a feature's frame
-/// takes pixel by pixel (full_fog::greyed_cover), as the processor greys
-/// every pixel of the battlefield under its gray FOG.GAF tiles, the ground
-/// and the features alike.
-struct FogCover {
-    const oa::present::world_renderer::FogGrid* grid{}; ///< the frame's fog grid
-    int32_t camera_x{};                                 ///< the map pixel the grid was built for
-    int32_t camera_z{};
-    /// The Classic fog's shapes, for Fog of War's Classic; null for the
-    /// smooth pass.
-    const full_fog::ClassicShapes* shapes{};
-};
-
 /// What the sprite stage reads.
 struct SpriteStageInputs {
-    const WorldDrawList* list{}; ///< the frame's draws, in order
+    const oa::present::scene::Frame* list{}; ///< the frame's draws, in order
     SceneView view{};
     SightView sight{};
-    /// The greyed pass a feature's opaque frame takes pixel by pixel where
-    /// the pages hold a gray table and the fog is not dithered; null where
-    /// the frame draws no fog, which leaves each sprite wholly greyed or
-    /// wholly in colour by the cell under its place (cell_fog).
-    const FogCover* fog{};
-    /// The match's palette, 4 bytes a colour, for a selection line's colour.
-    const oa::PaletteBytes* palette{};
+    /// The shapes of the frame's fog (Frame::fog), for Fog of War's Classic;
+    /// null for the smooth pass. A feature's opaque frame takes the fog's
+    /// greyed pass pixel by pixel (full_fog::greyed_cover), as the processor
+    /// greys every pixel of the battlefield under its gray FOG.GAF tiles, the
+    /// ground and the features alike, where the pages hold a gray table and
+    /// the fog is not dithered. A frame without fog leaves each sprite wholly
+    /// greyed or wholly in colour by the cell under its place (cell_fog).
+    const full_fog::ClassicShapes* fog_shapes{};
     /// The display gamma's table, applied to every flat colour as the
     /// pages apply it to their texels; null for a gamma of 1.
     const std::array<uint8_t, 256>* gamma{};
@@ -349,8 +336,8 @@ struct SpriteStageResult {
 /// One frame's emission of the sprite stage, a draw at a time, so that the
 /// branch can hand the list's draws to the stages in the list's order.
 ///
-/// A sprite is its frame's cell on the pages (SpritePages::frame, keyed by
-/// the frame the planner drew from), a quad `w * zoom` by `h * zoom` with
+/// A sprite is its frame's cell on the pages (SpritePages::frame, under
+/// the draw's key), a quad `w * zoom` by `h * zoom` with
 /// the hotspot scaled exactly, drawn by premultiplied alpha, which keeps
 /// the key transparent: at a vertex alpha of one half where the planner
 /// blends it through the alpha table, else opaque. Where the pages hold a
@@ -380,7 +367,7 @@ class SpriteFrame {
 
     /// Readies one frame's emission.
     ///
-    /// @param inputs the list, the view, the sight, the palette and the gamma;
+    /// @param inputs the list, the view, the sight and the gamma;
     ///        they outlive the frame's emission
     /// @param[in,out] pages the sprite pages, which place the frames drawn this frame
     /// @param hooks the host's pages for the sprite pages
@@ -422,7 +409,7 @@ class SpriteFrame {
 /// into the card's frame, in the list's order: a SpriteFrame over every
 /// draw of the list.
 ///
-/// @param inputs the list, the view, the sight, the palette and the gamma
+/// @param inputs the list, the view, the sight and the gamma
 /// @param[in,out] pages the sprite pages, which place the frames drawn this frame
 /// @param hooks the host's pages for the sprite pages
 /// @param[in,out] frame the card's frame the batches are appended to
@@ -480,16 +467,12 @@ void append_line_quad(
 /// Players a team colour is kept for, as ModelRenderer::team_colors has them.
 inline constexpr std::size_t team_colour_players = 10;
 
-/// What the model stage reads of a frame: the planner's list and the state
-/// it points into, read and never written. The list, the World, the library
-/// and the display must outlive the frame's emission.
+/// What the model stage reads of a frame: the frame's draws and what they
+/// point at, read and never written, which must outlive the frame's
+/// emission.
 struct ModelFrameInputs {
-    const WorldDrawList* draws{};
-    /// The match's World: the units a plan names, and Game's sea level,
-    /// viewpoint player and debug overlay.
-    const oa::World* world{};
-    /// The prepared models and the texture library the frame draws from.
-    const oa::present::model::ModelLibrary* library{};
+    /// The frame, its models described in Frame::meshes.
+    const oa::present::scene::Frame* draws{};
     /// The models' shade table (ColourTables::shade), which gives the flat
     /// polygons of a lit building their colours. Empty draws them unlit.
     std::span<const uint8_t> shade{};
@@ -502,29 +485,20 @@ struct ModelFrameInputs {
     /// their height; at zero, 3.1c's look, each polygon of them the game's
     /// depth rule puts under water halved and lifted towards blue.
     float water_shimmer{};
-    float water_sea_level{};   ///< the map's sea level, for the shimmer
-    double water_seconds{};    ///< the match's time, which the shimmer moves by
-    uint16_t graphics_flags{}; ///< Game.graphics_flags: shadows, vehicle shadows and shading
-    /// The tick of the build effect's pulse, which the nanoframe's colours
-    /// cycle by: the match's tick less ModelRenderer::build_pulse_lag.
-    uint32_t build_pulse_tick{};
+    float water_sea_level{}; ///< the map's sea level, for the shimmer
+    double water_seconds{};  ///< the match's time, which the shimmer moves by
     /// An unfinished mobile unit is drawn as an unfinished building is,
     /// its nanoframe over every piece (ModelRenderer::moving_pieces_once_built);
     /// false draws its pieces whole with the running frames, as 3.1c does.
     bool moving_pieces_once_built{};
-    /// Each player's colour, by player index (ModelRenderer::team_colors).
-    std::array<uint8_t, team_colour_players> team_colors{};
     /// The shaded builder's light direction and the scale of its dot product
     /// (ModelPolicy).
     std::array<float, 3> light{};
     float light_scale{};
-    /// FX.GAF "shadow" frame 0, rendered, for the projectiles' shadows; null
-    /// casts none.
-    const oa::formats::gaf::RenderedFrame* projectile_shadow{};
     /// The shadows of models and shots as Open Annihilation draws them (New
     /// unit shadows): every unit's and wreck's silhouette and every shot's
     /// shadow sprite laid on the ground and over what the list draws before
-    /// its ground pass (WorldDrawList::ground_pass_start), the features
+    /// its ground pass (Frame::ground_pass_start), the features
     /// lying on the ground such as the metal patches, before the rest of the
     /// list's draws, overlaps darkening once, an aircraft's with a soft edge.
     /// A 3D feature lying on the ground casts the game's shadow with its

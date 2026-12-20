@@ -258,7 +258,7 @@ void produced_scene_projection() {
     marker.id = 19;
     marker.position = {128 * fixed, 40 * fixed, 128 * fixed};
     oa::app::WorldDrawList draws{};
-    draws.unit_markers = {{&marker, marker.position}};
+    draws.unit_markers = {oa::app::unit_marker_draw(&marker, marker.position)};
     scene::Inputs in{};
     in.map = &map;
     in.palette = &palette;

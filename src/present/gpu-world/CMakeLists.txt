@@ -17,8 +17,8 @@ target_include_directories(oa-present-gpu-world PUBLIC include)
 # piece's vertices; the card rotation writes a model instance's pieces as the
 # card's records and turns them as the game's arithmetic does.
 target_link_libraries(oa-present-gpu-world
-  PUBLIC oa-present oa-present-model oa-present-materials oa-present-renderer oa-formats-gaf
-    oa-formats-hpi oa-formats-objects3d oa-formats-tnt oa-core-types oa-sim-model-runtime
+  PUBLIC oa-present oa-present-model oa-present-materials oa-present-renderer
+    oa-present-scene oa-formats-gaf oa-formats-hpi oa-formats-objects3d oa-formats-tnt oa-core-types oa-sim-model-runtime
   PRIVATE oa-base-geometry oa-base-game-math oa-options)
 target_compile_features(oa-present-gpu-world PUBLIC cxx_std_20)
 

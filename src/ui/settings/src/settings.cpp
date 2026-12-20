@@ -268,8 +268,8 @@ void Overlay::open_menu(const char* name, kit::Point size, kit::Point shift) {
     // A match already in progress keeps the game links hidden on the main menu too.
     request_.during_match = request_.during_match || f2_menu(panel) ||
                             panel == "singleplayerexitmenu" || panel == "multiplayerexitmenu";
-    if (request_.profile)
-        display_ = display_choices(oa::platform::preferences::load(*request_.profile));
+    if (hooks.settings || request_.profile)
+        display_ = display_choices(active_settings(hooks, request_.profile));
     switching_ = false;
     folder_request_ = false;
     atlas_request_ = false;
@@ -339,7 +339,15 @@ bool Overlay::refresh_settings(bool close) {
     const auto command = settings_->take_command();
     if (command == Dialog::library || command == Dialog::play) {
         show_menu();
-        return handle(command == Dialog::library ? Action::open_library : Action::confirm_switch);
+        if (command == Dialog::play)
+            return handle(Action::confirm_switch);
+        (void)handle(Action::open_library);
+        // Without the packages the Library has its Games section alone.
+        if (!model_->inputs.games.only_section) {
+            library::set_tab(*model_, settings_->library_tab());
+            layout();
+        }
+        return true;
     }
     if (command == Dialog::change || command == Dialog::change_ta) {
         const bool kingdoms = command == Dialog::change;
@@ -363,8 +371,7 @@ bool Overlay::refresh_settings(bool close) {
             }
         }
     } else if (command == Dialog::language_changed) {
-        if (hooks.apply_language)
-            hooks.apply_language(hooks.context);
+        language_changed_ = true;
     } else if (command == Dialog::key_bindings) {
         // Close Settings first. The page takes the next key, and this must not
         // fall through into a folder request.
@@ -554,14 +561,15 @@ bool Overlay::take_key_bindings_request() noexcept {
     return std::exchange(key_bindings_request_, false);
 }
 
+bool Overlay::take_language_change() noexcept {
+    return std::exchange(language_changed_, false);
+}
+
 bool Overlay::escape_opens_menu() const {
     if (settings_)
         return settings_->escape_opens_menu();
-    if (!request_.profile)
-        return false;
-    const auto saved = oa::platform::preferences::load(*request_.profile);
-    const auto key = saved.find("kingdoms.controls.escape");
-    return key != saved.end() && key->second == "1";
+    return (hooks.settings || request_.profile) &&
+           active_settings(hooks, request_.profile).settings.escape_opens_menu;
 }
 
 bool Overlay::open_settings() {
@@ -591,8 +599,7 @@ bool Overlay::handle(Action action) {
             .shared_game = request_.during_match &&
                            (panel == "f2menumultiplayer" || panel == "multiplayerexitmenu")
         };
-        const bool kingdoms_sections = panel == "mainmenu" || panel == "mainmenu1";
-        settings_->open(viewport_, fonts_.get(), details, request_, hooks, game, kingdoms_sections);
+        settings_->open(viewport_, fonts_.get(), details, request_, hooks, game, devices);
         return refresh_settings(false);
     }
     if (action == Action::confirm_switch) {

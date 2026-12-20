@@ -253,20 +253,26 @@ def saved_settings(game):
 
     command = [game, "--game", "kingdoms", "--headless-check", "--skip-intro", "--mute"]
     gear = click(612, 82)
-    controls = click(135, 178)
-    graphics = click(135, 235)
+    controls = click(135, 121)
+    graphics = click(135, 166)
     tab = tap("key", "tab")
     right = tap("key", "right")
     left = tap("key", "left")
-    # Tab from the section entry to the last Graphics row, below the fold.
-    renderer = graphics + tab * 7
-    # Leave Escape alone, show shortcuts, adjust both volumes, and silence
-    # the music and spoken acknowledgements.
-    sound = controls + tab * 2 + right + tab + right + tab + left + tab + left + tab + left
-    other = '"open-annihilation.renderer" "legacy-3d"'
+    # Tab from the section entry to the first Graphics row.
+    renderer = graphics + tab
+    # Pass the key layout's two buttons, show shortcuts, adjust both volumes,
+    # and silence the music and spoken acknowledgements.
+    sound = controls + tab * 3 + right + tab + right + tab + left + tab + left + tab + left
+    # The renderer is the choice both games share, and the unit limit is
+    # Total Annihilation's own.
+    other = '"open-annihilation.unit-limit" "1000"'
+    shared = '"open-annihilation.renderer" "software"'
+    # An earlier version kept this choice for Kingdoms alone. The first start moves it.
+    old = '"kingdoms.graphics.scaling" "whole"'
     with tempfile.TemporaryDirectory() as home:
         prefs = Path(home, "preferences.conf")
-        prefs.write_text(native_offline.preferences_text() + other + "\n", encoding="utf-8")
+        prefs.write_text(native_offline.preferences_text() + "\n".join((other, shared, old, "")),
+                         encoding="utf-8")
         # Shift+Tab starts at the gear. Space opens it, then focuses a control
         # without accepting. Page Down reveals the order switch.
         shift_down, shift_up = key(1073742049, 225)
@@ -275,7 +281,7 @@ def saved_settings(game):
         page_down = key(1073741902, 78)
         page_up = key(1073741899, 75)
         check(command, "keyboard navigation in Controls",
-              [back_tab, space, controls, space, page_down, page_up, controls + tab * 7 + left,
+              [back_tab, space, controls, space, page_down, page_up, controls + tab * 8 + left,
                click(518, 377)],
               None, "OA screen oa_settings", "OA screen mainmenu1", preferences_file=prefs)
         check(command, "accept controls and graphics",
@@ -294,9 +300,12 @@ def saved_settings(game):
         check(command, "start with saved renderer", [click(121, 298), click(563, 432)],
               None, "Renderer: hardware-2d (", preferences_file=prefs)
         saved = prefs.read_text(encoding="utf-8").splitlines()
-        for item in (other, r'"InterfaceOptions\\UseLeftClickIface" "0"',
-                     '"open-annihilation.kingdoms.settings.keys.show-on-buttons" "1"',
-                     '"open-annihilation.kingdoms.settings.renderer" "hardware-2d"',
+        if old in saved:
+            sys.exit(f"The old menu scaling was not moved in {saved}")
+        for item in (other, '"open-annihilation.menu-scaling" "whole-steps"',
+                     r'"InterfaceOptions\\UseLeftClickIface" "0"',
+                     '"open-annihilation.keys.show-on-buttons" "1"',
+                     '"open-annihilation.renderer" "hardware-2d"',
                      r'"SoundOptions\\SoundVolume" "33"', r'"MusicOptions\\MusicVolume" "63"',
                      r'"MusicOptions\\MusicOn" "0"', r'"SoundOptions\\SpeechFXOn" "0"'):
             if item not in saved:
@@ -382,10 +391,12 @@ def skirmish(game):
     # Sound and the renderer stay on the shared pages. Save and Load are in the
     # menu, so these presses hit the rows instead of walking them with Tab.
     options = click(88, 204)
+    # One turn of the wheel brings the effects slider into view.
+    over_settings = [dict(kind="pointer_move", x=333, y=242), dict(kind="wheel", dx=0, dy=-1)]
     with tempfile.TemporaryDirectory() as home:
         prefs = Path(home, "preferences.conf")
         check(command, "change sound and renderer from the battle menu",
-              [enter, click(563, 432), pause, options, click(400, 316), click(135, 166),
+              [enter, click(563, 432), pause, options, over_settings, click(400, 327), click(135, 166),
                click(355, 202), click(518, 377), leave, restart],
               None, "OA screen oa_settings", "OA screen f2menuskirmish",
               "F2Menu closed at tick 1.", "Renderer: hardware-2d (", preferences_file=prefs)
@@ -393,7 +404,7 @@ def skirmish(game):
         if r'"SoundOptions\\SoundVolume" "56"' not in saved:
             sys.exit(f"Missing accepted effects volume in {saved}")
         check(command, "cancel settings during a chapter",
-              [*darien_steps(), chapter, pause, options, click(260, 316), cancel, cancel,
+              [*darien_steps(), chapter, pause, options, over_settings, click(260, 327), cancel, cancel,
                pause, leave, main_menu],
               None, "OA screen oa_settings", "OA screen f2menusingleplayer",
               "F2Menu closed at tick 1.", "F2Menu closed at tick 2.", "OA screen mainmenu1",
@@ -458,6 +469,163 @@ def skirmish(game):
                 sys.exit(f"Skirmish rectangle at {x},{y} has digest {actual}, expected {expected}")
 
 
+def dialog_steps():
+    """The events that open Settings from the main menu and from a battle's menu."""
+    from battle_steps import click, key
+
+    # Settings lists Controller once a controller has been used.
+    gear = [tap("pad", "right"), click(612, 82)]
+    battle = [tap("pad", "right"), click(121, 298), click(563, 432), key(1073741882, 58),
+              click(88, 204)]
+    return gear, battle
+
+
+def one_dialog(game):
+    """Settings from the main menu and from a battle differ only in what lies behind them."""
+    from battle_steps import check, click
+
+    command = [game, "--game", "kingdoms", "--headless-check", "--skip-intro", "--mute"]
+    # The pointer ends outside the dialog, since each screen draws its own.
+    aside = [dict(kind="pointer_move", x=5, y=5)]
+    language = click(153, 223)
+    shown = {}
+    for page, steps in (("controls", []), ("language list", [language, click(338, 195)])):
+        for entry, opening in zip(("mainmenu1", "f2menuskirmish"), dialog_steps()):
+            taken = []
+            check(command, f"{page} from {entry}", [*opening, *steps, aside, []],
+                  None, "OA screen oa_settings", snapshot=True, pictures=taken)
+            header = b"P6\n640 480\n255\n"
+            if not taken or not taken[0].startswith(header):
+                sys.exit(f"No 640x480 picture of {page} from {entry}")
+            pixels = taken[0][len(header):]
+            rows = [pixels[3 * (640 * y + 80):3 * (640 * y + 560)] for y in range(78, 402)]
+            shown[page, entry] = b"".join(rows), pixels
+        menu, battle = (shown[page, entry] for entry in ("mainmenu1", "f2menuskirmish"))
+        if menu[0] != battle[0]:
+            sys.exit(f"The dialog's {page} differ between the main menu and a battle")
+        if menu[1] == battle[1]:
+            sys.exit(f"Both pictures of {page} show the same screen behind the dialog")
+    if shown["controls", "mainmenu1"][0] == shown["language list", "mainmenu1"][0]:
+        sys.exit("The language list did not open")
+    # The dialog's own words follow the language too, so its Controls page
+    # reads differently when Settings opens again.
+    gear, accept = dialog_steps()[0], click(518, 377)
+    again = {}
+    for chosen, steps in (("no change", []), ("German", [click(338, 195), click(277, 244)])):
+        taken = []
+        check(command, f"Settings again after {chosen}",
+              [*gear, language, *steps, accept, click(612, 82), click(135, 121), aside, []],
+              None, "OA screen oa_settings", snapshot=True, pictures=taken)
+        again[chosen] = taken[0]
+    if again["no change"] == again["German"]:
+        sys.exit("Settings kept its words after a change of language")
+    print("Settings is one dialog from mainmenu1 and f2menuskirmish")
+
+
+def shared_choices(game):
+    """Choose a language on both menus, then find it and the left hand in Total Annihilation."""
+    import threading
+    import time
+
+    import check_native_automation as automation
+    import check_native_automation_settings as ta_settings
+    from battle_steps import click
+
+    gear, battle = dialog_steps()
+
+    def choose_language(y):
+        return [click(153, 223), click(338, 195), click(277, y), click(518, 377)]
+
+    # Left-handed is the fourth row from the end of Controller.
+    wheel = [dict(kind="pointer_move", x=333, y=242)]
+    wheel += [dict(kind="wheel", dx=0, dy=-1)] * 40 + [dict(kind="wheel", dx=0, dy=1)]
+    over_battle = [dict(kind="pointer_move", x=121, y=298)]
+    steps = [*gear, click(153, 159), wheel, click(537, 154), *choose_language(276), over_battle, [],
+             *battle[1:], *choose_language(244), click(256, 204), click(256, 200), over_battle, [],
+             click(6, 384), click(478, 289)]
+    expected = ["OA screen oa_settings", "Interface language french", "Help line: Escarmouche",
+                "OA screen f2menuskirmish", "OA screen oa_settings", "Interface language german",
+                "OA screen mainmenu1", "Help line: Gefecht spielen", "OA screen oa_confirm_switch"]
+    with tempfile.TemporaryDirectory() as home:
+        root = Path(home)
+        script = root / "input.json"
+        script.write_text(json.dumps({"steps": [
+            dict(frame=frame, events=events) for frame, events in enumerate(steps, 2) if events
+        ]}), encoding="utf-8")
+        prefs = root / "preferences.conf"
+        prefs.write_text(native_offline.preferences_text() +
+                         '"open-annihilation.last-game" "kingdoms"\n', encoding="utf-8")
+        fark = root / "automation.json"
+        env = dict(os.environ, HOME=home, XDG_DATA_HOME=str(root / "offline-data"),
+                   XDG_CONFIG_HOME=str(root / "config"), SDL_VIDEO_DRIVER="dummy",
+                   SDL_AUDIO_DRIVER="dummy", SDL_RENDER_DRIVER="software")
+        process = subprocess.Popen(
+            [game, "--game-dir", env["OA_GAME_DIR"], "--skip-intro", "--mute", "--fark",
+             "--fark-file", str(fark), "--resolution", "640x480", "--preferences-file", str(prefs),
+             "--input-events", str(script)],
+            cwd=root, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+            encoding="utf-8", errors="replace")
+        lines = []
+        reader = threading.Thread(target=lambda: lines.extend(process.stdout), daemon=True)
+        reader.start()
+        client = None
+        try:
+            deadline = time.monotonic() + 90
+            while not fark.is_file():
+                if process.poll() is not None or time.monotonic() > deadline:
+                    raise automation.AutomationFailure("Total Annihilation did not start")
+                time.sleep(0.05)
+            endpoint = json.loads(fark.read_text(encoding="utf-8"))
+            client = automation.Client(endpoint["address"])
+            client.sock.settimeout(60)
+            if not client.request("hello", versions=[1], client="settings",
+                                  token=endpoint["token"]).get("ok"):
+                raise automation.AutomationFailure("The endpoint refused the check")
+            while client.request("screen").get("screen") != "main_menu":
+                if time.monotonic() > deadline:
+                    raise automation.AutomationFailure("Total Annihilation showed no main menu")
+                time.sleep(0.05)
+            report = "".join(lines)
+            place = 0
+            for fact in expected:
+                place = report.find(fact, place)
+                if place < 0:
+                    raise automation.AutomationFailure(f"Missing {fact!r} in its place")
+                place += len(fact)
+            # Total Annihilation lists Controller on the same rule.
+            used = client.request("input", expect_screen="main_menu",
+                                  events=[dict(kind=kind, button="lb")
+                                          for kind in ("pad_down", "pad_up")])
+            if not used.get("ok"):
+                raise automation.AutomationFailure(f"The controller was refused: {used}")
+            ta_settings.click(client, "oa.settings-button")
+            ta_settings.wait_control(client, "oa.settings.nav.language")
+            ta_settings.click(client, "oa.settings.nav.language")
+            ta_settings.wait_control(client, "oa.settings.language",
+                                     lambda control: control.get("text") == "Deutsch")
+            ta_settings.click(client, "oa.settings.nav.controller")
+            ta_settings.wait_control(client, "oa.settings.pad-left-handed.on",
+                                     lambda control: control.get("checked"))
+            client.send_raw(automation.encode({"id": client.next_id + 1, "op": "quit"}))
+            if process.wait(timeout=60):
+                raise automation.AutomationFailure(f"The run ended with {process.returncode}")
+        except Exception as problem:
+            process.kill()
+            process.wait()
+            reader.join(timeout=5)
+            sys.exit(f"{problem}\n{''.join(lines)[-4000:]}")
+        finally:
+            if client is not None:
+                client.close()
+        saved = prefs.read_text(encoding="utf-8")
+        for item in ('"open-annihilation.language" "de"', '"open-annihilation.pad-left-handed" "1"'):
+            if item not in saved.splitlines():
+                sys.exit(f"Missing {item} in {saved}")
+        if "open-annihilation.kingdoms." in saved:
+            sys.exit(f"Kingdoms kept a setting of its own in {saved}")
+    print("Both menus change language, and Total Annihilation shows the same choices")
+
+
 def main():
     """Use SDL for the locked run and headless dispatch for a full switch."""
     locked = "--locked" in sys.argv
@@ -467,6 +635,9 @@ def main():
     if locked:
         skirmish(sys.argv[1])
         saved_settings(sys.argv[1])
+        one_dialog(sys.argv[1])
+    else:
+        shared_choices(sys.argv[1])
     demo = os.environ.get("OA_KINGDOMS_DEMO_DIR")
     if not locked and demo and (Path(demo) / "demo.hpi").is_file():
         play_demo(sys.argv[1], Path(demo) / "demo.hpi")

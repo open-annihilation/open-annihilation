@@ -21,6 +21,7 @@
 #include "match_models.hpp"
 #include "oa/app/shell/render_host.hpp"
 #include "render_run.hpp"
+#include "world_bands.hpp"
 #include "world_draws.hpp"
 
 #include "oa/core/map_plot.h"

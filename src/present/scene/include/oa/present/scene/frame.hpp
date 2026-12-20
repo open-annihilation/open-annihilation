@@ -1,0 +1,506 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The battlefield's draws of one frame, as a game's planner hands them to
+// the backend that draws them. The planner works the frame out first and the
+// backend then reads it, changing nothing. No member names a record of one
+// game's simulation: what a game's own rasteriser needs besides lies in a
+// type of that game derived from Frame, and a shared backend takes a
+// const Frame& alone.
+#pragma once
+
+#include "oa/formats/gaf.hpp"
+#include "oa/formats/objects3d.hpp"
+#include "oa/sim/sprite_animation.hpp"
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+#include <memory>
+#include <optional>
+#include <span>
+#include <vector>
+
+namespace oa::present::scene {
+
+/// A place in the world or a step through it, each part 16.16 fixed point:
+/// map pixels across, height, and map pixels down.
+using FixedPoint = oa::formats::objects3d::FixedVector3;
+
+/// Red, green and blue, 8 bits each. A game whose colours hold fewer bits
+/// widens them here, and gets the same ones back when it narrows them.
+using Rgb = std::array<uint8_t, 3>;
+
+/// A pixel of the frame, or a map pixel counted from the frame's first.
+struct FramePoint {
+    int32_t x{};
+    int32_t y{};
+};
+
+/// A turn of an object's points, in 65536ths of a whole turn about each axis:
+/// xy first, then yz, then xz.
+struct Turn {
+    int16_t xy{};
+    int16_t xz{};
+    int16_t yz{};
+};
+
+/// What one draw of the battlefield is; Draw::index names it in the list of
+/// its kind.
+enum class DrawKind : uint8_t {
+    /// What a game's rasteriser draws in a working picture of its own goes to
+    /// the frame, when that picture holds any. A backend without one passes
+    /// it over.
+    commit,
+    commit_always,  ///< the same, whatever the working picture holds
+    pixel_square,   ///< a square of one colour (Frame::squares)
+    sprite,         ///< a picture in its own colours (Frame::sprites)
+    blended_sprite, ///< one mixed half and half with what is under it (Frame::sprites)
+    lit_sprite,     ///< a flash, lighting what is under it (Frame::sprites)
+    line,           ///< a line of one colour (Frame::lines), in frame pixels
+    selection_line, ///< a selection box's line (Frame::lines), in map pixels
+    model,          ///< a unit or a 3D feature (Frame::meshes)
+    projectile,     ///< a projectile's 3D object (Frame::projectiles)
+    debris,         ///< a debris piece (Frame::debris)
+    fragment,       ///< a shatter fragment (Frame::fragments)
+    lens,           ///< a projectile's lens (Frame::lenses)
+};
+
+/// One draw of the battlefield.
+struct Draw {
+    DrawKind kind{};
+    uint32_t index{}; ///< its place in its kind's list; unused for the commits
+};
+
+/// A particle's square, already clipped to the frame: the rows from `top` up
+/// to `bottom` and the columns from `left` up to `right`.
+struct SquareDraw {
+    int32_t left{};
+    int32_t top{};
+    int32_t right{};
+    int32_t bottom{};
+    Rgb color{};
+    /// The mark a game's 16-bit colour carries beside its 15 bits of colour,
+    /// for a game whose rasteriser passes over a point without it. Widening
+    /// the colour to Rgb keeps the 15 bits and not the mark.
+    bool marked{};
+};
+
+/// A particle's place in the world, for a camera that can turn: one for each
+/// of Frame::squares, in their order.
+struct ParticleDraw {
+    FixedPoint position{};
+    Rgb color{};
+    bool emissive{};
+    bool marked{}; ///< as SquareDraw::marked
+};
+
+/// A picture drawn at a place on the battlefield.
+struct SpriteDraw {
+    /// The rendered picture. Its width, height and origin are the ones it was
+    /// rendered with, so a layer that reaches past the file's record is drawn
+    /// whole.
+    const oa::formats::gaf::RenderedFrame* frame{};
+    /// Where the picture's origin lies, in map pixels from the frame's first,
+    /// raised by its height.
+    FramePoint place{};
+    /// A feature's shadow, drawn as dark as Frame::shadow_level.
+    bool shadow{};
+    /// A feature's picture, cut off where the map ends
+    /// (Frame::shown_map_width), so that nothing of it lies on the black past
+    /// the map's edges.
+    bool on_map{};
+    /// A low feature or a shadow, which a camera that can turn lays on the
+    /// ground; a standing feature keeps its upright cutout.
+    bool terrain_decal{};
+    /// The feature's or the effect's place in the world, for a camera that
+    /// can turn.
+    std::optional<FixedPoint> world_position{};
+    /// An explosion, which may need clearance above the ground at its impact.
+    bool surface_effect{};
+    /// A size and an opacity of the picture's own, for the compact effects of
+    /// rapid fire.
+    float effect_scale{1};
+    float effect_opacity{1};
+    /// Effect art to be filtered; scenery keeps its own pixels.
+    bool soft_effect{};
+    /// An explosion's picture or flash, which keeps its colours under water.
+    bool explosion{};
+    /// What the picture is kept under on a card's pages: the same for the
+    /// same picture from frame to frame, and never the same for two pictures
+    /// of one match.
+    uint64_t key{};
+};
+
+/// How strongly a frame's explosion flashes light what is under them.
+enum class FlashStrength : uint8_t {
+    full,    ///< about twice as bright at the centre
+    reduced, ///< about one and a half times as bright at the centre
+};
+
+/// Frame::shadow_level at which shadows are as dark as the game draws them.
+inline constexpr uint32_t shadow_full_level = 64;
+
+/// A line of one colour between two pixels, both drawn: pixels of the frame
+/// for DrawKind::line, map pixels from the camera for
+/// DrawKind::selection_line.
+struct LineDraw {
+    int32_t x0{};
+    int32_t y0{};
+    int32_t x1{};
+    int32_t y1{};
+    Rgb color{};
+    bool marked{}; ///< as SquareDraw::marked
+};
+
+/// A unit shown as a dot of its owner's colour, drawn without its model.
+struct MarkerDraw {
+    uint32_t id{};         ///< the unit's number; 0 names no unit, and nothing is drawn
+    uint8_t owner{};       ///< the player who owns it
+    FixedPoint position{}; ///< where the frame shows it
+};
+
+/// A picture a model's faces are covered with, as palette indices from its
+/// top-left corner, a row after another. Its address names it for as long as
+/// the match lives.
+struct FacePicture {
+    const uint8_t* indices{}; ///< null for a picture that cannot be drawn
+    int32_t width{};
+    int32_t height{};
+};
+
+// Bits of MeshFace::flags. A backend passes over the others, which a game
+// may keep there.
+inline constexpr uint32_t face_colored = 0x1;  ///< filled with MeshFace::color
+inline constexpr uint32_t face_animated = 0x2; ///< shows a picture of MeshFace::sequence
+inline constexpr uint32_t face_team = 0x4;     ///< shows the picture of the owner's team colour
+
+/// One face of a model's object, with what covers it.
+struct MeshFace {
+    uint32_t primitive{}; ///< its place among the object's primitives, which name its corners
+    uint32_t flags{};     ///< face_* bits
+    uint8_t color{};
+    const FacePicture* picture{};            ///< the one picture it shows; null with a sequence
+    std::span<const FacePicture> sequence{}; ///< the pictures it runs through, or one a team
+    /// Which of the sequence is running; null for a sequence of one picture a
+    /// team.
+    const oa::sim::sprite_animation::Cursor* cursor{};
+};
+
+/// The faces of a model's object, in the order they draw.
+struct MeshObject {
+    std::span<const MeshFace> faces{};
+    bool skips_first{}; ///< the first is the ground plate the object is picked by, never drawn
+};
+
+/// A model and what covers its faces, filled once when a game readies the
+/// model for drawing.
+struct MeshModel {
+    const oa::formats::objects3d::Model* model{};
+    /// Tells the model from another made later at its address, and a freed
+    /// model from a live one, without keeping it alive.
+    std::weak_ptr<const oa::formats::objects3d::Model> owner{};
+    std::span<const MeshObject> objects{}; ///< one for each of the model's objects
+};
+
+// Bits of MeshPiece::flags.
+inline constexpr uint8_t piece_visible = 0x1; ///< drawn
+inline constexpr uint8_t piece_cached = 0x2;  ///< held by the mesh's own picture (MeshDraw::image)
+inline constexpr uint8_t piece_lit = 0x4;     ///< its faces take the light, where the mesh is lit
+
+/// One piece of a posed model.
+struct MeshPiece {
+    uint32_t object{}; ///< the model's object it is
+    uint8_t flags{};   ///< piece_* bits
+    /// The object's vertices as the pose places them, counted from the
+    /// model's position.
+    std::span<const FixedPoint> points{};
+};
+
+/// The picture a game keeps of a model at its pose, in palette indices from
+/// its top-left corner, a row after another.
+struct MeshPicture {
+    const uint8_t* indices{}; ///< null where the game draws the model piece by piece
+    /// The height each pixel shows, laid out as the indices are; null for a
+    /// picture whose pieces cover each other in the order they draw.
+    const uint8_t* depth{};
+    uint8_t key{}; ///< the index of a pixel the model leaves empty
+    int32_t width{};
+    int32_t height{};
+    int32_t origin_x{}; ///< the pixel the model's position lies on
+    int32_t origin_y{};
+    uint32_t revision{}; ///< changes each time the game draws the picture again
+    bool current{};      ///< it shows every piece where the mesh has it
+};
+
+/// What a model's shadow on the ground is shaped as.
+enum class ShadowShape : uint8_t {
+    none,    ///< the model casts none
+    outline, ///< the model's own outline, straight down
+    leaning, ///< the outline leaning away from the light, a quarter of each point's height
+};
+
+/// A leaning shadow as the game drew it: a row-RLE stream
+/// (oa/present/rle.hpp) whose every written pixel is darkened.
+struct ShadowPicture {
+    std::span<const uint8_t> rows{}; ///< empty where the game drew none
+    int32_t width{};
+    int32_t height{};
+    int32_t origin_x{};
+    int32_t origin_y{};
+};
+
+/// A model's shadow.
+struct MeshShadow {
+    ShadowShape shape{};
+    /// An outline's points at this height of the model's depth plane or
+    /// below are left out, being under the ground or the water; -1 keeps all.
+    int32_t clear_up_to{-1};
+    int32_t ground{}; ///< the height of the ground it falls on, map pixels
+    bool softens{};   ///< its edge softens with the model's height: an aircraft's
+    ShadowPicture picture{};
+};
+
+// What BuildBands makes of a depth besides a colour.
+inline constexpr int32_t band_keep = -1;  ///< it shows as it is
+inline constexpr int32_t band_clear = -2; ///< it does not show
+
+/// A line that sweeps along the ground over a model being built: the visible
+/// surfaces whose ground point, in pixels from the model's position measured
+/// along the axis, lies from low up to high take `colour`, whatever their
+/// height. Between sweeps the strip is empty, low and high the same.
+struct BuildScan {
+    float axis_x{}; ///< the axis on the map: east is +x
+    float axis_z{}; ///< south is +z
+    float low{};
+    float high{}; ///< first coordinate beyond the strip
+    uint8_t colour{};
+};
+
+/// How a model being built shows: the depths from band_low up to band_end
+/// take `band`, those below `below` and those from band_end up `above`, each
+/// a palette entry, band_keep or band_clear; then the strip that sweeps over
+/// it (`scan`), and the model outlined in `outline`.
+struct BuildBands {
+    uint8_t band_low{};
+    uint8_t band_end{};
+    int32_t below{band_keep};
+    int32_t band{band_keep};
+    int32_t above{band_keep};
+    uint8_t outline{};               ///< palette entry
+    std::optional<BuildScan> scan{}; ///< the sweep along the ground; none as it climbs
+};
+
+/// A unit or a 3D feature, posed.
+struct MeshDraw {
+    uint32_t id{};            ///< the unit's number, which caches its pictures
+    uint32_t type{};          ///< the number of the unit's type
+    uint8_t owner{};          ///< the player who owns it
+    uint8_t team{};           ///< the team colour it wears
+    const MeshModel* model{}; ///< null for nothing to draw
+    const void* pose{};       ///< whose pose it has: the same from frame to frame
+    uint64_t pose_revision{}; ///< changes each time that pose is worked out again
+    uint32_t first_piece{};   ///< its pieces in Frame::mesh_pieces (pieces_of)
+    uint32_t piece_count{};
+    std::vector<MeshDraw> carried{}; ///< what it carries, drawn with it
+    FixedPoint position{};
+    Turn turn{};
+    MeshPicture image{};
+    MeshShadow shadow{};
+    std::optional<BuildBands> build{}; ///< how it shows while it is built; none once it is
+    bool drawn{};                      ///< false for one its carrier draws
+    bool still{};                      ///< its running textures show their first picture
+    bool lit{};                        ///< its pieces marked piece_lit are shaded by the light
+    bool structure{};                  ///< a building
+    bool own{};                        ///< the viewer's, shown under water
+    bool digger{};                     ///< its lower part lies under the ground
+    bool floats{};                     ///< a ship
+    bool hovers{};                     ///< a hovercraft
+    bool flies{};                      ///< an aircraft
+    bool translucent{};                ///< drawn half and half with what is under it
+    bool plain{};                      ///< drawn from its own faces, never from a stand-in for them
+    bool on_map{};                     ///< as SpriteDraw::on_map
+    bool scenery{}; ///< not a unit of the match: a feature, or a building being placed
+};
+
+/// An object of a model drawn by itself, turned.
+struct ObjectPart {
+    const oa::formats::objects3d::Object* object{}; ///< its corners; null for none
+    MeshObject faces{};
+    Turn turn{};
+};
+
+/// A projectile's 3D object, over its shadow on the ground.
+struct ProjectileDraw {
+    ObjectPart body{};
+    ObjectPart child{};        ///< a missile's flame, while it burns
+    FixedPoint position{};     ///< counted from the camera
+    FramePoint shadow_place{}; ///< where the shadow's origin lies
+    bool shadow{};             ///< the shadow is drawn
+};
+
+/// A piece thrown off a unit.
+struct DebrisDraw {
+    ObjectPart body{};
+    FixedPoint origin{}; ///< its place in the world
+    uint8_t team{};      ///< the team colour it wears
+};
+
+/// Points of a shatter fragment: a slab of six faces.
+inline constexpr std::size_t fragment_points = 8;
+
+/// A shatter fragment: a slab broken from a face of a unit, every side of it
+/// covered as that face was.
+struct FragmentDraw {
+    std::array<FixedPoint, fragment_points> points{};
+    MeshFace face{};
+    Turn spin{};
+    FixedPoint position{}; ///< counted from the camera
+    uint8_t team{};        ///< the team colour it wears
+};
+
+/// A rectangle of the frame's pixels: the columns from `left` up to `right`
+/// and the rows from `top` up to `bottom`.
+struct FrameArea {
+    int32_t left{};
+    int32_t top{};
+    int32_t right{};
+    int32_t bottom{};
+};
+
+/// The part of the map a frame shows, and where its draws may lie.
+struct View {
+    int32_t camera_x{}; ///< the map pixel under the frame's top-left corner
+    int32_t camera_y{};
+    /// How far into its map pixel the frame's first column starts, in 16.16
+    /// parts of the scene's step, which the pictures are laid on the ground
+    /// with; and its first row.
+    uint32_t phase_x{};
+    uint32_t phase_y{};
+    float scale{1.0F}; ///< frame pixels per map pixel
+    int32_t width{};   ///< the frame's pixels across
+    int32_t height{};  ///< and down
+    FrameArea clip{};  ///< the pixels that show the world, which every draw keeps to
+    /// The pixels that show the map rather than the black past its edges,
+    /// which the draws marked `on_map` keep to.
+    FrameArea shown_map{
+        std::numeric_limits<int32_t>::min(),
+        std::numeric_limits<int32_t>::min(),
+        std::numeric_limits<int32_t>::max(),
+        std::numeric_limits<int32_t>::max()
+    };
+    int32_t sea_level{}; ///< the height of the sea, map pixels
+};
+
+/// Map pixels along a side of a fog tile.
+inline constexpr int32_t fog_tile_pixels = 32;
+
+// Bits of a fog tile's corners (FogTile).
+inline constexpr uint8_t fog_corner_top_left = 0x01;
+inline constexpr uint8_t fog_corner_top_right = 0x02;
+inline constexpr uint8_t fog_corner_bottom_left = 0x04;
+inline constexpr uint8_t fog_corner_bottom_right = 0x08;
+inline constexpr uint8_t fog_mask_full = 0x0f; ///< every corner
+
+/// One tile of the fog, by which of its corners it hides: fog_corner_* bits.
+struct FogTile {
+    uint8_t unmapped{}; ///< the corners the viewer never saw, black
+    uint8_t unseen{};   ///< the corners out of sight now, greyed
+};
+
+/// The shape a game cuts a partly hidden tile to, a row of its map pixels
+/// after another.
+struct FogShape {
+    std::array<uint8_t, fog_tile_pixels * fog_tile_pixels> index{};  ///< palette indices
+    std::array<uint8_t, fog_tile_pixels * fog_tile_pixels> opaque{}; ///< 0 where it hides nothing
+};
+
+/// The fog of war over a frame: a grid of tiles half a sight cell off the
+/// sight grid, so that a tile's corners lie at the middles of four cells.
+struct FogDraw {
+    int32_t width{}; ///< tiles across
+    int32_t height{};
+    /// The sight cell in whose middle the first tile's top-left corner lies.
+    int32_t first_cell_x{};
+    int32_t first_cell_z{};
+    int32_t offset_x{}; ///< where the first tile lies from the camera, map pixels, -31 to 0
+    int32_t offset_z{};
+    /// Which variant of its shape a tile takes: its row, its column and this,
+    /// added, modulo the variants.
+    int32_t variant_phase{};
+    int32_t camera_x{}; ///< the map pixel the grid was built for
+    int32_t camera_y{};
+    std::span<const FogTile> tiles{}; ///< a row after another; empty for a frame without fog
+    /// The shapes of the tiles hidden in part: the black ones' and then the
+    /// greyed ones', each variant after another, each with a shape for every
+    /// corner mask from 1 to 14. Empty where such a tile fades across instead.
+    std::span<const FogShape> shapes{};
+    bool dithered{}; ///< every other pixel out of sight is cleared, and none greyed
+
+    /// Returns the tile at a column and row.
+    ///
+    /// @param column 0 to width - 1
+    /// @param row 0 to height - 1
+    /// @return the tile; the position is not checked
+    [[nodiscard]] const FogTile& at(int32_t column, int32_t row) const noexcept {
+        return tiles
+            [static_cast<std::size_t>(row) * static_cast<std::size_t>(width) +
+             static_cast<std::size_t>(column)];
+    }
+};
+
+/// The battlefield's draws of one frame.
+///
+/// Whatever a draw points at stays valid and unchanged until the planner
+/// clears the frame.
+struct Frame {
+    View view{};
+    std::vector<Draw> draws; ///< in the order they draw, the last over the others
+    /// How many of the draws, from the first, come before the ground pass:
+    /// the effects and features lying on the ground, such as the metal
+    /// patches, which draw before any unit or standing feature, so that every
+    /// unit's shadow falls over them. A frame that does not mark it leaves it
+    /// at 0: every draw comes after those shadows.
+    std::size_t ground_pass_start{};
+    /// How dark the frame's shadows are drawn, from 0 for none to
+    /// shadow_full_level.
+    uint32_t shadow_level{shadow_full_level};
+    FlashStrength flash_strength{FlashStrength::full};
+    /// The map the view shows, in map pixels across and down from its
+    /// top-left corner, where the draws marked `on_map` are cut off.
+    int32_t shown_map_width{};
+    int32_t shown_map_height{};
+    /// Pixels across and down a line (DrawKind::line) is drawn thick, so that
+    /// it stays visible once the frame is reduced to the screen.
+    int32_t line_thickness{1};
+    /// The picture a shot's shadow is darkened by (ProjectileDraw::shadow);
+    /// null where shots cast none.
+    const oa::formats::gaf::RenderedFrame* projectile_shadow{};
+    FogDraw fog{}; ///< drawn over the frame's draws
+    std::vector<SquareDraw> squares;
+    std::vector<SpriteDraw> sprites;
+    std::vector<LineDraw> lines;
+    /// The squares' places in the world. They have no entry in `draws`.
+    std::vector<ParticleDraw> spatial_particles;
+    /// Units shown as dots. They have no entry in `draws`.
+    std::vector<MarkerDraw> unit_markers;
+    std::vector<MeshDraw> meshes;
+    std::vector<MeshPiece> mesh_pieces; ///< the pieces of `meshes` and of what they carry
+    std::vector<ProjectileDraw> projectiles;
+    std::vector<DebrisDraw> debris;
+    std::vector<FragmentDraw> fragments;
+    std::vector<FramePoint> lenses; ///< the centres of the projectiles' lenses, frame pixels
+};
+
+/// Returns the pieces of one of a frame's models.
+///
+/// @param frame the frame
+/// @param mesh one of its meshes, or one it carries
+/// @return the pieces, in the game's own order
+[[nodiscard]] inline std::span<const MeshPiece>
+pieces_of(const Frame& frame, const MeshDraw& mesh) noexcept {
+    return std::span(frame.mesh_pieces).subspan(mesh.first_piece, mesh.piece_count);
+}
+
+} // namespace oa::present::scene

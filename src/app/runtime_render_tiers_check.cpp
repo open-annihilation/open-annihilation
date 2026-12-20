@@ -674,7 +674,7 @@ std::vector<uint8_t> flash_cover(
 /// whole-number zoom.
 ///
 /// @param list the frame's draws
-/// @param grid the fog grid the frame drew its fog from
+/// @param grid the fog the frame drew
 /// @param quads the painters' quads, in pixels of the battlefield layer
 /// @param field the battlefield on the frame
 /// @param zoom the frame's zoom
@@ -684,7 +684,7 @@ std::vector<uint8_t> flash_cover(
 /// @return one byte a pixel of the frame, set where the card's own draws lie
 std::vector<uint8_t> card_draw_mask(
     const WorldDrawList& list,
-    const wr::FogGrid& grid,
+    const oa::present::scene::FogDraw& grid,
     std::span<const FullWorldQuad> quads,
     const Area& field,
     float zoom,
@@ -790,13 +790,13 @@ std::vector<uint8_t> card_draw_mask(
             mark_region(list.models[draw.index].plan.region);
             break;
         case WorldDrawKind::projectile:
-            mark_region(list.projectiles[draw.index].region);
+            mark_region(list.projectile_rasters[draw.index].region);
             break;
         case WorldDrawKind::debris:
-            mark_region(list.debris[draw.index].region);
+            mark_region(list.debris_rasters[draw.index].region);
             break;
         case WorldDrawKind::fragment:
-            mark_region(list.fragments[draw.index].region);
+            mark_region(list.fragment_rasters[draw.index].region);
             break;
         case WorldDrawKind::lens: {
             const auto& centre = list.lenses[draw.index];
@@ -1381,7 +1381,7 @@ int Runtime::check_render_tiers() {
             const std::vector<uint8_t> mask = enlarged_mask(
                 card_draw_mask(
                     match_models().draws,
-                    full_->fog.grid,
+                    match_models().draws.fog,
                     full_->world_quads,
                     battlefield(),
                     1.0F,
@@ -2598,7 +2598,7 @@ void Runtime::check_full_render_tier(
     const auto card_mask = [&](float zoom, const renderer::Surface& read) {
         return card_draw_mask(
             match_models().draws,
-            full_->fog.grid,
+            match_models().draws.fog,
             full_->world_quads,
             battlefield(),
             zoom,
@@ -2615,7 +2615,7 @@ void Runtime::check_full_render_tier(
             flash_cover(match_models().draws, battlefield(), zoom, read.width, read.height);
         const auto others = card_draw_mask(
             match_models().draws,
-            full_->fog.grid,
+            match_models().draws.fog,
             full_->world_quads,
             battlefield(),
             zoom,
@@ -4614,33 +4614,13 @@ void Runtime::check_full_models(const fs::path& report_directory) {
         fail("the card executor cannot open on the renderer: " + executor.error());
     full::ModelStage stage;
     stage.set_palette(models.display.palette, 1.0F);
-    oa::formats::gaf::RenderedFrame shadow_sprite;
-    const oa::Sprite& shadow = models.projectile_shadow;
-    if (shadow.data != nullptr && shadow.width != 0 && shadow.height != 0) {
-        shadow_sprite.width = shadow.width;
-        shadow_sprite.height = shadow.height;
-        shadow_sprite.origin_x = shadow.origin_x;
-        shadow_sprite.origin_y = shadow.origin_y;
-        shadow_sprite.transparency_index = shadow.key;
-        const auto size = static_cast<std::size_t>(shadow.width) * shadow.height;
-        const auto* pixels = static_cast<const uint8_t*>(shadow.data);
-        shadow_sprite.pixels.assign(pixels, pixels + size);
-        shadow_sprite.coverage.resize(size);
-        for (std::size_t i = 0; i < size; ++i)
-            shadow_sprite.coverage[i] = pixels[i] != shadow.key ? 1 : 0;
-    }
-    const oa::World& world = match_->world().record;
+    // The processor's frame was planned without them.
+    describe_meshes(models.draws, models.renderer);
     full::ModelFrameInputs inputs;
     inputs.draws = &models.draws;
-    inputs.world = &world;
-    inputs.library = &models.library;
     inputs.shade = picture_colours(oa::present::PictureUse::unit).shade;
-    inputs.graphics_flags = models.renderer.graphics_flags;
-    inputs.build_pulse_tick = models.renderer.tick - models.renderer.build_pulse_lag;
-    std::copy_n(models.renderer.team_colors, full::team_colour_players, inputs.team_colors.begin());
     inputs.light = render_profile().model.light;
     inputs.light_scale = render_profile().model.light_scale;
-    inputs.projectile_shadow = shadow_sprite.width != 0 ? &shadow_sprite : nullptr;
     full::SceneView view;
     view.zoom = 1.0F;
     view.camera_x = models.renderer.camera_x;
@@ -4889,23 +4869,23 @@ void Runtime::check_full_overlays(
 
     const auto fog_tiles = [&](float zoom) {
         std::vector<TileArea> tiles;
-        const auto& fog = full_->fog;
-        if (fog.grid.tiles.empty())
+        const auto& fog = match_models().draws.fog;
+        if (fog.tiles.empty())
             return tiles;
         const Area field = battlefield();
         const double span = wr::fog_cell_pixels * static_cast<double>(zoom);
-        for (int32_t row = 0; row < fog.grid.height; ++row)
-            for (int32_t column = 0; column < fog.grid.width; ++column) {
-                const double x = field.x + (fog.grid.offset_x + column * wr::fog_cell_pixels) *
+        for (int32_t row = 0; row < fog.height; ++row)
+            for (int32_t column = 0; column < fog.width; ++column) {
+                const double x = field.x + (fog.offset_x + column * wr::fog_cell_pixels) *
                                                static_cast<double>(zoom);
-                const double y = field.y + (fog.grid.offset_z + row * wr::fog_cell_pixels) *
+                const double y = field.y + (fog.offset_z + row * wr::fog_cell_pixels) *
                                                static_cast<double>(zoom);
                 // The pixels whose centres the tile covers.
                 const int x0 = static_cast<int>(std::ceil(x - 0.5));
                 const int y0 = static_cast<int>(std::ceil(y - 0.5));
                 const int x1 = static_cast<int>(std::ceil(x + span - 0.5));
                 const int y1 = static_cast<int>(std::ceil(y + span - 0.5));
-                tiles.push_back({{x0, y0, x1 - x0, y1 - y0}, fog.grid.at(column, row)});
+                tiles.push_back({{x0, y0, x1 - x0, y1 - y0}, fog.at(column, row)});
             }
         return tiles;
     };
@@ -5026,13 +5006,13 @@ void Runtime::check_full_overlays(
                 mark_region(list.models[draw.index].plan.region);
                 break;
             case WorldDrawKind::projectile:
-                mark_region(list.projectiles[draw.index].region);
+                mark_region(list.projectile_rasters[draw.index].region);
                 break;
             case WorldDrawKind::debris:
-                mark_region(list.debris[draw.index].region);
+                mark_region(list.debris_rasters[draw.index].region);
                 break;
             case WorldDrawKind::fragment:
-                mark_region(list.fragments[draw.index].region);
+                mark_region(list.fragment_rasters[draw.index].region);
                 break;
             case WorldDrawKind::lens: {
                 // The card draws no lens.

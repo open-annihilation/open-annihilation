@@ -4,15 +4,21 @@
 // The game switch's screens: 44-point targets, keys, a pad and a touch, the
 // tones, and a translation for every label in each language the game ships.
 #include "oa/ui/settings/settings.hpp"
+#include "oa/ui/settings/profile.hpp"
 
 #include "oa/base/sha256.hpp"
 #include "oa/formats/fnt.hpp"
+#include "oa/platform/preferences.hpp"
 #include "oa/test/check.hpp"
+#include "oa/test/overlay_pointer.hpp"
+#include "oa/test/scratch_directory.hpp"
+#include "oa/ui/engine_settings.hpp"
 #include "oa/ui/frontend_renderer.hpp"
 #include "oa/ui/kit/components.hpp"
 #include "oa/ui/kit/input.hpp"
 #include "oa/ui/kit/theme.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -20,6 +26,7 @@
 #include <iostream>
 #include <sstream>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -663,6 +670,339 @@ void test_library_uninstall() {
     set_switch_hooks({});
 }
 
+/// A profile of an earlier version, which kept Kingdoms' settings apart, is
+/// read by both games after one start.
+void test_old_settings_move_once() {
+    namespace engine = oa::ui::engine_settings;
+    namespace stored = engine::key;
+    using oa::platform::preferences::Values;
+    const auto name = [](std::string_view key) { return std::string(key); };
+    const Values old{
+        {"kingdoms.controls.escape", "1"},
+        {"kingdoms.graphics.density", "0"},
+        {"kingdoms.graphics.frame", "0"},
+        {"kingdoms.graphics.frames", "75"},
+        {"kingdoms.graphics.scaling", "whole"},
+        {"kingdoms.graphics.screen", "desktop"},
+        {"kingdoms.graphics.sync", "1"},
+        {"kingdoms.mods.row", "none"},
+        {"open-annihilation.kingdoms.mod-directory", "/mods/lion"},
+        {"open-annihilation.kingdoms.settings.keys.show-on-buttons", "1"},
+        {"open-annihilation.kingdoms.settings.renderer", "hardware-2d"},
+        {"open-annihilation.kingdoms.settings.touch-left-handed", "1"},
+        {"open-annihilation.kingdoms.settings.unit-limit", "500"},
+        {"open-annihilation.mod-directory", "/mods/arm"},
+        {"open-annihilation.unit-limit", "1000"},
+        {"untouched", "kept"},
+    };
+    Values profile = old;
+    OA_CHECK(oa::ui::settings::move_old_kingdoms_settings(profile));
+    const Values moved{
+        {name(stored::escape_opens_menu), "1"},
+        {name(stored::native_density), "0"},
+        {name(stored::window_frame), "hidden-in-play"},
+        {name(stored::max_frame_rate), "75"},
+        {name(stored::menu_scaling), "whole-steps"},
+        {name(stored::screen_size), "desktop"},
+        {name(stored::vertical_sync), "1"},
+        {"open-annihilation.kingdoms.mod-directory", "/mods/lion"},
+        {"open-annihilation.kingdoms.unit-limit", "500"},
+        {name(stored::keys_show_on_buttons), "1"},
+        {name(stored::renderer), "hardware-2d"},
+        {name(stored::touch_left_handed), "1"},
+        {name(stored::mod_directory), "/mods/arm"},
+        {name(stored::unit_limit), "1000"},
+        {"untouched", "kept"},
+    };
+    OA_CHECK(profile == moved);
+    // The other scalings have the same word under both keys.
+    Values unfiltered{{"kingdoms.graphics.scaling", "unfiltered"}};
+    OA_CHECK(oa::ui::settings::move_old_kingdoms_settings(unfiltered));
+    OA_CHECK((unfiltered == Values{{name(stored::menu_scaling), "unfiltered"}}));
+    // The second start has nothing to do.
+    OA_CHECK(!oa::ui::settings::move_old_kingdoms_settings(profile));
+    OA_CHECK(profile == moved);
+
+    // Both games read the same values, and each its own unit limit.
+    const auto kingdoms = oa::ui::settings::read_kingdoms_settings(profile, {}).current;
+    const auto totala = engine::read_settings(profile, {}, false);
+    for (const auto& settings : {kingdoms, totala}) {
+        OA_CHECK(settings.escape_opens_menu && settings.vertical_sync);
+        OA_CHECK(!settings.native_density && settings.touch_left_handed);
+        OA_CHECK(settings.max_frame_rate == 75);
+        OA_CHECK(settings.menu_scaling == engine::MenuScaling::whole_steps);
+        OA_CHECK(settings.renderer == totala.renderer);
+    }
+    OA_CHECK(kingdoms.unit_limit == 500 && totala.unit_limit == 1000);
+
+    // A choice the games already share stays. The renderer is one choice
+    // stored under either of two keys.
+    Values shared{
+        {name(stored::hardware_acceleration), "0"},
+        {name(stored::vertical_sync), "0"},
+        {"kingdoms.graphics.screen", "window"},
+        {"kingdoms.graphics.sync", "1"},
+        {"open-annihilation.kingdoms.settings.renderer", "full-3d"},
+        {"open-annihilation.kingdoms.settings.touch-left-handed", "1"},
+    };
+    OA_CHECK(oa::ui::settings::move_old_kingdoms_settings(shared));
+    OA_CHECK(
+        (shared == Values{
+                       {name(stored::hardware_acceleration), "0"},
+                       {name(stored::touch_left_handed), "1"},
+                       {name(stored::vertical_sync), "0"},
+                   })
+    );
+}
+
+/// What Kingdoms writes is what Total Annihilation reads, and the engine
+/// limits stay apart.
+void test_kingdoms_writes_the_shared_keys() {
+    namespace engine = oa::ui::engine_settings;
+    using oa::platform::preferences::Values;
+    Values profile{
+        {std::string(engine::key::mod_directory), "/mods/arm"},
+        {std::string(engine::key::picked_mod_directory), "/mods/core"},
+        {std::string(engine::key::unit_limit), "1000"},
+        {"untouched", "kept"},
+    };
+    const auto opened = oa::ui::settings::read_kingdoms_settings(profile, {});
+    auto chosen = opened.current;
+    chosen.language = "fr";
+    chosen.touch_left_handed = true;
+    chosen.pad_left_handed = true;
+    chosen.unit_limit = 500;
+    oa::ui::settings::write_kingdoms_settings(profile, opened, chosen, false);
+    OA_CHECK(
+        (profile == Values{
+                        {std::string(engine::key::language), "fr"},
+                        {std::string(engine::key::mod_directory), "/mods/arm"},
+                        {std::string(engine::key::pad_left_handed), "1"},
+                        {std::string(engine::key::picked_mod_directory), "/mods/core"},
+                        {std::string(engine::key::touch_left_handed), "1"},
+                        {std::string(engine::key::unit_limit), "1000"},
+                        {"open-annihilation.kingdoms.unit-limit", "500"},
+                        {"untouched", "kept"},
+                    })
+    );
+    const auto totala = engine::read_settings(profile, {}, false);
+    OA_CHECK(totala.language == "fr" && totala.touch_left_handed && totala.pad_left_handed);
+    OA_CHECK(totala.unit_limit == 1000);
+
+    // Restore defaults takes Kingdoms' own limit away and leaves the other game's.
+    const auto again = oa::ui::settings::read_kingdoms_settings(profile, {});
+    OA_CHECK(again.current.mod_folder.empty() && again.current.picked_mod_folder.empty());
+    OA_CHECK(again.defaults == engine::default_settings({}));
+    oa::ui::settings::write_kingdoms_settings(profile, again, again.defaults, true);
+    OA_CHECK(!profile.contains("open-annihilation.kingdoms.unit-limit"));
+    OA_CHECK(profile.at(std::string(engine::key::unit_limit)) == "1000");
+    OA_CHECK(profile.at(std::string(engine::key::mod_directory)) == "/mods/arm");
+    OA_CHECK(profile.at(std::string(engine::key::picked_mod_directory)) == "/mods/core");
+
+    // Either key is a choice of renderer.
+    const auto renderer = [](const Values& values) {
+        return oa::ui::settings::read_kingdoms_settings(values, {}).renderer;
+    };
+    OA_CHECK(!renderer(profile));
+    OA_CHECK(
+        renderer({{std::string(engine::key::renderer), "software"}}) == engine::Renderer::software
+    );
+    OA_CHECK(
+        renderer({{std::string(engine::key::hardware_acceleration), "0"}}) ==
+        engine::Renderer::software
+    );
+}
+
+/// OK keeps what another writer stored since, writes the game's own options
+/// only when one of them changed, and tells of another renderer.
+void test_accepted_settings_are_saved() {
+    namespace engine = oa::ui::engine_settings;
+    namespace prefs = oa::platform::preferences;
+    using oa::ui::settings::accept_kingdoms_settings;
+    const auto file = oa::test::make_scratch_directory("settings-accept") / "preferences.conf";
+    const std::string language(engine::key::language);
+    const std::string sound("sound");
+    const oa::ui::settings::GameOptions game{
+        .write = [](prefs::Values& values, const engine::EngineSettings&) {
+            values["sound"] = "written";
+        }
+    };
+    auto stored = oa::ui::settings::read_kingdoms_settings({}, {});
+    prefs::save(file, {{"untouched", "kept"}});
+    auto chosen = stored.current;
+    chosen.language = "fr";
+    OA_CHECK(!accept_kingdoms_settings(file, stored, chosen, false, game));
+    OA_CHECK(stored.current == chosen);
+    OA_CHECK((prefs::load(file) == prefs::Values{{language, "fr"}, {"untouched", "kept"}}));
+
+    const auto saved_sound = [&](const engine::EngineSettings& next, bool restored) {
+        auto values = prefs::load(file);
+        values.erase(sound);
+        prefs::save(file, values);
+        OA_CHECK(!accept_kingdoms_settings(file, stored, next, restored, game));
+        return prefs::load(file).contains(sound);
+    };
+    OA_CHECK(!saved_sound(chosen, false));
+    OA_CHECK(saved_sound(chosen, true));
+    chosen.effects_volume = chosen.effects_volume == 0 ? 1 : 0;
+    OA_CHECK(saved_sound(chosen, false));
+    chosen.music_volume = chosen.music_volume == 0 ? 1 : 0;
+    OA_CHECK(saved_sound(chosen, false));
+    chosen.music_enabled = !chosen.music_enabled;
+    OA_CHECK(saved_sound(chosen, false));
+    chosen.unit_speech = !chosen.unit_speech;
+    OA_CHECK(saved_sound(chosen, false));
+    chosen.left_click_orders = !chosen.left_click_orders;
+    OA_CHECK(saved_sound(chosen, false));
+    OA_CHECK(!saved_sound(chosen, false));
+
+    // Without a profile the change lasts as long as the game runs.
+    const auto before = prefs::load(file);
+    chosen.set_renderer(
+        chosen.renderer == engine::Renderer::software ? engine::Renderer::full_3d
+                                                      : engine::Renderer::software
+    );
+    OA_CHECK(accept_kingdoms_settings({}, stored, chosen, false, game));
+    OA_CHECK(stored.current == chosen && prefs::load(file) == before);
+}
+
+/// The menus and a battle's own menu open the same dialog: the same sections
+/// with the same rows at the same places.
+void test_every_menu_opens_one_dialog() {
+    using oa::ui::settings::Overlay;
+    const auto settings = oa::ui::settings::read_kingdoms_settings({}, {});
+    oa::ui::settings::SwitchHooks hooks;
+    hooks.settings = &settings;
+    hooks.game_controls = true;
+    hooks.request.playing = GameShown::kingdoms;
+    hooks.request.both_installed = true;
+    oa::ui::settings::set_switch_hooks(hooks);
+    const auto shown = [](const char* menu) {
+        Overlay overlay;
+        overlay.devices = {.touch = true, .pad = true};
+        overlay.open_menu(menu);
+        OA_CHECK(overlay.open_settings());
+        std::vector<std::string> sections;
+        for (const auto& control : overlay.controls().controls)
+            if (control.name.starts_with("settings.nav."))
+                sections.push_back(control.name);
+        std::vector<std::string> lines;
+        const oa::test::OverlayPointer pointer{overlay};
+        for (const auto& section : sections) {
+            OA_CHECK(pointer.press(section));
+            lines.push_back("== " + section);
+            // The links that leave the game are the one thing a battle locks.
+            if (section == "settings.nav.games")
+                continue;
+            for (const auto& control : overlay.controls().controls)
+                lines.push_back(
+                    control.name + "=" + control.text + " " + std::to_string(control.rect.x) + "," +
+                    std::to_string(control.rect.y)
+                );
+        }
+        return lines;
+    };
+    const auto menu = shown("mainmenu1");
+    for (const char* section :
+         {"== settings.nav.controls",
+          "== settings.nav.touch",
+          "== settings.nav.controller",
+          "== settings.nav.graphics",
+          "== settings.nav.language",
+          "== settings.nav.games",
+          "== settings.nav.mods",
+          "== settings.nav.common"})
+        OA_CHECK(std::ranges::count(menu, section) == 1);
+    for (const char* other : {"mainmenu", "f2menuskirmish", "f2menusingleplayer"})
+        OA_CHECK(shown(other) == menu);
+    oa::ui::settings::set_switch_hooks({});
+}
+
+/// Without a stored size the window keeps its own, and choosing Desktop on
+/// the slider is kept although Desktop is also what a missing size reads as.
+void test_desktop_is_a_choice() {
+    namespace engine = oa::ui::engine_settings;
+    namespace prefs = oa::platform::preferences;
+    const auto profile = oa::test::make_scratch_directory("settings-desktop") / "preferences.conf";
+    const std::string key(engine::key::screen_size);
+    prefs::save(profile, {{"untouched", "kept"}});
+    oa::ui::settings::SwitchHooks hooks;
+    hooks.request.playing = GameShown::kingdoms;
+    hooks.request.profile = &profile;
+    oa::ui::settings::set_switch_hooks(hooks);
+    oa::ui::settings::Overlay overlay;
+    overlay.open_menu("mainmenu1");
+    const oa::test::OverlayPointer pointer{overlay};
+    OA_CHECK(!overlay.display().desktop);
+    OA_CHECK(overlay.open_settings());
+    OA_CHECK(pointer.press("settings.nav.graphics"));
+    const auto size = oa::test::overlay_control(overlay, "settings.screen-size");
+    OA_CHECK(size && size->text == "640 x 480");
+    OA_CHECK(pointer.press("settings.ok"));
+    OA_CHECK(!overlay.display().desktop && !prefs::load(profile).contains(key));
+
+    OA_CHECK(overlay.open_settings());
+    // A click moves the keyboard's focus once a key has shown it.
+    (void)overlay.key(Key::tab);
+    OA_CHECK(pointer.press("settings.screen-size"));
+    for (int step = 0; step < 8; ++step)
+        (void)overlay.key(Key::left);
+    OA_CHECK(pointer.press("settings.ok"));
+    OA_CHECK(overlay.display().desktop);
+    const auto saved = prefs::load(profile);
+    OA_CHECK(saved.contains(key) && saved.at(key) == "desktop");
+
+    // Any other stored size is a window.
+    prefs::save(profile, {{key, "800x600"}});
+    overlay.open_menu("mainmenu1");
+    OA_CHECK(!overlay.display().desktop);
+    OA_CHECK(overlay.open_settings());
+    OA_CHECK(pointer.press("settings.nav.graphics"));
+    const auto kept = oa::test::overlay_control(overlay, "settings.screen-size");
+    OA_CHECK(kept && kept->text == "800 x 600");
+    oa::ui::settings::set_switch_hooks({});
+}
+
+/// A link to the Library opens it on the tab the link names, and Settings
+/// opens again on the page it was left on.
+void test_library_links_and_the_last_page() {
+    using oa::ui::settings::Overlay;
+    LibraryProbe probe;
+    oa::ui::settings::set_switch_hooks(probe_hooks(probe));
+    const auto checked = [](const Overlay& overlay, std::string_view name) {
+        const auto control = oa::test::overlay_control(overlay, name);
+        return control && control->checked;
+    };
+    for (const auto& [section, link, tab] :
+         {std::array{"settings.nav.controls", "settings.key-layout.change", "library.tab.keys"},
+          {"settings.nav.language", "settings.more-in-library", "library.tab.languages"},
+          {"settings.nav.downloads", "settings.registries-in-library", "library.tab.registries"}}) {
+        Overlay overlay;
+        overlay.open_menu("mainmenu1");
+        OA_CHECK(overlay.open_settings());
+        const oa::test::OverlayPointer pointer{overlay};
+        OA_CHECK(pointer.press(section));
+        OA_CHECK(pointer.press(link));
+        OA_CHECK(checked(overlay, tab));
+    }
+    Overlay overlay;
+    OA_CHECK(overlay.display().frame_rate == 60);
+    overlay.open_menu("mainmenu1");
+    OA_CHECK(overlay.open_settings());
+    const oa::test::OverlayPointer pointer{overlay};
+    OA_CHECK(pointer.press("settings.nav.mods"));
+    OA_CHECK(pointer.press("settings.cancel"));
+    OA_CHECK(overlay.open_settings());
+    OA_CHECK(checked(overlay, "settings.nav.mods"));
+    // The list's one tab stop is that page too.
+    OA_CHECK(overlay.key(Key::tab));
+    OA_CHECK(overlay.key(Key::back_tab));
+    OA_CHECK(overlay.key(Key::down));
+    OA_CHECK(overlay.key(Key::space));
+    OA_CHECK(checked(overlay, "settings.nav.common"));
+    oa::ui::settings::set_switch_hooks({});
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -679,5 +1019,11 @@ int main(int argc, char** argv) {
     test_overlay();
     test_library_hooks();
     test_library_uninstall();
+    test_old_settings_move_once();
+    test_kingdoms_writes_the_shared_keys();
+    test_accepted_settings_are_saved();
+    test_every_menu_opens_one_dialog();
+    test_desktop_is_a_choice();
+    test_library_links_and_the_last_page();
     return oa::test::check_exit_status();
 }

@@ -1517,8 +1517,6 @@ struct Dialog {
     /// Registered pages listed after the engine's sections. Empty leaves the
     /// list as the engine's own, Developer last.
     std::vector<RegisteredPage> registered_pages;
-    /// The game supplies the entire list of sections.
-    bool registered_only{};
     /// Which registered page is open while page is Page::registered.
     std::size_t registered_page{};
     /// The preference values the registered rows show.

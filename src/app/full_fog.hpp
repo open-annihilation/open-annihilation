@@ -47,6 +47,7 @@
 
 #include "oa/app/card.hpp"
 #include "oa/present/gpu_world/terrain_atlas.hpp"
+#include "oa/present/scene/frame.hpp"
 #include "oa/present/world_renderer/world_fog.hpp"
 
 #include <array>
@@ -154,7 +155,7 @@ struct LevelQuad {
 /// as the terrain's are.
 ///
 /// @param[in,out] frame the frame
-/// @param grid the fog grid, built for the placement's camera
+/// @param grid the frame's fog, built for the placement's camera
 /// @param atlas the map's atlas, whose grid and slots the greyed pages share
 /// @param greyed_pages the executor's greyed page for each page of the atlas, in order
 /// @param levels the levels drawn, in order, with their shares
@@ -164,7 +165,7 @@ struct LevelQuad {
 /// @return quads appended, every level counted
 uint32_t append_unseen_terrain(
     card::CardFrame& frame,
-    const oa::present::world_renderer::FogGrid& grid,
+    const oa::present::scene::FogDraw& grid,
     const oa::present::gpu_world::TerrainAtlas& atlas,
     std::span<const card::PageHandle> greyed_pages,
     std::span<const GreyedLevel> levels,
@@ -193,7 +194,7 @@ struct UnseenMask {
 ///
 /// @param grid the fog grid
 /// @param[out] mask the mask; empty for an empty grid
-void build_unseen_mask(const oa::present::world_renderer::FogGrid& grid, UnseenMask& mask);
+void build_unseen_mask(const oa::present::scene::FogDraw& grid, UnseenMask& mask);
 
 /// Appends the fog mask over the grid's tiles: one quad, white at alpha 1,
 /// from half a tile before the first tile's top-left corner to half a tile
@@ -207,7 +208,7 @@ void build_unseen_mask(const oa::present::world_renderer::FogGrid& grid, UnseenM
 /// less the alpha; by card::Blend::modulate, by the alpha.
 ///
 /// @param[in,out] frame the frame
-/// @param grid the fog grid, built for the placement's camera
+/// @param grid the frame's fog, built for the placement's camera
 /// @param mask the grid's mask (build_unseen_mask)
 /// @param page the page holding the mask from its top-left texel
 /// @param page_width texels across the page, at least the mask's
@@ -220,7 +221,7 @@ void build_unseen_mask(const oa::present::world_renderer::FogGrid& grid, UnseenM
 ///         grid's or a page smaller than the mask
 uint32_t append_unseen_mask(
     card::CardFrame& frame,
-    const oa::present::world_renderer::FogGrid& grid,
+    const oa::present::scene::FogDraw& grid,
     const UnseenMask& mask,
     card::PageHandle page,
     uint32_t page_width,
@@ -240,7 +241,7 @@ uint32_t append_unseen_mask(
 /// processor dithers them with the ground.
 ///
 /// @param[in,out] frame the frame
-/// @param grid the fog grid, built for the placement's camera
+/// @param grid the frame's fog, built for the placement's camera
 /// @param dither the dither colour, its alpha ignored
 /// @param placement where the grid lands in the target
 /// @param target the target the quads are drawn into; none for the window
@@ -248,7 +249,7 @@ uint32_t append_unseen_mask(
 /// @return quads appended
 uint32_t append_unseen_dither(
     card::CardFrame& frame,
-    const oa::present::world_renderer::FogGrid& grid,
+    const oa::present::scene::FogDraw& grid,
     const card::Colour& dither,
     const FogPlacement& placement,
     card::TargetHandle target,
@@ -261,7 +262,7 @@ uint32_t append_unseen_dither(
 /// follow one another in a row are one quad.
 ///
 /// @param[in,out] frame the frame
-/// @param grid the fog grid, built for the placement's camera
+/// @param grid the frame's fog, built for the placement's camera
 /// @param colour the colour of never-mapped ground, its alpha ignored
 /// @param placement where the grid lands in the target
 /// @param target the target the quads are drawn into; none for the window
@@ -269,7 +270,7 @@ uint32_t append_unseen_dither(
 /// @return quads appended
 uint32_t append_unmapped(
     card::CardFrame& frame,
-    const oa::present::world_renderer::FogGrid& grid,
+    const oa::present::scene::FogDraw& grid,
     const card::Colour& colour,
     const FogPlacement& placement,
     card::TargetHandle target,
@@ -315,11 +316,9 @@ struct ClassicShapes {
 
 /// Builds the Classic fog's shapes from the FOG.GAF tile art.
 ///
-/// @param tiles the tile art; shapes of art not loaded are left unbuilt
+/// @param art the tile art (FogDraw::shapes); without it the shapes are left unbuilt
 /// @param[out] shapes the shapes
-void build_classic_shapes(
-    const oa::present::world_renderer::FogTileSet& tiles, ClassicShapes& shapes
-);
+void build_classic_shapes(std::span<const oa::present::scene::FogShape> art, ClassicShapes& shapes);
 
 /// Texels a side of the Classic dither's page: a fog tile's target pixels at
 /// the largest zoom, and room besides; a rectangle that spans more is drawn
@@ -345,7 +344,7 @@ void build_dither_texels(std::vector<card::Texel>& texels);
 /// the map's edge are left out, as the terrain's are.
 ///
 /// @param[in,out] frame the frame
-/// @param grid the fog grid, built for the placement's camera
+/// @param grid the frame's fog, built for the placement's camera
 /// @param shapes the Classic fog's shapes, built
 /// @param atlas the map's atlas, whose grid and slots the greyed pages share
 /// @param greyed_pages the executor's greyed page for each page of the atlas, in order
@@ -356,7 +355,7 @@ void build_dither_texels(std::vector<card::Texel>& texels);
 /// @return quads appended, every level counted
 uint32_t append_unseen_terrain_classic(
     card::CardFrame& frame,
-    const oa::present::world_renderer::FogGrid& grid,
+    const oa::present::scene::FogDraw& grid,
     const ClassicShapes& shapes,
     const oa::present::gpu_world::TerrainAtlas& atlas,
     std::span<const card::PageHandle> greyed_pages,
@@ -412,7 +411,7 @@ enum class Cover : uint8_t {
 /// are kept, where the terrain's are left out: a feature's frame is cut off
 /// there by its scissor.
 ///
-/// @param grid the fog grid, built for the placement's camera
+/// @param grid the frame's fog, built for the placement's camera
 /// @param shapes the Classic fog's shapes, built; null for the smooth pass
 /// @param placement where the grid lands in the target
 /// @param left the rectangle's left edge, in target pixels
@@ -425,7 +424,7 @@ enum class Cover : uint8_t {
 ///         and Cover::none for an empty rectangle, an empty grid, or
 ///         Classic shapes not built
 Cover greyed_cover(
-    const oa::present::world_renderer::FogGrid& grid,
+    const oa::present::scene::FogDraw& grid,
     const ClassicShapes* shapes,
     const FogPlacement& placement,
     float left,
@@ -448,7 +447,7 @@ Cover greyed_cover(
 /// the objects, as the smooth form does.
 ///
 /// @param[in,out] frame the frame
-/// @param grid the fog grid, built for the placement's camera
+/// @param grid the frame's fog, built for the placement's camera
 /// @param shapes the Classic fog's shapes, built
 /// @param page the dither's page (build_dither_texels), dither_page_edge texels a side
 /// @param dither the dither colour, its alpha ignored
@@ -458,7 +457,7 @@ Cover greyed_cover(
 /// @return quads appended
 uint32_t append_unseen_dither_classic(
     card::CardFrame& frame,
-    const oa::present::world_renderer::FogGrid& grid,
+    const oa::present::scene::FogDraw& grid,
     const ClassicShapes& shapes,
     card::PageHandle page,
     const card::Colour& dither,
@@ -473,7 +472,7 @@ uint32_t append_unseen_dither_classic(
 /// black FOG.GAF shape, each a solid quad of its texels' palette colour.
 ///
 /// @param[in,out] frame the frame
-/// @param grid the fog grid, built for the placement's camera
+/// @param grid the frame's fog, built for the placement's camera
 /// @param shapes the Classic fog's shapes, built
 /// @param colour the colour of a tile wholly never mapped, its alpha ignored
 /// @param palette the colour of each palette index, through the display's gamma
@@ -483,7 +482,7 @@ uint32_t append_unseen_dither_classic(
 /// @return quads appended
 uint32_t append_unmapped_classic(
     card::CardFrame& frame,
-    const oa::present::world_renderer::FogGrid& grid,
+    const oa::present::scene::FogDraw& grid,
     const ClassicShapes& shapes,
     const card::Colour& colour,
     std::span<const card::Colour, OA_PALETTE_COLORS> palette,

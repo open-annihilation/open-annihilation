@@ -2434,7 +2434,7 @@ prompts, Settings › Updates and the headers name one state with one size.
   flags, and each frame is rendered from the file's bytes as it is drawn,
   through a cache of 32 MiB that lets the frame drawn longest ago go first
   (`effect_frame`, `GafFrameCache` in `world_draws.hpp`).
-- `runtime_order_overlays.cpp`, `world_draws.cpp`: the order overlays the
+- `runtime_order_overlays.cpp`, `world_bands.cpp`: the order overlays the
   battlefield draws while Shift is held (`draw_order_overlays`) pass the
   order-overlay module a sink; its lines go through `draw_match_line`, and a
   queued building's box, which has two lines on each side in 3.1c (an outer
@@ -2450,9 +2450,13 @@ prompts, Settings › Updates and the headers name one state with one size.
   module takes the box through the camera's projection, in the world, with
   the closing-in the classic view has. `native-match-orders` checks the processor's bands at zoom
   1, 2 and 4 and `native-live-renderer` the Full tier's.
-- `world_draws.hpp`, `world_draws.cpp`, `runtime_match_render.cpp`: the
-  battlefield drawn in horizontal bands. `render_match_surface` first works
-  out the frame's draws in their order (`WorldDrawList` in `MatchModels`):
+- `world_draws.hpp`, `world_draws.cpp`, `world_bands.hpp`, `world_bands.cpp`,
+  `runtime_match_render.cpp`: the battlefield drawn in horizontal bands.
+  `render_match_surface` first works out the frame's draws in their order
+  (`WorldDrawList` in `MatchModels`, whose models `describe_meshes` adds
+  where the card draws the battlefield: the shared record of
+  [`src/present/scene`](../present/scene/README.md), and beside it what the
+  bands of `world_bands.hpp` need):
   the effect layers' particles, the features and units far to near, the
   projectiles, debris, explosions and smoke. Each explosion's flash, before
   its sprite and under the units off the ground, the smoke and the fog,

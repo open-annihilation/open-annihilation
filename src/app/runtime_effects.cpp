@@ -586,7 +586,8 @@ std::span<const renderer_effect_sources::Source> Runtime::collect_match_effect_s
             const auto& particle = particles[index];
             if (!particle.emissive)
                 continue;
-            auto source = at(particle.position, Kind::nanolathe, nano_radius);
+            const auto& place = particle.position;
+            auto source = at({place.x, place.y, place.z}, Kind::nanolathe, nano_radius);
             source.red = .1F;
             source.green = 1;
             source.blue = .24F;

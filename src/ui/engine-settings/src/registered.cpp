@@ -78,19 +78,34 @@ std::string stored(const oa::platform::preferences::Values& values, std::string_
     return found == values.end() ? std::string{} : found->second;
 }
 
+/// Opens a registered choice row's list at its chosen item, scrolled the
+/// least that shows it.
+///
+/// @param[in,out] dialog the dialog
+/// @param row the row
+/// @param control the row's control
+void open_registered_list(Dialog& dialog, const kit::PreferenceRow& row, int32_t control) {
+    const int32_t count = kit::row_count(row, dialog.registered_values);
+    const int32_t shown = geometry::shown_choices(static_cast<std::size_t>(count));
+    dialog.open_list = control;
+    dialog.list_pressed = -1;
+    dialog.list_marked = kit::row_index(row, dialog.registered_values);
+    dialog.list_first = std::max(dialog.list_marked - shown + 1, int32_t{0});
+}
+
+/// Finishes a press on a registered row: a choice opens its list, and a
+/// button or link asks the page to act.
+///
+/// @param[in,out] dialog the dialog
+/// @param page the open page
+/// @param index the row
+/// @param result what the row did
+/// @return what the dialog did
 DialogAction finish_registered_row(
     Dialog& dialog, const RegisteredPage& page, int32_t index, kit::RowResult result
 ) {
-    if (result.event == kit::RowEvent::open_menu && dialog.registered_only) {
-        // The compact game pages cycle through choices on a press.
-        auto& model = dialog.registered_values;
-        const auto& row = page.rows[index];
-        const auto count = kit::row_count(row, model);
-        if (count > 1) {
-            kit::set_row_index(row, model, (kit::row_index(row, model) + 1) % count);
-            return DialogAction::changed;
-        }
-    }
+    if (result.event == kit::RowEvent::open_menu)
+        open_registered_list(dialog, page.rows[index], first_row_control + index);
     if (result.event == kit::RowEvent::action && page.act)
         page.act(page.state, result.action);
     if (result.event == kit::RowEvent::changed)
@@ -150,6 +165,18 @@ RegisteredContent registered_content(const Dialog& dialog, const geometry::Sizes
     kit::scroll(placed, content.offset);
     content.placed = std::move(placed);
     return content;
+}
+
+std::optional<RegisteredChoice>
+registered_choice(const Dialog& dialog, const geometry::Sizes* sizes) {
+    const int32_t index = row_index_of(dialog, dialog.open_list);
+    if (index < 0)
+        return std::nullopt;
+    const kit::PreferenceRow& row = dialog.registered_pages[dialog.registered_page].rows[index];
+    const RegisteredContent content = registered_content(dialog, sizes);
+    return RegisteredChoice{
+        &row, content.placed.rows[static_cast<std::size_t>(index)].control_area
+    };
 }
 
 std::string registered_heading(const Dialog& dialog) {
@@ -236,7 +263,7 @@ void append_registered_content(
 
 std::optional<DialogAction> activate_registered(Dialog& dialog, int32_t control) {
     if (const int32_t index = registered_nav_index(dialog, control); index >= 0) {
-        if (dialog.registered_only && dialog.registered_page != static_cast<std::size_t>(index))
+        if (dialog.registered_page != static_cast<std::size_t>(index))
             dialog.scroll[static_cast<std::size_t>(Page::registered)] = 0;
         dialog.registered_page = static_cast<std::size_t>(index);
         dialog.open_list = no_control;

@@ -247,10 +247,15 @@ constexpr int32_t kVersionRoomBottom = 22;
         }
     }
     fold(list.lines.size());
-    for (const auto& line : list.lines) {
+    for (std::size_t index = 0; index < list.lines.size(); ++index) {
+        const auto& line = list.lines[index];
+        const auto& raster = list.line_rasters[index];
         fold_pair(line.x0, line.y0);
         fold_pair(line.x1, line.y1);
-        fold_pair((line.color[0] << 16) | (line.color[1] << 8) | line.color[2], line.palette_index);
+        // A selection line's palette index stands for its colour.
+        const int32_t rgb =
+            raster.selection ? 0 : (line.color[0] << 16) | (line.color[1] << 8) | line.color[2];
+        fold_pair(rgb, raster.palette_index);
     }
     return digest;
 }
@@ -1595,8 +1600,14 @@ void Runtime::run_headless_frames(std::size_t ticks, uint32_t frames_per_second)
         frame_draws_.probe_drawn = false;
         rebuild_surface();
         frames_digest = fold_frame(frames_digest, match_world_cpu_);
-        if (match_models_)
+        if (match_models_) {
+            // The card keeps a sprite's picture by its key alone: a sprite
+            // without one would show whichever picture came first.
+            for (const auto& sprite : match_models_->draws.sprites)
+                if (sprite.key == 0)
+                    throw std::runtime_error("a planned sprite has no key for its picture");
             draw_list_digest = fold_draw_list(draw_list_digest, match_models_->draws);
+        }
         between_ticks += presentation_alpha_ < 1.0F ? 1 : 0;
         if (log != nullptr) {
             const auto* unit = probe != 0 ? match_->world().slots[probe].unit : nullptr;

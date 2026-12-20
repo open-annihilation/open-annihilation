@@ -1704,8 +1704,8 @@ bool run_map_side_check(Runtime& runtime) {
 }
 
 // Shared settings cannot include this game. The speech line names the
-// language the sound device is playing. A settings change waits for the
-// next start, so the line does not follow the dropdown.
+// language the sound device loads its voices in. It changes when the player
+// accepts a language, not while the list is open.
 const char* speech_for(const char* /*choice*/) {
     const char* word = ui::language::active_word();
     // A pack's own speech line is what the row shows, including a language
@@ -1901,7 +1901,7 @@ bool create_game(void* context) {
     if (!runtime.headless) {
         runtime.window = std::make_unique<Window>();
         const auto size = runtime.overlay.viewport();
-        runtime.window->open(runtime.title.data(), size.x, size.y, runtime.overlay.display());
+        runtime.window->open(runtime.title.data(), size.x, size.y, window_display(runtime));
         if (const auto saved = options::saved_size(runtime.options))
             runtime.window->resize(*saved);
         runtime.opened_size = runtime.window->size();
@@ -2859,6 +2859,19 @@ void set_game_options(
     options.set_flag("MusicOptions", "MusicOn", chosen.music_enabled);
     options.set_flag("SoundOptions", "SpeechFXOn", chosen.unit_speech);
     options.set_flag("InterfaceOptions", "UseLeftClickIface", chosen.left_click_orders);
+}
+
+/// Writes this game's own options into the player's profile. The options
+/// were read with the whole profile when the game started, so the settings
+/// both games share are left as the profile has them now.
+void save_game_options(const Runtime& runtime) {
+    if (!runtime.preferences_file)
+        return;
+    auto entries = prefs::load(*runtime.preferences_file);
+    for (const auto& [name, value] : runtime.options.preference_entries())
+        if (!name.starts_with("open-annihilation.") && name.find('|') == std::string::npos)
+            entries[name] = value;
+    prefs::save(*runtime.preferences_file, entries);
 }
 
 /// Gives the overlay first use of its navigation keys, pad buttons and taps.
@@ -4036,12 +4049,7 @@ bool take_options_dialog(Runtime& runtime, const MenuEvent& event) {
         if (screen.wrote_keys() && runtime.store)
             runtime.store->mark_loose_shadows();
         if (screen.accepted()) {
-            if (runtime.preferences_file) {
-                auto entries = prefs::load(*runtime.preferences_file);
-                for (const auto& [name, value] : runtime.options.preference_entries())
-                    entries[name] = value;
-                prefs::save(*runtime.preferences_file, entries);
-            }
+            save_game_options(runtime);
             if (runtime.window) {
                 runtime.window->resize(screen.size());
                 runtime.opened_size = runtime.window->size();
@@ -4146,7 +4154,36 @@ bool take_setup_input(Runtime& runtime, const MenuEvent& event) {
     return true;
 }
 
-/// Applies sound and mouse changes once, when the player accepts Settings.
+/// Shows the menu's words in the language the player chose. Open menus are
+/// built again, since their captions were looked up when they opened.
+void change_interface_language(Runtime& runtime, const std::string& choice) {
+    runtime.options.set_text("", oa::ui::engine_settings::key::language, choice);
+    show_interface_language(runtime);
+    runtime.sound->set_language(runtime.options.language());
+    runtime.pending.push_back("Interface language " + std::string(ui::language::active_word()));
+    runtime.note_help = true;
+    if (runtime.battle)
+        set_battle_language(*runtime.battle, *runtime.store, runtime.options.language().c_str());
+    if (!runtime.menu || runtime.showing_battle || runtime.in_setup || runtime.in_multiplayer)
+        return;
+    const auto rebuild = [&](std::shared_ptr<MenuInput>& menu, bool main) {
+        const MenuEvent pointer{MenuEvent::Kind::move, menu->pointer_x(), menu->pointer_y()};
+        menu = std::make_shared<MenuInput>(
+            main ? runtime.root : runtime.panel_root,
+            nullptr,
+            main ? runtime.panels.get() : nullptr,
+            runtime.sound.get()
+        );
+        if (runtime.options_installed && !runtime.binding)
+            menu->enable_options();
+        (void)menu->handle(pointer);
+    };
+    rebuild(runtime.menu, !runtime.covered_menu);
+    if (runtime.covered_menu)
+        rebuild(runtime.covered_menu, true);
+}
+
+/// Applies the accepted settings once, when the player closes Settings on OK.
 bool take_settings_input(Runtime& runtime, const MenuEvent& event) {
     if (!settings_event(runtime.overlay, event, runtime.keyboard))
         return false;
@@ -4155,6 +4192,10 @@ bool take_settings_input(Runtime& runtime, const MenuEvent& event) {
         runtime.sound->apply(runtime.options);
         if (runtime.battle)
             set_battle_order_button(*runtime.battle, chosen->left_click_orders);
+        runtime.touch_left = chosen->touch_left_handed;
+        runtime.pad_left = chosen->pad_left_handed;
+        if (runtime.overlay.take_language_change())
+            change_interface_language(runtime, chosen->language);
     }
     return true;
 }
@@ -4648,6 +4689,9 @@ bool take_war_room_input(Runtime& runtime, const MenuEvent& event) {
 
 bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     using Button = oa::app::automation::PadButton;
+    // Settings lists Touch and Controller once the player has used one.
+    runtime.overlay.devices.touch = runtime.overlay.devices.touch || event.finger;
+    runtime.overlay.devices.pad = runtime.overlay.devices.pad || event.kind == MenuEvent::Kind::pad;
     if (event.kind == MenuEvent::Kind::wheel) {
         if (runtime.overlay.modal())
             return runtime.overlay.wheel(event.x, event.y, event.notches);
@@ -5421,8 +5465,17 @@ bool receive_input(void* context) {
             runtime.failed = true;
             return false;
         }
-        if (runtime.overlay.take_key_bindings_request() && !runtime.options_dialog)
-            open_key_bindings(runtime);
+        if (runtime.overlay.take_key_bindings_request() && !runtime.options_dialog) {
+            // The page needs a menu under it. A battle still being played has none.
+            if (runtime.showing_battle)
+                runtime.overlay.notice(
+                    "oa_box_key_bindings",
+                    "Key bindings",
+                    "Pause the battle or return to the main menu to change the keys."
+                );
+            else
+                open_key_bindings(runtime);
+        }
         if (runtime.overlay.take_atlas_request())
             open_darien_atlas(runtime);
         if (runtime.overlay.take_folder_request() && runtime.window) {
@@ -5441,15 +5494,10 @@ bool receive_input(void* context) {
         const auto& shown = runtime.overlay.screen();
         if (before != shown.id) {
             if (before == "oa_box_iron_plague_missing") {
-                if (runtime.preferences_file) {
-                    runtime.options.set_text(
-                        "", "IronPlagueNoticeFolder", oa::platform::path_to_utf8(runtime.folder)
-                    );
-                    auto entries = prefs::load(*runtime.preferences_file);
-                    for (const auto& [name, value] : runtime.options.preference_entries())
-                        entries[name] = value;
-                    prefs::save(*runtime.preferences_file, entries);
-                }
+                runtime.options.set_text(
+                    "", "IronPlagueNoticeFolder", oa::platform::path_to_utf8(runtime.folder)
+                );
+                save_game_options(runtime);
             }
             std::string line = "OA screen " + std::string(shown.id);
             if (shown.locked)
@@ -5662,11 +5710,13 @@ void write_pending(Runtime& runtime) {
     runtime.pending.clear();
 }
 
-/// Writes the help line a pack replaced, once, after the menu report.
+/// Writes the help line a pack or a change of language replaced, once, after
+/// the menu report.
 ///
-/// A run with no pack writes nothing, so its report stays as it was.
+/// A run with neither writes nothing, so its report stays as it was.
 void note_pack_help(Runtime& runtime) {
-    if (!runtime.menu || !ui::language::pack_active())
+    const bool changed = runtime.note_help && !runtime.showing_battle;
+    if (!runtime.menu || (!ui::language::pack_active() && !changed))
         return;
     const std::string& help = runtime.menu->help_text();
     if (help.empty() || help == runtime.reported_help)
@@ -5690,7 +5740,7 @@ void produce_frame(void* context) {
         const bool last = runtime.frames_drawn == runtime.frame_limit;
         const std::filesystem::path* snapshot =
             runtime.snapshot.empty() ? nullptr : &runtime.snapshot;
-        runtime.window->configure(runtime.overlay.display());
+        runtime.window->configure(window_display(runtime));
         runtime.window->present(*runtime.frame, runtime.changed, last ? snapshot : nullptr);
         if (!main_buttons_visible(runtime) || runtime.options_dialog)
             runtime.window->read_menu({}, -1);
@@ -5801,6 +5851,14 @@ void offer_language_packs(const Runtime& runtime) {
 /// The command line wins, then a shared choice this game shows, then the
 /// stored interface word. Packs are read first, so a pack can add a language
 /// the installation did not ship. The shared choice is not rewritten.
+settings::MenuDisplay window_display(const Runtime& runtime) {
+    auto display = runtime.overlay.display();
+    const bool playing = runtime.showing_battle && !runtime.paused && !runtime.overlay.modal() &&
+                         !(runtime.battle && battle_menu_open(*runtime.battle));
+    display.framed = display.framed || !playing;
+    return display;
+}
+
 void show_interface_language(Runtime& runtime) {
     register_language_hooks();
     offer_language_packs(runtime);

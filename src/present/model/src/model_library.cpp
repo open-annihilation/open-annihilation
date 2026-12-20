@@ -46,6 +46,39 @@ bool steps_cursor(const PreparedPrimitive& primitive) noexcept {
     return (primitive.flags & primitive_animated) != 0 && (primitive.flags & primitive_team) == 0;
 }
 
+/// Fills a sequence's pictures from its frames, unless they are filled already.
+///
+/// @param[in,out] texture the sequence
+void fill_pictures(TextureSequence& texture) {
+    if (texture.pictures.size() == texture.frames.size())
+        return;
+    texture.pictures.clear();
+    texture.pictures.reserve(texture.frames.size());
+    for (const Sprite& frame : texture.frames)
+        texture.pictures.push_back(
+            {static_cast<const uint8_t*>(frame.data), frame.width, frame.height}
+        );
+}
+
+/// Returns a prepared primitive as the shared backends read it.
+///
+/// @param primitive prepared primitive, at the address it keeps
+/// @param texture the sequence it is bound to, its pictures filled; null for none
+/// @return the face
+scene::MeshFace face_of(const PreparedPrimitive& primitive, const TextureSequence* texture) {
+    scene::MeshFace face;
+    face.primitive = primitive.source_index;
+    face.flags = primitive.flags;
+    face.color = primitive.color;
+    if (primitive.frame != nullptr)
+        face.picture = &texture->pictures.front();
+    if (primitive.texture != nullptr)
+        face.sequence = texture->pictures;
+    if (primitive.texture != nullptr && steps_cursor(primitive))
+        face.cursor = &primitive.cursor;
+    return face;
+}
+
 /// Erases the entries at the given model addresses, with the cursors they registered.
 ///
 /// The cursors leave `cursors` before their entries are freed, and the rest
@@ -263,22 +296,27 @@ const PreparedModel& prepare_model(
         out.skips_first = object.selection_primitive != -1 && !object.primitives.empty();
         sort_object_primitives(object, order);
         out.primitives.resize(order.size());
+        out.faces.reserve(order.size());
         for (std::size_t pi = 0; pi < order.size(); ++pi) {
             const auto& source = object.primitives[order[pi]];
             auto& primitive = out.primitives[pi];
             primitive.source_index = order[pi];
             primitive.flags = static_cast<uint32_t>(source.is_colored);
             primitive.color = static_cast<uint8_t>(source.color_index);
-            if (source.texture_name.empty())
+            if (source.texture_name.empty()) {
+                out.faces.push_back(face_of(primitive, nullptr));
                 continue;
+            }
             primitive.flags &= ~primitive_team;
             const auto match = library.textures.sequences.find(folded(source.texture_name));
             if (match == library.textures.sequences.end()) {
                 primitive.flags |= primitive_colored;
                 primitive.color = missing_texture_color;
+                out.faces.push_back(face_of(primitive, nullptr));
                 continue;
             }
-            const TextureSequence& texture = match->second;
+            TextureSequence& texture = match->second;
+            fill_pictures(texture);
             if (texture.team_archive)
                 primitive.flags |= primitive_team;
             if (texture.sequence->frames.size() < 2) {
@@ -289,8 +327,13 @@ const PreparedModel& prepare_model(
                 sim::sprite_animation::initialize(primitive.cursor, texture.sequence, 0);
                 primitive.flags |= primitive_animated;
             }
+            out.faces.push_back(face_of(primitive, &texture));
         }
     }
+    prepared->mesh_objects.reserve(prepared->objects.size());
+    for (const PreparedObject& object : prepared->objects)
+        prepared->mesh_objects.push_back(mesh_object(object));
+    prepared->mesh = {&model, handle, prepared->mesh_objects};
     auto& stored = *library.models.emplace(&model, std::move(prepared)).first->second;
     for (auto& object : stored.objects)
         for (auto& primitive : object.primitives)

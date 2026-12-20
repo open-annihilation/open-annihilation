@@ -109,8 +109,7 @@ void test_pixel_classes() {
     add_sprite(WorldDrawKind::sprite, 30, 2, true);
     add_sprite(WorldDrawKind::blended_sprite, 40, 2, false);
     add_sprite(WorldDrawKind::sprite, 4, 36, false); // meets the fog cell below
-    draws.lines.push_back({50, 20, 58, 22, kLineColour, 0});
-    oa::app::add_world_draw(draws, WorldDrawKind::line, 0);
+    oa::app::add_world_line(draws, {50, 20, 58, 22, kLineColour});
     draws.lenses.push_back({40, 40});
     oa::app::add_world_draw(draws, WorldDrawKind::lens, 0);
     // One fog cell partly out of sight, its tile on rows 47 to 63.

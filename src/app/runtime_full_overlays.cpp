@@ -12,6 +12,7 @@
 
 #include "full_fog.hpp"
 #include "full_presentation.hpp"
+#include "match_models.hpp"
 #include "renderer_live_overlay.hpp"
 #include "ta_render_profile.hpp"
 #include "oa/app/shell/xrgb_conversion.hpp"
@@ -150,10 +151,14 @@ void Runtime::note_full_fog_grid(
     auto& fog = full_->fog;
     if (changed)
         ++fog.revision;
-    fog.grid = grid;
-    fog.camera_x = camera_x;
-    fog.camera_z = camera_z;
-    fog.dithered = dithered;
+    WorldDrawList& list = match_models().draws;
+    list.fog_grid = grid;
+    list.fog = list.fog_grid;
+    list.fog.camera_x = camera_x;
+    list.fog.camera_y = camera_z;
+    list.fog.dithered = dithered;
+    if (fog_of_war() == oa::ui::engine_settings::FogOfWar::classic)
+        list.fog.shapes = fog_tiles_.art;
     const auto* gamma = gamma_identity_ ? nullptr : &gamma_table_;
     fog.unmapped = full::flat_colour(render_profile().fog.unexplored, gamma);
     fog.dither = full::flat_colour(fog_shading_.dither_rgb, gamma);

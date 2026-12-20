@@ -13838,7 +13838,7 @@ class Runtime final : public menu::Host,
     /// streams, shatter fragments, effects, debris, explosions and smoke draw
     /// on the world layer: their draws are worked out in order first, with
     /// everything the drawing builds on the way, and then drawn in one band
-    /// of rows for each drawing thread (world_draws.hpp). Then the fog, the
+    /// of rows for each drawing thread (world_bands.hpp). Then the fog, the
     /// order overlays while Shift is held (over the smoke and the fog, which
     /// cover them in 3.1c), the build ghost and the selection band; the HUD
     /// layer takes the radar, the status strip, unit labels and readouts, the

@@ -7,7 +7,7 @@ add_library(oa::present::world_renderer ALIAS oa-present-world-renderer)
 target_link_libraries(oa-present-world-renderer PRIVATE oa-present-drawing oa-base-geometry oa-base-game-math oa-present-colour-vision)
 target_include_directories(oa-present-world-renderer PUBLIC include)
 target_link_libraries(oa-present-world-renderer PUBLIC oa-formats-hpi oa-formats-tnt oa-sim-model-runtime oa-options oa-formats-gaf
-  oa-core-types oa-present oa-sim-visibility-state oa-platform-job-pool)
+  oa-core-types oa-present oa-present-scene oa-sim-visibility-state oa-platform-job-pool)
 
 add_executable(oa-render-terrain EXCLUDE_FROM_ALL tools/render_crop.cpp)
 target_link_libraries(oa-render-terrain PRIVATE oa-present-world-renderer oa-platform-shims)

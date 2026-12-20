@@ -13,8 +13,9 @@ folder and the saved-game extension. Each game has its own record of the
 same shape (`total_annihilation()`, `kingdoms()`): names, archives,
 expansions, store ids, hashed installers and the preference namespace.
 The application keeps one preferences file for both games. Each game
-reads and writes its own install folder. Total Annihilation keeps its Mods,
-Common Tweaks and Developer values. Kingdoms does not use those settings.
+reads and writes its own install folder, mod folder, engine limits and
+Developer values, Kingdoms' under `open-annihilation.kingdoms.`. Every other
+setting has one key, which both games use.
 `open-annihilation.last-game` remembers `totala` or `kingdoms`. Kingdoms'
 install folder is `open-annihilation.kingdoms.game-directory`. Kingdoms
 keeps the player's files in `Kingdoms` inside the Open Annihilation folder

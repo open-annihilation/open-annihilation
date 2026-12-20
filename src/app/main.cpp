@@ -10,6 +10,7 @@
 #include "library_demo_download.hpp"
 #include "device_events.hpp"
 #include "oa/app/shell/frame_coordinates.hpp"
+#include "oa/ui/settings/profile.hpp"
 #include "oa/ui/settings/settings.hpp"
 #include "folder_chooser_screen.hpp"
 #include "game_files_check.hpp"
@@ -78,6 +79,7 @@
 #include "oa/platform/machine.hpp"
 #include "oa/platform/memory_status.hpp"
 #include "oa/platform/file_types.hpp"
+#include "oa/platform/locale.hpp"
 #include "oa/platform/log_files.hpp"
 #include "oa/platform/preferences.hpp"
 #include "oa/platform/screen_reader.hpp"
@@ -1954,6 +1956,21 @@ fs::path installed_demo(const fs::path& player, const DemoRelease& release) {
     return {};
 }
 
+/// Moves the settings earlier versions kept for Kingdoms alone into the keys
+/// both games read. A later start finds nothing left to move.
+///
+/// @param file the player's preferences
+void move_old_settings(const fs::path& file) {
+    namespace prefs = oa::platform::preferences;
+    try {
+        auto values = prefs::load(file);
+        if (oa::ui::settings::move_old_kingdoms_settings(values))
+            prefs::save(file, values);
+    } catch (const std::exception&) {
+        // The regular start reports a damaged preferences file.
+    }
+}
+
 /// Holds the four destinations across teardown and startup, including a switch
 /// from one edition to another of the same game.
 struct GameLibrary {
@@ -2050,7 +2067,7 @@ struct GameLibrary {
     }
 
     fs::path settings_file{};
-    oa::ui::engine_settings::EngineSettings settings{};
+    oa::ui::settings::ProfileSettings stored{};
     Options* active_options{};
     oa::ui::settings::GameOptions game_options{};
     /// The Kingdoms mod this process is playing. It is not written as the
@@ -2061,70 +2078,34 @@ struct GameLibrary {
         auto& self = *static_cast<GameLibrary*>(context);
         self.game_options = options;
         if (!self.settings_file.empty())
-            options.read(oa::platform::preferences::load(self.settings_file), self.settings);
+            options.read(oa::platform::preferences::load(self.settings_file), self.stored.current);
     }
 
-    /// Give the shared settings codec only this game's values.
-    static constexpr std::string_view engine_prefix = "open-annihilation.";
-    static constexpr std::string_view settings_prefix = "open-annihilation.kingdoms.settings.";
-
-    static oa::platform::preferences::Values
-    settings_values(const oa::platform::preferences::Values& all) {
-        oa::platform::preferences::Values values;
-        for (const auto& [name, value] : all)
-            if (name.starts_with(settings_prefix))
-                values.emplace(
-                    std::string(engine_prefix) + name.substr(settings_prefix.size()), value
-                );
-        return values;
-    }
-
-    /// Command-line rendering takes precedence over the profile.
+    /// Reads the settings both games share and the few Kingdoms keeps for
+    /// itself. Command-line rendering takes precedence over the profile.
     void open_settings(Options& options, bool use_profile) {
         namespace prefs = oa::platform::preferences;
         namespace graphics = oa::ui::engine_settings;
         active_options = &options;
         settings_file = use_profile ? preference_file(options.preferences_file) : fs::path{};
-        const auto values =
-            use_profile ? settings_values(prefs::load(settings_file)) : prefs::Values{};
-        settings = graphics::read_settings(values, {}, false);
-        if (!options.renderer && values.contains(std::string(graphics::key::renderer)))
-            options.renderer = settings.renderer;
+        stored = oa::ui::settings::read_kingdoms_settings(
+            use_profile ? prefs::load(settings_file) : prefs::Values{},
+            start_inputs(options, graphics::desktop_screen_size)
+        );
+        if (!options.renderer)
+            options.renderer = stored.renderer;
     }
 
-    /// Merge only accepted changes into the latest profile, keeping other games intact.
+    /// Saves what Settings accepted and puts it in effect in the shell.
     static void accept_settings(
         void* context, const oa::ui::engine_settings::EngineSettings& chosen, bool restored
     ) {
-        namespace prefs = oa::platform::preferences;
-        namespace graphics = oa::ui::engine_settings;
         auto& self = *static_cast<GameLibrary*>(context);
-        if (!self.settings_file.empty()) {
-            auto all = prefs::load(self.settings_file);
-            auto values = settings_values(all);
-            graphics::write_settings(
-                values, self.settings, chosen, graphics::default_settings({}), restored
-            );
-            std::erase_if(all, [](const auto& item) {
-                return item.first.starts_with(settings_prefix);
-            });
-            for (const auto& [name, value] : values)
-                if (name.starts_with(engine_prefix))
-                    all.emplace(
-                        std::string(settings_prefix) + name.substr(engine_prefix.size()), value
-                    );
-            if (self.game_options.write &&
-                (restored || chosen.effects_volume != self.settings.effects_volume ||
-                 chosen.music_volume != self.settings.music_volume ||
-                 chosen.music_enabled != self.settings.music_enabled ||
-                 chosen.unit_speech != self.settings.unit_speech ||
-                 chosen.left_click_orders != self.settings.left_click_orders))
-                self.game_options.write(all, chosen);
-            prefs::save(self.settings_file, all);
-        }
-        if (chosen.renderer != self.settings.renderer)
+        if (oa::ui::settings::accept_kingdoms_settings(
+                self.settings_file, self.stored, chosen, restored, self.game_options
+            ))
             self.active_options->renderer = chosen.renderer;
-        self.settings = chosen;
+        apply_stored_interface_language(*self.active_options);
     }
 
     /// Returns the row's installation. A missing full game enters Game files.
@@ -3678,6 +3659,8 @@ int main(int argc, char** argv) {
         const bool profile = !parsed.check_game_restart && !parsed.check_game_switch &&
                              !parsed.check_game_files &&
                              (attended || parsed.preferences_file.has_value());
+        if (profile)
+            move_old_settings(preference_file(parsed.preferences_file));
         prefs::Values values;
         if (profile && !forced) {
             try {
@@ -3802,8 +3785,11 @@ int main(int argc, char** argv) {
             auto options = parsed;
             if (kingdoms) {
                 games.open_settings(options, profile);
-                hooks.settings = &games.settings;
+                hooks.settings = &games.stored;
                 hooks.bind_options = GameLibrary::bind_options;
+                hooks.system_language = &oa::data::languages::preferred_language(
+                    oa::platform::locale::preferred_locales()
+                );
                 hooks.accept_settings = GameLibrary::accept_settings;
                 hooks.read_packages = GameLibrary::read_packages;
                 hooks.act_on_package = GameLibrary::act_on_package;

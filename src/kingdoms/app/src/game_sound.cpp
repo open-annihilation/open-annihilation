@@ -140,6 +140,11 @@ void GameSound::apply(const platform::Options& options) {
 #endif
 }
 
+void GameSound::set_language(const std::string& word) {
+    if (device_)
+        device_->language = word;
+}
+
 void GameSound::button(const char* file) {
     if (!file || !gate.armed || !gate.mark)
         return;

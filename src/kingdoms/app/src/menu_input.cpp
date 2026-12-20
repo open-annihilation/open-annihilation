@@ -796,11 +796,7 @@ struct MenuInput::Records {
         // The root stores Enter and Escape bindings in the same field.
         if (parent_window && !widget.help.text.text.empty()) {
             window.help_text = static_cast<int32_t>(helps.size());
-            auto caption = widget.help;
-            const char* shown = ui::language::wording(&wording, caption.text.text.c_str());
-            caption.text.text = cross_platform_caption(shown == nullptr ? "" : shown);
-            caption.text.length = static_cast<int32_t>(caption.text.text.size());
-            helps.push_back(std::move(caption));
+            helps.push_back(widget.help);
         }
     }
 
@@ -1359,7 +1355,9 @@ struct MenuInput::Records {
         const auto help = static_cast<std::size_t>(static_cast<uint32_t>(hover->help_text));
         if (inside == 0 || help >= helps.size())
             return {};
-        return cross_platform_caption(helps[help].text.text);
+        // Looked up as it is shown, so an open menu follows a change of language.
+        const char* shown = ui::language::wording(&wording, helps[help].text.text.c_str());
+        return cross_platform_caption(shown == nullptr ? "" : shown);
     }
 };
 

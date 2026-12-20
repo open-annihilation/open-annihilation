@@ -51,6 +51,20 @@ struct RegisteredContent {
 [[nodiscard]] RegisteredContent
 registered_content(const Dialog& dialog, const geometry::Sizes* sizes = nullptr);
 
+/// The choice row of the open registered page whose list is open.
+struct RegisteredChoice {
+    const oa::ui::kit::PreferenceRow* row{}; ///< the row's spec
+    geometry::SourceRect area{};             ///< its field, which the list hangs from
+};
+
+/// Returns the registered row whose list is open.
+///
+/// @param dialog the dialog
+/// @param sizes the dialog's sizes; null uses the class's own
+/// @return the row; nothing while no registered row's list is open
+[[nodiscard]] std::optional<RegisteredChoice>
+registered_choice(const Dialog& dialog, const geometry::Sizes* sizes = nullptr);
+
 /// Returns the open registered page's heading, as it was registered.
 ///
 /// @param dialog the dialog

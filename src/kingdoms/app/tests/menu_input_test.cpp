@@ -36,7 +36,10 @@
 #include "oa/formats/gui.hpp"
 #include "oa/kingdoms/netgame/lobby/battle_room.hpp"
 #include "oa/kingdoms/core/game.hpp"
+#include "oa/ui/engine_settings.hpp"
+#include "oa/ui/settings/profile.hpp"
 #include "oa/ui/settings/settings.hpp"
+#include "oa/test/overlay_pointer.hpp"
 #include "oa/data/languages/interface_text.hpp"
 
 #include <cstddef>
@@ -327,6 +330,7 @@ void prompts_return_to_the_menu() {
 }
 
 void settings_sections_on_both_menus() {
+    namespace stored = oa::ui::engine_settings::key;
     namespace languages = oa::data::languages;
     namespace settings = oa::ui::settings;
     namespace prefs = oa::platform::preferences;
@@ -346,7 +350,7 @@ void settings_sections_on_both_menus() {
     const auto folder = oa::test::make_scratch_directory("kingdoms-settings");
     for (auto menu : {"mainmenu", "mainmenu1"}) {
         const auto profile = folder / menu;
-        prefs::save(profile, {{"untouched", "kept"}, {"kingdoms.controls.escape", "0"}});
+        prefs::save(profile, {{"untouched", "kept"}});
         settings::SwitchHooks hooks;
 
         struct Host {
@@ -359,16 +363,15 @@ void settings_sections_on_both_menus() {
 
         OA_CHECK(host.catalogue.add("[Open Annihilation settings]{de=Einstellungen;}"));
         hooks.context = &host;
-        hooks.apply_language = [](void* p) {
+        hooks.accept_settings = [](void* p,
+                                   const oa::ui::engine_settings::EngineSettings& chosen,
+                                   bool restored) {
             auto& shell = *static_cast<Host*>(p);
-            const auto values = prefs::load(shell.profile);
-            const auto chosen = values.find("open-annihilation.language");
-            OA_CHECK(chosen != values.end());
-            if (chosen != values.end())
-                languages::set_interface_language(
-                    &shell.catalogue,
-                    languages::chosen_language(chosen->second, languages::english())
-                );
+            auto stored = settings::read_kingdoms_settings(prefs::load(shell.profile), {});
+            (void)settings::accept_kingdoms_settings(shell.profile, stored, chosen, restored, {});
+            languages::set_interface_language(
+                &shell.catalogue, languages::chosen_language(chosen.language, languages::english())
+            );
         };
         hooks.request.profile = &profile;
         hooks.request.playing = settings::GameShown::kingdoms;
@@ -387,28 +390,38 @@ void settings_sections_on_both_menus() {
             OA_CHECK(false);
             return oa::ui::kit::Control{};
         };
-        const auto press = [&](const std::string& name) {
-            const auto c = control(name);
-            if (c.rect.width <= 0)
-                return;
-            const int x = 80 + (c.kind == oa::ui::kit::ControlKind::toggle
-                                    ? c.clip.x + c.clip.width * (c.checked ? 1 : 3) / 4
-                                    : c.rect.x + c.rect.width / 2);
-            const int y = 78 + c.rect.y + c.rect.height / 2;
-            (void)overlay.touch(x, y);
-            (void)overlay.release(x, y);
+        const oa::test::OverlayPointer pointer{overlay};
+        const auto press = [&](const std::string& name) { OA_CHECK(pointer.press(name)); };
+        const auto choose = [&](const char* row, const char* item) {
+            OA_CHECK(pointer.choose(row, item));
         };
-        OA_CHECK(control("settings.nav.games").checked);
-        for (auto page : {"games", "mods", "controls", "common", "language", "graphics"}) {
+        // The sections both games share come first, then Kingdoms' own.
+        OA_CHECK(control("settings.nav.controls").checked);
+        for (auto page :
+             {"controls",
+              "accessibility",
+              "graphics",
+              "user-interface",
+              "language",
+              "downloads",
+              "updates",
+              "game-content",
+              "replays",
+              "engine-limits",
+              "system",
+              "developer",
+              "games",
+              "mods",
+              "common"}) {
             const auto nav = std::string("settings.nav.") + page;
             press(nav);
             OA_CHECK(control(nav).checked);
             OA_CHECK(std::string_view(overlay.screen().id) == "oa_settings");
         }
-        press("settings.nav.controls");
-        OA_CHECK(!control("settings.controls.escape").checked);
-        press("settings.controls.escape");
-        OA_CHECK(control("settings.controls.escape").checked);
+        press("settings.nav.user-interface");
+        OA_CHECK(!control("settings.escape-opens-menu").checked);
+        press("settings.escape-opens-menu");
+        OA_CHECK(control("settings.escape-opens-menu").checked);
         press("settings.ok");
         OA_CHECK(!overlay.modal());
         OA_CHECK(overlay.escape_opens_menu());
@@ -416,19 +429,18 @@ void settings_sections_on_both_menus() {
         reopened.open_menu(menu);
         OA_CHECK(reopened.escape_opens_menu());
         const auto saved = prefs::load(profile);
-        OA_CHECK(saved.contains("untouched"));
         OA_CHECK(
-            saved.contains("kingdoms.controls.escape") &&
-            saved.at("kingdoms.controls.escape") == "1"
+            (saved ==
+             prefs::Values{{"untouched", "kept"}, {std::string(stored::escape_opens_menu), "1"}})
         );
         OA_CHECK(overlay.open_settings());
-        OA_CHECK(control("settings.nav.controls").checked);
-        OA_CHECK(control("settings.controls.escape").checked);
-        press("settings.controls.escape");
+        OA_CHECK(control("settings.nav.user-interface").checked);
+        OA_CHECK(control("settings.escape-opens-menu").checked);
+        press("settings.escape-opens-menu");
         OA_CHECK(overlay.key(settings::Key::escape));
         OA_CHECK(prefs::load(profile) == saved);
         OA_CHECK(overlay.open_settings());
-        OA_CHECK(control("settings.controls.escape").checked);
+        OA_CHECK(control("settings.escape-opens-menu").checked);
         press("settings.nav.mods");
         OA_CHECK(!control("settings.mods.profile").name.empty());
         press("settings.mods.open");
@@ -439,90 +451,84 @@ void settings_sections_on_both_menus() {
             OA_CHECK(overlay.take_folder_request());
             OA_CHECK(oa::kingdoms::ui::screens_mainmenu::same_name(overlay.folder_name(), name));
         }
+        // The shared page's buttons open the same folders.
+        press("settings.nav.system");
+        for (int part = 0; auto name : {"saves", "screenshots", "mods"}) {
+            OA_CHECK(pointer.press("settings.user-folder", part++, 3));
+            OA_CHECK(overlay.take_folder_request());
+            OA_CHECK(oa::kingdoms::ui::screens_mainmenu::same_name(overlay.folder_name(), name));
+        }
         const auto available = [&](std::string_view name) {
-            for (const auto& c : overlay.controls().controls)
-                if (c.name == name)
-                    return true;
-            return false;
+            return oa::test::overlay_control(overlay, name).has_value();
         };
         OA_CHECK(!available("settings.common.record"));
-        // Tab walks every row, including the ones below the fold. Check
-        // both the effects on the host and the marks drawn on reopening.
         using Key = settings::Key;
-        const auto step = [&](std::initializer_list<Key> directions) {
-            for (const auto direction : directions) {
-                OA_CHECK(overlay.key(Key::tab));
-                OA_CHECK(overlay.key(direction));
-            }
-        };
-        press("settings.nav.language");
-        OA_CHECK(available("settings.language.speech"));
-        step({Key::right});
-        OA_CHECK(overlay.key(Key::right));
         press("settings.nav.graphics");
-        OA_CHECK(!available("settings.graphics.hud"));
-        step({Key::right, Key::right, Key::left, Key::right, Key::left, Key::left});
-        OA_CHECK(overlay.key(Key::tab));
-        const auto renderer = control("settings.graphics.renderer");
-        OA_CHECK(renderer.rect.y >= renderer.clip.y);
-        OA_CHECK(renderer.rect.y + renderer.rect.height <= renderer.clip.y + renderer.clip.height);
-        OA_CHECK(renderer.text == "Software");
-        OA_CHECK(overlay.wheel(412, 290, 9));
-        OA_CHECK(control("settings.graphics.renderer").rect.y > renderer.rect.y);
-        OA_CHECK(overlay.wheel(412, 290, -9));
-        OA_CHECK(control("settings.graphics.renderer").rect.y == renderer.rect.y);
-        for (auto expected : {"Hardware 2D", "Full 3D", "Software"}) {
-            press("settings.graphics.renderer");
-            OA_CHECK(control("settings.graphics.renderer").text == expected);
+        for (auto [item, caption] :
+             {std::pair{"hardware-2d", "Hardware 2D"}, {"software", "Software"}}) {
+            choose("settings.renderer", item);
+            OA_CHECK(control("settings.renderer").text == caption);
         }
-        OA_CHECK(overlay.frame_wait_ms() == 16);
+        press("settings.native-density");
+        press("settings.vertical-sync");
+        // The middle of the slider's 30 to 120.
+        press("settings.max-frame-rate");
+        OA_CHECK(control("settings.max-frame-rate").text == "75 fps");
+        // With no size stored, the slider shows the window's own.
+        OA_CHECK(control("settings.screen-size").text == "640 x 480");
+        press("settings.screen-size");
+        for (int i = 0; i < 8; ++i)
+            OA_CHECK(overlay.key(Key::left));
+        OA_CHECK(control("settings.screen-size").text == "Desktop");
+        press("settings.nav.user-interface");
+        choose("settings.menu-scaling", "whole-steps");
+        choose("settings.window-frame", "always-shown");
+        press("settings.nav.language");
+        choose("settings.language", "de");
+        OA_CHECK(overlay.frame_wait_ms() == 8);
+        OA_CHECK(!overlay.display().desktop && !overlay.display().framed);
         press("settings.ok");
+        OA_CHECK(overlay.take_language_change());
         OA_CHECK(overlay.frame_wait_ms() == 13);
         OA_CHECK(overlay.display().desktop);
-        OA_CHECK(!overlay.display().native_density);
-        OA_CHECK(!overlay.display().sync);
-        OA_CHECK(!overlay.display().framed);
+        OA_CHECK(overlay.display().native_density);
+        OA_CHECK(overlay.display().sync);
+        OA_CHECK(overlay.display().framed);
+        OA_CHECK(overlay.display().scaling == oa::ui::engine_settings::MenuScaling::whole_steps);
         (void)overlay.hover(612, 82);
         OA_CHECK(overlay.help_text() == "Einstellungen");
         languages::set_interface_language(nullptr, languages::english());
         const auto changed = prefs::load(profile);
-        OA_CHECK(
-            changed.contains("open-annihilation.language") &&
-            changed.at("open-annihilation.language") == "de"
-        );
         OA_CHECK(std::strcmp(oa::kingdoms::ui::language::active_word(), "english") == 0);
         OA_CHECK(
             std::strcmp(
                 oa::kingdoms::ui::language::resolve_run(nullptr, "de", "english"), "german"
             ) == 0
         );
-        for (auto [id, value] :
-             {std::pair{"graphics.frames", "75"},
-              {"graphics.screen", "desktop"},
-              {"graphics.sync", "0"},
-              {"graphics.scaling", "whole"},
-              {"graphics.density", "0"},
-              {"graphics.frame", "0"}}) {
-            const auto key = std::string("kingdoms.") + id;
-            if (!changed.contains(key) || changed.at(key) != value)
-                std::fprintf(
-                    stderr,
-                    "Expected %s=%s, found %s\n",
-                    key.c_str(),
-                    value,
-                    changed.contains(key) ? changed.at(key).c_str() : "unset"
-                );
-            OA_CHECK(changed.contains(key) && changed.at(key) == value);
-        }
+        // Each choice is under the one key both games read.
+        OA_CHECK(
+            (changed == prefs::Values{
+                            {"untouched", "kept"},
+                            {std::string(stored::escape_opens_menu), "1"},
+                            {std::string(stored::language), "de"},
+                            {std::string(stored::max_frame_rate), "75"},
+                            {std::string(stored::menu_scaling), "whole-steps"},
+                            {std::string(stored::native_density), "1"},
+                            {std::string(stored::screen_size), "desktop"},
+                            {std::string(stored::vertical_sync), "1"},
+                            {std::string(stored::window_frame), "always-shown"},
+                        })
+        );
         OA_CHECK(overlay.open_settings());
-        OA_CHECK(!control("settings.graphics.sync").checked);
+        press("settings.nav.graphics");
+        OA_CHECK(control("settings.vertical-sync").checked);
         press("settings.restore-defaults");
-        OA_CHECK(control("settings.graphics.sync").checked);
+        OA_CHECK(!control("settings.vertical-sync").checked);
         press("settings.cancel");
         OA_CHECK(!overlay.modal());
         OA_CHECK(prefs::load(profile) == changed);
         OA_CHECK(overlay.open_settings());
-        OA_CHECK(!control("settings.graphics.sync").checked);
+        OA_CHECK(control("settings.vertical-sync").checked);
         press("settings.nav.games");
         press("settings.games.open");
         OA_CHECK(overlay.take_folder_request() && overlay.folder_name().empty());
@@ -537,15 +543,10 @@ void settings_sections_on_both_menus() {
         press("settings.games.atlas");
         OA_CHECK(overlay.take_atlas_request());
         OA_CHECK(!overlay.take_folder_request());
-        // On the smaller canvas these links are below the fold. Tab
-        // brings each one into view in the same order as the two games.
-        press("settings.nav.games");
-        for (int i = 0; i < 4; ++i)
-            OA_CHECK(overlay.key(Key::tab));
-        OA_CHECK(overlay.key(Key::enter));
+        // These links are below the fold of the smaller canvas.
+        press("settings.games.ta-open");
         OA_CHECK(overlay.take_folder_request() && overlay.other_folder());
-        OA_CHECK(overlay.key(Key::tab));
-        OA_CHECK(overlay.key(Key::enter));
+        press("settings.games.library");
         OA_CHECK(std::string_view(overlay.screen().id) == "oa_library");
         if (std::string_view(menu) == "mainmenu1") {
             // A new folder notice points at Kingdoms even if the last
@@ -589,13 +590,7 @@ void settings_sections_on_both_menus() {
         press("settings.games.change");
         OA_CHECK(overlay.modal() && !overlay.switching());
         OA_CHECK(overlay.details.folder == "Kingdoms");
-        const auto activate = [&](int tabs) {
-            press("settings.nav.games");
-            for (int i = 0; i < tabs; ++i)
-                OA_CHECK(overlay.key(Key::tab));
-            OA_CHECK(overlay.key(Key::enter));
-        };
-        activate(4);
+        press("settings.games.locate");
         OA_CHECK(overlay.modal() && overlay.details.other.empty());
         OA_CHECK(host.choices.size() == 2);
         if (host.choices.size() == 2) {
@@ -604,7 +599,7 @@ void settings_sections_on_both_menus() {
         }
         OA_CHECK(prefs::load(profile) == changed);
         host.error = "Not a game";
-        activate(4);
+        press("settings.games.locate");
         OA_CHECK(std::string_view(overlay.screen().id) == "oa_box_folder_error");
         OA_CHECK(overlay.key(Key::enter));
         OA_CHECK(!overlay.modal() && overlay.details.other.empty());
@@ -612,18 +607,18 @@ void settings_sections_on_both_menus() {
         host.error.clear();
         host.picked = "Found TA";
         OA_CHECK(overlay.open_settings());
-        activate(4);
+        press("settings.games.locate");
         OA_CHECK(!overlay.modal() && !overlay.switching());
         OA_CHECK(overlay.details.other == "Found TA");
         OA_CHECK(overlay.screen().control_count == 3);
         OA_CHECK(overlay.open_settings());
         host.picked = "Other TA";
-        activate(6);
+        press("settings.games.ta-change");
         OA_CHECK(!host.choices.empty() && host.choices.back() == settings::GameShown::totala);
         OA_CHECK(overlay.details.other == "Other TA" && !overlay.switching());
         OA_CHECK(overlay.open_settings());
         host.picked = "Other Kingdoms";
-        activate(3);
+        press("settings.games.change");
         OA_CHECK(!host.choices.empty() && host.choices.back() == settings::GameShown::kingdoms);
         OA_CHECK(overlay.switching());
         settings::set_switch_hooks({});

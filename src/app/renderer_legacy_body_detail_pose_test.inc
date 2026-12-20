@@ -227,7 +227,9 @@ void body_detail_pose_unit_gates() {
     fixture.projection(0.5F);
     fixture.units[1].position.x = 96 * 65536;
     battle.inputs.nanolathe_lighting = true;
-    battle.draws.spatial_particles.push_back({fixture.units[0].position, {80, 255, 80}, true});
+    battle.draws.spatial_particles.push_back(
+        {oa::app::scene_position(fixture.units[0].position), {80, 255, 80}, true}
+    );
     OA_CHECK(fixture.build("near-light-first"));
     OA_CHECK(!battle.scene.unit_detail[0].body_available);
     OA_CHECK(battle.scene.unit_detail[1].body_available);

@@ -465,7 +465,7 @@ void canonical_terrain_grid() {
     geothermal.coverage.assign(64, 1);
     fixture.draws.sprites.push_back({&geothermal, {48, 12}, false, true, true});
     fixture.draws.sprites.back().world_position =
-        oa::FixedVec3{48 * 65536, 128 * 65536, 76 * 65536};
+        oa::present::scene::FixedPoint{48 * 65536, 128 * 65536, 76 * 65536};
     OA_CHECK(live::build(fixture.inputs, fixture.scene, fixture.error));
     bool plateau_decal{};
     for (std::size_t i = fixture.scene.terrain_vertex_count; i < fixture.scene.vertices.size();
@@ -2687,7 +2687,8 @@ void sea_bed_follows_swells() {
     frame.pixels.assign(frame.width * frame.height, ground_index);
     frame.coverage.assign(frame.width * frame.height, 1);
     fixture.draws.sprites.push_back({&frame, {4, 4}, false, true, true});
-    fixture.draws.sprites.back().world_position = oa::FixedVec3{16 * 65536, 0, 16 * 65536};
+    fixture.draws.sprites.back().world_position =
+        oa::present::scene::FixedPoint{16 * 65536, 0, 16 * 65536};
     OA_CHECK(live::build(fixture.inputs, fixture.scene, fixture.error));
     const auto still = fixture.scene.vertices;
     fixture.inputs.water.ripples = 1;
@@ -2714,7 +2715,8 @@ void sea_bed_follows_swells() {
     // An upright feature at the sea bed keeps the top it shows above water.
     frame.origin_y = frame.height;
     fixture.draws.sprites.back().terrain_decal = false;
-    fixture.draws.sprites.back().world_position = oa::FixedVec3{16 * 65536, 20 * 65536, 16 * 65536};
+    fixture.draws.sprites.back().world_position =
+        oa::present::scene::FixedPoint{16 * 65536, 20 * 65536, 16 * 65536};
     fixture.inputs.water.ripples = 0;
     OA_CHECK(live::build(fixture.inputs, fixture.scene, fixture.error));
     const auto upright = fixture.scene.vertices;
@@ -2803,8 +2805,9 @@ void water_art_keeps_banks_still() {
     const auto lay = [&](uint32_t column, uint8_t height) {
         fixture.draws.sprites.push_back({&frame, {4, 4}, false, true, true});
         const float x = bank::middle(column), z = bank::middle(8) + height * 0.5F;
-        fixture.draws.sprites.back().world_position =
-            oa::FixedVec3{int32_t(x * 65536), int32_t(height) * 65536, int32_t(z * 65536)};
+        fixture.draws.sprites.back().world_position = oa::present::scene::FixedPoint{
+            int32_t(x * 65536), int32_t(height) * 65536, int32_t(z * 65536)
+        };
     };
     lay(bank::bank_column + 4, bank::bank_height);
     lay(bank::deep_column + 8, bank::deep_height);
@@ -2910,8 +2913,10 @@ void persistent_material_sources() {
         fixture.draws.sprites.push_back({&frame, {4, 4}});
     }
     fixture.draws.sprites[0].on_map = true;
-    fixture.draws.sprites[1].world_position = oa::FixedVec3{8 * fixed, 8 * fixed, 16 * fixed};
-    fixture.draws.sprites[2].world_position = oa::FixedVec3{8 * fixed, 0, 16 * fixed};
+    fixture.draws.sprites[1].world_position =
+        oa::present::scene::FixedPoint{8 * fixed, 8 * fixed, 16 * fixed};
+    fixture.draws.sprites[2].world_position =
+        oa::present::scene::FixedPoint{8 * fixed, 0, 16 * fixed};
     fixture.draws.sprites[3].shadow = true;
     fixture.draws.shadow_level = oa::present::model::shadow_full_level;
     fixture.draws.draws.push_back({oa::app::WorldDrawKind::lit_sprite, 2});
@@ -3550,7 +3555,8 @@ void flash_masks_and_effect_altitude() {
     // The same bytes in an ordinary sprite remain palette indices, at the true effect height.
     fixture.draws.draws[0].kind = oa::app::WorldDrawKind::sprite;
     constexpr int32_t fixed = oa::formats::objects3d::kThreeDoUnitsPerWorldUnit;
-    fixture.draws.sprites[0].world_position = oa::FixedVec3{8 * fixed, 20 * fixed, 25 * fixed};
+    fixture.draws.sprites[0].world_position =
+        oa::present::scene::FixedPoint{8 * fixed, 20 * fixed, 25 * fixed};
     fixture.scene = {};
     fixture.palette[110 * oa::palette_entry_bytes] = 17;
     OA_CHECK(live::build(fixture.inputs, fixture.scene, fixture.error));
@@ -3605,7 +3611,7 @@ void surface_explosions() {
     frame.coverage.assign(64, 1);
     fixture.draws.sprites.push_back({&frame, {16, 16}});
     auto& sprite = fixture.draws.sprites[0];
-    sprite.world_position = oa::FixedVec3{16 * fixed, 0, 16 * fixed};
+    sprite.world_position = oa::present::scene::FixedPoint{16 * fixed, 0, 16 * fixed};
     OA_CHECK(live::build(fixture.inputs, fixture.scene, fixture.error));
     const auto before = fixture.scene.vertices;
     sprite.surface_effect = true;
@@ -3666,7 +3672,7 @@ void surface_explosions() {
     };
     // A slope crossing the billboard's interior must also clear the whole card.
     fixture.map.attributes[1].height = fixture.map.attributes[3].height = 8;
-    sprite.world_position = oa::FixedVec3{16 * fixed, 8 * fixed, 20 * fixed};
+    sprite.world_position = oa::present::scene::FixedPoint{16 * fixed, 8 * fixed, 20 * fixed};
     OA_CHECK(live::build(fixture.inputs, fixture.scene, fixture.error));
     clear_terrain();
     // Clearance uses the leveled presentation foundation, not the original map.
@@ -3677,7 +3683,7 @@ void surface_explosions() {
     fixture.draws.models.resize(1);
     fixture.draws.models[0].model.unit = &unit;
     fixture.draws.models[0].plan.linked.drawn = true;
-    sprite.world_position = unit.position;
+    sprite.world_position = oa::app::scene_position(unit.position);
     OA_CHECK(live::build(fixture.inputs, fixture.scene, fixture.error));
     clear_terrain();
 }
@@ -3906,7 +3912,7 @@ void frame_rows_hold_effects() {
     for (std::size_t index = 0; index < 3; ++index) {
         fixture.draws.sprites.push_back({&art[index == 1 ? 1 : 0], {4, 4}});
         fixture.draws.sprites.back().world_position =
-            oa::FixedVec3{8 * fixed, index == 1 ? 8 * fixed : 0, 16 * fixed};
+            oa::present::scene::FixedPoint{8 * fixed, index == 1 ? 8 * fixed : 0, 16 * fixed};
         fixture.draws.draws.push_back(
             {index == 1 ? oa::app::WorldDrawKind::sprite : oa::app::WorldDrawKind::lit_sprite,
              static_cast<uint32_t>(index)}
@@ -3995,7 +4001,8 @@ void frame_rows_begin_for_tall_effects() {
     flash.pixels.assign(40'000, 110);
     flash.coverage.assign(40'000, 1);
     fixture.draws.sprites.push_back({&flash, {4, 4}});
-    fixture.draws.sprites[0].world_position = oa::FixedVec3{8 * 65536, 0, 16 * 65536};
+    fixture.draws.sprites[0].world_position =
+        oa::present::scene::FixedPoint{8 * 65536, 0, 16 * 65536};
     fixture.draws.draws.push_back({oa::app::WorldDrawKind::lit_sprite, 0});
     OA_CHECK(live::build(fixture.inputs, fixture.scene, fixture.error));
     OA_CHECK(fixture.scene.frame_rows == 208);
@@ -4055,7 +4062,7 @@ void frame_rows_kept_beside_wide_ground() {
     for (uint32_t index = 0; index < 8; ++index) {
         fixture.draws.sprites.push_back({&art[index == 0 ? 0 : 1], {4, 4}});
         fixture.draws.sprites.back().world_position =
-            oa::FixedVec3{int32_t(64 + index * 128) * 65536, 0, 1024 * 65536};
+            oa::present::scene::FixedPoint{int32_t(64 + index * 128) * 65536, 0, 1024 * 65536};
         fixture.draws.draws.push_back({oa::app::WorldDrawKind::lit_sprite, index});
     }
     // Four tall pictures of scenery, which stay in the atlas.
@@ -4103,7 +4110,8 @@ void frame_effect_fallbacks() {
     art.coverage.assign(16, 1);
     fixture.draws.sprites.resize(65'537);
     fixture.draws.sprites[0] = {&art, {4, 4}};
-    fixture.draws.sprites[0].world_position = oa::FixedVec3{8 * 65536, 8 * 65536, 16 * 65536};
+    fixture.draws.sprites[0].world_position =
+        oa::present::scene::FixedPoint{8 * 65536, 8 * 65536, 16 * 65536};
     OA_CHECK(live::build(fixture.inputs, fixture.scene, fixture.error));
     OA_CHECK(fixture.scene.passes.effect_materials.empty());
     OA_CHECK(fixture.scene.frame.effect_area == 0);
@@ -4123,7 +4131,8 @@ void frame_effect_fallbacks() {
     art.pixels.assign(32'800, ground_index);
     art.coverage.assign(32'800, 1);
     tall.draws.sprites.push_back({&art, {4, 4}});
-    tall.draws.sprites[0].world_position = oa::FixedVec3{8 * 65536, 8 * 65536, 16 * 65536};
+    tall.draws.sprites[0].world_position =
+        oa::present::scene::FixedPoint{8 * 65536, 8 * 65536, 16 * 65536};
     tall.map.attribute_width = tall.map.attribute_height = 128;
     tall.map.attributes.assign(128 * 128, {});
     tall.map.tile_width = tall.map.tile_height = 64;
@@ -4181,7 +4190,8 @@ void ground_index_reuse() {
     art.pixels.assign(64, alternate_index);
     art.coverage.assign(64, 1);
     fixture.draws.sprites.push_back({&art, {48, 48}});
-    fixture.draws.sprites[0].world_position = oa::FixedVec3{48 * 65536, 0, 48 * 65536};
+    fixture.draws.sprites[0].world_position =
+        oa::present::scene::FixedPoint{48 * 65536, 0, 48 * 65536};
     fixture.draws.sprites[0].surface_effect = true;
     live::Scene reference{};
     const auto compare = [&]() {
@@ -4315,7 +4325,7 @@ void ground_index_reuse() {
     empty.inputs.clip_projection = {1, 0, 0, 0, 0, -0.5F, 1, 0, 0, 1, 0, 0};
     empty.inputs.clip_width = empty.inputs.clip_height = 32;
     empty.draws.sprites.push_back({&art, {4, 4}});
-    empty.draws.sprites[0].world_position = oa::FixedVec3{4 * 65536, 0, 8 * 65536};
+    empty.draws.sprites[0].world_position = oa::present::scene::FixedPoint{4 * 65536, 0, 8 * 65536};
     empty.draws.sprites[0].surface_effect = true;
     for (uint32_t frame = 0; frame < 3; ++frame) {
         timers::clear_ground_index_builds();
@@ -4411,7 +4421,8 @@ void ground_index_build_diagnostics() {
     art.pixels.assign(64, alternate_index);
     art.coverage.assign(64, 1);
     fixture.draws.sprites.push_back({&art, {8, 8}});
-    fixture.draws.sprites[0].world_position = oa::FixedVec3{8 * 65536, 0, 8 * 65536};
+    fixture.draws.sprites[0].world_position =
+        oa::present::scene::FixedPoint{8 * 65536, 0, 8 * 65536};
     live::Scene ordinary;
     const auto compare = [&] {
         timers::reset(false);
@@ -4836,7 +4847,8 @@ struct GroundIndexThreadsFixture {
         art.pixels.assign(64, alternate_index);
         art.coverage.assign(64, 1);
         fixture.draws.sprites.push_back({&art, {center, center}});
-        fixture.draws.sprites[0].world_position = oa::FixedVec3{center * 65536, 0, center * 65536};
+        fixture.draws.sprites[0].world_position =
+            oa::present::scene::FixedPoint{center * 65536, 0, center * 65536};
     }
 
     /// Compares complete rendered frames on one and four drawing threads.
@@ -5451,7 +5463,7 @@ struct TerrainDemandPair {
         );
         marker.id = 17;
         marker.position = {center * fixed, 0, center * fixed};
-        fixture.draws.unit_markers = {{&marker, marker.position}};
+        fixture.draws.unit_markers = {oa::app::unit_marker_draw(&marker, marker.position)};
     }
 
     /// Compares all emitted geometry, texels, picking ranges and upload rectangles.
@@ -5781,22 +5793,23 @@ void passes_on_threads() {
             sprite.terrain_decal = true;
             break;
         case 2:
-            sprite.world_position =
-                oa::FixedVec3{sprite.place.x * fixed, 30 * fixed, sprite.place.y * fixed};
+            sprite.world_position = oa::present::scene::FixedPoint{
+                sprite.place.x * fixed, 30 * fixed, sprite.place.y * fixed
+            };
             break;
         default:
-            sprite.world_position =
-                oa::FixedVec3{sprite.place.x * fixed, 2 * fixed, sprite.place.y * fixed};
+            sprite.world_position = oa::present::scene::FixedPoint{
+                sprite.place.x * fixed, 2 * fixed, sprite.place.y * fixed
+            };
             sprite.surface_effect = true;
             break;
         }
         battle.draws.sprites.push_back(sprite);
     }
     oa::app::ProjectileDraw shot{};
-    shot.object = &source->objects[0];
-    shot.prepared = &colours[0].objects[0];
+    shot.body = oa::app::object_part(source->objects[0], colours[0].objects[0], {});
     shot.position = {120 * fixed, 30 * fixed, 120 * fixed};
-    battle.draws.projectiles.push_back(shot);
+    oa::app::add_projectile(battle.draws, shot, {{}, &colours[0].objects[0]});
     // The scenes: none, two, three and eight drawing threads.
     std::array<std::unique_ptr<oa::platform::job_pool::Pool>, 4> pools{};
     pools[1] = std::make_unique<oa::platform::job_pool::Pool>(2);
@@ -6282,7 +6295,9 @@ void strategic_unit_markers_without_models() {
                     fixture.inputs.clip_projection
                 )
             );
-            fixture.draws.unit_markers = {{&unit, {8 * fixed, altitude * fixed, 16 * fixed}}};
+            fixture.draws.unit_markers = {
+                oa::app::unit_marker_draw(&unit, {8 * fixed, altitude * fixed, 16 * fixed})
+            };
             OA_CHECK(fixture.draws.models.empty());
             OA_CHECK(live::build(fixture.inputs, fixture.scene, fixture.error));
             OA_CHECK(fixture.scene.cards.units.empty());
@@ -6355,7 +6370,9 @@ void strategic_unit_markers_without_models() {
     for (auto& cell : fixture.map.attributes)
         cell.height = 12;
     OA_CHECK(camera::projection({}, {8, 12, 16, 64, 64, 0.25F}, fixture.inputs.clip_projection));
-    fixture.draws.unit_markers = {{&unit, {8 * fixed, -8 * fixed, 16 * fixed}}};
+    fixture.draws.unit_markers = {
+        oa::app::unit_marker_draw(&unit, {8 * fixed, -8 * fixed, 16 * fixed})
+    };
     OA_CHECK(live::build(fixture.inputs, fixture.scene, fixture.error));
     OA_CHECK(fixture.scene.unit_ranges.size() == 1);
     for (const auto& range : fixture.scene.unit_ranges)
@@ -6383,11 +6400,11 @@ void strategic_unit_marker_visibility() {
     oa::Unit unnamed = unit;
     unnamed.id = 0;
     fixture.draws.unit_markers = {
-        {nullptr, unit.position},
-        {&unnamed, unit.position},
-        {&child, child.position},
-        {&unit, {30000 * fixed, 0, 30000 * fixed}},
-        {&unit, unit.position}
+        oa::app::unit_marker_draw(nullptr, unit.position),
+        oa::app::unit_marker_draw(&unnamed, unit.position),
+        oa::app::unit_marker_draw(&child, child.position),
+        oa::app::unit_marker_draw(&unit, {30000 * fixed, 0, 30000 * fixed}),
+        oa::app::unit_marker_draw(&unit, unit.position)
     };
     OA_CHECK(live::build(fixture.inputs, fixture.scene, fixture.error));
     OA_CHECK(fixture.scene.unit_ranges.size() == 1);
@@ -6442,7 +6459,7 @@ void strategic_unit_marker_visibility_controls() {
     OA_CHECK(camera::projection({}, {16, 0, 16, 64, 64, 1}, in.clip_projection));
     oa::Unit unit{};
     unit.id = 7;
-    fixture.draws.unit_markers = {{&unit, {16 * fixed, 0, 16 * fixed}}};
+    fixture.draws.unit_markers = {oa::app::unit_marker_draw(&unit, {16 * fixed, 0, 16 * fixed})};
     const auto check_marker = [&](bool drawable, float brightness) {
         OA_CHECK(fixture.scene.unit_ranges.size() == (drawable ? 1U : 0U));
         if (!drawable || fixture.scene.unit_ranges.size() != 1)
@@ -6491,7 +6508,7 @@ void strategic_unit_marker_visibility_controls() {
           oa::FixedVec3{-8 * fixed, 0, 16 * fixed},
           oa::FixedVec3{16 * fixed, 96 * fixed, 16 * fixed},
           oa::FixedVec3{48 * fixed, 0, 16 * fixed}}) {
-        fixture.draws.unit_markers[0].shown_position = position;
+        fixture.draws.unit_markers[0].position = oa::app::scene_position(position);
         // Keep the marker inside the viewport while its fog point moves.
         OA_CHECK(
             camera::projection(
@@ -6536,7 +6553,7 @@ void strategic_unit_marker_population() {
             0,
             static_cast<int32_t>(8 + (index / 16) % 16) * fixed
         };
-        fixture.draws.unit_markers.push_back({&unit, unit.position});
+        fixture.draws.unit_markers.push_back(oa::app::unit_marker_draw(&unit, unit.position));
     }
     for (const bool on_card : {false, true}) {
         fixture.inputs.models_on_card = on_card;
@@ -6739,7 +6756,9 @@ struct GroundPreparationFixture {
         in.unit_marker_pixels = 5;
         in.markers_on_card = true;
         in.owner_colors[0] = {240, 30, 90};
-        pair.fixture.draws.unit_markers.push_back({&marker, marker.position});
+        pair.fixture.draws.unit_markers.push_back(
+            oa::app::unit_marker_draw(&marker, marker.position)
+        );
     }
 
     /// Builds real frames with and without a surface effect, retaining their own camera bounds.
@@ -7014,7 +7033,7 @@ void strategic_unit_markers_on_threads() {
         };
         if (index % 7 == 0)
             unit.state_flags = OA_UNIT_STATE_CLOAKED;
-        battle.draws.unit_markers.push_back({&unit, unit.position});
+        battle.draws.unit_markers.push_back(oa::app::unit_marker_draw(&unit, unit.position));
     }
     const auto canonical = units;
     oa::platform::job_pool::Pool one{1}, four{4};
@@ -7048,8 +7067,8 @@ void strategic_unit_markers_on_threads() {
     for (const bool on_card : {true, false}) {
         in.models_on_card = on_card;
         for (auto& marker : battle.draws.unit_markers) {
-            marker.shown_position.x += fixed / 7;
-            marker.shown_position.z -= fixed / 11;
+            marker.position.x += fixed / 7;
+            marker.position.z -= fixed / 11;
         }
         in.owner_colors[1] = {240, 30, 120};
         battle.palette[alternate_index * oa::palette_entry_bytes] += 1;
@@ -7078,10 +7097,10 @@ void strategic_unit_markers_on_threads() {
     oa::Unit unnamed{}, attached{};
     attached.id = 60000;
     attached.attach_parent = units[0].id;
-    battle.draws.unit_markers[0].unit = nullptr;
-    battle.draws.unit_markers[4999].unit = &unnamed;
-    battle.draws.unit_markers[5000].unit = &attached;
-    battle.draws.unit_markers[9999].shown_position = {30000 * fixed, 0, 30000 * fixed};
+    battle.draws.unit_markers[0] = oa::app::unit_marker_draw(nullptr, units[0].position);
+    battle.draws.unit_markers[4999] = oa::app::unit_marker_draw(&unnamed, units[4999].position);
+    battle.draws.unit_markers[5000] = oa::app::unit_marker_draw(&attached, units[5000].position);
+    battle.draws.unit_markers[9999].position = {30000 * fixed, 0, 30000 * fixed};
     compare(true);
     OA_CHECK(battle.scene.unit_ranges.size() == population - 4);
     in.sight.mapping = in.sight.line_of_sight = true;
@@ -7148,10 +7167,12 @@ void strategic_unit_markers_on_card() {
         unit.owner_index = static_cast<uint8_t>(index % in.owner_colors.size());
         unit.position = {24 * fixed, -12 * fixed, 24 * fixed};
         battle.draws.unit_markers.push_back(
-            {&unit,
-             {static_cast<int32_t>(8 + index % 16) * fixed,
-              static_cast<int32_t>(index % 7) * 4 * fixed - 8 * fixed,
-              static_cast<int32_t>(8 + (index / 16) % 16) * fixed}}
+            oa::app::unit_marker_draw(
+                &unit,
+                {static_cast<int32_t>(8 + index % 16) * fixed,
+                 static_cast<int32_t>(index % 7) * 4 * fixed - 8 * fixed,
+                 static_cast<int32_t>(8 + (index / 16) % 16) * fixed}
+            )
         );
     }
     const auto canonical = units;
@@ -7193,8 +7214,8 @@ void strategic_unit_markers_on_card() {
     for (const bool models_on_card : {true, false}) {
         in.models_on_card = models_on_card;
         for (auto& marker : battle.draws.unit_markers) {
-            marker.shown_position.x += fixed / 7;
-            marker.shown_position.z -= fixed / 11;
+            marker.position.x += fixed / 7;
+            marker.position.z -= fixed / 11;
         }
         in.owner_colors[1] = {240, 30, 120};
         battle.palette[alternate_index * oa::palette_entry_bytes] += 1;
@@ -7216,10 +7237,10 @@ void strategic_unit_markers_on_card() {
     oa::Unit unnamed{}, attached{};
     attached.id = 60000;
     attached.attach_parent = units[0].id;
-    battle.draws.unit_markers[0].unit = nullptr;
-    battle.draws.unit_markers[4999].unit = &unnamed;
-    battle.draws.unit_markers[5000].unit = &attached;
-    battle.draws.unit_markers[9999].shown_position = {30000 * fixed, 0, 30000 * fixed};
+    battle.draws.unit_markers[0] = oa::app::unit_marker_draw(nullptr, units[0].position);
+    battle.draws.unit_markers[4999] = oa::app::unit_marker_draw(&unnamed, units[4999].position);
+    battle.draws.unit_markers[5000] = oa::app::unit_marker_draw(&attached, units[5000].position);
+    battle.draws.unit_markers[9999].position = {30000 * fixed, 0, 30000 * fixed};
     compare(four, true);
     OA_CHECK(battle.scene.cards.markers.size() == population - 4);
     in.sight.mapping = in.sight.line_of_sight = true;
@@ -7294,13 +7315,12 @@ void strategic_unit_marker_mixed_passes() {
             0,
             static_cast<int32_t>(8 + index / 16 % 16) * fixed
         };
-        battle.draws.unit_markers.push_back({&unit, unit.position});
+        battle.draws.unit_markers.push_back(oa::app::unit_marker_draw(&unit, unit.position));
     }
     oa::app::ProjectileDraw shot{};
-    shot.object = shot.child = &source->objects[0];
-    shot.prepared = shot.child_prepared = &prepared.objects[0];
+    shot.body = shot.child = oa::app::object_part(source->objects[0], prepared.objects[0], {});
     shot.position = {4 * fixed, 4 * fixed, 12 * fixed};
-    battle.draws.projectiles.push_back(shot);
+    oa::app::add_projectile(battle.draws, shot, {{}, &prepared.objects[0], &prepared.objects[0]});
     oa::platform::job_pool::Pool one{1}, four{4};
     for (const bool marker_cards : {false, true}) {
         live::Scene ordinary;
@@ -7430,7 +7450,7 @@ void strategic_unit_marker_water_budget() {
         auto& unit = markers[index];
         unit.id = static_cast<uint16_t>(60000 + index);
         unit.position = {16 * fixed, 0, 16 * fixed};
-        battle.draws.unit_markers.push_back({&unit, unit.position});
+        battle.draws.unit_markers.push_back(oa::app::unit_marker_draw(&unit, unit.position));
     }
     const std::array events{oa::app::renderer_water::Disturbance{
         16, 16, 0, 1, oa::app::renderer_water::Kind::water_impact
@@ -11099,10 +11119,9 @@ void projectile_world_depth() {
     prepared.primitives[0].flags = drawing::primitive_colored;
     prepared.primitives[0].color = ground_index;
     oa::app::ProjectileDraw shot{};
-    shot.object = shot.child = &object;
-    shot.prepared = shot.child_prepared = &prepared;
+    shot.body = shot.child = oa::app::object_part(object, prepared, {});
     shot.position = {4 * fixed, 4 * fixed, 12 * fixed};
-    fixture.draws.projectiles.push_back(shot);
+    oa::app::add_projectile(fixture.draws, shot, {{}, &prepared, &prepared});
     fixture.inputs.camera_x = fixture.inputs.camera_y = 4;
     fixture.inputs.sea_level = 16;
     OA_CHECK(live::build(fixture.inputs, fixture.scene, fixture.error));
@@ -11139,7 +11158,7 @@ void underwater_effect_altitude() {
     frame.coverage.assign(64, 1);
     fixture.draws.sprites.push_back({&frame, {8, 14}});
     auto& sprite = fixture.draws.sprites[0];
-    sprite.world_position = oa::FixedVec3{8 * 65536, 4 * 65536, 16 * 65536};
+    sprite.world_position = oa::present::scene::FixedPoint{8 * 65536, 4 * 65536, 16 * 65536};
     sprite.surface_effect = true;
     fixture.draws.draws.push_back({oa::app::WorldDrawKind::lit_sprite, 0});
     OA_CHECK(live::build(fixture.inputs, fixture.scene, fixture.error));
@@ -11686,7 +11705,7 @@ void root_prefix_scene_admission() {
     battle.inputs.sea_level = 0;
     fixture.unit.position.y = 0;
     battle.inputs.nanolathe_lighting = true;
-    oa::app::SpatialParticle light;
+    oa::present::scene::ParticleDraw light;
     light.position = {
         fixture.unit.position.x, 8 * oa::app::root_prefix_fixed_scale, fixture.unit.position.z
     };

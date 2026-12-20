@@ -42,9 +42,7 @@
 #include "renderer_aircraft_shadow.hpp"
 #include "body_lod_geometry.hpp"
 
-#include "pack_unit_state.hpp"
 #include "oa/base/float_precision.hpp"
-#include "oa/base/game_math.hpp"
 
 #include "oa/present/palette_tables.hpp"
 #include "oa/present/polygon.hpp"
@@ -80,12 +78,16 @@ namespace fx = oa::sim::effect_particles;
 using oa::formats::objects3d::FixedVector3;
 using oa::formats::objects3d::Model;
 using oa::formats::objects3d::Object;
-using oa::sim::model_runtime::PieceFlag;
-using oa::sim::model_runtime::PieceState;
-
-constexpr uint16_t piece_visible = static_cast<uint16_t>(PieceFlag::visible);
-constexpr uint16_t piece_cached = static_cast<uint16_t>(PieceFlag::cached);
-constexpr uint16_t piece_shaded = static_cast<uint16_t>(PieceFlag::shaded);
+using oa::present::scene::BuildBands;
+using oa::present::scene::FacePicture;
+using oa::present::scene::MeshDraw;
+using oa::present::scene::MeshFace;
+using oa::present::scene::MeshObject;
+using oa::present::scene::MeshPiece;
+using oa::present::scene::piece_cached;
+using oa::present::scene::piece_lit;
+using oa::present::scene::piece_visible;
+using oa::present::scene::ShadowShape;
 
 /// The multiplier a shade row scales a colour by; row 15, the unlit row, is
 /// 1.03, which the normal page draws as 1.
@@ -107,20 +109,10 @@ constexpr float texel_edge = 1.0F / 64.0F;
 constexpr float texel_centre = 0.5F;
 /// The blue table halves a colour and lifts its blue channel by this much.
 constexpr uint8_t underwater_blue_lift = 0x32;
-constexpr float progress_scale = 255.0F;
-/// The progress bands of the build effect and the span of each.
-constexpr int32_t nano_band_first = 0xeb;
-constexpr int32_t nano_band_second = 0xc8;
-constexpr int32_t nano_band_third = 0x73;
-constexpr int32_t nano_band_fourth = 0x1e;
-constexpr int32_t nano_span_first = 0x14;
-constexpr int32_t nano_span_second = 0x23;
-constexpr int32_t nano_span_middle = 0x55;
-constexpr int32_t depth_byte_max = 0xff;
-/// The band below a threshold the effect colours.
-constexpr int32_t nano_band_depth = 4;
 /// The corners of a textured primitive the image fills.
 constexpr size_t quad_corner_count = 4;
+/// The numbers a unit of a match can have, each with its distance choice.
+constexpr size_t body_choice_count = size_t{1} << 16;
 /// The most a textured quad's strips move its texels along a row from
 /// where the processor's walk puts them, in pixels of the target. A strip
 /// whose width changes by d pixels from its top to its bottom moves them
@@ -260,8 +252,8 @@ struct Polygon {
     /// across its rows instead where it is not a parallelogram on screen.
     const gw::ModelMesh* mesh{};
     uint32_t primitive{};
-    const Sprite* texture{}; ///< null for a polygon filled with its corners' colours
-    int32_t depth{};         ///< the depth plane's value, for the sort
+    const FacePicture* texture{}; ///< null for a polygon filled with its corners' colours
+    int32_t depth{};              ///< the depth plane's value, for the sort
     /// Filled with the image key at every corner. In a unit's picture, which
     /// leaves the key's pixels clear, it clears what it covers of the
     /// polygons under it and draws nothing (cut_under_clearing); drawn flat,
@@ -353,13 +345,13 @@ struct BodyMesh {
 
 /// A frame's distance choice, retained for its separate shadow and body passes.
 struct BodyChoice {
-    const ModelDraw* draw{};
-    const oa::sim::model_runtime::Instance* instance{};
+    const MeshDraw* draw{};
+    const void* pose{};
     uint64_t frame{};
     float zoom{};
     uint8_t quality{}; ///< zero for the original mesh, one for low and two for medium
     float pixels{};    ///< current drawable diameter in window pixels
-    uint64_t geometry_revision{};
+    uint64_t pose_revision{};
     uint64_t prepared_serial{};
     int32_t height{};
 };
@@ -403,8 +395,7 @@ struct BodySources {
 /// The identity of immutable pixels already admitted for one unit slot.
 struct BodyImage {
     std::weak_ptr<const Model> owner;
-    const oa::sim::model_runtime::Instance* instance{};
-    const draw::ModelState* state{};
+    const void* pose{};
     const void* pixels{};
     uint64_t fingerprint{};
     uint64_t used_frame{};
@@ -412,12 +403,13 @@ struct BodyImage {
     uint32_t prepared_page{};
     gw::TexelRect prepared_rect{};
     FixedVector3 prepared_position{};
-    int32_t prepared_bank{}, prepared_heading{}, prepared_pitch{};
-    uint32_t image_builds{};
+    oa::present::scene::Turn prepared_turn{};
+    uint32_t revision{};
     uint32_t type{};
-    uint16_t width{}, height{};
-    int16_t origin_x{}, origin_y{};
-    uint8_t owner_index{};
+    int32_t width{}, height{};
+    int32_t origin_x{}, origin_y{};
+    uint8_t player{};
+    uint8_t team{};
 };
 
 /// Values whose changes invalidate image preparation for this view.
@@ -425,21 +417,15 @@ struct BodyImage {
 body_image_batch_key(const ModelFrameInputs& in, const SceneView& view) noexcept {
     return std::tuple{
         in.draws,
-        in.world,
-        in.library,
         in.shade.data(),
         in.shade.size(),
         in.vertex_heights,
         in.water_shimmer,
         in.water_sea_level,
         in.water_seconds,
-        in.graphics_flags,
-        in.build_pulse_tick,
         in.moving_pieces_once_built,
-        in.team_colors,
         in.light,
         in.light_scale,
-        in.projectile_shadow,
         in.new_unit_shadows,
         in.share_solid_materials,
         view.origin_x,
@@ -459,9 +445,7 @@ body_image_batch_key(const ModelFrameInputs& in, const SceneView& view) noexcept
         view.strip_anchor_y,
         view.tile_map_x,
         view.tile_map_y,
-        in.world ? int32_t(in.world->game.sea_level) : 0,
-        in.world ? int32_t(in.world->game.debug_overlay) : 0,
-        in.world ? int32_t(in.world->game.viewpoint_player) : 0
+        in.draws ? in.draws->view.sea_level : 0
     };
 }
 
@@ -483,15 +467,13 @@ struct BodyImageBatch {
 };
 
 /// Returns whether the prepared image still describes this unit's placed pose.
-[[nodiscard]] bool
-body_image_pose_matches(const BodyImage& image, const draw::ModelRef& model) noexcept {
-    const auto& unit = *model.unit;
-    return image.instance == model.instance && image.state == model.state &&
-           image.image_builds == model.state->image_builds && image.type == unit.type_index &&
-           image.owner_index == unit.owner_index && image.prepared_position.x == unit.position.x &&
-           image.prepared_position.y == unit.position.y &&
-           image.prepared_position.z == unit.position.z && image.prepared_bank == unit.bank &&
-           image.prepared_heading == unit.heading && image.prepared_pitch == unit.pitch;
+[[nodiscard]] bool body_image_pose_matches(const BodyImage& image, const MeshDraw& mesh) noexcept {
+    return image.pose == mesh.pose && image.revision == mesh.image.revision &&
+           image.type == mesh.type && image.player == mesh.owner && image.team == mesh.team &&
+           image.prepared_position.x == mesh.position.x &&
+           image.prepared_position.y == mesh.position.y &&
+           image.prepared_position.z == mesh.position.z && image.prepared_turn.xy == mesh.turn.xy &&
+           image.prepared_turn.xz == mesh.turn.xz && image.prepared_turn.yz == mesh.turn.yz;
 }
 
 /// Cached images use their own bounded pool, leaving material textures available.
@@ -531,18 +513,6 @@ struct Placement {
     int32_t depth_base{};
 };
 
-/// The build effect's bands for one unit, as remap_depth_range takes them.
-struct NanoBands {
-    bool active{};
-    uint8_t low{};       ///< the band's lowest depth
-    uint8_t threshold{}; ///< the depth past the band's highest
-    int32_t above{};
-    int32_t below{};
-    int32_t band{};
-    uint8_t outline{}; ///< the outline's palette entry
-    std::optional<draw::BuildEffectScan> scan{};
-};
-
 int32_t hi(int32_t value) noexcept {
     return value >> 16;
 }
@@ -575,105 +545,26 @@ card::Colour palette_colour(const Palette& palette, float gamma, uint8_t index, 
     };
 }
 
-uint32_t def_flags(const draw::ModelRef& model) noexcept {
-    return model.def != nullptr ? model.def->flags : 0;
+/// Tells whether a model far away may be drawn from fewer faces or from its
+/// cached image: an ordinary finished unit on dry ground that carries
+/// nothing.
+bool stands_for_body(const ModelFrameInputs& in, const MeshDraw& mesh) noexcept {
+    return mesh.id < body_choice_count && !mesh.on_map && !mesh.scenery && !mesh.structure &&
+           !mesh.build && !mesh.translucent && !mesh.plain && !mesh.flies && !mesh.floats &&
+           !mesh.hovers && !mesh.digger && mesh.carried.empty() && in.vertex_heights == nullptr &&
+           hi(mesh.position.y) >= in.draws->view.sea_level;
 }
 
-bool is_digger(const draw::ModelRef& model) noexcept {
-    return (def_flags(model) & OA_UNIT_DEF_FLAG_DIGGER) != 0;
-}
-
-bool is_building(const Unit& unit) noexcept {
-    return (unit.flags & OA_UNIT_FLAG_BUILDING) != 0;
-}
-
-int32_t vertex_depth_base(const draw::ModelRef& model) noexcept {
-    return draw::model_depth_base + (is_digger(model) ? draw::digger_depth_bias : 0);
-}
-
-uint32_t first_primitive(const draw::PreparedObject& prepared) noexcept {
-    return prepared.skips_first ? 1U : 0U;
-}
-
-/// The build effect's bands of a unit for a tick of its pulse, as
-/// apply_build_effect sets them; inactive for a finished unit.
-NanoBands nano_bands(uint32_t pulse_tick, const Unit& unit) {
-    NanoBands bands;
-    if (unit.build_remaining == 0.0F)
-        return bands;
-    const draw::BuildPulseColours colours = draw::build_pulse_colours(pulse_tick, unit.id);
-    const int32_t color_a = colours.first;
-    const int32_t color_b = colours.second;
-    const int32_t progress = oa::base::game_math::truncate_low32(
-        static_cast<double>(unit.build_remaining) * progress_scale
-    );
-    bands.active = true;
-    bands.outline = static_cast<uint8_t>(color_b);
-    if (progress > nano_band_first) {
-        bands.threshold =
-            static_cast<uint8_t>(((progress - nano_band_first) * depth_byte_max) / nano_span_first);
-        bands.above = draw::remap_clear;
-        bands.below = draw::remap_clear;
-        bands.band = color_a;
-    } else if (progress > nano_band_second) {
-        bands.threshold = static_cast<uint8_t>(
-            ((progress - nano_band_second) * depth_byte_max) / nano_span_second
-        );
-        bands.above = draw::remap_clear;
-        bands.below = draw::remap_clear;
-        bands.band = color_a;
-    } else if (progress > nano_band_third) {
-        bands.threshold = static_cast<uint8_t>(
-            ((nano_band_third - progress) * depth_byte_max) / nano_span_middle - 1
-        );
-        bands.above = draw::remap_clear;
-        bands.below = color_a;
-        bands.band = color_b;
-    } else if (progress > nano_band_fourth) {
-        bands.threshold = static_cast<uint8_t>(
-            ((nano_band_fourth - progress) * depth_byte_max) / nano_span_middle - 1
-        );
-        bands.above = color_a;
-        bands.below = draw::remap_keep;
-        bands.band = color_b;
-    } else {
-        bands.threshold = static_cast<uint8_t>((progress * depth_byte_max) / nano_band_fourth);
-        bands.above = draw::remap_keep;
-        bands.below = draw::remap_keep;
-        bands.band = color_a;
-    }
-    // The band takes the 4 depths below the threshold.
-    bands.low = bands.threshold < nano_band_depth
-                    ? 0
-                    : static_cast<uint8_t>(bands.threshold - nano_band_depth);
-    return bands;
-}
-
-/// The bands of a model drawn with build bands of its own
-/// (ModelState::build_bands), else its unit's (nano_bands).
-NanoBands bands_of(uint32_t pulse_tick, const draw::ModelRef& model) {
-    if (model.state == nullptr || !model.state->build_bands || model.unit == nullptr ||
-        model.unit->build_remaining == 0.0F)
-        return model.unit != nullptr ? nano_bands(pulse_tick, *model.unit) : NanoBands{};
-    const draw::BuildEffectBands& own = *model.state->build_bands;
-    NanoBands bands;
-    bands.active = true;
-    bands.low = own.band_low;
-    bands.threshold = own.band_end;
-    bands.above = own.above;
-    bands.below = own.below;
-    bands.band = own.band;
-    bands.outline = own.outline;
-    bands.scan = own.scan;
-    return bands;
+int32_t vertex_depth_base(const MeshDraw& mesh) noexcept {
+    return draw::model_depth_base + (mesh.digger ? draw::digger_depth_bias : 0);
 }
 
 /// What the bands make of a depth: remap_keep, remap_clear or a colour.
-int32_t classify_depth(const NanoBands& bands, uint8_t depth) noexcept {
+int32_t classify_depth(const BuildBands& bands, uint8_t depth) noexcept {
     int32_t value = bands.below;
-    if (bands.low <= depth) {
+    if (bands.band_low <= depth) {
         value = bands.above;
-        if (depth < bands.threshold)
+        if (depth < bands.band_end)
             value = bands.band;
     }
     return value;
@@ -682,15 +573,14 @@ int32_t classify_depth(const NanoBands& bands, uint8_t depth) noexcept {
 /// Renders a texture frame of the library as the pages take a frame: its
 /// indices with every texel covered, or, keyed, every texel but the image
 /// key's.
-void render_texture(const Sprite& sprite, bool flat, oa::formats::gaf::RenderedFrame& out) {
-    out.width = sprite.width;
-    out.height = sprite.height;
-    out.origin_x = sprite.origin_x;
-    out.origin_y = sprite.origin_y;
+void render_texture(const FacePicture& picture, bool flat, oa::formats::gaf::RenderedFrame& out) {
+    out.width = static_cast<uint16_t>(picture.width);
+    out.height = static_cast<uint16_t>(picture.height);
+    out.origin_x = 0;
+    out.origin_y = 0;
     out.transparency_index = draw::image_key;
-    const auto size = static_cast<size_t>(sprite.width) * sprite.height;
-    const auto* pixels = static_cast<const uint8_t*>(sprite.data);
-    out.pixels.assign(pixels, pixels + size);
+    const auto size = static_cast<size_t>(picture.width) * static_cast<size_t>(picture.height);
+    out.pixels.assign(picture.indices, picture.indices + size);
     out.coverage.assign(size, 1);
     if (!flat)
         for (size_t i = 0; i < size; ++i)
@@ -1936,8 +1826,7 @@ struct PreparedModelDraw {
     /// The stage's frame they were gathered for (ModelStage::Impl::frame);
     /// another frame's are not used.
     uint64_t frame{};
-    const ModelDraw* draw{};     ///< the draw they were gathered for
-    const Unit* unit{};          ///< the unit the draw was gathered as
+    const MeshDraw* draw{};      ///< the draw they were gathered for
     const gw::ModelMesh* mesh{}; ///< the mesh they were gathered from
     bool gathered{};             ///< `polygons` are the draw's
     GatheredPolygons polygons{}; ///< what the draw's gathering left
@@ -1993,8 +1882,9 @@ struct ModelStage::Impl {
         body_image_page_side, body_image_page_side, body_image_page_bytes, maximum_body_image_bytes
     }};
     std::vector<PageSlot> body_image_slots;
-    /// At most one record per uint16 unit slot; atlas cells may be evicted independently.
-    std::unordered_map<uint16_t, BodyImage> body_image_records;
+    /// At most one record per unit slot (body_choice_count); atlas cells may
+    /// be evicted independently.
+    std::unordered_map<uint32_t, BodyImage> body_image_records;
     gw::GrowthHooks body_image_growth{};
     uint64_t body_prepare_serial{};
     std::optional<BodyImageBatch> body_image_batch;
@@ -2002,12 +1892,12 @@ struct ModelStage::Impl {
     /// Cached soft-edged aircraft silhouettes; at most 256 pages of 256 square texels.
     struct AircraftShadow {
         card::PageHandle page{};
-        uint32_t width{}, height{}, radius{}, image_builds{};
+        uint32_t width{}, height{}, radius{}, revision{};
         const void* image_data{};
         uint64_t used_frame{}; ///< aircraft_shadow_frame when last drawn
     };
 
-    std::unordered_map<uint16_t, AircraftShadow> aircraft_shadows;
+    std::unordered_map<uint32_t, AircraftShadow> aircraft_shadows;
     /// Frames begun, so that a full shadow cache hands the page drawn
     /// longest ago to a new aircraft.
     uint64_t aircraft_shadow_frame{};
@@ -2251,7 +2141,7 @@ class Emitter {
     /// Emits one draw of the list.
     ///
     /// @param entry the draw
-    void emit(const WorldDraw& entry);
+    void emit(const oa::present::scene::Draw& entry);
 
     /// Admits current images for this view, then uploads each page once.
     void prepare_body_images();
@@ -2262,17 +2152,17 @@ class Emitter {
     /// now where it is not yet, with the distance bodies off.
     ///
     /// @param drawn the draw
-    /// @param[out] prepared where the draw, its unit and mesh are noted;
+    /// @param[out] prepared where the draw and its mesh are noted;
     ///     `gathered` is cleared
     /// @return true when a thread may gather it
-    bool prepare_start(const ModelDraw& drawn, PreparedModelDraw& prepared);
+    bool prepare_start(const MeshDraw& drawn, PreparedModelDraw& prepared);
 
     /// Gathers, on a drawing thread's emitter, the draw prepare_start
     /// noted, as draw_model would, into the prepared draw's scratch, with
     /// the counts the gathering adds.
     ///
     /// @param drawn the draw
-    void gather_prepared(const ModelDraw& drawn);
+    void gather_prepared(const MeshDraw& drawn);
 
   private:
 
@@ -2289,13 +2179,10 @@ class Emitter {
     ///
     /// Shadows are emitted separately; reflecting hulls retain their body
     /// geometry even when its direct projection lies outside the canvas.
-    /// @param drawn the complete linked draw
-    /// @param model the draw's resolved unit record and current piece transforms
+    /// @param drawn the draw, with what it carries
     /// @param surface the body's target and scissor
     /// @return true for possible visibility or a context that cannot be bounded here
-    [[nodiscard]] bool body_visible(
-        const ModelDraw& drawn, const draw::ModelRef& model, const Canvas& surface
-    ) const noexcept;
+    [[nodiscard]] bool body_visible(const MeshDraw& drawn, const Canvas& surface) const noexcept;
 
     /// Returns the battlefield as the bodies draw into it.
     [[nodiscard]] Canvas battlefield() const noexcept {
@@ -2335,13 +2222,13 @@ class Emitter {
         gw::SpritePages& pages,
         std::vector<PageSlot>& slots,
         uint64_t frame_id,
-        const Sprite* sprite,
+        const FacePicture* picture,
         bool flat,
         const oa::formats::gaf::RenderedFrame* rendered,
         PlacedFrame& out
     );
     [[nodiscard]] bool
-    place_texture(const Sprite& sprite, bool flat, bool bright, PlacedFrame& out);
+    place_texture(const FacePicture& picture, bool flat, bool bright, PlacedFrame& out);
     /// Places one shade-table row while retaining the source texture's coverage.
     ///
     /// @param sprite the original indexed texture
@@ -2350,7 +2237,7 @@ class Emitter {
     /// @param out receives the cached frame's page and rectangle
     /// @return false when the frame cannot be placed
     [[nodiscard]] bool
-    place_shaded_texture(const Sprite& sprite, bool flat, uint8_t row, PlacedFrame& out);
+    place_shaded_texture(const FacePicture& picture, bool flat, uint8_t row, PlacedFrame& out);
 
     /// Remembers an atlas page that a neighbouring body polygon draws from.
     /// @param page the polygon's executor page
@@ -2361,69 +2248,65 @@ class Emitter {
     /// @return true when a colour-only polygon can share the page
     [[nodiscard]] bool place_body_white(PlacedFrame& out);
     [[nodiscard]] bool ensure_solid_page();
-    [[nodiscard]] const gw::ModelMesh* mesh_of(const draw::ModelRef& model);
-    [[nodiscard]] const Sprite* frame_of(
+    [[nodiscard]] const gw::ModelMesh* mesh_of(const MeshDraw& drawn);
+    [[nodiscard]] const FacePicture* frame_of(
         const gw::ModelMesh& mesh,
         const gw::MeshPrimitive& run,
-        const draw::PreparedObject& prepared,
+        const MeshObject& prepared,
         bool first_frame,
         uint8_t team
     ) const;
 
     /// Selects an original or reduced mesh from the current visible piece poses.
-    /// @param drawn the unit's ordinary plan
-    /// @param model its current unit and transformed pieces
+    /// @param drawn the unit's draw, with its pieces as they are posed
     /// @param mesh the original type mesh
     /// @return an immutable cached mesh, or the original on any uncertain state
-    [[nodiscard]] const gw::ModelMesh&
-    body_mesh(const ModelDraw& drawn, const draw::ModelRef& model, const gw::ModelMesh& mesh);
+    [[nodiscard]] const gw::ModelMesh& body_mesh(const MeshDraw& drawn, const gw::ModelMesh& mesh);
     /// Emits a current, complete cached image, or retains the geometry path unchanged.
-    [[nodiscard]] bool
-    body_image(const ModelDraw& drawn, const draw::ModelRef& model, const Canvas& surface);
+    [[nodiscard]] bool body_image(const MeshDraw& drawn, const Canvas& surface);
     /// Uploads an image page before any packet may reference its current pixels.
     [[nodiscard]] bool body_image_page(uint32_t page);
     /// Returns bounded unique drawable references, or none to scan the original corners.
-    [[nodiscard]] const BodySources*
-    body_sources(const draw::ModelRef& model, const gw::ModelMesh& mesh);
+    [[nodiscard]] const BodySources* body_sources(const MeshDraw& drawn, const gw::ModelMesh& mesh);
     /// Builds one bounded type/quality variant with original material references.
     [[nodiscard]] const gw::ModelMesh&
-    reduced_mesh(const draw::ModelRef& model, const gw::ModelMesh& mesh, uint8_t quality);
+    reduced_mesh(const MeshDraw& drawn, const gw::ModelMesh& mesh, uint8_t quality);
     /// Returns whether every active non-flat material can safely fill a coarse face.
-    [[nodiscard]] bool
-    body_materials(const ModelDraw& drawn, const draw::ModelRef& model, const gw::ModelMesh& mesh);
+    [[nodiscard]] bool body_materials(const MeshDraw& drawn, const gw::ModelMesh& mesh);
 
     // Placing polygons.
     [[nodiscard]] gw::PixelPoint
     place_vertex(const FixedVector3& v, const Placement& placement) const;
+
+    /// Returns how the flat draw places a model's pieces from the camera.
+    ///
+    /// @param drawn the model
+    /// @return the placement
+    [[nodiscard]] Placement flat_placement(const MeshDraw& drawn) const noexcept;
     void add_piece_polygons(
-        const draw::ModelRef& model,
+        const MeshDraw& drawn,
         const gw::ModelMesh& mesh,
-        const PieceState& state,
+        const MeshPiece& state,
         const Placement& placement,
         bool first_frame,
-        uint8_t team,
         Shading shading,
         float alpha,
         bool flat_page
     );
     void add_unit_pieces(
-        const draw::ModelRef& model,
+        const MeshDraw& drawn,
         const gw::ModelMesh& mesh,
         const Placement& placement,
         bool cached_pieces,
         bool moving_pieces,
         bool first_frame,
-        uint8_t team,
         Shading shading,
         float alpha,
         bool flat_page
     );
-    void apply_nanoframe(
-        const NanoBands& bands,
-        size_t first_polygon,
-        const draw::ModelRef& model,
-        const Placement& placement
-    );
+    /// Colours a model being built by its bands and outlines it; a finished
+    /// one is left as it is.
+    void apply_nanoframe(size_t first_polygon, const MeshDraw& drawn, const Placement& placement);
     void
     apply_water_and_digger(size_t first_polygon, int32_t lift_threshold, bool own, bool digger);
     void cut_under_nearer(const PlaneCuts& cuts);
@@ -2433,9 +2316,9 @@ class Emitter {
     void leave_out_holes(const Canvas& surface, const Polygon& polygon);
     void add_flat_object(
         const Object& object,
-        const draw::PreparedObject& prepared,
+        const oa::present::scene::MeshObject& faces,
         std::span<const gw::PixelPoint> projected,
-        const Sprite* (*texture_of)(const draw::PreparedPrimitive&, uint8_t),
+        const FacePicture* (*picture_of)(const MeshFace&, uint8_t),
         uint8_t team,
         std::span<const FixedVector3> world_points = {}
     );
@@ -2535,23 +2418,21 @@ class Emitter {
         const card::Colour& colour
     ) const;
     void lift_under_water(const Canvas& surface);
-    [[nodiscard]] bool has_keyed_texels(const Sprite& sprite);
+    [[nodiscard]] bool has_keyed_texels(const FacePicture& picture);
     [[nodiscard]] bool walk_strips(const Canvas& surface, std::span<const Corner> corners);
     void emit_outline(const Canvas& surface);
     void emit_silhouettes(const Canvas& surface, card::Blend blend, const card::Colour& shade);
 
     // The kinds.
-    void draw_model(const ModelDraw& drawn);
+    void draw_model(const MeshDraw& drawn);
     /// Gathers a model draw's polygons into the scratch, ordered and cut as
     /// the emission takes them: everything draw_model does but emit them.
-    void
-    gather_model(const ModelDraw& drawn, const draw::ModelRef& model, const gw::ModelMesh& mesh);
+    void gather_model(const MeshDraw& drawn, const gw::ModelMesh& mesh);
     /// Puts into the scratch what a drawing thread gathered for this draw,
     /// when it gathered the draw as this frame emits it, with its counts,
     /// and keeps an order it found.
     /// @return true when it did
-    bool
-    take_prepared(const ModelDraw& drawn, const draw::ModelRef& model, const gw::ModelMesh& mesh);
+    bool take_prepared(const MeshDraw& drawn, const gw::ModelMesh& mesh);
     /// Orders the scratch's polygons as their depth plane shows them and
     /// returns their cuts: through the kept orders, or, on a drawing
     /// thread, reading them and finding a missing order itself.
@@ -2561,22 +2442,17 @@ class Emitter {
     void draw_debris(const DebrisDraw& piece);
     void draw_fragment(const FragmentDraw& fragment);
     void shadow_of_model(
-        const ModelDraw& drawn, const Canvas& surface, card::Blend blend, bool unfinished_pass
+        const MeshDraw& drawn, const Canvas& surface, card::Blend blend, bool unfinished_pass
     );
     void shadow_of_projectile(const ProjectileDraw& shot, const Canvas& surface);
     /// Emits a model's shadow as the game casts it (New unit shadows Off):
     /// the processor's silhouette as a frame on the texture pages, one quad
     /// at the shadows' own darkness, over what the list drew before it.
-    void game_shadow_of_model(const ModelDraw& drawn);
+    void game_shadow_of_model(const MeshDraw& drawn);
     /// Emits a cached, padded silhouette at the shadows' own darkness and
     /// place, its edge softened a little more at altitude.
     bool aircraft_shadow(
-        const Unit& unit,
-        const draw::ModelState& state,
-        const Canvas& surface,
-        int32_t x,
-        int32_t y,
-        float altitude
+        const MeshDraw& drawn, const Canvas& surface, int32_t x, int32_t y, float altitude
     );
 
     /// Returns the alpha the frame's shadows draw at: the alpha table's half
@@ -2614,10 +2490,11 @@ class Emitter {
     /// ends in the whole photo before subtracting its draw origin, so adding
     /// the image's width or height keeps the whole photo's rounding.
     [[nodiscard]] std::array<float, 4>
-    body_image_bounds(const Unit& unit, const Sprite& image, const Canvas& surface) const noexcept {
-        const int64_t x = hi(wrap_sub(unit.position.x, camera_x_)) - image.origin_x;
-        const int64_t y =
-            hi(wrap_sub(unit.position.z, camera_z_)) - (hi(unit.position.y) >> 1) - image.origin_y;
+    body_image_bounds(const MeshDraw& drawn, const Canvas& surface) const noexcept {
+        const auto& image = drawn.image;
+        const FixedVector3& at = drawn.position;
+        const int64_t x = hi(wrap_sub(at.x, camera_x_)) - image.origin_x;
+        const int64_t y = hi(wrap_sub(at.z, camera_z_)) - (hi(at.y) >> 1) - image.origin_y;
         const float left = surface.origin_x +
                            static_cast<float>(x + (whole_photo_tile_ ? map_shift_x_ : 0)) * scale_;
         const float top = surface.origin_y +
@@ -2710,7 +2587,7 @@ class Emitter {
     /// The texture and variant row_frames_ hold frames of, and the rows
     /// they hold: the polygons of a draw that read one texture, as a lit
     /// piece's faces often do, place each row once.
-    const Sprite* row_frames_texture_{};
+    const FacePicture* row_frames_texture_{};
     bool row_frames_flat_{};
     uint32_t row_frames_held_{};
     /// The polygon being emitted reads shade rows it could not be cut into:
@@ -2762,7 +2639,7 @@ bool Emitter::place_frame(
     gw::SpritePages& pages,
     std::vector<PageSlot>& slots,
     uint64_t frame_id,
-    const Sprite* sprite,
+    const FacePicture* picture,
     bool flat,
     const oa::formats::gaf::RenderedFrame* rendered,
     PlacedFrame& out
@@ -2770,7 +2647,7 @@ bool Emitter::place_frame(
     gw::FrameResult result = pages.find(frame_id, gw::DrawMode::opaque);
     if (result.status == gw::FrameStatus::not_held) {
         if (rendered == nullptr) {
-            render_texture(*sprite, flat, impl_.rendered);
+            render_texture(*picture, flat, impl_.rendered);
             rendered = &impl_.rendered;
         }
         result = pages.frame(frame_id, gw::DrawMode::opaque, *rendered);
@@ -2786,28 +2663,30 @@ bool Emitter::place_frame(
     return true;
 }
 
-bool Emitter::place_texture(const Sprite& sprite, bool flat, bool bright, PlacedFrame& out) {
-    if (sprite.data == nullptr || sprite.width == 0 || sprite.height == 0)
+bool Emitter::place_texture(const FacePicture& picture, bool flat, bool bright, PlacedFrame& out) {
+    if (picture.indices == nullptr || picture.width == 0 || picture.height == 0)
         return false;
-    const uint64_t frame_id = frame_number(&sprite) * variants + (flat ? flat_variant : 0);
+    const uint64_t frame_id = frame_number(&picture) * variants + (flat ? flat_variant : 0);
     return bright ? place_frame(
-                        bright_pages_, impl_.bright_slots, frame_id, &sprite, flat, nullptr, out
+                        bright_pages_, impl_.bright_slots, frame_id, &picture, flat, nullptr, out
                     )
-                  : place_frame(pages_, impl_.slots, frame_id, &sprite, flat, nullptr, out);
+                  : place_frame(pages_, impl_.slots, frame_id, &picture, flat, nullptr, out);
 }
 
-bool Emitter::place_shaded_texture(const Sprite& sprite, bool flat, uint8_t row, PlacedFrame& out) {
-    const uint64_t frame_id = frame_number(&sprite) * variants + first_shade_variant +
+bool Emitter::place_shaded_texture(
+    const FacePicture& picture, bool flat, uint8_t row, PlacedFrame& out
+) {
+    const uint64_t frame_id = frame_number(&picture) * variants + first_shade_variant +
                               uint64_t{row} * 2 + (flat ? flat_variant : 0);
     auto& pages = impl_.shade_pages;
     if (pages.find(frame_id, gw::DrawMode::opaque).status == gw::FrameStatus::not_held) {
-        render_texture(sprite, flat, impl_.rendered);
+        render_texture(picture, flat, impl_.rendered);
         const auto offset = static_cast<size_t>(row) * OA_PALETTE_COLORS;
         for (auto& index : impl_.rendered.pixels)
             index = impl_.texture_shade[offset + index];
         return place_frame(pages, impl_.shade_slots, frame_id, nullptr, flat, &impl_.rendered, out);
     }
-    return place_frame(pages, impl_.shade_slots, frame_id, &sprite, flat, nullptr, out);
+    return place_frame(pages, impl_.shade_slots, frame_id, &picture, flat, nullptr, out);
 }
 
 bool Emitter::shade_rows_of(const Polygon& polygon, renderer_model_shading::BandRows& rows) {
@@ -2924,12 +2803,11 @@ bool Emitter::ensure_solid_page() {
     return true;
 }
 
-const gw::ModelMesh* Emitter::mesh_of(const draw::ModelRef& model) {
-    if (model.instance == nullptr || model.prepared == nullptr || in_.library == nullptr)
+const gw::ModelMesh* Emitter::mesh_of(const MeshDraw& drawn) {
+    if (drawn.model == nullptr)
         return nullptr;
-    const Model& source = model.instance->model();
+    const Model& source = *drawn.model->model;
     MeshEntry& entry = impl_.meshes[&source];
-    const auto& handle = model.instance->model_handle();
     const auto held = entry.owner.lock();
     if (held == nullptr || held.get() != &source) {
         for (const auto& body : entry.body_meshes)
@@ -2937,11 +2815,10 @@ const gw::ModelMesh* Emitter::mesh_of(const draw::ModelRef& model) {
         entry.body_meshes = {};
         impl_.body_source_bytes -= std::min(impl_.body_source_bytes, entry.body_sources.bytes);
         entry.body_sources = {};
-        entry.owner = handle;
+        entry.owner = drawn.model->owner;
         entry.refused = false;
-        const gw::MeshBuildError error = gw::build_model_mesh(
-            source, *model.prepared, in_.library->textures, impl_.palette, impl_.gamma, entry.mesh
-        );
+        const gw::MeshBuildError error =
+            gw::build_model_mesh(source, *drawn.model, impl_.palette, impl_.gamma, entry.mesh);
         if (error.message != nullptr) {
             entry.refused = true;
             entry.mesh = {};
@@ -2959,7 +2836,6 @@ constexpr size_t maximum_body_source_bytes = size_t{4} * 1024 * 1024;
 constexpr size_t maximum_body_pieces = 256;
 constexpr size_t maximum_body_primitives = 4096;
 constexpr size_t maximum_body_corners = 65536;
-constexpr size_t body_choice_count = size_t{1} << 16;
 constexpr double body_distance_hysteresis = 0.025;
 constexpr float least_body_pixels = 6.0F;
 constexpr float medium_body_pixels = 12.0F;
@@ -2980,8 +2856,8 @@ constexpr float full_body_pixels = 20.0F;
     return bytes;
 }
 
-const BodySources* Emitter::body_sources(const draw::ModelRef& model, const gw::ModelMesh& mesh) {
-    auto& cached = impl_.meshes.at(&model.instance->model()).body_sources;
+const BodySources* Emitter::body_sources(const MeshDraw& drawn, const gw::ModelMesh& mesh) {
+    auto& cached = impl_.meshes.at(drawn.model->model).body_sources;
     if (cached.attempted)
         return cached.retained ? &cached : nullptr;
     cached.attempted = true;
@@ -3015,23 +2891,19 @@ const BodySources* Emitter::body_sources(const draw::ModelRef& model, const gw::
     return &cached;
 }
 
-bool Emitter::body_materials(
-    const ModelDraw& drawn, const draw::ModelRef& model, const gw::ModelMesh& mesh
-) {
-    const bool image = drawn.plan.model.from_image && model.state->image.sprite.data != nullptr;
-    const bool depth = image && model.state->image.sprite.aux != nullptr;
-    const uint8_t team = in_.team_colors[model.unit->owner_index % team_colour_players];
-    for (const auto& state : model.instance->pieces()) {
+bool Emitter::body_materials(const MeshDraw& drawn, const gw::ModelMesh& mesh) {
+    const bool image = drawn.image.indices != nullptr;
+    const bool depth = drawn.image.depth != nullptr;
+    for (const auto& state : oa::present::scene::pieces_of(*in_.draws, drawn)) {
         if ((state.flags & piece_visible) == 0)
             continue;
-        if (state.object_index >= mesh.pieces.size() ||
-            state.object_index >= model.prepared->objects.size())
+        if (state.object >= mesh.pieces.size() || state.object >= drawn.model->objects.size())
             return false;
-        const auto& piece = mesh.pieces[state.object_index];
-        const auto& prepared = model.prepared->objects[state.object_index];
+        const auto& piece = mesh.pieces[state.object];
+        const auto& prepared = drawn.model->objects[state.object];
         const bool cached = (state.flags & piece_cached) != 0;
         const bool flat = !image || (!depth && !cached);
-        const bool first = image && cached ? true : depth ? false : drawn.plan.linked.unlit;
+        const bool first = image && cached ? true : depth ? false : drawn.still;
         for (uint32_t at = piece.first_primitive;
              at < piece.first_primitive + piece.primitive_count;
              ++at) {
@@ -3039,7 +2911,7 @@ bool Emitter::body_materials(
                 return false;
             const auto& primitive = mesh.primitives[at];
             if ((primitive.flags & gw::primitive_flag_textured) != 0) {
-                const auto* texture = frame_of(mesh, primitive, prepared, first, team);
+                const auto* texture = frame_of(mesh, primitive, prepared, first, drawn.team);
                 if (texture == nullptr || (!flat && has_keyed_texels(*texture)))
                     return false;
             } else if (!flat && primitive.palette_index == draw::image_key) {
@@ -3104,13 +2976,13 @@ bool Emitter::body_materials(
 }
 
 const gw::ModelMesh&
-Emitter::reduced_mesh(const draw::ModelRef& model, const gw::ModelMesh& mesh, uint8_t quality) {
-    auto& entry = impl_.meshes.at(&model.instance->model());
+Emitter::reduced_mesh(const MeshDraw& drawn, const gw::ModelMesh& mesh, uint8_t quality) {
+    auto& entry = impl_.meshes.at(drawn.model->model);
     auto& cached = entry.body_meshes[quality - 1];
     if (cached.attempted)
         return cached.reduced ? cached.mesh : mesh;
     cached.attempted = true;
-    const auto& source = model.instance->model();
+    const auto& source = *drawn.model->model;
     if (source.objects.size() > maximum_body_pieces ||
         mesh.primitives.size() > maximum_body_primitives ||
         mesh.vertices.size() > maximum_body_corners)
@@ -3217,22 +3089,13 @@ Emitter::reduced_mesh(const draw::ModelRef& model, const gw::ModelMesh& mesh, ui
     return cached.mesh;
 }
 
-const gw::ModelMesh& Emitter::body_mesh(
-    const ModelDraw& drawn, const draw::ModelRef& model, const gw::ModelMesh& mesh
-) try {
-    const auto& unit = *model.unit;
-    if (!impl_.body_lod_enabled || drawn.on_map || drawn.stand_in >= 0 || is_building(unit) ||
-        unit.build_remaining != 0 || (unit.state_flags & draw::unit_state_cloaked) != 0 ||
-        oa::app::drawn_by_pack_shader(unit) || in_.world->game.debug_overlay != 0 ||
-        (def_flags(model) & (OA_UNIT_DEF_FLAG_CAN_FLY | OA_UNIT_DEF_FLAG_FLOATER |
-                             OA_UNIT_DEF_FLAG_CAN_HOVER | OA_UNIT_DEF_FLAG_DIGGER)) != 0 ||
-        !drawn.plan.model.carried.empty() || in_.vertex_heights != nullptr ||
-        hi(unit.position.y) < in_.world->game.sea_level || !std::isfinite(view_.zoom) ||
+const gw::ModelMesh& Emitter::body_mesh(const MeshDraw& drawn, const gw::ModelMesh& mesh) try {
+    if (!impl_.body_lod_enabled || !stands_for_body(in_, drawn) || !std::isfinite(view_.zoom) ||
         !(view_.zoom > 0))
         return mesh;
     if (impl_.body_choices.empty())
         impl_.body_choices.resize(body_choice_count);
-    auto& choice = impl_.body_choices[unit.id];
+    auto& choice = impl_.body_choices[drawn.id];
     bool reuse_choice = !preparing_body_images_;
     if (reuse_choice && impl_.body_image_batch &&
         impl_.body_image_batch->frame == impl_.body_frame) {
@@ -3241,40 +3104,39 @@ const gw::ModelMesh& Emitter::body_mesh(
             choice.prepared_serial == batch.serial && batch.key == body_image_batch_key(in_, view_);
     }
     if (reuse_choice && choice.frame == impl_.body_frame && choice.draw == &drawn &&
-        choice.instance == model.instance && choice.zoom == view_.zoom &&
-        choice.geometry_revision == model.instance->materialization_revision() &&
-        choice.height == unit.position.y)
-        return choice.quality == 0 ? mesh : reduced_mesh(model, mesh, choice.quality);
-    const auto previous = choice.instance == model.instance ? choice.quality : uint8_t{};
-    choice = {&drawn, model.instance, impl_.body_frame, view_.zoom, 0};
-    choice.geometry_revision = model.instance->materialization_revision();
-    choice.height = unit.position.y;
+        choice.pose == drawn.pose && choice.zoom == view_.zoom &&
+        choice.pose_revision == drawn.pose_revision && choice.height == drawn.position.y)
+        return choice.quality == 0 ? mesh : reduced_mesh(drawn, mesh, choice.quality);
+    const auto previous = choice.pose == drawn.pose ? choice.quality : uint8_t{};
+    choice = {&drawn, drawn.pose, impl_.body_frame, view_.zoom, 0};
+    choice.pose_revision = drawn.pose_revision;
+    choice.height = drawn.position.y;
     choice.prepared_serial = impl_.body_image_batch ? impl_.body_image_batch->serial : 0;
     int32_t left = std::numeric_limits<int32_t>::max(), top = left;
     int32_t right = std::numeric_limits<int32_t>::min(), bottom = right;
     bool any = false;
-    const auto* sources = body_sources(model, mesh);
-    for (const auto& piece : model.instance->pieces()) {
+    const auto* sources = body_sources(drawn, mesh);
+    for (const auto& piece : oa::present::scene::pieces_of(*in_.draws, drawn)) {
         if ((piece.flags & piece_visible) == 0)
             continue;
-        if (piece.object_index >= mesh.pieces.size())
+        if (piece.object >= mesh.pieces.size())
             return mesh;
-        const auto& run = mesh.pieces[piece.object_index];
+        const auto& run = mesh.pieces[piece.object];
         if (run.first_vertex > mesh.source_vertex.size() ||
             run.vertex_count > mesh.source_vertex.size() - run.first_vertex)
             return mesh;
         const auto references = sources != nullptr
-                                    ? std::span<const uint16_t>(sources->pieces[piece.object_index])
+                                    ? std::span<const uint16_t>(sources->pieces[piece.object])
                                     : std::span<const uint16_t>(mesh.source_vertex)
                                           .subspan(run.first_vertex, run.vertex_count);
         for (const auto source : references) {
-            if (source >= piece.transformed_vertices.size())
+            if (source >= piece.points.size())
                 return mesh;
-            const auto& point = piece.transformed_vertices[source];
+            const auto& point = piece.points[source];
             // Shimmer is enabled for the whole map, but only geometry reaching
             // below its waterline needs the original face intersections.
             if (in_.water_shimmer > 0 &&
-                point.y / 65536.0F + unit.position.y / 65536.0F < in_.water_sea_level)
+                point.y / 65536.0F + drawn.position.y / 65536.0F < in_.water_sea_level)
                 return mesh;
             const auto pixel = gw::pixel_of_model_point(point, 0);
             left = std::min(left, pixel.x);
@@ -3289,13 +3151,13 @@ const gw::ModelMesh& Emitter::body_mesh(
     choice.pixels = static_cast<float>(pixels);
     const double full_boundary = full_body_pixels * (previous != 0 ? 1 + body_distance_hysteresis
                                                                    : 1 - body_distance_hysteresis);
-    if (!(pixels > 0 && pixels <= full_boundary) || !body_materials(drawn, model, mesh))
+    if (!(pixels > 0 && pixels <= full_boundary) || !body_materials(drawn, mesh))
         return mesh;
     const double medium_boundary =
         medium_body_pixels *
         (previous == 1 ? 1 + body_distance_hysteresis : 1 - body_distance_hysteresis);
     choice.quality = pixels <= std::max<double>(least_body_pixels, medium_boundary) ? 1 : 2;
-    return reduced_mesh(model, mesh, choice.quality);
+    return reduced_mesh(drawn, mesh, choice.quality);
 } catch (const std::bad_alloc&) {
     return mesh;
 }
@@ -3312,38 +3174,28 @@ void Emitter::prepare_body_images() {
             image.prepared_serial = 0;
     }
     batch.serial = impl_.body_prepare_serial;
-    if (!impl_.body_lod_enabled || in_.draws == nullptr || in_.world == nullptr)
+    if (!impl_.body_lod_enabled || in_.draws == nullptr)
         return;
     preparing_body_images_ = true;
     try {
         for (const auto& entry : in_.draws->draws) {
-            if (entry.kind != WorldDrawKind::model || entry.index >= in_.draws->models.size())
+            if (entry.kind != WorldDrawKind::model || entry.index >= in_.draws->meshes.size())
                 continue;
-            const auto& drawn = in_.draws->models[entry.index];
-            const auto& model = drawn.model;
-            if (drawn.on_map || drawn.stand_in >= 0 || !drawn.plan.linked.drawn ||
-                !drawn.plan.model.from_image || model.instance == nullptr ||
-                model.prepared == nullptr || model.state == nullptr || model.unit == nullptr)
-                continue;
-            const auto pieces = model.instance->pieces();
-            if (model.state->deferred_image || model.state->image.sprite.data == nullptr ||
-                model.state->pieces.size() != pieces.size() ||
-                std::any_of(pieces.begin(), pieces.end(), [](const PieceState& piece) {
-                    return (piece.flags & piece_cached) == 0;
-                }))
+            const auto& drawn = in_.draws->meshes[entry.index];
+            if (drawn.model == nullptr || drawn.on_map || drawn.scenery || !drawn.drawn ||
+                !drawn.image.current)
                 continue;
             // Cached image bounds cheaply reject offscreen records before
             // their distance or material geometry needs inspection.
-            const auto& image = model.state->image.sprite;
             const auto surface = battlefield();
-            const auto [left, top, right, bottom] = body_image_bounds(*model.unit, image, surface);
+            const auto [left, top, right, bottom] = body_image_bounds(drawn, surface);
             if (surface.scissored && (right < surface.scissor.x || bottom < surface.scissor.y ||
                                       left > double(surface.scissor.x) + surface.scissor.width ||
                                       top > double(surface.scissor.y) + surface.scissor.height))
                 continue;
-            if (const auto* mesh = mesh_of(model)) {
-                (void)body_mesh(drawn, model, *mesh);
-                (void)body_image(drawn, model, surface);
+            if (const auto* mesh = mesh_of(drawn)) {
+                (void)body_mesh(drawn, *mesh);
+                (void)body_image(drawn, surface);
             }
         }
         batch.pages.resize(impl_.body_images.pages().size());
@@ -3397,10 +3249,8 @@ bool Emitter::body_image_page(uint32_t index) {
     return true;
 }
 
-bool Emitter::body_image(
-    const ModelDraw& drawn, const draw::ModelRef& model, const Canvas& surface
-) try {
-    if (!impl_.body_lod_enabled || impl_.body_choices.empty() || !drawn.plan.model.from_image ||
+bool Emitter::body_image(const MeshDraw& drawn, const Canvas& surface) try {
+    if (!impl_.body_lod_enabled || impl_.body_choices.empty() || !drawn.image.current ||
         !(scale_ > 0) || !std::isfinite(scale_))
         return false;
     const auto* batch = impl_.body_image_batch && impl_.body_image_batch->frame == impl_.body_frame
@@ -3409,88 +3259,59 @@ bool Emitter::body_image(
     if (batch != nullptr && !preparing_body_images_ &&
         (batch->executor != &executor_ || batch->key != body_image_batch_key(in_, view_)))
         return false;
-    const auto& unit = *model.unit;
-    // These guards precede reuse of a shadow pass's distance choice too.
-    if (drawn.on_map || drawn.stand_in >= 0 || is_building(unit) || unit.build_remaining != 0 ||
-        (unit.state_flags & draw::unit_state_cloaked) != 0 || oa::app::drawn_by_pack_shader(unit) ||
-        in_.world->game.debug_overlay != 0 ||
-        (def_flags(model) & (OA_UNIT_DEF_FLAG_CAN_FLY | OA_UNIT_DEF_FLAG_FLOATER |
-                             OA_UNIT_DEF_FLAG_CAN_HOVER | OA_UNIT_DEF_FLAG_DIGGER)) != 0 ||
-        !drawn.plan.model.carried.empty() || in_.vertex_heights != nullptr ||
-        hi(unit.position.y) < in_.world->game.sea_level)
+    // This guard precedes reuse of a shadow pass's distance choice too.
+    if (!stands_for_body(in_, drawn))
         return false;
     const auto limit = executor_.capabilities().texture_limit;
     if (limit != 0 && body_image_page_side > limit)
         return false;
-    const auto& choice = impl_.body_choices[unit.id];
-    if (choice.frame != impl_.body_frame || choice.draw != &drawn ||
-        choice.instance != model.instance || choice.zoom != view_.zoom || choice.quality == 0 ||
-        choice.pixels < least_body_pixels || choice.pixels > full_body_pixels)
+    const auto& choice = impl_.body_choices[drawn.id];
+    if (choice.frame != impl_.body_frame || choice.draw != &drawn || choice.pose != drawn.pose ||
+        choice.zoom != view_.zoom || choice.quality == 0 || choice.pixels < least_body_pixels ||
+        choice.pixels > full_body_pixels)
         return false;
-    const auto& state = *model.state;
-    const auto& image = state.image.sprite;
-    const auto pieces = model.instance->pieces();
-    if (state.deferred_image || state.image_unfinished || !state.cache.has_image ||
-        state.cache.draws == 0 || state.transforms_dirty || model.instance->transforms_dirty() ||
-        state.pieces.size() != pieces.size() || image.data == nullptr ||
-        image.key != draw::image_key || image.encoding != OA_SPRITE_RAW || image.child_count != 0 ||
-        image.child_draw_mode != 0 || image.width == 0 || image.height == 0 ||
-        image.width > maximum_body_image_side || image.height > maximum_body_image_side ||
-        size_t{image.width} * image.height > maximum_body_image_pixels ||
-        image.data != state.image.pixels.data() ||
-        state.image.pixels.size() < size_t{image.width} * image.height ||
-        (image.aux != nullptr &&
-         (image.aux != state.image.pixels.data() + size_t{image.width} * image.height ||
-          state.image.pixels.size() < size_t{2} * image.width * image.height)))
+    const auto& image = drawn.image;
+    if (image.key != draw::image_key || image.width <= 0 || image.height <= 0 ||
+        uint32_t(image.width) > maximum_body_image_side ||
+        uint32_t(image.height) > maximum_body_image_side ||
+        size_t(image.width) * size_t(image.height) > maximum_body_image_pixels)
         return false;
-    // Cached ancestors must also be cached: moving an uncached hidden parent
-    // does not invalidate a descendant's cached image in the ordinary planner.
-    for (size_t at = 0; at < pieces.size(); ++at) {
-        const auto& piece = pieces[at];
-        const auto& seen = state.pieces[at];
-        if ((piece.flags & piece_cached) == 0 || piece.flags != seen.flags ||
-            piece.translation.x != seen.translation.x ||
-            piece.translation.y != seen.translation.y ||
-            piece.translation.z != seen.translation.z || piece.rotation.xy != seen.rotation.xy ||
-            piece.rotation.xz != seen.rotation.xz || piece.rotation.yz != seen.rotation.yz)
-            return false;
-    }
-    const auto [left, top, right, bottom] = body_image_bounds(unit, image, surface);
+    const auto [left, top, right, bottom] = body_image_bounds(drawn, surface);
     if (surface.scissored && (right < surface.scissor.x || bottom < surface.scissor.y ||
                               left > double(surface.scissor.x) + surface.scissor.width ||
                               top > double(surface.scissor.y) + surface.scissor.height))
         return true;
     uint64_t fingerprint = shape_digest_start;
     bool covered = false;
-    const auto* pixels = static_cast<const uint8_t*>(image.data);
-    const auto size = size_t{image.width} * image.height;
+    const auto* pixels = image.indices;
+    const auto size = size_t(image.width) * size_t(image.height);
     for (size_t at = 0; at < size; ++at) {
         fingerprint = (fingerprint ^ pixels[at]) * shape_digest_multiplier;
         covered = covered || pixels[at] != draw::image_key;
     }
     if (!covered)
         return false;
-    const auto old = impl_.body_image_records.find(unit.id);
+    const auto old = impl_.body_image_records.find(drawn.id);
     const auto owner = old != impl_.body_image_records.end() ? old->second.owner.lock() : nullptr;
-    const bool same =
-        old != impl_.body_image_records.end() && owner.get() == &model.instance->model() &&
-        old->second.instance == model.instance && old->second.state == model.state &&
-        old->second.pixels == image.data && old->second.fingerprint == fingerprint &&
-        old->second.image_builds == state.image_builds && old->second.type == unit.type_index &&
-        old->second.owner_index == unit.owner_index && old->second.width == image.width &&
-        old->second.height == image.height && old->second.origin_x == image.origin_x &&
-        old->second.origin_y == image.origin_y;
+    const bool same = old != impl_.body_image_records.end() && owner.get() == drawn.model->model &&
+                      old->second.pose == drawn.pose && old->second.pixels == image.indices &&
+                      old->second.fingerprint == fingerprint &&
+                      old->second.revision == image.revision && old->second.type == drawn.type &&
+                      old->second.player == drawn.owner && old->second.team == drawn.team &&
+                      old->second.width == image.width && old->second.height == image.height &&
+                      old->second.origin_x == image.origin_x &&
+                      old->second.origin_y == image.origin_y;
     // A packet already admitted for this slot must retain its original cell
     // until the frame executes, including when the slot's owner changes.
     if (!same && old != impl_.body_image_records.end() &&
         old->second.used_frame == impl_.body_frame)
         return false;
-    const uint64_t frame_id = uint64_t{unit.id} + 1;
+    const uint64_t frame_id = uint64_t{drawn.id} + 1;
     auto placed = same ? impl_.body_images.find(frame_id, gw::DrawMode::opaque) : gw::FrameResult{};
     const bool prepared_draw = batch != nullptr && !preparing_body_images_;
     if (prepared_draw) {
         if (!same || old->second.prepared_serial != batch->serial ||
-            !body_image_pose_matches(old->second, model) || placed.status != gw::FrameStatus::ok ||
+            !body_image_pose_matches(old->second, drawn) || placed.status != gw::FrameStatus::ok ||
             old->second.prepared_page != placed.record.page ||
             std::tie(
                 old->second.prepared_rect.x,
@@ -3525,45 +3346,43 @@ bool Emitter::body_image(
                 return false;
             if (!same)
                 impl_.body_images.forget(frame_id);
-            render_texture(image, false, impl_.rendered);
+            render_texture({image.indices, image.width, image.height}, false, impl_.rendered);
             placed = impl_.body_images.frame(frame_id, gw::DrawMode::opaque, impl_.rendered);
             if (placed.status != gw::FrameStatus::ok)
                 return false;
             ++counts_.frames_placed;
         }
         BodyImage admitted;
-        admitted.owner = model.instance->model_handle();
-        admitted.instance = model.instance;
-        admitted.state = model.state;
-        admitted.pixels = image.data;
+        admitted.owner = drawn.model->owner;
+        admitted.pose = drawn.pose;
+        admitted.pixels = image.indices;
         admitted.fingerprint = fingerprint;
         admitted.used_frame = same ? old->second.used_frame : 0;
-        admitted.image_builds = state.image_builds;
-        admitted.type = unit.type_index;
+        admitted.revision = image.revision;
+        admitted.type = drawn.type;
         admitted.width = image.width;
         admitted.height = image.height;
         admitted.origin_x = image.origin_x;
         admitted.origin_y = image.origin_y;
-        admitted.owner_index = unit.owner_index;
+        admitted.player = drawn.owner;
+        admitted.team = drawn.team;
         // Associate the CPU atlas cell with its new identity even if the GPU
         // upload fails. A later reversion must not find these pixels under the
         // previous identity. A failed record allocation drops only this unused cell.
         try {
-            impl_.body_image_records[unit.id] = std::move(admitted);
+            impl_.body_image_records[drawn.id] = std::move(admitted);
         } catch (const std::bad_alloc&) {
             if (!same)
                 impl_.body_images.forget(frame_id);
             throw;
         }
         if (preparing_body_images_) {
-            auto& prepared = impl_.body_image_records.at(unit.id);
+            auto& prepared = impl_.body_image_records.at(drawn.id);
             prepared.prepared_serial = batch->serial;
             prepared.prepared_page = placed.record.page;
             prepared.prepared_rect = placed.record.rect;
-            prepared.prepared_position = {unit.position.x, unit.position.y, unit.position.z};
-            prepared.prepared_bank = unit.bank;
-            prepared.prepared_heading = unit.heading;
-            prepared.prepared_pitch = unit.pitch;
+            prepared.prepared_position = drawn.position;
+            prepared.prepared_turn = drawn.turn;
             auto& pages = impl_.body_image_batch->pages;
             if (pages.size() <= placed.record.page)
                 pages.resize(size_t{placed.record.page} + 1);
@@ -3599,7 +3418,7 @@ bool Emitter::body_image(
     reserve(frame_.vertices, vertices.size(), card::most_frame_vertices);
     reserve(frame_.indices, indices.size(), card::most_frame_indices);
     reserve(frame_.batches, 1, card::most_frame_batches);
-    impl_.body_image_records.at(unit.id).used_frame = impl_.body_frame;
+    impl_.body_image_records.at(drawn.id).used_frame = impl_.body_frame;
     const BodyEmission emission{impl_.body_lod_counts, frame_, frame_.indices.size(), true, false};
     append(
         surface,
@@ -3615,10 +3434,10 @@ bool Emitter::body_image(
     return false;
 }
 
-const Sprite* Emitter::frame_of(
+const FacePicture* Emitter::frame_of(
     const gw::ModelMesh& mesh,
     const gw::MeshPrimitive& run,
-    const draw::PreparedObject& prepared,
+    const MeshObject& prepared,
     bool first_frame,
     uint8_t team
 ) const {
@@ -3626,23 +3445,34 @@ const Sprite* Emitter::frame_of(
         run.texture >= mesh.textures.size())
         return nullptr;
     const gw::MeshTexture& texture = mesh.textures[run.texture];
-    if (texture.sequence == nullptr)
-        return nullptr;
     size_t index = 0;
     if (texture.kind == gw::TextureKind::team) {
         index = team;
     } else if (texture.kind == gw::TextureKind::animated && !first_frame) {
-        if (run.prepared_index >= prepared.primitives.size())
+        if (run.prepared_index >= prepared.faces.size())
             return nullptr;
-        const auto& cursor = prepared.primitives[run.prepared_index].cursor;
-        if (cursor.sequence == nullptr)
+        const auto* cursor = prepared.faces[run.prepared_index].cursor;
+        if (cursor == nullptr || cursor->sequence == nullptr)
             return nullptr;
-        index = cursor.frame_index;
+        index = cursor->frame_index;
     }
-    if (index >= texture.sequence->frames.size())
+    if (index >= texture.frames.size())
         return nullptr;
-    const Sprite& frame = texture.sequence->frames[index];
-    return frame.data != nullptr ? &frame : nullptr;
+    const FacePicture& picture = texture.frames[index];
+    return picture.indices != nullptr ? &picture : nullptr;
+}
+
+Placement Emitter::flat_placement(const MeshDraw& drawn) const noexcept {
+    return {
+        true,
+        0,
+        0,
+        0,
+        wrap_sub(drawn.position.x, camera_x_),
+        wrap_sub(drawn.position.z, camera_z_),
+        drawn.position.y,
+        vertex_depth_base(drawn)
+    };
 }
 
 gw::PixelPoint Emitter::place_vertex(const FixedVector3& v, const Placement& placement) const {
@@ -3666,35 +3496,30 @@ gw::PixelPoint Emitter::place_vertex(const FixedVector3& v, const Placement& pla
 }
 
 void Emitter::add_piece_polygons(
-    const draw::ModelRef& model,
+    const MeshDraw& drawn,
     const gw::ModelMesh& mesh,
-    const PieceState& state,
+    const MeshPiece& state,
     const Placement& placement,
     bool first_frame,
-    uint8_t team,
     Shading shading,
     float alpha,
     bool flat_page
 ) {
-    if (state.object_index >= mesh.pieces.size() ||
-        state.object_index >= model.prepared->objects.size())
+    if (state.object >= mesh.pieces.size() || state.object >= drawn.model->objects.size())
         return;
-    const gw::MeshPiece& piece = mesh.pieces[state.object_index];
-    const draw::PreparedObject& prepared = model.prepared->objects[state.object_index];
-    const bool lit = shading == Shading::rows && (state.flags & piece_shaded) != 0;
+    const gw::MeshPiece& piece = mesh.pieces[state.object];
+    const MeshObject& prepared = drawn.model->objects[state.object];
+    const bool lit = shading == Shading::rows && (state.flags & piece_lit) != 0;
     if (lit)
         gw::vertex_normals(
-            model.instance->model().objects[state.object_index],
-            prepared,
-            state.transformed_vertices,
-            s_.normals
+            drawn.model->model->objects[state.object], prepared, state.points, s_.normals
         );
     const uint8_t* shade_table =
         shading == Shading::rows &&
                 in_.shade.size() >= static_cast<size_t>(oa::present::shade_table_size)
             ? in_.shade.data()
             : nullptr;
-    const auto& points = state.transformed_vertices;
+    const auto& points = state.points;
     for (uint32_t p = piece.first_primitive; p < piece.first_primitive + piece.primitive_count;
          ++p) {
         if (p >= mesh.primitives.size())
@@ -3703,9 +3528,9 @@ void Emitter::add_piece_polygons(
         if (run.corner_count < 3)
             continue;
         const bool textured = (run.flags & gw::primitive_flag_textured) != 0;
-        const Sprite* texture = nullptr;
+        const FacePicture* texture = nullptr;
         if (textured) {
-            texture = frame_of(mesh, run, prepared, first_frame, team);
+            texture = frame_of(mesh, run, prepared, first_frame, drawn.team);
             if (texture == nullptr)
                 continue;
         }
@@ -3740,9 +3565,8 @@ void Emitter::add_piece_polygons(
             corner.x = placed.x;
             corner.y = placed.y;
             corner.depth = placed.depth;
-            if ((in_.water_shimmer > 0 || in_.vertex_heights != nullptr) && model.unit) {
-                corner.world_height =
-                    points[source].y / 65536.0F + model.unit->position.y / 65536.0F;
+            if (in_.water_shimmer > 0 || in_.vertex_heights != nullptr) {
+                corner.world_height = points[source].y / 65536.0F + drawn.position.y / 65536.0F;
                 submerged_corner = submerged_corner || corner.world_height < in_.water_sea_level;
             }
             corner.u = vertex.u;
@@ -3780,8 +3604,7 @@ void Emitter::add_piece_polygons(
             continue;
         }
         polygon.depth = static_cast<int32_t>(depth_sum / run.corner_count);
-        if (model.unit &&
-            ((in_.water_shimmer > 0 && submerged_corner) || in_.vertex_heights != nullptr)) {
+        if ((in_.water_shimmer > 0 && submerged_corner) || in_.vertex_heights != nullptr) {
             water_plane(
                 polygon, std::span(s_.corners.data() + polygon.first_corner, polygon.corner_count)
             );
@@ -3804,39 +3627,34 @@ void Emitter::add_piece_polygons(
 }
 
 void Emitter::add_unit_pieces(
-    const draw::ModelRef& model,
+    const MeshDraw& drawn,
     const gw::ModelMesh& mesh,
     const Placement& placement,
     bool cached_pieces,
     bool moving_pieces,
     bool first_frame,
-    uint8_t team,
     Shading shading,
     float alpha,
     bool flat_page
 ) {
-    const auto pieces = model.instance->pieces();
+    const auto pieces = oa::present::scene::pieces_of(*in_.draws, drawn);
     for (size_t n = pieces.size(); n != 0; --n) {
-        const PieceState& state = pieces[n - 1];
+        const MeshPiece& state = pieces[n - 1];
         if ((state.flags & piece_visible) == 0)
             continue;
         const bool cached = (state.flags & piece_cached) != 0;
         if (!(cached ? cached_pieces : moving_pieces))
             continue;
-        add_piece_polygons(
-            model, mesh, state, placement, first_frame, team, shading, alpha, flat_page
-        );
+        add_piece_polygons(drawn, mesh, state, placement, first_frame, shading, alpha, flat_page);
     }
 }
 
 void Emitter::apply_nanoframe(
-    const NanoBands& bands,
-    size_t first_polygon,
-    const draw::ModelRef& model,
-    const Placement& placement
+    size_t first_polygon, const MeshDraw& drawn, const Placement& placement
 ) {
-    if (!bands.active)
+    if (!drawn.build)
         return;
+    const BuildBands& bands = *drawn.build;
     for (size_t i = first_polygon; i < s_.polygons.size(); ++i) {
         Polygon& polygon = s_.polygons[i];
         // The bands leave the image key's pixels as they are.
@@ -3866,21 +3684,21 @@ void Emitter::apply_nanoframe(
     s_.outline_primitives.clear();
     s_.outline_surface_marks.clear();
     constexpr uint8_t surface_mark = 2;
-    const Model& source = model.instance->model();
-    const auto pieces = model.instance->pieces();
+    const Model& source = *drawn.model->model;
+    const auto pieces = oa::present::scene::pieces_of(*in_.draws, drawn);
     for (size_t n = pieces.size(); n != 0; --n) {
-        const PieceState& state = pieces[n - 1];
-        if ((state.flags & piece_visible) == 0 || state.object_index >= source.objects.size() ||
-            state.object_index >= model.prepared->objects.size())
+        const MeshPiece& state = pieces[n - 1];
+        if ((state.flags & piece_visible) == 0 || state.object >= source.objects.size() ||
+            state.object >= drawn.model->objects.size())
             continue;
-        const Object& object = source.objects[state.object_index];
-        const draw::PreparedObject& prepared = model.prepared->objects[state.object_index];
-        const auto& points = state.transformed_vertices;
-        for (uint32_t i = first_primitive(prepared); i < prepared.primitives.size(); ++i) {
-            const draw::PreparedPrimitive& primitive = prepared.primitives[i];
-            if (primitive.source_index >= object.primitives.size())
+        const Object& object = source.objects[state.object];
+        const MeshObject& prepared = drawn.model->objects[state.object];
+        const auto& points = state.points;
+        for (size_t i = prepared.skips_first ? 1 : 0; i < prepared.faces.size(); ++i) {
+            const MeshFace& face = prepared.faces[i];
+            if (face.primitive >= object.primitives.size())
                 continue;
-            const auto& corners = object.primitives[primitive.source_index].vertex_indices;
+            const auto& corners = object.primitives[face.primitive].vertex_indices;
             if (corners.empty() || std::any_of(corners.begin(), corners.end(), [&](uint16_t c) {
                     return c >= points.size();
                 }))
@@ -3889,13 +3707,13 @@ void Emitter::apply_nanoframe(
                 const gw::PixelPoint placed = place_vertex(points[corner], placement);
                 s_.outline_corners.push_back({placed.x, placed.y, placed.depth});
             }
-            const bool fills = (primitive.flags & draw::primitive_colored) != 0 ||
+            const bool fills = (face.flags & oa::present::scene::face_colored) != 0 ||
                                corners.size() == quad_corner_count;
             s_.outline_primitives.emplace_back(static_cast<uint32_t>(corners.size()), fills);
             if (bands.scan)
                 s_.outline_surface_marks.push_back(
-                    (primitive.flags & draw::primitive_colored) != 0 &&
-                            primitive.color == draw::image_key
+                    (face.flags & oa::present::scene::face_colored) != 0 &&
+                            face.color == draw::image_key
                         ? draw::image_key
                         : surface_mark
                 );
@@ -4206,29 +4024,29 @@ void Emitter::cut_under_clearing(size_t first_polygon, size_t end_polygon) {
 
 void Emitter::add_flat_object(
     const Object& object,
-    const draw::PreparedObject& prepared,
+    const oa::present::scene::MeshObject& faces,
     std::span<const gw::PixelPoint> projected,
-    const Sprite* (*texture_of)(const draw::PreparedPrimitive&, uint8_t),
+    const FacePicture* (*picture_of)(const MeshFace&, uint8_t),
     uint8_t team,
     std::span<const FixedVector3> world_points
 ) {
     constexpr std::array<std::pair<float, float>, 4> quad_corners{
         std::pair{0.0F, 0.0F}, std::pair{1.0F, 0.0F}, std::pair{1.0F, 1.0F}, std::pair{0.0F, 1.0F}
     };
-    for (uint32_t i = first_primitive(prepared); i < prepared.primitives.size(); ++i) {
-        const draw::PreparedPrimitive& primitive = prepared.primitives[i];
-        if (primitive.source_index >= object.primitives.size())
+    for (size_t i = faces.skips_first ? 1 : 0; i < faces.faces.size(); ++i) {
+        const MeshFace& face = faces.faces[i];
+        if (face.primitive >= object.primitives.size())
             continue;
-        const auto& indices = object.primitives[primitive.source_index].vertex_indices;
-        const bool colored = (primitive.flags & draw::primitive_colored) != 0;
-        const Sprite* texture = nullptr;
+        const auto& indices = object.primitives[face.primitive].vertex_indices;
+        const bool colored = (face.flags & oa::present::scene::face_colored) != 0;
+        const FacePicture* texture = nullptr;
         if (colored) {
             if (indices.size() < 3)
                 continue;
         } else {
             if (indices.size() != quad_corners.size())
                 continue;
-            texture = texture_of(primitive, team);
+            texture = picture_of(face, team);
             if (texture == nullptr)
                 continue;
         }
@@ -4257,7 +4075,7 @@ void Emitter::add_flat_object(
                 corner.v = quad_corners[k].second;
                 corner.colour = {1.0F, 1.0F, 1.0F, 1.0F};
             } else {
-                corner.colour = palette_colour(impl_.palette, impl_.gamma, primitive.color, 1.0F);
+                corner.colour = palette_colour(impl_.palette, impl_.gamma, face.color, 1.0F);
             }
             s_.corners.push_back(corner);
         }
@@ -4343,13 +4161,13 @@ void Emitter::append_batch(
 /// Tells whether a texture frame has a texel of the image key, which the
 /// frame's keyed variant leaves transparent. A frame is read once.
 ///
-/// @param sprite the frame
+/// @param picture the frame
 /// @return true when one of its texels is the image key
-bool Emitter::has_keyed_texels(const Sprite& sprite) {
-    const auto [found, added] = impl_.keyed_texels.try_emplace(&sprite, false);
-    if (added && sprite.data != nullptr) {
-        const auto* pixels = static_cast<const uint8_t*>(sprite.data);
-        const auto size = static_cast<size_t>(sprite.width) * sprite.height;
+bool Emitter::has_keyed_texels(const FacePicture& picture) {
+    const auto [found, added] = impl_.keyed_texels.try_emplace(&picture, false);
+    if (added && picture.indices != nullptr) {
+        const uint8_t* pixels = picture.indices;
+        const auto size = static_cast<size_t>(picture.width) * static_cast<size_t>(picture.height);
         found->second = std::find(pixels, pixels + size, draw::image_key) != pixels + size;
     }
     return found->second;
@@ -5528,36 +5346,21 @@ void Emitter::emit_silhouettes(
 // ---------------------------------------------------------------------------
 // The kinds
 
-bool Emitter::body_visible(
-    const ModelDraw& drawn, const draw::ModelRef& model, const Canvas& surface
-) const noexcept {
+bool Emitter::body_visible(const MeshDraw& drawn, const Canvas& surface) const noexcept {
     if (!surface.scissored || surface.scissor.width <= 0 || surface.scissor.height <= 0 ||
-        !(scale_ > 0) || !std::isfinite(scale_) ||
-        (in_.vertex_heights && (def_flags(model) & OA_UNIT_DEF_FLAG_FLOATER) != 0))
+        !(scale_ > 0) || !std::isfinite(scale_) || (in_.vertex_heights && drawn.floats))
         return true;
     int32_t left = std::numeric_limits<int32_t>::max(), top = left;
     int32_t right = std::numeric_limits<int32_t>::lowest(), bottom = right;
     bool any{}, shimmer{};
-    const auto flat = [&](const Unit& unit, int32_t base) {
-        return Placement{
-            true,
-            0,
-            0,
-            0,
-            wrap_sub(unit.position.x, camera_x_),
-            wrap_sub(unit.position.z, camera_z_),
-            unit.position.y,
-            base
-        };
-    };
-    const auto include = [&](const draw::ModelRef& part, const Placement& image) {
-        const auto placed_flat = flat(*part.unit, vertex_depth_base(part));
-        for (const auto& piece : part.instance->pieces()) {
+    const auto include = [&](const MeshDraw& part, const Placement& image) {
+        const auto placed_flat = flat_placement(part);
+        for (const auto& piece : oa::present::scene::pieces_of(*in_.draws, part)) {
             if ((piece.flags & piece_visible) == 0)
                 continue;
-            for (const auto& point : piece.transformed_vertices) {
+            for (const auto& point : piece.points) {
                 if (in_.water_shimmer > 0 &&
-                    point.y / 65536.0F + part.unit->position.y / 65536.0F < in_.water_sea_level)
+                    point.y / 65536.0F + part.position.y / 65536.0F < in_.water_sea_level)
                     shimmer = true;
                 // Cached and moving pieces use different whole-pixel
                 // projections. Their union bounds either path and its cuts.
@@ -5572,17 +5375,15 @@ bool Emitter::body_visible(
             }
         }
     };
-    const auto& unit = *model.unit;
-    const auto x = hi(wrap_sub(unit.position.x, camera_x_));
-    const auto y = hi(wrap_sub(unit.position.z, camera_z_)) - (hi(unit.position.y) >> 1);
-    include(model, {false, x, y, 0, 0, 0, 0, vertex_depth_base(model)});
-    for (const auto& carried : drawn.plan.model.carried) {
-        const auto& child = carried.model;
-        if (!child.instance || !child.unit)
+    const auto x = hi(wrap_sub(drawn.position.x, camera_x_));
+    const auto y = hi(wrap_sub(drawn.position.z, camera_z_)) - (hi(drawn.position.y) >> 1);
+    include(drawn, {false, x, y, 0, 0, 0, 0, vertex_depth_base(drawn)});
+    for (const MeshDraw& child : drawn.carried) {
+        if (child.model == nullptr)
             continue;
-        const auto dx = wrap_sub(child.unit->position.x, unit.position.x);
-        const auto dy = wrap_sub(child.unit->position.y, unit.position.y);
-        const auto dz = wrap_sub(child.unit->position.z, unit.position.z);
+        const auto dx = wrap_sub(child.position.x, drawn.position.x);
+        const auto dy = wrap_sub(child.position.y, drawn.position.y);
+        const auto dz = wrap_sub(child.position.z, drawn.position.z);
         include(
             child,
             {false,
@@ -5610,34 +5411,27 @@ bool Emitter::body_visible(
            place_y(surface.origin_y, top) - margin <= clip_bottom;
 }
 
-void Emitter::draw_model(const ModelDraw& drawn) {
+void Emitter::draw_model(const MeshDraw& drawn) {
     // A feature draws only over the map the view shows.
     if (drawn.on_map && !map_shown())
         return;
     const Canvas canvas = drawn.on_map ? on_map(battlefield()) : battlefield();
-    draw::ModelRef model = drawn.model;
-    if (drawn.stand_in >= 0 && static_cast<size_t>(drawn.stand_in) < in_.draws->stand_ins.size())
-        model.unit = &in_.draws->stand_ins[static_cast<size_t>(drawn.stand_in)];
-    if (model.instance == nullptr || model.prepared == nullptr || model.state == nullptr ||
-        model.unit == nullptr || in_.world == nullptr)
-        return;
-    const draw::SupersampledUnitPlan& plan = drawn.plan;
-    if (!plan.linked.drawn)
+    if (drawn.model == nullptr || !drawn.drawn)
         return;
     // Earlier bodies also advance the frame's texture-strip budget. Keep
     // that crossover unchanged: omitting them before it would give later
     // visible quads strips where the ordinary frame uses two triangles.
     const bool strip_budget_exhausted = frame_.vertices.size() >= most_strip_frame_vertices ||
                                         frame_.indices.size() >= most_strip_frame_indices;
-    if (strip_budget_exhausted && !body_visible(drawn, model, canvas))
+    if (strip_budget_exhausted && !body_visible(drawn, canvas))
         return;
-    const gw::ModelMesh* mesh = mesh_of(model);
+    const gw::ModelMesh* mesh = mesh_of(drawn);
     if (mesh == nullptr)
         return;
     const auto* prior_mesh = mesh;
-    mesh = &body_mesh(drawn, model, *mesh);
+    mesh = &body_mesh(drawn, *mesh);
     body_lod_mesh_ = mesh != prior_mesh ? mesh : nullptr;
-    if (body_image(drawn, model, canvas))
+    if (body_image(drawn, canvas))
         return;
     const BodyEmission emission{
         impl_.body_lod_counts,
@@ -5645,21 +5439,15 @@ void Emitter::draw_model(const ModelDraw& drawn) {
         frame_.indices.size(),
         mesh != prior_mesh,
         false,
-        !drawn.on_map && drawn.stand_in < 0
+        !drawn.on_map && !drawn.scenery
     };
-    if (!take_prepared(drawn, model, *mesh))
-        gather_model(drawn, model, *mesh);
+    if (!take_prepared(drawn, *mesh))
+        gather_model(drawn, *mesh);
     emit_polygons(canvas);
     emit_outline(canvas);
 }
 
-void Emitter::gather_model(
-    const ModelDraw& drawn, const draw::ModelRef& model, const gw::ModelMesh& mesh_ref
-) {
-    const draw::SupersampledUnitPlan& plan = drawn.plan;
-    const gw::ModelMesh* mesh = &mesh_ref;
-    const Unit& unit = *model.unit;
-    const Game& game = in_.world->game;
+void Emitter::gather_model(const MeshDraw& drawn, const gw::ModelMesh& mesh) {
     s_.corners.clear();
     s_.polygons.clear();
     s_.cut_pieces.clear();
@@ -5667,87 +5455,42 @@ void Emitter::gather_model(
     s_.holes.clear();
     s_.hole_points.clear();
     s_.outline_runs.clear();
-    const int32_t dx = wrap_sub(unit.position.x, camera_x_);
-    const int32_t dz = wrap_sub(unit.position.z, camera_z_);
-    const int32_t image_x = hi(dx);
-    const int32_t unit_y = hi(dz) - (hi(unit.position.y) >> 1);
-    const int32_t base = vertex_depth_base(model);
-    const bool from_image = plan.model.from_image && model.state->image.sprite.data != nullptr;
-    const bool depth_image = from_image && model.state->image.sprite.aux != nullptr;
-    const bool translucent =
-        (unit.state_flags & draw::unit_state_cloaked) != 0 || game.debug_overlay != 0;
-    const float body_alpha = translucent ? half_alpha : 1.0F;
-    const bool unfinished = unit.build_remaining != 0.0F;
-    const bool building = is_building(unit);
-    const Shading image_shading = building && (in_.graphics_flags & draw::graphics_shading) != 0
-                                      ? Shading::rows
-                                      : Shading::none;
-    const uint8_t team = in_.team_colors[unit.owner_index % team_colour_players];
+    const int32_t image_x = hi(wrap_sub(drawn.position.x, camera_x_));
+    const int32_t unit_y = hi(wrap_sub(drawn.position.z, camera_z_)) - (hi(drawn.position.y) >> 1);
+    const int32_t base = vertex_depth_base(drawn);
+    const float body_alpha = drawn.translucent ? half_alpha : 1.0F;
+    const Shading image_shading = drawn.lit ? Shading::rows : Shading::none;
     const Placement image_placement{false, image_x, unit_y, 0, 0, 0, 0, base};
-    const auto flat_placement = [&](const Unit& placed, int32_t depth_base) {
-        return Placement{
-            true,
-            0,
-            0,
-            0,
-            wrap_sub(placed.position.x, camera_x_),
-            wrap_sub(placed.position.z, camera_z_),
-            placed.position.y,
-            depth_base
-        };
-    };
     ++counts_.units;
-    if (!from_image) {
+    if (drawn.image.indices == nullptr) {
         // No cached image: every visible piece flat, as draw_model draws it.
         add_unit_pieces(
-            model,
-            *mesh,
-            flat_placement(unit, base),
-            true,
-            true,
-            plan.linked.unlit,
-            team,
-            Shading::none,
-            1.0F,
-            true
+            drawn, mesh, flat_placement(drawn), true, true, drawn.still, Shading::none, 1.0F, true
         );
         return;
     }
-    if (!depth_image) {
+    if (drawn.image.depth == nullptr) {
         // The image's cached pieces, blended whole when translucent; the
         // moving pieces flat over it; then the carried units flat.
         add_unit_pieces(
-            model, *mesh, image_placement, true, false, true, team, image_shading, body_alpha, false
+            drawn, mesh, image_placement, true, false, true, image_shading, body_alpha, false
         );
         cut_under_clearing(0, s_.polygons.size());
         add_unit_pieces(
-            model,
-            *mesh,
-            flat_placement(unit, base),
-            false,
-            true,
-            plan.linked.unlit,
-            team,
-            Shading::none,
-            1.0F,
-            true
+            drawn, mesh, flat_placement(drawn), false, true, drawn.still, Shading::none, 1.0F, true
         );
-        for (const draw::CarriedDraw& carried : plan.model.carried) {
-            if (carried.model.instance == nullptr || carried.model.prepared == nullptr ||
-                carried.model.unit == nullptr)
-                continue;
-            const gw::ModelMesh* carried_mesh = mesh_of(carried.model);
+        for (const MeshDraw& child : drawn.carried) {
+            const gw::ModelMesh* carried_mesh = mesh_of(child);
             if (carried_mesh == nullptr)
                 continue;
             ++counts_.carried;
             add_unit_pieces(
-                carried.model,
+                child,
                 *carried_mesh,
-                flat_placement(*carried.model.unit, vertex_depth_base(carried.model)),
+                flat_placement(child),
                 true,
                 true,
-                plan.linked.unlit,
-                in_.team_colors[carried.model.unit->owner_index % team_colour_players],
+                drawn.still,
                 Shading::none,
                 1.0F,
                 true
@@ -5760,54 +5503,32 @@ void Emitter::gather_model(
     // plane the order of its polygons stands in for (order_as_depth_plane),
     // with holes in each polygon where it lies under one drawn before it
     // (cut_under_nearer).
-    if (unfinished) {
+    if (drawn.build) {
         // An unfinished unit's image holds every piece; a mobile one draws
         // them again with the running frames, unless its moving pieces wait
         // for it to be built as a building's do.
-        const bool framed = building || in_.moving_pieces_once_built;
+        const bool framed = drawn.structure || in_.moving_pieces_once_built;
         add_unit_pieces(
-            model,
-            *mesh,
-            image_placement,
-            true,
-            true,
-            framed,
-            team,
-            image_shading,
-            body_alpha,
-            false
+            drawn, mesh, image_placement, true, true, framed, image_shading, body_alpha, false
         );
         if (framed)
-            apply_nanoframe(bands_of(in_.build_pulse_tick, model), 0, model, image_placement);
+            apply_nanoframe(0, drawn, image_placement);
     } else {
         add_unit_pieces(
-            model, *mesh, image_placement, true, false, true, team, image_shading, body_alpha, false
+            drawn, mesh, image_placement, true, false, true, image_shading, body_alpha, false
         );
         add_unit_pieces(
-            model,
-            *mesh,
-            image_placement,
-            false,
-            true,
-            false,
-            team,
-            Shading::none,
-            body_alpha,
-            false
+            drawn, mesh, image_placement, false, true, false, Shading::none, body_alpha, false
         );
     }
-    for (const draw::CarriedDraw& carried : plan.model.carried) {
-        if (carried.model.instance == nullptr || carried.model.prepared == nullptr ||
-            carried.model.unit == nullptr)
-            continue;
-        const gw::ModelMesh* carried_mesh = mesh_of(carried.model);
+    for (const MeshDraw& child : drawn.carried) {
+        const gw::ModelMesh* carried_mesh = mesh_of(child);
         if (carried_mesh == nullptr)
             continue;
         ++counts_.carried;
-        const Unit& child = *carried.model.unit;
-        const int32_t cx = wrap_sub(child.position.x, unit.position.x);
-        const int32_t cy = wrap_sub(child.position.y, unit.position.y);
-        const int32_t cz = wrap_sub(child.position.z, unit.position.z);
+        const int32_t cx = wrap_sub(child.position.x, drawn.position.x);
+        const int32_t cy = wrap_sub(child.position.y, drawn.position.y);
+        const int32_t cz = wrap_sub(child.position.z, drawn.position.z);
         const Placement composed{
             false,
             image_x + hi(cx),
@@ -5816,34 +5537,25 @@ void Emitter::gather_model(
             0,
             0,
             0,
-            vertex_depth_base(carried.model)
+            vertex_depth_base(child)
         };
-        const Shading carried_shading =
-            is_building(child) && (in_.graphics_flags & draw::graphics_shading) != 0
-                ? Shading::rows
-                : Shading::none;
         const size_t first_polygon = s_.polygons.size();
         add_unit_pieces(
-            carried.model,
+            child,
             *carried_mesh,
             composed,
             true,
             true,
             true,
-            in_.team_colors[child.owner_index % team_colour_players],
-            carried_shading,
+            child.lit ? Shading::rows : Shading::none,
             body_alpha,
             false
         );
-        apply_nanoframe(
-            bands_of(in_.build_pulse_tick, carried.model), first_polygon, carried.model, composed
-        );
+        apply_nanoframe(first_polygon, child, composed);
     }
-    const int32_t lift = static_cast<int32_t>(game.sea_level) - hi(unit.position.y);
-    const bool own = (unit.flags & OA_UNIT_FLAG_VIEWPOINT_OWNED) != 0 ||
-                     unit.owner_index == game.viewpoint_player;
+    const int32_t lift = in_.draws->view.sea_level - hi(drawn.position.y);
     apply_water_and_digger(
-        0, lift > 0 ? int32_t{static_cast<uint8_t>(lift + base)} : -1, own, is_digger(model)
+        0, lift > 0 ? int32_t{static_cast<uint8_t>(lift + base)} : -1, drawn.own, drawn.digger
     );
     cut_under_nearer(depth_plane_cuts());
     cut_under_clearing(0, s_.polygons.size());
@@ -5882,7 +5594,7 @@ PlaneCuts Emitter::depth_plane_cuts() {
     return ordered_plane_cuts(prepared_->order, s_.corners, s_.polygons, s_.plane_order);
 }
 
-bool Emitter::prepare_start(const ModelDraw& drawn, PreparedModelDraw& prepared) {
+bool Emitter::prepare_start(const MeshDraw& drawn, PreparedModelDraw& prepared) {
     prepared.gathered = false;
     prepared.found = nullptr;
     prepared.order_found = false;
@@ -5890,33 +5602,25 @@ bool Emitter::prepare_start(const ModelDraw& drawn, PreparedModelDraw& prepared)
     // The distance bodies choose a mesh by the frame's own state, and a
     // ship's reflections need its vertices' heights, which the list's
     // order hands to each draw: those draws gather as they are emitted.
-    if (impl_.body_lod_enabled || in_.vertex_heights != nullptr || in_.world == nullptr ||
-        in_.draws == nullptr || (drawn.on_map && !map_shown()))
+    if (impl_.body_lod_enabled || in_.vertex_heights != nullptr || in_.draws == nullptr ||
+        (drawn.on_map && !map_shown()))
         return false;
-    draw::ModelRef model = drawn.model;
-    if (drawn.stand_in >= 0 && static_cast<size_t>(drawn.stand_in) < in_.draws->stand_ins.size())
-        model.unit = &in_.draws->stand_ins[static_cast<size_t>(drawn.stand_in)];
-    if (model.instance == nullptr || model.prepared == nullptr || model.state == nullptr ||
-        model.unit == nullptr || !drawn.plan.linked.drawn || !drawn.plan.model.carried.empty() ||
-        (def_flags(model) & OA_UNIT_DEF_FLAG_FLOATER) != 0)
+    if (drawn.model == nullptr || !drawn.drawn || !drawn.carried.empty() || drawn.floats)
         return false;
     // The mesh is made here, before the threads read the stage's meshes.
-    const gw::ModelMesh* mesh = mesh_of(model);
+    const gw::ModelMesh* mesh = mesh_of(drawn);
     if (mesh == nullptr)
         return false;
     prepared.frame = impl_.frame;
     prepared.draw = &drawn;
-    prepared.unit = model.unit;
     prepared.mesh = mesh;
     return true;
 }
 
-void Emitter::gather_prepared(const ModelDraw& drawn) {
+void Emitter::gather_prepared(const MeshDraw& drawn) {
     PreparedModelDraw& prepared = *prepared_;
-    draw::ModelRef model = drawn.model;
-    model.unit = prepared.unit;
     const ModelStageCounts before = counts_;
-    gather_model(drawn, model, *prepared.mesh);
+    gather_model(drawn, *prepared.mesh);
     prepared.polygons.swap_with(s_);
     prepared.units = counts_.units - before.units;
     prepared.carried = counts_.carried - before.carried;
@@ -5924,23 +5628,21 @@ void Emitter::gather_prepared(const ModelDraw& drawn) {
     prepared.gathered = true;
 }
 
-bool Emitter::take_prepared(
-    const ModelDraw& drawn, const draw::ModelRef& model, const gw::ModelMesh& mesh
-) {
+bool Emitter::take_prepared(const MeshDraw& drawn, const gw::ModelMesh& mesh) {
     if (prepared_ != nullptr || in_.draws == nullptr || in_.vertex_heights != nullptr ||
         impl_.body_lod_enabled)
         return false;
-    const auto& models = in_.draws->models;
-    const std::less<const ModelDraw*> before;
-    if (models.empty() || before(&drawn, models.data()) ||
-        !before(&drawn, models.data() + models.size()))
+    const auto& meshes = in_.draws->meshes;
+    const std::less<const MeshDraw*> before;
+    if (meshes.empty() || before(&drawn, meshes.data()) ||
+        !before(&drawn, meshes.data() + meshes.size()))
         return false;
-    const auto index = static_cast<size_t>(&drawn - models.data());
+    const auto index = static_cast<size_t>(&drawn - meshes.data());
     if (index >= impl_.prepared.size())
         return false;
     PreparedModelDraw& prepared = impl_.prepared[index];
     if (!prepared.gathered || prepared.frame != impl_.frame || prepared.draw != &drawn ||
-        prepared.unit != model.unit || prepared.mesh != &mesh)
+        prepared.mesh != &mesh)
         return false;
     prepared.gathered = false;
     // What the emission reads of the gathering, as gather_model leaves it.
@@ -5965,42 +5667,40 @@ bool Emitter::take_prepared(
 
 namespace {
 
-/// The frame a projectile's or fragment's primitive shows: the running
-/// frame of an animated texture, else the fixed frame, the team colour
-/// unread.
-const Sprite* cursor_texture(const draw::PreparedPrimitive& primitive, uint8_t) {
-    if ((primitive.flags & draw::primitive_animated) == 0)
-        return primitive.frame != nullptr && primitive.frame->data != nullptr ? primitive.frame
-                                                                              : nullptr;
-    if (primitive.texture == nullptr || primitive.cursor.sequence == nullptr ||
-        primitive.cursor.frame_index >= primitive.texture->frames.size())
-        return nullptr;
-    const Sprite* sprite = &primitive.texture->frames[primitive.cursor.frame_index];
-    return sprite->data != nullptr ? sprite : nullptr;
+/// Returns the picture a projectile's face shows: the running one of a
+/// sequence, the first of a sequence with a picture for each team.
+const FacePicture* running_picture(const MeshFace& face, uint8_t) {
+    const FacePicture* picture = face.picture;
+    if ((face.flags & oa::present::scene::face_animated) != 0) {
+        const size_t index = face.cursor != nullptr ? face.cursor->frame_index : 0;
+        picture = index < face.sequence.size() ? &face.sequence[index] : nullptr;
+    }
+    return picture != nullptr && picture->indices != nullptr ? picture : nullptr;
 }
 
-/// The frame a debris piece's primitive shows: the running frame, the team
-/// colour's for a team texture.
-const Sprite* debris_texture(const draw::PreparedPrimitive& primitive, uint8_t team) {
-    return draw::primitive_texture(primitive, false, team);
+/// Returns the picture a debris piece's face shows: the running one, the
+/// team colour's of a sequence with a picture for each team.
+const FacePicture* team_picture(const MeshFace& face, uint8_t team) {
+    if ((face.flags & oa::present::scene::face_animated) == 0 || face.cursor != nullptr)
+        return running_picture(face, team);
+    const FacePicture* picture = team < face.sequence.size() ? &face.sequence[team] : nullptr;
+    return picture != nullptr && picture->indices != nullptr ? picture : nullptr;
 }
 
 } // namespace
 
 void Emitter::draw_projectile(const ProjectileDraw& shot) {
-    if (shot.object == nullptr || shot.prepared == nullptr)
+    if (shot.body.object == nullptr)
         return;
     ++counts_.projectiles;
     s_.corners.clear();
     s_.polygons.clear();
-    const auto place_object = [&](const Object& object,
-                                  const draw::PreparedObject& prepared,
-                                  oa::sim::model_runtime::RotationWords rotation) {
+    const auto place_object = [&](const oa::present::scene::ObjectPart& part) {
         impl_.projected.clear();
         impl_.points.clear();
-        for (const FixedVector3& v : object.vertices) {
+        for (const FixedVector3& v : part.object->vertices) {
             const FixedVector3 p = oa::sim::model_runtime::rotate_vector(
-                {wrap_sub(0, v.x), v.y, wrap_sub(0, v.z)}, rotation
+                {wrap_sub(0, v.x), v.y, wrap_sub(0, v.z)}, oa::app::rotation_words(part.turn)
             );
             if (in_.water_shimmer > 0)
                 impl_.points.push_back({0, wrap_add(p.y, shot.position.y), 0});
@@ -6015,16 +5715,18 @@ void Emitter::draw_projectile(const ProjectileDraw& shot) {
                 )
             );
         }
-        add_flat_object(object, prepared, impl_.projected, cursor_texture, 0, impl_.points);
+        add_flat_object(
+            *part.object, part.faces, impl_.projected, running_picture, 0, impl_.points
+        );
     };
-    place_object(*shot.object, *shot.prepared, shot.rotation);
-    if (shot.child != nullptr && shot.child_prepared != nullptr)
-        place_object(*shot.child, *shot.child_prepared, shot.child_rotation);
+    place_object(shot.body);
+    if (shot.child.object != nullptr)
+        place_object(shot.child);
     emit_polygons(battlefield());
 }
 
 void Emitter::draw_debris(const DebrisDraw& piece) {
-    if (piece.object == nullptr || piece.prepared == nullptr)
+    if (piece.body.object == nullptr)
         return;
     const int32_t dx = wrap_sub(piece.origin.x, camera_x_);
     const int32_t dz = wrap_sub(piece.origin.z, camera_z_);
@@ -6041,10 +5743,10 @@ void Emitter::draw_debris(const DebrisDraw& piece) {
     s_.corners.clear();
     s_.polygons.clear();
     impl_.projected.clear();
-    const Object& object = *piece.object;
+    const Object& object = *piece.body.object;
     for (const FixedVector3& v : object.vertices) {
         const FixedVector3 p = oa::sim::model_runtime::rotate_vector(
-            {wrap_sub(0, v.x), v.y, wrap_sub(0, v.z)}, piece.spin
+            {wrap_sub(0, v.x), v.y, wrap_sub(0, v.z)}, oa::app::rotation_words(piece.body.turn)
         );
         // Each vertex is lifted by half of (vertex y + origin y), the
         // origin's world height rather than its screen row, as today.
@@ -6054,13 +5756,11 @@ void Emitter::draw_debris(const DebrisDraw& piece) {
             )
         );
     }
-    add_flat_object(object, *piece.prepared, impl_.projected, debris_texture, piece.team);
+    add_flat_object(object, piece.body.faces, impl_.projected, team_picture, piece.team);
     emit_polygons(battlefield());
 }
 
 void Emitter::draw_fragment(const FragmentDraw& fragment) {
-    if (fragment.fragment == nullptr || fragment.primitive == nullptr)
-        return;
     ++counts_.fragments;
     // The slab: eight points, six faces over the game's fragment corner
     // table, no selection primitive, every face carrying the look of the
@@ -6075,26 +5775,25 @@ void Emitter::draw_fragment(const FragmentDraw& fragment) {
         }
         return object;
     }();
-    const fx::ShatterFragment& shattered = *fragment.fragment;
-    draw::PreparedPrimitive look = *fragment.primitive;
-    look.flags = shattered.look.flags;
-    look.color = static_cast<uint8_t>(shattered.look.color);
-    constexpr uint32_t shown_bits =
-        draw::primitive_colored | draw::primitive_animated | draw::primitive_team;
-    if ((look.flags & shown_bits) == draw::primitive_team &&
-        (fragment.primitive->flags & draw::primitive_animated) != 0)
-        look.frame = draw::primitive_texture(*fragment.primitive, false, shattered.look.team_color);
-    draw::PreparedObject faces;
-    faces.skips_first = false;
-    faces.primitives.assign(fx::fragment_face_count, look);
+    // A fragment of a team face is not marked as running: it shows the one
+    // picture of the team it broke from.
+    MeshFace look = fragment.face;
+    constexpr uint32_t shown_bits = oa::present::scene::face_colored |
+                                    oa::present::scene::face_animated |
+                                    oa::present::scene::face_team;
+    if ((look.flags & shown_bits) == oa::present::scene::face_team && look.picture == nullptr &&
+        fragment.team < look.sequence.size())
+        look.picture = &look.sequence[fragment.team];
+    std::array<MeshFace, fx::fragment_face_count> faces;
+    faces.fill(look);
     for (uint32_t i = 0; i < fx::fragment_face_count; ++i)
-        faces.primitives[i].source_index = i;
+        faces[i].primitive = i;
     s_.corners.clear();
     s_.polygons.clear();
     impl_.projected.clear();
     for (uint32_t i = 0; i < fx::fragment_point_count; ++i) {
         const FixedVector3 p = oa::sim::model_runtime::rotate_vector(
-            {shattered.points[i].x, shattered.points[i].y, shattered.points[i].z}, fragment.spin
+            fragment.points[i], oa::app::rotation_words(fragment.spin)
         );
         impl_.projected.push_back(
             gw::pixel_of_model_point(
@@ -6107,28 +5806,24 @@ void Emitter::draw_fragment(const FragmentDraw& fragment) {
             )
         );
     }
-    add_flat_object(slab, faces, impl_.projected, cursor_texture, 0);
+    add_flat_object(slab, {faces}, impl_.projected, running_picture, 0);
     emit_polygons(battlefield());
 }
 
 bool Emitter::aircraft_shadow(
-    const Unit& unit,
-    const draw::ModelState& state,
-    const Canvas& surface,
-    int32_t x,
-    int32_t y,
-    float altitude
+    const MeshDraw& drawn, const Canvas& surface, int32_t x, int32_t y, float altitude
 ) {
-    const Sprite& image = state.image.sprite;
+    const auto& image = drawn.image;
     constexpr uint32_t edge = 256;
     constexpr std::size_t capacity = 256;
     const uint32_t radius = renderer_aircraft_shadow::edge_radius(altitude);
-    const uint32_t width = image.width, height = image.height;
+    const auto width = static_cast<uint32_t>(image.width);
+    const auto height = static_cast<uint32_t>(image.height);
     const uint32_t padding = radius * 2;
-    if (width == 0 || height == 0 || width + padding * 2 > edge || height + padding * 2 > edge ||
-        image.data == nullptr)
+    if (width == 0 || height == 0 || width > edge || height > edge || width + padding * 2 > edge ||
+        height + padding * 2 > edge || image.indices == nullptr)
         return false;
-    auto found = impl_.aircraft_shadows.find(unit.id);
+    auto found = impl_.aircraft_shadows.find(drawn.id);
     if (found == impl_.aircraft_shadows.end()) {
         if (impl_.aircraft_shadows.size() >= capacity) {
             // A full cache gives the page drawn longest ago, never one drawn
@@ -6143,22 +5838,21 @@ bool Emitter::aircraft_shadow(
             if (oldest == impl_.aircraft_shadows.end())
                 return false;
             auto node = impl_.aircraft_shadows.extract(oldest);
-            node.key() = unit.id;
+            node.key() = drawn.id;
             node.mapped() = {.page = node.mapped().page};
             found = impl_.aircraft_shadows.insert(std::move(node)).position;
         } else {
-            found = impl_.aircraft_shadows.try_emplace(unit.id).first;
+            found = impl_.aircraft_shadows.try_emplace(drawn.id).first;
         }
     }
     auto& cached = found->second;
     cached.used_frame = impl_.aircraft_shadow_frame;
-    if (cached.page == card::PageHandle{} || cached.image_builds != state.image_builds ||
-        cached.image_data != image.data || cached.width != width || cached.height != height ||
+    if (cached.page == card::PageHandle{} || cached.revision != image.revision ||
+        cached.image_data != image.indices || cached.width != width || cached.height != height ||
         cached.radius != radius) {
         std::vector<uint8_t> mask(static_cast<std::size_t>(width) * height);
-        const auto* pixels = static_cast<const uint8_t*>(image.data);
         for (std::size_t i = 0; i < mask.size(); ++i)
-            mask[i] = pixels[i] != draw::image_key;
+            mask[i] = image.indices[i] != image.key;
         if (cached.page == card::PageHandle{})
             cached.page = executor_.create_page({edge, edge, 1});
         if (cached.page == card::PageHandle{})
@@ -6174,8 +5868,8 @@ bool Emitter::aircraft_shadow(
         cached.width = width;
         cached.height = height;
         cached.radius = radius;
-        cached.image_builds = state.image_builds;
-        cached.image_data = image.data;
+        cached.revision = image.revision;
+        cached.image_data = image.indices;
         ++counts_.page_uploads;
     }
     // The map shift is added to the integer place before the conversion to
@@ -6215,80 +5909,53 @@ bool Emitter::aircraft_shadow(
 }
 
 void Emitter::shadow_of_model(
-    const ModelDraw& drawn, const Canvas& surface, card::Blend blend, bool unfinished_pass
+    const MeshDraw& drawn, const Canvas& surface, card::Blend blend, bool unfinished_pass
 ) {
-    draw::ModelRef model = drawn.model;
-    if (drawn.stand_in >= 0 && static_cast<size_t>(drawn.stand_in) < in_.draws->stand_ins.size())
-        model.unit = &in_.draws->stand_ins[static_cast<size_t>(drawn.stand_in)];
-    if (model.instance == nullptr || model.prepared == nullptr || model.state == nullptr ||
-        model.unit == nullptr || in_.world == nullptr)
+    const bool leaning = drawn.shadow.shape == ShadowShape::leaning;
+    if (drawn.model == nullptr || !drawn.drawn || drawn.image.indices == nullptr ||
+        drawn.shadow.shape == ShadowShape::none)
         return;
-    const draw::SupersampledUnitPlan& plan = drawn.plan;
-    const bool from_image = plan.model.from_image && model.state->image.sprite.data != nullptr;
-    if (!plan.linked.drawn || !from_image)
-        return;
-    const uint32_t flags = def_flags(model);
-    if ((in_.graphics_flags & draw::graphics_shadows) == 0 ||
-        (flags & OA_UNIT_DEF_FLAG_NO_SHADOW) != 0)
-        return;
-    const gw::ModelMesh* mesh = mesh_of(model);
+    const gw::ModelMesh* mesh = mesh_of(drawn);
     if (mesh == nullptr)
         return;
-    const Unit& unit = *model.unit;
-    const Game& game = in_.world->game;
-    const bool depth_image = model.state->image.sprite.aux != nullptr;
-    const bool vehicle_shadow =
-        (in_.graphics_flags & draw::graphics_vehicle_shadows) != 0 &&
-        (flags & (OA_UNIT_DEF_FLAG_FLOATER | OA_UNIT_DEF_FLAG_CAN_HOVER)) == 0;
-    const int32_t unit_height = hi(unit.position.y);
-    const bool submerged_standin =
-        unit.type_index == 0 && static_cast<int16_t>(unit_height) < game.sea_level;
-    const bool digger = (flags & OA_UNIT_DEF_FLAG_DIGGER) != 0;
-    const bool building = is_building(unit);
     // An unfinished building's shadow is taken out where its image lies,
     // which the shadow target alone allows; those shadows are drawn in a
     // pass before the others, so that taking one out leaves the others.
-    const bool cut = blend == card::Blend::none && building && !digger && !submerged_standin &&
-                     unit.build_remaining != 0.0F;
+    const bool cut = blend == card::Blend::none && leaning && drawn.build.has_value();
     if (cut != unfinished_pass)
         return;
-    mesh = &body_mesh(drawn, model, *mesh);
+    mesh = &body_mesh(drawn, *mesh);
     const BodyEmission emission{
         impl_.body_lod_counts,
         frame_,
         frame_.indices.size(),
         false,
         true,
-        !drawn.on_map && drawn.stand_in < 0
+        !drawn.on_map && !drawn.scenery
     };
-    const int32_t dx = wrap_sub(unit.position.x, camera_x_);
-    const int32_t dz = wrap_sub(unit.position.z, camera_z_);
-    const int32_t shadow_x = hi(dx) + draw::shadow_offset_x;
-    const int32_t shadow_y = hi(dz) - (plan.model.ground >> 1);
+    const int32_t shadow_x = hi(wrap_sub(drawn.position.x, camera_x_)) + draw::shadow_offset_x;
+    const int32_t shadow_y = hi(wrap_sub(drawn.position.z, camera_z_)) - (drawn.shadow.ground >> 1);
     // An aircraft's shadow lies where every unit's does, at the ground's
     // place, the bed's under water, as the processor lays it; only its
     // soft edge follows the height above the ground or water under it.
-    const int32_t receiver = std::max<int32_t>(plan.model.ground, game.sea_level);
-    const float altitude = static_cast<float>(unit_height - receiver);
-    if ((flags & OA_UNIT_DEF_FLAG_CAN_FLY) != 0 && vehicle_shadow && altitude > 0 &&
-        aircraft_shadow(unit, *model.state, surface, shadow_x, shadow_y, altitude))
+    const int32_t receiver = std::max(drawn.shadow.ground, in_.draws->view.sea_level);
+    const auto altitude = static_cast<float>(hi(drawn.position.y) - receiver);
+    if (drawn.shadow.softens && altitude > 0 &&
+        aircraft_shadow(drawn, surface, shadow_x, shadow_y, altitude))
         return;
-    const int32_t base = vertex_depth_base(model);
-    const uint8_t team = in_.team_colors[unit.owner_index % team_colour_players];
+    const int32_t base = vertex_depth_base(drawn);
     s_.corners.clear();
     s_.polygons.clear();
     // The image's silhouette: the pieces the image holds, placed as the
     // image is placed, at the shadow's place.
     const auto image_silhouette = [&](int32_t clear_at_or_below) {
-        const bool unfinished = unit.build_remaining != 0.0F;
         add_unit_pieces(
-            model,
+            drawn,
             *mesh,
             Placement{false, shadow_x, shadow_y, 0, 0, 0, 0, base},
             true,
-            unfinished,
+            drawn.build.has_value(),
             true,
-            team,
             Shading::none,
             1.0F,
             false
@@ -6301,16 +5968,14 @@ void Emitter::shadow_of_model(
     // The building's silhouette: the cached pieces sheared by a quarter of
     // their height, which leans the shadow away from the light.
     const auto building_silhouette = [&]() {
-        if (submerged_standin)
-            return;
-        const auto pieces = model.instance->pieces();
+        const auto pieces = oa::present::scene::pieces_of(*in_.draws, drawn);
         for (size_t n = pieces.size(); n != 0; --n) {
-            const PieceState& state = pieces[n - 1];
+            const MeshPiece& state = pieces[n - 1];
             if ((state.flags & piece_visible) == 0 || (state.flags & piece_cached) == 0 ||
-                state.object_index >= mesh->pieces.size())
+                state.object >= mesh->pieces.size())
                 continue;
-            const gw::MeshPiece& piece = mesh->pieces[state.object_index];
-            const auto& points = state.transformed_vertices;
+            const gw::MeshPiece& piece = mesh->pieces[state.object];
+            const auto& points = state.points;
             for (uint32_t p = piece.first_primitive;
                  p < piece.first_primitive + piece.primitive_count && p < mesh->primitives.size();
                  ++p) {
@@ -6343,19 +6008,10 @@ void Emitter::shadow_of_model(
             }
         }
     };
-    if (!depth_image) {
-        if (building && !digger)
-            building_silhouette();
-        else if (vehicle_shadow)
-            image_silhouette(-1);
-    } else if (digger) {
-        image_silhouette(static_cast<uint8_t>(base));
-    } else if (building) {
+    if (leaning)
         building_silhouette();
-    } else if (vehicle_shadow) {
-        const int32_t lift = static_cast<int32_t>(game.sea_level) - unit_height;
-        image_silhouette(lift > 0 ? int32_t{static_cast<uint8_t>(base + lift)} : -1);
-    }
+    else
+        image_silhouette(drawn.shadow.clear_up_to);
     emit_silhouettes(surface, blend, {0.0F, 0.0F, 0.0F, shadow_alpha()});
     // The processor cuts a building's shadow by the mask of its whole
     // image, so that the shadow lies only past the building; over an
@@ -6366,13 +6022,12 @@ void Emitter::shadow_of_model(
         s_.corners.clear();
         s_.polygons.clear();
         add_unit_pieces(
-            model,
+            drawn,
             *mesh,
             Placement{false, shadow_x - draw::shadow_offset_x, shadow_y, 0, 0, 0, 0, base},
             true,
             true,
             true,
-            team,
             Shading::none,
             1.0F,
             false
@@ -6382,34 +6037,30 @@ void Emitter::shadow_of_model(
 }
 
 void Emitter::shadow_of_projectile(const ProjectileDraw& shot, const Canvas& surface) {
-    if (!shot.shadow || in_.projectile_shadow == nullptr || in_.projectile_shadow->width == 0 ||
-        in_.projectile_shadow->height == 0)
+    const oa::formats::gaf::RenderedFrame* shadow = in_.draws->projectile_shadow;
+    if (!shot.shadow || shadow == nullptr || shadow->width == 0 || shadow->height == 0)
         return;
     PlacedFrame placed;
     if (!place_frame(
-            pages_,
-            impl_.slots,
-            projectile_shadow_number * variants,
-            nullptr,
-            false,
-            in_.projectile_shadow,
-            placed
+            pages_, impl_.slots, projectile_shadow_number * variants, nullptr, false, shadow, placed
         ))
         return;
-    const oa::formats::gaf::RenderedFrame& sprite = *in_.projectile_shadow;
+    const oa::formats::gaf::RenderedFrame& sprite = *shadow;
     float left = 0.0F;
     float top = 0.0F;
     if (!whole_photo_tile_) {
-        left = surface.origin_x + static_cast<float>(shot.x - sprite.origin_x) * scale_;
-        top = surface.origin_y + static_cast<float>(shot.shadow_y - sprite.origin_y) * scale_;
+        left =
+            surface.origin_x + static_cast<float>(shot.shadow_place.x - sprite.origin_x) * scale_;
+        top = surface.origin_y + static_cast<float>(shot.shadow_place.y - sprite.origin_y) * scale_;
     } else {
         left = surface.origin_x +
-               static_cast<float>(static_cast<int64_t>(shot.x) + map_shift_x_ - sprite.origin_x) *
-                   scale_ -
+               static_cast<float>(
+                   static_cast<int64_t>(shot.shadow_place.x) + map_shift_x_ - sprite.origin_x
+               ) * scale_ -
                anchor_x_;
         top = surface.origin_y +
               static_cast<float>(
-                  static_cast<int64_t>(shot.shadow_y) + map_shift_y_ - sprite.origin_y
+                  static_cast<int64_t>(shot.shadow_place.y) + map_shift_y_ - sprite.origin_y
               ) * scale_ -
               anchor_y_;
     }
@@ -6440,27 +6091,13 @@ void Emitter::shadow_of_projectile(const ProjectileDraw& shot, const Canvas& sur
     ++counts_.shadows;
 }
 
-void Emitter::game_shadow_of_model(const ModelDraw& drawn) {
-    if (in_.draws == nullptr || !shadows_drawn(*in_.draws) || in_.world == nullptr ||
+void Emitter::game_shadow_of_model(const MeshDraw& drawn) {
+    if (in_.draws == nullptr || !shadows_drawn(*in_.draws) || !drawn.drawn ||
         (drawn.on_map && !map_shown()))
         return;
-    draw::ModelRef model = drawn.model;
-    if (drawn.stand_in >= 0 && static_cast<size_t>(drawn.stand_in) < in_.draws->stand_ins.size())
-        model.unit = &in_.draws->stand_ins[static_cast<size_t>(drawn.stand_in)];
-    if (model.instance == nullptr || model.state == nullptr || model.unit == nullptr ||
-        !drawn.plan.linked.drawn || !drawn.plan.model.from_image)
-        return;
     draw::GroundShadow& shadow = impl_.game_shadow;
-    if (!draw::ground_shadow(
-            in_.graphics_flags,
-            in_.world->game,
-            model,
-            camera_x_,
-            camera_z_,
-            drawn.plan.model.ground,
-            shadow
-        ) ||
-        shadow.width > UINT16_MAX || shadow.height > UINT16_MAX)
+    if (!draw::ground_shadow(drawn, camera_x_, camera_z_, shadow) || shadow.width > UINT16_MAX ||
+        shadow.height > UINT16_MAX)
         return;
     // The silhouette as a frame of colour 0, which the pages hold in the
     // palette's colour 0 as the processor's alpha table mixes it, numbered
@@ -6605,9 +6242,9 @@ void Emitter::shadows(bool& through_target) {
     for (const bool unfinished_pass : {true, false})
         for (const WorldDraw& entry : in_.draws->draws) {
             if (!in_.new_unit_shadows || entry.kind != WorldDrawKind::model ||
-                entry.index >= in_.draws->models.size() || before_ground_pass(*in_.draws, entry))
+                entry.index >= in_.draws->meshes.size() || before_ground_pass(*in_.draws, entry))
                 continue;
-            const ModelDraw& drawn = in_.draws->models[entry.index];
+            const MeshDraw& drawn = in_.draws->meshes[entry.index];
             if (drawn.on_map && !map_shown())
                 continue;
             shadow_of_model(
@@ -6630,15 +6267,15 @@ void Emitter::shadows(bool& through_target) {
 void Emitter::emit(const WorldDraw& entry) {
     if (in_.draws == nullptr)
         return;
-    const WorldDrawList& list = *in_.draws;
+    const oa::present::scene::Frame& list = *in_.draws;
     switch (entry.kind) {
     case WorldDrawKind::model:
-        if (entry.index < list.models.size()) {
+        if (entry.index < list.meshes.size()) {
             // With New unit shadows on, a model drawn before the ground pass
             // casts the game's shadow too (shadows).
             if (!in_.new_unit_shadows || before_ground_pass(list, entry))
-                game_shadow_of_model(list.models[entry.index]);
-            draw_model(list.models[entry.index]);
+                game_shadow_of_model(list.meshes[entry.index]);
+            draw_model(list.meshes[entry.index]);
         }
         break;
     case WorldDrawKind::projectile:
@@ -6804,23 +6441,23 @@ void ModelStage::prepare_draws(
     auto& impl = *impl_;
     if (pool == nullptr || pool->threads() < 2 || inputs.draws == nullptr)
         return;
-    const WorldDrawList& list = *inputs.draws;
+    const oa::present::scene::Frame& list = *inputs.draws;
     auto& jobs = impl.prepared_jobs;
     jobs.clear();
     {
         // Which draws the threads gather, their meshes made first, here.
         card::CardFrame unused;
         Emitter stage(impl, pages_, bright_pages_, counts_, error_, inputs, view, executor, unused);
-        if (impl.prepared.size() < list.models.size())
-            impl.prepared.resize(list.models.size());
+        if (impl.prepared.size() < list.meshes.size())
+            impl.prepared.resize(list.meshes.size());
         for (const WorldDraw& entry : list.draws) {
-            if (entry.kind != WorldDrawKind::model || entry.index >= list.models.size())
+            if (entry.kind != WorldDrawKind::model || entry.index >= list.meshes.size())
                 continue;
             PreparedModelDraw& prepared = impl.prepared[entry.index];
             // A draw the list names twice is gathered once.
-            if (prepared.frame == impl.frame && prepared.draw == &list.models[entry.index])
+            if (prepared.frame == impl.frame && prepared.draw == &list.meshes[entry.index])
                 continue;
-            if (stage.prepare_start(list.models[entry.index], prepared))
+            if (stage.prepare_start(list.meshes[entry.index], prepared))
                 jobs.push_back(entry.index);
         }
     }
@@ -6862,7 +6499,7 @@ void ModelStage::prepare_draws(
                         &prepared,
                         &impl.thread_scratch[band]
                     );
-                    thread.gather_prepared(list.models[jobs[at]]);
+                    thread.gather_prepared(list.meshes[jobs[at]]);
                 } catch (...) {
                     // The draw gathers again as it is emitted, and fails there
                     // as it would have.

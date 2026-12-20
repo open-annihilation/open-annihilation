@@ -142,7 +142,8 @@ struct PreparedScene {
 /// @param x the place's map column
 /// @param z its map row
 /// @return true within kSiteReach map pixels each way
-[[nodiscard]] bool near_site(const oa::FixedVec3& point, int32_t x, int32_t z) noexcept {
+template <typename Point>
+[[nodiscard]] bool near_site(const Point& point, int32_t x, int32_t z) noexcept {
     return std::abs((point.x >> 16) - x) <= kSiteReach &&
            std::abs((point.z >> 16) - z) <= kSiteReach;
 }
@@ -186,8 +187,9 @@ shown_particles(const effects::EffectWorld& world, uint16_t layer, const MatchMo
 /// @param places the list
 /// @param place the place
 /// @return true when the list holds it
-[[nodiscard]] bool
-holds_place(const std::vector<oa::FixedVec3>& places, const oa::FixedVec3& place) noexcept {
+[[nodiscard]] bool holds_place(
+    const std::vector<oa::FixedVec3>& places, const oa::present::scene::FixedPoint& place
+) noexcept {
     return std::any_of(places.begin(), places.end(), [&place](const oa::FixedVec3& at) {
         return at.x == place.x && at.y == place.y && at.z == place.z;
     });
@@ -437,15 +439,7 @@ int Runtime::check_render_corpus() {
                 if (draw.kind != WorldDrawKind::line && draw.kind != WorldDrawKind::selection_line)
                     continue;
                 const LineDraw& line = draws.lines[draw.index];
-                std::array<uint8_t, 3> rgb = line.color;
-                if (draw.kind == WorldDrawKind::selection_line) {
-                    const auto entry = std::size_t{line.palette_index} * 4U;
-                    rgb = {
-                        match_palette_[entry],
-                        match_palette_[entry + 1U],
-                        match_palette_[entry + 2U]
-                    };
-                }
+                const std::array<uint8_t, 3> rgb = line.color;
                 if (std::find(line_colours.begin(), line_colours.end(), rgb) == line_colours.end())
                     line_colours.push_back(rgb);
             }

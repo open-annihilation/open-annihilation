@@ -368,17 +368,10 @@ struct Runtime::FullPresentation {
     full::ModelStage models;
     oa::PaletteBytes models_palette{}; ///< the palette the stage was last set to
     float models_gamma{};              ///< and the gamma; 0 before the first
-    /// FX.GAF "shadow" frame 0 as the stage reads it, from the match's sprite.
-    oa::formats::gaf::RenderedFrame projectile_shadow;
-    const void* projectile_shadow_source{}; ///< the sprite's pixels it was made from
 
-    /// The fog the last planned frame built (note_full_fog_grid), which the
-    /// card's fog passes draw from.
+    /// What the card's fog passes draw the frame's fog (Frame::fog) with,
+    /// noted with it (note_full_fog_grid).
     struct Fog {
-        oa::present::world_renderer::FogGrid grid; ///< empty when the frame draws no fog
-        int32_t camera_x{};                        ///< the map pixel the grid was built for
-        int32_t camera_z{};
-        bool dithered{};         ///< the DitheredFog option
         card::Colour unmapped{}; ///< UI colour 0 through the display gamma
         card::Colour dither{};   ///< palette index 0 through the display gamma
         /// Each palette index through the display gamma, the colours of the

@@ -13,6 +13,7 @@
 namespace oa::app::full_fog {
 
 namespace gw = oa::present::gpu_world;
+namespace scene = oa::present::scene;
 namespace wr = oa::present::world_renderer;
 
 namespace {
@@ -73,7 +74,7 @@ enum class Layer : uint8_t { unseen, unmapped };
 /// @param row the tile's row
 /// @return true when every corner is out of sight and the black pass does
 ///     not cover the tile
-[[nodiscard]] bool wholly_greyed(const wr::FogGrid& grid, int32_t column, int32_t row) noexcept {
+[[nodiscard]] bool wholly_greyed(const scene::FogDraw& grid, int32_t column, int32_t row) noexcept {
     if (column < 0 || row < 0 || column >= grid.width || row >= grid.height)
         return false;
     return greyed_mask(grid.at(column, row)) == wr::fog_mask_full;
@@ -223,7 +224,7 @@ alpha_at(const std::array<float, fog_tile_corners>& corners, float u, float v) n
 /// @param placement where the grid lands
 /// @param[out] pieces the pieces, in the grid's row order
 void collect_greyed_pieces(
-    const wr::FogGrid& grid,
+    const scene::FogDraw& grid,
     const gw::TerrainAtlas& atlas,
     const FogPlacement& placement,
     std::vector<GreyedPiece>& pieces
@@ -310,7 +311,7 @@ void collect_greyed_pieces(
 /// @return quads appended
 uint32_t append_solid_pass(
     card::CardFrame& frame,
-    const wr::FogGrid& grid,
+    const scene::FogDraw& grid,
     Layer layer,
     const card::Colour& colour,
     float factor,
@@ -409,7 +410,8 @@ placed_edges(const FogPlacement& placement, bool horizontal, int32_t map, int32_
 /// @param column the tile's column
 /// @param row the tile's row
 /// @return the variant, 0..3
-[[nodiscard]] int32_t tile_variant(const wr::FogGrid& grid, int32_t column, int32_t row) noexcept {
+[[nodiscard]] int32_t
+tile_variant(const scene::FogDraw& grid, int32_t column, int32_t row) noexcept {
     return (row + column + grid.variant_phase) & (wr::fog_tile_variants - 1);
 }
 
@@ -437,7 +439,7 @@ struct ClassicPiece {
 /// @param placement where the grid lands
 /// @param[out] pieces the pieces, in the grid's row order
 void collect_classic_pieces(
-    const wr::FogGrid& grid,
+    const scene::FogDraw& grid,
     const ClassicShapes& shapes,
     const gw::TerrainAtlas& atlas,
     const FogPlacement& placement,
@@ -734,7 +736,7 @@ float pass_alpha(float alpha, float share, float later) noexcept {
 
 uint32_t append_unseen_terrain(
     card::CardFrame& frame,
-    const wr::FogGrid& grid,
+    const scene::FogDraw& grid,
     const gw::TerrainAtlas& atlas,
     std::span<const card::PageHandle> greyed_pages,
     std::span<const GreyedLevel> levels,
@@ -809,7 +811,7 @@ uint32_t append_unseen_terrain(
     return quads;
 }
 
-void build_unseen_mask(const wr::FogGrid& grid, UnseenMask& mask) {
+void build_unseen_mask(const scene::FogDraw& grid, UnseenMask& mask) {
     mask.texels.clear();
     mask.any_unseen = false;
     if (grid.tiles.empty() || grid.width <= 0 || grid.height <= 0) {
@@ -852,7 +854,7 @@ void build_unseen_mask(const wr::FogGrid& grid, UnseenMask& mask) {
 
 uint32_t append_unseen_mask(
     card::CardFrame& frame,
-    const wr::FogGrid& grid,
+    const scene::FogDraw& grid,
     const UnseenMask& mask,
     card::PageHandle page,
     uint32_t page_width,
@@ -894,7 +896,7 @@ uint32_t append_unseen_mask(
 
 uint32_t append_unseen_dither(
     card::CardFrame& frame,
-    const wr::FogGrid& grid,
+    const scene::FogDraw& grid,
     const card::Colour& dither,
     const FogPlacement& placement,
     card::TargetHandle target,
@@ -907,7 +909,7 @@ uint32_t append_unseen_dither(
 
 uint32_t append_unmapped(
     card::CardFrame& frame,
-    const wr::FogGrid& grid,
+    const scene::FogDraw& grid,
     const card::Colour& colour,
     const FogPlacement& placement,
     card::TargetHandle target,
@@ -929,10 +931,10 @@ ClassicShapes::at(wr::FogTileSet::Bank bank, int32_t variant, uint8_t mask) cons
     return std::span<const ShapeBox>(boxes).subspan(first[tile], first[tile + 1] - first[tile]);
 }
 
-void build_classic_shapes(const wr::FogTileSet& tiles, ClassicShapes& shapes) {
+void build_classic_shapes(std::span<const scene::FogShape> art, ClassicShapes& shapes) {
     shapes.boxes.clear();
     shapes.first.clear();
-    if (!tiles.loaded())
+    if (art.size() != 2 * wr::FogTileSet::tiles_per_bank)
         return;
 
     /// A run of one row's texels of one palette index within a quarter.
@@ -947,62 +949,57 @@ void build_classic_shapes(const wr::FogTileSet& tiles, ClassicShapes& shapes) {
     // The open rectangle each run of the row above grows, by its place there.
     std::vector<std::size_t> open_above;
     std::vector<std::size_t> open;
-    for (const auto bank : {wr::FogTileSet::black, wr::FogTileSet::gray})
-        for (int32_t variant = 0; variant < wr::fog_tile_variants; ++variant)
-            for (uint8_t mask = 1; mask < wr::fog_mask_full; ++mask) {
-                shapes.first.push_back(static_cast<uint32_t>(shapes.boxes.size()));
-                const wr::FogTileArt& art = tiles.at(bank, variant, mask);
-                for (int32_t quarter = 0; quarter < 4; ++quarter) {
-                    const int32_t x0 = (quarter % 2) * quarter_pixels;
-                    const int32_t y0 = (quarter / 2) * quarter_pixels;
-                    above.clear();
-                    open_above.clear();
-                    for (int32_t y = y0; y < y0 + quarter_pixels; ++y) {
-                        runs.clear();
-                        open.clear();
-                        const std::size_t row = static_cast<std::size_t>(y) * tile_pixels;
-                        for (int32_t x = x0; x < x0 + quarter_pixels;) {
-                            const std::size_t texel = row + static_cast<std::size_t>(x);
-                            if (art.opaque[texel] == 0) {
-                                ++x;
-                                continue;
-                            }
-                            const uint8_t index = art.index[texel];
-                            const int32_t begin = x;
-                            while (x < x0 + quarter_pixels &&
-                                   art.opaque[row + static_cast<std::size_t>(x)] != 0 &&
-                                   art.index[row + static_cast<std::size_t>(x)] == index)
-                                ++x;
-                            runs.push_back(
-                                {static_cast<uint8_t>(begin), static_cast<uint8_t>(x), index}
-                            );
-                        }
-                        // A run that matches one of the row above grows its
-                        // rectangle down a row; any other opens one.
-                        for (const Run& run : runs) {
-                            std::size_t grown = shapes.boxes.size();
-                            for (std::size_t at = 0; at < above.size(); ++at)
-                                if (above[at].begin == run.begin && above[at].end == run.end &&
-                                    above[at].index == run.index) {
-                                    grown = open_above[at];
-                                    break;
-                                }
-                            if (grown == shapes.boxes.size())
-                                shapes.boxes.push_back(
-                                    {run.begin,
-                                     static_cast<uint8_t>(y),
-                                     static_cast<uint8_t>(run.end - run.begin),
-                                     0,
-                                     run.index}
-                                );
-                            ++shapes.boxes[grown].height;
-                            open.push_back(grown);
-                        }
-                        above.swap(runs);
-                        open_above.swap(open);
+    for (const scene::FogShape& tile : art) {
+        shapes.first.push_back(static_cast<uint32_t>(shapes.boxes.size()));
+        for (int32_t quarter = 0; quarter < 4; ++quarter) {
+            const int32_t x0 = (quarter % 2) * quarter_pixels;
+            const int32_t y0 = (quarter / 2) * quarter_pixels;
+            above.clear();
+            open_above.clear();
+            for (int32_t y = y0; y < y0 + quarter_pixels; ++y) {
+                runs.clear();
+                open.clear();
+                const std::size_t row = static_cast<std::size_t>(y) * tile_pixels;
+                for (int32_t x = x0; x < x0 + quarter_pixels;) {
+                    const std::size_t texel = row + static_cast<std::size_t>(x);
+                    if (tile.opaque[texel] == 0) {
+                        ++x;
+                        continue;
                     }
+                    const uint8_t index = tile.index[texel];
+                    const int32_t begin = x;
+                    while (x < x0 + quarter_pixels &&
+                           tile.opaque[row + static_cast<std::size_t>(x)] != 0 &&
+                           tile.index[row + static_cast<std::size_t>(x)] == index)
+                        ++x;
+                    runs.push_back({static_cast<uint8_t>(begin), static_cast<uint8_t>(x), index});
                 }
+                // A run that matches one of the row above grows its
+                // rectangle down a row; any other opens one.
+                for (const Run& run : runs) {
+                    std::size_t grown = shapes.boxes.size();
+                    for (std::size_t at = 0; at < above.size(); ++at)
+                        if (above[at].begin == run.begin && above[at].end == run.end &&
+                            above[at].index == run.index) {
+                            grown = open_above[at];
+                            break;
+                        }
+                    if (grown == shapes.boxes.size())
+                        shapes.boxes.push_back(
+                            {run.begin,
+                             static_cast<uint8_t>(y),
+                             static_cast<uint8_t>(run.end - run.begin),
+                             0,
+                             run.index}
+                        );
+                    ++shapes.boxes[grown].height;
+                    open.push_back(grown);
+                }
+                above.swap(runs);
+                open_above.swap(open);
             }
+        }
+    }
     shapes.first.push_back(static_cast<uint32_t>(shapes.boxes.size()));
 }
 
@@ -1016,7 +1013,7 @@ void build_dither_texels(std::vector<card::Texel>& texels) {
 
 uint32_t append_unseen_terrain_classic(
     card::CardFrame& frame,
-    const wr::FogGrid& grid,
+    const scene::FogDraw& grid,
     const ClassicShapes& shapes,
     const gw::TerrainAtlas& atlas,
     std::span<const card::PageHandle> greyed_pages,
@@ -1092,7 +1089,7 @@ uint32_t append_unseen_terrain_classic(
 
 uint32_t append_unseen_dither_classic(
     card::CardFrame& frame,
-    const wr::FogGrid& grid,
+    const scene::FogDraw& grid,
     const ClassicShapes& shapes,
     card::PageHandle page,
     const card::Colour& dither,
@@ -1139,7 +1136,7 @@ uint32_t append_unseen_dither_classic(
 
 uint32_t append_unmapped_classic(
     card::CardFrame& frame,
-    const wr::FogGrid& grid,
+    const scene::FogDraw& grid,
     const ClassicShapes& shapes,
     const card::Colour& colour,
     std::span<const card::Colour, OA_PALETTE_COLORS> palette,
@@ -1209,7 +1206,7 @@ uint32_t append_unmapped_classic(
 }
 
 Cover greyed_cover(
-    const wr::FogGrid& grid,
+    const scene::FogDraw& grid,
     const ClassicShapes* shapes,
     const FogPlacement& placement,
     float left,

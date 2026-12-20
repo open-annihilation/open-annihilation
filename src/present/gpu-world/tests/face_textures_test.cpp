@@ -320,7 +320,7 @@ struct Scene {
     ModelMesh mesh() const {
         ModelMesh built;
         const MeshBuildError error =
-            build_model_mesh(*model, *prepared, library.textures, palette, gamma, built);
+            build_model_mesh(*model, prepared->mesh, palette, gamma, built);
         OA_CHECK(error.message == nullptr);
         return built;
     }
@@ -581,12 +581,11 @@ void check_sampling() {
     );
 
     std::vector<uint8_t> indices(static_cast<std::size_t>(wide) * deep, 0x41);
-    Sprite sprite{};
-    sprite.width = static_cast<uint16_t>(wide);
-    sprite.height = static_cast<uint16_t>(deep);
-    sprite.data = indices.data();
+    const oa::present::scene::FacePicture frame{
+        indices.data(), static_cast<int32_t>(wide), static_cast<int32_t>(deep)
+    };
     FacePicture palette_face;
-    palette_face.palette_frame = &sprite;
+    palette_face.palette_frame = &frame;
     palette_face.width = wide;
     palette_face.height = deep;
     const FaceTexel palette_corner = sample_face(palette_face, 1.0F, 1.0F, palette, gamma);
@@ -738,7 +737,7 @@ void check_a_unit_with_a_replacement() {
     const FacePicture found = face_picture(folded, 0, 0, true, &lookup);
     OA_CHECK(picture_is(found, body));
     const FacePicture held = face_picture(*plain, 0, 0, false, &lookup);
-    OA_CHECK(!held.truecolour && held.palette_frame == &plain->sequence->frames[0]);
+    OA_CHECK(!held.truecolour && held.palette_frame == &plain->frames[0]);
     const FacePicture no_lookup = face_picture(*plain, 0, 0, true, nullptr);
     OA_CHECK(!no_lookup.truecolour && no_lookup.palette_frame == held.palette_frame);
     materials::Lookup empty_lookup;
@@ -746,21 +745,25 @@ void check_a_unit_with_a_replacement() {
     OA_CHECK(!no_picture.truecolour);
 
     const FacePicture team_frame = face_picture(*logo, team_colour, 0, true, &lookup);
-    OA_CHECK(
-        !team_frame.truecolour && team_frame.palette_frame == &logo->sequence->frames[team_colour]
-    );
+    OA_CHECK(!team_frame.truecolour && team_frame.palette_frame == &logo->frames[team_colour]);
     const FacePicture team_missing = face_picture(*logo, 10, 0, true, &lookup);
     OA_CHECK(!team_missing.truecolour && team_missing.palette_frame == nullptr);
 
     MeshTexture blink;
     blink.name = "blink";
-    blink.sequence = &scene.library.textures.sequences.at("blink");
+    // No model of the scene shows the sequence, so its pictures are made here.
+    std::vector<oa::present::scene::FacePicture> blink_frames;
+    for (const Sprite& frame : scene.library.textures.sequences.at("blink").frames)
+        blink_frames.push_back(
+            {static_cast<const uint8_t*>(frame.data), frame.width, frame.height}
+        );
+    blink.frames = blink_frames;
     blink.kind = TextureKind::animated;
     blink.frame_count = 3;
     const FacePicture blink0 = face_picture(blink, 0, 0, false, nullptr);
     const FacePicture blink2 = face_picture(blink, 0, 2, false, nullptr);
-    OA_CHECK(blink0.palette_frame == &blink.sequence->frames[0]);
-    OA_CHECK(blink2.palette_frame == &blink.sequence->frames[2]);
+    OA_CHECK(blink0.palette_frame == &blink.frames[0]);
+    OA_CHECK(blink2.palette_frame == &blink.frames[2]);
     OA_CHECK(blink0.palette_frame != blink2.palette_frame);
     const FacePicture blink_past = face_picture(blink, 0, 3, false, nullptr);
     OA_CHECK(blink_past.palette_frame == nullptr);
@@ -825,7 +828,7 @@ void check_a_unit_with_a_replacement() {
         draw_team(mesh, scene.instance, before_team4, team_colour, true, &lookup);
     OA_CHECK(logo_ignored.pixels == replaced4.pixels);
     const FacePicture logo_still = face_picture(*logo, team_colour, 0, true, &lookup);
-    OA_CHECK(logo_still.palette_frame == &logo->sequence->frames[team_colour]);
+    OA_CHECK(logo_still.palette_frame == &logo->frames[team_colour]);
 
     const std::vector<uint8_t> stored = from_hex(stored_team_four_frame);
     if (palette_ok && body_replaced && teams_hold && stored != replaced4.pixels) {

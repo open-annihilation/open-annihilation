@@ -26,6 +26,7 @@
 #include "deferred_model_geometry.hpp"
 #include "preplanning_visibility_bounds.hpp"
 #include "unit_detail_transition.hpp"
+#include "world_bands.hpp"
 #include "world_draws.hpp"
 
 #include <cstddef>
@@ -262,8 +263,8 @@ struct MatchModels {
     bool animation_started{};
     std::unordered_map<uint16_t, std::shared_ptr<const oa::formats::objects3d::Model>>
         weapon_models;
-    std::vector<uint8_t> shadow_pixels;
-    oa::Sprite projectile_shadow{}; // FX.GAF "shadow" frame 0
+    oa::formats::gaf::RenderedFrame projectile_shadow_picture; // FX.GAF "shadow" frame 0
+    oa::Sprite projectile_shadow{}; // the same, over its pixels; no data for none
     MatchPresentation presentation{};
     DebugGridRandom debug_random{};
 

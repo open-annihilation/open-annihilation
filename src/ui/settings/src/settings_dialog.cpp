@@ -3,12 +3,14 @@
 
 #include "settings_dialog.hpp"
 
-#include "oa/ui/kit/components.hpp"
-#include "oa/data/languages.hpp"
+#include "oa/platform/files.hpp"
 #include "oa/platform/preferences.hpp"
+#include "oa/ui/kit/components.hpp"
+#include "oa/ui/settings/profile.hpp"
 
+#include <algorithm>
 #include <array>
-#include <charconv>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -16,17 +18,8 @@
 namespace oa::ui::settings {
 namespace {
 
-// The menu presents these rows alongside its own window and folder settings.
-// The shell owns their saved keys and the active game's sound format.
-constexpr char kRenderer[] = "session.renderer";
-constexpr char kShowKeys[] = "session.keys";
-constexpr char kEffects[] = "session.effects";
-constexpr char kVolume[] = "session.volume";
-constexpr char kMusic[] = "session.music";
-constexpr char kLeftOrders[] = "session.left-click-orders";
-constexpr char kSpeech[] = "session.speech";
 // The Mods row. It is not saved: OK writes the chosen folder under
-// kModFolder and drops this key. kNoMod and kModFolder are the same text as
+// kModFolder. kNoMod and kModFolder are the same text as
 // oa::kingdoms::data::mods::none_id and folder_preference. This screen is
 // shared, so it does not include that Kingdoms header.
 constexpr char kModRow[] = "kingdoms.mods.row";
@@ -58,76 +51,50 @@ std::string mod_detail(const kit::PreferenceModel& model) {
     return std::string(choices.details[index]);
 }
 
-std::string speech_shown(const kit::PreferenceModel& model) {
-    const auto found = model.values.find(std::string(engine_settings::key::language));
-    const char* choice =
-        found == model.values.end() || found->second.empty() ? "system" : found->second.c_str();
+/// The speech line. The language's own row chooses the words, and this says
+/// which language the game's voices are in.
+std::string speech_shown(const kit::PreferenceModel& /*model*/) {
     const auto hooks = kingdoms_language_hooks();
-    if (hooks.speech == nullptr)
-        return "English";
-    const char* line = hooks.speech(choice);
+    const char* line = hooks.speech == nullptr ? nullptr : hooks.speech("");
     return line == nullptr ? "English" : std::string(line);
 }
 
-void apply_choice(
-    engine_settings::EngineSettings& chosen, const engine_settings::RegisteredWrite& write
-) {
-    if (write.key == kRenderer) {
-        if (auto renderer = engine_settings::renderer_from_text(write.value))
-            chosen.set_renderer(*renderer);
-    } else if (write.key == kShowKeys)
-        chosen.show_keys_on_buttons = write.value == "1";
-    else if (write.key == kMusic)
-        chosen.music_enabled = write.value == "1";
-    else if (write.key == kLeftOrders)
-        chosen.left_click_orders = write.value == "1";
-    else if (write.key == kSpeech)
-        chosen.unit_speech = write.value == "1";
-    else if (write.key == kEffects || write.key == kVolume) {
-        auto& level = write.key == kEffects ? chosen.effects_volume : chosen.music_volume;
-        (void)std::from_chars(write.value.data(), write.value.data() + write.value.size(), level);
-    }
+/// The mod folder a Mods row's choice stores.
+///
+/// @param id the row's choice
+/// @return the folder; empty for No Mod and for a choice no longer listed
+std::string_view mod_folder(std::string_view id) {
+    const KingdomsModChoices choices = kingdoms_mod_choices();
+    const std::size_t index =
+        mod_index(choices, [&](std::size_t at) { return choices.ids[at] == id; });
+    return index == choices.ids.size() ? std::string_view{} : choices.folders[index];
 }
 
 } // namespace
 
-std::vector<KingdomsInterfaceLanguage> kingdoms_interface_languages() {
-    std::vector<KingdomsInterfaceLanguage> languages;
-    for (const oa::data::languages::Language* language : oa::data::languages::known_languages()) {
-        if (language == nullptr || language->needs != oa::data::languages::TextNeeds::game_fonts ||
-            !oa::data::languages::playable(*language))
-            continue;
-        languages.push_back(
-            KingdomsInterfaceLanguage{std::string(language->tag), std::string(language->endonym)}
-        );
-    }
-    return languages;
+ActiveSettings active_settings(const SwitchHooks& hooks, const std::filesystem::path* profile) {
+    oa::platform::preferences::Values saved;
+    if (profile != nullptr)
+        saved = oa::platform::preferences::load(*profile);
+    const auto size = saved.find(std::string(engine_settings::key::screen_size));
+    return {
+        hooks.settings != nullptr ? hooks.settings->current
+                                  : read_kingdoms_settings(saved, {}).current,
+        size != saved.end() &&
+            size->second == engine_settings::screen_size_text(engine_settings::desktop_screen_size)
+    };
 }
 
-MenuDisplay display_choices(const oa::platform::preferences::Values& saved) {
-    MenuDisplay result;
-    const auto value = [&](const char* key) -> std::string_view {
-        const auto it = saved.find(key);
-        return it == saved.end() ? std::string_view{} : std::string_view(it->second);
+MenuDisplay display_choices(const ActiveSettings& active) {
+    const engine_settings::EngineSettings& settings = active.settings;
+    return {
+        .frame_rate = settings.max_frame_rate,
+        .scaling = settings.menu_scaling,
+        .desktop = active.desktop,
+        .sync = settings.vertical_sync,
+        .native_density = settings.native_density,
+        .framed = settings.window_frame == engine_settings::WindowFrame::always_shown
     };
-    const auto rate = value("kingdoms.graphics.frames");
-    if (!rate.empty()) {
-        uint32_t chosen{};
-        const auto end = rate.data() + rate.size();
-        const auto parsed = std::from_chars(rate.data(), end, chosen);
-        if (parsed.ec == std::errc{} && parsed.ptr == end && chosen >= 30 && chosen <= 240 &&
-            chosen % 15 == 0)
-            result.frame_rate = chosen;
-    }
-    result.desktop = value("kingdoms.graphics.screen") == "desktop";
-    result.sync = value("kingdoms.graphics.sync") != "0";
-    const auto scaling = value("kingdoms.graphics.scaling");
-    result.scaling =
-        engine_settings::menu_scaling_from_text(scaling == "whole" ? "whole-steps" : scaling)
-            .value_or(engine_settings::MenuScaling::sharp);
-    result.native_density = value("kingdoms.graphics.density") != "0";
-    result.framed = value("kingdoms.graphics.frame") != "0";
-    return result;
 }
 
 void SettingsDialog::open(
@@ -137,16 +104,15 @@ void SettingsDialog::open(
     const OpenRequest& request,
     const SwitchHooks& hooks,
     const engine_settings::GameState& game,
-    bool kingdoms_sections
+    const Overlay::Devices& devices
 ) {
     profile_ = request.profile ? *request.profile : std::filesystem::path{};
-    if (!profile_.empty())
-        saved_ = oa::platform::preferences::load(profile_);
     command_ = none;
     options_pending_ = false;
     hooks_ = &hooks;
-    if (hooks.settings)
-        current_ = *hooks.settings;
+    // A session without a profile or a shell keeps its accepted choices here.
+    if (hooks.settings != nullptr || request.profile != nullptr)
+        active_ = active_settings(hooks, request.profile);
     const bool picker = hooks.choose_folder != nullptr;
     fonts_.modern = fonts;
     fonts_.size_class = kit::size_class_of(viewport.x, viewport.y);
@@ -154,25 +120,41 @@ void SettingsDialog::open(
     origin_ = {(viewport.x - size.dialog_width) / 2, (viewport.y - size.dialog_height) / 2};
     engine_settings::open_dialog(
         dialog_,
-        current_,
-        engine_settings::default_settings({}),
+        active_.settings,
+        hooks.settings ? hooks.settings->defaults : engine_settings::default_settings({}),
         engine_settings::settings_locks(game),
         "v" OA_ENGINE_VERSION,
-        engine_settings::Page::controls
+        last_page_ == engine_settings::Page::registered ? engine_settings::Page::controls
+                                                        : last_page_,
+        {},
+        engine_settings::highest_unit_limit,
+        {},
+        hooks.system_language,
+        request.phone || devices.touch,
+        false,
+        devices.pad
     );
     dialog_.game_controls = hooks.game_controls;
+    dialog_.library_link = hooks.read_packages != nullptr;
+    if (request.files != nullptr)
+        dialog_.user_folder = oa::platform::path_to_utf8(*request.files / "Kingdoms");
+    // Without a stored size the window keeps its own, which the slider shows.
+    const auto stops = std::ranges::find(
+        dialog_.offered_screen_sizes,
+        engine_settings::ScreenSize{
+            static_cast<uint16_t>(viewport.x), static_cast<uint16_t>(viewport.y)
+        }
+    );
+    window_size_shown_ = !active_.desktop &&
+                         active_.settings.screen_size == engine_settings::desktop_screen_size &&
+                         stops != dialog_.offered_screen_sizes.end();
+    if (window_size_shown_)
+        dialog_.window_screen_size = *stops;
     dialog_.drawn_fonts = &fonts_;
     engine_settings::set_dialog_size_class(dialog_, fonts_.size_class);
-    // A battle menu keeps the shared sections, including Show keys on buttons.
-    if (!kingdoms_sections)
-        return;
     using Model = kit::PreferenceModel;
     using Row = kit::PreferenceRow;
     using namespace std::literals;
-    static constexpr std::array scales{"sharp"sv, "whole"sv, "unfiltered"sv};
-    static constexpr std::array scaling{"Sharp"sv, "Whole steps"sv, "Unfiltered"sv};
-    static constexpr std::array screens{"window"sv, "desktop"sv};
-    static constexpr std::array sizes{"Window"sv, "Desktop"sv};
     static constexpr std::array stock{"none"sv};
     static constexpr std::array no_mod{"No Mod"sv};
     static const std::array stock_rows{
@@ -201,94 +183,11 @@ void SettingsDialog::open(
         };
         mod_rows = mods_;
     }
-    static const std::array controls{
-        kit::preference_toggle(
-            "escape", "Escape opens the game menu", "kingdoms.controls.escape", "0"
-        ),
-        kit::preference_toggle("keys", "Show keys on buttons", kShowKeys, "0"),
-        kit::preference_slider("effects", "Sound effects", kEffects, "32", 0, 64, 1),
-        kit::preference_slider("volume", "Music volume", kVolume, "64", 0, 127, 1),
-        kit::preference_toggle("music", "Play music", kMusic, "1"),
-        kit::preference_toggle("speech", "Unit speech", kSpeech, "1"),
-        kit::preference_toggle(
-            "left-click-orders",
-            "Left-click orders",
-            kLeftOrders,
-            "1",
-            {"Turn off to give orders with a right-click."}
-        ),
-        kit::link<Model>("key-bindings", "Key bindings", key_bindings)
-    };
     static const std::array common{
         kit::link<Model>("saves", "Saves", saves),
         kit::link<Model>("screenshots", "Screenshots", screenshots),
         kit::link<Model>("recordings", "Recordings", recordings),
         kit::link<Model>("mods", "Mods", mods)
-    };
-    language_ids_.clear();
-    language_names_.clear();
-    language_ids_.emplace_back("system");
-    language_names_.emplace_back("System default");
-    for (const KingdomsInterfaceLanguage& choice : kingdoms_interface_languages()) {
-        language_ids_.push_back(choice.tag);
-        language_names_.push_back(choice.endonym);
-    }
-    language_id_views_.clear();
-    language_name_views_.clear();
-    for (const std::string& id : language_ids_)
-        language_id_views_.emplace_back(id);
-    for (const std::string& name : language_names_)
-        language_name_views_.emplace_back(name);
-    language_rows_.clear();
-    language_rows_.push_back(
-        kit::preference_choice(
-            "language",
-            "Interface language",
-            engine_settings::key::language,
-            "system",
-            language_id_views_,
-            language_name_views_,
-            {"Applies from the next start."}
-        )
-    );
-    // The speech line names the folder. The button is disabled: it is not a
-    // control the player sets, and the menu still finds settings.language.speech.
-    language_rows_.push_back(
-        kit::value_and_button<Model>(
-            "speech", "Speech", speech_shown, "", "", static_cast<kit::ActionId>(0)
-        )
-    );
-    language_rows_.back().enabled = [](const Model&) { return false; };
-    static constexpr std::array renderers{"software"sv, "hardware-2d"sv, "full-3d"sv};
-    static constexpr std::array renderer_names{"Software"sv, "Hardware 2D"sv, "Full 3D"sv};
-    static const std::array graphics{
-        kit::preference_slider(
-            "frames", "Maximum frame rate", "kingdoms.graphics.frames", "60", 30, 240, 15
-        ),
-        kit::preference_choice(
-            "screen", "Screen size", "kingdoms.graphics.screen", "window", screens, sizes
-        ),
-        kit::preference_toggle("sync", "Vertical sync", "kingdoms.graphics.sync", "1"),
-        kit::preference_choice(
-            "scaling", "Menu scaling", "kingdoms.graphics.scaling", "sharp", scales, scaling
-        ),
-        kit::preference_toggle(
-            "density",
-            "Native pixel density",
-            "kingdoms.graphics.density",
-            "1",
-            {"Applies from the next start."}
-        ),
-        kit::preference_toggle("frame", "Window frame", "kingdoms.graphics.frame", "1"),
-        kit::preference_choice(
-            "renderer",
-            "Renderer",
-            kRenderer,
-            "software",
-            renderers,
-            renderer_names,
-            {"Applies from the next battle."}
-        )
     };
     games_ = {
         kit::text<Model>(
@@ -302,6 +201,7 @@ void SettingsDialog::open(
                 return std::string{};
             }
         ),
+        kit::text<Model>("speech", "Speech", speech_shown),
         kit::link<Model>("open", "Open game folder", installed)
     };
     if (!details.folder.empty())
@@ -353,35 +253,23 @@ void SettingsDialog::open(
         section.row_count = rows.size();
         section.state = this;
         section.act = [](void* owner, kit::ActionId command) {
-            static_cast<SettingsDialog*>(owner)->command_ = static_cast<Command>(command);
+            auto& self = *static_cast<SettingsDialog*>(owner);
+            self.command_ = static_cast<Command>(command);
+            self.library_tab_ = library::Tab::games;
         };
         return section;
     };
     const std::array pages{
         page("games", "Games", games_),
         page("mods", "Mods", mod_rows),
-        page(
-            "controls",
-            "Controls",
-            hooks.game_controls ? std::span<const Row>(controls)
-                                : std::span<const Row>(controls).first(2)
-        ),
-        page("common", "Common Tweaks", common),
-        page("language", "Language", language_rows_),
-        page("graphics", "Graphics", graphics)
+        page("common", "Common Tweaks", common)
     };
-    auto values = saved_;
-    values[kRenderer] = engine_settings::renderer_text(current_.renderer);
-    values[kShowKeys] = current_.show_keys_on_buttons ? "1" : "0";
-    values[kEffects] = std::to_string(current_.effects_volume);
-    values[kVolume] = std::to_string(current_.music_volume);
-    values[kMusic] = current_.music_enabled ? "1" : "0";
-    values[kLeftOrders] = current_.left_click_orders ? "1" : "0";
-    values[kSpeech] = current_.unit_speech ? "1" : "0";
+    // The Mods row is the one choice these pages hold.
+    oa::platform::preferences::Values values;
     const KingdomsModChoices chosen_mods = kingdoms_mod_choices();
     std::string selected{kNoMod};
-    const auto stored = saved_.find(kModFolder);
-    if (stored != saved_.end()) {
+    const auto saved = profile_.empty() ? values : oa::platform::preferences::load(profile_);
+    if (const auto stored = saved.find(kModFolder); stored != saved.end()) {
         const std::size_t index = mod_index(chosen_mods, [&](std::size_t at) {
             return !chosen_mods.folders[at].empty() && chosen_mods.folders[at] == stored->second;
         });
@@ -390,11 +278,12 @@ void SettingsDialog::open(
     }
     values[kModRow] = std::move(selected);
     engine_settings::set_registered_pages(dialog_, pages, values);
-    dialog_.registered_only = true;
-    dialog_.page = engine_settings::Page::registered;
-    dialog_.registered_page = last_page_;
-    dialog_.nav_part = engine_settings::registered_nav_control(last_page_);
-    dialog_.focused = dialog_.nav_part;
+    if (last_page_ == engine_settings::Page::registered) {
+        dialog_.page = last_page_;
+        dialog_.registered_page = last_registered_;
+        dialog_.nav_part = engine_settings::registered_nav_control(last_registered_);
+        dialog_.focused = dialog_.nav_part;
+    }
 }
 
 kit::DisplayList SettingsDialog::layout() const {
@@ -406,65 +295,67 @@ void SettingsDialog::draw(const kit::Canvas& canvas, const kit::DisplayList& lis
 }
 
 bool SettingsDialog::finish(engine_settings::DialogAction action) {
-    if (dialog_.page == engine_settings::Page::registered)
-        last_page_ = dialog_.registered_page;
-    if (action == engine_settings::DialogAction::accepted &&
-        dialog_.page != engine_settings::Page::registered) {
-        if (hooks_->accept_settings)
-            hooks_->accept_settings(hooks_->context, dialog_.chosen, dialog_.restored);
-        current_ = dialog_.chosen;
-        options_pending_ = dialog_.game_controls;
+    using Action = engine_settings::DialogAction;
+    using Folder = engine_settings::FolderButton;
+    last_page_ = dialog_.page;
+    last_registered_ = dialog_.registered_page;
+    switch (action) {
+    case Action::accepted:
+        accept();
         return true;
+    case Action::cancelled:
+        return true;
+    case Action::open_folder:
+        command_ = dialog_.folder_to_open == Folder::saves         ? saves
+                   : dialog_.folder_to_open == Folder::screenshots ? screenshots
+                                                                   : mods;
+        return false;
+    case Action::open_library:
+        command_ = library;
+        library_tab_ = dialog_.library_tab == engine_settings::LibraryTab::keys ? library::Tab::keys
+                       : dialog_.library_tab == engine_settings::LibraryTab::registries
+                           ? library::Tab::registries
+                           : library::Tab::languages;
+        return false;
+    case Action::edit_keys:
+        command_ = key_bindings;
+        return false;
+    default:
+        return false;
     }
-    if (action == engine_settings::DialogAction::accepted) {
-        // Restore defaults affects the displayed section only. Retain the
-        // unedited values from the other sections, including sound.
-        dialog_.chosen = current_;
-        const auto writes = engine_settings::registered_writes(dialog_);
-        if (!writes.empty()) {
-            if (!profile_.empty())
-                saved_ = oa::platform::preferences::load(profile_);
-            bool save = false;
-            for (const auto& write : writes) {
-                if (write.key.starts_with("session.")) {
-                    apply_choice(dialog_.chosen, write);
-                    continue;
-                }
-                if (write.key == kModRow) {
-                    save = true;
-                    saved_.erase(std::string(kModRow));
-                    const auto key = std::string(kModFolder);
-                    const KingdomsModChoices choices = kingdoms_mod_choices();
-                    if (write.value == kNoMod) {
-                        saved_.erase(key);
-                        continue;
-                    }
-                    const std::size_t index = mod_index(choices, [&](std::size_t at) {
-                        return choices.ids[at] == write.value;
-                    });
-                    if (index != choices.ids.size()) {
-                        if (choices.folders[index].empty())
-                            saved_.erase(key);
-                        else
-                            saved_[key] = std::string(choices.folders[index]);
-                    }
-                    continue;
-                }
-                save = true;
-                saved_[write.key] = write.value;
-                if (write.key == engine_settings::key::language)
-                    command_ = language_changed;
-            }
-            if (save && !profile_.empty())
-                oa::platform::preferences::save(profile_, saved_);
-            if (hooks_->accept_settings)
-                hooks_->accept_settings(hooks_->context, dialog_.chosen, false);
+}
+
+void SettingsDialog::accept() {
+    namespace prefs = oa::platform::preferences;
+    const auto before = active_.settings;
+    active_.settings = dialog_.chosen;
+    const auto& chosen = active_.settings;
+    // Desktop is also the size in effect while none is stored, when the
+    // slider shows the window's own. Moving it to Desktop is still a choice.
+    const bool moved = chosen.screen_size != before.screen_size ||
+                       (window_size_shown_ && !dialog_.window_screen_size);
+    active_.desktop = chosen.screen_size == engine_settings::desktop_screen_size &&
+                      (active_.desktop || (moved && !dialog_.restored));
+    if (hooks_->accept_settings)
+        hooks_->accept_settings(hooks_->context, chosen, dialog_.restored);
+    const auto writes = engine_settings::registered_writes(dialog_);
+    if (!profile_.empty() && (active_.desktop || !writes.empty())) {
+        auto saved = prefs::load(profile_);
+        if (active_.desktop)
+            saved[std::string(engine_settings::key::screen_size)] =
+                engine_settings::screen_size_text(chosen.screen_size);
+        for (const auto& write : writes) {
+            const std::string_view folder = mod_folder(write.value);
+            if (folder.empty())
+                saved.erase(kModFolder);
+            else
+                saved[kModFolder] = folder;
         }
-        current_ = dialog_.chosen;
-        options_pending_ = dialog_.game_controls;
-        return true;
+        prefs::save(profile_, saved);
     }
-    return action == engine_settings::DialogAction::cancelled;
+    if (chosen.language != before.language)
+        command_ = language_changed;
+    options_pending_ = dialog_.game_controls;
 }
 
 bool SettingsDialog::key(kit::Key key) {

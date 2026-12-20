@@ -331,8 +331,12 @@ void test_ground_shadow_matches_the_draw() {
         draw(shown.graphics_flags, shaded);
         GroundShadow shadow;
         shadow.coverage.assign(3, 1);
-        const bool cast =
-            ground_shadow(shown.graphics_flags, shaded.world->game, shaded.ref(), 0, 0, 0, shadow);
+        ModelDrawPlan plan;
+        plan.from_image = true;
+        oa::present::scene::MeshDraw mesh;
+        std::vector<oa::present::scene::MeshPiece> pieces;
+        describe_mesh(shaded.renderer, shaded.ref(), {true, false}, plan, mesh, pieces);
+        const bool cast = ground_shadow(mesh, 0, 0, shadow);
         std::size_t changed = 0;
         std::size_t named = 0;
         std::size_t mismatched = 0;
@@ -405,6 +409,76 @@ void test_build_effect() {
     for (int i = 0; i < 400; ++i)
         nano += pixels[i] >= 0xa0 && pixels[i] <= 0xaf ? 1 : 0;
     CHECK(nano > 0);
+}
+
+/// Digests the pixels the build effect leaves of an image with one pixel at
+/// every depth, at every step of a build from its last to its first and at
+/// two ticks of the pulse.
+///
+/// @return the pixels' 64-bit FNV-1a digest
+uint64_t build_effect_digest() {
+    uint64_t digest = 0xcbf29ce484222325U;
+    for (const uint32_t tick : {0U, 37U})
+        for (int progress = 0; progress < 256; ++progress) {
+            Scene scene;
+            scene.unit->flags2 |= OA_UNIT_FLAG2_Z_BUFFER;
+            CHECK(prepare_model_image(scene.renderer, scene.ref(), false, pass_all_pieces));
+            scene.unit->build_remaining = (static_cast<float>(progress) + 0.5F) / 255.0F;
+            scene.renderer.tick = tick;
+            std::vector<uint8_t> pixels(256, 9);
+            std::vector<uint8_t> depth(256);
+            for (std::size_t at = 0; at < depth.size(); ++at)
+                depth[at] = static_cast<uint8_t>(at);
+            Sprite image{};
+            image.width = 256;
+            image.height = 1;
+            image.key = image_key;
+            image.data = pixels.data();
+            image.aux = depth.data();
+            CHECK(apply_build_effect(scene.renderer, image, scene.ref()));
+            for (const uint8_t pixel : pixels)
+                digest = (digest ^ pixel) * 0x100000001b3U;
+        }
+    return digest;
+}
+
+/// The build effect colours every depth at every step of a build as it did
+/// before its bands were worked out apart from the image (the digest was
+/// recorded from that build).
+void test_build_effect_steps() {
+    const uint64_t digest = build_effect_digest();
+    std::printf(
+        "build effect, every step: digest %016llx\n", static_cast<unsigned long long>(digest)
+    );
+    CHECK(digest == 0xb31175c41b12f0cdU);
+}
+
+/// A model that lacks one of its records is described as none at all, and
+/// keeps nothing of the mesh that was in its place.
+void test_describe_mesh_without_a_record() {
+    Scene scene;
+    ModelDrawPlan plan;
+    const ModelRef whole = scene.ref();
+    for (int missing = 0; missing < 5; ++missing) {
+        ModelRef model = whole;
+        if (missing == 1)
+            model.instance = nullptr;
+        else if (missing == 2)
+            model.prepared = nullptr;
+        else if (missing == 3)
+            model.state = nullptr;
+        else if (missing == 4)
+            model.unit = nullptr;
+        oa::present::scene::MeshDraw mesh;
+        mesh.id = 99;
+        std::vector<oa::present::scene::MeshPiece> pieces;
+        describe_mesh(scene.renderer, model, {true, false}, plan, mesh, pieces);
+        CHECK((mesh.model != nullptr) == (missing == 0));
+        CHECK(mesh.drawn == (missing == 0));
+        CHECK(pieces.empty() == (missing != 0));
+        CHECK(mesh.piece_count == pieces.size());
+        CHECK(mesh.id == (missing == 0 ? scene.unit->id : 0));
+    }
 }
 
 void test_directional_preview_scan() {
@@ -928,6 +1002,8 @@ int main() {
     test_ground_shadow_matches_the_draw();
     test_remap_depth_bands();
     test_build_effect();
+    test_build_effect_steps();
+    test_describe_mesh_without_a_record();
     test_directional_preview_scan();
     test_build_pulse_colours();
     test_build_pulse_frame_rate();

@@ -4,7 +4,7 @@
 // The Full tier's sprite stage (runtime_full.hpp) on SDL's software
 // renderer over a surface: one list of sprites, blended sprites, particle
 // squares, lines and selection lines drawn by the card from the sprite
-// pages and by the bands on the processor (world_draws.hpp). The card's
+// pages and by the bands on the processor (world_bands.hpp). The card's
 // picture equals the processor's exactly where sprites are opaque, at
 // zooms 1 and 2, and within 2 levels where the alpha table blends them;
 // the lines cover the game's lines and stray no further than their width;
@@ -17,6 +17,7 @@
 // game's GAF frames through its palette and alpha table, held to the
 // processor and to a reference that blends to the true mean.
 #include "runtime_full.hpp"
+#include "world_bands.hpp"
 
 #include "oa/app/card/executor.hpp"
 #include "oa/formats/gaf.hpp"
@@ -279,24 +280,25 @@ Picture draw_processor(
     model_render::RgbBridge bridge;
     const model_render::RgbFrame frame{picture.rgb.data(), width, height, width * 3};
     model_render::bridge_begin(bridge, frame, {0, 0, width - 1, height - 1}, zoom, display.palette);
-    oa::app::WorldFrameDraw draw;
-    draw.target = {picture.rgb.data(), width, height, 0, 0, width, height, 0, height};
+    WorldDrawList shown = list;
+    shown.view = {.scale = zoom, .width = width, .height = height, .clip = {0, 0, width, height}};
+    oa::app::BandInputs draw;
+    draw.rgb = picture.rgb.data();
     draw.palette = &palette;
-    draw.scale = zoom;
     draw.bridge = &bridge;
     draw.display = &display;
     if (list.shown_map_width > 0 && list.shown_map_height > 0) {
         const auto across =
             wr::shown_map_span(0, static_cast<uint32_t>(list.shown_map_width), zoom);
         const auto down = wr::shown_map_span(0, static_cast<uint32_t>(list.shown_map_height), zoom);
-        draw.shown_map = {across.first, down.first, across.end, down.end};
+        shown.view.shown_map = {across.first, down.first, across.end, down.end};
     }
     std::vector<model_render::BridgeBand> split;
     OA_CHECK(model_render::bridge_split(bridge, 1, split) == 1);
     model_render::ModelRenderer renderer{};
     model_render::SupersampleScratch supersample{};
     std::vector<oa::formats::objects3d::FixedVector3> points;
-    oa::app::draw_world_band(list, draw, split.front(), renderer, supersample, points);
+    oa::app::draw_world_band(shown, draw, split.front(), renderer, supersample, points);
     model_render::bridge_join_band(bridge, split.front());
     return picture;
 }
@@ -442,7 +444,6 @@ struct CardDraw {
 ///
 /// @param side the card side
 /// @param list the list
-/// @param palette the palette
 /// @param background the battlefield before the draws
 /// @param zoom scene pixels per map pixel
 /// @param sight the viewer's sight; none sees everything
@@ -452,19 +453,16 @@ struct CardDraw {
 CardDraw draw_card(
     CardSide& side,
     const WorldDrawList& list,
-    const oa::PaletteBytes& palette,
     const Picture& background,
     float zoom,
     const full::SightView& sight = {},
     const std::array<uint8_t, 256>* gamma = nullptr,
-    bool hooks_given = true,
-    const full::FogCover* fog = nullptr
+    bool hooks_given = true
 ) {
     CardDraw drawn;
     side.fill(background);
     full::SpriteStageInputs inputs;
     inputs.list = &list;
-    inputs.fog = fog;
     inputs.view.origin_x = static_cast<float>(field_left);
     inputs.view.origin_y = static_cast<float>(field_top);
     inputs.view.scale = 1.0F;
@@ -472,7 +470,6 @@ CardDraw draw_card(
     inputs.view.width = static_cast<int32_t>(background.width);
     inputs.view.height = static_cast<int32_t>(background.height);
     inputs.sight = sight;
-    inputs.palette = &palette;
     inputs.gamma = gamma;
     full::SpritePageHooks hooks;
     if (hooks_given) {
@@ -669,6 +666,7 @@ void add_sprite(
 ) {
     oa::app::SpriteDraw sprite;
     sprite.frame = &frame;
+    sprite.key = oa::app::sprite_key(frame);
     sprite.place = {map_x, map_y};
     list.sprites.push_back(sprite);
     oa::app::add_world_draw(
@@ -832,7 +830,7 @@ void test_synthetic_scene(float zoom) {
         gpu::Limits{}
     );
     side.pages.set_palette(oa::present::palette_from_bytes(palette), plain_gamma);
-    const CardDraw card = draw_card(side, list, palette, background, zoom);
+    const CardDraw card = draw_card(side, list, background, zoom);
     OA_CHECK(card.outside_untouched);
     const auto blended =
         sprite_mask(list, static_cast<uint32_t>(width), static_cast<uint32_t>(height), zoom, false);
@@ -914,7 +912,7 @@ void test_features_on_the_map(float zoom) {
         gpu::Limits{}
     );
     side.pages.set_palette(oa::present::palette_from_bytes(palette), plain_gamma);
-    const CardDraw card = draw_card(side, list, palette, background, zoom);
+    const CardDraw card = draw_card(side, list, background, zoom);
     OA_CHECK(card.outside_untouched);
     const Comparison comparison = compare(card.field, processor, {});
     OA_CHECK(comparison.beside > 0 && comparison.most_beside == 0);
@@ -970,7 +968,7 @@ void test_compact_effect_sprites() {
         field_left + field_width + border, field_top + field_height + border, gpu::Limits{}
     );
     side.pages.set_palette(oa::present::palette_from_bytes(palette), plain_gamma);
-    const CardDraw card = draw_card(side, list, palette, background, 1.0F);
+    const CardDraw card = draw_card(side, list, background, 1.0F);
     OA_CHECK(card.result.sprites == 2);
     OA_CHECK(card.result.refused == 0);
     bool soft = false;
@@ -1022,7 +1020,7 @@ void test_shadow_sprites() {
             gpu::Limits{}
         );
         side.pages.set_palette(oa::present::palette_from_bytes(palette), plain_gamma);
-        const CardDraw card = draw_card(side, list, palette, background, 1.0F);
+        const CardDraw card = draw_card(side, list, background, 1.0F);
         // The shadows' pixels are compared within the blend tolerance,
         // every other pixel exactly.
         std::vector<uint8_t> shadows(std::size_t{field_width} * field_height, 0);
@@ -1139,10 +1137,9 @@ void test_lines(float zoom) {
         return static_cast<int32_t>(std::lround(static_cast<double>(pixel) * zoom));
     };
     for (const auto& line : lines) {
-        list.lines.push_back(
-            {scaled(line.x0), scaled(line.y0), scaled(line.x1), scaled(line.y1), line_colour, 0}
+        oa::app::add_world_line(
+            list, {scaled(line.x0), scaled(line.y0), scaled(line.x1), scaled(line.y1), line_colour}
         );
-        oa::app::add_world_draw(list, WorldDrawKind::line, list.lines.size() - 1);
     }
     // The selection box, in map pixels, drawn through the bridge.
     const std::array<std::array<int32_t, 4>, 4> box{{
@@ -1152,8 +1149,15 @@ void test_lines(float zoom) {
         {50, 66, 50, 50},
     }};
     for (const auto& edge : box) {
-        list.lines.push_back({edge[0], edge[1], edge[2], edge[3], {}, box_index});
-        oa::app::add_world_draw(list, WorldDrawKind::selection_line, list.lines.size() - 1);
+        oa::app::add_selection_line(
+            list,
+            {edge[0],
+             edge[1],
+             edge[2],
+             edge[3],
+             {palette[box_index * 4U], palette[box_index * 4U + 1], palette[box_index * 4U + 2]}},
+            box_index
+        );
     }
     oa::app::add_world_draw(list, WorldDrawKind::commit_always, 0);
     model_render::ModelDisplay display;
@@ -1168,7 +1172,7 @@ void test_lines(float zoom) {
         gpu::Limits{}
     );
     side.pages.set_palette(oa::present::palette_from_bytes(palette), plain_gamma);
-    const CardDraw card = draw_card(side, list, palette, background, zoom);
+    const CardDraw card = draw_card(side, list, background, zoom);
     OA_CHECK(card.outside_untouched);
     OA_CHECK(card.result.lines == lines.size() + box.size());
     OA_CHECK(card.result.batches == 1);
@@ -1348,11 +1352,11 @@ void test_fog_states() {
     );
     side.pages.set_palette(entries, plain_gamma);
     // Without a gray table every sprite is drawn in colour.
-    const CardDraw plain = draw_card(side, list, palette, background, 1.0F, sight);
+    const CardDraw plain = draw_card(side, list, background, 1.0F, sight);
     OA_CHECK(plain.result.sprites == 4 && plain.result.greyed == 0);
     OA_CHECK(compare(plain.field, colour_expected, {}).most_beside == 0);
     side.pages.set_gray_table(gray);
-    const CardDraw greyed = draw_card(side, list, palette, background, 1.0F, sight);
+    const CardDraw greyed = draw_card(side, list, background, 1.0F, sight);
     OA_CHECK(greyed.result.sprites == 4 && greyed.result.greyed == 2);
     const Comparison comparison = compare(greyed.field, greyed_expected, {});
     std::printf(
@@ -1364,18 +1368,18 @@ void test_fog_states() {
     );
     OA_CHECK(comparison.most_beside == 0);
     // With the line-of-sight rule off, never-mapped ground alone grays nothing.
-    const CardDraw mapping_only = draw_card(side, list, palette, background, 1.0F, no_sight);
+    const CardDraw mapping_only = draw_card(side, list, background, 1.0F, no_sight);
     OA_CHECK(mapping_only.result.sprites == 4 && mapping_only.result.greyed == 0);
     OA_CHECK(compare(mapping_only.field, colour_expected, {}).most_beside == 0);
     // With the mapping rule off, the ground out of sight is grayed alone.
-    const CardDraw sight_only = draw_card(side, list, palette, background, 1.0F, no_mapping);
+    const CardDraw sight_only = draw_card(side, list, background, 1.0F, no_mapping);
     OA_CHECK(sight_only.result.sprites == 4 && sight_only.result.greyed == 2);
     OA_CHECK(compare(sight_only.field, greyed_expected, {}).most_beside == 0);
     // Under the dithered option the fog dithers the ground out of sight
     // instead of greying it, and every sprite is drawn in colour.
     full::SightView dithered = sight;
     dithered.dithered = true;
-    const CardDraw under_dither = draw_card(side, list, palette, background, 1.0F, dithered);
+    const CardDraw under_dither = draw_card(side, list, background, 1.0F, dithered);
     OA_CHECK(under_dither.result.sprites == 4 && under_dither.result.greyed == 0);
     OA_CHECK(compare(under_dither.field, colour_expected, {}).most_beside == 0);
 }
@@ -1415,8 +1419,6 @@ void test_fog_by_pixel() {
     sight.mapping = true;
     const wr::FogGrid fog_grid =
         wr::build_fog_grid(grid, viewer, coverage, {true, true}, 0, 0, field_width, field_height);
-    full::FogCover fog;
-    fog.grid = &fog_grid;
     std::array<uint8_t, 256> levels{};
     wr::build_gray_levels(entries, levels);
     std::array<uint8_t, gpu::gray_table_entries> gray{};
@@ -1442,6 +1444,7 @@ void test_fog_by_pixel() {
             sprite.on_map = true;
         list.shown_map_width = field_width;
         list.shown_map_height = field_height;
+        list.fog = fog_grid;
         return list;
     };
     const WorldDrawList list = scene(across, under);
@@ -1456,8 +1459,7 @@ void test_fog_by_pixel() {
     );
     side.pages.set_palette(entries, plain_gamma);
     side.pages.set_gray_table(gray);
-    const CardDraw drawn =
-        draw_card(side, list, palette, background, 1.0F, sight, nullptr, true, &fog);
+    const CardDraw drawn = draw_card(side, list, background, 1.0F, sight, nullptr, true);
     OA_CHECK(drawn.result.sprites == 3 && drawn.result.refused == 0);
     OA_CHECK(drawn.result.greyed == 2 && drawn.result.fog_cut == 1);
     // Each pixel of the frame across the edge by the fog tile it lies in.
@@ -1524,14 +1526,12 @@ void test_fog_by_pixel() {
     WorldDrawList effects = list;
     for (auto& sprite : effects.sprites)
         sprite.on_map = false;
-    const CardDraw effect =
-        draw_card(side, effects, palette, background, 1.0F, sight, nullptr, true, &fog);
+    const CardDraw effect = draw_card(side, effects, background, 1.0F, sight, nullptr, true);
     OA_CHECK(effect.result.fog_cut == 0 && effect.result.greyed == 2);
     // Under the dithered option every sprite is drawn in colour.
     full::SightView dithered = sight;
     dithered.dithered = true;
-    const CardDraw under_dither =
-        draw_card(side, list, palette, background, 1.0F, dithered, nullptr, true, &fog);
+    const CardDraw under_dither = draw_card(side, list, background, 1.0F, dithered, nullptr, true);
     OA_CHECK(under_dither.result.greyed == 0 && under_dither.result.fog_cut == 0);
 }
 
@@ -1560,7 +1560,6 @@ void test_pages_overflow() {
         inputs.list = &list;
         inputs.view.width = field_width;
         inputs.view.height = field_height;
-        inputs.palette = &palette;
         const full::SpritePageHooks hooks{&side, &CardSide::page_for};
         const auto result = full::emit_sprites(inputs, side.pages, hooks, frame);
         OA_CHECK(result.pages_overflowed);
@@ -1579,7 +1578,6 @@ void test_pages_overflow() {
         inputs.list = &list;
         inputs.view.width = field_width;
         inputs.view.height = field_height;
-        inputs.palette = &palette;
         const full::SpritePageHooks hooks{&side, &CardSide::page_for};
         full::SpriteFrame sprites(inputs, side.pages, hooks, frame);
         std::size_t foreign = 0;
@@ -1613,7 +1611,7 @@ void test_pages_overflow() {
         const gpu::Limits enough{64, 64, std::size_t{64} * 64 * gpu::texel_bytes * 2};
         CardSide side(field_left + field_width + border, field_top + field_height + border, enough);
         side.pages.set_palette(oa::present::palette_from_bytes(palette), plain_gamma);
-        const CardDraw card = draw_card(side, list, palette, background, 1.0F);
+        const CardDraw card = draw_card(side, list, background, 1.0F);
         OA_CHECK(!card.result.pages_overflowed && card.result.sprites == 5);
         // Two pages, so two batches.
         OA_CHECK(card.result.batches == 2);
@@ -1647,15 +1645,15 @@ void test_refusals() {
         field_left + field_width + border, field_top + field_height + border, gpu::Limits{}
     );
     side.pages.set_palette(oa::present::palette_from_bytes(palette), plain_gamma);
-    const CardDraw card = draw_card(side, list, palette, background, 1.0F);
+    const CardDraw card = draw_card(side, list, background, 1.0F);
     OA_CHECK(card.result.sprites == 1 && card.result.refused == 3 && card.result.squares == 0);
     OA_CHECK(card.result.batches == 1);
-    const CardDraw none = draw_card(side, list, palette, background, 1.0F, {}, nullptr, false);
+    const CardDraw none = draw_card(side, list, background, 1.0F, {}, nullptr, false);
     OA_CHECK(none.result.sprites == 0 && none.result.refused == 4 && none.result.batches == 0);
     OA_CHECK(compare(none.field, background, {}).most_beside == 0);
     // A list with no draws, and no battlefield, emits nothing.
     const WorldDrawList bare;
-    const CardDraw nothing = draw_card(side, bare, palette, background, 1.0F);
+    const CardDraw nothing = draw_card(side, bare, background, 1.0F);
     OA_CHECK(nothing.result.batches == 0 && nothing.frame.batches.empty());
     full::SpriteStageInputs inputs;
     inputs.list = &list;
@@ -1851,7 +1849,7 @@ void test_installed_scene(const oa::AssetStore& assets) {
         gpu::Limits{}
     );
     side.pages.set_palette(oa::present::palette_from_bytes(palette), plain_gamma);
-    const CardDraw card = draw_card(side, list, palette, background, 1.0F);
+    const CardDraw card = draw_card(side, list, background, 1.0F);
     OA_CHECK(card.outside_untouched);
     OA_CHECK(card.result.sprites == data_sprites && card.result.refused == 0);
     OA_CHECK(!card.result.pages_overflowed);

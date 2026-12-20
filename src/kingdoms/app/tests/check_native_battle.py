@@ -272,7 +272,7 @@ def play(renderer, backend, *args):
                          king + graphics + resume + [None] * 100,
                          "d7897430f2595c63a72ea8e94e5bcd0aa8e547927d2e0b82a3dbca82a7c8da59",
                          "F2Menu closed at tick 5.", "arrived at tick 47", "Tick 100: state f9aee959",
-                         preferences={"open-annihilation.kingdoms.settings.renderer": source})
+                         preferences={"open-annihilation.renderer": source})
         paths = [line for line in switched.splitlines() if line.startswith("Renderer: ")]
         if (len(paths) != 2 or paths[0].split()[1] != source or paths[1] != path or
                 switched.count("Mixed shroud cells:") != 1 or switched.count("Skirmish battle at tick 1,") != 1):

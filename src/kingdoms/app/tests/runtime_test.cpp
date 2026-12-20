@@ -28,9 +28,14 @@
 #endif
 #include "oa/platform/system.hpp"
 #include "oa/ui/settings/settings.hpp"
+#include "oa/test/overlay_pointer.hpp"
 
 #ifdef OA_KINGDOMS_TEST_WINDOW
 #include "cinema.hpp"
+#include "runtime.hpp"
+#include "skirmish.hpp"
+#include "oa/ui/engine_settings.hpp"
+#include "oa/ui/settings/profile.hpp"
 #include "menu_audio.hpp"
 #include "oa/formats/hpi.hpp"
 #include "window.hpp"
@@ -45,6 +50,7 @@
 #include "oa/formats/hpi.hpp"
 #include "oa/test/game_data.hpp"
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <filesystem>
@@ -880,11 +886,11 @@ void the_window_applies_settings() {
     const auto profile = directory.path() / "profile";
     prefs::save(
         profile,
-        {{"kingdoms.graphics.frames", "30"},
-         {"kingdoms.graphics.sync", "0"},
-         {"kingdoms.graphics.scaling", "whole"},
-         {"kingdoms.graphics.density", "0"},
-         {"kingdoms.graphics.frame", "0"}}
+        {{"open-annihilation.max-fps", "30"},
+         {"open-annihilation.vertical-sync", "0"},
+         {"open-annihilation.menu-scaling", "whole-steps"},
+         {"open-annihilation.native-density", "0"},
+         {"open-annihilation.window-frame", "hidden-in-play"}}
     );
     settings::SwitchHooks hooks;
     hooks.request.profile = &profile;
@@ -944,7 +950,9 @@ void the_window_applies_settings() {
         OA_CHECK(SDL_GetRenderVSync(renderer, &sync) && sync == 0);
         prefs::save(
             profile,
-            {{"kingdoms.graphics.frames", "0"}, {"kingdoms.graphics.scaling", "unfiltered"}}
+            {{"open-annihilation.max-fps", "60"},
+             {"open-annihilation.vertical-sync", "1"},
+             {"open-annihilation.menu-scaling", "unfiltered"}}
         );
         overlay.open_menu("mainmenu1");
         OA_CHECK(overlay.display().frame_rate == 60);
@@ -959,10 +967,11 @@ void the_window_applies_settings() {
         OA_CHECK(SDL_GetRenderLogicalPresentationRect(renderer, &rect));
         OA_CHECK(rect.w == 40 && rect.h == 30);
         prefs::save(
-            profile, {{"kingdoms.graphics.screen", "desktop"}, {"kingdoms.graphics.frames", "240"}}
+            profile,
+            {{"open-annihilation.screen-size", "desktop"}, {"open-annihilation.max-fps", "120"}}
         );
         overlay.open_menu("mainmenu1");
-        OA_CHECK(overlay.frame_wait_ms() == 4);
+        OA_CHECK(overlay.frame_wait_ms() == 8);
         window.configure(overlay.display());
         OA_CHECK((SDL_GetWindowFlags(shown) & SDL_WINDOW_FULLSCREEN) != 0);
         auto windowed = overlay.display();
@@ -2024,34 +2033,27 @@ void installation_notices() {
     int step{};
     std::ostringstream clicks;
     clicks << R"({"steps":[)";
-    const auto tap = [&](int x, int y) {
-        if (step)
-            clicks << ',';
-        clicks << R"({"frame":)" << ++step << R"(,"events":[{"kind":"pointer_move","x":)" << x
-               << R"(,"y":)" << y << R"(},{"kind":"button_down"},{"kind":"button_up"}]})";
-        (void)layout.touch(x, y);
-        (void)layout.release(x, y);
-    };
-    const auto click = [&](std::string_view name) {
-        for (const auto& control : layout.controls().controls) {
-            if (control.name == name) {
-                tap(80 + (control.kind == oa::ui::kit::ControlKind::toggle
-                              ? control.clip.x + control.clip.width / 4
-                              : control.rect.x + control.rect.width / 2),
-                    78 + control.rect.y + control.rect.height / 2);
-                return;
-            }
-        }
-        OA_CHECK(false);
-    };
-    tap(612, 82);
-    click("settings.nav.graphics");
-    click("settings.graphics.sync");
-    click("settings.ok");
-    OA_CHECK(!layout.display().sync);
-    tap(612, 82);
-    click("settings.nav.games");
-    click("settings.games.open");
+    const oa::test::OverlayPointer pointer{layout, [&](int x, int y, int notches) {
+                                               if (step)
+                                                   clicks << ',';
+                                               clicks << R"({"frame":)" << ++step
+                                                      << R"(,"events":[{"kind":"pointer_move","x":)"
+                                                      << x << R"(,"y":)" << y;
+                                               if (notches)
+                                                   clicks << R"(},{"kind":"wheel","dx":0,"dy":)"
+                                                          << notches << "}]}";
+                                               else
+                                                   clicks << R"(},{"kind":"button_down"},)"
+                                                          << R"({"kind":"button_up"}]})";
+                                           }};
+    pointer.click(612, 82);
+    OA_CHECK(pointer.press("settings.nav.graphics"));
+    OA_CHECK(pointer.press("settings.vertical-sync"));
+    OA_CHECK(pointer.press("settings.ok"));
+    OA_CHECK(layout.display().sync);
+    pointer.click(612, 82);
+    OA_CHECK(pointer.press("settings.nav.games"));
+    OA_CHECK(pointer.press("settings.games.open"));
     clicks << "]}";
     prefs::save(profile, values);
     int observed = -1;
@@ -2070,10 +2072,10 @@ void installation_notices() {
     interactive.frame_limit = static_cast<std::size_t>(step);
     write_bytes(interactive.input_events, clicks.str());
     OA_CHECK(run_launch(interactive, out, err) == 0);
-    OA_CHECK(observed == 0);
+    OA_CHECK(observed == 1);
 #endif
     auto custom = values;
-    custom["kingdoms.controls.escape"] = "1";
+    custom["open-annihilation.escape-opens-menu"] = "1";
     prefs::save(profile, custom);
     write_bytes(
         root / "guis" / "f2menusingleplayer.gui",
@@ -2353,6 +2355,226 @@ void missing_options_artwork() {
     OA_CHECK(run_input(stand_in.path(), true, 3, {}, input, out, err) == 1);
     OA_CHECK(err.find("is not in this installation.") != std::string::npos);
 }
+
+#ifdef OA_KINGDOMS_TEST_WINDOW
+/// Plays the installed game in a window and changes Settings from the main
+/// menu, from a panel and from a battle. Each change shows at once
+/// and the profile keeps what another writer put there.
+void settings_reach_the_running_game() {
+    namespace app = oa::kingdoms::app;
+    namespace settings = oa::ui::settings;
+    namespace engine = oa::ui::engine_settings;
+    namespace prefs = oa::platform::preferences;
+    using Kind = app::MenuEvent::Kind;
+    const auto folder = oa::test::require_kingdoms_game_directory("Settings in the game");
+    const TemporaryDirectory scratch("oa-kingdoms-live-settings");
+    const auto profile = scratch.path() / "preferences.conf";
+    const std::string frame_key(engine::key::window_frame);
+    const std::string language_key(engine::key::language);
+    const std::string other_game("Total Annihilation|fxvol");
+    prefs::save(
+        profile,
+        {{"IronPlagueNoticeFolder", oa::platform::path_to_utf8(folder)},
+         {frame_key, "hidden-in-play"},
+         {language_key, "en"},
+         {other_game, "27"}}
+    );
+    settings::SwitchHooks hooks;
+    hooks.request.playing = settings::GameShown::kingdoms;
+    hooks.request.profile = &profile;
+    hooks.game_controls = true;
+    hooks.context = const_cast<std::filesystem::path*>(&profile);
+    hooks.accept_settings = [](void* context, const engine::EngineSettings& chosen, bool restored) {
+        const auto& file = *static_cast<const std::filesystem::path*>(context);
+        auto stored = settings::read_kingdoms_settings(prefs::load(file), {});
+        (void)settings::accept_kingdoms_settings(file, stored, chosen, restored, {});
+    };
+    settings::set_switch_hooks(hooks);
+
+    app::Runtime run;
+    run.folder = folder;
+    run.skip_intro = true;
+    run.frame_limit = 1000;
+    run.seed = 7;
+    run.preferences_file = profile;
+    auto game = run.game_hooks();
+    if (!game.create(&run)) {
+        OA_CHECK(false);
+        return;
+    }
+    const auto window = [] {
+        int count{};
+        SDL_Window** list = SDL_GetWindows(&count);
+        SDL_Window* shown = count == 1 ? list[0] : nullptr;
+        SDL_free(list);
+        return shown;
+    };
+    OA_CHECK(window() && (SDL_GetWindowFlags(window()) & SDL_WINDOW_BORDERLESS) == 0);
+    const auto send = [&](std::initializer_list<app::MenuEvent> events) {
+        run.cinema.input.insert(run.cinema.input.end(), events);
+        OA_CHECK(game.receive_input(&run));
+    };
+    const auto show = [&] {
+        OA_CHECK(game.step(&run));
+        game.produce_frame(&run);
+    };
+    const auto click = [&](int32_t x, int32_t y) {
+        send({{Kind::move, x, y}, {Kind::press, x, y}, {Kind::release, x, y}});
+    };
+    const auto key = [&](int32_t code) {
+        send({{Kind::key, 0, 0, code}, {Kind::key_up, 0, 0, code}});
+        show();
+    };
+    const oa::test::OverlayPointer pointer{run.overlay};
+    const auto said = [&](const char* line) {
+        return std::ranges::find(run.pending, line) != run.pending.end();
+    };
+    // OK goes through the game's own input, which applies what it accepts.
+    const auto choose_language = [&](const char* tag) {
+        OA_CHECK(run.overlay.modal());
+        OA_CHECK(pointer.press("settings.nav.language"));
+        OA_CHECK(pointer.choose("settings.language", tag));
+        click(518, 377);
+        OA_CHECK(!run.overlay.modal());
+    };
+    show();
+
+    // A finger and a pad are remembered once they were used, so Settings
+    // lists their pages.
+    app::MenuEvent finger{Kind::move, 5, 5};
+    finger.finger = true;
+    send({finger});
+    OA_CHECK(run.overlay.devices.touch && !run.overlay.devices.pad);
+    send({{Kind::pad, 0, 0, static_cast<int32_t>(oa::app::automation::PadButton::right)}});
+    click(612, 82);
+    show();
+    OA_CHECK(run.overlay.devices.touch && run.overlay.devices.pad);
+    OA_CHECK(pointer.press("settings.nav.touch"));
+    OA_CHECK(pointer.press("settings.touch-left-handed"));
+    OA_CHECK(pointer.press("settings.nav.controller"));
+    OA_CHECK(pointer.press("settings.pad-left-handed"));
+    OA_CHECK(pointer.press("settings.nav.graphics"));
+    OA_CHECK(pointer.press("settings.vertical-sync"));
+    OA_CHECK(!run.touch_left && !run.pad_left);
+    choose_language("fr");
+    OA_CHECK(said("Interface language french"));
+    OA_CHECK(run.touch_left && run.pad_left);
+    show();
+    int sync{};
+    OA_CHECK(SDL_GetRenderVSync(SDL_GetRenderer(window()), &sync) && sync == 1);
+    send({{Kind::move, 121, 298}});
+    show();
+    OA_CHECK(run.menu->help_text() == "Escarmouche");
+    OA_CHECK(run.reported_help == "Escarmouche");
+
+    // Behind Settings a setup or a network room keeps its own panel, where
+    // the main menu above was built again.
+    const auto panel = run.menu;
+    for (auto [open, tag] : {std::pair{&run.in_setup, "es"}, {&run.in_multiplayer, "de"}}) {
+        *open = true;
+        OA_CHECK(run.overlay.open_settings());
+        choose_language(tag);
+        OA_CHECK(run.menu == panel);
+        *open = false;
+    }
+    OA_CHECK(said("Interface language spanish") && said("Interface language german"));
+    OA_CHECK(app::window_display(run).framed);
+    show();
+    click(121, 298);
+    show();
+    OA_CHECK(run.in_setup);
+
+    // The battle hides the frame, and its menu and Settings show it again.
+    click(563, 432);
+    show();
+    show();
+    OA_CHECK(run.showing_battle && run.battle);
+    OA_CHECK(!app::window_display(run).framed);
+    // The king stands where the battle starts.
+    click(256, 170);
+    show();
+    key(app::menu_keys::f1);
+    OA_CHECK(run.battle && app::battle_menu_open(*run.battle));
+    OA_CHECK(app::window_display(run).framed);
+    const auto words = [&](const char* tag) {
+        click(88, 204);
+        choose_language(tag);
+        // The help line names the button under the pointer.
+        send({{Kind::move, 88, 204}});
+        show();
+        const auto* pixels = run.frame->pixels();
+        return std::vector<uint16_t>(pixels, pixels + run.frame->pixel_count());
+    };
+    const auto french = words("fr");
+    const auto german = words("de");
+    OA_CHECK(german != french);
+    OA_CHECK(words("en") != german);
+    OA_CHECK(words("de") == german);
+    // The panel says what the king is doing, in the battle's own words.
+    const auto status = [&] {
+        key(app::menu_keys::escape);
+        send({{Kind::move, 256, 170}});
+        show();
+        std::vector<uint16_t> line;
+        for (int32_t y = 440; y < 455; ++y) {
+            const auto* row = run.frame->pixels() + y * run.screen.width + 240;
+            line.insert(line.end(), row, row + 160);
+        }
+        key(app::menu_keys::f1);
+        return line;
+    };
+    const auto ready = status();
+    OA_CHECK(status() == ready);
+    const auto behind = run.menu;
+    (void)words("fr");
+    OA_CHECK(run.menu == behind);
+    OA_CHECK(status() != ready);
+    (void)words("de");
+    OA_CHECK(status() == ready);
+    key(app::menu_keys::escape);
+    OA_CHECK(run.showing_battle && !app::window_display(run).framed);
+    key(app::menu_keys::escape);
+    OA_CHECK(!run.showing_battle);
+    key(app::menu_keys::escape);
+
+    // The game's own Options page saves this game's options alone.
+    auto values = prefs::load(profile);
+    OA_CHECK(values.at(language_key) == "de");
+    values[language_key] = "it";
+    values[other_game] = "12";
+    prefs::save(profile, values);
+    click(553, 434);
+    OA_CHECK(run.options_dialog != nullptr);
+    click(500, 368);
+    OA_CHECK(run.options_dialog == nullptr);
+    values = prefs::load(profile);
+    OA_CHECK(values.at(language_key) == "it");
+    OA_CHECK(values.at(other_game) == "12");
+    oa::kingdoms::platform::Options saved;
+    saved.restore(values);
+    OA_CHECK(saved.text("InterfaceOptions", "Language").value_or("") == "german");
+
+    // A notice the player closed is remembered beside the shared settings.
+    const std::string told("IronPlagueNoticeFolder");
+    values.erase(told);
+    prefs::save(profile, values);
+    run.overlay.notice("oa_box_iron_plague_missing", "Missing", "Creon is unavailable.");
+    key(app::menu_keys::escape);
+    values = prefs::load(profile);
+    OA_CHECK(values.contains(told) && values.at(told) == oa::platform::path_to_utf8(folder));
+    OA_CHECK(values.at(language_key) == "it");
+
+    // Files without an Options page have none after a change of language either.
+    run.options_installed = false;
+    OA_CHECK(run.overlay.open_settings());
+    choose_language("es");
+    (void)run.menu->handle({Kind::press, 553, 434});
+    (void)run.menu->handle({Kind::release, 553, 434});
+    OA_CHECK(!run.menu->take_options());
+    game.shutdown(&run);
+    settings::set_switch_hooks({});
+}
+#endif
 
 /// Requires `line` in the launch's standard output.
 void require_line(int status, const std::string& out, const std::string& err, const char* line) {
@@ -3050,6 +3272,9 @@ int main(int argc, char** argv) {
         wide_ground_reaches_the_match();
         watching_reaches_the_battle();
         saved_names_open_the_host_room();
+#ifdef OA_KINGDOMS_TEST_WINDOW
+        settings_reach_the_running_game();
+#endif
         return oa::test::check_exit_status();
     }
     edition_selection();

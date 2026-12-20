@@ -12,8 +12,8 @@ target_compile_features(oa-kingdoms-data-mods PUBLIC cxx_std_20)
 if(BUILD_TESTING)
   add_executable(oa-kingdoms-data-mods-test tests/profiles_test.cpp)
   target_link_libraries(oa-kingdoms-data-mods-test PRIVATE oa-kingdoms-data-mods
-    oa-data-mod-profile oa-app-mod-profile oa-formats-hpi oa-ui-settings oa-platform-preferences
-    oa-platform-shims oa-test-support oa-options)
+    oa-data-mod-profile oa-app-mod-profile oa-formats-hpi oa-ui-settings oa-ui-settings-pointer
+    oa-platform-preferences oa-platform-shims oa-test-support oa-options)
   add_test(NAME kingdoms-data-mods COMMAND oa-kingdoms-data-mods-test)
 
   if(IS_DIRECTORY "${OA_KINGDOMS_GAME_DIR}" AND TARGET oa-game AND TARGET oa-tool)

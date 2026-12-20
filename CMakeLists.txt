@@ -935,9 +935,9 @@ if(OA_BUILD_PLATFORM)
     # plane, held to the bounds the figures print, and every model with a
     # depth plane, a colour a face, its faces held to the processor's.
     add_executable(oa-app-full-models-test src/app/runtime_full_models_test.cpp
-      src/app/world_draws.cpp)
+      src/app/world_bands.cpp src/app/world_draws.cpp)
     target_link_libraries(oa-app-full-models-test PRIVATE oa-app-full-models oa-formats-hpi
-      oa-formats-tdf oa-platform-job-pool SDL3::SDL3 oa-test-game-data oa-test-support
+      oa-formats-tdf oa-present-shader-packs oa-platform-job-pool SDL3::SDL3 oa-test-game-data oa-test-support
       oa-options)
     add_test(NAME app-full-models COMMAND oa-app-full-models-test)
     set_tests_properties(app-full-models PROPERTIES TIMEOUT 180
@@ -969,11 +969,12 @@ if(OA_BUILD_PLATFORM)
     # --data, a scene of the installed game's GAF frames
     # through its palette and alpha table.
     add_executable(oa-app-full-sprites-test src/app/full_sprites_test.cpp
-      src/app/runtime_full_sprites.cpp src/app/world_draws.cpp)
+      src/app/runtime_full_sprites.cpp src/app/world_bands.cpp src/app/world_draws.cpp)
     target_link_libraries(oa-app-full-sprites-test PRIVATE oa-app-card-executor oa-app-full-fog
       oa-present-gpu-world oa-present oa-present-model oa-present-world-renderer
       oa-formats-gaf oa-formats-hpi oa-sim-effect-particles oa-sim-model-runtime
-      oa-platform-job-pool SDL3::SDL3 oa-test-game-data oa-test-support oa-options)
+      oa-present-shader-packs oa-platform-job-pool SDL3::SDL3 oa-test-game-data oa-test-support
+      oa-options)
     add_test(NAME app-full-sprites COMMAND oa-app-full-sprites-test)
     set_tests_properties(app-full-sprites PROPERTIES TIMEOUT 120
       ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy")
@@ -1343,10 +1344,10 @@ if(BUILD_TESTING)
   # rendered from its bytes through the frame cache: its budget, the frame
   # drawn longest ago going first, a frame over the budget drawn without
   # being kept, and a failed frame not read again.
-  add_executable(oa-app-world-draws-test src/app/world_draws_test.cpp src/app/world_draws.cpp)
+  add_executable(oa-app-world-draws-test src/app/world_draws_test.cpp src/app/world_bands.cpp src/app/world_draws.cpp)
   target_link_libraries(oa-app-world-draws-test PRIVATE oa-present oa-present-model
     oa-present-world-renderer oa-formats-gaf oa-sim-effect-particles oa-sim-model-runtime
-    oa-platform-job-pool oa-test-support oa-options)
+    oa-present-shader-packs oa-platform-job-pool oa-test-support oa-options)
   add_test(NAME app-world-draws COMMAND oa-app-world-draws-test)
   # The sticky window edge over a made-up pointer: resting on an edge stays
   # held, a push past the threshold or a flick lets the pointer go, movement
@@ -1505,7 +1506,7 @@ set(oa_game_sources src/app/main.cpp src/app/library_demo_download.cpp src/app/t
   src/app/runtime_view_panels.cpp src/app/runtime_whiteboard.cpp src/app/runtime_commander_placement.cpp
   src/app/runtime_megamap.cpp
   src/app/runtime_skirmish_host.cpp
-  src/app/runtime_skirmish_start.cpp src/app/runtime_map_units.cpp src/app/runtime_world_draw.cpp src/app/world_draws.cpp src/app/runtime_benchmark.cpp src/app/benchmark_thread_cpu.cpp src/app/runtime_music.cpp
+  src/app/runtime_skirmish_start.cpp src/app/runtime_map_units.cpp src/app/runtime_world_draw.cpp src/app/world_bands.cpp src/app/world_draws.cpp src/app/runtime_benchmark.cpp src/app/benchmark_thread_cpu.cpp src/app/runtime_music.cpp
   src/app/runtime_saveload.cpp src/app/runtime_brain_saves.cpp src/app/runtime_saves.cpp
   src/app/runtime_recordings.cpp
   src/app/runtime_recorded_mutators.cpp

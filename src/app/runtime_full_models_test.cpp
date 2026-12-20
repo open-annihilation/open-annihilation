@@ -34,6 +34,7 @@
 // drawn as moving pieces, as a metal extractor's arms spin, the face shown
 // at each pixel held to the processor's.
 #include "runtime_full.hpp"
+#include "world_bands.hpp"
 #include "full_plane_orders.hpp"
 #include "renderer_water_shading.hpp"
 
@@ -160,7 +161,6 @@ namespace full = oa::app::full;
 namespace draw = oa::present::model;
 namespace fx = oa::sim::effect_particles;
 using oa::app::DebrisDraw;
-using oa::app::FragmentDraw;
 using oa::app::ModelDraw;
 using oa::app::ProjectileDraw;
 using oa::app::WorldDraw;
@@ -949,7 +949,8 @@ struct Scene {
     std::vector<draw::BridgeBand> bands;
     draw::SupersampleScratch supersample;
     std::vector<FixedVector3> debris_points;
-    WorldDrawList list;
+    /// The frame's draws, whose meshes inputs() describes afresh.
+    mutable WorldDrawList list;
     std::deque<SceneUnit> units;
     int width{frame_width};
     int height{frame_height};
@@ -957,7 +958,6 @@ struct Scene {
     std::vector<uint8_t> shadow_pixels;
     oa::Sprite shadow_sprite{};
     oa::formats::gaf::RenderedFrame shadow_frame;
-    std::array<uint8_t, full::team_colour_players> team_colors{};
     uint32_t tick{};
     float water_shimmer{};
     std::vector<float>* vertex_heights{}; ///< where the stage keeps its vertices' heights
@@ -990,7 +990,6 @@ struct Scene {
             return static_cast<Scene*>(user)->model_of(record);
         };
         draw::init_composite_buffer(renderer);
-        team_colors[0] = team_colour;
         renderer.team_colors[0] = team_colour;
         // The projectiles' shadow sprite: a 4x4 square of colour 0 about
         // its centre.
@@ -1099,10 +1098,12 @@ struct Scene {
     void raster_processor(ProcessorPicture& picture) {
         oa::app::add_world_draw(list, WorldDrawKind::commit_always, 0);
         draw::bridge_split(bridge, 1, bands);
-        oa::app::WorldFrameDraw frame_draw{};
-        frame_draw.target = {picture.rgb.data(), width, height, 0, 0, width, height, 0, height};
+        list.view.width = width;
+        list.view.height = height;
+        list.view.clip = {0, 0, width, height};
+        oa::app::BandInputs frame_draw{};
+        frame_draw.rgb = picture.rgb.data();
         frame_draw.palette = &bytes;
-        frame_draw.scale = 1.0F;
         frame_draw.bridge = &bridge;
         frame_draw.display = &display;
         frame_draw.projectile_shadow = &shadow_sprite;
@@ -1192,21 +1193,17 @@ struct Scene {
     /// What the stage reads of the frame.
     [[nodiscard]] full::ModelFrameInputs inputs(bool with_shadow_sprite = true) const {
         full::ModelFrameInputs in;
+        oa::app::describe_meshes(list, renderer);
         in.draws = &list;
-        in.world = world;
-        in.library = &library;
         in.shade = display.shade;
-        in.graphics_flags = world->game.graphics_flags;
         std::copy(std::begin(renderer.light), std::end(renderer.light), in.light.begin());
         in.light_scale = renderer.light_scale;
         in.water_shimmer = water_shimmer;
         in.water_sea_level = world->game.sea_level;
         in.vertex_heights = vertex_heights;
         in.water_seconds = tick / 30.0;
-        in.build_pulse_tick = tick - build_pulse_lag;
         in.moving_pieces_once_built = renderer.moving_pieces_once_built;
-        in.team_colors = team_colors;
-        in.projectile_shadow = with_shadow_sprite ? &shadow_frame : nullptr;
+        list.projectile_shadow = with_shadow_sprite ? &shadow_frame : nullptr;
         in.new_unit_shadows = new_unit_shadows;
         in.share_solid_materials = share_solid_materials;
         return in;
@@ -4015,12 +4012,11 @@ void test_faded_shadows() {
             static_cast<int32_t>(shot_x) * unit, 40 * unit, static_cast<int32_t>(shot_z) * unit
         };
         shot.shadow = true;
-        shot.x = shot_x;
-        shot.shadow_y = shot_z;
-        shot.object = &model->objects[0];
-        shot.prepared = &prepared.objects[0];
-        shot.region = {0, 0, scene.width - 1, scene.height - 1};
-        scene.list.projectiles.push_back(shot);
+        shot.shadow_place = {shot_x, shot_z};
+        shot.body = oa::app::object_part(model->objects[0], prepared.objects[0], {});
+        oa::app::add_projectile(
+            scene.list, shot, {{0, 0, scene.width - 1, scene.height - 1}, &prepared.objects[0]}
+        );
         oa::app::add_world_draw(scene.list, WorldDrawKind::projectile, 0);
         scene.raster_processor(processor);
         return card.raster(scene);
@@ -4090,10 +4086,10 @@ void test_underwater_projectile() {
         scene.begin_frame(processor, 0);
         ProjectileDraw shot;
         shot.position = {30 * unit, height * unit, 30 * unit};
-        shot.object = &model->objects[0];
-        shot.prepared = &prepared.objects[0];
-        shot.region = {0, 0, scene.width - 1, scene.height - 1};
-        scene.list.projectiles.push_back(shot);
+        shot.body = oa::app::object_part(model->objects[0], prepared.objects[0], {});
+        oa::app::add_projectile(
+            scene.list, shot, {{0, 0, scene.width - 1, scene.height - 1}, &prepared.objects[0]}
+        );
         oa::app::add_world_draw(scene.list, WorldDrawKind::projectile, 0);
         return card.raster(scene);
     };
@@ -4119,23 +4115,22 @@ void test_flat_objects() {
     ProjectileDraw shot;
     shot.position = {30 * unit, 10 * unit, 30 * unit};
     shot.shadow = true;
-    shot.x = 30;
-    shot.shadow_y = 30;
-    shot.rotation = {0, 0x0400, 0};
-    shot.object = &model->objects[0];
-    shot.prepared = &prepared.objects[0];
-    shot.region = {0, 0, scene.width - 1, scene.height - 1};
-    scene.list.projectiles.push_back(shot);
+    shot.shadow_place = {30, 30};
+    shot.body = oa::app::object_part(model->objects[0], prepared.objects[0], {0, 0x0400, 0});
+    oa::app::add_projectile(
+        scene.list, shot, {{0, 0, scene.width - 1, scene.height - 1}, &prepared.objects[0]}
+    );
     oa::app::add_world_draw(scene.list, WorldDrawKind::projectile, 0);
     // The debris piece, spinning.
     DebrisDraw piece;
-    piece.object = &model->objects[0];
-    piece.prepared = &prepared.objects[0];
-    piece.spin = {0x0300, 0x0900, 0x0100};
+    piece.body =
+        oa::app::object_part(model->objects[0], prepared.objects[0], {0x0300, 0x0900, 0x0100});
     piece.origin = {100 * unit, 6 * unit, 40 * unit};
     piece.team = team_colour;
-    piece.region = {0, 0, scene.width - 1, scene.height - 1};
-    scene.list.debris.push_back(piece);
+    const oa::app::DebrisRaster piece_raster{
+        {0, 0, scene.width - 1, scene.height - 1}, &prepared.objects[0]
+    };
+    oa::app::add_debris(scene.list, piece, piece_raster);
     oa::app::add_world_draw(scene.list, WorldDrawKind::debris, 0);
     // The fragment: a slab four units a side, coloured as the primitive it
     // broke from.
@@ -4155,13 +4150,15 @@ void test_flat_objects() {
     std::copy(corners.begin(), corners.end(), std::begin(fragment.points));
     fragment.look.flags = draw::primitive_colored;
     fragment.look.color = second_ink;
-    FragmentDraw shatter;
-    shatter.position = {120 * unit, 8 * unit, 110 * unit};
-    shatter.fragment = &fragment;
-    shatter.primitive = &prepared.objects[0].primitives[0];
-    shatter.spin = {0x0200, 0x0500, 0x0300};
-    shatter.region = {0, 0, scene.width - 1, scene.height - 1};
-    scene.list.fragments.push_back(shatter);
+    oa::app::add_fragment(
+        scene.list,
+        fragment,
+        prepared.objects[0],
+        0,
+        {120 * unit, 8 * unit, 110 * unit},
+        {0x0200, 0x0500, 0x0300},
+        {0, 0, scene.width - 1, scene.height - 1}
+    );
     oa::app::add_world_draw(scene.list, WorldDrawKind::fragment, 0);
     scene.raster_processor(processor);
     const CardPicture drawn = card.raster(scene);
@@ -4179,7 +4176,7 @@ void test_flat_objects() {
     // Debris beyond the visible rectangle is culled on its origin.
     scene.begin_frame(processor, 0);
     piece.origin = {(scene.width + 10) * unit, 0, 40 * unit};
-    scene.list.debris.push_back(piece);
+    oa::app::add_debris(scene.list, piece, piece_raster);
     oa::app::add_world_draw(scene.list, WorldDrawKind::debris, 0);
     scene.raster_processor(processor);
     const CardPicture culled = card.raster(scene, 1.0F, false);
@@ -4968,12 +4965,12 @@ void test_cached_body_image_held_revision() {
         if (pixels[at] != draw::image_key)
             pixels[at] = fourth_ink;
     ++actor.state.image_builds;
-    candidate.stage.emit_draw(inputs, view, draw, candidate.executor, candidate.frame);
+    candidate.stage.emit_draw(scene.inputs(), view, draw, candidate.executor, candidate.frame);
     OA_CHECK(candidate.frame.indices.size() > 6);
     OA_CHECK(candidate.stage.counts().page_uploads == uploads);
     OA_CHECK(candidate.stage.body_image_pages().pages()[0].texels == atlas_pixels);
     ++actor.unit->type_index;
-    candidate.stage.emit_draw(inputs, view, draw, candidate.executor, candidate.frame);
+    candidate.stage.emit_draw(scene.inputs(), view, draw, candidate.executor, candidate.frame);
     OA_CHECK(candidate.stage.counts().page_uploads == uploads);
     OA_CHECK(candidate.stage.body_image_pages().pages()[0].texels == atlas_pixels);
     for (size_t at = 0; at < vertices.size(); ++at)

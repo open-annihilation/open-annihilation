@@ -36,11 +36,13 @@ namespace {
 
 using namespace oa::present::gpu_world;
 namespace draw = oa::present::model;
+namespace scene = oa::present::scene;
 using oa::Sprite;
 using oa::formats::objects3d::FixedVector3;
 using oa::formats::objects3d::Model;
 using oa::formats::objects3d::Object;
 using oa::formats::objects3d::Primitive;
+using oa::present::scene::MeshModel;
 using oa::sim::model_runtime::Instance;
 using oa::sim::model_runtime::PieceFlag;
 using oa::sim::model_runtime::PieceState;
@@ -226,18 +228,23 @@ void scan_edge(
 }
 
 /// Fetches a texel as today's unmasked loop does: 0 outside the sampler window.
-uint8_t texel(const Sprite& texture, int32_t u, int32_t v) noexcept {
+uint8_t texel(const scene::FacePicture& texture, int32_t u, int32_t v) noexcept {
     const int32_t offset = wrap_add(u >> 16, wrap_mul(v >> 16, texture.width));
     if (offset < 0 || static_cast<uint32_t>(offset) >= sampler_window)
         return 0;
-    return static_cast<const uint8_t*>(texture.data)[offset];
+    return texture.indices[offset];
 }
 
 /// Samples one span as today's span samplers do: linear steps of the
 /// interpolants, the depth test when there is a plane, the shade remap of a
 /// colour always and of a texel only with a depth plane.
 void sample_span(
-    Image& image, int32_t y, Row row, const RasterMode& mode, const Sprite* texture, uint8_t color
+    Image& image,
+    int32_t y,
+    Row row,
+    const RasterMode& mode,
+    const scene::FacePicture* texture,
+    uint8_t color
 ) {
     const int32_t span = wrap_sub(row.right, row.left);
     const int32_t du = wrap_sub(row.u_right, row.u_left) / span;
@@ -294,7 +301,7 @@ void raster_polygon(
     Image& image,
     std::span<const Corner> corners,
     const RasterMode& mode,
-    const Sprite* texture,
+    const scene::FacePicture* texture,
     uint8_t color
 ) {
     const auto count = static_cast<int32_t>(corners.size());
@@ -346,17 +353,15 @@ void raster_polygon(
     }
 }
 
-/// The frame a texture shows for a mesh primitive, from the sequence the
+/// The frame a texture shows for a mesh primitive, from the frames the
 /// mesh names: the first frame, or the team's; null for a frame today's
 /// samplers cannot read.
-const Sprite* frame_of(const MeshTexture& texture, uint8_t team) {
-    if (texture.sequence == nullptr)
-        return nullptr;
+const scene::FacePicture* frame_of(const MeshTexture& texture, uint8_t team) {
     const std::size_t index = texture.kind == TextureKind::team ? team : 0;
-    if (index >= texture.sequence->frames.size())
+    if (index >= texture.frames.size())
         return nullptr;
-    const Sprite& frame = texture.sequence->frames[index];
-    return frame.data != nullptr ? &frame : nullptr;
+    const scene::FacePicture& frame = texture.frames[index];
+    return frame.indices != nullptr ? &frame : nullptr;
 }
 
 /// Places one corner of a mesh for the walk from the transformed vertex it
@@ -367,7 +372,7 @@ Corner place_corner(
     const VertexNormal& normal,
     const Image& image,
     const RasterMode& mode,
-    const Sprite* texture,
+    const scene::FacePicture* texture,
     bool lit
 ) {
     const PixelPoint pixel = pixel_of_model_point(point, mode.depth_base);
@@ -412,7 +417,7 @@ void raster_mesh(
                 state.transformed_vertices,
                 normals
             );
-        const auto corner_of = [&](uint32_t v, const Sprite* texture) {
+        const auto corner_of = [&](uint32_t v, const scene::FacePicture* texture) {
             const MeshVertex& vertex = mesh.vertices[v];
             const uint16_t source = mesh.source_vertex[v];
             // An unlit corner's normal goes unread.
@@ -427,7 +432,7 @@ void raster_mesh(
         for (uint32_t p = piece.first_primitive; p < piece.first_primitive + piece.primitive_count;
              ++p) {
             const MeshPrimitive& run = mesh.primitives[p];
-            const Sprite* texture = nullptr;
+            const scene::FacePicture* texture = nullptr;
             if ((run.flags & primitive_flag_textured) != 0) {
                 texture = frame_of(mesh.textures[run.texture], mode.team);
                 if (texture == nullptr)
@@ -782,7 +787,7 @@ struct Scene {
     Scene& operator=(const Scene&) = delete;
 
     MeshBuildError build(ModelMesh& mesh, float gamma = 1.0F) const {
-        return build_model_mesh(*model, *prepared, library.textures, palette, gamma, mesh);
+        return build_model_mesh(*model, prepared->mesh, palette, gamma, mesh);
     }
 
     /// Rasterises the mesh in the frame of today's image in one mode and
@@ -993,12 +998,14 @@ void test_textured_mesh() {
     OA_CHECK(plain->width == 16 && plain->height == 16 && plain->readable);
     OA_CHECK(blink->kind == TextureKind::animated && blink->frame_count == 3);
     OA_CHECK(logo->kind == TextureKind::team && logo->frame_count == 10 && logo->width == 4);
-    // Each names the library's own entry, whose GAF sequence names the texture.
-    OA_CHECK(plain->sequence == &scene.library.textures.sequences.at("plain"));
-    OA_CHECK(blink->sequence == &scene.library.textures.sequences.at("blink"));
-    OA_CHECK(logo->sequence == &scene.library.textures.sequences.at("logo"));
-    OA_CHECK(logo->sequence != nullptr && logo->sequence->sequence->name == "logo");
-    OA_CHECK(logo->sequence != nullptr && logo->sequence->sequence->frames.size() == 10);
+    // Each names the library's own frames, of the entry whose GAF sequence
+    // names the texture.
+    const auto& sequences = scene.library.textures.sequences;
+    OA_CHECK(plain->frames.data() == sequences.at("plain").pictures.data());
+    OA_CHECK(blink->frames.data() == sequences.at("blink").pictures.data());
+    OA_CHECK(logo->frames.data() == sequences.at("logo").pictures.data());
+    OA_CHECK(sequences.at("logo").sequence->name == "logo");
+    OA_CHECK(sequences.at("logo").sequence->frames.size() == 10 && logo->frames.size() == 10);
     // The primitives keep the prepared order: the three quads, then the
     // missing texture as a colour, each naming its 3DO and prepared primitive.
     OA_CHECK(mesh.primitives[0].texture == static_cast<uint32_t>(plain - mesh.textures.data()));
@@ -1154,9 +1161,8 @@ void test_refuses_malformed() {
     ModelMesh mesh;
     {
         const auto empty = std::make_shared<const Model>();
-        draw::PreparedModel prepared;
-        const MeshBuildError error =
-            build_model_mesh(*empty, prepared, library.textures, palette, 1.0F, mesh);
+        const MeshModel prepared;
+        const MeshBuildError error = build_model_mesh(*empty, prepared, palette, 1.0F, mesh);
         OA_CHECK(error.message != nullptr && std::strstr(error.message, "no objects") != nullptr);
     }
     {
@@ -1164,9 +1170,8 @@ void test_refuses_malformed() {
         auto model = square_model();
         model->objects[0].primitives.push_back(primitive({0, 1, 9}, {}, ink, true));
         const std::shared_ptr<const Model> handle = model;
-        const draw::PreparedModel& prepared = draw::prepare_model(library, handle);
-        const MeshBuildError error =
-            build_model_mesh(*handle, prepared, library.textures, palette, 1.0F, mesh);
+        const MeshModel& prepared = draw::prepare_model(library, handle).mesh;
+        const MeshBuildError error = build_model_mesh(*handle, prepared, palette, 1.0F, mesh);
         OA_CHECK(error.message != nullptr && std::strstr(error.message, "vertex") != nullptr);
         OA_CHECK(error.object == 0 && error.primitive == 1);
         OA_CHECK(mesh.vertices.empty() && mesh.pieces.empty());
@@ -1176,17 +1181,15 @@ void test_refuses_malformed() {
         auto model = turret_model();
         model->objects[1].parent = 1;
         const std::shared_ptr<const Model> handle = model;
-        const draw::PreparedModel& prepared = draw::prepare_model(library, handle);
-        const MeshBuildError error =
-            build_model_mesh(*handle, prepared, library.textures, palette, 1.0F, mesh);
+        const MeshModel& prepared = draw::prepare_model(library, handle).mesh;
+        const MeshBuildError error = build_model_mesh(*handle, prepared, palette, 1.0F, mesh);
         OA_CHECK(error.message != nullptr && std::strstr(error.message, "hierarchy") != nullptr);
     }
     {
         // A prepared model of another shape.
         const std::shared_ptr<const Model> handle = square_model();
-        draw::PreparedModel prepared;
-        const MeshBuildError error =
-            build_model_mesh(*handle, prepared, library.textures, palette, 1.0F, mesh);
+        const MeshModel prepared;
+        const MeshBuildError error = build_model_mesh(*handle, prepared, palette, 1.0F, mesh);
         OA_CHECK(error.message != nullptr && std::strstr(error.message, "prepared") != nullptr);
     }
     {
@@ -1196,11 +1199,10 @@ void test_refuses_malformed() {
         const draw::PreparedModel& prepared_first = draw::prepare_model(library, first);
         const draw::PreparedModel& prepared_second = draw::prepare_model(library, second);
         OA_CHECK(
-            build_model_mesh(*first, prepared_first, library.textures, palette, 1.0F, mesh)
-                .message == nullptr
+            build_model_mesh(*first, prepared_first.mesh, palette, 1.0F, mesh).message == nullptr
         );
         const MeshBuildError error =
-            build_model_mesh(*first, prepared_second, library.textures, palette, 1.0F, mesh);
+            build_model_mesh(*first, prepared_second.mesh, palette, 1.0F, mesh);
         OA_CHECK(
             error.message != nullptr && std::strstr(error.message, "another model") != nullptr
         );
@@ -1209,12 +1211,10 @@ void test_refuses_malformed() {
     {
         // A prepared model whose model has been freed: nothing owns it.
         const std::shared_ptr<const Model> handle = square_model();
-        draw::PreparedModel prepared;
-        prepared.model = handle.get();
-        prepared.objects.resize(1);
-        prepared.objects[0].primitives.resize(1);
-        const MeshBuildError error =
-            build_model_mesh(*handle, prepared, library.textures, palette, 1.0F, mesh);
+        const scene::MeshFace face;
+        const scene::MeshObject object{std::span(&face, 1), false};
+        const MeshModel prepared{handle.get(), {}, std::span(&object, 1)};
+        const MeshBuildError error = build_model_mesh(*handle, prepared, palette, 1.0F, mesh);
         OA_CHECK(error.message != nullptr && std::strstr(error.message, "freed") != nullptr);
     }
     {
@@ -1224,9 +1224,8 @@ void test_refuses_malformed() {
             primitive(std::vector<uint16_t>(max_primitive_corners + 1, 0), {}, ink, true)
         );
         const std::shared_ptr<const Model> handle = model;
-        const draw::PreparedModel& prepared = draw::prepare_model(library, handle);
-        const MeshBuildError error =
-            build_model_mesh(*handle, prepared, library.textures, palette, 1.0F, mesh);
+        const MeshModel& prepared = draw::prepare_model(library, handle).mesh;
+        const MeshBuildError error = build_model_mesh(*handle, prepared, palette, 1.0F, mesh);
         OA_CHECK(error.message != nullptr && std::strstr(error.message, "corners") != nullptr);
     }
 }
@@ -1616,8 +1615,7 @@ void test_installed_unit_models(oa::AssetStore& assets) {
         instance.rebuild_transforms();
         const draw::PreparedModel& prepared = draw::prepare_model(library, model);
         ModelMesh mesh;
-        const MeshBuildError error =
-            build_model_mesh(*model, prepared, library.textures, palette, 1.0F, mesh);
+        const MeshBuildError error = build_model_mesh(*model, prepared.mesh, palette, 1.0F, mesh);
         if (error.message != nullptr) {
             ++refused_meshes;
             std::fprintf(stderr, "%s: refused: %s\n", name.c_str(), error.message);
@@ -1638,7 +1636,9 @@ void test_installed_unit_models(oa::AssetStore& assets) {
         dropped_invisible += mesh.dropped_invisible_primitives;
         dropped_short += mesh.dropped_short_primitives;
         for (const MeshTexture& texture : mesh.textures) {
-            OA_CHECK(texture.sequence == &library.textures.sequences.at(texture.name));
+            OA_CHECK(
+                texture.frames.data() == library.textures.sequences.at(texture.name).pictures.data()
+            );
             if (!texture.readable)
                 ++unreadable_textures;
             if (texture.frame_sizes_vary)

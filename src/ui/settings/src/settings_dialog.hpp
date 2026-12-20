@@ -13,11 +13,31 @@
 
 namespace oa::ui::settings {
 
-/// Reads the saved settings the Kingdoms window can apply.
-[[nodiscard]] MenuDisplay display_choices(const oa::platform::preferences::Values& saved);
+/// The settings in effect and whether the profile asks for the whole desktop.
+struct ActiveSettings {
+    engine_settings::EngineSettings settings{}; ///< the shell's, or the profile's without one
+    /// Desktop is stored as the screen size. Without a stored size the
+    /// window keeps its own.
+    bool desktop{};
+};
 
-/// Hosts the game's six sections in the shared dialog. OK writes just the
-/// changed keys to the active profile. Cancel drops all edits.
+/// Reads the settings in effect.
+///
+/// @param hooks the shell's settings, if it supplies them
+/// @param profile the player's preferences; null for none
+/// @return the settings
+[[nodiscard]] ActiveSettings
+active_settings(const SwitchHooks& hooks, const std::filesystem::path* profile);
+
+/// Returns what the window applies of the settings.
+///
+/// @param active the settings in effect
+/// @return the window's choices
+[[nodiscard]] MenuDisplay display_choices(const ActiveSettings& active);
+
+/// Hosts the engine's settings dialog, with Kingdoms' own pages after the
+/// shared sections. It is the same dialog from every menu. OK keeps the
+/// choices in the active profile. Cancel drops all edits.
 class SettingsDialog {
   public:
 
@@ -42,14 +62,14 @@ class SettingsDialog {
     /// Consumes the latest action that needs the surrounding menu.
     Command take_command() { return std::exchange(command_, none); }
 
+    /// The tab the Library opens on for the latest library command.
+    [[nodiscard]] library::Tab library_tab() const noexcept { return library_tab_; }
+
     /// Whether Escape with no selection opens the pause menu.
-    bool escape_opens_menu() const {
-        const auto stored = saved_.find("kingdoms.controls.escape");
-        return stored != saved_.end() && stored->second == "1";
-    }
+    bool escape_opens_menu() const { return active_.settings.escape_opens_menu; }
 
     /// Returns the choices accepted for the running window.
-    [[nodiscard]] MenuDisplay display() const { return display_choices(saved_); }
+    [[nodiscard]] MenuDisplay display() const { return display_choices(active_); }
 
     /// Centres Settings over the menu, with the last accepted choices.
     ///
@@ -59,8 +79,7 @@ class SettingsDialog {
     /// @param request current restrictions on changing games
     /// @param hooks game profile and folder actions supplied by the shell
     /// @param game current match restrictions
-    /// @param kingdoms_sections the main menu's six sections; a battle menu
-    ///        uses the shared sections instead
+    /// @param devices the input devices this run has used
     void open(
         kit::Point viewport,
         oa::platform::text_font::FontStack* fonts,
@@ -68,7 +87,7 @@ class SettingsDialog {
         const OpenRequest& request,
         const SwitchHooks& hooks,
         const engine_settings::GameState& game,
-        bool kingdoms_sections
+        const Overlay::Devices& devices
     );
 
     /// Locates the dialog's controls in the menu.
@@ -114,34 +133,35 @@ class SettingsDialog {
         if (!options_pending_)
             return nullptr;
         options_pending_ = false;
-        return &current_;
+        return &active_.settings;
     }
 
   private:
 
-    /// Keeps the player's choices on OK.
+    /// Carries out what an event asked for.
     ///
     /// @param action the result of an event
     /// @return true on OK and Cancel
     [[nodiscard]] bool finish(engine_settings::DialogAction action);
 
+    /// Keeps the player's choices on OK.
+    void accept();
+
     Command command_{};
-    std::size_t last_page_{};
-    /// Choice ids and captions for the language page. The rows keep views of them.
-    std::vector<std::string> language_ids_{};
-    std::vector<std::string> language_names_{};
-    std::vector<std::string_view> language_id_views_{};
-    std::vector<std::string_view> language_name_views_{};
-    std::vector<kit::PreferenceRow> language_rows_{};
+    library::Tab library_tab_{};
+    /// The section shown last, which the next opening starts on.
+    engine_settings::Page last_page_{engine_settings::Page::controls};
+    std::size_t last_registered_{};
     std::filesystem::path profile_{};
-    oa::platform::preferences::Values saved_{};
     std::vector<kit::PreferenceRow> games_{};
     std::vector<kit::PreferenceRow> mods_{};
     bool options_pending_{};
     const SwitchHooks* hooks_{};
     kit::Point origin_{};
     kit::Fonts fonts_{};
-    engine_settings::EngineSettings current_{engine_settings::default_settings({})};
+    ActiveSettings active_{};
+    /// The dialog opened showing the window's own size.
+    bool window_size_shown_{};
     engine_settings::Dialog dialog_{};
 };
 

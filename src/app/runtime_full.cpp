@@ -801,34 +801,6 @@ anti_aliasing_level_of(oa::present::model::UnitSupersampling level) noexcept {
     return bytes / (uint64_t{1024} * 1024);
 }
 
-/// Readies the projectiles' shadow sprite for the model stage, from the
-/// match's FX.GAF "shadow" frame, once per sprite.
-///
-/// @param[out] frame the rendered frame the stage reads
-/// @param[in,out] source the sprite's pixels the frame was made from
-/// @param shadow the match's sprite; no data for none
-void ensure_projectile_shadow(
-    oa::formats::gaf::RenderedFrame& frame, const void*& source, const oa::Sprite& shadow
-) {
-    if (source == shadow.data)
-        return;
-    frame = {};
-    source = shadow.data;
-    if (shadow.data == nullptr || shadow.width == 0 || shadow.height == 0)
-        return;
-    frame.width = shadow.width;
-    frame.height = shadow.height;
-    frame.origin_x = shadow.origin_x;
-    frame.origin_y = shadow.origin_y;
-    frame.transparency_index = shadow.key;
-    const auto size = static_cast<std::size_t>(shadow.width) * shadow.height;
-    const auto* pixels = static_cast<const uint8_t*>(shadow.data);
-    frame.pixels.assign(pixels, pixels + size);
-    frame.coverage.resize(size);
-    for (std::size_t i = 0; i < size; ++i)
-        frame.coverage[i] = pixels[i] != shadow.key ? 1 : 0;
-}
-
 /// Throws the error of a frame the executor did not run: FullFrameRefusedError
 /// for a frame it refused before drawing anything, which no driver caused,
 /// else FullCardError, its text starting with the call that failed, which
@@ -1069,9 +1041,9 @@ void Runtime::free_full_match_state() noexcept {
     full.sprites = {};
     full.models_palette = {};
     full.models_gamma = 0.0F;
-    full.projectile_shadow = {};
-    full.projectile_shadow_source = nullptr;
     full.fog = {};
+    if (match_models_)
+        match_models_->draws.fog = {};
     full.canvas_drawn = false;
     full.world_covered = false;
 }
@@ -1613,7 +1585,6 @@ void Runtime::ensure_full_match_textures() {
     // The sprite pages and the model stage, at the match's palette.
     full.ensure_sprite_colours(picture_colours(oa::present::PictureUse::feature), display_gamma_);
     if (match_models_) {
-        auto& models = match_models();
         const oa::PaletteBytes palette =
             palette_bytes(picture_colours(oa::present::PictureUse::unit));
         if (full.models_gamma != display_gamma_ || full.models_palette != palette) {
@@ -1621,9 +1592,6 @@ void Runtime::ensure_full_match_textures() {
             full.models_palette = palette;
             full.models_gamma = display_gamma_;
         }
-        ensure_projectile_shadow(
-            full.projectile_shadow, full.projectile_shadow_source, models.projectile_shadow
-        );
     }
     // The overlay, at the battlefield's size: the world layer's, or before
     // the first frame the match layout's.
@@ -1829,19 +1797,19 @@ bool Runtime::present_full_match_layers(bool dialogs) {
         // the terrain's levels and sampling, into whatever the terrain was
         // drawn into. Under the dithered option the pass is the dither over
         // everything, drawn after the stages.
-        const auto& fog = full.fog;
-        const bool fogged = !fog.grid.tiles.empty();
+        const oa::present::scene::FogDraw& fog = match_models().draws.fog;
+        const auto& fog_look = full.fog;
+        const bool fogged = !fog.tiles.empty();
         // Fog of War's Classic draws the FOG.GAF shapes the processor draws,
         // once their art is loaded; Smooth, the corner alphas.
-        if (!full.fog_shapes.built() && fog_tiles_.loaded())
-            full_fog::build_classic_shapes(fog_tiles_, full.fog_shapes);
-        const bool classic = fogged && fog_of_war() == oa::ui::engine_settings::FogOfWar::classic &&
-                             full.fog_shapes.built();
+        if (!full.fog_shapes.built())
+            full_fog::build_classic_shapes(fog.shapes, full.fog_shapes);
+        const bool classic = fogged && !fog.shapes.empty() && full.fog_shapes.built();
         // Where the fog grid lands in a view.
         const auto fog_placement = [&](const ft::TerrainView& where) {
             full_fog::FogPlacement placement;
             placement.camera_x = fog.camera_x;
-            placement.camera_z = fog.camera_z;
+            placement.camera_z = fog.camera_y;
             placement.origin_x = where.origin_x;
             placement.origin_y = where.origin_y;
             placement.scale = where.scale;
@@ -1857,7 +1825,7 @@ bool Runtime::present_full_match_layers(bool dialogs) {
             if (classic) {
                 fog_quads += full_fog::append_unseen_terrain_classic(
                     frame,
-                    fog.grid,
+                    fog,
                     full.fog_shapes,
                     full.atlas,
                     full.greyed_pages,
@@ -1870,7 +1838,7 @@ bool Runtime::present_full_match_layers(bool dialogs) {
             }
             fog_quads += full_fog::append_unseen_terrain(
                 frame,
-                fog.grid,
+                fog,
                 full.atlas,
                 full.greyed_pages,
                 levels,
@@ -1937,19 +1905,10 @@ bool Runtime::present_full_match_layers(bool dialogs) {
         // drew it at one: what the ships' reflections mirror.
         std::vector<float> vertex_heights;
         model_inputs.draws = &models.draws;
-        model_inputs.world = &match_->world().record;
-        model_inputs.library = &models.library;
         model_inputs.shade = picture_colours(oa::present::PictureUse::unit).shade;
-        model_inputs.graphics_flags = models.renderer.graphics_flags;
-        model_inputs.build_pulse_tick = models.renderer.tick - models.renderer.build_pulse_lag;
         model_inputs.moving_pieces_once_built = models.renderer.moving_pieces_once_built;
-        std::copy_n(
-            models.renderer.team_colors, full::team_colour_players, model_inputs.team_colors.begin()
-        );
         model_inputs.light = render_profile().model.light;
         model_inputs.light_scale = render_profile().model.light_scale;
-        model_inputs.projectile_shadow =
-            full.projectile_shadow.width != 0 ? &full.projectile_shadow : nullptr;
         model_inputs.new_unit_shadows = engine_settings().new_unit_shadows;
         model_inputs.share_solid_materials = true;
         full::SpriteStageInputs sprite_inputs;
@@ -1976,17 +1935,7 @@ bool Runtime::present_full_match_layers(bool dialogs) {
         }
         // A feature's frame takes the greyed pass the ground under it takes,
         // pixel by pixel: the processor greys the features with the ground.
-        full::FogCover fog_cover;
-        if (fogged) {
-            fog_cover.grid = &fog.grid;
-            fog_cover.camera_x = fog.camera_x;
-            fog_cover.camera_z = fog.camera_z;
-            fog_cover.shapes = classic ? &full.fog_shapes : nullptr;
-            sprite_inputs.fog = &fog_cover;
-        }
-        const oa::PaletteBytes sprite_palette =
-            palette_bytes(picture_colours(oa::present::PictureUse::effect));
-        sprite_inputs.palette = &sprite_palette;
+        sprite_inputs.fog_shapes = classic ? &full.fog_shapes : nullptr;
         sprite_inputs.gamma = gamma;
         const full::SpritePageHooks hooks{&full, &FullPresentation::card_page_hook};
         // The frame's sprites and textures stay on their pages until it has
@@ -2020,8 +1969,8 @@ bool Runtime::present_full_match_layers(bool dialogs) {
             scene.offset = accelerated_.frame_offset;
             scene.width = static_cast<int32_t>(bf_w);
             scene.height = static_cast<int32_t>(bf_h);
-            scene.camera_x = static_cast<int32_t>(full.frame_camera_x);
-            scene.camera_y = static_cast<int32_t>(full.frame_camera_y);
+            scene.camera_x = models.draws.view.camera_x;
+            scene.camera_y = models.draws.view.camera_y;
             scene.target = target;
             // The card multiplies every vertex by the target's factor.
             // The window, and a target made at factor one, leave it at one.
@@ -2233,20 +2182,20 @@ bool Runtime::present_full_match_layers(bool dialogs) {
                 if (fog.dithered && ensure_dither_page())
                     fog_quads += full_fog::append_unseen_dither_classic(
                         frame,
-                        fog.grid,
+                        fog,
                         full.fog_shapes,
                         full.dither_page,
-                        fog.dither,
+                        fog_look.dither,
                         placement,
                         target,
                         scissor
                     );
                 fog_quads += full_fog::append_unmapped_classic(
                     frame,
-                    fog.grid,
+                    fog,
                     full.fog_shapes,
-                    fog.unmapped,
-                    fog.palette,
+                    fog_look.unmapped,
+                    fog_look.palette,
                     placement,
                     target,
                     scissor
@@ -2255,10 +2204,10 @@ bool Runtime::present_full_match_layers(bool dialogs) {
             }
             if (fog.dithered)
                 fog_quads += full_fog::append_unseen_dither(
-                    frame, fog.grid, fog.dither, placement, target, scissor
+                    frame, fog, fog_look.dither, placement, target, scissor
                 );
             fog_quads += full_fog::append_unmapped(
-                frame, fog.grid, fog.unmapped, placement, target, scissor
+                frame, fog, fog_look.unmapped, placement, target, scissor
             );
         };
         // The fog mask of the frame's grid on its page, which is made with
@@ -2266,9 +2215,9 @@ bool Runtime::present_full_match_layers(bool dialogs) {
         // guard allows, and filled again only where the mask changed. The
         // mask is built again only for a grid that differs from the last.
         const auto ensure_fog_mask = [&]() {
-            if (full.fog_mask_revision != fog.revision || full.fog_mask.width == 0) {
-                full_fog::build_unseen_mask(fog.grid, full.fog_mask);
-                full.fog_mask_revision = fog.revision;
+            if (full.fog_mask_revision != fog_look.revision || full.fog_mask.width == 0) {
+                full_fog::build_unseen_mask(fog, full.fog_mask);
+                full.fog_mask_revision = fog_look.revision;
             }
             const auto& mask = full.fog_mask;
             if (mask.width == 0)
@@ -2357,7 +2306,7 @@ bool Runtime::present_full_match_layers(bool dialogs) {
             const auto append_mask = [&](card::Blend blend, card::TargetHandle into) {
                 fog_quads += full_fog::append_unseen_mask(
                     frame,
-                    fog.grid,
+                    fog,
                     full.fog_mask,
                     full.fog_mask_page,
                     full.fog_mask_page_width,

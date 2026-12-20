@@ -9,6 +9,7 @@
 
 #include "oa/formats/gaf.hpp"
 #include "oa/present/display.hpp"
+#include "oa/present/scene/frame.hpp"
 #include "oa/present/surface.h"
 #include "oa/sim/sprite_animation.hpp"
 #include "oa/formats/objects3d.hpp"
@@ -28,9 +29,12 @@ class AssetStore;
 namespace oa::present::model {
 
 // Bits of PreparedPrimitive::flags, the loaded primitive's flag word.
-inline constexpr uint32_t primitive_colored = 0x1;  // fill with the colour index
-inline constexpr uint32_t primitive_animated = 0x2; // texture is a frame sequence
-inline constexpr uint32_t primitive_team = 0x4;     // frame chosen by the owner's team colour
+// Fill with the colour index.
+inline constexpr uint32_t primitive_colored = scene::face_colored;
+// The texture is a frame sequence.
+inline constexpr uint32_t primitive_animated = scene::face_animated;
+// The frame is chosen by the owner's team colour.
+inline constexpr uint32_t primitive_team = scene::face_team;
 // Colour given to a primitive whose texture is not found.
 inline constexpr uint8_t missing_texture_color = 0xd1;
 
@@ -39,6 +43,9 @@ inline constexpr uint8_t missing_texture_color = 0xd1;
 struct TextureSequence {
     const formats::gaf::Sequence* sequence{};
     std::vector<Sprite> frames;
+    // The frames as the shared backends read them (scene::FacePicture), filled when the first
+    // primitive is bound to the sequence. A frame the samplers cannot read has no indices.
+    std::vector<scene::FacePicture> pictures;
     bool team_archive{}; // found only in logos.gaf with ten frames
 };
 
@@ -65,8 +72,17 @@ struct PreparedPrimitive {
 
 struct PreparedObject {
     std::vector<PreparedPrimitive> primitives; // load-time draw order
+    std::vector<scene::MeshFace> faces;        // the primitives as the shared backends read them
     bool skips_first{};                        // the first record is the selection primitive
 };
+
+/// Returns an object's faces as the shared backends read them.
+///
+/// @param object prepared object
+/// @return its faces, valid while the prepared object lives
+[[nodiscard]] inline scene::MeshObject mesh_object(const PreparedObject& object) noexcept {
+    return {object.faces, object.skips_first};
+}
 
 struct PreparedModel {
     const formats::objects3d::Model* model{}; // address prepared for; the library's key
@@ -74,7 +90,9 @@ struct PreparedModel {
     // model alive; it keeps the handle's control block allocated, so a later
     // model's handle can never pass for this one.
     std::weak_ptr<const formats::objects3d::Model> owner;
-    std::vector<PreparedObject> objects; // indexed like Model::objects
+    std::vector<PreparedObject> objects;         // indexed like Model::objects
+    std::vector<scene::MeshObject> mesh_objects; // the objects' faces, which `mesh` names
+    scene::MeshModel mesh;                       // the model as the shared backends read it
 };
 
 // Prepared models keyed by model address, with the texture animations they step.

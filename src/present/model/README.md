@@ -17,7 +17,9 @@ Namespace `oa::present::model`, headers in `include/oa/present/model/`:
   without a depth plane.
 - `model_draw.hpp`: units from their cached images and the pieces that move
   every frame, shadows, the build effect, carried units, features, debris,
-  fragments and projectiles; and `ground_shadow`, the pixels a model's
+  fragments and projectiles; `describe_mesh`, what a planned model is in the
+  shared record of a frame's draws ([`src/present/scene`](../scene/README.md)),
+  which the card draws it from; and `ground_shadow`, the pixels a model's
   shadow darkens and where they lie, as the draw casts it, for a renderer
   that draws the game's own shadow another way (the Full tier with New unit
   shadows off).

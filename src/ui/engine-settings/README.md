@@ -526,7 +526,9 @@ sections, under a divider that names its owner, in the order it was
 registered. Pages of one owner share that divider. The divider is a margin,
 a one-pixel rule, a margin and the owner's name in the small font. The page
 itself is laid out from its preference rows (`PreferenceRow`), at the
-dialog's size class, the same way the engine's rows are. OK writes each key
+dialog's size class, the same way the engine's rows are. A choice opens
+the drop-down list the engine's rows open, and each item is a control named
+`settings.<page>.<row>.<item>`. OK writes each key
 whose stored text changed and the host calls the page's `applied` once the
 preferences are saved. Cancel drops the changes. Restore defaults puts the
 open registered page's rows back to their defaults. A mod's options dialog

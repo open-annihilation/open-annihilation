@@ -18,6 +18,7 @@
 // slanted lines a pixel wider. Each scene's plain counts of those are therefore pinned in the manifest as ceilings
 // (SceneCeilings): a count above its ceiling fails, whatever its cause.
 
+#include "world_bands.hpp"
 #include "world_draws.hpp"
 
 #include "oa/present/world_renderer.hpp"
