@@ -8,12 +8,20 @@
 # open-annihilation --game kingdoms runs it (cmake/OaGameStarts.cmake). A
 # build without the platform layer opens no window (src/window_none.cpp).
 if(OA_BUILD_PLATFORM)
-  add_library(oa-kingdoms-app src/app.cpp src/extensions.cpp src/menu_controls.cpp
-    src/demo.cpp src/menu_input.cpp src/input_script.cpp src/window.cpp)
+  add_library(oa-kingdoms-app src/runtime.cpp src/extensions.cpp src/menu_controls.cpp
+    src/demo.cpp src/menu_input.cpp src/input_script.cpp src/window.cpp src/window_events.cpp)
 else()
-  add_library(oa-kingdoms-app src/app.cpp src/extensions.cpp src/menu_controls.cpp
+  add_library(oa-kingdoms-app src/runtime.cpp src/extensions.cpp src/menu_controls.cpp
     src/demo.cpp src/menu_input.cpp src/input_script.cpp src/window_none.cpp)
 endif()
+# The runtime's jobs, one file each, as the other game's runtime is split.
+target_sources(oa-kingdoms-app PRIVATE src/runtime_startup.cpp src/runtime_present.cpp
+  src/runtime_events.cpp src/runtime_campaign.cpp src/runtime_frontend_host.cpp
+  src/runtime_skirmish_host.cpp src/runtime_skirmish_start.cpp src/runtime_match_menus.cpp
+  src/runtime_settings_overlay.cpp src/runtime_notices.cpp src/runtime_lifecycle.cpp
+  src/runtime_endgame.cpp src/runtime_recordings.cpp src/runtime_netgame.cpp
+  src/runtime_play_host.cpp src/runtime_touch.cpp src/runtime_pad.cpp src/runtime_language.cpp
+  src/runtime_map_side_check.cpp)
 target_sources(oa-kingdoms-app PRIVATE src/game_sound.cpp src/menu_panels.cpp src/room_chat.cpp src/lan.cpp src/campaign.cpp src/campaign_restore.cpp src/campaign_save.cpp src/cinema.cpp src/loading.cpp src/terrain.cpp src/skirmish.cpp src/match_terrain.cpp
   src/saved_units.cpp src/gauge_images.cpp src/seat_picture.cpp src/match_types.cpp src/match_motion.cpp src/match_trace.cpp
   src/leader_board.cpp src/widget_desk.cpp src/diplomacy.cpp src/match_display.cpp src/match_picture.cpp src/match_walk.cpp src/match_keys.cpp src/map_features.cpp src/match_shroud.cpp src/match_radar.cpp)

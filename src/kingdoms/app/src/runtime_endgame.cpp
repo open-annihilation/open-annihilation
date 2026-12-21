@@ -1,0 +1,101 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The end of a battle: beginning the finish a match reports, and resuming
+// the menu a skirmish finish returns to.
+
+#include "runtime_calls.hpp"
+
+namespace oa::kingdoms::app {
+
+namespace runtime_calls {
+
+void begin_finish(Runtime& runtime, const MatchFinish& finish) {
+    if (runtime.skirmish)
+        runtime.behind_dialog.reset();
+    runtime.skirmish.reset();
+    runtime.caller.reset();
+    runtime.room.reset();
+    runtime.playable_sides.clear();
+    runtime.maps.clear();
+    runtime.map_list = {};
+    runtime.menu = finish.desktop;
+    if (finish.game.finish_clock < 0)
+        runtime.frozen = finish.picture;
+    ++runtime.match_opens;
+    runtime.match = std::make_unique<MatchEnd>(
+        finish, *runtime.store, runtime.pending, runtime.story.get(), runtime.profiles
+    );
+}
+
+void resume_finish(Runtime& runtime, const SkirmishFinish& position) {
+    auto& store = *runtime.store;
+    runtime.position = std::make_unique<SkirmishMatch>();
+    auto& battle = *runtime.position;
+    battle.resume(store, position);
+    auto desktop = open_battle_desktop(store, position.side);
+    std::optional<Frame> terrain;
+    std::string report;
+    const auto problem = check_terrain(
+        runtime.keyboard,
+        store,
+        position.map,
+        true,
+        {},
+        terrain,
+        report,
+        runtime.match_completed,
+        {},
+        {},
+        nullptr,
+        false,
+        nullptr,
+        nullptr,
+        nullptr,
+        nullptr,
+        nullptr,
+        nullptr,
+        {},
+        nullptr,
+        runtime.profile.get(),
+        runtime.mutators,
+        runtime.mutators_folder,
+        runtime.no_mutators
+    );
+    if (!problem.empty())
+        throw std::runtime_error(problem);
+    Frame view(runtime.screen.width, runtime.screen.height);
+    output::draw_picture(
+        view,
+        *terrain,
+        (view.width() - terrain->width()) / 2,
+        (view.height() - terrain->height()) / 2
+    );
+    // A counts-only position carries an outcome but no score rows.
+    const auto& game = battle.game;
+    const bool victory = position.players ? sim::core::session::sim_local_has_no_enemy(game) != 0
+                                          : position.local_units != 0;
+    if (position.players && !victory && !sim::core::session::sim_local_unit_limit_zero(game))
+        throw std::runtime_error("The supplied skirmish has no result.");
+    const MatchFinish finish{
+        battle.game,
+        battle.mission,
+        battle.rules,
+        &battle,
+        [](void* context, oa_ref32 ref) -> const KingdomsPlayerInfo& {
+            const auto& owner = *static_cast<SkirmishMatch*>(context);
+            if (!ref || ref > std::size(owner.info))
+                throw std::runtime_error("Unknown skirmish player.");
+            return owner.info[ref - 1];
+        },
+        desktop,
+        view,
+        position.map,
+        victory
+    };
+    begin_finish(runtime, finish);
+}
+
+} // namespace runtime_calls
+
+} // namespace oa::kingdoms::app

@@ -1,0 +1,60 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The parts of the Kingdoms window that window.cpp and window_events.cpp both
+// reach: SDL's window and cursor, the renderer host and the frame's texture,
+// the pads, the devices the pushed events hold, and the menu's display.
+#pragma once
+
+#include "window.hpp"
+
+#include "device_events.hpp"
+
+#include "oa/app/shell/render_host.hpp"
+#include "oa/app/shell/scaled_world.hpp"
+#include "oa/ui/kit/input.hpp"
+#include "oa/ui/settings/settings.hpp"
+
+#include <SDL3/SDL.h>
+
+#include <cstdint>
+#include <deque>
+#include <map>
+#include <memory>
+#include <optional>
+#include <string>
+
+namespace oa::kingdoms::app {
+
+struct Window::Parts {
+    SDL_Window* window{};
+    std::unique_ptr<SDL_Cursor, decltype(&SDL_DestroyCursor)> cursor{nullptr, SDL_DestroyCursor};
+    oa::app::RendererHost host{};
+    oa::app::TiledTexture texture{};
+    /// SDL subsystems opened by this window, including those shared with the shell.
+    SDL_InitFlags subsystems{};
+    /// True from open() until SDL_Quit() finishes the session this window started.
+    bool sdl_started{};
+    /// Pads connected while this menu is open.
+    std::map<SDL_JoystickID, std::unique_ptr<SDL_Gamepad, decltype(&SDL_CloseGamepad)>> pads{};
+    bool uploaded{};
+    /// The keys, buttons and pointer the pushed events hold.
+    oa::app::automation::HeldDevices held{};
+    /// The typed text the events of the last push point at.
+    std::deque<std::string> typed{};
+    /// Whether the renderer's pixel-art scale mode works, once probed.
+    std::optional<bool> pixelart{};
+    /// A reader's button press in the menu's own points, for the next pump.
+    std::optional<oa::ui::kit::Point> reader_press{};
+    oa::ui::settings::MenuDisplay display{};
+    uint64_t last_present{};
+
+    /// Whether the pixel-art scale mode works, probed once on a renderer
+    /// that is not SDL's software renderer.
+    bool pixelart_works();
+
+    /// Makes the renderer again after a lost device, with a new texture.
+    void remake();
+};
+
+} // namespace oa::kingdoms::app

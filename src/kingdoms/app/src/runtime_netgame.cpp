@@ -1,0 +1,623 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Network games: the local room and the War Room, connecting to a room, its
+// chat and recording, the launch of a battle the War Room started, and the
+// room's input.
+
+#include "runtime_calls.hpp"
+
+namespace oa::kingdoms::app {
+
+namespace runtime_calls {
+
+const char* room_panel(const Runtime& runtime) {
+    return runtime.war_room_launch_active ? "bybattlemenumulti" : "battlemenumulti";
+}
+
+} // namespace runtime_calls
+
+namespace {
+
+bool launch_failed(Runtime& runtime, std::string problem);
+
+} // namespace
+
+namespace runtime_calls {
+
+bool open_room(Runtime& runtime) {
+    if (!runtime.war_room_launch_active)
+        return open_panel(runtime, room_panel(runtime));
+    auto& panels = *runtime.panels;
+    constexpr int32_t network_game = 1;
+    constexpr uint32_t online = 1;
+    panels.open(
+        menu::Destination::machine,
+        panels.reserve(sizeof(netgame::lobby::BattleRoomMenu)),
+        network_game,
+        online
+    );
+    // The panel is shown from here, not from a click on the main menu.
+    (void)panels.take();
+    if (!panels.problem.empty() || !panels.root) {
+        auto problem = std::exchange(panels.problem, {});
+        if (problem.empty())
+            problem = "This installation has no online battle room.";
+        return launch_failed(runtime, std::move(problem));
+    }
+    for (auto& control : panels.root->children)
+        if (same_name(control.name.text, "Chat"))
+            control.edit_text.text = runtime.room_chat.typed;
+    return open_panel(runtime, room_panel(runtime), Destination::pause, &*panels.root);
+}
+
+bool close_room_dialog(Runtime& runtime) {
+    return runtime.in_room ? open_room(runtime) : open_panel(runtime, "selectgame");
+}
+
+WarRoomLaunchEnd end_launch(Runtime& runtime) {
+    runtime.lan.reset();
+    runtime.in_room = false;
+    runtime.war_room_launch_active = false;
+    runtime.launch_opening = false;
+    runtime.launch_plan.reset();
+    runtime.room_chat = {};
+    WarRoomLaunchEnd end{};
+    end_war_room_launch(runtime.online_table, &end);
+    return end;
+}
+
+void leave_online(Runtime& runtime) {
+    if (runtime.war_room_launch_active) {
+        (void)end_launch(runtime);
+        std::cout << "Kingdoms war room launch: cancelled with the War Room\n" << std::flush;
+    }
+    if (std::exchange(runtime.in_war_room, false))
+        leave_war_room(runtime.online_table);
+}
+
+void show_war_room(Runtime& runtime) {
+    runtime.in_war_room = true;
+    runtime.lan_background.reset();
+    if (!runtime.opponents)
+        runtime.opponents = std::make_unique<multiplayer::Screens>(*runtime.store, runtime.session);
+    runtime.opponents->open("byupdateconsole");
+    runtime.pending.emplace_back("Multiplayer screen byupdateconsole");
+}
+
+} // namespace runtime_calls
+
+namespace {
+
+/// Ends a launched battle that could not be played and shows the player
+/// the reason in the War Room. A scripted run fails with it instead.
+///
+/// @param[in,out] runtime the run
+/// @param problem the reason the battle could not be played
+/// @return true when the frame changed
+bool launch_failed(Runtime& runtime, std::string problem) {
+    (void)end_launch(runtime);
+    if (runtime.headless && !runtime.opponents) {
+        fail(runtime, std::move(problem));
+        return false;
+    }
+    show_war_room(runtime);
+    runtime.opponents->refuse(std::move(problem));
+    runtime.pending.emplace_back(runtime.opponents->notice());
+    return true;
+}
+
+} // namespace
+
+namespace runtime_calls {
+
+bool connection_error(Runtime& runtime, std::string problem) {
+    if (runtime.war_room_launch_active)
+        return launch_failed(runtime, std::move(problem));
+    runtime.lan.reset();
+    if (runtime.headless && !runtime.opponents) {
+        fail(runtime, std::move(problem));
+        return false;
+    }
+    if (runtime.opponents) {
+        runtime.opponents->open("selectgame");
+        runtime.opponents->refuse(std::move(problem));
+        runtime.pending.emplace_back(runtime.opponents->notice());
+        return true;
+    }
+    runtime.pending.push_back(std::move(problem));
+    if (!open_panel(runtime, "selectgame"))
+        return false;
+    for (auto& control : runtime.panel_root.children)
+        if (same_name(control.name.text, "GameStatus"))
+            caption(control, "Disconnected");
+    return true;
+}
+
+} // namespace runtime_calls
+
+namespace {
+
+/// Opens the password prompt for a locked game chosen on the plain game list,
+/// which is the one shown after a room or a battle ends.
+bool ask_password(Runtime& runtime, const ui::frontend::messages::ListedGame& game) {
+    runtime.opponents = std::make_unique<multiplayer::Screens>(*runtime.store, runtime.session);
+    auto& screens = *runtime.opponents;
+    screens.discovered({&game, 1});
+    const auto controls = screens.controls();
+    const auto join = std::ranges::find_if(controls, [](const auto& control) {
+        return same_name(control.name.text, "Join");
+    });
+    if (join != controls.end())
+        static_cast<void>(screens.activate(static_cast<std::size_t>(join - controls.begin())));
+    runtime.pending.emplace_back("Multiplayer screen " + std::string(screens.current()));
+    return true;
+}
+
+/// Tells whether the next network game is recorded. A run with no window
+/// records only the file `--net-record` names.
+bool records_network_games(const Runtime& runtime) {
+    if (!runtime.net_record.empty())
+        return true;
+    if (runtime.headless)
+        return false;
+    return oa::app::replays_record_setting(
+        prefs::load(runtime.preferences_file.value_or(prefs::default_file()))
+    );
+}
+
+/// Opens the recording of the game the room has just started, and leaves the
+/// line the battle shows this machine's player about it.
+void open_recording(Runtime& runtime, LanRoom& lan) {
+    if (!lan.listening())
+        return;
+    const auto mod = played_mod(runtime);
+    const auto& asked = runtime.recording_name;
+    const auto name = oa::app::recording_file_name(
+        asked.empty() ? oa::app::local_time_text("%Y-%m-%d %H%M") : std::string{},
+        asked.empty() ? std::string_view(lan.host_info().map_name) : std::string_view(asked),
+        oa::kingdoms::session::recorder::extension
+    );
+    const auto free =
+        oa::app::free_file_name(name, oa::app::recordings_folder(runtime.user_folder, mod));
+    const auto file = oa::app::recording_file(
+        std::exchange(runtime.net_record, {}),
+        runtime.user_folder,
+        mod,
+        oa::platform::path_from_utf8(free)
+    );
+    const auto problem = lan.open_recording(file, mod, OA_ENGINE_VERSION);
+    auto line = problem.empty() ? "This game is being recorded as " +
+                                      oa::platform::path_to_utf8(file.stem()) + "."
+                                : "This game is not being recorded. " + problem;
+    runtime.pending.push_back(line);
+    lan.note_recording(std::move(line));
+}
+
+} // namespace
+
+namespace runtime_calls {
+
+bool take_room_line(Runtime& runtime) {
+    const auto typed = runtime.menu->edit_text();
+    const auto start = typed.find_first_not_of(' ');
+    const auto line =
+        start == std::string::npos ? std::string_view{} : std::string_view(typed).substr(start);
+    const auto command = oa::netgame::parse_recorder_command(typed.c_str());
+    std::string notice;
+    if (command.command == oa::netgame::RecorderCommand::record) {
+        runtime.recording_name = command.argument;
+        notice = runtime.lan->listening() ? ui::multiplayer::recording_notice(command.argument)
+                                          : "Recording of network games is off.";
+        runtime.pending.push_back(notice);
+    } else if (!line.empty()) {
+        notice = runtime.lan->send_chat(line);
+        if (notice.empty())
+            notice = line;
+    }
+    runtime.menu->set_chat({}, std::move(notice));
+    return true;
+}
+
+bool connect_room(
+    Runtime& runtime,
+    MenuAction action,
+    std::string_view address,
+    const multiplayer::HostedGame* hosted
+) {
+    if (!runtime.in_multiplayer || runtime.in_room ||
+        (runtime.lan && runtime.lan->stage() >= LanStage::waiting))
+        return false;
+    const bool hosting = action == MenuAction::host;
+    if (hosting || !runtime.lan || runtime.lan->stage() == LanStage::idle ||
+        (runtime.opponents && action == MenuAction::refresh)) {
+        runtime.lan.reset();
+        runtime.lan = std::make_unique<LanRoom>(hosting, std::cout);
+        const auto& command = runtime.session.command;
+        const std::string_view player = hosted && !hosted->player.empty()
+                                            ? std::string_view(hosted->player)
+                                        : command.player_set ? std::string_view(command.player)
+                                                             : std::string_view{};
+        const std::string_view title = hosted && !hosted->title.empty()
+                                           ? std::string_view(hosted->title)
+                                       : command.game_set ? std::string_view(command.game)
+                                                          : std::string_view{};
+        const std::string_view pass = hosted                 ? std::string_view(hosted->password)
+                                      : command.password_set ? std::string_view(command.password)
+                                                             : std::string_view{};
+        if (!runtime.lan->name(player, title))
+            return connection_error(runtime, "The player's name is longer than 12 characters.");
+        if (hosting && !pass.empty() && !runtime.lan->password(pass))
+            return connection_error(runtime, "The game password is longer than 15 characters.");
+        runtime.lan->set_loadout(runtime.profile.get(), runtime.mutators, runtime.mutators_folder);
+        runtime.lan->read_drop_rule(runtime.options);
+        const auto bind = oa::platform::environment_value("OA_KINGDOMS_BIND_ADDRESS");
+        const auto host = oa::platform::environment_value("OA_KINGDOMS_JOIN_ADDRESS");
+        auto entered = runtime.options.text("GameOptions", "IPAddress");
+        if (!hosting && runtime.join_target_set)
+            entered = runtime.join_target;
+        if (runtime.opponents && !hosting)
+            entered = address.empty() && host ? *host : std::string(address);
+        if (!hosting && runtime.join_target_set) {
+            const auto& target = runtime.join_target;
+            std::cout << "Kingdoms join " << (target.empty() ? "local" : target) << '\n';
+        }
+        const auto local = bind.value_or(hosting || entered || host ? "" : "127.0.0.1");
+        const auto advertised = oa::platform::environment_value("OA_KINGDOMS_ADVERTISE_ADDRESS");
+        if (!runtime.lan->addresses(local, entered.value_or(host.value_or("127.0.0.1"))) ||
+            !runtime.lan->advertise(advertised.value_or("")))
+            return connection_error(runtime, "Could not resolve the local or host address.");
+    }
+    auto& lan = *runtime.lan;
+    if (!hosting && (action == MenuAction::refresh || !lan.selection())) {
+        if (auto error = lan.search(); !error.empty())
+            return connection_error(runtime, std::move(error));
+        if (runtime.opponents)
+            return true;
+        if (action == MenuAction::refresh || !lan.selection())
+            return open_panel(runtime, "selectgame");
+    }
+    if (!hosting && !runtime.opponents &&
+        (lan.selection()->description.flags_hi & OA_KINGDOMS_INFO_HI_PASSWORD))
+        return ask_password(runtime, *lan.selection());
+    if (runtime.maps.empty() && !list_maps(runtime))
+        return false;
+    if (records_network_games(runtime))
+        lan.listen();
+    runtime.recording_name.clear();
+    if (auto error = lan.connect(runtime.maps); !error.empty())
+        return connection_error(runtime, std::move(error));
+    for (auto& control : runtime.panel_root.children)
+        if (same_name(control.name.text, "GameStatus"))
+            caption(control, hosting ? "Hosting" : "Joining");
+    return true;
+}
+
+} // namespace runtime_calls
+
+/// Keeps the advertised instance alive between discovery and the player's choice.
+void bind_lan(Runtime& runtime) {
+    using ui::frontend::messages::ListedGame;
+    runtime.session.context = &runtime;
+    runtime.session.connected = [](void* p) {
+        return war_room_network_available(static_cast<Runtime*>(p)->online_table);
+    };
+    runtime.session.war_room_dialogue = [](void* p) {
+        return war_room_dialogue(static_cast<Runtime*>(p)->online_table);
+    };
+    runtime.session.discover = [](void* p,
+                                  std::string_view address) -> std::span<const ListedGame> {
+        auto& owner = *static_cast<Runtime*>(p);
+        if (!connect_room(owner, MenuAction::refresh, address) || !owner.lan)
+            return {};
+        const auto* row = owner.lan->selection();
+        return {row, row ? 1u : 0u};
+    };
+    runtime.session.join = [](void* p, const ListedGame& room, const char*) {
+        auto& owner = *static_cast<Runtime*>(p);
+        const auto* row = owner.lan ? owner.lan->selection() : nullptr;
+        return row && !std::memcmp(&room.instance, &row->instance, sizeof room.instance);
+    };
+    runtime.session.host = [](void* p, const multiplayer::HostedGame& game) {
+        auto& owner = *static_cast<Runtime*>(p);
+        connect_room(owner, MenuAction::host, {}, &game);
+    };
+    runtime.session.password_code = ui::multiplayer::password_code;
+    runtime.session.choose_team = [](void* p, uint8_t team) -> std::string {
+        auto& owner = *static_cast<Runtime*>(p);
+        return owner.lan ? owner.lan->choose_team(team) : std::string{};
+    };
+    runtime.session.seat_team = [](void* p, uint32_t seat) -> uint8_t {
+        auto& owner = *static_cast<Runtime*>(p);
+        return owner.lan ? owner.lan->seat_team(static_cast<uint8_t>(seat))
+                         : ui::multiplayer::no_team;
+    };
+    runtime.session.chat = [](void* p, std::string_view text) {
+        auto& owner = *static_cast<Runtime*>(p);
+        if (owner.lan)
+            static_cast<void>(owner.lan->send_chat(text));
+    };
+    runtime.session.record = [](void* p, std::string_view name) {
+        static_cast<Runtime*>(p)->recording_name = name;
+    };
+    runtime.session.receive_chat = [](void* p, uint32_t& seat, std::string& text) {
+        auto& owner = *static_cast<Runtime*>(p);
+        if (!owner.lan)
+            return false;
+        return owner.lan->take_chat(seat, text);
+    };
+    runtime.session.player_name = [](void* p, uint32_t seat) -> std::string {
+        auto& owner = *static_cast<Runtime*>(p);
+        return owner.lan ? owner.lan->player_name(seat) : std::string{};
+    };
+}
+
+namespace runtime_calls {
+
+bool drive_war_room_launch(Runtime& runtime) {
+    if (runtime.in_war_room) {
+        if (const char* notice = war_room_launch_notice(runtime.online_table)) {
+            if (runtime.opponents) {
+                runtime.opponents->refuse(notice);
+                runtime.pending.emplace_back(runtime.opponents->notice());
+            } else
+                runtime.pending.emplace_back(notice);
+        }
+    }
+    if (runtime.war_room_launch_active) {
+        if (runtime.showing_battle || runtime.battle)
+            return false;
+        if (runtime.lan && runtime.launch_plan) {
+            if (runtime.launch_opening) {
+                // A run without a window has no player to keep waiting.
+                if (auto error = search_launched_room(
+                        *runtime.lan, runtime.launch_plan->password, runtime.maps, runtime.headless
+                    );
+                    !error.empty())
+                    return launch_failed(runtime, std::move(error));
+                if (runtime.lan->stage() == LanStage::idle)
+                    return false;
+                runtime.launch_opening = false;
+                std::cout << "Kingdoms war room launch: the battle room is joined\n" << std::flush;
+                return true;
+            }
+            if (runtime.match_completed && runtime.lan->stage() >= LanStage::starting)
+                return return_from_battle(runtime);
+            if (runtime.match_ticks) {
+                if (auto error = advance_launched_room(*runtime.lan); !error.empty())
+                    return launch_failed(runtime, std::move(error));
+            }
+        }
+        return false;
+    }
+    if (!runtime.in_war_room)
+        return false;
+    WarRoomLaunch handed{};
+    if (!take_war_room_launch(runtime.online_table, &handed))
+        return false;
+    // Taking the launch installed its route, so every end from here removes it.
+    runtime.war_room_launch_active = true;
+    Runtime::LaunchedBattle plan{};
+    plan.hosting = handed.hosting;
+    plan.session = handed.session != nullptr ? handed.session : "";
+    plan.address = handed.address != nullptr ? handed.address : "";
+    plan.password = handed.password != nullptr ? handed.password : "";
+    plan.mission = handed.mission != nullptr ? handed.mission : "";
+    plan.player = handed.player_name != nullptr ? handed.player_name : "";
+    plan.has_overlay = handed.has_overlay;
+    for (int i = 0; i < 4; ++i)
+        plan.overlay_ip[i] = handed.overlay_ip[i];
+    auto room = std::make_unique<LanRoom>(plan.hosting, std::cout);
+    room->set_loadout(runtime.profile.get(), runtime.mutators, runtime.mutators_folder);
+    room->read_drop_rule(runtime.options);
+    if (runtime.maps.empty() && !list_maps(runtime))
+        return launch_failed(runtime, "The installed maps could not be listed.");
+    const auto bind = oa::platform::environment_value("OA_KINGDOMS_BIND_ADDRESS");
+    const std::string local = bind.value_or("");
+    std::string target, advertised;
+    if (plan.has_overlay) {
+        const auto& ip = plan.overlay_ip;
+        advertised = std::to_string(ip[0]) + "." + std::to_string(ip[1]) + "." +
+                     std::to_string(ip[2]) + "." + std::to_string(ip[3]);
+        target = plan.address;
+    } else {
+        target = plan.address;
+    }
+    // A new battle starts with the last one's completion cleared, as the
+    // terrain check clears it when the next battle starts.
+    runtime.match_completed = false;
+    if (auto error = prepare_launched_room(
+            *room,
+            plan.hosting,
+            plan.player,
+            plan.session,
+            plan.password,
+            plan.mission,
+            local,
+            target,
+            advertised,
+            runtime.maps
+        );
+        !error.empty())
+        return launch_failed(runtime, std::move(error));
+    runtime.launch_plan = std::move(plan);
+    runtime.lan = std::move(room);
+    runtime.in_room = true;
+    runtime.launch_opening = !runtime.launch_plan->hosting;
+    std::cout << "Kingdoms war room launch: "
+              << (runtime.launch_opening ? "looking for the battle room"
+                                         : "the battle room is hosted")
+              << '\n'
+              << std::flush;
+    return true;
+}
+
+bool poll_room(Runtime& runtime) {
+    if (!runtime.lan || runtime.lan->stage() < LanStage::waiting ||
+        runtime.lan->stage() >= LanStage::catalogue)
+        return false;
+    auto& lan = *runtime.lan;
+    const auto before = lan.stage();
+    const auto other_side = lan.settings().enemy_side;
+    const auto other_team = lan.seat_team(1);
+    const std::string before_map = lan.host_info().map_name;
+    const bool host = lan.info(lan.game().local_seat).host != 0;
+    if (before != LanStage::starting) {
+        do {
+            if (auto error = lan.poll(!runtime.headless); !error.empty())
+                return connection_error(runtime, std::move(error));
+        } while (runtime.headless && !runtime.opponents && lan.stage() < LanStage::starting &&
+                 !(host && lan.stage() == LanStage::ready) &&
+                 !(!host && lan.stage() == LanStage::seated));
+    }
+    if (lan.stage() == LanStage::starting) {
+        release_menu_pictures(runtime);
+        auto battle =
+            runtime.match_ticks
+                ? nullptr
+                : begin_battle(runtime.options, runtime.saves != nullptr, live_pace(runtime));
+        runtime.ground.moves = runtime.script.moves;
+        open_recording(runtime, lan);
+        std::string report;
+        // The host plays its own mutators; a guest plays the host's list.
+        const auto room_list = lan.match_mutators();
+        const std::vector<oa::data::mutators::ResolvedMutator> played(
+            room_list.begin(), room_list.end()
+        );
+        const auto problem = check_terrain(
+            runtime.keyboard,
+            *runtime.store,
+            lan.host_info().map_name,
+            false,
+            runtime.match_ticks.value_or(0),
+            runtime.frame,
+            report,
+            runtime.match_completed,
+            runtime.seed,
+            runtime.trace_digest,
+            nullptr,
+            runtime.give_orders,
+            &runtime.ground,
+            battle.get(),
+            nullptr,
+            &lan,
+            runtime.sound.get(),
+            nullptr,
+            runtime.options.language(),
+            nullptr,
+            runtime.profile.get(),
+            played,
+            runtime.mutators_folder,
+            // The room's list is what both machines play: a guest started
+            // with --no-mutators plays the host's list, which the host checked.
+            false,
+            {},
+            {},
+            {},
+            {},
+            nullptr,
+            options::show_blood(runtime.options)
+        );
+        if (!problem.empty())
+            return connection_error(runtime, problem);
+        runtime.pending.push_back(std::move(report));
+        if (battle && runtime.match_completed) {
+            enter_battle(runtime, std::move(battle));
+            return true;
+        }
+    }
+    if (runtime.viewing_map)
+        return before_map != lan.host_info().map_name && open_panel(runtime, "viewmap");
+    if (runtime.choosing_map() || lan.stage() < LanStage::seated ||
+        (before == lan.stage() && other_side == lan.settings().enemy_side &&
+         other_team == lan.seat_team(1) && before_map == lan.host_info().map_name))
+        return false;
+    runtime.opponents.reset();
+    if (!open_room(runtime))
+        return false;
+    if (before < LanStage::seated && runtime.in_room)
+        runtime.pending.emplace_back("OA screen " + std::string(runtime.overlay.screen().id));
+    return true;
+}
+
+} // namespace runtime_calls
+
+namespace {
+
+/// Adds one line to the online room's chat.
+///
+/// @param[in,out] runtime the run
+/// @param line the line as shown
+void show_room_line(Runtime& runtime, const std::string& line) {
+    const auto face =
+        runtime.pictures.load_face(*runtime.store, *runtime.frame, RoomChat::font.data());
+    runtime.room_chat.add(runtime.pictures, face, line);
+    std::cout << "Kingdoms war room chat " << line << '\n' << std::flush;
+}
+
+} // namespace
+
+namespace runtime_calls {
+
+bool take_room_chat(Runtime& runtime) {
+    if (!runtime.online_room_open())
+        return false;
+    uint32_t seat{};
+    std::string text;
+    bool arrived = false;
+    while (runtime.lan->take_chat(seat, text)) {
+        const auto name = runtime.lan->player_name(seat);
+        show_room_line(runtime, name.empty() ? text : name + ": " + text);
+        arrived = true;
+    }
+    return arrived;
+}
+
+bool send_room_chat(Runtime& runtime) {
+    const auto text = std::exchange(runtime.room_chat.typed, {});
+    if (text.find_first_not_of(' ') == std::string::npos)
+        return false;
+    const auto error = runtime.lan->send_chat(text);
+    show_room_line(
+        runtime,
+        error.empty() ? runtime.lan->player_name(runtime.lan->game().local_seat) + ": " + text
+                      : error
+    );
+    return open_room(runtime);
+}
+
+void leave_panel(Runtime& runtime) {
+    if (!runtime.war_room_launch_active) {
+        close_panel(runtime);
+        return;
+    }
+    (void)end_launch(runtime);
+    show_war_room(runtime);
+    std::cout << "Kingdoms war room launch: left the battle room\n" << std::flush;
+}
+
+bool take_war_room_input(Runtime& runtime, const MenuEvent& event) {
+    if (!runtime.in_war_room || !runtime.opponents || runtime.overlay.modal() || runtime.match)
+        return false;
+    auto& screens = *runtime.opponents;
+    const auto before = screens.current();
+    if (event.kind == MenuEvent::Kind::wheel) {
+        constexpr float rows_per_notch = 3;
+        return screens.wheel(event.x, event.y, -static_cast<int>(event.notches * rows_per_notch));
+    }
+    if (event.kind == MenuEvent::Kind::text)
+        screens.type(event.text);
+    else if (event.kind == MenuEvent::Kind::press || event.kind == MenuEvent::Kind::release)
+        static_cast<void>(
+            screens.pointer(event.x, event.y, event.kind == MenuEvent::Kind::press, true)
+        );
+    else
+        return false;
+    if (screens.current() != before)
+        runtime.pending.emplace_back("Multiplayer screen " + std::string(screens.current()));
+    return true;
+}
+
+} // namespace runtime_calls
+
+} // namespace oa::kingdoms::app

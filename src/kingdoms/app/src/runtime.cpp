@@ -1,0 +1,489 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Kingdoms behind the shell's game hooks. The start refuses an option it
+// cannot honour, mounts the archives, opens the main menu, draws its
+// background picture, its controls and the pointer's cursor into the 16-bit
+// frame and presents that frame in a window through the shell's renderer
+// host, frame after frame, until the window closes, Exit is clicked or the
+// frames asked for are drawn; without a window it draws one frame, or the
+// frames asked for. The pointer and keys reach the menu from the window, or
+// from the file --input-events names. It says what it cannot do yet.
+//
+// This file holds the runtime itself: its construction, the game hooks it
+// hands the shell, the options the battle controls share, the mod profile a
+// run plays, and the start that sets the run up from its launch and drives
+// its session. The runtime's other jobs are in the runtime_*.cpp files.
+
+#include "runtime_calls.hpp"
+
+namespace oa::kingdoms::app {
+
+namespace runtime_calls {
+
+void fail(Runtime& runtime, std::string problem) {
+    runtime.problem = std::move(problem);
+}
+
+std::string played_mod(const Runtime& runtime) {
+    if (runtime.launch && !runtime.launch->mod_id.empty())
+        return runtime.launch->mod_id;
+    return runtime.profile ? runtime.profile->id : std::string{};
+}
+
+} // namespace runtime_calls
+
+Runtime::Runtime() : skirmish_rules(skirmish_settings()) {
+}
+
+Runtime::~Runtime() {
+    ui::language::bind_files(nullptr);
+}
+
+const oa::data::limits::MapSide* Runtime::played_side() const {
+    return played_side_of(profile.get());
+}
+
+oa::app::GameHooks Runtime::game_hooks() {
+    oa::app::GameHooks hooks;
+    hooks.context = this;
+    hooks.create = create_game;
+    hooks.receive_input = receive_input;
+    hooks.step = step_game;
+    hooks.produce_frame = produce_frame;
+    hooks.shutdown = shutdown_game;
+    return hooks;
+}
+
+namespace {
+
+void drive_game(Runtime& runtime) {
+    oa::app::GameSession session;
+    if (session.start(runtime.game_hooks()))
+        session.drive();
+}
+
+/// Use the same profile sections as the mixer and battle controls.
+void read_game_options(
+    const settings::GameOptions::Values& values, oa::ui::engine_settings::EngineSettings& target
+) {
+    platform::Options options;
+    options.restore(values);
+    target.effects_volume = options.flag("SoundOptions", "SoundMode", true)
+                                ? options.clamped_dword("SoundOptions", "SoundVolume", 0, 64, 32)
+                                : 0;
+    target.music_volume = options.clamped_dword("MusicOptions", "MusicVolume", 0, 127, 64);
+    target.music_enabled = options.flag("MusicOptions", "MusicOn", true);
+    target.unit_speech = options.flag("SoundOptions", "SpeechFXOn", true);
+    target.left_click_orders = options.flag("InterfaceOptions", "UseLeftClickIface", true);
+}
+
+void write_game_options(
+    settings::GameOptions::Values& values, const oa::ui::engine_settings::EngineSettings& chosen
+) {
+    platform::Options options;
+    options.restore(values);
+    set_game_options(options, chosen);
+    values = options.preference_entries();
+}
+
+// The same text as oa::app::kingdoms_mod_directory_preference. Settings and
+// the start both use this preference; this file does not include that header.
+static_assert(
+    oa::kingdoms::data::mods::folder_preference == "open-annihilation.kingdoms.mod-directory"
+);
+
+/// Resolves the mod profile for this Kingdoms run, as the shared start does.
+///
+/// Called from started on a full installation. The folder is the one
+/// --mod-dir named, or the folder the stored preference names. Nothing here
+/// writes a profile file.
+void bind_played_profile(Runtime& runtime) {
+    if (runtime.mod_folder.empty() && runtime.mod_file.empty())
+        return;
+    std::vector<std::filesystem::path> folders;
+    if (!runtime.mod_folder.empty())
+        folders.push_back(runtime.mod_folder);
+    folders.push_back(runtime.folder);
+    oa::platform::preferences::Values loaded;
+    const oa::platform::preferences::Values* preferences = nullptr;
+    if (runtime.preferences_file) {
+        // A missing file loads no entries, the same as passing none.
+        loaded = oa::platform::preferences::load(*runtime.preferences_file);
+        preferences = &loaded;
+    }
+    const oa::app::ModChoice choice{
+        runtime.mod_folder,
+        runtime.mod_file,
+        false,
+        preferences,
+        std::string(oa::data::mod_profile::kingdoms_base_game_id),
+    };
+    const oa::app::FolderProfile resolved = oa::app::resolve_folder_profile(folders, choice);
+    if (!resolved.errors.empty()) {
+        std::string message = "the mod profile cannot be used:";
+        for (const auto& error : resolved.errors)
+            message += "\n  " + error;
+        throw std::runtime_error(message);
+    }
+    if (resolved.profile) {
+        oa::app::report_mod_profile(*resolved.profile, resolved.warnings, std::cout);
+        runtime.profile = resolved.profile;
+        runtime.profile_file = resolved.file;
+    } else if (!runtime.mod_folder.empty()) {
+        std::cout << "Kingdoms: the mod folder " << oa::platform::path_to_utf8(runtime.mod_folder)
+                  << " holds no oamod.yaml; its files are layered over the game folder.\n";
+    }
+}
+
+} // namespace
+
+namespace runtime_calls {
+
+int started(const Launch& launch, const RunningExtensions* active_extensions) {
+    if (launch.check_map_side && (!launch.headless || launch.mod_folder.empty())) {
+        write_problem(
+            "Kingdoms takes --check-map-side with --headless-check and a mod folder (--mod-dir)."
+        );
+        return 2;
+    }
+    if (const auto* finish = launch.finish;
+        finish && (!finish->desktop || !finish->resolve || finish->game.finish_clock >= 0)) {
+        write_problem("The skirmish needs its active desktop, players and a fresh finish wait.");
+        return 2;
+    }
+    settings::bind_game_options({read_game_options, write_game_options});
+    const bool single_view = launch.headless && launch.frame_limit.value_or(1) == 1;
+    if (launch.give_orders && !launch.match_ticks.value_or(0)) {
+        write_problem("--give-orders requires a positive --match-ticks count.");
+        return 2;
+    }
+    // A recording names its own map, so it needs no --terrain.
+    const bool watched_ticks = launch.match_ticks && !launch.play_demo.empty();
+    const bool scripted_match = launch.headless && launch.terrain_map.empty() &&
+                                !launch.input_events.empty() && !watched_ticks;
+    if (!launch.match_ticks && ((launch.seed && !scripted_match) || !launch.trace_digest.empty())) {
+        write_problem("--seed and --trace-digest require --match-ticks.");
+        return 2;
+    }
+    if (launch.match_ticks && !scripted_match &&
+        ((launch.terrain_map.empty() && !watched_ticks) || !single_view)) {
+        write_problem(
+            "--match-ticks needs --headless-check with either --terrain and one frame "
+            "or menu --input-events."
+        );
+        return 2;
+    }
+    if (!launch.terrain_map.empty()) {
+        if (!launch.match_ticks &&
+            (!single_view || launch.snapshot.empty() || !launch.input_events.empty())) {
+            write_problem(
+                "--terrain needs --headless-check and --snapshot, one frame and no --input-events."
+            );
+            return 2;
+        }
+        if (launch.terrain_map.find_first_of("/\\:") != std::string::npos) {
+            write_problem("--terrain takes a map name without a path.");
+            return 2;
+        }
+    }
+    Runtime runtime;
+    runtime.opener = launch.opener;
+    runtime.launch = &launch;
+    if (launch.battle_menus)
+        runtime.binding.emplace(*launch.battle_menus);
+    if (launch.multiplayer)
+        runtime.session = *launch.multiplayer;
+    else
+        bind_lan(runtime);
+    if (!launch.host_player.empty() || !launch.host_game.empty() || !launch.host_password.empty()) {
+        ui::multiplayer::HostCommand command;
+        const auto refused = ui::multiplayer::accept_host_texts(
+            launch.host_player, launch.host_game, launch.host_password, command
+        );
+        if (!refused.empty()) {
+            write_problem(refused);
+            return 2;
+        }
+        runtime.session.command = command;
+        std::cout << "Host form " << runtime.session.command.player << ' '
+                  << runtime.session.command.game << ' ' << runtime.session.command.password
+                  << '\n';
+    }
+    runtime.session.chat_font = [&runtime](const char* name) {
+        auto& cache = runtime.pictures;
+        const auto slot = cache.load_face(*runtime.store, *runtime.frame, name);
+        return multiplayer::ChatFont{cache.font_handler(), cache.font_store(), slot};
+    };
+    runtime.session.text_width = [&runtime](const char* font, const std::string& text) {
+        present::surface::Frame frame(1, 1);
+        return runtime.pictures.text_width(*runtime.store, frame, font, text);
+    };
+    runtime.session.picture_frames = [&runtime](const multiplayer::DialogueIcon& icon) {
+        formats::gui::Frame named;
+        named.gaf.text = icon.file;
+        named.sequence.text = icon.sequence;
+        return picture_count(*runtime.store, runtime.pictures, named);
+    };
+    const auto folder = launch.user_folder.empty()
+                            ? oa::platform::preferences::default_user_folder() / "Kingdoms"
+                            : launch.user_folder;
+    // This directory holds Keys.tdf alone, so a loose root here cannot shadow a save.
+    runtime.custom_keys = folder / "keys" / "Keys.tdf";
+    runtime.session.folder = oa::app::recordings_folder(folder, launch.mod_id);
+    if (runtime.session.describe == nullptr) {
+        runtime.session.describe = [](oa::kingdoms::ui::screens_multiplayer::Recording& item) {
+            describe_listed(item);
+        };
+    }
+    if (runtime.session.watch == nullptr)
+        runtime.session.watch = watch_recording;
+    if (runtime.session.context == &runtime)
+        runtime.session.picture = picture_listed;
+    CommandMutators command_mutators = resolve_command_mutators(launch, folder);
+    if (!command_mutators.error.empty()) {
+        write_problem(command_mutators.error);
+        return 2;
+    }
+    if (!command_mutators.refused.empty())
+        write_problem(command_mutators.refused);
+    runtime.mutators = std::move(command_mutators.chosen);
+    runtime.user_folder = folder;
+    runtime.mutators_folder = folder / std::string(oa::data::mutator_library::mutators_folder_name);
+    if (launch.no_mutators)
+        runtime.no_mutators = true;
+    runtime.saves = launch.saves;
+    runtime.finish = launch.finish;
+    runtime.messages = launch.messages;
+    if (launch.match_width || launch.match_height) {
+        ui::hud::HudSize size{};
+        ui::hud::reset_hud_size(size);
+        constexpr int limit = oa::app::GroundView::texture_limit;
+        const int short_side = std::min(launch.match_width, launch.match_height);
+        const int long_side = std::max(launch.match_width, launch.match_height);
+        const bool phone = short_side < oa::ui::touch_hud::phone_short_side_points;
+        // A phone window may be shorter than the 640x480 tablet, as 852x393 is.
+        // A tablet stays at least 640 by 480. Both stay inside the texture limit.
+        const bool phone_ok =
+            phone_battle_size(launch.match_width, launch.match_height) && long_side <= limit;
+        const bool tablet_ok = !phone && launch.match_width >= static_cast<int>(size.width) &&
+                               launch.match_height >= static_cast<int>(size.height) &&
+                               launch.match_width <= limit && launch.match_height <= limit;
+        if (!launch.match_ticks || (!phone_ok && !tablet_ok)) {
+            write_problem("A skirmish takes --resolution from 640x480 to 2048x2048.");
+            return 2;
+        }
+        runtime.frame.emplace(launch.match_width, launch.match_height);
+    }
+    runtime.terrain_map = launch.terrain_map;
+    runtime.match_ticks = launch.match_ticks;
+    runtime.seed = launch.seed;
+    runtime.trace_digest = launch.trace_digest;
+    runtime.give_orders = launch.give_orders;
+    runtime.ground.presenter = launch.ground;
+    runtime.play_demo = launch.play_demo;
+    runtime.net_record = launch.net_record;
+    runtime.folder = launch.folder;
+    runtime.mod_file = launch.mod_file;
+    runtime.check_map_side = launch.check_map_side;
+    if (!launch.mod_folder.empty()) {
+        std::error_code absolute_error;
+        const auto absolute = std::filesystem::absolute(launch.mod_folder, absolute_error);
+        runtime.mod_folder = (absolute_error ? launch.mod_folder : absolute).lexically_normal();
+    }
+    runtime.profiles = launch.profiles;
+    if (launch.clock_ms)
+        runtime.clock_ms = launch.clock_ms;
+    runtime.preferences_file = launch.preferences_file;
+    runtime.interface_language = launch.interface_language;
+    runtime.headless = launch.headless;
+    runtime.campaign_walk = launch.campaign_walk;
+    runtime.campaign_chapters = launch.campaign_chapters;
+    runtime.campaign_defeat = launch.campaign_defeat;
+    runtime.campaign_revisit = launch.campaign_revisit;
+    runtime.campaign_open_only = launch.campaign_open_only;
+    runtime.campaign_iron = launch.campaign_iron;
+    runtime.campaign_final = launch.campaign_final;
+    runtime.skip_intro = launch.skip_intro;
+    runtime.cinema.muted = launch.mute;
+    runtime.snapshot = launch.snapshot;
+    runtime.frame_limit = launch.frame_limit;
+    if (!launch.input_events.empty()) {
+        std::ifstream file(launch.input_events, std::ios::binary);
+        if (!file) {
+            write_problem(
+                "The input file " + oa::platform::path_to_utf8(launch.input_events) +
+                " could not be read."
+            );
+            return 1;
+        }
+        const std::string text{
+            std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()
+        };
+        runtime.script = read_input_script(text);
+        if (!runtime.script.problem.empty()) {
+            write_problem(runtime.script.problem);
+            return 1;
+        }
+        if ((runtime.script.sides || runtime.script.random_start_locations) &&
+            launch.terrain_map.empty()) {
+            write_problem("Skirmish settings need --terrain and --match-ticks.");
+            return 2;
+        }
+        if (!runtime.script.moves.empty() &&
+            ((!scripted_match && launch.terrain_map.empty()) || launch.give_orders ||
+             runtime.script.moves.back().tick >= launch.match_ticks.value_or(0))) {
+            write_problem(
+                "Match moves need headless ticks after the last order and no --give-orders."
+            );
+            return 2;
+        }
+    }
+    if ((runtime.script.view_unit || runtime.script.show_damage || runtime.script.select_visible) &&
+        (!launch.match_ticks || launch.snapshot.empty())) {
+        write_problem("Battle display settings need --match-ticks and --snapshot.");
+        return 2;
+    }
+    runtime.ground.view_unit = runtime.script.view_unit;
+    runtime.ground.show_damage = runtime.script.show_damage;
+    runtime.ground.select_visible = runtime.script.select_visible;
+    if (launch.match_ticks && scripted_match) {
+        // Battle steps reach the match the menus start, at their ticks.
+        MenuEvent point{};
+        for (const auto& step : runtime.script.battle) {
+            if (step.frame > *launch.match_ticks) {
+                write_problem("A battle step is after the requested match.");
+                return 2;
+            }
+            for (const auto& event : step.events) {
+                if (!headless_event(runtime, event, point) || point.kind == MenuEvent::Kind::pad ||
+                    point.kind == MenuEvent::Kind::wheel) {
+                    write_problem("A battle step takes a mouse or keyboard event in game space.");
+                    return 2;
+                }
+                runtime.ground.input.emplace_back(step.frame, point);
+            }
+        }
+    }
+    if (launch.match_ticks && !scripted_match && !launch.input_events.empty()) {
+        runtime.ground.moves = runtime.script.moves;
+        const bool setup = runtime.script.sides || runtime.script.random_start_locations;
+        if ((!setup || !runtime.script.steps.empty() || !runtime.script.moves.empty()) &&
+            (!runtime.frame || launch.snapshot.empty())) {
+            write_problem("Skirmish input needs --resolution and --snapshot.");
+            return 2;
+        }
+        MenuEvent point{};
+        for (const auto& step : runtime.script.steps) {
+            if (step.frame > 1 && step.frame > *launch.match_ticks) {
+                write_problem("The input frame is after the requested skirmish.");
+                return 2;
+            }
+            for (const auto& event : step.events) {
+                if (step.frame > 1) {
+                    const bool accepted = headless_event(runtime, event, point);
+                    const bool taken = oa::kingdoms::present::live::battle_frame_takes(
+                        static_cast<int>(point.kind)
+                    );
+                    const bool rejected =
+                        oa::kingdoms::present::live::frame_rejected(accepted, taken);
+                    if (rejected)
+                        write_problem(
+                            "A battle frame takes a mouse, keyboard or wheel event in game space."
+                        );
+                    if (rejected)
+                        return 2;
+                    runtime.ground.input.emplace_back(step.frame, point);
+                    if (point.kind == MenuEvent::Kind::move || event.has_point)
+                        runtime.ground.pointer.emplace(point.x, point.y);
+                    continue;
+                }
+                using oa::app::automation::InputKind;
+                if (!launch.play_demo.empty()) {
+                    const bool typed = event.kind == InputKind::key_down;
+                    const bool pointed = event.kind == InputKind::button_down ||
+                                         event.kind == InputKind::button_up ||
+                                         event.kind == InputKind::pointer_move;
+                    if (typed) {
+                        if (!headless_event(runtime, event, point) || point.key != menu_keys::f1) {
+                            write_problem("A playback picture takes F1 to open the playback menu.");
+                            return 2;
+                        }
+                        continue;
+                    }
+                    if (!pointed || !event.has_point || !headless_event(runtime, event, point) ||
+                        point.right || point.x < 0 || point.y < 0 ||
+                        point.x >= runtime.frame->width() || point.y >= runtime.frame->height()) {
+                        write_problem("A playback picture takes F1 and clicks inside the picture.");
+                        return 2;
+                    }
+                    continue;
+                }
+                const bool press = event.kind == InputKind::button_down;
+                if ((!press && event.kind != InputKind::pointer_move) || !event.has_point ||
+                    !headless_event(runtime, event, point) ||
+                    (press && (point.right || runtime.ground.drag_start))) {
+                    write_problem(
+                        "A skirmish snapshot takes pointer moves and one held left press in game "
+                        "space."
+                    );
+                    return 2;
+                }
+                if (press)
+                    runtime.ground.drag_start.emplace(point.x, point.y);
+                if (point.x < 0 || point.y < 0 || point.x >= runtime.frame->width() ||
+                    point.y >= runtime.frame->height()) {
+                    write_problem("The pointer is outside the skirmish desktop.");
+                    return 2;
+                }
+                runtime.ground.pointer.emplace(point.x, point.y);
+            }
+        }
+    }
+    if (runtime.folder.empty()) {
+        if (const auto named = oa::platform::environment_value("OA_KINGDOMS_GAME_DIR"))
+            runtime.folder = *named;
+    }
+    if (runtime.folder.empty())
+        runtime.problem =
+            "Kingdoms needs a game folder. Pass --game-dir, or set OA_KINGDOMS_GAME_DIR.";
+    else if (!std::filesystem::exists(runtime.folder))
+        runtime.problem =
+            "The folder " + oa::platform::path_to_utf8(runtime.folder) + " does not exist.";
+    else if (!oa::inspect_kingdoms_install(runtime.folder).present) {
+        if (runtime.check_map_side)
+            runtime.problem = "The map side check needs the full Kingdoms installation.";
+        else {
+            runtime.demo = true;
+            drive_game(runtime);
+        }
+    } else {
+        // Active for this run. An empty registration leaves the printed report unchanged.
+        std::optional<RunningExtensions> owned_online;
+        const RunningExtensions& online =
+            active_extensions != nullptr ? *active_extensions : owned_online.emplace();
+        runtime.online_table = online.table();
+        const std::string install_utf8 = oa::platform::path_to_utf8(runtime.folder);
+        const std::string player_utf8 = oa::platform::path_to_utf8(folder);
+        notify_run_paths(runtime.online_table, RunPaths{install_utf8.c_str(), player_utf8.c_str()});
+        const auto placed = oa::app::list_mods_in(folder / "Mods");
+        const auto installed = oa::kingdoms::data::mods::publish_installed(placed);
+        oa::ui::settings::set_kingdoms_mod_choices(
+            {installed.ids, installed.names, installed.details, installed.folders}
+        );
+        bind_played_profile(runtime);
+        runtime.session.folder = oa::app::recordings_folder(folder, played_mod(runtime));
+        drive_game(runtime);
+    }
+    if (!runtime.reported || runtime.failed) {
+        write_problem(
+            runtime.problem.empty() ? "Kingdoms did not reach the main menu." : runtime.problem
+        );
+        return 1;
+    }
+    return launch.match_ticks && !runtime.match_completed ? 2 : 0;
+}
+
+} // namespace runtime_calls
+
+} // namespace oa::kingdoms::app

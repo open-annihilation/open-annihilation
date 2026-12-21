@@ -1,0 +1,692 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The menu side of the Kingdoms runtime, as its runtime_*.cpp files share
+// it: the setup or book kept under a paused battle, the names those files
+// use for the screens' namespaces, and the functions more than one of them
+// calls. Those functions sit in oa::kingdoms::app::runtime_calls, a named
+// internal namespace: they are the runtime's own and no other file of the
+// game calls them. A using-directive brings the namespace into
+// oa::kingdoms::app, as an anonymous namespace is brought in, so every body
+// calls them by their plain names. A function only one file calls stays in
+// that file's anonymous namespace. Only the runtime_*.cpp files include this
+// header.
+#pragma once
+
+#include "oa/kingdoms/app/start.hpp"
+#include "oa/kingdoms/present/terrain_cache.hpp"
+#include "oa/kingdoms/ui/screens_hud.hpp"
+#include "oa/kingdoms/ui/touch.hpp"
+
+#include "oa/app/brain_match.hpp"
+#include "oa/app/mod_profile.hpp"
+#include "oa/kingdoms/data/mods/archive_mount.hpp"
+#include "oa/kingdoms/data/mods.hpp"
+#include "oa/ui/settings/settings.hpp"
+#include "oa/data/limits.hpp"
+#include "oa/data/mod_profile.hpp"
+#include "oa/data/mod_profile/games.hpp"
+#include "oa/data/mutator_library/library.hpp"
+#include "oa/data/mutators/pipeline.hpp"
+#include "oa/formats/oamut/manifest.hpp"
+#include "oa/formats/flash3/atlas.hpp"
+#include "oa/formats/tnt.hpp"
+#include "oa/platform/files.hpp"
+#include "oa/platform/machine.hpp"
+#include "oa/app/shell/platform_hooks.hpp"
+
+#include "campaign.hpp"
+#include "cinema.hpp"
+#include "game_sound.hpp"
+#include "input_script.hpp"
+#include "lan.hpp"
+#include "match_end.hpp"
+#include "match_state.hpp"
+#include "menu_controls.hpp"
+#include "oa/kingdoms/app/menu_input.hpp"
+#include "menu_panels.hpp"
+#include "run_frames.hpp"
+#include "runtime.hpp"
+#include "skirmish.hpp"
+#include "terrain.hpp"
+#include "oa/kingdoms/present/live/battle_camera.hpp"
+#include "window.hpp"
+
+#include "oa/app/shell/game_hooks.hpp"
+#include "oa/platform/preferences.hpp"
+#include "oa/base/sha256.hpp"
+#include "oa/boneyards/controls.hpp"
+#include "oa/formats/fnt.hpp"
+#include "oa/formats/gaf.hpp"
+#include "oa/formats/gui.hpp"
+#include "oa/formats/hpi.hpp"
+#include "oa/formats/tdf.hpp"
+#include "oa/formats/tsf.hpp"
+#include "oa/kingdoms/ui/text/fonts.hpp"
+#include "oa/present/drawing/copy.hpp"
+#include "oa/kingdoms/app/extension.hpp"
+#include "oa/kingdoms/present/blit.hpp"
+#include "oa/kingdoms/data/defs_sides.hpp"
+#include "oa/kingdoms/ui/gui/toolkit_access.hpp"
+#include "oa/kingdoms/ui/screens_skirmish.hpp"
+#include "oa/kingdoms/ui/screens_skirmish/dialogs.hpp"
+#include "oa/kingdoms/ui/screens_skirmish/room.hpp"
+#include "oa/kingdoms/present/output.hpp"
+#include "oa/kingdoms/present/palette.hpp"
+#include "oa/ui/engine_settings.hpp"
+#include "oa/kingdoms/present/surface.hpp"
+#include "oa/kingdoms/ui/screens_dialogs.hpp"
+#include "oa/kingdoms/ui/shell.hpp"
+#include "oa/kingdoms/media/video/player.hpp"
+#include "oa/kingdoms/ui/language.hpp"
+#include "oa/data/languages/language_pack.hpp"
+#include "oa/kingdoms/ui/screens_ingame_menus.hpp"
+#include "oa/kingdoms/session/demo.hpp"
+#include "oa/kingdoms/session/recorder.hpp"
+#include "oa/kingdoms/session/recording.hpp"
+#include "oa/kingdoms/ui/multiplayer.hpp"
+#include "oa/netgame/recorder_commands.hpp"
+#include "oa/kingdoms/ui/screens_multiplayer.hpp"
+#include "oa/app/shell/user_folder.hpp"
+#include "oa/kingdoms/ui/screens_campaign.hpp"
+#include "oa/kingdoms/ui/screens_options.hpp"
+#include "oa/kingdoms/ui/ingame_menus/settings_rows.hpp"
+#include "oa/kingdoms/ui/screens_loadsave/save_chooser.hpp"
+#include "oa/kingdoms/ui/gui/desktop_routing.hpp"
+#include "oa/kingdoms/ui/gui/list_edit.hpp"
+#include "oa/kingdoms/ui/hud/desktop.hpp"
+#include "oa/kingdoms/platform/options.hpp"
+#include "oa/platform/preferences/identity.hpp"
+#include "oa/ui/engine_settings/escape.hpp"
+#include "oa/platform/system.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
+#include <cstring>
+
+#include <algorithm>
+#include <array>
+#include <exception>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <iterator>
+#include <memory>
+#include <optional>
+#include <sstream>
+#include <span>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace oa::kingdoms::app {
+
+/// The setup or book under the match, and the last battle frame under F2.
+struct PausedBattle {
+    std::shared_ptr<MenuInput> menu;
+    oa::formats::gui::Widget panel;
+    std::unique_ptr<Campaign> story;
+    present::surface::Frame background;
+    bool room, setup;
+
+    /// Takes the menu, the panel, the book and the frame from the runtime, which
+    /// stops showing the battle.
+    explicit PausedBattle(Runtime& runtime)
+        : menu(std::move(runtime.menu)), panel(std::move(runtime.panel_root)),
+          story(std::move(runtime.story)), background(*runtime.frame), room(runtime.in_room),
+          setup(runtime.in_setup) {
+        runtime.showing_battle = false;
+    }
+
+    /// Gives the runtime back what the constructor took, and shows the battle again.
+    void restore(Runtime& runtime) {
+        runtime.menu = std::move(menu);
+        runtime.panel_root = std::move(panel);
+        runtime.story = std::move(story);
+        runtime.in_room = room;
+        runtime.in_multiplayer = room;
+        runtime.in_setup = setup;
+        runtime.showing_battle = true;
+        // The options dialog may have changed show blood while the match was paused.
+        if (runtime.battle)
+            set_battle_blood(
+                *runtime.battle, oa::kingdoms::ui::screens_options::show_blood(runtime.options)
+            );
+    }
+};
+
+namespace runtime_calls {
+
+namespace multiplayer = oa::kingdoms::ui::screens_multiplayer;
+namespace campaign = oa::kingdoms::ui::screens_campaign;
+namespace gaf = oa::formats::gaf;
+namespace fnt = oa::formats::fnt;
+namespace fonts = oa::kingdoms::ui::text::fonts;
+using campaign::Screen;
+using ui::screens_loadsave::Chooser;
+using ui::screens_loadsave::SaveMode;
+using ui::screens_loadsave::SaveRequest;
+using ui::screens_loadsave::SaveSession;
+namespace settings = oa::ui::settings;
+namespace setup = oa::kingdoms::ui::screens_skirmish;
+namespace menus = oa::kingdoms::ui::screens_ingame_menus;
+namespace battle_screens = oa::kingdoms::ui::screens_hud;
+using menus::Destination;
+namespace options = oa::kingdoms::ui::screens_options;
+namespace prefs = oa::platform::preferences;
+namespace output = oa::kingdoms::present::output;
+using oa::kingdoms::present::surface::Frame;
+
+/// The folder the main menu's picture list is read from.
+constexpr std::string_view kPictureFolder = "anims/";
+
+/// The installed solo battle menu opened from Play the Machine.
+constexpr const char* kSkirmishScreen = "battlemenusingle";
+
+// Defined in runtime.cpp.
+
+/// Keeps the problem the run reports when it ends.
+void fail(Runtime& runtime, std::string problem);
+
+/// @return the id of the mod this run plays, empty for none
+std::string played_mod(const Runtime& runtime);
+
+/// Runs Kingdoms from its launch, with the extensions the program was
+/// started with, and returns the exit status.
+int started(const Launch& launch, const RunningExtensions* active_extensions = nullptr);
+
+// Defined in runtime_present.cpp.
+
+/// Draws the picture the screen's first control names for the state it
+/// opens in: one frame of a sequence in a picture list, each of its layers.
+bool draw_background(Runtime& runtime, const oa::formats::gui::Widget& root);
+
+/// Composes a kit pixel into the game's 1-5-5-5 frame.
+void draw_pixel(void* context, int x, int y, uint8_t r, uint8_t g, uint8_t b);
+
+/// The setup dialog and its caller each occupy the whole menu canvas.
+bool setup_visible(const Runtime& runtime);
+
+/// Report and announce only the buttons that the main menu can display.
+bool main_buttons_visible(const Runtime& runtime);
+
+/// Draws the menu as it is now into `composed`: the background, then the
+/// controls in the states the pointer left them in, the help line showing
+/// its text.
+bool compose_menu(Runtime& runtime);
+
+/// A battle is about to load: the menu's figure clips and the pictures of the
+/// screens behind it go, and are read again when those screens are next drawn.
+void release_menu_pictures(Runtime& runtime);
+
+/// Puts the menu with the cursor at the pointer into the presented frame.
+bool draw_pointer(Runtime& runtime);
+
+/// The game hooks' step: steps the battle on screen.
+bool step_game(void* context);
+
+/// The game hooks' produce_frame: writes the report and the pending lines,
+/// and presents the frame in the window.
+void produce_frame(void* context);
+
+// Defined in runtime_events.cpp.
+
+/// The menu's event for a device event of a run without a window, whose
+/// points are in the game's space; false for one the menu does not take.
+bool headless_event(
+    Runtime& runtime, const oa::app::automation::InputEvent& event, MenuEvent& made
+);
+
+/// Takes one event on the main menu, a panel, a dialog or the setup.
+bool take_menu_input(Runtime& runtime, const MenuEvent& event);
+
+/// Ends the run on a main menu exit, a confirmed battle exit or a game switch.
+bool finished(const Runtime& runtime);
+
+/// The game hooks' receive_input: takes this frame's events for the menu or
+/// the battle.
+bool receive_input(void* context);
+
+// Defined in runtime_campaign.cpp.
+
+/// Paints the selected row behind its caption, across the list's template width.
+void highlight_row(Frame& frame, int32_t x_start, int32_t width, const campaign::Widget& field);
+
+/// Draws the selected chapter or dialog using the same pictures and fonts as the menu.
+bool compose_adventure(Runtime& runtime);
+
+/// The profile dialog the open book asked for.
+const char* campaign_chooser(const Runtime& runtime);
+
+/// Rebinds the desktop after a book or dialog change. Lists draw their visible rows only.
+void bind_adventure(Runtime& runtime);
+
+/// Loads the displayed chapter and its orders together.
+bool show_chapter(Runtime& runtime);
+
+/// Moves the selection in the campaign book or map list.
+bool choose_row(
+    Runtime& runtime, KingdomsListBox& list, std::string_view label, const MenuEvent& event
+);
+
+/// Hands the selected mission to the same terrain and battle owner as skirmish.
+bool start_chapter(Runtime& runtime, const char* saved = nullptr);
+
+/// Gives the adventure its keys and the toolkit's completed button clicks.
+bool adventure_input(Runtime& runtime, const MenuEvent& event);
+
+/// Covers the battle with the chapter's game information, open on its briefing.
+/// The battle is not stepped until the information closes.
+bool open_battle_briefing(Runtime& runtime);
+
+/// Names the screen the overlay is showing.
+void log_screen(Runtime& runtime);
+
+/// Walks the selected book, then the Iron Plague when both books are requested.
+bool walk_campaigns(Runtime& runtime);
+
+// Defined in runtime_frontend_host.cpp.
+
+/// Converts the install's Atlas and opens it, or says why it cannot.
+///
+/// @param runtime the running session; its install is only read
+void open_darien_atlas(Runtime& runtime);
+
+/// A battle size that is a phone's: shorter than a tablet, 393 or more on its
+/// short side and at least twice as long as it is short. 852 by 393 is one;
+/// 800 by 479 is not.
+///
+/// @param width the battle width
+/// @param height the battle height
+/// @return true for a phone-sized battle
+bool phone_battle_size(int width, int height) noexcept;
+
+/// Opens the main menu, or the earlier one; false when it cannot be opened.
+bool open_main_menu(Runtime& runtime, bool earlier);
+
+/// Restores the installed panel that owns the map or profile choice.
+void bind_caller(Runtime& runtime);
+
+/// Opens the screen that calls the network or setup map; false when it
+/// cannot be opened.
+bool open_caller(Runtime& runtime, std::string_view name, bool viewer);
+
+/// The folder the player's saved games are kept in: Saves in the folder `--user-folder` named,
+/// else Saves in the game's own folder inside the player's Open Annihilation folder.
+std::filesystem::path player_saves_folder(const Runtime& runtime, std::string_view game_id);
+
+/// Plays the film the menu session selected and records how it ended.
+bool play_menu_film(Runtime& runtime, const menu::Selection& choice);
+
+/// Open the selected resource above the menu. Keep the previous desktop
+/// until the player returns, including the first visit to the book.
+bool open_choice(Runtime& runtime, const menu::Selection& choice);
+
+/// Names the panel a battle's menu returns to: the battle room's, the
+/// campaign book's or the solo battle menu's.
+const char* battle_parent(const Runtime& runtime);
+
+/// Delivers the choice after the desktop has released the clicked button.
+bool follow_dialog(Runtime& runtime, std::string_view button);
+
+/// Shows the main menu again, with a menu input of its own.
+void main_menu(Runtime& runtime);
+
+/// Receives an installed list's second press. Headless events have a frame
+/// clock, while a pointer in a window carries the device's click count.
+bool double_click(Runtime& runtime, const MenuEvent& event, size_t child);
+
+// Defined in runtime_skirmish_host.cpp.
+
+/// Opens a room from Play the Machine or a dialog requested by the input script.
+bool open_setup(Runtime& runtime, std::string_view name);
+
+/// Puts the two `--brain-sides` seats on the sides they name.
+///
+/// Seat 1 plays the skirmish's own side and seat 2 its opponent's, numbered
+/// as the game's side list numbers them. A side the list does not have, or
+/// one with no monarch to start with, is refused before the map is read:
+/// the match says which and the run ends. Left out, the seats keep sides 0
+/// and 1.
+bool seat_brain_sides(Runtime& runtime);
+
+/// The pace a battle shares with the menus, or null for a run without a window, whose battles
+/// step at a fixed pace.
+PicturePace* live_pace(Runtime& runtime);
+
+/// Reads the installed captions shared by the battle and connection screens.
+bool prepare_captions(Runtime& runtime);
+
+/// Shows the selected instance using the list row and labels from the installed screen.
+void show_listing(Runtime& runtime);
+
+/// List internal map names, including packages whose file name differs from the map.
+/// Leave the packages out of the unit and artwork search.
+bool list_maps(Runtime& runtime);
+
+/// Both setup routes keep the chosen rules until the player leaves the room.
+KingdomsMatchSettings& solo_rules(Runtime& runtime);
+
+/// Fills the two seats and the match rules of the network room and of the room
+/// a finished match returns to. The screen gives their positions in panel
+/// coordinates, even inside a group or the map list.
+bool prepare_setup(Runtime& runtime);
+
+/// Gives ordinary desktop events to the room. Only a notification changes page.
+bool take_setup_input(Runtime& runtime, const MenuEvent& event);
+
+// Defined in runtime_skirmish_start.cpp.
+
+/// Load a skirmish bank and leave the match ready at its saved tick.
+bool resume_skirmish(Runtime& runtime, const char* path);
+
+/// Load the chosen map and seats for either Play or Restart.
+bool start_skirmish(Runtime& runtime);
+
+// Defined in runtime_match_menus.cpp.
+
+/// Opens a panel from the mounted installation, preserving the main menu.
+bool open_panel(
+    Runtime& runtime,
+    const char* name,
+    Destination next = Destination::pause,
+    oa::formats::gui::Widget* prepared = nullptr
+);
+
+/// Only the preview uses the play button under the pointer to select a panel.
+bool open_pause(Runtime& runtime);
+
+/// Restores the main menu after Previous or Resume.
+void close_panel(Runtime& runtime);
+
+/// Keeps the previous desktop until the player returns from the panel.
+void enter_panel(Runtime& runtime);
+
+// Defined in runtime_settings_overlay.cpp.
+
+/// Centres and dims the current frame beneath a shell dialog.
+void draw_overlay(const settings::Overlay& overlay, Frame& frame);
+
+/// Draw the same dialog over either a battle frame or the pause menu preview.
+bool draw_chooser(Runtime& runtime, Frame& frame);
+
+/// Keep the live session and the saved profile on the same sound and mouse choices.
+void set_game_options(
+    platform::Options& options, const oa::ui::engine_settings::EngineSettings& chosen
+);
+
+/// Writes this game's own options into the player's profile. The options
+/// were read with the whole profile when the game started, so the settings
+/// both games share are left as the profile has them now.
+void save_game_options(const Runtime& runtime);
+
+/// The F2 preview has no active map. Use the player's setup choices until
+/// the battle supplies the actual settings and map name.
+std::vector<options::Row> preview_settings(const Runtime& runtime);
+
+/// Keep the paused menu behind the dialog, with the same pointer and no click through.
+bool chooser_event(Runtime& runtime, const MenuEvent& event);
+
+/// Opens the saved games for setup, a campaign book, a paused battle or a menu preview.
+void open_chooser(Runtime& runtime, std::string_view button);
+
+/// Opens the installed options dialog on its first page.
+void open_installed_options(Runtime& runtime);
+
+/// Opens the key bindings page requested from Settings. The read failure, if
+/// any, is reported here because Settings already consumed the click.
+void open_key_bindings(Runtime& runtime);
+
+/// Routes one event to the open options dialog and closes it on OK or Cancel.
+bool take_options_dialog(Runtime& runtime, const MenuEvent& event);
+
+/// Applies the accepted settings once, when the player closes Settings on OK.
+bool take_settings_input(Runtime& runtime, const MenuEvent& event);
+
+// Defined in runtime_notices.cpp.
+
+/// Shows the installation's notices, such as a missing expansion.
+void installation_notices(Runtime& runtime, bool discovered);
+
+/// Both the opening preview and a live requester cover the last composed
+/// picture, including any panel that was already over the main menu.
+bool show_message(Runtime& runtime, const ui::screens_dialogs::Request& request);
+
+/// Shows the Iron Plague notice once on this main menu when the data is absent.
+void maybe_iron_plague_notice(Runtime& runtime);
+
+// Defined in runtime_lifecycle.cpp.
+
+/// The game hooks' create: makes the run's store and opens what the run
+/// starts on.
+bool create_game(void* context);
+
+/// Writes the run's report on the standard output.
+void write_report(const Runtime& runtime);
+
+/// Writes what clicks did since the last frame.
+void write_pending(Runtime& runtime);
+
+/// Writes the help line a pack or a change of language replaced, once, after
+/// the menu report.
+///
+/// A run with neither writes nothing, so its report stays as it was.
+void note_pack_help(Runtime& runtime);
+
+/// The game hooks' shutdown.
+void shutdown_game(void* context);
+
+/// Writes a problem to the error stream, ending it with a new line.
+void write_problem(const std::string& problem);
+
+// Defined in runtime_endgame.cpp.
+
+/// Keeps the match owner alive through scoring and the next screen selection.
+void begin_finish(Runtime& runtime, const MatchFinish& finish);
+
+/// The input file supplies observed standings. Draw the installed map once
+/// for runs without a running match's last frame.
+void resume_finish(Runtime& runtime, const SkirmishFinish& position);
+
+// Defined in runtime_recordings.cpp.
+
+/// Readies one recording for watching. The battle is always the recorded map's.
+/// @param runtime the run whose battle will show the recording
+/// @param path recording to watch
+/// @param[out] ready the recording, for start_watch
+/// @return why the recording cannot be watched, empty when it is readied
+std::string ready_watch(
+    const Runtime& runtime,
+    const std::filesystem::path& path,
+    std::unique_ptr<oa::kingdoms::session::demo::Watch>& ready
+);
+
+/// Opens the battle that plays the readied recording.
+/// @param[in,out] runtime the run, which keeps the recording while its battle is open
+/// @param watch the recording
+/// @return why the battle could not start, empty when it is on screen
+std::string
+start_watch(Runtime& runtime, std::unique_ptr<oa::kingdoms::session::demo::Watch> watch);
+
+/// Fills a row of the Recordings screen from its file.
+/// @param[in,out] item the row, whose file is set
+void describe_listed(multiplayer::Recording& item);
+
+/// Fills in the map picture of the recording the Recordings screen shows.
+/// @param context the run, as the session's owner
+/// @param[in,out] item the recording, whose map is named
+void picture_listed(void* context, multiplayer::Recording& item);
+
+/// Starts the recording chosen on the Recordings screen.
+/// @param context the run, as the session's owner
+/// @param path recording chosen on the Recordings screen
+/// @return why the recording could not be played, empty when its battle is open
+std::string watch_recording(void* context, const std::filesystem::path& path);
+
+/// Leaves the recording. The Recordings screen returns when it started the
+/// battle, and the main menu otherwise.
+/// @param[in,out] runtime the run whose battle plays the recording
+/// @param problem why the recording stopped by itself, for the Recordings screen to show
+bool stop_watching(Runtime& runtime, std::string problem = {});
+
+/// Draws the playback menu over the frozen battle and routes its buttons.
+bool open_playback_menu(Runtime& runtime);
+
+// Defined in runtime_netgame.cpp.
+
+/// Names the battle room's panel: a battle the War Room launched meets in
+/// the online room, every other network game in the plain one.
+///
+/// @param runtime the run
+/// @return the panel's file name without its folder
+const char* room_panel(const Runtime& runtime);
+
+/// Opens the battle room's panel, or opens it again after a choice in the
+/// room. The online room comes from the lobby, with the line the player is
+/// typing kept in its chat field.
+///
+/// @param[in,out] runtime the run
+/// @return false when the panel cannot be opened; an installation without the
+///         online room ends the launch and shows the War Room instead
+bool open_room(Runtime& runtime);
+
+/// Opens what lies under a map or address dialog.
+///
+/// @param[in,out] runtime the run
+/// @return false when the panel cannot be opened
+bool close_room_dialog(Runtime& runtime);
+
+/// Ends a battle the War Room launched, wherever it stands: the search for
+/// its host, its open room or the battle itself. Every way out of a launch
+/// comes through here, so none leaves a room or a route behind.
+///
+/// @param[in,out] runtime the run
+/// @return what the launch's route reports as it is removed
+WarRoomLaunchEnd end_launch(Runtime& runtime);
+
+/// Leaves the War Room and any battle it launched.
+///
+/// @param[in,out] runtime the run
+void leave_online(Runtime& runtime);
+
+/// Shows the War Room again after a launched battle or its room.
+///
+/// @param[in,out] runtime the run
+void show_war_room(Runtime& runtime);
+
+/// Report failed connections in the browser, or in the War Room for a battle
+/// it launched. Automated starts also fail the run.
+bool connection_error(Runtime& runtime, std::string problem);
+
+/// Takes the line typed in the battle room. `.record` stays on this machine.
+bool take_room_line(Runtime& runtime);
+
+/// Keeps the same connection from Update through Join, and while waiting for a guest.
+bool connect_room(
+    Runtime& runtime,
+    MenuAction action,
+    std::string_view address = {},
+    const multiplayer::HostedGame* hosted = nullptr
+);
+
+/// Drives a battle the War Room launched: takes the launch the extension
+/// hands over, opens its room at the launch's address on the interface
+/// this run binds, and looks for the host when this machine joins. The
+/// players make ready and start in the room themselves; only a scripted
+/// match is taken to the start. The battle itself is left playing; leaving
+/// it ends the launch in return_from_battle. A battle whose fixed tick
+/// count ran inside the room's start leaves the same way once no live
+/// battle is showing.
+///
+/// @param[in,out] runtime the run
+/// @return true when the frame changed
+bool drive_war_room_launch(Runtime& runtime);
+
+/// A scripted match spends no frame budget while waiting for the other process.
+bool poll_room(Runtime& runtime);
+
+/// Shows the chat lines the other players have sent to the online room.
+///
+/// @param[in,out] runtime the run
+/// @return true when a line arrived
+bool take_room_chat(Runtime& runtime);
+
+/// Sends the line typed in the online room and shows it to its writer.
+///
+/// @param[in,out] runtime the run
+/// @return true when the frame changed
+bool send_room_chat(Runtime& runtime);
+
+/// Leaves an open battle room by its Previous button or Escape: to the War
+/// Room when the War Room launched it, otherwise to the main menu.
+///
+/// @param[in,out] runtime the run
+void leave_panel(Runtime& runtime);
+
+/// Gives the War Room's screens an event that only they take: the secondary
+/// button, the wheel or typed text.
+/// @return true when the screen is to be drawn again
+bool take_war_room_input(Runtime& runtime, const MenuEvent& event);
+
+// Defined in runtime_play_host.cpp.
+
+/// Gives the battle the menu pointer's place.
+void take_menu_pointer(Runtime& runtime);
+
+/// Keep the loaded match and its input coordinates until the player leaves the field.
+void enter_battle(Runtime& runtime, std::shared_ptr<LiveBattle> battle);
+
+/// Release the battle before its room, which owns the active match records.
+void release_battle(Runtime& runtime);
+
+/// Return to the connection screen, setup or the chapter book. A battle
+/// the War Room launched returns to the War Room instead: its room is
+/// released and the extension removes the launch's route, here, so every
+/// way out of such a battle (its end, leaving it, the other player going)
+/// comes through this one place.
+bool return_from_battle(Runtime& runtime);
+
+// Defined in runtime_touch.cpp.
+
+/// Rewrites an event into an installed key. True when the overlay keeps it.
+bool issue_command(Runtime& runtime, MenuEvent& event, const char* command);
+
+/// Shows the touch or pad overlay and rewrites a hit into the battle's input.
+/// @return true when the overlay consumed the event
+bool route_battle_touch(Runtime& runtime, MenuEvent& event);
+
+// Defined in runtime_pad.cpp.
+
+/// Takes a gamepad button on a menu, as on Total Annihilation's 640x480
+/// menus: the D-pad and the bumpers move the focus, which brings the pointer
+/// to the control as a mouse would, A clicks the focused control (with none,
+/// it focuses the first), B is Escape and Start is Enter. A list takes up and
+/// down on its rows and a slider left and right on its steps, as the
+/// keyboard's arrows do.
+///
+/// @return what the menu did, or none for a button or a screen left to the
+///     existing handling (the battle, the open Open Annihilation dialogs)
+std::optional<bool> take_pad_menu(Runtime& runtime, const MenuEvent& event);
+
+// Defined in runtime_language.cpp.
+
+/// Shows the menu's words in the language the player chose. Open menus are
+/// built again, since their captions were looked up when they opened.
+void change_interface_language(Runtime& runtime, const std::string& choice);
+
+// Defined in runtime_map_side_check.cpp.
+
+/// Writes a map past 1280 cells into the mod folder and asks the map picker.
+///
+/// Called from create_game when `--check-map-side` was given. The line is
+/// reported once and the menu is not opened.
+bool run_map_side_check(Runtime& runtime);
+
+} // namespace runtime_calls
+
+using namespace runtime_calls;
+
+} // namespace oa::kingdoms::app

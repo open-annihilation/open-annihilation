@@ -1,0 +1,338 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The run's life in the shell's game hooks: creating the game, the report
+// and pending lines it writes, and shutting it down.
+
+#include "runtime_calls.hpp"
+
+namespace oa::kingdoms::app {
+
+namespace runtime_calls {
+
+bool create_game(void* context) {
+    auto& runtime = *static_cast<Runtime*>(context);
+    // The keys folder is a root even before Keys.tdf exists, so the first save
+    // is what the next battle in this session reads.
+    const bool custom = !runtime.custom_keys.empty();
+    if (runtime.mod_folder.empty() && !custom)
+        runtime.store = std::make_unique<oa::AssetStore>(runtime.folder);
+    else {
+        std::vector<std::filesystem::path> roots;
+        if (custom)
+            roots.push_back(runtime.custom_keys.parent_path());
+        if (!runtime.mod_folder.empty())
+            roots.push_back(runtime.mod_folder);
+        roots.push_back(runtime.folder);
+        runtime.store = std::make_unique<oa::AssetStore>(std::move(roots));
+    }
+    auto plan = oa::kingdoms_discovery_plan();
+    const auto& game = oa::platform::kingdoms();
+    if (runtime.demo) {
+        runtime.title = game.demo_name;
+        runtime.version = "v2.0 Demo";
+        plan.hpi_pattern = game.demo_archive.file_name;
+        plan.ufo_pattern.clear();
+        plan.signature_key = "demo.key";
+    }
+    // The full game leaves a neighbouring demo archive out of *.HPI. A profile's
+    // installation archives are mounted in their slot. A missing one stops the start.
+    oa::kingdoms::data::mods::KingdomsArchiveMount mount{
+        .demo = runtime.demo,
+        .demo_archive = game.demo_archive.file_name,
+        .profile = runtime.profile.get(),
+        .profile_file = runtime.profile_file,
+        .store = runtime.store.get(),
+        .archives_mounted = &runtime.archives_mounted,
+        .reject = [](void* context,
+                     const std::string& text) { fail(*static_cast<Runtime*>(context), text); },
+        .reject_context = &runtime,
+    };
+    if (!oa::kingdoms::data::mods::take_kingdoms_archives(plan, mount))
+        return false;
+    if (runtime.demo && runtime.archives_mounted == 0) {
+        fail(runtime, "This folder does not hold a Kingdoms installation.");
+        return false;
+    }
+    if (!runtime.play_demo.empty() && !std::filesystem::is_regular_file(runtime.play_demo)) {
+        fail(
+            runtime,
+            "The recording " + oa::platform::path_to_utf8(runtime.play_demo) + " could not be read."
+        );
+        return false;
+    }
+    if (!runtime.play_demo.empty()) {
+        const auto read = oa::kingdoms::session::recording::read_file(runtime.play_demo);
+        const auto choice = oa::kingdoms::session::recording::play_choice(read);
+        if (choice.stop)
+            return (fail(runtime, choice.problem), false);
+        const auto problem = ready_watch(runtime, runtime.play_demo, runtime.watch);
+        if (!problem.empty())
+            return (fail(runtime, problem), false);
+        // A run counted in ticks plays that far and stops. Any other run
+        // opens the battle over the main menu once the window is ready.
+        if (runtime.match_ticks)
+            runtime.terrain_map = runtime.watch->map;
+        else
+            runtime.terrain_map.clear();
+    }
+    runtime.sound = std::make_unique<GameSound>();
+    runtime.cinema.sound_device = runtime.sound.get();
+    const bool play_sound =
+        !runtime.cinema.muted &&
+        (!runtime.headless || oa::platform::environment_value("SDL_AUDIO_DRIVER") == "dummy");
+    if (const auto* profile = settings::current_request().profile)
+        runtime.preferences_file = *profile;
+    if (runtime.preferences_file || !runtime.headless || play_sound) {
+        auto file = runtime.preferences_file.value_or(prefs::default_file());
+        if (runtime.demo && !runtime.preferences_file)
+            file = file.parent_path() / game.demo_bundle_id / file.filename();
+        if (!runtime.headless)
+            runtime.preferences_file = file;
+        runtime.options.restore(prefs::load(file));
+    }
+    show_interface_language(runtime);
+    if (play_sound)
+        runtime.sound->open(*runtime.store, runtime.options);
+    if (runtime.check_map_side)
+        return run_map_side_check(runtime);
+    if (!runtime.terrain_map.empty()) {
+        // The skirmish screen applies FavoriteUnitsPerPlayer from its own options
+        // section (menu_panels.cpp). A --terrain start is not that screen, so the
+        // ordinary path keeps the standard pool. The castle budget check is the
+        // one caller that asks for the heavy pool, through its preferences file.
+        const auto castle = oa::platform::environment_value("OA_CASTLE_CHECK");
+        if (castle && *castle == "1") {
+            const auto units = runtime.options.clamped_dword(
+                "GameOptions", "FavoriteUnitsPerPlayer", 20, 500, 150
+            );
+            runtime.skirmish_rules.unit_modulus = static_cast<int32_t>(units);
+            runtime.skirmish_rules.favorite_units = static_cast<int32_t>(units);
+        }
+        if (runtime.script.random_start_locations)
+            runtime.skirmish_rules.random_start_locations = *runtime.script.random_start_locations;
+        if (!seat_brain_sides(runtime))
+            return false;
+        // The menu's battle reads the order button from the same preference.
+        runtime.ground.left_click_orders =
+            runtime.options.flag("InterfaceOptions", "UseLeftClickIface", true);
+        runtime.problem = check_terrain(
+            runtime.keyboard,
+            *runtime.store,
+            runtime.terrain_map,
+            !runtime.snapshot.empty(),
+            runtime.match_ticks,
+            runtime.frame,
+            runtime.terrain_report,
+            runtime.match_completed,
+            runtime.seed,
+            runtime.trace_digest,
+            nullptr,
+            runtime.give_orders,
+            &runtime.ground,
+            nullptr,
+            runtime.script.sides ? &*runtime.script.sides : nullptr,
+            nullptr,
+            runtime.sound.get(),
+            &runtime.skirmish_rules,
+            runtime.options.language(),
+            nullptr,
+            runtime.profile.get(),
+            runtime.mutators,
+            runtime.mutators_folder,
+            runtime.no_mutators,
+            runtime.launch != nullptr ? std::string_view{runtime.launch->brain_match}
+                                      : std::string_view{},
+            runtime.user_folder,
+            runtime.terrain_map,
+            runtime.launch != nullptr ? std::string_view{runtime.launch->brain_levels}
+                                      : std::string_view{},
+            runtime.watch.get(),
+            options::show_blood(runtime.options)
+        );
+        if (!runtime.problem.empty())
+            return false;
+        // F2 arrives later, through the same menu event a player's key takes.
+        if (!runtime.play_demo.empty())
+            runtime.showing_battle = true;
+        return true;
+    }
+    if (!open_main_menu(runtime, runtime.script.earlier_menu))
+        return false;
+    if (runtime.finish)
+        begin_finish(runtime, *runtime.finish);
+    else if (runtime.script.skirmish)
+        resume_finish(runtime, *runtime.script.skirmish);
+    else if (
+        !runtime.script.setup.empty() && (!open_setup(runtime, runtime.script.setup) ||
+                                          !compose_menu(runtime) || !draw_pointer(runtime))
+    )
+        return false;
+    if (!runtime.headless) {
+        runtime.window = std::make_unique<Window>();
+        const auto size = runtime.overlay.viewport();
+        runtime.window->open(runtime.title.data(), size.x, size.y, window_display(runtime));
+        if (const auto saved = options::saved_size(runtime.options))
+            runtime.window->resize(*saved);
+        runtime.opened_size = runtime.window->size();
+        if (runtime.hardware_cursor && !draw_pointer(runtime))
+            return false;
+    }
+    auto& cinema = runtime.cinema;
+    cinema.window = runtime.window.get();
+    cinema.open_menu = [&runtime](const char* name) {
+        if (!same_name(name, "MainMenu1.gui"))
+            throw std::runtime_error("Unknown movie destination.");
+        if (!open_main_menu(runtime, false))
+            throw std::runtime_error(runtime.problem);
+        runtime.sound->menu();
+    };
+    if (!runtime.match && !runtime.skip_intro && !runtime.demo && !runtime.script.earlier_menu) {
+        auto movies = cinema.screens(*runtime.store);
+        (void)movies.video_play_bink(ui::screens_movies::logo_movie);
+        if (cinema.failure)
+            std::rethrow_exception(cinema.failure);
+        runtime.intro_played = !cinema.film.empty();
+        if (runtime.intro_played)
+            runtime.pending.push_back(cinema.film + " finished. MainMenu1.gui");
+    }
+    if (!cinema.quit)
+        runtime.sound->menu();
+    if (!runtime.script.dialog.empty()) {
+        const auto& script = runtime.script;
+        return show_message(runtime, {script.dialog, script.message, script.language}) &&
+               draw_pointer(runtime);
+    }
+    if (runtime.campaign_walk && !walk_campaigns(runtime))
+        return false;
+    if (runtime.watch) {
+        if (auto problem = start_watch(runtime, std::move(runtime.watch)); !problem.empty())
+            return (fail(runtime, std::move(problem)), false);
+    }
+    return true;
+}
+
+void write_report(const Runtime& runtime) {
+    if (!runtime.map_side_report.empty()) {
+        std::cout << runtime.map_side_report << '\n' << std::flush;
+        return;
+    }
+    std::cout << runtime.title << '\n' << "Archives mounted: " << runtime.archives_mounted << '\n';
+    if (!runtime.terrain_map.empty()) {
+        std::cout << runtime.terrain_report << std::flush;
+        return;
+    }
+    if (runtime.match)
+        return;
+    oa::kingdoms::ui::shell::write_menu(std::cout, runtime.screen);
+    std::cout << "Background: " << runtime.background << ", " << runtime.frame->width() << 'x'
+              << runtime.frame->height() << '\n';
+    for (const std::string& line : runtime.controls)
+        std::cout << line << '\n';
+    if (main_buttons_visible(runtime))
+        for (const auto& button : runtime.overlay.controls().controls)
+            std::cout << "OA button oa." << button.name << " " << button.label << " "
+                      << button.rect.x << "," << button.rect.y << " " << button.rect.width << "x"
+                      << button.rect.height << '\n';
+    if (!runtime.intro_played)
+        std::cout << "The intro is not played.\n";
+    if (runtime.demo)
+        std::cout << "The demo can load skirmish and campaign data. The full game adds more "
+                     "maps, missions, units and multiplayer.\n";
+    else
+        std::cout << "The main menu shows its background picture, its controls and the pointer. "
+                     "Options and Exit show themselves pressed while held, the help line names the "
+                     "control under the pointer, and Exit ends the game. Play the Machine opens "
+                     "skirmish setup. Credits plays over the menu.\n";
+    if (runtime.window)
+        std::cout << "The frame is presented in the window.\n";
+    else
+        std::cout << "The frame is not presented: this run has no window.\n";
+    std::cout << "The main menu is ready.\n" << std::flush;
+}
+
+void write_pending(Runtime& runtime) {
+    for (const std::string& line : runtime.pending)
+        std::cout << line << '\n';
+    std::cout << std::flush;
+    runtime.pending.clear();
+}
+
+void note_pack_help(Runtime& runtime) {
+    const bool changed = runtime.note_help && !runtime.showing_battle;
+    if (!runtime.menu || (!ui::language::pack_active() && !changed))
+        return;
+    const std::string& help = runtime.menu->help_text();
+    if (help.empty() || help == runtime.reported_help)
+        return;
+    runtime.reported_help = help;
+    std::cout << "Help line: " << help << '\n' << std::flush;
+}
+
+void shutdown_game(void* context) {
+    auto& runtime = *static_cast<Runtime*>(context);
+    // A battle still playing borrows its room's records, which the snapshot
+    // below may draw. The room goes with the run then.
+    if (!runtime.battle)
+        leave_online(runtime);
+    else if (runtime.in_war_room)
+        leave_war_room(runtime.online_table);
+    shutdown_extensions(runtime.online_table);
+    if (runtime.story && runtime.story->journal.screen == Screen::movie)
+        runtime.cinema.end_chapter();
+    // Exit clicked before the first frame still reports the menu it reached.
+    if (!runtime.reported && runtime.menu && finished(runtime)) {
+        write_report(runtime);
+        runtime.reported = true;
+    }
+    if (runtime.reported)
+        write_pending(runtime);
+    if (runtime.panels) {
+        runtime.panels->finish_movie();
+    }
+    if (runtime.window)
+        runtime.window->close();
+    // A window's snapshot is taken on the last of the frames asked for; a
+    // run that ended before it writes none, and says so.
+    if (runtime.window && runtime.reported && !runtime.snapshot.empty() && runtime.frame_limit &&
+        runtime.frames_drawn < *runtime.frame_limit)
+        std::cout << "The run ended after " << runtime.frames_drawn << " of "
+                  << *runtime.frame_limit << " frames: no snapshot is written.\n"
+                  << std::flush;
+    // A run without a window writes the frame it ends on in the window's
+    // colours.
+    if (runtime.headless && runtime.reported && !runtime.snapshot.empty()) {
+        const auto& frame = !runtime.showing_battle && setup_visible(runtime) && runtime.composed
+                                ? *runtime.composed
+                                : *runtime.frame;
+        const auto& pixels = runtime.ground.pixels;
+        const bool written = (pixels.empty() || runtime.paused ||
+                              (runtime.battle && battle_menu_open(*runtime.battle)))
+                                 ? output::write_snapshot(runtime.snapshot, frame)
+                                 : output::write_picture(
+                                       runtime.snapshot,
+                                       frame.width(),
+                                       frame.height(),
+                                       reinterpret_cast<const uint8_t*>(pixels.data()),
+                                       static_cast<std::size_t>(frame.width()) * sizeof(uint32_t)
+                                   );
+        if (!written) {
+            fail(
+                runtime,
+                "The snapshot could not be written to " +
+                    oa::platform::path_to_utf8(runtime.snapshot) + "."
+            );
+            runtime.failed = true;
+        }
+    }
+}
+
+void write_problem(const std::string& problem) {
+    std::cerr << problem;
+    if (problem.empty() || problem.back() != '\n')
+        std::cerr << '\n';
+}
+
+} // namespace runtime_calls
+
+} // namespace oa::kingdoms::app

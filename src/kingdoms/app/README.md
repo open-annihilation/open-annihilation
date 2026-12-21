@@ -4,6 +4,10 @@ Starts Kingdoms from its installation, mounts its archives, opens the main menu,
 
 Target `oa-kingdoms-app`, header `oa/kingdoms/app/start.hpp`, namespace `oa::kingdoms::app`.
 
+## The runtime's files
+
+The menu side of the runtime is split by job into files named as the other game's runtime files are: `src/runtime.cpp` (the runtime, its game hooks and the start from a launch), `src/runtime_startup.cpp` (the command line and the options honoured), `src/runtime_present.cpp` (composing and presenting the menu frame), `src/runtime_events.cpp` (the menu's events), `src/runtime_campaign.cpp` (the campaign book and its chapters), `src/runtime_frontend_host.cpp` (the main menu and the screens it calls), `src/runtime_skirmish_host.cpp` (the skirmish setup room), `src/runtime_skirmish_start.cpp` (starting or resuming a skirmish), `src/runtime_match_menus.cpp` (the battle's panels and F2 menu), `src/runtime_settings_overlay.cpp` (the settings over the game and their dialogs), `src/runtime_notices.cpp`, `src/runtime_lifecycle.cpp` (create, report, shutdown), `src/runtime_endgame.cpp`, `src/runtime_recordings.cpp`, `src/runtime_netgame.cpp` (the local room and the War Room launch), `src/runtime_play_host.cpp` (entering and leaving a battle), `src/runtime_touch.cpp`, `src/runtime_pad.cpp`, `src/runtime_language.cpp` and `src/runtime_map_side_check.cpp`. The functions more than one of them calls are declared in `src/runtime_calls.hpp`, in the internal namespace `oa::kingdoms::app::runtime_calls`. The window is `src/window.cpp`, its events `src/window_events.cpp`, and the parts both reach `src/window_parts.hpp`.
+
 ## Full game
 
 For the single-archive edition, see [Kingdoms demo](#kingdoms-demo).

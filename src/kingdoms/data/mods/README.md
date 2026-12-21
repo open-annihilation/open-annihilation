@@ -5,7 +5,7 @@ folder. The engine holds no list of mods. Target `oa-kingdoms-data-mods`,
 header `oa/kingdoms/data/mods.hpp`, namespace `oa::kingdoms::data::mods`.
 
 `publish_installed` reads those folders' `oamod.yaml` files and remembers
-the rows. It is called from `src/kingdoms/app/src/app.cpp` (`started`),
+the rows. It is called from `src/kingdoms/app/src/runtime.cpp` (`started`),
 which passes the spans to `set_kingdoms_mod_choices`. A profile the loader
 refuses is left out. Nothing writes `oamod.yaml`.
 
