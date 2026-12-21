@@ -11,6 +11,7 @@
 #include "oa/platform/system.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <iostream>
 #include <string>
 #include <string_view>
@@ -136,6 +137,33 @@ void note_library_tabs(const kit::DisplayList& list, const library::Library& mod
     }
     std::cout << "Library mods " << mods << '\n';
     std::cout << "Library maps " << maps << '\n';
+}
+
+/// Writes where an open dialog and its controls lie, in the window's pixels.
+///
+/// The native window check presses and measures them there. A shipped run
+/// writes nothing.
+///
+/// @param name the dialog's screen
+/// @param canvas what it is laid out on
+/// @param place its place there
+/// @param list its controls, in its own points
+void note_dialog_place(
+    std::string_view name,
+    const kit::Viewport& canvas,
+    const kit::Rect& place,
+    const kit::DisplayList& list
+) {
+    if (!library_notes_requested())
+        return;
+    std::cout << "Dialog " << name << ' ' << canvas.width << 'x' << canvas.height << " scale "
+              << canvas.scale_percent << " at " << place.x << ' ' << place.y << ' ' << place.width
+              << ' ' << place.height << '\n';
+    for (const kit::Control& control : list.controls) {
+        const kit::Rect at = kit::to_canvas(control.rect, canvas.scale_percent);
+        std::cout << "Dialog control " << control.name << ' ' << place.x + at.x << ' '
+                  << place.y + at.y << ' ' << at.width << ' ' << at.height << '\n';
+    }
 }
 
 } // namespace
@@ -289,6 +317,63 @@ void Overlay::open_menu(const char* name, kit::Point size, kit::Point shift) {
         );
 }
 
+void Overlay::place_in(const kit::Viewport& window) {
+    if (window.width <= 0 || window.height <= 0)
+        return;
+    const auto same = [&](const kit::Viewport& now) {
+        return now.width == window.width && now.height == window.height &&
+               now.density == window.density && now.safe.left == window.safe.left &&
+               now.safe.top == window.safe.top && now.safe.right == window.safe.right &&
+               now.safe.bottom == window.safe.bottom;
+    };
+    if (window_ && same(*window_))
+        return;
+    window_ = window;
+    lay_out_dialog();
+}
+
+void Overlay::measure() {
+    kit::Viewport canvas;
+    canvas.width = viewport_.x;
+    canvas.height = viewport_.y;
+    canvas_ = kit::layer_viewport(
+        window_.value_or(canvas),
+        settings_open_ ? settings_->interface_percent() : display_.interface_percent
+    );
+    room_ = kit::frame_of(canvas_);
+}
+
+void Overlay::centre(kit::Point size) {
+    place_ = kit::to_canvas({0, 0, size.x, size.y}, canvas_.scale_percent);
+    const auto& safe = canvas_.safe;
+    place_.x = safe.left + (canvas_.width - safe.left - safe.right - place_.width) / 2;
+    place_.y = safe.top + (canvas_.height - safe.top - safe.bottom - place_.height) / 2;
+    ++revision_;
+    note_dialog_place(screen_.id, canvas_, place_, list_);
+}
+
+void Overlay::lay_out_dialog() {
+    if (settings_open_)
+        place_settings();
+    else if (question_)
+        place_prompt();
+    else if (iron_notice_)
+        place_iron_notice();
+    else if (model_)
+        layout();
+}
+
+void Overlay::place_settings() {
+    measure();
+    const auto size = settings_->resize(room_.size_class);
+    list_ = settings_->layout();
+    centre(size);
+}
+
+kit::Point Overlay::dialog_point(int x, int y) const noexcept {
+    return kit::to_points({x - place_.x, y - place_.y}, canvas_.scale_percent);
+}
+
 void Overlay::show_menu() {
     model_.reset();
     settings_open_ = false;
@@ -404,8 +489,8 @@ bool Overlay::refresh_settings(bool close) {
     if (close) {
         display_ = settings_->display();
         show_menu();
-    } else
-        list_ = settings_->layout();
+    } else if (settings_->take_redraw())
+        place_settings();
     return true;
 }
 
@@ -507,6 +592,8 @@ bool Overlay::answer_library_prompt(kit::QuestionAnswer answer) {
 }
 
 bool Overlay::answer(kit::QuestionAnswer answer) {
+    if (answer.action != kit::QuestionAction::none)
+        ++revision_;
     if (answer.action == kit::QuestionAction::answered) {
         if (library_prompt_)
             return answer_library_prompt(answer);
@@ -523,12 +610,13 @@ bool Overlay::answer(kit::QuestionAnswer answer) {
 
 void Overlay::place_prompt() {
     auto& prompt = *question_;
+    measure();
     question_fonts_.modern = fonts_.get();
-    prompt.size_class = question_fonts_.size_class = kit::size_class_of(viewport_.x, viewport_.y);
+    prompt.size_class = question_fonts_.size_class = room_.size_class;
     const auto placed = kit::place_question(prompt, &question_fonts_);
     question_height_ = placed.height;
-    origin_ = {(viewport_.x - placed.width) / 2, (viewport_.y - placed.height) / 2};
     list_ = kit::question_list(prompt, &question_fonts_);
+    centre({placed.width, placed.height});
 }
 
 void Overlay::notice(const char* id, std::string title, std::string body, bool offer_folder) {
@@ -592,15 +680,24 @@ bool Overlay::handle(Action action) {
         screen_.id = "oa_settings";
         if (!settings_)
             settings_ = std::make_unique<SettingsDialog>();
-        settings_open_ = true;
+        measure();
         const std::string_view panel(menu_.id);
         const engine_settings::GameState game{
             .in_game = request_.during_match,
             .shared_game = request_.during_match &&
                            (panel == "f2menumultiplayer" || panel == "multiplayerexitmenu")
         };
-        settings_->open(viewport_, fonts_.get(), details, request_, hooks, game, devices);
-        return refresh_settings(false);
+        // The window's own size, which the Screen size row shows while none is chosen.
+        const auto points = [&](int32_t pixels) {
+            return static_cast<int32_t>(std::lround(static_cast<float>(pixels) / canvas_.density));
+        };
+        const kit::Point window{points(canvas_.width), points(canvas_.height)};
+        settings_->open(
+            room_.size_class, window, fonts_.get(), details, request_, hooks, game, devices
+        );
+        settings_open_ = true;
+        place_settings();
+        return true;
     }
     if (action == Action::confirm_switch) {
         screen_.id = "oa_confirm_switch";
@@ -654,14 +751,13 @@ void Overlay::load_packages(bool focus_search) {
 }
 
 void Overlay::layout() {
-    const auto frame = kit::frame_of({viewport_.x, viewport_.y});
-    const auto size = library::window_size(frame);
-    origin_ = {(viewport_.x - size.x) / 2, (viewport_.y - size.y) / 2};
+    measure();
     kit::Fonts fonts;
     fonts.modern = fonts_.get();
-    fonts.size_class = frame.size_class;
-    list_ = library::library_layout(*model_, state_, frame, fonts);
+    fonts.size_class = room_.size_class;
+    list_ = library::library_layout(*model_, state_, room_, fonts);
     kit::focus_opened(state_.interaction, list_, false);
+    centre(library::window_size(room_));
 }
 
 bool Overlay::update() {
@@ -754,35 +850,31 @@ bool Overlay::pad(PadButton button) {
 }
 
 bool Overlay::pointer(library::PointerKind kind, int x, int y) {
+    const kit::Point point = dialog_point(x, y);
     if (settings_open_)
-        return refresh_settings(settings_->pointer(kind, x, y));
+        return refresh_settings(settings_->pointer(kind, point.x, point.y));
     if (question_) {
-        const kit::Point point{x - origin_.x, y - origin_.y};
         const auto handle_pointer = kind == library::PointerKind::down ? kit::question_pointer_down
                                     : kind == library::PointerKind::up ? kit::question_pointer_up
                                                                        : kit::question_pointer_move;
         return answer(handle_pointer(*question_, point, question_height_, &question_fonts_));
     }
     if (iron_notice_) {
-        const kit::Point point{x - origin_.x, y - origin_.y};
         const auto handle_pointer = kind == library::PointerKind::down ? kit::notice_pointer_down
                                     : kind == library::PointerKind::up ? kit::notice_pointer_up
                                                                        : kit::notice_pointer_move;
         return take_notice(handle_pointer(*iron_notice_, point, notice_height_));
     }
-    return take(
-        library::library_pointer(*model_, state_, list_, kind, 1, {x - origin_.x, y - origin_.y}, 0)
-    );
+    return take(library::library_pointer(*model_, state_, list_, kind, 1, point, 0));
 }
 
 bool Overlay::wheel(int x, int y, float notches) {
+    const kit::Point point = dialog_point(x, y);
     if (settings_open_)
-        return refresh_settings(settings_->wheel(x, y, notches));
+        return refresh_settings(settings_->wheel(point.x, point.y, notches));
     if (!model_ || question_)
         return false;
-    return take(
-        library::library_wheel(*model_, state_, list_, {x - origin_.x, y - origin_.y}, notches)
-    );
+    return take(library::library_wheel(*model_, state_, list_, point, notches));
 }
 
 bool Overlay::settings_shortcut() {
@@ -845,14 +937,22 @@ void Overlay::show_iron_plague_notice() {
          )),
          false}
     );
+    place_iron_notice();
+}
+
+void Overlay::place_iron_notice() {
+    measure();
     kit::Fonts fonts;
-    // The face is read while the notice is placed, so it is set in that call.
-    notice_height_ = (fonts.modern = fonts_.get(), kit::place_notice(*iron_notice_, &fonts)).height;
-    origin_ = {120, 130};
+    fonts.modern = fonts_.get();
+    iron_notice_->size_class = fonts.size_class = room_.size_class;
+    notice_height_ = kit::place_notice(*iron_notice_, &fonts).height;
     list_ = kit::notice_list(*iron_notice_, &fonts);
+    centre({kit::metrics_of(room_.size_class).notice_width, notice_height_});
 }
 
 bool Overlay::take_notice(kit::NoticeAction action) {
+    if (action != kit::NoticeAction::none)
+        ++revision_;
     if (action == kit::NoticeAction::closed)
         show_menu();
     return true;

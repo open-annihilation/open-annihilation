@@ -31,6 +31,15 @@ struct Window::Parts {
     std::unique_ptr<SDL_Cursor, decltype(&SDL_DestroyCursor)> cursor{nullptr, SDL_DestroyCursor};
     oa::app::RendererHost host{};
     oa::app::TiledTexture texture{};
+    /// The dialog's picture, and the revision of it the texture holds.
+    oa::app::TiledTexture dialog{};
+    std::optional<uint64_t> dialog_revision{};
+    /// The game's cursor over a dialog.
+    std::unique_ptr<SDL_Texture, decltype(&SDL_DestroyTexture)> pointer{
+        nullptr, SDL_DestroyTexture
+    };
+    /// Where the last pointer event was, in the window's own pixels.
+    std::optional<oa::ui::kit::Point> pointer_at{};
     /// SDL subsystems opened by this window, including those shared with the shell.
     SDL_InitFlags subsystems{};
     /// True from open() until SDL_Quit() finishes the session this window started.
@@ -52,6 +61,16 @@ struct Window::Parts {
     /// Whether the pixel-art scale mode works, probed once on a renderer
     /// that is not SDL's software renderer.
     bool pixelart_works();
+
+    /// Draws a dialog and the cursor over the frame, in the window's pixels.
+    ///
+    /// @param layer the dialog
+    /// @param frame where the frame is drawn, in the window's pixels
+    /// @param frame_width the frame's width, in its own pixels
+    void draw_dialog(const DialogLayer& layer, const SDL_FRect& frame, int frame_width);
+
+    /// Destroys every texture made on the renderer.
+    void drop_textures() noexcept;
 
     /// Makes the renderer again after a lost device, with a new texture.
     void remake();

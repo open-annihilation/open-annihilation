@@ -9,11 +9,14 @@
 #include "device_events.hpp"
 
 #include "oa/app/shell/frame_coordinates.hpp"
+#include "oa/app/shell/window_surface.hpp"
 
 #include <SDL3/SDL.h>
 
+#include <cmath>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -97,15 +100,50 @@ namespace {
     }
 }
 
+/// Where a pointer event lies in the window's own pixels, before it is placed
+/// in the frame; none for an event without a point.
+[[nodiscard]] std::optional<oa::ui::kit::Point>
+window_point(const SDL_Event& event, const oa::app::WindowSurface& surface) noexcept {
+    // A finger's place is a share of the window; the mouse's is in SDL's units.
+    SDL_FPoint at{};
+    SDL_FPoint range{static_cast<float>(surface.sdl_width), static_cast<float>(surface.sdl_height)};
+    switch (event.type) {
+    case SDL_EVENT_FINGER_DOWN:
+    case SDL_EVENT_FINGER_MOTION:
+    case SDL_EVENT_FINGER_UP:
+        at = {event.tfinger.x, event.tfinger.y};
+        range = {1.0F, 1.0F};
+        break;
+    case SDL_EVENT_MOUSE_WHEEL:
+        at = {event.wheel.mouse_x, event.wheel.mouse_y};
+        break;
+    case SDL_EVENT_MOUSE_MOTION:
+        at = {event.motion.x, event.motion.y};
+        break;
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+    case SDL_EVENT_MOUSE_BUTTON_UP:
+        at = {event.button.x, event.button.y};
+        break;
+    default:
+        return std::nullopt;
+    }
+    if (!(range.x > 0.0F) || !(range.y > 0.0F))
+        return std::nullopt;
+    return oa::ui::kit::Point{
+        static_cast<int32_t>(std::floor(at.x * static_cast<float>(surface.pixel_width) / range.x)),
+        static_cast<int32_t>(std::floor(at.y * static_cast<float>(surface.pixel_height) / range.y))
+    };
+}
+
 } // namespace
 
 bool Window::pump(uint32_t wait_ms, std::vector<MenuEvent>& events) {
     if (parts_->reader_press) {
         const auto point = *parts_->reader_press;
         parts_->reader_press.reset();
-        events.push_back({MenuEvent::Kind::move, point.x, point.y});
-        events.push_back({MenuEvent::Kind::press, point.x, point.y});
-        events.push_back({MenuEvent::Kind::release, point.x, point.y});
+        for (const auto kind :
+             {MenuEvent::Kind::move, MenuEvent::Kind::press, MenuEvent::Kind::release})
+            events.push_back({.kind = kind, .x = point.x, .y = point.y});
     }
     bool open = true;
     SDL_Event event{};
@@ -133,9 +171,18 @@ bool Window::pump(uint32_t wait_ms, std::vector<MenuEvent>& events) {
         } else {
             MenuEvent made;
             made.focused = SDL_GetKeyboardFocus() == parts_->window;
+            const auto at = window_point(
+                event, oa::app::window_surface(parts_->window, parts_->host.renderer())
+            );
             if (oa::app::convert_event_to_frame(parts_->host.renderer(), event) &&
-                menu_event(event, made))
+                menu_event(event, made)) {
+                if (at) {
+                    made.window_x = at->x;
+                    made.window_y = at->y;
+                    parts_->pointer_at = at;
+                }
                 events.push_back(made);
+            }
         }
         waiting = SDL_PollEvent(&event);
     }

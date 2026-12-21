@@ -225,6 +225,10 @@ void release_menu_pictures(Runtime& runtime);
 /// Puts the menu with the cursor at the pointer into the presented frame.
 bool draw_pointer(Runtime& runtime);
 
+/// Returns the game's cursor in a picture of its own, its hotspot at the
+/// centre, or null once drawing it has failed the run.
+const Frame* cursor_picture(Runtime& runtime);
+
 /// The game hooks' step: steps the battle on screen.
 bool step_game(void* context);
 
@@ -411,8 +415,16 @@ void enter_panel(Runtime& runtime);
 
 // Defined in runtime_settings_overlay.cpp.
 
-/// Centres and dims the current frame beneath a shell dialog.
-void draw_overlay(const settings::Overlay& overlay, Frame& frame);
+/// Draws the menu's marks into the frame, or puts the open dialog over it.
+///
+/// With a window the dialog is left to the window's own layer (produce_frame),
+/// and the frame is only dimmed. Without one the frame is centred in the
+/// dialog's canvas and the dialog is drawn into it.
+void draw_overlay(Runtime& runtime, Frame& frame);
+
+/// Where the overlay takes a pointer event: the window's own pixels under a
+/// dialog, the frame's for the menu's marks and in a run without a window.
+oa::ui::kit::Point overlay_point(const Runtime& runtime, const MenuEvent& event);
 
 /// Draw the same dialog over either a battle frame or the pause menu preview.
 bool draw_chooser(Runtime& runtime, Frame& frame);

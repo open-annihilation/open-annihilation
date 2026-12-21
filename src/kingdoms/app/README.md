@@ -179,6 +179,15 @@ The main menu retains its own canvas. With a window the renderer fits
 it to the requested size. A headless menu snapshot keeps the original
 dimensions until a dialog opens.
 
+With a window, Settings, the Library and the notices are not part of the
+menu's or the battle's picture. The window draws them over it in its own
+pixels (`Window::present`), at the player's interface size and the display's
+density, by the rules of the other game's OA layer
+(`kit::layer_viewport`, `layer_interface_percent`), and draws the cursor
+over them. While one is open the pointer is read in the window's pixels
+(`overlay_point`). The round marks and the OA marks on the menus stay in the
+menu's picture. A run without a window draws the dialog into its snapshot.
+
 F2 or Start at the main menu previews a pause menu. Hover Play the Machine for skirmish or Play an Opponent for multiplayer. Otherwise the single-player menu opens. The OA medallion beside Resume opens Settings with match restrictions. Exit opens the [battle exit dialog](../ui/screens/ingame-menus/README.md). Escape and B dismiss one level.
 
 The native battle desktop handles Resume, Exit and Settings. Ctrl+comma or Command+comma opens Settings over either the pause or exit panel. The remaining buttons require the caller's dialog services. `Launch::live_menus` supplies them for the current game, rules and mission. An external match can supply its desktop through `Launch::battle_menus`.

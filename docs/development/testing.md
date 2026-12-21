@@ -254,6 +254,14 @@ itself for 36,000 ticks on the 2,040-cell map the software check writes;
 both seats build, extract and fight, and the match's world digest must be
 the one stored with the test.
 
+`native-kingdoms-overlay` opens Settings, its language list and the Library
+over the Kingdoms main menu and over a battle, in windows of 800x600,
+1600x1200 and 800x600 at twice the density, on SDL's dummy driver. It
+presses the controls where `OA_NOTE_LIBRARY` prints them, in the window's
+own pixels, and measures the capitals of a button's caption in the picture
+read back from the window: 11 rows at 100%, 18 at 150% and 22 at 200%. Two
+more windows set Interface size. `--keep FOLDER` keeps the pictures.
+
 `native-kingdoms-castle-budget` runs Kingdoms on `castle.tnt` for 54,000
 ticks with software drawing of the last frame. It fills the local seat to
 500 units from an installation mobile unit, then times the ticks. It

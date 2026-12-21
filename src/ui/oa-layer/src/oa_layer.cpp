@@ -120,7 +120,8 @@ using oa::app::SettingsOpening;
 using oa::app::SettingsPageDesc;
 using oa::app::SettingsRegistry;
 using oa::app::SettingsStep;
-using oa::app::surface_canvas_pixels;
+using oa::app::surface_safe_insets;
+using oa::app::SurfaceInsets;
 using oa::app::visible_part;
 using oa::app::window_icon_png;
 using oa::app::window_surface;
@@ -2825,17 +2826,11 @@ LayerView OaLayer::view() const {
     // 150% is drawn in the modern fonts, and is 100% while they are off or
     // cannot be opened.
     const settings::EngineSettings& current = settings_in_effect();
-    settings::InterfaceSize chosen = current.interface_size;
-    if (chosen == settings::InterfaceSize::size_150)
-        chosen = settings::interface_size_with_fonts(
-            chosen, current.modern_fonts && smooth_fonts() != nullptr
-        );
-    seen.interface_percent = settings::interface_size_percent(chosen);
     // Auto counts 150% among its steps only while the modern fonts are on
     // and the layer's stack of them opened.
-    if (chosen == settings::InterfaceSize::automatic && current.modern_fonts &&
-        smooth_fonts() != nullptr)
-        seen.interface_percent = kit::auto_with_fraction_percent;
+    seen.interface_percent = settings::layer_interface_percent(
+        current.interface_size, current.modern_fonts && smooth_fonts() != nullptr
+    );
     seen.window_size = window_size();
     if (seen.match) {
         // The in-match Settings takes its own class and scale from the area
@@ -2884,15 +2879,9 @@ LayerView OaLayer::view() const {
             viewport.width = surface.pixel_width;
             viewport.height = surface.pixel_height;
             viewport.density = surface.density;
-            SDL_Rect safe{};
-            if (engine_says(engine_.touch_controls_active) &&
-                SDL_GetWindowSafeArea(window, &safe) && safe.w > 0 && safe.h > 0) {
-                viewport.safe = {
-                    surface_canvas_pixels(surface, safe.x, true),
-                    surface_canvas_pixels(surface, safe.y, false),
-                    surface_canvas_pixels(surface, surface.sdl_width - safe.x - safe.w, true),
-                    surface_canvas_pixels(surface, surface.sdl_height - safe.y - safe.h, false)
-                };
+            if (engine_says(engine_.touch_controls_active)) {
+                const SurfaceInsets safe = surface_safe_insets(window, surface);
+                viewport.safe = {safe.left, safe.top, safe.right, safe.bottom};
             }
             const bool whole_steps =
                 mode == SDL_LOGICAL_PRESENTATION_INTEGER_SCALE ||

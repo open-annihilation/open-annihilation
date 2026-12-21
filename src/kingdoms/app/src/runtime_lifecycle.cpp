@@ -175,7 +175,13 @@ bool create_game(void* context) {
         if (const auto saved = options::saved_size(runtime.options))
             runtime.window->resize(*saved);
         runtime.opened_size = runtime.window->size();
-        if (runtime.hardware_cursor && !draw_pointer(runtime))
+        // A notice composed before the window opened is in the menu's picture:
+        // it is the window's to draw from now on.
+        runtime.overlay.place_in(runtime.window->canvas());
+        const bool dialog = runtime.overlay.dialog_open();
+        if (dialog && !compose_menu(runtime))
+            return false;
+        if ((dialog || runtime.hardware_cursor) && !draw_pointer(runtime))
             return false;
     }
     auto& cinema = runtime.cinema;

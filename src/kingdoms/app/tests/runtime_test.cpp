@@ -39,6 +39,7 @@
 #include "runtime.hpp"
 #include "skirmish.hpp"
 #include "oa/ui/engine_settings.hpp"
+#include "oa/ui/paint/painter.hpp"
 #include "oa/ui/settings/profile.hpp"
 #include "menu_audio.hpp"
 #include "oa/formats/hpi.hpp"
@@ -811,9 +812,14 @@ std::string expected(const Frame& frame) {
 }
 
 // What the window shows now, read back from its renderer.
-std::string presented(oa::kingdoms::app::Window& window, const Frame& frame, bool changed) {
+std::string presented(
+    oa::kingdoms::app::Window& window,
+    const Frame& frame,
+    bool changed,
+    const oa::kingdoms::app::DialogLayer* dialog = nullptr
+) {
     const std::filesystem::path path = scratch_picture("oa-kingdoms-window-shown");
-    window.present(frame, changed, &path);
+    window.present(frame, changed, &path, dialog);
     std::string bytes = read_all(path);
     std::filesystem::remove(path);
     return bytes;
@@ -1302,6 +1308,107 @@ void the_bars_are_black() {
         for (int x = 0; x < 20 * 3; ++x)
             OA_CHECK(bytes[header.size() + static_cast<std::size_t>(y * 60 + x)] == level);
     }
+}
+
+/// A dialog lies over the frame in the window's own pixels, one for one,
+/// under the game's cursor, and pointer events give their place there.
+void a_dialog_is_drawn_in_the_windows_pixels() {
+    using oa::kingdoms::app::MenuEvent;
+    // Twice the pixels of a 40x30 window: the 20x15 frame is drawn four times as large.
+    OA_CHECK(SDL_SetHint("OA_PIXEL_DENSITY", "2"));
+    oa::kingdoms::app::Window window;
+    window.open("dialog", 40, 30);
+    const auto canvas = window.canvas();
+    OA_CHECK(canvas.width == 80 && canvas.height == 60 && canvas.density == 2.0F);
+    Frame frame(20, 15);
+    std::fill_n(frame.pixels(), frame.pixel_count(), uint16_t{0x7fff});
+    const std::string header = "P6\n80 60\n255\n";
+    using Colour = std::array<uint8_t, 3>;
+    constexpr Colour white{255, 255, 255};
+    std::string bytes;
+    const auto at = [&](int x, int y) {
+        Colour found{};
+        const auto first = header.size() + static_cast<std::size_t>(3 * (y * 80 + x));
+        for (std::size_t channel = 0; channel < found.size(); ++channel)
+            found[channel] = static_cast<uint8_t>(bytes.at(first + channel));
+        return found;
+    };
+
+    // Every pixel of the dialog has a colour of its own but one clear one.
+    auto picture = oa::ui::paint::make_canvas(5, 3);
+    const auto colour = [](int x, int y) {
+        return Colour{
+            static_cast<uint8_t>(40 * x), static_cast<uint8_t>(60 * y), static_cast<uint8_t>(17)
+        };
+    };
+    for (int y = 0; y < picture.height; ++y)
+        for (int x = 0; x < picture.width; ++x) {
+            const auto [red, green, blue] = colour(x, y);
+            const std::array<uint8_t, 4> sample{red, green, blue, 255};
+            std::copy(sample.begin(), sample.end(), &picture.rgba[4 * (y * 5 + x)]);
+        }
+    picture.rgba[4 * (1 * 5 + 2) + 3] = 0;
+    oa::kingdoms::app::DialogLayer layer;
+    layer.pixels = &picture;
+    layer.at = {51, 37};
+    layer.revision = 1;
+    bytes = presented(window, frame, true, &layer);
+    OA_CHECK(bytes.starts_with(header));
+    for (int y = -1; y <= picture.height; ++y)
+        for (int x = -1; x <= picture.width; ++x) {
+            const bool inside = x >= 0 && x < picture.width && y >= 0 && y < picture.height;
+            const bool clear = x == 2 && y == 1;
+            OA_CHECK(at(51 + x, 37 + y) == (inside && !clear ? colour(x, y) : white));
+        }
+
+    // The picture is uploaded again when its revision says that it changed.
+    picture.rgba[0] = 200;
+    bytes = presented(window, frame, false, &layer);
+    OA_CHECK(at(51, 37) == colour(0, 0));
+    layer.revision = 2;
+    bytes = presented(window, frame, false, &layer);
+    OA_CHECK((at(51, 37) == Colour{200, 0, 17}));
+
+    // The cursor is as large as the frame's own, first at the frame's pointer.
+    Frame cursor(2, 2);
+    std::fill_n(cursor.pixels(), cursor.pixel_count(), uint16_t{0x7c00});
+    constexpr Colour red{255, 0, 0};
+    layer.cursor = &cursor;
+    layer.pointer = {5, 5};
+    bytes = presented(window, frame, false, &layer);
+    OA_CHECK(at(16, 16) == red && at(23, 23) == red);
+    OA_CHECK(at(15, 16) == white && at(24, 23) == white);
+
+    // The next frame still places events in the frame, and the cursor follows.
+    const auto move = [&] {
+        window.present(frame, false, nullptr, &layer);
+        int count{};
+        SDL_Window** windows = SDL_GetWindows(&count);
+        OA_CHECK(count == 1);
+        SDL_Event moved{};
+        moved.type = SDL_EVENT_MOUSE_MOTION;
+        moved.motion.windowID = count == 1 ? SDL_GetWindowID(windows[0]) : 0;
+        SDL_free(windows);
+        moved.motion.x = 53;
+        moved.motion.y = 38;
+        OA_CHECK(SDL_PushEvent(&moved));
+        std::vector<MenuEvent> events;
+        OA_CHECK(window.pump(0, events));
+        OA_CHECK(!events.empty());
+        if (events.empty())
+            return;
+        const MenuEvent& event = events.back();
+        OA_CHECK(event.kind == MenuEvent::Kind::move);
+        OA_CHECK(event.window_x == 53 && event.window_y == 38);
+        OA_CHECK(event.x == 53 / 4 && event.y == 38 / 4);
+    };
+    move();
+    bytes = presented(window, frame, false, &layer);
+    OA_CHECK(at(49, 34) == red && at(56, 41) == red && at(16, 16) == white);
+    // Without the dialog the frame is alone.
+    bytes = presented(window, frame, false);
+    OA_CHECK(at(51, 37) == white && at(56, 41) == white);
+    OA_CHECK(SDL_ResetHint("OA_PIXEL_DENSITY"));
 }
 
 #endif
@@ -2416,7 +2523,12 @@ void settings_reach_the_running_game() {
     };
     OA_CHECK(window() && (SDL_GetWindowFlags(window()) & SDL_WINDOW_BORDERLESS) == 0);
     const auto send = [&](std::initializer_list<app::MenuEvent> events) {
-        run.cinema.input.insert(run.cinema.input.end(), events);
+        // The menu reads one place and an open dialog the other.
+        for (app::MenuEvent event : events) {
+            event.window_x = event.x;
+            event.window_y = event.y;
+            run.cinema.input.push_back(event);
+        }
         OA_CHECK(game.receive_input(&run));
     };
     const auto show = [&] {
@@ -2439,7 +2551,10 @@ void settings_reach_the_running_game() {
         OA_CHECK(run.overlay.modal());
         OA_CHECK(pointer.press("settings.nav.language"));
         OA_CHECK(pointer.choose("settings.language", tag));
-        click(518, 377);
+        const auto ok = oa::test::overlay_control(run.overlay, "settings.ok");
+        const auto rect = ok.value_or(oa::ui::kit::Control{}).rect;
+        const auto at = pointer.shown_at(rect.x + rect.width / 2, rect.y + rect.height / 2);
+        click(at.x, at.y);
         OA_CHECK(!run.overlay.modal());
     };
     show();
@@ -3785,6 +3900,7 @@ int main(int argc, char** argv) {
     the_window_takes_typed_text();
     a_close_request_ends_the_events();
     the_bars_are_black();
+    a_dialog_is_drawn_in_the_windows_pixels();
     visual_choices_reach_the_window();
 #endif
     one_host_name_is_copied();

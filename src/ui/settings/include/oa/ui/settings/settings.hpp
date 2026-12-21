@@ -48,6 +48,8 @@ struct MenuDisplay {
     bool native_density{true};              ///< the display's own pixels
     /// The window's frame stays while a battle is played. Menus always show it.
     bool framed{true};
+    /// Interface size, as kit::layer_viewport takes it.
+    int32_t interface_percent{kit::auto_with_fraction_percent};
 };
 
 /// The smallest hit target, in points.
@@ -303,6 +305,13 @@ class Overlay {
     /// @param size the menu's natural size in points
     /// @param shift movement of the menu from its installed position
     void open_menu(const char* name, kit::Point size = {640, 480}, kit::Point shift = {});
+    /// Lays the dialogs out on a window from now on, in its own pixels.
+    ///
+    /// Until it is called they are laid out on the menu's requested size.
+    ///
+    /// @param window the window's pixels, density and safe insets; its scale is not read
+    void place_in(const kit::Viewport& window);
+
     /// Installed game details for the Games page, kept between visits.
     GameDetails details{};
 
@@ -348,13 +357,16 @@ class Overlay {
     /// Routes a pad press.
     bool pad(PadButton button);
     /// Moves the pointer highlight and reports whether it changed.
+    ///
+    /// The marks are placed in menu points. While a dialog is open (dialog_open),
+    /// this and the pointer methods below take the canvas's pixels.
     bool hover(int x, int y);
-    /// Routes a click or a tap, in menu points.
+    /// Routes a click or a tap.
     bool touch(int x, int y);
 
     /// Scrolls Settings or the Library under the pointer.
-    /// @param x pointer column in menu points
-    /// @param y pointer row in menu points
+    /// @param x pointer column in the canvas's pixels
+    /// @param y pointer row in the canvas's pixels
     /// @param notches wheel travel, positive towards the top
     /// @return whether the overlay handled the turn
     bool wheel(int x, int y, float notches);
@@ -374,14 +386,23 @@ class Overlay {
     /// Updates installation progress and returns whether the screen changed.
     bool update();
 
-    /// Returns the window and dialog size in points.
+    /// Returns the size requested for the window, in points.
     [[nodiscard]] kit::Point viewport() const noexcept { return viewport_; }
+
+    /// Returns where the open dialog lies on the canvas, in its pixels.
+    [[nodiscard]] const kit::Rect& place() const noexcept { return place_; }
+
+    /// Returns a number that changes whenever the open dialog's picture does.
+    [[nodiscard]] uint64_t revision() const noexcept { return revision_; }
 
     /// Returns the visible controls for reading and automation.
     [[nodiscard]] const kit::DisplayList& controls() const noexcept { return list_; }
 
     /// True while the game below must not handle input.
     [[nodiscard]] bool modal() const noexcept { return model_ || settings_open_ || question_; }
+
+    /// True while a dialog or a notice shows, rather than the menu's marks alone.
+    [[nodiscard]] bool dialog_open() const noexcept { return modal() || iron_notice_; }
 
     /// Whether Escape with nothing selected opens the pause menu.
     bool escape_opens_menu() const;
@@ -398,14 +419,18 @@ class Overlay {
     /// The screen taking input.
     [[nodiscard]] const Screen& screen() const noexcept { return screen_; }
 
-    /// Composes the kit's pixels over the game's picture.
+    /// Composes the open dialog, or the menu's marks, over the game's picture.
+    /// The picture has the canvas's size under a dialog, and the menu's under the marks.
     void draw(void* context, void (*pixel)(void*, int, int, uint8_t, uint8_t, uint8_t)) const;
+
+    /// Draws the open dialog alone, at the canvas's pixels and the player's
+    /// interface size.
+    ///
+    /// @return a picture of place's size
+    [[nodiscard]] paint::Canvas draw_dialog() const;
 
     /// Tells the player, once, that this folder has no Iron Plague data.
     void show_iron_plague_notice();
-
-    /// The open notice's origin in menu points. Zero when no notice is open.
-    [[nodiscard]] kit::Point notice_origin() const noexcept { return origin_; }
 
     /// True when the notice's focus ring is shown.
     [[nodiscard]] bool notice_focus_shown() const noexcept {
@@ -446,8 +471,20 @@ class Overlay {
     void apply_uninstall(const library::EntryId& entry);
     /// Takes the answer to an uninstall question or its notice.
     bool answer_library_prompt(kit::QuestionAnswer answer);
+    /// Reads the canvas and the scale the interface size gives on it.
+    void measure();
+    /// Centres the open dialog in the canvas's safe area.
+    ///
+    /// @param size the dialog's size, in points
+    void centre(kit::Point size);
+    /// Lays the open dialog out again, whichever it is.
+    void lay_out_dialog();
+    /// Centres Settings and builds its controls.
+    void place_settings();
     /// Centres the active prompt and builds its controls.
     void place_prompt();
+    /// Centres the Iron Plague notice and builds its controls.
+    void place_iron_notice();
     kit::Fonts question_fonts_{};
     std::unique_ptr<kit::Notice> iron_notice_{};
     int notice_height_{};
@@ -466,11 +503,18 @@ class Overlay {
     /// @return true while Settings owns the event
     bool refresh_settings(bool close);
     kit::Point viewport_{640, 480};
-    kit::Point origin_{};
+    /// The window the dialogs are laid out on; none before the first place_in.
+    std::optional<kit::Viewport> window_{};
+    /// What the dialogs are laid out on, at the scale they are drawn at.
+    kit::Viewport canvas_{};
+    /// The room the canvas leaves them, in points.
+    kit::Frame room_{};
+    kit::Rect place_{};
+    uint64_t revision_{};
     std::unique_ptr<library::Library> model_{};
     library::ScreenState state_{};
     kit::DisplayList list_{};
-    /// Places the Library at the centre of the current canvas.
+    /// Centres the Library and builds its controls.
     void layout();
     /// Reads the games, and the packages when the shell supplies them, then lays the Library out.
     ///
@@ -478,7 +522,9 @@ class Overlay {
     void load_packages(bool focus_search);
     /// Handles a Games action or a request to close the Library.
     bool take(const library::ScreenResult& result);
-    /// Routes a pointer in canvas coordinates.
+    /// Maps a pixel of the canvas to the open dialog's own points.
+    [[nodiscard]] kit::Point dialog_point(int x, int y) const noexcept;
+    /// Routes a pointer in the canvas's pixels.
     bool pointer(library::PointerKind kind, int x, int y);
     bool switching_{};
     Screen screen_{};

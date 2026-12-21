@@ -97,7 +97,7 @@ void maybe_iron_plague_notice(Runtime& runtime) {
     if (!missing || remembered == oa::platform::path_to_utf8(runtime.folder))
         return;
     runtime.overlay.show_iron_plague_notice();
-    const auto origin = runtime.overlay.notice_origin();
+    const auto origin = runtime.overlay.place();
     std::ostringstream origin_line;
     origin_line << "Notice origin " << origin.x << ' ' << origin.y;
     runtime.pending.push_back(origin_line.str());

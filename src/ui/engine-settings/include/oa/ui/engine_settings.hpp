@@ -2516,6 +2516,16 @@ hardware_acceleration_from_text(std::string_view text) noexcept;
 /// @return "automatic", "100", "150", "200", "300" or "400"
 [[nodiscard]] std::string_view interface_size_text(InterfaceSize size) noexcept;
 
+/// Returns an Interface size as oa::ui::kit::layer_viewport takes it, for
+/// Open Annihilation's own screens over either game.
+///
+/// @param size the Interface size chosen
+/// @param modern_fonts the modern fonts are on and open: 150% is drawn in
+///     them alone, so without them it is 100% and Auto takes whole steps
+/// @return the scale in percent; 0 for Auto on whole steps;
+///     kit::auto_with_fraction_percent for Auto with 150% among its steps
+[[nodiscard]] int32_t layer_interface_percent(InterfaceSize size, bool modern_fonts) noexcept;
+
 /// Returns the Interface size a word names.
 ///
 /// @param text the word, as interface_size_text gives it

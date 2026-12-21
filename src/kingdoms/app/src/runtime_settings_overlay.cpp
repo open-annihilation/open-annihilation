@@ -11,8 +11,21 @@ namespace oa::kingdoms::app {
 
 namespace runtime_calls {
 
-void draw_overlay(const settings::Overlay& overlay, Frame& frame) {
-    if (overlay.modal()) {
+oa::ui::kit::Point overlay_point(const Runtime& runtime, const MenuEvent& event) {
+    if (runtime.window && runtime.overlay.dialog_open())
+        return {event.window_x, event.window_y};
+    return {event.x, event.y};
+}
+
+void draw_overlay(Runtime& runtime, Frame& frame) {
+    const auto& overlay = runtime.overlay;
+    if (runtime.window && overlay.dialog_open()) {
+        if (overlay.modal())
+            dim_frame(frame);
+        runtime.window_dialog.shown = true;
+        return;
+    }
+    if (overlay.dialog_open()) {
         const auto size = overlay.viewport();
         if (frame.width() != size.x || frame.height() != size.y) {
             Frame behind(size.x, size.y);
@@ -28,7 +41,8 @@ void draw_overlay(const settings::Overlay& overlay, Frame& frame) {
             }
             frame = std::move(behind);
         }
-        dim_frame(frame);
+        if (overlay.modal())
+            dim_frame(frame);
     }
     overlay.draw(&frame, draw_pixel);
 }
@@ -112,14 +126,17 @@ void save_game_options(const Runtime& runtime) {
 namespace {
 
 /// Gives the overlay first use of its navigation keys, pad buttons and taps.
-bool settings_event(settings::Overlay& overlay, const MenuEvent& event, BattleKeyboard& keyboard) {
+bool settings_event(Runtime& runtime, const MenuEvent& event) {
+    auto& overlay = runtime.overlay;
+    auto& keyboard = runtime.keyboard;
+    const auto at = overlay_point(runtime, event);
     using Button = oa::app::automation::PadButton;
     using settings::Key;
     using settings::PadButton;
     if (event.kind == MenuEvent::Kind::release)
-        return overlay.release(event.x, event.y);
+        return overlay.release(at.x, at.y);
     if (event.kind == MenuEvent::Kind::press)
-        return overlay.touch(event.x, event.y);
+        return overlay.touch(at.x, at.y);
     if (event.kind == MenuEvent::Kind::pad) {
         // A release is not a second press. The battle overlay reads it itself.
         if (event.released)
@@ -407,7 +424,7 @@ bool take_options_dialog(Runtime& runtime, const MenuEvent& event) {
 }
 
 bool take_settings_input(Runtime& runtime, const MenuEvent& event) {
-    if (!settings_event(runtime.overlay, event, runtime.keyboard))
+    if (!settings_event(runtime, event))
         return false;
     if (const auto* chosen = runtime.overlay.take_game_settings()) {
         set_game_options(runtime.options, *chosen);

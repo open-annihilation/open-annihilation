@@ -93,12 +93,15 @@ MenuDisplay display_choices(const ActiveSettings& active) {
         .desktop = active.desktop,
         .sync = settings.vertical_sync,
         .native_density = settings.native_density,
-        .framed = settings.window_frame == engine_settings::WindowFrame::always_shown
+        .framed = settings.window_frame == engine_settings::WindowFrame::always_shown,
+        .interface_percent =
+            engine_settings::layer_interface_percent(settings.interface_size, settings.modern_fonts)
     };
 }
 
 void SettingsDialog::open(
-    kit::Point viewport,
+    kit::SizeClass size_class,
+    kit::Point window,
     oa::platform::text_font::FontStack* fonts,
     const GameDetails& details,
     const OpenRequest& request,
@@ -115,9 +118,7 @@ void SettingsDialog::open(
         active_ = active_settings(hooks, request.profile);
     const bool picker = hooks.choose_folder != nullptr;
     fonts_.modern = fonts;
-    fonts_.size_class = kit::size_class_of(viewport.x, viewport.y);
-    const auto& size = kit::metrics_of(fonts_.size_class);
-    origin_ = {(viewport.x - size.dialog_width) / 2, (viewport.y - size.dialog_height) / 2};
+    fonts_.size_class = size_class;
     engine_settings::open_dialog(
         dialog_,
         active_.settings,
@@ -145,7 +146,7 @@ void SettingsDialog::open(
     const auto stops = std::ranges::find(
         dialog_.offered_screen_sizes,
         engine_settings::ScreenSize{
-            static_cast<uint16_t>(viewport.x), static_cast<uint16_t>(viewport.y)
+            static_cast<uint16_t>(window.x), static_cast<uint16_t>(window.y)
         }
     );
     window_size_shown_ = !active_.desktop &&
@@ -289,12 +290,27 @@ void SettingsDialog::open(
     }
 }
 
+kit::Point SettingsDialog::resize(kit::SizeClass size_class) {
+    if (fonts_.size_class != size_class) {
+        fonts_.size_class = size_class;
+        engine_settings::set_dialog_size_class(dialog_, size_class);
+    }
+    const auto& size = kit::metrics_of(size_class);
+    return {size.dialog_width, size.dialog_height};
+}
+
+int32_t SettingsDialog::interface_percent() const {
+    return engine_settings::layer_interface_percent(
+        dialog_.chosen.interface_size, dialog_.chosen.modern_fonts
+    );
+}
+
 kit::DisplayList SettingsDialog::layout() const {
     return engine_settings::geometry::dialog_list(dialog_, &fonts_);
 }
 
 void SettingsDialog::draw(const kit::Canvas& canvas, const kit::DisplayList& list) const {
-    kit::paint(kit::placed_at(canvas, origin()), list);
+    kit::paint(canvas, list);
 }
 
 bool SettingsDialog::finish(engine_settings::DialogAction action) {
@@ -302,6 +318,7 @@ bool SettingsDialog::finish(engine_settings::DialogAction action) {
     using Folder = engine_settings::FolderButton;
     last_page_ = dialog_.page;
     last_registered_ = dialog_.registered_page;
+    redraw_ = redraw_ || action != Action::none;
     switch (action) {
     case Action::accepted:
         accept();
@@ -366,12 +383,10 @@ bool SettingsDialog::key(kit::Key key) {
 }
 
 bool SettingsDialog::wheel(int x, int y, float notches) {
-    return finish(engine_settings::dialog_wheel(dialog_, x - origin_.x, y - origin_.y, notches));
+    return finish(engine_settings::dialog_wheel(dialog_, x, y, notches));
 }
 
 bool SettingsDialog::pointer(library::PointerKind kind, int x, int y) {
-    x -= origin_.x;
-    y -= origin_.y;
     if (kind == library::PointerKind::down)
         return finish(engine_settings::dialog_pointer_down(dialog_, x, y));
     if (kind == library::PointerKind::up)

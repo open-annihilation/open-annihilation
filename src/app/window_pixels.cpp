@@ -32,14 +32,11 @@ bool read_window_viewport(
     next.width = surface.pixel_width;
     next.height = surface.pixel_height;
     next.px_per_point = surface.density;
-    SDL_Rect safe{};
-    if (SDL_GetWindowSafeArea(window, &safe) && safe.w > 0 && safe.h > 0) {
-        next.safe.left = surface_canvas_pixels(surface, safe.x, true);
-        next.safe.top = surface_canvas_pixels(surface, safe.y, false);
-        next.safe.right = surface_canvas_pixels(surface, surface.sdl_width - safe.x - safe.w, true);
-        next.safe.bottom =
-            surface_canvas_pixels(surface, surface.sdl_height - safe.y - safe.h, false);
-    }
+    const SurfaceInsets safe = surface_safe_insets(window, surface);
+    next.safe.left = safe.left;
+    next.safe.top = safe.top;
+    next.safe.right = safe.right;
+    next.safe.bottom = safe.bottom;
     const bool same = next.width == viewport.width && next.height == viewport.height &&
                       next.px_per_point == viewport.px_per_point &&
                       next.safe.left == viewport.safe.left && next.safe.top == viewport.safe.top &&

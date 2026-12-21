@@ -141,32 +141,53 @@ void draw_screen(const Screen& screen, const kit::Canvas& canvas) {
     }
 }
 
-void Overlay::draw(void* context, void (*pixel)(void*, int, int, uint8_t, uint8_t, uint8_t)) const {
-    const auto size = modal() ? viewport_ : kit::Point{width, height};
-    auto pixels = paint::make_canvas(size.x, size.y);
+paint::Canvas Overlay::draw_dialog() const {
+    auto pixels = paint::make_canvas(place_.width, place_.height);
     paint::Painter painter(pixels);
     kit::Fonts fonts;
     fonts.modern = fonts_.get();
-    fonts.size_class = kit::size_class_of(size.x, size.y);
+    fonts.size_class = room_.size_class;
     kit::Canvas canvas;
     canvas.fonts = &fonts;
     canvas.smooth.painter = &painter;
     canvas.smooth.fonts = fonts.modern;
+    canvas.smooth.scale_percent = canvas_.scale_percent;
     if (settings_open_)
         settings_->draw(canvas, list_);
     else if (question_)
-        kit::draw_question(kit::placed_at(canvas, origin_), *question_);
+        kit::draw_question(canvas, *question_);
     else if (iron_notice_)
-        kit::draw_notice(kit::placed_at(canvas, origin_), *iron_notice_);
+        kit::draw_notice(canvas, *iron_notice_);
     else if (model_)
-        library::draw_library(kit::placed_at(canvas, origin_), list_);
-    else
+        library::draw_library(canvas, list_);
+    return pixels;
+}
+
+void Overlay::draw(void* context, void (*pixel)(void*, int, int, uint8_t, uint8_t, uint8_t)) const {
+    paint::Canvas pixels;
+    kit::Point at{};
+    if (dialog_open()) {
+        pixels = draw_dialog();
+        at = {place_.x, place_.y};
+    } else {
+        pixels = paint::make_canvas(width, height);
+        paint::Painter painter(pixels);
+        kit::Fonts fonts;
+        fonts.modern = fonts_.get();
+        fonts.size_class = kit::size_class_of(width, height);
+        kit::Canvas canvas;
+        canvas.fonts = &fonts;
+        canvas.smooth.painter = &painter;
+        canvas.smooth.fonts = fonts.modern;
         draw_screen(screen_, canvas);
+    }
     const auto& rgba = pixels.rgba;
     std::size_t offset = 0;
-    for (int y = 0; y < size.y; ++y)
-        for (int x = 0; x < size.x; ++x, offset += 4)
+    for (int y = 0; y < pixels.height; ++y)
+        for (int x = 0; x < pixels.width; ++x, offset += 4)
             if (rgba.at(offset + 3))
-                pixel(context, x, y, rgba[offset], rgba[offset + 1], rgba[offset + 2]);
+                pixel(
+                    context, at.x + x, at.y + y, rgba[offset], rgba[offset + 1], rgba[offset + 2]
+                );
 }
 } // namespace oa::ui::settings

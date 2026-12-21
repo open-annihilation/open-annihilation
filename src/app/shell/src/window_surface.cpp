@@ -179,6 +179,18 @@ int surface_canvas_pixels(const WindowSurface& surface, int sdl_distance, bool a
     ));
 }
 
+SurfaceInsets surface_safe_insets(SDL_Window* window, const WindowSurface& surface) noexcept {
+    SDL_Rect safe{};
+    if (!SDL_GetWindowSafeArea(window, &safe) || safe.w <= 0 || safe.h <= 0)
+        return {};
+    return {
+        surface_canvas_pixels(surface, safe.x, true),
+        surface_canvas_pixels(surface, safe.y, false),
+        surface_canvas_pixels(surface, surface.sdl_width - safe.x - safe.w, true),
+        surface_canvas_pixels(surface, surface.sdl_height - safe.y - safe.h, false)
+    };
+}
+
 SDL_FRect frame_letterbox(
     int output_width, int output_height, int frame_width, int frame_height, bool whole_steps
 ) noexcept {

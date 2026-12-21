@@ -323,6 +323,17 @@ struct Runtime {
     /// Highest playable page per player and installed book for this session.
     std::map<std::pair<std::string, std::string>, uint32_t> progress{};
     oa::ui::settings::Overlay overlay{};
+
+    /// The overlay's open dialog as the window draws it over the frame, in
+    /// the window's own pixels. A run without a window draws it into the frame.
+    struct WindowDialog {
+        bool shown{};                    ///< the last frame composed has the dialog over it
+        oa::ui::paint::Canvas picture{}; ///< the dialog's picture
+        uint64_t revision{};             ///< the overlay's revision it was drawn at
+        /// The game's cursor, its hotspot at the centre, made at its first use.
+        std::optional<present::surface::Frame> cursor{};
+    } window_dialog{};
+
     menu::MenuFigures hover{};
     menu::Destination destination{menu::Destination::none};
     bool missing_expansion{};

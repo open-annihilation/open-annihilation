@@ -311,6 +311,7 @@ bool paint_playback_caption(Runtime& runtime) {
 namespace runtime_calls {
 
 bool compose_menu(Runtime& runtime) {
+    runtime.window_dialog.shown = false;
     // A message box keeps the previous picture. A setup dialog uses the same
     // slot for the room under it, and that room is drawn below.
     if (runtime.requester && runtime.behind_dialog) {
@@ -541,7 +542,7 @@ bool compose_menu(Runtime& runtime) {
         !runtime.overlay.modal())
         return true;
     if (!runtime.chooser && runtime.destination == menu::Destination::none)
-        draw_overlay(runtime.overlay, *runtime.composed);
+        draw_overlay(runtime, *runtime.composed);
     if (runtime.playback_menu && runtime.dialog == Destination::pause) {
         if (!grey_diplomacy(runtime, shown))
             return false;
@@ -573,6 +574,22 @@ void release_menu_pictures(Runtime& runtime) {
     runtime.pictures.release_pictures();
 }
 
+const Frame* cursor_picture(Runtime& runtime) {
+    auto& cursor = runtime.window_dialog.cursor;
+    if (cursor)
+        return &*cursor;
+    constexpr int side = 64;
+    constexpr int centre = side / 2;
+    Frame drawn(side, side);
+    std::fill_n(drawn.pixels(), drawn.stride() * side, present::palette::transparent_sample);
+    auto error = draw_cursor(*runtime.store, drawn, centre, centre, runtime.pictures);
+    if (!error.empty()) {
+        fail(runtime, std::move(error));
+        return nullptr;
+    }
+    return &cursor.emplace(std::move(drawn));
+}
+
 bool draw_pointer(Runtime& runtime) {
     runtime.frame = *runtime.composed;
     runtime.changed = true;
@@ -595,18 +612,10 @@ bool draw_pointer(Runtime& runtime) {
                                                : runtime.hardware_cursor;
     if (runtime.window && system != runtime.system_pointer) {
         if (system) {
-            constexpr int side = 64;
-            constexpr int centre = side / 2;
-            Frame cursor(side, side);
-            std::fill_n(
-                cursor.pixels(), cursor.stride() * side, present::palette::transparent_sample
-            );
-            auto error = draw_cursor(*runtime.store, cursor, centre, centre, runtime.pictures);
-            if (!error.empty()) {
-                fail(runtime, std::move(error));
+            const Frame* cursor = cursor_picture(runtime);
+            if (cursor == nullptr)
                 return false;
-            }
-            runtime.system_pointer = runtime.window->show_cursor(&cursor);
+            runtime.system_pointer = runtime.window->show_cursor(cursor);
         } else {
             runtime.window->show_cursor(nullptr);
             runtime.system_pointer = false;
@@ -619,6 +628,9 @@ bool draw_pointer(Runtime& runtime) {
     if (runtime.story && (runtime.story->journal.screen == Screen::movie ||
                           runtime.story->journal.screen == Screen::loading))
         return true;
+    // The window draws the cursor over its dialog.
+    if (runtime.window_dialog.shown)
+        return cursor_picture(runtime) != nullptr;
     std::string problem = draw_cursor(
         *runtime.store,
         *runtime.frame,
@@ -656,6 +668,28 @@ void paint_touch_overlay(Runtime& runtime) {
     );
 }
 
+/// Draws the overlay's dialog again when it changed, and says where the
+/// window puts it and the pointer.
+DialogLayer window_layer(Runtime& runtime) {
+    auto& dialog = runtime.window_dialog;
+    const auto& overlay = runtime.overlay;
+    if (dialog.revision != overlay.revision()) {
+        dialog.picture = overlay.draw_dialog();
+        dialog.revision = overlay.revision();
+    }
+    const bool playing = runtime.showing_battle;
+    return {
+        .pixels = &dialog.picture,
+        .at = {overlay.place().x, overlay.place().y},
+        .revision = dialog.revision,
+        .cursor = !runtime.system_pointer && dialog.cursor ? &*dialog.cursor : nullptr,
+        .pointer = {
+            playing ? runtime.battle_x : runtime.menu->pointer_x(),
+            playing ? runtime.battle_y : runtime.menu->pointer_y()
+        }
+    };
+}
+
 } // namespace
 
 namespace runtime_calls {
@@ -666,6 +700,7 @@ bool step_game(void* context) {
         pace->sample();
     if (!runtime.showing_battle || !runtime.battle)
         return true;
+    runtime.window_dialog.shown = false;
     // QUEUE, ADD and FORCE change the pointer for the events just handled.
     // The battle picture reads Shift while it draws, and that path still has
     // no order-mark hook, so the latch must be up before the picture runs.
@@ -714,9 +749,15 @@ bool step_game(void* context) {
                 return false;
             }
         } else if (battle_menu_open(*runtime.battle)) {
-            draw_overlay(runtime.overlay, *runtime.frame);
+            draw_overlay(runtime, *runtime.frame);
         }
-        if (runtime.window)
+        if (runtime.window_dialog.shown) {
+            // The window draws the cursor over its dialog.
+            if (cursor_picture(runtime) == nullptr) {
+                runtime.failed = true;
+                return false;
+            }
+        } else if (runtime.window)
             problem = draw_cursor(
                 *runtime.store,
                 *runtime.frame,
@@ -772,7 +813,12 @@ void produce_frame(void* context) {
         const std::filesystem::path* snapshot =
             runtime.snapshot.empty() ? nullptr : &runtime.snapshot;
         runtime.window->configure(window_display(runtime));
-        runtime.window->present(*runtime.frame, runtime.changed, last ? snapshot : nullptr);
+        std::optional<DialogLayer> dialog;
+        if (runtime.window_dialog.shown && runtime.overlay.dialog_open())
+            dialog = window_layer(runtime);
+        runtime.window->present(
+            *runtime.frame, runtime.changed, last ? snapshot : nullptr, dialog ? &*dialog : nullptr
+        );
         if (!main_buttons_visible(runtime) || runtime.options_dialog)
             runtime.window->read_menu({}, -1);
         else

@@ -21,6 +21,7 @@
 
 #include "oa/ui/engine_settings.hpp"
 #include "oa/ui/engine_settings/escape.hpp"
+#include "oa/ui/kit/layout.hpp"
 
 #include "oa/data/languages.hpp"
 
@@ -3702,6 +3703,19 @@ void the_interface_size_default_read_and_round_trip() {
     for (const InterfaceSize size : settings::interface_size_choices)
         if (size != InterfaceSize::size_150)
             CHECK(settings::interface_size_with_fonts(size, false) == size);
+
+    // The layer's percent: Auto offers 150% only in the modern fonts, and
+    // 150% without them is 100%.
+    constexpr std::array<int32_t, 6> plain_percents{0, 100, 100, 200, 300, 400};
+    for (std::size_t index = 0; index < words.size(); ++index) {
+        const InterfaceSize size = settings::interface_size_choices[index];
+        const bool automatic = size == InterfaceSize::automatic;
+        CHECK(settings::layer_interface_percent(size, false) == plain_percents[index]);
+        CHECK(
+            settings::layer_interface_percent(size, true) ==
+            (automatic ? oa::ui::kit::auto_with_fraction_percent : percents[index])
+        );
+    }
     CHECK(read_one(settings::key::interface_size, "150").interface_size == InterfaceSize::size_100);
     {
         Values off = one_key(settings::key::interface_size, "150");

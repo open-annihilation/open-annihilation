@@ -71,9 +71,10 @@ class SettingsDialog {
     /// Returns the choices accepted for the running window.
     [[nodiscard]] MenuDisplay display() const { return display_choices(active_); }
 
-    /// Centres Settings over the menu, with the last accepted choices.
+    /// Opens Settings with the last accepted choices.
     ///
-    /// @param viewport the available width and height in points
+    /// @param size_class the class the dialog is laid out at
+    /// @param window the window's width and height in points
     /// @param fonts the menu's text faces, kept by the host
     /// @param details the installations the game has opened
     /// @param request current restrictions on changing games
@@ -81,7 +82,8 @@ class SettingsDialog {
     /// @param game current match restrictions
     /// @param devices the input devices this run has used
     void open(
-        kit::Point viewport,
+        kit::SizeClass size_class,
+        kit::Point window,
         oa::platform::text_font::FontStack* fonts,
         const GameDetails& details,
         const OpenRequest& request,
@@ -90,10 +92,18 @@ class SettingsDialog {
         const Overlay::Devices& devices
     );
 
-    /// Locates the dialog's controls in the menu.
+    /// Lays the open dialog out at a size class.
     ///
-    /// @return the top left of the dialog in points
-    [[nodiscard]] kit::Point origin() const noexcept { return origin_; }
+    /// @param size_class the class
+    /// @return the dialog's width and height, in points
+    kit::Point resize(kit::SizeClass size_class);
+
+    /// The interface size the dialog shows, as kit::layer_viewport takes it.
+    /// It takes effect as it is chosen, and Cancel puts the accepted one back.
+    [[nodiscard]] int32_t interface_percent() const;
+
+    /// Tells once whether an event changed what the dialog shows.
+    [[nodiscard]] bool take_redraw() noexcept { return std::exchange(redraw_, false); }
 
     /// Builds the controls for painting, reading and automation.
     ///
@@ -102,7 +112,7 @@ class SettingsDialog {
 
     /// Paints the current controls.
     ///
-    /// @param canvas the full menu canvas
+    /// @param canvas a canvas whose first point is the dialog's
     /// @param list the result of layout
     void draw(const kit::Canvas& canvas, const kit::DisplayList& list) const;
 
@@ -113,8 +123,8 @@ class SettingsDialog {
     [[nodiscard]] bool key(kit::Key key);
 
     /// Scrolls the pane at the pointer.
-    /// @param x pointer column in menu points
-    /// @param y pointer row in menu points
+    /// @param x pointer column in the dialog's points
+    /// @param y pointer row in the dialog's points
     /// @param notches wheel travel, positive towards the top
     /// @return true to dismiss Settings
     [[nodiscard]] bool wheel(int x, int y, float notches);
@@ -122,8 +132,8 @@ class SettingsDialog {
     /// Routes a mouse or touch event.
     ///
     /// @param kind the pointer action
-    /// @param x the column in menu points
-    /// @param y the row in menu points
+    /// @param x the column in the dialog's points
+    /// @param y the row in the dialog's points
     /// @return true to dismiss Settings
     [[nodiscard]] bool pointer(library::PointerKind kind, int x, int y);
 
@@ -156,8 +166,8 @@ class SettingsDialog {
     std::vector<kit::PreferenceRow> games_{};
     std::vector<kit::PreferenceRow> mods_{};
     bool options_pending_{};
+    bool redraw_{};
     const SwitchHooks* hooks_{};
-    kit::Point origin_{};
     kit::Fonts fonts_{};
     ActiveSettings active_{};
     /// The dialog opened showing the window's own size.

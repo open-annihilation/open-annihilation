@@ -13,6 +13,7 @@
 #include "oa/app/shell/render_policy.hpp"
 #include "oa/app/shell/user_folder.hpp"
 #include "oa/app/shell/scaled_world.hpp"
+#include "oa/app/shell/window_surface.hpp"
 #include "oa/audio/sound_output.hpp"
 #include "oa/kingdoms/present/output.hpp"
 #include "oa/platform/machine.hpp"
@@ -26,9 +27,11 @@
 #endif
 #include "oa/ui/engine_settings.hpp"
 #include "oa/ui/kit/input.hpp"
+#include "oa/ui/paint/painter.hpp"
 
 #include <SDL3/SDL.h>
 
+#include <cmath>
 #include <deque>
 #include <map>
 #include <optional>
@@ -59,6 +62,26 @@ namespace reader = oa::platform::screen_reader;
         break;
     }
     return SDL_PIXELFORMAT_XRGB8888;
+}
+
+/// The cursor's 1-5-5-5 picture with its colour key, sharing the picture's
+/// pixels; null when SDL refuses it.
+[[nodiscard]] std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)>
+cursor_surface(const present::surface::Frame& picture) {
+    std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)> surface(
+        SDL_CreateSurfaceFrom(
+            picture.width(),
+            picture.height(),
+            SDL_PIXELFORMAT_XRGB1555,
+            output::FrameAccess::pixels(picture),
+            output::FrameAccess::pitch(picture)
+        ),
+        SDL_DestroySurface
+    );
+    if (surface &&
+        !SDL_SetSurfaceColorKey(surface.get(), true, present::palette::transparent_sample))
+        surface.reset();
+    return surface;
 }
 
 /// Reads back what the renderer drew over the whole window and writes it as
@@ -117,6 +140,8 @@ void Window::open(
     parts.window = SDL_CreateWindow(title, width, height, flags);
     if (parts.window == nullptr)
         throw std::runtime_error(std::string("SDL_CreateWindow: ") + SDL_GetError());
+    // A check asks for a denser display than the dummy driver has.
+    oa::app::apply_asked_pixel_density(parts.window);
     parts.host.create(parts.window);
     parts.display = display;
     parts.last_present = 0;
@@ -147,6 +172,17 @@ oa::platform::display_modes::Size Window::size() const {
     return result;
 }
 
+oa::ui::kit::Viewport Window::canvas() const {
+    const auto surface = oa::app::window_surface(parts_->window, parts_->host.renderer());
+    const auto clear = oa::app::surface_safe_insets(parts_->window, surface);
+    oa::ui::kit::Viewport canvas;
+    canvas.width = surface.pixel_width;
+    canvas.height = surface.pixel_height;
+    canvas.density = surface.density;
+    canvas.safe = {clear.left, clear.top, clear.right, clear.bottom};
+    return canvas;
+}
+
 void Window::resize(oa::platform::display_modes::Size size) {
     if (size == oa::platform::display_modes::Size{})
         size = display().desktop.size;
@@ -162,20 +198,12 @@ bool Window::show_cursor(const present::surface::Frame* picture) {
     }
     if (!parts_->cursor) {
         // SDL copies the 1-5-5-5 picture and its colour key into the cursor.
-        const int width = picture->width();
-        const int height = picture->height();
-        auto* surface = SDL_CreateSurfaceFrom(
-            width,
-            height,
-            SDL_PIXELFORMAT_XRGB1555,
-            output::FrameAccess::pixels(*picture),
-            output::FrameAccess::pitch(*picture)
-        );
+        const auto surface = cursor_surface(*picture);
         if (!surface)
             return false;
-        if (SDL_SetSurfaceColorKey(surface, true, present::palette::transparent_sample))
-            parts_->cursor.reset(SDL_CreateColorCursor(surface, width / 2, height / 2));
-        SDL_DestroySurface(surface);
+        parts_->cursor.reset(
+            SDL_CreateColorCursor(surface.get(), picture->width() / 2, picture->height() / 2)
+        );
     }
     return parts_->cursor && SDL_SetCursor(parts_->cursor.get()) && SDL_ShowCursor();
 }
@@ -272,10 +300,17 @@ void Window::accept_text(bool on) {
         (void)SDL_StopTextInput(parts_->window);
 }
 
-void Window::Parts::remake() {
-    // The texture goes before the renderer is made again; the next present
-    // makes it again and fills it.
+void Window::Parts::drop_textures() noexcept {
     texture.reset();
+    dialog.reset();
+    dialog_revision.reset();
+    pointer.reset();
+}
+
+void Window::Parts::remake() {
+    // The textures go before the renderer is made again; the next present
+    // makes them again and fills them.
+    drop_textures();
     host.service();
     (void)SDL_SetRenderVSync(host.renderer(), display.sync ? 1 : 0);
     pixelart.reset();
@@ -296,10 +331,62 @@ bool Window::Parts::pixelart_works() {
     return *pixelart;
 }
 
+void Window::Parts::draw_dialog(const DialogLayer& layer, const SDL_FRect& frame, int frame_width) {
+    SDL_Renderer* renderer = host.renderer();
+    const auto& picture = *layer.pixels;
+    constexpr int bytes_per_pixel = 4;
+    if (picture.width > 0 && picture.height > 0) {
+        if (dialog.ensure(
+                renderer,
+                SDL_PIXELFORMAT_RGBA32,
+                picture.width,
+                picture.height,
+                host.texture_limit(),
+                SDL_BLENDMODE_BLEND
+            ))
+            dialog_revision.reset();
+        if (dialog_revision != layer.revision) {
+            dialog.update(picture.rgba.data(), picture.width * bytes_per_pixel, bytes_per_pixel);
+            dialog_revision = layer.revision;
+        }
+        const SDL_FRect place{
+            static_cast<float>(layer.at.x),
+            static_cast<float>(layer.at.y),
+            static_cast<float>(picture.width),
+            static_cast<float>(picture.height)
+        };
+        dialog.draw(renderer, nullptr, &place);
+    }
+    if (layer.cursor == nullptr)
+        return;
+    if (!pointer) {
+        const auto surface = cursor_surface(*layer.cursor);
+        pointer.reset(surface ? SDL_CreateTextureFromSurface(renderer, surface.get()) : nullptr);
+        if (!pointer || !SDL_SetTextureScaleMode(pointer.get(), SDL_SCALEMODE_NEAREST))
+            oa::app::throw_present_error("SDL cursor texture");
+    }
+    const float scale = frame.w > 0.0F ? frame.w / static_cast<float>(frame_width) : 1.0F;
+    const SDL_FPoint tip =
+        pointer_at
+            ? SDL_FPoint{static_cast<float>(pointer_at->x), static_cast<float>(pointer_at->y)}
+            : SDL_FPoint{
+                  frame.x + static_cast<float>(layer.pointer.x) * scale,
+                  frame.y + static_cast<float>(layer.pointer.y) * scale
+              };
+    const float width = static_cast<float>(layer.cursor->width()) * scale;
+    const float height = static_cast<float>(layer.cursor->height()) * scale;
+    const SDL_FRect place{
+        std::floor(tip.x - width / 2), std::floor(tip.y - height / 2), width, height
+    };
+    if (!SDL_RenderTexture(renderer, pointer.get(), nullptr, &place))
+        oa::app::throw_present_error("SDL cursor");
+}
+
 void Window::present(
     const oa::kingdoms::present::surface::Frame& frame,
     bool changed,
-    const std::filesystem::path* snapshot
+    const std::filesystem::path* snapshot,
+    const DialogLayer* dialog
 ) {
     Parts& parts = *parts_;
     SDL_Renderer* renderer = parts.host.renderer();
@@ -343,6 +430,15 @@ void Window::present(
     if (!SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255) || !SDL_RenderClear(renderer))
         oa::app::throw_present_error("SDL render");
     oa::app::draw_frame(renderer, parts.texture, scale_mode);
+    if (dialog != nullptr) {
+        // The dialog's pixels are the window's: the frame's presentation is
+        // set aside for it, then restored for the events that follow.
+        if (!SDL_SetRenderLogicalPresentation(renderer, 0, 0, SDL_LOGICAL_PRESENTATION_DISABLED))
+            oa::app::throw_present_error("SDL logical presentation");
+        parts.draw_dialog(*dialog, placed, width);
+        if (!oa::app::set_frame_presentation(renderer, parts.display.scaling, width, height))
+            oa::app::throw_present_error("SDL logical presentation");
+    }
     if (snapshot != nullptr)
         write_read_back(renderer, *snapshot);
     // Input can wake the event wait early. Count the work and the time
@@ -369,7 +465,7 @@ void Window::show_folder(
 
 void Window::close() noexcept {
     Parts& parts = *parts_;
-    parts.texture.reset();
+    parts.drop_textures();
     parts.pads.clear();
     parts.host.close();
     if (parts.window != nullptr) {

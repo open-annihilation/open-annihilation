@@ -100,7 +100,7 @@ if(OA_BUILD_PLATFORM)
   target_link_libraries(oa-kingdoms-app PRIVATE oa-audio-sdl oa-kingdoms-data-defs-misc
     oa-app-shell-render-host oa-ui-engine-settings oa-app-shell-folder-open oa-app-shell-user-folder
     oa-platform-display-modes-sdl oa-platform-render-probe oa-app-automation-device-events oa-platform-screen-reader
-    oa-ui-kit SDL3::SDL3)
+    oa-app-shell-window-surface oa-ui-paint oa-ui-kit SDL3::SDL3)
 endif()
 target_compile_features(oa-kingdoms-app PUBLIC cxx_std_20)
 target_compile_definitions(oa-kingdoms-app PRIVATE "OA_ENGINE_VERSION=\"${PROJECT_VERSION}\"")
@@ -493,7 +493,7 @@ if(BUILD_TESTING)
       oa-kingdoms-ui-screens-options oa-kingdoms-ui-screens-loadsave oa-kingdoms-audio-sound
       oa-kingdoms-audio-music oa-kingdoms-ui-shell oa-kingdoms-platform oa-ui-engine-settings
       oa-kingdoms-ui-screens-movies oa-audio-output oa-app-shell-folder-open
-      oa-app-shell-user-folder)
+      oa-app-shell-user-folder oa-ui-paint)
     set_property(TEST kingdoms-app kingdoms-app-options-artwork APPEND PROPERTY
       ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
   endif()
@@ -825,6 +825,14 @@ if(BUILD_TESTING)
       -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute --frames 8)
     if(TEST native-kingdoms-library)
       set_tests_properties(native-kingdoms-library PROPERTIES TIMEOUT 180)
+    endif()
+    # Settings and the Library over the main menu and a battle, in three
+    # windows, at the windows' own pixels and the player's interface size.
+    oa_add_kingdoms_native_check(native-kingdoms-overlay ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_overlay.py"
+      -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute)
+    if(TEST native-kingdoms-overlay)
+      set_tests_properties(native-kingdoms-overlay PROPERTIES TIMEOUT 300 PROCESSORS 3)
     endif()
     oa_add_kingdoms_native_check(native-kingdoms-join ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_join.py"

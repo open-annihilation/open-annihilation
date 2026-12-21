@@ -141,8 +141,10 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     runtime.overlay.devices.touch = runtime.overlay.devices.touch || event.finger;
     runtime.overlay.devices.pad = runtime.overlay.devices.pad || event.kind == MenuEvent::Kind::pad;
     if (event.kind == MenuEvent::Kind::wheel) {
-        if (runtime.overlay.modal())
-            return runtime.overlay.wheel(event.x, event.y, event.notches);
+        if (runtime.overlay.modal()) {
+            const auto at = overlay_point(runtime, event);
+            return runtime.overlay.wheel(at.x, at.y, event.notches);
+        }
         if (runtime.showing_battle || runtime.chooser)
             return false;
         if (runtime.in_war_room)
@@ -263,8 +265,10 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         if (held) {
             if (shortcut)
                 return runtime.overlay.settings_shortcut();
-            if (event.kind == MenuEvent::Kind::move)
-                runtime.overlay.hover(event.x, event.y);
+            if (event.kind == MenuEvent::Kind::move) {
+                const auto at = overlay_point(runtime, event);
+                runtime.overlay.hover(at.x, at.y);
+            }
             if ((!event.right && take_settings_input(runtime, event)) || runtime.overlay.modal())
                 return true;
         }
@@ -506,8 +510,9 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             return open_pause(runtime);
     }
     if (event.kind == MenuEvent::Kind::move) {
+        const auto at = overlay_point(runtime, event);
         const bool highlight =
-            (!panel || runtime.overlay.modal()) && runtime.overlay.hover(event.x, event.y);
+            (!panel || runtime.overlay.modal()) && runtime.overlay.hover(at.x, at.y);
         const bool notice_hit = runtime.overlay.notice_button_hovered();
         if (notice_hit) {
             runtime.pending.emplace_back("Notice hit");
@@ -900,6 +905,9 @@ bool receive_input(void* context) {
     }
     const bool open =
         !runtime.window || runtime.window->pump(runtime.overlay.frame_wait_ms(), events);
+    // The dialogs follow the window's size before the events land on them.
+    if (runtime.window)
+        runtime.overlay.place_in(runtime.window->canvas());
     const int32_t x = runtime.menu->pointer_x();
     const int32_t y = runtime.menu->pointer_y();
     const bool had_dialog = runtime.behind_dialog.has_value();

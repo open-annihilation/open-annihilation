@@ -3,8 +3,9 @@
 
 // The Kingdoms window: opened through the shell's renderer host, its frame
 // uploaded into a texture of the host's format and drawn over the window as
-// the other game's 640x480 screens are, and its events taken until it is
-// asked to close.
+// the other game's 640x480 screens are, an Open Annihilation dialog over it
+// in the window's own pixels, and its events taken until it is asked to
+// close.
 #pragma once
 
 #include "oa/kingdoms/app/menu_input.hpp"
@@ -25,11 +26,27 @@ namespace oa::ui::kit {
 struct DisplayList;
 }
 
+namespace oa::ui::paint {
+struct Canvas;
+}
+
 namespace oa::app {
 struct FolderOpenerHooks;
 }
 
 namespace oa::kingdoms::app {
+
+/// An Open Annihilation dialog over the frame, in the window's own pixels.
+struct DialogLayer {
+    const oa::ui::paint::Canvas* pixels{}; ///< its picture
+    oa::ui::kit::Point at{};               ///< its top left pixel in the window
+    uint64_t revision{};                   ///< changes whenever the picture does
+    /// The game's cursor, its hotspot at the centre, drawn over the dialog at
+    /// the frame's scale; null when the system draws the pointer.
+    const oa::kingdoms::present::surface::Frame* cursor{};
+    /// The pointer in the frame, for a window that has had no pointer event.
+    oa::ui::kit::Point pointer{};
+};
 
 /// The game's window, its renderer and the texture its frame is drawn from.
 class Window {
@@ -70,6 +87,8 @@ class Window {
     [[nodiscard]] oa::platform::display_modes::DisplayReport display() const;
     /// The window dimensions in display units.
     [[nodiscard]] oa::platform::display_modes::Size size() const;
+    /// The window's pixels, density and safe insets, which a dialog is laid out on.
+    [[nodiscard]] oa::ui::kit::Viewport canvas() const;
     /// Sets the selected window size, including Desktop.
     void resize(oa::platform::display_modes::Size size);
     /// Shows the cursor picture at its centre hotspot, or hides it for software drawing.
@@ -100,7 +119,8 @@ class Window {
     /// the pointer's moves, the left button's presses and releases, and the
     /// keys that have a character code (Enter, Escape, letters, digits) to
     /// `events`, the pointer placed in the frame's coordinates through the
-    /// renderer's presentation (oa::app::convert_event_to_frame).
+    /// renderer's presentation (oa::app::convert_event_to_frame) and in the
+    /// window's own pixels.
     ///
     /// @param wait_ms the longest wait for the first event, in milliseconds
     /// @param[out] events the menu's events, appended in order
@@ -123,7 +143,8 @@ class Window {
     /// logical presentation holds the frame as the Menu scaling setting
     /// asks (oa::app::set_frame_presentation). The bars beside it are black. The frame is
     /// drawn with the filter the render policy picks for a 640x480 screen
-    /// in the standard tier (render_policy::frame_filter), then shown.
+    /// in the standard tier (render_policy::frame_filter). A dialog is drawn
+    /// over it pixel for pixel, then the window is shown.
     ///
     /// Throws oa::app::PresentError when SDL refuses a step, and
     /// std::runtime_error when the snapshot cannot be read back or written.
@@ -133,10 +154,12 @@ class Window {
     /// @param snapshot where the drawn window, read back from the renderer in
     ///     the window's own pixels before it is shown, is written as a binary
     ///     PPM; null for none
+    /// @param dialog the dialog over the frame; null for none
     void present(
         const oa::kingdoms::present::surface::Frame& frame,
         bool changed,
-        const std::filesystem::path* snapshot
+        const std::filesystem::path* snapshot,
+        const DialogLayer* dialog = nullptr
     );
 
     /// Destroys the texture, the renderer and the window, and stops SDL's

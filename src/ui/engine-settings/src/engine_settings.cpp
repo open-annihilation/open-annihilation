@@ -7,6 +7,7 @@
 
 #include "oa/present/colour_vision/colour_vision.hpp"
 #include "oa/sim/session.hpp"
+#include "oa/ui/kit/layout.hpp"
 
 #include <algorithm>
 #include <array>
@@ -651,6 +652,12 @@ std::string_view interface_size_text(InterfaceSize size) noexcept {
         return "400";
     }
     return {};
+}
+
+int32_t layer_interface_percent(InterfaceSize size, bool modern_fonts) noexcept {
+    if (size == InterfaceSize::automatic && modern_fonts)
+        return kit::auto_with_fraction_percent;
+    return interface_size_percent(interface_size_with_fonts(size, modern_fonts));
 }
 
 std::optional<InterfaceSize> interface_size_from_text(std::string_view text) noexcept {

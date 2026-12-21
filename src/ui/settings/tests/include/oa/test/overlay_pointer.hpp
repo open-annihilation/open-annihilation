@@ -7,7 +7,6 @@
 
 #include "oa/test/check.hpp"
 #include "oa/ui/kit/layout.hpp"
-#include "oa/ui/kit/theme.hpp"
 #include "oa/ui/settings/settings.hpp"
 
 #include <algorithm>
@@ -35,11 +34,23 @@ overlay_control(const oa::ui::settings::Overlay& overlay, std::string_view name)
 /// Presses the Settings dialog's controls.
 struct OverlayPointer {
     oa::ui::settings::Overlay& overlay;
-    /// Told of each click and turn of the wheel, in menu points. A test that
+    /// Told of each click and turn of the wheel, in window pixels. A test that
     /// plays them again into the running game sets it.
     std::function<void(int x, int y, int notches)> record{};
+    /// The scale the dialogs are drawn at, as a percentage.
+    int32_t scale_percent{100};
 
-    /// Clicks a point of the menu.
+    /// Where a point of the open dialog shows.
+    ///
+    /// @param x the point's column, in the dialog's own points
+    /// @param y its row there
+    /// @return the point the overlay's pointer methods take
+    [[nodiscard]] oa::ui::kit::Point shown_at(int x, int y) const {
+        const auto& place = overlay.place();
+        return {place.x + x * scale_percent / 100, place.y + y * scale_percent / 100};
+    }
+
+    /// Clicks a point the overlay's pointer methods take.
     void click(int x, int y) const {
         if (record)
             record(x, y, 0);
@@ -60,8 +71,7 @@ struct OverlayPointer {
             const bool below = clip.height > 0 && rect.y + rect.height > clip.y + clip.height;
             if (!above && !below)
                 break;
-            const int x = origin().x + clip.x + clip.width / 2;
-            const int y = origin().y + clip.y + clip.height / 2;
+            const auto [x, y] = shown_at(clip.x + clip.width / 2, clip.y + clip.height / 2);
             const int notches = above ? 1 : -1;
             if (record)
                 record(x, y, notches);
@@ -99,7 +109,8 @@ struct OverlayPointer {
         const bool toggle = control->kind == oa::ui::kit::ControlKind::toggle;
         const int x = left + (toggle ? (right - left) * (control->checked ? 1 : 3) / 4
                                      : (right - left) * (2 * part + 1) / (2 * parts));
-        click(origin().x + x, origin().y + rect.y + rect.height / 2);
+        const auto at = shown_at(x, rect.y + rect.height / 2);
+        click(at.x, at.y);
         return true;
     }
 
@@ -142,15 +153,6 @@ struct OverlayPointer {
         for (auto step = parts.begin(); step != place; ++step)
             (void)overlay.key(Key::right);
         return true;
-    }
-
-  private:
-
-    /// Where the dialog's corner lies: it is centred on the menu.
-    [[nodiscard]] oa::ui::kit::Point origin() const {
-        const auto view = overlay.viewport();
-        const auto& size = oa::ui::kit::metrics_of(oa::ui::kit::size_class_of(view.x, view.y));
-        return {(view.x - size.dialog_width) / 2, (view.y - size.dialog_height) / 2};
     }
 };
 

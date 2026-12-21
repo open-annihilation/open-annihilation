@@ -78,6 +78,22 @@ void apply_asked_pixel_density(SDL_Window* window);
 [[nodiscard]] int
 surface_canvas_pixels(const WindowSurface& surface, int sdl_distance, bool across) noexcept;
 
+/// The canvas pixels the system keeps clear on each side of a window.
+struct SurfaceInsets {
+    int left{};   ///< columns on the left
+    int top{};    ///< rows on the top
+    int right{};  ///< columns on the right
+    int bottom{}; ///< rows on the bottom
+};
+
+/// The part of a window outside its safe area (SDL_GetWindowSafeArea).
+///
+/// @param window the window
+/// @param surface its surface (window_surface)
+/// @return the insets, in canvas pixels; none when the window has no safe area
+[[nodiscard]] SurfaceInsets
+surface_safe_insets(SDL_Window* window, const WindowSurface& surface) noexcept;
+
 /// Where a frame is drawn in a drawing surface, as SDL's letterbox or whole
 /// steps place it (SDL_SetRenderLogicalPresentation).
 ///

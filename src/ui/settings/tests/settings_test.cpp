@@ -19,9 +19,11 @@
 #include "oa/ui/kit/theme.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -1018,6 +1020,173 @@ void test_library_links_and_the_last_page() {
 
 } // namespace
 
+/// A dialog's picture that shows a doubled smaller one has every even block
+/// of two by two pixels in one colour.
+bool holds_single_pixels(const oa::ui::paint::Canvas& picture) {
+    using oa::ui::paint::pixel_at;
+    for (int y = 0; y + 1 < picture.height; y += 2)
+        for (int x = 0; x + 1 < picture.width; x += 2) {
+            const auto first = pixel_at(picture, x, y);
+            if (first != pixel_at(picture, x + 1, y) || first != pixel_at(picture, x, y + 1))
+                return true;
+        }
+    return false;
+}
+
+/// A profile with the modern fonts on, which let Auto draw at 150%.
+std::filesystem::path modern_profile(const char* name) {
+    const auto profile = oa::test::make_scratch_directory(name) / "preferences.conf";
+    oa::platform::preferences::save(
+        profile, {{std::string(oa::ui::engine_settings::key::modern_fonts), "1"}}
+    );
+    return profile;
+}
+
+/// The dialogs lie centred in the window, at its pixels and the interface
+/// size, and take the pointer there.
+void test_dialogs_follow_the_window() {
+    namespace kit = oa::ui::kit;
+    using kit::SizeClass;
+
+    struct Window {
+        int32_t width, height;
+        float density;
+        int32_t scale_percent;
+        SizeClass size_class;
+    };
+
+    // A dense display doubles the pixels of the same arrangement.
+    constexpr std::array<Window, 4> windows{
+        {{640, 480, 1.0F, 100, SizeClass::compact},
+         {800, 600, 1.0F, 100, SizeClass::regular},
+         {1600, 1200, 1.0F, 150, SizeClass::large},
+         {1600, 1200, 2.0F, 200, SizeClass::regular}}
+    };
+    const auto profile = modern_profile("settings-window");
+    oa::ui::settings::SwitchHooks hooks;
+    hooks.request.playing = GameShown::kingdoms;
+    hooks.request.profile = &profile;
+    oa::ui::settings::set_switch_hooks(hooks);
+    for (const Window& window : windows) {
+        oa::ui::settings::Overlay overlay;
+        overlay.open_menu("mainmenu1");
+        kit::Viewport canvas;
+        canvas.width = window.width;
+        canvas.height = window.height;
+        canvas.density = window.density;
+        overlay.place_in(canvas);
+        const auto& sized = kit::metrics_of(window.size_class);
+        const auto centred = [&](int32_t width, int32_t height) {
+            const auto& place = overlay.place();
+            const kit::Rect expected = kit::to_canvas({0, 0, width, height}, window.scale_percent);
+            OA_CHECK(place.width == expected.width && place.height == expected.height);
+            OA_CHECK(place.x == (window.width - expected.width) / 2);
+            OA_CHECK(place.y == (window.height - expected.height) / 2);
+        };
+        const auto drawn = [&] {
+            const auto picture = overlay.draw_dialog();
+            OA_CHECK(picture.width == overlay.place().width);
+            OA_CHECK(picture.height == overlay.place().height);
+            OA_CHECK(holds_single_pixels(picture));
+        };
+        const oa::test::OverlayPointer pointer{overlay, {}, window.scale_percent};
+
+        OA_CHECK(!overlay.dialog_open());
+        OA_CHECK(overlay.open_settings());
+        OA_CHECK(overlay.dialog_open());
+        centred(sized.dialog_width, sized.dialog_height);
+        drawn();
+        OA_CHECK(pointer.press("settings.ok"));
+        OA_CHECK(!overlay.dialog_open());
+
+        OA_CHECK(overlay.handle(Action::open_library));
+        kit::Viewport scaled = canvas;
+        scaled.scale_percent = window.scale_percent;
+        const auto library = oa::ui::library::window_size(kit::frame_of(scaled));
+        centred(library.x, library.y);
+        drawn();
+        (void)overlay.key(Key::escape);
+        OA_CHECK(!overlay.dialog_open());
+
+        // A press beside a button leaves the dialog open, at its edge too.
+        overlay.notice("oa_box_test", "Notice", "The window's own pixels.");
+        OA_CHECK(overlay.place().x == (window.width - overlay.place().width) / 2);
+        OA_CHECK(overlay.place().y == (window.height - overlay.place().height) / 2);
+        drawn();
+        const auto ok = oa::test::overlay_control(overlay, "prompt.ok").value_or(kit::Control{});
+        const auto corner = pointer.shown_at(ok.rect.x, ok.rect.y);
+        pointer.click(corner.x - 1, corner.y);
+        OA_CHECK(overlay.dialog_open());
+        pointer.click(corner.x, corner.y);
+        OA_CHECK(!overlay.dialog_open());
+    }
+    oa::ui::settings::set_switch_hooks({});
+}
+
+/// Interface size draws the dialogs larger while it is chosen, Cancel takes
+/// it back and OK keeps it.
+void test_interface_size_scales_the_dialogs() {
+    namespace kit = oa::ui::kit;
+
+    // The shell saves what OK accepts.
+    struct Shell {
+        std::filesystem::path profile{modern_profile("settings-interface-size")};
+        oa::ui::settings::ProfileSettings stored{
+            oa::ui::settings::read_kingdoms_settings(oa::platform::preferences::load(profile), {})
+        };
+    } shell;
+
+    oa::ui::settings::SwitchHooks hooks;
+    hooks.request.playing = GameShown::kingdoms;
+    hooks.request.profile = &shell.profile;
+    hooks.context = &shell;
+    hooks.settings = &shell.stored;
+    hooks.accept_settings =
+        [](void* context, const oa::ui::engine_settings::EngineSettings& chosen, bool restored) {
+            auto& owner = *static_cast<Shell*>(context);
+            (void)oa::ui::settings::accept_kingdoms_settings(
+                owner.profile, owner.stored, chosen, restored, {}
+            );
+        };
+    oa::ui::settings::set_switch_hooks(hooks);
+    oa::ui::settings::Overlay overlay;
+    overlay.open_menu("mainmenu1");
+    kit::Viewport canvas;
+    canvas.width = 1600;
+    canvas.height = 1200;
+    overlay.place_in(canvas);
+    const int32_t whole = kit::metrics_of(kit::SizeClass::large).dialog_width;
+    const int32_t twice = 2 * kit::metrics_of(kit::SizeClass::regular).dialog_width;
+    const auto choose = [&](std::string_view size, int32_t before) {
+        OA_CHECK(overlay.open_settings());
+        OA_CHECK(overlay.place().width == whole * before / 100);
+        const oa::test::OverlayPointer pointer{overlay, {}, before};
+        OA_CHECK(pointer.press("settings.nav.user-interface"));
+        const auto drawn = overlay.revision();
+        OA_CHECK(pointer.choose("settings.interface-size", size));
+        OA_CHECK(overlay.revision() != drawn);
+    };
+    choose("200", 150);
+    OA_CHECK(overlay.place().width == twice);
+    (void)overlay.key(Key::escape);
+    choose("100", 150);
+    OA_CHECK(overlay.place().width == whole);
+    OA_CHECK((oa::test::OverlayPointer{overlay, {}, 100}).press("settings.ok"));
+    OA_CHECK(!overlay.dialog_open());
+    OA_CHECK(overlay.display().interface_percent == 100);
+    OA_CHECK(overlay.open_settings());
+    OA_CHECK(overlay.place().width == whole);
+    // The dialog moves with the window, and is drawn again only then.
+    const auto drawn = overlay.revision();
+    overlay.place_in(canvas);
+    OA_CHECK(overlay.revision() == drawn);
+    canvas.width = 1400;
+    overlay.place_in(canvas);
+    OA_CHECK(overlay.revision() != drawn);
+    OA_CHECK(overlay.place().x == (canvas.width - whole) / 2);
+    oa::ui::settings::set_switch_hooks({});
+}
+
 int main(int argc, char** argv) {
     if (argc < 2)
         return 1;
@@ -1038,5 +1207,7 @@ int main(int argc, char** argv) {
     test_every_menu_opens_one_dialog();
     test_desktop_is_a_choice();
     test_library_links_and_the_last_page();
+    test_dialogs_follow_the_window();
+    test_interface_size_scales_the_dialogs();
     return oa::test::check_exit_status();
 }

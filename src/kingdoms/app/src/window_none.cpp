@@ -33,6 +33,10 @@ oa::platform::display_modes::Size Window::size() const {
     return result;
 }
 
+oa::ui::kit::Viewport Window::canvas() const {
+    return {};
+}
+
 void Window::resize(oa::platform::display_modes::Size) {
 }
 
@@ -59,7 +63,10 @@ std::string Window::push(const std::vector<oa::app::automation::InputEvent>&) {
 }
 
 void Window::present(
-    const oa::kingdoms::present::surface::Frame&, bool, const std::filesystem::path*
+    const oa::kingdoms::present::surface::Frame&,
+    bool,
+    const std::filesystem::path*,
+    const DialogLayer*
 ) {
 }
 

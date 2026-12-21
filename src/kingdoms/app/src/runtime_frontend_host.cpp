@@ -164,7 +164,7 @@ bool open_main_menu(Runtime& runtime, bool earlier) {
         if (!compose_menu(runtime))
             return false;
     } else
-        runtime.overlay.draw(&*runtime.composed, draw_pixel);
+        draw_overlay(runtime, *runtime.composed);
     return draw_pointer(runtime);
 }
 

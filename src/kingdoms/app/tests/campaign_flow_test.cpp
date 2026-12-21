@@ -193,7 +193,8 @@ void notice_once(const std::filesystem::path& folder) {
         report_failure(shown);
     OA_CHECK(shown.status == 0);
     OA_CHECK(shown.output.find("OA screen oa_box_iron_plague_missing") != std::string::npos);
-    OA_CHECK(shown.output.find("Notice origin 120 130") != std::string::npos);
+    // Its 400 by 150 points are centred on the 640x480 menu.
+    OA_CHECK(shown.output.find("Notice origin 120 165") != std::string::npos);
     OA_CHECK(shown.output.find("Notice focus 0") != std::string::npos);
     OA_CHECK(shown.output.find(std::string("Iron Plague\n") + kBody) != std::string::npos);
     OA_CHECK(shown.output.find("OA screen mainmenu1") == std::string::npos);
