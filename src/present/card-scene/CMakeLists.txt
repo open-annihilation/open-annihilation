@@ -5,9 +5,10 @@
 # draws (oa/present/scene/frame.hpp) into a card command list
 # (oa/app/card.hpp), which src/app/card's executor runs. The sprite stage,
 # the model stage with its shadows, the fog passes, the effects pass and
-# the supersampling rule live here; the terrain stage stays with its
-# source for now. A stage reads the frame and the game's render profile
-# values its caller hands it, and nothing of a game's world or runtime.
+# the supersampling rule and the terrain stage live here. The terrain
+# stage draws pages built from a scene::TerrainSource. A stage reads the
+# frame and the game's render profile values its caller hands it, and
+# nothing of a game's world or runtime.
 #
 # The headers alone, for a caller that needs a declaration or an inline rule
 # and none of the stages: what the turned views, the water and the bench
@@ -19,7 +20,8 @@ target_compile_features(oa-present-card-scene-includes INTERFACE cxx_std_20)
 target_link_libraries(oa-present-card-scene-includes INTERFACE oa-app-card
   oa-formats-objects3d oa-present-scene oa-sim-model-runtime)
 
-add_library(oa-present-card-scene src/full_fog.cpp src/full_supersampling.cpp)
+add_library(oa-present-card-scene src/full_fog.cpp src/full_supersampling.cpp
+  src/terrain_stage.cpp)
 add_library(oa::present::card_scene ALIAS oa-present-card-scene)
 target_include_directories(oa-present-card-scene PUBLIC include)
 target_compile_features(oa-present-card-scene PUBLIC cxx_std_20)

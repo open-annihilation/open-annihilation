@@ -3,10 +3,11 @@
 
 # The game's render profile (ta_render_profile.hpp), which its drawing reads
 # its palette and tables from.
-add_library(oa-app-ta-render-profile ta_render_profile.cpp)
+add_library(oa-app-ta-render-profile ta_render_profile.cpp ta_terrain_source.cpp)
 add_library(oa::app::ta_render_profile ALIAS oa-app-ta-render-profile)
 target_include_directories(oa-app-ta-render-profile PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(oa-app-ta-render-profile PUBLIC oa-present-scene oa-formats-hpi
+  oa-present-gpu-world
   PRIVATE oa-present oa-present-model oa-options)
 if(BUILD_TESTING)
   # Every picture's tables, and the gray table against the one the fog on the

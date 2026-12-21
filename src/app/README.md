@@ -2793,8 +2793,8 @@ prompts, Settings › Updates and the headers name one state with one size.
   density the Full frame at zoom 1 is the standard tier's draw enlarged,
   beside the card's own draws.
 - The Full tier (`runtime_full.cpp`, `full_presentation.hpp`,
-  `full_terrain.hpp`, `full_terrain.cpp`, `runtime_full_overlays.cpp`, and
-  its sprite, model, fog, effects and supersampling stages in
+  `runtime_full_overlays.cpp`, and its terrain, sprite, model, fog, effects
+  and supersampling stages in
   [`src/present/card-scene`](../present/card-scene/README.md)): a branch of the
   accelerated presentation, taken when the tier decided for the frame is
   Full (`set_full_presentation`), in which the graphics card draws the

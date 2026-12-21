@@ -5,7 +5,7 @@
 // from the card's command list, built once per presented frame from the
 // last list the planner made. The terrain comes from the map's terrain
 // atlas, built and uploaded as the match loads as texture pages with their
-// levels, by the level rule of full_terrain.hpp; the fog's greyed pass goes
+// levels, by the level rule of oa/present/card_scene/full_terrain.hpp; the fog's greyed pass goes
 // over it from the greyed atlas, built with a palette of the gray table's
 // entries, or from the greyed mosaics by the fog mask (full_fog.hpp), or
 // its dithered form; the model stage's shadows, then the list's
@@ -1487,8 +1487,11 @@ void Runtime::ensure_full_terrain_pages(const oa::present::ColourTables& colours
     // The atlas holds the map the view shows: the mosaic less the edges the
     // game never shows, whose filler tiles the card then never draws.
     const auto [columns, rows] = shown_tile_grid();
+    const oa::present::scene::TerrainSource* terrain = render_profile().terrain;
+    if (terrain == nullptr)
+        throw FullCardError("the match has no map");
     const gw::TerrainAtlasError error = gw::build_terrain_atlas(
-        map, columns, rows, palette, gamma ? &gamma_table_ : nullptr, page_edge, full.atlas
+        *terrain, columns, rows, palette, gamma ? &gamma_table_ : nullptr, page_edge, full.atlas
     );
     if (error != gw::TerrainAtlasError::none)
         throw FullCardError(
@@ -1500,7 +1503,7 @@ void Runtime::ensure_full_terrain_pages(const oa::present::ColourTables& colours
     // apart by their indices; its texels go once uploaded.
     gw::TerrainAtlas greyed;
     const gw::TerrainAtlasError greyed_error = gw::build_terrain_atlas(
-        map, columns, rows, greyed_palette, gamma ? &gamma_table_ : nullptr, page_edge, greyed
+        *terrain, columns, rows, greyed_palette, gamma ? &gamma_table_ : nullptr, page_edge, greyed
     );
     full.atlas_build_ns = nanoseconds_since(build_start);
     if (greyed_error != gw::TerrainAtlasError::none)

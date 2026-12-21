@@ -33,6 +33,8 @@ A member arrives with the first backend that reads it.
 
 `minimap` (`oa/present/scene/minimap_source.hpp`, `oa::present::scene::MinimapSource`) is the game's map picture and radar colours for the shared radar compositor, `oa/present/drawing/radar.hpp`. `place_radar_picture` asks it for the picture, fits that to the panel and hands both to the game's own scaling step. Its palette indices are ground never seen, a pixel with nothing on it and a shot's dot; the game keeps them current. Null: no minimap. Contact marks are not here: each game draws its own sprites through the compositor's draw step.
 
+`terrain` (`oa/present/scene/terrain_source.hpp`, `oa::present::scene::TerrainSource`) is the map the terrain atlas is built from: 32-pixel cells, each a picture and a place in it, the picture's palette indices, a height at a map pixel, and the map light. A null light, or a light that is off, means no sun. Null terrain: the game has no ground. Total Annihilation fills it from its tile map in `src/app/ta_terrain_source.cpp`, and `Runtime::render_profile` binds the match's map.
+
 The game owns the profile and everything it points to, for as long as a match draws with it. It changes them only between frames.
 
 ## The frame

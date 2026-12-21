@@ -15,6 +15,7 @@ Target `oa-present-card-scene` (`oa::present::card_scene`):
 |---|---|
 | `oa/present/card_scene/runtime_full.hpp` | what the sprite and model stages share, their inputs and counts |
 | `oa/present/card_scene/full_fog.hpp` | the fog of war on the card: greyed, dithered, black and Classic passes |
+| `oa/present/card_scene/full_terrain.hpp` | the terrain stage: levels, quads, truecolour pictures and water art-motion, from an atlas built from a TerrainSource |
 | `oa/present/card_scene/full_effects.hpp` | the effects pass over the world the card drew |
 | `oa/present/card_scene/full_supersampling.hpp` | how a frame is drawn through the world target and reduced |
 | `oa/present/card_scene/full_plane_orders.hpp` | the order a model's planes draw in |
@@ -29,7 +30,7 @@ The last four rows hold rules the turned views and the water share with the
 stages. A caller that needs only a header links
 `oa-present-card-scene-includes`.
 
-The terrain stage is not here yet: it moves with the terrain source.
+The terrain stage (`terrain_stage.cpp`, `oa/present/card_scene/full_terrain.hpp`) draws the quads of an atlas built from a `scene::TerrainSource`. `app-full-terrain` checks it.
 The tests under `tests/` need no game. `app-full-sprites`, `app-full-models`
 and `app-full-effects` hold the stages to Total Annihilation's own pictures,
 so they stay with it in `src/app`.

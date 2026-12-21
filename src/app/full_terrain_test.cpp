@@ -7,7 +7,7 @@
 // order, the view's tile range within the map and the frame well formed;
 // the same view drawn from truecolour tile pictures and from one covering
 // picture; and the same terrain drawn again where Water ripples move its art.
-#include "full_terrain.hpp"
+#include "oa/present/card_scene/full_terrain.hpp"
 
 #include "oa/test/check.hpp"
 

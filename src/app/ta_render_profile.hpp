@@ -6,6 +6,8 @@
 #pragma once
 
 #include "oa/formats/hpi.hpp"
+#include "oa/present/gpu_world/terrain_atlas.hpp"
+#include "oa/present/materials/lighting.hpp"
 #include "oa/present/scene/render_profile.hpp"
 
 #include <array>
@@ -51,10 +53,19 @@ struct TaRenderProfile {
     /// The game's minimap source, which profile.minimap points to. Its owner
     /// fills it (Runtime::bind_minimap).
     oa::present::scene::MinimapSource minimap_source{};
+    /// The match's tile map and light, which terrain_source reads.
+    /// bind_match_terrain fills it.
+    oa::present::gpu_world::TileSourceBinding terrain_binding{};
+    /// The copy of the map light terrain_source points at while the light is
+    /// on. Unused while it is off.
+    oa::present::materials::MapLight terrain_light{};
+    /// The game's terrain source, which profile.terrain points to.
+    oa::present::scene::TerrainSource terrain_source{};
 
     /// Fills the profile with the game's rules. The tables stay empty until
     /// their owner sets them, and so does FogLook::unexplored, which the
-    /// match's fog art sets from the game's interface colours.
+    /// match's fog art sets from the game's interface colours. profile.terrain
+    /// points at terrain_source; bind_match_terrain fills that source.
     TaRenderProfile() noexcept;
     TaRenderProfile(const TaRenderProfile&) = delete;
     TaRenderProfile& operator=(const TaRenderProfile&) = delete;
@@ -66,5 +77,21 @@ struct TaRenderProfile {
 /// @param colours the colours, as GameRenderProfile::colours gives them
 /// @return the palette, 4 bytes a colour; all zero where they hold none
 [[nodiscard]] oa::PaletteBytes palette_bytes(const oa::present::ColourTables& colours) noexcept;
+
+/// Binds the match's tile map as the profile's terrain source.
+///
+/// Copies `light` into the profile and points the source at that copy when
+/// the light is on. A null light, or one that is off, leaves the source with
+/// no sun. A null map has no cells. The profile's terrain pointer stays the
+/// one the constructor set.
+///
+/// @param profile the game's profile
+/// @param map the match's map; null when it has none
+/// @param light the sun the match is drawing with; null when none is bound
+void bind_match_terrain(
+    TaRenderProfile& profile,
+    const oa::formats::tnt::Map* map,
+    const oa::present::materials::MapLight* light
+) noexcept;
 
 } // namespace oa::app

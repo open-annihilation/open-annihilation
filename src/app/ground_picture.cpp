@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "ground_picture.hpp"
-#include "full_terrain.hpp"
+#include "oa/present/card_scene/full_terrain.hpp"
 #include "renderer_legacy_gpu.hpp"
 #include "renderer_live_gpu.hpp"
 #include "renderer_proof_backend.hpp"

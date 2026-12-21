@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-#include "full_terrain.hpp"
+#include "oa/present/card_scene/full_terrain.hpp"
 
 #include <algorithm>
 #include <cmath>

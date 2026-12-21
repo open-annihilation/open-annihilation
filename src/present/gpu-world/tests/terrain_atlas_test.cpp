@@ -7,7 +7,8 @@
 // layer's area pass at one half, which world-scene-filter pins to today's
 // box filter, and at levels 1 and 2 against that filter written out, byte
 // for byte; every level's exact reduction; the same views from every page
-// edge; the pinned digests of the seeded map's page and grid; refusals; the
+// edge; the pinned digests of the seeded map's page and grid; a source of
+// cells inside larger pictures, and a tile map's heights; refusals; the
 // memory figures. With --data, the same over every map of the installed
 // game, or with --data --part K/N over the K-th of N runs of them in name
 // order.
@@ -1038,6 +1039,103 @@ void test_shown_grid() {
     OA_CHECK(refused.pages.empty() && refused.grid.empty() && refused.slot_tiles.empty());
 }
 
+/// Pictures larger than a cell, as a game that is not Total Annihilation
+/// keeps them: two sheets of four cells each.
+struct Sheets {
+    static constexpr int32_t side = 2 * static_cast<int32_t>(tile_edge);
+    std::array<std::vector<uint8_t>, 2> pictures{};
+    std::vector<uint8_t> asked{}; ///< the one buffer every picture is handed over in
+};
+
+/// A source of cells inside larger pictures builds the atlas of the same
+/// ground cut into tiles, though each ask overwrites the last picture.
+void test_cells_of_larger_pictures() {
+    std::mt19937 random(test_seed);
+    const Map map = test_map(random, 4, 2, 8, 0, 0);
+    Sheets sheets;
+    for (uint32_t tile = 0; tile < map.tile_count; ++tile) {
+        auto& sheet = sheets.pictures[tile / 4];
+        sheet.resize(static_cast<std::size_t>(Sheets::side) * Sheets::side);
+        const std::size_t left = (tile % 2) * tile_edge;
+        const std::size_t top = (tile % 4 / 2) * tile_edge;
+        for (std::size_t row = 0; row < tile_edge; ++row)
+            std::memcpy(
+                &sheet[(top + row) * Sheets::side + left],
+                &map.tile_palette_indices[tile * tile_bytes + row * tile_edge],
+                tile_edge
+            );
+    }
+    oa::present::scene::TerrainSource source;
+    source.context = &sheets;
+    source.cells_x = 4;
+    source.cells_y = 2;
+    source.pictures = 2;
+    source.picture_side = Sheets::side;
+    source.cell = [](void*, int32_t x, int32_t y) {
+        const int32_t tile = y * 4 + x;
+        return oa::present::scene::TerrainCell{
+            static_cast<uint32_t>(tile / 4),
+            static_cast<uint16_t>(tile % 2 * static_cast<int32_t>(tile_edge)),
+            static_cast<uint16_t>(tile % 4 / 2 * static_cast<int32_t>(tile_edge))
+        };
+    };
+    source.indices = [](void* context, uint32_t picture) -> const uint8_t* {
+        auto& held = *static_cast<Sheets*>(context);
+        held.asked = held.pictures[picture];
+        return held.asked.data();
+    };
+    source.height = [](void*, int32_t, int32_t) { return 0; };
+
+    const oa::PaletteBytes palette = test_palette();
+    gw::TerrainAtlas atlas;
+    OA_CHECK(
+        gw::build_terrain_atlas(source, 4, 2, palette, nullptr, gw::page_edge_limit, atlas) ==
+        gw::TerrainAtlasError::none
+    );
+    OA_CHECK(atlas.slot_tiles.size() == map.tile_count);
+    constexpr uint32_t width = 4 * tile_edge;
+    constexpr uint32_t height = 2 * tile_edge;
+    std::vector<uint8_t> ground(static_cast<std::size_t>(width) * height * 3U);
+    for (uint32_t y = 0; y < height; ++y)
+        for (uint32_t x = 0; x < width; ++x) {
+            const std::size_t tile = static_cast<std::size_t>(y / tile_edge) * 4 + x / tile_edge;
+            const uint8_t index =
+                map.tile_palette_indices
+                    [tile * tile_bytes + y % tile_edge * tile_edge + x % tile_edge];
+            std::memcpy(
+                &ground[(static_cast<std::size_t>(y) * width + x) * 3U],
+                &palette[index * oa::palette_entry_bytes],
+                3U
+            );
+        }
+    OA_CHECK(mismatches(read_view(atlas, 0, 0, 0, width, height), ground) == 0);
+}
+
+/// A tile map's source gives the height of the 16-pixel attribute cell a map
+/// pixel lies in, and the nearest cell's past the map's edges.
+void test_tile_source_heights() {
+    Map map;
+    map.tile_width = 1;
+    map.tile_height = 1;
+    map.attribute_width = 2;
+    map.attribute_height = 2;
+    map.attributes.resize(4);
+    map.attributes[0].height = 10;
+    map.attributes[1].height = 20;
+    map.attributes[2].height = 30;
+    map.attributes[3].height = 40;
+    gw::TileSourceBinding binding;
+    binding.map = &map;
+    oa::present::scene::TerrainSource source;
+    gw::bind_tile_source(source, binding);
+    const auto height = [&](int32_t x, int32_t z) { return source.height(source.context, x, z); };
+    OA_CHECK(height(15, 15) == 10);
+    OA_CHECK(height(16, 15) == 20);
+    OA_CHECK(height(15, 16) == 30);
+    OA_CHECK(height(500, 500) == 40);
+    OA_CHECK(height(-1, -1) == 10);
+}
+
 /// Each malformed map is refused and leaves the atlas empty, after a build
 /// that succeeded too.
 void test_malformed_maps() {
@@ -1531,6 +1629,8 @@ int main(int argc, char** argv) {
         test_full_chain_exact();
         test_pinned_digests();
         test_shown_grid();
+        test_cells_of_larger_pictures();
+        test_tile_source_heights();
         test_malformed_maps();
         test_read_refusals();
         test_footprint();

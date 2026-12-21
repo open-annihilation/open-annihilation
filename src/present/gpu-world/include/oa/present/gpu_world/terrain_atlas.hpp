@@ -23,6 +23,7 @@
 #include "oa/formats/hpi.hpp"
 #include "oa/formats/tnt.hpp"
 #include "oa/present/gpu_world/texel.hpp"
+#include "oa/present/scene/terrain_source.hpp"
 
 #include <array>
 #include <cstddef>
@@ -34,6 +35,7 @@ namespace oa::present::gpu_world {
 
 /// Edge of a terrain tile, in map pixels and level-0 texels.
 inline constexpr uint32_t tile_edge = static_cast<uint32_t>(formats::tnt::layout::tile_edge_pixels);
+static_assert(tile_edge == static_cast<uint32_t>(scene::terrain_cell_edge));
 /// Levels at which every tile is a whole number of texels with a whole
 /// gutter ring: 0, 1 and 2, with tiles of 32, 16 and 8 texels a side.
 inline constexpr uint32_t tile_level_count = 3;
@@ -215,8 +217,30 @@ struct TerrainAtlasFootprint {
 [[nodiscard]] TerrainAtlasFootprint
 terrain_atlas_footprint(uint32_t slots, uint64_t grid_cells, uint32_t page_edge) noexcept;
 
+/// A tile map bound as a terrain source.
+///
+/// `map` null has no cells. `light` null means no sun. The atlas does not
+/// shade by the light; the source carries it for the drawer that does.
+struct TileSourceBinding {
+    const formats::tnt::Map* map{};
+    const materials::MapLight* light{}; ///< null: no sun
+};
+
+/// Fills a terrain source from a tile map.
+///
+/// A cell is one tile: its picture is the tile's index and its origin is the
+/// tile's corner. The indices are that tile's palette indices and stay valid
+/// until the source is next asked. The height is the attribute cell's, and 0
+/// where the map has none. A null map leaves the source with no cells. The
+/// binding must outlive every ask of the source.
+///
+/// @param[out] source the source
+/// @param binding the map and the light; the source keeps their addresses
+void bind_tile_source(scene::TerrainSource& source, TileSourceBinding& binding) noexcept;
+
 /// Builds the atlas of a map's terrain.
 ///
+/// Checks the map, binds it as a terrain source and builds that source.
 /// Walks the grid row by row, giving each distinct tile, by its pixels, the
 /// next slot in order of first use, so cells that share a tile share a
 /// slot; tiles no cell names take none. Pages fill in slot order with
@@ -239,6 +263,36 @@ terrain_atlas_footprint(uint32_t slots, uint64_t grid_cells, uint32_t page_edge)
 /// @return none on success
 [[nodiscard]] TerrainAtlasError build_terrain_atlas(
     const formats::tnt::Map& map,
+    uint32_t columns,
+    uint32_t rows,
+    const PaletteBytes& palette,
+    const std::array<uint8_t, 256>* gamma,
+    uint32_t page_edge,
+    TerrainAtlas& atlas
+);
+
+/// Builds the atlas of a terrain source.
+///
+/// The same pages as the tile-map build. Each 32-pixel cell is copied from
+/// its picture before the source is asked again, and cells whose pixels
+/// match share a slot, in order of first use. `slot_tiles` records the low
+/// 16 bits of the picture of the first cell that filled the slot. A null
+/// callback, a null picture or a cell that does not fit in its picture is
+/// tile_bytes. A picture the source does not have is missing_tile. No cells,
+/// or none asked for, is empty_grid. More cells than grid_cell_limit, or
+/// more columns or rows than the source holds, is grid_size. The light is
+/// not applied.
+///
+/// @param source the terrain; its callbacks are required
+/// @param columns cells across the grid, 1 to the source's cells_x
+/// @param rows cells down the grid, 1 to the source's cells_y
+/// @param palette the palette the cells' indices are shown in
+/// @param gamma display gamma per channel, applied after the palette; null for none
+/// @param page_edge the largest edge a page may have, fitted by fit_page_edge
+/// @param[out] atlas the atlas; emptied first, and empty on failure
+/// @return none on success
+[[nodiscard]] TerrainAtlasError build_terrain_atlas(
+    const scene::TerrainSource& source,
     uint32_t columns,
     uint32_t rows,
     const PaletteBytes& palette,

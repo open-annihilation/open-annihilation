@@ -824,21 +824,15 @@ if(OA_BUILD_PLATFORM AND OA_SELF_CHECKS)
     set_tests_properties(app-renderer-proof-gpu PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
   endif()
 endif()
-# The Full tier's terrain builder (full_terrain.hpp): the level rule for a
-# zoom and the terrain tiles' quads from a terrain atlas, appended to a card
-# command list; pure, so that runtime_full.cpp draws from it and a test
-# holds it without a renderer.
-add_library(oa-app-full-terrain src/app/full_terrain.cpp)
-add_library(oa::app::full_terrain ALIAS oa-app-full-terrain)
-target_include_directories(oa-app-full-terrain PUBLIC src/app)
-target_link_libraries(oa-app-full-terrain PUBLIC oa-app-card oa-present-gpu-world
-  PRIVATE oa-options)
+# The Full tier's terrain stage lives in the shared card backend
+# (src/present/card-scene, oa/present/card_scene/full_terrain.hpp). The
+# level rule and the tiles' quads are checked here without a renderer.
 if(BUILD_TESTING)
   # The level rule at every kind of zoom; the tiles' quads over a small map
   # on three pages: places, texels, batches, the range within the map and
   # the frame well formed.
   add_executable(oa-app-full-terrain-test src/app/full_terrain_test.cpp)
-  target_link_libraries(oa-app-full-terrain-test PRIVATE oa-app-full-terrain oa-test-support
+  target_link_libraries(oa-app-full-terrain-test PRIVATE oa-present-card-scene oa-test-support
     oa-options)
   add_test(NAME app-full-terrain COMMAND oa-app-full-terrain-test)
   set_tests_properties(app-full-terrain PROPERTIES TIMEOUT 60)
@@ -1727,7 +1721,7 @@ set(oa_game_libraries oa-formats-hpi oa-formats-json oa-app-game-options oa-app-
   oa-app-shell-acceleration oa-formats-png oa-data-languages oa-formats-oamod oa-platform-locale
   oa-platform-screen-reader
   oa-platform-display-modes oa-platform-display-modes-sdl
-  oa-app-full-terrain oa-present-card-scene oa-app-card-executor
+  oa-present-card-scene oa-app-card-executor
   oa-present-gpu-world oa-present-model-binding oa-formats-gltf
   oa-app-ta-render-profile
   oa-app-shell-input oa-ui-paint oa-ui-kit

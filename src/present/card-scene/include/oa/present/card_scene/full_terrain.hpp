@@ -5,9 +5,10 @@
 // zoom, which levels of the terrain atlas are drawn, how each is sampled and
 // blended and whether a target stands between the pages and the window;
 // and the quads of the terrain tiles a view shows, appended to a card
-// command list (card.hpp) from the atlas's pages (terrain_atlas.hpp), the
-// same terrain drawn from truecolour pictures (terrain_pictures.hpp), and
-// the same terrain drawn again where Water ripples move its art. Pure: no
+// command list (card.hpp) from the atlas's pages (terrain_atlas.hpp). The
+// pages are built from a scene::TerrainSource. The same terrain is drawn
+// from truecolour pictures (terrain_pictures.hpp), and drawn again where
+// Water ripples move its art. Pure: no
 // SDL and no Runtime. runtime_full.cpp uploads the pages, builds each
 // frame with these and runs it.
 #pragma once

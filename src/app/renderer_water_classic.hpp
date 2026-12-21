@@ -4,7 +4,7 @@
 
 #include "oa/present/card_scene/runtime_full.hpp"
 #include "world_draws.hpp"
-#include "full_terrain.hpp"
+#include "oa/present/card_scene/full_terrain.hpp"
 #include "oa/formats/tnt.hpp"
 #include "renderer_water.hpp"
 #include <array>

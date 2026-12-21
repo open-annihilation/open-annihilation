@@ -18,7 +18,7 @@
 #include "oa/present/card_scene/full_fog.hpp"
 #include "oa/present/card_scene/full_effects.hpp"
 #include "oa/present/card_scene/full_supersampling.hpp"
-#include "full_terrain.hpp"
+#include "oa/present/card_scene/full_terrain.hpp"
 #include "oa/app/card/executor.hpp"
 #include "oa/present/gpu_world/sprite_pages.hpp"
 #include "oa/present/world_renderer/world_fog.hpp"

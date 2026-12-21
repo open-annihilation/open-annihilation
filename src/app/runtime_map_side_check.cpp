@@ -23,7 +23,7 @@
 // held once the match stands.
 
 #include "oa/app/far_view.hpp"
-#include "full_terrain.hpp"
+#include "oa/present/card_scene/full_terrain.hpp"
 #include "oa/app/runtime.hpp"
 #include "oa/base/sha256.hpp"
 #include "oa/data/limits.hpp"

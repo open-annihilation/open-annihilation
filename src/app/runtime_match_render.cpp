@@ -37,6 +37,7 @@
 #include "oa/formats/graphics_pack/names.hpp"
 #include "oa/present/gpu_world/face_textures.hpp"
 #include "oa/present/materials.hpp"
+#include "oa/present/materials/lighting.hpp"
 #include "oa/present/model/model_draw.hpp"
 #include "oa/present/model_binding.hpp"
 #include "oa/present/model/rgb_bridge.hpp"
@@ -2209,6 +2210,8 @@ oa::present::GameRenderProfile& Runtime::render_profile() {
     if (const uint8_t* light = display_.context.light_table; light != nullptr)
         tables.light = {light, static_cast<std::size_t>(oa::present::light_table_size)};
     bind_minimap(ta_render_->minimap_source);
+    const oa::present::materials::MapLight light = oa::present::materials::draw_light();
+    bind_match_terrain(*ta_render_, selected_tnt_ ? &*selected_tnt_ : nullptr, &light);
     return ta_render_->profile;
 }
 

@@ -14,7 +14,7 @@
 // the view zooms out and not at all from a quarter out (the list's
 // shadow_level, shadow_fade.hpp); a feature's shadow frame on the sprite
 // stage fades the same way. The
-// terrain stage is full_terrain.hpp and the fog passes are full_fog.hpp,
+// terrain stage is oa/present/card_scene/full_terrain.hpp and the fog passes are full_fog.hpp,
 // both pure. The branch walks the list once and hands each draw to the
 // stage of its kind, so that sprites and models keep the painter's order
 // the planner laid down. Nothing here reads the Runtime, so a stage is

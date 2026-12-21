@@ -30,6 +30,10 @@ the map's cells show. The whole map is resident: every distinct tile the
 grid names has its slot before the first frame, so nothing is placed or
 evicted while a match runs.
 
+- **Source.** The atlas is built from a `scene::TerrainSource`
+  (`oa/present/scene/terrain_source.hpp`), whose cells each lie anywhere in
+  a picture of the source's own size. `bind_tile_source` makes a tile map
+  one: each tile is a picture of one cell.
 - **Slots.** `build_terrain_atlas` walks the grid asked of it, the map's
   first columns of its first rows (the whole mosaic, or the map the view
   shows: the game never shows a map's last tile column and last four rows,

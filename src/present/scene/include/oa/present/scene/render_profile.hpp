@@ -8,6 +8,7 @@
 #pragma once
 
 #include "oa/present/scene/minimap_source.hpp"
+#include "oa/present/scene/terrain_source.hpp"
 
 #include <array>
 #include <cstddef>
@@ -102,6 +103,10 @@ struct GameRenderProfile {
     /// The game's minimap picture and radar colours, read by the shared
     /// radar compositor. Null: the game has no minimap.
     const scene::MinimapSource* minimap{};
+
+    /// The game's terrain pictures, heights and map light, read by the
+    /// terrain atlas. Null: the game has no ground.
+    const scene::TerrainSource* terrain{};
 };
 
 } // namespace oa::present

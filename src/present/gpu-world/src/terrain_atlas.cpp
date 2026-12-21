@@ -283,15 +283,106 @@ void reduce_deeper_levels(
     }
 }
 
+/// One cell's palette indices, copied so the next ask of the source can
+/// reuse the picture's buffer.
+using CellPixels = std::array<uint8_t, formats::tnt::layout::tile_bytes>;
+
+/// Whether a cell's 32 pixels lie inside its picture.
+bool cell_fits(const scene::TerrainSource& source, const scene::TerrainCell& cell) noexcept {
+    const int32_t edge = scene::terrain_cell_edge;
+    if (source.picture_side < edge)
+        return false;
+    const int32_t room = source.picture_side - edge;
+    return static_cast<int32_t>(cell.u) <= room && static_cast<int32_t>(cell.v) <= room;
+}
+
+/// Copies one cell out of a picture. The picture is row-major, picture_side
+/// bytes a row. A picture that is itself one cell is copied whole.
+void copy_cell(
+    const uint8_t* picture, int32_t picture_side, const scene::TerrainCell& cell, CellPixels& out
+) noexcept {
+    if (picture_side == static_cast<int32_t>(tile_edge) && cell.u == 0 && cell.v == 0) {
+        std::memcpy(out.data(), picture, out.size());
+        return;
+    }
+    const auto stride = static_cast<std::size_t>(picture_side);
+    for (uint32_t row = 0; row < tile_edge; ++row) {
+        const std::size_t origin = (static_cast<std::size_t>(cell.v) + row) * stride + cell.u;
+        std::memcpy(
+            out.data() + static_cast<std::size_t>(row) * tile_edge, picture + origin, tile_edge
+        );
+    }
+}
+
+/// The cell at one tile of a bound map. A cell outside the map names a
+/// picture the map does not have.
+scene::TerrainCell tile_cell(void* context, int32_t x, int32_t y) noexcept {
+    scene::TerrainCell cell;
+    const auto* binding = static_cast<const TileSourceBinding*>(context);
+    if (binding == nullptr || binding->map == nullptr)
+        return cell;
+    const formats::tnt::Map& map = *binding->map;
+    if (x < 0 || y < 0 || static_cast<uint32_t>(x) >= map.tile_width ||
+        static_cast<uint32_t>(y) >= map.tile_height) {
+        cell.picture = map.tile_count;
+        return cell;
+    }
+    const std::size_t index =
+        static_cast<std::size_t>(y) * map.tile_width + static_cast<std::size_t>(x);
+    if (index >= map.tile_indices.size()) {
+        cell.picture = map.tile_count;
+        return cell;
+    }
+    cell.picture = map.tile_indices[index];
+    return cell;
+}
+
+/// One tile's palette indices, or null when the tile is past the set or the
+/// bytes are short of a tile.
+const uint8_t* tile_picture(void* context, uint32_t picture) noexcept {
+    const auto* binding = static_cast<const TileSourceBinding*>(context);
+    if (binding == nullptr || binding->map == nullptr)
+        return nullptr;
+    const formats::tnt::Map& map = *binding->map;
+    if (picture >= map.tile_count)
+        return nullptr;
+    const std::size_t offset = static_cast<std::size_t>(picture) * formats::tnt::layout::tile_bytes;
+    if (offset + formats::tnt::layout::tile_bytes > map.tile_palette_indices.size())
+        return nullptr;
+    return map.tile_palette_indices.data() + offset;
+}
+
+/// The attribute height at a map pixel, clamped to the attribute grid, or 0
+/// where the map has no heights.
+int32_t tile_height(void* context, int32_t x, int32_t z) noexcept {
+    const auto* binding = static_cast<const TileSourceBinding*>(context);
+    if (binding == nullptr || binding->map == nullptr)
+        return 0;
+    const formats::tnt::Map& map = *binding->map;
+    if (map.attributes.empty() || map.attribute_width == 0 || map.attribute_height == 0)
+        return 0;
+    constexpr int32_t attribute_edge =
+        static_cast<int32_t>(formats::tnt::layout::attribute_cell_pixels);
+    const int32_t column =
+        std::clamp(x / attribute_edge, 0, static_cast<int32_t>(map.attribute_width) - 1);
+    const int32_t row =
+        std::clamp(z / attribute_edge, 0, static_cast<int32_t>(map.attribute_height) - 1);
+    const std::size_t index =
+        static_cast<std::size_t>(row) * map.attribute_width + static_cast<std::size_t>(column);
+    if (index >= map.attributes.size())
+        return 0;
+    return map.attributes[index].height;
+}
+
 /// Builds one page: its slots at the tile levels, then the deeper levels.
 ///
-/// @param map the map the slots' tiles come from
+/// @param slot_pixels each slot's copied cell, in slot order
 /// @param atlas the atlas, with its slot table and the page's edges set
 /// @param page_index the page
 /// @param lut red, green and blue per palette index
 /// @param gamma the gamma table, or null for none
 void build_page(
-    const formats::tnt::Map& map,
+    const std::vector<CellPixels>& slot_pixels,
     TerrainAtlas& atlas,
     uint32_t page_index,
     const uint8_t* lut,
@@ -307,9 +398,7 @@ void build_page(
     for (uint32_t within = 0; within < page.slot_count; ++within) {
         const uint32_t slot = page.first_slot + within;
         const SlotPlace place = place_slot(atlas, slot);
-        const uint8_t* pixels =
-            map.tile_palette_indices.data() +
-            static_cast<std::size_t>(atlas.slot_tiles[slot]) * formats::tnt::layout::tile_bytes;
+        const uint8_t* pixels = slot_pixels[slot].data();
         fill_slot_colour(pixels, lut, colour);
         for (uint32_t level = 0; level < tile_level_count; ++level) {
             const uint32_t pitch = slot_pitch >> level;
@@ -437,8 +526,26 @@ terrain_atlas_footprint(uint32_t slots, uint64_t grid_cells, uint32_t page_edge)
     return footprint;
 }
 
+void bind_tile_source(scene::TerrainSource& source, TileSourceBinding& binding) noexcept {
+    source.context = &binding;
+    source.cell = &tile_cell;
+    source.indices = &tile_picture;
+    source.height = &tile_height;
+    source.light = binding.light;
+    source.picture_side = static_cast<int32_t>(tile_edge);
+    if (binding.map == nullptr) {
+        source.cells_x = 0;
+        source.cells_y = 0;
+        source.pictures = 0;
+        return;
+    }
+    source.cells_x = static_cast<int32_t>(binding.map->tile_width);
+    source.cells_y = static_cast<int32_t>(binding.map->tile_height);
+    source.pictures = binding.map->tile_count;
+}
+
 TerrainAtlasError build_terrain_atlas(
-    const formats::tnt::Map& map,
+    const scene::TerrainSource& source,
     uint32_t columns,
     uint32_t rows,
     const PaletteBytes& palette,
@@ -447,14 +554,14 @@ TerrainAtlasError build_terrain_atlas(
     TerrainAtlas& atlas
 ) {
     atlas = TerrainAtlas{};
-    if (map.tile_width == 0 || map.tile_height == 0 || columns == 0 || rows == 0)
+    if (source.cells_x <= 0 || source.cells_y <= 0 || columns == 0 || rows == 0)
         return TerrainAtlasError::empty_grid;
-    const uint64_t map_cells = static_cast<uint64_t>(map.tile_width) * map.tile_height;
-    if (map_cells > grid_cell_limit || map_cells != map.tile_indices.size() ||
-        columns > map.tile_width || rows > map.tile_height)
+    const uint64_t map_cells =
+        static_cast<uint64_t>(source.cells_x) * static_cast<uint64_t>(source.cells_y);
+    if (map_cells > grid_cell_limit || columns > static_cast<uint32_t>(source.cells_x) ||
+        rows > static_cast<uint32_t>(source.cells_y))
         return TerrainAtlasError::grid_size;
-    if (static_cast<uint64_t>(map.tile_count) * formats::tnt::layout::tile_bytes !=
-        map.tile_palette_indices.size())
+    if (source.cell == nullptr || source.indices == nullptr || source.height == nullptr)
         return TerrainAtlasError::tile_bytes;
 
     TerrainAtlas built;
@@ -463,42 +570,49 @@ TerrainAtlasError build_terrain_atlas(
     built.page_edge = fit_page_edge(page_edge);
     built.slots_per_page = full_page_slots(built.page_edge);
     built.grid.resize(static_cast<std::size_t>(columns) * rows);
-    std::vector<uint32_t> slot_of_tile(map.tile_count, no_slot);
+    std::unordered_map<uint64_t, uint32_t> slot_of_key;
     std::unordered_map<uint64_t, uint32_t> slot_of_hash;
-    for (std::size_t cell = 0; cell < built.grid.size(); ++cell) {
-        // The grid's cell in the map's own grid, whose rows are tile_width
-        // cells long.
-        const std::size_t map_cell = (cell / columns) * map.tile_width + cell % columns;
-        const uint16_t tile = map.tile_indices[map_cell];
-        if (tile >= map.tile_count)
-            return TerrainAtlasError::missing_tile;
-        uint32_t& slot = slot_of_tile[tile];
-        if (slot == no_slot) {
-            const uint8_t* pixels =
-                map.tile_palette_indices.data() +
-                static_cast<std::size_t>(tile) * formats::tnt::layout::tile_bytes;
-            const uint64_t hash = hash_tile(pixels);
-            const auto found = slot_of_hash.find(hash);
-            const bool same = found != slot_of_hash.end() &&
-                              std::memcmp(
-                                  pixels,
-                                  map.tile_palette_indices.data() +
-                                      static_cast<std::size_t>(built.slot_tiles[found->second]) *
-                                          formats::tnt::layout::tile_bytes,
-                                  formats::tnt::layout::tile_bytes
-                              ) == 0;
-            if (same) {
-                slot = found->second;
+    std::vector<CellPixels> slot_pixels;
+    for (uint32_t y = 0; y < rows; ++y) {
+        for (uint32_t x = 0; x < columns; ++x) {
+            const scene::TerrainCell cell =
+                source.cell(source.context, static_cast<int32_t>(x), static_cast<int32_t>(y));
+            if (cell.picture >= source.pictures)
+                return TerrainAtlasError::missing_tile;
+            if (!cell_fits(source, cell))
+                return TerrainAtlasError::tile_bytes;
+            const uint64_t key = (static_cast<uint64_t>(cell.picture) << 32) |
+                                 (static_cast<uint64_t>(cell.u) << 16) | cell.v;
+            const auto known = slot_of_key.find(key);
+            uint32_t slot = no_slot;
+            if (known != slot_of_key.end()) {
+                slot = known->second;
             } else {
-                if (built.slot_tiles.size() >= slot_limit)
-                    return TerrainAtlasError::too_many_slots;
-                slot = static_cast<uint32_t>(built.slot_tiles.size());
-                built.slot_tiles.push_back(tile);
-                if (found == slot_of_hash.end())
-                    slot_of_hash.emplace(hash, slot);
+                const uint8_t* picture = source.indices(source.context, cell.picture);
+                if (picture == nullptr)
+                    return TerrainAtlasError::tile_bytes;
+                CellPixels block{};
+                copy_cell(picture, source.picture_side, cell, block);
+                const uint64_t hash = hash_tile(block.data());
+                const auto found = slot_of_hash.find(hash);
+                const bool same =
+                    found != slot_of_hash.end() &&
+                    std::memcmp(block.data(), slot_pixels[found->second].data(), block.size()) == 0;
+                if (same) {
+                    slot = found->second;
+                } else {
+                    if (built.slot_tiles.size() >= slot_limit)
+                        return TerrainAtlasError::too_many_slots;
+                    slot = static_cast<uint32_t>(built.slot_tiles.size());
+                    built.slot_tiles.push_back(static_cast<uint16_t>(cell.picture));
+                    slot_pixels.push_back(block);
+                    if (found == slot_of_hash.end())
+                        slot_of_hash.emplace(hash, slot);
+                }
+                slot_of_key.emplace(key, slot);
             }
+            built.grid[static_cast<std::size_t>(y) * columns + x] = static_cast<uint16_t>(slot);
         }
-        built.grid[cell] = static_cast<uint16_t>(slot);
     }
 
     const auto slots = static_cast<uint32_t>(built.slot_tiles.size());
@@ -520,10 +634,37 @@ TerrainAtlasError build_terrain_atlas(
             &lut[index * colour_bytes], &palette[index * palette_entry_bytes], colour_bytes
         );
     for (uint32_t index = 0; index < pages; ++index)
-        build_page(map, built, index, lut.data(), gamma);
+        build_page(slot_pixels, built, index, lut.data(), gamma);
 
     atlas = std::move(built);
     return TerrainAtlasError::none;
+}
+
+TerrainAtlasError build_terrain_atlas(
+    const formats::tnt::Map& map,
+    uint32_t columns,
+    uint32_t rows,
+    const PaletteBytes& palette,
+    const std::array<uint8_t, 256>* gamma,
+    uint32_t page_edge,
+    TerrainAtlas& atlas
+) {
+    atlas = TerrainAtlas{};
+    if (map.tile_width == 0 || map.tile_height == 0 || columns == 0 || rows == 0)
+        return TerrainAtlasError::empty_grid;
+    const uint64_t map_cells = static_cast<uint64_t>(map.tile_width) * map.tile_height;
+    if (map_cells > grid_cell_limit || map_cells != map.tile_indices.size() ||
+        columns > map.tile_width || rows > map.tile_height)
+        return TerrainAtlasError::grid_size;
+    if (static_cast<uint64_t>(map.tile_count) * formats::tnt::layout::tile_bytes !=
+        map.tile_palette_indices.size())
+        return TerrainAtlasError::tile_bytes;
+
+    TileSourceBinding binding;
+    binding.map = &map;
+    scene::TerrainSource source;
+    bind_tile_source(source, binding);
+    return build_terrain_atlas(source, columns, rows, palette, gamma, page_edge, atlas);
 }
 
 std::optional<TileRect>
