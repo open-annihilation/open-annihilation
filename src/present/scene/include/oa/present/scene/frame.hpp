@@ -67,6 +67,9 @@ enum class DrawKind : uint8_t {
     debris,         ///< a debris piece (Frame::debris)
     fragment,       ///< a shatter fragment (Frame::fragments)
     lens,           ///< a projectile's lens (Frame::lenses)
+    ring,           ///< a ring of line pairs (Frame::rings, Frame::path_points)
+    bolt,           ///< five parallel lines (Frame::bolts, Frame::path_points)
+    beam,           ///< a picture stretched along a segment (Frame::beams)
 };
 
 /// One draw of the battlefield.
@@ -452,6 +455,57 @@ struct FogDraw {
     }
 };
 
+/// One point of a ring or a bolt, in frame pixels and in the world.
+struct PathPoint {
+    FramePoint place{};
+    FixedPoint world{};
+};
+
+/// A ring drawn as line pairs from Frame::path_points, `count` points from
+/// `first`, two points to a line. Both ends of a pair being the same point
+/// draws that one pixel.
+struct RingDraw {
+    uint32_t first{};
+    uint32_t count{};
+    Rgb color{};
+    bool marked{}; ///< as SquareDraw::marked
+};
+
+/// A bolt drawn as a polyline of Frame::path_points, `count` points from
+/// `first`. Each step is five lines: the inner colour, then one pixel to
+/// either side in the middle colour, then two pixels to either side in the
+/// outer colour, on the axis the step is steeper along.
+struct BoltDraw {
+    uint32_t first{};
+    uint32_t count{};
+    Rgb inner{};
+    Rgb middle{};
+    Rgb outer{};
+    bool marked{}; ///< as SquareDraw::marked
+};
+
+/// A picture of 4-4-4-4 texels, alpha in the highest nibble, then red, green
+/// and blue. Each nibble is the high nibble of its channel. `additive` adds
+/// the picture to what is under it; otherwise the picture blends by its alpha.
+struct PackedPicture {
+    const uint16_t* pixels{};
+    int32_t width{};
+    int32_t height{};
+    int32_t origin_x{};
+    int32_t origin_y{};
+    bool additive{};
+};
+
+/// A packed picture stretched along a segment. The picture's height, halved,
+/// is how far the quad reaches to either side of the segment.
+struct BeamDraw {
+    FramePoint from{};
+    FramePoint to{};
+    FixedPoint world_from{};
+    FixedPoint world_to{};
+    const PackedPicture* picture{};
+};
+
 /// The battlefield's draws of one frame.
 ///
 /// Whatever a draw points at stays valid and unchanged until the planner
@@ -493,6 +547,11 @@ struct Frame {
     std::vector<DebrisDraw> debris;
     std::vector<FragmentDraw> fragments;
     std::vector<FramePoint> lenses; ///< the centres of the projectiles' lenses, frame pixels
+    /// Points of the frame's rings and bolts, in the order those draws name.
+    std::vector<PathPoint> path_points;
+    std::vector<RingDraw> rings;
+    std::vector<BoltDraw> bolts;
+    std::vector<BeamDraw> beams;
 };
 
 /// Returns the pieces of one of a frame's models.

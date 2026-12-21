@@ -882,7 +882,8 @@ if(OA_BUILD_PLATFORM)
     add_executable(oa-app-full-models-test src/app/runtime_full_models_test.cpp
       src/app/world_bands.cpp src/app/world_draws.cpp)
     target_include_directories(oa-app-full-models-test PRIVATE src/app)
-    target_link_libraries(oa-app-full-models-test PRIVATE oa-present-card-scene oa-formats-hpi
+    target_link_libraries(oa-app-full-models-test PRIVATE oa-present-card-scene
+      oa-present-effects-shared oa-formats-hpi
       oa-formats-tdf oa-present-shader-packs oa-platform-job-pool SDL3::SDL3 oa-test-game-data oa-test-support
       oa-options)
     add_test(NAME app-full-models COMMAND oa-app-full-models-test)
@@ -910,7 +911,8 @@ if(OA_BUILD_PLATFORM)
     add_executable(oa-app-full-sprites-test src/app/full_sprites_test.cpp
       src/app/world_bands.cpp src/app/world_draws.cpp)
     target_include_directories(oa-app-full-sprites-test PRIVATE src/app)
-    target_link_libraries(oa-app-full-sprites-test PRIVATE oa-present-card-scene oa-app-card-executor
+    target_link_libraries(oa-app-full-sprites-test PRIVATE oa-present-card-scene
+      oa-present-effects-shared oa-app-card-executor
       oa-present-gpu-world oa-present oa-present-model oa-present-world-renderer
       oa-formats-gaf oa-formats-hpi oa-sim-effect-particles oa-sim-model-runtime
       oa-present-shader-packs oa-platform-job-pool SDL3::SDL3 oa-test-game-data oa-test-support
@@ -1295,6 +1297,7 @@ if(BUILD_TESTING)
   # being kept, and a failed frame not read again.
   add_executable(oa-app-world-draws-test src/app/world_draws_test.cpp src/app/world_bands.cpp src/app/world_draws.cpp)
   target_link_libraries(oa-app-world-draws-test PRIVATE oa-present oa-present-model
+    oa-present-effects-shared
     oa-present-card-scene-includes
     oa-present-world-renderer oa-formats-gaf oa-sim-effect-particles oa-sim-model-runtime
     oa-present-shader-packs oa-platform-job-pool oa-test-support oa-options)
@@ -1819,6 +1822,7 @@ if(OA_BUILD_PLATFORM)
   target_link_libraries(oa-game PRIVATE oa-app-startup-windows)
   # The window asks the output stage where a frame sits, so both games share one place.
   target_link_libraries(oa-game PRIVATE oa-present-output)
+  target_link_libraries(oa-game PRIVATE oa-present-effects-shared)
   target_link_libraries(oa-game PRIVATE oa-app-renderer-live oa-app-renderer-legacy
     oa-app-card-transform oa-app-renderer-effects oa-app-water-classic
     oa-app-bench)

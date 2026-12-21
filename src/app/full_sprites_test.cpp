@@ -17,6 +17,7 @@
 // game's GAF frames through its palette and alpha table, held to the
 // processor and to a reference that blends to the true mean.
 #include "oa/present/card_scene/runtime_full.hpp"
+#include "effect_primitive_cases.hpp"
 #include "world_bands.hpp"
 
 #include "oa/app/card/executor.hpp"
@@ -311,6 +312,7 @@ struct CardSide {
     card::Executor executor;
     gpu::SpritePages pages;
     std::vector<card::PageHandle> handles;
+    std::vector<card::PageHandle> packed_pages;
     uint32_t window_width{};
     uint32_t window_height{};
 
@@ -413,6 +415,40 @@ struct CardSide {
         return side.handles[page];
     }
 
+    /// Makes a page for one beam and fills it before the stage returns.
+    ///
+    /// @param context the card side
+    /// @param width texels across
+    /// @param height texels down
+    /// @param texels the picture
+    /// @return the handle
+    static card::PageHandle
+    packed_for(void* context, int32_t width, int32_t height, const card::Texel* texels) {
+        auto& side = *static_cast<CardSide*>(context);
+        if (width < 1 || height < 1 || texels == nullptr)
+            return {};
+        card::PageDescription description;
+        description.width = static_cast<uint32_t>(width);
+        description.height = static_cast<uint32_t>(height);
+        description.level_count = 1;
+        const card::PageHandle handle = side.executor.create_page(description);
+        OA_CHECK(handle != card::PageHandle{});
+        if (handle == card::PageHandle{})
+            return {};
+        const bool filled = side.executor.update_page(
+            handle,
+            0,
+            nullptr,
+            reinterpret_cast<const uint8_t*>(texels),
+            static_cast<uint32_t>(width) * card::texel_bytes
+        );
+        OA_CHECK(filled);
+        if (!filled)
+            return {};
+        side.packed_pages.push_back(handle);
+        return handle;
+    }
+
     /// Uploads every page's texels whole.
     void upload() {
         const auto held = pages.pages();
@@ -475,6 +511,7 @@ CardDraw draw_card(
     if (hooks_given) {
         hooks.context = &side;
         hooks.card_page = &CardSide::page_for;
+        hooks.packed_page = &CardSide::packed_for;
     }
     drawn.result = full::emit_sprites(inputs, side.pages, hooks, drawn.frame);
     side.upload();
@@ -1673,7 +1710,10 @@ void test_helpers() {
           WorldDrawKind::blended_sprite,
           WorldDrawKind::pixel_square,
           WorldDrawKind::line,
-          WorldDrawKind::selection_line})
+          WorldDrawKind::selection_line,
+          WorldDrawKind::ring,
+          WorldDrawKind::bolt,
+          WorldDrawKind::beam})
         OA_CHECK(full::sprite_kind(kind) && !full::model_kind(kind));
     for (const auto kind :
          {WorldDrawKind::model,
@@ -1878,6 +1918,22 @@ void test_installed_scene(const oa::AssetStore& assets) {
     OA_CHECK(against_reference.under > 0 && excess <= 0);
 }
 
+/// The recorded ring, bolt and beam, drawn by the card.
+void test_recorded_effect_primitives() {
+    oa::app::effect_cases::RecordedPrimitives recorded;
+    oa::app::WorldDrawList list;
+    recorded.append_to(list);
+    constexpr std::array<uint8_t, 3> black{0, 0, 0};
+    const Picture background(field_width, field_height, black);
+    CardSide side(
+        field_left + field_width + border, field_top + field_height + border, gpu::Limits{}
+    );
+    const CardDraw card = draw_card(side, list, background, 1.0F);
+    recorded.check([&](int32_t x, int32_t y) {
+        return card.field.at(static_cast<uint32_t>(x), static_cast<uint32_t>(y));
+    });
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -1902,6 +1958,7 @@ int main(int argc, char** argv) {
         test_fog_by_pixel();
         test_pages_overflow();
         test_refusals();
+        test_recorded_effect_primitives();
     }
     SDL_Quit();
     return oa::test::check_exit_status();

@@ -159,6 +159,10 @@ void clear_world_draws(WorldDrawList& list) {
     list.fragments.clear();
     list.fragment_rasters.clear();
     list.lenses.clear();
+    list.path_points.clear();
+    list.rings.clear();
+    list.bolts.clear();
+    list.beams.clear();
     list.decoded_of.clear();
     list.held.clear();
     // No draw points at a kept frame between one frame's draws and the

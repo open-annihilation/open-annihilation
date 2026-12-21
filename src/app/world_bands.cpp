@@ -5,6 +5,7 @@
 #include "world_bands.hpp"
 
 #include "oa/present/blit.hpp"
+#include "oa/present/effects_shared/effects.hpp"
 #include "oa/present/display.hpp"
 #include "oa/present/raster.hpp"
 #include "oa/present/rle.hpp"
@@ -17,6 +18,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <limits>
+#include <span>
 #include <utility>
 
 namespace oa::app {
@@ -652,6 +654,149 @@ within_area(const WorldTarget& target, const oa::present::scene::FrameArea& area
 
 } // namespace
 
+namespace {
+
+bool path_span(
+    const WorldDrawList& list, uint32_t first, uint32_t count, std::span<const PathPoint>& points
+) {
+    if (count > list.path_points.size() || first > list.path_points.size() - count)
+        return false;
+    points = std::span<const PathPoint>(list.path_points).subspan(first, count);
+    return true;
+}
+
+bool pixel_in_triangle(
+    float ax,
+    float ay,
+    float bx,
+    float by,
+    float cx,
+    float cy,
+    float px,
+    float py,
+    float& wa,
+    float& wb,
+    float& wc
+) {
+    const float den = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
+    if (den == 0.F)
+        return false;
+    wa = ((by - cy) * (px - cx) + (cx - bx) * (py - cy)) / den;
+    wb = ((cy - ay) * (px - cx) + (ax - cx) * (py - cy)) / den;
+    wc = 1.F - wa - wb;
+    constexpr float edge = -1.0e-4F;
+    return wa >= edge && wb >= edge && wc >= edge;
+}
+
+void blend_beam(const WorldTarget& target, const BeamDraw& beam) {
+    const PackedPicture* picture = beam.picture;
+    if (picture == nullptr || picture->pixels == nullptr || picture->width < 1 ||
+        picture->height < 1)
+        return;
+    const auto corners = oa::present::effects::beam_corners(beam.from, beam.to, picture->height);
+    float min_x = corners[0].x;
+    float max_x = corners[0].x;
+    float min_y = corners[0].y;
+    float max_y = corners[0].y;
+    for (const auto& corner : corners) {
+        min_x = std::min(min_x, corner.x);
+        max_x = std::max(max_x, corner.x);
+        min_y = std::min(min_y, corner.y);
+        max_y = std::max(max_y, corner.y);
+    }
+    const auto sample = [&](float u, float v) {
+        const int column = std::clamp(
+            static_cast<int>(std::floor(u * static_cast<float>(picture->width))),
+            0,
+            picture->width - 1
+        );
+        const int row = std::clamp(
+            static_cast<int>(std::floor(v * static_cast<float>(picture->height))),
+            0,
+            picture->height - 1
+        );
+        const auto at = static_cast<std::size_t>(row) * static_cast<std::size_t>(picture->width) +
+                        static_cast<std::size_t>(column);
+        return oa::present::effects::widen_4444(picture->pixels[at]);
+    };
+    const auto mix = [](uint8_t under, uint8_t over, uint8_t alpha, bool add) {
+        const unsigned mixed =
+            add ? unsigned{under} + unsigned{over} * alpha / 255U
+                : (unsigned{over} * alpha + unsigned{under} * (255U - alpha)) / 255U;
+        return static_cast<uint8_t>(std::min(mixed, 255U));
+    };
+    const int first_x = std::max(target.clip_x, static_cast<int>(std::floor(min_x)));
+    const int last_x =
+        std::min(target.clip_x + target.clip_width - 1, static_cast<int>(std::floor(max_x)));
+    const int first_y =
+        std::max(std::max(target.clip_y, target.first_row), static_cast<int>(std::floor(min_y)));
+    const int last_y = std::min(
+        std::min(target.clip_y + target.clip_height, target.end_row) - 1,
+        static_cast<int>(std::floor(max_y))
+    );
+    for (int y = first_y; y <= last_y; ++y) {
+        for (int x = first_x; x <= last_x; ++x) {
+            if (x < 0 || y < 0 || x >= target.width || y >= target.height)
+                continue;
+            const float px = static_cast<float>(x) + 0.5F;
+            const float py = static_cast<float>(y) + 0.5F;
+            float wa = 0;
+            float wb = 0;
+            float wc = 0;
+            int which = -1;
+            if (pixel_in_triangle(
+                    corners[0].x,
+                    corners[0].y,
+                    corners[1].x,
+                    corners[1].y,
+                    corners[2].x,
+                    corners[2].y,
+                    px,
+                    py,
+                    wa,
+                    wb,
+                    wc
+                ))
+                which = 0;
+            else if (
+                pixel_in_triangle(
+                    corners[0].x,
+                    corners[0].y,
+                    corners[2].x,
+                    corners[2].y,
+                    corners[3].x,
+                    corners[3].y,
+                    px,
+                    py,
+                    wa,
+                    wb,
+                    wc
+                )
+            )
+                which = 1;
+            if (which < 0)
+                continue;
+            const auto& ca = corners[0];
+            const auto& cb = which == 0 ? corners[1] : corners[2];
+            const auto& cc = which == 0 ? corners[2] : corners[3];
+            const float u = wa * ca.u + wb * cb.u + wc * cc.u;
+            const float v = wa * ca.v + wb * cb.v + wc * cc.v;
+            const auto src = sample(u, v);
+            if (src.alpha == 0)
+                continue;
+            auto* pixel =
+                target.rgb + (static_cast<std::size_t>(y) * static_cast<std::size_t>(target.width) +
+                              static_cast<std::size_t>(x)) *
+                                 3U;
+            pixel[0] = mix(pixel[0], src.red, src.alpha, picture->additive);
+            pixel[1] = mix(pixel[1], src.green, src.alpha, picture->additive);
+            pixel[2] = mix(pixel[2], src.blue, src.alpha, picture->additive);
+        }
+    }
+}
+
+} // namespace
+
 void draw_world_band(
     const WorldDrawList& list,
     const BandInputs& inputs,
@@ -889,6 +1034,48 @@ void draw_world_band(
         }
         case WorldDrawKind::lens:
             draw_world_lens(target, list.lenses[draw.index], view.scale);
+            break;
+        case WorldDrawKind::ring: {
+            if (draw.index >= list.rings.size())
+                break;
+            const RingDraw& ring = list.rings[draw.index];
+            std::span<const PathPoint> points;
+            if (!path_span(list, ring.first, ring.count, points))
+                break;
+            for (std::size_t index = 0; index + 1 < points.size(); index += 2) {
+                const FramePoint a = points[index].place;
+                const FramePoint b = points[index + 1].place;
+                if (a.x == b.x && a.y == b.y)
+                    put_world_pixel(target, a.x, a.y, ring.color);
+                else
+                    draw_world_line(target, a.x, a.y, b.x, b.y, ring.color);
+            }
+            break;
+        }
+        case WorldDrawKind::bolt: {
+            if (draw.index >= list.bolts.size())
+                break;
+            const BoltDraw& bolt = list.bolts[draw.index];
+            std::span<const PathPoint> points;
+            if (!path_span(list, bolt.first, bolt.count, points))
+                break;
+            oa::present::effects::draw_bolt(
+                points,
+                bolt.inner,
+                bolt.middle,
+                bolt.outer,
+                [&](FramePoint from, FramePoint to, const std::array<uint8_t, 3>& color) {
+                    if (from.x == to.x && from.y == to.y)
+                        put_world_pixel(target, from.x, from.y, color);
+                    else
+                        draw_world_line(target, from.x, from.y, to.x, to.y, color);
+                }
+            );
+            break;
+        }
+        case WorldDrawKind::beam:
+            if (draw.index < list.beams.size())
+                blend_beam(target, list.beams[draw.index]);
             break;
         }
     }

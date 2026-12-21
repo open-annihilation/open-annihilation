@@ -68,6 +68,12 @@ using oa::present::scene::FragmentDraw;
 using oa::present::scene::LineDraw;
 using oa::present::scene::MeshDraw;
 using oa::present::scene::ProjectileDraw;
+using oa::present::scene::BeamDraw;
+using oa::present::scene::BoltDraw;
+using oa::present::scene::FramePoint;
+using oa::present::scene::PackedPicture;
+using oa::present::scene::PathPoint;
+using oa::present::scene::RingDraw;
 using oa::present::scene::SpriteDraw;
 using oa::present::scene::SquareDraw;
 
@@ -285,7 +291,7 @@ flat_colour(const std::array<uint8_t, 3>& rgb, const std::array<uint8_t, 256>* g
 ///
 /// @param kind the kind
 /// @return true for sprites, blended sprites, explosions' flashes, particle
-///     squares, lines and selection lines
+///     squares, lines, selection lines, rings, bolts and beams
 [[nodiscard]] bool sprite_kind(WorldDrawKind kind) noexcept;
 
 /// Tells whether a kind of draw is the model stage's.
@@ -307,6 +313,12 @@ struct SpritePageHooks {
     /// stage ran. A handle of none, or a null hook, leaves the sprite
     /// undrawn and counted as refused.
     card::PageHandle (*card_page)(void* context, uint32_t page){};
+    /// Returns a page for one beam's packed picture, already filled with
+    /// the texels, kept until the next frame. A handle of none, or a null
+    /// hook, leaves the beam undrawn and counted as refused.
+    card::PageHandle (*packed_page)(
+        void* context, int32_t width, int32_t height, const card::Texel* texels
+    ){};
 };
 
 /// What the sprite stage reads.
@@ -368,8 +380,11 @@ struct SpriteStageResult {
 /// particle's square is the planner's rectangle, solid; a line is a quad
 /// `max(1, zoom)` layout pixels wide through the centres of its end
 /// pixels, a selection line the same from map pixels at the zoom, each in
-/// its colour through the gamma. Every other kind of draw is left to the
-/// other stages. Consecutive draws that share their page and blend go in
+/// its colour through the gamma. A ring and a bolt are lines of that width
+/// through the centres of their points. A beam is its packed picture drawn
+/// along the segment, a quad where that segment runs along a row and a
+/// polygon otherwise. Every other kind of draw is left to the other
+/// stages. Consecutive draws that share their page and blend go in
 /// one batch, every batch into the view's target under the battlefield's
 /// scissor.
 class SpriteFrame {

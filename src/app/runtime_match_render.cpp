@@ -33,6 +33,7 @@
 #include "oa/app/shell/xrgb_conversion.hpp"
 #include "oa/base/float_precision.hpp"
 #include "oa/present/colour_vision/colour_vision.hpp"
+#include "oa/present/effects_shared/effects.hpp"
 #include "oa/formats/gltf.hpp"
 #include "oa/formats/graphics_pack/names.hpp"
 #include "oa/present/gpu_world/face_textures.hpp"
@@ -3511,22 +3512,21 @@ bool Runtime::draw_match_surface() {
             return;
         }
         // Part of the way through the ticks' steps, on the scene's map
-        // pixels.
+        // pixels. The square is clipped here; the shared draw appends it.
         const auto shown_position =
             point_along_step(item.position, item.motion, presentation.batch, presentation.fraction);
         const auto place = place_world_point(
             scene_view, oa::sim::match_runtime::fixed_words(shown_position), effect_lift
         );
-        const auto pal = static_cast<std::size_t>(item.color) * 4U;
+        oa::present::effects::EffectStyle style_row;
+        bool styled = false;
+        oa::present::effects::EffectItem effect;
+        effect.place = {place.x, place.y};
+        effect.world = scene_position(shown_position);
+        effect.palette_index = item.color;
+        effect.emissive = effect_layer == oa::sim::effect_particles::layer_nano;
         if (item.kind == oa::sim::effect_particles::DrawKind::pixel) {
-            const std::array<uint8_t, 3> color{
-                match_palette_[pal], match_palette_[pal + 1], match_palette_[pal + 2]
-            };
-            draw_list.spatial_particles.push_back(
-                {scene_position(shown_position),
-                 color,
-                 effect_layer == oa::sim::effect_particles::layer_nano}
-            );
+            effect.kind = oa::present::effects::EffectKind::pixel;
             // The square covers the scene pixels of its map pixels, from
             // its top left corner at the point, and one at least; clipped to
             // the frame before it is filled.
@@ -3540,14 +3540,14 @@ bool Runtime::draw_match_surface() {
             };
             const auto [left, right] = span(place.x, phase[0]);
             const auto [top, bottom] = span(place.y, phase[1]);
-            draw_list.squares.push_back(
-                {static_cast<int32_t>(std::clamp<int64_t>(left, 0, world_surface.width)),
-                 static_cast<int32_t>(std::clamp<int64_t>(top, 0, world_surface.height)),
-                 static_cast<int32_t>(std::clamp<int64_t>(right, 0, world_surface.width)),
-                 static_cast<int32_t>(std::clamp<int64_t>(bottom, 0, world_surface.height)),
-                 color}
-            );
-            add_draw(WorldDrawKind::pixel_square, draw_list.squares.size() - 1);
+            effect.left = static_cast<int32_t>(std::clamp<int64_t>(left, 0, world_surface.width));
+            effect.top = static_cast<int32_t>(std::clamp<int64_t>(top, 0, world_surface.height));
+            effect.right = static_cast<int32_t>(std::clamp<int64_t>(right, 0, world_surface.width));
+            effect.bottom =
+                static_cast<int32_t>(std::clamp<int64_t>(bottom, 0, world_surface.height));
+            const oa::present::effects::EffectItem items[]{effect};
+            const oa::present::effects::EffectTables tables{match_palette_.data(), false, {}};
+            oa::present::effects::dispatch_effects(draw_list, items, tables);
             return;
         }
         const bool flash = item.kind == oa::sim::effect_particles::DrawKind::flash;
@@ -3559,36 +3559,42 @@ bool Runtime::draw_match_surface() {
             effect_frame(draw_list, *item.sequence, static_cast<std::size_t>(item.frame));
         if (decoded == nullptr)
             return;
-        draw_list.sprites.push_back({decoded, place});
-        draw_list.sprites.back().key =
-            sprite_key(item.sequence->frames[static_cast<std::size_t>(item.frame)]);
-        draw_list.sprites.back().world_position = scene_position(shown_position);
-        draw_list.sprites.back().surface_effect = explosion_pass && !flash;
-        draw_list.sprites.back().explosion = explosion_pass;
+        effect.kind = flash ? oa::present::effects::EffectKind::flash
+                            : oa::present::effects::EffectKind::sprite;
+        effect.picture = decoded;
+        effect.key = sprite_key(item.sequence->frames[static_cast<std::size_t>(item.frame)]);
+        effect.surface_effect = explosion_pass && !flash;
+        effect.explosion = explosion_pass;
         if (!flash && emg_impact_at(item.position) &&
             std::find(emg_impacts.begin(), emg_impacts.end(), item.sequence) != emg_impacts.end()) {
-            auto& sprite = draw_list.sprites.back();
             constexpr float impact_scale = 0.6F;
             constexpr float impact_opacity = 0.72F;
             const float age =
                 float(item.frame) / std::max<std::size_t>(1, item.sequence->frames.size() - 1);
-            sprite.effect_scale = impact_scale;
-            sprite.effect_opacity = impact_opacity * (1.0F - 0.65F * age);
-            sprite.soft_effect = true;
+            style_row.scale = impact_scale;
+            style_row.opacity = impact_opacity * (1.0F - 0.65F * age);
+            style_row.soft = true;
+            styled = true;
         }
         if ((full_presentation() || live_renderer_active()) && !flash &&
             (item.sequence == light_smoke || item.sequence == dark_smoke)) {
-            auto& sprite = draw_list.sprites.back();
-            sprite.soft_effect = true;
+            style_row.soft = true;
             if (emg_smoke_at(item.position)) {
                 // Sustained rapid-fire hits keep a readable target silhouette through local smoke.
                 constexpr float smoke_opacity = 0.35F;
-                sprite.effect_opacity = smoke_opacity;
+                style_row.opacity = smoke_opacity;
             }
+            styled = true;
         }
-        add_draw(
-            flash ? WorldDrawKind::lit_sprite : WorldDrawKind::sprite, draw_list.sprites.size() - 1
-        );
+        if (styled)
+            effect.style = 0;
+        const oa::present::effects::EffectStyle styles[]{style_row};
+        const oa::present::effects::EffectItem items[]{effect};
+        const std::span<const oa::present::effects::EffectStyle> style_span =
+            styled ? std::span<const oa::present::effects::EffectStyle>{styles}
+                   : std::span<const oa::present::effects::EffectStyle>{};
+        const oa::present::effects::EffectTables tables{match_palette_.data(), false, style_span};
+        oa::present::effects::dispatch_effects(draw_list, items, tables);
     };
     const auto visit = [](void* context, const oa::sim::effect_particles::ParticleDraw& item) {
         (*static_cast<decltype(plan_effect)*>(context))(item);

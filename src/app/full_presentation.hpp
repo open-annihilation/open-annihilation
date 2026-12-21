@@ -302,7 +302,10 @@ struct Runtime::FullPresentation {
         full_largest_page_memory
     }};
     std::vector<FullCardPage> card_pages; ///< the card's pages, by the sprite pages' index
-    full::SpriteStageResult sprites{};    ///< what the sprite stage did on the last frame built
+    /// Packed pictures of the frame's beams, filled as they are drawn and
+    /// retired at the start of the next frame.
+    std::vector<card::PageHandle> beam_pages;
+    full::SpriteStageResult sprites{}; ///< what the sprite stage did on the last frame built
 
     /// Sets the sprite pages' palette and gray table to the match's.
     ///
@@ -327,6 +330,31 @@ struct Runtime::FullPresentation {
     /// @param page index into the sprite pages
     /// @return the handle
     [[nodiscard]] static card::PageHandle card_page_hook(void* context, uint32_t page);
+
+    /// Makes a page for one beam's packed picture and fills it now. The page
+    /// is retired at the start of the next frame.
+    ///
+    /// Throws FullCardError when the card cannot make or fill it.
+    ///
+    /// @param width texels across
+    /// @param height texels down
+    /// @param texels the picture, tightly packed
+    /// @return the handle; none when the picture is empty
+    [[nodiscard]] card::PageHandle
+    packed_page(int32_t width, int32_t height, const card::Texel* texels);
+
+    /// Returns that page (packed_page), as the sprite stage asks for it.
+    ///
+    /// @param context the presentation
+    /// @param width texels across
+    /// @param height texels down
+    /// @param texels the picture
+    /// @return the handle
+    [[nodiscard]] static card::PageHandle
+    packed_page_hook(void* context, int32_t width, int32_t height, const card::Texel* texels);
+
+    /// Retires the beam pages of the frame that has run.
+    void retire_beam_pages() noexcept;
 
     /// Uploads what the sprite pages changed since the card's pages last
     /// took their texels: a page made this frame whole, another its dirty

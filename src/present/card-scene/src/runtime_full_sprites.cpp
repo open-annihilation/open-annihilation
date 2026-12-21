@@ -9,6 +9,7 @@
 #include "oa/present/card_scene/runtime_full.hpp"
 
 #include "oa/present/card_scene/full_fog.hpp"
+#include "oa/present/effects_shared/effects.hpp"
 
 #include "oa/present/world_renderer/world_fog.hpp"
 #include "oa/present/model/shadow_fade.hpp"
@@ -271,6 +272,9 @@ bool sprite_kind(WorldDrawKind kind) noexcept {
     case WorldDrawKind::pixel_square:
     case WorldDrawKind::line:
     case WorldDrawKind::selection_line:
+    case WorldDrawKind::ring:
+    case WorldDrawKind::bolt:
+    case WorldDrawKind::beam:
         return true;
     case WorldDrawKind::commit:
     case WorldDrawKind::commit_always:
@@ -300,6 +304,9 @@ bool model_kind(WorldDrawKind kind) noexcept {
     case WorldDrawKind::line:
     case WorldDrawKind::selection_line:
     case WorldDrawKind::lens:
+    case WorldDrawKind::ring:
+    case WorldDrawKind::bolt:
+    case WorldDrawKind::beam:
         break;
     }
     return false;
@@ -635,6 +642,138 @@ struct SpriteFrame::Impl {
         ++result.lit;
     }
 
+    /// Emits one line through the centres of its end pixels, as a frame line.
+    ///
+    /// @param from the first pixel
+    /// @param to the last pixel
+    /// @param color the line's colour
+    void emit_stroke(FramePoint from, FramePoint to, const std::array<uint8_t, 3>& color) {
+        emitter.line(
+            emitter.place_x(static_cast<float>(from.x) + 0.5F),
+            emitter.place_y(static_cast<float>(from.y) + 0.5F),
+            emitter.place_x(static_cast<float>(to.x) + 0.5F),
+            emitter.place_y(static_cast<float>(to.y) + 0.5F),
+            width,
+            flat_colour(color, inputs.gamma)
+        );
+        ++result.lines;
+    }
+
+    /// Emits a ring's pairs. A pair past the path is left undrawn.
+    ///
+    /// @param ring the ring
+    void emit_ring(const RingDraw& ring) {
+        if (ring.count > inputs.list->path_points.size() ||
+            ring.first > inputs.list->path_points.size() - ring.count)
+            return;
+        const auto points =
+            std::span<const PathPoint>(inputs.list->path_points).subspan(ring.first, ring.count);
+        for (std::size_t index = 0; index + 1 < points.size(); index += 2)
+            emit_stroke(points[index].place, points[index + 1].place, ring.color);
+    }
+
+    /// Emits a bolt's steps, each as five lines. A step past the path is left undrawn.
+    ///
+    /// @param bolt the bolt
+    void emit_bolt(const BoltDraw& bolt) {
+        if (bolt.count > inputs.list->path_points.size() ||
+            bolt.first > inputs.list->path_points.size() - bolt.count)
+            return;
+        const auto points =
+            std::span<const PathPoint>(inputs.list->path_points).subspan(bolt.first, bolt.count);
+        oa::present::effects::draw_bolt(
+            points,
+            bolt.inner,
+            bolt.middle,
+            bolt.outer,
+            [&](FramePoint from, FramePoint to, const std::array<uint8_t, 3>& color) {
+                emit_stroke(from, to, color);
+            }
+        );
+    }
+
+    /// Emits a beam. A missing picture or a host without a packed page refuses it.
+    /// A segment along a row is a quad; any other segment is a polygon, so the
+    /// picture runs along the segment rather than across the target's rows.
+    ///
+    /// @param beam the beam
+    void emit_beam(const BeamDraw& beam) {
+        const PackedPicture* picture = beam.picture;
+        if (picture == nullptr || picture->pixels == nullptr || picture->width < 1 ||
+            picture->height < 1 || hooks.packed_page == nullptr) {
+            ++result.refused;
+            return;
+        }
+        const auto count =
+            static_cast<std::size_t>(picture->width) * static_cast<std::size_t>(picture->height);
+        std::vector<card::Texel> texels(count);
+        for (std::size_t index = 0; index < count; ++index) {
+            const auto widened = oa::present::effects::widen_4444(picture->pixels[index]);
+            card::Texel texel{};
+            if (widened.alpha == 0) {
+                texels[index] = texel;
+                continue;
+            }
+            if (picture->additive) {
+                texel.red = widened.red;
+                texel.green = widened.green;
+                texel.blue = widened.blue;
+                texel.alpha = widened.alpha;
+            } else {
+                texel.red = static_cast<uint8_t>(uint32_t{widened.red} * widened.alpha / 255U);
+                texel.green = static_cast<uint8_t>(uint32_t{widened.green} * widened.alpha / 255U);
+                texel.blue = static_cast<uint8_t>(uint32_t{widened.blue} * widened.alpha / 255U);
+                texel.alpha = widened.alpha;
+            }
+            texels[index] = texel;
+        }
+        const card::PageHandle page =
+            hooks.packed_page(hooks.context, picture->width, picture->height, texels.data());
+        if (page == card::PageHandle{}) {
+            ++result.refused;
+            return;
+        }
+        const auto corners =
+            oa::present::effects::beam_corners(beam.from, beam.to, picture->height);
+        const card::Colour white{};
+        BatchKey key;
+        key.page = page;
+        key.blend = picture->additive ? card::Blend::additive : card::Blend::alpha_premultiplied;
+        key.sampling = card::Sampling::linear;
+        const bool along_a_row = beam.from.y == beam.to.y && beam.from.x != beam.to.x;
+        if (along_a_row) {
+            const float left = std::min(corners[0].x, corners[1].x);
+            const float right = std::max(corners[0].x, corners[1].x);
+            const float top = std::min(corners[0].y, corners[3].y);
+            const float bottom = std::max(corners[0].y, corners[3].y);
+            const bool start_at_left = corners[0].x <= corners[1].x;
+            const bool top_is_first = corners[0].y <= corners[3].y;
+            const float scale = inputs.view.scale;
+            emitter.quad(
+                key,
+                emitter.place_x(left),
+                emitter.place_y(top),
+                (right - left) * scale,
+                (bottom - top) * scale,
+                start_at_left ? corners[0].u : corners[1].u,
+                top_is_first ? corners[0].v : corners[3].v,
+                start_at_left ? corners[1].u : corners[0].u,
+                top_is_first ? corners[3].v : corners[0].v,
+                white
+            );
+            return;
+        }
+        std::array<card::Vertex, 4> fan{};
+        for (std::size_t index = 0; index < fan.size(); ++index) {
+            fan[index].x = emitter.place_x(corners[index].x);
+            fan[index].y = emitter.place_y(corners[index].y);
+            fan[index].colour = white;
+            fan[index].u = corners[index].u;
+            fan[index].v = corners[index].v;
+        }
+        emitter.polygon(key, fan);
+    }
+
     /// Emits one draw of the list.
     ///
     /// @param draw the draw
@@ -706,6 +845,18 @@ struct SpriteFrame::Impl {
             ++result.lines;
             break;
         }
+        case WorldDrawKind::ring:
+            if (draw.index < list.rings.size())
+                emit_ring(list.rings[draw.index]);
+            break;
+        case WorldDrawKind::bolt:
+            if (draw.index < list.bolts.size())
+                emit_bolt(list.bolts[draw.index]);
+            break;
+        case WorldDrawKind::beam:
+            if (draw.index < list.beams.size())
+                emit_beam(list.beams[draw.index]);
+            break;
         case WorldDrawKind::commit:
         case WorldDrawKind::commit_always:
         case WorldDrawKind::model:

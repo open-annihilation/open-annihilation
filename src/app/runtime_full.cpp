@@ -908,6 +908,36 @@ card::PageHandle Runtime::FullPresentation::card_page_hook(void* context, uint32
     return static_cast<FullPresentation*>(context)->card_page(page);
 }
 
+card::PageHandle
+Runtime::FullPresentation::packed_page(int32_t width, int32_t height, const card::Texel* texels) {
+    if (width < 1 || height < 1 || texels == nullptr)
+        return {};
+    card::PageDescription description;
+    description.width = static_cast<uint32_t>(width);
+    description.height = static_cast<uint32_t>(height);
+    description.level_count = 1;
+    const card::PageHandle handle = executor.create_page(description);
+    if (handle == card::PageHandle{})
+        throw FullCardError("a beam page could not be made: " + executor.error());
+    const uint32_t pitch = static_cast<uint32_t>(width) * card::texel_bytes;
+    if (!executor.update_page(handle, 0, nullptr, reinterpret_cast<const uint8_t*>(texels), pitch))
+        throw FullCardError("a beam page could not be filled: " + executor.error());
+    beam_pages.push_back(handle);
+    return handle;
+}
+
+card::PageHandle Runtime::FullPresentation::packed_page_hook(
+    void* context, int32_t width, int32_t height, const card::Texel* texels
+) {
+    return static_cast<FullPresentation*>(context)->packed_page(width, height, texels);
+}
+
+void Runtime::FullPresentation::retire_beam_pages() noexcept {
+    for (const card::PageHandle handle : beam_pages)
+        executor.retire_page(handle);
+    beam_pages.clear();
+}
+
 void Runtime::FullPresentation::upload_sprite_pages() {
     const auto held = sprite_pages.pages();
     for (uint32_t index = 0; index < card_pages.size() && index < held.size(); ++index) {
@@ -986,6 +1016,9 @@ void Runtime::FullPresentation::destroy_sprite_card_pages() noexcept {
         if (slot.handle != card::PageHandle{})
             executor.destroy_page(slot.handle);
     card_pages.clear();
+    for (const card::PageHandle handle : beam_pages)
+        executor.destroy_page(handle);
+    beam_pages.clear();
 }
 
 void Runtime::FullPresentation::destroy_moved_targets() noexcept {
@@ -1939,13 +1972,16 @@ bool Runtime::present_full_match_layers(bool dialogs) {
         // pixel by pixel: the processor greys the features with the ground.
         sprite_inputs.fog_shapes = classic ? &full.fog_shapes : nullptr;
         sprite_inputs.gamma = gamma;
-        const full::SpritePageHooks hooks{&full, &FullPresentation::card_page_hook};
+        const full::SpritePageHooks hooks{
+            &full, &FullPresentation::card_page_hook, &FullPresentation::packed_page_hook
+        };
         // The frame's sprites and textures stay on their pages until it has
         // run, and the pages grow where those alone fill them, as far as the
         // memory guard allows.
         const gw::GrowthHooks growth{this, &FullPresentation::allow_page_growth};
         full.sprite_pages.set_growth_hooks(growth);
         full.models.set_growth_hooks(growth);
+        full.retire_beam_pages();
         full.sprite_pages.begin_frame();
         full.models.set_body_lod_enabled(frame_presentation().body_detail);
         full.models.begin_frame();

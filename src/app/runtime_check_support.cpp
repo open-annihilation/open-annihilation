@@ -43,7 +43,7 @@ constexpr int readout_settle_steps = 256;
 /// bridge back to it.
 ///
 /// @param kind the draw's kind
-/// @return false for sprites, squares, lines and lenses
+/// @return false for sprites, squares, lines, lenses, rings, bolts and beams
 bool draws_models(WorldDrawKind kind) noexcept {
     switch (kind) {
     case WorldDrawKind::model:
@@ -60,6 +60,9 @@ bool draws_models(WorldDrawKind kind) noexcept {
     case WorldDrawKind::line:
     case WorldDrawKind::selection_line:
     case WorldDrawKind::lens:
+    case WorldDrawKind::ring:
+    case WorldDrawKind::bolt:
+    case WorldDrawKind::beam:
         return false;
     }
     return false;

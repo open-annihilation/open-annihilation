@@ -34,8 +34,9 @@ if(OA_BUILD_PLATFORM)
     src/runtime_full_models.cpp src/full_effects.cpp)
   target_link_libraries(oa-present-card-scene
     PUBLIC oa-app-card-executor
-    PRIVATE oa-present-model oa-present-renderer oa-sim-effect-particles oa-sim-visibility-state
-      oa-platform-job-pool oa-base-float-precision oa-base-game-math SDL3::SDL3)
+    PRIVATE oa-present-model oa-present-renderer oa-present-effects-shared
+      oa-sim-effect-particles oa-sim-visibility-state oa-platform-job-pool
+      oa-base-float-precision oa-base-game-math SDL3::SDL3)
 endif()
 
 # The Full tier's fog of war on the card (full_fog.hpp): the fog grid's

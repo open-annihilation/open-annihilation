@@ -108,6 +108,7 @@ if(BUILD_TESTING AND OA_SELF_CHECKS AND OA_BUILD_PLATFORM)
     world_draws.cpp)
   target_include_directories(oa-app-render-corpus-test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
   target_link_libraries(oa-app-render-corpus-test PRIVATE oa-base-sha256 oa-present
+    oa-present-effects-shared
     oa-present-card-scene-includes
     oa-present-model oa-present-world-renderer oa-ui-frontend-renderer oa-formats-gaf
     oa-sim-effect-particles oa-sim-model-runtime oa-platform-job-pool oa-platform-shims

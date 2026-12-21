@@ -36,6 +36,7 @@
 // outline at the zoom, and at least as many pixels as the window's rows are
 // of the game's 480. The draws before a list's ground pass are the first
 // ones it marks.
+#include "effect_primitive_cases.hpp"
 #include "world_bands.hpp"
 #include "world_draws.hpp"
 
@@ -1488,6 +1489,52 @@ void test_explosion_record_points() {
     }
 }
 
+/// Draws a list into a black frame, one band.
+///
+/// @param list the list
+/// @return the frame's RGB pixels
+std::vector<uint8_t> draw_black(oa::app::WorldDrawList& list) {
+    std::vector<uint8_t> rgb(std::size_t{frame_width} * frame_height * 3U);
+    const auto palette = test_palette();
+    model_render::ModelDisplay display;
+    model_render::build_model_display(display, oa::present::palette_from_bytes(palette));
+    model_render::RgbBridge bridge;
+    const model_render::RgbFrame frame{rgb.data(), frame_width, frame_height, frame_width * 3};
+    model_render::bridge_begin(
+        bridge, frame, {0, 0, frame_width - 1, frame_height - 1}, 1.0F, display.palette
+    );
+    list.view = whole_view();
+    oa::app::BandInputs draw;
+    draw.rgb = rgb.data();
+    draw.palette = &palette;
+    draw.bridge = &bridge;
+    draw.display = &display;
+    std::vector<model_render::BridgeBand> split;
+    OA_CHECK(model_render::bridge_split(bridge, 1, split) == 1);
+    model_render::ModelRenderer renderer;
+    model_render::SupersampleScratch supersample;
+    std::vector<oa::formats::objects3d::FixedVector3> points;
+    oa::app::draw_world_band(list, draw, split.front(), renderer, supersample, points);
+    model_render::bridge_join_band(bridge, split.front());
+    return rgb;
+}
+
+/// The recorded ring, bolt and beam, drawn by the software bands.
+void test_recorded_effect_primitives() {
+    oa::app::effect_cases::RecordedPrimitives recorded;
+    oa::app::WorldDrawList list;
+    recorded.append_to(list);
+    const std::vector<uint8_t> drawn = draw_black(list);
+    recorded.check([&](int32_t x, int32_t y) { return pixel_at(drawn, x, y); });
+
+    oa::app::clear_world_draws(list);
+    OA_CHECK(list.path_points.empty());
+    OA_CHECK(list.rings.empty());
+    OA_CHECK(list.bolts.empty());
+    OA_CHECK(list.beams.empty());
+    OA_CHECK(list.draws.empty());
+}
+
 } // namespace
 
 /// The frame a queued building's box is drawn in.
@@ -1839,5 +1886,6 @@ int main() {
     test_records_listed_side_by_side();
     test_sprite_keys_tell_kinds_apart();
     test_ground_pass_start();
+    test_recorded_effect_primitives();
     return oa::test::check_exit_status();
 }

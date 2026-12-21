@@ -6308,6 +6308,9 @@ void Emitter::emit(const WorldDraw& entry) {
     case WorldDrawKind::line:
     case WorldDrawKind::selection_line:
     case WorldDrawKind::lens:
+    case WorldDrawKind::ring:
+    case WorldDrawKind::bolt:
+    case WorldDrawKind::beam:
         break;
     }
 }

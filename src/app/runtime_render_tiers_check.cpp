@@ -848,6 +848,9 @@ std::vector<uint8_t> card_draw_mask(
         case WorldDrawKind::pixel_square:
         case WorldDrawKind::commit:
         case WorldDrawKind::commit_always:
+        case WorldDrawKind::ring:
+        case WorldDrawKind::bolt:
+        case WorldDrawKind::beam:
             break;
         }
     }
@@ -5076,6 +5079,9 @@ void Runtime::check_full_overlays(
             }
             case WorldDrawKind::commit:
             case WorldDrawKind::commit_always:
+            case WorldDrawKind::ring:
+            case WorldDrawKind::bolt:
+            case WorldDrawKind::beam:
                 break;
             }
         }
