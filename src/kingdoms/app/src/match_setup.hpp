@@ -1678,8 +1678,30 @@ void bind_playback(Setup& setup);
 // Defined in match_start.cpp.
 
 /// Binds the match start: the map's grid, the load services, sight, the
-/// terrain, the scripts and the drawing.
+/// terrain, the scripts and the drawing. Calls the four parts below in order;
+/// each reads what the parts before it bound.
 void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map);
+
+// Defined in match_start_world.cpp.
+
+/// Binds the map's grid, the movement pools and sight.
+void bind_world(Setup& setup, const formats::tnt::KingdomsMap& map);
+
+// Defined in match_start_services.cpp.
+
+/// Binds the load services for features, unit types, effects, sounds and radar pictures.
+void bind_services(Setup& setup);
+
+// Defined in match_start_terrain.cpp.
+
+/// Binds the terrain, its colours and the shroud, then the path search and console services.
+void bind_terrain(Setup& setup);
+
+// Defined in match_start_session.cpp.
+
+/// Binds seat orders, unit placement, the session, the map script, the drawing
+/// and the hooks the match clock calls.
+void bind_session(Setup& setup);
 
 // Defined in match_sides.cpp.
 
