@@ -3,7 +3,7 @@
 
 // The window's place remembered across starts: opened where it was left,
 // and written again when it changes, so a crash keeps the change.
-#include "oa/app/runtime.hpp"
+#include "oa/app/shell/full_screen.hpp"
 
 #include "oa/platform/preferences.hpp"
 
@@ -17,6 +17,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -27,13 +28,14 @@ namespace {
 /// The place this process remembers, and where a change is written.
 struct WindowPlaceMemory {
     std::filesystem::path file; ///< the preferences file
-    /// The runtime's preferences; null before it exists.
+    /// The game's own preferences; null while it keeps none in memory.
     std::map<std::string, std::string>* values = nullptr;
-    bool* dirty = nullptr;    ///< the runtime's unsaved-preferences flag
+    bool* dirty = nullptr;    ///< the game's unsaved-preferences flag
     bool enabled = false;     ///< this run may remember a change
     bool has_last = false;    ///< last holds a place
-    SavedWindow last;         ///< the place last read or written
+    SavedWindow last;         ///< the place last read, written or held
     std::string last_written; ///< that place's text, so an unchanged one is kept
+    HeldPlace first;          ///< a first start's place, while it is held
 };
 
 /// The one window the process opens.
@@ -112,9 +114,8 @@ std::optional<SavedWindow> observe_window(SDL_Window* window) {
 
 /// Writes a place into the preferences.
 ///
-/// The runtime's own map is written whole when the runtime is alive, so a
-/// later flush keeps the key. Before the runtime exists the file is loaded,
-/// changed and saved. An unchanged text is left where it is.
+/// A game's own map is written whole while the game keeps one, so a later
+/// flush keeps the key. Without one the file is loaded, changed and saved. An unchanged text is left where it is.
 ///
 /// @param place the place
 /// @return false when the file could not be saved
@@ -252,8 +253,38 @@ std::optional<SavedWindow> read_window_place_file(const std::filesystem::path& f
 void remember_open_window(SDL_Window* window) {
     if (!memory.enabled)
         return;
-    if (const std::optional<SavedWindow> place = observe_window(window))
-        std::ignore = commit_window_place(*place);
+    const std::optional<SavedWindow> place = observe_window(window);
+    if (!place)
+        return;
+    if (holds_first_place(memory.first, *place, SDL_GetTicks())) {
+        // Full screen entered next remembers the window it was left from.
+        memory.last = memory.first.place;
+        memory.has_last = true;
+        return;
+    }
+    std::ignore = commit_window_place(*place);
+}
+
+bool holds_first_place(HeldPlace& first, const SavedWindow& place, uint64_t now_ms) {
+    if (!first.held)
+        return false;
+    if (!first.since_ms || now_ms - *first.since_ms < full_screen_settle_ms) {
+        first.place = place;
+        return true;
+    }
+    first.held = place == first.place;
+    return first.held;
+}
+
+void start_first_place(SDL_Window* window) {
+    if (!memory.enabled || !memory.first.held || memory.first.since_ms)
+        return;
+    memory.first.since_ms = SDL_GetTicks();
+    remember_open_window(window);
+}
+
+void release_first_place() {
+    memory.first.held = false;
 }
 
 bool save_window_place(SDL_Window* window) {
@@ -263,9 +294,14 @@ bool save_window_place(SDL_Window* window) {
     return commit_window_place(*place);
 }
 
-void bind_window_place(const std::filesystem::path& file, bool enabled) {
+void bind_window_place(const std::filesystem::path& file, bool enabled, FirstPlace first) {
     memory.file = file;
-    memory.enabled = enabled;
+    memory.enabled = enabled && !file.empty() && OA_TOUCH_FIRST == 0;
+    memory.has_last = false;
+    memory.last_written.clear();
+    memory.first = {};
+    if (file.empty() || OA_TOUCH_FIRST != 0)
+        return;
     try {
         if (const std::optional<SavedWindow> saved = read_window_place_file(file)) {
             memory.last = *saved;
@@ -275,11 +311,12 @@ void bind_window_place(const std::filesystem::path& file, bool enabled) {
     } catch (const std::exception& error) {
         std::cerr << "open-annihilation: the window's place was not read: " << error.what() << '\n';
     }
+    memory.first.held = first == FirstPlace::held && !memory.has_last;
 }
 
-void Runtime::attach_window_place() {
-    memory.values = &preference_values_;
-    memory.dirty = &preferences_dirty_;
+void attach_window_place_values(std::map<std::string, std::string>& values, bool& dirty) {
+    memory.values = &values;
+    memory.dirty = &dirty;
 }
 
 void detach_window_place_values() {

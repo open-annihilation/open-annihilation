@@ -9,7 +9,7 @@
 // window, a maximised window, full screen at a mode of the size or on the
 // desktop's mode, a mode the display lacks or refuses, and Desktop.
 
-#include "screen_mode.hpp"
+#include "oa/app/shell/screen_mode.hpp"
 
 #include "oa/platform/display_modes.hpp"
 #include "oa/test/check.hpp"

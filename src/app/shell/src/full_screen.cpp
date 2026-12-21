@@ -7,7 +7,7 @@
 // window's edge touches; the window brought back onto its display when it
 // leaves full screen, its title bar and borders shown or hidden, and the
 // line --trace-input writes of it.
-#include "oa/app/full_screen.hpp"
+#include "oa/app/shell/full_screen.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -567,6 +567,7 @@ bool take_full_screen_event(
         follow_window_place(window, full_screen);
         if (switch_full_screen(window, full_screen)) {
             follow_window_place(window, full_screen);
+            release_first_place();
             note_window_place(window);
         } else {
             std::cerr << "open-annihilation: switching full screen failed: " << SDL_GetError()

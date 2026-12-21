@@ -131,20 +131,7 @@ bool open_main_menu(Runtime& runtime, bool earlier) {
         runtime.script.earlier_menu ? "mainmenu" : "mainmenu1",
         {runtime.screen.width, runtime.screen.height}
     );
-    // A battle uses the shell's viewport. Keep the installed menus at their own size.
-    const auto viewport = runtime.overlay.viewport();
-    const int limit = oa::app::GroundView::texture_limit;
-    const int extent = std::max({limit, viewport.x, viewport.y});
-    int view_width = std::max(runtime.screen.width, viewport.x * limit / extent);
-    int view_height = std::max(runtime.screen.height, viewport.y * limit / extent);
-    // A phone battle is shorter than the menu. The shell's viewport is at least
-    // the menu height, so the requested size is the one the launch carried.
-    if (runtime.launch != nullptr &&
-        phone_battle_size(runtime.launch->match_width, runtime.launch->match_height)) {
-        view_width = runtime.launch->match_width;
-        view_height = runtime.launch->match_height;
-    }
-    runtime.ground.viewport.emplace(view_width, view_height);
+    update_battle_size(runtime);
     if (!runtime.demo) {
         const auto request = settings::current_request();
         runtime.hover.open(*runtime.store, runtime.root);

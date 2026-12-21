@@ -26,6 +26,11 @@
 
 namespace oa::app {
 
+/// The width a game's window opens at when neither --resolution nor the
+/// Screen size setting names one and the game has no size of its own.
+inline constexpr int kDefaultWindowWidth = 1920;
+inline constexpr int kDefaultWindowHeight = 1080; ///< that window's height
+
 /// How long a requested switch may take before the window's own report of its
 /// mode is trusted again, in milliseconds.
 ///
@@ -857,7 +862,8 @@ void set_window_place_watcher(WindowPlaceWatcher watcher);
 /// Remembers where the game's window will be found next time.
 ///
 /// Does nothing when this run was asked not to remember, when the window
-/// is minimised or hidden, or when the place is the one already stored.
+/// is minimised or hidden, when the place is the one already stored, or
+/// while a first start's place is held (holds_first_place).
 /// Full screen keeps the window's last size and place rather than the
 /// screen's pixel size. A failure is written to standard error.
 ///
@@ -872,17 +878,71 @@ void remember_open_window(SDL_Window* window);
 /// @return false when the place could not be read or saved
 [[nodiscard]] bool save_window_place(SDL_Window* window);
 
+/// What a start with no remembered place does with the place it opens at.
+enum class FirstPlace : uint8_t {
+    saved, ///< it is remembered as any other
+    /// It is remembered only once the player changes it, so that a game
+    /// whose first window is smaller than another's leaves the other's
+    /// first start as it is.
+    held,
+};
+
+/// The place a first start opened at, held until the player changes it.
+struct HeldPlace {
+    bool held{};         ///< the place is held, not remembered
+    SavedWindow place{}; ///< the place the window opened at
+    /// When the game began to read the window's events, SDL_GetTicks
+    /// milliseconds; nothing before it did.
+    std::optional<uint64_t> since_ms{};
+};
+
+/// Tells whether a place is still the one a first start opened at.
+///
+/// The window system moves and sizes a window as it opens, so a place seen
+/// in the first full_screen_settle_ms of the window's events, or before
+/// them, takes the held one's place. After that, a place equal to the held
+/// one is still held, and any other ends the holding.
+///
+/// @param[in,out] first the place held
+/// @param place the place the window has now
+/// @param now_ms the time now, SDL_GetTicks milliseconds
+/// @return true when the place is held and is not to be remembered
+[[nodiscard]] bool holds_first_place(HeldPlace& first, const SavedWindow& place, uint64_t now_ms);
+
+/// Starts the time a first place settles in (holds_first_place), from the
+/// first reading of the window's events. Later calls, and a run that holds
+/// no first place, do nothing.
+///
+/// @param window the game's window
+void start_first_place(SDL_Window* window);
+
+/// Ends the holding of a first place at once: the player chose the window's
+/// size or full screen, so the next remember saves the place.
+void release_first_place();
+
 /// Points later remembers at a preferences file.
 ///
 /// The place already in the file is kept, so a later full screen does not
 /// forget the window it was left from. A file that cannot be read is
-/// reported on standard error and remembered as empty.
+/// reported on standard error and remembered as empty. A build whose touch
+/// controls are on from the start remembers no place.
 ///
-/// @param file the preferences file
+/// @param file the preferences file; empty remembers nothing
 /// @param enabled true when this run may remember a change
-void bind_window_place(const std::filesystem::path& file, bool enabled);
+/// @param first what happens to the place of a start with none remembered
+void bind_window_place(
+    const std::filesystem::path& file, bool enabled, FirstPlace first = FirstPlace::saved
+);
 
-/// Forgets the runtime's preferences, so a later change writes the file itself.
+/// Points the remembered place at a game's own preferences, so a change is
+/// written into the file the game flushes. They must outlive the game's run,
+/// up to detach_window_place_values.
+///
+/// @param[in,out] values the game's preferences
+/// @param[in,out] dirty the game's unsaved-preferences flag, cleared by a save
+void attach_window_place_values(std::map<std::string, std::string>& values, bool& dirty);
+
+/// Forgets the game's preferences, so a later change writes the file itself.
 void detach_window_place_values();
 
 /// Runs the window-place check and returns the process status.

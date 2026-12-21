@@ -262,6 +262,20 @@ if(OA_BUILD_PLATFORM)
   target_link_libraries(oa-app-shell-window-surface PUBLIC SDL3::SDL3
     PRIVATE oa-present-output oa-options)
 
+  # The game's window between full screen and a window, the place it is
+  # remembered at, and the Screen size: how the window opens, a size applied
+  # to it at once, and the size the game shows at.
+  add_library(oa-app-shell-screen src/screen_mode.cpp src/screen_size.cpp src/full_screen.cpp
+    src/window_place.cpp)
+  add_library(oa::app::shell_screen ALIAS oa-app-shell-screen)
+  target_include_directories(oa-app-shell-screen PUBLIC include)
+  target_compile_features(oa-app-shell-screen PUBLIC cxx_std_20)
+  target_link_libraries(oa-app-shell-screen PUBLIC oa-platform-display-modes-sdl
+    oa-ui-engine-settings SDL3::SDL3
+    PRIVATE oa-platform-preferences oa-platform-shims oa-options)
+  target_compile_definitions(oa-app-shell-screen PRIVATE
+    "OA_TOUCH_FIRST=$<BOOL:${OA_TOUCH_FIRST}>")
+
   # The two records the OA layer reaches everything outside itself through
   # (game_surface.hpp, engine_services.hpp), with the shell's parts the layer
   # draws with: the window's surface, the tiled textures and the icons. The
@@ -277,7 +291,8 @@ if(OA_BUILD_PLATFORM)
     oa-platform-text-font SDL3::SDL3)
 
   list(APPEND oa_app_shell_parts oa-app-shell-input oa-app-shell-folder-open oa-app-shell-capture
-    oa-app-shell-render-host oa-app-shell-window-surface oa-app-shell-game-surface)
+    oa-app-shell-render-host oa-app-shell-window-surface oa-app-shell-screen
+    oa-app-shell-game-surface)
 endif()
 
 add_library(oa-app-shell INTERFACE)
@@ -289,6 +304,16 @@ if(BUILD_TESTING)
   target_link_libraries(oa-app-window-icon-test PRIVATE oa-app-shell-window-icon oa-app-headers
     oa-formats-png oa-options)
   add_test(NAME app-window-icon COMMAND oa-app-window-icon-test)
+
+  # A screen size applied to the window at once, over made-up windows: how
+  # full screen shows a size on each window system, the frame scaled to the
+  # screen, and the steps for a window, a maximised window, full screen at a
+  # mode of the size or on the desktop's mode, a mode the display refuses,
+  # and Desktop. The steps link no SDL, so this test is built without it.
+  add_executable(oa-app-screen-mode-test tests/screen_mode_test.cpp src/screen_mode.cpp)
+  target_link_libraries(oa-app-screen-mode-test PRIVATE oa-app-shell-includes
+    oa-platform-display-modes oa-test-support oa-options)
+  add_test(NAME app-screen-mode COMMAND oa-app-screen-mode-test)
 
   # The player's own folder in scratch folders: where it is, each mod's
   # folders, a folder mod's without a profile and an Image Output Directory
@@ -416,6 +441,37 @@ if(BUILD_TESTING)
     set_tests_properties(app-render-host-env PROPERTIES TIMEOUT 60
       ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=missing"
       ENVIRONMENT_MODIFICATION "SDL_FRAMEBUFFER_ACCELERATION=unset:")
+
+    # The window's flags, at native density among them, and the edge
+    # scroll's depth there; Alt+Enter: the key, the mode it asks for while
+    # the window is still switching, and a window of SDL's dummy video
+    # driver switched and back;
+    # the pointer held on the window in full screen with the focus and let go
+    # in a window or without the focus, held from the start by a window
+    # opened in full screen whose first events were dropped; the game's
+    # cursor only over a window with the pointer and the focus; and a pointer
+    # past the edge of a full-screen window below a MacBook's camera housing
+    # touching that edge for the edge scroll; a window that leaves full screen
+    # brought back onto its display, at a size asked for, a window asked for
+    # a size kept on its display, and the line --trace-input writes of the
+    # window's place on its display and the pointer's.
+    add_executable(oa-app-full-screen-test tests/full_screen_test.cpp)
+    target_link_libraries(oa-app-full-screen-test PRIVATE oa-app-shell-screen oa-app-headers
+      oa-ui-hud SDL3::SDL3 oa-options)
+    add_test(NAME app-full-screen COMMAND oa-app-full-screen-test)
+    set_tests_properties(app-full-screen PROPERTIES TIMEOUT 60
+      ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
+
+    # How the game's window opens, the stored size, place and --resolution
+    # each named or not; a first start's place saved, or held until the
+    # player changes it, by the clock and by a size chosen at once; and the
+    # size the game shows at, on windows of SDL's dummy video driver.
+    add_executable(oa-app-window-start-test tests/window_start_test.cpp)
+    target_link_libraries(oa-app-window-start-test PRIVATE oa-app-shell-screen
+      oa-platform-preferences oa-test-support SDL3::SDL3 oa-options)
+    add_test(NAME app-window-start COMMAND oa-app-window-start-test)
+    set_tests_properties(app-window-start PROPERTIES TIMEOUT 60
+      ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
 
     # Window-size textures beyond the renderer's texture limit, as tiles with
     # gutters, on SDL's software renderer over a surface: tiles under a limit

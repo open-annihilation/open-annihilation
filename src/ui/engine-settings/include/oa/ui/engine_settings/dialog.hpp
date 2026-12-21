@@ -1337,6 +1337,11 @@ struct Dialog {
     /// the game sets the display's own once the dialog has opened. Never
     /// empty.
     std::vector<ScreenSize> offered_screen_sizes{screen_sizes.begin(), screen_sizes.end()};
+    /// The renderers the Graphics page offers, in its order; every one for a
+    /// game that says nothing. A stored renderer that is not among them
+    /// shows as shown_renderer gives it, and stays stored until another is
+    /// picked. The game sets them once the dialog has opened. Never empty.
+    std::vector<Renderer> offered_renderers{renderers.begin(), renderers.end()};
     /// The window's own size, which Screen size shows in a window until its
     /// knob moves, whatever the setting chosen: Desktop leaves a window as
     /// it is. Empty in full screen, and once the knob has moved. The game
@@ -1791,6 +1796,19 @@ void open_language_text_dialog(
 /// The width dialog_layout counts each character of the player's own
 /// folder's path at without the fonts, in source pixels.
 inline constexpr int32_t estimated_character_width = oa::ui::kit::estimated_character_width;
+
+/// Gives Screen size its stops once the dialog has opened: Desktop, the
+/// sizes the display offers, and, listed in its place, the size the slider
+/// opens at where the display does not offer it.
+///
+/// @param[in,out] dialog the open dialog
+/// @param offered the sizes the display offers, narrower first
+/// @param window the window's own size, which the slider opens at and shows
+///     as Custom where the display does not offer it; empty in full screen
+///     and without a window, where it opens at the setting
+void set_screen_sizes(
+    Dialog& dialog, std::span<const ScreenSize> offered, std::optional<ScreenSize> window
+);
 
 /// Gives the dialog Renderer's status as it is now; a host
 /// calls it each frame while the dialog is open.

@@ -265,7 +265,7 @@ def play(renderer, backend, *args):
         # Keep the king selected while changing Graphics, then issue the move without restarting.
         # The battle menu uses the shared settings pages. Save and Load sit in that
         # menu, so the renderer row is pressed directly rather than reached by Tab.
-        source, button = ("full-3d", 274) if renderer == "software" else ("software", 516)
+        source, button = ("full-3d", 355) if renderer == "software" else ("software", 516)
         graphics = [key(1073741882, 58), click(88, 204), click(135, 166), click(button, 202)]
         resume = [click(518, 377), key(27, 41), click(320, 185)]
         switched = check([*args, "--seed", "7"], "change renderer in play",

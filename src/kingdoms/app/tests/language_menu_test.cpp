@@ -388,11 +388,9 @@ int main() {
 
     oa::kingdoms::platform::Options options;
     options.set_text("InterfaceOptions", "Language", "french");
-    oa::platform::display_modes::DisplayReport report{};
-    report.desktop.size = {640, 480};
     bool options_french = false;
     try {
-        oa::kingdoms::ui::screens_options::Screen screen(store, options, report);
+        oa::kingdoms::ui::screens_options::Screen screen(store, options);
         const Widget drawing = screen.drawing();
         walk(drawing, [&](const Widget& widget) {
             for (const auto& caption : widget.texts) {

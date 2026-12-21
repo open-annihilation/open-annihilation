@@ -7,6 +7,7 @@
 // size the screen gives it. No window is opened.
 #pragma once
 
+#include "oa/ui/engine_settings/dialog.hpp"
 #include "oa/ui/game_picker/picker.hpp"
 #include "oa/ui/game_picker/shared_input.hpp"
 #include "oa/ui/kit/canvas.hpp"
@@ -32,18 +33,12 @@ namespace oa::data::languages {
 struct Language;
 } // namespace oa::data::languages
 
-namespace oa::ui::engine_settings {
-enum class MenuScaling : uint8_t;
-struct EngineSettings;
-} // namespace oa::ui::engine_settings
-
 namespace oa::ui::settings {
 
 /// The settings the Kingdoms window uses when presenting the menu.
 struct MenuDisplay {
     uint32_t frame_rate{60};                ///< frames a second
     engine_settings::MenuScaling scaling{}; ///< how the picture is scaled
-    bool desktop{};                         ///< Desktop is the stored screen size
     bool sync{true};                        ///< vertical sync
     bool native_density{true};              ///< the display's own pixels
     /// The window's frame stays while a battle is played. Menus always show it.
@@ -239,6 +234,10 @@ struct SwitchHooks {
     bool (*press)(void*, library::GameSlot){};
     /// Requested size for the window and dialogs. Zero keeps the menu's size.
     kit::Point viewport{};
+    /// The game's window remembers its size and place for the next start of
+    /// either game. False for a run nobody watches, and for one whose
+    /// command line names the size, a window or full screen.
+    bool remember_window{};
     /// Chooses and stores a usable folder. An empty result cancels or gives a problem.
     /// A new folder for the running game requests a fresh start from the shell.
     std::string (*choose_folder)(void*, GameShown, std::string& problem){};
@@ -272,6 +271,28 @@ void bind_game_options(GameOptions options);
 
 /// The current game's settings and folder availability.
 [[nodiscard]] OpenRequest current_request() noexcept;
+
+/// What the shell asks of the game's window.
+struct WindowChoice {
+    /// The size --resolution names for this run; zero for none.
+    kit::Point resolution{};
+    /// The Screen size both games share; Desktop while none is stored.
+    engine_settings::ScreenSize stored{};
+    /// SwitchHooks::remember_window.
+    bool remember{};
+};
+
+/// Returns what the shell asks of the running game's window.
+///
+/// @return the size of this run, the size stored and whether the window's
+///     place is remembered
+[[nodiscard]] WindowChoice window_choice();
+
+/// Stores the Screen size the player chose for both games, as OK in Settings
+/// does (SwitchHooks::accept_settings). Without a shell nothing is stored.
+///
+/// @param size the size; desktop_screen_size for Desktop
+void choose_screen_size(engine_settings::ScreenSize size);
 
 /// Returns the Library rows, including the latest download progress.
 [[nodiscard]] library::Games current_games();
@@ -315,6 +336,19 @@ class Overlay {
     /// Installed game details for the Games page, kept between visits.
     GameDetails details{};
 
+    /// What the host says of the game's window, which Settings' Graphics
+    /// page shows the next time it opens.
+    struct GameWindow {
+        /// The sizes the display offers, narrower first. Empty keeps the
+        /// dialog's own list.
+        std::vector<engine_settings::ScreenSize> offered{};
+        /// The window's own size. Empty in full screen and without a window.
+        std::optional<engine_settings::ScreenSize> size{};
+    } window{};
+
+    /// What Settings says of the renderer, kept up to date by the host.
+    engine_settings::AccelerationStatus acceleration{};
+
     /// The input devices this run has used. Settings lists Touch and
     /// Controller for them.
     struct Devices {
@@ -335,6 +369,12 @@ class Overlay {
 
     /// Consumes a request to open the key bindings page. Settings stays closed.
     [[nodiscard]] bool take_key_bindings_request() noexcept;
+
+    /// Consumes a Screen size the player moved to in Settings, accepted
+    /// with OK, also where it is the size stored already.
+    ///
+    /// @return the size, already stored; empty when it was not moved
+    [[nodiscard]] std::optional<engine_settings::ScreenSize> take_screen_size() noexcept;
 
     /// Consumes a change of the interface language, accepted with OK.
     [[nodiscard]] bool take_language_change() noexcept;

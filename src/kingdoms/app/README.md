@@ -173,7 +173,9 @@ The startup report and screen reader use the same controls, in order.
 | `oa.library` | Library / Games | 542,60 to 585,103 |
 | `oa.settings` | Open Annihilation settings | 590,60 to 633,103 |
 
-The shell honours `--resolution` for the window, OA dialogs and battles started from the skirmish chooser or campaign book.
+The window opens at the size the player chose, in the TAK Options' Visual page or in Settings, and at the place it was left. Both games share the size and the place (`open-annihilation.screen-size`, `open-annihilation.window-place`). With nothing stored it is 640x480. A new size applies to the window at once and to the next battle, never to one under way. Desktop leaves the window as it is, and Alt+Enter switches to full screen.
+`--resolution` takes the place of the stored size for one run and stores nothing. The report prints `Battle frame: WxH` when the size a battle is drawn at changes (`src/runtime_screen_size.cpp`).
+`native-kingdoms-display` ([tests/check_native_display.py](tests/check_native_display.py)) chooses sizes and renderers on both pages, plays a battle with each, and goes to the other game and back.
 Larger windows scale the battle to fit the 2048-pixel texture limit.
 The main menu retains its own canvas. With a window the renderer fits
 it to the requested size. A headless menu snapshot keeps the original

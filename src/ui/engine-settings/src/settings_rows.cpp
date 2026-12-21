@@ -2558,36 +2558,55 @@ constexpr Spec game_files_location_row() noexcept {
     );
 }
 
-/// Renderer's levels: the renderers, in the table's order, each captioned
-/// and named from the table.
+/// Returns the renderers the strip offers.
+///
+/// @param model the model
+/// @return the dialog's offered renderers, or every one without a dialog
+std::span<const Renderer> offered_renderers(const SettingsModel& model) {
+    if (model.dialog == nullptr)
+        return renderers;
+    return model.dialog->offered_renderers;
+}
+
+/// Renderer's levels: the renderers the dialog offers, in the table's order,
+/// each captioned and named from the table.
 struct RendererStrip {
     /// Returns its levels.
-    static int32_t count(const SettingsModel&) { return static_cast<int32_t>(renderers.size()); }
+    static int32_t count(const SettingsModel& model) {
+        return static_cast<int32_t>(offered_renderers(model).size());
+    }
 
-    /// Returns the level it shows.
+    /// Returns the level it shows (shown_renderer).
     static int32_t get(const SettingsModel& model) {
-        return choice_place(renderers, model.settings->renderer);
+        const auto offered = offered_renderers(model);
+        const auto shown =
+            std::ranges::find(offered, shown_renderer(model.settings->renderer, offered));
+        return shown == offered.end() ? 0 : static_cast<int32_t>(shown - offered.begin());
     }
 
     /// Chooses a renderer, and the level of acceleration it presents with.
+    /// The level already shown keeps the renderer stored.
     static void set(SettingsModel& model, int32_t level) {
-        if (level < 0 || static_cast<std::size_t>(level) >= renderers.size())
+        const auto offered = offered_renderers(model);
+        if (level < 0 || static_cast<std::size_t>(level) >= offered.size() || level == get(model))
             return;
-        model.settings->set_renderer(renderers[static_cast<std::size_t>(level)]);
+        model.settings->set_renderer(offered[static_cast<std::size_t>(level)]);
     }
 
     /// Returns a level's caption, in English.
-    static std::string caption(const SettingsModel&, int32_t level) {
-        if (level < 0 || static_cast<std::size_t>(level) >= renderers.size())
+    static std::string caption(const SettingsModel& model, int32_t level) {
+        const auto offered = offered_renderers(model);
+        if (level < 0 || static_cast<std::size_t>(level) >= offered.size())
             return {};
-        return std::string(renderer_info(renderers[static_cast<std::size_t>(level)]).caption);
+        return std::string(renderer_info(offered[static_cast<std::size_t>(level)]).caption);
     }
 
     /// Returns a level's id: its renderer's stored word.
-    static std::string id(const SettingsModel&, int32_t level) {
-        if (level < 0 || static_cast<std::size_t>(level) >= renderers.size())
+    static std::string id(const SettingsModel& model, int32_t level) {
+        const auto offered = offered_renderers(model);
+        if (level < 0 || static_cast<std::size_t>(level) >= offered.size())
             return {};
-        return std::string(renderer_text(renderers[static_cast<std::size_t>(level)]));
+        return std::string(renderer_text(offered[static_cast<std::size_t>(level)]));
     }
 
     /// Returns its stepper.
@@ -2596,7 +2615,7 @@ struct RendererStrip {
     }
 };
 
-/// Renderer: a strip of four, on the line under its label, whose two hint
+/// Renderer: a strip of the renderers offered, on the line under its label, whose two hint
 /// lines are its status.
 constexpr Spec renderer_row() noexcept {
     Spec spec = kit::levels("renderer", "Renderer", RendererStrip::stepper(), renderer_level_width);

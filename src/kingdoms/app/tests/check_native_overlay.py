@@ -58,7 +58,7 @@ class Window(NamedTuple):
     scale: int
     density: int = 1
     interface: str = "automatic"
-    # The player's saved size, which leaves the menu and the battle at 640x480.
+    # The size comes from the player's stored Screen size, not --resolution.
     saved: bool = False
 
     @property
@@ -145,8 +145,8 @@ def play(command, keep, window, name, steps):
         if window.saved:
             size = []
             with preferences.open("a", encoding="utf-8") as file:
-                for side, length in zip(("Width", "Height"), window.points):
-                    print(rf'"VisualOptions\\InGameScreen{side}" "{length}"', file=file)
+                print('"open-annihilation.screen-size" '
+                      f'"{window.points[0]}x{window.points[1]}"', file=file)
         picture = home / "window.ppm"
         environment = dict(
             os.environ, HOME=folder, XDG_DATA_HOME=str(home / "data"),

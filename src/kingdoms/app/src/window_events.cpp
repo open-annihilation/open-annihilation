@@ -9,6 +9,7 @@
 #include "device_events.hpp"
 
 #include "oa/app/shell/frame_coordinates.hpp"
+#include "oa/app/shell/full_screen.hpp"
 #include "oa/app/shell/window_surface.hpp"
 
 #include <SDL3/SDL.h>
@@ -147,6 +148,7 @@ bool Window::pump(uint32_t wait_ms, std::vector<MenuEvent>& events) {
              {MenuEvent::Kind::move, MenuEvent::Kind::press, MenuEvent::Kind::release})
             events.push_back({.kind = kind, .x = point.x, .y = point.y});
     }
+    oa::app::start_first_place(parts_->window);
     bool open = true;
     SDL_Event event{};
     // Waiting for vertical sync has already spent part or all of this
@@ -157,7 +159,9 @@ bool Window::pump(uint32_t wait_ms, std::vector<MenuEvent>& events) {
     }
     bool waiting = SDL_WaitEventTimeout(&event, static_cast<Sint32>(wait_ms));
     while (waiting) {
-        if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
+        if (oa::app::take_full_screen_event(parts_->window, parts_->full_screen, event)) {
+            // Alt+Enter goes no further: neither a menu nor a battle sees it.
+        } else if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
             open = false;
         } else if (event.type == SDL_EVENT_GAMEPAD_ADDED) {
             const SDL_JoystickID id = event.gdevice.which;

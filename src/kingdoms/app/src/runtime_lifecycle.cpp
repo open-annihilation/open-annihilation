@@ -170,11 +170,19 @@ bool create_game(void* context) {
         return false;
     if (!runtime.headless) {
         runtime.window = std::make_unique<Window>();
-        const auto size = runtime.overlay.viewport();
-        runtime.window->open(runtime.title.data(), size.x, size.y, window_display(runtime));
-        if (const auto saved = options::saved_size(runtime.options))
-            runtime.window->resize(*saved);
-        runtime.opened_size = runtime.window->size();
+        const auto choice = settings::window_choice();
+        runtime.window->open(
+            runtime.title.data(),
+            runtime.screen.width,
+            runtime.screen.height,
+            window_display(runtime),
+            {.preferences = runtime.preferences_file.value_or(std::filesystem::path{}),
+             .resolution = {choice.resolution.x, choice.resolution.y},
+             .stored = choice.stored,
+             .remember = choice.remember}
+        );
+        // A battle can start before the first events are read.
+        follow_window(runtime);
         // A notice composed before the window opened is in the menu's picture:
         // it is the window's to draw from now on.
         runtime.overlay.place_in(runtime.window->canvas());

@@ -379,6 +379,8 @@ void settings_sections_on_both_menus() {
         hooks.request.both_installed = true;
         settings::set_switch_hooks(hooks);
         settings::Overlay overlay;
+        // What the host says of a window at the menu's own size.
+        overlay.window = {{{640, 480}, {800, 600}}, {{640, 480}}};
         overlay.open_menu(menu);
         OA_CHECK(!overlay.escape_opens_menu());
         OA_CHECK(overlay.touch(612, 82));
@@ -485,6 +487,7 @@ void settings_sections_on_both_menus() {
         OA_CHECK(control("settings.max-frame-rate").text == "75 fps");
         // With no size stored, the slider shows the window's own.
         OA_CHECK(control("settings.screen-size").text == "640 x 480");
+        OA_CHECK(!overlay.take_screen_size());
         press("settings.screen-size");
         for (int i = 0; i < 8; ++i)
             OA_CHECK(overlay.key(Key::left));
@@ -495,11 +498,13 @@ void settings_sections_on_both_menus() {
         press("settings.nav.language");
         choose("settings.language", "de");
         OA_CHECK(overlay.frame_wait_ms() == 8);
-        OA_CHECK(!overlay.display().desktop && !overlay.display().framed);
+        OA_CHECK(!overlay.display().framed);
         press("settings.ok");
         OA_CHECK(overlay.take_language_change());
         OA_CHECK(overlay.frame_wait_ms() == 13);
-        OA_CHECK(overlay.display().desktop);
+        // The host takes the size the slider was moved to, once.
+        OA_CHECK(overlay.take_screen_size() == oa::ui::engine_settings::desktop_screen_size);
+        OA_CHECK(!overlay.take_screen_size());
         OA_CHECK(overlay.display().native_density);
         OA_CHECK(overlay.display().sync);
         OA_CHECK(overlay.display().framed);
@@ -524,7 +529,6 @@ void settings_sections_on_both_menus() {
                             {std::string(stored::menu_scaling), "whole-steps"},
                             {std::string(stored::native_density), "1"},
                             {std::string(stored::replays_record), "off"},
-                            {std::string(stored::screen_size), "desktop"},
                             {std::string(stored::vertical_sync), "1"},
                             {std::string(stored::window_frame), "always-shown"},
                         })

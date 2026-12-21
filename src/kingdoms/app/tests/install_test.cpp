@@ -859,10 +859,25 @@ void options_profile(const std::filesystem::path& folder) {
             facts.preferences_file = file;
         facts.frame_limit = frames;
         facts.snapshot = snapshot;
+        // The shell reads the profile and saves what is chosen, as the
+        // program's own does.
+        namespace settings = oa::ui::settings;
+        settings::SwitchHooks hooks;
+        if (!user_profile)
+            hooks.request.profile = &file;
+        hooks.context = const_cast<std::filesystem::path*>(&file);
+        hooks.accept_settings =
+            [](void* context, const oa::ui::engine_settings::EngineSettings& accepted, bool all) {
+                const auto& stored_in = *static_cast<const std::filesystem::path*>(context);
+                auto stored = settings::read_kingdoms_settings(prefs::load(stored_in), {});
+                (void)settings::accept_kingdoms_settings(stored_in, stored, accepted, all, {});
+            };
+        settings::set_switch_hooks(hooks);
         std::ostringstream out;
         auto* previous = std::cout.rdbuf(out.rdbuf());
         auto status = oa::kingdoms::app::start_from_command_line(facts);
         std::cout.rdbuf(previous);
+        settings::set_switch_hooks({});
         OA_CHECK(status == 0);
         return out.str();
     };
@@ -979,11 +994,7 @@ void options_profile(const std::filesystem::path& folder) {
     const auto through_settings = [&](bool headless) {
         // Capture the returned page through SDL. Without a window, save
         // the edit and close the preview to prove input reached them again.
-        prefs::save(
-            file,
-            {{"VisualOptions\\InGameScreenWidth", "640"},
-             {"VisualOptions\\InGameScreenHeight", "480"}}
-        );
+        prefs::save(file, {{"open-annihilation.screen-size", "640x480"}});
         const auto check = [&](const std::string& prefix,
                                const std::string& page,
                                const std::string& menu,
@@ -1166,10 +1177,11 @@ void options_profile(const std::filesystem::path& folder) {
         sequence(7, {{446, 266}}) + "," +
         R"({"frame":8,"events":[{"kind":"key_down","scancode":40,"keycode":13}]},)" +
         sequence(9, {{500, 300}, {210, 125}, {500, 368}});
-    OA_CHECK(
-        play(answered, 9)
-            .ends_with("Options page visualoptions\nOptions page interfaceoptions\nOptions saved\n")
-    );
+    OA_CHECK(play(answered, 9)
+                 .ends_with(
+                     "Options page visualoptions\nOptions page interfaceoptions\n"
+                     "Battle frame: 800x600\nOptions saved\n"
+                 ));
     auto chosen = prefs::load(file);
     OA_CHECK(chosen["InterfaceOptions\\GameSpeed"] == "11");
     OA_CHECK(chosen["InterfaceOptions\\ScrollSpeed"] == "33");
@@ -1186,8 +1198,12 @@ void options_profile(const std::filesystem::path& folder) {
     OA_CHECK(chosen["VisualOptions\\DrawShadows"] == "0");
     OA_CHECK(chosen["VisualOptions\\AntiAlias"] == "0");
     OA_CHECK(chosen["RendererOptions\\UseHardwareCursor"] == "1");
-    OA_CHECK(chosen["VisualOptions\\InGameScreenWidth"] == "800");
-    OA_CHECK(chosen["VisualOptions\\InGameScreenHeight"] == "600");
+    const std::string size_key = "open-annihilation.screen-size";
+    const auto old_pair = [](const prefs::Values& values) {
+        return values.contains("VisualOptions\\InGameScreenWidth") ||
+               values.contains("VisualOptions\\InGameScreenHeight");
+    };
+    OA_CHECK(chosen[size_key] == "800x600" && !old_pair(chosen));
     OA_CHECK(play(
                  preview +
                      sequence(
@@ -1199,10 +1215,10 @@ void options_profile(const std::filesystem::path& folder) {
     OA_CHECK(prefs::load(file) == chosen);
 #ifdef OA_KINGDOMS_TEST_WINDOW
     // The saved size reaches the real SDL window, including the first
-    // launch after pressing OK. An invalid pair leaves the menu at 640x480.
+    // launch after pressing OK. An invalid size leaves the menu at 640x480.
     OA_CHECK(play("", 2, false).find("The frame is presented in the window.") != std::string::npos);
     OA_CHECK(bytes().starts_with("P6\n800 600\n255\n"));
-    chosen["VisualOptions\\InGameScreenWidth"] = "8193";
+    chosen[size_key] = "8193x600";
     prefs::save(file, chosen);
     (void)play("", 2, false);
     OA_CHECK(bytes().starts_with("P6\n640 480\n255\n"));
@@ -1211,7 +1227,8 @@ void options_profile(const std::filesystem::path& folder) {
     OA_CHECK(
         play(open + sequence(2, {{425, 125}, {500, 368}}), 4, false).ends_with("Options saved\n")
     );
-    OA_CHECK(prefs::load(file)["VisualOptions\\InGameScreenWidth"] == "0");
+    const auto untouched = prefs::load(file);
+    OA_CHECK(!untouched.contains(size_key) && !old_pair(untouched));
     prefs::use_location_roots(
         prefs::LocationLayout::linux, {.config_home = root / "config", .home = root}
     );

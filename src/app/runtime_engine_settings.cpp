@@ -960,7 +960,9 @@ Runtime::EngineSettingsState::offered_screen_sizes(const Runtime& runtime) {
     const int32_t minimum_height = view_rules::minimum_mode_height(runtime.ui_rules());
     if (runtime.sdl_.window == nullptr)
         return oa::app::offered_screen_sizes(
-            runtime.options_, SDL_GetPrimaryDisplay(), start_use(runtime.options_), minimum_height
+            display_report(runtime.options_, SDL_GetPrimaryDisplay()),
+            start_use(runtime.options_),
+            minimum_height
         );
     SDL_DisplayID display = SDL_GetDisplayForWindow(runtime.sdl_.window);
     if (display == 0)
@@ -970,7 +972,9 @@ Runtime::EngineSettingsState::offered_screen_sizes(const Runtime& runtime) {
     const bool full_screen = (SDL_GetWindowFlags(runtime.sdl_.window) & SDL_WINDOW_FULLSCREEN) != 0;
     const auto use = full_screen ? oa::platform::display_modes::Use::full_screen
                                  : oa::platform::display_modes::Use::window;
-    return oa::app::offered_screen_sizes(runtime.options_, display, use, minimum_height);
+    return oa::app::offered_screen_sizes(
+        display_report(runtime.options_, display), use, minimum_height
+    );
 }
 
 settings::ScreenSize Runtime::EngineSettingsState::screen_size_now(const Runtime& runtime) {
@@ -2297,33 +2301,13 @@ void Runtime::fill_settings_rows(settings::Dialog& dialog) {
     // opens at the window's own size, shown as Custom where the display
     // offers no such size; in full screen, and without a window, at the
     // setting, listed where the display does not offer it.
-    dialog.offered_screen_sizes.assign(1, settings::desktop_screen_size);
-    for (const settings::ScreenSize size : EngineSettingsState::offered_screen_sizes(*this))
-        dialog.offered_screen_sizes.push_back(size);
-    dialog.window_screen_size.reset();
-    dialog.custom_screen_size.reset();
-    settings::ScreenSize shown = state.current.screen_size;
+    std::optional<settings::ScreenSize> window;
     if (sdl_.window != nullptr && (SDL_GetWindowFlags(sdl_.window) & SDL_WINDOW_FULLSCREEN) == 0)
         if (const auto now = EngineSettingsState::screen_size_now(*this);
-            now != settings::desktop_screen_size) {
-            shown = now;
-            dialog.window_screen_size = now;
-        }
-    state.window_screen_size_shown = dialog.window_screen_size.has_value();
-    if (std::find(dialog.offered_screen_sizes.begin(), dialog.offered_screen_sizes.end(), shown) ==
-        dialog.offered_screen_sizes.end()) {
-        const auto later = std::find_if(
-            dialog.offered_screen_sizes.begin() + 1,
-            dialog.offered_screen_sizes.end(),
-            [shown](settings::ScreenSize size) {
-                return size.width > shown.width ||
-                       (size.width == shown.width && size.height > shown.height);
-            }
-        );
-        dialog.offered_screen_sizes.insert(later, shown);
-        if (dialog.window_screen_size)
-            dialog.custom_screen_size = shown;
-    }
+            now != settings::desktop_screen_size)
+            window = now;
+    settings::set_screen_sizes(dialog, EngineSettingsState::offered_screen_sizes(*this), window);
+    state.window_screen_size_shown = window.has_value();
     // Controller's Steam Input notice, and Maximum frame rate's line naming
     // a Steam Deck's screen rate.
     dialog.steam_input = pad_steam_input();

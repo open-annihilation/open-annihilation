@@ -8,8 +8,9 @@ The game runs with the arguments after --, in a HOME of its own that is
 emptied first, so it reads and writes nothing of the user's, without the
 environment variables --unset names and with those --set gives. The check
 fails unless the exit status is --status, standard output is the whole of
-one of the --stdout files and standard error the whole of the --stderr file (no
-file: nothing at all), and the file --absent names was not written. With
+one of the --stdout files, but for the line naming the window's size, and
+standard error the whole of the --stderr file (no file: nothing at all), and
+the file --absent names was not written. With
 --picture, the game must write that file (it is removed first): a binary
 PPM picture of --size, whose SHA-256 is --sha256.
 """
@@ -118,6 +119,10 @@ def main(argv=None):
         environment[name] = value
     run = subprocess.run(command, capture_output=True, env=environment, timeout=110, check=False)
     out = run.stdout.decode("utf-8", "replace")
+    # A window's size comes first on standard output, wherever it opens.
+    # check_native_display.py holds the line to the size asked for.
+    out = re.sub(r"^open-annihilation: window: \d+x\d+ on a \d+x\d+ desktop, "
+                 r"outside Steam's Game Mode\n", "", out, count=1)
     # The line naming the machine's budgets comes on every start.
     err = re.sub(r"^open-annihilation: device budget: [^\n]*\n", "",
                  run.stderr.decode("utf-8", "replace"), count=1, flags=re.M)

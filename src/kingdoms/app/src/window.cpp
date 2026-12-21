@@ -8,11 +8,14 @@
 
 #include "device_events.hpp"
 
+#include "oa/app/shell/acceleration_status.hpp"
 #include "oa/app/shell/frame_coordinates.hpp"
+#include "oa/app/shell/full_screen.hpp"
 #include "oa/app/shell/render_host.hpp"
 #include "oa/app/shell/render_policy.hpp"
 #include "oa/app/shell/user_folder.hpp"
 #include "oa/app/shell/scaled_world.hpp"
+#include "oa/app/shell/screen_size.hpp"
 #include "oa/app/shell/window_surface.hpp"
 #include "oa/audio/sound_output.hpp"
 #include "oa/kingdoms/present/output.hpp"
@@ -44,6 +47,7 @@
 namespace oa::kingdoms::app {
 namespace {
 
+namespace display_modes = oa::platform::display_modes;
 namespace policy = oa::app::render_policy;
 namespace output = oa::kingdoms::present::output;
 namespace reader = oa::platform::screen_reader;
@@ -120,7 +124,11 @@ Window::~Window() {
 }
 
 void Window::open(
-    const char* title, int32_t width, int32_t height, const oa::ui::settings::MenuDisplay& display
+    const char* title,
+    int32_t width,
+    int32_t height,
+    const oa::ui::settings::MenuDisplay& display,
+    const WindowSettings& settings
 ) {
     Parts& parts = *parts_;
     if (!SDL_Init(SDL_INIT_VIDEO))
@@ -130,21 +138,37 @@ void Window::open(
     // Gamepads are optional. SDL sends one added event per connected pad.
     if (SDL_InitSubSystem(SDL_INIT_GAMEPAD))
         parts.subsystems |= SDL_INIT_GAMEPAD;
-    SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE;
-    if (display.native_density)
-        flags |= SDL_WINDOW_HIGH_PIXEL_DENSITY;
+    const auto report = display_modes::read_display(SDL_GetPrimaryDisplay());
+    oa::app::WindowStartRequest request;
+    request.preferences = settings.preferences;
+    request.screen =
+        oa::app::shown_screen_size(report, display_modes::Use::window, settings.stored);
+    request.fallback = {static_cast<uint16_t>(width), static_cast<uint16_t>(height)};
+    if (settings.resolution != display_modes::Size{})
+        request.resolution = settings.resolution;
+    const oa::app::WindowStart start = oa::app::plan_window_start(request);
+    SDL_WindowFlags flags = oa::app::game_window_flags(start.full_screen, display.native_density);
     if (!display.framed)
         flags |= SDL_WINDOW_BORDERLESS;
-    if (display.desktop)
-        flags |= SDL_WINDOW_FULLSCREEN;
-    parts.window = SDL_CreateWindow(title, width, height, flags);
+    parts.window =
+        oa::app::create_game_window(title, start.width, start.height, flags, start.x, start.y);
     if (parts.window == nullptr)
         throw std::runtime_error(std::string("SDL_CreateWindow: ") + SDL_GetError());
+    parts.full_screen = {};
+    oa::app::take_start_screen(parts.window, parts.full_screen, request, start);
+    oa::app::bind_window_place(settings.preferences, settings.remember, oa::app::FirstPlace::held);
+    oa::app::set_window_place_watcher(&oa::app::remember_open_window);
+    oa::app::report_window_size(
+        parts.window,
+        oa::app::reported_desktop_size(report),
+        oa::platform::running_in_steam_game_mode()
+    );
     // A check asks for a denser display than the dummy driver has.
     oa::app::apply_asked_pixel_density(parts.window);
     parts.host.create(parts.window);
     parts.display = display;
     parts.last_present = 0;
+    parts.memory = oa::platform::read_machine_traits().memory;
     (void)SDL_SetRenderVSync(parts.host.renderer(), display.sync ? 1 : 0);
     // The game draws the pointer's cursor into its frame.
     if (!SDL_HideCursor())
@@ -153,23 +177,59 @@ void Window::open(
 
 void Window::configure(const oa::ui::settings::MenuDisplay& display) {
     Parts& parts = *parts_;
-    if (parts.display.desktop != display.desktop)
-        (void)SDL_SetWindowFullscreen(parts.window, display.desktop);
-    if (!display.desktop && (parts.display.desktop || parts.display.framed != display.framed))
+    if (parts.display.framed != display.framed)
         (void)SDL_SetWindowBordered(parts.window, display.framed);
     if (parts.display.sync != display.sync)
         (void)SDL_SetRenderVSync(parts.host.renderer(), display.sync ? 1 : 0);
     parts.display = display;
 }
 
-oa::platform::display_modes::DisplayReport Window::display() const {
-    return oa::platform::display_modes::read_display(SDL_GetDisplayForWindow(parts_->window));
+std::vector<oa::ui::engine_settings::ScreenSize> Window::offered_sizes() const {
+    return oa::app::offered_screen_sizes(
+        display_modes::read_display(SDL_GetDisplayForWindow(parts_->window)),
+        full_screen() ? display_modes::Use::full_screen : display_modes::Use::window,
+        display_modes::smallest_size.height
+    );
 }
 
-oa::platform::display_modes::Size Window::size() const {
-    oa::platform::display_modes::Size result{};
-    SDL_GetWindowSize(parts_->window, &result.width, &result.height);
-    return result;
+display_modes::Size Window::size() const {
+    return oa::app::shown_frame_size(parts_->window, parts_->full_screen);
+}
+
+bool Window::full_screen() const {
+    return (SDL_GetWindowFlags(parts_->window) & SDL_WINDOW_FULLSCREEN) != 0;
+}
+
+oa::ui::engine_settings::AccelerationStatus Window::acceleration(
+    oa::ui::engine_settings::Renderer asked, std::optional<oa::ui::engine_settings::Renderer> active
+) const {
+    const auto& host = parts_->host;
+    const auto& wanted = oa::ui::engine_settings::renderer_info(asked);
+    // Before a battle is drawn, the card at most shows the menu's frames.
+    using oa::ui::engine_settings::Renderer;
+    const auto& drawn = oa::ui::engine_settings::renderer_info(
+        active.value_or(wanted.can.uses_card ? Renderer::hardware_2d : Renderer::software)
+    );
+    // The host reads the renderer as it makes one. The rest it learns only
+    // where it chooses the tier, which this game's battle does for itself.
+    policy::TierInputs inputs = host.tier_inputs();
+    inputs.renderer = host.renderer() != nullptr;
+    inputs.memory = parts_->memory;
+    inputs.render_driver_named = host.named();
+    const char* driver = SDL_GetCurrentVideoDriver();
+    inputs.virtual_video_driver = policy::windowless_video_driver(driver ? driver : "");
+    inputs.setting = wanted.acceleration;
+    auto facts = oa::app::tier_acceleration_facts(
+        inputs,
+        host.start_rung(),
+        drawn.can.draws_on_card ? policy::RenderTier::full
+        : drawn.can.uses_card   ? policy::RenderTier::accelerated
+                                : policy::RenderTier::standard
+    );
+    facts.renderer_asked = asked;
+    facts.renderer_active = active;
+    host.fill_record_facts(facts);
+    return oa::app::report_acceleration(facts).status;
 }
 
 oa::ui::kit::Viewport Window::canvas() const {
@@ -183,12 +243,8 @@ oa::ui::kit::Viewport Window::canvas() const {
     return canvas;
 }
 
-void Window::resize(oa::platform::display_modes::Size size) {
-    if (size == oa::platform::display_modes::Size{})
-        size = display().desktop.size;
-    if (size.width > 0 && size.height > 0 &&
-        !SDL_SetWindowSize(parts_->window, size.width, size.height))
-        throw std::runtime_error(std::string("Window size: ") + SDL_GetError());
+void Window::resize(oa::ui::engine_settings::ScreenSize size) {
+    oa::app::apply_window_screen_size(parts_->window, parts_->full_screen, size);
 }
 
 bool Window::show_cursor(const present::surface::Frame* picture) {
@@ -469,6 +525,9 @@ void Window::close() noexcept {
     parts.pads.clear();
     parts.host.close();
     if (parts.window != nullptr) {
+        oa::app::remember_open_window(parts.window);
+        oa::app::set_window_place_watcher(nullptr);
+        oa::app::release_pointer(parts.window);
         if (reader::attached_to(parts.window))
             reader::detach();
         // SDL restores its default cursor when the active cursor is freed.

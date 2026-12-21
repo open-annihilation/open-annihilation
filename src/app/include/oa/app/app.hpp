@@ -85,8 +85,6 @@ constexpr double kFarCullMarginMapPixels = 512.0;
 constexpr double kMostModelOffset = 32767.0;
 constexpr uint8_t kPaletteGreen = 250;   // PALETTE.PAL RGB(0,255,0)
 constexpr std::size_t kUiColorText = 15; // Game.ui_colors slot of message and clock text
-constexpr int kDefaultWindowWidth = 1920;
-constexpr int kDefaultWindowHeight = 1080;
 // Headless and composed-frame checks run on a clock that advances only with
 // the simulation (at 30 ticks a second) and seed the match with rand()'s
 // initial seed, so two runs draw the same frames.

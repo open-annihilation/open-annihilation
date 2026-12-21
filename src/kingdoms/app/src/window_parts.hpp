@@ -10,6 +10,7 @@
 
 #include "device_events.hpp"
 
+#include "oa/app/shell/full_screen.hpp"
 #include "oa/app/shell/render_host.hpp"
 #include "oa/app/shell/scaled_world.hpp"
 #include "oa/ui/kit/input.hpp"
@@ -28,6 +29,8 @@ namespace oa::kingdoms::app {
 
 struct Window::Parts {
     SDL_Window* window{};
+    /// The mode Alt+Enter last asked for and the Screen size full screen uses.
+    oa::app::FullScreenSwitch full_screen{};
     std::unique_ptr<SDL_Cursor, decltype(&SDL_DestroyCursor)> cursor{nullptr, SDL_DestroyCursor};
     oa::app::RendererHost host{};
     oa::app::TiledTexture texture{};
@@ -57,6 +60,8 @@ struct Window::Parts {
     std::optional<oa::ui::kit::Point> reader_press{};
     oa::ui::settings::MenuDisplay display{};
     uint64_t last_present{};
+    /// The machine's physical memory in bytes; 0 when the system does not say.
+    uint64_t memory{};
 
     /// Whether the pixel-art scale mode works, probed once on a renderer
     /// that is not SDL's software renderer.

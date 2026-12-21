@@ -8,7 +8,7 @@
 #include "oa/present/renderer/render_state.hpp"
 #include "window_pixels.hpp"
 
-#include "oa/app/full_screen.hpp"
+#include "oa/app/shell/full_screen.hpp"
 #include "oa/app/game_directory.hpp"
 #include "oa/app/shell/window_icon.hpp"
 #include "oa/data/languages.hpp"

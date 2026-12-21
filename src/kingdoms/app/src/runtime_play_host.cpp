@@ -20,8 +20,8 @@ void enter_battle(Runtime& runtime, std::shared_ptr<LiveBattle> battle) {
     runtime.battle = std::move(battle);
     take_menu_pointer(runtime);
     runtime.showing_battle = true;
-    // The snapshot and the overlay use this frame. Only a phone battle leaves
-    // the menu's 640 by 480 canvas; a wider desktop keeps the frame it had.
+    // The overlay uses this frame until the battle draws its own, at the
+    // battle's size. Only a phone battle is shorter than the menu's canvas.
     if (!runtime.ground.viewport || !runtime.frame)
         return;
     const int width = runtime.ground.viewport->first;

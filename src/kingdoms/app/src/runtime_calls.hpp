@@ -413,6 +413,38 @@ void close_panel(Runtime& runtime);
 /// Keeps the previous desktop until the player returns from the panel.
 void enter_panel(Runtime& runtime);
 
+// Defined in runtime_screen_size.cpp.
+
+/// Sets the size the next battle is drawn at: --resolution's, else the size
+/// the window shows, else the stored Screen size, else 640 by 480. It is at
+/// least the menu's size, and scaled down in proportion past the largest
+/// picture a renderer takes. A size other than the last, or than the
+/// menu's at first, is reported.
+///
+/// @param runtime the running session, its main menu open
+void update_battle_size(Runtime& runtime);
+
+/// Follows the window after its events: the battle's size when the window's
+/// changed, and what Settings shows of the window and the renderer.
+///
+/// @param runtime the running session; one without a window changes nothing
+void follow_window(Runtime& runtime);
+
+/// Stores a Screen size the player chose for both games, and applies it to
+/// the window at once and to the next battle.
+///
+/// @param runtime the running session
+/// @param size the size; desktop_screen_size for Desktop
+void take_screen_choice(Runtime& runtime, oa::ui::engine_settings::ScreenSize size);
+
+/// Returns the sizes the installed options offer, the same as Settings, and
+/// the size they open at: the stored one, or the window's own where that is
+/// another.
+///
+/// @param runtime the running session
+/// @return the sizes
+options::ScreenSizes offered_sizes(const Runtime& runtime);
+
 // Defined in runtime_settings_overlay.cpp.
 
 /// Draws the menu's marks into the frame, or puts the open dialog over it.

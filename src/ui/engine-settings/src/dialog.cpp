@@ -1855,8 +1855,9 @@ layout::SettingsModel chosen_model(Dialog& dialog) noexcept {
 /// its strip's levels.
 ///
 /// @param row the row, placed
+/// @param model the dialog's settings, whose offers count the levels
 /// @return the kit's placed row
-kit::PlacedRow placed_row(const layout::Row& row) {
+kit::PlacedRow placed_row(const layout::Row& row, const layout::SettingsModel& model) {
     kit::PlacedRow placed;
     placed.control = row.control;
     placed.control_area = row.control_area;
@@ -1866,9 +1867,9 @@ kit::PlacedRow placed_row(const layout::Row& row) {
     // A measured strip can be narrower than the class's segment so the label
     // stays beside it. A press has to use that placed width: the class's
     // width reads the right-hand segment as the one before it.
-    const std::size_t levels = layout::strip_of(row.setting).levels;
-    if (spec.kind == kit::RowKind::levels && levels > 0 && row.control_area.width > 2)
-        placed.view.control_width = (row.control_area.width - 2) / static_cast<int32_t>(levels);
+    if (spec.kind == kit::RowKind::levels && row.control_area.width > 2)
+        if (const int32_t levels = kit::row_count(spec, model); levels > 0)
+            placed.view.control_width = (row.control_area.width - 2) / levels;
     return placed;
 }
 
@@ -2541,7 +2542,9 @@ DialogAction activate(Dialog& dialog, const layout::ScrolledRows& open, int32_t 
 DialogAction drag_to(Dialog& dialog, const layout::Row& row, int32_t column) {
     const EngineSettings before = dialog.chosen;
     layout::SettingsModel model = chosen_model(dialog);
-    static_cast<void>(kit::drag(layout::row_spec(row.setting), model, placed_row(row), column));
+    static_cast<void>(
+        kit::drag(layout::row_spec(row.setting), model, placed_row(row, model), column)
+    );
     knob_moved(dialog, row.setting);
     return changed_or_redraw(dialog, before);
 }
@@ -2768,6 +2771,26 @@ set_acceleration_status(Dialog& dialog, const AccelerationStatus& acceleration) 
         return DialogAction::none;
     dialog.acceleration = acceleration;
     return DialogAction::redraw;
+}
+
+void set_screen_sizes(
+    Dialog& dialog, std::span<const ScreenSize> offered, std::optional<ScreenSize> window
+) {
+    auto& sizes = dialog.offered_screen_sizes;
+    sizes.assign(1, desktop_screen_size);
+    sizes.insert(sizes.end(), offered.begin(), offered.end());
+    dialog.window_screen_size = window;
+    dialog.custom_screen_size.reset();
+    const ScreenSize shown = window.value_or(dialog.chosen.screen_size);
+    if (std::ranges::find(sizes, shown) != sizes.end())
+        return;
+    const auto later = std::find_if(sizes.begin() + 1, sizes.end(), [shown](ScreenSize size) {
+        return size.width > shown.width ||
+               (size.width == shown.width && size.height > shown.height);
+    });
+    sizes.insert(later, shown);
+    if (window)
+        dialog.custom_screen_size = shown;
 }
 
 DialogAction set_graphics_cards(Dialog& dialog, const GraphicsCards& cards) {
@@ -3090,7 +3113,7 @@ DialogAction dialog_pointer_up(Dialog& dialog, int32_t x, int32_t y) {
     }
     const EngineSettings before = dialog.chosen;
     layout::SettingsModel model = chosen_model(dialog);
-    const kit::RowResult result = kit::press(spec, model, placed_row(*row), {x, y});
+    const kit::RowResult result = kit::press(spec, model, placed_row(*row, model), {x, y});
     if (result.event == kit::RowEvent::open_menu)
         return open_choices(dialog, *row);
     if (result.event == kit::RowEvent::action)

@@ -50,7 +50,7 @@ the locks a running game puts on them (`settings_locks`).
 | | Game text background | Off, On | Off | `open-annihilation.text-background` |
 | | Enable Unicode Multiplayer Chat; On, locked, while a language whose pack asks for it is chosen | Off, On | Off | `open-annihilation.unicode-chat` |
 | Graphics | Graphics mode: the heading of the renderer's rows. It keeps no setting, nor do the five headings after it | | | |
-| | Renderer: what draws the game; its two hint lines are its status, saying which renderer is in use and, if not the one chosen, why | Software, Hardware 2D, Legacy 3D, Full 3D | Full 3D with the player's own preferences file on every machine; Software with `--preferences-file` | `open-annihilation.renderer` (`software`, `hardware-2d`, `legacy-3d` or `full-3d`); without it, `open-annihilation.hardware-acceleration`'s `off`, `basic` or `full` reads as Software, Hardware 2D or Full 3D |
+| | Renderer: what draws the game; its two hint lines are its status, saying which renderer is in use and, if not the one chosen, why | Software, Hardware 2D, Legacy 3D, Full 3D; of them, those the game draws with (`Dialog::offered_renderers`) | Full 3D with the player's own preferences file on every machine; Software with `--preferences-file` | `open-annihilation.renderer` (`software`, `hardware-2d`, `legacy-3d` or `full-3d`); without it, `open-annihilation.hardware-acceleration`'s `off`, `basic` or `full` reads as Software, Hardware 2D or Full 3D |
 | | Graphics card, from the next start: the card the game asks the system for; its hint names the cards the host found (`set_graphics_cards`), and with one card the row is locked with its name | Automatic, Power saving, High performance | Automatic | `open-annihilation.graphics-card` (`automatic`, `power-saving` or `high-performance`) |
 | | Enhanced anti-aliasing | Off, 2×, 4×, 8×, 16×; a stored level between reads as the one below it, a stored 3 as 2× | Off, a Raspberry Pi and a light machine included | `open-annihilation.anti-aliasing` |
 | | Display: the heading of the window's and the frames' rows | | | |
@@ -206,13 +206,13 @@ logical processor, a 32-bit x86 processor without SSE2 (a Pentium III or an
 Athlon XP), or less than 512 MiB of physical memory; with the player's own
 preferences file it starts at 800×600, 60 frames a second and no enhanced
 anti-aliasing, which a machine of the game's own time keeps up with. The
-screen size is read before the window opens (`src/app/screen_size.cpp`): a
+screen size is read before the window opens (`src/app/shell/src/screen_size.cpp`): a
 size other than Desktop opens the window at that size, and full screen
 shows it through the display's mode of that size, or draws the game at it
 and scales it to the screen. A size chosen applies when OK is pressed
-(`src/app/screen_mode.hpp`), never while the slider moves: the dialog holds
+(`src/app/shell/include/oa/app/shell/screen_mode.hpp`), never while the slider moves: the dialog holds
 the setting as it was until then, and Cancel leaves it. The game sets the
-slider's stops once the dialog has opened: Desktop, then the sizes the
+slider's stops once the dialog has opened (`set_screen_sizes`): Desktop, then the sizes the
 display the window is on offers
 ([display modes](../../platform/display-modes/README.md)), and the size
 shown where the display does not offer it, so that the slider shows it
@@ -257,8 +257,12 @@ card. `EngineSettings::set_renderer` chooses one and keeps
 `EngineSettings::hardware_acceleration` with it; a file without the
 renderer's key reads the hardware acceleration key it had, Off as
 Software, Basic as Hardware 2D and Full as Full 3D, and writing the
-renderer's key erases that one. The Graphics page shows it as a strip of
-four on the line under its label. Rows a renderer cannot use lock from the
+renderer's key erases that one. The Graphics page shows it as a strip on
+the line under its label, of the renderers the game draws with
+(`Dialog::offered_renderers`): all four for Total Annihilation, and
+Software, Hardware 2D and Full 3D for Kingdoms. A stored renderer the game
+does not offer shows as the one that draws in its place
+(`shown_renderer`), and stays stored until another is chosen. Rows a renderer cannot use lock from the
 table: the water's effects, 3D camera and Unlocked camera "Needs Legacy 3D
 or Full 3D". Graphics card (`GraphicsCard`) asks the system for a card from
 the next start; the host names the cards it found with
@@ -398,7 +402,7 @@ zooming toward a smaller group of units.
 Window frame is never locked, and takes effect at once: the application
 shows or hides the window's title bar and borders each frame
 (`Runtime::apply_window_frame`, `window_frame_request` in
-`src/app/include/oa/app/full_screen.hpp`). At Hidden in play a window
+`src/app/shell/include/oa/app/shell/full_screen.hpp`). At Hidden in play a window
 hides them while a game is played and shows them while the game menu or a
 panel it opens is up, and on every other screen, so that the window can
 be moved and closed there; at Always shown it shows them everywhere. Full

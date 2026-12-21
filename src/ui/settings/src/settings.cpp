@@ -9,9 +9,9 @@
 #include "oa/platform/files.hpp"
 #include "oa/platform/preferences.hpp"
 #include "oa/platform/system.hpp"
+#include "oa/ui/kit/input.hpp"
 
 #include <algorithm>
-#include <cmath>
 #include <iostream>
 #include <string>
 #include <string_view>
@@ -139,7 +139,9 @@ void note_library_tabs(const kit::DisplayList& list, const library::Library& mod
     std::cout << "Library maps " << maps << '\n';
 }
 
-/// Writes where an open dialog and its controls lie, in the window's pixels.
+/// Writes where an open dialog and its controls lie, in the window's pixels,
+/// what each control shows, the parts of one that take a press of their own,
+/// and every line of text.
 ///
 /// The native window check presses and measures them there. A shipped run
 /// writes nothing.
@@ -163,6 +165,25 @@ void note_dialog_place(
         const kit::Rect at = kit::to_canvas(control.rect, canvas.scale_percent);
         std::cout << "Dialog control " << control.name << ' ' << place.x + at.x << ' '
                   << place.y + at.y << ' ' << at.width << ' ' << at.height << '\n';
+        if (!control.text.empty())
+            std::cout << "Dialog value " << control.name << ' ' << control.text << '\n';
+    }
+    for (const kit::AutomationEntry& entry : kit::automation_parts(list, {})) {
+        if (!entry.part || !entry.shown)
+            continue;
+        const kit::Rect at = kit::to_canvas(entry.rect, canvas.scale_percent);
+        std::cout << "Dialog control " << entry.name << ' ' << place.x + at.x << ' '
+                  << place.y + at.y << ' ' << at.width << ' ' << at.height << '\n';
+    }
+    for (const kit::Item& item : list.items) {
+        if (!item.text.empty())
+            std::cout << "Dialog line " << item.text << '\n';
+        for (const std::string& line : item.lines)
+            if (!line.empty())
+                std::cout << "Dialog line " << line << '\n';
+        if (const auto* row = std::get_if<kit::RowFrame>(&item.look))
+            for (const std::string& hint : row->hint_texts)
+                std::cout << "Dialog line " << hint << '\n';
     }
 }
 
@@ -177,6 +198,22 @@ void bind_game_options(GameOptions options) {
         hooks.bind_options(hooks.context, options);
         hooks.game_controls = true;
     }
+}
+
+WindowChoice window_choice() {
+    return {
+        hooks.viewport,
+        active_settings(hooks, hooks.request.profile).screen_size,
+        hooks.remember_window
+    };
+}
+
+void choose_screen_size(engine_settings::ScreenSize size) {
+    if (hooks.accept_settings == nullptr)
+        return;
+    auto chosen = active_settings(hooks, hooks.request.profile);
+    chosen.screen_size = size;
+    hooks.accept_settings(hooks.context, chosen, false);
 }
 
 OpenRequest current_request() noexcept {
@@ -649,6 +686,10 @@ bool Overlay::take_key_bindings_request() noexcept {
     return std::exchange(key_bindings_request_, false);
 }
 
+std::optional<engine_settings::ScreenSize> Overlay::take_screen_size() noexcept {
+    return settings_ ? settings_->take_screen_size() : std::nullopt;
+}
+
 bool Overlay::take_language_change() noexcept {
     return std::exchange(language_changed_, false);
 }
@@ -657,7 +698,7 @@ bool Overlay::escape_opens_menu() const {
     if (settings_)
         return settings_->escape_opens_menu();
     return (hooks.settings || request_.profile) &&
-           active_settings(hooks, request_.profile).settings.escape_opens_menu;
+           active_settings(hooks, request_.profile).escape_opens_menu;
 }
 
 bool Overlay::open_settings() {
@@ -687,13 +728,16 @@ bool Overlay::handle(Action action) {
             .shared_game = request_.during_match &&
                            (panel == "f2menumultiplayer" || panel == "multiplayerexitmenu")
         };
-        // The window's own size, which the Screen size row shows while none is chosen.
-        const auto points = [&](int32_t pixels) {
-            return static_cast<int32_t>(std::lround(static_cast<float>(pixels) / canvas_.density));
-        };
-        const kit::Point window{points(canvas_.width), points(canvas_.height)};
         settings_->open(
-            room_.size_class, window, fonts_.get(), details, request_, hooks, game, devices
+            room_.size_class,
+            window,
+            acceleration,
+            fonts_.get(),
+            details,
+            request_,
+            hooks,
+            game,
+            devices
         );
         settings_open_ = true;
         place_settings();

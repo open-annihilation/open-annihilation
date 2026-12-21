@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-#include "screen_mode.hpp"
+#include "oa/app/shell/screen_mode.hpp"
 
 namespace oa::app {
 

@@ -75,8 +75,9 @@ endforeach()
 
 # The sources that read them and are built by a target in this directory.
 # A source property set here does not reach a target added elsewhere:
-# video capture and showing a folder are the app shell's, and that list
-# sets OA_PROCESS_SPAWNING on its own targets.
+# video capture, showing a folder and the game's window are the app
+# shell's, and that list sets OA_PROCESS_SPAWNING and OA_TOUCH_FIRST on its
+# own targets.
 get_filename_component(oa_capability_app_dir "${CMAKE_CURRENT_LIST_DIR}/../src/app" ABSOLUTE)
 set_property(SOURCE "${oa_capability_app_dir}/director_output.cpp"
   "${oa_capability_app_dir}/startup.cpp"

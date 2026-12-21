@@ -14,7 +14,7 @@
 #include "oa/app/shell/frame_pacing.hpp"
 #include "oa/app/shell/battle_camera_state.hpp"
 #include "oa/app/shell/middle_pan.hpp"
-#include "full_screen.hpp"
+#include "oa/app/shell/full_screen.hpp"
 #include "sticky_edge.hpp"
 #include "match_model_draws.hpp"
 #include "megamap_state.hpp"

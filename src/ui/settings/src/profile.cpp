@@ -75,6 +75,30 @@ std::optional<std::string> moved_text(std::string_view name, const std::string& 
     return value;
 }
 
+/// Moves the size Kingdoms' own options kept under a pair of keys to the
+/// size both games share.
+///
+/// The pair goes whenever either half is there. It becomes the shared size
+/// only where that is absent and the pair is a size the setting takes: zero
+/// by zero meant no choice, and half a pair or a side out of range says
+/// nothing.
+///
+/// @param[in,out] profile the player's preferences
+/// @return true when a key was erased
+bool move_old_screen_size(Values& profile) {
+    const auto width = profile.extract("VisualOptions\\InGameScreenWidth");
+    const auto height = profile.extract("VisualOptions\\InGameScreenHeight");
+    if (!width && !height)
+        return false;
+    if (width && height)
+        if (const auto size =
+                engine_settings::screen_size_from_text(width.mapped() + "x" + height.mapped()))
+            profile.try_emplace(
+                std::string(key::screen_size), engine_settings::screen_size_text(*size)
+            );
+    return true;
+}
+
 bool renderer_chosen(const Values& profile) {
     return profile.contains(std::string(key::renderer)) ||
            profile.contains(std::string(key::hardware_acceleration));
@@ -117,7 +141,7 @@ bool move_old_kingdoms_settings(Values& profile) {
             continue;
         profile.try_emplace(kept_under(name), old.mapped());
     }
-    return moved;
+    return move_old_screen_size(profile) || moved;
 }
 
 ProfileSettings
@@ -126,9 +150,23 @@ read_kingdoms_settings(const Values& profile, const engine_settings::Inputs& inp
         .current = engine_settings::read_settings(kingdoms_values(profile), inputs, false),
         .defaults = engine_settings::default_settings(inputs)
     };
+    // A light machine's default size is the other game's alone.
+    read.defaults.screen_size = engine_settings::desktop_screen_size;
+    const auto size = profile.find(std::string(key::screen_size));
+    if (size == profile.end() || !engine_settings::screen_size_from_text(size->second))
+        read.current.screen_size = engine_settings::desktop_screen_size;
     if (renderer_chosen(profile))
         read.renderer = read.current.renderer;
     return read;
+}
+
+std::optional<engine_settings::Renderer>
+starting_renderer(const ProfileSettings& stored, bool own_profile_attended) {
+    if (!stored.renderer && !own_profile_attended)
+        return std::nullopt;
+    return engine_settings::shown_renderer(
+        stored.renderer.value_or(stored.current.renderer), kingdoms_renderers
+    );
 }
 
 void write_kingdoms_settings(

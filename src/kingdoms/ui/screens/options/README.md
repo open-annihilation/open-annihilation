@@ -11,6 +11,10 @@ display modes and any size chosen by dragging a window edge.
   on an arrow. Releasing the arrow resets the delay.
 - Visual uses the software page. Desktop and the window sizes offered by
   the display share a slider. A size outside that list reads Custom.
+  The host says which sizes to offer and which one shows
+  (`ScreenSizes`), and takes the player's choice from
+  `chosen_size()` when the page closes with OK. Opening the page and
+  pressing OK chooses nothing. The page's Defaults button is a choice too.
   Turning on the hardware cursor opens a localized OK/Cancel dialog.
   Enter leaves it open. Escape cancels the change.
 - OK saves the working settings. Cancel discards them. Each Defaults button

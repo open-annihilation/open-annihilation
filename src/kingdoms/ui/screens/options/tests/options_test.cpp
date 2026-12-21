@@ -16,6 +16,7 @@
 #include <cstring>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 namespace {
 namespace opt = oa::kingdoms::ui::screens_options;
@@ -24,6 +25,11 @@ using oa::formats::gui::Kind;
 using oa::kingdoms::platform::Options;
 using opt::Screen;
 using oa::AssetStore;
+
+/// The sizes a display of 1600 by 1200 offers, as the host gives them.
+const std::vector<opt::Size> five_sizes{
+    {640, 480}, {800, 600}, {1024, 768}, {1280, 1024}, {1600, 1200}
+};
 
 // Reference cases, generated: set yrwtjtzptj, 1 case. Do not edit by hand.
 enum InterfaceDefaultsBuffer : int8_t { interface_defaults_settings };
@@ -3616,7 +3622,7 @@ void slider_input(AssetStore& store) {
     }
     for (const auto& c : track_threshold_cases) {
         Options prefs;
-        Screen visual(store, prefs, {});
+        Screen visual(store, prefs, {five_sizes});
         tab(visual, "Visual", "visualoptions");
         if (c.slider_value)
             click(visual, "incbutton", Kind::scroll_button);
@@ -3834,33 +3840,47 @@ void pool_bounds() {
     }
 }
 
-void saved_dimensions() {
+/// The size is the host's to keep. The page hands over the one the player
+/// chose, and nothing when the player chose none.
+void only_a_choice_is_a_size(const AssetStore& store) {
     Options prefs;
-    OA_CHECK(!opt::saved_size(prefs));
-    constexpr auto section = "VisualOptions";
-    constexpr auto width = "InGameScreenWidth";
-    constexpr auto height = "InGameScreenHeight";
-    prefs.set_dword(section, height, 600);
-    OA_CHECK(!opt::saved_size(prefs));
-    prefs.set_dword(section, width, 0);
-    OA_CHECK(!opt::saved_size(prefs));
-    prefs.set_dword(section, height, 0);
-    OA_CHECK(opt::saved_size(prefs) == opt::Size{});
-    prefs.set_dword(section, width, 800);
-    OA_CHECK(!opt::saved_size(prefs));
-    prefs.set_dword(section, height, 600);
-    OA_CHECK((opt::saved_size(prefs) == opt::Size{800, 600}));
-    prefs.set_dword(section, width, 8192);
-    prefs.set_dword(section, height, 8192);
-    OA_CHECK((opt::saved_size(prefs) == opt::Size{8192, 8192}));
-    prefs.set_dword(section, width, 8193);
-    OA_CHECK(!opt::saved_size(prefs));
-    prefs.set_dword(section, width, 640);
-    prefs.set_dword(section, height, 8193);
-    OA_CHECK(!opt::saved_size(prefs));
-    Options incomplete;
-    incomplete.set_dword(section, width, 640);
-    OA_CHECK(!opt::saved_size(incomplete));
+    const auto stored = [&] {
+        return prefs.stored_dword("VisualOptions", "InGameScreenWidth") ||
+               prefs.stored_dword("VisualOptions", "InGameScreenHeight");
+    };
+    const auto opened = [&](Screen& screen) {
+        tab(screen, "Visual", "visualoptions");
+        OA_CHECK(label(screen, "ScreenSizeVal") == "1024x768");
+        OA_CHECK(!screen.chosen_size());
+    };
+    const opt::ScreenSizes sizes{five_sizes, {1024, 768}};
+    Screen untouched(store, prefs, sizes);
+    opened(untouched);
+    click(untouched, "Ok");
+    OA_CHECK(untouched.accepted() && !untouched.chosen_size() && !stored());
+
+    // The Defaults button of another page is no choice of a size.
+    Screen interface(store, prefs, sizes);
+    click(interface, "SetDefaults");
+    click(interface, "Ok");
+    OA_CHECK(interface.accepted() && !interface.chosen_size());
+
+    Screen moved(store, prefs, sizes);
+    opened(moved);
+    click(moved, "incbutton", Kind::scroll_button);
+    OA_CHECK(label(moved, "ScreenSizeVal") == "1280x1024" && moved.chosen_size());
+    // Defaults after the slider is the later choice.
+    click(moved, "SetDefaults");
+    OA_CHECK(label(moved, "ScreenSizeVal") == "640x480");
+    click(moved, "Ok");
+    OA_CHECK(moved.accepted() && !stored());
+    OA_CHECK((moved.chosen_size() == opt::Size{640, 480}));
+
+    Screen defaults(store, prefs, sizes);
+    opened(defaults);
+    click(defaults, "SetDefaults");
+    click(defaults, "Ok");
+    OA_CHECK((defaults.chosen_size() == opt::Size{640, 480}));
 }
 
 // Reference cases, generated: set gjmszypwrn, 2 cases. Do not edit by hand.
@@ -4436,7 +4456,7 @@ void chat_captions(const AssetStore& store) {
 /// Dismissing the prompt frees its controls before the player asks again.
 void repeat_prompt(const AssetStore& store) {
     Options prefs;
-    Screen screen(store, prefs, {});
+    Screen screen(store, prefs, {five_sizes});
     tab(screen, "Visual", "visualoptions");
     const auto box = control(screen, "HardwareCursor", Kind::check_box);
     for (int i = 0; i < 3000; ++i) {
@@ -4569,7 +4589,7 @@ void invalid_panels(const AssetStore& store) {
         std::ofstream(dir / "VisualOptions.gui", std::ios::binary) << encode();
         AssetStore temporary(root);
         Options prefs;
-        Screen screen(temporary, prefs, {});
+        Screen screen(temporary, prefs, {five_sizes});
         tab(screen, "Visual", "visualoptions");
         OA_CHECK(slider(screen, "ScreenSizeSlider").step == 1);
         click(screen, "ScreenSizeSlider", Kind::slider);
@@ -4580,7 +4600,7 @@ void invalid_panels(const AssetStore& store) {
 
 void visual(const AssetStore& store) {
     Options prefs;
-    Screen s(store, prefs, {});
+    Screen s(store, prefs, {five_sizes});
     tab(s, "Visual", "visualoptions");
     passive(s, 37);
     for (const auto& w : s.drawing().children)
@@ -4615,14 +4635,12 @@ void visual(const AssetStore& store) {
     OA_CHECK(!prefs.stored_dword("RendererOptions", "UseHardwareCursor"));
     click(s, "Ok");
     OA_CHECK(s.closed() && s.accepted() && s.hardware_cursor());
-    OA_CHECK((s.size() == opt::Size{800, 600}));
+    OA_CHECK((s.chosen_size() == opt::Size{800, 600}));
     OA_CHECK(prefs.dword("VisualOptions", "DisplayDamageBars", 0) == 1);
     OA_CHECK(prefs.dword("RendererOptions", "UseHardwareCursor", 0) == 1);
-    OA_CHECK(prefs.dword("VisualOptions", "InGameScreenWidth", 0) == 800);
-    OA_CHECK(prefs.dword("VisualOptions", "InGameScreenHeight", 0) == 600);
 
     prefs.set_text("InterfaceOptions", "Language", "German");
-    Screen custom(store, prefs, {}, {799, 600});
+    Screen custom(store, prefs, {five_sizes, {799, 600}});
     tab(custom, "Visual", "visualoptions");
     OA_CHECK(label(custom, "ScreenSizeVal") == "Custom");
     OA_CHECK(slider(custom, "ScreenSizeSlider").value == 0);
@@ -4631,7 +4649,6 @@ void visual(const AssetStore& store) {
     OA_CHECK(control(custom, "ShowBlood", Kind::check_box).state == 3);
     custom.finish(true);
     OA_CHECK(custom.closed() && !custom.accepted());
-    OA_CHECK(prefs.dword("VisualOptions", "InGameScreenWidth", 0) == 800);
 }
 
 void saved_choices(const AssetStore& store) {
@@ -4640,10 +4657,8 @@ void saved_choices(const AssetStore& store) {
     prefs.set_dword("InterfaceOptions", "MaxTextLines", 0);
     prefs.set_dword("InterfaceOptions", "ScrollSpeed", 64);
     prefs.set_dword("VisualOptions", "BiLinearFilter", 1);
-    opt::Display display;
-    display.desktop.size = {1024, 768};
-    display.modes = {{{960, 720}}, {{960, 720}}, {{1024, 768}}, {{1920, 1080}}};
-    Screen s(store, prefs, display);
+    opt::ScreenSizes sizes{{{640, 480}, {800, 600}, {960, 720}, {1024, 768}}};
+    Screen s(store, prefs, sizes);
     OA_CHECK(slider(s, "TextLines").value == 0);
     OA_CHECK(label(s, "TextLinesVal") == "Off");
     OA_CHECK(label(s, "ScrollSpeedVal") == "64");
@@ -4686,7 +4701,8 @@ void saved_choices(const AssetStore& store) {
     OA_CHECK(prefs.dword("VisualOptions", "BiLinearFilter", 0) == 1);
     Options restored;
     restored.restore(prefs.preference_entries());
-    Screen again(store, restored, display);
+    sizes.shown = s.chosen_size().value_or(opt::Size{});
+    Screen again(store, restored, sizes);
     OA_CHECK(label(again, "GameSpeedVal") == "1");
     tab(again, "Visual", "visualoptions");
     OA_CHECK(label(again, "ScreenSizeVal") == "1024x768");
@@ -4695,7 +4711,7 @@ void saved_choices(const AssetStore& store) {
 
 void boundaries(AssetStore& store) {
     Options prefs;
-    Screen s(store, prefs, {}, {0, 600});
+    Screen s(store, prefs, {});
     auto cancel = control(s, "Cancel", Kind::button);
     s.press(cancel.x, cancel.y);
     s.move(cancel.x - 1, cancel.y);
@@ -5011,6 +5027,7 @@ int main(int argc, char** argv) {
         chat_captions(store);
         invalid_panels(store);
         saved_choices(store);
+        only_a_choice_is_a_size(store);
         boundaries(store);
         lists(store, false);
         game_settings(store);
@@ -5018,7 +5035,6 @@ int main(int argc, char** argv) {
     } else {
         defaults();
         music_controls();
-        saved_dimensions();
         pool_bounds();
     }
     return oa::test::check_exit_status();

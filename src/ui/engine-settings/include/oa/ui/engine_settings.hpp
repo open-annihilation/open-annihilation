@@ -904,6 +904,19 @@ inline constexpr std::array<Renderer, 4> renderers{
     return renderer_table[static_cast<std::size_t>(renderer)];
 }
 
+/// Returns the renderer a game shows and draws with for a stored choice.
+///
+/// @param renderer the renderer stored
+/// @param offered the renderers the game offers
+/// @return the renderer where the game offers it, else Full 3D
+[[nodiscard]] constexpr Renderer
+shown_renderer(Renderer renderer, std::span<const Renderer> offered) noexcept {
+    for (const Renderer candidate : offered)
+        if (candidate == renderer)
+            return renderer;
+    return Renderer::full_3d;
+}
+
 /// Returns the renderer a level of hardware acceleration stood for before
 /// the renderer setting: the stored setting, and the --hardware-acceleration
 /// flags, read so.

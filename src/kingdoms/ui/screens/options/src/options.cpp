@@ -38,7 +38,6 @@ namespace languages = data::languages;
 namespace ops = gui::toolkit_ops;
 namespace rules = gui::toolkit_rules;
 namespace screens = frontend::screens;
-namespace modes = oa::platform::display_modes;
 using oa::formats::gui::Widget;
 using oa::formats::gui::Kind;
 using Window = KingdomsWindow;
@@ -134,16 +133,6 @@ int32_t battle_binding_code(int32_t key, bool shift, bool control, bool alt) noe
         return first + (key - 'a');
     }
     return key;
-}
-
-std::optional<Size> saved_size(const platform::Options& preferences) {
-    constexpr uint32_t longest = 8192;
-    const auto width = preferences.stored_dword("VisualOptions", "InGameScreenWidth");
-    const auto height = preferences.stored_dword("VisualOptions", "InGameScreenHeight");
-    if (!width || !height || *width > longest || *height > longest ||
-        (*width == 0) != (*height == 0))
-        return std::nullopt;
-    return Size{static_cast<int32_t>(*width), static_cast<int32_t>(*height)};
 }
 
 uint8_t show_blood(const platform::Options& preferences) {
@@ -583,6 +572,8 @@ struct Screen::Impl {
     std::array<Ref, 21> cursors{};
     int32_t cursor{};
     std::vector<Size> sizes{};
+    /// The player moved the size slider, or pressed the Visual page's Defaults.
+    bool size_chosen{};
     std::string_view page_name{};
     bool saved{};
     bool german{};
@@ -806,9 +797,6 @@ struct Screen::Impl {
             sound_defaults(sound);
             music_defaults(music);
             defs_init_language_defaults(visual, german);
-            const auto size = saved_size(*preferences).value_or(Size{});
-            visual.screen_width = size.width;
-            visual.screen_height = size.height;
         }
         // Use the platform's ranges and key spelling on both reads and writes.
         auto value = [&](std::string_view section, std::string_view key, auto initial) {
@@ -841,10 +829,6 @@ struct Screen::Impl {
         sound.speech_fx = value("SoundOptions", "SpeechFXOn", sound.speech_fx);
         music.volume = value("MusicOptions", "MusicVolume", music.volume);
         music.enabled = value("MusicOptions", "MusicOn", music.enabled);
-        if (save) {
-            value("VisualOptions", "InGameScreenWidth", visual.screen_width);
-            value("VisualOptions", "InGameScreenHeight", visual.screen_height);
-        }
         visual.damage_bars = value("VisualOptions", "DisplayDamageBars", visual.damage_bars);
         visual.anti_alias = value("VisualOptions", "AntiAlias", visual.anti_alias);
         visual.draw_shadows = value("VisualOptions", "DrawShadows", visual.draw_shadows);
@@ -912,6 +896,7 @@ struct Screen::Impl {
             auto size = sizes.at(static_cast<size_t>(bar.value));
             settings.screen_width = size.width;
             settings.screen_height = size.height;
+            size_chosen = true;
         }
         const Size size{settings.screen_width, settings.screen_height};
         auto entry = std::find(sizes.begin(), sizes.end(), size);
@@ -1372,6 +1357,7 @@ struct Screen::Impl {
         };
         h.apply_settings = [](messages::VisualSettings& v) {
             defs_init_language_defaults(v, active->german);
+            active->size_chosen = true;
         };
         h.fetch_gui_lock = []() { return &active->gui_lock; };
         h.acquire_gui_lock = [](frontend::GuiLock* guard) {
@@ -1593,13 +1579,13 @@ struct Screen::Impl {
         }
     }
 
-    void open(platform::Options& prefs, const Display& report, Size resized) {
+    void open(platform::Options& prefs, ScreenSizes shown) {
         Dispatch dispatch(*this);
         preferences = &prefs;
         const auto language = prefs.language();
         load_captions(language);
         german = language == "german" || language == "German";
-        sizes = modes::offered_sizes(report, modes::Use::window);
+        sizes = std::move(shown.offered);
         sizes.insert(sizes.begin(), Size{});
         connect_panels();
         connect_clicks();
@@ -1616,10 +1602,8 @@ struct Screen::Impl {
         };
         preferences_io(false);
         auto& visual = pool.get<messages::VisualSettings>(live.visual);
-        if (resized.width > 0 && resized.height > 0) {
-            visual.screen_width = resized.width;
-            visual.screen_height = resized.height;
-        }
+        visual.screen_width = shown.shown.width;
+        visual.screen_height = shown.shown.height;
         display.cursor_on = visual.hardware_cursor;
         frontend::ui_open_options(dialog, live, saved_music, hooks);
     }
@@ -1998,13 +1982,12 @@ struct Screen::Impl {
 Screen::Screen(
     const AssetStore& store,
     platform::Options& preferences,
-    const Display& display,
-    Size resized,
+    ScreenSizes sizes,
     std::filesystem::path player_keys
 )
     : impl_(std::make_unique<Impl>(store)) {
     impl_->player_keys = std::move(player_keys);
-    impl_->open(preferences, display, resized);
+    impl_->open(preferences, std::move(sizes));
 }
 
 Screen::Screen(AssetStore& store, std::span<const Row> rows, const std::string& language)
@@ -2114,11 +2097,11 @@ bool Screen::wrote_keys() const {
     return impl_->keys_written;
 }
 
-Size Screen::size() const {
-    if (impl_->list_slider)
-        return {};
-    auto& v = impl_->pool.get<messages::VisualSettings>(impl_->live.visual);
-    return {v.screen_width, v.screen_height};
+std::optional<Size> Screen::chosen_size() const {
+    if (!impl_->size_chosen)
+        return std::nullopt;
+    const auto& v = impl_->pool.get<messages::VisualSettings>(impl_->live.visual);
+    return Size{v.screen_width, v.screen_height};
 }
 
 bool Screen::hardware_cursor() const {

@@ -983,12 +983,21 @@ void the_window_applies_settings() {
         );
         overlay.open_menu("mainmenu1");
         OA_CHECK(overlay.frame_wait_ms() == 8);
+        // Desktop is no longer full screen. Alt+Enter is.
         window.configure(overlay.display());
-        OA_CHECK((SDL_GetWindowFlags(shown) & SDL_WINDOW_FULLSCREEN) != 0);
-        auto windowed = overlay.display();
-        windowed.desktop = false;
-        window.configure(windowed);
-        OA_CHECK((SDL_GetWindowFlags(shown) & SDL_WINDOW_FULLSCREEN) == 0);
+        OA_CHECK(!window.full_screen());
+        for (const bool full : {true, false}) {
+            SDL_Event keys{};
+            keys.type = SDL_EVENT_KEY_DOWN;
+            keys.key.windowID = SDL_GetWindowID(shown);
+            keys.key.key = SDLK_RETURN;
+            keys.key.scancode = SDL_SCANCODE_RETURN;
+            keys.key.mod = SDL_KMOD_LALT;
+            keys.key.down = true;
+            OA_CHECK(SDL_PushEvent(&keys));
+            OA_CHECK(window.pump(0));
+            OA_CHECK(window.full_screen() == full);
+        }
     }
     window.close();
     settings::set_switch_hooks({});
@@ -1259,14 +1268,13 @@ void visual_choices_reach_the_window() {
     OA_CHECK((window.size() == Size{799, 601}));
     Frame frame(640, 480);
     OA_CHECK(presented(window, frame, true).starts_with("P6\n799 601\n255\n"));
-    for (Size invalid : {Size{0, 600}, Size{600, 0}, Size{-1, 480}, Size{320, -1}}) {
-        window.resize(invalid);
-        OA_CHECK((window.size() == Size{799, 601}));
-    }
-    const auto desktop = window.display().desktop.size;
-    OA_CHECK(desktop.width > 0 && desktop.height > 0);
+    // Desktop leaves the window at its own size.
     window.resize({});
-    OA_CHECK(window.size() == desktop);
+    OA_CHECK((window.size() == Size{799, 601}));
+    const auto offered = window.offered_sizes();
+    OA_CHECK(!offered.empty() && std::ranges::is_sorted(offered, {}, [](const auto& size) {
+        return std::pair{size.width, size.height};
+    }));
 
     OA_CHECK(!SDL_CursorVisible());
     Frame cursor(17, 13);

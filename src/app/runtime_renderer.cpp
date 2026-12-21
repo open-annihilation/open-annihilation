@@ -8,7 +8,7 @@
 #include "oa/app/shell/render_host.hpp"
 #include "render_run.hpp"
 #include "oa/app/shell/frame_pacing.hpp"
-#include "oa/app/full_screen.hpp"
+#include "oa/app/shell/full_screen.hpp"
 #include "oa/platform/render_probe.hpp"
 #include "oa/sim/messages.hpp"
 #include <SDL3/SDL.h>

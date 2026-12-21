@@ -3765,7 +3765,7 @@ prompts, Settings › Updates and the headers name one state with one size.
   that every count gives the same frames digest, draw list digest and world
   digest, and draws in one band a thread at zoom 1 and in more than one
   elsewhere.
-- `full_screen.hpp`, `full_screen.cpp`: Alt+Enter (Return or keypad Enter,
+- `full_screen.hpp`, `full_screen.cpp` in [shell](shell): Alt+Enter (Return or keypad Enter,
   either Alt key; Option on macOS), which switches the window between full
   screen and a window on every screen, during the movies and while a match
   loads; its Enter key's repeats and release reach no screen, even once Alt
@@ -3878,11 +3878,12 @@ prompts, Settings › Updates and the headers name one state with one size.
   settings show never changes with the frame. A maximised window is left
   at the size the window system gives it. The full screen or window the
   player left is remembered (`open-annihilation.window-place`,
-  `runtime_window.cpp`) when it changes and when the game closes, and the
+  `window_place.cpp` in [shell](shell)), for every game, when it changes and when the game closes, and the
   next start opens that way directly: the same display when it is still
   connected, otherwise the main one, a window kept wholly on the screen.
   `-d` and `--resolution` win for that run and are not remembered. A first
-  start is unchanged, and a build whose touch controls are on from the
+  start is unchanged; a game may hold its first window's place until the
+  player changes it (`FirstPlace::held`), and a build whose touch controls are on from the
   start does not keep a desktop place. `app-full-screen` asks for the
   frame in each case and through a game, its game menu and full screen,
   and checks that a saved place round-trips, including a window whose
@@ -4319,7 +4320,8 @@ prompts, Settings › Updates and the headers name one state with one size.
   next, so that runs compare. `app-bench` tests the parts without a game,
   and `native-bench` plays the engine's battle (`tools/bench`) for a few
   seconds on the dummy driver and checks every line.
-- `screen_size.hpp`, `screen_size.cpp`: the settings read before the window
+- `screen_size.hpp`, `screen_size.cpp`, here and in [shell](shell), whose
+  half every game's window uses: the settings read before the window
   opens (`start_settings`), with the defaults of a light machine
   (`oa/platform/machine.hpp`): the Screen size, the window opened at that
   size and full screen given the display's mode of that size where full
@@ -4341,11 +4343,14 @@ prompts, Settings › Updates and the headers name one state with one size.
   the default, held to the desktop in Steam's Game Mode, where gamescope's
   pointer reaches no further (`default_window_size`); the log says the size
   it opened at, the desktop's and whether the run is in Game Mode
-  (`report_window_size`).
-- `screen_mode.hpp`, `screen_mode.cpp`, `runtime_screen_size.cpp`: the
-  Screen size applied at once, when the options or the settings close with
+  (`report_window_size`). `plan_window_start` decides from the remembered
+  place, the stored size and `--resolution` how the window opens;
+  `app-window-start` checks it.
+- `screen_mode.hpp`, `screen_mode.cpp` in [shell](shell) and
+  `runtime_screen_size.cpp`: the Screen size applied at once, when the options or the settings close with
   OK, on the menus and in a match, which carries on as it was
-  (`Runtime::apply_screen_size`, `EngineSettingsState::take_screen_size`).
+  (`apply_window_screen_size` for the window of any game,
+  `Runtime::apply_screen_size`, `EngineSettingsState::take_screen_size`).
   The battle room's RES column shows the size the game plays at each time
   a multiplayer screen opens (`multiplayer_bind_display_modes`), and takes
   no click: the room changes no setting.
@@ -4368,7 +4373,7 @@ prompts, Settings › Updates and the headers name one state with one size.
   The next start opens in the full screen or window the player left
   (`open-annihilation.window-place`), and full screen uses this Screen size.
   In full screen on the desktop's mode at a size of its own
-  (`scaled_frame`, `Runtime::scaled_frame_size`), a match is laid out and
+  (`scaled_frame`, `scaled_frame_size`), a match is laid out and
   drawn at that size, as in a window of it, and presented letterboxed, or
   in whole steps as Menu scaling says (`set_frame_presentation`): the
   interface scale, the side column and the HUD follow the layout; the

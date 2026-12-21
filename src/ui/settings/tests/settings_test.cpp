@@ -920,49 +920,193 @@ void test_every_menu_opens_one_dialog() {
     oa::ui::settings::set_switch_hooks({});
 }
 
-/// Without a stored size the window keeps its own, and choosing Desktop on
-/// the slider is kept although Desktop is also what a missing size reads as.
-void test_desktop_is_a_choice() {
+/// The Screen size slider opens at the window's own size. Moving it gives the
+/// host a size to apply, even one that is stored already, and an untouched
+/// slider gives none.
+void test_screen_size_is_a_choice() {
     namespace engine = oa::ui::engine_settings;
     namespace prefs = oa::platform::preferences;
-    const auto profile = oa::test::make_scratch_directory("settings-desktop") / "preferences.conf";
+    const auto profile = oa::test::make_scratch_directory("settings-size") / "preferences.conf";
     const std::string key(engine::key::screen_size);
     prefs::save(profile, {{"untouched", "kept"}});
     oa::ui::settings::SwitchHooks hooks;
     hooks.request.playing = GameShown::kingdoms;
     hooks.request.profile = &profile;
+    hooks.context = const_cast<std::filesystem::path*>(&profile);
+    hooks.accept_settings = [](void* context, const engine::EngineSettings& chosen, bool restored) {
+        const auto& file = *static_cast<const std::filesystem::path*>(context);
+        auto stored = oa::ui::settings::read_kingdoms_settings(prefs::load(file), {});
+        (void)oa::ui::settings::accept_kingdoms_settings(file, stored, chosen, restored, {});
+    };
+    oa::ui::settings::set_switch_hooks(hooks);
+    oa::ui::settings::Overlay overlay;
+    const std::vector<engine::ScreenSize> offered{{640, 480}, {800, 600}, {1024, 768}};
+    overlay.window = {offered, {{640, 480}}};
+    overlay.open_menu("mainmenu1");
+    const oa::test::OverlayPointer pointer{overlay};
+    const auto shown = [&] {
+        const auto size = oa::test::overlay_control(overlay, "settings.screen-size");
+        return size ? size->text : std::string{};
+    };
+    const auto open = [&] {
+        OA_CHECK(overlay.open_settings());
+        OA_CHECK(pointer.press("settings.nav.graphics"));
+    };
+    // Moves the knob to an end of the slider, then some stops back.
+    const auto move = [&](Key end, int back) {
+        // A click moves the keyboard's focus once a key has shown it.
+        (void)overlay.key(Key::tab);
+        OA_CHECK(pointer.press("settings.screen-size"));
+        for (int step = 0; step < 8; ++step)
+            (void)overlay.key(end);
+        for (int step = 0; step < back; ++step)
+            (void)overlay.key(end == Key::left ? Key::right : Key::left);
+    };
+
+    open();
+    OA_CHECK(shown() == "640 x 480");
+    OA_CHECK(pointer.press("settings.ok"));
+    OA_CHECK(!overlay.take_screen_size() && !prefs::load(profile).contains(key));
+
+    open();
+    move(Key::right, 0);
+    OA_CHECK(shown() == "1024 x 768");
+    OA_CHECK(pointer.press("settings.ok"));
+    OA_CHECK((overlay.take_screen_size() == engine::ScreenSize{1024, 768}));
+    OA_CHECK(!overlay.take_screen_size());
+    OA_CHECK(prefs::load(profile)[key] == "1024x768");
+
+    // A window sized by hand reads Custom, and the size stored is a choice.
+    overlay.window.size = {900, 700};
+    open();
+    OA_CHECK(shown() == "Custom");
+    OA_CHECK(pointer.press("settings.ok"));
+    OA_CHECK(!overlay.take_screen_size());
+    open();
+    move(Key::right, 0);
+    OA_CHECK(shown() == "1024 x 768");
+    OA_CHECK(pointer.press("settings.ok"));
+    OA_CHECK((overlay.take_screen_size() == engine::ScreenSize{1024, 768}));
+
+    // Full screen has no window size: the slider opens at the one stored.
+    overlay.window.size.reset();
+    open();
+    OA_CHECK(shown() == "1024 x 768");
+    move(Key::left, 0);
+    OA_CHECK(shown() == "Desktop");
+    OA_CHECK(pointer.press("settings.cancel"));
+    OA_CHECK(!overlay.take_screen_size());
+
+    // The game's own options store the same setting, and nothing else.
+    oa::ui::settings::choose_screen_size({800, 600});
+    OA_CHECK((prefs::load(profile) == prefs::Values{{"untouched", "kept"}, {key, "800x600"}}));
+    OA_CHECK((oa::ui::settings::window_choice().stored == engine::ScreenSize{800, 600}));
+    oa::ui::settings::set_switch_hooks({});
+}
+
+/// Kingdoms offers three renderers. One it does not offer shows as Full 3D
+/// and stays stored until the player picks another.
+void test_kingdoms_offers_three_renderers() {
+    namespace engine = oa::ui::engine_settings;
+    namespace prefs = oa::platform::preferences;
+    const auto profile = oa::test::make_scratch_directory("settings-renderer") / "preferences.conf";
+    const std::string key(engine::key::renderer);
+    const std::string sync(engine::key::vertical_sync);
+    prefs::save(profile, {{key, "legacy-3d"}, {sync, "0"}});
+    oa::ui::settings::SwitchHooks hooks;
+    hooks.request.playing = GameShown::kingdoms;
+    hooks.request.profile = &profile;
+    hooks.context = const_cast<std::filesystem::path*>(&profile);
+    hooks.accept_settings = [](void* context, const engine::EngineSettings& chosen, bool restored) {
+        const auto& file = *static_cast<const std::filesystem::path*>(context);
+        auto stored = oa::ui::settings::read_kingdoms_settings(prefs::load(file), {});
+        (void)oa::ui::settings::accept_kingdoms_settings(file, stored, chosen, restored, {});
+    };
     oa::ui::settings::set_switch_hooks(hooks);
     oa::ui::settings::Overlay overlay;
     overlay.open_menu("mainmenu1");
     const oa::test::OverlayPointer pointer{overlay};
-    OA_CHECK(!overlay.display().desktop);
-    OA_CHECK(overlay.open_settings());
-    OA_CHECK(pointer.press("settings.nav.graphics"));
-    const auto size = oa::test::overlay_control(overlay, "settings.screen-size");
-    OA_CHECK(size && size->text == "640 x 480");
+    const auto open = [&] {
+        OA_CHECK(overlay.open_settings());
+        OA_CHECK(pointer.press("settings.nav.graphics"));
+        const auto row = oa::test::overlay_control(overlay, "settings.renderer");
+        return row ? row->text : std::string{};
+    };
+    OA_CHECK(open() == "Full 3D");
+    OA_CHECK(screen_words(overlay.controls()).find("Legacy 3D") == std::string::npos);
+    OA_CHECK(pointer.press("settings.vertical-sync"));
     OA_CHECK(pointer.press("settings.ok"));
-    OA_CHECK(!overlay.display().desktop && !prefs::load(profile).contains(key));
+    auto saved = prefs::load(profile);
+    OA_CHECK(saved[sync] == "1" && saved[key] == "legacy-3d");
 
-    OA_CHECK(overlay.open_settings());
-    // A click moves the keyboard's focus once a key has shown it.
-    (void)overlay.key(Key::tab);
-    OA_CHECK(pointer.press("settings.screen-size"));
-    for (int step = 0; step < 8; ++step)
-        (void)overlay.key(Key::left);
+    // A press takes the level drawn under it.
+    OA_CHECK(open() == "Full 3D");
+    int levels = 0;
+    for (const auto& [word, caption] :
+         {std::pair{"software", "Software"},
+          {"full-3d", "Full 3D"},
+          {"hardware-2d", "Hardware 2D"}})
+        for (const auto& part : oa::ui::kit::automation_parts(overlay.controls(), {})) {
+            if (part.name != std::string("settings.renderer.") + word)
+                continue;
+            const auto at = pointer.shown_at(
+                part.rect.x + part.rect.width / 2, part.rect.y + part.rect.height / 2
+            );
+            pointer.click(at.x, at.y);
+            const auto row = oa::test::overlay_control(overlay, "settings.renderer");
+            OA_CHECK(row && row->text == caption);
+            ++levels;
+        }
+    OA_CHECK(levels == 3);
+    OA_CHECK(pointer.choose("settings.renderer", "software"));
     OA_CHECK(pointer.press("settings.ok"));
-    OA_CHECK(overlay.display().desktop);
-    const auto saved = prefs::load(profile);
-    OA_CHECK(saved.contains(key) && saved.at(key) == "desktop");
-
-    // Any other stored size is a window.
-    prefs::save(profile, {{key, "800x600"}});
-    overlay.open_menu("mainmenu1");
-    OA_CHECK(!overlay.display().desktop);
-    OA_CHECK(overlay.open_settings());
-    OA_CHECK(pointer.press("settings.nav.graphics"));
-    const auto kept = oa::test::overlay_control(overlay, "settings.screen-size");
-    OA_CHECK(kept && kept->text == "800 x 600");
+    saved = prefs::load(profile);
+    OA_CHECK(saved[key] == "software");
+    OA_CHECK(open() == "Software");
     oa::ui::settings::set_switch_hooks({});
+}
+
+/// A stored renderer always wins. Without one, only a person playing on
+/// their own profile starts with the default both games share.
+void test_the_renderer_a_start_takes() {
+    namespace engine = oa::ui::engine_settings;
+    using oa::ui::settings::read_kingdoms_settings;
+    using oa::ui::settings::starting_renderer;
+    const std::string key(engine::key::renderer);
+    const auto nothing = read_kingdoms_settings({}, {.players_own_profile = true});
+    OA_CHECK(starting_renderer(nothing, true) == engine::Renderer::full_3d);
+    OA_CHECK(!starting_renderer(nothing, false));
+    for (const bool attended : {true, false}) {
+        const auto start = [&](const char* word) {
+            return starting_renderer(read_kingdoms_settings({{key, word}}, {}), attended);
+        };
+        OA_CHECK(start("software") == engine::Renderer::software);
+        OA_CHECK(start("hardware-2d") == engine::Renderer::hardware_2d);
+        OA_CHECK(start("full-3d") == engine::Renderer::full_3d);
+        OA_CHECK(start("legacy-3d") == engine::Renderer::full_3d);
+    }
+}
+
+/// The size Kingdoms kept for itself becomes the one both games share.
+void test_the_old_screen_size_moves() {
+    namespace engine = oa::ui::engine_settings;
+    using oa::platform::preferences::Values;
+    const std::string key(engine::key::screen_size);
+    const std::string width = "VisualOptions\\InGameScreenWidth";
+    const std::string height = "VisualOptions\\InGameScreenHeight";
+    const auto moved = [](Values profile) {
+        OA_CHECK(oa::ui::settings::move_old_kingdoms_settings(profile));
+        OA_CHECK(!oa::ui::settings::move_old_kingdoms_settings(profile));
+        return profile;
+    };
+    OA_CHECK((moved({{width, "1024"}, {height, "768"}}) == Values{{key, "1024x768"}}));
+    OA_CHECK(moved({{width, "0"}, {height, "0"}}).empty());
+    OA_CHECK(moved({{width, "8193"}, {height, "768"}}).empty());
+    OA_CHECK(moved({{width, "1024"}}).empty());
+    OA_CHECK(moved({{height, "768"}}).empty());
+    OA_CHECK(
+        (moved({{key, "800x600"}, {width, "1024"}, {height, "768"}}) == Values{{key, "800x600"}})
+    );
 }
 
 /// A link to the Library opens it on the tab the link names, and Settings
@@ -1205,7 +1349,10 @@ int main(int argc, char** argv) {
     test_kingdoms_writes_the_shared_keys();
     test_accepted_settings_are_saved();
     test_every_menu_opens_one_dialog();
-    test_desktop_is_a_choice();
+    test_screen_size_is_a_choice();
+    test_kingdoms_offers_three_renderers();
+    test_the_renderer_a_start_takes();
+    test_the_old_screen_size_moves();
     test_library_links_and_the_last_page();
     test_dialogs_follow_the_window();
     test_interface_size_scales_the_dialogs();

@@ -17,14 +17,16 @@ Window::Window() : parts_(std::make_unique<Parts>()) {
 
 Window::~Window() = default;
 
-void Window::open(const char*, int32_t, int32_t, const oa::ui::settings::MenuDisplay&) {
+void Window::open(
+    const char*, int32_t, int32_t, const oa::ui::settings::MenuDisplay&, const WindowSettings&
+) {
     throw std::runtime_error("This build opens no window. Pass --headless-check.");
 }
 
 void Window::configure(const oa::ui::settings::MenuDisplay&) {
 }
 
-oa::platform::display_modes::DisplayReport Window::display() const {
+std::vector<oa::ui::engine_settings::ScreenSize> Window::offered_sizes() const {
     return {};
 }
 
@@ -33,11 +35,21 @@ oa::platform::display_modes::Size Window::size() const {
     return result;
 }
 
+bool Window::full_screen() const {
+    return false;
+}
+
+oa::ui::engine_settings::AccelerationStatus Window::acceleration(
+    oa::ui::engine_settings::Renderer, std::optional<oa::ui::engine_settings::Renderer>
+) const {
+    return {};
+}
+
 oa::ui::kit::Viewport Window::canvas() const {
     return {};
 }
 
-void Window::resize(oa::platform::display_modes::Size) {
+void Window::resize(oa::ui::engine_settings::ScreenSize) {
 }
 
 bool Window::show_cursor(const oa::kingdoms::present::surface::Frame*) {

@@ -351,12 +351,7 @@ void open_chooser(Runtime& runtime, std::string_view button) {
 
 void open_installed_options(Runtime& runtime) {
     runtime.options_dialog = std::make_unique<options::Screen>(
-        *runtime.store,
-        runtime.options,
-        runtime.window ? runtime.window->display() : options::Display{},
-        runtime.window && runtime.window->size() != runtime.opened_size ? runtime.window->size()
-                                                                        : options::Size{},
-        runtime.custom_keys
+        *runtime.store, runtime.options, offered_sizes(runtime), runtime.custom_keys
     );
     runtime.pending.push_back("Options page " + std::string(runtime.options_dialog->page()));
 }
@@ -404,10 +399,11 @@ bool take_options_dialog(Runtime& runtime, const MenuEvent& event) {
             runtime.store->mark_loose_shadows();
         if (screen.accepted()) {
             save_game_options(runtime);
-            if (runtime.window) {
-                runtime.window->resize(screen.size());
-                runtime.opened_size = runtime.window->size();
-            }
+            if (const auto size = screen.chosen_size())
+                take_screen_choice(
+                    runtime,
+                    {static_cast<uint16_t>(size->width), static_cast<uint16_t>(size->height)}
+                );
             runtime.hardware_cursor = screen.hardware_cursor();
             // Play and Restart read the saved sound settings from this session.
             if (runtime.skirmish && runtime.sound)
@@ -427,7 +423,11 @@ bool take_options_dialog(Runtime& runtime, const MenuEvent& event) {
 bool take_settings_input(Runtime& runtime, const MenuEvent& event) {
     if (!settings_event(runtime, event))
         return false;
+    if (const auto size = runtime.overlay.take_screen_size())
+        take_screen_choice(runtime, *size);
     if (const auto* chosen = runtime.overlay.take_game_settings()) {
+        // Another renderer may draw from now on.
+        runtime.ground.presenter.drawn.reset();
         set_game_options(runtime.options, *chosen);
         runtime.sound->apply(runtime.options);
         if (runtime.battle) {

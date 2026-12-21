@@ -6,8 +6,7 @@
 // size the pickers show; and the window's frame as Window frame says.
 #include "engine_settings_state.hpp"
 #include "oa/app/runtime.hpp"
-#include "screen_mode.hpp"
-#include "screen_size.hpp"
+#include "oa/app/shell/screen_size.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -19,50 +18,29 @@ namespace settings = oa::ui::engine_settings;
 namespace display_modes = oa::platform::display_modes;
 
 SDL_Point Runtime::scaled_frame_size() const {
-    if (OA_TOUCH_FIRST || sdl_.window == nullptr)
-        return {};
-    const ScreenHooks hooks = sdl_screen_hooks(sdl_.window);
-    const display_modes::Size frame = scaled_frame(
-        hooks.window(hooks.context),
-        {full_screen_switch_.screen_width, full_screen_switch_.screen_height}
-    );
+    const display_modes::Size frame = oa::app::scaled_frame_size(sdl_.window, full_screen_switch_);
     return {frame.width, frame.height};
 }
 
 SDL_Point Runtime::screen_size_now() const {
-    if (const SDL_Point scaled = scaled_frame_size(); scaled.x > 0 && scaled.y > 0)
-        return scaled;
-    SDL_Point size{};
-    if (sdl_.window == nullptr || !SDL_GetWindowSize(sdl_.window, &size.x, &size.y))
-        return {};
-    return size;
+    const display_modes::Size shown = shown_frame_size(sdl_.window, full_screen_switch_);
+    return {shown.width, shown.height};
+}
+
+void Runtime::attach_window_place() {
+    attach_window_place_values(preference_values_, preferences_dirty_);
 }
 
 void Runtime::apply_screen_size(settings::ScreenSize size) {
     if (OA_TOUCH_FIRST || sdl_.window == nullptr)
         return;
-    const AppliedScreen applied = oa::app::apply_screen_size(
-        sdl_screen_hooks(sdl_.window), {size.width, size.height}, run_full_screen_method()
-    );
-    full_screen_switch_.screen_width = applied.screen.width;
-    full_screen_switch_.screen_height = applied.screen.height;
-    full_screen_switch_.window_width = applied.window_after_full_screen.width;
-    full_screen_switch_.window_height = applied.window_after_full_screen.height;
-    if (size == settings::desktop_screen_size)
-        std::cout << "open-annihilation: screen size: the desktop's own\n";
-    else
-        std::cout << "open-annihilation: screen size: " << size.width << 'x' << size.height
-                  << (applied.window_after_full_screen.width == 0 ? ", the window's; " : "; ")
-                  << (applied.switched ? "full screen at a display mode of it\n"
-                                       : "full screen drawn at it and scaled\n");
+    apply_window_screen_size(sdl_.window, full_screen_switch_, size);
     // A window's new size reaches the game as any resize does; a frame
     // scaled in full screen changes no window, so the screen is laid out
     // again now, and the match drawn again at its new size.
     apply_output_mode();
     if (screen_ == Screen::match && match_ && selected_tnt_)
         render_match_surface();
-    // A crash before the next window event still keeps the size just applied.
-    remember_open_window(sdl_.window);
 }
 
 void Runtime::apply_window_frame() {

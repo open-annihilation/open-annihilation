@@ -504,7 +504,8 @@ void MatchSoftware::present(
     const formats::tnt::KingdomsMap& map,
     std::ostream& report
 ) {
-    const auto send = [&](const oa::app::GroundView& ground) {
+    const auto send = [&](oa::app::GroundView& ground) {
+        ground.drawn = &picture.presenter.drawn;
         picture.pixels.resize(static_cast<std::size_t>(frame.pixel_count()));
         picture.presenter.draw(picture.presenter.context, ground, picture.pixels, report);
         std::transform(picture.pixels.begin(), picture.pixels.end(), frame.pixels(), packed);

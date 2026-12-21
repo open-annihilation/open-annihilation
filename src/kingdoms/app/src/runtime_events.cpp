@@ -937,6 +937,7 @@ bool receive_input(void* context) {
     // The dialogs follow the window's size before the events land on them.
     if (runtime.window)
         runtime.overlay.place_in(runtime.window->canvas());
+    follow_window(runtime);
     const int32_t x = runtime.menu->pointer_x();
     const int32_t y = runtime.menu->pointer_y();
     const bool had_dialog = runtime.behind_dialog.has_value();

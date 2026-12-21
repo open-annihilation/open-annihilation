@@ -15,7 +15,7 @@
 // window's title bar and borders asked for as the game goes from its menus
 // to a game, its game menu and full screen; and the line --trace-input
 // writes of the window, its display and the pointer.
-#include "oa/app/full_screen.hpp"
+#include "oa/app/shell/full_screen.hpp"
 #include "oa/ui/hud/camera_scroll.hpp"
 
 #include <SDL3/SDL.h>

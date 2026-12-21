@@ -400,7 +400,7 @@ def skirmish(game):
         prefs = Path(home, "preferences.conf")
         check(command, "change sound and renderer from the battle menu",
               [enter, click(563, 432), pause, options, over_settings, click(400, 327), click(135, 166),
-               click(355, 202), click(518, 377), leave, restart],
+               click(435, 202), click(518, 377), leave, restart],
               None, "OA screen oa_settings", "OA screen f2menuskirmish",
               "F2Menu closed at tick 1.", "Renderer: hardware-2d (", preferences_file=prefs)
         saved = prefs.read_text(encoding="utf-8")

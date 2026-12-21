@@ -167,6 +167,9 @@ struct ClassicCard {
     }
 };
 
+/// The path of a picture the graphics card drew. The processor draws every other.
+constexpr std::string_view card_path = "live GPU";
+
 /// Hold the selected picture and its offscreen target through one submission.
 struct LiveCounts {
     std::size_t standing{}, triangles{};
@@ -735,7 +738,7 @@ void live(void* context, const seam::Scene& scene) {
         picture.path = "CPU depth fallback";
 #endif
     } else {
-        picture.path = "live GPU";
+        picture.path = card_path;
     }
     if (result != Result::success ||
         rgba.size() != static_cast<std::size_t>(frame.width) * frame.height * channels)
@@ -907,6 +910,12 @@ void present_ground(
     const bool mesh = live_turn(turned, shown.live_camera);
     LiveCounts counts{};
     const auto path = draw(shown, mode, pixels, mesh, &counts);
+    // A 3D renderer's picture the processor drew is only shown by the card, as
+    // Hardware 2D's is.
+    if (ground.drawn != nullptr)
+        *ground.drawn = graphics::renderer_info(mode).can.draws_on_card && path != card_path
+                            ? Renderer::hardware_2d
+                            : mode;
     if (options.renderer || options.check_renderer_ladder || turned)
         report << "Renderer: " << graphics::renderer_text(mode) << " (" << path << ")\n";
     if (!options.check_renderer_ladder && !turned)

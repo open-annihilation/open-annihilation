@@ -18,7 +18,7 @@ endif()
 target_sources(oa-kingdoms-app PRIVATE src/runtime_startup.cpp src/runtime_present.cpp
   src/runtime_events.cpp src/runtime_campaign.cpp src/runtime_frontend_host.cpp
   src/runtime_skirmish_host.cpp src/runtime_skirmish_start.cpp src/runtime_match_menus.cpp
-  src/runtime_settings_overlay.cpp src/runtime_notices.cpp src/runtime_lifecycle.cpp
+  src/runtime_settings_overlay.cpp src/runtime_screen_size.cpp src/runtime_notices.cpp src/runtime_lifecycle.cpp
   src/runtime_endgame.cpp src/runtime_recordings.cpp src/runtime_netgame.cpp
   src/runtime_play_host.cpp src/runtime_touch.cpp src/runtime_pad.cpp src/runtime_language.cpp
   src/runtime_map_side_check.cpp)
@@ -102,7 +102,8 @@ if(OA_BUILD_PLATFORM)
   target_link_libraries(oa-kingdoms-app PRIVATE oa-audio-sdl oa-kingdoms-data-defs-misc
     oa-app-shell-render-host oa-ui-engine-settings oa-app-shell-folder-open oa-app-shell-user-folder
     oa-platform-display-modes-sdl oa-platform-render-probe oa-app-automation-device-events oa-platform-screen-reader
-    oa-app-shell-window-surface oa-ui-paint oa-ui-kit SDL3::SDL3)
+    oa-app-shell-window-surface oa-app-shell-screen oa-app-shell-acceleration oa-ui-paint oa-ui-kit
+    SDL3::SDL3)
 endif()
 target_compile_features(oa-kingdoms-app PUBLIC cxx_std_20)
 target_compile_definitions(oa-kingdoms-app PRIVATE "OA_ENGINE_VERSION=\"${PROJECT_VERSION}\"")
@@ -839,6 +840,19 @@ if(BUILD_TESTING)
       -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute)
     if(TEST native-kingdoms-overlay)
       set_tests_properties(native-kingdoms-overlay PROPERTIES TIMEOUT 300 PROCESSORS 3)
+    endif()
+    # The screen size and the renderer a player chooses, in the battle they
+    # give, and with both games installed the window's size and place from
+    # one game to the other and back.
+    set(oa_kingdoms_both)
+    if(IS_DIRECTORY "${OA_GAME_DIR}")
+      set(oa_kingdoms_both --game-dir "${OA_GAME_DIR}")
+    endif()
+    oa_add_kingdoms_native_check(native-kingdoms-display ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_display.py" ${oa_kingdoms_both}
+      $<TARGET_FILE:oa-game>)
+    if(TEST native-kingdoms-display)
+      set_tests_properties(native-kingdoms-display PROPERTIES TIMEOUT 300 PROCESSORS 3)
     endif()
     oa_add_kingdoms_native_check(native-kingdoms-join ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_join.py"

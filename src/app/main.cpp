@@ -32,7 +32,7 @@
 #endif
 #include "screen_size.hpp"
 #include "oa/app/extension_list.hpp"
-#include "oa/app/full_screen.hpp"
+#include "oa/app/shell/full_screen.hpp"
 #include "oa/app/game_directory.hpp"
 #include "oa/app/shell/game_files_hooks.hpp"
 #include "oa/app/shell/game_starts.hpp"
@@ -460,8 +460,11 @@ struct HostDisplay {
         ask_for_graphics_card(start.graphics_card, !options.preferences_file.has_value());
         // A stored size the display does not offer shows the desktop's
         // for this run.
-        const auto screen = shown_screen_size(options, starting_screen_size(options, start));
-        const bool sized = screen != oa::ui::engine_settings::desktop_screen_size;
+        const auto screen = shown_screen_size(
+            display_report(options, SDL_GetPrimaryDisplay()),
+            start_use(options),
+            starting_screen_size(options, start)
+        );
         // With no size named, Steam's Game Mode holds the window to the
         // desktop, the most of it gamescope's pointer reaches.
         const bool steam_game_mode = oa::platform::running_in_steam_game_mode();
@@ -489,55 +492,23 @@ struct HostDisplay {
             ))
             density.record_driver = std::string(*driver);
         const bool native_density = decide_window_density(density).native;
-        bool create_full = options.start_full_screen && !sized;
-        int width = options.window_resolution ? options.match_width
-                    : sized                   ? static_cast<int>(screen.width)
-                                              : static_cast<int>(fallback.width);
-        int height = options.window_resolution ? options.match_height
-                     : sized                   ? static_cast<int>(screen.height)
-                                               : static_cast<int>(fallback.height);
-        std::optional<int> place_x;
-        std::optional<int> place_y;
-        bool keep_saved_window = false;
-        if constexpr (!kTouchFirst) {
-            std::optional<SavedWindow> saved_place;
-            try {
-                saved_place = read_window_place_file(preference_file(options.preferences_file));
-            } catch (const std::exception& error) {
-                std::cerr << "open-annihilation: the window's place was not read: " << error.what()
-                          << '\n';
-            }
-            // -df is full screen for this run, and -d a window; neither is remembered.
-            const PlaceOverride override_mode =
-                options.launch.display_option == 0 ? PlaceOverride::none
-                : options.start_full_screen        ? PlaceOverride::full_screen
-                                                   : PlaceOverride::window;
-            RestoredPlace restored = restore_window_place(
-                saved_place ? &*saved_place : nullptr,
-                override_mode,
-                options.start_full_screen,
-                connected_displays()
-            );
-            // --resolution names this run's size and leaves the placing to the window system.
-            if (options.window_resolution) {
-                restored.sized = false;
-                restored.positioned = false;
-            }
-            create_full = restored.full_screen;
-            // A set screen size with nothing remembered still opens as a window,
-            // then takes the size, as it always has.
-            if (!saved_place && sized)
-                create_full = false;
-            if (restored.sized) {
-                width = static_cast<int>(restored.width);
-                height = static_cast<int>(restored.height);
-                keep_saved_window = true;
-            }
-            if (restored.positioned) {
-                place_x = restored.x;
-                place_y = restored.y;
-            }
+        WindowStartRequest request_window;
+        try {
+            request_window.preferences = preference_file(options.preferences_file);
+        } catch (const std::exception& error) {
+            std::cerr << "open-annihilation: the window's place is not kept: " << error.what()
+                      << '\n';
         }
+        request_window.screen = screen;
+        request_window.fallback = fallback;
+        if (options.window_resolution)
+            request_window.resolution = {options.match_width, options.match_height};
+        // -df is full screen for this run, and -d a window; neither is remembered.
+        request_window.command_line = options.launch.display_option == 0 ? PlaceOverride::none
+                                      : options.start_full_screen ? PlaceOverride::full_screen
+                                                                  : PlaceOverride::window;
+        request_window.start_full_screen = options.start_full_screen;
+        const WindowStart opening = plan_window_start(request_window);
         oa::platform::screen_reader::Preference reader_mode =
             oa::platform::screen_reader::Preference::automatic;
         try {
@@ -553,13 +524,13 @@ struct HostDisplay {
         const bool hide_until_attached = screen_reader_hides_window(reader_mode);
         window = create_game_window(
             "Open Annihilation",
-            width,
-            height,
+            opening.width,
+            opening.height,
             screen_reader_window_flags(
-                game_window_flags(create_full, native_density), hide_until_attached
+                game_window_flags(opening.full_screen, native_density), hide_until_attached
             ),
-            place_x,
-            place_y
+            opening.x,
+            opening.y
         );
         if (window == nullptr)
             throw std::runtime_error(std::string("SDL_CreateWindow: ") + SDL_GetError());
@@ -570,25 +541,10 @@ struct HostDisplay {
         // the match at it and scales it to the screen (run_full_screen_method);
         // the runtime follows the size applied. A remembered window keeps its
         // own size; the screen size is what full screen uses later.
-        if (sized) {
-            full_screen.screen_width = screen.width;
-            full_screen.screen_height = screen.height;
-        }
-        if (sized && !keep_saved_window)
-            take_screen_size(window, screen, options.start_full_screen, run_full_screen_method());
-        if constexpr (!kTouchFirst) {
-            const bool command_line =
-                options.launch.display_option != 0 || options.window_resolution;
-            try {
-                bind_window_place(
-                    preference_file(options.preferences_file), !options.unattended && !command_line
-                );
-            } catch (const std::exception& error) {
-                std::cerr << "open-annihilation: the window's place was not kept: " << error.what()
-                          << '\n';
-            }
-            set_window_place_watcher(&remember_open_window);
-        }
+        take_start_screen(window, full_screen, request_window, opening);
+        const bool command_line = options.launch.display_option != 0 || options.window_resolution;
+        bind_window_place(request_window.preferences, !options.unattended && !command_line);
+        set_window_place_watcher(&remember_open_window);
         report_window_size(window, desktop, steam_game_mode);
         set_window_icon(window);
         renderer_host.create(window, start_faults(options));
@@ -623,8 +579,7 @@ struct HostDisplay {
     /// fatal error's among them, as the error unwinds.
     ~HostDisplay() {
         launch_frame() = {};
-        if constexpr (!kTouchFirst)
-            remember_open_window(window);
+        remember_open_window(window);
         set_window_place_watcher(nullptr);
         release_pointer(window);
         renderer_host.finish_records();
@@ -2057,6 +2012,9 @@ struct GameLibrary {
 
     /// Reads the settings both games share and the few Kingdoms keeps for
     /// itself. Command-line rendering takes precedence over the profile.
+    ///
+    /// @param[in,out] options the start's options, whose renderer is filled
+    /// @param use_profile the start reads the player's preferences
     void open_settings(Options& options, bool use_profile) {
         namespace prefs = oa::platform::preferences;
         namespace graphics = oa::ui::engine_settings;
@@ -2067,7 +2025,9 @@ struct GameLibrary {
             start_inputs(options, graphics::desktop_screen_size)
         );
         if (!options.renderer)
-            options.renderer = stored.renderer;
+            options.renderer = oa::ui::settings::starting_renderer(
+                stored, use_profile && attended && !options.preferences_file
+            );
     }
 
     /// Saves what Settings accepted and puts it in effect in the shell.
@@ -3919,6 +3879,9 @@ int main(int argc, char** argv) {
                     std::clamp(parsed.match_width, 640, 7680),
                     std::clamp(parsed.match_height, 480, 4320)
                 };
+            // As the other game's window does (HostDisplay::initialize).
+            hooks.remember_window = !parsed.unattended && !parsed.window_resolution &&
+                                    parsed.launch.display_option == 0;
             auto options = parsed;
             if (kingdoms) {
                 games.open_settings(options, profile);

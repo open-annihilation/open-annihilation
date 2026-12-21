@@ -19,6 +19,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -48,6 +49,19 @@ struct DialogLayer {
     oa::ui::kit::Point pointer{};
 };
 
+/// What the window opens with, beside its title and the game's own size.
+struct WindowSettings {
+    /// The preferences file that remembers the window's place; empty
+    /// remembers none.
+    std::filesystem::path preferences{};
+    /// The size --resolution names for this run; zero by zero for none.
+    oa::platform::display_modes::Size resolution{};
+    /// The stored Screen size; Desktop for none.
+    oa::ui::engine_settings::ScreenSize stored{};
+    /// This run keeps the window's place for the next start.
+    bool remember{};
+};
+
 /// The game's window, its renderer and the texture its frame is drawn from.
 class Window {
   public:
@@ -60,37 +74,68 @@ class Window {
     /// Closes the window (close).
     ~Window();
 
-    /// Starts SDL's video, opens the window at a size and makes its renderer
+    /// Starts SDL's video, opens the window as the shell plans it
+    /// (oa::app::plan_window_start) and makes its renderer
     /// through the shell's renderer host (oa::app::RendererHost::create),
     /// walking SDL's render drivers as the other game does, or taking
     /// SDL_RENDER_DRIVER's. The system's pointer is hidden over the window: the game draws its own.
+    /// A window with a remembered place opens there, else at --resolution's
+    /// size, the stored size or the size given. Its place is remembered
+    /// for either game once the player has changed it
+    /// (oa::app::FirstPlace::held).
     ///
     /// Throws std::runtime_error when SDL's video, the window or the
     /// renderer cannot be made, and in a build without the platform layer,
     /// which opens no window.
     ///
     /// @param title the window's title
-    /// @param width the window's width, in pixels
-    /// @param height the window's height, in pixels
+    /// @param width the window's width when nothing is stored
+    /// @param height the window's height when nothing is stored
     /// @param display window and presentation choices at startup
+    /// @param settings the size and place asked for or remembered
     void open(
         const char* title,
         int32_t width,
         int32_t height,
-        const oa::ui::settings::MenuDisplay& display = {}
+        const oa::ui::settings::MenuDisplay& display = {},
+        const WindowSettings& settings = {}
     );
 
     /// Applies the display choices that can change with the window open.
     void configure(const oa::ui::settings::MenuDisplay& display);
 
-    /// Lists the sizes on the display holding the window.
-    [[nodiscard]] oa::platform::display_modes::DisplayReport display() const;
-    /// The window dimensions in display units.
+    /// Lists the sizes the display holding the window offers
+    /// (oa::app::offered_screen_sizes).
+    ///
+    /// @return the sizes, narrower first
+    [[nodiscard]] std::vector<oa::ui::engine_settings::ScreenSize> offered_sizes() const;
+    /// The size the game shows at (oa::app::shown_frame_size): the window's,
+    /// or in full screen the size drawn and scaled to it.
+    ///
+    /// @return the size, in display units
     [[nodiscard]] oa::platform::display_modes::Size size() const;
+    /// Tells whether the window is in full screen.
+    ///
+    /// @return true in full screen
+    [[nodiscard]] bool full_screen() const;
+    /// Reports what the graphics card does for the renderer asked for, as
+    /// the other game's settings do (oa::app::report_acceleration).
+    ///
+    /// @param asked the renderer the battle asks for
+    /// @param active the renderer that drew last; empty before any did
+    /// @return the status Settings shows
+    [[nodiscard]] oa::ui::engine_settings::AccelerationStatus acceleration(
+        oa::ui::engine_settings::Renderer asked,
+        std::optional<oa::ui::engine_settings::Renderer> active
+    ) const;
     /// The window's pixels, density and safe insets, which a dialog is laid out on.
     [[nodiscard]] oa::ui::kit::Viewport canvas() const;
-    /// Sets the selected window size, including Desktop.
-    void resize(oa::platform::display_modes::Size size);
+    /// Applies a chosen Screen size at once and remembers it
+    /// (oa::app::apply_window_screen_size). Desktop leaves the window at its
+    /// own size.
+    ///
+    /// @param size the size
+    void resize(oa::ui::engine_settings::ScreenSize size);
     /// Shows the cursor picture at its centre hotspot, or hides it for software drawing.
     bool show_cursor(const oa::kingdoms::present::surface::Frame* picture);
 
@@ -106,7 +151,8 @@ class Window {
 
     /// Takes the events that are waiting, waiting up to `wait_ms` for the
     /// first. Closing the window, or the system's request to quit, ends the
-    /// run. A lost graphics device makes the renderer and the texture again,
+    /// run. Alt+Enter switches full screen, and a moved or resized window has
+    /// its place kept (oa::app::take_full_screen_event). A lost graphics device makes the renderer and the texture again,
     /// and the next frame is uploaded whole.
     ///
     /// Throws std::runtime_error when the renderer cannot be made again.

@@ -351,7 +351,8 @@ struct Runtime {
     bool information{};
     bool hardware_cursor{};
     bool system_pointer{};
-    ui::screens_options::Size opened_size{};
+    /// The size the window showed at after its last events.
+    ui::screens_options::Size window_size{};
     /// What clicks did, waiting for standard output.
     std::vector<std::string> pending{};
     const MatchFinish* finish{};

@@ -6,9 +6,14 @@
 #include <array>
 #include <cstdint>
 #include <iosfwd>
+#include <optional>
 #include <span>
 #include <string_view>
 #include <vector>
+
+namespace oa::ui::engine_settings {
+enum class Renderer : uint8_t;
+} // namespace oa::ui::engine_settings
 
 namespace oa::app {
 
@@ -107,6 +112,9 @@ struct GroundView {
     const GroundLiveCamera* live_camera{};
     /// Set when this draw refused a turned picture and used the classic view.
     bool* live_refused{};
+    /// Set to the renderer that drew the picture, where the caller asks:
+    /// Hardware 2D for a 3D renderer's picture the graphics card did not draw.
+    std::optional<oa::ui::engine_settings::Renderer>* drawn{};
 };
 
 /// Automatic and Software draw straight to the game's packed desktop.
@@ -125,6 +133,9 @@ struct GroundPresenter {
     GroundPath (*selected)(void*){};
     /// The machine can draw the turned view. False refuses that setting.
     bool graphics{true};
+    /// The renderer that drew the last picture (GroundView::drawn); empty
+    /// before any did.
+    std::optional<oa::ui::engine_settings::Renderer> drawn{};
 
     /// Selects the drawing path before drawing the world.
     /// @return the game's default when the shell supplies no draw function

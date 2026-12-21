@@ -2361,6 +2361,54 @@ void screen_size_offers_the_displays_sizes() {
     CHECK(geometry::value_text(settings::Setting::screen_size, dialog.chosen) == "1366 x 768");
 }
 
+void screen_sizes_come_from_the_host() {
+    using Sizes = std::vector<settings::ScreenSize>;
+    const settings::ScreenSize desktop = settings::desktop_screen_size;
+    const Sizes offered{{640, 480}, {1024, 768}, {1280, 720}};
+    settings::Dialog dialog = opened(Page::graphics);
+    // An offered window's size stands in the list as itself.
+    settings::set_screen_sizes(dialog, offered, settings::ScreenSize{1024, 768});
+    CHECK((dialog.offered_screen_sizes == Sizes{desktop, {640, 480}, {1024, 768}, {1280, 720}}));
+    CHECK((dialog.window_screen_size == settings::ScreenSize{1024, 768}));
+    CHECK(!dialog.custom_screen_size);
+    CHECK(geometry::value_text(settings::Setting::screen_size, dialog) == "1024 x 768");
+    // One sized by hand takes its place in the order and reads Custom.
+    settings::set_screen_sizes(dialog, offered, settings::ScreenSize{1024, 800});
+    CHECK(
+        (dialog.offered_screen_sizes ==
+         Sizes{desktop, {640, 480}, {1024, 768}, {1024, 800}, {1280, 720}})
+    );
+    CHECK(geometry::value_text(settings::Setting::screen_size, dialog) == "Custom");
+    // Without a window the setting shows, listed though it is not offered.
+    dialog.chosen.screen_size = {1366, 768};
+    settings::set_screen_sizes(dialog, offered, std::nullopt);
+    CHECK(
+        (dialog.offered_screen_sizes ==
+         Sizes{desktop, {640, 480}, {1024, 768}, {1280, 720}, {1366, 768}})
+    );
+    CHECK(!dialog.window_screen_size && !dialog.custom_screen_size);
+    CHECK(geometry::value_text(settings::Setting::screen_size, dialog) == "1366 x 768");
+}
+
+void the_renderer_strip_shows_the_offered_renderers() {
+    using settings::Renderer;
+    constexpr std::array offered{Renderer::software, Renderer::hardware_2d, Renderer::full_3d};
+    static_assert(settings::shown_renderer(Renderer::software, offered) == Renderer::software);
+    static_assert(settings::shown_renderer(Renderer::legacy_3d, offered) == Renderer::full_3d);
+    static_assert(
+        settings::shown_renderer(Renderer::legacy_3d, settings::renderers) == Renderer::legacy_3d
+    );
+    settings::Dialog dialog = opened(Page::graphics);
+    dialog.chosen.set_renderer(Renderer::legacy_3d);
+    const auto shows = [&](const char* caption) {
+        return find_part(settings::dialog_layout(dialog), caption, settings::no_control) != nullptr;
+    };
+    CHECK(shows("Legacy 3D") && shows("Full 3D"));
+    dialog.offered_renderers.assign(offered.begin(), offered.end());
+    CHECK(!shows("Legacy 3D"));
+    CHECK(shows("Software") && shows("Hardware 2D") && shows("Full 3D"));
+}
+
 void screen_size_shows_custom_for_a_window_sized_by_hand() {
     [[maybe_unused]] const InstalledSimplifiedChinese installed;
     // In a window Screen size shows the window's own size until its knob
@@ -13672,6 +13720,8 @@ int main(int argc, char** argv) {
         every_stop_maps_to_its_value_and_back();
         sliders_follow_the_pointer_and_the_arrows();
         screen_size_offers_the_displays_sizes();
+        screen_sizes_come_from_the_host();
+        the_renderer_strip_shows_the_offered_renderers();
         screen_size_shows_custom_for_a_window_sized_by_hand();
         the_level_strip_picks_a_level();
         enter_keeps_and_escape_cancels();

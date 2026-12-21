@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <optional>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -13,27 +14,19 @@
 
 namespace oa::ui::settings {
 
-/// The settings in effect and whether the profile asks for the whole desktop.
-struct ActiveSettings {
-    engine_settings::EngineSettings settings{}; ///< the shell's, or the profile's without one
-    /// Desktop is stored as the screen size. Without a stored size the
-    /// window keeps its own.
-    bool desktop{};
-};
-
-/// Reads the settings in effect.
+/// Reads the settings in effect: the shell's, or the profile's without one.
 ///
 /// @param hooks the shell's settings, if it supplies them
 /// @param profile the player's preferences; null for none
 /// @return the settings
-[[nodiscard]] ActiveSettings
+[[nodiscard]] engine_settings::EngineSettings
 active_settings(const SwitchHooks& hooks, const std::filesystem::path* profile);
 
 /// Returns what the window applies of the settings.
 ///
 /// @param active the settings in effect
 /// @return the window's choices
-[[nodiscard]] MenuDisplay display_choices(const ActiveSettings& active);
+[[nodiscard]] MenuDisplay display_choices(const engine_settings::EngineSettings& active);
 
 /// Hosts the engine's settings dialog, with Kingdoms' own pages after the
 /// shared sections. It is the same dialog from every menu. OK keeps the
@@ -66,7 +59,7 @@ class SettingsDialog {
     [[nodiscard]] library::Tab library_tab() const noexcept { return library_tab_; }
 
     /// Whether Escape with no selection opens the pause menu.
-    bool escape_opens_menu() const { return active_.settings.escape_opens_menu; }
+    bool escape_opens_menu() const { return active_.escape_opens_menu; }
 
     /// Returns the choices accepted for the running window.
     [[nodiscard]] MenuDisplay display() const { return display_choices(active_); }
@@ -74,7 +67,8 @@ class SettingsDialog {
     /// Opens Settings with the last accepted choices.
     ///
     /// @param size_class the class the dialog is laid out at
-    /// @param window the window's width and height in points
+    /// @param window the game's window and the sizes its display offers
+    /// @param acceleration what the renderer does now
     /// @param fonts the menu's text faces, kept by the host
     /// @param details the installations the game has opened
     /// @param request current restrictions on changing games
@@ -83,7 +77,8 @@ class SettingsDialog {
     /// @param devices the input devices this run has used
     void open(
         kit::SizeClass size_class,
-        kit::Point window,
+        const Overlay::GameWindow& window,
+        const engine_settings::AccelerationStatus& acceleration,
         oa::platform::text_font::FontStack* fonts,
         const GameDetails& details,
         const OpenRequest& request,
@@ -97,6 +92,13 @@ class SettingsDialog {
     /// @param size_class the class
     /// @return the dialog's width and height, in points
     kit::Point resize(kit::SizeClass size_class);
+
+    /// Consumes the Screen size moved to on the slider and accepted with OK.
+    ///
+    /// @return the size; empty when the slider was not moved
+    [[nodiscard]] std::optional<engine_settings::ScreenSize> take_screen_size() noexcept {
+        return std::exchange(screen_size_moved_, std::nullopt);
+    }
 
     /// The interface size the dialog shows, as kit::layer_viewport takes it.
     /// It takes effect as it is chosen, and Cancel puts the accepted one back.
@@ -143,7 +145,7 @@ class SettingsDialog {
         if (!options_pending_)
             return nullptr;
         options_pending_ = false;
-        return &active_.settings;
+        return &active_;
     }
 
   private:
@@ -169,9 +171,10 @@ class SettingsDialog {
     bool redraw_{};
     const SwitchHooks* hooks_{};
     kit::Fonts fonts_{};
-    ActiveSettings active_{};
+    engine_settings::EngineSettings active_{};
     /// The dialog opened showing the window's own size.
     bool window_size_shown_{};
+    std::optional<engine_settings::ScreenSize> screen_size_moved_{};
     engine_settings::Dialog dialog_{};
 };
 

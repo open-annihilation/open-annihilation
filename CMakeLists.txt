@@ -1331,36 +1331,8 @@ if(BUILD_TESTING)
   target_link_libraries(oa-app-frame-stats-panel-test PRIVATE oa-app-shell-frame oa-app-headers
     oa-base-game-loop oa-ui-hud oa-ui-display-layout oa-options)
   add_test(NAME app-frame-stats-panel COMMAND oa-app-frame-stats-panel-test)
-  # A screen size applied to the window at once, over made-up windows: how
-  # full screen shows a size on each window system, the frame scaled to the
-  # screen, and the steps for a window, a maximised window, full screen at a
-  # mode of the size or on the desktop's mode, a mode the display refuses,
-  # and Desktop.
-  add_executable(oa-app-screen-mode-test src/app/screen_mode_test.cpp src/app/screen_mode.cpp)
-  target_link_libraries(oa-app-screen-mode-test PRIVATE oa-platform-display-modes oa-test-support
-    oa-options)
-  add_test(NAME app-screen-mode COMMAND oa-app-screen-mode-test)
   # The tests that link SDL, when it was found.
   if(TARGET SDL3::SDL3)
-    # The window's flags, at native density among them, and the edge
-    # scroll's depth there; Alt+Enter: the key, the mode it asks for while
-    # the window is still switching, and a window of SDL's dummy video
-    # driver switched and back;
-    # the pointer held on the window in full screen with the focus and let go
-    # in a window or without the focus, held from the start by a window
-    # opened in full screen whose first events were dropped; the game's
-    # cursor only over a window with the pointer and the focus; and a pointer
-    # past the edge of a full-screen window below a MacBook's camera housing
-    # touching that edge for the edge scroll; a window that leaves full screen
-    # brought back onto its display, at a size asked for, a window asked for
-    # a size kept on its display, and the line --trace-input writes of the
-    # window's place on its display and the pointer's.
-    add_executable(oa-app-full-screen-test src/app/full_screen_test.cpp src/app/full_screen.cpp)
-    target_link_libraries(oa-app-full-screen-test PRIVATE oa-app-headers oa-ui-hud SDL3::SDL3
-      oa-options)
-    add_test(NAME app-full-screen COMMAND oa-app-full-screen-test)
-    set_tests_properties(app-full-screen PROPERTIES TIMEOUT 60
-      ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
     # The Single Player menu's bone placed clear of its buttons on the 640 by
     # 480 menu stays clear of them through the menu's letterbox, in windows
     # of 640x480 to 3840x2160 at 100%, 150% and 200% display scaling.
@@ -1411,9 +1383,9 @@ if(BUILD_TESTING)
     set_tests_properties(app-extension-text PROPERTIES TIMEOUT 120)
   endif()
 endif()
-set(oa_game_sources src/app/main.cpp src/app/ta_shell.cpp src/app/full_screen.cpp src/app/runtime_window.cpp
+set(oa_game_sources src/app/main.cpp src/app/ta_shell.cpp
   src/app/screen_size.cpp src/app/graphics_card.cpp src/app/ground_picture.cpp
-  src/app/screen_mode.cpp src/app/runtime_screen_size.cpp
+  src/app/runtime_screen_size.cpp
   src/app/game_directory_dialog.cpp src/app/runtime.cpp
   src/app/runtime_builtin_screens.cpp
   src/app/runtime_screen_input.cpp

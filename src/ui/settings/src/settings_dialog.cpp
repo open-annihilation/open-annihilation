@@ -72,36 +72,32 @@ std::string_view mod_folder(std::string_view id) {
 
 } // namespace
 
-ActiveSettings active_settings(const SwitchHooks& hooks, const std::filesystem::path* profile) {
+engine_settings::EngineSettings
+active_settings(const SwitchHooks& hooks, const std::filesystem::path* profile) {
+    if (hooks.settings != nullptr)
+        return hooks.settings->current;
     oa::platform::preferences::Values saved;
     if (profile != nullptr)
         saved = oa::platform::preferences::load(*profile);
-    const auto size = saved.find(std::string(engine_settings::key::screen_size));
-    return {
-        hooks.settings != nullptr ? hooks.settings->current
-                                  : read_kingdoms_settings(saved, {}).current,
-        size != saved.end() &&
-            size->second == engine_settings::screen_size_text(engine_settings::desktop_screen_size)
-    };
+    return read_kingdoms_settings(saved, {}).current;
 }
 
-MenuDisplay display_choices(const ActiveSettings& active) {
-    const engine_settings::EngineSettings& settings = active.settings;
+MenuDisplay display_choices(const engine_settings::EngineSettings& active) {
     return {
-        .frame_rate = settings.max_frame_rate,
-        .scaling = settings.menu_scaling,
-        .desktop = active.desktop,
-        .sync = settings.vertical_sync,
-        .native_density = settings.native_density,
-        .framed = settings.window_frame == engine_settings::WindowFrame::always_shown,
+        .frame_rate = active.max_frame_rate,
+        .scaling = active.menu_scaling,
+        .sync = active.vertical_sync,
+        .native_density = active.native_density,
+        .framed = active.window_frame == engine_settings::WindowFrame::always_shown,
         .interface_percent =
-            engine_settings::layer_interface_percent(settings.interface_size, settings.modern_fonts)
+            engine_settings::layer_interface_percent(active.interface_size, active.modern_fonts)
     };
 }
 
 void SettingsDialog::open(
     kit::SizeClass size_class,
-    kit::Point window,
+    const Overlay::GameWindow& window,
+    const engine_settings::AccelerationStatus& acceleration,
     oa::platform::text_font::FontStack* fonts,
     const GameDetails& details,
     const OpenRequest& request,
@@ -121,13 +117,13 @@ void SettingsDialog::open(
     fonts_.size_class = size_class;
     engine_settings::open_dialog(
         dialog_,
-        active_.settings,
+        active_,
         hooks.settings ? hooks.settings->defaults : engine_settings::default_settings({}),
         engine_settings::settings_locks(game),
         "v" OA_ENGINE_VERSION,
         last_page_ == engine_settings::Page::registered ? engine_settings::Page::controls
                                                         : last_page_,
-        {},
+        acceleration,
         engine_settings::highest_unit_limit,
         {},
         hooks.system_language,
@@ -142,18 +138,11 @@ void SettingsDialog::open(
     dialog_.library_link = hooks.read_packages != nullptr;
     if (request.files != nullptr)
         dialog_.user_folder = oa::platform::path_to_utf8(*request.files / "Kingdoms");
-    // Without a stored size the window keeps its own, which the slider shows.
-    const auto stops = std::ranges::find(
-        dialog_.offered_screen_sizes,
-        engine_settings::ScreenSize{
-            static_cast<uint16_t>(window.x), static_cast<uint16_t>(window.y)
-        }
-    );
-    window_size_shown_ = !active_.desktop &&
-                         active_.settings.screen_size == engine_settings::desktop_screen_size &&
-                         stops != dialog_.offered_screen_sizes.end();
-    if (window_size_shown_)
-        dialog_.window_screen_size = *stops;
+    if (!window.offered.empty())
+        engine_settings::set_screen_sizes(dialog_, window.offered, window.size);
+    window_size_shown_ = dialog_.window_screen_size.has_value();
+    screen_size_moved_.reset();
+    dialog_.offered_renderers.assign(kingdoms_renderers.begin(), kingdoms_renderers.end());
     dialog_.drawn_fonts = &fonts_;
     engine_settings::set_dialog_size_class(dialog_, fonts_.size_class);
     using Model = kit::PreferenceModel;
@@ -347,23 +336,19 @@ bool SettingsDialog::finish(engine_settings::DialogAction action) {
 
 void SettingsDialog::accept() {
     namespace prefs = oa::platform::preferences;
-    const auto before = active_.settings;
-    active_.settings = dialog_.chosen;
-    const auto& chosen = active_.settings;
-    // Desktop is also the size in effect while none is stored, when the
-    // slider shows the window's own. Moving it to Desktop is still a choice.
-    const bool moved = chosen.screen_size != before.screen_size ||
-                       (window_size_shown_ && !dialog_.window_screen_size);
-    active_.desktop = chosen.screen_size == engine_settings::desktop_screen_size &&
-                      (active_.desktop || (moved && !dialog_.restored));
+    const auto before = active_;
+    active_ = dialog_.chosen;
+    const auto& chosen = active_;
+    // The slider opens at the window's own size. Moving it to the size
+    // stored is still a choice, as a window sized by hand goes back to it.
+    if (chosen.screen_size != before.screen_size ||
+        (window_size_shown_ && !dialog_.window_screen_size))
+        screen_size_moved_ = chosen.screen_size;
     if (hooks_->accept_settings)
         hooks_->accept_settings(hooks_->context, chosen, dialog_.restored);
     const auto writes = engine_settings::registered_writes(dialog_);
-    if (!profile_.empty() && (active_.desktop || !writes.empty())) {
+    if (!profile_.empty() && !writes.empty()) {
         auto saved = prefs::load(profile_);
-        if (active_.desktop)
-            saved[std::string(engine_settings::key::screen_size)] =
-                engine_settings::screen_size_text(chosen.screen_size);
         for (const auto& write : writes) {
             const std::string_view folder = mod_folder(write.value);
             if (folder.empty())

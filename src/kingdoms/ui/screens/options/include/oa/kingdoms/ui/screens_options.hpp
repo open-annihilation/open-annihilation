@@ -14,14 +14,17 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace oa::kingdoms::ui::screens_options {
 
 using Size = oa::platform::display_modes::Size;
-using Display = oa::platform::display_modes::DisplayReport;
 
-/// Returns a saved window size, including Desktop, if both dimensions are valid.
-[[nodiscard]] std::optional<Size> saved_size(const platform::Options& preferences);
+/// What the Visual page's size slider shows. The host keeps the size.
+struct ScreenSizes {
+    std::vector<Size> offered{}; ///< the sizes after Desktop, narrower first
+    Size shown{};                ///< the size the game shows at; zero by zero for Desktop
+};
 
 /// Device code of F1. The next eleven function keys follow it.
 inline constexpr int32_t function_key_1 = 0x4000003a;
@@ -51,13 +54,13 @@ class Screen {
 
     /// Loads Options on Interface, keeping edits private until OK.
     /// The store and preferences must outlive the screen.
-    /// A window resized by hand supplies its new dimensions in resized.
+    /// The Visual page opens at the size in `sizes`, and reads Custom for one
+    /// it does not offer.
     /// `player_keys` is the player's Keys.tdf path. This dialog does not write it.
     Screen(
         const AssetStore& store,
         platform::Options& preferences,
-        const Display& display,
-        Size resized = {},
+        ScreenSizes sizes = {},
         std::filesystem::path player_keys = {}
     );
 
@@ -103,8 +106,11 @@ class Screen {
     [[nodiscard]] bool accepted() const;
     /// True after the key page has replaced the player's key file.
     [[nodiscard]] bool wrote_keys() const;
-    /// The requested window size. Zero by zero means Desktop.
-    [[nodiscard]] Size size() const;
+    /// The size the player chose on the Visual page, by the slider or its
+    /// Defaults button: the one the page shows. Zero by zero means Desktop.
+    ///
+    /// @return the size; empty when the player chose none
+    [[nodiscard]] std::optional<Size> chosen_size() const;
     /// Whether the system should draw the game's cursor.
     [[nodiscard]] bool hardware_cursor() const;
 

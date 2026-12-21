@@ -23,7 +23,23 @@ both games share. Each has one key. The engine limits and Developer's
 settings are each game's own, and Kingdoms keeps them under
 `open-annihilation.kingdoms.`, beside the folder of its mod.
 `move_old_kingdoms_settings` moves what earlier versions kept apart, and the
-shell calls it once as it starts.
+shell calls it once as it starts. It also moves the size Kingdoms' own
+options page used to keep to the key both games share,
+`open-annihilation.screen-size`.
+
+Kingdoms offers three renderers (`kingdoms_renderers`): Software,
+Hardware 2D and Full 3D. `starting_renderer` picks the one a start draws
+with when the command line names none.
+
+The host tells the overlay the sizes its display offers, the window's own
+size and how the renderer in use came about (`Overlay::window`,
+`Overlay::acceleration`), which the Graphics page shows. A size accepted
+with OK is stored for both games and handed to the host once
+(`Overlay::take_screen_size`). `SwitchHooks::remember_window` keeps the
+window's place for the next start and for the other game.
+
+With `OA_NOTE_LIBRARY` set to 1 the overlay prints each dialog it places:
+its controls, their values, the parts of a strip and the lines of text.
 
 The tests click the dialog's controls by name with
 `oa/test/overlay_pointer.hpp`.
