@@ -163,28 +163,27 @@ void read_language_packs_for(
     languages::InterfaceText* catalogue,
     std::string_view game_id
 ) {
-    std::vector<languages::OfferedLanguagePack> offered;
-    languages::read_offered_packs(root, offered, game_id);
-    for (languages::OfferedLanguagePack& item : offered) {
-        const fs::path folder = item.folder;
-        std::string interface_text;
-        std::string failure;
-        auto pack = finish_pack(std::move(item), interface_text, failure);
-        // A catalogue that is not there still has to refuse a file it would
-        // not read, so a bad interface.tdf leaves the pack out either way.
-        if (pack != nullptr && !interface_text.empty()) {
+    // Fonts, the warm-up text and the interface text are checked here: they
+    // are what this game loads from a pack beyond the tables the shared
+    // reader already accepted.
+    const fs::path folders[]{root};
+    languages::offer_language_packs(
+        folders, game_id, [&](languages::OfferedLanguagePack offered, std::string& failure) {
+            std::string interface_text;
+            auto pack = finish_pack(std::move(offered), interface_text, failure);
+            if (pack == nullptr)
+                return false;
+            // A catalogue that is not there still has to refuse a file it
+            // would not read, so a bad interface.tdf leaves the pack out
+            // either way.
             languages::InterfaceText scratch;
             languages::InterfaceText* target = catalogue != nullptr ? catalogue : &scratch;
-            if (!target->add(interface_text, &failure))
-                pack.reset();
+            if (!interface_text.empty() && !target->add(interface_text, &failure))
+                return false;
+            packs.push_back(std::move(pack));
+            return true;
         }
-        if (pack == nullptr) {
-            std::cerr << "open-annihilation: the language pack " << path_to_utf8(folder)
-                      << " was not read: " << failure << '\n';
-            continue;
-        }
-        packs.push_back(std::move(pack));
-    }
+    );
 }
 
 std::vector<languages::LanguageEntry> installed_entries(

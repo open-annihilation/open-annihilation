@@ -26,12 +26,14 @@
 //       warmup.txt      characters drawn ahead, when the manifest names it
 //
 // read_manifest and LanguagePack::add take bytes the caller already read.
-// read_offered_packs opens the pack folders and reads those bytes, so both
-// games offer packs through the one reader. For a language L the game
-// tries, in order: a mod's pack for L, the game data in L's word, the
-// player's pack for L, the engine's pack for L, then the same for each of
-// L's fallbacks, then English. An absent or empty value falls through to
-// the next. Packs change only what players read: nothing here reaches the
+// read_offered_packs opens one folder and reads those bytes.
+// offer_language_packs reads the folders a caller lists, for a game id the
+// caller names, hands each pack to the caller to take, and reports a pack
+// the caller refuses with one message. For a language L the game tries, in
+// order: a mod's pack for L, the game data in L's word, the player's pack
+// for L, the engine's pack for L, then the same for each of L's fallbacks,
+// then English. An absent or empty value falls through to the next. Packs
+// change only what players read: nothing here reaches the
 // simulation, a saved game or what a shared game sends.
 
 #pragma once
@@ -451,6 +453,24 @@ void read_offered_packs(
     const std::filesystem::path& root,
     std::vector<OfferedLanguagePack>& packs,
     std::string_view game_id
+);
+
+/// Offers a game the packs in the folders it lists, in that order.
+///
+/// Each folder is read as read_offered_packs reads it. Then `take` is handed
+/// each pack that read, a pack of an earlier folder first. A pack it refuses
+/// is left out and reported with the message a pack that does not read has.
+///
+/// @param folders the folders that hold the packs' folders; one that is not
+///     there holds none
+/// @param game_id the base game the packs are being offered to, as
+///     "kingdoms" or "totala"
+/// @param take keeps the pack and returns true, or returns false with why
+///     the pack is left out in `failure`
+void offer_language_packs(
+    std::span<const std::filesystem::path> folders,
+    std::string_view game_id,
+    const std::function<bool(OfferedLanguagePack pack, std::string& failure)>& take
 );
 
 /// The packs one language's text is looked up in, around its game data.

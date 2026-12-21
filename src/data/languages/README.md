@@ -1,9 +1,12 @@
 # data/languages
 
 The languages the game shows its text in, and the tables that hold its text
-in them for what players see. Nothing here reaches the simulation, a saved
-game or what a shared game sends. [docs/languages.md](../../../docs/languages.md)
-describes the whole for players and for adding a language.
+in them for what players see. Both games offer packs through
+`offer_language_packs`: the caller names the folders and the game and takes
+each pack it can use, and a pack it refuses is reported with one message.
+Nothing here reaches the simulation, a saved game or what a shared game
+sends. [docs/languages.md](../../../docs/languages.md) describes the whole
+for players and for adding a language.
 
 ## The registry
 

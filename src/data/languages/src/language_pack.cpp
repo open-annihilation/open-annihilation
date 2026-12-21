@@ -37,6 +37,15 @@ using oa::platform::path_to_utf8;
 /// out without a report: it is not offered, and it is not a broken pack.
 constexpr std::string_view other_title = "this package is for ";
 
+/// Reports a pack that was left out.
+///
+/// @param folder the pack's folder
+/// @param reason why it was left out
+void report_unread_pack(const fs::path& folder, std::string_view reason) {
+    std::cerr << "open-annihilation: the language pack " << path_to_utf8(folder)
+              << " was not read: " << reason << '\n';
+}
+
 /// Reads a file of at most a number of bytes.
 ///
 /// A file that leaves_pack places outside `root` is not read.
@@ -907,11 +916,26 @@ void read_offered_packs(
         if (!read_pack_tables(folder, game_id, pack, failure)) {
             if (failure.starts_with(other_title))
                 continue;
-            std::cerr << "open-annihilation: the language pack " << path_to_utf8(folder)
-                      << " was not read: " << failure << '\n';
+            report_unread_pack(folder, failure);
             continue;
         }
         packs.push_back(OfferedLanguagePack{std::move(pack), folder});
+    }
+}
+
+void offer_language_packs(
+    std::span<const fs::path> folders,
+    std::string_view game_id,
+    const std::function<bool(OfferedLanguagePack pack, std::string& failure)>& take
+) {
+    std::vector<OfferedLanguagePack> packs;
+    for (const fs::path& folder : folders)
+        read_offered_packs(folder, packs, game_id);
+    for (OfferedLanguagePack& pack : packs) {
+        const fs::path folder = pack.folder;
+        std::string failure;
+        if (!take(std::move(pack), failure))
+            report_unread_pack(folder, failure);
     }
 }
 

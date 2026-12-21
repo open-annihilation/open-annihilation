@@ -67,34 +67,37 @@ void change_interface_language(Runtime& runtime, const std::string& choice) {
 /// player's, so its wording wins. Each accepted manifest becomes a language
 /// this run can choose.
 void offer_language_packs(const Runtime& runtime) {
-    std::vector<oa::data::languages::OfferedLanguagePack> packs;
-    if (!runtime.mod_folder.empty()) {
-        oa::data::languages::read_offered_packs(
-            runtime.mod_folder / std::string(oa::data::languages::mod_languages_folder),
-            packs,
-            oa::platform::kingdoms().id
+    std::vector<std::filesystem::path> folders;
+    if (!runtime.mod_folder.empty())
+        folders.push_back(
+            runtime.mod_folder / std::string(oa::data::languages::mod_languages_folder)
         );
-    }
-    const auto player = oa::platform::preferences::default_user_folder() /
-                        std::string(oa::data::languages::player_languages_folder);
-    oa::data::languages::read_offered_packs(player, packs, oa::platform::kingdoms().id);
+    folders.push_back(
+        oa::platform::preferences::default_user_folder() /
+        std::string(oa::data::languages::player_languages_folder)
+    );
+    std::vector<oa::data::languages::OfferedLanguagePack> kept;
+    oa::data::languages::offer_language_packs(
+        folders,
+        oa::platform::kingdoms().id,
+        [&](oa::data::languages::OfferedLanguagePack offered, std::string& failure) {
+            failure = ui::language::pack_refusal(offered.pack);
+            if (!failure.empty())
+                return false;
+            kept.push_back(std::move(offered));
+            return true;
+        }
+    );
     std::vector<oa::data::languages::LanguageEntry> entries;
     std::vector<const oa::data::languages::LanguagePack*> bound;
-    std::vector<std::string> folders;
-    for (const auto& loaded : packs) {
-        const std::string refusal = ui::language::pack_refusal(loaded.pack);
-        if (!refusal.empty()) {
-            std::cerr << "open-annihilation: the language pack "
-                      << oa::platform::path_to_utf8(loaded.folder) << " was not read: " << refusal
-                      << '\n';
-            continue;
-        }
+    std::vector<std::string> names;
+    for (const auto& loaded : kept) {
         entries.push_back(oa::data::languages::entry_of(loaded.pack.manifest()));
         bound.push_back(&loaded.pack);
-        folders.push_back(oa::platform::path_to_utf8(loaded.folder));
+        names.push_back(oa::platform::path_to_utf8(loaded.folder));
     }
     oa::data::languages::set_pack_languages(entries, {});
-    ui::language::bind_packs(bound, folders);
+    ui::language::bind_packs(bound, names);
 }
 
 /// The command line wins, then a shared choice this game shows, then the
