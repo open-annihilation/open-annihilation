@@ -11,6 +11,7 @@
 #include "oa/boneyards/rover_replay.hpp"
 #include "oa/kingdoms/app/extension.hpp"
 #include "oa/kingdoms/app/start.hpp"
+#include "oa/platform/preferences.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/game_data.hpp"
 #include "oa/test/scratch_directory.hpp"
@@ -163,6 +164,10 @@ Run play(
 ) {
     const auto home = oa::test::make_scratch_directory("oa-kingdoms-war-room");
     const auto events = home / "events.json";
+    // A player who has been told of the Crusades, so no box is in front.
+    oa::platform::preferences::save(
+        home / "warroom.conf", {{"open-annihilation.kingdoms.boneyards.BYGoPlayTheMetaGame", "1"}}
+    );
     {
         std::ofstream file(events);
         file << "{\"steps\":[";

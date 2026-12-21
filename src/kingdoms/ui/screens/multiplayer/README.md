@@ -23,7 +23,9 @@ boxes. A password is drawn as asterisks. A dialogue can also give the rows of
 its list boxes, name an installed window that stands on its panel, and end the
 visit. A row can have its own font, colour, pictures and shades. A press on a
 row tells the dialogue its place, the button and whether it is the second of a
-double click. Enter goes to the dialogue before the panel's button, and Escape
+double click. A dialogue with a map gets the pointer's place as it moves, single
+and double presses beside its controls, and each key before the entries and
+lists do. Enter goes to the dialogue before the panel's button, and Escape
 closes a panel that has no button for it. Typed text and the rows take any
 script the menu's fonts and the bundled ones hold. Lists, scroll bars, radio buttons and typing use the toolkit's panel
 parts (`oa/kingdoms/ui/gui/panel_parts.hpp`).

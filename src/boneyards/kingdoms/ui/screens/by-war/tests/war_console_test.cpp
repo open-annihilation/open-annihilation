@@ -110,7 +110,7 @@ void check_arrival(Yard& yard) {
     // The page waits in front of the console.
     OA_CHECK(yard.on(kMessage));
     OA_CHECK(yard.text("Message") == "Page from Kirenna: will you join us?");
-    OA_CHECK(yard.text("GatheringName") == "Great Hall");
+    OA_CHECK(yard.text("GatheringName") == "War Room: great hall");
     OA_CHECK(!yard.screens.takes_text());
     (void)yard.screens.pointer(yard.centre("Ok").x, yard.centre("Ok").y, true);
     OA_CHECK(yard.text("HelpText") == "OK");
@@ -374,7 +374,7 @@ void check_gatherings(Yard& yard) {
     // Entering again brings the page again.
     OA_CHECK(yard.text("Message") == "Page from Kirenna: will you join us?");
     yard.click("Ok");
-    OA_CHECK(yard.on(kConsole) && yard.text("GatheringName") == "Great Hall");
+    OA_CHECK(yard.on(kConsole) && yard.text("GatheringName") == "War Room: great hall");
     OA_CHECK(yard.rows("ChatRoomList")[4] == "3");
 
     yard.click(yard.row("ChatRoomList", 5));
@@ -385,7 +385,7 @@ void check_gatherings(Yard& yard) {
     OA_CHECK(moved.area_id == 2 && moved.room_id == 21);
     OA_CHECK(moved.old_area_id == 1 && moved.old_room_id == 11);
     yard.step();
-    OA_CHECK(yard.text("GatheringName") == "Veruna Docks");
+    OA_CHECK(yard.text("GatheringName") == "War Room: veruna docks");
     const Rows lines = yard.rows("ChatResults");
     OA_CHECK(lines[lines.size() - 2] == "<Entered Gathering: Veruna Docks>");
     OA_CHECK(lines.back() == "elsin: There you are.");
@@ -651,7 +651,9 @@ void check_reports(oa::AssetStore& store) {
     // An answer nobody waits for changes nothing.
     console.room_entered(0);
     stage.step(1);
-    OA_CHECK(stage.text("GatheringName") == "Anvil" && stage.rows("PeopleList") == Rows{"me"});
+    OA_CHECK(
+        stage.text("GatheringName") == "War Room: anvil" && stage.rows("PeopleList") == Rows{"me"}
+    );
     stage.step(1);
     OA_CHECK(!stage.changed);
 
@@ -824,6 +826,7 @@ void check_refused(oa::AssetStore& store) {
 
     yard.step(50);
     OA_CHECK(yard.text("Message") == "Failed to enter Gathering.\nReturning to default gathering.");
+    OA_CHECK(yard.text("GatheringName") == "War Room: war room");
     yard.click("Ok");
     OA_CHECK(
         yard.text("Message") == "The Boneyards is too busy right now.\nPlease try again, later."

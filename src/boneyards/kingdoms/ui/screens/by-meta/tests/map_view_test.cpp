@@ -2,13 +2,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The meta console's map window: the territory under a press, the window a
-// press on the small map brings, and the small map's pixels, each against
-// the cases recorded for it.
+// press on the small map brings, the small map's pixels, and the window's
+// moves, flash and tint, each against the cases recorded for it.
 
+#include "map_move_cases.hpp"
 #include "map_view.hpp"
 
 #include "oa/test/check.hpp"
 
+#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -20,8 +22,10 @@
 namespace {
 
 using namespace oa::boneyards::kingdoms_ui_screens_by_meta;
+using oa::boneyards::kingdoms_crusades::ColourPicture;
 using oa::boneyards::kingdoms_crusades::Owner;
 using oa::boneyards::kingdoms_crusades::PaintedMap;
+using oa::boneyards::kingdoms_crusades::Territory;
 
 // clang-format off
 // Reference cases, generated: set vzmvtswgyy, 18 cases. Do not edit by hand.
@@ -406,6 +410,25 @@ constexpr const char* kGrid[] = {
 };
 // clang-format on
 
+/// The painted map of the tint cases with a shape, as its rows, in the form of
+/// kPixels: 20 columns of a territory between borders, with one white pixel.
+constexpr const char* kShape[] = {
+    "73a953f94f9389b251d32e8645891fe997c40c8cceae98ca6c8771f4f3c07b9bcc84008b81b786b5",
+    "f18820ff20ff20ff20ff20ff20ffce9e9c8b88c656b69087d6e960c8d88f46f9939cb8d04fd09fca",
+    "4ef920ffeb87dec9f3cac6b220ff5886f5fc4c9cf68540c7e2ed20ff20ff20ff20ff20ff0b9111a5",
+    "a6b520ff7692ffff35c5138f20ff20ff20ff20ff20ff13c920ff7ca7b6c776e84bd720ff2297308d",
+    "71ca20ff1dc9c7d10c98aaaf788c1cc626db098820ff3dc820ffa18720ff20ff3bcf20ff5c9a8abf",
+    "17d720ff20ff20ff20ff0fc4bbb67ce335a898bb20ff20ff20fff3ca20ff20ff33f620ff01ba48ae",
+    "5ea6cc9faee5029720ff78d9d1e33e9f7a8a86c96ea639c35fbf04f0f7ab5edd73b920ffdba4f2cd",
+    "76fd5e8920ff20ff20ff1c8f87c185b51d95e9e0c8ab749375f720ff20ff20ff20ff20ff96befab5",
+    "048523fb20ff88d5ef89dde16fc758c901e50ff0bfe828a889ab20ffffd8d2ac14cc93bf3aca00e6",
+    "64bacd8820ff20ff84ebfa8bebf88da2afbc38d902d55188c48720ff20ff96ddcad9a1a7d5d2fac9",
+    "1dff32d734e920ff0ab96da4badb61b18af196d56aace38267f818bb20ff7fad829532cefc8e31bf",
+    "8b87ee9b55e220ffcaa48e9082deb19feeb20ab25af58aef8dbf508a20ff4b957eb969b354c690a3",
+    "12f18691dee820ff1bb797ee6dc6a3a36bda28b544feecad63d72df120ffb2b096fa899d51939f8a",
+    "8e965d93b09d20ff20ff20ff20ff20ff20ff20ff20ff20ff20ff20ff20ff4ad4dd9d8b8113be61ea",
+};
+
 /// The small map's corner on the screen in the cases.
 constexpr int32_t kSmallX = 450, kSmallY = 112;
 constexpr uint32_t kViewXOffset = 0x176b, kViewYOffset = 0x176f;
@@ -509,9 +532,187 @@ void check_small_map() {
     }
 }
 
+/// Applies a case's changed bytes to a value at a place of its first buffer.
+template <typename Changes, typename Case>
+uint32_t after(const Changes& changes, const Case& c, uint32_t offset, uint32_t value) {
+    for (uint32_t i = c.first_change; i < c.first_change + c.change_count; ++i) {
+        const auto& changed = changes[i];
+        if (changed.buffer != 0 || changed.offset < offset || changed.offset >= offset + 4)
+            continue;
+        const uint32_t shift = 8 * (changed.offset - offset);
+        value = (value & ~(0xffu << shift)) | uint32_t{changed.value} << shift;
+    }
+    return value;
+}
+
+/// Makes a painted map of a case's size without pixels.
+template <typename Case>
+PaintedMap sized(const Case& c) {
+    PaintedMap map;
+    map.width = static_cast<int32_t>(c.console_map_width);
+    map.height = static_cast<int32_t>(c.console_map_height);
+    return map;
+}
+
+template <typename Case>
+MapPlace seen_from(const Case& c) {
+    return {static_cast<int32_t>(c.console_view_x), static_cast<int32_t>(c.console_view_y)};
+}
+
+/// Checks a move against a case: the window's place, and where its frame went.
+template <typename Changes, typename Calls, typename Case>
+void check_move(
+    const Changes& changes, const Calls& calls, const Case& c, MapPlace view, bool moved
+) {
+    const MapPlace wanted{
+        static_cast<int32_t>(after(changes, c, kViewXOffset, c.console_view_x)),
+        static_cast<int32_t>(after(changes, c, kViewYOffset, c.console_view_y))
+    };
+    if (view != wanted)
+        std::fprintf(stderr, "%s: %d %d\n", c.name, view.x, view.y);
+    OA_CHECK(view == wanted);
+    const auto& last = calls[c.first_call + c.call_count - 1];
+    const bool frame_moved = c.call_count >= 2;
+    OA_CHECK(moved == frame_moved);
+    if (!frame_moved)
+        return;
+    const MapPlace frame = on_small_map(sized(c), view);
+    OA_CHECK(frame.x + kSmallX == last.arguments[1].offset);
+    OA_CHECK(frame.y + kSmallY == last.arguments[2].offset);
+}
+
+/// The pointer at each edge and corner, in the order the cases count them.
+constexpr MapPlace kEdges[] = {
+    {0, 240}, {320, 0}, {639, 240}, {320, 479}, {0, 0}, {639, 0}, {0, 479}, {639, 479}
+};
+
+void check_pan() {
+    using namespace oa::test::map_move;
+    constexpr uint32_t speed_offset = 0x177b;
+    for (const PanViewCase& c : pan_view_cases) {
+        const MapPlace pointer = c.desk_under_pointer.buffer < 0
+                                     ? MapPlace{320, 240}
+                                     : kEdges[c.desk_under_pointer.offset / 4];
+        MapPlace view = seen_from(c);
+        auto speed = std::bit_cast<float>(c.console_speed);
+        const bool moved = pan_view(sized(c), view, pointer, speed);
+        check_move(pan_view_changes, pan_view_calls, c, view, moved);
+        OA_CHECK(
+            std::bit_cast<uint32_t>(speed) ==
+            after(pan_view_changes, c, speed_offset, c.console_speed)
+        );
+    }
+    // Twenty pixels at each side move the window, and no more.
+    PaintedMap map;
+    map.width = 1672;
+    map.height = 1083;
+    const auto moves = [&](MapPlace pointer) {
+        MapPlace view{300, 200};
+        float speed = kFirstPanSpeed;
+        (void)pan_view(map, view, pointer, speed);
+        return MapPlace{view.x - 300, view.y - 200};
+    };
+    OA_CHECK(moves({19, 20}) == (MapPlace{-1, 0}) && moves({20, 19}) == (MapPlace{0, -1}));
+    OA_CHECK(moves({619, 460}) == (MapPlace{0, 1}) && moves({620, 459}) == (MapPlace{1, 0}));
+    OA_CHECK(moves({20, 20}) == MapPlace{} && moves({619, 459}) == MapPlace{});
+}
+
+void check_flash() {
+    using namespace oa::test::map_move;
+    constexpr uint32_t blue_offset = 0x15f6, left_offset = 0x15f7, wait_offset = 0x15fb;
+    for (const StepFlashCase& c : step_flash_cases) {
+        MapFlash flash;
+        flash.kept = c.console_keep_tint != 0;
+        flash.lit = c.console_blue != 0;
+        flash.left = static_cast<int32_t>(c.console_changes_left);
+        flash.wait = static_cast<int32_t>(c.console_wait);
+        const bool changed = step_flash(flash);
+        const auto now = [&](uint32_t offset, uint32_t value) {
+            return after(step_flash_changes, c, offset, value);
+        };
+        const uint32_t blue = now(blue_offset, c.console_blue) & 0xff;
+        OA_CHECK(blue == (flash.lit ? kLitTint.blue : 0U));
+        OA_CHECK(static_cast<uint32_t>(flash.left) == now(left_offset, c.console_changes_left));
+        OA_CHECK(static_cast<uint32_t>(flash.wait) == now(wait_offset, c.console_wait));
+        // The window is painted again with each change.
+        OA_CHECK(changed == (c.call_count == 2));
+    }
+}
+
+void check_keys() {
+    using namespace oa::test::map_move;
+    constexpr uint32_t left = 0x193, up = 0x194, right = 0x195, down = 0x196;
+    std::size_t arrows = 0;
+    for (const MapKeyCase& c : map_key_cases) {
+        const uint32_t key = c.event_code;
+        if (key == 'C' || key == 'c')
+            continue; // meta_dialogue_test has those
+        MapPlace view = seen_from(c);
+        const bool moved = step_view(
+            sized(c),
+            view,
+            (key == right) - (key == left),
+            (key == down) - (key == up),
+            std::bit_cast<float>(c.console_speed)
+        );
+        ++arrows;
+        OA_CHECK(moved == (c.call_count != 0));
+        if (moved)
+            check_move(map_key_changes, map_key_calls, c, view, moved);
+        else
+            OA_CHECK(view == seen_from(c));
+    }
+    OA_CHECK(arrows == 80);
+}
+
+/// Checks one tint case: the window's picture after it, over the window's own fill.
+template <typename Case, typename Changes>
+void check_tint(const Case& c, const Changes& changes, int8_t window_buffer) {
+    PaintedMap map = sized(c);
+    const std::string_view name = c.name;
+    if (map.width == 20)
+        for (const char* row : kShape)
+            for (const uint16_t pixel : words(row))
+                map.pixels.push_back(pixel);
+    else
+        map.pixels.assign(static_cast<std::size_t>(map.width) * map.height, 0x8484);
+    if (name.find("left") != std::string_view::npos)
+        map.pixels[415] = 0xff20;
+    constexpr uint16_t untouched = 0xeeee;
+    ColourPicture window;
+    window.width = static_cast<int32_t>(c.console_view_width);
+    window.height = static_cast<int32_t>(c.console_view_height);
+    window.pixels.assign(static_cast<std::size_t>(window.width) * window.height, untouched);
+    std::vector<uint16_t> wanted = window.pixels;
+    for (uint32_t i = c.first_change; i < c.first_change + c.change_count; ++i) {
+        const auto& changed = changes[i];
+        OA_CHECK(changed.buffer == window_buffer);
+        const uint32_t shift = 8 * (changed.offset % 2);
+        uint16_t& pixel = wanted[changed.offset / 2];
+        pixel = static_cast<uint16_t>((pixel & ~(0xff << shift)) | changed.value << shift);
+    }
+    Territory territory;
+    territory.fire_x = static_cast<int32_t>(c.territory_fire_x);
+    territory.fire_y = static_cast<int32_t>(c.territory_fire_y);
+    tint_territory(
+        window, map, seen_from(c), territory, {c.console_red, c.console_green, c.console_blue}
+    );
+    if (window.pixels != wanted)
+        std::fprintf(stderr, "%s\n", c.name);
+    OA_CHECK(window.pixels == wanted);
+}
+
 } // namespace
 
 int main() {
+    using namespace oa::test::map_move;
+    for (const TintTerritoryCase& c : tint_territory_cases)
+        check_tint(c, tint_territory_changes, tint_territory_window);
+    for (const TintBelowCase& c : tint_below_cases)
+        check_tint(c, tint_below_changes, tint_below_window);
+    check_pan();
+    check_flash();
+    check_keys();
     check_aim();
     check_press();
     check_small_map();

@@ -27,6 +27,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdlib>
 #include <cstring>
 #include <cstdio>
 #include <iostream>
@@ -90,6 +91,8 @@ constexpr OnlineScreen session_screens[] = {
     {"bywarconsole", "bywarconsole"},
     {"bywarplayerpagedialogue", "bywarplayerpagedialogue"},
     {"bypagemessagedialogue", "bypagemessagedialogue"},
+    {"rc1line", "rc1line"},
+    {"rc2line", "rc2line"},
     {"rc3line", "rc3line"},
     {"bygatheringcreatedialogue", "bygatheringcreatedialogue"},
     {"byviewgatheringdialogue", "byviewgatheringdialogue"},
@@ -169,6 +172,8 @@ bool is_entry(const Widget& w) {
 
 /// The longest time between the two presses of a double click.
 constexpr auto double_click = 500ms;
+/// The farthest the pointer moves between them, in columns and in rows.
+constexpr int double_click_reach = 2;
 
 /// The alignment of a sentence that wraps and stands in the middle of its box.
 constexpr int32_t wrapped = 0x10;
@@ -319,6 +324,17 @@ struct Screens::State {
         reply = response;
     }
 
+    /// Notes a primary press on none of a dialogue's controls.
+    /// @return true when it is the second press of a double click
+    bool pressed_off_again(int x, int y) {
+        const OffPress now{x, y, std::chrono::steady_clock::now()};
+        const bool twice = last_off && now.when - last_off->when <= double_click &&
+                           std::abs(x - last_off->x) <= double_click_reach &&
+                           std::abs(y - last_off->y) <= double_click_reach;
+        last_off = twice ? std::nullopt : std::optional(now);
+        return twice;
+    }
+
     /// Tells whether a sentence box is showing over the others.
     bool on_message() const {
         return screen == question || screen == notice_page || screen == consent;
@@ -376,6 +392,14 @@ struct Screens::State {
     gui::panel::Caret caret{};
     int last_row{-1};
     std::chrono::steady_clock::time_point clicked{};
+
+    /// A primary press on none of a dialogue's controls.
+    struct OffPress {
+        int x{}, y{};
+        std::chrono::steady_clock::time_point when{};
+    };
+
+    std::optional<OffPress> last_off{}; ///< the last one, unless it ended a double click
     int32_t found{};
     Recordings recordings_list;
     HostedGame hosted{};
@@ -2115,8 +2139,10 @@ void Screens::hover(int x, int y) {
                 help = w.help.text.text, name = w.name.text;
         if (auto* line = find(s.active(), "HelpText"))
             caption(*line, help);
-        if (auto* shown = s.dialogue())
+        if (auto* shown = s.dialogue()) {
             shown->pointed(s.active(), std::string(name));
+            shown->moved(s.active(), x, y);
+        }
         return;
     }
     if (current() != recordings && current() != connection)
@@ -2175,7 +2201,12 @@ Action Screens::pointer(int x, int y, bool down, bool secondary) {
     auto* shown = s.on_dialogue() ? s.dialogue() : nullptr;
     if (down) {
         if (shown && hit == absent) {
-            shown->pressed_away(s.active(), x, y, secondary);
+            if (secondary)
+                s.last_off.reset();
+            if (!secondary && s.pressed_off_again(x, y))
+                shown->pressed_twice(s.active(), x, y);
+            else
+                shown->pressed_away(s.active(), x, y, secondary);
             static_cast<void>(follow_dialogue());
             s.held = absent;
             return Action::none;
@@ -2184,6 +2215,7 @@ Action Screens::pointer(int x, int y, bool down, bool secondary) {
             s.held = absent;
             return Action::none;
         }
+        s.last_off.reset();
         s.held = hit;
         s.held_secondary = secondary;
         return Action::none;
@@ -2233,6 +2265,13 @@ Action Screens::key(int32_t code) {
     auto& s = *state_;
     if (s.on_message())
         return activate(s.message_key(code));
+    if (auto* shown = s.on_dialogue() ? s.dialogue() : nullptr) {
+        const int32_t taken = code >= ' ' && code < 127 ? code : toolkit_key(code);
+        if (taken != 0 && shown->key(s.active(), taken)) {
+            static_cast<void>(follow_dialogue());
+            return Action::none;
+        }
+    }
     if (current() == search && code == escape) {
         s.back();
         return Action::dismiss;

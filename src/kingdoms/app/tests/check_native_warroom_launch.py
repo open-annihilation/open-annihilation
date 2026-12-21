@@ -73,6 +73,8 @@ PLAY = (560, 430)
 READY = (76, 69)
 CHAT = (150, 378)
 LEAVE_FRAME = 600
+# The box that tells a new player of the Crusades is closed well before that.
+TOLD_FRAME = 500
 # Frame 600 comes ten seconds in at the player's pace. A search that held
 # each frame for a second would take minutes to reach it.
 LEAVE_SECONDS = 45
@@ -368,7 +370,8 @@ def play_leave(args):
     """A joiner that leaves while searching stays out of the room its host then opens."""
     began = time.monotonic()
     joiner = start_side(
-        args, "leave", "join", frames=2400, steps={LEAVE_FRAME: key(*ESCAPE)}, headless=False
+        args, "leave", "join", frames=2400, steps={TOLD_FRAME: key(*ESCAPE), LEAVE_FRAME: key(*ESCAPE)},
+        headless=False
     )
     host = None
     try:

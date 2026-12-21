@@ -17,6 +17,8 @@
 #include "oa/test/scratch_directory.hpp"
 
 #include <algorithm>
+#include <chrono>
+#include <thread>
 #include <utility>
 #include <cstdio>
 #include <cstring>
@@ -585,7 +587,7 @@ mp::Session settings() {
 }
 
 /// An online session's dialogue that shows what the test names.
-struct NamedDialogue final : mp::WarRoomDialogue {
+struct NamedDialogue : mp::WarRoomDialogue {
     std::string_view name{};
     mp::DialoguePicture picture{};
     mp::DialogueNotice notice{};
@@ -835,6 +837,85 @@ void war_room_lists(oa::AssetStore& store) {
     OA_CHECK(screens.update() && screens.current() == "byupdateconsole");
     dialogue.leaving = true;
     OA_CHECK(screens.update() && screens.current() == "selectgame" && !screens.in_war_room());
+}
+
+/// A dialogue that notes the pointer, the presses beside its controls and the keys.
+struct MapDialogue final : NamedDialogue {
+    std::vector<std::string> seen{};
+    int32_t kept_key{}; ///< the one key it takes
+
+    void note(std::string_view what, int32_t x, int32_t y) {
+        seen.push_back(std::string(what) + " " + std::to_string(x) + " " + std::to_string(y));
+    }
+
+    void pressed_away(oa::formats::gui::Widget&, int32_t x, int32_t y, bool secondary) override {
+        note(secondary ? "second" : "press", x, y);
+    }
+
+    void pressed_twice(oa::formats::gui::Widget&, int32_t x, int32_t y) override {
+        note("twice", x, y);
+    }
+
+    void moved(oa::formats::gui::Widget&, int32_t x, int32_t y) override { note("at", x, y); }
+
+    bool key(oa::formats::gui::Widget&, int32_t code) override {
+        seen.push_back("key " + std::to_string(code));
+        return code == kept_key;
+    }
+};
+
+/// A dialogue with a map gets the pointer's place, the double presses beside
+/// its controls, and the keys before its entries do.
+void war_room_map_input(oa::AssetStore& store) {
+    MapDialogue dialogue;
+    auto session = settings();
+    session.context = &dialogue;
+    session.war_room_dialogue = [](void* context) -> mp::WarRoomDialogue* {
+        return static_cast<MapDialogue*>(context);
+    };
+    Screens screens(store, session);
+    OA_CHECK(click(screens, "Boneyards") == Action::online);
+    dialogue.name = "byeditregistrationdialogue";
+    OA_CHECK(screens.update() && screens.current() == dialogue.name);
+    using Seen = std::vector<std::string>;
+    const auto taken = [&] { return std::exchange(dialogue.seen, {}); };
+    screens.hover(3, 471);
+    OA_CHECK(taken() == Seen{"at 3 471"});
+
+    const auto press = [&](int x, int y, bool secondary = false) {
+        OA_CHECK(screens.pointer(x, y, true, secondary) == Action::none);
+        OA_CHECK(screens.pointer(x, y, false, secondary) == Action::none);
+        std::erase_if(dialogue.seen, [](const auto& line) { return line.starts_with("at "); });
+        return dialogue.seen.empty() ? std::string{} : taken().front();
+    };
+    // Two presses in one place are a double click, and the third begins another.
+    OA_CHECK(press(5, 5) == "press 5 5" && press(6, 5) == "twice 6 5");
+    OA_CHECK(press(6, 5) == "press 6 5" && press(6, 5) == "twice 6 5");
+    // Not in two places, nor with the other button or a control between them, nor late.
+    OA_CHECK(press(5, 5) == "press 5 5" && press(5, 9) == "press 5 9");
+    OA_CHECK(press(5, 9, true) == "second 5 9" && press(5, 9, true) == "second 5 9");
+    OA_CHECK(press(5, 9) == "press 5 9");
+    const auto& entry = screens.controls()[index_of(screens, "ChangePassword")];
+    OA_CHECK(press(entry.x + 2, entry.y + 2).empty());
+    OA_CHECK(press(5, 9) == "press 5 9");
+    std::this_thread::sleep_for(600ms);
+    OA_CHECK(press(5, 9) == "press 5 9");
+
+    // The dialogue has each key first; one it takes is not typed.
+    dialogue.kept_key = 's';
+    type(screens, "as");
+    constexpr int32_t left_arrow = 0x40000050;
+    OA_CHECK(screens.key(left_arrow) == Action::none);
+    const int32_t left = oa::kingdoms::ui::gui::toolkit_rules::keys().left;
+    OA_CHECK(taken() == (Seen{"key 97", "key 115", "key " + std::to_string(left)}));
+    OA_CHECK(screens.controls()[index_of(screens, "ChangePassword")].edit_text.text == "a");
+
+    // Each menu of the Crusades' map opens as its installed panel.
+    for (const std::string_view menu : {"rc1line", "rc2line", "rc3line"}) {
+        dialogue.name = menu;
+        OA_CHECK(screens.update() && screens.current() == menu);
+        OA_CHECK(screens.controls().size() == static_cast<std::size_t>(menu[2] - '0'));
+    }
 }
 
 /// Words wider than their list take more rows, none of them lost, and none can be chosen.
@@ -4124,6 +4205,7 @@ int main(int argc, char** argv) {
         navigation(store);
         war_room_dialogues(store);
         war_room_lists(store);
+        war_room_map_input(store);
         war_room_wrapped_list(store);
         war_room_panel_files(store);
         entry_lengths(store);

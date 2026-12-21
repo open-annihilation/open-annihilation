@@ -3,6 +3,7 @@
 
 # The Darien Crusades' meta console, its leave box and its war room views.
 add_library(oa-boneyards-kingdoms-ui-screens-by-meta
+  src/capture_scale.cpp
   src/map_view.cpp
   src/meta_console.cpp)
 add_library(oa::boneyards::kingdoms_ui_screens_by_meta ALIAS oa-boneyards-kingdoms-ui-screens-by-meta)
@@ -10,7 +11,7 @@ target_include_directories(oa-boneyards-kingdoms-ui-screens-by-meta PUBLIC inclu
 target_link_libraries(oa-boneyards-kingdoms-ui-screens-by-meta
   PUBLIC oa-boneyards-screens oa-boneyards-kingdoms-crusades
     oa-kingdoms-ui-screens-multiplayer-dialogue
-  PRIVATE oa-kingdoms-ui-gui oa-formats-gui oa-options)
+  PRIVATE oa-base-game-loop oa-base-rand15 oa-kingdoms-ui-gui oa-formats-gui oa-options)
 target_compile_features(oa-boneyards-kingdoms-ui-screens-by-meta PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
@@ -35,7 +36,13 @@ if(BUILD_TESTING)
   target_link_libraries(oa-boneyards-kingdoms-meta-map-view-test
     PRIVATE oa-boneyards-kingdoms-ui-screens-by-meta oa-test-support oa-options)
   add_test(NAME boneyards-kingdoms-meta-map-view COMMAND oa-boneyards-kingdoms-meta-map-view-test)
+  add_executable(oa-boneyards-kingdoms-meta-capture-scale-test tests/capture_scale_test.cpp)
+  target_include_directories(oa-boneyards-kingdoms-meta-capture-scale-test PRIVATE src)
+  target_link_libraries(oa-boneyards-kingdoms-meta-capture-scale-test
+    PRIVATE oa-boneyards-kingdoms-ui-screens-by-meta oa-test-support oa-options)
+  add_test(NAME boneyards-kingdoms-meta-capture-scale COMMAND oa-boneyards-kingdoms-meta-capture-scale-test)
   add_executable(oa-boneyards-kingdoms-meta-dialogue-test tests/meta_dialogue_test.cpp)
+  target_include_directories(oa-boneyards-kingdoms-meta-dialogue-test PRIVATE src)
   target_link_libraries(oa-boneyards-kingdoms-meta-dialogue-test
     PRIVATE oa-boneyards-kingdoms-ui-screens-by-meta oa-formats-gui oa-formats-hpi
       oa-test-support oa-options)

@@ -6,6 +6,7 @@
 #include "map_view.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 
 namespace oa::boneyards::kingdoms_ui_screens_by_meta {
@@ -19,6 +20,40 @@ using kingdoms_crusades::PaintedMap;
 constexpr uint32_t kSelectedTint[3] = {7, 2, 16};
 /// Rows the window stops short of the map's bottom.
 constexpr int32_t kBottomMargin = 5;
+
+/// Pixels from the panel's edges that move the map window.
+constexpr int32_t kPanEdge = 20;
+/// What each tick at an edge adds to the speed.
+constexpr float kPanGrowth = 0.1F;
+/// Ticks' worth of pixels one arrow key moves the window.
+constexpr int32_t kKeySteps = 5;
+/// Ticks the tint stays on in a flash.
+constexpr int32_t kLitTicks = 20;
+/// The farthest a territory's fire is from the window while it is tinted.
+constexpr int32_t kTintReach = 200;
+/// The map's border, where a territory ends.
+constexpr uint16_t kBorder = 0xff20;
+
+/// Moves one side of the window's place back or on, when the whole pixels of
+/// the step fit on the map.
+///
+/// @param[in,out] at the place along this axis
+/// @param way -1 back, 1 on, 0 to stay
+/// @param step pixels, of which the fraction counts too
+/// @param whole the step in whole pixels
+/// @param last the first place the window cannot reach
+/// @return true when it moved
+bool move_side(int32_t& at, int32_t way, double step, int32_t whole, int32_t last) noexcept {
+    if (way == 0 || (way < 0 ? at < whole : at + whole >= last))
+        return false;
+    at = static_cast<int32_t>(at + way * step);
+    return true;
+}
+
+/// Tells whether a window along one axis reaches near a territory's fire.
+bool near_fire(int32_t fire, int32_t view, int32_t extent) noexcept {
+    return fire - kTintReach <= view + extent && view <= fire + kTintReach;
+}
 
 /// Returns the territory noted for a pixel; none past the painted map.
 uint16_t noted(const PaintedMap& map, int32_t x, int32_t y) noexcept {
@@ -59,6 +94,88 @@ std::optional<MapPlace> aim_view(const PaintedMap& map, MapPlace frame, MapPlace
             map.height - kMapWindowHeight - kBottomMargin
         ),
     };
+}
+
+bool pan_view(const PaintedMap& map, MapPlace& view, MapPlace pointer, float& speed) noexcept {
+    const auto side = [](int32_t at, int32_t extent) {
+        return at < kPanEdge ? -1 : at >= extent - kPanEdge ? 1 : 0;
+    };
+    const auto whole = static_cast<int32_t>(speed);
+    const bool across =
+        move_side(view.x, side(pointer.x, kPanelWidth), speed, whole, map.width - kMapWindowWidth);
+    const bool down = move_side(
+        view.y, side(pointer.y, kPanelHeight), speed, whole, map.height - kMapWindowHeight
+    );
+    speed = across || down ? speed + kPanGrowth : kFirstPanSpeed;
+    return across || down;
+}
+
+bool step_view(
+    const PaintedMap& map, MapPlace& view, int32_t across, int32_t down, float speed
+) noexcept {
+    const double step = static_cast<double>(speed) * kKeySteps;
+    const int32_t whole = static_cast<int32_t>(speed) * kKeySteps;
+    // Up alone counts the fraction of the step: the row it needs is the next whole one.
+    const int32_t rows = down < 0 ? static_cast<int32_t>(std::ceil(step)) : whole;
+    const bool moved_across = move_side(view.x, across, step, whole, map.width - kMapWindowWidth);
+    return move_side(view.y, down, step, rows, map.height - kMapWindowHeight) || moved_across;
+}
+
+bool step_flash(MapFlash& flash) noexcept {
+    if (flash.kept || flash.left == 0)
+        return false;
+    if (flash.wait != 0) {
+        --flash.wait;
+        return false;
+    }
+    flash.lit = flash.left % 2 == 0;
+    if (flash.lit)
+        flash.wait = kLitTicks;
+    --flash.left;
+    return true;
+}
+
+void tint_territory(
+    ColourPicture& window,
+    const PaintedMap& map,
+    MapPlace view,
+    const kingdoms_crusades::Territory& territory,
+    MapTint tint
+) {
+    if (tint == MapTint{} || !near_fire(territory.fire_x, view.x, kMapWindowWidth) ||
+        !near_fire(territory.fire_y, view.y, kMapWindowHeight))
+        return;
+    constexpr uint16_t white = 0xffff;
+    // The walk goes down as far as the row before the map's last.
+    const kingdoms_crusades::RunWalk walk{map.width, map.height, map.height - 1, false};
+    const auto runs = kingdoms_crusades::joined_runs(
+        walk, territory.fire_x, territory.fire_y, [&](std::size_t place) {
+            return map.pixels[place] != kBorder && map.pixels[place] != white;
+        }
+    );
+    const auto brighter = [](uint32_t channel, uint8_t more) {
+        return static_cast<uint8_t>(std::min<uint32_t>((channel & 0x1f) * 8 + more, 0xff));
+    };
+    for (const auto& run : runs) {
+        const int32_t row = run.y - view.y;
+        if (row < 0 || row >= window.height)
+            continue;
+        const int32_t first = std::max(run.left, view.x);
+        const int32_t end = std::min(run.right, view.x + window.width);
+        for (int32_t column = first; column < end; ++column) {
+            const auto place = [](int32_t y, int32_t width, int32_t x) {
+                return static_cast<std::size_t>(y) * static_cast<std::size_t>(width) +
+                       static_cast<std::size_t>(x);
+            };
+            const uint32_t colour = map.pixels[place(run.y, map.width, column)];
+            window.pixels[place(row, window.width, column - view.x)] =
+                kingdoms_crusades::picture_colour16(
+                    brighter(colour >> 10, tint.red),
+                    brighter(colour >> 5, tint.green),
+                    brighter(colour, tint.blue)
+                );
+        }
+    }
 }
 
 MapPlace on_small_map(const PaintedMap& map, MapPlace at) noexcept {

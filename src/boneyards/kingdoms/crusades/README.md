@@ -15,11 +15,11 @@ Target `oa-boneyards-kingdoms-crusades`, header `oa/boneyards/kingdoms_crusades.
 
 ## Entry points
 
-- `load_crusades_data` loads the definition, the allegiance pictures, the crest pictures, the side shields and the frame of the map window from an installation and paints the map.
+- `load_crusades_data` loads the definition, the allegiance pictures, the crest pictures, the side shields, the frame of the map window and the capture scale's mask from an installation and paints the map.
 - `apply_answer` takes one answer or event of the Crusades service into the data. New owners repaint the map; the crest numbers of a recon or history answer are painted.
 - `opening_territory` chooses the territory the map opens on.
 - `load_darien_definition` reads the definition through the shared record reader; `find_territory` and `territory_id_less` locate and order territories.
-- `paint_territory_map` and `fill_territory` paint the map; `picture_colour16` converts a palette colour to its 16-bit colour.
+- `paint_territory_map` and `fill_territory` paint the map; `picture_colour16` converts a palette colour to its 16-bit colour. `joined_runs` finds the pixels joined to a point, for the fill and for the console's tint.
 - `crest_from_number`, `draw_crest_layer` and `paint_crest` read and paint a crest.
 - In `kingdoms_crusades_movies.hpp`: `read_movie_file` reads one replay file into the replay so far and `replay_address` names each file's address; `MoviePlayback` plays the replay at its own speed; `MovieMap` paints and fills the small maps; `draw_movie_lines`, `draw_movie_shields`, `draw_movie_veil` and `draw_movie_flash` age and draw the screens' pieces as requests of the display; `restore_movie_marks` undoes one fill's marks; `MovieDialogues` shows the turn movie, the replay viewer and the end-of-war screen as War Room dialogues, advancing on the session's clock, and downloads a replay's files through the session's service.
 - `crusades_rect_x_or_width` and `crusades_rect_y_or_height` give a painted frame's edge or size for a corner mode.

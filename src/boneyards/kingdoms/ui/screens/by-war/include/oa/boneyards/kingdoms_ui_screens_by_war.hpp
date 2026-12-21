@@ -37,7 +37,8 @@ class WarConsole final : public oa::kingdoms::ui::screens_multiplayer::WarRoomDi
     /// Opens the console and asks for the chat areas and the player's first gathering.
     ///
     /// @param service the online client's calls, copied
-    /// @param session the player's session record
+    /// @param session the player's session record; its area is the one whose
+    ///        gathering the player enters, the first when it is 0
     /// @param profiles the session's profile dialogues, which a person's menu
     ///        opens; kept until close()
     /// @param battles the session's battles, whose window is the console's
@@ -45,12 +46,14 @@ class WarConsole final : public oa::kingdoms::ui::screens_multiplayer::WarRoomDi
     /// @param gatherings the session's gathering, locator and Quick Play
     ///        dialogues, which the console's buttons open; kept until close(),
     ///        which ends them
+    /// @param on_battles true to open on the battles, false on the people
     void open(
         const BoneyardsService& service,
         const SessionRecord& session,
         kingdoms_ui_screens_by_profile::ProfileDialogues& profiles,
         kingdoms_ui_screens_by_battles::BattleDialogues& battles,
-        kingdoms_ui_screens_by_gatherings::Gatherings& gatherings
+        kingdoms_ui_screens_by_gatherings::Gatherings& gatherings,
+        bool on_battles = false
     );
 
     /// Closes the console and forgets what it showed, the Crusades' panels
@@ -87,6 +90,9 @@ class WarConsole final : public oa::kingdoms::ui::screens_multiplayer::WarRoomDi
     /// Takes the answer to entering a gathering.
     /// @param result 0 when the player is in it
     void room_entered(int32_t result);
+
+    /// Returns the area of the gathering the player is in, 0 for none.
+    [[nodiscard]] uint32_t area() const noexcept;
 
     /// Takes a member of the gathering who arrived, changed or left.
     ///

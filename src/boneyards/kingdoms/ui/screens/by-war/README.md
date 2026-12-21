@@ -10,7 +10,9 @@ Target `oa-boneyards-kingdoms-ui-screens-by-war`, header `oa/boneyards/kingdoms_
 - People and Gatherings switch the list at the right. An area opens and closes with a click, and a click on a gathering goes there. A gathering that turns the player away brings them back to the last one.
 - A right click on a gathering opens a menu: its page, entering it, and taking it off the list. Create a Gathering, a gathering's page and its password are [dialogues over the console](../by-gatherings/README.md), as are the locator's search and Quick Play. Locator shows the last search at the right.
 - A right click on a person opens a menu: the profile, which [its own dialogue](../by-profile/README.md) shows over the console, the whisper lock and mute. `+whisper`, `+page`, `+sortpeoplebyname`, `+sortpeoplebyrank` and `+sortpeoplebytime` are typed. The other commands are those of the shared [chat console](../../../../screens/README.md).
-- Whispers are blue, the game's own lines grey and the staff's green.
+- Over the lists stands the gathering's name in lower case after "War Room: ".
+- In the Crusades the console lists the territories' chat areas alone and enters the one it is opened for. A person's picture is that of their rank in the Crusades, ten to a side; a person without a rank has one of the War Room's. By rank, each side counts from its own first picture.
+- Whispers are blue, the game's own lines grey and the staff's green. The Crusades show nobody as staff.
 - A page opens a box. With Reply to Page ticked, OK opens the page dialog addressed to its sender. The horn under the people list opens the same dialog for a page by name.
 - Chat, names and pages take any language the menu's fonts hold.
 - Battles shows the area's battles, which [their own dialogues](../by-battles/README.md) host, join and watch over the console. Going to another area's gathering lists that area's battles.
@@ -32,5 +34,5 @@ The console says what each screen holds and what its controls do. The multiplaye
 
 ## Known limitations
 
-- The news, the help and the Darien Crusades say that they are not in this build.
+- The news and the help say that they are not in this build.
 - News ticker lines are not shown, and there is no filter for bad language.

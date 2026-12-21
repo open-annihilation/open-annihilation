@@ -28,7 +28,7 @@ if(BUILD_TESTING)
   add_library(oa::boneyards::kingdoms_ui_screens_by_war_stage ALIAS oa-boneyards-kingdoms-ui-screens-by-war-stage)
   target_include_directories(oa-boneyards-kingdoms-ui-screens-by-war-stage INTERFACE tests/include)
   target_link_libraries(oa-boneyards-kingdoms-ui-screens-by-war-stage
-    INTERFACE oa-boneyards-kingdoms-warroom oa-kingdoms-app-multiplayer-fixture
+    INTERFACE oa-boneyards-kingdoms-warroom oa-kingdoms-app-multiplayer-fixture oa-platform-preferences
       oa-kingdoms-ui-screens-multiplayer oa-platform-shims oa-test-support)
 
   # The console on the installed screens, over a Rover replay.

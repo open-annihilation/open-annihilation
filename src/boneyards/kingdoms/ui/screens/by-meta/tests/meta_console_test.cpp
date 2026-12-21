@@ -4,8 +4,9 @@
 // The Darien Crusades' meta console on the game's multiplayer screens,
 // driven by a Rover replay through the War Room session: a new and a
 // returning player's welcome, the requests sent on entering, asking and
-// leaving (read from the replay), the settings kept between visits, and
-// every control of the screens shown. Everything is done with the pointer
+// leaving (read from the replay), the settings kept between visits, every
+// control of the screens shown, and a territory's war room with the ranks'
+// pictures of the Crusades. Everything is done with the pointer
 // and the keys.
 
 #include "oa/boneyards/kingdoms_warroom.hpp"
@@ -45,37 +46,40 @@ constexpr std::string_view kContestedHelp =
     "This is a contested territory. This is the only place where battles may be fought. Your "
     "victories and defeats will count for control of this land. Right click on the territory to "
     "battle here. The ~ key will cycle through additional information about the territories.";
+constexpr std::string_view kStandingHelp =
+    "This gives additional information about the contested territory you have selected. The scale "
+    "at the bottom measures how close the territory is from being captured by Honor (green) or "
+    "Terror (brown).";
+constexpr std::string_view kNowReady =
+    "The epic battle of honor and terror, the Darien Crusades, is now ready for action. Come and "
+    "get it!";
 constexpr std::string_view kBegunAnew = "The Darien Crusades has begun anew since your last visit. "
                                         "Click this button to see what you missed.";
 constexpr std::string_view kDarienWelcome = "<Welcome to the Darien Crusades.>";
 constexpr std::string_view kLeaveText =
     "You are about to exit the Darien Crusades.  Are you sure you want to do this?";
 
-// Where the War Room keeps the Boneyards' settings in the player's folder.
-constexpr const char* kSettingsFile = "warroom.conf";
-constexpr std::string_view kSettingPrefix = "open-annihilation.kingdoms.boneyards.";
-
 /// A stage on a replayed session.
 struct Yard : public Replayed, public Stage {
     std::size_t heard{}; ///< the records of the replay already read
 
     /// @param last_darien the war the player's settings remember; empty for a new player
+    /// @param told_of_crusades 1 when the player has been told of the Crusades
     Yard(
         oa::AssetStore& files,
         const char* replay,
         int frames,
         const char* install,
-        std::string_view last_darien = {}
+        std::string_view last_darien = {},
+        std::string_view told_of_crusades = "1"
     )
         : Replayed(
               replay,
               install,
               [&](const std::filesystem::path& folder) {
+                  keep(folder, kToldOfCrusades, told_of_crusades);
                   if (!last_darien.empty())
-                      oa::platform::preferences::save(
-                          folder / kSettingsFile,
-                          {{std::string(kSettingPrefix) + "BYLastDarien", std::string(last_darien)}}
-                      );
+                      keep(folder, "BYLastDarien", last_darien);
               }
           ),
           Stage(
@@ -323,6 +327,8 @@ void check_visits(Yard& yard, bool returning) {
         {"Help", "ok", "The online help is not in this build."},
         {"House", "ok", "House information is not in this build."},
         {"Movie", "ok", "The Darien History download is not in this build."},
+        // The first of the labels pressed tells what they say.
+        {"TName", "ok", kStandingHelp},
     };
     walk(
         yard,
@@ -446,6 +452,200 @@ void check_visits(Yard& yard, bool returning) {
     OA_CHECK(sent_in_order(yard.sent(), {{"command=leave_metagame"}}));
 }
 
+/// The records asked of a territory, without their other fields.
+[[nodiscard]] Rows asked(const Rows& records, int32_t territory) {
+    Rows kinds;
+    for (const auto& record : records) {
+        const auto at = record.find("type=");
+        char id[32];
+        // A record's numbers are in hexadecimal.
+        std::snprintf(id, sizeof id, "terr_id=%x", static_cast<unsigned>(territory));
+        const bool about = holds(record, {"command=terr_info_req", id});
+        if (!about)
+            std::fprintf(stderr, "sent: %s\n", record.c_str());
+        OA_CHECK(about);
+        if (at != std::string::npos)
+            kinds.push_back(record.substr(at + 5, record.find('>', at) - at - 5));
+    }
+    return kinds;
+}
+
+/// Tells whether two lists of rows are the same, and prints the first when not.
+[[nodiscard]] bool same_rows(const Rows& got, const Rows& wanted) {
+    if (got != wanted)
+        for (const auto& row : got)
+            std::fprintf(stderr, "row: %s\n", row.c_str());
+    return got == wanted;
+}
+
+/// A row of the people: its picture's list, that list's sequence and the
+/// picture's number, then the number of the connection's picture.
+struct PersonRow {
+    std::string name{}, file{}, sequence{};
+    int32_t rank{}, latency{};
+    bool operator==(const PersonRow&) const = default;
+};
+
+/// Tells whether the people list shows these rows, and prints it when not.
+[[nodiscard]] bool
+same_people(const std::vector<PersonRow>& got, const std::vector<PersonRow>& wanted) {
+    if (got != wanted)
+        for (const auto& row : got)
+            std::fprintf(
+                stderr,
+                "person: %s %s %s %d %d\n",
+                row.name.c_str(),
+                row.file.c_str(),
+                row.sequence.c_str(),
+                row.rank,
+                row.latency
+            );
+    return got == wanted;
+}
+
+[[nodiscard]] std::vector<PersonRow> people(const Yard& yard) {
+    constexpr std::size_t rank = 2, name = 3, latency = 4, cells = 6;
+    std::vector<PersonRow> found;
+    const auto& all = yard.at("PeopleList").children;
+    for (std::size_t row = 0; row + cells <= all.size(); row += cells) {
+        const Widget& picture = all[row + rank];
+        const Widget& speed = all[row + latency];
+        OA_CHECK(picture.frames.size() == 1 && speed.frames.size() == 1);
+        if (picture.frames.empty() || speed.frames.empty())
+            return found;
+        const auto& shown = picture.frames.front();
+        found.push_back(
+            {all[row + name].texts.front().text.text,
+             shown.gaf.text,
+             shown.sequence.text,
+             shown.frame,
+             speed.frames.front().frame}
+        );
+    }
+    return found;
+}
+
+/// A territory's menus, and its war room: the area joined, the people with
+/// the Crusades' ranks, and the battles.
+void check_war_room(Yard& yard) {
+    constexpr int32_t altus = 8483;
+    const char* const crusades_file = "bymetaplayer\\BYMetaPlayer.tsf";
+    const char* const crusades_ranks = "BYPlayerMetaRankIcons";
+    const Point fire{234, 245}, other{150, 200};
+    OA_CHECK(yard.on("bypagemessagedialogue"));
+    yard.click("Ok");
+    enter(yard);
+    OA_CHECK(yard.on("bymetaconsole"));
+    yard.click(Point{530, 163});
+    (void)yard.sent();
+
+    // Go to Battles on a territory that is not selected: its area's gathering is
+    // entered, the console opens on its battles, and nothing else is asked.
+    yard.click(fire, true);
+    OA_CHECK(yard.on("rc3line"));
+    yard.click("3");
+    yard.step(6);
+    OA_CHECK(yard.on("bymetawarconsole") && yard.at("Battles").state == 1);
+    OA_CHECK(same_rows(yard.rows("BattleList"), {"Siege of Altus"}));
+    OA_CHECK(yard.text("GatheringName") == "War Room: the pillars");
+    Rows records = yard.sent();
+    std::erase_if(records, [](const auto& r) { return r.find("[Crusades") == std::string::npos; });
+    OA_CHECK(same_rows(records, {}));
+    OA_CHECK(yard.kept("BYMetaConsole_LastTerr") == std::to_string(altus));
+
+    // Only the Crusades' areas are listed.
+    yard.click("Gatherings");
+    const auto rooms = yard.rows("ChatRoomList");
+    OA_CHECK(same_rows(rooms, {"Crusade Halls", "Altus", "The Pillars", "5"}));
+
+    // The rank's picture is one of the Crusades' for each side; a player
+    // without a rank has the War Room's second.
+    yard.click("People");
+    yard.step(2);
+    const PersonRow abel{"Abel", crusades_file, crusades_ranks, 12, 0};
+    const PersonRow bruna{"Bruna", crusades_file, crusades_ranks, 19, 1};
+    const PersonRow elsin{"elsin", "png ranks\\BYPlayerRankIcons.tsf", "BYPlayerRankIcons", 1, 1};
+    const PersonRow kirenna{"Kirenna", crusades_file, crusades_ranks, 6, 2};
+    const PersonRow player{"oa_check", crusades_file, crusades_ranks, 15, 0};
+    OA_CHECK(same_people(people(yard), {abel, bruna, elsin, kirenna, player}));
+    // By rank, each side's pictures count from its first.
+    yard.say("+sortpeoplebyrank");
+    yard.step(1);
+    OA_CHECK(same_people(people(yard), {bruna, kirenna, player, abel, elsin}));
+    // Nobody speaks as staff in the Crusades.
+    const auto& lines = yard.at("ChatResults").children;
+    const auto spoken = std::ranges::find_if(lines, [](const Widget& line) {
+        return !line.texts.empty() && line.texts.front().text.text == "elsin: The pillars hold.";
+    });
+    OA_CHECK(spoken != lines.end() && spoken->text_colour.kind == 0);
+
+    // The map comes back with Altus selected, and its menu has two lines.
+    click_on(yard, "GatheringName", "Metagame");
+    yard.step(2);
+    OA_CHECK(yard.on("bymetaconsole") && yard.text("TName") == "Altus");
+    yard.click(Point{530, 163});
+    yard.click(fire, true);
+    OA_CHECK(yard.on("rc2line"));
+    yard.click("1");
+    yard.step(1);
+    const Rows details{"history", "status", "mapinfo", "recon"};
+    OA_CHECK(yard.on("bymetaconsole") && asked(yard.sent(), altus) == details);
+
+    // A territory that a side holds has its details alone.
+    yard.click(Point{328, 331}, true);
+    OA_CHECK(yard.on("rc1line"));
+    yard.click("1");
+    yard.step(1);
+    OA_CHECK(asked(yard.sent(), 8424) == (Rows{"history", "status", "mapinfo"}));
+
+    // Two presses on a territory select it and then ask for its details.
+    yard.step(20);
+    yard.click(fire);
+    OA_CHECK(yard.on("ok") && yard.told() == kContestedHelp);
+    yard.click("Ok");
+    yard.step(20);
+    (void)yard.sent();
+    yard.click(fire);
+    yard.click(fire);
+    yard.step(1);
+    OA_CHECK(
+        yard.on("bymetaconsole") &&
+        asked(yard.sent(), altus) == (Rows{"status", "history", "status", "mapinfo", "recon"})
+    );
+
+    // Entering another by its menu selects it. Its area has no gathering.
+    yard.click(other, true);
+    OA_CHECK(yard.on("rc3line"));
+    yard.click("1");
+    OA_CHECK(yard.text("TName") == "Varro");
+    click_on(yard, "TName", "MetaWarConsole");
+    yard.step(4);
+    OA_CHECK(yard.on("bymetawarconsole") && yard.at("People").state == 1);
+    OA_CHECK(yard.rows("PeopleList").empty());
+    OA_CHECK(yard.kept("BYMetaConsole_LastTerr") == std::to_string(altus));
+
+    // S keeps the territory lit for the next visits.
+    click_on(yard, "GatheringName", "Metagame");
+    yard.step(2);
+    yard.key('s');
+    OA_CHECK(yard.kept("BYMetaConsole_Purpleize") == "1");
+    yard.key('S');
+    OA_CHECK(yard.kept("BYMetaConsole_Purpleize") == "0");
+}
+
+/// A player who was never told of the Crusades is told once, by the first
+/// console, and never again.
+void check_first_visit(Yard& yard) {
+    OA_CHECK(yard.on("bypagemessagedialogue") && yard.told() == kNowReady);
+    OA_CHECK(yard.kept("BYGoPlayTheMetaGame") == "1");
+    yard.click("Ok");
+    read_pages(yard);
+    enter(yard);
+    click_on(yard, "TName", "MetaWarConsole");
+    yard.step(4);
+    OA_CHECK(yard.on("bymetawarconsole"));
+}
+
 /// Back on the meta console itself leaves the Boneyards.
 void check_back(Yard& yard) {
     OA_CHECK(yard.on("bypagemessagedialogue"));
@@ -493,6 +693,14 @@ int main() {
     {
         Yard leaving(store, kReplay, 16, folder.c_str());
         check_back(leaving);
+    }
+    {
+        Yard fighting(store, kReplay, 16, folder.c_str());
+        check_war_room(fighting);
+    }
+    {
+        Yard stranger(store, kReplay, 16, folder.c_str(), "", "0");
+        check_first_visit(stranger);
     }
     return oa::test::check_exit_status();
 }

@@ -252,8 +252,18 @@ class WarRoomSession {
     void close_meta();
     /// Builds the War Room console again, on the Crusades' panels or the War Room's.
     ///
-    /// @param crusades true for the Crusades' war room
-    void reopen_console(bool crusades);
+    /// @param crusades true for the Crusades' war room, in the chat area of
+    ///     the territory selected
+    /// @param on_battles true to open it on the battles
+    void reopen_console(bool crusades, bool on_battles = false);
+    /// Tells of the Crusades in the console's message box, once for a player
+    /// whose settings can remember it.
+    void tell_of_crusades();
+    /// Passes the console the answer to entering a gathering. In the Crusades'
+    /// war room its territory is selected and remembered for the next visit.
+    ///
+    /// @param result 0 when the player is in it
+    void on_room_entered(int32_t result);
     /// Keeps a launch reply's result and refusal text, and stores an
     /// accepted launch with this session's login name.
     ///
@@ -319,9 +329,8 @@ class WarRoomSession {
     kingdoms_ui_screens_by_war::WarConsole console_{};
     kingdoms_ui_screens_by_gatherings::Gatherings gatherings_{};
     kingdoms_ui_screens_by_meta::MetaConsole meta_{};
-    bool in_meta_{};          ///< the player is in the Crusades
-    bool crusades_war_{};     ///< the Crusades' war room stands over the meta console
-    bool console_crusades_{}; ///< the console is open on the Crusades' panels
+    bool in_meta_{};      ///< the player is in the Crusades
+    bool crusades_war_{}; ///< the Crusades' war room stands over the meta console
     FrontDialogue over_console_{battles_, console_}; ///< a battle's dialogues over the console
     /// The gathering dialogues over the battles and the console.
     FrontDialogue gathering_front_{gatherings_, over_console_};

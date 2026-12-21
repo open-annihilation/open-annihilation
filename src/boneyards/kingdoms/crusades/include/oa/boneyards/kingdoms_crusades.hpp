@@ -13,6 +13,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -232,6 +233,35 @@ struct PaintedMap : ColourPicture {
     std::vector<uint16_t> territories{};
 };
 
+/// One run of joined pixels of a row.
+struct MapRun {
+    int32_t y{};     ///< the row
+    int32_t left{};  ///< the first column
+    int32_t right{}; ///< the column past the last one
+    friend bool operator==(const MapRun&, const MapRun&) = default;
+};
+
+/// How a walk over a map's pixels goes from one run to the next.
+struct RunWalk {
+    int32_t width{};   ///< columns of the map
+    int32_t height{};  ///< rows of the map
+    int32_t down_to{}; ///< the walk goes down to no row from this one on
+    bool slants{};     ///< goes up and down one column left of each run too
+};
+
+/// Finds every pixel joined to a point, in whole runs.
+///
+/// From each run the walk goes up and down at every column of it.
+///
+/// @param walk the map's size and the walk's bounds
+/// @param x column the walk starts at
+/// @param y row the walk starts at
+/// @param inside tells whether the pixel at a place, counted row first, belongs
+/// @return the runs, the first one the point's; none when the point does not belong
+[[nodiscard]] std::vector<MapRun> joined_runs(
+    const RunWalk& walk, int32_t x, int32_t y, const std::function<bool(std::size_t)>& inside
+);
+
 /// Paints one territory's interior from a point inside it.
 ///
 /// Every interior pixel reached takes the colour the side's picture has at
@@ -330,6 +360,7 @@ struct CrusadesData {
     PaintedMap painted{};           ///< painted map, current for the owners
     CrestPictures crests{};         ///< pictures the house crests are made of
     CrestSheet map_frame{};         ///< frame of the map window on the small map
+    IndexedPicture scale_mask{};    ///< picture laid over the capture scale's flames
     IndexedPicture honor_shield{};  ///< shield of the Order of Honor
     IndexedPicture terror_shield{}; ///< shield of the Council of Terror
 };
@@ -339,8 +370,9 @@ struct CrusadesData {
 ///
 /// The definition, the allegiance pictures and the side shields are files of
 /// `Boneyards/Metagame` (the same names in lower case are tried second); the
-/// crest pictures are the installation's `Anims/BYC_*.gaf`. A shield or crest
-/// picture that is missing stays empty and does not stop the map.
+/// crest pictures are the installation's `Anims/BYC_*.gaf`, and the capture
+/// scale's mask is `Anims/spectralHL.png`. A shield, crest or mask that is
+/// missing stays empty and does not stop the map.
 ///
 /// @param install_dir installation folder
 /// @param[out] data loaded data; untouched when loading fails

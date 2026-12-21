@@ -10,6 +10,7 @@
 #include "oa/kingdoms/ui/gui/window_record.hpp"
 
 #include <algorithm>
+#include <iterator>
 #include <utility>
 
 namespace oa::kingdoms::ui::gui::panel {
@@ -18,6 +19,9 @@ using formats::gui::Kind;
 using formats::gui::Widget;
 
 namespace {
+
+/// The shade under a menu's lines.
+constexpr std::string_view kMenuShade = "MenuShade";
 
 /// Returns the slider that follows a list.
 std::span<Widget> bar_after(Widget& root, std::size_t place) {
@@ -95,6 +99,55 @@ void offset(Widget& w, int32_t dx, int32_t dy) {
     w.y += dy;
     for (auto& child : w.children)
         offset(child, dx, dy);
+}
+
+void fill_menu(Widget& root, int32_t x, int32_t y, std::span<const std::string> captions) {
+    constexpr int32_t screen_width = 640, screen_height = 480;
+    offset(
+        root,
+        std::min(x, screen_width - root.width) - root.x,
+        std::min(y, screen_height - root.height) - root.y
+    );
+    int number = 0;
+    for (const std::string& words : captions) {
+        Widget* line = find(root, std::to_string(++number));
+        if (line == nullptr)
+            continue;
+        line->frames.clear();
+        line->sounds.resize(1);
+        line->sounds.front().name.text = "menubutton.wav";
+        Widget text;
+        text.kind = Kind::static_widget;
+        text.name.text = words;
+        text.x = line->x;
+        text.y = line->y;
+        text.width = line->width;
+        text.height = line->height;
+        text.font.name.text = "Times New Roman (100).gaf";
+        constexpr int32_t middle = 0;
+        caption(text, words, middle);
+        root.children.push_back(std::move(text));
+    }
+    Widget shade;
+    shade.kind = Kind::framed_window;
+    shade.name.text = kMenuShade;
+    shade.fill_client = 1;
+    constexpr int32_t plain_colour = 3; // red, green, blue and opacity
+    shade.colour.kind = plain_colour;
+    constexpr int32_t parts[] = {0x50, 100, 0x5a, 100};
+    std::ranges::copy(parts, std::begin(shade.colour.component));
+    root.children.insert(root.children.begin(), std::move(shade));
+}
+
+void point_at_line(Widget& root, std::string_view name) {
+    Widget* shade = find(root, kMenuShade);
+    const Widget* line = name.empty() ? nullptr : find(root, name);
+    if (shade == nullptr)
+        return;
+    shade->x = line != nullptr ? line->x : root.x;
+    shade->y = line != nullptr ? line->y : root.y;
+    shade->width = line != nullptr ? line->width : 0;
+    shade->height = line != nullptr ? line->height : 0;
 }
 
 void type(Widget& entry, int32_t key, std::size_t limit, Caret& caret) {

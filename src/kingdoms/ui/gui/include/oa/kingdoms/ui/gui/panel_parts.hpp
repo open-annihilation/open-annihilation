@@ -81,6 +81,23 @@ void flatten(formats::gui::Widget& root);
 /// @param dy rows down
 void offset(formats::gui::Widget& w, int32_t dx, int32_t dy);
 
+/// Makes a panel the menu a press opens: at the pointer but on the screen,
+/// its lines words alone, and a shade under them for the line pointed at.
+///
+/// @param[in,out] root the installed panel, its lines named "1", "2" and so on
+/// @param x the pointer's column on the 640 by 480 screen
+/// @param y the pointer's row
+/// @param captions the lines' words, from the first line down
+void fill_menu(
+    formats::gui::Widget& root, int32_t x, int32_t y, std::span<const std::string> captions
+);
+
+/// Shades the line of a menu under the pointer.
+///
+/// @param[in,out] root a panel fill_menu made a menu
+/// @param name the line's name; empty for no line
+void point_at_line(formats::gui::Widget& root, std::string_view name);
+
 /// The caret of the entry typed in last.
 struct Caret {
     std::string text{}; ///< the text it stands in

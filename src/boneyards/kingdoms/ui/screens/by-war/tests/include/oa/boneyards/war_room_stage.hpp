@@ -12,6 +12,7 @@
 #include "oa/kingdoms/app/multiplayer_fixture.hpp"
 #include "oa/kingdoms/ui/screens_multiplayer.hpp"
 #include "oa/platform/files.hpp"
+#include "oa/platform/preferences.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/scratch_directory.hpp"
 
@@ -238,6 +239,24 @@ struct Stage {
     }
 };
 
+// Where the War Room keeps the Boneyards' settings in the player's folder,
+// and the one that says the player has been told of the Crusades.
+inline constexpr const char* kSettingsFile = "warroom.conf";
+inline constexpr std::string_view kSettingPrefix = "open-annihilation.kingdoms.boneyards.";
+inline constexpr std::string_view kToldOfCrusades = "BYGoPlayTheMetaGame";
+
+/// Writes one of the Boneyards' settings, keeping the others.
+///
+/// @param folder the player's folder
+/// @param name the setting
+/// @param value what it is set to
+inline void
+keep(const std::filesystem::path& folder, std::string_view name, std::string_view value) {
+    auto kept = oa::platform::preferences::load(folder / kSettingsFile);
+    kept[std::string(kSettingPrefix) + std::string(name)] = value;
+    oa::platform::preferences::save(folder / kSettingsFile, kept);
+}
+
 /// The session a replay answers, which feeds its console as the game does.
 struct Replayed {
     std::filesystem::path home{oa::test::make_scratch_directory("oa-kingdoms-war-room")};
@@ -245,12 +264,14 @@ struct Replayed {
 
     /// @param replay the replay's file
     /// @param install the installed game's folder; null for a session without one
-    /// @param prepare writes what the player's folder holds beforehand
+    /// @param prepare writes what the player's folder holds beforehand; it
+    ///     holds that the player has been told of the Crusades
     explicit Replayed(
         const char* replay,
         const char* install = nullptr,
         const std::function<void(const std::filesystem::path&)>& prepare = {}
     ) {
+        keep(home, kToldOfCrusades, "1");
         if (prepare)
             prepare(home);
         SessionConfig config;

@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdlib>
 #include <deque>
 #include <iterator>
 #include <optional>
@@ -57,7 +58,6 @@ constexpr std::string_view kBattleList = "BattleList";
 constexpr std::size_t kOwnLists = 3; ///< the chat, the people and the gatherings
 constexpr std::string_view kChatEntry = "ChatEntry";
 constexpr std::string_view kReplyCaption = "ReplyCaption";
-constexpr std::string_view kMenuShade = "MenuShade";
 
 constexpr const char* kTextFont = "Times New Roman (100).gaf";
 constexpr const char* kShadowFont = "B_Times New Roman (100).gaf";
@@ -67,11 +67,13 @@ constexpr const char* kWelcome = "<Welcome to the TA Kingdoms Boneyards OPEN BET
                                  "the lower right hand corner of the screen if you get stuck.>";
 constexpr const char* kCrusadesWelcome = "<Welcome to the Darien Crusades.>";
 constexpr const char* kNoRoomTitle = "War Room";
+constexpr const char* kTitleStart = "War Room: ";
 constexpr const char* kUnknownName = "UNK";
 constexpr const char* kReplyName = "<Reply to Page>";
 
-/// The chat areas the War Room lists are those with this bit of their id clear.
-constexpr uint32_t kOtherAreas = 0x2000;
+/// The bit of a chat area's id that is set for the Crusades' territories and
+/// clear for the War Room's areas. Each room lists its own.
+constexpr uint32_t kCrusadesAreas = 0x2000;
 /// The area of the gatherings everybody can enter.
 constexpr uint32_t kFirstArea = 1;
 
@@ -94,15 +96,21 @@ constexpr int32_t kFirstTurn = 3;
 constexpr int32_t kLastTurn = 0x15;
 constexpr uint32_t kTurnMs = 33;
 
-/// Captions: at the left or in the middle, centred between top and bottom.
+/// Captions: at the left, centred between top and bottom.
 constexpr int32_t kLeft = 1;
-constexpr int32_t kMiddle = 0;
-
-/// A colour written as red, green, blue and opacity.
-constexpr int32_t kPlainColour = 3;
 
 constexpr int32_t kNameLimit = 15;
 constexpr int32_t kMessageLimit = 255;
+
+/// How many rank pictures the War Room and the Crusades have, and how many of
+/// the Crusades' are of one side.
+constexpr int32_t kRankPictures = 24;
+constexpr int32_t kCrusadesRankPictures = 20;
+constexpr int32_t kRanksPerSide = 10;
+/// The side whose pictures come first in the Crusades.
+constexpr int32_t kFirstSide = 1;
+/// The War Room picture of a player without a rank in the Crusades.
+constexpr int32_t kNoRankPicture = 1;
 
 enum class Tab : uint8_t { people, gatherings, finder, battles };
 enum class Order : uint8_t { name, rank, time };
@@ -127,6 +135,36 @@ std::optional<shown::DialogueColour> line_colour(LineStyle style) {
         break;
     }
     return std::nullopt;
+}
+
+/// Returns the words over a gathering: its name in lower case.
+///
+/// @param name the gathering's name
+std::string gathering_title(std::string_view name) {
+    std::string title(name);
+    for (char& letter : title)
+        if (letter >= 'A' && letter <= 'Z')
+            letter = static_cast<char>(letter - 'A' + 'a');
+    return kTitleStart + title;
+}
+
+/// Returns the picture of a player's rank. The War Room shows the one the
+/// service names. In the Crusades it is the rank's among those of the
+/// player's side, and a player without a rank has one of the War Room's.
+///
+/// @param player the player
+/// @param crusades true in the Crusades' war room
+/// @return the picture; none when its number is negative
+shown::DialogueIcon person_picture(const screens::ChatPlayer& player, bool crusades) {
+    // Every side but the first has the second's pictures here. The player's
+    // page shows them the first's.
+    const bool ranked = crusades && player.rank != 0;
+    int32_t number = crusades ? kNoRankPicture : player.user_icon;
+    if (ranked)
+        number = player.rank - 1 + (std::atoi(player.allegiance) == kFirstSide ? 0 : kRanksPerSide);
+    const auto pictures = kingdoms_ui_screens_by_battles::rank_pictures(ranked);
+    const int32_t last = (ranked ? kCrusadesRankPictures : kRankPictures) - 1;
+    return {pictures.file, pictures.name, std::min(number, last)};
 }
 
 /// Makes a caption that takes no press.
@@ -220,6 +258,8 @@ struct WarConsole::State {
     bool wants_default{};    ///< enter a gathering of wanted_area once it is listed
     uint32_t wanted_area{};  ///< the area whose list is awaited, 0 for none
     bool entering_default{}; ///< the entry under way is to a gathering nobody named
+    /// The gathering's name; empty before the first answer to an entry,
+    /// while the screen's own words stay.
     std::string title{};
     std::pair<uint32_t, uint32_t> previous{}; ///< the gathering to go back to
 
@@ -306,7 +346,6 @@ struct WarConsole::State {
                  static_cast<State*>(user)->go_to(area, room, password);
              }}
         );
-        title = kNoRoomTitle;
         say(crusades ? kCrusadesWelcome : kWelcome, LineStyle::system);
         ask_for_default(session.area_id);
     }
@@ -317,7 +356,7 @@ struct WarConsole::State {
     void ask_for_default(uint32_t area) {
         wants_default = true;
         wanted_area = area;
-        service.request_areas(service.user, kOtherAreas, 0);
+        service.request_areas(service.user, kCrusadesAreas, crusades ? kCrusadesAreas : 0);
         service.request_room_list(service.user, area);
         changed();
     }
@@ -445,6 +484,12 @@ struct WarConsole::State {
 
     // ---- People ----
 
+    /// Returns where a rank's picture stands, in the Crusades among those of its side.
+    [[nodiscard]] int32_t place(const screens::ChatPlayer& player) const {
+        const int32_t number = person_picture(player, crusades).frame;
+        return crusades && number >= kRanksPerSide ? number - kRanksPerSide : number;
+    }
+
     void sort_people() {
         people.clear();
         const std::span<const screens::ChatPlayer> players(chat.players, chat.player_total);
@@ -456,17 +501,18 @@ struct WarConsole::State {
                 return name_before(a->name, b->name);
             });
         else if (order == Order::rank)
-            std::ranges::stable_sort(sorted, [](const auto* a, const auto* b) {
-                return a->user_icon > b->user_icon;
+            std::ranges::stable_sort(sorted, [this](const auto* a, const auto* b) {
+                return place(*a) > place(*b);
             });
         for (const auto* player : sorted)
             people.push_back(player->user_id);
     }
 
-    /// True for the staff, whose lines are green.
-    [[nodiscard]] static bool privileged(const screens::ChatPlayer* player) {
+    /// True for the staff, whose lines are green. The Crusades show nobody as staff.
+    [[nodiscard]] bool privileged(const screens::ChatPlayer* player) const {
         constexpr int32_t host_icon = 3, first_staff_icon = 0x2c;
-        return player && (player->user_icon == host_icon || player->user_icon >= first_staff_icon);
+        return player && !crusades &&
+               (player->user_icon == host_icon || player->user_icon >= first_staff_icon);
     }
 
     void open_page(uint32_t reply_to) { page = Page{reply_to, true}; }
@@ -527,9 +573,7 @@ struct WarConsole::State {
             shown::DialogueRow row;
             row.text = player->name;
             row.font = kShadowFont;
-            row.before = {
-                "png ranks/BYPlayerRankIcons.tsf", "BYPlayerRankIcons", player->user_icon
-            };
+            row.before = person_picture(*player, crusades);
             row.after = {"BYIconsLatency.Gaf", "Latency_Icons", player->latency_icon - 1};
             if (menu && menu->user == user)
                 row.shade = kChosenRow;
@@ -646,7 +690,8 @@ struct WarConsole::State {
     }
 
     bool show_console(Widget& panel) const {
-        bool differs = panels::recaption(panel, "GatheringName", title);
+        bool differs =
+            !title.empty() && panels::recaption(panel, "GatheringName", gathering_title(title));
         differs |= set_state(panel, "People", tab == Tab::people ? kPressed : kRaised);
         differs |= set_state(panel, "Gatherings", tab == Tab::gatherings ? kPressed : kRaised);
         differs |= set_state(panel, "Locator", tab == Tab::finder ? kPressed : kRaised);
@@ -715,14 +760,8 @@ struct WarConsole::State {
         return true;
     }
 
-    /// Places the menu at the pointer, on the screen, with its words in it.
+    /// Makes the panel the menu of the row pressed.
     void prepare_menu(Widget& panel) const {
-        constexpr int32_t screen_width = 640, screen_height = 480;
-        panels::offset(
-            panel,
-            std::min(menu->x, screen_width - panel.width) - panel.x,
-            std::min(menu->y, screen_height - panel.height) - panel.y
-        );
         std::array<std::string, 3> captions{"View Gathering", "Enter Gathering", "Hide Gathering"};
         if (menu->user != 0)
             captions = {
@@ -730,41 +769,7 @@ struct WarConsole::State {
                 chat.whisper_lock_user == menu->user ? "Whisper UnLock" : "Whisper Lock",
                 screens::chat_is_silenced(&chat, menu->user) ? "Un-Mute User" : "Mute User",
             };
-        int number = 0;
-        for (const std::string& caption : captions) {
-            Widget* line = panels::find(panel, std::to_string(++number));
-            if (line == nullptr)
-                continue;
-            // The lines are words alone.
-            line->frames.clear();
-            line->sounds.resize(1);
-            line->sounds.front().name.text = "menubutton.wav";
-            Widget words = label(caption, *line, kTextFont);
-            panels::caption(words, caption, kMiddle);
-            panel.children.push_back(std::move(words));
-        }
-        Widget shade;
-        shade.kind = Kind::framed_window;
-        shade.name.text = kMenuShade;
-        shade.fill_client = 1;
-        shade.colour.kind = kPlainColour;
-        const int32_t parts[] = {
-            kChosenRow.red, kChosenRow.green, kChosenRow.blue, kChosenRow.opacity
-        };
-        std::ranges::copy(parts, std::begin(shade.colour.component));
-        panel.children.insert(panel.children.begin(), std::move(shade));
-    }
-
-    /// Shades the line of the menu under the pointer.
-    static void point_at_line(Widget& panel, std::string_view name) {
-        Widget* shade = panels::find(panel, kMenuShade);
-        const Widget* line = name.empty() ? nullptr : panels::find(panel, name);
-        if (shade == nullptr)
-            return;
-        shade->x = line != nullptr ? line->x : panel.x;
-        shade->y = line != nullptr ? line->y : panel.y;
-        shade->width = line != nullptr ? line->width : 0;
-        shade->height = line != nullptr ? line->height : 0;
+        panels::fill_menu(panel, menu->x, menu->y, captions);
     }
 
     // ---- What the buttons do ----
@@ -837,13 +842,15 @@ void WarConsole::open(
     const SessionRecord& session,
     kingdoms_ui_screens_by_profile::ProfileDialogues& profiles,
     kingdoms_ui_screens_by_battles::BattleDialogues& battles,
-    kingdoms_ui_screens_by_gatherings::Gatherings& gatherings
+    kingdoms_ui_screens_by_gatherings::Gatherings& gatherings,
+    bool on_battles
 ) {
     const bool crusades = state_->crusades;
     close();
     state_ = std::make_unique<State>();
     State& s = *state_;
     s.crusades = crusades;
+    s.tab = on_battles ? Tab::battles : Tab::people;
     s.service = service;
     s.record = session;
     s.profiles = &profiles;
@@ -904,6 +911,10 @@ void WarConsole::room_created(uint32_t area_id, uint32_t room_id, const char* na
     s.changed();
 }
 
+uint32_t WarConsole::area() const noexcept {
+    return state_->session.room_id != 0 ? state_->session.area_id : 0;
+}
+
 void WarConsole::room_entered(int32_t result) {
     if (!state_->open || state_->session.pending_room_id == 0)
         return;
@@ -946,7 +957,7 @@ void WarConsole::chat_message(uint32_t user_id, const char* text) {
         return;
     const auto* player = screens::chat_find_player(&s.chat, user_id);
     const ChatLine line =
-        spoken_line(player ? player->name : kUnknownName, text, State::privileged(player));
+        spoken_line(player ? player->name : kUnknownName, text, s.privileged(player));
     s.say(line.text, line.style);
 }
 
@@ -1084,7 +1095,7 @@ void WarConsole::pressed_away(
 
 void WarConsole::pointed(Widget& panel, std::string_view control) {
     if (state_->front() == Front::menu)
-        State::point_at_line(panel, control);
+        panels::point_at_line(panel, control);
 }
 
 bool WarConsole::entered(Widget& panel) {

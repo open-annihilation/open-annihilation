@@ -44,7 +44,9 @@ GAME = click(289, 255)
 LOG_IN = [*[None] * 67, click(199, 140), [{"kind": "text", "text": "oacheck"}], click(199, 203),
           [{"kind": "text", "text": "secret"}], OKAY]
 
-OPEN = [None, click(518, 300), click(450, 43), *LOG_IN, *WAIT, *WAIT, GATHERINGS, None]
+# The first Escape closes the box that tells a new player of the Crusades.
+OPEN = [None, click(518, 300), click(450, 43), *LOG_IN, *WAIT, *WAIT, ESCAPE, None,
+        GATHERINGS, None]
 
 # The password dialogue's edit, and the picture's width.
 PASSWORD_EDIT = (242, 226, 158, 18)
@@ -80,6 +82,8 @@ def main():
         extra=extra,
         ordered=[
             "War Room: dossier loaded for oa_check (user 1).",
+            console,
+            "Multiplayer screen bypagemessagedialogue",
             console,
             "Multiplayer screen oa_by_gathering_password",
             "Multiplayer screen bypagemessagedialogue",

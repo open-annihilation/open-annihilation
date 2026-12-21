@@ -139,6 +139,33 @@ class FrontDialogue final : public oa::kingdoms::ui::screens_multiplayer::WarRoo
         front().pressed_away(panel, x, y, secondary);
     }
 
+    /// Takes the second press of a double click on none of the panel's controls.
+    ///
+    /// @param[in,out] panel the panel showing
+    /// @param x the pointer's column on the screen
+    /// @param y the pointer's row on the screen
+    void pressed_twice(oa::formats::gui::Widget& panel, int32_t x, int32_t y) override {
+        front().pressed_twice(panel, x, y);
+    }
+
+    /// Takes the pointer's place each time it moves.
+    ///
+    /// @param[in,out] panel the panel showing
+    /// @param x the pointer's column on the screen
+    /// @param y the pointer's row on the screen
+    void moved(oa::formats::gui::Widget& panel, int32_t x, int32_t y) override {
+        front().moved(panel, x, y);
+    }
+
+    /// Takes a key before the panel's entries and lists.
+    ///
+    /// @param[in,out] panel the panel showing
+    /// @param code the character, or the toolkit's code of an arrow or editing key
+    /// @return false to let the entries and lists have it
+    bool key(oa::formats::gui::Widget& panel, int32_t code) override {
+        return front().key(panel, code);
+    }
+
     /// Takes the pointer's move to another control.
     ///
     /// @param[in,out] panel the panel showing

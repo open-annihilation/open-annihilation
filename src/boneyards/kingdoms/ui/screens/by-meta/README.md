@@ -9,18 +9,31 @@ Target `oa-boneyards-kingdoms-ui-screens-by-meta`, header `oa/boneyards/kingdoms
 - Opening the console asks to enter the Crusades and tells nothing until the entry is answered. While it is unanswered the console says it is checking the Crusade status, and a refused entry says why. When the entry names another war than the one the player's settings remember, a box says the Crusades have begun anew; the war entered is then remembered.
 - The selected territory's name, players in chat, games forming and in progress, map, map type and contest time stand beside the map. The territory selected last is remembered for the next visit.
 - Once the entry is answered, a window shows part of the painted map, in its owners' colours, first over the selected territory. A press on the small map moves the window and its frame. A press on a contested territory chooses it and asks for its status; a territory a side holds is not chosen. The first press on each kind tells, once, what it is.
+- The window also moves while the pointer rests at an edge or in a corner of the screen, faster the longer it stays, and by the arrow keys. It stands still while a box or a menu is in front.
+- The selected territory flashes when the map opens, when it is chosen and by Territory Details, and then stays unlit. C brings the window back to it and flashes it. S keeps it lit without a flash, or unlit again; the player's settings remember that.
+- Under the labels the capture scale burns: how far Honor (green) or Terror (brown) has come in taking the territory. The first press on the labels or the scale tells, once, what they say.
+- A second quick press on a territory asks for its details. The secondary button opens its menu: Details for a territory a side holds; Details and Go to Battles for the selected one; Enter Territory, Details and Go to Battles for another contested one. Enter Territory chooses it. Go to Battles opens its war room on the battles.
 - Overview asks the service for the territory's overview; Territory Details for its history, status and map, and its reconnaissance while no side holds it. News, Help, House Information and the Darien History say that they are not in this build instead of waiting.
-- Crusades Room opens the Crusades' war room: the session reopens the [War Room console](../by-war/README.md) on the `bymetawarconsole` panels, whose chat opens with the Crusades' own welcome, with its people, gathering, finder and battles windows. There, making a gathering and House Information are off. Its Crusades button goes back to the meta console.
+- Crusades Room opens the war room of the selected territory: the session reopens the [War Room console](../by-war/README.md) on the `bymetawarconsole` panels, in the territory's own chat area, whose chat opens with the Crusades' own welcome, with its people, gathering, finder and battles windows. There, making a gathering and House Information are off. Its Crusades button goes back to the meta console, over the territory whose area the player was in.
 - Public War Room asks whether to leave the Crusades, unless the player's settings say the box is not shown again; Ok leaves to the public War Room, remembering the tick, and Cancel stays. Exit Boneyards leaves the Boneyards, from the console or its war room.
+
+## Parts
+
+- `src/meta_console.cpp`: `MetaConsole`, the dialogue the game's multiplayer screens show: the panels, buttons, presses, keys, menus and help boxes.
+- `src/map_view.cpp`: the map window and the small map: which territory a press meets, the window's moves, the flash and the tint.
+- `src/capture_scale.cpp`: the scale's flames and its picture.
+
+`MetaConsole::pump` runs the map's clock at thirty ticks a second. The War Room session calls it with each frame.
 
 ## Tests
 
-- `boneyards-kingdoms-meta-dialogue`: the meta console and its leave box driven directly: the territory labels and picture, the requests each button asks for, the leave box and its tick, and the status line before and after the entry is answered.
-- `boneyards-kingdoms-meta-map-view`: the territory under a press, the window a press on the small map brings, and the small map's pixels, against recorded cases.
-- `native-kingdoms-warroom-crusades`: the running game enters the Crusades, moves the window, chooses a territory, opens the war room and leaves; the drawn console changes only its two maps.
-- `kingdoms-boneyards-meta-console-data`: the meta console and its war room views on the multiplayer screens with the game's files, driven by a Rover recording through the pointer: a new and a returning player's welcome, a refused entry, the requests sent on entering, asking and leaving, read from the recording, the settings kept in the player's folder, and every control of `bymetaconsole`, `bymetaleave`, the Crusades war console and its people, gathering, finder and battles windows.
+- `boneyards-kingdoms-meta-dialogue`: the meta console and its leave box driven directly: the territory labels and picture, the requests each button asks for, the leave box and its tick, and the status line before and after the entry is answered. On a made-up map it also checks the clock, the keys, the flash, the presses, the three menus and the capture scale.
+- `boneyards-kingdoms-meta-map-view`: the territory under a press, the window a press on the small map brings, the small map's pixels, and the window's moves, flash and tint, against recorded cases.
+- `boneyards-kingdoms-meta-capture-scale`: the capture scale and its flames, against recorded cases.
+- `native-kingdoms-warroom-crusades`: the running game enters the Crusades, moves the window, chooses a territory, opens the war room and leaves. It opens the three menus and goes to a territory's battles. The drawn console changes only its maps when the window moves by the small map, an arrow key or the screen's edge, and when the territory flashes or S is pressed. The people of a territory's war room show the pictures of their Crusades ranks.
+- `kingdoms-boneyards-meta-console-data`: the meta console and its war room views on the multiplayer screens with the game's files, driven by a Rover recording through the pointer: a new and a returning player's welcome, a refused entry, the requests sent on entering, asking and leaving, read from the recording, the settings kept in the player's folder, what a new player is told once, the menus and a territory's war room with its people's rank pictures and battles, and every control of `bymetaconsole`, `bymetaleave`, the Crusades war console and its people, gathering, finder and battles windows.
 
 ## Known limitations
 
 - The overview and territory details pages, the house console, the news and help consoles and the Darien History movie are not in this build.
-- The window does not move when the pointer is at the screen's edge or by the arrow keys, a double click on a territory does not open its details, and the secondary button opens no menu. The selected territory does not flash.
+- The map has no markers for the battles, territories and movements of the war, and the `~` key does not go through them.

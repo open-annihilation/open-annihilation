@@ -4,20 +4,29 @@
 
 """Enter the Darien Crusades in the running game and use the territory map.
 
-A Rover replay logs in and answers the Crusades' requests. The check enters
-the Crusades, moves the map's window with the small map, chooses a territory,
-opens the Crusades' war room and comes back, and leaves by the leave box. The
-drawn console must change its map and its small map's frame when the window
-moves, and nothing beside them.
+A Rover replay logs in and answers the Crusades' requests. A new player is
+told of the Crusades and enters them, moves the map's window with the small
+map, chooses a territory, opens the Crusades' war room and comes back, and
+leaves by the leave box. Another run presses the labels and opens the menu of
+each kind of territory, and goes to a territory's battles by it.
+The drawn console must change its map and its small map's frame when the
+window moves, and nothing beside them. The window also moves with an arrow key
+and while the pointer rests at the screen's edge, and C brings it back to the
+selected territory, which flashes with the pointer still and stays lit by S.
+A double click on a territory asks for its details, whose last answer here
+brings news that repaints the map. The people of a
+territory's war room show the ranks of the Crusades.
 """
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
 import sys
+import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[7] / "src/kingdoms/app/tests"))
-from battle_steps import check, click, key  # noqa: E402
+from battle_steps import check, click, key, secondary  # noqa: E402
 from check_native_start import region_digest  # noqa: E402
 
 NAME = "native-kingdoms-warroom-crusades"
@@ -27,6 +36,7 @@ WAIT = [None] * 8
 LOG_IN = [*[None] * 67, click(199, 140), [{"kind": "text", "text": "oacheck"}], click(199, 203),
           [{"kind": "text", "text": "secret"}], click(503, 376)]
 OPEN = [None, click(518, 300), click(450, 43), *LOG_IN, *WAIT, *WAIT]
+# The Ok of the war room's boxes: the one that tells of the Crusades, and a page.
 PAGE_OK = click(460, 235)
 METAGAME = click(141, 432)
 SMALL_MAP = click(530, 163)
@@ -39,12 +49,61 @@ CRUSADES = click(74, 432)
 WAR_ROOM = click(139, 431)
 LEAVE_OK = click(460, 235)
 
+LABEL = click(500, 300)
+# A territory that Honor holds.
+HELD = (328, 331)
+CONTESTED = (234, 245)
+FIRST_LINE, SECOND_LINE, THIRD_LINE = (10, 11), (10, 31), (10, 51)
+PEOPLE = click(489, 109)
+KEEP_LIT = key(ord("s"), 22)
+CENTRE = key(ord("c"), 6)
+RIGHT = [{"kind": kind, "keycode": 0x4000004F, "scancode": 79} for kind in ("key_down", "key_up")]
+
+
+def rest(x, y):
+    """Leave the pointer at a place."""
+    return [{"kind": "pointer_move", "x": x, "y": y}]
+
+
+# A member of the territory's gathering: the icon is the War Room's picture,
+# and the rank and side choose the Crusades'.
+MEMBER = "member 8483 31 7 3 9 7 1 Kirenna"
+OTHER_ICON = "member 8483 31 7 3 14 7 1 Kirenna"
+OTHER_SIDE = "member 8483 31 7 3 9 7 2 Kirenna"
+
+
+# The Crusades' requests up to a double click's last: the entry, its overview,
+# the status for each of two presses, and the four of the details. Two single
+# presses ask for a status each and stop at the fifth.
+DETAILS_ASKED = 8
+
+
+def tell_news(text):
+    """Return the replay with the held territory lost to Terror in the details' last answer."""
+    lines = text.splitlines(keepends=True)
+    owners = next(row for row in lines if "allegiances=" in row)
+    replies = [at for at, row in enumerate(lines) if row.startswith("crusades_reply ")]
+    lines.insert(replies[DETAILS_ASKED - 1] + 1, owners.replace("H>]}", "T>]}"))
+    return "".join(lines)
+
+
+def line(menu, place):
+    """Press a line of the menu that opened at a place."""
+    return click(menu[0] + place[0], menu[1] + place[1])
+
+
 PICTURE_WIDTH = 640
 MAP = (28, 114, 412, 262)
 SMALL = (452, 114, 158, 101)
 # The labels beside the map, and the buttons under it.
 LABELS = (452, 226, 160, 134)
 BUTTONS = (28, 400, 570, 60)
+# The first of the pictures before the people's names, five rows of them.
+RANKS = (432, 144, 14, 85)
+# Frames at the player's pace, about a hundred a second: enough for the flash
+# to end, and for the window to come far.
+FLASH_ENDS = 480
+RESTS = 120
 
 
 def main():
@@ -55,7 +114,8 @@ def main():
     command = [args.game, "--game", "kingdoms", "--game-dir", os.environ["OA_KINGDOMS_GAME_DIR"],
                "--headless-check", "--skip-intro", "--mute"]
     extra = ["--boneyards-replay", args.replay]
-    enter = [*OPEN, PAGE_OK, METAGAME, *WAIT, *WAIT]
+    paced = [part for part in command if part != "--headless-check"]
+    enter = [*OPEN, PAGE_OK, PAGE_OK, METAGAME, *WAIT, *WAIT]
 
     check(
         command, NAME,
@@ -65,6 +125,8 @@ def main():
         extra=extra,
         ordered=[
             "War Room: dossier loaded for oa_check (user 1).",
+            "Multiplayer screen bywarconsole",
+            "Multiplayer screen bypagemessagedialogue",
             "Multiplayer screen bywarconsole",
             "Multiplayer screen bymetaconsole",
             "Multiplayer screen ok",
@@ -77,18 +139,102 @@ def main():
         timeout=90,
     )
 
-    shown = []
-    # The pointer stays on the small map both times.
-    for place in (ELSEWHERE, SMALL_MAP):
+    check(
+        command, NAME,
+        [*enter, SMALL_MAP, LABEL, None, NOTICE_OK, None,
+         secondary(*HELD), None, line(HELD, FIRST_LINE), None,
+         TERRITORY, None, NOTICE_OK, *WAIT,
+         secondary(*CONTESTED), None, line(CONTESTED, FIRST_LINE), None,
+         secondary(150, 200), None, line((150, 200), THIRD_LINE), *WAIT],
+        None,
+        extra=extra,
+        ordered=[
+            "Multiplayer screen bymetaconsole",
+            "Multiplayer screen ok",
+            "Multiplayer screen bymetaconsole",
+            "Multiplayer screen rc1line",
+            "Multiplayer screen bymetaconsole",
+            "Multiplayer screen ok",
+            "Multiplayer screen bymetaconsole",
+            "Multiplayer screen rc2line",
+            "Multiplayer screen bymetaconsole",
+            "Multiplayer screen rc3line",
+            "Multiplayer screen bymetawarconsole",
+        ],
+        timeout=90,
+    )
+
+    def look(steps, run=command, replay=args.replay):
+        """Return the regions drawn after some steps in the Crusades."""
         pictures = []
-        check(command, NAME, [*enter, place, None, None], None, extra=extra, snapshot=True,
+        check(run, NAME, [*enter, *steps, None, None], None,
+              extra=["--boneyards-replay", replay], snapshot=True,
               pictures=pictures, timeout=90)
-        shown.append([region_digest(pictures[0], PICTURE_WIDTH, *box)
-                      for box in (MAP, SMALL, LABELS, BUTTONS)])
-    if shown[0][0] == shown[1][0] or shown[0][1] == shown[1][1]:
-        sys.exit(f"{NAME}: the small map does not move the map's window: {shown}")
-    if shown[0][2:] != shown[1][2:]:
-        sys.exit(f"{NAME}: the map is drawn over the console beside it: {shown}")
+        return [region_digest(pictures[0], PICTURE_WIDTH, *box)
+                for box in (MAP, SMALL, LABELS, BUTTONS, RANKS)]
+
+    away = rest(300, 100)
+    crusade = [SMALL_MAP, secondary(*CONTESTED), None, line(CONTESTED, THIRD_LINE), *WAIT, PEOPLE,
+               away, None]
+    # The first press tells of contested territories. The next two are far
+    # enough from it, and from each other or not, to be a double click or not.
+    told = [SMALL_MAP, KEEP_LIT, TERRITORY, None, NOTICE_OK, None, click(244, 245)]
+    runs = {
+        # The pointer stays on the small map both times.
+        "elsewhere": ([ELSEWHERE], command),
+        "small map": ([SMALL_MAP], command),
+        # S holds the tint on, and pressed again off, over the territory the console opens on.
+        "lit": ([KEEP_LIT, away], command),
+        "unlit": ([KEEP_LIT, None, KEEP_LIT, away], command),
+        # In the middle of the map, only the window's place can differ.
+        "middle": ([SMALL_MAP, KEEP_LIT, away], command),
+        "arrow": ([SMALL_MAP, KEEP_LIT, None, *[RIGHT] * 9, away], command),
+        "centred": ([SMALL_MAP, KEEP_LIT, None, CENTRE, away], command),
+        "inside": ([SMALL_MAP, KEEP_LIT, away, *[None] * RESTS], paced),
+        "edge": ([SMALL_MAP, KEEP_LIT, rest(0, 240), *[None] * RESTS], paced),
+        "opened": ([away], paced),
+        "flashed": ([away, *[None] * FLASH_ENDS], paced),
+        "people": (crusade, command),
+    }
+    text = Path(args.replay).read_text(encoding="utf-8")
+    if MEMBER not in text:
+        sys.exit(f"{NAME}: the replay has no line {MEMBER!r}")
+    with tempfile.TemporaryDirectory() as folder, ThreadPoolExecutor(4) as pool:
+        for name, member in (("other icon", OTHER_ICON), ("other side", OTHER_SIDE)):
+            replay = Path(folder) / f"{name}.replay"
+            replay.write_text(text.replace(MEMBER, member), encoding="utf-8")
+            runs[name] = (crusade, command, replay)
+        news = Path(folder) / "news.replay"
+        news.write_text(tell_news(text), encoding="utf-8")
+        for name, column in (("double click", 244), ("two presses", 254)):
+            runs[name] = ([*told, click(column, 245), *WAIT, away, *WAIT], command, news)
+        started = {name: pool.submit(look, *run) for name, run in runs.items()}
+        seen = {name: run.result() for name, run in started.items()}
+
+    def compare(first, second, moved, told):
+        """The map differs, its frame too when the window moved, and nothing beside them."""
+        one, other = seen[first], seen[second]
+        if one[0] == other[0] or (one[1] != other[1]) != moved:
+            sys.exit(f"{NAME}: {told}: {one} {other}")
+        if one[2:4] != other[2:4]:
+            sys.exit(f"{NAME}: the map is drawn over the console beside it: {one} {other}")
+
+    compare("elsewhere", "small map", True, "the small map does not move the map's window")
+    compare("middle", "arrow", True, "an arrow key does not move the map's window")
+    compare("inside", "edge", True, "the pointer at the edge does not move the map's window")
+    compare("middle", "centred", True, "C does not move the map's window")
+    if seen["centred"][:4] != seen["lit"][:4]:
+        sys.exit(f"{NAME}: C does not show the selected territory: {seen['centred']} {seen['lit']}")
+    if seen["double click"][0] == seen["two presses"][0]:
+        sys.exit(f"{NAME}: a double click does not ask for the details: {seen['double click']}")
+    compare("lit", "unlit", False, "S does not change the selected territory")
+    compare("opened", "flashed", False, "the selected territory does not flash")
+    if seen["middle"][:4] != seen["inside"][:4]:
+        sys.exit(f"{NAME}: the map does not stand still: {seen['middle']} {seen['inside']}")
+    # The ranks' pictures are those of the rank and side, and not the War Room's.
+    people, icon, side = (seen[name][4] for name in ("people", "other icon", "other side"))
+    if people != icon or people == side:
+        sys.exit(f"{NAME}: the people show the War Room's ranks: {people} {icon} {side}")
     print(f"{NAME}: ok")
 
 

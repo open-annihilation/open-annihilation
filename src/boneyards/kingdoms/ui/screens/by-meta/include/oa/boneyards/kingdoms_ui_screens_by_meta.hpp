@@ -15,16 +15,25 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string_view>
 
 namespace oa::boneyards::kingdoms_ui_screens_by_meta {
 
 /// The help the console gives once: a box the first time a kind of
-/// territory is chosen. The values are the bits the settings remember.
+/// territory, or the selected one's standing, is pressed. The values are the
+/// bits the settings remember.
 enum class MapHelp : int32_t {
     contested = 1, ///< a territory battles are fought over
     held = 2,      ///< a territory a side holds
+    standing = 4,  ///< the labels and the capture scale beside the map
+};
+
+/// The Crusades' war room the player asked for.
+struct WarRoomAsked {
+    int territory{}; ///< place in the map of the territory whose room it is
+    bool battles{};  ///< it opens on its battles
 };
 
 /// What the meta console asks its owner to do about the Crusades.
@@ -50,6 +59,11 @@ struct MetaActions {
     /// Tells whether the player has not read a help box yet, and remembers
     /// in the player's settings that it is read now.
     bool (*first_help)(void* user, MapHelp help){};
+    /// Tells whether the player's settings keep the selected territory lit
+    /// instead of flashing.
+    bool (*stays_lit)(void* user){};
+    /// Remembers in the player's settings whether it stays lit.
+    void (*remember_lit)(void* user, bool lit){};
 };
 
 /// The Crusades' meta console and its leave box.
@@ -76,6 +90,16 @@ class MetaConsole final : public oa::kingdoms::ui::screens_multiplayer::WarRoomD
     /// Tells whether the console is open.
     [[nodiscard]] bool is_open() const noexcept;
 
+    /// Runs the map's clock: the window moves while the pointer rests at an
+    /// edge of the screen, the selected territory flashes and the capture
+    /// scale burns. All of it waits while a box or a menu is in front.
+    ///
+    /// @param clock_ms the game's running clock, in milliseconds
+    void pump(uint32_t clock_ms);
+
+    /// Shows the map again after the Crusades' war room, over the territory selected now.
+    void show_again();
+
     /// Takes what an answer to entering or leaving the Crusades told the player.
     ///
     /// @param notice the sentence for the status line; empty clears it
@@ -89,25 +113,36 @@ class MetaConsole final : public oa::kingdoms::ui::screens_multiplayer::WarRoomD
 
     /// Tells, once, that the player asked for the Crusades' war room, which
     /// the owner then shows over the console.
-    [[nodiscard]] bool war_console_wanted();
+    [[nodiscard]] std::optional<WarRoomAsked> war_console_wanted();
 
-    /// Returns the screen in front: the leave box or the meta console.
+    /// Returns the screen in front: the leave box, a territory's menu or the meta console.
     [[nodiscard]] std::string_view screen() const override;
     /// Prepares a freshly loaded panel of the screen in front.
     void opened(oa::formats::gui::Widget& panel, const oa::AssetStore& files) override;
     /// Writes into the front panel whatever has changed since the last frame; true when it changed the panel.
     bool refresh(oa::formats::gui::Widget& panel, const oa::AssetStore& files) override;
-    /// Writes the meta console into a panel of its own screen while the leave box stands over it.
+    /// Writes the meta console into a panel of its own screen while the leave box or a menu stands over it.
     bool refresh_under(std::string_view screen, oa::formats::gui::Widget& panel) override;
     /// Presses a button of the screen in front.
     void press(oa::formats::gui::Widget& panel, std::string_view control) override;
-    /// Chooses the contested territory pressed on the map, or moves the map
-    /// window to the place pressed on the small map.
+    /// Chooses the contested territory pressed on the map, or opens a
+    /// territory's menu for the secondary button. A press on the small map
+    /// moves the map window there, and the first one on the labels tells what
+    /// they say. Beside a menu it closes the menu.
     void
     pressed_away(oa::formats::gui::Widget& panel, int32_t x, int32_t y, bool secondary) override;
+    /// Asks for the details of the territory pressed twice.
+    void pressed_twice(oa::formats::gui::Widget& panel, int32_t x, int32_t y) override;
+    /// Notes where the pointer is; pump() moves the map window by it.
+    void moved(oa::formats::gui::Widget& panel, int32_t x, int32_t y) override;
+    /// Shades the line of a menu under the pointer.
+    void pointed(oa::formats::gui::Widget& panel, std::string_view control) override;
+    /// Takes the map's keys: the arrows move its window, C brings it to the
+    /// selected territory, and S keeps that one lit or lets it flash.
+    bool key(oa::formats::gui::Widget& panel, int32_t code) override;
     /// Holds a screen of its own while it is showing.
     [[nodiscard]] bool holds(std::string_view screen) const override;
-    /// Closes the screen in front one step: the leave box, or the console.
+    /// Closes the screen in front one step: the leave box, a menu, or the console.
     void dismiss() override;
     /// Takes the next sentence to show the player.
     [[nodiscard]] oa::kingdoms::ui::screens_multiplayer::DialogueNotice take_notice() override;
@@ -117,7 +152,8 @@ class MetaConsole final : public oa::kingdoms::ui::screens_multiplayer::WarRoomD
     [[nodiscard]] std::size_t text_limit(std::string_view control) const override;
     /// Tells that no field is typed in secret.
     [[nodiscard]] bool masked(std::string_view control) const override;
-    /// Returns the map window, the small map and the window's frame on it, once the Crusades are entered.
+    /// Returns the map window, the small map, the window's frame on it and
+    /// the capture scale, once the Crusades are entered.
     [[nodiscard]] std::span<const oa::kingdoms::ui::screens_multiplayer::DialoguePicture>
     pictures() const override;
     /// Returns no scroll: the console has no scrolled page.

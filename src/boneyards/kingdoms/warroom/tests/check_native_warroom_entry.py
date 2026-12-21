@@ -9,8 +9,8 @@ The session opens with the Kingdoms profile (port 9120, HousesManager), the
 update console (byupdateconsole) plays its placeholder pass into the login
 console (byloginconsole), and a name and a password typed key by key and one
 press of Okay log in: the replay gives the dossier, with which the War Room
-console opens. Its Back leaves, and the session closes once the replay has
-received the logout.
+console opens and tells a new player of the Crusades in a box. Its Back
+leaves, and the session closes once the replay has received the logout.
 
 Further runs read the composed frame: the update list and its bar change as
 the pass runs, the server list is not blank, a refused password shows in the
@@ -99,7 +99,9 @@ def refuse_missing_replay(command, folder):
 
 def check_entry(command, replay):
     """The typed login reaches the War Room console, and Back leaves."""
-    steps = ENTER + PASS + login("oa_check", "secret") + [None] * 10 + [ESCAPE, *[None] * 5]
+    steps = ENTER + PASS + login("oa_check", "secret") + [None] * 10
+    # The first Escape closes the box, the second is Back.
+    steps += [ESCAPE, None, ESCAPE, *[None] * 5]
     check(
         command, NAME, steps, None,
         extra=["--boneyards-replay", replay],
@@ -111,6 +113,8 @@ def check_entry(command, replay):
             "War Room: login received for oa_check.",
             "War Room: logged in (user 1).",
             "War Room: dossier loaded for oa_check (user 1).",
+            "Multiplayer screen bywarconsole",
+            "Multiplayer screen bypagemessagedialogue",
             "Multiplayer screen bywarconsole",
             "Multiplayer screen selectgame",
             "War Room: session closed (logout received for user 1).",
@@ -217,7 +221,8 @@ def check_battles(command, replay):
 
     battles = click(530, 110)
     steps = [
-        *ENTER, *PASS, *login("oa_check", "secret"), *[None] * 10, battles, *[None] * 36,
+        *ENTER, *PASS, *login("oa_check", "secret"), *[None] * 10, ESCAPE, None,
+        battles, *[None] * 36,
         # The locked battle, its password and the service's answer.
         row(2), *[None] * 4, OKAY, None, typed("oak"), click(400, 291), *[None] * 6,
         key(13, 40), None,

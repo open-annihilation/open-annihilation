@@ -26,6 +26,40 @@ struct MapPlace {
     friend bool operator==(const MapPlace&, const MapPlace&) = default;
 };
 
+/// Columns and rows of the console's panel.
+inline constexpr int32_t kPanelWidth = 640;
+inline constexpr int32_t kPanelHeight = 480;
+
+/// Pixels the map window moves in one tick when the pointer comes to an edge.
+inline constexpr float kFirstPanSpeed = 1.0F;
+
+/// Red, green and blue added to the pixels of a territory in the map window.
+struct MapTint {
+    uint8_t red{};
+    uint8_t green{};
+    uint8_t blue{};
+    friend bool operator==(const MapTint&, const MapTint&) = default;
+};
+
+/// The tint of the selected territory while it is lit.
+inline constexpr MapTint kLitTint{0, 16, 48};
+
+/// The selected territory's flash: its tint goes on and off a few times.
+struct MapFlash {
+    bool kept{};    ///< the tint stays as it is, without a flash
+    bool lit{true}; ///< the tint is on
+    int32_t left{}; ///< changes still to come
+    int32_t wait{}; ///< ticks before the next one
+    friend bool operator==(const MapFlash&, const MapFlash&) = default;
+};
+
+/// Changes a flash makes from its beginning.
+inline constexpr int32_t kFlashChanges = 4;
+/// Ticks before a flash's first change.
+inline constexpr int32_t kFlashWait = 10;
+/// Ticks before the first change of the flash the console opens with.
+inline constexpr int32_t kOpeningFlashWait = 30;
+
 /// Returns the territory under a place of the map window. The window's right
 /// and bottom edges count as inside.
 ///
@@ -49,6 +83,58 @@ territory_at(const kingdoms_crusades::PaintedMap& map, MapPlace view, MapPlace a
 ///     the small map, or a map smaller than the window
 [[nodiscard]] std::optional<MapPlace>
 aim_view(const kingdoms_crusades::PaintedMap& map, MapPlace frame, MapPlace at) noexcept;
+
+/// Moves the map window one tick while the pointer rests at an edge or in a
+/// corner of the panel. The window goes faster the longer it stays there, and
+/// begins again slowly once it cannot move.
+///
+/// @param map the painted map
+/// @param[in,out] view the map's place at the window's corner
+/// @param pointer the pointer's place on the panel
+/// @param[in,out] speed pixels a tick moves it
+/// @return true when it moved
+bool pan_view(
+    const kingdoms_crusades::PaintedMap& map, MapPlace& view, MapPlace pointer, float& speed
+) noexcept;
+
+/// Moves the map window by an arrow key, five times a tick's pixels. It stays
+/// where it is when the map ends sooner.
+///
+/// @param map the painted map
+/// @param[in,out] view the map's place at the window's corner
+/// @param across -1 for left, 1 for right, 0 for neither
+/// @param down -1 for up, 1 for down, 0 for neither
+/// @param speed pixels a tick moves it
+/// @return true when it moved
+bool step_view(
+    const kingdoms_crusades::PaintedMap& map,
+    MapPlace& view,
+    int32_t across,
+    int32_t down,
+    float speed
+) noexcept;
+
+/// Takes a flash one tick on. The tint stays on for twenty ticks and off for one.
+///
+/// @param[in,out] flash the flash
+/// @return true when it made a change
+bool step_flash(MapFlash& flash) noexcept;
+
+/// Tints one territory's pixels in the map window. Nothing is tinted while
+/// the territory's fire lies far from the window.
+///
+/// @param[in,out] window the map window's picture
+/// @param map the painted map
+/// @param view the map's place at the window's corner
+/// @param territory the territory
+/// @param tint what is added to each pixel
+void tint_territory(
+    kingdoms_crusades::ColourPicture& window,
+    const kingdoms_crusades::PaintedMap& map,
+    MapPlace view,
+    const kingdoms_crusades::Territory& territory,
+    MapTint tint
+);
 
 /// Returns where a place of the painted map lies on the small map.
 ///

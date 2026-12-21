@@ -116,12 +116,13 @@ bool read_file(const std::string& path, std::vector<uint8_t>* bytes, std::string
     return true;
 }
 
-/// Loads one indexed picture from an installation-relative path.
-bool load_picture(const std::string& path, IndexedPicture* picture, std::string* error) {
-    std::vector<uint8_t> bytes;
-    if (!read_file(path, &bytes, error))
-        return false;
-    const std::span<const uint8_t> file{bytes};
+/// Reads one indexed picture from a file's bytes; `path` names it in an error.
+bool read_picture(
+    std::span<const uint8_t> file,
+    const std::string& path,
+    IndexedPicture* picture,
+    std::string* error
+) {
     oa::formats::png::Info info{};
     if (!oa::formats::png::read_info(file, {}, &info)) {
         *error = "cannot read the picture header of " + path;
@@ -150,6 +151,12 @@ bool load_picture(const std::string& path, IndexedPicture* picture, std::string*
     }
     *picture = std::move(loaded);
     return true;
+}
+
+/// Loads one indexed picture from an installation-relative path.
+bool load_picture(const std::string& path, IndexedPicture* picture, std::string* error) {
+    std::vector<uint8_t> bytes;
+    return read_file(path, &bytes, error) && read_picture(bytes, path, picture, error);
 }
 
 /// First installation-relative folder that holds a file wins.
@@ -215,9 +222,11 @@ CrestSheet load_crest_sheet(
     return sheet;
 }
 
-/// Loads the pictures crests are made of, and the frame that marks the map
-/// window on the small map; what is missing stays empty.
-CrestPictures load_crest_pictures(const std::string& install_dir, CrestSheet* map_frame) {
+/// Loads the pictures crests are made of, the frame that marks the map window
+/// on the small map, and the capture scale's mask; what is missing stays empty.
+CrestPictures load_crest_pictures(
+    const std::string& install_dir, CrestSheet* map_frame, IndexedPicture* scale_mask
+) {
     CrestPictures pictures{};
     try {
         oa::AssetStore store(std::filesystem::path{oa::platform::path_from_utf8(install_dir)});
@@ -228,6 +237,10 @@ CrestPictures load_crest_pictures(const std::string& install_dir, CrestSheet* ma
         pictures.icons = load_crest_sheet(store, "Anims/BYC_Icons.gaf");
         pictures.standards = load_crest_sheet(store, "Anims/KnightErrant.gaf");
         *map_frame = load_crest_sheet(store, "Anims/BYMetaConsole.gaf", "MapBorder");
+        const std::string mask = "Anims/spectralHL.png";
+        std::string unread;
+        if (const auto file = store.read_if_present(mask))
+            read_picture(file->bytes, mask, scale_mask, &unread);
     } catch (const std::exception&) {
         // Crests without pictures are painted clear.
     }
@@ -720,52 +733,64 @@ uint16_t picture_colour16(uint8_t red, uint8_t green, uint8_t blue) noexcept {
     return static_cast<uint16_t>(colour);
 }
 
-bool fill_territory(
-    PaintedMap* painted, const IndexedPicture& side, int32_t x, int32_t y, uint16_t territory
+std::vector<MapRun> joined_runs(
+    const RunWalk& walk, int32_t x, int32_t y, const std::function<bool(std::size_t)>& inside
 ) {
-    /// One run of interior pixels of a row: its first column and the one past it.
-    struct Run {
-        int32_t y;
-        int32_t left;
-        int32_t right;
-    };
-
-    const uint16_t interior = picture_colour16(255, 0, 255);
-    const uint16_t taken = 0; // no picture colour: those have the high bit
-    const std::size_t width = static_cast<std::size_t>(painted->width);
-    const auto pixel = [&](int32_t column, int32_t row) -> uint16_t& {
-        return painted
-            ->pixels[static_cast<std::size_t>(row) * width + static_cast<std::size_t>(column)];
-    };
-    std::vector<Run> runs;
+    if (walk.width <= 0 || walk.height <= 0)
+        return {};
+    const std::size_t width = static_cast<std::size_t>(walk.width);
+    std::vector<bool> taken(width * static_cast<std::size_t>(walk.height));
+    std::vector<MapRun> runs;
     const auto take_run = [&](int32_t column, int32_t row) {
-        if (column < 0 || row < 0 || column >= painted->width || row >= painted->height ||
-            pixel(column, row) != interior)
+        if (column < 0 || row < 0 || column >= walk.width || row >= walk.height)
             return;
-        Run run{row, column, column};
-        while (run.left > 0 && pixel(run.left - 1, row) == interior)
+        const std::size_t first = static_cast<std::size_t>(row) * width;
+        const auto belongs = [&](int32_t at) {
+            const std::size_t place = first + static_cast<std::size_t>(at);
+            return !taken[place] && inside(place);
+        };
+        if (!belongs(column))
+            return;
+        MapRun run{row, column, column};
+        while (run.left > 0 && belongs(run.left - 1))
             --run.left;
-        while (run.right < painted->width && pixel(run.right, row) == interior)
+        while (run.right < walk.width && belongs(run.right))
             ++run.right;
         for (int32_t at = run.left; at < run.right; ++at)
-            pixel(at, row) = taken;
+            taken[first + static_cast<std::size_t>(at)] = true;
         runs.push_back(run);
     };
     take_run(x, y);
     for (std::size_t next = 0; next < runs.size(); ++next) {
-        const Run run = runs[next];
-        for (int32_t at = run.right - 1; at >= run.left - 1; --at) {
-            take_run(at, run.y + 1);
+        const MapRun run = runs[next];
+        for (int32_t at = run.right - 1; at >= run.left - (walk.slants ? 1 : 0); --at) {
+            if (run.y + 1 < walk.down_to)
+                take_run(at, run.y + 1);
             take_run(at, run.y - 1);
         }
     }
-    for (const Run& run : runs)
+    return runs;
+}
+
+bool fill_territory(
+    PaintedMap* painted, const IndexedPicture& side, int32_t x, int32_t y, uint16_t territory
+) {
+    const uint16_t interior = picture_colour16(255, 0, 255);
+    const std::size_t width = static_cast<std::size_t>(painted->width);
+    const std::vector<MapRun> runs = joined_runs(
+        {painted->width, painted->height, painted->height, true}, x, y, [&](std::size_t place) {
+            return painted->pixels[place] == interior;
+        }
+    );
+    for (const MapRun& run : runs)
         for (int32_t at = run.left; at < run.right; ++at) {
             const uint8_t index =
                 side.pixels[static_cast<std::size_t>(run.y) * width + static_cast<std::size_t>(at)];
-            pixel(at, run.y) = picture_colour16(
-                side.palette[index][0], side.palette[index][1], side.palette[index][2]
-            );
+            painted
+                ->pixels[static_cast<std::size_t>(run.y) * width + static_cast<std::size_t>(at)] =
+                picture_colour16(
+                    side.palette[index][0], side.palette[index][1], side.palette[index][2]
+                );
             const std::size_t half =
                 static_cast<std::size_t>(run.y / 2) * width / 2 + static_cast<std::size_t>(at / 2);
             if (half < painted->territories.size())
@@ -970,7 +995,7 @@ bool load_crusades_data(const std::string& install_dir, CrusadesData* data, std:
     load_picture(
         metagame_path(install_dir, "tarosShield.png"), &loaded.terror_shield, &local_error
     );
-    loaded.crests = load_crest_pictures(install_dir, &loaded.map_frame);
+    loaded.crests = load_crest_pictures(install_dir, &loaded.map_frame, &loaded.scale_mask);
     *data = std::move(loaded);
     return true;
 }

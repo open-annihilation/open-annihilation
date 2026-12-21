@@ -339,7 +339,7 @@ const PictureList* picture_list(AssetStore& store, Cache& cache, const std::stri
         cache.problem = "The picture " + file + " could not be read.";
         return nullptr;
     }
-    const auto folder = file.substr(0, file.rfind('/') + 1);
+    const auto folder = file.substr(0, file.find_last_of("/\\") + 1);
     auto list = std::make_unique<PictureList>();
     for (const auto& sequence : parsed.sequences) {
         auto& made = list->emplace_back();

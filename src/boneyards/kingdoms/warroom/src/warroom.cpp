@@ -44,6 +44,9 @@ constexpr const char* kLaunchCheckUser = "oa_check";
 // The Boneyards values the Crusades remember between visits, by the game's names.
 constexpr std::string_view kLastDarienName = "BYLastDarien";
 constexpr std::string_view kLastTerritoryName = "BYMetaConsole_LastTerr";
+constexpr std::string_view kStaysLitName = "BYMetaConsole_Purpleize";
+/// Set once the player has been told of the Crusades.
+constexpr std::string_view kToldOfCrusadesName = "BYGoPlayTheMetaGame";
 constexpr std::string_view kDontShowName = "MetaConsoleDontShowAgain";
 constexpr std::string_view kMapHelpName = "BYHelp_MetaConsole";
 
@@ -401,9 +404,10 @@ void WarRoomSession::pump(uint32_t clock_ms) {
     // The Crusades button of the War Room console opens the meta console;
     // the same button of the Crusades' war room goes back to it.
     const bool crusades_pressed = status_.open && console_.takes_crusades();
-    if (crusades_pressed && in_meta_)
+    if (crusades_pressed && in_meta_) {
         crusades_war_ = false;
-    else if (crusades_pressed) {
+        meta_.show_again();
+    } else if (crusades_pressed) {
         kingdoms_ui_screens_by_meta::MetaActions actions{};
         actions.user = this;
         actions.enter = [](void* user) {
@@ -442,12 +446,24 @@ void WarRoomSession::pump(uint32_t clock_ms) {
             (void)self->store_boneyards_value(kMapHelpName, std::to_string(read | bit));
             return true;
         };
+        actions.stays_lit = [](void* user) {
+            const auto* self = static_cast<WarRoomSession*>(user);
+            return std::atoi(self->boneyards_value(kStaysLitName).c_str()) != 0;
+        };
+        actions.remember_lit = [](void* user, bool lit) {
+            (void)static_cast<WarRoomSession*>(user)->store_boneyards_value(
+                kStaysLitName, lit ? "1" : "0"
+            );
+        };
         meta_.open(territories_, actions);
         in_meta_ = true;
     }
-    if (in_meta_ && meta_.war_console_wanted()) {
-        if (!console_crusades_)
-            reopen_console(true);
+    if (in_meta_ && !crusades_war_)
+        meta_.pump(clock_ms);
+    if (const auto asked = in_meta_ ? meta_.war_console_wanted() : std::nullopt) {
+        // The war room is that of the territory's own chat area.
+        selected_territory_ = asked->territory;
+        reopen_console(true, asked->battles);
         crusades_war_ = true;
     }
     if (in_meta_ && meta_.war_room_wanted()) {
@@ -491,7 +507,6 @@ void WarRoomSession::leave() {
         return;
     shell_.close();
     console_.close();
-    console_crusades_ = false;
     if (in_meta_)
         close_meta();
     battles_.close();
@@ -534,14 +549,43 @@ void WarRoomSession::close_meta() {
     crusades_war_ = false;
 }
 
-void WarRoomSession::reopen_console(bool crusades) {
+void WarRoomSession::reopen_console(bool crusades, bool on_battles) {
     // Each way between the Crusades and the War Room builds the console
     // again, with the panels and welcome of the one entered.
     console_.close();
     console_.set_crusades(crusades);
-    console_.open(service_, status_.record, profiles_, battles_, gatherings_);
-    console_crusades_ = crusades;
+    SessionRecord record = status_.record;
+    const auto& territories = territories_.map.territories;
+    if (crusades && !territories.empty())
+        record.area_id = static_cast<uint32_t>(
+            territories[static_cast<std::size_t>(selected_territory_)].terr_id
+        );
+    console_.open(service_, record, profiles_, battles_, gatherings_, on_battles);
     battles_.set_crusades(crusades);
+    tell_of_crusades();
+}
+
+void WarRoomSession::tell_of_crusades() {
+    if (std::atoi(boneyards_value(kToldOfCrusadesName).c_str()) == 0 &&
+        store_boneyards_value(kToldOfCrusadesName, "1"))
+        console_.alert(
+            {static_cast<int32_t>(AlertKind::message_box),
+             "The epic battle of honor and terror, the Darien Crusades, is now ready for action. "
+             "Come and get it!",
+             0,
+             ""}
+        );
+}
+
+void WarRoomSession::on_room_entered(int32_t result) {
+    console_.room_entered(result);
+    if (!crusades_war_ || result != 0 || console_.area() == 0)
+        return;
+    // The territory whose war room the player is in is the one the map shows next.
+    const auto area = static_cast<int32_t>(console_.area());
+    (void)store_boneyards_value(kLastTerritoryName, std::to_string(area));
+    if (const int found = kingdoms_crusades::find_territory(territories_.map, area); found >= 0)
+        selected_territory_ = found;
 }
 
 std::string WarRoomSession::boneyards_value(std::string_view name) const {
@@ -673,7 +717,7 @@ void WarRoomSession::bind_console() {
         static_cast<WarRoomSession*>(user)->console_.room_created(area, room, name);
     };
     events_.room_entered = [](void* user, int32_t result) {
-        static_cast<WarRoomSession*>(user)->console_.room_entered(result);
+        static_cast<WarRoomSession*>(user)->on_room_entered(result);
     };
     events_.room_member = [](void* user,
                              int32_t change,
@@ -728,6 +772,7 @@ void WarRoomSession::on_session_changed(const SessionRecord* record) {
                   << record->user_id << ").\n"
                   << std::flush;
         console_.open(service_, *record, profiles_, battles_, gatherings_);
+        tell_of_crusades();
     } else if (record->level == SessionLevel::offline && status_.closing) {
         status_.closing = false;
         if (const auto user = replay_logout_user()) {

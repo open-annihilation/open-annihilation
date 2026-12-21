@@ -216,6 +216,33 @@ class WarRoomDialogue {
         [[maybe_unused]] bool secondary
     ) {}
 
+    /// Takes the second press of a double click on none of the panel's
+    /// controls. Without a body of its own a dialogue gets it as one more press.
+    /// @param[in,out] panel the panel showing
+    /// @param x the pointer's column on the screen
+    /// @param y the pointer's row on the screen
+    virtual void pressed_twice(formats::gui::Widget& panel, int32_t x, int32_t y) {
+        pressed_away(panel, x, y, false);
+    }
+
+    /// Takes the pointer's place each time it moves.
+    /// @param[in,out] panel the panel showing
+    /// @param x the pointer's column on the screen
+    /// @param y the pointer's row on the screen
+    virtual void moved(
+        [[maybe_unused]] formats::gui::Widget& panel,
+        [[maybe_unused]] int32_t x,
+        [[maybe_unused]] int32_t y
+    ) {}
+
+    /// Takes a key before the panel's entries and lists.
+    /// @param[in,out] panel the panel showing
+    /// @param code the character, or the toolkit's code of an arrow or editing key
+    /// @return false to let the entries and lists have it
+    virtual bool key([[maybe_unused]] formats::gui::Widget& panel, [[maybe_unused]] int32_t code) {
+        return false;
+    }
+
     /// Takes the pointer's move to another control.
     /// @param[in,out] panel the panel showing
     /// @param control the name of the button under the pointer; empty for none

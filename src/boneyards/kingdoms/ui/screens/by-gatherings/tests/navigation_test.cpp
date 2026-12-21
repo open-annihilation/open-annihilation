@@ -732,7 +732,7 @@ void check_create(Visit& visit, const oa::AssetStore& files) {
     OA_CHECK(visit.on("bywarconsole"));
     OA_CHECK(visit.rows("ChatRoomList") == "hall 1");
     OA_CHECK(visit.rows("ChatResults").ends_with("<Entered Gathering: hall>"));
-    OA_CHECK(visit.caption("GatheringName") == "hall");
+    OA_CHECK(visit.caption("GatheringName") == "War Room: hall");
     visit.menu(0, "1");
     OA_CHECK(visit.on("byviewgatheringdialogue") && visit.caption("GatheringName") == "hall");
     visit.key(kEscape);

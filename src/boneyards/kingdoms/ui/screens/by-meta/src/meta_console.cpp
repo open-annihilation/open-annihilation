@@ -6,11 +6,17 @@
 // which the owner opens on the Crusades' panels when asked.
 #include "oa/boneyards/kingdoms_ui_screens_by_meta.hpp"
 
+#include "oa/base/game_loop.hpp"
+#include "oa/base/rand15.hpp"
 #include "oa/formats/gui.hpp"
 #include "oa/kingdoms/ui/gui/panel_parts.hpp"
+#include "oa/kingdoms/ui/gui/toolkit_access.hpp"
 
+#include "capture_scale.hpp"
 #include "map_view.hpp"
 
+#include <algorithm>
+#include <array>
 #include <cstddef>
 #include <deque>
 #include <optional>
@@ -30,7 +36,17 @@ constexpr std::string_view kLeaveScreen = "bymetaleave";
 constexpr std::string_view kMapControl = "LargeMap0";
 constexpr std::string_view kSmallMapControl = "MiniMap0";
 constexpr std::string_view kFrameControl = "MapBorder";
+/// The control the capture scale hangs under, and how far.
+constexpr std::string_view kScaleControl = "TimeC";
+constexpr int32_t kScaleBelow = 22;
+/// The menus a territory's press opens, by the number of their lines.
+constexpr std::string_view kMenuScreens[] = {"rc1line", "rc2line", "rc3line"};
 constexpr int32_t kTicked = 4;
+/// The map's clock: ticks in a second, and the most one frame makes up for.
+constexpr uint32_t kTicksPerSecond = 30;
+constexpr uint32_t kMostTicks = 5;
+/// The labels and the capture scale beside the map, as one place to press.
+constexpr int32_t kLabelsLeft = 450, kLabelsTop = 232, kLabelsWidth = 160, kLabelsHeight = 150;
 /// Pixels the small map's frame stands outside it.
 constexpr int32_t kFrameEdge = 2;
 /// The colour of the frame's art that shows what is under it.
@@ -47,11 +63,47 @@ constexpr const char* kHeldHelp =
     "This is an uncontested territory. You may not fight here this day. Green and blue "
     "territories are controlled by the Order of Honor. Brown and beige lands are controlled by "
     "the Council of Terror.";
+constexpr const char* kStandingHelp =
+    "This gives additional information about the contested territory you have selected. The scale "
+    "at the bottom measures how close the territory is from being captured by Honor (green) or "
+    "Terror (brown).";
 constexpr const char* kUnavailable = "The Crusades service is not available in this build.";
 
 } // namespace
 
-enum class View : uint8_t { meta, leave };
+enum class View : uint8_t { meta, leave, menu };
+
+/// What a line of a territory's menu does.
+enum class MenuLine : uint8_t { enter, details, battles };
+
+/// A line's words.
+const char* caption_of(MenuLine line) {
+    switch (line) {
+    case MenuLine::enter:
+        return "Enter Territory";
+    case MenuLine::details:
+        return "Details";
+    case MenuLine::battles:
+        break;
+    }
+    return "Go to Battles";
+}
+
+/// The menu of a territory, and where it opens.
+struct TerritoryMenu {
+    int territory{}; ///< its place in the map
+    int32_t x{}, y{};
+    std::vector<MenuLine> lines{};
+};
+
+/// What the capture scale was made from.
+struct ScaleState {
+    int32_t selected{-1};
+    int32_t side{};
+    int32_t count{};
+    float part{};
+    bool operator==(const ScaleState&) const = default;
+};
 
 /// What the console's pictures were last made from.
 struct Painted {
@@ -59,6 +111,8 @@ struct Painted {
     int32_t selected{-1};
     std::vector<kingdoms_crusades::Owner> owners{};
     const uint16_t* pixels{};
+    bool lit{};
+    ScaleState scale{};
     bool operator==(const Painted&) const = default;
 };
 
@@ -66,7 +120,7 @@ struct MetaConsole::State {
     bool open{};
     View view{View::meta};
     bool war_room_wanted{};
-    bool war_console_wanted{};
+    std::optional<WarRoomAsked> war_console_wanted{};
     bool leaving{}; ///< Back was pressed: the player leaves the Boneyards
     const kingdoms_crusades::CrusadesData* data{};
     MetaActions actions{};
@@ -76,6 +130,14 @@ struct MetaConsole::State {
     bool placed{};                 ///< the window was put over the selected territory
     MapPlace frame{};              ///< columns and rows of the window's frame
     std::optional<Painted> made{}; ///< what the pictures show; nothing without pictures
+    MapFlash flash{false, true, kFlashChanges, kOpeningFlashWait};
+    float pan_speed{kFirstPanSpeed};
+    MapPlace pointer{kPanelWidth / 2, kPanelHeight / 2};
+    std::optional<uint32_t> tick{}; ///< the clock's reading at the last pump
+    bool in_front{};                ///< the console was the screen in front since the last pump
+    TerritoryMenu menu{};
+    CaptureScale scale{};
+    bool burnt{}; ///< the scale changed since the pictures were last shown
     kingdoms_crusades::ColourPicture window{}, small{}, frame_art{};
     std::vector<shown::DialoguePicture> pictures{};
 
@@ -160,7 +222,9 @@ struct MetaConsole::State {
             frame = {border->width, border->height};
         if (!std::exchange(placed, true))
             centre();
-        Painted now{view_at, static_cast<int32_t>(selected()), {}, map.pixels.data()};
+        const auto chosen = static_cast<int32_t>(selected());
+        Painted now{view_at, chosen, {}, map.pixels.data(), flash.lit};
+        now.scale = {chosen, t->activity_side, t->activity_count, t->activity_scale};
         for (const auto& each : data->map.territories)
             now.owners.push_back(each.owner);
         const Widget* corner = panels::find(panel, kSmallMapControl);
@@ -169,13 +233,21 @@ struct MetaConsole::State {
             border->x = corner->x - kFrameEdge + at.x;
             border->y = corner->y - kFrameEdge + at.y;
         }
+        const bool changed = std::exchange(burnt, false);
         if (made == now)
-            return false;
+            return changed;
+        if (!made || made->scale != now.scale)
+            scale = scale_picture(*t, kScaleWidth, kScaleHeight);
         window = map_window(map, view_at);
+        if (flash.lit)
+            tint_territory(window, map, view_at, *t, kLitTint);
         small = small_map(map, now.selected, kSmallMapWidth, kSmallMapHeight);
         pictures = {{kMapControl, window.width, window.height, window.pixels}};
         if (!small.pixels.empty())
             pictures.push_back({kSmallMapControl, small.width, small.height, small.pixels});
+        pictures.push_back(
+            {kScaleControl, kScaleWidth, kScaleHeight, scale.shown.pixels, 0, kScaleBelow}
+        );
         make_frame_art();
         if (!frame_art.pixels.empty())
             pictures.push_back(
@@ -203,19 +275,155 @@ struct MetaConsole::State {
         }
     }
 
-    /// Takes a press on the map: a contested territory is chosen. The first
-    /// press on each kind of territory tells what it is.
-    void press_map(MapPlace at) {
-        const auto found = territory_at(data->painted, view_at, at);
+    /// Returns the place in the map of the territory pressed in the map window.
+    [[nodiscard]] std::optional<int> pressed_territory(Widget& panel, int32_t x, int32_t y) const {
+        const Widget* corner = panels::find(panel, kMapControl);
+        if (corner == nullptr)
+            return std::nullopt;
+        const auto found = territory_at(data->painted, view_at, {x - corner->x, y - corner->y});
         if (!found || *found >= data->map.territories.size())
+            return std::nullopt;
+        return *found;
+    }
+
+    [[nodiscard]] bool contested(std::size_t index) const {
+        return data->map.territories[index].owner == kingdoms_crusades::Owner::contested;
+    }
+
+    /// Tells a help the player has not read yet.
+    void help_once(MapHelp help, const char* words) {
+        if (actions.first_help != nullptr && actions.first_help(actions.user, help))
+            tell(words);
+    }
+
+    /// Begins the selected territory's flash again.
+    void start_flash() {
+        flash.left = kFlashChanges;
+        flash.wait = kFlashWait;
+    }
+
+    void select(int index) {
+        if (actions.select != nullptr)
+            (void)actions.select(actions.user, index);
+        start_flash();
+    }
+
+    /// Takes a press on a territory: a contested one is chosen. The first
+    /// press on each kind of territory tells what it is.
+    void press_territory(int index) {
+        const bool fought_over = contested(static_cast<std::size_t>(index));
+        help_once(
+            fought_over ? MapHelp::contested : MapHelp::held,
+            fought_over ? kContestedHelp : kHeldHelp
+        );
+        if (fought_over)
+            select(index);
+    }
+
+    /// Asks for a territory's history, status and map.
+    ///
+    /// @param index the territory's place in the map
+    /// @param recon whether its reconnaissance is asked for too
+    void ask_details(std::size_t index, bool recon) const {
+        if (actions.request == nullptr)
             return;
-        const bool contested =
-            data->map.territories[*found].owner == kingdoms_crusades::Owner::contested;
-        if (actions.first_help != nullptr &&
-            actions.first_help(actions.user, contested ? MapHelp::contested : MapHelp::held))
-            tell(contested ? kContestedHelp : kHeldHelp);
-        if (contested && actions.select != nullptr)
-            (void)actions.select(actions.user, *found);
+        const int32_t terr_id = data->map.territories[index].terr_id;
+        for (const char* kind : {"history", "status", "mapinfo"})
+            (void)actions.request(actions.user, terr_id, kind);
+        if (recon)
+            (void)actions.request(actions.user, terr_id, "recon");
+    }
+
+    /// Opens the menu of a territory. A held one has only its details, and
+    /// the selected one is not entered again.
+    void open_menu(int index, int32_t x, int32_t y) {
+        menu = {index, x, y, {MenuLine::details}};
+        if (contested(static_cast<std::size_t>(index))) {
+            menu.lines.push_back(MenuLine::battles);
+            if (static_cast<std::size_t>(index) != selected())
+                menu.lines.insert(menu.lines.begin(), MenuLine::enter);
+        }
+        view = View::menu;
+    }
+
+    [[nodiscard]] std::string_view menu_screen() const {
+        return kMenuScreens[menu.lines.size() - 1];
+    }
+
+    void prepare_menu(Widget& panel) const {
+        std::vector<std::string> captions;
+        for (const MenuLine line : menu.lines)
+            captions.emplace_back(caption_of(line));
+        panels::fill_menu(panel, menu.x, menu.y, captions);
+    }
+
+    /// Runs a line of the menu, named by its number.
+    void press_menu(std::string_view control) {
+        const auto line = control.size() == 1 ? static_cast<std::size_t>(control.front() - '1')
+                                              : menu.lines.size();
+        if (line >= menu.lines.size())
+            return;
+        view = View::meta;
+        const auto index = static_cast<std::size_t>(menu.territory);
+        switch (menu.lines[line]) {
+        case MenuLine::enter:
+            select(menu.territory);
+            break;
+        case MenuLine::details:
+            ask_details(index, contested(index));
+            break;
+        case MenuLine::battles:
+            war_console_wanted = WarRoomAsked{menu.territory, true};
+            break;
+        }
+    }
+
+    /// Moves the map window to a press on the small map; false for one beside it.
+    bool press_small_map(Widget& panel, int32_t x, int32_t y) {
+        const Widget* corner = panels::find(panel, kSmallMapControl);
+        if (corner == nullptr)
+            return false;
+        const auto at = aim_view(
+            data->painted, frame, {x - corner->x + kFrameEdge, y - corner->y + kFrameEdge}
+        );
+        if (at)
+            view_at = *at;
+        return at.has_value();
+    }
+
+    /// Takes one of the map's keys; false for a key the map does not have.
+    bool press_key(int32_t code) {
+        constexpr auto keys = oa::kingdoms::ui::gui::toolkit_rules::keys();
+        if (code == 's' || code == 'S') {
+            flash.kept = !flash.kept;
+            flash.lit = flash.kept;
+            if (actions.remember_lit != nullptr)
+                actions.remember_lit(actions.user, flash.kept);
+            return true;
+        }
+        const int32_t across = (code == keys.right) - (code == keys.left);
+        const int32_t down = (code == keys.down) - (code == keys.up);
+        const bool centres = code == 'c' || code == 'C';
+        if (!centres && across == 0 && down == 0)
+            return false;
+        if (!made)
+            return true;
+        if (centres) {
+            start_flash();
+            centre();
+        } else
+            (void)step_view(data->painted, view_at, across, down, pan_speed);
+        return true;
+    }
+
+    /// Takes the map one tick on.
+    void run_tick() {
+        (void)pan_view(data->painted, view_at, pointer, pan_speed);
+        (void)step_flash(flash);
+        if (const auto* t = territory()) {
+            burn_scale(scale, *t, data->scale_mask, oa::base::rand15::rand15_source, nullptr);
+            burnt = true;
+        }
     }
 
     /// Leaves for the public War Room, remembering the leave box's tick.
@@ -241,6 +449,7 @@ void MetaConsole::open(const kingdoms_crusades::CrusadesData& data, const MetaAc
     s.data = &data;
     s.actions = actions;
     s.open = true;
+    s.flash.kept = actions.stays_lit != nullptr && actions.stays_lit(actions.user);
     if (actions.enter != nullptr && actions.enter(actions.user) == ServiceResult::not_connected)
         s.tell(s.notice = kUnavailable);
 }
@@ -251,6 +460,27 @@ void MetaConsole::close() {
 
 bool MetaConsole::is_open() const noexcept {
     return state_->open;
+}
+
+void MetaConsole::pump(uint32_t clock_ms) {
+    namespace clock = oa::base::game_loop;
+    State& s = *state_;
+    const uint32_t now = clock::scaled_clock(clock_ms, kTicksPerSecond);
+    const uint32_t passed = s.tick ? clock::scaled_clock_elapsed(now, *s.tick) : 0;
+    s.tick = now;
+    // A menu or box opened since the last frame holds the map from here on.
+    if (!std::exchange(s.in_front, false) || !s.made || s.view != View::meta)
+        return;
+    for (uint32_t i = 0; i < std::min(passed, kMostTicks); ++i)
+        s.run_tick();
+}
+
+void MetaConsole::show_again() {
+    State& s = *state_;
+    s.placed = false;
+    s.flash.left = kFlashChanges;
+    s.flash.wait = kOpeningFlashWait;
+    s.flash.lit = true;
 }
 
 void MetaConsole::set_notice(std::string_view notice, bool anew) {
@@ -264,20 +494,24 @@ bool MetaConsole::war_room_wanted() {
     return std::exchange(state_->war_room_wanted, false);
 }
 
-bool MetaConsole::war_console_wanted() {
-    return std::exchange(state_->war_console_wanted, false);
+std::optional<WarRoomAsked> MetaConsole::war_console_wanted() {
+    return std::exchange(state_->war_console_wanted, std::nullopt);
 }
 
 std::string_view MetaConsole::screen() const {
     const State& s = *state_;
     if (!s.open)
         return {};
+    if (s.view == View::menu)
+        return s.menu_screen();
     return s.view == View::leave ? kLeaveScreen : kMetaScreen;
 }
 
 void MetaConsole::opened(Widget& panel, const oa::AssetStore& /*files*/) {
     State& s = *state_;
-    if (s.open && s.view == View::meta)
+    if (s.open && s.view == View::menu)
+        s.prepare_menu(panel);
+    else if (s.open && s.view == View::meta)
         (void)s.show_meta(panel);
 }
 
@@ -292,6 +526,9 @@ bool MetaConsole::refresh(Widget& panel, const oa::AssetStore& /*files*/) {
             }
         return enabled;
     }
+    if (s.view == View::menu)
+        return false;
+    s.in_front = true;
     return s.show_meta(panel);
 }
 
@@ -309,9 +546,13 @@ void MetaConsole::press(Widget& panel, std::string_view control) {
             s.view = View::meta;
         return;
     }
+    if (s.view == View::menu) {
+        s.press_menu(control);
+        return;
+    }
     const auto* t = s.territory();
     if (control == "MetaWarConsole")
-        s.war_console_wanted = true;
+        s.war_console_wanted = WarRoomAsked{static_cast<int>(s.selected()), false};
     else if (control == "Back")
         s.leaving = true;
     else if (control == "WarRoom") {
@@ -325,15 +566,11 @@ void MetaConsole::press(Widget& panel, std::string_view control) {
         if (t != nullptr && s.actions.request != nullptr)
             (void)s.actions.request(s.actions.user, t->terr_id, "overview");
     } else if (control == "Details") {
-        // The details are the territory's history, status and map, and its
-        // reconnaissance while no side holds it.
+        s.start_flash();
+        s.flash.lit = true;
         s.centre();
-        if (t != nullptr && s.actions.request != nullptr) {
-            for (const char* kind : {"history", "status", "mapinfo"})
-                (void)s.actions.request(s.actions.user, t->terr_id, kind);
-            if (t->owner == kingdoms_crusades::Owner::contested)
-                (void)s.actions.request(s.actions.user, t->terr_id, "recon");
-        }
+        if (t != nullptr)
+            s.ask_details(s.selected(), s.contested(s.selected()));
     } else if (control == "Movie")
         s.tell("The Darien History download is not in this build.");
     else if (control == "News")
@@ -346,27 +583,58 @@ void MetaConsole::press(Widget& panel, std::string_view control) {
 
 void MetaConsole::pressed_away(Widget& panel, int32_t x, int32_t y, bool secondary) {
     State& s = *state_;
-    if (secondary || s.view == View::leave || !s.made)
-        return;
-    if (const Widget* corner = panels::find(panel, kSmallMapControl); corner != nullptr)
-        if (const auto at = aim_view(
-                s.data->painted, s.frame, {x - corner->x + kFrameEdge, y - corner->y + kFrameEdge}
-            )) {
-            s.view_at = *at;
+    if (s.view == View::menu)
+        s.view = View::meta;
+    else if (s.view == View::meta) {
+        if (!secondary && x >= kLabelsLeft && x < kLabelsLeft + kLabelsWidth && y >= kLabelsTop &&
+            y < kLabelsTop + kLabelsHeight)
+            s.help_once(MapHelp::standing, kStandingHelp);
+        if (!s.made || s.press_small_map(panel, x, y))
             return;
-        }
-    if (const Widget* corner = panels::find(panel, kMapControl); corner != nullptr)
-        s.press_map({x - corner->x, y - corner->y});
+        const auto index = s.pressed_territory(panel, x, y);
+        if (index && secondary)
+            s.open_menu(*index, x, y);
+        else if (index)
+            s.press_territory(*index);
+    }
+}
+
+void MetaConsole::pressed_twice(Widget& panel, int32_t x, int32_t y) {
+    State& s = *state_;
+    const auto index =
+        s.view == View::meta && s.made ? s.pressed_territory(panel, x, y) : std::nullopt;
+    if (!index) {
+        pressed_away(panel, x, y, false);
+        return;
+    }
+    // @quirk The reconnaissance goes by who holds the selected territory, and
+    // not the one pressed.
+    s.ask_details(static_cast<std::size_t>(*index), s.contested(s.selected()));
+}
+
+void MetaConsole::moved(Widget& /*panel*/, int32_t x, int32_t y) {
+    state_->pointer = {x, y};
+}
+
+void MetaConsole::pointed(Widget& panel, std::string_view control) {
+    if (state_->view == View::menu)
+        panels::point_at_line(panel, control);
+}
+
+bool MetaConsole::key(Widget& /*panel*/, int32_t code) {
+    return state_->view == View::meta && state_->press_key(code);
 }
 
 bool MetaConsole::holds(std::string_view scr) const {
     const State& s = *state_;
+    if (s.view == View::menu && scr == s.menu_screen())
+        return true;
     return s.open && (scr == kMetaScreen || scr == kLeaveScreen);
 }
 
 void MetaConsole::dismiss() {
     State& s = *state_;
-    if (s.view == View::leave)
+    if (s.view != View::meta)
         s.view = View::meta;
     else
         s.open = false;

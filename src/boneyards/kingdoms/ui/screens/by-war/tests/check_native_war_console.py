@@ -56,6 +56,8 @@ def main():
     log_in = [click(199, 140), [{"kind": "text", "text": "oacheck"}], click(199, 203),
               [{"kind": "text", "text": "secret"}], click(503, 376)]
     enter = [None, click(518, 300), click(450, 43)] + [None] * 67 + log_in + [None] * 12
+    # A new player is told of the Crusades first; Escape closes that box.
+    enter += [ESCAPE, None]
 
     def picture(name, steps, *facts, without=()):
         pictures = []
