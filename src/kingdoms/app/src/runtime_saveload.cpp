@@ -1,0 +1,308 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Saving and resuming a battle: reading a saved chapter or skirmish back, and
+// writing the running match.
+
+#include "match_setup.hpp"
+
+namespace oa::kingdoms::app {
+
+namespace {
+
+/// Storage shared by the campaign reader and writer.
+data::persist::SightGridStorage saved_sight(Setup& state) {
+    const auto grid = std::span(state.sight_words);
+    return {state.game.sight_grid, {reinterpret_cast<uint8_t*>(grid.data()), grid.size_bytes()}};
+}
+
+data::persist::PlayerScoreHooks chapter_scores(Setup& state) {
+    return {
+        .context = &state,
+        .info = [](void* owner, oa_ref32 ref) -> KingdomsPlayerInfo& {
+            return *player_info(owner, ref);
+        },
+        .pool = [](void* owner, oa_ref32 ref) -> KingdomsPlayerPool& {
+            return match(owner).pools.at(ref - 1);
+        },
+        .mission_kind = state.hooks.session_kind,
+        .set_team = [](void*, KingdomsPlayer& player, uint8_t team) { player.group = team; },
+        .team = [](void*, const KingdomsPlayer& player) -> uint8_t {
+            return static_cast<uint8_t>(player.group);
+        }
+    };
+}
+
+/// ASCII case-insensitive match of one account name against Resume.
+bool same_resume_name(const char* name) {
+    const char* expected = "resume";
+    if (name == nullptr)
+        return false;
+    for (; *expected != 0; ++expected, ++name) {
+        unsigned char letter = static_cast<unsigned char>(*name);
+        if (letter >= 'A' && letter <= 'Z')
+            letter = static_cast<unsigned char>(letter - 'A' + 'a');
+        if (letter != static_cast<unsigned char>(*expected))
+            return false;
+    }
+    return *name == 0;
+}
+
+/// True when the bank already names a Resume account.
+/// Opening a missing name would create it, so only stored names are compared.
+bool save_carries_resume(const oa::data::save_bank::Bank& bank) {
+    const auto* table = bank.accounts;
+    if (table == nullptr)
+        return false;
+    for (int32_t i = 0; i < table->count; ++i) {
+        if (same_resume_name(table->items[i].name))
+            return true;
+    }
+    return false;
+}
+
+void restore_chapter(void* owner, oa_ref32 ref) {
+    auto& state = match(owner);
+    auto& bank = chapter_bank(owner, ref);
+    // Resume holds words an earlier engine build wrote. A file that still
+    // carries that account is refused before any of its sections are applied.
+    if (save_carries_resume(bank)) {
+        state.load_failure = "SAVED_GAME_CURRUPT";
+        return;
+    }
+    // Feature names may include definitions first encountered after map loading.
+    std::vector<sim::features::SavedFeatureName> names(features::feature_table_limit);
+    std::vector<uint16_t> indices(names.size());
+    uint8_t progress = state.game.plot_load_percent;
+    sim::features::FeatureRestore terrain{
+        state.features,
+        progress,
+        names,
+        indices,
+        state.wreck_queue,
+        state.load.wreck,
+        [](void* context) {
+            auto& active = match(static_cast<MapFeatures*>(context)->objects.hooks.context);
+            active.load.services.open_features(&active);
+        },
+        [](void* context) {
+            auto& active = match(static_cast<MapFeatures*>(context)->objects.hooks.context);
+            active.load.services.close_features(&active);
+        }
+    };
+    const auto scores = chapter_scores(state);
+    const auto view = battle_view(state);
+    std::vector<uint8_t> packed(state.feature_objects.plots.size() / 2);
+    SessionRestore load{
+        state.feature_events,
+        terrain,
+        packed,
+        saved_sight(state),
+        state.end,
+        state.selected.header,
+        state.end_hooks,
+        scores,
+        view,
+        state.saved_units,
+        state.rules
+    };
+    campaign_load_session_state(bank, load);
+    state.sites.count = static_cast<int32_t>(state.feature_objects.site_count);
+    *state.report << "Restored chapter at tick " << state.game.sim_tick << ".\n";
+}
+
+} // namespace
+
+namespace match_calls {
+
+oa::data::save_bank::Bank& chapter_bank(void* owner, oa_ref32 ref) {
+    auto& state = match(owner);
+    if (!state.resume || !*state.resume || !ref || ref != state.game.mission_script)
+        records::not_implemented("campaign save bank");
+    return **state.resume;
+}
+
+void bind_resume(Setup& state) {
+    auto& hooks = state.hooks;
+    hooks.open_account = [](void* owner, oa_ref32 ref, const char* name) {
+        bank_open_account(&chapter_bank(owner, ref), name);
+    };
+    hooks.section_has_key = [](void* owner, oa_ref32 ref, const char* key) -> int32_t {
+        return bank_has_field(&chapter_bank(owner, ref), key);
+    };
+    hooks.load_controllers = [](void* owner, oa_ref32 ref) {
+        auto& active = match(owner);
+        netgame::lobby::net_load_seat_controllers(
+            active.game, chapter_bank(owner, ref), match_roster(active)
+        );
+    };
+    hooks.load_campaign = restore_chapter;
+    hooks.free_account = [](void* owner, oa_ref32 ref) { bank_destroy(&chapter_bank(owner, ref)); };
+    hooks.release_script = [](void* owner, oa_ref32 ref) {
+        auto& active = match(owner);
+        (void)chapter_bank(owner, ref);
+        active.resume.reset();
+    };
+    state.load.script_hooks.saved_bank = chapter_bank;
+}
+
+int32_t saved_seat_side(const KingdomsGame& game, oa::data::save_bank::Bank& bank, int seat) {
+    // Seats are Player0 through Player9. The buffer fits any int so the
+    // formatted name is never cut off.
+    char account[32];
+    std::snprintf(account, sizeof account, "Player%i", seat);
+    if (!bank_open_account(&bank, account))
+        return -1;
+    const char* stored = bank_get_text(&bank, "Side", nullptr);
+    if (stored == nullptr || stored[0] == '\0')
+        return -1;
+    const int32_t limit = static_cast<int32_t>(OA_KINGDOMS_SIDE_SLOT_COUNT);
+    const int32_t count = game.side_count < limit ? game.side_count : limit;
+    for (int32_t index = 0; index < count; ++index) {
+        const char* name = game.sides[index].name;
+        std::size_t length = 0;
+        while (length < OA_KINGDOMS_SIDE_TEXT_BYTES && name[length] != '\0')
+            ++length;
+        std::size_t at = 0;
+        for (; at < length; ++at) {
+            unsigned char left = static_cast<unsigned char>(name[at]);
+            unsigned char right = static_cast<unsigned char>(stored[at]);
+            if (right == '\0')
+                break;
+            if (left >= 'A' && left <= 'Z')
+                left = static_cast<unsigned char>(left - 'A' + 'a');
+            if (right >= 'A' && right <= 'Z')
+                right = static_cast<unsigned char>(right - 'A' + 'a');
+            if (left != right)
+                break;
+        }
+        if (at == length && stored[at] == '\0')
+            return index;
+    }
+    return -1;
+}
+
+bool write_battle_save(Setup& state, const char* path) {
+    if (state.room || state.game.match_phase != 3)
+        return false;
+    const auto scores = chapter_scores(state);
+    std::vector<sim::features::SavedFeatureName> names(state.feature_objects.definitions.size());
+    std::vector<uint8_t> packed(state.feature_objects.plots.size() / 2);
+    SessionSave save{
+        .mission = state.selected,
+        .settings = state.rules,
+        .terrain = state.feature_objects,
+        .names = names,
+        .packed_plots = packed,
+        .sight = saved_sight(state),
+        .units = state.slots,
+        .unit_hooks = state.saved_units,
+        .scores = scores,
+        .end = state.end,
+        .conditions = state.end_hooks,
+        .script = state.script,
+        .script_hooks = state.load.script_hooks.owner,
+        .radar = state.battle_map,
+        .unit_balance = state.rules.crusades_balance != 0,
+        .context = &state,
+        .text =
+            [](void*, oa_ref32 ref) {
+                if (!ref || ref > std::size(build_labels))
+                    records::not_implemented("saved build label");
+                return build_labels[ref - 1].data();
+            },
+        .capture =
+            [](void* owner, ui::hud::Radar& radar, uint32_t& width, uint32_t& height) {
+                auto& active = match(owner);
+                return ui::hud::render_load_effect_palette(
+                    active.game,
+                    radar,
+                    radar_layout(active),
+                    active.radar_images.setup().display,
+                    active.ground.ramp,
+                    active.effect_colours.ramp,
+                    width,
+                    height
+                );
+            },
+        .mutator_loadout = state.mutator_loadout.c_str(),
+        .mod = state.saved_mod ? &*state.saved_mod : nullptr,
+    };
+    return sim_write_scenario_summary(
+        save, path, "No Description", 0, oa::data::save_bank::stdio_file_sink()
+    );
+}
+
+} // namespace match_calls
+
+bool resume_file_readable(const char* path) {
+    auto bank = data::persist::save_open_kingdoms_saved_game(
+        path, oa::data::save_bank::stdio_file_source()
+    );
+    if (!bank)
+        return false;
+    return !save_carries_resume(*bank);
+}
+
+std::optional<ChapterLocation> prepare_chapter_resume(
+    LiveBattle& battle, const Campaign& story, const AssetStore& store, const char* path
+) {
+    if (!resume_file_readable(path))
+        return std::nullopt;
+    auto bank = data::persist::save_open_kingdoms_saved_game(
+        path, oa::data::save_bank::stdio_file_source()
+    );
+    if (!bank || !bank_open_account(bank.get(), "Summary") ||
+        bank_get_int(bank.get(), "Gametype", 0) != 1 ||
+        bank_has_field(bank.get(), "BetweenMissions"))
+        return std::nullopt;
+    const auto chapter = story.find_chapter(
+        store, bank_get_text(bank.get(), "Campaign", ""), bank_get_text(bank.get(), "Mission", "")
+    );
+    if (!chapter || !bank_open_account(bank.get(), "Players") ||
+        !bank_open_account(bank.get(), "Units") ||
+        bank_get_int(bank.get(), "Number of Units", 0) <= 0)
+        return std::nullopt;
+    battle.resume.emplace(std::move(bank));
+    return chapter;
+}
+
+bool save_chapter(LiveBattle& battle, const char* path) {
+    auto& state = *battle.state;
+    if (!state.chapter || !state.pause_menu)
+        return false;
+    return write_battle_save(state, path);
+}
+
+bool save_match(LiveBattle& battle, const char* path) {
+    if (!battle.state)
+        return false;
+    return write_battle_save(*battle.state, path);
+}
+
+std::optional<std::string> prepare_skirmish_resume(LiveBattle& battle, const char* path) {
+    if (!resume_file_readable(path))
+        return std::nullopt;
+    auto bank = data::persist::save_open_kingdoms_saved_game(
+        path, oa::data::save_bank::stdio_file_source()
+    );
+    if (!bank || !bank_open_account(bank.get(), "Summary") ||
+        bank_get_int(bank.get(), "Gametype", 0) != 2 ||
+        bank_has_field(bank.get(), "BetweenMissions"))
+        return std::nullopt;
+    if (!bank_open_account(bank.get(), "Players") || !bank_open_account(bank.get(), "Units") ||
+        bank_get_int(bank.get(), "Number of Units", 0) <= 0)
+        return std::nullopt;
+    if (!bank_open_account(bank.get(), "Summary"))
+        return std::nullopt;
+    const char* ground = bank_get_text(bank.get(), "Map", nullptr);
+    if (!ground || !ground[0])
+        ground = bank_get_text(bank.get(), "Mission", nullptr);
+    if (!ground || !ground[0])
+        return std::nullopt;
+    std::string map(ground);
+    battle.resume.emplace(std::move(bank));
+    return map;
+}
+
+} // namespace oa::kingdoms::app

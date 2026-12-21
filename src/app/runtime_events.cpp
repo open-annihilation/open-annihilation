@@ -3,13 +3,14 @@
 
 // SDL event dispatch, menu audio and movie playback.
 #include "oa/app/runtime.hpp"
+#include "ta_camera_adapter.hpp"
 #include "oa/app/menu_reading_order.hpp"
 #include "engine_settings_menu_host.hpp"
 #include "oa_layer.hpp"
 #include "gui_actions.hpp"
 #include "photo_state.hpp"
 #include "oa/app/hook_call.hpp"
-#include "oa/app/middle_pan.hpp"
+#include "oa/app/shell/middle_pan.hpp"
 #include "oa/app/mcp_quit.hpp"
 #include "oa/ui/frontend_multiplayer/screens.hpp"
 #include "oa/media/intro_player.hpp"
@@ -85,13 +86,9 @@ bool typed_answered_key(const char* text, int32_t answered) {
 
 void Runtime::handle_sdl_event(SDL_Event& event, bool& running) {
     // The character of a key that ended a middle-click pan types nothing.
-    if (middle_pan_drop_text_) {
-        if (event.type == SDL_EVENT_TEXT_INPUT || event.type == SDL_EVENT_TEXT_EDITING) {
-            middle_pan_drop_text_ = false;
-            return;
-        }
-        middle_pan_drop_text_ = false;
-    }
+    if (camera_->take_dropped_text() &&
+        (event.type == SDL_EVENT_TEXT_INPUT || event.type == SDL_EVENT_TEXT_EDITING))
+        return;
     // Each key press forgets the quick key the last one answered a panel
     // with; press_match_panel_key records the press's own again.
     if (event.type == SDL_EVENT_KEY_DOWN)
@@ -253,9 +250,9 @@ void Runtime::handle_sdl_event(SDL_Event& event, bool& running) {
         // With the Mouse wheel zoom setting off the wheel does nothing here.
         if (!engine_settings().wheel_zoom || !convert_event_to_frame(sdl_.renderer, event))
             return;
-        handle_match_zoom(
-            pointer_zoom_amount(event.wheel.y), event.wheel.mouse_x, event.wheel.mouse_y, true
-        );
+        tell_camera();
+        if (const auto turn = TaCamera::input(*this, event))
+            std::ignore = camera_->take_wheel(*turn, TaCamera::pointer(event));
         return;
     }
     if (event.type == SDL_EVENT_MOUSE_WHEEL && !match_key_already_fed_)
@@ -356,13 +353,13 @@ void Runtime::handle_sdl_event(SDL_Event& event, bool& running) {
         // panel or the whiteboard can take it. A left order is given on
         // the release.
         if (event.type == SDL_EVENT_MOUSE_BUTTON_UP && middle_pan_swallow_button_ != 0 &&
-            event.button.button == middle_pan_swallow_button_) {
+            TaCamera::renumber(event.button.button) == middle_pan_swallow_button_) {
             middle_pan_swallow_button_ = 0;
             return;
         }
         // A zoom the wheel eases goes on about the pointer as it moves.
-        if (match_pointer_known_ && zoom_focus_.follows_pointer)
-            zoom_focus_ = {true, x, y};
+        if (match_pointer_known_)
+            camera_->move_pointer(x, y);
         // Only a left press the radar acted on (below) leaves its release
         // nothing to do; any other left press clears that mark.
         if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == select_button)

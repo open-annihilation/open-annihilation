@@ -138,6 +138,18 @@ target_include_directories(oa-app-shell-frame PUBLIC include)
 target_compile_features(oa-app-shell-frame PUBLIC cxx_std_20)
 target_link_libraries(oa-app-shell-frame PUBLIC oa-base-game-loop PRIVATE oa-options)
 
+# The battle camera every game shares (docs/development/battle-camera.md),
+# and its parts: the pointer's roles, a middle-click pan's states and its
+# speed curve, how far the view zooms out and goes past the map's edges, and
+# which way the mouse's camera gestures go.
+add_library(oa-app-shell-battle-camera src/battle_camera.cpp src/battle_camera_roles.cpp
+  src/middle_pan.cpp src/camera_view.cpp src/camera_inversion.cpp)
+add_library(oa::app::shell_battle_camera ALIAS oa-app-shell-battle-camera)
+target_include_directories(oa-app-shell-battle-camera PUBLIC include)
+target_compile_features(oa-app-shell-battle-camera PUBLIC cxx_std_20)
+target_link_libraries(oa-app-shell-battle-camera PUBLIC oa-ui-engine-settings oa-ui-key-bindings
+  oa-present-live-camera PRIVATE oa-options)
+
 # The match connects the open saved-game bank to live script machines.
 add_library(oa-app-shell-script-save src/script_save.cpp)
 add_library(oa::app::shell_script_save ALIAS oa-app-shell-script-save)
@@ -189,8 +201,8 @@ target_link_libraries(oa-app-shell-picker PUBLIC oa-ui-game-picker oa-app-game-s
 
 set(oa_app_shell_parts oa-app-shell-includes oa-app-shell-user-folder oa-app-shell-renderer-records
   oa-app-shell-renderer-state oa-app-shell-window-icon oa-app-shell-render-policy
-  oa-app-shell-acceleration oa-app-shell-frame oa-app-shell-game oa-app-shell-tone
-  oa-app-shell-picker)
+  oa-app-shell-acceleration oa-app-shell-frame oa-app-shell-battle-camera oa-app-shell-game
+  oa-app-shell-tone oa-app-shell-picker)
 
 if(OA_BUILD_PLATFORM)
   # What the platform provides beyond SDL (haptics, the default game folder,
@@ -334,6 +346,19 @@ if(BUILD_TESTING)
   target_link_libraries(oa-app-frame-pacing-test PRIVATE oa-app-shell-frame oa-app-headers
     oa-base-game-loop oa-ui-hud oa-options)
   add_test(NAME app-frame-pacing COMMAND oa-app-frame-pacing-test)
+
+  # A middle click's pan: its states, the dead zone and the top speed, and
+  # the setting off leaving a press alone.
+  add_executable(oa-app-middle-pan-test tests/middle_pan_test.cpp)
+  target_link_libraries(oa-app-middle-pan-test PRIVATE oa-app-shell-battle-camera oa-options)
+  add_test(NAME app-middle-pan COMMAND oa-app-middle-pan-test)
+
+  # What the battle camera remembers, the members a game's adapter must
+  # supply, and what it does where a game leaves one out.
+  add_executable(oa-app-shell-battle-camera-test tests/battle_camera_test.cpp)
+  target_link_libraries(oa-app-shell-battle-camera-test PRIVATE oa-app-shell-battle-camera
+    oa-test-support oa-options)
+  add_test(NAME app-battle-camera COMMAND oa-app-shell-battle-camera-test)
 
   # The render policy's decisions by table: the tier over every input, the
   # driver walk and its framebuffer hint, strikes and records, their values

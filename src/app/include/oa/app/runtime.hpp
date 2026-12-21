@@ -12,7 +12,8 @@
 #include "expansion_entry.hpp"
 #include "extension.hpp"
 #include "oa/app/shell/frame_pacing.hpp"
-#include "middle_pan.hpp"
+#include "oa/app/shell/battle_camera_state.hpp"
+#include "oa/app/shell/middle_pan.hpp"
 #include "full_screen.hpp"
 #include "sticky_edge.hpp"
 #include "match_model_draws.hpp"
@@ -3842,6 +3843,13 @@ class Runtime final : public menu::Host,
     /// @return true when the turned view accepted the tilt
     [[nodiscard]] bool photo_tilt(float pitch_delta_degrees);
 
+    /// Turns and tilts a photo's view by angles, as photo_turn and photo_tilt do.
+    ///
+    /// @param yaw_degrees the turn to add
+    /// @param pitch_degrees the tilt to add
+    /// @return false where the photo's view cannot turn, or is held
+    bool turn_photo_view(float yaw_degrees, float pitch_degrees);
+
     /// Why a turn or a tilt is refused. Empty when photo mode can turn the
     /// view, and when photo mode is not open. A held picture refuses them
     /// with no reason here; photo mode's line says Held.
@@ -5244,46 +5252,18 @@ class Runtime final : public menu::Host,
     /// @param use what the read is for
     void apply_binding_roles(uint32_t& modifiers, ModifierUse use) const;
 
-    /// One mouse or wheel chord copied out of the bindings in use.
-    struct PointerRoleChord {
-        uint8_t modifiers{}; ///< binding modifier bits
-        uint8_t button{};    ///< mouse button, 1 to 8, or 0 for a wheel
-        int8_t wheel{};      ///< 1 up, -1 down, or 0 for a button
-        uint8_t kind{};      ///< TriggerKind
-        uint8_t gesture{};   ///< Gesture
-    };
-
-    /// How many pointer roles the match asks, and how many chords each keeps.
-    static constexpr std::size_t kPointerRoleCount = 14;
-    static constexpr std::size_t kPointerRoleChordLimit = 4;
-
-    /// The chords of those roles, copied whenever the bindings are resolved.
-    struct PointerRoleTable {
-        std::array<std::array<PointerRoleChord, kPointerRoleChordLimit>, kPointerRoleCount>
-            chords{};
-        std::array<uint8_t, kPointerRoleCount> counts{};
-        bool ready{};
-    };
-
-    /// What a camera drag on the battlefield does.
-    enum class PointerCameraDrag : uint8_t { none, orbit, pan };
-
     /// Copies the pointer roles out of the bindings just resolved. [runtime_pointer_roles.cpp]
     ///
     /// @param resolved the bindings in use
-    void rebuild_pointer_roles(const oa::ui::key_bindings::Resolved& resolved);
+    /// @param platform which physical key Primary means
+    void rebuild_pointer_roles(
+        const oa::ui::key_bindings::Resolved& resolved,
+        const oa::ui::key_bindings::Platform& platform
+    );
 
-    /// The chords a role holds: the copy from the bindings, or the scheme's defaults.
-    /// [runtime_pointer_roles.cpp]
-    ///
-    /// @param action the action id
-    /// @param[out] out the chords
-    /// @param[out] count how many were written
-    void copy_role_chords(
-        std::string_view action,
-        std::array<PointerRoleChord, kPointerRoleChordLimit>& out,
-        uint8_t& count
-    ) const;
+    /// The battle camera, told which button gives orders in this match, whose stock chords
+    /// stand in for a role that holds none. [runtime_pointer_roles.cpp]
+    [[nodiscard]] const BattleCamera& role_camera() const;
 
     /// The mouse button a pointer role holds, or the scheme's default when it holds none.
     ///
@@ -5316,13 +5296,6 @@ class Runtime final : public menu::Host,
     /// `pointer.mouse-look`. [runtime_pointer_roles.cpp]
     [[nodiscard]] uint8_t match_command_button() const;
 
-    /// What a mouse press on the minimap does to the view, by the bindings in use.
-    enum class MinimapRole : uint8_t {
-        none,   ///< the press keeps its button's role there: an order, a selection, nothing
-        jump,   ///< `pointer.minimap-jump`: the view goes to the point
-        scroll, ///< `pointer.minimap-scroll`: the view goes there and follows the pointer
-    };
-
     /// The minimap role a mouse press answers.
     ///
     /// A press answers a role when one of the role's press chords names its button
@@ -5341,47 +5314,6 @@ class Runtime final : public menu::Host,
 
     /// Whether the match's interface is the left-click one. [runtime_pointer_roles.cpp]
     [[nodiscard]] bool pointer_interface_is_left_click() const;
-
-    /// The signed wheel amount `camera.zoom-in` and `camera.zoom-out` give one turn.
-    ///
-    /// Only a turn one of their own wheel chords answers zooms
-    /// (zoom_chord_answers), with the modifier keys and sticky modifiers held
-    /// now; any other gives 0, as the other actions answer only their own
-    /// chords. The magnitude is the turn's, including a fraction. The sign
-    /// follows those roles, so the stock bindings pass every turn through, and
-    /// Invert mouse zoom then turns it round (camera_inversion::wheel_zoom).
-    /// The classic view and the turned one both zoom by it.
-    /// [runtime_pointer_roles.cpp]
-    ///
-    /// @param turn the wheel's y, as the event gave it
-    /// @return the amount to zoom by; positive zooms in, 0 zooms not at all
-    [[nodiscard]] float pointer_zoom_amount(float turn);
-
-    /// Tells whether a zoom role's own wheel chords answer a turn.
-    ///
-    /// A chord answers a turn its way while every modifier it names is held;
-    /// others held as well do not stop it, as with the other pointer roles,
-    /// so the stock WheelUp and WheelDown answer every turn. Once the
-    /// bindings are resolved, a role that kept no wheel chord is unbound and
-    /// answers none; until then the stock chords stand in.
-    /// [runtime_pointer_roles.cpp]
-    ///
-    /// @param action `camera.zoom-in` or `camera.zoom-out`
-    /// @param turn 1 for a turn up, -1 for a turn down
-    /// @param modifiers the binding modifier bits held
-    /// @return true when one of its chords answers the turn
-    [[nodiscard]] bool
-    zoom_chord_answers(std::string_view action, int8_t turn, uint8_t modifiers) const;
-
-    /// The camera drag this button starts for the modifiers held now.
-    ///
-    /// The matching orbit or pan chord with the most modifiers wins. A plain pan chord pans only
-    /// while Middle-click pans is on and the rotated view is showing. [runtime_pointer_roles.cpp]
-    ///
-    /// @param button the mouse button
-    /// @param modifiers the binding modifier bits held now
-    /// @return orbit, pan, or none
-    [[nodiscard]] PointerCameraDrag pointer_camera_drag(uint8_t button, uint8_t modifiers);
 
     /// The binding modifier bits held now, including the check's synthetic Shift.
     /// [runtime_pointer_roles.cpp]
@@ -5556,7 +5488,7 @@ class Runtime final : public menu::Host,
     ///
     /// Sets match_zoom_ and match_zoom_target_ together to the product within the zoom's
     /// limits (no easing) and keeps the exact map point under the point there
-    /// (zoom_view_about); a point off the battlefield zooms about the nearest point on it.
+    /// (BattleCamera::zoom_about); a point off the battlefield zooms about the nearest point on it.
     /// While the camera follows a unit it zooms about the battlefield's centre instead, and
     /// the follow goes on. The wheel and the zoom −/+ buttons keep the eased handle_match_zoom.
     /// [runtime_touch_camera.cpp]
@@ -5734,6 +5666,8 @@ class Runtime final : public menu::Host,
     friend struct PhoneHudAccess;      // the phone layout (phone_hud.hpp)
     friend struct OverlayAccess;       // the battlefield overlays (runtime_messages.cpp)
     friend struct TouchCheckAccess;    // the touch check (runtime_touch_check.cpp)
+    friend struct TaCamera;            // the battle camera's events (ta_camera_adapter.hpp)
+    friend struct TaCameraTestAccess;  // its test (ta_camera_adapter_test.cpp)
     friend struct LifecycleAccess;     // the app lifecycle (runtime_lifecycle.cpp)
 
     // ---- Gamepads (docs/controllers.md) ----------------------------------------------
@@ -11379,42 +11313,6 @@ class Runtime final : public menu::Host,
     /// Marks terrain pixels visible through the live geometry for debug painting.
     /// @return one byte per battlefield pixel, nonzero where terrain is frontmost
     [[nodiscard]] std::vector<uint8_t> live_terrain_visibility_mask() const;
-    /// Scrolls the rotated view in screen directions through its ground projection.
-    ///
-    /// The place is held within View past the map's edge, as a classic scroll
-    /// is (held_view), in play and in photo mode.
-    ///
-    /// @param screen_dx horizontal screen pixels to move the camera
-    /// @param screen_dy vertical screen pixels to move the camera
-    /// @return true when the live camera handled the scroll, including an active drag
-    bool scroll_live_match_view(double screen_dx, double screen_dy);
-
-    /// Holds a place within View past the map's edge at the zoom it is drawn
-    /// at. The limits are a classic scroll's (held_view). While the view is
-    /// turned, nothing is remembered past them: a zoom in pulls a centre the
-    /// wider view left past the closer limits back inside, which is a frame
-    /// the card can draw, and a pan stops at those limits. While the view is
-    /// classic, the pan role's drag reaches this hold and keeps the
-    /// remembered centre (view_hold_from), as a classic zoom does. In play
-    /// and in photo mode.
-    ///
-    /// @param x the place's map column
-    /// @param z the place's map row
-    /// @return the held place
-    [[nodiscard]] std::array<double, 2> held_turned_place(double x, double z) const;
-
-    /// Pulls the turned view into this zoom's limits when a turn starts from
-    /// a classic place past them, so the frame can be drawn. The classic
-    /// place and the centre it remembered are kept. A move of the turned
-    /// view after that keeps the new place. The director's camera stays
-    /// where the shot put it. In play and in photo mode.
-    void pull_place_for_turned_view();
-
-    /// Puts the classic place and its remembered centre back when the view
-    /// turns back to classic, where the turn had pulled them and the turned
-    /// view has not moved since.
-    void restore_classic_place_after_turn();
-
     /// Points the live view at the current place and zoom and builds its
     /// projection, without drawing a frame. The view, the projection and
     /// whether the height is held are kept, and the ground count is written
@@ -11504,6 +11402,13 @@ class Runtime final : public menu::Host,
     /// @param event the SDL event in window coordinates
     /// @return whether the 3D view consumed the event
     bool live_renderer_take_event(SDL_Event& event);
+    /// Tells the camera the settings and the renderer of now, and returns
+    /// whether its turned view takes input. Where no rotated view can be
+    /// drawn, Alt and its clicks and keys stay the game's: below Full
+    /// hardware acceleration, which never draws it, and once SDL has made no
+    /// device for it, for the rest of the run.
+    [[nodiscard]] bool turned_view_open();
+
     /// Puts the classic view back, or switches Unlocked Camera, when the Full
     /// 3D view is taking keys. [runtime_live_renderer.cpp]
     ///
@@ -12533,11 +12438,13 @@ class Runtime final : public menu::Host,
     /// Throws std::runtime_error when the schema counts units but lists none.
     void spawn_campaign_units();
 
-    /// Centres the battlefield view on the schema's StartPos1 special.
+    /// Returns the view a campaign mission opens on: its schema's first
+    /// start position.
     ///
-    /// The camera it moves is the runtime's, so it runs over a stand-in Game that
-    /// carries the match's map extents and the view size the camera clamps to.
-    void place_campaign_camera();
+    /// @return the map pixel at the view's corner; nothing for any other
+    ///         match, which leaves the view where it is
+    [[nodiscard]] std::optional<std::array<int32_t, 2>> campaign_start_view();
+
     // Computer players at the session start and on ReloadAIProfiles
     // (runtime_campaign.cpp).
 
@@ -22302,6 +22209,13 @@ class Runtime final : public menu::Host,
     /// @param reverse true to go backwards
     void cycle_selected_primary(bool reverse);
 
+    /// Returns the map point a view centred on a unit shows in its middle:
+    /// the ground point it stands on, or in photo mode the place it is drawn.
+    ///
+    /// @param id the unit
+    /// @return the point, or nothing when no such unit is in the match
+    [[nodiscard]] std::optional<GroundPoint> unit_view_point(uint16_t id) const;
+
     /// Centres the camera on a unit through the camera setter.
     ///
     /// Play centres the unit's ground point. Photo mode centres the place the
@@ -22459,7 +22373,7 @@ class Runtime final : public menu::Host,
     /// match is paused, and a --frame-rate run eases on its own clock as a
     /// player's frames do; within a ten-thousandth of the target's
     /// logarithm it takes the target. Every frame keeps the exact map point
-    /// under the focus there (zoom_view_about): the pointer where it is now
+    /// under the focus there (BattleCamera::ease_zoom): the pointer where it is now
     /// while the wheel zooms about it, else the point the zoom was given. A
     /// zoom outside the limits, as a change of the limits leaves it, eases
     /// back within them about the battlefield's centre. In photo mode a zoom
@@ -22470,33 +22384,9 @@ class Runtime final : public menu::Host,
     /// a menu holds the match too.
     void step_match_zoom();
 
-    /// Zooms the view to a zoom about a battlefield point at once.
-    ///
-    /// The exact map point under the point before the zoom is under it
-    /// after, the view's exact place moving with it (place_match_view).
-    /// With View past the map's edge at 50%, along an axis on which that
-    /// map point lies on the shown map, the view goes wherever that takes
-    /// it, so that a zoom never slides the point under the pointer and the
-    /// map stays in view; along an axis on which it lies past the map's
-    /// edge, the view is held within its limits as a scroll is (held_view),
-    /// the limits holding from the view placed (view_hold_). At 25% and Off
-    /// the view is held within its limits along both axes, from the limits
-    /// alone, so that a zoom never takes more of the view past the map's
-    /// edges than they let it: the point under the pointer slides where
-    /// the view meets them. While the turned view is showing, a zoom in
-    /// then pulls the centre back within the limits that zoom draws
-    /// (view_within_limits), in play and in photo mode, so a corner of a
-    /// view wider than the map does not stay past them. The classic view
-    /// does not.
-    ///
-    /// @param zoom the zoom to take, screen pixels per map pixel, above 0
-    /// @param focus_x the point's column from the battlefield's left edge, screen pixels
-    /// @param focus_y the point's row from the battlefield's top edge, screen pixels
-    void zoom_view_about(float zoom, double focus_x, double focus_y);
-
     /// Zooms the battlefield by wheel steps about a battlefield point.
     ///
-    /// Sets the zoom's target (wheel_zoom_target), which step_match_zoom
+    /// Sets the zoom's target (BattleCamera::zoom_by_steps), which step_match_zoom
     /// eases toward about the point: the pointer as it moves while
     /// `follow_pointer`, so that the map point under the pointer stays under
     /// it on every frame, else the point itself. While the camera follows a
@@ -22521,21 +22411,6 @@ class Runtime final : public menu::Host,
     /// @param id camera.zoom-in-key, camera.zoom-out-key or camera.zoom-reset
     /// @return true when the id is one of those keys and a match is showing
     bool zoom_match_from_key(std::string_view id);
-
-    /// Returns the zoom's target after wheel steps (zoom_wheel_).
-    ///
-    /// The target is the one the wheel's steps began from times
-    /// kZoomWheelFactor to the power of all the steps turned since, within
-    /// the zoom's range, so that as many steps back return it exactly. A
-    /// step that reaches either end counts in whole, though the target
-    /// stops at the end, up to the first whole step at or past it, and a
-    /// step at that end counts nothing, so that the first step back leaves
-    /// the end and as many as reached it return the target. A target
-    /// something else set since the last step begins the count again.
-    ///
-    /// @param wheel_y wheel steps; positive zooms in
-    /// @return the new target
-    float wheel_zoom_target(float wheel_y);
 
     /// Scrolls the camera with the arrow keys and at the screen's edges.
     ///
@@ -22604,30 +22479,13 @@ class Runtime final : public menu::Host,
     /// view's limits (held_camera), which let the view go past the map's
     /// edges as far as view_centre_span allows for View past the map's
     /// edge (past_map_edge_share), or at 50% as far as the view the limits
-    /// held last lay past them (view_hold_from), whichever is further. At
+    /// held last lay past them (BattleCamera::State::view_hold), whichever is further. At
     /// 25% and Off every frame holds the view within view_centre_span
     /// alone, so that a view past it comes back within it at once.
     ///
     /// @return the camera's column and row in map pixels; the camera as it
     ///         is without a map
     [[nodiscard]] std::array<int32_t, 2> view_camera() const;
-
-    /// Returns the centre the view's limits hold the next view from along
-    /// one axis, beside view_centre_span (held_view's `from`): the centre
-    /// of the view they held last (view_hold_), at View past the map's
-    /// edge 50% only, where a zoom about a point of the map may leave the
-    /// view past the span and a scroll from there goes no further from the
-    /// map. At 25% and Off a zoom keeps to the span, so a view past it can
-    /// only be one held for a smaller battlefield: the first view of a
-    /// match, placed for the game's own screen before the match is laid
-    /// out for the window, or a view a larger window leaves. The camera
-    /// being the view's top left corner, such a view lies past the map's
-    /// right and bottom edges, and the span alone brings it back, as 3.1c
-    /// holds its camera on the map at every frame.
-    ///
-    /// @param centre the held view's centre along the axis, map pixels
-    /// @return `centre` at 50% once a view is held; none otherwise
-    [[nodiscard]] std::optional<double> view_hold_from(double centre) const noexcept;
 
     /// Returns the camera held on the map as the game holds it: from 0 to
     /// the shown map's size less the map pixels the battlefield shows on
@@ -22661,6 +22519,10 @@ class Runtime final : public menu::Host,
     /// @param x the map column at the battlefield's left edge
     /// @param z the map row at its top edge
     void place_match_view(double x, double z);
+
+    /// Tells the battle camera the player's settings and what the renderer in
+    /// use can draw, before an event or a frame that moves the view.
+    void tell_camera();
 
     /// Returns how far past the camera's map pixel the view is drawn, which
     /// hover, picking, orders' map pixels and the painters after the fog
@@ -25450,83 +25312,40 @@ class Runtime final : public menu::Host,
     seat_chat::SeatChat seat_chat_{};
     std::optional<oa::ui::gui_layout::Layout> talk_layout_{};
     oa::formats::gaf::Archive match_talk_{};
-    int32_t match_camera_x_ = 0, match_camera_z_ = 0;
-    uint32_t match_camera_flags_ = 0;
-    float match_zoom_ = kDefaultBattlefieldZoom;
-    float match_zoom_target_ = kDefaultBattlefieldZoom;
+    /// The battle camera every game shares, told of this match by Total
+    /// Annihilation's adapter.
+    ///
+    /// @param runtime the runtime the adapter reads, which outlives the camera
+    /// @return the camera [ta_camera_adapter.cpp]
+    [[nodiscard]] static std::unique_ptr<BattleCamera> make_battle_camera(Runtime& runtime);
 
-    /// The battlefield point the zoom eases about (step_match_zoom).
-    struct ZoomFocus {
-        /// The point is the pointer's, and moves with it.
-        bool follows_pointer{};
-        float x{}; ///< canvas column
-        float y{}; ///< canvas row
-    };
-
-    ZoomFocus zoom_focus_{};
-
-    /// The wheel's steps since the zoom's target was last set by anything
-    /// else (wheel_zoom_target).
-    struct ZoomWheel {
-        float from{}; ///< the target the steps began from
-        /// The steps turned since in all, positive nearer, with a
-        /// trackpad's fractions; up to a step past either end of the range.
-        double steps{};
-        float target{}; ///< the target they last set
-    };
-
-    ZoomWheel zoom_wheel_{};
-    uint64_t zoom_clock_{}; ///< the frame time (frame_time_ns_) the zoom last eased at
-    bool zoom_clock_valid_ = false;
-    uint64_t scroll_clock_{}; ///< the frame time the camera last scrolled at; 0 before
-
-    /// The view's exact place, which the zoom, the scroll and a finger's
-    /// pan move and the camera is taken from (place_match_view): the map
-    /// point at the battlefield's top-left corner, past the map's edges
-    /// where the view lies past them. A mover that sets the camera itself
-    /// leaves it, and the view is then the camera's own map pixel.
-    /// Presentation only: never in Game, saves, digests or the wire.
-    struct ExactView {
-        /// x and z are the view's place while the camera is camera_x, camera_z.
-        bool held{};
-        double x{};         ///< the map column at the battlefield's left edge
-        double z{};         ///< the map row at its top edge
-        int32_t camera_x{}; ///< the camera column taken from x
-        int32_t camera_z{}; ///< the camera row taken from z
-        /// Where the frames draw the view: x and z themselves on whole map
-        /// pixels; between them, the map point on the screen pixel nearest
-        /// x and z, counted from the map's corner at the zoom.
-        double drawn_x{};
-        double drawn_z{};
-    };
-
-    ExactView exact_view_{};
-
-    /// The centre of the view the limits last held, which they hold the
-    /// next view from at View past the map's edge 50% (view_hold_from):
-    /// the frame's drawn view, or the view a zoom placed past the limits
-    /// about a point of the map.
-    struct ViewHold {
-        bool held{};       ///< false before a match's first frame
-        double centre_x{}; ///< map pixels
-        double centre_z{}; ///< map pixels
-    };
-
-    ViewHold view_hold_{};
-
-    /// The last match frame drew the view between map pixels
-    /// (settle_view_offset), so the camera is taken at or before the view's
-    /// exact place and the offset past it drawn.
-    bool view_between_pixels_ = false;
-    /// The last match frame drew the view between map pixels at the screen
-    /// pixel nearest its exact place, on the screen pixels laid from the
-    /// map's corner (settle_view_offset), so the camera is taken at or
-    /// before that point.
-    bool view_on_scene_grid_ = false;
-    /// The last match frame was the card's below zoom 1, which moves the
-    /// picture drawn on the grid on to the view's exact place (view_shift),
-    /// so a followed unit's view is placed exactly (centre_view_on).
-    bool view_moved_by_card_ = false;
+    std::unique_ptr<BattleCamera> camera_ = make_battle_camera(*this);
+    /// What it remembers (battle_camera_state.hpp). The members below name
+    /// its fields, which many parts of the match read.
+    BattleCamera::State& camera_state_ = camera_->state();
+    using ZoomFocus = BattleCamera::State::ZoomFocus;
+    using ZoomWheel = BattleCamera::State::ZoomWheel;
+    using ExactView = BattleCamera::State::ExactView;
+    using ViewHold = BattleCamera::State::ViewHold;
+    int32_t& match_camera_x_ = camera_state_.camera_x;
+    int32_t& match_camera_z_ = camera_state_.camera_z;
+    uint32_t& match_camera_flags_ = camera_state_.camera_flags;
+    float& match_zoom_ = camera_state_.zoom;
+    float& match_zoom_target_ = camera_state_.zoom_target;
+    ZoomFocus& zoom_focus_ = camera_state_.zoom_focus;
+    ZoomWheel& zoom_wheel_ = camera_state_.zoom_wheel;
+    uint64_t& zoom_clock_ = camera_state_.zoom_clock;
+    bool& zoom_clock_valid_ = camera_state_.zoom_clock_valid;
+    uint64_t& scroll_clock_ = camera_state_.scroll_clock;
+    ExactView& exact_view_ = camera_state_.exact_view;
+    ViewHold& view_hold_ = camera_state_.view_hold;
+    bool& view_between_pixels_ = camera_state_.between_pixels;
+    bool& view_on_scene_grid_ = camera_state_.on_scene_grid;
+    bool& view_moved_by_card_ = camera_state_.moved_by_card;
+    bool& camera_moved_ = camera_state_.camera_moved;
+    middle_pan::State& middle_pan_ = camera_state_.middle_pan;
+    uint8_t& middle_pan_swallow_button_ = camera_state_.middle_pan_swallow_button;
+    bool& middle_pan_drop_text_ = camera_state_.middle_pan_drop_text;
 
     // The drag box kept while the left button is held on the
     // battlefield (Game.drag_start and drag_end): whole map pixels x,
@@ -26168,7 +25987,6 @@ class Runtime final : public menu::Host,
     uint64_t loop_frame_start_ns_{}; ///< when the loop's frame started, on the steady clock
     uint64_t previous_loop_frame_start_ns_{}; ///< when the frame before it started; 0 for none
     uint64_t last_input_ns_{};           ///< when the last input event came, on the steady clock
-    bool camera_moved_ = false;          ///< the camera scrolled or the zoom eased this frame
     uint32_t paced_frames_per_second_{}; ///< the rate the loop keeps now; 0 for no limit
     /// The renderer waits for the display (apply_vertical_sync), and the
     /// loop keeps just below the display's rate (vsync_frame_cap).
@@ -26280,15 +26098,6 @@ class Runtime final : public menu::Host,
     /// The button of the focusing click Capture took, whose release it takes
     /// too; 0 for none.
     uint8_t capture_swallowed_button_ = 0;
-    /// A middle-click pan: idle, a click still deciding, or a drag. The
-    /// anchor is a screen point.
-    middle_pan::State middle_pan_{};
-    /// The button whose press ended a pan. Its release is consumed too, so a
-    /// left press cannot give its order when the button comes up. Zero is none.
-    uint8_t middle_pan_swallow_button_{0};
-    /// The key that ended a pan also types a character. That character is
-    /// dropped, then this clears.
-    bool middle_pan_drop_text_{false};
     float pointer_x_ = 0;
     float pointer_y_ = 0;
     oa::formats::gaf::Archive cursor_gaf_{};
@@ -26708,7 +26517,6 @@ class Runtime final : public menu::Host,
     int32_t hold_ring_y_{0};        ///< the pointer ring's top
     int32_t hold_ring_side_{0};     ///< the pointer ring's side, in surface pixels
     /// The pointer roles copied from those bindings. Empty until the first resolution.
-    PointerRoleTable pointer_roles_{};
     /// Set once the view settings have been read, so a later mod change loads again.
     bool key_bindings_armed_{};
     /// A mouse button 6, 7 or 8 went down this run. The key editor's mouse

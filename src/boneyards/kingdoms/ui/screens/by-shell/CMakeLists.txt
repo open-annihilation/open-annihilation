@@ -18,6 +18,13 @@ if(BUILD_TESTING)
     PRIVATE oa-boneyards-kingdoms-ui-screens-by-shell oa-boneyards-kingdoms-ui-screens-by-war-stage
       oa-boneyards-client oa-kingdoms-app oa-kingdoms-ui-gui oa-kingdoms-present-palette
       oa-platform-shims oa-test-support oa-test-game-data oa-options)
+  if(OA_BUILD_PLATFORM)
+    # A static link reads in order: the fixture, the game library it uses, the
+    # renderer host that library reaches, and the host's pattern.
+    target_link_libraries(oa-boneyards-kingdoms-ui-screens-by-shell-test PRIVATE
+      oa-kingdoms-app-multiplayer-fixture oa-kingdoms-app oa-app-shell-render-host
+      oa-app-render-pattern)
+  endif()
   oa_copy_text_fonts(oa-boneyards-kingdoms-ui-screens-by-shell-test
     "$<TARGET_FILE_DIR:oa-boneyards-kingdoms-ui-screens-by-shell-test>")
   add_test(NAME boneyards-kingdoms-ui-screens-by-shell

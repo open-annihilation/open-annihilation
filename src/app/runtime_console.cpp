@@ -827,23 +827,15 @@ void Runtime::list_save_files(
 void Runtime::store_camera_bookmark(int32_t slot) {
     if (!match_ || slot < 0 || slot >= oa::present::world_renderer::camera_slot_count)
         return;
-    bind_match_view();
-    oa::present::world_renderer::camera_store_slot(match_->state().game, slot);
+    std::ignore = camera_->take_action("camera.bookmark-set-" + std::to_string(slot + 1), nullptr);
 }
 
 void Runtime::recall_camera_bookmark(int32_t slot) {
     if (!match_ || slot < 0 || slot >= oa::present::world_renderer::camera_slot_count)
         return;
-    stop_match_tracking();
-    auto& game = match_->state().game;
-    // The slot holds the view that was stored, which may sit past the map's
-    // edge. Recalling through the game block clamps that place to the corner,
-    // so the live view takes the slot itself.
-    const int32_t stored_x = game.camera_slot_x[slot];
-    const int32_t stored_y = game.camera_slot_y[slot];
-    oa::present::world_renderer::camera_recall_slot(game, slot);
-    set_camera_position(stored_x, stored_y, 0);
+    std::ignore = camera_->take_action("camera.bookmark-go-" + std::to_string(slot + 1), nullptr);
     bind_match_view();
+    auto& game = match_->state().game;
     game.camera_target_x = static_cast<int32_t>(game.camera_x);
     game.camera_target_y = static_cast<int32_t>(game.camera_y);
 }

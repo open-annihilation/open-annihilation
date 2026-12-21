@@ -1899,7 +1899,7 @@ void Runtime::move_match_camera() {
         if (!match_unit_present(tracked_match_unit_))
             stop_match_tracking();
         else
-            center_camera_on_unit(tracked_match_unit_);
+            camera_->follow();
     }
 }
 

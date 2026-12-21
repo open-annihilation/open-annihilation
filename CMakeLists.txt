@@ -1261,7 +1261,7 @@ if(BUILD_TESTING)
   # same on one and on several drawing threads; and the units' dots, framed
   # and clipped.
   add_executable(oa-app-far-view-test src/app/far_view_test.cpp src/app/far_view.cpp)
-  target_link_libraries(oa-app-far-view-test PRIVATE oa-app-headers oa-formats-tnt oa-formats-hpi
+  target_link_libraries(oa-app-far-view-test PRIVATE oa-app-shell-battle-camera oa-app-headers oa-formats-tnt oa-formats-hpi
     oa-formats-objects3d oa-sim-model-runtime
     oa-platform-job-pool oa-ui-engine-settings oa-test-support oa-options)
   add_test(NAME app-far-view COMMAND oa-app-far-view-test)
@@ -1272,7 +1272,7 @@ if(BUILD_TESTING)
   # are not an argument.
   add_executable(oa-app-photo-camera-test src/app/photo_camera_test.cpp src/app/photo_camera.cpp
     src/app/far_view.cpp)
-  target_link_libraries(oa-app-photo-camera-test PRIVATE oa-app-headers oa-formats-tnt oa-formats-hpi
+  target_link_libraries(oa-app-photo-camera-test PRIVATE oa-app-shell-battle-camera oa-app-headers oa-formats-tnt oa-formats-hpi
     oa-platform-job-pool oa-ui-engine-settings oa-test-support oa-options)
   add_test(NAME app-photo-camera COMMAND oa-app-photo-camera-test)
   # The battlefield's thin lines drawn band by band: lines of the frame and
@@ -1313,17 +1313,11 @@ if(BUILD_TESTING)
   target_link_libraries(oa-app-script-faults-test PRIVATE oa-app-headers oa-sim-match-runtime
     oa-test-support oa-options)
   add_test(NAME app-script-faults COMMAND oa-app-script-faults-test)
-  # A middle click's pan: its states, the dead zone and the top speed, and
-  # the setting off leaving a press alone.
-  add_executable(oa-app-middle-pan-test src/app/middle_pan_test.cpp src/app/middle_pan.cpp)
-  target_link_libraries(oa-app-middle-pan-test PRIVATE oa-app-headers oa-options)
-  add_test(NAME app-middle-pan COMMAND oa-app-middle-pan-test)
   # The mouse's camera gestures under the Controls section's three inversion
   # switches: each turns its own gestures round and leaves the others.
-  add_executable(oa-app-camera-inversion-test src/app/camera_inversion_test.cpp
-    src/app/camera_inversion.cpp)
-  target_link_libraries(oa-app-camera-inversion-test PRIVATE oa-app-headers oa-test-support
-    oa-options)
+  add_executable(oa-app-camera-inversion-test src/app/camera_inversion_test.cpp)
+  target_link_libraries(oa-app-camera-inversion-test PRIVATE oa-app-shell-battle-camera
+    oa-app-headers oa-test-support oa-options)
   add_test(NAME app-camera-inversion COMMAND oa-app-camera-inversion-test)
   # The +stats overlay's panel: its rows, columns, notes and graph laid out
   # over texts of known widths and kept in place whatever the figures, its
@@ -1420,7 +1414,7 @@ set(oa_game_sources src/app/main.cpp src/app/library_demo_download.cpp src/app/t
   src/app/game_directory_dialog.cpp src/app/runtime.cpp
   src/app/runtime_builtin_screens.cpp
   src/app/runtime_screen_input.cpp
-  src/app/runtime_camera.cpp src/app/middle_pan.cpp src/app/camera_inversion.cpp
+  src/app/runtime_camera.cpp
   src/app/runtime_campaign.cpp
   src/app/runtime_live_renderer.cpp
   src/app/live_picture_replacements.cpp
@@ -1451,7 +1445,7 @@ set(oa_game_sources src/app/main.cpp src/app/library_demo_download.cpp src/app/t
   src/app/runtime_full.cpp src/app/runtime_full_overlays.cpp
   src/app/runtime_terrain_filter.cpp src/app/runtime_fog.cpp
   src/app/runtime_pointer_press.cpp
-  src/app/runtime_pointer_roles.cpp
+  src/app/runtime_pointer_roles.cpp src/app/ta_camera_adapter.cpp
   src/app/runtime_selection.cpp src/app/runtime_selection_shortcuts.cpp
   src/app/runtime_view_panels.cpp src/app/runtime_whiteboard.cpp src/app/runtime_commander_placement.cpp
   src/app/runtime_megamap.cpp
@@ -7237,6 +7231,18 @@ if(TARGET oa-game)
     add_test(NAME native-game-word-refused COMMAND oa-game --game no-such-game --skip-intro --mute)
     set_tests_properties(native-game-word-refused PROPERTIES TIMEOUT 120
       PASS_REGULAR_EXPRESSION "open-annihilation: --game must be ${oa_game_start_choices}\n")
+    # Total Annihilation's camera input through its own runtime: oa-game's
+    # objects without its main(), so that the test drives the code players run.
+    add_executable(oa-app-ta-camera-adapter-test src/app/ta_camera_adapter_test.cpp
+      $<FILTER:$<TARGET_OBJECTS:oa-game>,EXCLUDE,src/app/main\\.cpp>)
+    target_include_directories(oa-app-ta-camera-adapter-test PRIVATE src/app)
+    target_link_libraries(oa-app-ta-camera-adapter-test PRIVATE oa-app-headers
+      oa-app-shell-battle-camera oa-sim-gameplay-input oa-ui-engine-settings
+      $<TARGET_PROPERTY:oa-game,LINK_LIBRARIES> oa-test-support oa-test-game-data oa-options)
+    oa_add_game_data_test(app-ta-camera-adapter oa-app-ta-camera-adapter-test)
+    set_property(TEST app-ta-camera-adapter APPEND PROPERTY
+      ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy")
+    set_tests_properties(app-ta-camera-adapter PROPERTIES TIMEOUT 300)
   endif()
 endif()
 

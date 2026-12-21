@@ -314,8 +314,8 @@ bool Runtime::answer_photo_action(const keys::ActionEvent& action) {
         // The photo range, whether or not Mouse wheel zoom is on. A held
         // picture stays where it is. The key is taken either way.
         if (!photo_camera_locked()) {
-            const float target = wheel_zoom_target(id == "photo.zoom-in" ? 1.0F : -1.0F);
-            EngineSettingsState::ease_zoom_about_centre(*this, target);
+            tell_camera();
+            camera_->zoom_by_steps(id == "photo.zoom-in" ? 1.0F : -1.0F);
         }
         return true;
     }
@@ -592,10 +592,8 @@ bool Runtime::handle_match_action(const keys::ActionEvent& action) {
             show_match_pause_menu();
         return true;
     }
-    if (id == "camera.next-report") {
-        oa::sim::messages::cycle_reported_units(match_->state(), message_hooks());
-        return true;
-    }
+    if (id == "camera.next-report")
+        return camera_->take_action(id, nullptr);
     if (id == "game.clear-messages") {
         oa::sim::messages::clear_messages(match_->state().game);
         return true;
@@ -2350,21 +2348,31 @@ void Runtime::cycle_selected_primary(bool reverse) {
     status_ = unit_info_name(selected_match_unit_);
 }
 
-void Runtime::center_camera_on_unit(uint16_t id) {
+std::optional<GroundPoint> Runtime::unit_view_point(uint16_t id) const {
     if (!match_ || id == 0)
-        return;
+        return std::nullopt;
     const auto* unit = match_->world().slots[id].unit;
     if (unit == nullptr)
+        return std::nullopt;
+    GroundPoint point{
+        static_cast<int32_t>(unit->position[0]),
+        static_cast<int32_t>(unit->position[1]),
+        static_cast<int32_t>(unit->position[2])
+    };
+    // Photo mode centres the place the unit is drawn, in whole map pixels.
+    // Play keeps the ground point, as 3.1c does.
+    if (photo_mode())
+        point.z = ((point.z >> 16) - (point.y >> 16) / 2) * 65536;
+    return point;
+}
+
+void Runtime::center_camera_on_unit(uint16_t id) {
+    const auto point = unit_view_point(id);
+    if (!point)
         return;
-    const int32_t x = static_cast<int32_t>(unit->position[0] >> 16);
-    int32_t z = static_cast<int32_t>(unit->position[2] >> 16);
-    // Photo mode centres the place the unit is drawn. Play keeps the ground
-    // point, as 3.1c does.
-    if (photo_mode()) {
-        const int32_t height = static_cast<int32_t>(unit->position[1] >> 16);
-        z -= height / 2;
-    }
-    set_camera_position(x - visible_map_width() / 2, z - visible_map_height() / 2, 0);
+    set_camera_position(
+        (point->x >> 16) - visible_map_width() / 2, (point->z >> 16) - visible_map_height() / 2, 0
+    );
 }
 
 void Runtime::apply_match_hud_for_selection() {

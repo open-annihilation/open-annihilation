@@ -292,23 +292,11 @@ void Runtime::apply_output_mode() {
 }
 
 [[nodiscard]] int Runtime::visible_map_width() const {
-    return std::max(
-        1,
-        static_cast<int>(std::lround(
-            static_cast<double>(match_layout_.battlefield_width()) /
-            static_cast<double>(match_zoom())
-        ))
-    );
+    return visible_map_pixels(match_layout_.battlefield_width(), match_zoom());
 }
 
 [[nodiscard]] int Runtime::visible_map_height() const {
-    return std::max(
-        1,
-        static_cast<int>(std::lround(
-            static_cast<double>(match_layout_.battlefield_height()) /
-            static_cast<double>(match_zoom())
-        ))
-    );
+    return visible_map_pixels(match_layout_.battlefield_height(), match_zoom());
 }
 
 [[nodiscard]] oa::present::world_renderer::BattlefieldViewport

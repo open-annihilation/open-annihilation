@@ -83,3 +83,5 @@ add_subdirectory(renderer)
 add_subdirectory(scene)
 target_link_libraries(oa-present PRIVATE oa-present-display-tables oa-present-model-pipeline)
 target_link_libraries(oa-present PUBLIC oa-present-drawing)
+# scene_grid.hpp includes the live camera's.
+target_link_libraries(oa-present PUBLIC oa-present-live-camera)

@@ -1,0 +1,680 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Drawing the battle's world: models, shots, features and animation frames
+// through the match's display.
+
+#include "match_setup.hpp"
+
+namespace oa::kingdoms::app {
+
+namespace {
+
+/// Draw operations for a unit and its attached pictures. A second presentation
+/// consumes the captured commands without touching these simulation owners.
+struct MatchPainter : present::model::IndexedLayers {
+    Setup& active;
+    const uint16_t* ramp{};
+
+    /// Keep the original ordered picture for reset. A live view also needs the
+    /// posed faces while this unit still owns its cache and side tables.
+    void quad(KingdomsModelLayer& layer, present::core::PicturePoint at, uint8_t alpha) const {
+        auto& display = *active.software;
+        const auto first = display.world.size();
+        IndexedLayers::quad(layer, at, alpha);
+        if (!display.recording || !active.picture || !active.picture->presenter.turned)
+            return;
+        const auto& layers = scene.layers;
+        const auto& object = layers.object;
+        const bool cached = &layer == &object.first_surface;
+        if ((!cached && &layer != &object.second_surface) || object.silhouette ||
+            layers.unit.build_remaining != 0 || (layers.unit.pos_y >> 16) < layers.sea ||
+            (layers.traits & OA_KINGDOMS_TRAIT_DIGGER))
+            return;
+        display.capture_layer(
+            first,
+            pose,
+            at,
+            layers.unit.pos_y >> 16,
+            ramp,
+            layers.lit(),
+            cached,
+            (layers.unit.flags & OA_KINGDOMS_UNIT_STRUCTURE) != 0,
+            layers.unit.slot_index
+        );
+    }
+
+    /// Rolls the redraw decision on the picture's own stream. How many models
+    /// a frame draws follows the view and the frame rate, so these rolls leave
+    /// the tick's stream where the simulation put it.
+    int32_t random() const { return oa::base::rand15::rand15_step(&active.picture_seed); }
+
+    /// Samples ground at the unit, independent of its current flight height.
+    int32_t height(const KingdomsUnit& unit) const {
+        return sim::map::map_ground_height(
+            active.game, active.plots, {unit.pos_x, unit.pos_y, unit.pos_z}
+        );
+    }
+
+    /// Draws a completed passenger before its carrier and a building passenger after.
+    void carried(oa_ref32 link, bool building) const {
+        auto& host = active.scene;
+        const auto& unit = host.unit(host.context, link);
+        if (!(unit.flags & present::model::hidden_attachment) &&
+            (unit.build_remaining != 0) == building)
+            present::model::render_draw_side_model(
+                host, host.model(host.context, unit.script_machine).state
+            );
+    }
+
+    /// Selects the front or back half of the construction particle list.
+    void energy(oa_ref32 link, bool front) const {
+        const auto paint =
+            front ? effects::render_draw_energy_in_front : effects::render_draw_energy_behind;
+        paint(active.build_slots.at(link - 1).emitter, active.energy, active.game, draw);
+    }
+
+    /// Draws an attached picture through the same animation store as world effects.
+    void animation(
+        const KingdomsFeatureCursor& cursor,
+        present::core::PicturePoint at,
+        uint8_t shadow = 0,
+        int32_t fade = 0,
+        uint32_t opacity = 0
+    ) const {
+        auto& pictures = active.world_effects.pictures;
+        const auto* frame = present::core::render_frame_pointer(
+            cursor, active.animations.sequence(cursor.sequence)
+        );
+        pictures.draw(pictures.context, frame, at.x, at.y, shadow, fade, opacity);
+    }
+
+    /// Advances a moving unit's alternate shadow unless the game is paused.
+    void alternate(present::core::PicturePoint at) const {
+        const auto& unit = scene.layers.unit;
+        auto& cursor = pose.state.object.alternate_shadow;
+        if (unit.motion && !(active.game.pause_bit & 1)) {
+            const auto& motion = active.motions.at(unit.motion - 1);
+            if ((motion.speed >> 16) || motion.turn)
+                (void)present::core::render_step_frame(
+                    cursor, active.animations.sequence(cursor.sequence)
+                );
+        }
+        if (unit.build_remaining < 0.5f) {
+            const bool fade = unit.build_remaining > 0;
+            state(active.software->holder.backend, 8);
+            animation(
+                cursor,
+                at,
+                !fade,
+                fade,
+                fade ? present::model::overlay::alpha((0.5 - unit.build_remaining) * 255) : 255
+            );
+        }
+    }
+
+    /// Dispatches an attached smoke, spray or flame emitter.
+    void emitter(oa_ref32 link) const { draw_attached(active, link); }
+
+    static void draw_attached(Setup& active, oa_ref32 link) {
+        if (link > spray_base) {
+            auto& spray = model_spray(active, link);
+            const auto& box = active.play_area;
+            effects::render_draw_spray_particles(
+                spray.emitter.list,
+                spray.store.drops,
+                active.spray_points,
+                active.game,
+                {box.x1, box.y1, box.x2, box.y2},
+                point_picture_hooks(active, active.drops_drawn)
+            );
+            return;
+        }
+        if (link <= fire_base)
+            records::not_implemented("unit particle emitter draw");
+        if (link > smoke_base) {
+            const auto& smoke = attached_smoke(active, link);
+            const auto& chain = smoke.storage.slot.emitter;
+
+            // The emitter links are one-based slots. The legacy smoke draw normally
+            // resolves byte offsets, so expose its packed view through a slot lookup.
+            struct SmokeView {
+                const ModelSmoke& smoke;
+                effects::SmokeNode current{};
+            } view{smoke};
+
+            effects::EffectRecords<const effects::SmokeNode> nodes{};
+            nodes.context = &view;
+            nodes.resolve = [](void* record_view, oa_ref32 slot) -> const effects::SmokeNode& {
+                auto& source = *static_cast<SmokeView*>(record_view);
+                const auto& item = source.smoke.nodes.at(slot - 1);
+                source.current = {
+                    item.next, item.previous, std::bit_cast<effects::SmokeSprite>(item.particle)
+                };
+                return source.current;
+            };
+            effects::EffectDrawHooks smoke_draw{};
+            smoke_draw.context = &active;
+            smoke_draw.smoke = [](void* session, const effects::SmokeSprite& puff) {
+                auto& state = match(session);
+                const auto& box = state.play_area;
+                effects::render_draw_smoke_sprite(
+                    state.game,
+                    {box.x1, box.y1, box.x2, box.y2},
+                    std::bit_cast<effects::SmokePuff>(puff),
+                    state.world_effects.pictures
+                );
+            };
+            smoke_draw.device = active.software->drawing();
+            effects::render_draw_effect_list(
+                {chain.calls, chain.allocator, chain.sentinel, chain.count}, nodes, smoke_draw
+            );
+            return;
+        }
+        const auto& list = model_fire(active, link).emitter;
+        const auto& box = active.play_area;
+        const auto& hooks = active.battle.hooks;
+        const effects::ParticleView camera{
+            active.game, {box.x1, box.y1, box.x2, box.y2}, active.world_effects.pictures
+        };
+        const effects::ParticleDrawHooks device{
+            hooks.context, hooks.holder, hooks.acquire, hooks.release
+        };
+        effects::render_draw_sprite_list(list, active.fire_store.nodes, camera, device);
+    }
+};
+
+/// Loads a side's tables once, retaining the indexed textures and display palette.
+MatchPalette& model_palette(Setup& active, size_t index) {
+    auto& colours = active.model_colours.at(index);
+    if (!colours.set.ramp) {
+        const auto& files = *active.catalogue.files;
+        const auto& names = active.sides.assets[index];
+        const auto palette_stem = [](const char* path) {
+            return oa::platform::path_to_utf8(oa::platform::path_from_utf8(path).stem());
+        };
+        const auto name = palette_stem(names.palette);
+        const auto* stem = name.c_str();
+        if (!colours.open(files, stem, active.game.sides[index].palette))
+            records::not_implemented("model side palette");
+        colours.open_table(
+            files, stem, ".shd", &palettes::TableFiles::shade, &palettes::TableSet::shade
+        );
+        colours.open_table(
+            files, stem, ".blu", &palettes::TableFiles::blue, &palettes::TableSet::blue
+        );
+        colours.open_table(
+            files, stem, ".alp", &palettes::TableFiles::alpha, &palettes::TableSet::alpha
+        );
+        if (names.build_palette[0])
+            active.build_colours.at(index).open(
+                files,
+                palette_stem(names.build_palette).c_str(),
+                active.game.sides[index].build_palette
+            );
+    }
+    return colours;
+}
+
+/// Looks up one frame in the match's bound model textures.
+present::core::Picture model_texture(void* context, oa_ref32 slot, uint16_t frame) {
+    auto& active = match(context);
+    const auto& sequence = *active.geometry.textures.at(slot - 1);
+    const auto& cel = sequence.frames.at(frame);
+    if (!cel.layers.empty() || cel.pixels.size() != size_t(cel.width) * cel.height)
+        records::not_implemented("indexed model texture");
+    auto image = frame_header(cel);
+    const auto pixels = active.radar_images.access();
+    image.data = pixels.refer(pixels.context, cel.pixels.data());
+    return image;
+}
+
+/// Projectiles share the model texture catalogue and indexed polygon rasterizer.
+struct ShotPaint {
+    Setup& state;
+    std::vector<present::core::DepthVertex> points{};
+    std::array<present::core::PolygonSpanRow, 256> rows{};
+    present::core::PictureAccess access{};
+    uint16_t frame{};
+
+    void face(
+        const present::core::PictureSurface& surface,
+        std::span<const present::core::PicturePoint> outline,
+        oa_ref32 texture,
+        uint8_t colour
+    ) {
+        namespace core = present::core;
+        core::Picture image{};
+        image.data = surface.pixels;
+        image.width = static_cast<uint16_t>(surface.width);
+        image.height = static_cast<uint16_t>(surface.height);
+        points.clear();
+        for (const auto& vertex : outline)
+            points.push_back({vertex.x, vertex.y, 0});
+        const core::FaceTarget target{image, access, rows, {}, 0, false, false};
+        if (texture) {
+            const auto material = model_texture(&state, texture, frame);
+            core::ui_hud_build_overlay_span(target, material, points, {}, 0);
+            frame = 0;
+        } else
+            core::ui_hud_project_overlay_span(target, points, colour);
+    }
+};
+
+/// Draws one model into the active command stream at its current world anchor.
+void draw_match_model(void* context, present::model::ModelView view) {
+    namespace model = present::model;
+    auto& active = match(context);
+    auto& game = active.game;
+    auto& object = view.object;
+    const auto& feature = active.map_features.feature_unit;
+    const bool placed = object.unit == game.feature_unit;
+    const bool order_preview = object.unit == active.order_marks.preview_ref;
+    const bool preview = object.unit == active.selection.ghost_slot || order_preview;
+    const auto& storage = *active.world_effects.manager;
+    const bool flying = object.unit == storage.pool_base + offsetof(effects::EffectPool, preview);
+    const auto& unit = placed          ? feature.unit
+                       : order_preview ? active.order_marks.preview
+                       : preview       ? active.selection.ghost
+                       : flying        ? storage.pool.preview
+                                       : active.slots.at(object.unit - 1);
+    // A preview carries a packed definition reference and its catalogue index.
+    const auto& type =
+        placed ? feature.definition : active.definitions.at(preview ? unit.type_index : unit.def);
+    auto* live = flying ? nullptr : &match_model(context, unit.script_machine);
+    auto& geometry = live ? *live->geometry : active.geometry.models.at(type.model);
+    const auto owner_link = live ? live->state->cache_owner
+                                 : flying_picture_base + (unit.script_machine - storage.cache_base);
+    const auto& side = active.scene.side(context, object.palette_slot);
+    auto& colours = &side == &active.feature_colours
+                        ? active.scenery_colours
+                        : model_palette(active, static_cast<size_t>(&side - game.sides));
+    const auto& options = active.visual;
+    auto& software = *active.software;
+    const auto pixels = active.radar_images.access();
+    const auto at = present::view::project_world_point(game, {unit.pos_x, unit.pos_y, unit.pos_z});
+    const uint8_t team =
+        placed ? 0 : player_info(context, game.players[unit.seat_byte].player_info)->colour;
+    model::ModelOverlay scene{
+        {object, unit, type.trait_flags, side.palette, game.sea_level, options.shading != 0},
+        at,
+        game.view_y,
+        type.special_flags,
+        side.build_palette,
+        game.sim_tick,
+        options.unit_scale,
+        options.shadow_scale,
+        options.unit_redraw_pct,
+        options.draw_shadows != 0,
+        options.bilinear_filter != 0,
+        options.scale_all != 0
+    };
+    model::ModelMesh mesh{
+        view,
+        geometry,
+        pixels,
+        type.trait_flags,
+        team,
+        static_cast<uint8_t>(active.texture_key),
+        {},
+        colours.tables.shade,
+        context,
+        model_texture,
+        options.anti_alias && (unit.flags & OA_KINGDOMS_UNIT_STRUCTURE)
+    };
+    auto& cache = active.active_types.pictures;
+    mesh.composite = &cache.picture;
+    mesh.workspace = {cache.planes.get(), size_t(cache.picture.aux - cache.picture.data) * 2};
+    mesh.alpha = colours.tables.alpha;
+    present::core::PictureTiles tiles{};
+    tiles.tile = active.model_tile;
+    tiles.context = context;
+    tiles.pixels = [](void* owner, oa_ref32 ref) -> std::span<const uint8_t> {
+        auto& setup = match(owner);
+        auto& memory = setup.active_types.pictures.memory;
+        const auto access = setup.radar_images.access();
+        auto* first = access.resolve(access.context, ref);
+        return {first, memory.base + memory.capacity};
+    };
+    tiles.refresh = [](void* owner, oa_ref32, oa_ref32 handle) {
+        auto& display = *match(owner).software;
+        display.backend.track_bytes(display.texture(handle));
+    };
+    const auto blue =
+        colours.tables.blue.empty() ? 0 : pixels.refer(pixels.context, colours.tables.blue.data());
+    model::IndexedLayers indexed{
+        scene, mesh, cache, software.drawing(), tiles, blue, owner_link, context
+    };
+    indexed.upload = [](void* owner, KingdomsModelLayer& layer, oa_ref32 palette, uint8_t packed) {
+        auto& setup = match(owner);
+        const auto access = setup.radar_images.access();
+        const auto i = (palette >> 4) - 1;
+        const auto& ramp = palette == setup.game.feature_palette    ? setup.scenery_colours.set
+                           : palette == setup.game.sides[i].palette ? setup.model_colours.at(i).set
+                                                                    : setup.build_colours.at(i).set;
+        if (!ramp.ramp)
+            records::not_implemented("model texture palette");
+        setup.software->bind_model_layer(layer, access.refer(access.context, ramp.ramp), packed);
+    };
+    MatchPainter painter{indexed, active, colours.set.ramp};
+    model::ui_hud_draw_overlay_scene(painter, scene, active.pace->refresh);
+    if (active.sampled == active.snapshot_tick) {
+        auto& out = *active.report;
+        if (placed)
+            out << "Feature model " << unit.script_machine;
+        else if (flying)
+            out << "Flying piece " << type.unitname;
+        else if (preview)
+            out << "Build preview " << type.unitname;
+        else
+            out << "Model slot " << unit.slot_index;
+        out << " at " << at.x << ',' << at.y << " layers";
+        for (const auto* layer : {&object.first_surface, &object.second_surface}) {
+            if (!layer->picture)
+                out << " empty";
+            else
+                out << ' ' << at.x + layer->left << ',' << at.y + layer->top << ".."
+                    << at.x + layer->right << ',' << at.y + layer->bottom;
+        }
+        out << " shadow "
+            << (object.shadow.picture              ? "projected"
+                : object.alternate_shadow.sequence ? "animated"
+                                                   : "none")
+            << '\n';
+    }
+}
+
+} // namespace
+
+namespace match_calls {
+
+present::core::SoftwareBackend& display_backend(Setup& state, oa_ref32 device) {
+    if (!state.software || !device || device != state.software->holder.backend)
+        records::not_implemented("battle renderer");
+    return state.software->backend;
+}
+
+present::core::PictureHooks point_picture_hooks(Setup& state, uint32_t& drawn) {
+    state.points_drawn = &drawn;
+    auto pictures = model_picture_hooks(&state);
+    // The software device draws points directly, without a texture stage.
+    pictures.state = [](void* owner, int32_t, int32_t) {
+        auto& active = match(owner);
+        (void)display_backend(active, active.software->holder.backend);
+    };
+    pictures.fan =
+        [](void* owner, int32_t primitive, std::span<const present::core::MarkerVertex> vertices) {
+            auto& active = match(owner);
+            display_backend(active, active.software->holder.backend)
+                .draw_batch(primitive, vertices, static_cast<int32_t>(vertices.size()));
+            *active.points_drawn += static_cast<uint32_t>(vertices.size());
+        };
+    return pictures;
+}
+
+void draw_shot_model(
+    void* owner,
+    const sim::map::CellPoint& point,
+    oa_ref32 root,
+    std::span<const std::byte, 8> orientation,
+    uint32_t palette_member
+) {
+    namespace core = present::core;
+    auto& state = match(owner);
+    auto& software = *state.software;
+    const auto side = palette_member - offsetof(KingdomsSide, palette) - 1;
+    auto& colours = model_palette(state, side);
+    ShotPaint paint{state};
+    paint.access = state.radar_images.access();
+    const auto& access = paint.access;
+    const auto palette = access.refer(access.context, colours.set.ramp);
+    // Recorded pictures borrow their textures until the last camera has consumed them.
+    const auto index = software.recording ? state.next_layer++ : 0u;
+    if (index == state.shot_layers.size()) {
+        auto& layer = *state.shot_layers.emplace_back(std::make_unique<ShotLayer>());
+        auto& surface = layer.picture.surface;
+        surface.flags = core::picture_surface_in_memory;
+        surface.pixels = access.refer(access.context, layer.bytes.data());
+        layer.picture.texture = software.backend.bind_surface(6, 256, 256, surface.pixels, palette);
+    }
+    auto& picture = state.shot_layers.at(index)->picture;
+    present::model::ShotDisplay display{};
+    display.draw = software.drawing();
+    display.context = &paint;
+    display.clear = [](void* context, core::PictureSurface& surface, uint8_t key) {
+        auto& painter = *static_cast<ShotPaint*>(context);
+        painter.state.software->backend.set_color8(key);
+        (void)core::render_fill_surface(painter.access, surface, key);
+    };
+    display.current = [](void* context, const KingdomsFeatureCursor& cursor) {
+        auto& painter = *static_cast<ShotPaint*>(context);
+        const auto& sequence = *painter.state.geometry.textures.at(cursor.sequence - 1);
+        const auto* frame = core::render_frame_pointer(cursor, &sequence);
+        painter.frame = static_cast<uint16_t>(frame - sequence.frames.data());
+        return cursor.sequence;
+    };
+    display.solid = [](void* context,
+                       const core::PictureSurface& surface,
+                       std::span<const core::PicturePoint> outline,
+                       uint8_t colour) {
+        static_cast<ShotPaint*>(context)->face(surface, outline, 0, colour);
+    };
+    display.textured = [](void* context,
+                          const core::PictureSurface& surface,
+                          std::span<const core::PicturePoint> outline,
+                          oa_ref32 texture) {
+        static_cast<ShotPaint*>(context)->face(surface, outline, texture, 0);
+    };
+    display.palette = [](void* context, oa_ref32 handle, oa_ref32 ramp) {
+        auto& device = *static_cast<ShotPaint*>(context)->state.software;
+        device.backend.set_surface_palette(device.texture(handle), ramp);
+    };
+    display.changed = [](void* context, oa_ref32 handle) {
+        auto& device = *static_cast<ShotPaint*>(context)->state.software;
+        device.backend.track_bytes(device.texture(handle));
+    };
+    sim::core::battle::AxisAngles angles{};
+    std::memcpy(&angles, orientation.data(), sizeof(angles));
+    const auto start = software.world.size();
+    const auto old_key = software.record.index_key;
+    present::model::render_project_shot(
+        state.game, point, state.geometry.models.at(root), angles, palette, picture, display
+    );
+    software.backend.set_color8(old_key);
+    const auto at = present::view::project_world_point(state.game, point);
+    software.anchor_picture(start, at.y, point.y >> 16);
+}
+
+void bind_model_scene(Setup& setup) {
+    namespace model = present::model;
+    auto& scene = setup.scene;
+    scene.context = &setup;
+    scene.draw = draw_match_model;
+    auto& cache = setup.active_types.pictures.memory;
+    cache.context = &setup;
+    cache.resolve_slot = [](void* context, oa_ref32 link) noexcept -> oa_ref32* {
+        auto& state = match(context);
+        KingdomsModelObject* model{};
+        size_t position{};
+        if (link >= flying_picture_base) {
+            auto& storage = *state.world_effects.manager;
+            for (const auto block : storage.pool.slots) {
+                if (!block)
+                    continue;
+                const auto offset =
+                    block +
+                    static_cast<oa_ref32>(offsetof(sim::script::calls::FlyingBlock, machine));
+                position = link - flying_picture_base - offset;
+                if (position < sizeof(KingdomsModelObject)) {
+                    model = &storage.flying_block(storage.cache_base + offset).machine;
+                    break;
+                }
+            }
+            if (!model)
+                return nullptr;
+        } else {
+            const auto slot = (link - 1) / sizeof(KingdomsModelObject);
+            position = (link - 1) % sizeof(KingdomsModelObject);
+            if (slot >= state.models.size() || !state.models[slot].state)
+                return nullptr;
+            model = &state.models[slot].state->object;
+        }
+        auto& object = *model;
+        for (auto* layer :
+             {&object.first_surface,
+              &object.second_surface,
+              &object.shadow,
+              &object.build_shimmer}) {
+            const auto offset = reinterpret_cast<const uint8_t*>(&layer->picture) -
+                                reinterpret_cast<const uint8_t*>(&object);
+            if (position == static_cast<size_t>(offset))
+                return &layer->picture;
+        }
+        return nullptr;
+    };
+    scene.unit = [](void* owner, oa_ref32 ref) -> const KingdomsUnit& {
+        return *match(owner).pieces.hooks.unit_for_ref(owner, ref);
+    };
+    scene.side = [](void* owner, oa_ref32 palette) -> const KingdomsSide& {
+        auto& game = match(owner).game;
+        if (palette == offsetof(KingdomsGame, feature_palette)) {
+            auto& tables = match(owner).feature_colours;
+            tables.palette = game.feature_palette;
+            tables.shade_file = game.feature_shade;
+            tables.blue_file = game.feature_blue;
+            tables.alpha_file = game.feature_alpha;
+            return tables;
+        }
+        const auto side = palette - offsetof(KingdomsSide, palette);
+        if (!side || side > std::size(game.sides))
+            records::not_implemented("model palette side");
+        return game.sides[side - 1];
+    };
+    scene.model = [](void* owner, oa_ref32 ref) -> model::SceneModel {
+        auto& state = match(owner);
+        if (ref <= state.models.size()) {
+            auto& live = match_model(owner, ref);
+            return {model::ModelView{*live.state}, live.geometry->pieces()};
+        }
+        auto& storage = *state.world_effects.manager;
+        auto& block = storage.flying_block(ref);
+        auto& cache = storage.cache;
+        const auto root = state.definitions.at(block.request.definition).model;
+        return {
+            model::ModelView{block.machine, cache.remaining, sizeof(cache.first)},
+            state.geometry.models.at(root).pieces()
+        };
+    };
+    setup.battle.hooks.bounds = [](void* context,
+                                   oa_ref32 root,
+                                   sim::core::battle::AxisVector& low,
+                                   sim::core::battle::AxisVector& high,
+                                   int32_t recurse) {
+        auto& geometry = display_match(context).geometry.models.at(root);
+        present::core::PictureAccess access{};
+        access.context = &geometry;
+        access.resolve = [](void* owner, oa_ref32 link) {
+            auto& tree = *static_cast<model::LoadedGeometry*>(owner);
+            return &tree.bytes.at(link - tree.root);
+        };
+        present::core::PackedNode node{};
+        std::memcpy(&node, geometry.bytes.data(), sizeof node);
+        present::core::ModelPoint minimum{}, maximum{};
+        present::core::render_node_bounds(node, minimum, maximum, recurse, access);
+        low = {minimum.x, minimum.y, minimum.z};
+        high = {maximum.x, maximum.y, maximum.z};
+    };
+    setup.battle.hooks.model = [](void* context, KingdomsUnit& unit) {
+        display_unit(display_match(context), unit);
+    };
+}
+
+void draw_feature(void* context, sim::map::MapPlot& plot, int32_t x, int32_t z) {
+    auto& active = display_match(context);
+    auto& view = active.battle;
+    present::model::FeatureDraw draw{};
+    draw.context = &active;
+    draw.shadows = active.visual.draw_shadows != 0;
+    draw.model = [](void* owner, oa_ref32 link) -> present::model::FeatureModel {
+        auto& feature = match(owner).map_features.feature_unit;
+        return {feature.unit, feature.definition, match_model(owner, link).state->object};
+    };
+    draw.submit = [](void* owner, const KingdomsUnit& unit) { display_unit(match(owner), unit); };
+    draw.effect = [](void* owner, oa_ref32 link) {
+        MatchPainter::draw_attached(match(owner), link);
+    };
+    draw.acquire = [](void* owner) {
+        const auto& h = match(owner).battle.hooks;
+        return h.acquire(h.context, h.holder(h.context));
+    };
+    draw.release = [](void* owner) {
+        const auto& h = match(owner).battle.hooks;
+        h.release(h.context, h.holder(h.context));
+    };
+    draw.state = [](void* owner, oa_ref32 device, int32_t state) {
+        const auto& h = match(owner).battle.hooks;
+        h.state(h.context, device, state);
+    };
+    draw.draw = active.world_effects.pictures.draw;
+    draw.standing = active.world_effects.pictures.standing;
+    draw.first = [](void* owner, oa_ref32 link) -> const formats::gaf::Frame* {
+        const auto* sequence = match(owner).animations.sequence(link);
+        return sequence && !sequence->frames.empty() ? &sequence->frames.front() : nullptr;
+    };
+    draw.current = [](void* owner, const KingdomsFeatureCursor& picture) {
+        oa::sim::sprite_animation::Cursor cursor{};
+        cursor.frame_index = picture.frame;
+        if (picture.sequence)
+            cursor.sequence = match(owner).animations.sequence(picture.sequence);
+        return oa::sim::sprite_animation::current_frame(cursor);
+    };
+    draw.whitened = [](void* owner, const formats::gaf::Frame* frame) {
+        auto& pictures = match(owner).whitened_features;
+        auto found = pictures.find(frame);
+        if (found == pictures.end())
+            found = pictures.emplace(frame, present::model::whitened_frame(*frame)).first;
+        return static_cast<const formats::gaf::Frame*>(&found->second);
+    };
+    const auto offset = static_cast<size_t>(&plot - view.plots.data());
+    present::model::render_draw_map_feature(
+        active.game,
+        view.plots.subspan(offset),
+        view.features[plot.feature],
+        active.feature_objects.animations,
+        x,
+        z,
+        draw
+    );
+}
+
+const uint16_t* match_ramp(const Setup& state, oa_ref32 palette) {
+    if (palette && palette == state.terrain.tile_set.palette)
+        return state.ground.set.ramp;
+    if (palette && palette == state.game.fx_pcx)
+        return state.effect_colours.set.ramp;
+    if (palette && palette == state.game.feature_palette)
+        return state.scenery_colours.set.ramp;
+    if (palette && palette == state.game.cursors_pcx)
+        return state.cursor_colours.set.ramp;
+    return nullptr;
+}
+
+void draw_world_frame(
+    Setup& active,
+    const formats::gaf::Frame* frame,
+    present::core::PicturePoint at,
+    std::optional<int32_t> elevation,
+    uint8_t shadow,
+    int32_t fade,
+    uint32_t alpha
+) {
+    if (!frame || !active.software)
+        records::not_implemented("world animation frame");
+    active.software->draw_animation(
+        *frame, at, shadow, fade, alpha, elevation, match_ramp(active, frame->palette_handle)
+    );
+}
+
+} // namespace match_calls
+
+} // namespace oa::kingdoms::app

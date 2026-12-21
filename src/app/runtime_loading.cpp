@@ -389,13 +389,7 @@ void Runtime::leave_match() {
     chat_buffer_.clear();
     chat_composition_.clear();
     seat_chat_.reset();
-    match_zoom_ = kDefaultBattlefieldZoom;
-    match_zoom_target_ = kDefaultBattlefieldZoom;
-    zoom_focus_ = {};
-    exact_view_ = {};
-    view_hold_ = {};
-    zoom_wheel_ = {};
-    zoom_clock_valid_ = false;
+    camera_->start_battle();
     terrain_cache_cam_x_ = kUncachedTerrainCamera;
     terrain_cache_zoom_ = -1.0F;
     match_terrain_cache_ = {};

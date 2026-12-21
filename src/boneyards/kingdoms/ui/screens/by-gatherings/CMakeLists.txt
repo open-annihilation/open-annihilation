@@ -37,6 +37,12 @@ if(BUILD_TESTING)
   target_link_libraries(oa-boneyards-kingdoms-ui-screens-by-gatherings-navigation-test
     PRIVATE oa-boneyards-kingdoms-warroom oa-boneyards-client oa-kingdoms-app-multiplayer-fixture
       oa-kingdoms-ui-screens-multiplayer oa-test-game-data oa-test-support oa-options)
+  if(OA_BUILD_PLATFORM)
+    # The fixture uses the game library, so the game library is named
+    # again before the renderer host and its pattern: a static link reads in order.
+    target_link_libraries(oa-boneyards-kingdoms-ui-screens-by-gatherings-navigation-test PRIVATE
+      oa-kingdoms-app oa-app-shell-render-host oa-app-render-pattern)
+  endif()
   target_compile_definitions(oa-boneyards-kingdoms-ui-screens-by-gatherings-navigation-test PRIVATE
     "OA_FONTS_DIR=\"${OA_FONTS_DIR}\""
     "OA_KINGDOMS_GATHERINGS_TEST_DATA=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/data\"")

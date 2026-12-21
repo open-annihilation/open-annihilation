@@ -1907,7 +1907,7 @@ void Runtime::ensure_key_bindings(bool keymap_changed) {
     state.menu_stems = menu_gui_stems_;
     state.ready = true;
     if (!keep_held)
-        rebuild_pointer_roles(state.dispatcher.bindings());
+        rebuild_pointer_roles(state.dispatcher.bindings(), platform_here());
 }
 
 SDL_Scancode Runtime::order_attack_press_scancode() {

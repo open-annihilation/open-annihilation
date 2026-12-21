@@ -3,7 +3,7 @@
 
 // The states of a middle-click pan and the speed curve, with no match and no
 // window: the runtime asks what a gesture does and how fast to scroll.
-#include "oa/app/middle_pan.hpp"
+#include "oa/app/shell/middle_pan.hpp"
 
 #include <algorithm>
 #include <cmath>

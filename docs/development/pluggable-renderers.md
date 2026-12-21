@@ -79,7 +79,7 @@ A fallback resets camera orientation while retaining its map focus; the
 match continues unchanged. The native live-renderer check is that case:
 turning a classic view under Full pulls the place in, and turning back
 leaves the classic place and its remembered centre, with the frame still
-drawn (`Runtime::restore_classic_place_after_turn`).
+drawn (`BattleCamera::settle_turn`).
 
 ## The built-in renderers
 

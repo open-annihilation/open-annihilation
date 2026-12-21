@@ -943,7 +943,7 @@ void Runtime::spawn_campaign_units() {
         raise_match_fault(*match_);
         throw std::runtime_error("campaign mission units were not created");
     }
-    place_campaign_camera();
+    camera_->start_battle();
     std::size_t placed = 0;
     for (const auto& slot : match_->world().slots)
         if (slot.unit_index != 0 && slot.record.type_index != 0)
@@ -1428,10 +1428,12 @@ void Runtime::reload_computer_profiles() {
     std::cerr << "open-annihilation: " << status_ << '\n';
 }
 
-void Runtime::place_campaign_camera() {
+std::optional<std::array<int32_t, 2>> Runtime::campaign_start_view() {
+    if (!campaign_mission_ || !match_)
+        return std::nullopt;
     const auto& file = campaign_runtime().file;
-    if (!match_ || file.rules == nullptr || file.rule_count <= 0)
-        return;
+    if (file.rules == nullptr || file.rule_count <= 0)
+        return std::nullopt;
     std::vector<oa::present::world_renderer::StartEntry> entries(
         static_cast<std::size_t>(file.rule_count)
     );
@@ -1448,9 +1450,7 @@ void Runtime::place_campaign_camera() {
     view->camera_x = static_cast<uint32_t>(match_camera_x_);
     view->camera_y = static_cast<uint32_t>(match_camera_z_);
     oa::present::world_renderer::camera_to_start_entry(*view, entries.data(), file.rule_count);
-    set_camera_position(
-        static_cast<int32_t>(view->camera_x), static_cast<int32_t>(view->camera_y), 0
-    );
+    return std::array{static_cast<int32_t>(view->camera_x), static_cast<int32_t>(view->camera_y)};
 }
 
 void Runtime::load_campaign_missions(std::size_t campaign_index) {

@@ -28,71 +28,23 @@ constexpr float kInertiaStopPointsPerSecond = 20.0F;
 void Runtime::pan_match_camera_by(float dx, float dy) {
     if (screen_ != Screen::match || !selected_tnt_ || director_mode() || photo_camera_locked())
         return;
-    const auto zoom = static_cast<double>(match_zoom() <= 0.0F ? 1.0F : match_zoom());
+    tell_camera();
     stop_match_tracking();
     // The view's exact place moves by the finger's motion, held within the
     // view's limits as a scroll is, so that a drag past them does not have
     // to be undone before the view moves back.
+    const auto zoom = static_cast<double>(match_zoom() <= 0.0F ? 1.0F : match_zoom());
     const auto view = match_view_place();
-    const auto [map_width, map_height] = shown_map_size();
-    const auto along =
-        [&](double place, float delta, int32_t battlefield, int32_t map, double centre) {
-            if (delta == 0.0F)
-                return place;
-            return held_view(
-                place + static_cast<double>(delta) / zoom,
-                static_cast<double>(battlefield) / zoom,
-                static_cast<double>(map),
-                past_map_edge_share(),
-                view_hold_from(centre)
-            );
-        };
-    const double x =
-        along(view[0], dx, match_layout_.battlefield_width(), map_width, view_hold_.centre_x);
-    const double z =
-        along(view[1], dy, match_layout_.battlefield_height(), map_height, view_hold_.centre_z);
-    if (x != view[0] || z != view[1])
-        place_match_view(x, z);
+    camera_->place(
+        view[0] + static_cast<double>(dx) / zoom, view[1] + static_cast<double>(dy) / zoom
+    );
 }
 
 void Runtime::zoom_match_about(float factor, float x, float y) {
-    if (screen_ != Screen::match || !selected_tnt_ || director_mode() || photo_camera_locked() ||
-        !(factor > 0.0F))
+    if (screen_ != Screen::match)
         return;
-    // A zoom keeps a camera's follow of a unit: it zooms about the
-    // battlefield's centre, where the follow keeps the unit, and the follow
-    // goes on.
-    if (match_tracking_) {
-        x = static_cast<float>(match_layout_.left) +
-            static_cast<float>(match_layout_.battlefield_width()) / 2.0F;
-        y = static_cast<float>(match_layout_.top) +
-            static_cast<float>(match_layout_.battlefield_height()) / 2.0F;
-    }
-    // A point off the battlefield zooms about the nearest point on it.
-    const double focus_x = std::clamp(
-        static_cast<double>(x) - static_cast<double>(match_layout_.left),
-        0.0,
-        static_cast<double>(std::max(1, match_layout_.battlefield_width()))
-    );
-    const double focus_y = std::clamp(
-        static_cast<double>(y) - static_cast<double>(match_layout_.top),
-        0.0,
-        static_cast<double>(std::max(1, match_layout_.battlefield_height()))
-    );
-    // The zoom and its target together: nothing eases, so the map stays
-    // under the fingers. Photo mode uses its own range, so a pinch does
-    // not change the play zoom's settings.
-    float least = least_match_zoom();
-    float most = most_match_zoom();
-    if (photo_mode()) {
-        const std::array<float, 2> offered = photo_zoom_limits();
-        least = offered[0];
-        most = offered[1];
-    }
-    const float zoom = std::clamp(match_zoom_ * factor, least, most);
-    zoom_focus_ = {false, x, y};
-    zoom_view_about(zoom, focus_x, focus_y);
-    match_zoom_target_ = zoom;
+    tell_camera();
+    camera_->zoom_about(factor, x, y);
 }
 
 void TouchDispatchAccess::step_inertia(Runtime& runtime, uint64_t elapsed_ns) {

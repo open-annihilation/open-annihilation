@@ -3,8 +3,15 @@
 
 // Starting a skirmish battle: from the setup, or from a saved skirmish
 // resumed, and the map stem the battle is named by.
+//
+// Also check_match, which loads the match any start asks for and plays it.
 
+#include "match_setup.hpp"
 #include "runtime_calls.hpp"
+
+#if __has_include("oa_engine_build.hpp")
+#include "oa_engine_build.hpp"
+#endif
 
 namespace oa::kingdoms::app {
 
@@ -124,5 +131,1036 @@ bool start_skirmish(Runtime& runtime) {
 }
 
 } // namespace runtime_calls
+
+namespace {
+
+constexpr int32_t network_kind = 3;
+
+/// The tick at which --give-orders sends each monarch of a network match
+/// against another player's monarch, after its opening move.
+constexpr uint32_t network_attack_tick = 60;
+
+/// Unmounts a layer this start mounted, unless the live match keeps it.
+struct MutatorLayerHold {
+    AssetStore& store;
+    bool hold{false};
+    bool keep{false};
+
+    explicit MutatorLayerHold(AssetStore& files) : store(files) {}
+
+    MutatorLayerHold(const MutatorLayerHold&) = delete;
+    MutatorLayerHold& operator=(const MutatorLayerHold&) = delete;
+
+    ~MutatorLayerHold() {
+        if (hold && !keep && store.mutator_layer_mounted())
+            static_cast<void>(store.unmount_mutator_layer());
+    }
+};
+
+} // namespace
+
+std::string check_match(
+    BattleKeyboard& keyboard,
+    AssetStore& store,
+    const std::string& terrain_path,
+    AssetData terrain_file,
+    const formats::ota::MapMetadata& metadata,
+    const formats::tnt::Map& terrain,
+    const formats::ota::MapMarker& first,
+    const formats::ota::MapMarker* second,
+    uint32_t display_width,
+    uint32_t display_height,
+    std::size_t ticks,
+    present::surface::Frame& loading_frame,
+    std::optional<present::surface::Frame>* snapshot,
+    std::ostream& out,
+    bool& completed,
+    std::optional<uint32_t> seed,
+    const std::filesystem::path& trace_digest,
+    Campaign* story,
+    std::string_view source,
+    bool give_orders,
+    GroundPicture* picture,
+    LiveBattle* live,
+    const SkirmishSides* sides,
+    LanRoom* lan,
+    GameSound* sound_device,
+    const KingdomsMatchSettings* solo_rules,
+    const std::string& language,
+    const ui::screens_skirmish::Battle* battle,
+    const std::vector<oa::data::mutators::ResolvedMutator>& mutators,
+    const std::filesystem::path& mutators_folder,
+    bool no_mutators,
+    const oa::data::limits::MapSide* map_side,
+    std::string_view brain_match,
+    const std::filesystem::path& user_folder,
+    std::string_view map_name,
+    std::string_view brain_levels,
+    const oa::data::mod_profile::ModProfile* played_profile,
+    const session::demo::Watch* watch,
+    uint8_t show_blood
+) {
+    completed = false;
+    const auto castle_flag = oa::platform::environment_value("OA_CASTLE_CHECK");
+    const bool castle_check = castle_flag && *castle_flag == "1";
+    const auto whole_flag = oa::platform::environment_value("OA_CASTLE_WHOLE");
+    const bool castle_whole = castle_check && whole_flag && *whole_flag == "1";
+    if (castle_whole)
+        present::terrain_cache::upload_whole_map_for_test();
+    else if (castle_check)
+        present::terrain_cache::force_host_platform_for_test(
+            present::terrain_cache::Platform::windows_xp
+        );
+    if (battle && (battle->rules.unit_modulus < OA_KINGDOMS_UNIT_MODULUS_MIN ||
+                   battle->rules.unit_modulus > max_seat_units))
+        return "Invalid unit limit.";
+    if (!story && !metadata.has_scenario.empty() && metadata.has_scenario != "0")
+        return "A scripted map cannot use fixed skirmish starts.";
+    auto state = lan ? nullptr : std::make_unique<MatchState>();
+    auto setup = std::make_unique<Setup>(store, lan ? lan->state() : *state);
+    setup->owned_state = std::move(state);
+    setup->map_side = map_side;
+    setup->visual.pixel_sampling = show_blood;
+    setup->castle_check = castle_check;
+    setup->castle_whole = castle_whole;
+    const auto pointer_flag = oa::platform::environment_value("OA_KINGDOMS_POINTER_CURSOR");
+    setup->pointer_cursor_report = pointer_flag && *pointer_flag == "1";
+    if (!story && !lan && solo_rules)
+        setup->rules = *solo_rules;
+    if (story)
+        setup->fixed_pace.follow_briefing();
+    if (live) {
+        if (live->pace)
+            setup->pace = live->pace;
+        setup->external_saves = live->external_saves;
+        setup->options.use_left_click = live->use_left_click;
+        setup->speed = std::bit_cast<sim::core::commands::GameSpeed>(setup->options);
+    } else if (picture && picture->left_click_orders) {
+        setup->options.use_left_click = *picture->left_click_orders;
+    }
+    if (!sound_device) {
+        setup->silent_device = std::make_unique<GameSound>();
+        sound_device = setup->silent_device.get();
+    }
+    setup->sound_device = sound_device;
+    if (watch) {
+        if (!watch->problem.empty())
+            return watch->problem;
+        if (ticks > watch->last_tick)
+            return "The recording ends at tick " + std::to_string(watch->last_tick) + ".";
+        setup->recorded.emplace(*watch);
+        setup->selected.header.kind = network_kind;
+        // The recorded map is installed, so nothing is fetched from a host.
+        setup->selected.after_kingdom = 1;
+        setup->schema.header = setup->selected.header;
+        setup->rules = host_settings(watch->rules);
+        setup->rules.unit_modulus = watch->unit_limit;
+        setup->gods.second = watch->rules.copied_word;
+    }
+    if (lan) {
+        setup->room = lan;
+        lan->bind_load_clock(setup->display, {.seconds = elapsed});
+        lan->bind_transfer_store(&store, user_folder);
+        setup->rules = lan->settings();
+        // The host publishes the god appearance time in its player setup.
+        // Map scripts can still cancel the schedule during mission setup.
+        setup->gods.second = lan->host_info().copied_word;
+        out << "Kingdoms god appearance second " << setup->gods.second << '\n';
+        setup->schema.header = setup->selected.header;
+        if (setup->rules.unit_modulus <= 0 || setup->rules.unit_modulus > favourite_units)
+            return "The network unit limit is outside the pool.";
+    }
+    setup->terrain_file = std::move(terrain_file);
+    setup->walk_state.keyboard = &keyboard;
+    auto& game = setup->game;
+    auto& selected = setup->selected;
+    if (story) {
+        story->victory.reset();
+        selected = story->mission;
+    }
+    if (terrain_path.size() >= sizeof(selected.strings[1]) ||
+        metadata.kingdom.size() >= sizeof(selected.kingdom))
+        return "The map or kingdom name is too long.";
+    std::copy(terrain_path.begin(), terrain_path.end(), selected.strings[1]);
+    // A local skirmish has no host map name. The saved Mission is the ground file's stem.
+    if (!story && !lan && selected.mission_name[0] == '\0') {
+        const auto slash = terrain_path.find_last_of("/\\");
+        const auto leaf =
+            std::string_view(terrain_path).substr(slash == std::string::npos ? 0 : slash + 1);
+        auto stem = leaf;
+        if (stem.size() > 4) {
+            const auto ext = stem.substr(stem.size() - 4);
+            if (ext == ".tnt" || ext == ".TNT" || ext == ".ota" || ext == ".OTA")
+                stem.remove_suffix(4);
+        }
+        if (stem.empty() || stem.size() >= sizeof(selected.mission_name))
+            return "The map name is too long.";
+        std::copy(stem.begin(), stem.end(), selected.mission_name);
+    }
+    std::copy(metadata.kingdom.begin(), metadata.kingdom.end(), selected.kingdom);
+    selected.min_wind = metadata.min_wind_speed.empty()
+                            ? 100
+                            : formats::tdf::parse_int(metadata.min_wind_speed.c_str());
+    selected.max_wind = metadata.max_wind_speed.empty()
+                            ? 2000
+                            : formats::tdf::parse_int(metadata.max_wind_speed.c_str());
+    selected.tidal_strength =
+        static_cast<float>(formats::tdf::parse_double(metadata.tidal_strength.c_str()));
+    selected.lava_world = formats::tdf::parse_int(metadata.lava_world.c_str());
+    selected.no_sea_level_trigger = formats::tdf::parse_int(metadata.no_sea_level_trigger.c_str());
+    selected.water_does_damage = formats::tdf::parse_int(metadata.water_does_damage.c_str());
+    selected.water_damage = formats::tdf::parse_int(metadata.water_damage.c_str());
+    selected.has_scenario = formats::tdf::parse_int(metadata.has_scenario.c_str());
+    if (lan) {
+        const auto& host = lan->host_info();
+        static_assert(sizeof(selected.mission_name) >= sizeof(host.map_name));
+        std::memcpy(selected.mission_name, host.map_name, sizeof(host.map_name));
+        selected.after_kingdom = 1;
+        if (auto error = lan->start_loading(); !error.empty())
+            return error;
+    }
+    setup->battle_labels.load(store, language.c_str());
+    if (lan) {
+        lan->bind_match_services(
+            setup->announcements,
+            &store,
+            &setup->battle_labels,
+            loading_frame.width(),
+            loading_frame.height()
+        );
+    }
+    // No [Map Data] block uses the default computer profile.
+    const std::string_view profile = metadata.kingdoms_map
+                                         ? std::string_view{metadata.kingdoms_map->ai_profile}
+                                         : std::string_view{};
+    if (!set_computer_profile(selected, store, profile, setup->battle_labels.language))
+        return "Computer profile path too long.";
+    LoadDialog loading(
+        store,
+        setup->battle_labels,
+        loading_frame,
+        metadata.mission_name,
+        setup->selected.header.kind,
+        setup->info
+    );
+    // The map description, ground and map data have already been read.
+    constexpr uint8_t complete = 100;
+    ui::frontend::LoadStageMarks stages{.map = complete, .terrain = complete, .map_data = complete};
+    const auto update_loading = [&] {
+        loading.update(game, stages);
+        if (story) {
+            story->journal.root = loading.panel();
+            if (story->present_loading)
+                story->present_loading(loading_frame);
+        }
+    };
+    update_loading();
+    const int32_t initial_percent = loading.percent;
+    if (!read_table(store, "gamedata/sidedata.tdf", setup->sides, data::defs_sides::load_text))
+        return "Could not read the side definitions.";
+    data::defs_sides::store(&game, &setup->sides);
+    if (story) {
+        if (auto error = read_chapter(*setup, *story, source, out); !error.empty())
+            return error;
+    } else if (!second)
+        return "Missing second skirmish start.";
+    if (battle) {
+        if (auto error = take_room(*setup, *battle); !error.empty())
+            return error;
+    } else if (watch) {
+        auto hooks = match_roster(*setup);
+        hooks.clear_chat = [](void*, KingdomsGame& match_game) {
+            ui::console::clear_message_ring(match_game);
+        };
+        if (auto error = session::demo::seat_players(game, setup->info, hooks, *watch);
+            !error.empty())
+            return error;
+        setup->rules.side = setup->info[0].side;
+        setup->markers.resize(watch->seats.size());
+        update_loading();
+        report_loading_players(loading.panel(), out);
+    } else if (!story && sides) {
+        const auto playable = [&game](const std::string& name) -> int32_t {
+            for (int32_t i = 0; i < game.side_count; ++i) {
+                const auto& side = game.sides[i];
+                if (side.commander[0] && same_name(side.name, name))
+                    return i;
+            }
+            return -1;
+        };
+        setup->rules.side = playable(sides->player);
+        setup->rules.enemy_side = playable(sides->computer);
+        if (setup->rules.side < 0)
+            return "Unknown or unplayable side: " + sides->player + ".";
+        if (setup->rules.enemy_side < 0)
+            return "Unknown or unplayable side: " + sides->computer + ".";
+    } else if (
+        !story &&
+        (game.side_count <= setup->rules.side || game.side_count <= setup->rules.enemy_side)
+    )
+        return "The two skirmish sides are missing.";
+    if (!read_table(
+            store, "gamedata/moveinfo.tdf", setup->movement, data::defs_movement::load_text
+        ))
+        return "Could not read the movement classes.";
+    const defs::LoadContext context{
+        .movement = &setup->movement,
+        .sides = game.sides,
+        .side_count = game.side_count,
+        .lava_map = metadata.lava_world == "1"
+    };
+    auto& types = setup->types;
+    const auto set =
+        setup->rules.crusades_balance ? defs::UnitSet::crusades : defs::UnitSet::standard;
+    if (played_profile) {
+        const auto hash = oa::base::sha256::to_hex(played_profile->sim_hash);
+        setup->saved_mod = oa::data::saves::SavedMod{
+            played_profile->id,
+            played_profile->name,
+            played_profile->version,
+            std::string(hash.data(), hash.size())
+        };
+    }
+    if (live != nullptr && live->resume) {
+        if (auto reason = check_saved_mod(*live->resume->get(), setup->saved_mod); !reason.empty())
+            return reason;
+    }
+    MutatorLayerHold layers{store};
+    // A recording is played with the installed units, whatever the run asks for.
+    const bool play_none = no_mutators || watch;
+    if (const std::string mutator_reason = mount_match_mutators(
+            store, *setup, mutators, mutators_folder, seed, live, layers.hold, play_none
+        );
+        !mutator_reason.empty())
+        return mutator_reason;
+    if (!defs::load_installed(store, set, &types, &context, nullptr) || types.units.size() <= 1 ||
+        types.units.size() - 1 > std::numeric_limits<uint16_t>::max())
+        return "Could not load the skirmish units.";
+    stages.units = complete;
+    update_loading();
+    if (!read_features(store, terrain, *setup))
+        return "Could not load the map's feature definitions.";
+
+    stages.features = complete;
+    update_loading();
+
+    setup->definitions.reserve(types.units.size());
+    for (const auto& type : types.units)
+        setup->definitions.push_back(type.def);
+
+    auto& env = setup->env;
+    // No campaign, room or recording has chosen the players of such a battle.
+    const bool own_players = !story && !battle && !lan && !watch;
+    open_pool(*setup, env, own_players, story != nullptr, seed);
+    if (own_players)
+        seat_builtin_computers(*setup, brain_match);
+    const auto& map = *terrain.kingdoms;
+    setup->window_width = static_cast<int32_t>(display_width);
+    setup->window_height = static_cast<int32_t>(display_height);
+    game.fx_pcx = setup->effect_colours.open(store, "fx", 3);
+    if (!game.fx_pcx)
+        return "Could not load the effect palette.";
+    game.colorlogos_pcx = setup->logo_colours.open(store, "colorlogos", 4);
+    if (!game.colorlogos_pcx)
+        return "Could not load the side logo palette.";
+    game.cursors_pcx = setup->cursor_colours.open(store, "cursors", 5);
+    if (!game.cursors_pcx)
+        return "Could not load the cursor palette.";
+    bind_start(*setup, map);
+    setup->start.seed = seed;
+    setup->trace_path = trace_digest;
+    setup->report = &out;
+    setup->snapshot_tick = ticks;
+    if ((snapshot || live) && picture &&
+        picture->presenter.path() == oa::app::GroundPath::layered) {
+        setup->picture = picture;
+        setup->visual.damage_bars = picture->show_damage;
+        if (picture->pointer) {
+            setup->pointer_received = true;
+            game.mouse_x = picture->pointer->first;
+            game.mouse_y = picture->pointer->second;
+        }
+    }
+    stages.move_info = complete;
+    update_loading();
+    out << "Loading screen: " << initial_percent << "% to " << loading.percent << "%";
+    if (!loading.picture.pixels.empty())
+        out << ", movie picture " << loading.picture.index + 1 << " of "
+            << loading.screen.movie_frames;
+    out << '\n';
+    std::vector<NetworkSeat> lan_seats;
+    if (!story) {
+        sha::Hasher hash;
+        word(hash, static_cast<uint32_t>(game.map_tiles_x));
+        word(hash, static_cast<uint32_t>(game.map_tiles_y));
+        word(hash, game.sea_level);
+        sha::update(hash, map.heights);
+        for (const auto cell : map.feature_cells)
+            word(hash, cell);
+        word(hash, static_cast<uint32_t>(game.units_per_player));
+        word(hash, setup->rules.monarch_death);
+        word(hash, setup->rules.los_on);
+        word(hash, setup->rules.mapping_on);
+        word(hash, setup->rules.random_start_locations);
+        word(hash, setup->rules.crusades_balance);
+        hash_pool(hash, *setup);
+        out << (lan     ? "Network setup: "
+                : watch ? "Recorded setup: "
+                        : "Skirmish setup: ")
+            << game.side_count << " sides, " << env.def_count - 1 << " unit types, "
+            << game.feature_def_count << " feature types\n"
+            << "Unit pool: " << env.unit_count << " slots, " << game.units_per_player
+            << " per seat, one spare\n";
+        if (battle)
+            out << "Players: " << game.player_count << '\n';
+        size_t ordinal = 0;
+        for (const auto& player : game.players) {
+            if (player.occupied == 0)
+                continue;
+            const auto& info = setup->info[player.player_info - 1];
+            const auto& side = game.sides[info.side];
+            if (watch && player.index == game.local_seat)
+                continue;
+            const auto* unit = defs::find_by_unitname(&types, side.commander);
+            if (!unit || unit->def.id == 0 || unit->def.id >= env.def_count)
+                return "Missing commander for " + std::string(side.nameprefix) + ".";
+            const auto& definition = env.defs[unit->def.id];
+            if (!unit->assets.movement_class.empty() && definition.movement_class == 0)
+                return "Missing movement class for " + std::string(side.commander) + ".";
+            char key[sizeof(KingdomsUnitDef::unitname)];
+            sim::core::commands::sim_copy_unit_def_name(key, env.defs, unit->def.id);
+            const auto* start = ordinal == 0 ? &first : second;
+            if (ordinal >= occupied_seats) {
+                const auto label = "StartPos" + std::to_string(ordinal + 1);
+                if (!metadata.kingdoms_map)
+                    return "Missing or invalid " + label + ".";
+                const auto& markers = metadata.kingdoms_map->specials;
+                const auto it = std::find_if(markers.begin(), markers.end(), [&](const auto& item) {
+                    return same_name(item.special_what, label);
+                });
+                if (it == markers.end() || it->x < 0 || it->z < 0 ||
+                    it->x >= static_cast<int32_t>(map.width) ||
+                    it->z >= static_cast<int32_t>(map.height))
+                    return "Missing or invalid " + label + ".";
+                start = &*it;
+            }
+            const auto& marker = *start;
+            if (battle) {
+                const auto team =
+                    sim::core::phases::info_alliance_mark(setup->info[player.player_info - 1]).mark;
+                word(hash, team);
+                out << "Player " << +player.index << ": " << player.name << ", colour "
+                    << +info.colour << ", team " << +team << '\n';
+            }
+            sim::map::CellPoint point{};
+            if (!read_marker(*setup, marker, static_cast<uint8_t>(ordinal++), point))
+                return "Start marker outside the world coordinate range.";
+            const int32_t x = point.x;
+            const int32_t z = point.z;
+            word(hash, info.side);
+            word(hash, info.colour);
+            word(hash, static_cast<uint32_t>(x));
+            word(hash, static_cast<uint32_t>(z));
+            word(hash, definition.id);
+            word(hash, definition.max_damage);
+            word(hash, definition.movement_class);
+            const std::string_view name(key);
+            sha::update(hash, {reinterpret_cast<const uint8_t*>(name.data()), name.size()});
+            if (lan) {
+                // The host assigns the starts while the match loads.
+                lan_seats.push_back(
+                    {player.index,
+                     side.nameprefix,
+                     std::string(name),
+                     definition.id,
+                     definition.max_damage}
+                );
+                continue;
+            }
+            if (watch) {
+                // The recording places the players' units itself.
+                out << "Recorded player " << player.name << ": " << side.name << ", colour "
+                    << +info.colour << ", slots " << player.units_begin << '-' << player.units_end
+                    << ", definition " << name << '\n';
+                continue;
+            }
+            out << "Seat " << +player.index << " ("
+                << (player.status == tick::seat_mode_local ? "local"
+                                                           : (lan ? "remote" : "computer"))
+                << ", " << side.nameprefix << "), slots " << player.units_begin << '-'
+                << player.units_end << ": " << marker.special_what << " " << marker.x << ','
+                << marker.z << " cells, raw XZ " << x << ',' << z << ", definition " << name << " #"
+                << definition.id << ", max health " << definition.max_damage << '\n';
+        }
+        const auto digest = sha::to_hex(sha::finish(hash));
+        out << "Setup SHA-256: " << std::string_view(digest.data(), digest.size()) << '\n';
+        for (const auto& marker : setup->markers) {
+            sim::map::CellPoint point{};
+            if (!scenario::sim_marker_point(setup->markers, point, marker.id))
+                return "Missing start marker.";
+            out << "Start " << marker.id + 1
+                << " ground height: " << sim::map::map_ground_height(game, env.plots, point)
+                << '\n';
+        }
+    }
+    if (live && live->resume) {
+        setup->resume = std::move(live->resume);
+        setup->resume_loaded = true;
+        game.mission_script = 1;
+        bind_resume(*setup);
+    }
+    if (!select_types(*setup, store, context, out))
+        return "Missing commander in the match unit table.";
+    if (watch) {
+        if (auto error = check_recorded_names(*setup, *watch); !error.empty())
+            return error;
+        out << "Recorded unit names agreed.\n";
+    }
+    if (lan) {
+        const auto content = data::content_digest::content_digests(store);
+        if (auto error = lan->exchange_units(types, content); !error.empty())
+            return error;
+        out << "Network mission selected. Unit names agreed.\n";
+    }
+    ui::hud::set_hud_bounds(game, setup->play_area, display_width, display_height);
+    const auto& area = setup->play_area;
+    if (lan) {
+        // The battle's windows sit in the middle of the play area, not of the screen.
+        lan->bind_match_services(
+            setup->announcements,
+            &store,
+            &setup->battle_labels,
+            area.x2 - area.x1 + 1,
+            area.y2 - area.y1 + 1
+        );
+    }
+    if (area.x2 >= game.map_pixels_x || area.y2 >= game.map_pixels_y)
+        return "The play area is larger than the map. Choose a smaller resolution.";
+    if (picture && picture->drag_start) {
+        const auto [x, y] = *picture->drag_start;
+        if (!picture->pointer || x < area.x1 || x > area.x2 || y < area.y1 || y > area.y2)
+            return "A selection drag must start in the playfield.";
+    }
+    out << "Play area: " << area.x2 - area.x1 + 1 << 'x' << area.y2 - area.y1 + 1 << " pixels.\n";
+    if (story)
+        bind_story(*setup);
+    uint32_t local_slot = 0;
+    const auto pending = ui_start_match_loading(*setup, out);
+    if (lan) {
+        if (!pending.empty() || lan->stage() != LanStage::loaded)
+            return "The network match did not finish loading." + pending;
+        if (auto error = report_network_starts(*setup, lan_seats, out); !error.empty())
+            return error;
+        const auto& script = setup->load.script_hooks.owner;
+        const auto& remote = game.players[game.local_seat == 0 ? 1 : 0];
+        const auto side = script.player_info(script.context, remote)->side;
+        const auto id = script.type_id(script.context, game.sides[side].commander);
+        sim::orders::ConstructionEnv build{};
+        bind_build_completion(*setup, build.hooks);
+        if (auto error = lan->exchange_commanders(build, static_cast<uint16_t>(id)); !error.empty())
+            return error;
+    }
+    if (story) {
+        auto& chapter = *setup->chapter;
+        out << "Scenario: " << setup->schema.cob;
+        if (chapter.image && chapter.owner) {
+            out << ", " << store.file_size(setup->schema.cob) << " bytes, "
+                << chapter.image->entry_points.size() << " entries, "
+                << (chapter.owner->machine.program_error() ? "program error" : "program bound")
+                << "\n";
+        } else
+            out << ", no bound program\n";
+        for (const auto& seat : game.players) {
+            if (!seat.occupied)
+                continue;
+            const auto& info = *player_info(setup.get(), seat.player_info);
+            out << "Campaign seat " << +seat.index << " " << game.sides[info.side].name
+                << " colour " << +info.colour << " active " << +seat.units_live << "\n";
+        }
+        if (pending.empty()) {
+            const auto& script = setup->script.holder.script;
+            out << "Map triggers: " << script.trigger_count << '\n';
+            for (size_t i = 0; i < script.trigger_filled.size(); ++i) {
+                if (!script.trigger_filled[i])
+                    continue;
+                const auto& rect = script.triggers[i];
+                out << "Trigger " << i << " at " << rect.origin_x << ',' << rect.origin_z;
+                if (rect.radius)
+                    out << " radius " << rect.radius;
+                else
+                    out << " to " << rect.far_x << ',' << rect.far_z;
+                out << '\n';
+            }
+            story->notice.clear();
+        } else {
+            story->notice = "Stopped at" + pending;
+        }
+    }
+    const auto live_count = report_units(*setup, "LIVE", out);
+    if (!live_count)
+        return "Live unit has an invalid type or order queue.";
+    if (!pending.empty()) {
+        out << "Match start blocked. Units placed: " << *live_count << ".";
+        if (!*live_count)
+            out << " No live positions, facings or health.";
+        out << '\n';
+    } else if (story) {
+        out << "Mission started. Live units: " << *live_count << ".\n";
+    } else if (watch) {
+        out << "Watching " << watch->map << " to tick " << watch->last_tick << ": "
+            << watch->records.size() << " records.\n";
+    } else {
+        const auto& script = setup->load.script_hooks.owner;
+        for (std::size_t i = 0; i < OA_KINGDOMS_PLAYER_COUNT; ++i) {
+            const auto& seat = game.players[i];
+            // Match start names every seat. A seat with no player has no commander.
+            if (!seat.occupied || seat.status == 0)
+                continue;
+            const auto side = script.player_info(script.context, seat)->side;
+            const auto id = script.type_id(script.context, game.sides[side].commander);
+            if (lan && i != game.local_seat) {
+                // exchange_commanders checked this slot and the completed build.
+                // The first full state from its owner is still outstanding.
+                if (seat.unit_limit != 1 || lan->stage() != LanStage::placed)
+                    return "Missing remote commander placement.";
+                out << "Remote commander built. Awaiting owner state.\n";
+                continue;
+            }
+            const auto slot = live_type_slot(seat, setup->slots, id);
+            if (i == game.local_seat)
+                local_slot = slot;
+            if (!slot)
+                return "Missing live commander for seat " + std::to_string(i) + ".";
+        }
+    }
+    if (setup->start.seed)
+        out << "Requested match seed: " << *setup->start.seed << '\n';
+    // Terrain and mission loading can both replace records named by this walk.
+    setup->walk_state.bind(setup->walk);
+    // A chapter runs the desktop every frame. Model redraw decisions use the
+    // match's random stream even when no picture is being saved.
+    // The castle check was read once at setup. It uses the same desktop output
+    // as any other snapshot match, so every pump draws the software battle view.
+    const bool budget_run = setup->castle_check;
+    const auto output =
+        snapshot || story || live ? tick::ReplayOutput::desktop : tick::ReplayOutput::simulation;
+    if (pending.empty() && (output == tick::ReplayOutput::desktop || game.movie_index > 0)) {
+        if (auto problem = load_battle_panels(*setup); !problem.empty())
+            return problem;
+    }
+    const auto missing = ticks || snapshot || live ? pending_tick(*setup, output) : std::string{};
+    if (snapshot && !ticks && pending.empty() && missing.empty()) {
+        focus_snapshot(*setup);
+        setup->hooks.list_units(setup.get());
+        setup->hooks.refresh_desktop(setup.get(), 1, 1);
+    }
+    bool brain_done = false;
+    if (ticks && pending.empty() && missing.empty()) {
+        BrainMatchSources brains;
+        brains.game = &setup->game;
+        brains.units = setup->env.units;
+        brains.unit_count = setup->env.unit_count;
+        brains.defs = setup->env.defs;
+        brains.def_count = setup->env.def_count;
+        brains.pools = setup->pools.data();
+        brains.pool_count = static_cast<int>(setup->pools.size());
+        brains.queue = &setup->order_queue;
+        brains.pieces = &setup->pieces;
+        brains.products = setup->active_types.products;
+        brains.info = setup->info;
+        brains.info_count = OA_KINGDOMS_PLAYER_RECORD_COUNT;
+        brains.seed = seed.value_or(1);
+        brains.ticks = ticks;
+        brains.map_name = std::string(map_name);
+        brains.user_folder = user_folder;
+        brains.battle = battle;
+        brains.brain_match = brain_match;
+        brains.brain_levels = brain_levels;
+        bind_brain_sight(
+            brains,
+            brain_sees_unit,
+            setup.get(),
+            setup->weapons.data(),
+            static_cast<int>(setup->weapons.size())
+        );
+        std::string brain_error;
+        setup->brain_match = open_brain_match(brains, out, brain_error);
+        if (!brain_error.empty())
+            return brain_error;
+        // The frame budget is for a seat at its unit limit. Place a mobile unit from the
+        // installation on a grid until that seat is full, then time the ticks.
+        if (budget_run && setup->rules.unit_modulus > 0 && setup->env.defs) {
+            const int32_t want = setup->rules.unit_modulus;
+            uint32_t type = 0;
+            for (int32_t i = 1; i < setup->game.unit_def_count; ++i) {
+                const auto& def = setup->env.defs[i];
+                if (def.bmcode != 1 || (def.trait_flags & OA_KINGDOMS_TRAIT_ACCEPTED) == 0)
+                    continue;
+                const auto allowed = static_cast<int32_t>(def.total_allowed);
+                if (allowed != -1 && allowed < want)
+                    continue;
+                type = static_cast<uint32_t>(i);
+                break;
+            }
+            int32_t height = 0;
+            for (const auto& unit : setup->slots) {
+                if ((unit.flags & OA_KINGDOMS_UNIT_ALIVE) != 0) {
+                    height = unit.pos_y;
+                    break;
+                }
+            }
+            if (type != 0 && setup->game.map_pixels_x > 1 && setup->game.map_pixels_y > 1) {
+                constexpr int32_t world = 1 << 16;
+                constexpr int32_t side = 23;
+                const int32_t step_x = setup->game.map_pixels_x / (side + 1);
+                const int32_t step_y = setup->game.map_pixels_y / (side + 1);
+                bool full = false;
+                for (int32_t row = 1; row <= side && !full; ++row) {
+                    for (int32_t col = 1; col <= side; ++col) {
+                        const int32_t x = col * step_x * world;
+                        const int32_t z = row * step_y * world;
+                        if (!units::sim_place_unit(
+                                setup->env,
+                                setup->game.local_seat,
+                                type,
+                                x,
+                                height,
+                                z,
+                                0,
+                                0,
+                                0,
+                                0,
+                                0
+                            )) {
+                            full = true;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        if (budget_run && picture && picture->input.empty()) {
+            // The same arrow-key hold the campaign checks use. Each key moves one
+            // attribute cell. Right, then left, so the view crosses castle.tnt
+            // whichever edge it started on.
+            const auto hold = [&](int32_t key, std::size_t first, std::size_t last) {
+                for (std::size_t frame = first; frame <= last && frame <= ticks; ++frame) {
+                    MenuEvent event{};
+                    event.kind = MenuEvent::Kind::key;
+                    event.key = key;
+                    picture->input.emplace_back(frame, event);
+                }
+            };
+            hold(menu_keys::right, 1, 200);
+            if (ticks > 200) {
+                MenuEvent release{};
+                release.kind = MenuEvent::Kind::key_up;
+                release.key = menu_keys::right;
+                picture->input.emplace_back(201, release);
+            }
+            hold(menu_keys::left, 202, 400);
+        }
+        if (picture && !picture->input.empty()) {
+            if (auto problem = open_battle_desktop(*setup, store); !problem.empty())
+                return problem;
+        }
+        std::size_t next_input = 0;
+        std::string panel_error;
+        const auto advance = [&](std::size_t count) {
+            std::size_t done = 0;
+            while (picture && game.finish_clock < 0 && next_input < picture->input.size()) {
+                const auto& [frame, event] = picture->input[next_input];
+                if (frame > setup->sampled + count - done)
+                    break;
+                const auto wait = frame - 1 - setup->sampled;
+                if (wait) {
+                    const auto ran = advance_match(*setup, wait, output);
+                    done += ran;
+                    if (ran != wait || game.finish_clock >= 0)
+                        return done;
+                }
+                // Drawing only the last snapshot must not leave earlier events
+                // hitting terrain through a build or command button. A press that
+                // follows another input in its frame also needs the panels that
+                // input brought up, as a player sees them before pressing again.
+                if (!next_input || picture->input[next_input - 1].first != frame ||
+                    event.kind == MenuEvent::Kind::press) {
+                    formats::gui::Widget root{};
+                    panel_error = prepare_battle_panels(*setup, store, root);
+                    if (!panel_error.empty())
+                        return done;
+                }
+                if (event.kind == MenuEvent::Kind::key || event.kind == MenuEvent::Kind::key_up)
+                    keyboard.update(event.key, event.kind == MenuEvent::Kind::key);
+                BattleAction chosen = BattleAction::none;
+                record_input(*setup, event);
+                apply_battle_input(*setup, event, chosen);
+                ++next_input;
+            }
+            return done + advance_match(*setup, count - done, output);
+        };
+        // Let the opening script make its units selectable before giving an order.
+        std::size_t advanced = 0;
+        if (give_orders) {
+            if (story) {
+                advanced = advance(1);
+                if (!advanced)
+                    return "The mission stopped before its first order.";
+            }
+            if (!issue_replay_move(*setup, local_slot, out))
+                return story ? "Could not order a local unit to a movement objective."
+                             : "Could not issue a movement order to the local commander.";
+        }
+        if (story || picture) {
+            const auto moves = story ? story->moves : picture->moves;
+            constexpr int32_t cell = scale * (1 << 16);
+            for (const auto& move : moves) {
+                if (move.tick < advanced || move.tick >= ticks || move.x > INT32_MAX / cell ||
+                    move.z > INT32_MAX / cell)
+                    return "Move outside the match.";
+                advanced += advance(move.tick - advanced);
+                if (!panel_error.empty())
+                    return panel_error;
+                if (game.finish_clock >= 0)
+                    break;
+                if (advanced != move.tick)
+                    return "The match stopped before a move.";
+                out << "Order after tick " << move.tick << ": ";
+                // A player cannot order a unit that has died, nor attack one.
+                const auto gone = [&](uint32_t slot) {
+                    return slot >= setup->slots.size() ||
+                           !(setup->slots[slot].flags & OA_KINGDOMS_UNIT_ALIVE) ||
+                           setup->slots[slot].health <= 0;
+                };
+                if (gone(move.slot) || (move.target && gone(move.target))) {
+                    out << "slot " << (gone(move.slot) ? move.slot : move.target) << " is gone\n";
+                    continue;
+                }
+                auto* target = move.target && move.target < setup->slots.size()
+                                   ? &setup->slots[move.target]
+                                   : nullptr;
+                if (target && (target->slot_index != move.target ||
+                               !(target->flags & OA_KINGDOMS_UNIT_ALIVE)))
+                    target = nullptr;
+                const char* unit_order = move.self_destruct ? "SelfDestruct"
+                                         : move.activate    ? "Activate"
+                                         : move.cloak       ? "Cloak_On"
+                                                            : nullptr;
+                const bool issued =
+                    move.target ? target && issue_ground_order(
+                                                *setup,
+                                                move.slot,
+                                                {target->pos_x, target->pos_y, target->pos_z},
+                                                out,
+                                                {},
+                                                nullptr,
+                                                attack_mode,
+                                                target
+                                            )
+                                : issue_ground_order(
+                                      *setup,
+                                      move.slot,
+                                      {move.x * cell, 0, move.z * cell},
+                                      out,
+                                      move.build,
+                                      unit_order,
+                                      move.unload ? unload_mode : sim::orders::k_move_command
+                                  );
+                if (!issued)
+                    return std::string(
+                               move.self_destruct   ? "Could not self-destruct local slot "
+                               : move.activate      ? "Could not activate local slot "
+                               : move.cloak         ? "Could not cloak local slot "
+                               : move.target        ? "Could not attack with local slot "
+                               : move.unload        ? "Could not unload local slot "
+                               : move.build.empty() ? "Could not move local slot "
+                                                    : "Could not build with local slot "
+                           ) +
+                           std::to_string(move.slot) + " after tick " + std::to_string(move.tick) +
+                           ".";
+            }
+        }
+        if (give_orders && lan && advanced < network_attack_tick && ticks > network_attack_tick) {
+            advanced += advance(network_attack_tick - advanced);
+            if (!panel_error.empty())
+                return panel_error;
+            if (advanced == network_attack_tick && game.finish_clock < 0 &&
+                setup->load_failure.empty() && !issue_network_attack(*setup, local_slot, out))
+                return "Could not order the local monarch to attack.";
+        }
+        advanced += advance(ticks - advanced);
+        if (!panel_error.empty())
+            return panel_error;
+        // Receive the peer's final update before closing both channels.
+        if (lan && advanced && setup->load_failure.empty()) {
+            // A match that played every tick waits for it, as each fixed step
+            // does. One that ended early may have no such update to come.
+            const auto stepped = setup->clock.lock_step;
+            if (advanced == ticks)
+                setup->clock.lock_step = 1;
+            setup->hooks.dispatch_records(setup.get());
+            setup->clock.lock_step = stepped;
+        }
+        if (!setup->load_failure.empty())
+            return "Match stopped at " + std::string(setup->load_failure) + ".";
+        brain_done = setup->brain_match && brain_match_ended(setup->brain_match.get());
+        if (!setup->trace_failed && (advanced != setup->sampled ||
+                                     (advanced != ticks && game.finish_clock < 0 && !brain_done)))
+            return "The skirmish stopped before the requested tick.";
+    }
+    if (story && setup->sampled) {
+        const auto& chapter = *setup->chapter;
+        out << "Map ticks: " << chapter.map_ticks << ", trigger hits: " << chapter.trigger_hits
+            << ", victory checks: " << chapter.victory_checks
+            << ", defeat checks: " << chapter.defeat_checks << ".\n";
+        const auto report_conditions = [&](const char* name, int32_t count, bool victory) {
+            for (int32_t i = 0; i < count; ++i) {
+                const auto ref = victory ? setup->end.lists.victory[i] : setup->end.lists.defeat[i];
+                const auto& condition = objective_at(*setup, ref);
+                out << name << " condition " << i + 1 << ": " << chapter.queries.at(ref - 1)
+                    << " queries, satisfied " << condition.satisfied << ", celebrated "
+                    << condition.celebrated << ".\n";
+            }
+        };
+        report_conditions("Victory", setup->objectives.victory_count, true);
+        report_conditions("Defeat", setup->objectives.defeat_count, false);
+    }
+    if (setup->sampled && !report_units(*setup, "FINAL", out))
+        return "Live unit has an invalid type or order queue.";
+    if (setup->sampled && lan)
+        out << unit_digest(*setup) << '\n';
+    report_move(*setup, out);
+    if (setup->trace.is_open())
+        setup->trace.close();
+    if (setup->trace_failed || setup->trace.fail())
+        return "Could not write the skirmish tick trace.";
+    if (!trace_digest.empty() && !setup->sampled)
+        out << "No tick trace written.\n";
+    completed = pending.empty() && missing.empty() &&
+                (setup->sampled == ticks || game.finish_clock >= 0 || brain_done);
+    // Unit removal at shutdown can also notify the mission. Only a result
+    // reached during play belongs to the player returning to the book.
+    if (story && completed)
+        story->victory = match_result(game);
+    if (snapshot && completed && !(story && story->victory)) {
+        if (picture && picture->view_unit && !setup->focused)
+            return "The requested unit is not live at the snapshot tick.";
+        if (auto problem = draw_battle_panels(*setup, store, picture); !problem.empty())
+            return problem;
+        if (!setup->leader_board.news.empty())
+            out << std::exchange(setup->leader_board.news, {}) << '\n';
+        auto& frame = setup->software->frame;
+        out << "Battle view: " << frame.width() << 'x' << frame.height() << " at " << game.view_x
+            << ',' << game.view_y << " pixels, visible units: " << game.hot_index << ".\n";
+        if (setup->next_layer)
+            out << "Linked shot pictures: " << setup->next_layer << ".\n";
+        if (setup->drops_drawn || setup->spots_drawn)
+            out << "Blood drawn: " << setup->drops_drawn << " drops, " << setup->spots_drawn
+                << " ground spots.\n";
+        if (setup->picture)
+            setup->software->present(*setup->picture, setup->battle, map, out);
+        snapshot->emplace(std::move(frame));
+    }
+    write_brain_match_report(setup->brain_match.get(), out);
+    if (live && completed) {
+        out << "Ready for play.";
+    } else {
+        out << "Ticks run: " << setup->sampled << " of " << ticks << ".";
+        if (!setup->sampled)
+            out << " No simulation digest.";
+    }
+    if (!pending.empty() || !missing.empty())
+        out << "\nPending:" << pending << missing;
+    out << '\n';
+    if (!setup->mutator_loadout.empty())
+        note_played_mutators(*setup, out, mutators_folder, live, !play_none && !mutators.empty());
+    if (budget_run && setup) {
+        namespace cache = present::terrain_cache;
+        const auto& xp = cache::budget_for(cache::Platform::windows_xp);
+        const auto& pi = cache::budget_for(cache::Platform::raspberry_pi_4);
+        auto peak_limit = std::min(xp.peak_bytes, pi.peak_bytes);
+        auto frame_limit =
+            static_cast<uint64_t>(std::min(xp.frame_microseconds, pi.frame_microseconds));
+        auto view_limit = static_cast<uint64_t>(
+            std::min(xp.view_decode_microseconds, pi.view_decode_microseconds)
+        );
+        const auto number = [](const char* name) -> std::optional<uint64_t> {
+            const auto text = oa::platform::environment_value(name);
+            if (!text || text->empty())
+                return std::nullopt;
+            uint64_t value = 0;
+            const auto* begin = text->data();
+            const auto parsed = std::from_chars(begin, begin + text->size(), value);
+            if (parsed.ec != std::errc{} || parsed.ptr != begin + text->size())
+                return std::nullopt;
+            return value;
+        };
+        if (const auto over = number("OA_CASTLE_PEAK_BYTES"))
+            peak_limit = *over;
+        if (const auto over = number("OA_CASTLE_FRAME_US"))
+            frame_limit = *over;
+        oa::platform::MemorySample sample{};
+        const bool sampled =
+            oa::platform::sample_process_memory(nullptr, &sample) && sample.peak_working_set != 0;
+        const uint64_t peak = sampled ? sample.peak_working_set : 0;
+        uint32_t live_units = 0;
+        for (const auto& unit : setup->slots)
+            if ((unit.flags & OA_KINGDOMS_UNIT_ALIVE) != 0)
+                ++live_units;
+        std::ostringstream line;
+        line << "Castle budget: peak " << peak << " slowest " << setup->slowest_tick_us << " units "
+             << live_units << " cache " << setup->ground_units_live << '/'
+             << setup->ground_unit_budget << " evict " << setup->ground_evictions << " pool "
+             << setup->game.units_per_player << " cold " << setup->slowest_cold_us;
+        out << line.str() << '\n';
+        std::cout << line.str() << std::endl;
+        std::string commit_text = "unknown";
+#ifdef OA_ENGINE_BUILD
+        {
+            constexpr std::string_view build = OA_ENGINE_BUILD;
+            const auto plus = build.rfind('+');
+            if (plus != std::string_view::npos && plus + 1 < build.size())
+                commit_text.assign(build.substr(plus + 1));
+            else if (!build.empty())
+                commit_text.assign(build);
+        }
+#endif
+        std::cout << "Castle budget commit: " << commit_text << std::endl;
+        for (std::size_t i = 0; i < setup->castle_picture_tick.size(); ++i) {
+            if (setup->castle_picture_tick[i] == 0)
+                continue;
+            const auto hex = std::string_view(
+                setup->castle_picture_hex[i].data(), setup->castle_picture_hex[i].size()
+            );
+            std::ostringstream picture_line;
+            picture_line << "Castle picture " << setup->castle_picture_tick[i] << ' ' << hex;
+            out << picture_line.str() << '\n';
+            std::cout << picture_line.str() << std::endl;
+        }
+        const bool pictures =
+            setup->castle_picture_tick[0] != 0 && setup->castle_picture_tick[1] != 0;
+        const bool over_budget =
+            !setup->castle_whole &&
+            (!sampled || peak > peak_limit || setup->cached_pumps == 0 ||
+             setup->slowest_tick_us > frame_limit || setup->slowest_cold_us > view_limit ||
+             setup->ground_units_live == 0 ||
+             setup->ground_units_live > setup->ground_unit_budget || setup->ground_evictions == 0 ||
+             !pictures);
+        if (over_budget) {
+            std::cout << "Castle budget exceeded" << std::endl;
+            return "Castle budget exceeded";
+        }
+    }
+    if (live && completed && !(story && story->victory)) {
+        setup->report = &live->report;
+        live->ground = picture;
+        // Only a turned camera reads map elevations. Classic frames use the match tiles.
+        if (picture && picture->presenter.turned)
+            live->terrain = map;
+        live->state = std::move(setup);
+        layers.keep = true;
+    }
+    return {};
+}
 
 } // namespace oa::kingdoms::app

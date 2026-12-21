@@ -5,6 +5,7 @@
 #pragma once
 
 #include "oa/app/command_line.hpp"
+#include "oa/app/shell/camera_zoom.hpp"
 #include "oa/data/enhanced_mode.hpp"
 #include "oa/data/mod_profile.hpp"
 #include "oa/ui/frontend_renderer.hpp"
@@ -51,18 +52,6 @@ constexpr int kBattlefieldWidth = kCanvasWidth - kBattlefieldLeft;
 constexpr int kBattlefieldHeight = kCanvasHeight - kBattlefieldTop - kBattlefieldBottom;
 constexpr std::size_t kDefaultCampaignTicks = 3000; // headless --mission without --match-ticks
 constexpr uint16_t kSkirmishUnitsPerPlayer = 250;
-/// The zoom floor of Maximum zoom out's Automatic while the processor draws
-/// the battlefield (the Off and Basic tiers).
-constexpr float kMinBattlefieldZoom = 0.5F;
-/// The zoom floor of Maximum zoom out's Automatic while the graphics card
-/// draws the battlefield (the Full tier): three times as far out as the
-/// processor's floor.
-constexpr float kMinFullBattlefieldZoom = kMinBattlefieldZoom / 3.0F;
-/// The closest any view zooms in, and Maximum zoom in's closest choice.
-constexpr float kMaxBattlefieldZoom = 4.0F;
-constexpr float kDefaultBattlefieldZoom = 1.0F;
-constexpr float kZoomWheelFactor = 1.15F;
-constexpr float kZoomLerpHz = 12.0F;
 /// The camera a terrain cache notes before it holds a fill: one no view
 /// reaches, so that the first fill is never mistaken for the cache's.
 constexpr int32_t kUncachedTerrainCamera = INT32_MIN;

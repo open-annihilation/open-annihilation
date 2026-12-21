@@ -3,6 +3,7 @@
 
 // Pointer tracking, menu activation and match unit picking.
 #include "oa/app/runtime.hpp"
+#include "ta_camera_adapter.hpp"
 #include "bench_timers.hpp"
 #include "engine_settings_state.hpp"
 #include "match_models.hpp"
@@ -1098,80 +1099,21 @@ bool Runtime::gadget_command_available(const oa::ui::gui_layout::Gadget& gadget)
 }
 
 bool Runtime::middle_pan_take(const SDL_Event& event) {
-    const bool button_up = event.type == SDL_EVENT_MOUSE_BUTTON_UP;
-    const bool swallow_up = button_up && middle_pan_swallow_button_ != 0 &&
-                            event.button.button == middle_pan_swallow_button_;
-    const bool live =
-        screen_ == Screen::match && match_ != nullptr && !match_paused_ && !match_finished_;
-    if (!live) {
-        if (middle_pan_.phase != middle_pan::Phase::idle || middle_pan_swallow_button_ != 0)
-            middle_pan_ = {};
-        middle_pan_swallow_button_ = 0;
-        return swallow_up;
+    const auto input = TaCamera::input(*this, event);
+    const bool button = input && input->kind == oa::ui::key_bindings::InputKind::button;
+    if (screen_ != Screen::match || match_ == nullptr || match_paused_ || match_finished_) {
+        const bool swallowed = button && !input->down && middle_pan_swallow_button_ != 0 &&
+                               input->button == middle_pan_swallow_button_;
+        camera_->end_middle_pan();
+        return swallowed;
     }
-    // The release of the press that ended the pan gives no order. A left
-    // order is given when the button comes up.
-    if (swallow_up) {
-        middle_pan_swallow_button_ = 0;
-        return true;
-    }
-
-    float x = 0.0F;
-    float y = 0.0F;
-    middle_pan::Gesture gesture = middle_pan::Gesture::other;
-    bool button_down = false;
-    uint8_t button = 0;
-    switch (event.type) {
-    case SDL_EVENT_MOUSE_MOTION:
-        if (middle_pan_.phase == middle_pan::Phase::idle)
-            return false;
-        gesture = middle_pan::Gesture::move;
-        x = event.motion.x;
-        y = event.motion.y;
-        break;
-    case SDL_EVENT_MOUSE_BUTTON_DOWN:
-        button_down = true;
-        button = event.button.button;
-        x = event.button.x;
-        y = event.button.y;
-        gesture = button == pointer_role_button("pointer.pan") ? middle_pan::Gesture::middle_down
-                                                               : middle_pan::Gesture::other;
-        break;
-    case SDL_EVENT_MOUSE_BUTTON_UP:
-        if (event.button.button != pointer_role_button("pointer.pan"))
-            return false;
-        gesture = middle_pan::Gesture::middle_up;
-        x = event.button.x;
-        y = event.button.y;
-        break;
-    case SDL_EVENT_MOUSE_WHEEL:
-    case SDL_EVENT_KEY_DOWN:
-    case SDL_EVENT_WINDOW_FOCUS_LOST:
-        gesture = middle_pan::Gesture::other;
-        break;
-    default:
-        return false;
-    }
-    if (middle_pan_.phase == middle_pan::Phase::idle && gesture != middle_pan::Gesture::middle_down)
-        return false;
-
-    const bool enabled = engine_settings().middle_click_pan;
-    const bool can_start = battlefield_contains(x, y) && !megamap_open_ && !hovered_ &&
-                           !placed_hud_covers(x, y) && !radar_contains(x, y);
-    const auto result = middle_pan::apply(middle_pan_, gesture, x, y, enabled, can_start);
-    middle_pan_ = result.state;
-    if (button_down && result.swallow) {
-        const bool starting = button == pointer_role_button("pointer.pan") &&
-                              result.state.phase != middle_pan::Phase::idle;
-        if (!starting)
-            middle_pan_swallow_button_ = button;
-    }
-    if (event.type == SDL_EVENT_KEY_DOWN && result.swallow)
-        middle_pan_drop_text_ = true;
-    // The pointer moving still hovers. Losing focus is not a press to consume.
-    if (event.type == SDL_EVENT_MOUSE_MOTION || event.type == SDL_EVENT_WINDOW_FOCUS_LOST)
-        return false;
-    return result.swallow;
+    tell_camera();
+    const CameraPointer pointer = TaCamera::pointer(event);
+    const bool may_start = button && input->down && battlefield_contains(pointer.x, pointer.y) &&
+                           !megamap_open_ && !hovered_ &&
+                           !placed_hud_covers(pointer.x, pointer.y) &&
+                           !radar_contains(pointer.x, pointer.y);
+    return camera_->take_middle_pan(input ? &*input : nullptr, pointer, may_start);
 }
 
 bool Runtime::middle_pan_shows_direction() const {

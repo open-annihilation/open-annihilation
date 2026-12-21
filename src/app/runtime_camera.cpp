@@ -12,6 +12,7 @@
 #include "engine_settings_state.hpp"
 #include "match_models.hpp"
 #include "renderer_live_camera.hpp"
+#include "ta_camera_adapter.hpp"
 #include "unit_detail_transition.hpp"
 #include "oa/sim/feature_runtime.hpp"
 #include "oa/sim/selection.hpp"
@@ -33,35 +34,11 @@
 #include <string>
 #include <string_view>
 #include <tuple>
-#include <utility>
 
 namespace oa::app {
 
 namespace {
 
-// The longest step the zoom eases by, in seconds, however long since the
-// last frame.
-constexpr float kLongestZoomStep = 0.05F;
-
-// How near the target's logarithm the eased zoom's must come for the zoom
-// to take the target: a ten-thousandth of the zoom.
-constexpr double kZoomArrival = 1.0e-4;
-
-// The farthest the view's exact place goes from the map's corner, in map
-// pixels, whatever moves it: far past any map, and well within a camera's
-// whole map pixels.
-constexpr double kFarthestViewPlace = 16'777'216.0;
-
-// The wheel steps short of an end of the zoom's range that count as at
-// it, well above the rounding of a target to float and below any step a
-// trackpad sends.
-constexpr double kZoomWheelEndSlack = 1.0e-4;
-
-static_assert(
-    oa::ui::engine_settings::closest_zoom(oa::ui::engine_settings::ZoomInLimit::four_times) ==
-        kMaxBattlefieldZoom,
-    "Maximum zoom in's closest choice is the closest any view zooms in"
-);
 static_assert(
     kRenderedUnitsMemoryShare == oa::present::model::bridge_memory_share &&
         kRenderedUnitsUnknownBudget == oa::present::model::bridge_unknown_budget &&
@@ -320,57 +297,7 @@ std::array<uint32_t, 2> Runtime::shown_tile_grid() const noexcept {
 }
 
 std::array<int32_t, 2> Runtime::view_camera() const {
-    // A Full photo tile is a part of a view the limits held already. Held
-    // again for its own smaller view, a tile past the map's edge would show
-    // another part of the map.
-    // A turned-view tile is one piece of the photo's picture. Holding it to
-    // the tile's own smaller view would pull the camera in (photo_tile_frame_).
-    if (!selected_tnt_ || photo_tile_map_offset_.has_value() || photo_tile_frame_)
-        return {match_camera_x_, match_camera_z_};
-    const auto [map_width, map_height] = shown_map_size();
-    const auto zoom = static_cast<double>(match_zoom() <= 0.0F ? 1.0F : match_zoom());
-    const double share = past_map_edge_share();
-    // A camera taken from the view's exact place, which may lie up to a
-    // screen pixel and a map pixel from it zoomed out, is held already
-    // where the limits hold that place.
-    const bool exact = exact_view_.held && exact_view_.camera_x == match_camera_x_ &&
-                       exact_view_.camera_z == match_camera_z_;
-    const auto held = [&](int32_t camera,
-                          double place,
-                          double visible,
-                          double map,
-                          std::optional<double> centre) {
-        if (exact && std::abs(held_view(place, visible, map, share, centre) - place) < 1.0)
-            return camera;
-        return held_camera(camera, visible, map, share, centre);
-    };
-    return {
-        held(
-            match_camera_x_,
-            exact_view_.x,
-            static_cast<double>(match_layout_.battlefield_width()) / zoom,
-            static_cast<double>(map_width),
-            view_hold_from(view_hold_.centre_x)
-        ),
-        held(
-            match_camera_z_,
-            exact_view_.z,
-            static_cast<double>(match_layout_.battlefield_height()) / zoom,
-            static_cast<double>(map_height),
-            view_hold_from(view_hold_.centre_z)
-        )
-    };
-}
-
-std::optional<double> Runtime::view_hold_from(double centre) const noexcept {
-    namespace settings = oa::ui::engine_settings;
-    // Only a zoom at 50% leaves a view past the limits on purpose; at 25%
-    // and Off a view past them was held for a smaller battlefield, and the
-    // limits alone bring it back.
-    if (!view_hold_.held ||
-        past_map_edge_share() != settings::past_map_edge_share(settings::ViewPastMapEdge::one_half))
-        return std::nullopt;
-    return centre;
+    return camera_->view_camera();
 }
 
 std::array<int32_t, 2> Runtime::on_map_camera() const {
@@ -384,74 +311,29 @@ std::array<int32_t, 2> Runtime::on_map_camera() const {
 }
 
 std::array<double, 2> Runtime::match_view_place() const {
-    if (exact_view_.held && exact_view_.camera_x == match_camera_x_ &&
-        exact_view_.camera_z == match_camera_z_)
-        return {exact_view_.x, exact_view_.z};
-    return {static_cast<double>(match_camera_x_), static_cast<double>(match_camera_z_)};
+    return camera_->view_place();
+}
+
+void Runtime::tell_camera() {
+    camera_->use_renderer(TaCamera::renderer(*this));
+    camera_->configure(shown_engine_settings());
 }
 
 void Runtime::place_match_view(double x, double z) {
-    // A held picture keeps the camera where it was copied.
-    if (photo_camera_locked())
-        return;
-    x = std::clamp(x, -kFarthestViewPlace, kFarthestViewPlace);
-    z = std::clamp(z, -kFarthestViewPlace, kFarthestViewPlace);
-    // A view drawn between map pixels is drawn at the screen pixel nearest
-    // its place, counted from the map's corner, and lies past its camera's
-    // map pixel; one drawn on whole map pixels is drawn at the nearest.
-    const uint32_t step = oa::present::scene_step(match_zoom());
-    const auto camera = [&](double place) {
-        if (!view_between_pixels_)
-            return std::pair{static_cast<int32_t>(std::round(place)), place};
-        if (!view_on_scene_grid_)
-            return std::pair{static_cast<int32_t>(std::floor(place)), place};
-        const auto origin = oa::present::scene_origin(place, step);
-        return std::pair{
-            static_cast<int32_t>(origin.map_pixel),
-            static_cast<double>(origin.map_pixel) +
-                static_cast<double>(origin.phase) / static_cast<double>(step)
-        };
-    };
-    const auto [camera_x, drawn_x] = camera(x);
-    const auto [camera_z, drawn_z] = camera(z);
-    exact_view_ = {true, x, z, camera_x, camera_z, drawn_x, drawn_z};
-    match_camera_x_ = exact_view_.camera_x;
-    match_camera_z_ = exact_view_.camera_z;
-    camera_moved_ = true;
-    // A pan during a photo seek keeps the place the player just set.
-    note_photo_replay_camera();
+    camera_->place_as_given(x, z);
 }
 
 oa::present::world_renderer::ViewOffset Runtime::view_offset() const {
-    if (!view_between_pixels_ || screen_ != Screen::match || !exact_view_.held)
+    if (screen_ != Screen::match)
         return {};
-    const auto camera = view_camera();
-    if (camera[0] != match_camera_x_ || camera[1] != match_camera_z_ ||
-        camera[0] != exact_view_.camera_x || camera[1] != exact_view_.camera_z)
-        return {};
-    return {
-        std::clamp(exact_view_.drawn_x - static_cast<double>(camera[0]), 0.0, 1.0),
-        std::clamp(exact_view_.drawn_z - static_cast<double>(camera[1]), 0.0, 1.0)
-    };
+    const auto offset = camera_->view_offset();
+    return {offset[0], offset[1]};
 }
 
 std::array<double, 2> Runtime::view_shift() const {
-    // The picture moves from the same view, on the same terms, as its
-    // offset is drawn from.
-    if (!view_moved_by_card_ || !view_between_pixels_ || screen_ != Screen::match ||
-        !exact_view_.held)
+    if (screen_ != Screen::match)
         return {};
-    const auto camera = view_camera();
-    if (camera[0] != match_camera_x_ || camera[1] != match_camera_z_ ||
-        camera[0] != exact_view_.camera_x || camera[1] != exact_view_.camera_z)
-        return {};
-    const auto zoom = static_cast<double>(match_zoom() > 0.0F ? match_zoom() : 1.0F);
-    // The point drawn at the battlefield's corner lands that far from it,
-    // within half a screen pixel, held there against a rounding beyond it.
-    const auto rest = [zoom](double drawn, double exact) {
-        return std::clamp((drawn - exact) * zoom, -0.5, 0.5);
-    };
-    return {rest(exact_view_.drawn_x, exact_view_.x), rest(exact_view_.drawn_z, exact_view_.z)};
+    return camera_->view_shift();
 }
 
 std::optional<oa::present::world_renderer::MapPixel> Runtime::map_pixel_drawn_at(
@@ -480,109 +362,19 @@ std::optional<oa::present::world_renderer::MapPixel> Runtime::map_pixel_drawn_at
 }
 
 std::optional<std::array<double, 2>> Runtime::view_within_limits(double x, double z) const {
-    if (!selected_tnt_)
-        return std::nullopt;
-    const auto [map_width, map_height] = shown_map_size();
-    if (map_width <= 0 || map_height <= 0)
-        return std::nullopt;
-    const double zoom = static_cast<double>(match_zoom() <= 0.0F ? 1.0F : match_zoom());
-    const double visible_x = static_cast<double>(match_layout_.battlefield_width()) / zoom;
-    const double visible_z = static_cast<double>(match_layout_.battlefield_height()) / zoom;
-    if (!(visible_x > 0.0) || !(visible_z > 0.0))
-        return std::nullopt;
-    const double share = past_map_edge_share();
-    return std::array<double, 2>{
-        held_view(x, visible_x, static_cast<double>(map_width), share, std::nullopt),
-        held_view(z, visible_z, static_cast<double>(map_height), share, std::nullopt)
-    };
+    return camera_->within_limits(x, z);
 }
 
 void Runtime::remember_placed_view(double x, double z) {
-    const double zoom = static_cast<double>(match_zoom() <= 0.0F ? 1.0F : match_zoom());
-    view_hold_ = {
-        true,
-        x + static_cast<double>(match_layout_.battlefield_width()) / zoom / 2.0,
-        z + static_cast<double>(match_layout_.battlefield_height()) / zoom / 2.0
-    };
+    camera_->remember_view(x, z);
 }
 
 void Runtime::set_camera_position(int32_t x, int32_t z, uint32_t flags) {
-    // Home and follow land here. A held picture keeps the camera.
-    if (photo_camera_locked())
-        return;
-    // A jump is held by the limits alone. The camera the frames take is the
-    // whole map pixel held_camera keeps inside them, the same one a frame
-    // draws (view_camera) when no earlier view widens the span.
-    if (!selected_tnt_) {
-        match_camera_x_ = x;
-        match_camera_z_ = z;
-    } else {
-        const auto [map_width, map_height] = shown_map_size();
-        const double zoom = static_cast<double>(match_zoom() <= 0.0F ? 1.0F : match_zoom());
-        const double visible_x = static_cast<double>(match_layout_.battlefield_width()) / zoom;
-        const double visible_z = static_cast<double>(match_layout_.battlefield_height()) / zoom;
-        if (map_width <= 0 || map_height <= 0 || !(visible_x > 0.0) || !(visible_z > 0.0)) {
-            match_camera_x_ = x;
-            match_camera_z_ = z;
-        } else {
-            const double share = past_map_edge_share();
-            match_camera_x_ =
-                held_camera(x, visible_x, static_cast<double>(map_width), share, std::nullopt);
-            match_camera_z_ =
-                held_camera(z, visible_z, static_cast<double>(map_height), share, std::nullopt);
-            remember_placed_view(
-                static_cast<double>(match_camera_x_), static_cast<double>(match_camera_z_)
-            );
-        }
-    }
-    match_camera_flags_ = flags;
-    // A camera put in place shows its own map pixel.
-    exact_view_.held = false;
-    // A pan during a photo seek keeps the place the player just set.
-    note_photo_replay_camera();
+    camera_->set_position(x, z, flags);
 }
 
 void Runtime::centre_view_on(int32_t x, int32_t z) {
-    if (!view_between_pixels_) {
-        // The whole map pixel of the point, its 16.16 high word.
-        const auto whole = [](int32_t place) {
-            return static_cast<int32_t>(static_cast<int16_t>(static_cast<uint32_t>(place) >> 16));
-        };
-        set_camera_position(
-            whole(x) - visible_map_width() / 2, whole(z) - visible_map_height() / 2, 0
-        );
-        return;
-    }
-    const auto place_held = [this](double place_x, double place_z) {
-        if (const auto held = view_within_limits(place_x, place_z)) {
-            place_match_view((*held)[0], (*held)[1]);
-            remember_placed_view((*held)[0], (*held)[1]);
-            return;
-        }
-        place_match_view(place_x, place_z);
-    };
-    const uint32_t step = oa::present::scene_step(match_zoom());
-    if (!view_on_scene_grid_ || view_moved_by_card_) {
-        const auto zoom = static_cast<double>(match_zoom() > 0.0F ? match_zoom() : 1.0F);
-        place_held(
-            static_cast<double>(x) / oa::present::scene_step_one -
-                static_cast<double>(match_layout_.battlefield_width()) / zoom / 2.0,
-            static_cast<double>(z) / oa::present::scene_step_one -
-                static_cast<double>(match_layout_.battlefield_height()) / zoom / 2.0
-        );
-        return;
-    }
-    // The scene pixel the point lies in, on the pixels laid from the map's
-    // corner, at the battlefield's middle: the view's place is that pixel's
-    // start, which place_match_view keeps.
-    const auto place = [step](int32_t point, int32_t battlefield) {
-        const int64_t pixel = oa::present::scene_pixel_of(point, step);
-        return static_cast<double>(pixel - battlefield / 2) *
-               static_cast<double>(oa::present::scene_step_one) / static_cast<double>(step);
-    };
-    place_held(
-        place(x, match_layout_.battlefield_width()), place(z, match_layout_.battlefield_height())
-    );
+    camera_->centre_on(x, z);
 }
 
 std::array<uint32_t, 2> Runtime::scene_phase(const WorldScaling& scaling) const {
@@ -604,54 +396,21 @@ Runtime::settle_view_offset(bool between, bool on_grid, bool moved_by_card) {
     // A reader's draw of the standard tier's picture leaves the view alone.
     if (accelerated_.suspended)
         return {};
-    // A view whose camera was taken by another rule takes it again from
-    // its exact place.
-    on_grid = between && on_grid;
-    view_moved_by_card_ = on_grid && moved_by_card;
-    const bool changed = between != view_between_pixels_ || on_grid != view_on_scene_grid_;
-    view_between_pixels_ = between;
-    view_on_scene_grid_ = on_grid;
-    if (changed && exact_view_.held && exact_view_.camera_x == match_camera_x_ &&
-        exact_view_.camera_z == match_camera_z_)
-        place_match_view(exact_view_.x, exact_view_.z);
+    std::ignore = camera_->settle(between, on_grid, moved_by_card);
     return view_offset();
 }
 
 void Runtime::EngineSettingsState::ease_zoom_about_centre(Runtime& runtime, float target) {
-    if (!runtime.match_ || !runtime.selected_tnt_)
+    if (!runtime.match_)
         return;
-    // The point at the battlefield's centre stays there while the zoom
-    // eases; a followed unit, which the follow keeps there, goes on being
-    // followed.
-    const auto& layout = runtime.match_layout_;
-    runtime.zoom_focus_ = {
-        false,
-        static_cast<float>(layout.left) + static_cast<float>(layout.battlefield_width()) / 2.0F,
-        static_cast<float>(layout.top) + static_cast<float>(layout.battlefield_height()) / 2.0F
-    };
-    float least = runtime.least_match_zoom();
-    float most = runtime.most_match_zoom();
-    if (runtime.photo_mode()) {
-        const std::array<float, 2> offered = runtime.photo_zoom_limits();
-        least = offered[0];
-        most = offered[1];
-    }
-    runtime.match_zoom_target_ = std::clamp(target, least, most);
+    runtime.tell_camera();
+    runtime.camera_->ease_zoom_to(target);
 }
 
 float Runtime::least_match_zoom() const noexcept {
-    // Settings not yet read hold their defaults, Automatic among them.
-    const auto limit = engine_settings_ ? engine_settings_->current.max_zoom_out
-                                        : oa::ui::engine_settings::ZoomOutLimit::automatic;
-    const auto [map_width, map_height] = shown_map_size();
-    return least_battlefield_zoom(
-        limit,
-        detail_zoom_floor(),
-        map_width,
-        map_height,
-        match_layout_.battlefield_width(),
-        match_layout_.battlefield_height()
-    );
+    // The furthest zoom out the detail in use allows moves with the renderer.
+    camera_->use_renderer(TaCamera::renderer(*this));
+    return camera_->zoom_limits()[0];
 }
 
 float Runtime::detail_zoom_floor() const noexcept {
@@ -747,259 +506,42 @@ uint64_t Runtime::rendered_units_budget() const noexcept {
 }
 
 float Runtime::most_match_zoom() const noexcept {
-    namespace settings = oa::ui::engine_settings;
-    return settings::closest_zoom(
-        engine_settings_ ? engine_settings_->current.max_zoom_in : settings::ZoomInLimit::four_times
-    );
+    return camera_->zoom_limits()[1];
 }
 
 void Runtime::step_match_zoom() {
     // Each frame of a match: a match that turns out to be shared or a replay
     // goes back to the base path credit (Engine Limits' pathfinding setting).
     EngineSettingsState::hold_path_credit(*this, current_extension_state());
-    // The director sets the zoom of every frame itself, off the wall clock.
-    if (director_mode())
-        return;
-    // A held picture stays in the frame it was copied from.
-    if (photo_camera_locked())
-        return;
-    // The limits move with the tier, the window, the map and the zoom's
-    // settings: the target keeps within them, and a view zoomed past them
-    // eases back within them about the battlefield's centre. Photo mode
-    // uses its own range, so play's settings are left as they are.
-    float least = least_match_zoom();
-    float most = most_match_zoom();
-    if (photo_mode()) {
-        const std::array<float, 2> offered = photo_zoom_limits();
-        least = offered[0];
-        most = offered[1];
-    }
-    match_zoom_target_ = std::clamp(match_zoom_target_, least, most);
-    // The offer's far end moved closer than the zoom because the tier
-    // changed. Take it there before this frame eases, and before it draws.
-    if (photo_mode() && match_zoom_ < least)
-        snap_photo_zoom_to_far_end();
-    const auto bf_w = static_cast<float>(match_layout_.battlefield_width());
-    const auto bf_h = static_cast<float>(match_layout_.battlefield_height());
-    if (match_zoom_ < least || match_zoom_ > most)
-        zoom_focus_ = {
-            false,
-            static_cast<float>(match_layout_.left) + bf_w / 2.0F,
-            static_cast<float>(match_layout_.top) + bf_h / 2.0F
-        };
-    // Seconds since the zoom last eased, from the frames' times; the first
-    // frame takes a frame at the full rate, and a long gap counts as
-    // kLongestZoomStep.
-    float dt = 1.0F / static_cast<float>(kDefaultMaxFramesPerSecond);
-    if (zoom_clock_valid_ && frame_time_ns_ >= zoom_clock_) {
-        dt = static_cast<float>(
-            static_cast<double>(frame_time_ns_ - zoom_clock_) /
-            static_cast<double>(frame_pacing::kNanosecondsPerSecond)
-        );
-        dt = std::clamp(dt, 0.0F, kLongestZoomStep);
-    }
-    zoom_clock_ = frame_time_ns_;
-    zoom_clock_valid_ = true;
-    if (match_zoom_ == match_zoom_target_ || !selected_tnt_)
-        return;
-    // The zoom eases by its logarithm, so that each frame zooms by the same
-    // ratio whichever way it goes and however far out it is.
-    const double from = std::log(static_cast<double>(match_zoom_ > 0.0F ? match_zoom_ : 1.0F));
-    const double to = std::log(static_cast<double>(match_zoom_target_));
-    const double eased =
-        from + (to - from) * (1.0 - std::exp(-static_cast<double>(kZoomLerpHz * dt)));
-    const float zoom = std::abs(to - eased) < kZoomArrival ? match_zoom_target_
-                                                           : static_cast<float>(std::exp(eased));
-    // The focus where it is this frame: the pointer as it moves, within
-    // the battlefield.
-    const double focus_x = std::clamp(
-        static_cast<double>(zoom_focus_.x) - static_cast<double>(match_layout_.left),
-        0.0,
-        static_cast<double>(bf_w)
-    );
-    const double focus_y = std::clamp(
-        static_cast<double>(zoom_focus_.y) - static_cast<double>(match_layout_.top),
-        0.0,
-        static_cast<double>(bf_h)
-    );
-    zoom_view_about(zoom, focus_x, focus_y);
-    // A followed unit, which every zoom leaves followed, stays at the centre
-    // as the zoom eases, or as near it as the view's limits let the view
-    // go, while a menu holds the match too.
-    if (match_tracking_ && match_unit_present(tracked_match_unit_))
-        center_camera_on_unit(tracked_match_unit_);
-}
-
-void Runtime::zoom_view_about(float zoom, double focus_x, double focus_y) {
-    if (photo_camera_locked())
-        return;
-    if (!selected_tnt_ || !(zoom > 0.0F))
-        return;
-    const auto before = static_cast<double>(match_zoom_ > 0.0F ? match_zoom_ : 1.0F);
-    const auto after = static_cast<double>(zoom);
-    const auto view = match_view_place();
-    // The exact map point under the focus, which stays under it.
-    const double point_x = view[0] + focus_x / before;
-    const double point_z = view[1] + focus_y / before;
-    match_zoom_ = zoom;
-    const auto [map_width, map_height] = shown_map_size();
-    const double visible_x = static_cast<double>(match_layout_.battlefield_width()) / after;
-    const double visible_z = static_cast<double>(match_layout_.battlefield_height()) / after;
-    const double share = past_map_edge_share();
-    // At half the battlefield past the map's edges, as the view always
-    // went, the zoom keeps the point under the pointer wherever the view
-    // goes; less keeps the view within the limits wherever the point goes.
-    namespace settings = oa::ui::engine_settings;
-    const bool zoom_past_limits =
-        share == settings::past_map_edge_share(settings::ViewPastMapEdge::one_half);
-    const auto along = [&](double point, double focus, double visible, int32_t map, double centre) {
-        const double place = point - focus / after;
-        // A point of the map keeps it in view, wherever the view goes.
-        if (zoom_past_limits && point >= 0.0 && point <= static_cast<double>(map))
-            return place;
-        return held_view(place, visible, static_cast<double>(map), share, view_hold_from(centre));
-    };
-    double x = along(point_x, focus_x, visible_x, map_width, view_hold_.centre_x);
-    double z = along(point_z, focus_y, visible_z, map_height, view_hold_.centre_z);
-    // The lines above are the classic view, which keeps a centre past the
-    // closer limits. The turned view cannot draw that frame: a zoom in pulls
-    // the centre back within the limits this zoom draws (view_within_limits),
-    // in play and in photo mode. A zoom out, and a zoom that is already
-    // inside, are left as they were.
-    if (!director_mode() && live_renderer_active() && after > before) {
-        if (const auto pulled = view_within_limits(x, z)) {
-            if (std::abs((*pulled)[0] - x) >= 1.0 || std::abs((*pulled)[1] - z) >= 1.0) {
-                x = (*pulled)[0];
-                z = (*pulled)[1];
-            }
-        }
-    }
-    place_match_view(x, z);
-    view_hold_ = {true, x + visible_x / 2.0, z + visible_z / 2.0};
+    tell_camera();
+    CameraFrame frame;
+    frame.time_ns = frame_time_ns_;
+    camera_->ease_zoom(frame);
 }
 
 void Runtime::handle_match_zoom(
     float wheel_y, float pointer_x, float pointer_y, bool follow_pointer
 ) {
-    if (photo_camera_locked())
-        return;
-    if (wheel_y == 0.0F || !selected_tnt_)
-        return;
-    if (pointer_x < static_cast<float>(match_layout_.left) ||
-        pointer_y < static_cast<float>(match_layout_.top) ||
-        pointer_x >= static_cast<float>(match_layout_.left + match_layout_.battlefield_width()) ||
-        pointer_y >= static_cast<float>(match_layout_.top + match_layout_.battlefield_height()))
-        return;
-    // A zoom keeps a camera's follow of a unit: the view zooms about the
-    // battlefield's centre, where the follow keeps the unit, and the follow
-    // goes on. Otherwise it zooms about the point.
-    if (match_tracking_)
-        zoom_focus_ = {
-            false,
-            static_cast<float>(match_layout_.left) +
-                static_cast<float>(match_layout_.battlefield_width()) / 2.0F,
-            static_cast<float>(match_layout_.top) +
-                static_cast<float>(match_layout_.battlefield_height()) / 2.0F
-        };
-    else
-        zoom_focus_ = {follow_pointer, pointer_x, pointer_y};
-    match_zoom_target_ = wheel_zoom_target(wheel_y);
+    tell_camera();
+    camera_->zoom_by_steps(wheel_y, pointer_x, pointer_y, follow_pointer);
 }
 
 bool Runtime::zoom_match_from_key(std::string_view id) {
-    if (screen_ != Screen::match || match_ == nullptr)
+    if (screen_ != Screen::match || match_ == nullptr ||
+        (id != "camera.zoom-in-key" && id != "camera.zoom-out-key" && id != "camera.zoom-reset"))
         return false;
-    const bool zoom_in = id == "camera.zoom-in-key";
-    const bool zoom_out = id == "camera.zoom-out-key";
-    const bool reset = id == "camera.zoom-reset";
-    if (!zoom_in && !zoom_out && !reset)
-        return false;
-    if (photo_camera_locked())
-        return true;
-    // Mouse wheel zoom off is the game's own scale: the key is taken and the
-    // view stays where it is, including at either end of the zoom's range.
-    if (!engine_settings().wheel_zoom)
-        return true;
-    if (reset) {
-        EngineSettingsState::ease_zoom_about_centre(*this, kDefaultBattlefieldZoom);
-        return true;
-    }
-    const float target = wheel_zoom_target(zoom_in ? 1.0F : -1.0F);
-    EngineSettingsState::ease_zoom_about_centre(*this, target);
-    return true;
-}
-
-float Runtime::wheel_zoom_target(float wheel_y) {
-    // A target something else set since the wheel's last step begins the
-    // count again. Photo mode counts within its own range.
-    float least = least_match_zoom();
-    float most = most_match_zoom();
-    if (photo_mode()) {
-        const std::array<float, 2> offered = photo_zoom_limits();
-        least = offered[0];
-        most = offered[1];
-    }
-    if (zoom_wheel_.target != match_zoom_target_)
-        zoom_wheel_ = {std::clamp(match_zoom_target_, least, most), 0.0, match_zoom_target_};
-    const auto from = static_cast<double>(zoom_wheel_.from);
-    const auto factor = static_cast<double>(renderer_live_camera::zoom_wheel_factor);
-    // The steps in all, so that as many back return the target exactly. A
-    // step toward an end counts in whole, though the target stops at the
-    // end, but no further than the first whole step at or past it, and a
-    // step toward an end the steps are already at counts nothing: the
-    // first step back leaves the end, and as many back as reached it
-    // return the target.
-    const double way = wheel_y > 0.0F ? 1.0 : -1.0;
-    const double end =
-        std::log(static_cast<double>(wheel_y > 0.0F ? most : least) / from) / std::log(factor);
-    const double short_of_end = way * (end - zoom_wheel_.steps);
-    if (short_of_end > kZoomWheelEndSlack) {
-        const double counted = std::min(
-            std::abs(static_cast<double>(wheel_y)), std::ceil(short_of_end - kZoomWheelEndSlack)
-        );
-        zoom_wheel_.steps += way * counted;
-    }
-    zoom_wheel_.target =
-        std::clamp(static_cast<float>(from * std::pow(factor, zoom_wheel_.steps)), least, most);
-    return zoom_wheel_.target;
+    tell_camera();
+    return camera_->take_action(id, nullptr);
 }
 
 void Runtime::pan_match_camera() {
     // Neither keys nor the pointer move the director's camera.
     if (screen_ != Screen::match || !selected_tnt_ || director_mode())
         return;
-    // The map pixels moved in a frame are the scroll speed, pixels per 30 Hz
-    // clock unit, times the clock units the frame's real time is worth, so a
-    // second of scrolling covers the same ground at any frame rate, at the
-    // match record's speed (the preference, or the console's ScrollSpeed),
-    // and the camera moves a steady amount each frame.
-    const uint64_t elapsed_ns =
-        scroll_clock_ != 0 && frame_time_ns_ > scroll_clock_ ? frame_time_ns_ - scroll_clock_ : 0;
-    scroll_clock_ = frame_time_ns_;
-    const auto speed =
-        match_ != nullptr ? match_->state().game.scroll_speed : preferences_.scroll_speed;
-    const double step = frame_pacing::scroll_distance(speed, elapsed_ns);
-    // A middle-click pan scrolls on its own curve, and neither the screen's
-    // edges nor a held arrow key add to it. The pan ends when the match does.
-    if (middle_pan_.phase != middle_pan::Phase::idle) {
-        const bool live =
-            screen_ == Screen::match && match_ != nullptr && !match_paused_ && !match_finished_;
-        if (!live) {
-            middle_pan_ = {};
-            middle_pan_swallow_button_ = 0;
-        } else {
-            const auto share = middle_pan::scroll_share(
-                middle_pan_.anchor_x, middle_pan_.anchor_y, match_pointer_x_, match_pointer_y_
-            );
-            if (share.x != 0.0F || share.y != 0.0F) {
-                replay_release_unit_follow();
-                scroll_match_view_by(
-                    static_cast<double>(share.x) * step, static_cast<double>(share.y) * step
-                );
-            }
-            return;
-        }
-    }
+    // A middle-click pan ends when the match does.
+    if (middle_pan_.phase != middle_pan::Phase::idle &&
+        (match_ == nullptr || match_paused_ || match_finished_))
+        camera_->end_middle_pan();
     int dx = 0, dz = 0;
     // A --frame-rate run's held scroll is an arrow key.
     if (frame_run_clock_ns_)
@@ -1022,6 +564,14 @@ void Runtime::pan_match_camera() {
         --dz;
     if (!arrows_grow_the_mark && action_key_held("camera.pan-down", arrows_move_the_ring))
         ++dz;
+    CameraFrame frame;
+    frame.time_ns = frame_time_ns_;
+    frame.pan_x = dx;
+    frame.pan_z = dz;
+    frame.pointer_x = match_pointer_x_;
+    frame.pointer_y = match_pointer_y_;
+    frame.frame_width = match_layout_.width;
+    frame.frame_height = match_layout_.height;
     // Off stops this edge scroll only. Arrow keys above, and the touch HUD's
     // edge band while a drag is held, keep moving the view.
     if (engine_settings_state().current.edge_scroll) {
@@ -1055,126 +605,26 @@ void Runtime::pan_match_camera() {
                                 presented.w > 0.0F;
             if (scaled)
                 per_point = per_point * static_cast<float>(match_layout_.width) / presented.w;
-            const auto edge = edge_scroll_depth(at_native_density(flags) && !scaled, per_point);
-            const auto way = oa::ui::hud::edge_scroll(
-                static_cast<int32_t>(std::floor(touched->x)),
-                static_cast<int32_t>(std::floor(touched->y)),
-                match_layout_.width,
-                match_layout_.height,
-                edge
-            );
-            dx += way.x;
-            dz += way.y;
+            frame.edge_point = {touched->x, touched->y};
+            frame.edge_depth = edge_scroll_depth(at_native_density(flags) && !scaled, per_point);
         }
     }
-    if (dx == 0 && dz == 0)
-        return;
-    replay_release_unit_follow();
-    scroll_match_view(dx, dz, step);
-}
-
-std::array<double, 2> Runtime::held_turned_place(double x, double z) const {
-    // A centre a wider view left past this zoom, seen up close, is a frame
-    // the card will not draw: the turned view drops back to classic, and
-    // Full stays on. While the view is turned, the limits are the classic
-    // view's at this zoom with nothing remembered past them, so a zoom in
-    // pulls the centre back and a pan stops there. While the view is
-    // classic, the pan role's drag reaches this hold too, and it keeps the
-    // remembered centre, as a classic zoom does. In play and in photo mode.
-    const auto zoom = static_cast<double>(match_zoom() <= 0.0F ? 1.0F : match_zoom());
-    const auto [map_width, map_height] = shown_map_size();
-    const bool turned = live_renderer_active();
-    const auto along = [&](double place, int32_t battlefield, int32_t map, double centre) {
-        return held_view(
-            place,
-            static_cast<double>(battlefield) / zoom,
-            static_cast<double>(map),
-            past_map_edge_share(),
-            turned ? std::nullopt : view_hold_from(centre)
-        );
-    };
-    return {
-        along(x, match_layout_.battlefield_width(), map_width, view_hold_.centre_x),
-        along(z, match_layout_.battlefield_height(), map_height, view_hold_.centre_z)
-    };
+    tell_camera();
+    if (camera_->scroll(frame))
+        replay_release_unit_follow();
 }
 
 void Runtime::scroll_match_view_by(double screen_dx, double screen_dy) {
-    if (photo_camera_locked())
+    // A turned view whose frame failed stays until it is drawn again.
+    if (live_renderer_active() && live_renderer_failed())
         return;
-    if (!selected_tnt_ || (screen_dx == 0.0 && screen_dy == 0.0))
-        return;
-    if (live_renderer_active()) {
-        std::ignore = scroll_live_match_view(screen_dx, screen_dy);
-        return;
-    }
-    const auto zoom = static_cast<double>(match_zoom() <= 0.0F ? 1.0F : match_zoom());
-    const auto place = match_view_place();
-    const auto [map_width, map_height] = shown_map_size();
-    const auto along =
-        [&](double at, double delta, int32_t battlefield, int32_t map, double centre) {
-            if (delta == 0.0)
-                return at;
-            return held_view(
-                at + delta / zoom,
-                static_cast<double>(battlefield) / zoom,
-                static_cast<double>(map),
-                past_map_edge_share(),
-                view_hold_from(centre)
-            );
-        };
-    const double x = along(
-        place[0], screen_dx, match_layout_.battlefield_width(), map_width, view_hold_.centre_x
-    );
-    const double z = along(
-        place[1], screen_dy, match_layout_.battlefield_height(), map_height, view_hold_.centre_z
-    );
-    // A scroll ends a follow even when the view is already at its limit.
-    stop_match_tracking();
-    if (x == place[0] && z == place[1])
-        return;
-    place_match_view(x, z);
+    tell_camera();
+    camera_->scroll_by(screen_dx, screen_dy);
 }
 
 void Runtime::scroll_match_view(int32_t way_x, int32_t way_z, double step) {
-    if (photo_camera_locked())
-        return;
-    way_x = std::clamp(way_x, -1, 1);
-    way_z = std::clamp(way_z, -1, 1);
-    if (!selected_tnt_ || !(step > 0.0) || (way_x == 0 && way_z == 0))
-        return;
-    if (live_renderer_active()) {
-        std::ignore = scroll_live_match_view(way_x * step, way_z * step);
-        return;
-    }
-    // Zoom keeps the on-screen rate constant; the view's exact place keeps
-    // the world rate exact rather than rounding it every frame.
-    const auto zoom = static_cast<double>(match_zoom() <= 0.0F ? 1.0F : match_zoom());
-    const double travel = step / zoom;
-    const auto view = match_view_place();
-    const auto [map_width, map_height] = shown_map_size();
-    const auto along =
-        [&](double place, int32_t way, int32_t battlefield, int32_t map, double centre) {
-            if (way == 0)
-                return place;
-            return held_view(
-                place + static_cast<double>(way) * travel,
-                static_cast<double>(battlefield) / zoom,
-                static_cast<double>(map),
-                past_map_edge_share(),
-                view_hold_from(centre)
-            );
-        };
-    const double x =
-        along(view[0], way_x, match_layout_.battlefield_width(), map_width, view_hold_.centre_x);
-    const double z =
-        along(view[1], way_z, match_layout_.battlefield_height(), map_height, view_hold_.centre_z);
-    // A scroll ends a follow of a unit, as in 3.1c, though the view is held
-    // at its limits and stays as it is: a follow held at the map's edge too.
-    stop_match_tracking();
-    if (x == view[0] && z == view[1])
-        return;
-    place_match_view(x, z);
+    if (step > 0.0)
+        scroll_match_view_by(std::clamp(way_x, -1, 1) * step, std::clamp(way_z, -1, 1) * step);
 }
 
 void Runtime::issue_resume_or_repair(uint16_t id) {

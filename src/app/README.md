@@ -2262,7 +2262,7 @@ prompts, Settings › Updates and the headers name one state with one size.
   where the view shows more of an axis than the map holds, the map's
   centre stays in the view; 25% lets a quarter of the view lie past an
   edge, and Off none, the map centred in a view wider than it
-  (`view_centre_span` in `far_view.hpp`). The view's exact place, the map
+  (`view_centre_span` in `camera_view.hpp`). The view's exact place, the map
   point at the battlefield's corner (`exact_view_`, `match_view_place`),
   is what the zoom, the scroll and a finger's pan move, and the camera is
   taken from it (`place_match_view`): the nearest whole map pixel, or,
@@ -2270,7 +2270,7 @@ prompts, Settings › Updates and the headers name one state with one size.
   screen pixel nearest the place, on the screen pixels laid from the map's
   corner at the zoom (`scene_origin`). At 50% the
   limits hold a view from the one they held last (`view_hold_`,
-  `view_hold_from`, `held_view`), so that a view a zoom left past them
+  `BattleCamera::State::view_hold`, `held_view`), so that a view a zoom left past them
   goes no further from the map but moves back toward it at once; at 25%
   and Off they hold every view by the span alone, so that a view held
   for a smaller battlefield, such as the first view of a match, placed
@@ -2290,7 +2290,7 @@ prompts, Settings › Updates and the headers name one state with one size.
   megamap's own chord answers the same turn for its own target, the chord
   that names more modifiers takes the turn.
   The zoom answers only a turn its own wheel chords answer
-  (`zoom_chord_answers`): a chord answers a turn its way while the
+  (`BattleCamera::take_wheel`): a chord answers a turn its way while the
   modifiers it names are held, others held too or not, as the pointer
   roles' chords do, so the stock WheelUp and WheelDown zoom on every turn
   as before, with Ctrl or any other modifier held; Zoom in and Zoom out on
@@ -2302,9 +2302,12 @@ prompts, Settings › Updates and the headers name one state with one size.
   setting on too, so no turn zooms the battlefield it hides; the build
   tools pass on a turn their chords do not answer. The megamap's toggle on
   a turn is one of those other actions (`handle_match_action`).
-  The wheel and a trackpad set the zoom's target (`handle_match_zoom`,
-  `wheel_zoom_target`) by the amount `pointer_zoom_amount` gives a turn,
-  the wheel's bindings turned round by Invert mouse zoom
+  The battle camera every game shares moves this view
+  (`shell/src/battle_camera.cpp`, `docs/development/battle-camera.md`): the
+  runtime's `camera_` is one, told of the match by Total Annihilation's
+  adapter (`ta_camera_adapter.cpp`), and the routines named here ask it.
+  The wheel and a trackpad set the zoom's target (`BattleCamera::take_wheel`,
+  `handle_match_zoom`), the wheel's bindings turned round by Invert mouse zoom
   (`camera_inversion.hpp`, which turns the turned view's pan and orbit
   drags round for Invert 3D camera pan and rotation too), and
   `step_match_zoom` eases toward the target by the frame's
@@ -2313,7 +2316,7 @@ prompts, Settings › Updates and the headers name one state with one size.
   take their zoom at once (`zoom_match_about`); the settings dialog and a
   change of the zoom's limits ease about the battlefield's centre. Every
   frame of a zoom keeps the exact map point under its focus there
-  (`zoom_view_about`): the pointer where it is that frame while the wheel
+  (`BattleCamera::ease_zoom`): the pointer where it is that frame while the wheel
   zooms about it, or the point the zoom was given. At View past the map's
   edge 50%, along an axis on which that point lies on the map, the view
   goes wherever that takes it, past the limits too, since the point keeps
@@ -2530,7 +2533,7 @@ prompts, Settings › Updates and the headers name one state with one size.
   painter after them placed, in screen pixels at the zoom. The terrain
   fill, the model bridge's write-back and the list's sprites and particle
   squares lay the map's pixels over the scene one way, the scene grid
-  ([`scene_grid.hpp`](../present/include/oa/present/scene_grid.hpp)): a
+  ([`scene_grid.hpp`](../present/live-camera/include/oa/present/live_camera/scene_grid.hpp)): a
   sprite is placed by the map pixel its origin stands on as the game's
   unscaled view places it (`place_world_point`), and each of its pixels
   covers the scene pixels the terrain of its map pixel fills

@@ -1,0 +1,185 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The battle on screen as the menus reach it: its finish and menus, what its
+// units and weapons are, its cursor, and starting it.
+
+#include "match_setup.hpp"
+
+namespace oa::kingdoms::app {
+
+namespace {
+
+/// The unit's first weapon, copied out of the packed definition.
+std::optional<oa::kingdoms::KingdomsWeapon>
+first_weapon(const LiveBattle& battle, const char* unitname) {
+    if (battle.state == nullptr || unitname == nullptr)
+        return std::nullopt;
+    const data::defs_units::LoadedUnit* unit =
+        data::defs_units::find_by_unitname(&battle.state->types, unitname);
+    if (unit == nullptr)
+        return std::nullopt;
+    const oa_ref32 slot = unit->def.weapon_1;
+    if (slot == 0 || static_cast<std::size_t>(slot) > battle.state->types.weapons.size())
+        return std::nullopt;
+    return battle.state->types.weapons[static_cast<std::size_t>(slot) - 1].weapon;
+}
+
+} // namespace
+
+namespace match_calls {
+
+std::string_view shown_cursor(Setup& state) {
+    return state.active_cursor
+               ? std::string_view(state.animations.sequence(state.active_cursor)->name)
+               : cursor_sequence;
+}
+
+} // namespace match_calls
+
+bool arm_campaign_result(LiveBattle& battle, bool won) {
+    if (!battle.state)
+        return false;
+    auto& setup = *battle.state;
+    auto& game = setup.game;
+    if (won)
+        game.link_flags = static_cast<uint16_t>(game.link_flags | OA_KINGDOMS_LINK_CLEARED);
+    else
+        game.link_flags = static_cast<uint16_t>(
+            game.link_flags & static_cast<uint16_t>(~OA_KINGDOMS_LINK_CLEARED)
+        );
+    game.finish_clock = 0;
+    if (!setup.battle_controls)
+        setup.battle_controls = std::move(setup.panel_layout);
+    return setup.battle_controls != nullptr;
+}
+
+MatchFinish take_battle_finish(LiveBattle& battle) {
+    auto& state = *battle.state;
+    auto& game = state.game;
+    const std::string_view path = state.selected.strings[1];
+    const auto name = path.substr(path.find_last_of("/\\") + 1);
+    return {
+        game,
+        state.selected,
+        state.rules,
+        &state,
+        [](void* context, oa_ref32 ref) -> const KingdomsPlayerInfo& {
+            return *player_info(context, ref);
+        },
+        std::move(state.battle_controls),
+        state.software->frame,
+        std::string(name.substr(0, name.rfind('.'))),
+        (game.link_flags & OA_KINGDOMS_LINK_CLEARED) != 0
+    };
+}
+
+bool battle_menu_open(const LiveBattle& battle) {
+    return battle.state->pause_menu != nullptr;
+}
+
+std::optional<int32_t> match_weapon_range(const LiveBattle& battle, const char* unitname) {
+    const std::optional<oa::kingdoms::KingdomsWeapon> weapon = first_weapon(battle, unitname);
+    if (!weapon)
+        return std::nullopt;
+    return weapon->range;
+}
+
+std::optional<int32_t> match_closing_weapon_range(const LiveBattle& battle) {
+    if (battle.state == nullptr)
+        return std::nullopt;
+    const std::size_t last = battle.state->types.weapons.size();
+    for (const data::defs_units::LoadedUnit& unit : battle.state->types.units) {
+        if (static_cast<std::size_t>(unit.def.weapon_1) != last)
+            continue;
+        return match_weapon_range(battle, unit.def.unitname);
+    }
+    return std::nullopt;
+}
+
+std::optional<std::string> match_weapon_name(const LiveBattle& battle, const char* unitname) {
+    const std::optional<oa::kingdoms::KingdomsWeapon> weapon = first_weapon(battle, unitname);
+    if (!weapon)
+        return std::nullopt;
+    std::string name;
+    name.reserve(OA_KINGDOMS_WEAPON_NAME_BYTES);
+    for (std::size_t index = 0; index != OA_KINGDOMS_WEAPON_NAME_BYTES; ++index) {
+        const char byte = weapon->name[index];
+        if (byte == '\0')
+            break;
+        name.push_back(byte);
+    }
+    return name;
+}
+
+std::optional<double>
+match_menu_priority(const LiveBattle& battle, const char* builder, const char* product) {
+    if (battle.state == nullptr || builder == nullptr || product == nullptr)
+        return std::nullopt;
+    const data::defs_canbuild::BuilderMenu* menu =
+        data::defs_canbuild::find_menu(&battle.state->active_types.menus, builder);
+    if (menu == nullptr)
+        return std::nullopt;
+    const std::vector<data::defs_canbuild::MenuEntry>& entries =
+        battle.state->active_types.menus.entries;
+    for (uint32_t index = 0; index < menu->count; ++index) {
+        const std::size_t at = static_cast<std::size_t>(menu->begin) + index;
+        if (at >= entries.size())
+            break;
+        if (same_name(entries[at].unitname, product))
+            return entries[at].priority;
+    }
+    return std::nullopt;
+}
+
+std::pair<int32_t, int32_t> battle_menu_shift(const LiveBattle& battle) {
+    return battle.state->pause_shift;
+}
+
+std::string_view battle_cursor(LiveBattle& battle) {
+    return shown_cursor(*battle.state);
+}
+
+int32_t battle_cursor_frame(LiveBattle& battle) {
+    auto& controls = battle.state->battle_controls;
+    return controls ? controls->cursor_frame(battle_cursor(battle)) : 0;
+}
+
+std::shared_ptr<LiveBattle>
+begin_battle(const platform::Options& options, bool external_saves, PicturePace* pace) {
+    auto battle = std::make_shared<LiveBattle>();
+    battle->pace = pace;
+    battle->external_saves = external_saves;
+    set_battle_order_button(*battle, options.flag("InterfaceOptions", "UseLeftClickIface", true));
+    return battle;
+}
+
+void set_battle_order_button(LiveBattle& battle, bool left) noexcept {
+    battle.use_left_click = left;
+    if (battle.state)
+        battle.state->options.use_left_click = left;
+}
+
+void set_battle_language(LiveBattle& battle, AssetStore& store, const char* language) {
+    if (!battle.state)
+        return;
+    using Words = data::languages::TranslationTable;
+    auto& words = *battle.state->earlier_labels.emplace_back(std::make_unique<InterfaceLabels>());
+    words.load(store, language);
+    std::swap<Words>(words, battle.state->battle_labels);
+}
+
+void set_battle_blood(LiveBattle& battle, uint8_t show) noexcept {
+    if (!battle.state)
+        return;
+    battle.state->visual.pixel_sampling = show;
+    battle.state->shot_env.spread_extra = show;
+}
+
+ui::ingame_menus::Menus& live_battle_menus(LiveBattle& battle, const Launch& launch) {
+    auto& state = *battle.state;
+    const auto kind = state.hooks.session_kind(&state, state.game.mission);
+    return launch.live_menus(state.game, state.rules, kind);
+}
+
+} // namespace oa::kingdoms::app

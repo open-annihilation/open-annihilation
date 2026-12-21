@@ -1,0 +1,352 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The battle's panels: the unit panel, the build buttons, the leader board and
+// drawing them all.
+
+#include "match_setup.hpp"
+
+namespace oa::kingdoms::app {
+
+namespace match_calls {
+
+std::string load_battle_panels(Setup& setup) {
+    const auto& game = setup.game;
+    const auto& viewer = game.players[game.periodic_seat];
+    const auto side = player_info(&setup, viewer.player_info)->side;
+    if (side >= game.side_count)
+        return "Missing battle panel side.";
+    const auto stem = std::string(game.sides[side].nameprefix) + "ingame";
+    formats::gui::Widget root{};
+    if (auto problem = read_panel(setup.artwork, stem.c_str(), root); !problem.empty())
+        return problem;
+    if (!same_name(root.name.text, "InGameDesktop"))
+        return "Could not read the desktop in " + stem + ".";
+    root.width = setup.window_width;
+    root.height = setup.window_height;
+    setup.faction_screen = stem;
+    setup.panel_layout = std::make_unique<MenuInput>(root);
+    setup.panel_layout->align_battle(root);
+    setup.panel_root = std::move(root);
+    setup.build_buttons.reset();
+    setup.build_owner = 0;
+    return {};
+}
+
+void display_unit(Setup& active, const KingdomsUnit& unit) {
+    present::model::render_draw_unit_models(active.scene, unit);
+}
+
+void refresh_unit_panel(void* owner) {
+    auto& setup = match(owner);
+    auto& selection = setup.panel_selection;
+    selection = {};
+    visit_selected(setup, [&](const KingdomsUnit& unit) {
+        ++selection.count;
+        selection.last_slot = unit.slot_index;
+    });
+    if (setup.picture && setup.picture->select_visible)
+        *setup.report << "Selected local units: " << selection.count << ".\n";
+}
+
+void refresh_battle_controls(Setup& setup, formats::gui::Widget& root) {
+    const auto& game = setup.game;
+    ui::hud::InfoHooks info{};
+    info.context = setup.status.hooks.context;
+    info.pool = setup.status.hooks.pool;
+    const auto& selection = setup.panel_selection;
+    info.unit = [](void* owner, oa_ref32 link) -> const KingdomsUnit* {
+        return match(owner).pieces.hooks.unit_for_ref(owner, link);
+    };
+    info.feature = [](void* owner, oa_ref32, uint16_t id) -> const KingdomsFeature* {
+        const auto& features = match(owner).features.definitions;
+        return id < features.size() ? &features[id] : nullptr;
+    };
+    info.action = [](void* owner, const KingdomsUnit& unit) {
+        const auto& state = match(owner);
+        return ui::console::text_lookup_indexed_string(
+            &unit, state.order_queue, state.labels, state.battle_labels
+        );
+    };
+    info.target = [](void* owner, const KingdomsUnit& unit) -> const KingdomsUnit* {
+        return sim::orders::sim_worker_target(match(owner).order_queue, &unit);
+    };
+    info.card.context = &setup;
+    info.card.definition = setup.sight.definition;
+    info.card.lookup = setup.pieces.hooks.lookup_text;
+    info.card.game_mode = static_cast<uint32_t>(mission::campaign_kind(&setup.selected.header));
+    info.card.type = [](void* owner, uint16_t index) -> const KingdomsUnitDef* {
+        return &match(owner).definitions.at(index);
+    };
+    info.card.owner = [](void* owner, oa_ref32 ref) -> const KingdomsPlayer* {
+        return match(owner).activity.player_from_ref(owner, ref);
+    };
+    info.card.level = [](void* owner, const KingdomsUnit& unit) -> int32_t {
+        return match(owner).walk_state.level(unit);
+    };
+    const auto& area = setup.play_area;
+    const bool playfield = setup.pointer_received && game.mouse_x >= area.x1 &&
+                           game.mouse_x <= area.x2 && game.mouse_y >= area.y1 &&
+                           game.mouse_y <= area.y2 && !setup.battle_map->expanded;
+    // A stationary pointer can outlive the model under it. The selected
+    // builder can also disappear between input events, including at defeat.
+    if (playfield && setup.presenting)
+        pick_battle_pointer(setup);
+    std::vector<const KingdomsUnit*> selected;
+    if (selection.count) {
+        visit_selected(setup, [&](const KingdomsUnit& unit) { selected.push_back(&unit); });
+        if (selected.size() != selection.count ||
+            selected.back()->slot_index != selection.last_slot)
+            refresh_unit_panel(&setup);
+    }
+    const auto* inspected = playfield && game.hover_unit ? &setup.slots.at(game.hover_unit)
+                            : selected.size() == 1       ? selected.front()
+                                                         : nullptr;
+    MenuInput::update_unit_menu(
+        setup.battle_controls,
+        root,
+        game,
+        inspected,
+        playfield,
+        info,
+        {selection,
+         setup.slots,
+         selected,
+         setup.types.weapons,
+         setup.battle.hooks,
+         setup.artwork,
+         setup.panel_pictures},
+        setup.sound_device
+    );
+}
+
+std::string prepare_battle_panels(Setup& setup, AssetStore& store, formats::gui::Widget& root) {
+    if (!setup.panel_root) {
+        if (auto problem = load_battle_panels(setup); !problem.empty())
+            return problem;
+    }
+    root = *setup.panel_root;
+    refresh_battle_controls(setup, root);
+    auto& frame = setup.software->frame;
+    auto& cache = setup.panel_pictures;
+    const auto& selection = setup.panel_selection;
+    const auto builder_slot = selection.count == 1 ? selection.last_slot : uint16_t{};
+    const bool changed = builder_slot != setup.build_owner;
+    if (changed) {
+        setup.build_buttons.reset();
+        setup.build_owner = builder_slot;
+        if (builder_slot) {
+            const auto& builder = setup.slots.at(builder_slot);
+            const auto products = build_menu(&setup, *unit_definition(&setup, builder));
+            setup.build_buttons = MenuInput::update_build_menu(
+                root,
+                store,
+                cache,
+                frame,
+                setup.animations,
+                setup.definitions,
+                setup.battle_labels,
+                products,
+                setup.sound_device
+            );
+        }
+    }
+    // Build portraits cover the bottom of the map. Their captions take
+    // precedence over the resource readout for the terrain underneath.
+    const auto& game = setup.game;
+    std::string help;
+    if (setup.pointer_received && !setup.battle_map->expanded) {
+        if (setup.build_buttons)
+            help = setup.build_buttons->battle_help(game.mouse_x, game.mouse_y);
+        if (help.empty()) {
+            const auto key = setup.battle_controls->battle_help(game.mouse_x, game.mouse_y);
+            if (!key.empty())
+                help = data::languages::translate(&setup.battle_labels, key.c_str());
+        }
+    }
+    for (auto& panel : root.children) {
+        if (same_name(panel.name.text, "UnitMenu")) {
+            setup.battle_controls->apply_help(
+                panel, help.empty() ? setup.battle_controls->help_text() : help
+            );
+        } else if (same_name(panel.name.text, "BuildMenu") && setup.build_buttons) {
+            if (changed)
+                setup.build_panel = panel;
+            else
+                panel = setup.build_panel;
+            setup.build_buttons->build_states(panel);
+        }
+    }
+    return {};
+}
+
+ui::ingame_menus::LeaderBoardHooks leader_board_hooks(Setup& setup) {
+    ui::ingame_menus::LeaderBoardHooks hooks{};
+    hooks.context = &setup;
+    hooks.player_reference = [](void*, uint8_t seat) { return static_cast<oa_ref32>(seat + 1u); };
+    hooks.player = [](void* owner, oa_ref32 row) -> const KingdomsPlayer& {
+        if (row == 0 || row > OA_KINGDOMS_PLAYER_COUNT)
+            records::not_implemented("leader board row outside the seats");
+        return match(owner).game.players[row - 1];
+    };
+    hooks.info = [](void* owner, oa_ref32 ref) -> const KingdomsPlayerInfo& {
+        return *player_info(owner, ref);
+    };
+    hooks.mission_kind = [](void* owner, oa_ref32 mission) {
+        return match(owner).hooks.session_kind(owner, mission);
+    };
+    hooks.lookup = [](void* owner, const char* key) -> const char* {
+        auto& pieces = match(owner).pieces.hooks;
+        return pieces.lookup_text(pieces.context, key);
+    };
+    hooks.announce = [](void* owner, const char* line) {
+        // The game's own announcement: the message list's system kind, no sender code.
+        constexpr uint32_t system = 2, no_code = 0;
+        constexpr uint8_t everyone = 10;
+        auto& pieces = match(owner).pieces.hooks;
+        pieces.post_text(pieces.context, line, system, no_code, everyone);
+    };
+    return hooks;
+}
+
+std::string draw_battle_panels(Setup& setup, AssetStore& store, const GroundPicture* picture) {
+    formats::gui::Widget root{};
+    if (auto problem = prepare_battle_panels(setup, store, root); !problem.empty())
+        return problem;
+    const auto& game = setup.game;
+    auto& frame = setup.software->frame;
+    auto& cache = setup.panel_pictures;
+    for (auto& panel : root.children) {
+        if (same_name(panel.name.text, "BuildMenu")) {
+            if (setup.build_buttons && panel.enabled && !panel.children.empty()) {
+                ui::hud::Desktop desktop{setup.game, setup.slots};
+                ui::gui::UnitLinkReader links{};
+                links.context = &setup;
+                links.read =
+                    [](void* owner, oa_ref32 ref, uint32_t& marks, uint32_t& id, int32_t& amount) {
+                        const auto* order = match(owner).formations.order(ref);
+                        if (!order)
+                            records::not_implemented("missing builder order");
+                        marks = order->marks;
+                        id = static_cast<uint32_t>(order->count);
+                        amount = order->extra;
+                        return order->next;
+                    };
+                auto problem = setup.build_buttons->draw_build_menu(
+                    store, cache, frame, setup.panel_selection, desktop, links
+                );
+                if (!problem.empty())
+                    return problem;
+                *setup.report << "Build menu:";
+                for (const auto& button : panel.children)
+                    *setup.report << ' ' << button.name.text;
+                *setup.report << '\n';
+            }
+            continue;
+        }
+        if (panel.kind != formats::gui::Kind::panel ||
+            !(same_name(panel.name.text, "UnitMenu") || same_name(panel.name.text, "BottomBar")))
+            continue;
+        if (auto problem = draw_panel(store, panel, frame, cache); !problem.empty())
+            return problem;
+        *setup.report << "Panel " << panel.name.text << " at " << panel.x << ',' << panel.y
+                      << " size " << panel.width << 'x' << panel.height << " state " << panel.state
+                      << '\n';
+        // Group coordinates are absolute. The bottom bar aligns its
+        // unit-info group on the card windows, which move every child
+        // together; this draw reads that moved place so the backgrounds,
+        // card text and action text it paints land with the gauges the
+        // cards draw from their own records.
+        const int32_t group_shift = same_name(panel.name.text, "BottomBar") && setup.battle_controls
+                                        ? setup.battle_controls->unit_group_shift()
+                                        : 0;
+        std::vector<formats::gui::Widget> fields;
+        const auto collect = [&](auto&& self, auto& parent, bool grouped) -> void {
+            for (auto& child : parent.children) {
+                if (!child.enabled)
+                    continue;
+                if (child.kind == formats::gui::Kind::group_box)
+                    self(self, child, true);
+                else if (
+                    (child.kind == formats::gui::Kind::static_widget ||
+                     child.kind == formats::gui::Kind::button ||
+                     child.kind == formats::gui::Kind::check_box ||
+                     child.kind == formats::gui::Kind::radio_button) &&
+                    (!grouped || same_name(panel.name.text, "UnitMenu") ||
+                     same_name(child.name.text, "Static0") ||
+                     (same_name(parent.name.text, "UnitInfoGroup") &&
+                      (same_name(child.name.text, "ActionText") ||
+                       same_name(child.name.text, "ActionTextBack"))) ||
+                     ((same_name(parent.name.text, "UnitInfo1") ||
+                       same_name(parent.name.text, "UnitInfo2")) &&
+                      !same_name(child.name.text, "HealthBar") &&
+                      !same_name(child.name.text, "ManaBar")))
+                ) {
+                    if (grouped)
+                        child.x += group_shift;
+                    fields.push_back(std::move(child));
+                }
+            }
+        };
+        collect(collect, panel, false);
+        panel.children = std::move(fields);
+        if (auto drawn = draw_controls(store, panel, frame, cache); !drawn.problem.empty())
+            return drawn.problem;
+    }
+    setup.battle_controls->draw_cards(frame);
+    if (auto problem = draw_leader_board(
+            setup.leader_board,
+            game,
+            setup.options.display_clock != 0,
+            leader_board_hooks(setup),
+            store,
+            frame,
+            cache
+        );
+        !problem.empty())
+        return problem;
+    if (setup.diplomacy) {
+        if (auto problem = setup.diplomacy->draw(store, frame, cache); !problem.empty())
+            return problem;
+    }
+    if (setup.room) {
+        if (auto problem = setup.room->draw_reject_dialog(store, frame, cache); !problem.empty())
+            return problem;
+    }
+    if (game.finish_clock >= 0) {
+        const bool cleared = (game.link_flags & OA_KINGDOMS_LINK_CLEARED) != 0;
+        const std::string_view file = cleared ? ui::hud::victory_file : ui::hud::defeat_file;
+        const std::string stem(file.substr(0, file.rfind('.')));
+        root.children.clear();
+        auto& result = root.children.emplace_back();
+        if (auto problem = read_panel(store, stem.c_str(), result); !problem.empty())
+            return problem;
+        MenuInput::center_result(root, frame);
+        auto drawn = draw_controls(store, root, frame, cache);
+        if (!drawn.problem.empty())
+            return drawn.problem;
+        for (const auto& line : drawn.lines)
+            *setup.report << line << '\n';
+    }
+    if (setup.pause_menu) {
+        auto& menu = setup.exit_menu ? setup.exit_root : setup.pause_root;
+        auto& dialog = setup.exit_menu ? setup.exit_menu : setup.pause_menu;
+        dialog->build_states(menu);
+        dialog->apply_help(
+            menu, data::languages::translate(&setup.battle_labels, dialog->help_text().c_str())
+        );
+        if (auto problem = draw_panel(store, menu, frame, cache); !problem.empty())
+            return problem;
+        if (auto drawn = draw_controls(store, menu, frame, cache); !drawn.problem.empty())
+            return drawn.problem;
+    }
+    if (picture && picture->pointer) {
+        const auto [x, y] = *picture->pointer;
+        return draw_cursor(store, frame, x, y, cache);
+    }
+    return {};
+}
+
+} // namespace match_calls
+
+} // namespace oa::kingdoms::app

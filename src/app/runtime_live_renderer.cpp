@@ -4,7 +4,6 @@
 // Live match camera and GPU battlefield composition.
 #include "oa/app/runtime.hpp"
 #include "unit_bounds.hpp"
-#include "oa/app/camera_inversion.hpp"
 #include "oa/app/shell/frame_coordinates.hpp"
 #include "bench_timers.hpp"
 #include "plan_work_counts.hpp"
@@ -30,6 +29,7 @@
 #include "renderer_legacy_scene.hpp"
 #include "runtime_ground_query_check.hpp"
 #include "renderer_water_surface.hpp"
+#include "ta_camera_adapter.hpp"
 #include "ta_render_profile.hpp"
 #include "oa/app/shell/renderer_picture.hpp"
 #include "oa/app/shell/xrgb_conversion.hpp"
@@ -193,17 +193,8 @@ uint64_t ground_query_frame_digest(const Parts& parts, const Live& live) noexcep
     return hash;
 }
 
-/// Camera rotation per logical mouse pixel. Kingdoms uses the same step.
-constexpr float orbit_degrees_per_pixel = renderer_live_camera::orbit_degrees_per_pixel;
-
-/// Two places are the same to the view when they are under a map pixel apart.
-bool same_view_place(double one, double other) noexcept {
-    return std::abs(one - other) < 1.0;
-}
-
-/// Painted height cell edge and the classic projection's height lift.
+/// Painted height cell edge.
 constexpr int terrain_cell_edge = 16;
-constexpr float height_lift = 0.5F;
 /// Projected diameter at which ordinary units use owner-coloured markers.
 constexpr float unit_marker_pixels = 5.0F;
 
@@ -444,9 +435,11 @@ void draw_turned(void* context, const oa::present::renderer::Scene& scene) {
 } // namespace
 
 struct Runtime::LiveRenderer {
-    renderer_live_camera::State camera{};
-    renderer_live_camera::Matrix projection{};
-    renderer_live_camera::View view{};
+    /// The battle camera's, whose turn these members name.
+    BattleCamera::State& state;
+    renderer_live_camera::State& camera = state.pose;
+    renderer_live_camera::Matrix& projection = state.projection;
+    renderer_live_camera::View& view = state.view;
     /// The ground under the middle of the window, from the frame before,
     /// in world units. A larger photo uses this point rather than a pick
     /// in its own pixels, which the frame before did not project.
@@ -460,7 +453,7 @@ struct Runtime::LiveRenderer {
     /// from it.
     int32_t projected_width{};
     int32_t projected_height{};
-    bool pivot_held{};
+    bool& pivot_held = state.pivot_held;
     /// The view aim_live_view_at_match replaced, put back by
     /// restore_live_ground, so a check's corner does not stay as the
     /// height of the next frame.
@@ -468,15 +461,12 @@ struct Runtime::LiveRenderer {
     renderer_live_camera::View aimed_view{};
     renderer_live_camera::Matrix aimed_projection{};
     bool aimed_pivot{};
-    /// A turn from a classic place past this zoom's limits pulled the view
-    /// in. The classic place and the centre it remembered go back when the
-    /// view turns back, unless the turned view has moved since.
-    bool classic_kept{};
-    double classic_x{};
-    double classic_z{};
-    ViewHold classic_hold{};
-    double pulled_x{};
-    double pulled_z{};
+    bool& classic_kept = state.classic_kept;
+    double& classic_x = state.classic_x;
+    double& classic_z = state.classic_z;
+    ViewHold& classic_hold = state.classic_hold;
+    double& pulled_x = state.pulled_x;
+    double& pulled_z = state.pulled_z;
     /// Full 3D's scene, set-aside scene and card renderer, which draw the
     /// turned view unless Legacy 3D's do. The window's scene is set aside
     /// while a turned photo packs its own from a fresh one, and put back
@@ -508,9 +498,9 @@ struct Runtime::LiveRenderer {
     uint64_t picked_ground_revision{};
     std::size_t picked_ground_vertices{};
     renderer_live_camera::Matrix picked_projection{};
-    bool dragging{};
-    uint8_t drag_button{};
-    bool orbiting{};
+    bool& dragging = state.dragging;
+    uint8_t& drag_button = state.drag_button;
+    bool& orbiting = state.orbiting;
     bool failed{};
     bool unavailable{};
     bool marker_failure_once{}; ///< a dedicated native check's optional-resource failure
@@ -617,7 +607,8 @@ void Runtime::destroy_live_renderer(LiveRenderer* renderer) noexcept {
 
 Runtime::LiveRenderer& Runtime::ensure_live_renderer() {
     if (!live_renderer_) {
-        live_renderer_.reset(new LiveRenderer{});
+        camera_->reset_pose();
+        live_renderer_.reset(new LiveRenderer{camera_state_});
         if (live_renderer_legacy_)
             live_renderer_->legacy = std::make_unique<TurnedParts<LegacyTurned>>();
         // A turned view in the game's window draws on the device the window
@@ -652,6 +643,7 @@ void Runtime::release_live_renderer() noexcept {
     if (options_.check_live_renderer && ground_query_observations.watching && live_renderer_)
         ++ground_query_observations.destructions;
     live_renderer_.reset();
+    camera_->reset_pose();
 }
 
 void Runtime::follow_card_presentation() {
@@ -999,39 +991,20 @@ std::string Runtime::photo_turn_reason() {
 }
 
 bool Runtime::photo_turn(float yaw_delta_degrees) {
-    // A held picture is not turned. Its camera comes back when it is let go.
-    if (!photo_mode() || photo_camera_locked() || !photo_turn_reason().empty())
-        return false;
-    auto& live = *live_renderer_;
-    // A fresh camera and reset() are locked. A drag reads the setting at its
-    // start; a turn and a tilt do the same before they move.
-    renderer_live_camera::set_unlocked(live.camera, engine_settings().unlocked_camera);
-    const bool was_turned = live_renderer_active();
-    renderer_live_camera::orbit(live.camera, yaw_delta_degrees, 0.0F);
-    live.dragging = false;
-    live.drag_button = 0;
-    live.failed = false;
-    if (!was_turned && live_renderer_active())
-        pull_place_for_turned_view();
-    else if (was_turned && !live_renderer_active())
-        restore_classic_place_after_turn();
-    return true;
+    return turn_photo_view(yaw_delta_degrees, 0.0F);
 }
 
 bool Runtime::photo_tilt(float pitch_delta_degrees) {
+    return turn_photo_view(0.0F, pitch_delta_degrees);
+}
+
+bool Runtime::turn_photo_view(float yaw_degrees, float pitch_degrees) {
+    // A held picture is not turned. Its camera comes back when it is let go.
     if (!photo_mode() || photo_camera_locked() || !photo_turn_reason().empty())
         return false;
-    auto& live = *live_renderer_;
-    renderer_live_camera::set_unlocked(live.camera, engine_settings().unlocked_camera);
-    const bool was_turned = live_renderer_active();
-    renderer_live_camera::orbit(live.camera, 0.0F, pitch_delta_degrees);
-    live.dragging = false;
-    live.drag_button = 0;
-    live.failed = false;
-    if (!was_turned && live_renderer_active())
-        pull_place_for_turned_view();
-    else if (was_turned && !live_renderer_active())
-        restore_classic_place_after_turn();
+    tell_camera();
+    camera_->turn_by(yaw_degrees, pitch_degrees);
+    live_renderer_->failed = false;
     return true;
 }
 
@@ -1059,7 +1032,10 @@ bool Runtime::aim_live_view_at_match(bool quiet_ground, std::size_t& terrain_ver
         height * 0.5F,
         zoom
     };
-    return renderer_live_camera::projection(live.camera, live.view, live.projection);
+    if (!renderer_live_camera::projection(live.camera, live.view, live.projection))
+        return false;
+    camera_->note_drawn(live.view, live.projection);
+    return true;
 }
 
 void Runtime::restore_live_ground(std::size_t terrain_vertices) {
@@ -1077,104 +1053,20 @@ void Runtime::restore_live_ground(std::size_t terrain_vertices) {
     live.aimed_kept = false;
 }
 
-void Runtime::pull_place_for_turned_view() {
-    // A held picture keeps the place it was copied from. The director's
-    // shot stays where it was aimed. The classic view is not pulled: its
-    // place and its remembered centre are what a turn back shows.
-    if (director_mode() || photo_camera_locked() || !live_renderer_active())
-        return;
-    auto& live = *live_renderer_;
-    const auto place = match_view_place();
-    const auto limited = view_within_limits(place[0], place[1]);
-    if (!limited)
-        return;
-    const bool outside =
-        !same_view_place(place[0], (*limited)[0]) || !same_view_place(place[1], (*limited)[1]);
-    if (live.classic_kept) {
-        const bool still_pulled =
-            same_view_place(place[0], live.pulled_x) && same_view_place(place[1], live.pulled_z);
-        if (still_pulled)
-            return;
-        if (!outside) {
-            // The turned view has moved. Turning back keeps this place.
-            live.classic_kept = false;
-            return;
-        }
-        // Outside again, somewhere other than where the turn pulled it.
-        // That place is the classic one to come back to.
-        if (!same_view_place(place[0], live.classic_x) ||
-            !same_view_place(place[1], live.classic_z)) {
-            live.classic_x = place[0];
-            live.classic_z = place[1];
-            live.classic_hold = view_hold_;
-        }
-    } else if (!outside) {
-        return;
-    } else {
-        live.classic_kept = true;
-        live.classic_x = place[0];
-        live.classic_z = place[1];
-        live.classic_hold = view_hold_;
-    }
-    live.pulled_x = (*limited)[0];
-    live.pulled_z = (*limited)[1];
-    place_match_view(live.pulled_x, live.pulled_z);
-}
-
-void Runtime::restore_classic_place_after_turn() {
-    // The director's shot and a held picture keep the place they have.
-    if (director_mode() || photo_camera_locked() || live_renderer_ == nullptr ||
-        !live_renderer_->classic_kept)
-        return;
-    auto& live = *live_renderer_;
-    const auto place = match_view_place();
-    const bool still_pulled =
-        same_view_place(place[0], live.pulled_x) && same_view_place(place[1], live.pulled_z);
-    live.classic_kept = false;
-    if (!still_pulled)
-        return;
-    place_match_view(live.classic_x, live.classic_z);
-    view_hold_ = live.classic_hold;
-}
-
 bool Runtime::turn_live_camera(float yaw_degrees, float pitch_degrees) {
     // A held picture is not turned.
     if (photo_camera_locked())
         return false;
-    ensure_live_renderer();
-    auto& live = *live_renderer_;
-    const bool was_turned = live_renderer_active();
-    live.camera.yaw_degrees = yaw_degrees;
-    live.camera.pitch_degrees = pitch_degrees;
-    // Held within the unlocked range by the camera's own limits, so that
-    // the projection takes the angles as they are.
-    renderer_live_camera::set_unlocked(live.camera, true);
-    live.dragging = false;
-    live.drag_button = 0;
-    live.pivot_held = false;
+    auto& live = ensure_live_renderer();
+    tell_camera();
     live.failed = false;
     live.unavailable = false;
-    const bool turned = live.camera.yaw_degrees != 0 || live.camera.pitch_degrees != 0;
-    // A turn from a classic place past this zoom's limits pulls the view in
-    // before the frame is asked for. Turning the other way puts that place
-    // back when the view has not moved.
-    if (!was_turned && turned)
-        pull_place_for_turned_view();
-    else if (was_turned && !turned)
-        restore_classic_place_after_turn();
-    return turned;
+    return camera_->turn_to(yaw_degrees, pitch_degrees);
 }
 
 void Runtime::restore_live_camera(float yaw_degrees, float pitch_degrees, bool unlocked) noexcept {
-    if (live_renderer_ == nullptr)
-        return;
-    const bool was_turned = live_renderer_active();
-    auto& live = *live_renderer_;
-    live.camera.yaw_degrees = yaw_degrees;
-    live.camera.pitch_degrees = pitch_degrees;
-    renderer_live_camera::set_unlocked(live.camera, unlocked);
-    if (was_turned && !live_renderer_active())
-        restore_classic_place_after_turn();
+    if (live_renderer_ != nullptr)
+        camera_->restore_turn({yaw_degrees, pitch_degrees, unlocked});
 }
 
 bool Runtime::live_renderer_unlocked() const noexcept {
@@ -1310,7 +1202,8 @@ SDL_GPUDevice* Runtime::open_turned_view_device() {
 
 void Runtime::set_live_models_on_card(bool allowed) noexcept {
     if (!live_renderer_) {
-        live_renderer_.reset(new LiveRenderer{});
+        camera_->reset_pose();
+        live_renderer_.reset(new LiveRenderer{camera_state_});
         if (live_renderer_legacy_)
             live_renderer_->legacy = std::make_unique<TurnedParts<LegacyTurned>>();
     }
@@ -1331,51 +1224,46 @@ void Runtime::apply_live_camera_settings(bool allowed, bool unlocked) {
         reset_live_renderer();
         return;
     }
-    renderer_live_camera::set_unlocked(live_renderer_->camera, unlocked);
+    const auto angles = live_camera_angles();
+    restore_live_camera(angles[0], angles[1], unlocked);
 }
 
 void Runtime::reset_live_renderer() {
     if (live_renderer_) {
-        const bool was_turned = live_renderer_active();
-        renderer_live_camera::reset(live_renderer_->camera);
-        if (was_turned)
-            restore_classic_place_after_turn();
-        live_renderer_->dragging = false;
-        live_renderer_->pivot_held = false;
-        live_renderer_->drag_button = 0;
+        camera_->show_classic();
         live_renderer_->failed = false;
         live_renderer_->unavailable = false;
     }
 }
 
-bool Runtime::answer_live_view_key(std::string_view action) {
-    if (action != "camera.classic-view" && action != "camera.unlocked")
-        return false;
-    // Where no rotated view can be drawn, Alt and its keys stay the game's.
+bool Runtime::turned_view_open() {
     if ((live_renderer_ &&
          live_renderer_->turned([](const auto& parts) { return parts.gpu.device_unavailable; })) ||
         !engine_settings().allow_full_3d || screen_ != Screen::match || !match_ || !selected_tnt_)
         return false;
-    if (!full_presentation() && !options_.headless_check)
+    // A camera drag begun on Full ends where Full does.
+    tell_camera();
+    return camera_state_.renderer.turned_drawable;
+}
+
+bool Runtime::answer_live_view_key(std::string_view action) {
+    if (action != "camera.classic-view" && action != "camera.unlocked")
         return false;
-    // A marker's text takes the letters, and a panel or the question owns the
-    // keys.
-    if (match_question_open() || chat_composing_ || whiteboard_input_.editing || match_paused_)
+    if (!turned_view_open())
+        return false;
+    auto& live = ensure_live_renderer();
+    const auto before = engine_settings();
+    if (!camera_->take_action(action, nullptr))
         return false;
     // A held picture keeps the view it was copied from. The key is taken.
     if (photo_camera_locked())
         return true;
-    ensure_live_renderer();
-    if (action == "camera.classic-view") {
-        reset_live_renderer();
-        return true;
-    }
-    auto& live = *live_renderer_;
     live.failed = false;
     live.unavailable = false;
-    const auto before = engine_settings();
     auto chosen = before;
-    chosen.unlocked_camera = !chosen.unlocked_camera;
+    chosen.unlocked_camera = camera_state_.settings.unlocked_camera;
+    if (chosen.unlocked_camera == before.unlocked_camera)
+        return true;
     apply_engine_settings(chosen);
     if (const auto error = save_engine_settings(before, chosen, false))
         status_ = *error;
@@ -1383,36 +1271,13 @@ bool Runtime::answer_live_view_key(std::string_view action) {
 }
 
 bool Runtime::live_renderer_take_event(SDL_Event& event) {
-    // Where no rotated view can be drawn, Alt and its clicks and keys stay
-    // the game's: below Full hardware acceleration, which never draws it,
-    // and once SDL has made no device for it, for the rest of the run.
-    if ((live_renderer_ &&
-         live_renderer_->turned([](const auto& parts) { return parts.gpu.device_unavailable; })) ||
-        !engine_settings().allow_full_3d || screen_ != Screen::match || !match_ || !selected_tnt_)
+    if (!turned_view_open())
         return false;
-    if (!full_presentation() && !options_.headless_check) {
-        // A camera drag begun on Full ends where Full does.
-        if (live_renderer_) {
-            live_renderer_->dragging = false;
-            live_renderer_->drag_button = 0;
-        }
-        return false;
-    }
-    ensure_live_renderer();
-    auto& live = *live_renderer_;
-    if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST) {
-        live.dragging = false;
-        live.drag_button = 0;
-        return false;
-    }
-    if (match_question_open() || chat_composing_ || whiteboard_input_.editing || match_paused_) {
-        // A panel or text entry ends the gesture, including when its button
-        // is released while that panel owns the pointer. A marker's text
-        // takes Alt+R and Alt+U as the letters they type.
-        live.dragging = false;
-        live.drag_button = 0;
-        return false;
-    }
+    auto& live = ensure_live_renderer();
+    // Losing the focus, or a panel or text entry that owns the pointer, ends
+    // the drag. A marker's text takes Alt+R and Alt+U as the letters they type.
+    if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST || TaCamera::input_owned(*this))
+        return camera_->take_drag(nullptr, TaCamera::pointer(event));
     if (event.type == SDL_EVENT_KEY_DOWN) {
         const auto actions = match_action_events();
         for (const oa::ui::key_bindings::ActionEvent& action : actions) {
@@ -1423,161 +1288,50 @@ bool Runtime::live_renderer_take_event(SDL_Event& event) {
             return handle_match_action(action);
         }
     }
+    const bool button =
+        event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_UP;
+    if (!button && event.type != SDL_EVENT_MOUSE_MOTION && event.type != SDL_EVENT_MOUSE_WHEEL)
+        return false;
     SDL_Event converted = event;
-    const bool pointer =
-        event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_UP ||
-        event.type == SDL_EVENT_MOUSE_MOTION || event.type == SDL_EVENT_MOUSE_WHEEL;
-    if (pointer && sdl_.renderer && !convert_event_to_frame(sdl_.renderer, converted))
+    if (sdl_.renderer && !convert_event_to_frame(sdl_.renderer, converted))
         return false;
-    const float x = !pointer                                   ? 0.0F
-                    : converted.type == SDL_EVENT_MOUSE_MOTION ? converted.motion.x
-                    : converted.type == SDL_EVENT_MOUSE_WHEEL  ? converted.wheel.mouse_x
-                                                               : converted.button.x;
-    const float y = !pointer                                   ? 0.0F
-                    : converted.type == SDL_EVENT_MOUSE_MOTION ? converted.motion.y
-                    : converted.type == SDL_EVENT_MOUSE_WHEEL  ? converted.wheel.mouse_y
-                                                               : converted.button.y;
-    const bool battlefield = pointer && x >= match_layout_.left && y >= match_layout_.top &&
-                             x < match_layout_.left + match_layout_.battlefield_width() &&
-                             y < match_layout_.top + match_layout_.battlefield_height();
-    if (event.type == SDL_EVENT_MOUSE_BUTTON_UP && event.button.button == live.drag_button &&
-        live.drag_button != 0) {
-        live.dragging = false;
-        live.drag_button = 0;
-        update_pointer(x, y);
-        return true;
+    CameraPointer pointer = TaCamera::pointer(converted);
+    if (event.type == SDL_EVENT_MOUSE_WHEEL) {
+        if (!live_renderer_active() || !battlefield_contains(pointer.x, pointer.y))
+            return false;
+        // Build rotation and spacing keep their modified-wheel gestures.
+        if (handle_build_tool_key(event))
+            return true;
+        // A turn the bindings give another action is that action's.
+        if (take_wheel_actions())
+            return true;
+        // The open megamap hides the turned view, which keeps its zoom.
+        if (live.failed || megamap_shown())
+            return true;
+        if (event.wheel.direction == SDL_MOUSEWHEEL_FLIPPED)
+            pointer.wheel = -pointer.wheel;
     }
-    // While an order or a building is armed, Alt on the select button is the
-    // click snap's override: that click places it unsnapped. The pan button
-    // still orbits or pans.
-    const bool order_armed = match_command_ != MatchCommand::none || pending_build_type_ != 0;
+    // The custom cursor stays at the physical pointer throughout a drag.
+    if (event.type == SDL_EVENT_MOUSE_MOTION && live.dragging)
+        update_pointer(pointer.x, pointer.y);
     ensure_key_bindings(false);
-    if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && battlefield) {
-        const uint8_t button = event.button.button;
-        const PointerCameraDrag drag = pointer_camera_drag(button, pointer_modifier_bits());
-        const bool blocked = order_armed && button == match_select_button();
-        if (drag != PointerCameraDrag::none && !blocked) {
-            // A held picture is not panned or turned by the pointer.
-            if (photo_camera_locked())
-                return true;
-            // An explicit camera gesture retries after a failed frame.
-            live.failed = false;
-            live.unavailable = false;
-            renderer_live_camera::set_unlocked(live.camera, engine_settings().unlocked_camera);
-            live.dragging = true;
-            live.drag_button = button;
-            live.orbiting = drag == PointerCameraDrag::orbit;
-            match_drag_.reset();
-            update_pointer(x, y);
-            return true;
-        }
-    }
-    if (event.type == SDL_EVENT_MOUSE_MOTION && live.dragging) {
-        if (photo_camera_locked()) {
-            live.dragging = false;
-            live.drag_button = 0;
-            update_pointer(x, y);
-            return true;
-        }
-        // Camera gestures consume the event before normal pointer handling.
-        // Keep the custom cursor at the physical pointer throughout the drag.
-        update_pointer(x, y);
-        // Invert 3D camera rotation and Invert 3D camera pan turn the drag
-        // round; the pointer itself still moves as the mouse does.
-        const auto& chosen = engine_settings();
-        const camera_inversion::Inversion inversion{
-            .pan = chosen.invert_3d_camera_pan,
-            .rotation = chosen.invert_3d_camera_rotation,
-            .zoom = chosen.invert_mouse_zoom,
-        };
-        if (live.orbiting) {
-            const auto turn = camera_inversion::orbit_drag(
-                {converted.motion.xrel * orbit_degrees_per_pixel,
-                 converted.motion.yrel * orbit_degrees_per_pixel},
-                inversion
-            );
-            const bool was_turned = live_renderer_active();
-            renderer_live_camera::orbit(live.camera, turn.x, turn.y);
-            // The first movement that turns the view pulls a classic place
-            // past this zoom's limits in, so the frame is drawn. Back at
-            // the classic angles, that place returns when nothing moved it.
-            if (!was_turned && live_renderer_active())
-                pull_place_for_turned_view();
-            else if (was_turned && !live_renderer_active())
-                restore_classic_place_after_turn();
-        } else {
-            const auto ground = camera_inversion::pan_drag(
-                {converted.motion.xrel, converted.motion.yrel}, inversion
-            );
-            float dx{}, dz{};
-            if (renderer_live_camera::pan_delta(live.projection, ground.x, ground.y, dx, dz)) {
-                const auto place = match_view_place();
-                double pan_x = place[0] - static_cast<double>(dx);
-                double pan_z = place[1] - static_cast<double>(dz);
-                // While the view is turned, the limits of this zoom, with
-                // nothing remembered past them. While it is classic, the
-                // remembered centre, as a classic scroll keeps it.
-                const std::array<double, 2> held = held_turned_place(pan_x, pan_z);
-                pan_x = held[0];
-                pan_z = held[1];
-                place_match_view(pan_x, pan_z);
-                // The next pan widens from this place, which is on the map.
-                const auto placed = match_view_place();
-                remember_placed_view(placed[0], placed[1]);
-            }
-        }
-        return true;
-    }
-    if (!live_renderer_active())
+    const auto input = TaCamera::input(*this, converted);
+    const auto drawn = live.projection;
+    if (!camera_->take_drag(input ? &*input : nullptr, pointer))
         return false;
-    if (event.type != SDL_EVENT_MOUSE_WHEEL || !battlefield)
-        return false;
-    // Build rotation and spacing keep their modified-wheel gestures.
-    if (handle_build_tool_key(event))
-        return true;
-    // A turn the bindings give another action is that action's.
-    if (take_wheel_actions())
-        return true;
-    // A held picture keeps its zoom. The wheel is taken.
-    if (photo_camera_locked())
-        return true;
-    // The open megamap hides the turned view, which keeps its zoom, as it
-    // does with Mouse wheel zoom off.
-    if (!engine_settings().wheel_zoom || live.failed || megamap_shown())
-        return true;
-    const float turned_raw =
-        event.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -event.wheel.y : event.wheel.y;
-    const float turned = pointer_zoom_amount(turned_raw);
-    if (!std::isfinite(turned) || turned == 0)
-        return true;
-    const auto anchor = live_ground_hit(x, y);
-    constexpr float fixed_scale = 65536;
-    const float anchor_height =
-        anchor ? static_cast<float>((*anchor)[1]) / fixed_scale : live.view.focus_y;
-    auto view = live.view;
-    const float zoom = wheel_zoom_target(turned);
-    if (!renderer_live_camera::zoom_about(
-            live.camera, view, zoom, x - match_layout_.left, y - match_layout_.top, anchor_height
-        ))
-        return true;
-    stop_match_tracking();
-    match_zoom_ = match_zoom_target_ = zoom;
-    zoom_focus_ = {false, x, y};
-    const float half_width = match_layout_.battlefield_width() / (2 * zoom);
-    const float half_height = match_layout_.battlefield_height() / (2 * zoom);
-    // The place stays within the limits of this zoom. A zoom in pulls a
-    // centre the wider view left past them back inside, which is a frame
-    // the card can draw, and the next pan widens from that held place.
-    const float lifted = view.focus_z - view.focus_y * height_lift;
-    const std::array<double, 2> held = held_turned_place(
-        static_cast<double>(view.focus_x - half_width), static_cast<double>(lifted - half_height)
-    );
-    place_match_view(held[0], held[1]);
-    const auto placed = match_view_place();
-    remember_placed_view(placed[0], placed[1]);
-    live.view = view;
-    if (renderer_live_camera::projection(live.camera, live.view, live.projection))
+    if (event.type == SDL_EVENT_MOUSE_WHEEL && live.projection != drawn)
         rebuild_live_picking();
+    if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+        // A held picture is not panned or turned by the pointer.
+        if (photo_camera_locked())
+            return true;
+        // An explicit camera gesture retries after a failed frame.
+        live.failed = false;
+        live.unavailable = false;
+        match_drag_.reset();
+    }
+    if (button)
+        update_pointer(pointer.x, pointer.y);
     return true;
 }
 
@@ -1626,11 +1380,7 @@ bool Runtime::render_live_match_surface() {
     const auto retry_classic = [this] {
         if (live_renderer_) {
             live_renderer_->failed = true;
-            renderer_live_camera::reset(live_renderer_->camera);
-            live_renderer_->dragging = false;
-            live_renderer_->drag_button = 0;
-            live_renderer_->pivot_held = false;
-            restore_classic_place_after_turn();
+            camera_->refuse_turn();
         }
         std::cerr << "3D view: the planned view changed; the frame is drawn classically\n";
         return false;
@@ -1641,8 +1391,9 @@ bool Runtime::render_live_match_surface() {
     // when the renderer changed; a check or a director turns it off screen
     // whatever the tier.
     const bool turns = full_presentation() || options_.headless_check || director_ != nullptr;
+    tell_camera();
     if (!turns)
-        restore_classic_place_after_turn();
+        camera_->settle_turn();
     if ((!engine_settings().allow_full_3d && !director_draws_on_card()) || !turns || !match_ ||
         !selected_tnt_)
         return omitted ? retry_classic() : true;
@@ -1688,10 +1439,8 @@ bool Runtime::render_live_match_surface() {
     // frame is taken from it.
     // A turned-view tile keeps the photo's camera. Pulling it in for the
     // tile's smaller picture would show a different part of the map.
-    if (live_renderer_active() && !live.failed && !photo_tile_frame_)
-        pull_place_for_turned_view();
-    else if (!live_renderer_active())
-        restore_classic_place_after_turn();
+    if (!live_renderer_active() || (!live.failed && !photo_tile_frame_))
+        camera_->settle_turn();
     const auto place = match_view_place();
     const float zoom = match_zoom();
     // A tile's picture is one piece. The view is the whole photo's, and the
@@ -1710,7 +1459,7 @@ bool Runtime::render_live_match_surface() {
     live.view = prepared.view;
     if (!prepared.projected)
         return omitted ? retry_classic() : true;
-    live.projection = prepared.projection;
+    camera_->note_drawn(prepared.view, prepared.projection);
     if (omitted) {
         const auto& planned = match_models_->preplanning_visibility.view;
         const auto current = visibility_frame(
@@ -2437,13 +2186,9 @@ bool Runtime::render_live_match_surface() {
                 live.unavailable = result == Parts::Result::unavailable;
                 // The fallback must also restore classic input, including wheel zoom.
                 // A later camera gesture can retry from the new position and scale.
-                renderer_live_camera::reset(live.camera);
-                live.dragging = false;
-                live.drag_button = 0;
-                live.pivot_held = false;
                 // The turn was not drawn. The classic place comes back with the
                 // classic view.
-                restore_classic_place_after_turn();
+                camera_->refuse_turn();
                 std::cerr << "3D view: " << error << '\n';
                 // This frame left out the classic raster: render_match_surface
                 // draws the frame again, once, classically.
@@ -2483,33 +2228,6 @@ bool Runtime::render_live_match_surface() {
         const Span on_screen(Stage::on_screen_units);
         rebuild_on_screen_units();
     }
-    return true;
-}
-
-bool Runtime::scroll_live_match_view(double screen_dx, double screen_dy) {
-    if (photo_camera_locked())
-        return false;
-    if (!live_renderer_active() || !live_renderer_ || live_renderer_->failed)
-        return false;
-    auto& live = *live_renderer_;
-    if (live.dragging)
-        return true;
-    float dx{}, dz{};
-    if (!renderer_live_camera::pan_delta(
-            live.projection, static_cast<float>(screen_dx), static_cast<float>(screen_dy), dx, dz
-        ))
-        return false;
-    stop_match_tracking();
-    const auto place = match_view_place();
-    double x = place[0] + static_cast<double>(dx);
-    double z = place[1] + static_cast<double>(dz);
-    // The same limits as a classic scroll, in play and in photo mode.
-    const std::array<double, 2> held = held_turned_place(x, z);
-    x = held[0];
-    z = held[1];
-    place_match_view(x, z);
-    const auto moved = match_view_place();
-    remember_placed_view(moved[0], moved[1]);
     return true;
 }
 

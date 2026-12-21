@@ -3,7 +3,11 @@
 
 // The skirmish setup room: its captions and map list, the solo rules, the
 // computer players' seats and sides, opening the setup and its input.
+//
+// Also the match behind the room, and the interface and map script rules a
+// battle starts with.
 
+#include "match_setup.hpp"
 #include "runtime_calls.hpp"
 
 namespace oa::kingdoms::app {
@@ -487,5 +491,96 @@ bool take_setup_input(Runtime& runtime, const MenuEvent& event) {
 }
 
 } // namespace runtime_calls
+
+uint8_t skirmish_map_sweep(const sim::scenario::ActiveMapScript& script) noexcept {
+    if (script.kind != scenario::MapScriptKind::plain &&
+        script.kind != scenario::MapScriptKind::cob)
+        records::not_implemented("scenario map defeat");
+    return 0;
+}
+
+bool tick_skirmish_map(
+    const sim::scenario::ActiveMapScript& script, oa::sim::script_vm::Vm* machine
+) {
+    if (script.kind == scenario::MapScriptKind::plain)
+        return true;
+    return script.kind == scenario::MapScriptKind::cob && machine && machine->tick(1).ok();
+}
+
+void reset_skirmish_interface(ui::frontend::messages::InterfaceSettings& options) noexcept {
+    options.chat_level = 1;
+    options.use_left_click = 1;
+    options.use_default_alt = 1;
+    options.display_clock = 0;
+    options.text_scroll_time = 10;
+    options.max_text_lines = 10;
+    options.scroll_speed = 32;
+    options.game_speed = platform::default_game_speed;
+}
+
+bool SkirmishMatch::load_sides(const AssetStore& store) {
+    auto sides = std::make_unique<data::defs_sides::SideTable>();
+    if (!read_table(store, "gamedata/sidedata.tdf", *sides, data::defs_sides::load_text))
+        return false;
+    data::defs_sides::store(&game, sides.get());
+    return true;
+}
+
+void SkirmishMatch::open_seats(int32_t local, int32_t opponent) {
+    rules.side = local;
+    rules.enemy_side = opponent;
+    mission.header.kind = skirmish_kind;
+    game.mission = 1;
+    game.finish_clock = -1;
+    for (KingdomsPlayer& player : game.players)
+        player.index = OA_KINGDOMS_PLAYER_COUNT;
+    for (uint8_t index = 0; index < occupied_seats; ++index) {
+        auto& player = game.players[index];
+        player.occupied = 1;
+        player.index = index;
+        player.status = index == 0 ? tick::seat_mode_local : tick::seat_mode_remote;
+        player.player_info = index + 1u;
+        auto& details = info[index];
+        details.side = static_cast<uint8_t>(index == 0 ? local : opponent);
+        details.colour = index;
+    }
+}
+
+void SkirmishMatch::resume(const AssetStore& store, const SkirmishFinish& match) {
+    if (!load_sides(store))
+        throw std::runtime_error("Could not read the side definitions.");
+    auto installed_side = [&](const std::string& prefix) {
+        for (int32_t i = 0; i < game.side_count; ++i)
+            if (same_name(game.sides[i].nameprefix, prefix))
+                return i;
+        throw std::runtime_error("Unknown skirmish side " + prefix + ".");
+    };
+    const auto side = installed_side(match.side);
+    if (game.side_count < 2)
+        throw std::runtime_error("The skirmish needs two installed sides.");
+    open_seats(
+        side, match.players ? installed_side((*match.players)[1].side) : (side == 0 ? 1 : 0)
+    );
+    game.sim_tick = match.tick;
+    game.players[0].unit_limit = match.local_units;
+    game.players[1].unit_limit = match.enemy_units;
+    if (!match.players)
+        return;
+    if (installed_side(match.players->front().side) != side)
+        throw std::runtime_error("The local player's side differs from the skirmish side.");
+    for (size_t i = 0; i < match.players->size(); ++i) {
+        auto& seat = game.players[i];
+        const auto& row = (*match.players)[i];
+        if (row.name.size() >= sizeof seat.name || row.colour >= OA_KINGDOMS_PLAYER_COUNT)
+            throw std::runtime_error("Invalid skirmish name or colour.");
+        std::memcpy(seat.name, row.name.c_str(), row.name.size() + 1);
+        info[i].colour = row.colour;
+        seat.units_built = row.built;
+        seat.losses = static_cast<uint16_t>(row.losses);
+        seat.kills = static_cast<uint16_t>(row.kills);
+        seat.score = static_cast<uint32_t>(row.score);
+        seat.pos_tick = static_cast<int32_t>(row.ticks);
+    }
+}
 
 } // namespace oa::kingdoms::app

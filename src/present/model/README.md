@@ -54,7 +54,7 @@ a scale of frame pixels to 8-bit pixels:
   Pixels no draw changed keep their colour, so colours outside the palette
   survive. At a scale other than 1 an 8-bit pixel covers the frame pixels
   the scene grid lays its place over
-  ([`scene_grid.hpp`](../include/oa/present/scene_grid.hpp)), the pixels the
+  ([`scene_grid.hpp`](../live-camera/include/oa/present/live_camera/scene_grid.hpp)), the pixels the
   terrain fill gives the map pixel of the same place, so a model stays over
   its ground at every zoom.
 - `bridge_open_sampled` and `bridge_end_sampled` do the same for a region

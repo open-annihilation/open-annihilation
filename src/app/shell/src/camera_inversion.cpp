@@ -3,7 +3,7 @@
 
 // The way of the mouse's camera gestures, with no match and no window: each
 // switch turns its own gestures round and leaves the others as they are.
-#include "oa/app/camera_inversion.hpp"
+#include "oa/app/shell/camera_inversion.hpp"
 
 namespace oa::app::camera_inversion {
 

@@ -7,7 +7,7 @@ add_library(oa::ui::hud ALIAS oa-ui-hud)
 target_link_libraries(oa-ui-hud PRIVATE oa-base-game-math oa-ui-order-marks oa-ui-range-rings)
 target_include_directories(oa-ui-hud PUBLIC include)
 target_link_libraries(oa-ui-hud PUBLIC oa-base-geometry oa-core-types oa-data-campaign oa-data-persist oa-present
-  oa-platform-job-pool
+  oa-present-live-camera oa-platform-job-pool
   PRIVATE oa-data-defs oa-data-languages oa-formats-tdf oa-present-colour-vision
   oa-sim-feature-runtime oa-sim-messages oa-sim-unit-movement oa-ui-console oa-ui-gui-input
   oa-options)

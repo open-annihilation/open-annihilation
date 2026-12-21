@@ -2629,13 +2629,8 @@ bool Runtime::draw_match_surface() {
     if (!directed) {
         // The limits hold the next view from this one's exact place, which
         // its camera is taken from, so that its rounding never moves them.
-        const auto zoom = static_cast<double>(match_zoom() <= 0.0F ? 1.0F : match_zoom());
         const auto place = match_view_place();
-        view_hold_ = {
-            true,
-            place[0] + static_cast<double>(bf_w) / zoom / 2.0,
-            place[1] + static_cast<double>(bf_h) / zoom / 2.0
-        };
+        remember_placed_view(place[0], place[1]);
     }
     // The frame's place between the ticks. Each draw notes the tick the
     // match is on first, so that the poses of the tick before are at hand.

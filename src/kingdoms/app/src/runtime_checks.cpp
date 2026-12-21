@@ -1,0 +1,386 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The bounded runs' scripted orders and reports: moving, building and attacking
+// by slot, the network starts, the castle picture and stepping the match.
+
+#include "match_setup.hpp"
+
+#if defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#else
+#include <sys/resource.h>
+#endif
+
+namespace oa::kingdoms::app {
+
+namespace {
+
+/// Processor time this process has used, in microseconds. Empty when the host
+/// cannot say, so a missing counter is not stored as zero.
+std::optional<uint64_t> process_cpu_microseconds() {
+#if defined(_WIN32)
+    FILETIME created{}, exited{}, kernel{}, user{};
+    if (!GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user))
+        return std::nullopt;
+    const auto ticks = [](FILETIME value) {
+        return (static_cast<uint64_t>(value.dwHighDateTime) << 32) |
+               static_cast<uint64_t>(value.dwLowDateTime);
+    };
+    return (ticks(kernel) + ticks(user)) / 10;
+#else
+    rusage usage{};
+    if (getrusage(RUSAGE_SELF, &usage) != 0)
+        return std::nullopt;
+    const auto microseconds = [](const timeval& time) {
+        return static_cast<uint64_t>(time.tv_sec) * 1000000ull +
+               static_cast<uint64_t>(time.tv_usec);
+    };
+    return microseconds(usage.ru_utime) + microseconds(usage.ru_stime);
+#endif
+}
+
+/// Digests of the software frame after the pumps that first pass two ticks.
+void note_castle_picture(Setup& state) {
+    if (!state.castle_check || !state.software)
+        return;
+    constexpr uint32_t marks[] = {80, 360};
+    const auto& frame = state.software->frame;
+    if (frame.pixel_count() <= 0 || frame.pixels() == nullptr)
+        return;
+    const auto bytes = std::span<const uint8_t>(
+        reinterpret_cast<const uint8_t*>(frame.pixels()),
+        static_cast<std::size_t>(frame.pixel_count()) * sizeof(uint16_t)
+    );
+    for (std::size_t i = 0; i < 2; ++i) {
+        if (state.castle_picture_tick[i] != 0 || state.sampled < marks[i])
+            continue;
+        sha::Hasher hash;
+        sha::update(hash, bytes);
+        state.castle_picture_hex[i] = sha::to_hex(sha::finish(hash));
+        state.castle_picture_tick[i] = static_cast<uint32_t>(state.sampled);
+    }
+}
+
+} // namespace
+
+namespace match_calls {
+
+uint32_t live_type_slot(
+    const KingdomsPlayer& seat, std::span<const KingdomsUnit> slots, uint32_t type
+) noexcept {
+    if (!seat.occupied || !type || !seat.units_begin || seat.units_begin > seat.units_end ||
+        seat.units_end >= slots.size())
+        return 0;
+    for (size_t i = seat.units_begin; i <= seat.units_end; ++i) {
+        const auto& unit = slots[i];
+        if ((unit.flags & OA_KINGDOMS_UNIT_ALIVE) && unit.slot_index == i &&
+            unit.seat_byte == seat.index && unit.type_index == type && unit.health > 0)
+            return unit.slot_index;
+    }
+    return 0;
+}
+
+bool issue_ground_order(
+    Setup& state,
+    uint32_t slot,
+    sim::orders::OrderPoint destination,
+    std::ostream& out,
+    const std::string& build,
+    const char* unit_order,
+    uint8_t command,
+    KingdomsUnit* target
+) {
+    namespace orders = sim::orders;
+    constexpr int32_t world_pixel = 1 << 16;
+    if (destination.x < 0 || destination.z < 0 ||
+        destination.x / world_pixel >= state.game.map_pixels_x ||
+        destination.z / world_pixel >= state.game.map_pixels_y)
+        return false;
+    if (slot == 0 || slot >= state.slots.size())
+        return false;
+    auto& unit = state.slots[slot];
+    constexpr uint32_t selectable = 0x20u;
+    if (unit.seat_byte != state.game.local_seat || unit.slot_index != slot || unit.health <= 0 ||
+        !(unit.flags & OA_KINGDOMS_UNIT_ALIVE) || (unit.flags & orders::k_order_held) ||
+        (state.chapter && !(unit.flags & selectable)))
+        return false;
+    if (unit_order) {
+        const auto kind = state.labels.find(unit_order);
+        if (!kind || unit.build_remaining != 0)
+            return false;
+        orders::order_issue_built(
+            kind, 0, unit, nullptr, nullptr, 0, 0, 0, 0, nullptr, nullptr, state.order_queue
+        );
+        out << unit_order << " slot " << unit.slot_index << '\n';
+        if (state.ordered_unit == &unit)
+            state.ordered_unit = nullptr;
+        return true;
+    }
+    const auto height = sim::map::map_ground_height(state.game, state.env.plots, destination);
+    if (height < 0)
+        return false;
+    destination.y = height * world_pixel;
+    uint16_t product = 0;
+    if (!build.empty()) {
+        product = mission_type(&state, build.c_str());
+        const auto* def = unit_definition(&state, unit);
+        if (!product || !def ||
+            !orders::build_list_has_type(*def, build_ids(&state, *def), product))
+            return false;
+        if (!unit.motion) {
+            const auto factory = state.labels.find("BuildingBuild");
+            if (!factory || unit.build_remaining != 0)
+                return false;
+            orders::sim_adjust_piece_count(unit, factory, product, 1, state.pieces);
+            out << "BUILD " << build << " slot " << unit.slot_index << " BuildingBuild\n";
+            return true;
+        }
+    }
+    constexpr int32_t mobile_build = 14;
+    const uint8_t kind = choose_match_script(
+        &state, product ? mobile_build : command, unit, target, target ? nullptr : &destination, 0
+    );
+    if (!kind)
+        return false;
+    const int32_t position[] = {destination.x, destination.y, destination.z};
+    orders::order_issue_built(
+        kind,
+        0,
+        unit,
+        target,
+        target ? nullptr : position,
+        product,
+        product ? 1 : 0,
+        0,
+        0,
+        nullptr,
+        nullptr,
+        state.order_queue
+    );
+    state.ordered_unit = !product && command == orders::k_move_command ? &unit : nullptr;
+    state.arrived.reset();
+    if (product)
+        out << "BUILD " << build;
+    else if (command == attack_mode)
+        out << "ATTACK";
+    else if (command == unload_mode)
+        out << "UNLOAD";
+    else
+        out << "MOVE";
+    out << " slot " << unit.slot_index << " " << state.labels.labels.at(kind).name;
+    if (target)
+        out << " target slot " << target->slot_index << '\n';
+    else
+        out << " target XYZ " << position[0] << ',' << position[1] << ',' << position[2] << '\n';
+    return true;
+}
+
+bool issue_replay_move(Setup& state, uint32_t slot, std::ostream& out) {
+    namespace orders = sim::orders;
+    constexpr int32_t world_pixel = 1 << 16;
+    orders::OrderPoint destination{};
+    if (state.chapter) {
+        const auto& seat = state.game.players[state.game.local_seat];
+        const auto& goals_list = state.objectives;
+        for (int32_t i = 0; i < goals_list.victory_count; ++i) {
+            const auto& goal = goals_list.victory[static_cast<size_t>(i)];
+            if (goal.kind != goals::Kind::move_unit_to_radius)
+                continue;
+            slot = live_type_slot(seat, state.slots, mission_type(&state, goal.type_name));
+            if (slot) {
+                destination = goal.point;
+                break;
+            }
+        }
+    } else {
+        if (!slot)
+            return false;
+        const auto& commander = state.slots.at(slot);
+        const int32_t offset =
+            (commander.pos_x / world_pixel < state.game.map_pixels_x / 2 ? 64 : -64) * world_pixel;
+        const int64_t x = static_cast<int64_t>(commander.pos_x) + offset;
+        if (x < 0 || x > std::numeric_limits<int32_t>::max())
+            return false;
+        destination = {static_cast<int32_t>(x), commander.pos_y, commander.pos_z};
+    }
+    return issue_ground_order(state, slot, destination, out);
+}
+
+bool issue_network_attack(Setup& state, uint32_t slot, std::ostream& out) {
+    const auto& game = state.game;
+    const auto& own = game.players[game.local_seat];
+    const KingdomsPlayer* next = nullptr;
+    const KingdomsPlayer* lowest = nullptr;
+    for (const auto& seat : game.players) {
+        if (!seat.occupied || &seat == &own || seat.index >= OA_KINGDOMS_PLAYER_COUNT)
+            continue;
+        if (!lowest || seat.directplay_id < lowest->directplay_id)
+            lowest = &seat;
+        if (seat.directplay_id > own.directplay_id &&
+            (!next || seat.directplay_id < next->directplay_id))
+            next = &seat;
+    }
+    if (!next)
+        next = lowest;
+    if (!next || !next->units_begin || next->units_begin > next->units_end ||
+        next->units_end >= state.slots.size())
+        return false;
+    const auto& script = state.load.script_hooks.owner;
+    const auto* info = script.player_info(script.context, *next);
+    if (!info || info->side >= game.side_count)
+        return false;
+    const auto type = script.type_id(script.context, game.sides[info->side].commander);
+    // A remote unit's health comes from its owner's state stream, so only
+    // the unit's presence is checked here.
+    for (uint32_t i = next->units_begin; i <= next->units_end; ++i) {
+        auto& target = state.slots[i];
+        if ((target.flags & OA_KINGDOMS_UNIT_ALIVE) && !(target.flags & OA_KINGDOMS_UNIT_DYING) &&
+            target.slot_index == i && target.seat_byte == next->index && target.type_index == type)
+            return issue_ground_order(
+                state,
+                slot,
+                {target.pos_x, target.pos_y, target.pos_z},
+                out,
+                {},
+                nullptr,
+                attack_mode,
+                &target
+            );
+    }
+    return false;
+}
+
+std::string
+report_network_starts(Setup& setup, std::span<const NetworkSeat> seats, std::ostream& out) {
+    constexpr int32_t fixed_scale = 65536;
+    for (const auto& row : seats) {
+        const auto& player = setup.game.players[row.index];
+        const int32_t number = player.roster_flag;
+        sim::map::CellPoint point{};
+        if (!scenario::sim_marker_point(setup.markers, point, number))
+            return "Missing or invalid StartPos" + std::to_string(number + 1) + ".";
+        out << "Seat " << +player.index << " ("
+            << (player.status == tick::seat_mode_local ? "local" : "remote") << ", " << row.side
+            << "), slots " << player.units_begin << '-' << player.units_end << ": StartPos"
+            << number + 1 << " " << point.x / fixed_scale / scale << ','
+            << point.z / fixed_scale / scale << " cells, raw XZ " << point.x << ',' << point.z
+            << ", definition " << row.definition << " #" << row.type << ", max health "
+            << row.max_health << '\n';
+    }
+    return {};
+}
+
+std::size_t advance_match(Setup& state, std::size_t count, tick::ReplayOutput output) {
+    const tick::TickRecords records{&state.env, &state.walk, &state.queue, &state.sight};
+    auto& game = state.game;
+    std::size_t done = 0;
+    while (done < count && state.load_failure.empty() && game.finish_clock < 0) {
+        // One startup frame is two steps. The sight pass runs after the frame.
+        const auto room = count - done;
+        const auto batch = room < 2 ? room : static_cast<std::size_t>(2);
+        const auto uploads = state.ground_uploads;
+        const bool time_frame = state.castle_check && output == tick::ReplayOutput::desktop;
+        const auto began_cpu = time_frame ? process_cpu_microseconds() : std::nullopt;
+        const auto began_wall = std::chrono::steady_clock::now();
+        const auto ran = tick::pump_match_ticks(
+            game,
+            state.clock,
+            state.speed,
+            records,
+            state.hooks,
+            batch,
+            output,
+            state.room || state.recorded ? tick::ReplaySession::network
+                                         : tick::ReplaySession::local,
+            {.quiet = static_cast<uint8_t>(!state.presenting)}
+        );
+        if (ran == 0)
+            break;
+        if (time_frame) {
+            // This pump simulated its ticks and drew the software battle view.
+            // The sample is this process's own processor time, so another job on
+            // the machine does not add to it. frame_microseconds is a frame whose
+            // terrain is already cached, so a pump that uploaded sections is the
+            // cold view, not that sample. When the processor time cannot be read,
+            // the wall time is kept: a missing counter must not record zero and
+            // pass the ceiling.
+            const auto ended_cpu = process_cpu_microseconds();
+            uint64_t us = 0;
+            if (began_cpu && ended_cpu && *ended_cpu >= *began_cpu) {
+                us = *ended_cpu - *began_cpu;
+            } else {
+                const auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(
+                    std::chrono::steady_clock::now() - began_wall
+                );
+                us = static_cast<uint64_t>(elapsed.count());
+            }
+            if (state.ground_uploads == uploads) {
+                ++state.cached_pumps;
+                if (us > state.slowest_tick_us)
+                    state.slowest_tick_us = us;
+            } else if (us > state.slowest_cold_us) {
+                state.slowest_cold_us = us;
+            }
+            note_castle_picture(state);
+        }
+        done += ran;
+        if (state.brain_match) {
+            brain_match_note(state.brain_match.get(), game.sim_tick);
+            if (brain_match_ended(state.brain_match.get()))
+                break;
+        }
+    }
+    return done;
+}
+
+void report_loading_players(const formats::gui::Widget& panel, std::ostream& out) {
+    const auto captions = [&](std::string_view column) {
+        std::vector<std::string> rows;
+        for (const auto& child : panel.children)
+            if (child.enabled && child.name.text.starts_with(column) && !child.texts.empty())
+                rows.push_back(child.texts.front().text.text);
+        return rows;
+    };
+    const auto names = captions("PlayerName");
+    const auto loaded = captions("PlayerPercent");
+    out << "Loading screen players:";
+    for (std::size_t row = 0; row != std::min(names.size(), loaded.size()); ++row)
+        if (!names[row].empty())
+            out << ' ' << names[row] << ' ' << loaded[row];
+    out << '\n';
+}
+
+std::string check_recorded_names(Setup& setup, const session::demo::Watch& watch) {
+    const auto& types = setup.types.units;
+    std::vector<records::UnitName> names(types.size() - 1);
+    std::ranges::transform(types | std::views::drop(1), names.begin(), [](const auto& type) {
+        records::UnitName name{};
+        base::text::copy_terminated(name.text, type.stem);
+        return name;
+    });
+    std::array<KingdomsNetPlayerSetup, OA_KINGDOMS_PLAYER_COUNT> seats{};
+    records::UnitNameExchange exchange{setup.delivery, setup.selected.header, seats};
+    exchange.storage[0] = names;
+    exchange.list.names[0].names_begin = 1;
+    exchange.list.names[0].names_end = static_cast<uint32_t>(names.size()) + 1;
+    if (records::net_checksum_unit_names(exchange, 0) != watch.names_checksum)
+        return "The recording was played with other unit files than this installation's.";
+    return {};
+}
+
+} // namespace match_calls
+
+bool has_live_commander(
+    const KingdomsPlayer& seat, std::span<const KingdomsUnit> slots, uint32_t type
+) noexcept {
+    return live_type_slot(seat, slots, type) != 0;
+}
+
+} // namespace oa::kingdoms::app

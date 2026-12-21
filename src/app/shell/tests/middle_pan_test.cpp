@@ -5,7 +5,7 @@
 // on; a drag pans while the button is held and stops when it comes up; the
 // view stays still inside the dead zone and reaches the scroll speed past it;
 // with Middle-click pans off, a middle click does nothing and is not swallowed.
-#include "oa/app/middle_pan.hpp"
+#include "oa/app/shell/middle_pan.hpp"
 
 #include <cmath>
 #include <cstdint>

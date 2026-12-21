@@ -7,7 +7,7 @@
 // Invert mouse zoom turns the wheel's zoom round, in and out, a trackpad's
 // fraction of a notch included. Each leaves the other two gestures as they
 // are, and with every switch off nothing changes.
-#include "oa/app/camera_inversion.hpp"
+#include "oa/app/shell/camera_inversion.hpp"
 
 #include "oa/test/check.hpp"
 

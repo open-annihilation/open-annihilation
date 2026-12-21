@@ -319,25 +319,7 @@ std::string Runtime::photo_zoom_reason() const {
 }
 
 void Runtime::snap_photo_zoom_to_far_end() {
-    // A held picture keeps the zoom and the target it was copied with, even
-    // when a failed turned frame leaves the view classic under the hold.
-    if (!photo_mode() || !selected_tnt_ || photo_camera_locked())
-        return;
-    const std::array<float, 2> offered = photo_zoom_limits();
-    const float least = offered[0];
-    // Already within the offer: a wheel zoom still eases. Only a zoom the
-    // tier in use no longer draws is taken there before the frame.
-    if (!(match_zoom_ < least))
-        return;
-    match_zoom_target_ = least;
-    const auto wide = static_cast<float>(match_layout_.battlefield_width());
-    const auto high = static_cast<float>(match_layout_.battlefield_height());
-    zoom_focus_ = {
-        false,
-        static_cast<float>(match_layout_.left) + wide / 2.0F,
-        static_cast<float>(match_layout_.top) + high / 2.0F
-    };
-    zoom_view_about(least, static_cast<double>(wide) / 2.0, static_cast<double>(high) / 2.0);
+    camera_->take_offered_zoom();
 }
 
 void Runtime::clear_match_hover() noexcept {

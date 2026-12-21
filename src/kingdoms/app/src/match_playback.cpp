@@ -1,0 +1,167 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Playing a recorded match: its orders and packets, tick by tick.
+
+#include "match_setup.hpp"
+
+namespace oa::kingdoms::app {
+
+namespace {
+
+/// Tests whether a recorded record names units the battle can hold. A hit must
+/// name a slot of a seated player, and a placement a free slot of its sender's.
+bool playable_record(const Setup& state, std::span<const uint8_t> bytes, uint32_t from) {
+    constexpr uint8_t placement = 0x06, hit = 0x08;
+    const auto holds = [](const KingdomsPlayer& seat, uint32_t slot) {
+        return seat.occupied && slot >= seat.units_begin && slot <= seat.units_end;
+    };
+    if (bytes.front() == hit) {
+        sim::combat::HitRecord record{};
+        std::memcpy(&record, bytes.data(), std::min(bytes.size(), sizeof record));
+        return std::ranges::any_of(state.game.players, [&](const KingdomsPlayer& seat) {
+            return holds(seat, record.target);
+        });
+    }
+    if (bytes.front() != placement)
+        return true;
+    units::UnitSpawnMessage spawn{};
+    std::memcpy(&spawn, bytes.data(), std::min(bytes.size(), sizeof spawn));
+    return spawn.type && spawn.type < state.env.def_count &&
+           std::ranges::any_of(
+               state.game.players,
+               [&](const KingdomsPlayer& seat) {
+                   return seat.directplay_id == from && holds(seat, spawn.slot);
+               }
+           ) &&
+           !(state.slots.at(spawn.slot).flags & OA_KINGDOMS_UNIT_ALIVE);
+}
+
+/// Applies the records due by this tick, then holds the battle once the last
+/// one has been played.
+void play_recorded_tick(void* owner) {
+    auto& active = match(owner);
+    auto& playback = *active.recorded;
+    if (!active.load_failure.empty())
+        return;
+    const bool ended = playback.ended();
+    records::net_dispatch_records(active.session);
+    if (active.session.malformed && active.load_failure.empty())
+        active.load_failure = "a recorded game record";
+    // The player's machine had stopped sending, so no record ends their units.
+    for (int seat; (seat = playback.next_departure(active.game.sim_tick)) >= 0;)
+        sim::combat::sim_destroy_player_units(active.announcements, static_cast<uint8_t>(seat + 1));
+    playback.release_ended_players(active.game);
+    if (ended || !playback.ended())
+        return;
+    leader_board_hooks(active).announce(owner, "The recording has ended.");
+    active.game.pause_bit |= OA_KINGDOMS_PAUSE_BIT;
+    *active.report << "Recording ended at tick " << active.game.sim_tick << ", " << playback.taken()
+                   << " records played.\n";
+    for (const auto& seat : active.game.players)
+        if (seat.occupied && seat.index != active.game.local_seat)
+            *active.report << "Recorded player " << seat.name << " ended with " << seat.kills
+                           << " kills, " << seat.losses << " losses, score " << seat.score << ".\n";
+    *active.report << unit_digest(active) << '\n';
+    // A run counted in ticks lists its units once it has stopped.
+    if (active.presenting && !report_units(active, "WATCH", *active.report))
+        active.load_failure = "a recorded unit";
+}
+
+} // namespace
+
+namespace match_calls {
+
+void fill_battle_issue_tables(Setup& active) {
+    auto& view = active.battle;
+    auto& env = active.env;
+    view.tables.units = env.units;
+    view.tables.unit_count = static_cast<uint32_t>(env.unit_count);
+    view.tables.definitions = env.defs;
+    view.tables.definition_count = static_cast<uint32_t>(env.def_count);
+    view.tables.hot_ids = active.hot.data();
+    view.tables.hot_capacity = static_cast<uint32_t>(active.hot.size());
+    view.tables.plots = active.radar.data();
+    view.tables.plot_capacity = static_cast<uint32_t>(active.radar.size());
+}
+
+void bind_playback(Setup& setup) {
+    auto& hooks = setup.hooks;
+    hooks.send_ping = [](void*) {};
+    hooks.sync_object = [](void*, int32_t) {};
+    hooks.dispatch_records = play_recorded_tick;
+    setup.game.send_enable |= OA_KINGDOMS_SEND_ENABLE;
+    setup.delivery.hooks.send =
+        [](oa::netgame::session::Session*, uint32_t, uint32_t, const uint8_t*, uint32_t) noexcept {
+            return uint32_t{};
+        };
+    setup.delivery.hooks.directed = [](void*, uint32_t, uint32_t, std::span<const uint8_t>) {
+        return uint32_t{};
+    };
+    constexpr std::size_t reply_bytes = 256;
+    setup.recorded_packet.resize(std::max(setup.recorded->watch().largest, reply_bytes));
+    setup.session.packet = setup.recorded_packet;
+    auto& events = setup.session.hooks;
+    events.receive = [](void* owner,
+                        std::span<uint8_t> packet,
+                        KingdomsNetSession& network,
+                        records::SessionNotice&) -> size_t {
+        auto& active = match(owner);
+        if (!active.load_failure.empty())
+            return 0;
+        const auto& watcher = active.game.players[active.game.local_seat];
+        const auto size =
+            active.recorded->receive(active.game.sim_tick, packet, network, watcher.directplay_id);
+        if (size && !playable_record(active, packet.first(size), network.receive_from)) {
+            active.load_failure = "a recorded game record";
+            return {};
+        }
+        return size;
+    };
+    events.tick = [](void* owner) { return match(owner).game.sim_tick; };
+    events.groups = [](void*) {};
+    events.timeout = [](void*) {};
+    // The recorded speed changes how fast a player sees the ticks pass. A run
+    // that steps by frames or ticks has no such clock and stays at normal speed.
+    events.speed = [](void* owner, uint8_t speed, int32_t) {
+        auto& active = match(owner);
+        if (!active.display_clock)
+            return;
+        records::net_send_speed(active.delivery, active.speed, speed, false, speed_hooks(active));
+        *active.report << "Game speed " << active.speed.target << " at tick "
+                       << active.game.sim_tick << ".\n";
+    };
+    events.state = [](void* owner, KingdomsPlayer& sender, std::span<const uint8_t> bytes) {
+        auto& active = match(owner);
+        if (active.load_failure.empty() &&
+            netgame::match_status::net_apply_unit_state(
+                active.env, &sender, bytes, active.rules, owner_stream(active)
+            ) != oa::netgame::WireError::ok)
+            active.load_failure = "a recorded unit state";
+    };
+    events.placement = [](void* owner, std::span<const uint8_t> bytes, KingdomsPlayer& sender) {
+        auto& active = match(owner);
+        records::wire::PlayerStatus message{};
+        std::memcpy(&message, bytes.data(), sizeof message);
+        // The players answered each other when the game was played. An answer
+        // from the watcher would hold the sender's score at its present value.
+        message.request = 0;
+        records::StatusSession status{
+            active.delivery, std::span(active.info).first<OA_KINGDOMS_PLAYER_COUNT>()
+        };
+        const auto seats = victory_seats(active);
+        records::net_handle_player_status(
+            status, message, &sender, {current_victory(active), active.selected.header, seats, {}}
+        );
+    };
+    events.tile = [](void* owner, uint16_t x, uint16_t z, int32_t reclaim) {
+        sim::features::net_apply_map_tile_action(match(owner).feature_events, x, z, reclaim);
+    };
+    events.remove_tile = [](void* owner, uint16_t x, uint16_t z, int32_t received) {
+        sim::features::net_send_map_tile_action(match(owner).feature_events, x, z, received);
+    };
+}
+
+} // namespace match_calls
+
+} // namespace oa::kingdoms::app

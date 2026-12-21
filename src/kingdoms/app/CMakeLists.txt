@@ -22,7 +22,19 @@ target_sources(oa-kingdoms-app PRIVATE src/runtime_startup.cpp src/runtime_prese
   src/runtime_endgame.cpp src/runtime_recordings.cpp src/runtime_netgame.cpp
   src/runtime_play_host.cpp src/runtime_touch.cpp src/runtime_pad.cpp src/runtime_language.cpp
   src/runtime_map_side_check.cpp)
-target_sources(oa-kingdoms-app PRIVATE src/game_sound.cpp src/menu_panels.cpp src/room_chat.cpp src/lan.cpp src/campaign.cpp src/campaign_restore.cpp src/campaign_save.cpp src/cinema.cpp src/loading.cpp src/terrain.cpp src/skirmish.cpp src/match_terrain.cpp
+# The battle's own jobs: match_*.cpp binds the simulation, and each runtime_*.cpp
+# does the job of the other game's file of that name.
+target_sources(oa-kingdoms-app PRIVATE src/match_setup.cpp src/match_story.cpp src/match_load.cpp
+  src/match_unit_hooks.cpp src/match_models.cpp src/match_sound.cpp src/match_ground.cpp
+  src/match_paths.cpp src/match_orders.cpp src/match_construction.cpp src/match_ground_order.cpp
+  src/match_owner_stream.cpp src/match_death.cpp src/match_victory.cpp src/match_playback.cpp
+  src/match_start.cpp src/match_sides.cpp src/match_live.cpp src/runtime_effects.cpp
+  src/runtime_radar.cpp src/runtime_pointer_roles.cpp src/runtime_match_render.cpp
+  src/runtime_order_overlays.cpp src/runtime_hud.cpp src/runtime_messages.cpp
+  src/runtime_console.cpp src/runtime_saveload.cpp src/runtime_loading.cpp
+  src/runtime_checks.cpp src/runtime_pointer.cpp src/runtime_hotkeys.cpp
+  src/runtime_match_view.cpp src/runtime_mutators.cpp)
+target_sources(oa-kingdoms-app PRIVATE src/game_sound.cpp src/menu_panels.cpp src/room_chat.cpp src/lan.cpp src/campaign.cpp src/campaign_restore.cpp src/campaign_save.cpp src/cinema.cpp src/loading.cpp src/terrain.cpp src/match_terrain.cpp
   src/saved_units.cpp src/gauge_images.cpp src/seat_picture.cpp src/match_types.cpp src/match_motion.cpp src/match_trace.cpp
   src/leader_board.cpp src/widget_desk.cpp src/diplomacy.cpp src/match_display.cpp src/match_picture.cpp src/match_walk.cpp src/match_keys.cpp src/map_features.cpp src/match_shroud.cpp src/match_radar.cpp)
 target_sources(oa-kingdoms-app PRIVATE src/match_end.cpp src/result_room.cpp
@@ -428,6 +440,13 @@ if(BUILD_TESTING)
   if(OA_BUILD_PLATFORM)
     set(oa_kingdoms_app_test_pattern oa-app-shell-render-host oa-app-render-pattern)
     target_link_libraries(oa-kingdoms-app-resume-match-test PRIVATE ${oa_kingdoms_app_test_pattern})
+    # check_match shares a file with the runtime's start, which reaches the
+    # window, so a test that reaches the battle or its terrain links it as well.
+    foreach(oa_battle_test map-side match-motion owner-stream-flyer mirror-stop capture playback
+        lan-room lan-control match-display battle-picture)
+      target_link_libraries(oa-kingdoms-app-${oa_battle_test}-test PRIVATE
+        ${oa_kingdoms_app_test_pattern})
+    endforeach()
     # start_from_command_line pulls the shell renderer. Its pattern picture is a
     # separate archive, so the linker has to see the two together. A linker that
     # walks each archive once keeps the pair in a rescan group. A linker with no

@@ -11,7 +11,7 @@
 #include "full_presentation.hpp"
 #include "photo_state.hpp"
 
-#include "oa/app/middle_pan.hpp"
+#include "oa/app/shell/middle_pan.hpp"
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/present/photo/photo_poster.hpp"
 #include "oa/present/world_renderer.hpp"
