@@ -131,6 +131,8 @@ and the picture (`draw`), and opens the Library or Settings when they ask.
 |---|---|---|
 | `classic_fonts` | the game's own fonts for the Classic look | its two dialog fonts |
 | `play_sound` | the game's sound when a screen opens or is cancelled | `play_ui_sound` with "Options" and "Previous" |
+| `library_facts` | the base the packages name, the mod being played, the stored content choice and the recordings folder | `fill_library_facts` |
+| `library_facts_generation` | a count that moves when those facts would | the offered-mod generation plus the content service's |
 | `screen_registry` | the kit screens the layer opens by name | `screens_` |
 | `keep_own_screens` | the screens on the layer only this game has | Enhanced Skirmish |
 | `automation_controls` | the controls the focus ring is drawn on | `automation::collect_controls` |
@@ -152,7 +154,8 @@ header says the rest.
 | `open_folder` | the system's file manager |
 | `mod_options_offered`, `mod_options` | the profile of the mod being played |
 | `follow_language_fonts` | the language packs |
-| `open_library`, `library_mark`, `library_update_count`, `game_switch_text`, `game_switch_label` | the Library and the game switch |
+| `open_library`, `library_mark`, `library_update_count`, `game_switch_text` | the shared Library host, for every game |
+| `game_switch_label` | the short name drawn on the game switch, `TA:K` over Total Annihilation |
 | `connection_badge` | the automation endpoint's connection |
 | `forget_room_reads`, `keep_setup_screens`, `keep_room_screens` | the interface's own screens over a setup or a network room |
 

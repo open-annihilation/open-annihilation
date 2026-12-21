@@ -6,9 +6,9 @@ a stack of screens above the game's picture, hands them the input, lays them
 out at the window's density and Interface size, and draws them. It brings
 Settings, notices, questions, the UI kit gallery, Arrange overlays, the OA
 buttons of the main menu and of the in-match menu, the presence badges, the
-badge of an automation client and the keyboard's focus ring. The Library, the
-key editor and the other screens the engine's runtime keeps are pushed onto it
-from outside.
+badge of an automation client and the keyboard's focus ring. The Library is
+a screen of the layer. The key editor and the other screens the engine's
+runtime keeps are pushed onto it from outside.
 
 It knows no game. It reaches the game through a `GameSurface` and the engine
 through an `EngineServices`, the two records of

@@ -51,14 +51,6 @@ static_assert(renderer::menu_picture_height == kCanvasHeight);
 /// The button overlay's z: under the extensions' overlays, which draw over
 /// the button and see input before it.
 constexpr int16_t kButtonOverlayZ = -100;
-/// The front end's clock, in units a second (Runtime::match_clock_scale).
-constexpr uint32_t kMenuClockHz = 30;
-/// How long one place of the Library button's spinner stays lit, in those
-/// units. Eight places are one turn of kit::refresh_revolution_ms, so the
-/// rate follows the clock and not the frame rate.
-constexpr uint32_t kSpinnerUnitsPerPlace = kit::refresh_revolution_ms * kMenuClockHz / 1000u /
-                                           static_cast<uint32_t>(kit::oa_button_spinner_places);
-static_assert(kSpinnerUnitsPerPlace == 6u);
 /// The sound Settings plays as it opens on the main menu.
 constexpr std::string_view kOpenSound = "Options";
 
@@ -127,25 +119,8 @@ int Runtime::EngineSettingsMenuHost::button_event(ScreenContext* context, void*)
 
 kit::OaButtonMark Runtime::EngineSettingsMenuHost::library_mark(Runtime& runtime) {
     LibraryHost& shown = runtime.library_host();
-    if (!shown.refreshed)
-        shown.rebuild(runtime);
-    // Every package the player has added: mods, map packs, language packs
-    // and downloaded expansions. The base game and the built-in languages
-    // are left out, and a map pack counts once.
-    const std::size_t packages = oa::ui::library::added_package_count(shown.model.inputs);
-    kit::OaButtonMark mark;
-    mark.dot = runtime.library_update_count() > 0;
-    // A fetch that has not yet produced a list has no number to show. Once
-    // a list is in, a later fetch keeps that number: the spinner stops.
-    const bool arriving = shown.model.inputs.checking && shown.model.inputs.list_age_seconds < 0;
-    if (!shown.refreshed || arriving) {
-        mark.corner = kit::OaButtonCorner::spinner;
-        mark.turn = runtime.frontend_tick() / kSpinnerUnitsPerPlace;
-        return mark;
-    }
-    mark.corner = kit::OaButtonCorner::count;
-    mark.count = packages;
-    return mark;
+    shown.screen.tick = runtime.frontend_tick();
+    return oa::ui::oa_layer::library_mark(&shown.screen);
 }
 
 void Runtime::EngineSettingsMenuHost::button_draw(ScreenContext* context, void*) {

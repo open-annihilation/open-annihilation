@@ -1,0 +1,382 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The Library's screen (library_screen.hpp). It calls the Library's own
+// functions for layout, drawing and input, and the host's callbacks for
+// what only the running game can do.
+
+#include "oa/ui/oa_layer/library_screen.hpp"
+
+#include "oa/data/languages/interface_text.hpp"
+#include "oa/ui/key_bindings/dispatcher.hpp"
+#include "oa/ui/kit/input.hpp"
+#include "oa/ui/kit/layout.hpp"
+#include "oa/ui/library/library.hpp"
+#include "oa/ui/library/screen.hpp"
+#include "oa/ui/settings/settings.hpp"
+
+#include <span>
+
+#include <SDL3/SDL.h>
+
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace oa::ui::oa_layer {
+
+namespace kit = oa::ui::kit;
+namespace library = oa::ui::library;
+
+void open_library(void* raw, std::optional<library::Tab> tab) {
+    if (raw == nullptr)
+        return;
+    auto& host = *static_cast<LibraryHost*>(raw);
+    OaLayer* layer = host.layer;
+    if (layer == nullptr)
+        return;
+    const library::Tab shown = tab.value_or(library::Tab::games);
+    const oa::app::GamePlace where = layer->place();
+    const bool menu = layer->game_.game_menu_shown != nullptr &&
+                      layer->game_.game_menu_shown(layer->game_.context);
+    const bool modal = layer->game_.game_modal_shown != nullptr &&
+                       layer->game_.game_modal_shown(layer->game_.context);
+    const bool paused = where == oa::app::GamePlace::match && menu && shown == library::Tab::games;
+    if (modal || layer->screen_fonts() == nullptr)
+        return;
+    if (!paused && host.blocked != nullptr && host.blocked(host.context))
+        return;
+    if (!paused && where != oa::app::GamePlace::main_menu)
+        return;
+    if (host.prepare != nullptr)
+        host.prepare(host.context, host, paused);
+    host.model.inputs.games = oa::ui::settings::current_games();
+    host.model.inputs.games.only_section = paused;
+    host.model.inputs.in_match = paused;
+    if (layer->find(library_screen_name) != nullptr) {
+        layer->return_to(library_screen_name);
+        host.state.details_page = false;
+        library::close_details(host.model);
+        library::set_tab(host.model, shown);
+        library::focus_tab_search(host.model, host.state);
+    } else {
+        host.state = {};
+        library::set_query(host.model, {});
+        library::close_details(host.model);
+        library::set_tab(host.model, shown);
+        library::focus_tab_search(host.model, host.state);
+        layer->push(std::make_unique<LibraryScreen>(host));
+    }
+    ++host.model_revision;
+    FrontButtons& button = layer->front_buttons();
+    button.button_hovered = false;
+    button.button_pressed = false;
+    button.switch_hovered = false;
+    button.switch_pressed = false;
+    layer->play_sound(oa::app::LayerSound::open);
+}
+
+kit::OaButtonMark library_mark(void* raw) {
+    if (raw == nullptr)
+        return {};
+    auto& host = *static_cast<LibraryHost*>(raw);
+    if (!host.refreshed && host.rebuild != nullptr)
+        host.rebuild(host.context, host);
+    kit::OaButtonMark mark;
+    mark.dot = host.update_count > 0;
+    // A fetch that has not yet produced a list has no number to show. Once
+    // a list is in, a later fetch keeps that number.
+    const bool arriving = host.model.inputs.checking && host.model.inputs.list_age_seconds < 0;
+    if (!host.refreshed || arriving) {
+        mark.corner = kit::OaButtonCorner::spinner;
+        // One place of the spinner stays lit for 6 ticks.
+        mark.turn = host.tick / 6u;
+        return mark;
+    }
+    mark.corner = kit::OaButtonCorner::count;
+    mark.count = library::added_package_count(host.model.inputs);
+    return mark;
+}
+
+std::size_t library_update_count(void* raw) {
+    if (raw == nullptr)
+        return 0;
+    return static_cast<const LibraryHost*>(raw)->update_count;
+}
+
+std::string game_switch_text(void* raw) {
+    if (raw == nullptr)
+        return {};
+    const LibraryHost& host = *static_cast<const LibraryHost*>(raw);
+    if (host.layer == nullptr)
+        return {};
+    std::string base;
+    if (host.layer->game_.library_facts != nullptr) {
+        oa::app::LibraryFacts facts;
+        host.layer->game_.library_facts(host.layer->game_.context, facts);
+        base = std::string(facts.base_game);
+    }
+    const char* menu =
+        base.empty() || base == library::supported_base ? "oa_ta_main_menu" : "mainmenu";
+    const oa::ui::settings::Screen opened =
+        oa::ui::settings::open_menu(menu, oa::ui::settings::current_request());
+    if (opened.control_count <= 0)
+        return {};
+    const char* key = opened.controls.front().label_key;
+    if (key == nullptr || key[0] == '\0')
+        return {};
+    return std::string(oa::data::languages::interface_text(key));
+}
+
+LayerPlacement LibraryScreen::placement(const LayerView& view) const {
+    if (host_ == nullptr || host_->layer == nullptr)
+        return {};
+    const oa::app::GamePlace where = host_->layer->place();
+    if (!view.match && where != oa::app::GamePlace::main_menu)
+        return {};
+    const kit::Point size = library::window_size(view.frame);
+    return centred_placement(view, size.x, size.y);
+}
+
+void LibraryScreen::lay_out(const LayerView& view) {
+    if (laid_out_ && view.frame.area.width == frame_.area.width &&
+        view.frame.area.height == frame_.area.height &&
+        view.frame.size_class == frame_.size_class &&
+        view.frame.scale_percent == frame_.scale_percent)
+        return;
+    frame_ = view.frame;
+    laid_out_ = true;
+    relay_out();
+}
+
+void LibraryScreen::draw(const kit::Canvas& canvas) const {
+    if (host_ != nullptr && host_->model_revision != seen_model_)
+        const_cast<LibraryScreen*>(this)->relay_out();
+    kit::Canvas drawn = canvas;
+    if (host_ != nullptr && host_->layer != nullptr)
+        drawn.icon = host_->layer->front_buttons().mods_icon();
+    library::draw_library(drawn, list_);
+}
+
+LayerAnswer LibraryScreen::pointer(
+    oa::app::ScreenInputKind kind, uint8_t button, kit::Point at, int32_t finger_reach
+) {
+    return pointer_with_clicks(kind, button, at, finger_reach, 1, 0);
+}
+
+LayerAnswer LibraryScreen::pointer_with_clicks(
+    oa::app::ScreenInputKind kind,
+    uint8_t button,
+    kit::Point at,
+    int32_t finger_reach,
+    uint8_t /*clicks*/,
+    uint16_t modifiers
+) {
+    if (host_ == nullptr)
+        return LayerAnswer::none;
+    library::PointerKind moved = library::PointerKind::move;
+    if (kind == oa::app::ScreenInputKind::pointer_down)
+        moved = library::PointerKind::down;
+    else if (kind == oa::app::ScreenInputKind::pointer_up)
+        moved = library::PointerKind::up;
+    else if (kind != oa::app::ScreenInputKind::pointer_move)
+        return LayerAnswer::none;
+    if (moved != library::PointerKind::move) {
+        host_->state.row_pick = (modifiers & SDL_KMOD_SHIFT) != 0 ? library::ReplayPick::extend
+                                : (modifiers & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) != 0
+                                    ? library::ReplayPick::toggle
+                                    : library::ReplayPick::only;
+    }
+    return apply(
+        library::library_pointer(host_->model, host_->state, list_, moved, button, at, finger_reach)
+    );
+}
+
+LayerAnswer LibraryScreen::key(kit::Key pressed, uint32_t /*sdl_key*/) {
+    if (host_ == nullptr)
+        return LayerAnswer::none;
+    return apply(library::library_key(host_->model, host_->state, list_, pressed));
+}
+
+LayerAnswer LibraryScreen::shortcut(uint32_t /*sdl_key*/, uint16_t /*modifiers*/) {
+    if (host_ == nullptr || host_->layer == nullptr)
+        return LayerAnswer::pass;
+    namespace bindings = oa::ui::key_bindings;
+    const std::span<const bindings::ActionEvent> events = host_->layer->action_events();
+    if (const bindings::ActionEvent* settings_action =
+            bindings::fired_action(events, "ui.settings");
+        settings_action != nullptr && settings_action->phase == bindings::Phase::pressed)
+        return apply({.action = library::Action::settings, .redraw = true});
+    if (bindings::fired_action(events, "ui.screen-refresh") != nullptr) {
+        if (!library::can_check_now(host_->model))
+            return LayerAnswer::none;
+        return apply({.action = library::Action::check_now, .redraw = true});
+    }
+    std::optional<library::ScreenCommand> command;
+    if (const bindings::ActionEvent* find = bindings::fired_action(events, "ui.screen-find");
+        find != nullptr) {
+        const bool typed_slash = find->chord.kind == bindings::TriggerKind::character &&
+                                 find->chord.character == U'/' && find->chord.modifiers == 0;
+        if (!(typed_slash && library::focused_field(host_->state, list_)))
+            command = library::ScreenCommand::find;
+    }
+    if (!command) {
+        if (bindings::fired_action(events, "ui.screen-next-tab") != nullptr)
+            command = library::ScreenCommand::next_tab;
+        else if (bindings::fired_action(events, "ui.screen-previous-tab") != nullptr)
+            command = library::ScreenCommand::previous_tab;
+    }
+    if (!command)
+        return LayerAnswer::pass;
+    return apply(library::library_command(host_->model, host_->state, list_, *command));
+}
+
+LayerAnswer LibraryScreen::pad_action(oa::ui::pad_controls::Action action) {
+    if (host_ == nullptr)
+        return LayerAnswer::pass;
+    std::optional<library::ScreenCommand> command;
+    switch (action) {
+    case oa::ui::pad_controls::Action::library_search:
+        command = library::ScreenCommand::find;
+        break;
+    case oa::ui::pad_controls::Action::focus_next:
+        command = library::ScreenCommand::next_tab;
+        break;
+    case oa::ui::pad_controls::Action::focus_previous:
+        command = library::ScreenCommand::previous_tab;
+        break;
+    case oa::ui::pad_controls::Action::back:
+        command = library::ScreenCommand::back;
+        break;
+    case oa::ui::pad_controls::Action::library_action:
+        command = library::ScreenCommand::first_action;
+        break;
+    default:
+        return LayerAnswer::pass;
+    }
+    return apply(library::library_command(host_->model, host_->state, list_, *command));
+}
+
+LayerAnswer LibraryScreen::pad_stick(float notches) {
+    if (host_ == nullptr)
+        return LayerAnswer::none;
+    return apply(library::library_stick(host_->model, host_->state, list_, notches));
+}
+
+LayerAnswer LibraryScreen::wheel(kit::Point at, float notches) {
+    if (host_ == nullptr)
+        return LayerAnswer::none;
+    return apply(library::library_wheel(host_->model, host_->state, list_, at, notches));
+}
+
+LayerAnswer LibraryScreen::text(std::string_view utf8) {
+    if (host_ == nullptr)
+        return LayerAnswer::none;
+    return apply(library::library_text(host_->model, host_->state, list_, utf8));
+}
+
+std::optional<kit::Rect> LibraryScreen::text_field() const {
+    if (host_ == nullptr)
+        return std::nullopt;
+    return library::focused_field(host_->state, list_);
+}
+
+kit::Interaction LibraryScreen::interaction() const {
+    if (host_ == nullptr)
+        return {};
+    return host_->state.interaction;
+}
+
+LayerAnswer LibraryScreen::tick() {
+    if (host_ == nullptr || host_->layer == nullptr)
+        return LayerAnswer::close;
+    const oa::app::GamePlace where = host_->layer->place();
+    const bool menu = host_->layer->game_.game_menu_shown != nullptr &&
+                      host_->layer->game_.game_menu_shown(host_->layer->game_.context);
+    const bool paused = where == oa::app::GamePlace::match && menu;
+    if ((where != oa::app::GamePlace::main_menu && !paused) ||
+        host_->model.inputs.games.only_section != paused)
+        return LayerAnswer::close;
+    bool moved = false;
+    if (!host_->model.details_open && host_->state.details_page) {
+        host_->state.details_page = false;
+        host_->state.menu = library::MenuKind::none;
+        moved = true;
+    }
+    const auto now = static_cast<uint32_t>(SDL_GetTicks());
+    uint32_t elapsed = 0;
+    if (refresh_clock_started_)
+        elapsed = now - refresh_clock_ms_;
+    refresh_clock_ms_ = now;
+    refresh_clock_started_ = true;
+    const std::vector<library::Registry>& registries = host_->model.inputs.registries;
+    std::vector<library::RegistryPulse> pulses;
+    pulses.reserve(registries.size());
+    for (const library::Registry& registry : registries)
+        pulses.push_back({registry.id, registry.refreshing, registry.unreachable});
+    const bool marks_moved =
+        library::step_refresh_marks(host_->state, host_->model.inputs.checking, pulses, elapsed);
+    moved = moved || marks_moved;
+    if (host_->model_revision == seen_model_ && !moved)
+        return LayerAnswer::none;
+    relay_out();
+    return LayerAnswer::redraw;
+}
+
+uint64_t LibraryScreen::revision() const {
+    if (host_ != nullptr && host_->model_revision != seen_model_)
+        return revision_ + 1;
+    return revision_;
+}
+
+void LibraryScreen::close(bool /*by_key*/) {
+    if (host_ == nullptr)
+        return;
+    host_->state.drag = {};
+    host_->state.tab_drag = {};
+    host_->state.menu = library::MenuKind::none;
+    if (host_->perform != nullptr)
+        host_->perform(host_->context, *host_, nullptr);
+}
+
+void LibraryScreen::relay_out() {
+    ++revision_;
+    if (host_ == nullptr || host_->layer == nullptr) {
+        list_ = {};
+        return;
+    }
+    const kit::Fonts* fonts = host_->layer->screen_fonts();
+    if (fonts == nullptr) {
+        list_ = {};
+        return;
+    }
+    seen_model_ = host_->model_revision;
+    list_ = library::library_layout(host_->model, host_->state, frame_, *fonts);
+    const kit::ControlId was_focused = host_->state.interaction.focused;
+    const bool was_shown = host_->state.interaction.focus_shown;
+    kit::focus_opened(host_->state.interaction, list_, host_->layer->always_show_focus());
+    if (host_->state.interaction.focused != was_focused ||
+        host_->state.interaction.focus_shown != was_shown)
+        list_ = library::library_layout(host_->model, host_->state, frame_, *fonts);
+    if (host_->show_rows != nullptr)
+        host_->show_rows(host_->context, list_);
+}
+
+LayerAnswer LibraryScreen::apply(const library::ScreenResult& result) {
+    if (host_ == nullptr)
+        return LayerAnswer::none;
+    if (host_->perform == nullptr) {
+        if (!result.redraw)
+            return LayerAnswer::none;
+        relay_out();
+        return LayerAnswer::redraw;
+    }
+    const LayerAnswer answer = host_->perform(host_->context, *host_, &result);
+    if (answer == LayerAnswer::redraw)
+        relay_out();
+    return answer;
+}
+
+} // namespace oa::ui::oa_layer

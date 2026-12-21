@@ -6,9 +6,12 @@
 // come from (LibraryFeed), the pictures it has taken, the updates it keeps
 // for the queue, and its worker (LibraryWork), which finds the installed
 // packages and their updates and reads and fetches the badge pictures off
-// the main thread. The Library itself is a screen of the OA layer
-// (Runtime::LibraryScreen, named library).
+// the main thread. The Library's screen is the layer's
+// (oa::ui::oa_layer::LibraryScreen, named library). This host keeps the
+// feed and writes that screen's model.
 #pragma once
+
+#include "oa/ui/oa_layer/library_screen.hpp"
 
 #include "oa/app/content/downloads.hpp"
 #include "oa/app/content/library.hpp"
@@ -413,8 +416,10 @@ struct Runtime::LibraryReturn {
 /// The Library's host: its model and screen state, its feed, the pictures
 /// it holds, the updates it keeps for the queue and its worker.
 struct Runtime::LibraryHost {
-    /// Makes the host, its worker not started.
-    LibraryHost() = default;
+    /// Makes the host, its worker not started. The model has not been built,
+    /// so the mark is a spinner until rebuild. Defined with the host: a
+    /// constructor here would destroy picture shelves the header only names.
+    LibraryHost();
 
     /// Stops the worker and joins it, within a second even while it fetches.
     ~LibraryHost();
@@ -422,19 +427,22 @@ struct Runtime::LibraryHost {
     LibraryHost(const LibraryHost&) = delete;
     LibraryHost& operator=(const LibraryHost&) = delete;
 
-    oa::ui::library::Library model{};     ///< the Library's model
-    oa::ui::library::ScreenState state{}; ///< its screen's hover, focus, scroll and search
-    LibraryFeed feed{};                   ///< where its inputs come from
-    bool own_feed{true};                  ///< the feed is the runtime's own
-    bool refreshed{};                     ///< the model was built from the feed once
+    /// The screen's model and state. The feed writes `model` here, not into
+    /// a copy of its own. `refreshed` starts false: this host binds rebuild.
+    oa::ui::oa_layer::LibraryHost screen{};
+    oa::ui::library::Library& model{screen.model};
+    oa::ui::library::ScreenState& state{screen.state};
+    bool& refreshed{screen.refreshed};
+    uint64_t& model_revision{screen.model_revision};
+    std::size_t& update_count{screen.update_count};
+    LibraryFeed feed{};  ///< where its inputs come from
+    bool own_feed{true}; ///< the feed is the runtime's own
     /// The Replays rows were put in by a check. Every path that fills the
     /// Replays inputs keeps them, including a rebuild of the Library.
     bool replays_held{};
     uint64_t feed_generation{};    ///< the feed's generation the model was built at
     uint64_t service_generation{}; ///< the content service's generation last searched at
     uint64_t queue_generation{};   ///< the download queue's generation last read
-    uint64_t model_revision{};     ///< counts the model's rebuilds
-    std::size_t update_count{};    ///< the updates that can be installed (update_count)
     /// The pictures taken from the worker, by address: badges and registry
     /// icons. They stay while the host lives.
     std::map<std::string, oa::ui::library::Badge> badges{};

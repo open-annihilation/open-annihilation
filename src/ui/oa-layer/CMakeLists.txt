@@ -11,6 +11,7 @@ if(OA_BUILD_PLATFORM)
     src/arrange.cpp
     src/family_ring.cpp
     src/front_buttons.cpp
+    src/library_screen.cpp
     src/oa_layer.cpp
     src/overlays.cpp
     src/window_placement.cpp)
@@ -21,7 +22,7 @@ if(OA_BUILD_PLATFORM)
     oa-ui-engine-settings oa-ui-frontend-renderer oa-ui-kit oa-ui-pad-controls
     oa-ui-screen-registry oa-platform-text-font SDL3::SDL3
     PRIVATE oa-data-input-actions oa-data-languages oa-platform-shims oa-present oa-present-renderer
-    oa-ui-key-bindings oa-ui-key-editor oa-ui-library oa-ui-paint oa-options)
+    oa-ui-key-bindings oa-ui-key-editor oa-ui-library oa-ui-paint oa-ui-settings oa-options)
 
   if(BUILD_TESTING)
     # The Window size choice, the places of the windows that move (their

@@ -396,8 +396,9 @@ void FrontButtons::draw(artless::Surface* surface) {
     const artless::SourceRect& beside = places.settings;
     keep_button_under(picture, rect, beside);
     const kit::OaButtonMark library_badge =
-        layer_.engine_.library_mark != nullptr ? layer_.engine_.library_mark(layer_.engine_.context)
-                                               : kit::OaButtonMark{};
+        layer_.engine_.library_mark != nullptr
+            ? layer_.engine_.library_mark(layer_.engine_.library_host)
+            : kit::OaButtonMark{};
     const bool covered = layer_.modal_shown(false);
     const auto library_state =
         static_cast<kit::OaButtonState>(button_look(button_hovered, button_pressed, covered));

@@ -545,6 +545,10 @@ Runtime::Runtime(
             prepare_library_map_preview_check();
     }
     phase_began = oa::platform::tick_ms();
+    // The Library's host reads the player's folder, which is known now, and
+    // the checks above have written what this run's folder holds. The layer
+    // was built earlier, so the host hands it the pointer.
+    library_host();
     start_content();
     mark_phase("catalogue and registries", phase_began);
     // The GUI text loops hand characters outside the 8-bit fonts to the

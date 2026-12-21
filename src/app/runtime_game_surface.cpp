@@ -14,6 +14,7 @@
 #include "brain_seats_room.hpp"
 #include "engine_settings_menu_host.hpp"
 #include "engine_settings_state.hpp"
+#include "library_host.hpp"
 #include "oa_layer.hpp"
 
 #include "oa/app/automation/screen.hpp"
@@ -36,6 +37,7 @@
 #include "oa/ui/frontend_multiplayer/screens.hpp"
 #include "oa/ui/frontend_renderer/artless.hpp"
 #include "oa/ui/frontend_renderer/room_parts.hpp"
+#include "oa/ui/oa_layer/library_screen.hpp"
 #include "oa/ui/settings/settings.hpp"
 
 #include <SDL3/SDL.h>
@@ -581,6 +583,14 @@ GameSurface Runtime::game_surface() {
             sound == LayerSound::cancel ? kCancelSound : kOpenSound, 0
         );
     };
+    game.library_facts = [](void* context, LibraryFacts& facts) {
+        runtime_of(context).fill_library_facts(facts);
+    };
+    game.library_facts_generation = [](void* context) {
+        Runtime& runtime = runtime_of(context);
+        return runtime.engine_settings_state().offered_generation +
+               runtime.content_service().generation();
+    };
     game.screen_registry = [](void* context) -> const ScreenRegistry* {
         return &runtime_of(context).screens_;
     };
@@ -731,20 +741,15 @@ EngineServices Runtime::engine_services() {
                                       std::optional<uint64_t>& generation) {
         return runtime_of(context).follow_language_fonts(stack, generation);
     };
-    engine.open_library = [](void* context, std::optional<oa::ui::library::Tab> tab) {
-        runtime_of(context).open_library(tab);
-    };
-    engine.library_mark = [](void* context) {
-        return EngineSettingsMenuHost::library_mark(runtime_of(context));
-    };
-    engine.library_update_count = [](void* context) {
-        return runtime_of(context).library_update_count();
-    };
-    engine.game_switch_text = [](void* /*context*/) {
-        namespace games = oa::ui::settings;
-        const auto menu = games::open_menu("oa_ta_main_menu", games::current_request());
-        return std::string(oa::data::languages::interface_text(menu.controls.front().label_key));
-    };
+    // The host is built once the player's folder is known. Building it here
+    // would read that folder before it exists, and the layer is given the
+    // pointer when the host is built.
+    if (library_)
+        engine.library_host = &library_->screen;
+    engine.open_library = oa::ui::oa_layer::open_library;
+    engine.library_mark = oa::ui::oa_layer::library_mark;
+    engine.library_update_count = oa::ui::oa_layer::library_update_count;
+    engine.game_switch_text = oa::ui::oa_layer::game_switch_text;
     engine.game_switch_label = [](void* /*context*/) { return std::string_view("TA:K"); };
     engine.connection_badge = [](void* /*context*/, bool match_running, bool clock_held) {
         return mcp::connected_badge(match_running, clock_held);

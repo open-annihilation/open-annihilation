@@ -123,8 +123,8 @@ if(BUILD_TESTING AND OA_BUILD_PLATFORM AND TARGET SDL3::SDL3)
   # default. No object of the Total Annihilation runtime is linked.
   add_executable(oa-app-game-surface-test game_surface_test.cpp)
   target_link_libraries(oa-app-game-surface-test PRIVATE oa-ui-oa-layer oa-app-render-pattern
-    oa-ui-engine-settings oa-ui-key-bindings oa-ui-kit oa-ui-library oa-ui-display-layout
-    oa-platform-text-font SDL3::SDL3 oa-test-support oa-options)
+    oa-ui-engine-settings oa-ui-key-bindings oa-ui-kit oa-ui-library oa-ui-settings
+    oa-ui-display-layout oa-platform-text-font SDL3::SDL3 oa-test-support oa-options)
   oa_copy_text_fonts(oa-app-game-surface-test "$<TARGET_FILE_DIR:oa-app-game-surface-test>")
   add_test(NAME app-game-surface COMMAND oa-app-game-surface-test)
   set_tests_properties(app-game-surface PROPERTIES TIMEOUT 120

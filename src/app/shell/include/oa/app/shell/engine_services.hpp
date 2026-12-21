@@ -314,18 +314,27 @@ struct EngineServices {
 
     // -- The Library and the game switch -------------------------------------------------
 
-    /// Opens the Library, at a tab or where it was. Null opens nothing.
+    /// The Library's host (`oa::ui::oa_layer::LibraryHost`). The four members
+    /// below are called with this, not with `context`. Null is no Library,
+    /// and each member then does what a null function does.
+    void* library_host{};
+
+    /// Opens the Library, at a tab or on Games. Called with `library_host`.
+    /// A null function, or a null host, opens nothing.
     void (*open_library)(void* context, std::optional<oa::ui::library::Tab> tab){};
 
-    /// Returns what the OA button wears: the count of added packages, or of
-    /// updates. Null wears nothing.
+    /// Returns what the OA button wears: the count of added packages, a dot
+    /// while updates wait, or a spinner. Called with `library_host`. A null
+    /// function, or a null host, wears nothing.
     oa::ui::kit::OaButtonMark (*library_mark)(void* context){};
 
-    /// Returns how many updates of the player's packages wait. Null is 0.
+    /// Returns how many updates of the player's packages wait. Called with
+    /// `library_host`. A null function, or a null host, is 0.
     std::size_t (*library_update_count)(void* context){};
 
-    /// Returns the words of the button that switches the game. Null is
-    /// empty, and the button is not listed for automation.
+    /// Returns the words of the button that switches the game. Called with
+    /// `library_host`. A null function, or a null host, is empty, and the
+    /// button is not listed for automation.
     std::string (*game_switch_text)(void* context){};
 
     /// Returns the short name of the other game, which is drawn on that

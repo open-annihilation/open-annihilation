@@ -54,6 +54,7 @@
 #include "oa/app/shell/user_folder.hpp"
 #include "oa/data/key_library/library.hpp"
 #include "oa/formats/oakeys/manifest.hpp"
+#include "oa/formats/oamod/package_keys.hpp"
 #include "oa/ui/display_layout.hpp"
 #include "oa/ui/engine_settings/dialog.hpp"
 #include "oa/ui/engine_settings/prompt.hpp"
@@ -2450,6 +2451,12 @@ void Runtime::check_library() {
         require(
             top_is(library_screen_name) && named("oa.library.games.lock"),
             "pause menu did not open locked Games"
+        );
+        // The header names this engine alone, not the text the feed gave.
+        require(
+            library_host().model.inputs.version_text ==
+                "v" + oa::formats::oamod::engine_version_text(content::this_engine_rules().engine),
+            "Games in a match does not show the engine's version"
         );
         const auto install = named("oa.library.games.kingdoms-demo.install");
         require(install && !install->enabled, "a demo can install during a game");

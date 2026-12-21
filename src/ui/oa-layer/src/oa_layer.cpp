@@ -13,6 +13,7 @@
 // arrangement as that window at one pixel per point, with sharper edges.
 
 #include "oa/ui/oa_layer.hpp"
+#include "oa/ui/oa_layer/library_screen.hpp"
 
 #include "oa/present/renderer/render_state.hpp"
 
@@ -2471,6 +2472,8 @@ std::optional<kit::Key> layer_key(uint32_t sdl_key, uint16_t modifiers, bool in_
 
 OaLayer::OaLayer(const GameSurface& game, const EngineServices& engine) noexcept
     : game_(game), engine_(engine) {
+    if (engine_.library_host != nullptr)
+        static_cast<LibraryHost*>(engine_.library_host)->layer = this;
 }
 
 struct OaLayer::RegisteredPrompt {
@@ -2609,7 +2612,7 @@ void OaLayer::play_sound(LayerSound sound) const {
 
 void OaLayer::open_library(oa::ui::library::Tab tab) const {
     if (engine_.open_library != nullptr)
-        engine_.open_library(engine_.context, tab);
+        engine_.open_library(engine_.library_host, tab);
 }
 
 const kit::Fonts* OaLayer::shared_fonts() const {
@@ -3380,7 +3383,9 @@ OaLayer::hand_input(LayerScreen& screen, const LayerView& seen, const ScreenInpu
                     ? engine_.finger_reach(engine_.context, window_per_point * canvas_per_window)
                     : 1;
         }
-        return screen.pointer_with_clicks(input.kind, input.button, point, reach, input.clicks);
+        return screen.pointer_with_clicks(
+            input.kind, input.button, point, reach, input.clicks, input.modifiers
+        );
     }
     case ScreenInputKind::wheel:
         return screen.wheel(point, input.wheel_y);
@@ -5906,10 +5911,10 @@ void OaLayer::automation_controls(std::vector<AutomationControl>& controls) cons
                     add_button(std::move(name), std::move(text), {at.x, at.y, at.width, at.height});
             };
         const kit::OaButtonMark library = engine_.library_mark != nullptr
-                                              ? engine_.library_mark(engine_.context)
+                                              ? engine_.library_mark(engine_.library_host)
                                               : kit::OaButtonMark{};
         const std::size_t updates = engine_.library_update_count != nullptr
-                                        ? engine_.library_update_count(engine_.context)
+                                        ? engine_.library_update_count(engine_.library_host)
                                         : 0;
         add_front_button(
             button_name,
@@ -5922,7 +5927,7 @@ void OaLayer::automation_controls(std::vector<AutomationControl>& controls) cons
             std::string(settings_button_name), std::string(kSettingsButtonText), places.settings
         );
         if (places.game_switch.width > 0 && engine_.game_switch_text != nullptr) {
-            std::string words = engine_.game_switch_text(engine_.context);
+            std::string words = engine_.game_switch_text(engine_.library_host);
             if (!words.empty())
                 add_front_button("oa.game-switch", std::move(words), places.game_switch);
         }

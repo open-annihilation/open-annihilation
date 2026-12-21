@@ -116,8 +116,6 @@ namespace mutators = oa::data::mutators;
 
 namespace {
 
-/// The sound the Library plays as it opens: the OA button's.
-constexpr std::string_view kOpenSound = "Options";
 /// The sound CLOSE plays: the settings' Cancel.
 constexpr std::string_view kCloseSound = "Previous";
 /// The settings' screen's name on the OA layer.
@@ -1492,6 +1490,11 @@ struct PreviewJob {
 // ---------------------------------------------------------------------------------------------
 // The host and its worker
 
+Runtime::LibraryHost::LibraryHost() {
+    // The model has not been built, so the mark is a spinner until rebuild.
+    screen.refreshed = false;
+}
+
 Runtime::LibraryHost::~LibraryHost() {
     bool join = false;
     {
@@ -2214,6 +2217,10 @@ void Runtime::destroy_library_host(LibraryHost* host) noexcept {
     delete host;
 }
 
+oa::ui::oa_layer::LayerAnswer run_library_perform(
+    void* context, oa::ui::oa_layer::LibraryHost& host, const library::ScreenResult* result
+);
+
 Runtime::LibraryHost& Runtime::library_host() {
     if (!library_) {
         library_.reset(new LibraryHost{});
@@ -2255,7 +2262,52 @@ Runtime::LibraryHost& Runtime::library_host() {
             pictures_folder = content_folder / std::string(content::pictures_folder_name);
         host.work.pictures =
             std::make_unique<content::PictureCache>(pictures_folder, &host.work.cancel);
+        host.screen.context = this;
+        host.screen.blocked = [](void* context) {
+            Runtime& runtime = *static_cast<Runtime*>(context);
+            return runtime.frame_owned_by_package() || runtime.saves_notice_shown();
+        };
+        host.screen.prepare = [](void* context, oa::ui::oa_layer::LibraryHost&, bool paused) {
+            Runtime& runtime = *static_cast<Runtime*>(context);
+            LibraryHost& shown = runtime.library_host();
+            // A return's replay and selection are chosen again after the open.
+            shown.kept_replay.reset();
+            if (runtime.oa_layer().find(library_screen_name) == nullptr) {
+                shown.kept_selection.reset();
+                shown.kept_selection_shown.reset();
+            }
+            if (paused) {
+                shown.model.inputs.version_text =
+                    "v" + formats::oamod::engine_version_text(content::this_engine_rules().engine);
+                return;
+            }
+            if (shown.own_feed && !runtime.options_.unattended && !runtime.options_.headless_check)
+                runtime.content_service().refresh(content::RefreshReason::library_opened);
+            if (!shown.refreshed) {
+                shown.feed_generation = shown.feed.generation != nullptr
+                                            ? shown.feed.generation(shown.feed.context)
+                                            : 0;
+                shown.rebuild(runtime);
+            }
+            shown.scan_replays(runtime);
+        };
+        host.screen.rebuild = [](void* context, oa::ui::oa_layer::LibraryHost&) {
+            Runtime& runtime = *static_cast<Runtime*>(context);
+            runtime.library_host().rebuild(runtime);
+        };
+        host.screen.perform = run_library_perform;
+        host.screen.show_rows = [](void* context, const kit::DisplayList& list) {
+            Runtime& runtime = *static_cast<Runtime*>(context);
+            LibraryHost& shown = runtime.library_host();
+            shown.request_pictures(list);
+            shown.pump_map_previews(runtime, list);
+            shown.pump_replay_pictures(runtime, list);
+        };
+        if (oa_layer_)
+            host.screen.layer = oa_layer_.get();
     }
+    if (oa_layer_)
+        oa_layer_->bind_library_host(&library_->screen);
     if (!library_->previews)
         library_->previews = std::make_unique<MapPreviewState>();
     return *library_;
@@ -2751,6 +2803,80 @@ uint64_t Runtime::library_feed_generation() {
            minimaps + engine_settings_state().offered_generation;
 }
 
+void Runtime::fill_library_facts(LibraryFacts& facts) {
+    facts.base_game = library::supported_base;
+    facts.mod_from_command_line = !options_.mod_dir.empty() || options_.base_game;
+    facts.recordings = user_folder_ / std::string(recordings_folder_name);
+    facts.replay_kinds = oa::data::replays::registered_kinds();
+
+    // The mod played is the folder this start layered, with its title,
+    // version and badge as read at start. An expansion bundle is not that
+    // folder, so the tile says No Mod while only expansions are mounted.
+    const EngineSettingsState& mods = engine_settings_state();
+    if (!mods.playing_mod_folder.empty()) {
+        for (std::size_t index = 0;
+             index < mods.mod_folders.size() && index < mods.mod_names.size() &&
+             index < mods.mod_details.size();
+             ++index) {
+            if (mods.mod_folders[index] != mods.playing_mod_folder)
+                continue;
+            const EngineSettingsState::OfferedMod& details = mods.mod_details[index];
+            library::PlayingMod played;
+            played.name = mods.mod_names[index];
+            if (details.version != mod_summary_no_version)
+                played.version = details.version;
+            played.badge = badge_of(details.badge);
+            facts.playing_mod = std::move(played);
+            facts.played.id = details.profile_id;
+            facts.played.name = mods.mod_names[index];
+            if (details.version != mod_summary_no_version)
+                facts.played.version = details.version;
+            break;
+        }
+    }
+
+    // The stored choice, read for the Active tab. A pill does not write it
+    // back: the draft stays on the Library until the Library closes. The
+    // note is left in the preferences until the Library's inputs keep it.
+    const oa::data::content_bundles::ContentChoice choice = content_choice();
+    facts.content.base_id = choice.base_game;
+    facts.content.locked = choice.command_line;
+    facts.content.enabled = choice.expansions;
+    facts.content.copied = copied_content_bundles(options_.game_dir);
+    facts.content.downloaded = registry_content_bundles(user_folder_);
+    if (const oa::data::content_bundles::Bundle* music =
+            oa::data::content_bundles::find_bundle("music")) {
+        const oa::app::ContentRecord music_record = oa::app::read_content_record(
+            oa::app::bundle_folder(options_.game_dir, *music) /
+                std::string(oa::app::content_record_name),
+            nullptr
+        );
+        if (music_record.valid && music_record.bundle_id == music->id) {
+            int32_t absent = 0;
+            for (const oa::app::ContentRecordFile& item : music_record.files) {
+                if (item.not_in_source)
+                    ++absent;
+            }
+            const auto track_count = static_cast<int32_t>(music->files.size());
+            if (absent > 0 && absent <= track_count) {
+                facts.content.music_track_count = track_count;
+                facts.content.music_tracks = track_count - absent;
+            }
+        }
+    }
+    if (facts.playing_mod) {
+        if (const oa::data::mod_profile::ModProfile* profile = mod_profile())
+            facts.content.mod_required = profile->required_expansions;
+    }
+    const auto noted = preference_values_.find(std::string(settings::key::content_note));
+    if (noted != preference_values_.end() &&
+        noted->second == oa::data::content_bundles::required_expansion_note)
+        facts.content.expansion_cleared = true;
+    const fs::path& game_folder =
+        options_.game_folders.empty() ? options_.game_dir : options_.game_folders.back();
+    facts.base_game_badge = base_game_icon(game_folder);
+}
+
 library::Inputs Runtime::library_inputs() {
     LibraryHost& host = library_host();
     library::Inputs inputs;
@@ -3135,34 +3261,18 @@ library::Inputs Runtime::library_inputs() {
         inputs.version_text += update_note;
     }
     inputs.in_match = screen_ == Screen::match || match_ != nullptr;
-    inputs.mod_from_command_line = !options_.mod_dir.empty() || options_.base_game;
-
-    // The Active tab. The mod played is the folder this start layered
-    // (layered_mod_folder), with its title, version and badge as read at
-    // start. An expansion bundle is not that folder, so the tile says No
-    // Mod while only expansions are mounted.
-    const EngineSettingsState& mods = engine_settings_state();
-    if (!mods.playing_mod_folder.empty()) {
-        for (std::size_t index = 0;
-             index < mods.mod_folders.size() && index < mods.mod_names.size() &&
-             index < mods.mod_details.size();
-             ++index) {
-            if (mods.mod_folders[index] != mods.playing_mod_folder)
-                continue;
-            const EngineSettingsState::OfferedMod& details = mods.mod_details[index];
-            library::PlayingMod played;
-            played.name = mods.mod_names[index];
-            if (details.version != mod_summary_no_version)
-                played.version = details.version;
-            played.badge = badge_of(details.badge);
-            inputs.playing_mod = std::move(played);
-            inputs.played.id = details.profile_id;
-            inputs.played.name = mods.mod_names[index];
-            if (details.version != mod_summary_no_version)
-                inputs.played.version = details.version;
-            break;
-        }
+    // The game's own facts, through the same callback the switch words use.
+    // The note that a required expansion was turned off is cleared below,
+    // once these inputs keep it: a switch-word read must not consume it.
+    LibraryFacts facts;
+    {
+        const GameSurface surface = game_surface();
+        if (surface.library_facts != nullptr)
+            surface.library_facts(surface.context, facts);
     }
+    inputs.mod_from_command_line = facts.mod_from_command_line;
+    inputs.playing_mod = std::move(facts.playing_mod);
+    inputs.played = std::move(facts.played);
 
     // The language shown, and the first pack that holds it in the order its
     // words are looked up: the mod's, the player's, then the engine's.
@@ -3237,50 +3347,19 @@ library::Inputs Runtime::library_inputs() {
         }
     }
     inputs.registries_notice = registry_edit_notice();
-    // The stored choice, read for the Active tab. A pill does not write it
-    // back: the draft stays on the Library until the Library closes.
-    const oa::data::content_bundles::ContentChoice choice = content_choice();
-    inputs.content.base_id = choice.base_game;
-    inputs.content.locked = choice.command_line;
-    inputs.content.enabled = choice.expansions;
-    inputs.content.copied = copied_content_bundles(options_.game_dir);
-    inputs.content.downloaded = registry_content_bundles(user_folder_);
-    if (const oa::data::content_bundles::Bundle* music =
-            oa::data::content_bundles::find_bundle("music")) {
-        const oa::app::ContentRecord music_record = oa::app::read_content_record(
-            oa::app::bundle_folder(options_.game_dir, *music) /
-                std::string(oa::app::content_record_name),
-            nullptr
-        );
-        if (music_record.valid && music_record.bundle_id == music->id) {
-            int32_t absent = 0;
-            for (const oa::app::ContentRecordFile& item : music_record.files) {
-                if (item.not_in_source)
-                    ++absent;
-            }
-            const auto track_count = static_cast<int32_t>(music->files.size());
-            if (absent > 0 && absent <= track_count) {
-                inputs.content.music_track_count = track_count;
-                inputs.content.music_tracks = track_count - absent;
-            }
+    inputs.content = std::move(facts.content);
+    inputs.base_game_badge = std::move(facts.base_game_badge);
+    inputs.replays.kinds = std::move(facts.replay_kinds);
+    if (inputs.content.expansion_cleared) {
+        const auto noted = preference_values_.find(std::string(settings::key::content_note));
+        if (noted != preference_values_.end() &&
+            noted->second == oa::data::content_bundles::required_expansion_note) {
+            preference_values_.erase(noted);
+            preferences_dirty_ = true;
+            if (const std::optional<std::string> failure = EngineSettingsState::flush(*this))
+                std::cerr << "open-annihilation: library: " << *failure << '\n';
         }
     }
-    if (inputs.playing_mod) {
-        if (const oa::data::mod_profile::ModProfile* profile = mod_profile())
-            inputs.content.mod_required = profile->required_expansions;
-    }
-    const auto noted = preference_values_.find(std::string(settings::key::content_note));
-    if (noted != preference_values_.end() &&
-        noted->second == oa::data::content_bundles::required_expansion_note) {
-        inputs.content.expansion_cleared = true;
-        preference_values_.erase(noted);
-        preferences_dirty_ = true;
-        if (const std::optional<std::string> failure = EngineSettingsState::flush(*this))
-            std::cerr << "open-annihilation: library: " << *failure << '\n';
-    }
-    const fs::path& game_folder =
-        options_.game_folders.empty() ? options_.game_dir : options_.game_folders.back();
-    inputs.base_game_badge = base_game_icon(game_folder);
     inputs.default_brain = default_brain();
     fill_key_preferences(
         inputs, preference_values_, pointer_interface_is_left_click(), default_own
@@ -3427,316 +3506,13 @@ DemoInstallerPick ask_demo_installer(SDL_Window* window, bool unattended, bool h
 // ---------------------------------------------------------------------------------------------
 // The Library as a screen of the layer
 
-/// The Library as a screen of the OA layer: modal, over a backdrop, centred
-/// in the window at its size class's size on the main menu alone. Its model
-/// and state are the host's; it lays them out at the frame the layer gives
-/// it and hands what its input asks for to the runtime.
-struct Runtime::LibraryScreen final : LayerScreen {
-    /// Makes the screen.
+/// Carries out what the Library's input asked for. The screen is the
+/// layer's; this is what its perform callback runs, on the runtime.
+struct Runtime::LibraryPerformer {
+    /// Makes the performer.
     ///
-    /// @param runtime the runtime whose Library it shows
-    explicit LibraryScreen(Runtime& runtime) noexcept : runtime_(runtime) {}
-
-    /// Returns "library".
-    ///
-    /// @return the name
-    [[nodiscard]] std::string_view name() const override { return library_screen_name; }
-
-    /// Returns where the Library shows: centred in the window at the view's
-    /// scale, its size class's window size (library::window_size).
-    ///
-    /// @param view what the screen is placed on
-    /// @return its place; empty outside a match or the main menu
-    [[nodiscard]] LayerPlacement placement(const LayerView& view) const override {
-        if (!view.match && runtime_.screen_ != Screen::main_menu)
-            return {};
-        const kit::Point size = library::window_size(view.frame);
-        return centred_placement(view, size.x, size.y);
-    }
-
-    /// Tells that the Library takes every input.
-    ///
-    /// @return true
-    [[nodiscard]] bool modal() const override { return true; }
-
-    /// Tells that what lies under the Library darkens.
-    ///
-    /// @return true
-    [[nodiscard]] bool backdrop() const override { return true; }
-
-    /// Lays the Library out again when the view's frame changed.
-    ///
-    /// @param view what the screen is placed on
-    void lay_out(const LayerView& view) override {
-        if (laid_out_ && view.frame.area.width == frame_.area.width &&
-            view.frame.area.height == frame_.area.height &&
-            view.frame.size_class == frame_.size_class &&
-            view.frame.scale_percent == frame_.scale_percent)
-            return;
-        frame_ = view.frame;
-        laid_out_ = true;
-        relayout();
-    }
-
-    /// Draws the Library at the canvas's scale. The layer's canvas carries
-    /// the app icon; the Library's header draws the mods icon.
-    ///
-    /// @param canvas where it draws
-    void draw(const kit::Canvas& canvas) const override {
-        // A rebuild in this frame's tick_library replaced the model's inputs,
-        // and with them the badges and icons the last layout points into.
-        // Lay out again before drawing, so nothing freed is read.
-        if (runtime_.library_ && runtime_.library_->model_revision != seen_model_)
-            const_cast<LibraryScreen*>(this)->relayout();
-        kit::Canvas drawn = canvas;
-        drawn.icon = Runtime::EngineSettingsMenuHost::mods_icon(runtime_);
-        library::draw_library(drawn, list_);
-        runtime_.finish_screen_change("library");
-    }
-
-    /// Takes a pointer's move, press or release.
-    ///
-    /// @param kind pointer_move, pointer_down or pointer_up
-    /// @param button the pointer's button
-    /// @param at the pointer, in the Library's points
-    /// @param finger_reach a finger's reach in the Library's points; 0 for a mouse
-    /// @return what the Library did
-    LayerAnswer
-    pointer(ScreenInputKind kind, uint8_t button, kit::Point at, int32_t finger_reach) override {
-        library::PointerKind moved = library::PointerKind::move;
-        if (kind == ScreenInputKind::pointer_down)
-            moved = library::PointerKind::down;
-        else if (kind == ScreenInputKind::pointer_up)
-            moved = library::PointerKind::up;
-        else if (kind != ScreenInputKind::pointer_move)
-            return LayerAnswer::none;
-        LibraryHost& host = runtime_.library_host();
-        // Shift marks a run of replays, Ctrl or Command one more. The
-        // keyboard's modifiers include a key the automation endpoint holds.
-        if (moved != library::PointerKind::move) {
-            const SDL_Keymod held = runtime_.input_modifiers(Runtime::ModifierUse::keyboard);
-            host.state.row_pick = (held & SDL_KMOD_SHIFT) != 0 ? library::ReplayPick::extend
-                                  : (held & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) != 0
-                                      ? library::ReplayPick::toggle
-                                      : library::ReplayPick::only;
-        }
-        return take(
-            library::library_pointer(host.model, host.state, list_, moved, button, at, finger_reach)
-        );
-    }
-
-    /// Takes a key, as the kit names it.
-    ///
-    /// @param pressed the key
-    /// @return what the Library did
-    LayerAnswer key(kit::Key pressed, uint32_t /*sdl_key*/) override {
-        LibraryHost& host = runtime_.library_host();
-        return take(library::library_key(host.model, host.state, list_, pressed));
-    }
-
-    /// Takes the Library's own actions before the kit's keys: find, refresh
-    /// and the two tab actions, and the settings action, which opens Settings
-    /// over the Library. A plain `/` typed into the search stays text.
-    ///
-    /// @return what the Library did; pass for every other key
-    LayerAnswer shortcut(uint32_t /*sdl_key*/, uint16_t /*modifiers*/) override {
-        namespace bindings = oa::ui::key_bindings;
-        if (const auto* settings_action = runtime_.fired_action("ui.settings");
-            settings_action != nullptr && settings_action->phase == bindings::Phase::pressed)
-            return take({.action = library::Action::settings, .redraw = true});
-        LibraryHost& host = runtime_.library_host();
-        if (runtime_.fired_action("ui.screen-refresh") != nullptr) {
-            if (!library::can_check_now(host.model))
-                return LayerAnswer::none;
-            return take({.action = library::Action::check_now, .redraw = true});
-        }
-        std::optional<library::ScreenCommand> command;
-        if (const auto* find = runtime_.fired_action("ui.screen-find"); find != nullptr) {
-            const bool typed_slash = find->chord.kind == bindings::TriggerKind::character &&
-                                     find->chord.character == U'/' && find->chord.modifiers == 0;
-            if (!(typed_slash && library::focused_field(host.state, list_)))
-                command = library::ScreenCommand::find;
-        }
-        if (!command) {
-            if (runtime_.fired_action("ui.screen-next-tab") != nullptr)
-                command = library::ScreenCommand::next_tab;
-            else if (runtime_.fired_action("ui.screen-previous-tab") != nullptr)
-                command = library::ScreenCommand::previous_tab;
-        }
-        if (!command)
-            return LayerAnswer::pass;
-        return take(library::library_command(host.model, host.state, list_, *command));
-    }
-
-    /// Takes the controller's buttons that are the Library's own: Y focuses
-    /// the search, RB and LB change tabs, B goes back and X does the selected
-    /// entry's first action. Every other action is left to become a key, as
-    /// on any other screen.
-    ///
-    /// @param action the gamepad action
-    /// @return what the Library did; pass for an action it does not take
-    LayerAnswer pad_action(oa::ui::pad_controls::Action action) override {
-        std::optional<library::ScreenCommand> command;
-        switch (action) {
-        case oa::ui::pad_controls::Action::library_search:
-            command = library::ScreenCommand::find;
-            break;
-        case oa::ui::pad_controls::Action::focus_next:
-            command = library::ScreenCommand::next_tab;
-            break;
-        case oa::ui::pad_controls::Action::focus_previous:
-            command = library::ScreenCommand::previous_tab;
-            break;
-        case oa::ui::pad_controls::Action::back:
-            command = library::ScreenCommand::back;
-            break;
-        case oa::ui::pad_controls::Action::library_action:
-            command = library::ScreenCommand::first_action;
-            break;
-        default:
-            return LayerAnswer::pass;
-        }
-        LibraryHost& host = runtime_.library_host();
-        return take(library::library_command(host.model, host.state, list_, *command));
-    }
-
-    /// Takes the controller's right stick: it scrolls the pane that has the
-    /// focus, in notches as the wheel.
-    ///
-    /// @param notches the stick's turn; positive towards the top
-    /// @return what the Library did
-    LayerAnswer pad_stick(float notches) override {
-        LibraryHost& host = runtime_.library_host();
-        return take(library::library_stick(host.model, host.state, list_, notches));
-    }
-
-    /// Takes a turn of the wheel, which scrolls the pane under the pointer.
-    ///
-    /// @param at the pointer, in the Library's points
-    /// @param notches how far the wheel turned
-    /// @return what the Library did
-    LayerAnswer wheel(kit::Point at, float notches) override {
-        LibraryHost& host = runtime_.library_host();
-        return take(library::library_wheel(host.model, host.state, list_, at, notches));
-    }
-
-    /// Takes text typed into the search.
-    ///
-    /// @param utf8 the text
-    /// @return what the Library did
-    LayerAnswer text(std::string_view utf8) override {
-        LibraryHost& host = runtime_.library_host();
-        return take(library::library_text(host.model, host.state, list_, utf8));
-    }
-
-    /// Returns the search field while it has the focus.
-    ///
-    /// @return the field's rectangle, in the Library's points; none otherwise
-    [[nodiscard]] std::optional<kit::Rect> text_field() const override {
-        if (!runtime_.library_)
-            return std::nullopt;
-        return library::focused_field(runtime_.library_->state, list_);
-    }
-
-    /// Returns what the Library draws and where its controls are.
-    ///
-    /// @return the display list
-    [[nodiscard]] kit::DisplayList display_list() const override { return list_; }
-
-    /// Returns the Library's hover, press and focus.
-    ///
-    /// @return the interaction
-    [[nodiscard]] kit::Interaction interaction() const override {
-        if (!runtime_.library_)
-            return {};
-        return runtime_.library_->state.interaction;
-    }
-
-    /// Follows the model as the host rebuilds it, turns the refresh marks
-    /// while a refresh runs, holds a mark's check after a list was read, and
-    /// closes off the main menu.
-    ///
-    /// The turn and the check follow the time since the previous tick, not
-    /// the frame count. A tick whose marks would draw the same picture does
-    /// not lay the screen out again.
-    ///
-    /// @return close off the main menu; redraw when the model moved or a
-    ///     mark changed; otherwise none
-    LayerAnswer tick() override {
-        const bool paused =
-            runtime_.screen_ == Screen::match && runtime_.ingame_menu_column_shown();
-        if (!runtime_.library_ || (runtime_.screen_ != Screen::main_menu && !paused) ||
-            runtime_.library_->model.inputs.games.only_section != paused)
-            return LayerAnswer::close;
-        bool moved = false;
-        if (runtime_.library_) {
-            LibraryHost& host = *runtime_.library_;
-            // A refresh that closes the model's details closes the page and
-            // its drop-down too, so the list the player then sees is the list
-            // Escape closes.
-            if (!host.model.details_open && host.state.details_page) {
-                host.state.details_page = false;
-                host.state.menu = library::MenuKind::none;
-                moved = true;
-            }
-            const auto now = static_cast<uint32_t>(SDL_GetTicks());
-            uint32_t elapsed = 0;
-            if (refresh_clock_started_)
-                elapsed = now - refresh_clock_ms_;
-            refresh_clock_ms_ = now;
-            refresh_clock_started_ = true;
-            const std::vector<library::Registry>& registries = host.model.inputs.registries;
-            std::vector<library::RegistryPulse> pulses;
-            pulses.reserve(registries.size());
-            for (const library::Registry& registry : registries)
-                pulses.push_back({registry.id, registry.refreshing, registry.unreachable});
-            const bool marks_moved = library::step_refresh_marks(
-                host.state, host.model.inputs.checking, pulses, elapsed
-            );
-            // The page closed above lays the screen out again too.
-            moved = moved || marks_moved;
-        }
-        if (!runtime_.library_ || (runtime_.library_->model_revision == seen_model_ && !moved))
-            return LayerAnswer::none;
-        relayout();
-        return LayerAnswer::redraw;
-    }
-
-    /// Returns the Library's revision, which counts its layouts. While the
-    /// host's model has moved past the last layout, it is the revision the
-    /// layout draw makes then gives.
-    ///
-    /// @return the revision
-    [[nodiscard]] uint64_t revision() const override {
-        if (runtime_.library_ && runtime_.library_->model_revision != seen_model_)
-            return revision_ + 1;
-        return revision_;
-    }
-
-    /// Tells that the Library draws its last layout alone, each of which
-    /// moves its revision.
-    ///
-    /// @return true
-    [[nodiscard]] bool revision_covers_drawing() const override { return true; }
-
-    /// Forgets the pictures the Library waits for and any drag or open menu.
-    /// A pending base game or expansion choice, and a mod the Active tab
-    /// unloads, are stored now, and the files are mounted again on the next
-    /// start. A match, and a choice the command line named, leave the draft
-    /// where it is.
-    void close(bool /*by_key*/) override {
-        apply_pending_content();
-        if (!runtime_.library_)
-            return;
-        LibraryHost& host = *runtime_.library_;
-        host.state.drag = {};
-        host.state.tab_drag = {};
-        host.state.menu = library::MenuKind::none;
-        if (host.work.pictures)
-            host.work.pictures->drop_all();
-    }
-
-  private:
+    /// @param runtime the runtime whose Library it carries out
+    explicit LibraryPerformer(Runtime& runtime) noexcept : runtime_(runtime) {}
 
     /// Stores a pending base game or expansion choice, clears the mod the
     /// Active tab unloads, and asks for one soft restart. The draft is edited
@@ -3884,32 +3660,6 @@ struct Runtime::LibraryScreen final : LayerScreen {
             library::note_base_copy_problem(host.model, library::words::base_copy_failed);
     }
 
-    /// Lays the Library out from the host's model and state, and asks for the
-    /// pictures of the rows it shows.
-    void relayout() {
-        ++revision_;
-        const kit::Fonts* fonts = runtime_.oa_layer().screen_fonts();
-        if (fonts == nullptr || !runtime_.library_) {
-            list_ = {};
-            return;
-        }
-        LibraryHost& host = *runtime_.library_;
-        seen_model_ = host.model_revision;
-        list_ = library::library_layout(host.model, host.state, frame_, *fonts);
-        // The ring is drawn from the state this layout reads. Place the
-        // opening focus first, then lay out again when that moved it, so the
-        // frame that is drawn wears the ring the preference asked for.
-        const kit::ControlId was_focused = host.state.interaction.focused;
-        const bool was_shown = host.state.interaction.focus_shown;
-        kit::focus_opened(host.state.interaction, list_, runtime_.oa_layer().always_show_focus());
-        if (host.state.interaction.focused != was_focused ||
-            host.state.interaction.focus_shown != was_shown)
-            list_ = library::library_layout(host.model, host.state, frame_, *fonts);
-        host.request_pictures(list_);
-        host.pump_map_previews(runtime_, list_);
-        host.pump_replay_pictures(runtime_, list_);
-    }
-
     /// Carries out what an input asked for, and lays the Library out again
     /// when what it shows changed.
     ///
@@ -3940,7 +3690,6 @@ struct Runtime::LibraryScreen final : LayerScreen {
             return LayerAnswer::close;
         if (!result.redraw && !result.action)
             return LayerAnswer::none;
-        relayout();
         return LayerAnswer::redraw;
     }
 
@@ -4041,11 +3790,11 @@ struct Runtime::LibraryScreen final : LayerScreen {
         for (const library::GetStep& step : plan.steps)
             steps.push_back(Step{step.id.registry, step.id.key});
         QuestionScreen::Host answers;
-        answers.answer = [this, steps, go](int32_t button) {
+        answers.answer = [&runtime = runtime_, steps, go](int32_t button) {
             if (button != go)
                 return true;
-            LibraryHost& feed_host = runtime_.library_host();
-            auto* raw = dynamic_cast<QuestionScreen*>(runtime_.oa_layer().top());
+            LibraryHost& feed_host = runtime.library_host();
+            auto* raw = dynamic_cast<QuestionScreen*>(runtime.oa_layer().top());
             for (const Step& step : steps) {
                 std::string why;
                 if (feed_host.feed.enqueue == nullptr || step.registry.empty()) {
@@ -4055,7 +3804,10 @@ struct Runtime::LibraryScreen final : LayerScreen {
                     }
                     return false;
                 }
-                forget_note(library::EntryId{step.registry, library::Kind::mutator, step.key});
+                if (runtime.mod_install_state_)
+                    runtime.mod_install_state_->note_for_library(
+                        runtime, {step.registry, step.key, {}, {}}
+                    );
                 const std::optional<uint64_t> item = feed_host.feed.enqueue(
                     feed_host.feed.context,
                     step.registry,
@@ -4073,7 +3825,7 @@ struct Runtime::LibraryScreen final : LayerScreen {
             }
             return true;
         };
-        answers.tick = [this] { return runtime_.screen_ != Screen::main_menu; };
+        answers.tick = [&runtime = runtime_] { return runtime.screen_ != Screen::main_menu; };
         OaLayer& layer = runtime_.oa_layer();
         layer.push(
             std::make_unique<QuestionScreen>(layer, Screen::main_menu, std::move(asked), answers)
@@ -4422,15 +4174,29 @@ struct Runtime::LibraryScreen final : LayerScreen {
         return false;
     }
 
-    Runtime& runtime_;             ///< the runtime whose Library it shows
-    kit::DisplayList list_{};      ///< what it draws and where its controls are
-    kit::Frame frame_{};           ///< the frame it was laid out for
-    bool laid_out_{};              ///< frame_ was set by lay_out
-    uint64_t seen_model_{};        ///< the host's model revision the list was laid out from
-    uint64_t revision_{};          ///< counts its layouts
-    uint32_t refresh_clock_ms_{};  ///< the previous tick's time, in milliseconds
-    bool refresh_clock_started_{}; ///< refresh_clock_ms_ has been set
+    /// Drops the pictures the Library was waiting for.
+    void drop_pictures() {
+        if (runtime_.library_ && runtime_.library_->work.pictures)
+            runtime_.library_->work.pictures->drop_all();
+    }
+
+    Runtime& runtime_; ///< the runtime whose Library it carries out
 };
+
+/// Runs the Library's perform callback: a null result stores a pending
+/// choice and drops pictures, and a result is what the input asked for.
+oa::ui::oa_layer::LayerAnswer run_library_perform(
+    void* context, oa::ui::oa_layer::LibraryHost&, const library::ScreenResult* result
+) {
+    Runtime& runtime = *static_cast<Runtime*>(context);
+    Runtime::LibraryPerformer performer(runtime);
+    if (result == nullptr) {
+        performer.apply_pending_content();
+        performer.drop_pictures();
+        return LayerAnswer::none;
+    }
+    return performer.take(*result);
+}
 
 // ---------------------------------------------------------------------------------------------
 // Opening and closing the Library
@@ -4450,53 +4216,10 @@ void Runtime::open_library(std::optional<library::Tab> tab) {
         return;
     begin_screen_change("library");
     LibraryHost& host = library_host();
-    // A return's replay is chosen again after this open, once the folder is read.
-    host.kept_replay.reset();
-    // The catalogues are asked for again as the player's setting allows; a
-    // run nobody watches fetches nothing.
-    if (!paused && host.own_feed && !options_.unattended && !options_.headless_check)
-        content_service().refresh(content::RefreshReason::library_opened);
-    if (!paused && !host.refreshed) {
-        host.feed_generation =
-            host.feed.generation != nullptr ? host.feed.generation(host.feed.context) : 0;
-        host.rebuild(*this);
-    }
-    // The Replays section reads the Recordings folder again each time the
-    // Library opens; what the index holds unchanged is not opened.
-    if (!paused)
-        host.scan_replays(*this);
-    host.model.inputs.games = oa::ui::settings::current_games();
-    host.model.inputs.games.only_section = paused;
-    if (paused)
-        host.model.inputs.version_text =
-            "v" + formats::oamod::engine_version_text(content::this_engine_rules().engine);
-    host.model.inputs.in_match = paused;
-    const library::Tab shown = tab.value_or(library::Tab::games);
-    OaLayer& layer = oa_layer();
-    if (layer.find(library_screen_name) != nullptr) {
-        // The screens above it close, and it shows the tab asked for.
-        layer.return_to(library_screen_name);
-        host.state.details_page = false;
-        library::close_details(host.model);
-        library::set_tab(host.model, shown);
-        library::focus_tab_search(host.model, host.state);
-    } else {
-        host.state = {};
-        host.kept_selection.reset();
-        host.kept_selection_shown.reset();
-        library::set_query(host.model, {});
-        library::close_details(host.model);
-        library::set_tab(host.model, shown);
-        library::focus_tab_search(host.model, host.state);
-        layer.push(std::make_unique<LibraryScreen>(*this));
-    }
-    ++host.model_revision;
-    FrontButtons& button = oa_layer().front_buttons();
-    button.button_hovered = false;
-    button.button_pressed = false;
-    button.switch_hovered = false;
-    button.switch_pressed = false;
-    play_ui_sound(kOpenSound, 0);
+    if (host.screen.layer == nullptr && oa_layer_)
+        host.screen.layer = oa_layer_.get();
+    oa::ui::oa_layer::open_library(&host.screen, tab);
+    finish_screen_change("library");
 }
 
 void Runtime::open_replays_to_share_battle() {
@@ -4550,7 +4273,9 @@ void Runtime::close_library() {
 }
 
 std::size_t Runtime::library_update_count() {
-    return library_ ? library_->update_count : 0;
+    if (library_ == nullptr)
+        return 0;
+    return oa::ui::oa_layer::library_update_count(&library_->screen);
 }
 
 bool Runtime::library_registry_built_in(std::string_view registry) {
@@ -4719,8 +4444,9 @@ void Runtime::reopen_kept_library() {
 }
 
 void Runtime::tick_library() {
-    offer_battle_share();
     LibraryHost& host = library_host();
+    host.screen.tick = frontend_tick();
+    offer_battle_share();
     const bool in_match = screen_ == Screen::match || match_ != nullptr;
     // Where a watched replay is, sampled while its match runs, and the index
     // pass stops for a match. A stopped pass writes nothing.

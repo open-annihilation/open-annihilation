@@ -268,7 +268,7 @@ only through the two records it is made from, `GameSurface` and
 which `runtime_game_surface.cpp` fills for Total Annihilation. It holds the
 settings dialog on the
 main menu and in a match (`OaLayer::SettingsScreen`), the Library on the
-main menu (`Runtime::LibraryScreen`, [The Library](#the-library)), the
+main menu (`oa::ui::oa_layer::LibraryScreen`, [The Library](#the-library)), the
 in-game menu's OA Settings button, Arrange overlays, and the
 notices and questions of the engine's own
 (`NoticeScreen`, `QuestionScreen`). It replaces the main menu's and the match's own hosts of

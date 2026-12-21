@@ -69,6 +69,12 @@ namespace oa::ui::oa_layer {
 
 class OaLayer;
 class GalleryScreen;
+class LibraryScreen;
+
+/// Opens the Library on the host the layer holds.
+void open_library(void* host, std::optional<oa::ui::library::Tab> tab);
+/// The words of the control that switches to the other game.
+std::string game_switch_text(void* host);
 
 /// A screen of the game, by the game's own id of it (GameSurface::screen).
 /// A game names its screens by an enumeration of its own, whose values are
@@ -367,6 +373,30 @@ class LayerScreen {
     ) {
         static_cast<void>(clicks);
         return pointer(kind, button, at, finger_reach);
+    }
+
+    /// Takes a pointer the same way pointer_with_clicks does, and which
+    /// modifier keys are held. A screen that does not care drops them. The
+    /// layer calls this, so one path carries the modifiers for every screen.
+    ///
+    /// @param kind pointer_move, pointer_down or pointer_up
+    /// @param button the pointer's button, 1 for the left; 0 for a move
+    /// @param at the pointer, in the screen's points; it may lie outside the screen
+    /// @param finger_reach how far a finger's press may lie from a control,
+    ///     in the screen's points; 0 for a mouse
+    /// @param clicks how many presses landed as one; 1 for a single click
+    /// @param modifiers the modifier keys held, as the input records them
+    /// @return what the screen did
+    virtual LayerAnswer pointer_with_clicks(
+        oa::app::ScreenInputKind kind,
+        uint8_t button,
+        oa::ui::kit::Point at,
+        int32_t finger_reach,
+        uint8_t clicks,
+        uint16_t modifiers
+    ) {
+        static_cast<void>(modifiers);
+        return pointer_with_clicks(kind, button, at, finger_reach, clicks);
     }
 
     /// Takes a key's press.
@@ -1704,10 +1734,24 @@ class OaLayer {
     template <class HostRuntime>
     void check_match_redraws(HostRuntime& runtime);
 
+    /// Points the Library members at the host they are called with.
+    ///
+    /// The layer can be built before that host exists. Null clears it.
+    ///
+    /// @param host the Library's host
+    void bind_library_host(void* host) { engine_.library_host = host; }
+
   private:
 
     /// The main menu's buttons ask the two records and the layer's gamma.
     friend FrontButtons;
+
+    /// The Library reads where the player is, and whether a message box shows.
+    friend class LibraryScreen;
+    /// Opens the Library, reading the layer's place and its screens.
+    friend void open_library(void* host, std::optional<oa::ui::library::Tab> tab);
+    /// Reads the game's facts to name the switch to the other game.
+    friend std::string game_switch_text(void* host);
 
     /// The settings dialog as a screen of the layer, on the main menu or in
     /// a match.

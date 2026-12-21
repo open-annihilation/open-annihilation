@@ -12,6 +12,8 @@
 #include "oa/ui/kit/components.hpp"
 #include "oa/ui/oa_layer.hpp"
 #include "oa/ui/oa_layer/front_buttons.hpp"
+#include "oa/ui/oa_layer/library_screen.hpp"
+#include "oa/ui/settings/settings.hpp"
 #include "oa/ui/oa_layer/overlays.hpp"
 #include "oa/ui/oa_layer/window_placement.hpp"
 
@@ -80,11 +82,15 @@ struct World {
     ScreenRegistry registry{};                      ///< the game's registered screens
     SDL_Renderer* renderer{};                       ///< the window's renderer
     std::string page{"orders"};                     ///< the page of the in-match panel
-    int32_t library_height{40};                     ///< the Library button's height
-    bool touch{};                                   ///< the touch controls are on
-    bool phone{};                                   ///< the window is phone class
-    bool refreshed{};                               ///< the open dialog shows something else
-    std::vector<std::string> calls{};               ///< what was asked, in order
+    /// The base packages name. The view in the Library facts points here.
+    std::string base_game{"ta-3.1c"};
+    /// The host the Library members are called with. Its context is this world.
+    LibraryHost library{};
+    int32_t library_height{40};       ///< the Library button's height
+    bool touch{};                     ///< the touch controls are on
+    bool phone{};                     ///< the window is phone class
+    bool refreshed{};                 ///< the open dialog shows something else
+    std::vector<std::string> calls{}; ///< what was asked, in order
 
     /// Notes a call.
     ///
@@ -315,10 +321,11 @@ EngineServices whole_engine(World& world) {
         world_of(context).note("mod_options");
         facts = world_of(context).mod;
     };
-    engine.open_library = [](void* context, std::optional<oa::ui::library::Tab> tab) {
-        world_of(context).note(
-            tab == oa::ui::library::Tab::games ? "open_library games" : "open_library"
-        );
+    world.library.context = &world;
+    engine.library_host = &world.library;
+    engine.open_library = [](void* host, std::optional<oa::ui::library::Tab> tab) {
+        auto& world = *static_cast<World*>(static_cast<LibraryHost*>(host)->context);
+        world.note(tab == oa::ui::library::Tab::games ? "open_library games" : "open_library");
     };
     engine.library_mark = [](void*) {
         kit::OaButtonMark mark;
@@ -1717,6 +1724,78 @@ void check_drawing() {
     bright_layer.destroy_textures();
 }
 
+/// The shared Library host, on a game that is not the runtime. One base is
+/// Total Annihilation and one is another id. A click asks for the Library,
+/// and opening it shows that host's mark, count and switch words.
+void check_shared_library() {
+    struct Hooks {
+        Hooks() = default;
+
+        ~Hooks() { oa::ui::settings::set_switch_hooks({}); }
+    } restore;
+
+    const auto open_one = [](World& world, std::string_view words, bool count_added) {
+        world.place = GamePlace::main_menu;
+        LibraryHost host;
+        host.refreshed = true;
+        host.context = &world;
+        host.update_count = 4;
+        if (count_added) {
+            oa::ui::library::Installed added;
+            added.kind = oa::ui::library::Kind::mod;
+            added.key = "added-mod";
+            host.model.inputs.installed.push_back(std::move(added));
+        }
+        GameSurface game = whole_game(world);
+        game.library_facts = [](void* context, LibraryFacts& facts) {
+            facts.base_game = world_of(context).base_game;
+        };
+        EngineServices engine = whole_engine(world);
+        engine.library_host = &host;
+        engine.open_library = open_library;
+        engine.library_mark = library_mark;
+        engine.library_update_count = library_update_count;
+        engine.game_switch_text = game_switch_text;
+
+        oa::ui::settings::SwitchHooks hooks;
+        hooks.request.both_installed = true;
+        hooks.request.playing = world.base_game == "ta-3.1c"
+                                    ? oa::ui::settings::GameShown::totala
+                                    : oa::ui::settings::GameShown::kingdoms;
+        oa::ui::settings::set_switch_hooks(hooks);
+
+        OaLayer layer(game, engine);
+        FrontButtons& buttons = layer.front_buttons();
+        OA_CHECK(
+            buttons.take_input(pointer(ScreenInputKind::pointer_down, 25.0F, 30.0F)) ==
+            FrontButtonAnswer::taken
+        );
+        OA_CHECK(
+            buttons.take_input(pointer(ScreenInputKind::pointer_up, 25.0F, 30.0F)) ==
+            FrontButtonAnswer::open_library
+        );
+        // The click asks. The service, which is this host, opens the Library.
+        open_library(&host, oa::ui::library::Tab::games);
+        OA_CHECK(layer.find(library_screen_name) != nullptr);
+        const kit::OaButtonMark mark = library_mark(&host);
+        OA_CHECK(mark.corner == kit::OaButtonCorner::count);
+        OA_CHECK(mark.dot);
+        if (count_added)
+            OA_CHECK(mark.count == 1);
+        OA_CHECK(library_update_count(&host) == 4);
+        OA_CHECK(game_switch_text(&host) == words);
+        layer.destroy_textures();
+    };
+
+    World totala;
+    totala.base_game = "ta-3.1c";
+    open_one(totala, "Games", true);
+
+    World other;
+    other.base_game = "tak-30bb";
+    open_one(other, "Total Annihilation", false);
+}
+
 } // namespace
 
 int main() {
@@ -1726,6 +1805,7 @@ int main() {
     check_front_end();
     check_front_buttons();
     check_front_button_input();
+    check_shared_library();
     check_front_button_picture();
     check_front_buttons_scaled();
     check_settings_steps();

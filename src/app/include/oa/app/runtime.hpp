@@ -286,8 +286,14 @@ namespace oa::sim::brains {
 struct RecordSample;
 }
 
+namespace oa::ui::library {
+struct ScreenResult;
+} // namespace oa::ui::library
+
 namespace oa::ui::oa_layer {
 class OaLayer;
+struct LibraryHost;
+enum class LayerAnswer : uint8_t;
 } // namespace oa::ui::oa_layer
 
 namespace oa::app {
@@ -490,6 +496,7 @@ using oa::ui::oa_layer::OaLayer;
 struct EngineServices;
 struct FolderOpening;
 struct GameSurface;
+struct LibraryFacts;
 struct KeptSettings;
 struct LatchChip;
 struct MatchButtonFace;
@@ -10219,8 +10226,17 @@ class Runtime final : public menu::Host,
     /// (runtime_library_share.cpp).
     friend struct CoreShareGate;
 
-    /// The Library as a screen of the OA layer, named library.
-    struct LibraryScreen;
+    /// What an input of the Library asks the runtime to do. The screen is the
+    /// layer's; this carries out the action.
+    struct LibraryPerformer;
+
+    /// Runs that performer for the shared screen. A null result stores a
+    /// pending choice and drops pictures.
+    friend oa::ui::oa_layer::LayerAnswer run_library_perform(
+        void* context,
+        oa::ui::oa_layer::LibraryHost& host,
+        const oa::ui::library::ScreenResult* result
+    );
 
     /// The playback bar as a screen of the OA layer, named replay-viewer.
     struct ReplayViewerScreen;
@@ -10248,6 +10264,13 @@ class Runtime final : public menu::Host,
     ///
     /// @return the inputs
     [[nodiscard]] oa::ui::library::Inputs library_inputs();
+
+    /// Fills the Library facts this game owns: the base the packages name,
+    /// the mod being played, the stored content choice and the recordings
+    /// folder. Does not build the Library's inputs.
+    ///
+    /// @param facts where they are written
+    void fill_library_facts(LibraryFacts& facts);
 
     /// Returns a count that moves on whenever library_inputs would give
     /// something else: the content service's generation, the download
