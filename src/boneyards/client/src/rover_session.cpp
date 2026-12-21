@@ -1809,6 +1809,25 @@ service_set_house_member_info(void*, const char* type, uint32_t user_id, uint32_
     return accepted(rover_set_house_member_info(type, user_id, house_id));
 }
 
+ServiceResult service_find_house_default_crest(void*, uint32_t crest) {
+    return accepted(rover_find_house_default_crest(crest));
+}
+
+ServiceResult service_create_house(void*, const char* name, uint32_t crest, int32_t side) {
+    return accepted(rover_create_house(name, crest, side));
+}
+
+ServiceResult service_set_house_info(
+    void*,
+    uint32_t house_id,
+    const char* orders,
+    const char* creed,
+    const char* contact_info,
+    const char* house_desc
+) {
+    return accepted(rover_set_house_info(house_id, orders, creed, contact_info, house_desc));
+}
+
 ServiceResult service_set_affiliation(void*, int32_t side) {
     return accepted(rover_set_affiliation(side));
 }
@@ -2181,6 +2200,9 @@ BoneyardsService rover_session_service(const oa::rover::GameProfile& profile) {
     service.quickplay_take = service_quickplay_take;
     service.house_info_req = service_house_info_req;
     service.set_house_member_info = service_set_house_member_info;
+    service.find_house_default_crest = service_find_house_default_crest;
+    service.create_house = service_create_house;
+    service.set_house_info = service_set_house_info;
     service.set_affiliation = service_set_affiliation;
     service.house_take = service_house_take;
     service.request_territory_info = service_request_territory_info;

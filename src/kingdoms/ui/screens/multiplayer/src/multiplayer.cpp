@@ -121,6 +121,9 @@ constexpr OnlineScreen session_screens[] = {
     {"byhouseconsole_terror", "byhouseconsole_terror"},
     {"byhousenonmember", "byhousenonmember"},
     {"byacceptorrejectalldialogue", "byacceptorrejectalldialogue"},
+    {"byhcrestdialogue", "byhcrestdialogue"},
+    {"byhcreate1dialogue", "byhcreate1dialogue"},
+    {"byhcreate2dialogue", "byhcreate2dialogue"},
 };
 using gui::panel::caption;
 using gui::panel::find;
@@ -998,9 +1001,9 @@ struct Screens::State {
             shown.choose(active(), name, chosen);
     }
 
-    /// The dialogue's slider and its buttons as installed, while its page fits
-    /// and they are out of sight.
-    std::vector<Widget> slider_parts;
+    /// The slider and its buttons as installed, of each dialogue whose page
+    /// fits, while they are out of sight.
+    std::map<std::string, std::vector<Widget>, std::less<>> slider_parts;
 
     /// Shows the page's slider at the page's place, or hides it when all of
     /// the page is in view.
@@ -1014,15 +1017,18 @@ struct Screens::State {
         if (parts.size() < ScrollBar::parts)
             return;
         parts = parts.first(ScrollBar::parts);
+        const auto hidden = slider_parts.find(screen);
         if (page.last > 0) {
-            if (!slider_parts.empty())
-                std::ranges::move(std::exchange(slider_parts, {}), parts.begin());
+            if (hidden != slider_parts.end()) {
+                std::ranges::move(hidden->second, parts.begin());
+                slider_parts.erase(hidden);
+            }
             place_slider(active(), page.last, page.position, page.slider);
             return;
         }
-        if (!slider_parts.empty())
+        if (hidden != slider_parts.end())
             return;
-        slider_parts.assign(parts.begin(), parts.end());
+        slider_parts.emplace(screen, std::vector<Widget>(parts.begin(), parts.end()));
         for (auto& part : parts) {
             part.frames.clear();
             part.width = 0;
@@ -1040,7 +1046,12 @@ struct Screens::State {
                 if (track.value != b.slider.value)
                     ops::slider_set_index(&b.slider, track.value, b.access());
             } else if (on_dialogue()) {
-                if (auto* shown = dialogue())
+                auto* shown = dialogue();
+                if (shown && track.name.text != shown->scroll().slider) {
+                    // A slider of the dialogue's own holds its value in the panel.
+                    b.display();
+                    shown->slid(active(), track.name.text, track.value);
+                } else if (shown)
                     shown->scroll_to(b.slider.maximum - b.slider.value);
             } else if (screen == battle)
                 place_chat(b.slider.maximum - b.slider.value);
@@ -1830,7 +1841,9 @@ bool Screens::follow_dialogue() {
         changed = true;
     }
     if (!wanted.empty() && s.screen != wanted) {
-        s.slider_parts.clear();
+        // The panel is loaded again. Those under it keep what they hid.
+        if (const auto hidden = s.slider_parts.find(wanted); hidden != s.slider_parts.end())
+            s.slider_parts.erase(hidden);
         if (!open(wanted)) {
             s.notice(("Could not open " + std::string(wanted)).c_str(), 0);
             shown->dismiss();

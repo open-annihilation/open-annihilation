@@ -912,6 +912,21 @@ struct BoneyardsService {
     ServiceResult (*set_house_member_info)(
         void* user, const char* type, uint32_t user_id, uint32_t house_id
     ){};
+    /// Asks for the default crest closest to one. The answer is a house_found taken by house_take.
+    ServiceResult (*find_house_default_crest)(void* user, uint32_t crest){};
+    /// Asks for a new house on a side: 1 honour, 2 terror; any other fails.
+    /// The answer is a house_created_conf taken by house_take.
+    ServiceResult (*create_house)(void* user, const char* name, uint32_t crest, int32_t side){};
+    /// Sends the texts of a house, without the empty ones; fails when all are.
+    /// The answer is a house_info_set_conf taken by house_take.
+    ServiceResult (*set_house_info)(
+        void* user,
+        uint32_t house_id,
+        const char* orders,
+        const char* creed,
+        const char* contact_info,
+        const char* house_desc
+    ){};
     /// Asks for the player's side in the Crusades: 1 honour, 2 terror; any other fails.
     /// The answer is a set_affiliation_conf taken by house_take.
     ServiceResult (*set_affiliation)(void* user, int32_t side){};

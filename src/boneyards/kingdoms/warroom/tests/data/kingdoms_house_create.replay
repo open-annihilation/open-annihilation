@@ -1,0 +1,43 @@
+# SYNTHETIC: made-up Rover replies for a player who creates a house.
+# The player is of honour, in no house, and of a rank that may create one. The
+# server knows a default crest, refuses the crest once and the name once, and
+# then creates house 2b.
+delay 1
+progress 4 0 0 0
+progress 7 0 0 0
+progress 8 0 1 0
+
+area 1 3 Halls of Darien
+room 1 11 2 1 0 Great Hall
+entered 1 11 0
+member 1 11 1 1 5 2 A oa_check
+
+# The chat area of the territory the Crusades open on.
+area 8193 3 Torcairn
+room 8193 31 1 1 0 The Cairn
+entered 8193 31 0
+member 8193 31 1 1 5 4 1 oa_check
+
+# User status 5 is a beta tester's, which opens the houses.
+profile 1 USER_STATUS int 5
+profile 1 LOGINNAME string oa_check
+profile 1 ALLEGIANCE string A
+profile 1 TEAM_ID uint 0
+profile 1 CRUSADES_ALLEGIANCE int 1
+profile 1 CRUSADES_RANK int 4
+
+crusades_reply {[Rover<S:command=metagame_enter_conf><I:result=0><S:darien_id=second>]}
+crusades_reply {[Rover<S:command=metagame_overview>]}
+
+answer find_house {[Rover<S:command=house_found><U:house_id=30fa2b>]}
+answer create_house {[Rover<S:command=house_created_conf><I:result=-1>]}
+answer create_house {[Rover<S:command=house_created_conf><I:result=-2>]}
+answer create_house {[Rover<S:command=house_created_conf><U:house_id=2b><I:result=0>]}
+answer set_house_info {[Rover<S:command=house_info_set_conf><I:result=0>]}
+answer set_house_info {[Rover<S:command=house_info_set_conf><I:result=0>]}
+
+# The new house as it is opened.
+answer house_info_req {[Rover<S:command=house_core><S:name=Iron Oath><U:fealty_uid=1>]}
+answer house_info_req {[Rover<S:command=house_overview><S:creed=For honour><S:house_desc=A fine house>]}
+answer house_info_req {[Rover<S:command=house_members><I:last=1><S:status=I><S:user_ids=1><S:user_names=oa_check>]}
+answer house_info_req {[Rover<S:command=house_history><S:description=Founded>]}

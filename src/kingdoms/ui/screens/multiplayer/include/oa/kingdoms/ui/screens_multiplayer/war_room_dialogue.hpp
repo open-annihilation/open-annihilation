@@ -187,6 +187,17 @@ class WarRoomDialogue {
     /// @param position steps below the first place
     virtual void scroll_to(int32_t position) = 0;
 
+    /// Takes the player's move of a slider that is not the page's, which has
+    /// its new value already. The panel is drawn again after it.
+    /// @param[in,out] panel the panel showing
+    /// @param slider the slider's name
+    /// @param value its new value
+    virtual void slid(
+        [[maybe_unused]] formats::gui::Widget& panel,
+        [[maybe_unused]] std::string_view slider,
+        [[maybe_unused]] int32_t value
+    ) {}
+
     /// Returns the lists of the dialogues showing.
     [[nodiscard]] virtual std::span<const DialogueList> lists() const { return {}; }
 

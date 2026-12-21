@@ -3,7 +3,8 @@
 
 // Parts every installed panel shares: finding and captioning its controls,
 // keeping nested ones in one list, menus, typing in an entry, choosing a
-// radio button, and the slider and the list box, run by the toolkit's own records.
+// radio button, the control under a point, and the slider and the list box,
+// run by the toolkit's own records.
 #pragma once
 
 #include "oa/formats/gui.hpp"
@@ -133,6 +134,15 @@ void choose_radio(formats::gui::Widget& root, std::size_t place);
 /// @param[in,out] root the panel
 /// @param name the button's name in the screen file; nothing happens when the panel has none
 void choose_radio(formats::gui::Widget& root, std::string_view name);
+
+/// Finds the control under a point as the toolkit does: the last one of the
+/// panel that is shown and holds it, its far edges included.
+///
+/// @param root the panel, its controls in one list
+/// @param x the point's column on the screen
+/// @param y the point's row on the screen
+/// @return the control, or null when only the panel or nothing is there
+[[nodiscard]] formats::gui::Widget* control_at(formats::gui::Widget& root, int32_t x, int32_t y);
 
 /// Holds the toolkit records of one press, drag or dialog notification.
 struct Records {

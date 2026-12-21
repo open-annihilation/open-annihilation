@@ -18,6 +18,8 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <iterator>
+#include <utility>
 
 #include <string.h>
 
@@ -990,6 +992,9 @@ namespace {
 
 constexpr char kCommandHouseInfoReq[] = "house_info_req";
 constexpr char kCommandSetHouseMemberInfo[] = "set_house_member_info";
+constexpr char kCommandSetHouseInfo[] = "set_house_info";
+constexpr char kCommandFindHouse[] = "find_house";
+constexpr char kCommandCreateHouse[] = "create_house";
 constexpr char kCommandHouseCore[] = "house_core";
 constexpr char kCommandHouseOverview[] = "house_overview";
 constexpr char kCommandHouseMembers[] = "house_members";
@@ -1005,6 +1010,12 @@ constexpr char kKeyHouseId[] = "house_id";
 constexpr char kKeyMemberHouse[] = "houseid";
 constexpr char kKeyMember[] = "uid";
 constexpr char kKeyAffiliation[] = "affiliation";
+constexpr char kKeyHouseName[] = "house_name";
+constexpr char kKeyCrest[] = "crest";
+constexpr char kKeyCrestCode[] = "crest_code";
+constexpr char kKeyAllegiance[] = "allegiance";
+
+constexpr char kTypeDefaultCrest[] = "default_crest";
 
 constexpr int32_t kAffiliationHonour = 1;
 constexpr int32_t kAffiliationTerror = 2;
@@ -1016,11 +1027,18 @@ bool game_has_houses() {
     return oa::rover::active_profile().has_attach_with_settings;
 }
 
+/// Starts a request to the houses service that has no type, or returns null.
+RoverEntry* begin_house_request(const char* command, RoverRecord** record) {
+    if (g_rover_state == nullptr || !game_has_houses())
+        return nullptr;
+    return rover_add_request(record, RoverService::HouseManager, command);
+}
+
 /// Starts a request to the houses service with its type, or returns null.
 RoverEntry* begin_house_request(const char* command, const char* type, RoverRecord** record) {
-    if (g_rover_state == nullptr || !game_has_houses() || type == nullptr || type[0] == '\0')
+    if (type == nullptr || type[0] == '\0')
         return nullptr;
-    RoverEntry* entry = rover_add_request(record, RoverService::HouseManager, command);
+    RoverEntry* entry = begin_house_request(command, record);
     if (entry != nullptr)
         rover_entry_set_string(*entry, kRoverKeyType, type);
     return entry;
@@ -1049,6 +1067,63 @@ bool rover_set_house_member_info(const char* type, uint32_t user_id, uint32_t ho
         return false;
     rover_entry_set_uint(*entry, kKeyMember, user_id);
     rover_entry_set_uint(*entry, kKeyMemberHouse, house_id);
+    rover_send_to_boneyard(record);
+    return true;
+}
+
+bool rover_find_house_default_crest(uint32_t crest) {
+    RoverRecord* record = nullptr;
+    RoverEntry* entry = begin_house_request(kCommandFindHouse, kTypeDefaultCrest, &record);
+    if (entry == nullptr)
+        return false;
+    rover_entry_set_uint(*entry, kKeyCrestCode, crest);
+    rover_send_to_boneyard(record);
+    return true;
+}
+
+bool rover_create_house(const char* name, uint32_t crest, int32_t side) {
+    if (name == nullptr || name[0] == '\0' ||
+        (side != kAffiliationHonour && side != kAffiliationTerror))
+        return false;
+    RoverRecord* record = nullptr;
+    RoverEntry* entry = begin_house_request(kCommandCreateHouse, &record);
+    if (entry == nullptr)
+        return false;
+    char digits[9]{};
+    snprintf(digits, sizeof digits, "%x", static_cast<unsigned int>(crest));
+    rover_entry_set_string(*entry, kKeyHouseName, name);
+    rover_entry_set_string(*entry, kKeyCrest, digits);
+    rover_entry_set_string(*entry, kKeyAllegiance, side == kAffiliationTerror ? "T" : "H");
+    rover_send_to_boneyard(record);
+    return true;
+}
+
+bool rover_set_house_info(
+    uint32_t house_id,
+    const char* orders,
+    const char* creed,
+    const char* contact_info,
+    const char* house_desc
+) {
+    const std::pair<const char*, const char*> texts[] = {
+        {"orders", orders},
+        {"creed", creed},
+        {"contact_info", contact_info},
+        {"house_desc", house_desc},
+    };
+    const auto written = [](const auto& text) {
+        return text.second != nullptr && text.second[0] != '\0';
+    };
+    if (std::none_of(std::begin(texts), std::end(texts), written))
+        return false;
+    RoverRecord* record = nullptr;
+    RoverEntry* entry = begin_house_request(kCommandSetHouseInfo, &record);
+    if (entry == nullptr)
+        return false;
+    rover_entry_set_uint(*entry, kKeyHouseId, house_id);
+    for (const auto& text : texts)
+        if (written(text))
+            rover_entry_set_string(*entry, text.first, text.second);
     rover_send_to_boneyard(record);
     return true;
 }

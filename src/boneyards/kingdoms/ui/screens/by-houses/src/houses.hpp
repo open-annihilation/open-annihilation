@@ -26,6 +26,10 @@ enum class MemberAction : uint8_t { boot, champion, accept, reject, invite };
 /// @param type the request's word, as the answer names it; may be null
 [[nodiscard]] const char* member_failure(const char* type) noexcept;
 
+/// Returns what the player reads when the server did not create their house.
+/// @param result the answer's reason: -1 for the crest, -2 for the name, -3 for both
+[[nodiscard]] const char* creation_failure(int32_t result) noexcept;
+
 /// The bits of a member's status.
 namespace member_status {
 inline constexpr uint32_t leader = 0x01;

@@ -98,6 +98,15 @@ class FrontDialogue final : public oa::kingdoms::ui::screens_multiplayer::WarRoo
     /// @param position steps below the first place
     void scroll_to(int32_t position) override { front().scroll_to(position); }
 
+    /// Takes the player's move of a slider that is not the page's.
+    ///
+    /// @param[in,out] panel the panel showing
+    /// @param slider the slider's name
+    /// @param value its new value
+    void slid(oa::formats::gui::Widget& panel, std::string_view slider, int32_t value) override {
+        front().slid(panel, slider, value);
+    }
+
     /// Returns the lists showing: those of the screens, or the front
     /// dialogue's while the screens show none.
     [[nodiscard]] std::span<const oa::kingdoms::ui::screens_multiplayer::DialogueList>

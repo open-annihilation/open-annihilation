@@ -178,6 +178,33 @@ void check_radio() {
     OA_CHECK(states() == " 122 21");
 }
 
+/// The last shown control that holds a point is the one under it.
+void check_point() {
+    Widget root;
+    root.x = 300;
+    root.width = 200;
+    root.height = 300;
+    root.enabled = 1;
+    root.children.push_back(control(Kind::static_widget, "Upper", 100, 32));
+    root.children.push_back(control(Kind::static_widget, "Lower", 132, 32));
+    root.children.push_back(control(Kind::static_widget, "Hidden", 100, 32));
+    for (std::size_t i = 0; i < 2; ++i)
+        root.children[i].enabled = 1;
+    const auto under = [&](int x, int y) {
+        const Widget* w = panel::control_at(root, x, y);
+        return w != nullptr ? w->name.text : std::string("none");
+    };
+    OA_CHECK(under(360, 100) == "Upper" && under(376, 131) == "Upper");
+    // The far edge of one is the near edge of the next, which comes later.
+    OA_CHECK(under(360, 132) == "Lower" && under(376, 164) == "Lower");
+    OA_CHECK(under(359, 100) == "none" && under(377, 100) == "none" && under(360, 165) == "none");
+    // Outside the panel, or in one out of sight, nothing is found.
+    root.children[0].x = 290;
+    OA_CHECK(under(299, 100) == "none" && under(300, 100) == "Upper");
+    root.enabled = 0;
+    OA_CHECK(under(300, 100) == "none");
+}
+
 /// A face goes to the control named, and only another one counts as a change.
 void check_faces() {
     Widget root;
@@ -514,6 +541,7 @@ int main() {
     check_menu();
     check_typing();
     check_radio();
+    check_point();
     check_faces();
     check_records();
     check_slider_lookup();

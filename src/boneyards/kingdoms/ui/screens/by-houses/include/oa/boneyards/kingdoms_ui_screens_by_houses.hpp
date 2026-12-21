@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The War Room's house screens: the console of the player's house, what its
-// leader does with the members, and what a player in no house reads. They ask
-// the shared Boneyards service, and the multiplayer screens show them.
+// leader does with the members and the house's texts, what a player in no
+// house reads, and how they create one. They ask the shared Boneyards service,
+// and the multiplayer screens show them.
 #pragma once
 
 #include "oa/boneyards/service.hpp"
@@ -15,6 +16,10 @@
 #include <span>
 #include <string>
 #include <string_view>
+
+namespace oa::boneyards::kingdoms_crusades {
+struct CrestPictures;
+}
 
 namespace oa::boneyards::kingdoms_ui_screens_by_houses {
 
@@ -38,6 +43,12 @@ class HouseDialogues final : public oa::kingdoms::ui::screens_multiplayer::WarRo
     /// @param folder UTF-8 path of the folder
     void set_font_folder(std::string folder);
 
+    /// Names the pictures a new house's crest is painted with. Without any the
+    /// crest cannot be changed.
+    ///
+    /// @param pictures the pictures, which must outlive the screens; may be null
+    void set_crests(const kingdoms_crusades::CrestPictures* pictures);
+
     /// Binds the service the screens ask, and closes any screen open.
     ///
     /// @param service the open session's service; null when the session ends
@@ -57,8 +68,9 @@ class HouseDialogues final : public oa::kingdoms::ui::screens_multiplayer::WarRo
     /// @return false when no service is bound or nobody is logged in
     bool enter();
 
-    /// Takes one of the replies the service's house_take gives. Without an open
-    /// console it changes nothing.
+    /// Takes one of the replies the service's house_take gives. One for a
+    /// screen that is not open changes nothing. That a house's texts could not
+    /// be set is told whichever screen is open.
     ///
     /// @param reply the reply
     void take(const HouseReply& reply);
@@ -126,13 +138,16 @@ class HouseDialogues final : public oa::kingdoms::ui::screens_multiplayer::WarRo
     /// Sends the action the player was asked about last.
     void agree() override;
 
-    /// Returns 0: no house screen here has an entry.
+    /// Returns the most characters one of the entries for a new house holds.
+    ///
+    /// @param control the entry's name
     [[nodiscard]] std::size_t text_limit(std::string_view control) const override;
 
-    /// Returns false: no house screen here has an entry.
+    /// Returns false: every entry of a house screen shows what is typed.
     [[nodiscard]] bool masked(std::string_view control) const override;
 
-    /// Returns the two halves of the page beside the list, also under a menu.
+    /// Returns the two halves of the page beside the list, also under a menu,
+    /// or the five shields of a new house's crest.
     [[nodiscard]] std::span<const oa::kingdoms::ui::screens_multiplayer::DialoguePicture>
     pictures() const override;
 
@@ -143,6 +158,13 @@ class HouseDialogues final : public oa::kingdoms::ui::screens_multiplayer::WarRo
     ///
     /// @param position steps below the first place
     void scroll_to(int32_t position) override;
+
+    /// Paints the crest again after one of its sliders moved.
+    ///
+    /// @param[in,out] panel the panel showing
+    /// @param slider the slider's name
+    /// @param value its new value
+    void slid(oa::formats::gui::Widget& panel, std::string_view slider, int32_t value) override;
 
     /// Returns the console's list while the console is open, also under a menu.
     [[nodiscard]] std::span<const oa::kingdoms::ui::screens_multiplayer::DialogueList>
@@ -167,7 +189,7 @@ class HouseDialogues final : public oa::kingdoms::ui::screens_multiplayer::WarRo
         const oa::kingdoms::ui::screens_multiplayer::DialogueRowPress& pressed
     ) override;
 
-    /// Closes a member's menu.
+    /// Closes a member's menu, or turns the crest to the shield pressed.
     ///
     /// @param[in,out] panel the panel showing
     /// @param x the pointer's column on the screen

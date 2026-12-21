@@ -69,6 +69,21 @@ const char* member_failure(const char* type) noexcept {
     return "Unable to set House Member data. Please try again later.";
 }
 
+const char* creation_failure(int32_t result) noexcept {
+    switch (result) {
+    case -1:
+        return "The crest you have selected is alrealdy reserved. Please select a different one.";
+    case -2:
+        return "The house name you have entered is already reserved, please select a different "
+               "one.";
+    case -3:
+        return "Both your house name and crest are already taken. Please select a different name "
+               "and crest.";
+    default:
+        return "House could not be created. Please try again later.";
+    }
+}
+
 int32_t reply_number(const HouseReply& reply, const char* key) noexcept {
     const char* text = reply_text(reply, key);
     return text != nullptr ? static_cast<int32_t>(std::strtol(text, nullptr, 10)) : 0;

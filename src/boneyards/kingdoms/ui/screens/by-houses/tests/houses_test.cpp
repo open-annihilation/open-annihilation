@@ -162,9 +162,25 @@ void check_actions() {
     OA_CHECK(houses::member_failure("Page") == other);
 }
 
+/// Each reason a house was not created has its own words.
+void check_creation_failures() {
+    const std::pair<int32_t, std::string_view> failures[] = {
+        {-1, "The crest you have selected is alrealdy reserved. Please select a different one."},
+        {-2, "The house name you have entered is already reserved, please select a different one."},
+        {-3,
+         "Both your house name and crest are already taken. Please select a different name and "
+         "crest."},
+        {-4, "House could not be created. Please try again later."},
+        {0, "House could not be created. Please try again later."},
+    };
+    for (const auto& [result, text] : failures)
+        OA_CHECK(houses::creation_failure(result) == text);
+}
+
 } // namespace
 
 int main() {
+    check_creation_failures();
     check_members();
     check_numbers();
     check_actions();

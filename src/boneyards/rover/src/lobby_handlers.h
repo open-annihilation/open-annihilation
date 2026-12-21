@@ -546,6 +546,38 @@ bool rover_house_info_req(const char* type, uint32_t house_id);
 /// @return true when the record was queued
 bool rover_set_house_member_info(const char* type, uint32_t user_id, uint32_t house_id);
 
+/// Asks the houses service for the default crest closest to one, under the Kingdoms profile only.
+///
+/// @param crest the crest's number
+/// @return true when the record was queued
+bool rover_find_house_default_crest(uint32_t crest);
+
+/// Asks the houses service for a new house, under the Kingdoms profile only. The crest is sent as
+/// text, in hexadecimal.
+///
+/// @param name the house's name; an empty one is refused
+/// @param crest the crest's number
+/// @param side 1 for honour, 2 for terror; any other is refused
+/// @return true when the record was queued
+bool rover_create_house(const char* name, uint32_t crest, int32_t side);
+
+/// Sends set_house_info with the texts a house's leader wrote, under the Kingdoms profile only.
+/// A text that is empty or null is left out, and with none of them nothing is sent.
+///
+/// @param house_id the house
+/// @param orders its orders of the day
+/// @param creed its creed
+/// @param contact_info how to reach it
+/// @param house_desc its description
+/// @return true when the record was queued
+bool rover_set_house_info(
+    uint32_t house_id,
+    const char* orders,
+    const char* creed,
+    const char* contact_info,
+    const char* house_desc
+);
+
 /// Sends set_affiliation, the player's choice of a side in the Crusades, to the users service.
 /// Under a profile whose game has no houses nothing is sent.
 ///

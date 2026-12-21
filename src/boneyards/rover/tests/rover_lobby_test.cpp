@@ -1973,6 +1973,9 @@ void check_houses() {
     check(!rover_house_info_req("core_info", 0x2a), "TA's profile asks for no house");
     check(!rover_set_house_member_info("Accept", 0x21, 0x2a), "TA's profile changes no member");
     check(!rover_set_affiliation(1), "TA's profile chooses no side");
+    check(!rover_find_house_default_crest(0x2154307), "TA's profile looks for no crest");
+    check(!rover_create_house("Iron Oath", 0x2154307, 1), "TA's profile creates no house");
+    check(!rover_set_house_info(0x2a, "Hold", "", "", ""), "TA's profile writes no house's texts");
     check_nothing_sent("TA's profile sends no house request");
     deliver(members);
     check(g_house_reply_calls == 0, "TA's profile takes no house reply");
@@ -2001,6 +2004,40 @@ void check_houses() {
     check(!rover_set_affiliation(0), "no side is not a choice");
     check(!rover_set_affiliation(3), "a third side is not a choice");
     check_nothing_sent("a refused house request sends nothing");
+
+    check(rover_find_house_default_crest(0x2154307), "find_house reports true");
+    check_sent(
+        "{[HousesManager<S:command=find_house><U:crest_code=2154307><S:type=default_crest>]}",
+        "find_house, as the game sends it"
+    );
+    check(rover_create_house("Iron Oath", 0x2154307, 1), "create_house for honour reports true");
+    check_sent(
+        "{[HousesManager<S:allegiance=H><S:command=create_house><S:crest=2154307>"
+        "<S:house_name=Iron Oath>]}",
+        "create_house for honour, as the game sends it"
+    );
+    check(rover_create_house("Iron Oath", 0xa, 2), "create_house for terror reports true");
+    check_sent(
+        "{[HousesManager<S:allegiance=T><S:command=create_house><S:crest=a>"
+        "<S:house_name=Iron Oath>]}",
+        "create_house for terror, with a short crest"
+    );
+    check(!rover_create_house("", 0xa, 1), "a house needs a name");
+    check(!rover_create_house("Iron Oath", 0xa, 0), "a house needs a side");
+    check(rover_set_house_info(0x2a, "Hold", "For honour", "", nullptr), "orders and creed go");
+    check_sent(
+        "{[HousesManager<S:command=set_house_info><S:creed=For honour><U:house_id=2a>"
+        "<S:orders=Hold>]}",
+        "set_house_info with the first two texts"
+    );
+    check(rover_set_house_info(0x2a, "", "", "Write to us", "A fine house"), "the others go");
+    check_sent(
+        "{[HousesManager<S:command=set_house_info><S:contact_info=Write to us>"
+        "<S:house_desc=A fine house><U:house_id=2a>]}",
+        "set_house_info with the last two texts"
+    );
+    check(!rover_set_house_info(0x2a, "", "", "", nullptr), "a house's texts are not all empty");
+    check_nothing_sent("a refused creation sends nothing");
 
     deliver(members);
     check(g_house_reply_calls == 1, "a house reply reaches its callback once");

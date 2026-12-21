@@ -18,6 +18,7 @@
 #include "oa/platform/text_font.hpp"
 #include "oa/rover/profile.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdlib>
 #include <cstring>
@@ -295,6 +296,7 @@ bool WarRoomSession::open(std::string* error) {
     battles_.set_crusades(false);
     gatherings_.set_font_folder(fonts);
     houses_.set_font_folder(fonts);
+    houses_.set_crests(&territories_.crests);
     profiles_.bind(&service_);
     houses_.bind(&service_);
     movies_.bind(&service_);
@@ -561,6 +563,19 @@ void WarRoomSession::pump(uint32_t clock_ms) {
     }
 }
 
+namespace {
+
+/// The house requests a replayed session prints once the service has them.
+constexpr std::string_view kPrintedRequests[] = {
+    "command=set_house_member_info>",
+    "command=set_affiliation>",
+    "command=find_house>",
+    "command=create_house>",
+    "command=set_house_info>",
+};
+
+} // namespace
+
 void WarRoomSession::pump_houses() {
     for (oa::boneyards::HouseReply reply{};
          service_.house_take != nullptr && service_.house_take(service_.user, &reply);
@@ -575,9 +590,9 @@ void WarRoomSession::pump_houses() {
                   << std::flush;
     house_members_ = members;
     for (ReplaySent sent{}; rover_replay_sent(replay_requests_, &sent); ++replay_requests_)
-        if (const std::string_view text = sent.text;
-            text.find("command=set_house_member_info>") != std::string_view::npos ||
-            text.find("command=set_affiliation>") != std::string_view::npos)
+        if (std::ranges::any_of(kPrintedRequests, [&](std::string_view command) {
+                return std::string_view(sent.text).find(command) != std::string_view::npos;
+            }))
             std::cout << "War Room: house request received " << sent.text << ".\n" << std::flush;
 }
 

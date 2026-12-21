@@ -6,6 +6,7 @@
 // Crusades' war room, everything is done with the pointer and the keys, and
 // what the service received is read from the replay.
 
+#include "oa/boneyards/kingdoms_crusades.hpp"
 #include "oa/boneyards/kingdoms_ui_screens_by_houses.hpp"
 #include "oa/boneyards/kingdoms_ui_screens_by_profile/profile_page.hpp"
 #include "oa/boneyards/rover_replay.hpp"
@@ -27,12 +28,14 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 namespace {
 
 using namespace oa::boneyards::war_room_stage;
 namespace fs = std::filesystem;
+namespace crusades = oa::boneyards::kingdoms_crusades;
 namespace profiles = oa::boneyards::kingdoms_ui_screens_by_profile;
 using oa::boneyards::BoneyardsService;
 using oa::boneyards::HouseReply;
@@ -48,6 +51,9 @@ constexpr std::string_view kWarRoom = "bymetawarconsole";
 constexpr std::string_view kHonour = "byhouseconsole_honor";
 constexpr std::string_view kTerror = "byhouseconsole_terror";
 constexpr std::string_view kOutside = "byhousenonmember";
+constexpr std::string_view kCrest = "byhcrestdialogue";
+constexpr std::string_view kTexts = "byhcreate1dialogue";
+constexpr std::string_view kMoreTexts = "byhcreate2dialogue";
 constexpr std::string_view kEveryone = "byacceptorrejectalldialogue";
 
 /// The cells of a person's row.
@@ -206,7 +212,11 @@ void check_pages(Yard& yard) {
     yard.click("Overview");
     OA_CHECK(yard.rows("List").size() == 2 && yard.shade(0, chosen) == 190);
     yard.click("ActionButton");
-    yard.check_told("Changing the house's orders is not in this build.");
+    // The house's texts are there to be changed, and Cancel sends nothing.
+    OA_CHECK(yard.on(kTexts) && yard.typed("OotD") == "Hold the pass");
+    OA_CHECK(yard.typed("Creed") == "For honour");
+    yard.click("Cancel");
+    OA_CHECK(yard.on(kHonour));
     for (const auto& [control, told] :
          {std::pair{"News", "The news is not in this build."},
           {"Help", "The online help is not in this build."}}) {
@@ -455,11 +465,12 @@ struct Lone {
     };
 
     std::vector<Asked> asked{};
+    Rows sent{}; ///< the house requests made since the last check
     std::deque<HouseReply> replies{};
     HouseDialogues dialogues{};
     Stage stage;
 
-    explicit Lone(oa::AssetStore& files)
+    explicit Lone(oa::AssetStore& files, const crusades::CrestPictures* crests = nullptr)
         : stage(files, dialogues, [this](uint32_t) {
               for (; !replies.empty(); replies.pop_front())
                   dialogues.take(replies.front());
@@ -474,14 +485,88 @@ struct Lone {
             static_cast<Lone*>(user)->asked.push_back({user_id, profile, context});
             return oa::boneyards::ServiceResult::ok;
         };
-        service.house_info_req = [](void*, const char*, uint32_t) {
-            return oa::boneyards::ServiceResult::ok;
+        service.house_info_req = [](void* user, const char* type, uint32_t house_id) {
+            return note(user, std::string("info ") + type + " " + hex(house_id));
         };
+        service.find_house_default_crest = [](void* user, uint32_t crest) {
+            return note(user, "find " + hex(crest));
+        };
+        service.create_house = [](void* user, const char* name, uint32_t crest, int32_t side) {
+            return note(
+                user,
+                std::string("create ") + name + ", " + hex(crest) + ", side " + std::to_string(side)
+            );
+        };
+        service.set_house_info = [](void* user,
+                                    uint32_t house_id,
+                                    const char* orders,
+                                    const char* creed,
+                                    const char* contact_info,
+                                    const char* house_desc) {
+            return note(
+                user,
+                "texts " + hex(house_id) + ": " + orders + "|" + creed + "|" + contact_info + "|" +
+                    house_desc
+            );
+        };
+        dialogues.set_crests(crests);
         dialogues.set_font_folder(
             oa::platform::path_to_utf8(oa::platform::text_font::bundled_font_directory())
         );
         dialogues.bind(&service);
         dialogues.set_player(1);
+    }
+
+    /// Writes a number as the server's requests do.
+    static std::string hex(uint32_t number) {
+        char digits[9]{};
+        std::snprintf(digits, sizeof digits, "%x", static_cast<unsigned int>(number));
+        return digits;
+    }
+
+    /// Keeps a house request made through the service.
+    static oa::boneyards::ServiceResult note(void* user, std::string request) {
+        static_cast<Lone*>(user)->sent.push_back(std::move(request));
+        return oa::boneyards::ServiceResult::ok;
+    }
+
+    /// Checks the house requests made since the last call.
+    void check_sent(const Rows& wanted) {
+        const Rows found = std::exchange(sent, {});
+        OA_CHECK(found == wanted);
+        if (found != wanted)
+            for (const auto& request : found)
+                std::fprintf(stderr, "sent: %s\n", request.c_str());
+    }
+
+    /// Checks the sentence in front and closes it.
+    void check_told(std::string_view text) {
+        OA_CHECK(stage.text("Message") == text);
+        if (stage.text("Message") != text)
+            std::fprintf(stderr, "told: %s\n", stage.text("Message").c_str());
+        stage.click("Ok");
+    }
+
+    /// Opens the crest of a new house as a player on a side who is in none.
+    void open_crest(const char* side) {
+        OA_CHECK(dialogues.enter());
+        answer(0, {{"TEAM_ID", "0"}, {"CRUSADES_ALLEGIANCE", side}, {"CRUSADES_RANK", "4"}});
+        OA_CHECK(stage.on(kOutside));
+        stage.click("Ok");
+        OA_CHECK(stage.on(kCrest));
+    }
+
+    /// The five sliders' values: the icon and its colour, the shield and its two.
+    [[nodiscard]] std::vector<int32_t> crest() const {
+        std::vector<int32_t> values;
+        for (const char* slider :
+             {"IconSlider",
+              "IconColorSlider",
+              "ShieldSlider",
+              "ShieldColor1Slider",
+              "ShieldColor2Slider"})
+            values.push_back(stage.at(slider).value);
+        return values;
     }
 
     /// Answers one of the profile requests.
@@ -622,6 +707,243 @@ void check_house_pages(const fs::path& game) {
     fs::remove_all(scratch, ignored);
 }
 
+using Parts = std::vector<int32_t>;
+
+/// The crest's five sliders, their locks and the five shields.
+void check_crest(oa::AssetStore& files, const crusades::CrestPictures& crests) {
+    Lone lone(files, &crests);
+    lone.open_crest("1");
+    auto& stage = lone.stage;
+    OA_CHECK(lone.crest() == (Parts{0, 0, 0, 0, 0}));
+    OA_CHECK(stage.text("IconValue") == "1/150" && stage.text("IconColorValue") == "1/15");
+    OA_CHECK(stage.text("ShieldValue") == "1/80" && stage.text("ShieldColor1Value") == "1/15");
+    OA_CHECK(stage.text("ShieldColor2Value") == "1/15");
+    const Page first = page_of(lone.dialogues);
+    // Five shields of 32 by 34 samples.
+    OA_CHECK(first.size() == 5 * 32 * 34);
+
+    // Previous goes down and Next up, round the ends of each range.
+    stage.click("Previous");
+    OA_CHECK(lone.crest() == (Parts{149, 14, 79, 14, 14}));
+    OA_CHECK(stage.text("IconValue") == "150/150" && stage.text("ShieldColor2Value") == "15/15");
+    const Page previous = page_of(lone.dialogues);
+    OA_CHECK(previous != first);
+    stage.click("Next");
+    OA_CHECK(lone.crest() == (Parts{0, 0, 0, 0, 0}) && page_of(lone.dialogues) == first);
+    stage.click("Next");
+    OA_CHECK(lone.crest() == (Parts{1, 1, 1, 1, 1}));
+
+    // The shield pressed becomes the middle one, by any of its pieces.
+    stage.click("40");
+    OA_CHECK(lone.crest() == (Parts{149, 14, 79, 14, 14}) && page_of(lone.dialogues) == previous);
+    stage.click("03");
+    OA_CHECK(lone.crest() == (Parts{1, 1, 1, 1, 1}));
+    stage.click("21");
+    stage.click(stage.centre("10"), true);
+    OA_CHECK(lone.crest() == (Parts{1, 1, 1, 1, 1}));
+    stage.click("12");
+    OA_CHECK(lone.crest() == (Parts{2, 2, 2, 2, 2}));
+
+    // A locked part stays, and its slider is grey until it is let go.
+    const std::pair<const char*, const char*> locks[] = {
+        {"IconLock", "IconSlider"},
+        {"IColorLock", "IconColorSlider"},
+        {"ShieldLock", "ShieldSlider"},
+        {"PSColorLock", "ShieldColor1Slider"},
+        {"SSColorLock", "ShieldColor2Slider"},
+    };
+    for (std::size_t at = 0; at < std::size(locks); ++at) {
+        const auto& [lock, slider] = locks[at];
+        Parts before = lone.crest();
+        stage.click(lock);
+        OA_CHECK(stage.at(lock).state == 4 && stage.at(slider).state == 0);
+        stage.click("Next");
+        for (std::size_t part = 0; part < before.size(); ++part)
+            before[part] += part == at ? 0 : 1;
+        OA_CHECK(lone.crest() == before);
+        stage.click(lock);
+        OA_CHECK(stage.at(lock).state == 3 && stage.at(slider).state == 2);
+        OA_CHECK(lone.crest() == before);
+    }
+
+    // A slider moves its own part and paints the shields at once.
+    const Page before = page_of(lone.dialogues);
+    const Parts values = lone.crest();
+    stage.click(stage.centre("incbutton"));
+    OA_CHECK(lone.crest()[0] == values[0] + 1 && lone.crest()[1] == values[1]);
+    OA_CHECK(stage.text("IconValue") == std::to_string(values[0] + 2) + "/150");
+    OA_CHECK(page_of(lone.dialogues) != before);
+    lone.check_sent({});
+}
+
+/// The closest default crest, whose parts the sliders take when the server
+/// answers: recorded, but for the installed pictures' own ranges.
+void check_found_crest(oa::AssetStore& files, const crusades::CrestPictures& crests) {
+    Lone lone(files, &crests);
+    lone.open_crest("1");
+    auto& stage = lone.stage;
+    stage.click("Next");
+    stage.click("ShieldLock");
+    stage.click("IconLock");
+    stage.click("Submit");
+    lone.check_sent({"find 1101101"});
+    for (const char* lock : {"IconLock", "IColorLock", "ShieldLock", "PSColorLock", "SSColorLock"})
+        OA_CHECK(stage.at(lock).state == 3);
+    OA_CHECK(stage.at("ShieldSlider").state == 0 && stage.at("IconSlider").state == 0);
+    OA_CHECK(stage.at("IconColorSlider").state == 2);
+
+    const std::string none = "Could not find a valid default house";
+    for (const char* refused : {"0", "1000000", "e30fa2b"}) {
+        lone.reply("house_found", {{"house_id", refused}});
+        lone.check_told(none);
+        OA_CHECK(lone.crest() == (Parts{1, 1, 1, 1, 1}));
+    }
+    // The sliders move, also the grey ones. The shields wait for the next step.
+    const Page shown = page_of(lone.dialogues);
+    lone.reply("house_found", {{"house_id", "30fa2b"}});
+    OA_CHECK(lone.crest() == (Parts{43, 10, 15, 3, 0}));
+    OA_CHECK(stage.at("ShieldSlider").state == 0 && stage.at("IconColorSlider").state == 2);
+    OA_CHECK(stage.text("IconValue") == "2/150" && page_of(lone.dialogues) == shown);
+    lone.reply("house_found", {{"house_id", "ffffff"}});
+    OA_CHECK(lone.crest() == (Parts{149, 14, 79, 14, 0}));
+    lone.reply("house_found", {{"house_id", "1"}});
+    OA_CHECK(lone.crest() == (Parts{1, 0, 0, 0, 0}));
+    stage.click("Next");
+    OA_CHECK(lone.crest() == (Parts{2, 1, 1, 1, 1}));
+    OA_CHECK(stage.text("IconValue") == "3/150" && page_of(lone.dialogues) != shown);
+}
+
+/// A house is asked for on the player's own side. What the server refuses can
+/// be put right, and an answer to a closed dialogue changes nothing.
+void check_creation(oa::AssetStore& files, const crusades::CrestPictures& crests) {
+    Lone lone(files, &crests);
+    lone.open_crest("2");
+    auto& stage = lone.stage;
+    OA_CHECK(stage.at("OK").state == 0);
+    stage.click("Next");
+    stage.click("OK");
+    lone.check_sent({});
+    stage.screens.type("Iron Oath of the Northern Marches");
+    stage.step(1);
+    OA_CHECK(stage.typed("HName") == "Iron Oath of the Northern");
+    OA_CHECK(stage.at("OK").state == 2);
+
+    // The first crest of all is one the game refuses itself.
+    stage.click("Previous");
+    stage.click("OK");
+    lone.check_told(
+        "The crest you have selected is alrealdy reserved. Please select a different one."
+    );
+    lone.check_sent({});
+    stage.click("Next");
+    stage.click("OK");
+    lone.check_sent({"create Iron Oath of the Northern, 1101101, side 2"});
+    OA_CHECK(stage.on(kCrest) && stage.at("OK").state == 0);
+    stage.click("OK");
+    stage.key(kEnter);
+    lone.check_sent({});
+    lone.reply("house_created_conf", {{"house_id", "0"}, {"result", "-3"}});
+    lone.check_told(
+        "Both your house name and crest are already taken. Please select a different name and "
+        "crest."
+    );
+    stage.step(1);
+    OA_CHECK(stage.on(kCrest) && stage.at("OK").state == 2);
+    OA_CHECK(stage.typed("HName") == "Iron Oath of the Northern");
+
+    stage.click("OK");
+    lone.check_sent({"create Iron Oath of the Northern, 1101101, side 2"});
+    stage.click("Cancel");
+    OA_CHECK(stage.on("byupdateconsole"));
+    lone.reply("house_created_conf", {{"house_id", "2b"}});
+    lone.reply("house_found", {{"house_id", "0"}});
+    OA_CHECK(stage.on("byupdateconsole") && lone.dialogues.screen().empty());
+    lone.check_sent({});
+}
+
+/// The texts of a new house, the ways back from them, and its console.
+void check_new_texts(oa::AssetStore& files, const crusades::CrestPictures& crests) {
+    Lone lone(files, &crests);
+    lone.open_crest("2");
+    auto& stage = lone.stage;
+    const auto create = [&] {
+        stage.screens.type("Iron Oath");
+        stage.click("Next");
+        stage.click("OK");
+        lone.check_sent({"create Iron Oath, 1101101, side 2"});
+        lone.reply("house_created_conf", {{"house_id", "2b"}});
+        OA_CHECK(stage.on(kTexts) && stage.typed("Creed").empty());
+    };
+    create();
+    // Cancel goes back to the crest, which starts again.
+    stage.click("Cancel");
+    OA_CHECK(stage.on(kCrest) && stage.typed("HName").empty());
+    OA_CHECK(lone.crest() == (Parts{0, 0, 0, 0, 0}));
+    create();
+    stage.screens.type("Hold fast");
+    stage.click("OotD");
+    stage.screens.type("Muster at dawn");
+    stage.click("OK");
+    lone.check_sent({"texts 2b: Muster at dawn|Hold fast||"});
+    OA_CHECK(stage.on(kMoreTexts));
+    stage.click("Cancel");
+    OA_CHECK(stage.on(kTexts) && stage.typed("Creed").empty() && stage.typed("OotD").empty());
+    stage.click("OK");
+    lone.check_sent({"texts 2b: |||"});
+    stage.screens.type("Smiths and shields");
+    stage.click("ContactInfo");
+    stage.screens.type("Ask oa_check");
+    stage.click("OK");
+    lone.check_sent({
+        "texts 2b: ||Ask oa_check|Smiths and shields",
+        "info core_info 2b",
+        "info overview 2b",
+        "info members 2b",
+        "info history 2b",
+    });
+    OA_CHECK(stage.on(kTerror));
+
+    // An answer that the texts were not taken is told, whatever is open.
+    const std::string failed = "Warning: House info could not be set. Please try to set this "
+                               "information again later.";
+    lone.reply("house_info_set_conf", {{"result", "0"}});
+    OA_CHECK(stage.on(kTerror));
+    lone.reply("house_info_set_conf", {{"result", "1"}});
+    lone.check_told(failed);
+    lone.reply("house_info_set_conf", {});
+    lone.check_told(failed);
+}
+
+/// A leader changes the texts of the house.
+void check_orders(oa::AssetStore& files) {
+    Lone lone(files);
+    lone.open_house();
+    auto& stage = lone.stage;
+    lone.reply("house_overview", {{"creed", "For honour"}, {"contact_info", "Write to us"}});
+    stage.click("Overview");
+    (void)std::exchange(lone.sent, {});
+    stage.click("ActionButton");
+    OA_CHECK(stage.on(kTexts));
+    OA_CHECK(stage.typed("OotD") == "Hold the pass" && stage.typed("Creed") == "For honour");
+    stage.screens.type(" and home");
+    stage.click("OK");
+    lone.check_sent({"texts 2a: Hold the pass|For honour and home||", "info overview 2a"});
+    OA_CHECK(stage.on(kMoreTexts));
+    OA_CHECK(stage.typed("ContactInfo") == "Write to us" && stage.typed("HDesc").empty());
+    // Cancel closes it, and the console knows the first two texts.
+    stage.click("Cancel");
+    OA_CHECK(stage.on(kHonour));
+    lone.check_sent({});
+    stage.click("ActionButton");
+    OA_CHECK(stage.on(kTexts) && stage.typed("Creed") == "For honour and home");
+    stage.click("OK");
+    (void)std::exchange(lone.sent, {});
+    stage.screens.type("A fine house");
+    stage.click("OK");
+    lone.check_sent({"texts 2a: ||Write to us|A fine house", "info overview 2a"});
+    OA_CHECK(stage.on(kHonour));
+}
+
 /// What a player in no house reads, and the choice that stands first.
 void check_outside(oa::AssetStore& files) {
     constexpr const char* none = "0";
@@ -707,5 +1029,13 @@ int main() {
     check_late_profile(store);
     check_house_pages(folder);
     check_outside(store);
+    crusades::CrusadesData war;
+    std::string error;
+    OA_CHECK(crusades::load_crusades_data(install, &war, &error));
+    check_crest(store, war.crests);
+    check_found_crest(store, war.crests);
+    check_creation(store, war.crests);
+    check_new_texts(store, war.crests);
+    check_orders(store);
     return oa::test::check_exit_status();
 }

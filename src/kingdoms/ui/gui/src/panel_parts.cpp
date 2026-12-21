@@ -37,6 +37,15 @@ std::size_t list_bytes(const Widget& root, std::size_t place, std::size_t more) 
     return Records::usual + (root.children[place].children.size() + more) * row;
 }
 
+/// Makes windows the children of another, in their order.
+void adopt(Records& form, KingdomsWindow& parent, std::span<const oa_ref32> children) {
+    const auto size = static_cast<uint32_t>(children.size_bytes());
+    parent.children_begin = Records::allocate(&form, size);
+    parent.children_end = parent.children_cap = parent.children_begin + size;
+    if (size != 0)
+        std::memcpy(Records::at(&form, parent.children_begin), children.data(), size);
+}
+
 } // namespace
 
 Widget* find(Widget& root, std::string_view name) {
@@ -186,7 +195,8 @@ void choose_radio(Widget& root, std::size_t place) {
 
     Records form((end - first + 1) * (sizeof(KingdomsWindow) + sizeof(oa_ref32)) + 1);
     const auto group = Records::allocate(&form, sizeof(KingdomsWindow));
-    std::vector<std::pair<oa_ref32, Widget*>> buttons;
+    std::vector<oa_ref32> buttons;
+    std::vector<Widget*> shown;
     KingdomsWindow* chosen{};
     for (std::size_t i = first; i < end; ++i) {
         if (controls[i].kind != Kind::radio_button)
@@ -198,21 +208,12 @@ void choose_radio(Widget& root, std::size_t place) {
         button.state_index = controls[i].state;
         if (i == place)
             chosen = &button;
-        buttons.emplace_back(ref, &controls[i]);
+        buttons.push_back(ref);
+        shown.push_back(&controls[i]);
     }
     if (chosen == nullptr)
         return;
-    auto& parent = form.get<KingdomsWindow>(group);
-    parent.children_begin =
-        Records::allocate(&form, static_cast<uint32_t>(buttons.size() * sizeof(oa_ref32)));
-    parent.children_end = parent.children_cap =
-        parent.children_begin + static_cast<oa_ref32>(buttons.size() * sizeof(oa_ref32));
-    for (std::size_t i = 0; i < buttons.size(); ++i)
-        std::memcpy(
-            Records::at(&form, parent.children_begin + static_cast<oa_ref32>(i * sizeof(oa_ref32))),
-            &buttons[i].first,
-            sizeof(oa_ref32)
-        );
+    adopt(form, form.get<KingdomsWindow>(group), buttons);
     auto& hooks = form.desktop.hooks;
     hooks.context = &form;
     hooks.notify = [](void* p, oa_ref32 ref, const WindowNotify* note) {
@@ -232,13 +233,43 @@ void choose_radio(Widget& root, std::size_t place) {
     const ToolkitAccess access(form.desktop.store, hooks);
     ops::window_set_state(chosen, ops::face::pressed, access);
     ops::radio_select(chosen, toolkit_rules::controls, access);
-    for (const auto& [ref, button] : buttons)
-        button->state = form.get<KingdomsWindow>(ref).state_index;
+    for (std::size_t i = 0; i < buttons.size(); ++i)
+        shown[i]->state = form.get<KingdomsWindow>(buttons[i]).state_index;
 }
 
 void choose_radio(Widget& root, std::string_view name) {
     if (const Widget* button = find(root, name))
         choose_radio(root, static_cast<std::size_t>(button - root.children.data()));
+}
+
+Widget* control_at(Widget& root, int32_t x, int32_t y) {
+    Records form((root.children.size() + 1) * (sizeof(KingdomsWindow) + sizeof(oa_ref32)) + 1);
+    const auto add = [&](const Widget& w, oa_ref32 parent) {
+        const auto ref = Records::allocate(&form, sizeof(KingdomsWindow));
+        auto& window = form.get<KingdomsWindow>(ref);
+        window.parent = parent;
+        window.enabled = w.enabled != 0 ? 1 : 0;
+        window.left = w.x;
+        window.top = w.y;
+        window.width = w.width;
+        window.height = w.height;
+        return ref;
+    };
+    const oa_ref32 panel = add(root, 0);
+    std::vector<oa_ref32> children;
+    for (const Widget& w : root.children)
+        children.push_back(add(w, panel));
+    adopt(form, form.get<KingdomsWindow>(panel), children);
+    form.desktop.hooks.context = &form;
+    form.desktop.hooks.contains = [](void* p, oa_ref32 ref, int32_t column, int32_t row) {
+        auto& records = *static_cast<Records*>(p);
+        return window_contains(records.desktop, records.get<KingdomsWindow>(ref), column, row);
+    };
+    const auto* hit = window_hit(form.desktop, form.get<KingdomsWindow>(panel), x, y);
+    for (std::size_t i = 0; i < children.size(); ++i)
+        if (hit == &form.get<KingdomsWindow>(children[i]))
+            return &root.children[i];
+    return nullptr;
 }
 
 uint8_t* Records::at(void* p, oa_ref32 slot) {

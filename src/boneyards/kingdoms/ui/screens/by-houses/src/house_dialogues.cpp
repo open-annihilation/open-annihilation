@@ -2,11 +2,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // What each house screen shows and what its controls do. A console keeps its
-// house while a menu or the dialogue for everyone who waits lies over it.
+// house while a menu, the dialogue for everyone who waits or one for the
+// house's texts lies over it.
 
 #include "oa/boneyards/kingdoms_ui_screens_by_houses.hpp"
 
+#include "crest.hpp"
 #include "houses.hpp"
+#include "oa/boneyards/kingdoms_crusades.hpp"
 #include "oa/boneyards/kingdoms_ui_screens_by_profile.hpp"
 #include "oa/boneyards/kingdoms_ui_screens_by_profile/profile_page.hpp"
 #include "oa/boneyards/screens/profile.hpp"
@@ -32,10 +35,21 @@ constexpr std::string_view kHonourConsole = "byhouseconsole_honor";
 constexpr std::string_view kTerrorConsole = "byhouseconsole_terror";
 constexpr std::string_view kNonMember = "byhousenonmember";
 constexpr std::string_view kEveryone = "byacceptorrejectalldialogue";
+constexpr std::string_view kCrest = "byhcrestdialogue";
+constexpr std::string_view kCreate1 = "byhcreate1dialogue";
+constexpr std::string_view kCreate2 = "byhcreate2dialogue";
 constexpr std::string_view kMenu2 = "rc2line";
 constexpr std::string_view kMenu3 = "rc3line";
 constexpr std::string_view kScreens[] = {
-    kHonourConsole, kTerrorConsole, kNonMember, kEveryone, kMenu2, kMenu3
+    kHonourConsole,
+    kTerrorConsole,
+    kNonMember,
+    kEveryone,
+    kCrest,
+    kCreate1,
+    kCreate2,
+    kMenu2,
+    kMenu3
 };
 
 constexpr int32_t kHonour = 1;
@@ -65,6 +79,59 @@ constexpr std::string_view kRankSequence = "BYPlayerMetaRankIcons";
 constexpr int32_t kDisabled = 0;
 constexpr int32_t kPressed = 1;
 constexpr int32_t kRaised = 2;
+
+/// Faces of a check box.
+constexpr int32_t kClear = 3;
+constexpr int32_t kTicked = 4;
+
+using kingdoms_crusades::Crest;
+
+/// One part of a new house's crest: its slider, the box that locks it, the
+/// line that counts it, and where the crest holds it.
+struct CrestPart {
+    std::string_view slider{};
+    std::string_view lock{};
+    std::string_view count{};
+    int32_t Crest::* value{};
+};
+
+constexpr CrestPart kCrestParts[] = {
+    {"IconSlider", "IconLock", "IconValue", &Crest::icon},
+    {"IconColorSlider", "IColorLock", "IconColorValue", &Crest::icon_colour},
+    {"ShieldSlider", "ShieldLock", "ShieldValue", &Crest::shape},
+    {"ShieldColor1Slider", "PSColorLock", "ShieldColor1Value", &Crest::primary},
+    {"ShieldColor2Slider", "SSColorLock", "ShieldColor2Value", &Crest::secondary},
+};
+/// The last value of each of the crest's colours.
+constexpr int32_t kLastCrestColour = 14;
+/// Crests the server finds stop below this number.
+constexpr uint32_t kFoundCrestLimit = 0x1000000;
+
+/// The controls of the five shields, four pieces each: two halves and the two
+/// rows under them.
+constexpr std::string_view kShieldPieces[] = {
+    "00", "01", "02", "03", "10", "11", "12", "13", "20", "21",
+    "22", "23", "30", "31", "32", "33", "40", "41", "42", "43",
+};
+constexpr std::size_t kPiecesPerShield = 4;
+constexpr int32_t kMiddleShield = 2;
+constexpr int32_t kPieceWidth = kingdoms_crusades::kCrestWidth / 2;
+constexpr int32_t kUpperRows = 32;
+
+/// An entry that takes one of a house's texts.
+struct HouseEntry {
+    std::string_view control{};
+    std::string_view field{}; ///< the text's name in the house's own fields
+    std::size_t limit{};
+};
+
+constexpr HouseEntry kHouseEntries[] = {
+    {"HName", "", 25},
+    {"Creed", "creed", 100},
+    {"OotD", "orders", 255},
+    {"HDesc", "house_desc", 255},
+    {"ContactInfo", "contact_info", 255},
+};
 
 /// A caption that breaks its words over as many lines as they need.
 constexpr int32_t kWrapped = 0x10;
@@ -141,6 +208,7 @@ struct HouseDialogues::State {
     bool entering{};
     bool waits{}; ///< a house has yet to take the player in
     bool may_create{};
+    int32_t side{};
 
     House house{};
     Page page{};
@@ -157,6 +225,17 @@ struct HouseDialogues::State {
     std::array<shown::DialogueList, 1> list{{{kList, shown::DialogueRows::people}}};
 
     Menu menu{};
+
+    // The crest of a new house. Its values are those of the panel's sliders.
+    const kingdoms_crusades::CrestPictures* crests{};
+    bool creating{};              ///< the server has yet to answer the house asked for
+    std::optional<Crest> found{}; ///< a crest the server found, not yet on the sliders
+    bool crest_changed{};
+    std::array<std::vector<uint16_t>, std::size(kShieldPieces)> shield_samples{};
+    std::array<shown::DialoguePicture, std::size(kShieldPieces)> shields{};
+
+    uint32_t written{};   ///< the house whose texts the player writes
+    bool written_first{}; ///< that house has just been created
 
     [[nodiscard]] bool is_open(std::string_view screen) const {
         return std::ranges::find(open, screen) != open.end();
@@ -309,7 +388,7 @@ struct HouseDialogues::State {
         switch (page) {
         case Page::overview:
             if (house.led())
-                not_here("Changing the house's orders is");
+                open_texts(kCreate1, house.id, false);
             break;
         case Page::members:
             if (chosen < 0)
@@ -524,12 +603,258 @@ struct HouseDialogues::State {
             return;
         // The chat rooms are the War Room this dialogue lies over.
         if (is_chosen(panel, "CreateH"))
-            not_here("Creating a house is");
+            open_crest();
         else if (is_chosen(panel, "NewsNInfo"))
             not_here("The list of houses is");
         else if (is_chosen(panel, "Help"))
             not_here("The online help is");
     }
+
+    // ---- The crest of a new house ----
+
+    /// Opens the dialogue for a new house with nothing chosen in it.
+    void open_crest() {
+        creating = false;
+        found.reset();
+        open.push_back(kCrest);
+    }
+
+    /// Returns the last value of each part of a crest.
+    [[nodiscard]] Crest last_crest() const {
+        const auto last = [](const kingdoms_crusades::CrestSheet& sheet) {
+            return std::max(0, static_cast<int32_t>(sheet.frames.size()) - 1);
+        };
+        if (crests == nullptr)
+            return {};
+        return {
+            0,
+            last(crests->icons),
+            kLastCrestColour,
+            last(crests->primary),
+            kLastCrestColour,
+            kLastCrestColour
+        };
+    }
+
+    /// Returns the crest the sliders stand at.
+    [[nodiscard]] static Crest crest_of(Widget& panel) {
+        Crest crest;
+        for (const CrestPart& part : kCrestParts)
+            if (const Widget* slider = panels::find(panel, part.slider))
+                crest.*part.value = slider->value;
+        return crest;
+    }
+
+    /// Moves a slider of the crest and leaves it grey when it is.
+    void place_part(Widget& panel, const CrestPart& part, int32_t value) const {
+        const Widget* slider = panels::find(panel, part.slider);
+        panels::place_slider(
+            panel,
+            last_crest().*part.value,
+            value,
+            part.slider,
+            slider != nullptr && slider->state != kDisabled
+        );
+    }
+
+    /// Paints the five shields and counts each part.
+    void fill_crest(Widget& panel) {
+        const Crest crest = crest_of(panel);
+        const Crest last = last_crest();
+        for (const CrestPart& part : kCrestParts)
+            panels::recaption(
+                panel,
+                part.count,
+                std::to_string(crest.*part.value + 1) + "/" + std::to_string(last.*part.value + 1)
+            );
+        crest_changed = true;
+        if (crests == nullptr)
+            return;
+        for (std::size_t at = 0; at < std::size(kShieldPieces); at += kPiecesPerShield) {
+            const int32_t place = static_cast<int32_t>(at / kPiecesPerShield) - kMiddleShield;
+            Crest drawn;
+            for (const CrestPart& part : kCrestParts)
+                drawn.*part.value = crest_shown(crest.*part.value, last.*part.value, place);
+            cut_shield(kingdoms_crusades::paint_crest(*crests, drawn), at);
+        }
+    }
+
+    /// Cuts a painted crest in the four pieces of its shield.
+    /// @param crest the painted crest
+    /// @param at the shield's first piece
+    void cut_shield(const kingdoms_crusades::ColourPicture& crest, std::size_t at) {
+        for (std::size_t piece = 0; piece < kPiecesPerShield; ++piece) {
+            const int32_t left = piece % 2 == 0 ? 0 : kPieceWidth;
+            const int32_t top = piece < 2 ? 0 : kUpperRows;
+            const int32_t rows = piece < 2 ? kUpperRows : crest.height - kUpperRows;
+            auto& samples = shield_samples[at + piece];
+            samples.clear();
+            for (int32_t row = top; row < top + rows; ++row) {
+                const auto from = crest.pixels.begin() + row * crest.width + left;
+                samples.insert(samples.end(), from, from + kPieceWidth);
+            }
+            shields[at + piece] = {kShieldPieces[at + piece], kPieceWidth, rows, samples};
+        }
+    }
+
+    /// Lets Ok be pressed once the house has a name and no answer is awaited.
+    bool dress_crest_ok(Widget& panel) const {
+        const bool ready = !creating && !panels::typed(panel, "HName").empty();
+        return panels::set_face(panel, "OK", ready ? kRaised : kDisabled);
+    }
+
+    void fill_new_crest(Widget& panel) {
+        for (const CrestPart& part : kCrestParts)
+            panels::place_slider(panel, last_crest().*part.value, 0, part.slider);
+        // The file numbers the pieces of each shield. Their pictures take the numbers' place.
+        for (const std::string_view piece : kShieldPieces)
+            panels::recaption(panel, piece, "");
+        fill_crest(panel);
+        dress_crest_ok(panel);
+    }
+
+    /// Shows what the server found and what the player typed.
+    ///
+    /// @quirk A crest the server found moves the sliders and is the one sent,
+    /// but the shields and the counts change only with the next move.
+    bool refresh_crest(Widget& panel) {
+        const bool moved = found.has_value();
+        if (const auto crest = std::exchange(found, std::nullopt))
+            for (const CrestPart& part : kCrestParts)
+                place_part(panel, part, std::min((*crest).*part.value, last_crest().*part.value));
+        const bool dressed = dress_crest_ok(panel);
+        return std::exchange(crest_changed, false) || moved || dressed;
+    }
+
+    /// Turns every part that is not locked to what a shield shows, which the
+    /// middle shield then shows.
+    /// @param place the shield's place from the middle one, -2 to 2
+    void step_crest(Widget& panel, int32_t place) {
+        const Crest crest = crest_of(panel);
+        const Crest last = last_crest();
+        for (const CrestPart& part : kCrestParts) {
+            const Widget* lock = panels::find(panel, part.lock);
+            const int32_t end = last.*part.value;
+            if (end > 0 && lock != nullptr && lock->state != kTicked)
+                place_part(panel, part, end - crest_shown(crest.*part.value, end, place));
+        }
+        fill_crest(panel);
+    }
+
+    void press_shield(Widget& panel, int32_t x, int32_t y) {
+        const Widget* piece = panels::control_at(panel, x, y);
+        if (piece == nullptr)
+            return;
+        const auto* found_piece = std::ranges::find(kShieldPieces, piece->name.text);
+        if (found_piece == std::end(kShieldPieces))
+            return;
+        const auto shield =
+            static_cast<std::size_t>(found_piece - std::begin(kShieldPieces)) / kPiecesPerShield;
+        step_crest(panel, static_cast<int32_t>(shield) - kMiddleShield);
+    }
+
+    void press_crest(Widget& panel, std::string_view name) {
+        const Crest crest = crest_of(panel);
+        if (name == "Previous")
+            step_crest(panel, 1);
+        else if (name == "Next")
+            step_crest(panel, -1);
+        else if (name == "Cancel")
+            close(kCrest);
+        else if (name == "Submit") {
+            // The sliders of the boxes cleared here stay grey.
+            for (const CrestPart& part : kCrestParts)
+                panels::set_face(panel, part.lock, kClear);
+            service->find_house_default_crest(service->user, pack_crest(crest));
+        } else if (name == "OK")
+            create_house(panel, crest);
+        const auto* part = std::ranges::find(kCrestParts, name, &CrestPart::lock);
+        if (part == std::end(kCrestParts))
+            return;
+        const Widget* lock = panels::find(panel, part->lock);
+        panels::place_slider(
+            panel,
+            last_crest().*part->value,
+            crest.*part->value,
+            part->slider,
+            lock == nullptr || lock->state != kTicked
+        );
+    }
+
+    /// Asks for the house. The game refuses the first crest itself.
+    void create_house(Widget& panel, const Crest& crest) {
+        constexpr int32_t crest_taken = -1;
+        const uint32_t number = pack_crest(crest);
+        if (number == 0) {
+            tell(creation_failure(crest_taken));
+            return;
+        }
+        creating = true;
+        dress_crest_ok(panel);
+        service->create_house(service->user, panels::typed(panel, "HName").c_str(), number, side);
+    }
+
+    // ---- The texts of a house ----
+
+    /// Opens one of the two dialogues for a house's texts.
+    void open_texts(std::string_view screen, uint32_t house_id, bool first) {
+        written = house_id;
+        written_first = first;
+        open.push_back(screen);
+    }
+
+    /// Writes the texts the house has in the entries for them.
+    void fill_texts(Widget& panel) const {
+        if (written_first)
+            return;
+        for (const HouseEntry& entry : kHouseEntries) {
+            Widget* edit = panels::find(panel, entry.control);
+            const auto text = house.fields.find(std::string(entry.field));
+            if (edit != nullptr && text != house.fields.end())
+                edit->edit_text = {static_cast<int32_t>(text->second.size()), text->second};
+        }
+    }
+
+    /// Goes on from one of the dialogues for a house's texts.
+    void press_texts(Widget& panel, std::string_view screen, std::string_view name) {
+        if (name != "OK" && name != "Cancel")
+            return;
+        close(screen);
+        const bool first = screen == kCreate1;
+        if (name == "OK") {
+            send_texts(panel);
+            if (first)
+                open_texts(kCreate2, written, written_first);
+            else if (written_first)
+                open_console(written, side);
+        } else if (written_first && first)
+            open_crest();
+        else if (written_first)
+            open_texts(kCreate1, written, true);
+    }
+
+    /// Sends the texts of a panel's entries, and asks for those of the open
+    /// console's house again.
+    void send_texts(Widget& panel) {
+        const auto text = [&](std::string_view control) { return panels::typed(panel, control); };
+        service->set_house_info(
+            service->user,
+            written,
+            text("OotD").c_str(),
+            text("Creed").c_str(),
+            text("ContactInfo").c_str(),
+            text("HDesc").c_str()
+        );
+        if (written_first)
+            return;
+        for (const HouseEntry& entry : kHouseEntries)
+            if (panels::find(panel, entry.control) != nullptr)
+                house.fields[std::string(entry.field)] = text(entry.control);
+        show_house_again();
+        service->house_info_req(service->user, "overview", house.id);
+    }
+
+    // ---- Everyone who waits ----
 
     void press_everyone(Widget& panel, std::string_view name) {
         if (name != "Ok" && name != "Cancel")
@@ -542,9 +867,53 @@ struct HouseDialogues::State {
     // ---- What the server answers ----
 
     void take(const HouseReply& reply) {
-        if (!console_open())
-            return;
         const std::string_view command = reply.command;
+        if (command == "house_created_conf")
+            take_created(reply);
+        else if (command == "house_found")
+            take_found(reply);
+        else if (command == "house_info_set_conf")
+            take_texts_set(reply);
+        else if (console_open())
+            take_house(command, reply);
+    }
+
+    /// Goes on to the new house's texts, or tells why there is none.
+    void take_created(const HouseReply& reply) {
+        if (!is_open(kCrest))
+            return;
+        creating = false;
+        if (const uint32_t house_id = reply_id(reply, "house_id"); house_id != 0) {
+            open.clear();
+            open_texts(kCreate1, house_id, true);
+        } else
+            tell(creation_failure(reply_number(reply, "result")));
+    }
+
+    /// Takes the default crest closest to the player's.
+    ///
+    /// @quirk Any crest with a second shield colour but the first counts as none.
+    void take_found(const HouseReply& reply) {
+        if (!is_open(kCrest))
+            return;
+        const uint32_t number = reply_id(reply, "house_id");
+        if (number != 0 && number < kFoundCrestLimit)
+            found = kingdoms_crusades::crest_from_number(number);
+        else
+            tell("Could not find a valid default house");
+    }
+
+    /// Tells that the house's texts were not taken, as an answer without a result does.
+    void take_texts_set(const HouseReply& reply) {
+        if (reply_text(reply, "result") == nullptr || reply_number(reply, "result") != 0)
+            tell(
+                "Warning: House info could not be set. Please try to set this information again "
+                "later."
+            );
+    }
+
+    /// Takes an answer about the console's house.
+    void take_house(std::string_view command, const HouseReply& reply) {
         if (command == "house_member_info_set_conf") {
             if (reply_number(reply, "result") == 0)
                 tell(member_failure(reply_text(reply, "type")));
@@ -615,6 +984,10 @@ void HouseDialogues::set_font_folder(std::string folder) {
     state_->html.set_font_folder(std::move(folder));
 }
 
+void HouseDialogues::set_crests(const kingdoms_crusades::CrestPictures* pictures) {
+    state_->crests = pictures;
+}
+
 void HouseDialogues::bind(const BoneyardsService* service) {
     State& s = *state_;
     s.open.clear();
@@ -650,8 +1023,9 @@ bool HouseDialogues::enter() {
                 return;
             owner.may_create = standing.rank > kCreatorRank;
             owner.waits = *standing.house == kPendingTeam;
+            owner.side = standing.side == kHonour ? kHonour : kTerror;
             if (*standing.house != 0 && !owner.waits)
-                owner.open_console(*standing.house, standing.side == kHonour ? kHonour : kTerror);
+                owner.open_console(*standing.house, owner.side);
             else
                 owner.open = {kNonMember};
         },
@@ -708,12 +1082,18 @@ void HouseDialogues::opened(Widget& panel, const oa::AssetStore& files) {
         s.open_non_member(panel);
     else if (screen == kEveryone)
         panels::choose_radio(panel, "Honor");
+    else if (screen == kCrest)
+        s.fill_new_crest(panel);
+    else if (screen == kCreate1 || screen == kCreate2)
+        s.fill_texts(panel);
     else if (screen == kMenu2 || screen == kMenu3)
         s.fill_menu(panel);
 }
 
 bool HouseDialogues::refresh(Widget& panel, const oa::AssetStore& files) {
     State& s = *state_;
+    if (screen() == kCrest)
+        return s.refresh_crest(panel);
     if (!s.console_in_front())
         return false;
     const bool console = s.refresh_console(panel);
@@ -733,6 +1113,10 @@ void HouseDialogues::press(Widget& panel, std::string_view control) {
         s.press_non_member(panel, control);
     else if (screen == kEveryone)
         s.press_everyone(panel, control);
+    else if (screen == kCrest)
+        s.press_crest(panel, control);
+    else if (screen == kCreate1 || screen == kCreate2)
+        s.press_texts(panel, screen, control);
     else if (screen == kMenu2 || screen == kMenu3)
         s.press_menu(control);
 }
@@ -758,8 +1142,9 @@ void HouseDialogues::agree() {
         s.send(*answered.action, answered.user_id, s.house.id);
 }
 
-std::size_t HouseDialogues::text_limit(std::string_view) const {
-    return 0;
+std::size_t HouseDialogues::text_limit(std::string_view control) const {
+    const auto* entry = std::ranges::find(kHouseEntries, control, &HouseEntry::control);
+    return entry != std::end(kHouseEntries) ? entry->limit : 0;
 }
 
 bool HouseDialogues::masked(std::string_view) const {
@@ -767,6 +1152,8 @@ bool HouseDialogues::masked(std::string_view) const {
 }
 
 std::span<const shown::DialoguePicture> HouseDialogues::pictures() const {
+    if (state_->is_open(kCrest))
+        return state_->shields;
     if (!state_->console_open())
         return {};
     return state_->html.pictures();
@@ -781,6 +1168,11 @@ shown::DialogueScroll HouseDialogues::scroll() const {
 void HouseDialogues::scroll_to(int32_t position) {
     state_->html.scroll_to(position);
     state_->page_moved = true;
+}
+
+void HouseDialogues::slid(Widget& panel, std::string_view /*slider*/, int32_t /*value*/) {
+    if (screen() == kCrest)
+        state_->fill_crest(panel);
 }
 
 std::span<const shown::DialogueList> HouseDialogues::lists() const {
@@ -802,10 +1194,11 @@ void HouseDialogues::press_row(
         state_->choose_row(pressed.row);
 }
 
-void HouseDialogues::pressed_away(
-    Widget& /*panel*/, int32_t /*x*/, int32_t /*y*/, bool /*secondary*/
-) {
-    state_->close_menu();
+void HouseDialogues::pressed_away(Widget& panel, int32_t x, int32_t y, bool secondary) {
+    if (screen() != kCrest)
+        state_->close_menu();
+    else if (!secondary)
+        state_->press_shield(panel, x, y);
 }
 
 void HouseDialogues::pointed(Widget& panel, std::string_view control) {

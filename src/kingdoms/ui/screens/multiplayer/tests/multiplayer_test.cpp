@@ -12,6 +12,7 @@
 #include <unistd.h>
 #endif
 #include "oa/kingdoms/data/languages.hpp"
+#include "oa/kingdoms/ui/gui/panel_parts.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/game_data.hpp"
 #include "oa/test/scratch_directory.hpp"
@@ -598,14 +599,18 @@ struct NamedDialogue : mp::WarRoomDialogue {
     int32_t chosen = -1;
     std::string_view next{}; ///< the dialogue a chosen row opens
     int32_t scrolled = -1;
+    std::vector<std::pair<std::string, int32_t>> slides{}; ///< each slid call, in order
     mp::DialogueScroll page{};
+    bool fresh{}; ///< the next refresh changes something
     bool leaving{};
 
     std::string_view screen() const override { return name; }
 
     void opened(oa::formats::gui::Widget&, const oa::AssetStore&) override {}
 
-    bool refresh(oa::formats::gui::Widget&, const oa::AssetStore&) override { return false; }
+    bool refresh(oa::formats::gui::Widget&, const oa::AssetStore&) override {
+        return std::exchange(fresh, false);
+    }
 
     void press(oa::formats::gui::Widget&, std::string_view control) override {
         pressed.emplace_back(control);
@@ -626,6 +631,12 @@ struct NamedDialogue : mp::WarRoomDialogue {
     mp::DialogueScroll scroll() const override { return page; }
 
     void scroll_to(int32_t position) override { scrolled = position; }
+
+    void slid(oa::formats::gui::Widget& panel, std::string_view slider, int32_t value) override {
+        const auto* track = oa::kingdoms::ui::gui::panel::find(panel, slider);
+        OA_CHECK(track != nullptr && track->value == value);
+        slides.emplace_back(slider, value);
+    }
 
     std::span<const mp::DialogueList> lists() const override {
         return {&list, list.control.empty() ? 0U : 1U};
@@ -845,11 +856,48 @@ void war_room_lists(oa::AssetStore& store) {
     OA_CHECK(screens.update() && screens.current() == "byviewgatheringdialogue");
     const auto more = screens.controls()[index_of(screens, "decbutton")];
     OA_CHECK(screens.pointer(more.x + 2, more.y + 2, true) == Action::none);
-    OA_CHECK(dialogue.scrolled == 1);
+    OA_CHECK(dialogue.scrolled == 1 && dialogue.slides.empty());
     dialogue.dismiss();
     OA_CHECK(screens.update() && screens.current() == "byviewgatheringdialogue");
     OA_CHECK(screens.pointer(more.x + 2, more.y + 2, false) == Action::none);
     OA_CHECK(screens.update() && screens.current() == "byupdateconsole");
+
+    // A page that fits hides its slider, which comes back with a longer page,
+    // also after another dialogue has lain over it.
+    dialogue.page = {"HTMLSlider", 0, 0};
+    dialogue.name = "byviewgatheringdialogue";
+    OA_CHECK(screens.update() && screens.current() == "byviewgatheringdialogue");
+    const auto page_width = [&] {
+        return screens.controls()[index_of(screens, "HTMLSlider")].width;
+    };
+    OA_CHECK(page_width() == 0);
+    dialogue.name = "bylocatordialogue";
+    OA_CHECK(screens.update() && screens.current() == "bylocatordialogue");
+    dialogue.name = "byviewgatheringdialogue";
+    dialogue.page.last = 5;
+    dialogue.fresh = true;
+    OA_CHECK(screens.update() && screens.current() == "byviewgatheringdialogue");
+    OA_CHECK(page_width() > 0);
+    dialogue.dismiss();
+    OA_CHECK(screens.update() && screens.current() == "byupdateconsole");
+
+    // A slider that is not the page's tells its own name and value, and the
+    // page stays. The crest's first slider starts in the middle of its range.
+    dialogue.scrolled = -1;
+    dialogue.name = "byhcrestdialogue";
+    dialogue.page = {};
+    OA_CHECK(screens.update() && screens.current() == "byhcrestdialogue");
+    const auto& track = screens.controls()[index_of(screens, "IconSlider")];
+    OA_CHECK(track.value == 50 && track.maximum == 100);
+    const auto up = (&track)[3];
+    OA_CHECK(up.name.text == "incbutton");
+    OA_CHECK(screens.pointer(up.x + 2, up.y + 2, true) == Action::none);
+    OA_CHECK(screens.pointer(up.x + 2, up.y + 2, false) == Action::none);
+    OA_CHECK(dialogue.slides == (std::vector<std::pair<std::string, int32_t>>{{"IconSlider", 51}}));
+    OA_CHECK(dialogue.scrolled == -1);
+    dialogue.dismiss();
+    OA_CHECK(screens.update() && screens.current() == "byupdateconsole");
+
     dialogue.leaving = true;
     OA_CHECK(screens.update() && screens.current() == "selectgame" && !screens.in_war_room());
 }

@@ -11,7 +11,9 @@ and another with a key, boots one from the menu, and accepts everyone who
 waits. The page beside the list must change with the member chosen. From the
 war room the same player invites a person in no house, and one in a house has no
 line for it. Another replay logs in a player who has chosen no side: hosting a
-battle asks for one first, and goes on once the server has taken it.
+battle asks for one first, and goes on once the server has taken it. A third
+logs in a player in no house, who makes a crest with its sliders and shields,
+creates a house of honour and writes its texts.
 """
 
 import argparse
@@ -65,6 +67,38 @@ TERROR = click(386, 217)
 SIDE_OK = click(397, 267)
 
 
+# The Ok of the dialogue for a player in no house.
+CREATE = click(460, 235)
+# The crest: the thumb of the icon's slider and a place to its right, the box
+# that locks the shield, the last of the five shields, Find Closest Match and Ok.
+ICON_THUMB = (153, 220)
+ICON_PLACE = (241, 220)
+SHIELD_LOCK = click(355, 285)
+LAST_SHIELD = click(317, 177)
+SUBMIT = click(249, 379)
+CREST_OK = click(359, 411)
+SHIELDS = (153, 161, 189, 34)
+# The Ok of the two dialogues for the house's texts.
+TEXTS_OK = click(501, 321)
+MORE_TEXTS_OK = click(501, 339)
+
+
+def text(line):
+    """Type a line in the entry that has the keys."""
+    return [{"kind": "text", "text": line}]
+
+
+def drag(start, end):
+    """Press at one place, move to another and let go there."""
+    move, press, release = click(*start)
+    return [[move, press], None, [dict(move, x=end[0], y=end[1])], None, [release], None]
+
+
+def house_request(record):
+    """What the game prints for a house request the server received."""
+    return f"War Room: house request received {{[HousesManager{record}]}}."
+
+
 def row(index):
     """The middle of a row of the member list."""
     return 107, LIST_TOP + ROW_HEIGHT * index + 8
@@ -72,8 +106,8 @@ def row(index):
 
 def request(kind, user):
     """What the game prints for a member change the server received."""
-    return ("War Room: house request received {[HousesManager<S:command=set_house_member_info>"
-            f"<U:houseid=2a><S:type={kind}><U:uid={user}>]}}.")
+    return house_request(f"<S:command=set_house_member_info><U:houseid=2a><S:type={kind}>"
+                         f"<U:uid={user}>")
 
 
 def menu_line(place, line):
@@ -132,10 +166,67 @@ def check_side(command, extra):
     )
 
 
+def check_creation(command, extra):
+    """A player in no house makes a crest and creates a house of honour."""
+    crest, notice = "Multiplayer screen byhcrestdialogue", "Multiplayer screen ok"
+    open_crest = [*ENTER_HOUSE, CREATE, None]
+    slide = [text("Iron Oath"), None, *drag(ICON_THUMB, ICON_PLACE)]
+    turn = [SHIELD_LOCK, None, LAST_SHIELD, None]
+    create = house_request("<S:allegiance=H><S:command=create_house><S:crest=30fa2b>"
+                           "<S:house_name=Iron Oath>")
+    check(
+        command, NAME,
+        [*open_crest, *slide, *turn, SUBMIT, *WAIT,
+         CREST_OK, *WAIT, ENTER, None, CREST_OK, *WAIT, ENTER, None, CREST_OK, *WAIT,
+         text("For honour"), None, TEXTS_OK, *WAIT, text("A fine house"), None, MORE_TEXTS_OK,
+         *WAIT, *WAIT],
+        None,
+        extra=extra,
+        ordered=[
+            "Multiplayer screen byhousenonmember",
+            crest,
+            # The thumb went 88 of its 175 columns, which is icon 74 of 149. The
+            # last shield takes two off each part that is not locked: icon 72,
+            # and round the range to 13 for the three colours.
+            house_request("<S:command=find_house><U:crest_code=dd00d48><S:type=default_crest>"),
+            # The server's own crest is the one sent.
+            create,
+            notice,
+            "The crest you have selected is alrealdy reserved. Please select a different one.",
+            crest,
+            create,
+            notice,
+            "The house name you have entered is already reserved, please select a different one.",
+            crest,
+            create,
+            "Multiplayer screen byhcreate1dialogue",
+            "Multiplayer screen byhcreate2dialogue",
+            house_request("<S:command=set_house_info><S:creed=For honour><U:house_id=2b>"),
+            "Multiplayer screen byhouseconsole_honor",
+            house_request("<S:command=set_house_info><S:house_desc=A fine house>"
+                          "<U:house_id=2b>"),
+            "War Room: house members 1 (leader oa_check).",
+        ],
+        timeout=90,
+    )
+
+    # The five shields as the dialogue opens, after the drag and after the press on one.
+    seen = {}
+    for name, steps in {"opened": [], "dragged": slide, "turned": [*slide, *turn]}.items():
+        pictures = []
+        check(command, NAME, [*open_crest, *steps, None], None, extra=extra, snapshot=True,
+              pictures=pictures, timeout=90)
+        seen[name] = region_digest(pictures[0], PICTURE_WIDTH, *SHIELDS)
+    if len(set(seen.values())) != len(seen):
+        sys.exit(f"{NAME}: the shields do not follow the crest: {seen}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     parser.add_argument("--game", required=True, help="the open-annihilation executable")
     parser.add_argument("--replay", required=True, help="Rover replay file")
+    parser.add_argument("--create", required=True,
+                        help="Rover replay file of a player who creates a house")
     parser.add_argument("--no-side", required=True,
                         help="Rover replay file of a player who has chosen no side")
     args = parser.parse_args()
@@ -181,6 +272,7 @@ def main():
 
     check_invitation(command, extra)
     check_side(command, ["--boneyards-replay", args.no_side])
+    check_creation(command, ["--boneyards-replay", args.create])
 
     # The list as each page shows it, then with a member chosen and the next by a key.
     seen = {}

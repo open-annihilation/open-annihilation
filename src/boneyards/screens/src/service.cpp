@@ -94,6 +94,19 @@ ServiceResult offline_set_house_member_info(void*, const char*, uint32_t, uint32
     return ServiceResult::not_connected;
 }
 
+ServiceResult offline_find_house_default_crest(void*, uint32_t) {
+    return ServiceResult::not_connected;
+}
+
+ServiceResult offline_create_house(void*, const char*, uint32_t, int32_t) {
+    return ServiceResult::not_connected;
+}
+
+ServiceResult
+offline_set_house_info(void*, uint32_t, const char*, const char*, const char*, const char*) {
+    return ServiceResult::not_connected;
+}
+
 ServiceResult offline_set_affiliation(void*, int32_t) {
     return ServiceResult::not_connected;
 }
@@ -384,6 +397,12 @@ void boneyards_service_fill_offline(BoneyardsService* s) {
         s->house_info_req = offline_house_info_req;
     if (s->set_house_member_info == nullptr)
         s->set_house_member_info = offline_set_house_member_info;
+    if (s->find_house_default_crest == nullptr)
+        s->find_house_default_crest = offline_find_house_default_crest;
+    if (s->create_house == nullptr)
+        s->create_house = offline_create_house;
+    if (s->set_house_info == nullptr)
+        s->set_house_info = offline_set_house_info;
     if (s->set_affiliation == nullptr)
         s->set_affiliation = offline_set_affiliation;
     if (s->house_take == nullptr)
