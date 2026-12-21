@@ -728,6 +728,47 @@ void shared_chords_and_battle_input() {
     OA_CHECK(near(view.centre_z, 216));
 }
 
+void player_layout_chords() {
+    // A layout that keeps the orbit on Control and the right button, and zooms
+    // in with the platform's primary key held.
+    std::vector<live::ResolvedChord> layout(2);
+    oa::ui::key_bindings::ChordError error{};
+    layout[0].action = "pointer.camera-orbit";
+    layout[0].chord = oa::ui::key_bindings::parse_chord("Ctrl+MouseRight", error).value();
+    layout[0].parsed = true;
+    layout[1].action = "camera.zoom-in";
+    layout[1].chord = oa::ui::key_bindings::parse_chord("Primary+WheelUp", error).value();
+    layout[1].parsed = true;
+
+    Rig rig{};
+    BattleIo press = rig.io(kind_press);
+    press.control = true;
+    press.right = true;
+    OA_CHECK(matched_action(press).empty());
+    press.chords = &layout;
+    OA_CHECK(matched_action(press) == "pointer.camera-orbit");
+    BattleIo stock = rig.io(kind_press);
+    stock.alt = true;
+    OA_CHECK(matched_action(stock) == "pointer.camera-orbit");
+    stock.chords = &layout;
+    OA_CHECK(matched_action(stock).empty());
+
+    BattleIo wheel = rig.io(kind_wheel);
+    wheel.notches = 1;
+    wheel.chords = &layout;
+    OA_CHECK(matched_action(wheel).empty());
+    wheel.meta = true;
+    wheel.platform.primary_is_meta = true;
+    OA_CHECK(matched_action(wheel) == "camera.zoom-in");
+    wheel.platform.primary_is_meta = false;
+    OA_CHECK(matched_action(wheel).empty());
+
+    // A layout that binds no camera action answers nothing.
+    const std::vector<live::ResolvedChord> none;
+    stock.chords = &none;
+    OA_CHECK(matched_action(stock).empty());
+}
+
 void turned_pick_and_orders() {
     GroundLiveCamera classic{};
     PickWrite write{};
@@ -1301,6 +1342,7 @@ int main() {
     shell_choice();
     pose_lines_and_refusal();
     shared_chords_and_battle_input();
+    player_layout_chords();
     turned_pick_and_orders();
     headless_events_rest();
     return oa::test::check_exit_status();

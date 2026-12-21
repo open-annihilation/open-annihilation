@@ -90,6 +90,13 @@ struct TerrainLoadHooks {
     std::string_view* missing_service{};
 };
 
+/// Sizes the visible spans and the unit sort rows for a playfield.
+/// @param[in,out] game match whose visible spans are set
+/// @param[in,out] output rows, which are cleared
+/// @param width map pixels the playfield shows across
+/// @param height map pixels the playfield shows down
+void set_sort_storage(KingdomsGame& game, MatchTerrain& output, int32_t width, int32_t height);
+
 /// Draws one phase and one rate for each water wave.
 void initialize_terrain_waves(MatchTerrain& output, uint32_t& random_state);
 

@@ -11,8 +11,10 @@ remembers is `battle_camera_state.hpp` beside it, and the controller is
 Total Annihilation is the controller's first client: `Runtime::camera_`, whose
 adapter `src/app/ta_camera_adapter.cpp` fills. Its other code still reads some
 of the camera's fields by their own names in `Runtime`, which refer to the
-controller's `State`. Kingdoms does not use the controller yet; what it will
-supply is set out below.
+controller's `State`. Kingdoms gives the controller its middle pan, its wheel
+and its zoom keys (`src/kingdoms/app/src/runtime_camera.cpp`), in the classic
+view of every renderer. Its other camera input, and its turned view, are its
+own until its whole adapter is written; what that supplies is set out below.
 
 ## What the controller does
 
@@ -108,7 +110,7 @@ edges. A game keeps no scroll of its own; it supplies its speed through
   sea level, its match record's camera fields and saved views, its follow and
   report cycling, photo mode, the director's shots, and the pick against the
   drawn ground. It draws no shake.
-- Kingdoms, once it uses the controller: the map's plots and heights, the start entry's view, its report
+- Kingdoms, once the controller takes all its camera input: the map's plots and heights, the start entry's view, its report
   marks, the BMP screenshots, and the key table `keys.tdf`.
   - Its glide and its shake are worked out each tick, because the shake draws
     from the match's random numbers. They reach the controller only as values,

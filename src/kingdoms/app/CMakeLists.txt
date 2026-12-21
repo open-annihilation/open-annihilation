@@ -33,6 +33,7 @@ target_sources(oa-kingdoms-app PRIVATE src/match_setup.cpp src/match_story.cpp s
   src/runtime_order_overlays.cpp src/runtime_hud.cpp src/runtime_messages.cpp
   src/runtime_console.cpp src/runtime_saveload.cpp src/runtime_loading.cpp
   src/runtime_checks.cpp src/runtime_pointer.cpp src/runtime_hotkeys.cpp
+  src/runtime_camera.cpp
   src/runtime_match_view.cpp src/runtime_mutators.cpp)
 target_sources(oa-kingdoms-app PRIVATE src/game_sound.cpp src/menu_panels.cpp src/room_chat.cpp src/lan.cpp src/campaign.cpp src/campaign_restore.cpp src/campaign_save.cpp src/cinema.cpp src/loading.cpp src/terrain.cpp src/match_terrain.cpp
   src/saved_units.cpp src/gauge_images.cpp src/seat_picture.cpp src/match_types.cpp src/match_motion.cpp src/match_trace.cpp
@@ -65,7 +66,8 @@ target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game oa-kingdoms-sim-b
   oa-kingdoms-ui-language
   oa-data-languages
   oa-kingdoms-data-campaign-runtime oa-data-campaign-file oa-kingdoms-data-persist oa-data-saves
-  oa-data-mutator-library
+  oa-data-mutator-library oa-data-key-library
+  oa-app-shell-battle-camera oa-app-shell-frame
   oa-app-shell-script-save
   oa-kingdoms-ui-screens-endgame
   oa-kingdoms-ui-screens-movies oa-audio-output
@@ -1227,6 +1229,15 @@ Ticks run: 3000 of 3000.
     oa_add_kingdoms_native_check(native-kingdoms-skirmish-key-families ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_key_families.py"
       $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute --seed 7)
+    # The middle button pans the battle's view and the wheel zooms it, in each renderer.
+    foreach(renderer IN ITEMS software hardware-2d full-3d)
+      oa_add_kingdoms_native_check(native-kingdoms-camera-${renderer} ${Python3_EXECUTABLE}
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_camera.py" ${renderer}
+        $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute --seed 7)
+      if(TEST native-kingdoms-camera-${renderer})
+        set_tests_properties(native-kingdoms-camera-${renderer} PROPERTIES TIMEOUT 600)
+      endif()
+    endforeach()
     # Escape takes back an order, then the selection, then opens the menu.
     oa_add_kingdoms_native_check(native-kingdoms-skirmish-escape ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_key_families.py" --escape

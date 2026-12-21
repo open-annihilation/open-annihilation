@@ -224,7 +224,8 @@ void mark_edges(KingdomsGame& game, std::span<MapPlot> plots, bool lava) {
                 mark(plot);
 }
 
-/// Sizes the unit sort rows from the integer bit patterns written by the desktop.
+} // namespace
+
 void set_sort_storage(KingdomsGame& game, MatchTerrain& output, int32_t width, int32_t height) {
     constexpr int32_t extra_columns = 24;
     constexpr int32_t extra_rows = 64;
@@ -242,8 +243,6 @@ void set_sort_storage(KingdomsGame& game, MatchTerrain& output, int32_t width, i
     game.sort_indices = first_slot;
     game.sort_line_count = first_slot;
 }
-
-} // namespace
 
 /// Draws a phase and then a rate for each wave after the terrain is ready.
 void initialize_terrain_waves(MatchTerrain& output, uint32_t& random_state) {

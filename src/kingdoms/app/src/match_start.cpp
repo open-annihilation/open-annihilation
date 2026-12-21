@@ -1270,7 +1270,7 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
         auto& active = display_match(context);
         auto& band = active.selection;
         auto& view = active.battle;
-        band.playfield = active.play_area;
+        band.playfield = battle_pointer_area(active);
         band.max_x = view.display.width - 1;
         band.max_y = view.display.height - 1;
         sim::orders::OrderCommandWorld world{};
@@ -1371,6 +1371,8 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
         active.spots_drawn = 0;
         auto& view = active.battle;
         auto& env = active.env;
+        if (active.camera)
+            active.camera->begin_world();
         active.software->bind_view(
             view, active.terrain, active.sections, active.hot, active.play_area
         );
@@ -1401,7 +1403,7 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
         view.overlay.units = active.slots;
         view.overlay.definitions = active.definitions;
         view.overlay.cells = active.search_cells;
-        view.overlay.screen_height = active.window_height;
+        view.overlay.screen_height = view.display.height;
         fill_battle_issue_tables(active);
         view.shots = active.shot_env;
         view.phases = env.phase;
@@ -1439,6 +1441,8 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
     };
     hooks.edge_scroll = [](void* owner) {
         auto& state = match(owner);
+        if (state.camera)
+            state.camera->step();
         if (!state.battle_controls || state.pause_menu)
             return;
         auto& game = state.game;

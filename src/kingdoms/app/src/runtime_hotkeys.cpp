@@ -133,52 +133,8 @@ void record_input(const Setup& state, const MenuEvent& event) {
 
 void apply_battle_input(Setup& state, const MenuEvent& event, BattleAction& chosen) {
     auto& game = state.game;
-    // Software and Hardware 2D keep a null picture. Their pointer and keys still apply.
-    if (!present::live::absent(state.picture)) {
-        const bool alt = present::live::either(event.system, state.walk_state.keyboard->alt_down());
-        if (present::live::take_battle_camera(
-                present::live::BattleIo{
-                    .camera = &state.picture->live_camera,
-                    .orbiting = &state.picture->orbiting,
-                    .orbit_x = &state.picture->orbit_x,
-                    .orbit_y = &state.picture->orbit_y,
-                    .told = &state.picture->told_refusal,
-                    .graphics = state.picture->presenter.graphics,
-                    .layered = present::live::layered_choice(
-                        static_cast<int>(state.picture->presenter.path()),
-                        static_cast<int>(oa::app::GroundPath::layered)
-                    ),
-                    .report = state.report,
-                    .kind = static_cast<int>(event.kind),
-                    .key = event.key,
-                    .scancode = event.scancode,
-                    .alt = alt,
-                    .shift = state.walk_state.keyboard->held(present::live::shift_key),
-                    .control = state.walk_state.keyboard->held(present::live::control_key),
-                    .right = event.right,
-                    .middle = event.middle,
-                    .focused = event.focused,
-                    .notches = event.notches,
-                    .x = event.x,
-                    .y = event.y,
-                    .play_x1 = state.play_area.x1,
-                    .play_y1 = state.play_area.y1,
-                    .play_x2 = state.play_area.x2,
-                    .play_y2 = state.play_area.y2,
-                    .view_x = game.view_x,
-                    .view_y = game.view_y,
-                },
-                [&](int32_t x, int32_t z) { return battle_height(state, MapPixel{x, z}); },
-                [&](int32_t code) { return state.keys.find(code); },
-                [&](present::live::Point point) {
-                    // clang-format off
-                sample_battle_pointer(
-                    state, point.x, point.y, event.focused);
-                    // clang-format on
-                }
-            ))
-            return;
-    }
+    if (take_camera_input(state, event))
+        return;
     if (state.diplomacy_release && event.kind == MenuEvent::Kind::release) {
         state.diplomacy_release = false;
         return;
@@ -286,7 +242,7 @@ void apply_battle_input(Setup& state, const MenuEvent& event, BattleAction& chos
 
     sample_battle_pointer(state, event.x, event.y, event.focused);
     state.pointer_on_field = false;
-    const auto& area = state.play_area;
+    const auto& area = battle_screen_area(state);
     constexpr uint32_t captured = 8, radar_drag = 0x20;
     const bool inside =
         event.x >= area.x1 && event.x <= area.x2 && event.y >= area.y1 && event.y <= area.y2;
@@ -357,6 +313,7 @@ void apply_battle_input(Setup& state, const MenuEvent& event, BattleAction& chos
                        )))
             return;
     }
+    const MapPointer mapped(state);
     pick_field_cursor(state, input);
     const video::ClockHooks clock{.seconds = elapsed};
     constexpr uint32_t build_pressed = 0x200, active = 4;

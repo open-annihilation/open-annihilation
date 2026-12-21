@@ -14,12 +14,14 @@
 #include "oa/kingdoms/sim/core/battle.hpp"
 #include "oa/ui/key_bindings/chord.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <ostream>
 #include <string_view>
+#include <vector>
 
 namespace oa::kingdoms::present::live {
 
@@ -327,7 +329,7 @@ inline void note_refusal(
     write_pose(camera, *report);
 }
 
-/// One shared camera chord resolved from the catalogue defaults.
+/// One chord of a shared camera action.
 struct ResolvedChord {
     std::string_view action{};
     oa::ui::key_bindings::Chord chord{};
@@ -377,6 +379,7 @@ struct BattleIo {
     bool alt{};
     bool shift{};
     bool control{};
+    bool meta{};
     bool right{};
     bool middle{};
     bool focused{};
@@ -389,6 +392,9 @@ struct BattleIo {
     int32_t play_y2{};
     int32_t view_x{};
     int32_t view_y{};
+    /// The active key layout's camera chords. Null reads the catalogue's defaults.
+    const std::vector<ResolvedChord>* chords{};
+    oa::ui::key_bindings::Platform platform{}; ///< which key Primary means
 };
 
 /// The chord event for one battle event. Moves are not buttons, so they do not match an orbit press.
@@ -421,30 +427,34 @@ struct BattleIo {
         event.modifiers = static_cast<uint8_t>(event.modifiers | Modifier::shift);
     if (io.control)
         event.modifiers = static_cast<uint8_t>(event.modifiers | Modifier::ctrl);
+    if (io.meta)
+        event.modifiers = static_cast<uint8_t>(event.modifiers | Modifier::meta);
     return event;
 }
 
-/// The highest-ranked default camera action this event matches, or empty.
+/// The highest-ranked camera action this event matches, or empty.
 [[nodiscard]] inline std::string_view matched_action(const BattleIo& io) {
     if (io.kind != kind_press && io.kind != kind_key && io.kind != kind_wheel)
         return {};
     const auto event = chord_event(io);
     const auto map = oa::ui::key_bindings::KeyboardMap::us();
-    const oa::ui::key_bindings::Platform platform{};
     std::string_view best{};
     int best_rank = -1;
-    for (const auto& chord : camera_chords()) {
-        if (!chord.parsed)
-            continue;
-        const auto how = oa::ui::key_bindings::match(chord.chord, event, map, platform);
-        if (how == oa::ui::key_bindings::Match::none)
-            continue;
+    const auto consider = [&](const ResolvedChord& chord) {
+        if (!chord.parsed || oa::ui::key_bindings::match(chord.chord, event, map, io.platform) ==
+                                 oa::ui::key_bindings::Match::none)
+            return;
         const int rank = oa::ui::key_bindings::rank(chord.chord);
         if (rank > best_rank) {
             best_rank = rank;
             best = chord.action;
         }
-    }
+    };
+    if (io.chords != nullptr)
+        std::for_each(io.chords->begin(), io.chords->end(), consider);
+    else
+        for (const auto& chord : camera_chords())
+            consider(chord);
     return best;
 }
 

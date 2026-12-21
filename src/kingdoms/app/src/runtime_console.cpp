@@ -242,7 +242,7 @@ void battle_open_diplomacy(ui::console::CommandContext& command) {
         *state.catalogue.files,
         frame.width(),
         frame.height(),
-        state.play_area.x2 - state.play_area.x1,
+        battle_screen_area(state).x2 - battle_screen_area(state).x1,
         state.game,
         state.console,
         services,

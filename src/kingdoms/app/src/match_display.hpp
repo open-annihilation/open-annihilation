@@ -112,6 +112,8 @@ struct MatchSoftware {
     std::vector<Body> bodies{};
     std::size_t terrain_end{};
     bool recording{};
+    /// Called once, with the owner, when the frame's world is complete.
+    void (*world_drawn)(void* owner){};
 
     /// Freeze the actual visible layer for a live turn before its pose can change.
     /// @param start first recorded picture command for this layer

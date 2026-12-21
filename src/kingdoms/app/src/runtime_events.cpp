@@ -6,6 +6,7 @@
 // plays back; and the game hooks' receive_input.
 
 #include "runtime_calls.hpp"
+#include "runtime_camera.hpp"
 
 namespace oa::kingdoms::app {
 
@@ -135,6 +136,25 @@ bool headless_event(
     return live::store_headless(filled, made);
 }
 
+namespace {
+
+/// Gives a battle's camera the player's settings and key layout before its first event.
+void ready_battle_camera(Runtime& runtime) {
+    if (!battle_camera_ready(*runtime.battle))
+        set_battle_camera(
+            *runtime.battle, read_camera_choices(runtime.preferences_file, runtime.user_folder)
+        );
+}
+
+/// Takes the wheel or the middle button, which only the battle's view answers.
+bool take_battle_mouse(Runtime& runtime, const MenuEvent& event) {
+    ready_battle_camera(runtime);
+    (void)battle_input(*runtime.battle, event, runtime.pending);
+    return true;
+}
+
+} // namespace
+
 bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     using Button = oa::app::automation::PadButton;
     // Settings lists Touch and Controller once the player has used one.
@@ -145,6 +165,9 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             const auto at = overlay_point(runtime, event);
             return runtime.overlay.wheel(at.x, at.y, event.notches);
         }
+        if (runtime.showing_battle && runtime.battle && !runtime.chooser &&
+            !battle_menu_open(*runtime.battle))
+            return take_battle_mouse(runtime, event);
         if (runtime.showing_battle || runtime.chooser)
             return false;
         if (runtime.in_war_room)
@@ -152,6 +175,11 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     } else if (event.kind == MenuEvent::Kind::press || event.kind == MenuEvent::Kind::key) {
         runtime.list_wheel = {};
     }
+    // The middle button moves the view of a battle and presses nothing else.
+    if (event.middle)
+        return runtime.showing_battle && runtime.battle && !runtime.chooser &&
+               !runtime.overlay.modal() && !battle_menu_open(*runtime.battle) &&
+               take_battle_mouse(runtime, event);
     if (event.kind == MenuEvent::Kind::text || (event.right && !runtime.showing_battle))
         return take_war_room_input(runtime, event);
     if (const auto taken = take_pad_menu(runtime, event))
@@ -287,6 +315,7 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             } else if (start) {
                 (void)issue_command(runtime, routed, "F2Menu");
             }
+            ready_battle_camera(runtime);
             const auto action = battle_input(*runtime.battle, routed, runtime.pending);
             if (action == BattleAction::information)
                 return open_battle_briefing(runtime);

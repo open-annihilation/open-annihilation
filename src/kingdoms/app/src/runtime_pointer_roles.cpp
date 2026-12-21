@@ -172,14 +172,19 @@ sim::map::ViewShiftHooks battle_view(Setup& state) {
 
 void pick_battle_point(Setup& state) {
     auto& game = state.game;
-    const auto& area = state.play_area;
+    const auto& area = battle_pointer_area(state);
     const auto& map = *state.battle_map;
 
     struct MapArea {
         const KingdomsGame& game;
         const ui::hud::Radar& map;
         sim::orders::CommandArea bounds;
-    } radar{game, map, battle_radar_area(map.blink.panel)};
+    } radar{
+        game,
+        map,
+        battle_pointer_mapped(state) ? sim::orders::CommandArea{}
+                                     : battle_radar_area(map.blink.panel)
+    };
 
     present::view::RadarHooks picking{};
     picking.context = &radar;
@@ -249,9 +254,10 @@ void pick_battle_point(Setup& state) {
 }
 
 void pick_battle_pointer(Setup& state) {
+    const MapPointer mapped(state);
     pick_battle_point(state);
     auto& game = state.game;
-    const auto& area = state.play_area;
+    const auto& area = battle_pointer_area(state);
     namespace orders = sim::orders;
     auto tables = state.battle.tables;
     const orders::CommandRect rect{area.x1, area.y1, area.x2, area.y2};
@@ -261,7 +267,10 @@ void pick_battle_pointer(Setup& state) {
     hooks.cursor_object = [](void* owner) -> const orders::CursorObject* {
         return match(owner).battle_map.get();
     };
-    hooks.inside_command_rect = on_battle_radar;
+    hooks.inside_command_rect =
+        [](void* owner, const orders::CursorObject& panel, int32_t x, int32_t y) {
+            return battle_pointer_mapped(match(owner)) ? 0 : on_battle_radar(owner, panel, x, y);
+        };
     hooks.cursor_hits_unit = cursor_hits;
     game.hover_unit = orders::unit_under_cursor(game, tables, hooks);
 }

@@ -10,6 +10,7 @@
 #include "oa/base/geometry.hpp"
 
 #include <algorithm>
+#include <utility>
 
 namespace oa::kingdoms::app {
 namespace {
@@ -512,6 +513,8 @@ void MatchSoftware::bind_view(
     h.reset = [](void* context, oa_ref32 device) {
         auto& active = display(context, device);
         active.recording = false;
+        if (const auto drawn = std::exchange(active.world_drawn, nullptr))
+            drawn(active.owner);
         active.frame.render_apply_surface_extent();
     };
     const auto draw = drawing();

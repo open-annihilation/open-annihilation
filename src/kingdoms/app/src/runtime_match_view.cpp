@@ -267,7 +267,9 @@ std::string step_battle(
         battle.ground ? battle.ground->presenter.path() : oa::app::GroundPath::automatic;
     const bool changed = path != battle.path;
     battle.path = path;
-    state.picture = path == oa::app::GroundPath::layered ? battle.ground : nullptr;
+    state.live_ground = path == oa::app::GroundPath::layered ? battle.ground : nullptr;
+    // A zoomed classic view is drawn whole, as the other renderers draw it.
+    state.picture = state.camera && state.camera->zoomed() ? nullptr : state.live_ground;
     const bool first = !state.presenting;
     const bool had_arrived = state.arrived.has_value();
     if (first) {

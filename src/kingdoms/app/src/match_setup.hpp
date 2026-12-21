@@ -44,6 +44,7 @@
 #include "match_keys.hpp"
 #include "match_motion.hpp"
 #include "match_radar.hpp"
+#include "runtime_camera.hpp"
 #include "match_terrain.hpp"
 #include "terrain.hpp"
 #include "oa/kingdoms/present/live/battle_camera.hpp"
@@ -590,7 +591,10 @@ struct Setup {
     std::array<effects::ParticleNode<effects::SmokePuff>, effects::smoke_capacity + 1> puffs{};
     std::array<sim::map::TerrainVertex, effects::splash_capacity> splash_vertices{};
     effects::MatchEmitters emitters{&splash, &smoke, {spots}, {puffs}, splash_vertices};
+    /// The playfield, in the map pixels the view shows of it.
     present::core::PictureRect play_area{};
+    /// The view's pan and zoom, once the player's choices are known.
+    std::unique_ptr<MatchCamera> camera{};
     std::unique_ptr<ui::hud::Radar> battle_map{};
     ui::hud::RadarLoad radar_load{};
     MatchRadar radar_images{};
@@ -849,6 +853,8 @@ struct Setup {
     formats::gui::Widget build_panel{};
     PictureCache panel_pictures{};
     GroundPicture* picture{};
+    /// The live picture of a Full 3D battle, kept while a zoomed view is drawn without it.
+    GroundPicture* live_ground{};
     bool focused{};
     ui::hud::HudSelection panel_selection{};
     bool trace_failed{};
@@ -2690,7 +2696,7 @@ struct BattleGesture {
 
     /// Sends the cursor code selected by the command picker to the input dispatcher.
     void pick() {
-        const auto& area = state.play_area;
+        const auto& area = battle_pointer_area(state);
         const orders::CommandRect rect{area.x1, area.y1, area.x2, area.y2};
         auto& tables = world.tables;
         tables.command_rect = &rect;
@@ -2700,7 +2706,12 @@ struct BattleGesture {
         picker.cursor_object = [](void* context) -> const orders::CursorObject* {
             return from(context).state.battle_map.get();
         };
-        picker.inside_command_rect = on_battle_radar;
+        picker.inside_command_rect =
+            [](void* context, const orders::CursorObject& panel, int32_t x, int32_t y) {
+                return battle_pointer_mapped(from(context).state)
+                           ? 0
+                           : on_battle_radar(context, panel, x, y);
+            };
         picker.cursor_hits_unit = [](void* context, KingdomsUnit* unit, const int32_t* point) {
             return cursor_hits(&from(context).state, unit, point);
         };

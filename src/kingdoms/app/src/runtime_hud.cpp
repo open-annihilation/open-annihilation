@@ -84,7 +84,7 @@ void refresh_battle_controls(Setup& setup, formats::gui::Widget& root) {
     info.card.level = [](void* owner, const KingdomsUnit& unit) -> int32_t {
         return match(owner).walk_state.level(unit);
     };
-    const auto& area = setup.play_area;
+    const auto& area = battle_screen_area(setup);
     const bool playfield = setup.pointer_received && game.mouse_x >= area.x1 &&
                            game.mouse_x <= area.x2 && game.mouse_y >= area.y1 &&
                            game.mouse_y <= area.y2 && !setup.battle_map->expanded;

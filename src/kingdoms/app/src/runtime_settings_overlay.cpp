@@ -6,6 +6,7 @@
 // options and key bindings dialogs, and their input.
 
 #include "runtime_calls.hpp"
+#include "runtime_camera.hpp"
 
 namespace oa::kingdoms::app {
 
@@ -429,8 +430,12 @@ bool take_settings_input(Runtime& runtime, const MenuEvent& event) {
     if (const auto* chosen = runtime.overlay.take_game_settings()) {
         set_game_options(runtime.options, *chosen);
         runtime.sound->apply(runtime.options);
-        if (runtime.battle)
+        if (runtime.battle) {
             set_battle_order_button(*runtime.battle, chosen->left_click_orders);
+            auto camera = read_camera_choices(runtime.preferences_file, runtime.user_folder);
+            camera.settings = *chosen;
+            set_battle_camera(*runtime.battle, camera);
+        }
         runtime.touch_left = chosen->touch_left_handed;
         runtime.pad_left = chosen->pad_left_handed;
         if (runtime.overlay.take_language_change())

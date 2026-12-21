@@ -70,7 +70,8 @@ namespace {
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
     case SDL_EVENT_MOUSE_BUTTON_UP:
         made.right = event.button.button == SDL_BUTTON_RIGHT;
-        if ((!made.right && event.button.button != SDL_BUTTON_LEFT) ||
+        made.middle = event.button.button == SDL_BUTTON_MIDDLE;
+        if ((!made.right && !made.middle && event.button.button != SDL_BUTTON_LEFT) ||
             event.button.which == SDL_TOUCH_MOUSEID)
             return false;
         made.kind = event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ? MenuEvent::Kind::press
@@ -84,6 +85,7 @@ namespace {
         made.system = (event.key.mod & SDL_KMOD_ALT) != 0;
         made.shift = (event.key.mod & SDL_KMOD_SHIFT) != 0;
         made.key = static_cast<int32_t>(event.key.key);
+        made.scancode = static_cast<uint16_t>(event.key.scancode);
         made.settings_shortcut =
             event.key.key == SDLK_COMMA && (event.key.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI));
         made.primary = (event.key.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) != 0;

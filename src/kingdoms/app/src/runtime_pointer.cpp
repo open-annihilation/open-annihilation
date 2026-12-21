@@ -120,7 +120,10 @@ void pick_resting_cursor(Setup& state) {
     const oa_ref32 shown = state.active_cursor;
     BattleGesture input(state);
     state.active_cursor = state.cursors[Setup::normal_cursor];
-    pick_field_cursor(state, input);
+    {
+        const MapPointer mapped(state);
+        pick_field_cursor(state, input);
+    }
     if (state.pointer_cursor_report && state.active_cursor != shown)
         *state.report << "Pointer cursor " << shown_cursor(state) << " at " << state.game.mouse_x
                       << ',' << state.game.mouse_y << '\n';
