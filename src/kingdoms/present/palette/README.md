@@ -24,6 +24,8 @@ The Software drawer's own fill (`surface::Frame::fill`) packs 5-6-5 into that sa
 - feature, shadow, logo, cursor, effect: that picture's ramp and no tables (shadows share the effect ramp)
 - interface and font: the window colours, no tables, samples with bit 15 set
 
+`team_colour_index` is the palette entry a picture index takes in a team's ramp. Index 9 and an index at or past 32 have no colour. An index from 16 to 31 moves by 16 entries for each team. Where the caller asks for a direct sample, an entry past the 256 colours has no colour; otherwise that entry is returned as it is.
+
 `blend` looks up alpha, shade or remap. Brightening is the shade lookup with the brightening table. Underwater and gray are the remap lookup. A source index equal to the key is left unwritten. The rectangle is inclusive. A window with no area is not drawn. The whole call is refused, and nothing is written, when the window is not entirely inside the source plane, when the destination rectangle is not entirely inside its plane, when a pitch is negative, or when the size math would overflow. A darkening or brightening source index outside 0x4F through 0x6E reads no table byte, and that pixel is left as it was. The same happens for a table index past the end of the table.
 
 `remap` replaces every index through the table it is given, from the right of each row. The whole call is refused when the rectangle is not inside the plane.

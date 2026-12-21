@@ -314,6 +314,21 @@ uint16_t pack_opaque(uint8_t red, uint8_t green, uint8_t blue) noexcept {
     return static_cast<uint16_t>(opaque_bit | pack_sample(red, green, blue));
 }
 
+int32_t team_colour_index(uint32_t index, uint32_t team, bool direct) noexcept {
+    constexpr uint32_t clear_index = 9;
+    constexpr uint32_t ramp_first = 16;
+    constexpr uint32_t ramp_past = 32;
+    if (index == clear_index || index >= ramp_past)
+        return -1;
+    uint32_t entry = index;
+    if (index >= ramp_first) {
+        entry = index + team * ramp_first;
+        if (direct && entry >= formats::palette_sets::color_count)
+            return -1;
+    }
+    return static_cast<int32_t>(entry);
+}
+
 void pack_ramp(std::span<const uint8_t> colours, Ramp& ramp) {
     if (colours.size() != formats::palette_sets::palette_bytes)
         missing("ramp was given a palette that is not 256 colours");

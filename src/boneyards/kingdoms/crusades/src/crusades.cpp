@@ -11,6 +11,7 @@
 #include "oa/formats/gaf.hpp"
 #include "oa/formats/hpi.hpp"
 #include "oa/formats/png.hpp"
+#include "oa/kingdoms/present/palette.hpp"
 #include "oa/platform/files.hpp"
 
 #include "bags.h"
@@ -881,18 +882,18 @@ void draw_crest_layer(
     std::size_t at = 0;
     for (int32_t y = top; y < top + frame.height; ++y)
         for (int32_t x = left; x < left + frame.width; ++x) {
-            int32_t index = frame.pixels[at++];
-            if (index == 9 || index >= 0x20 || x < 0 || y < 0 || x >= picture->width ||
-                y >= picture->height)
+            const int32_t index = frame.pixels[at++];
+            if (x < 0 || y < 0 || x >= picture->width || y >= picture->height)
                 continue;
-            if (index >= 0x10)
-                index += colour * 16;
-            if (index < 0 || index >= 0x100)
+            const int32_t entry = oa::kingdoms::present::palette::team_colour_index(
+                static_cast<uint32_t>(index), static_cast<uint32_t>(colour), true
+            );
+            if (entry < 0)
                 continue;
-            const uint8_t (&entry)[3] = palette[index];
+            const uint8_t (&rgb)[3] = palette[entry];
             picture->pixels
                 [static_cast<std::size_t>(y) * static_cast<std::size_t>(picture->width) +
-                 static_cast<std::size_t>(x)] = picture_colour16(entry[0], entry[1], entry[2]);
+                 static_cast<std::size_t>(x)] = picture_colour16(rgb[0], rgb[1], rgb[2]);
         }
 }
 

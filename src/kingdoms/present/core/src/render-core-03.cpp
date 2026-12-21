@@ -340,27 +340,9 @@ FramePixels prepare(
     return frame;
 }
 
-/// The palette entry a picture index takes in a team's ramp, or -1 where
-/// the index has no colour: the masked index 9, an index at or past 32, or,
-/// where `direct`, a ramp entry past the palette. Team ramps hold 16
-/// entries from entry 16, one ramp a team.
-int32_t team_colour_index(uint32_t index, uint32_t team, bool direct) noexcept {
-    constexpr uint32_t ramp_first = 16;
-    constexpr uint32_t ramp_past = 32;
-    if (index == masked_index || index >= ramp_past)
-        return -1;
-    uint32_t entry = index;
-    if (index >= ramp_first) {
-        entry = index + team * ramp_first;
-        if (direct && entry >= OA_KINGDOMS_PALETTE_COUNT)
-            return -1;
-    }
-    return static_cast<int32_t>(entry);
-}
-
 /// Maps a team index only after testing the transparent key and the two ramps.
 const ImageColour* lookup(const FramePixels& frame, uint32_t team, uint32_t index, bool direct) {
-    const int32_t entry = team_colour_index(index, team, direct);
+    const int32_t entry = palette::team_colour_index(index, team, direct);
     return entry < 0 ? nullptr : frame.colours + entry;
 }
 

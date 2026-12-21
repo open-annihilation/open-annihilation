@@ -315,4 +315,17 @@ void expand_interface(
     const EntryColour* replacement
 );
 
+/// The palette entry a picture index takes in a team's ramp, or -1 where the
+/// index has no colour.
+///
+/// Index 9 and an index at or past 32 have no colour. An index from 16 to 31
+/// moves by 16 entries for each team. Where `direct` is set, an entry past
+/// the palette has no colour; otherwise that entry is returned as it is.
+///
+/// @param index picture index
+/// @param team team whose ramp the index selects
+/// @param direct whether an entry past the palette has no colour
+/// @return the palette entry, or -1
+[[nodiscard]] int32_t team_colour_index(uint32_t index, uint32_t team, bool direct) noexcept;
+
 } // namespace oa::kingdoms::present::palette
