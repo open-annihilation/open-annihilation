@@ -10,7 +10,9 @@
 #include "oa/kingdoms/app/hook_call.hpp"
 
 #include "oa/platform/allocator.hpp"
+#include "oa/platform/system.hpp"
 
+#include <chrono>
 #include <cstring>
 #include <new>
 #include <vector>
@@ -206,6 +208,17 @@ void install(ListState& state) {
             );
         }
     );
+    oa::app::combine_extension_hook(
+        state.items,
+        &Item::slot,
+        state.combined,
+        &Extension::war_room_single_battle,
+        [](void* context, bool offline) {
+            return oa::app::first_extension_to_take(
+                state_of(context).items, &Item::slot, &Extension::war_room_single_battle, offline
+            );
+        }
+    );
 }
 
 } // namespace
@@ -324,6 +337,40 @@ void pump_war_room(const Extension& table, uint32_t clock_ms) {
     call_hook_or_raise<&Extension::online_pump>(table, clock_ms);
 }
 
+namespace runtime_calls {
+namespace {
+
+const Extension* live_match_table = nullptr;
+
+} // namespace
+
+void arm_live_war_room_pump(const Extension& table) {
+    live_match_table = &table;
+}
+
+void disarm_live_war_room_pump() {
+    live_match_table = nullptr;
+}
+
+void pump_live_war_room_during_match() {
+    if (live_match_table == nullptr)
+        return;
+    const auto live = oa::platform::environment_value("OA_BY_LIVE_SERVER");
+    if (!live || live->empty())
+        return;
+    using clock = std::chrono::steady_clock;
+    static clock::time_point last{};
+    const auto now = clock::now();
+    if (last.time_since_epoch().count() != 0 && now - last < std::chrono::milliseconds(100))
+        return;
+    last = now;
+    const auto milliseconds =
+        std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch());
+    pump_war_room(*live_match_table, static_cast<uint32_t>(milliseconds.count()));
+}
+
+} // namespace runtime_calls
+
 ui::screens_multiplayer::WarRoomDialogue* war_room_dialogue(const Extension& table) {
     return call_hook_or_raise<&Extension::online_dialogue>(table);
 }
@@ -364,6 +411,10 @@ bool war_room_battle_requested(const Extension& table) {
 
 const char* war_room_launch_notice(const Extension& table) {
     return call_hook_or_raise<&Extension::war_room_launch_notice>(table);
+}
+
+bool war_room_single_battle(const Extension& table, bool offline) {
+    return call_hook_or_raise<&Extension::war_room_single_battle>(table, offline);
 }
 
 } // namespace oa::kingdoms::app

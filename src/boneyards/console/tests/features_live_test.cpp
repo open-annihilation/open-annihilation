@@ -5,6 +5,7 @@
 // server and the account. Without those it skips, and it never prints the
 // account.
 #include "oa/boneyards/rover_session.hpp"
+#include "oa/boneyards_test/live_server.hpp"
 #include "oa/platform/files.hpp"
 #include "oa/platform/system.hpp"
 
@@ -12,7 +13,6 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -114,19 +114,15 @@ bool lists_done() {
 }
 
 std::string server_list_path(const char* server, std::string* error) {
-    if (std::strchr(server, '\t') != nullptr) {
-        std::error_code status;
-        const fs::path path = fs::temp_directory_path(status) / "oa-by-features-live-servers.byd";
-        std::ofstream out(path, std::ios::binary | std::ios::trunc);
-        out << server << "\r\n";
-        out.close();
-        if (!out) {
-            *error = "cannot write the server list";
-            return {};
-        }
-        return path.string();
+    std::error_code status;
+    const std::string list = oa::boneyards_test::live_server_list(
+        server, fs::temp_directory_path(status) / "oa-by-features-live-servers.byd"
+    );
+    if (list.empty()) {
+        *error = "cannot write the server list";
+        return {};
     }
-    return rover_session_server_list(server, error);
+    return rover_session_server_list(list, error);
 }
 
 // The location the login console names: that of the list's selected line

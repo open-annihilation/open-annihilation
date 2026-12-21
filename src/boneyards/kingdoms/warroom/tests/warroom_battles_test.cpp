@@ -178,6 +178,7 @@ void check_host(const std::filesystem::path& folder) {
                              "Multiplayer screen bywarconsole\n"
                              "Kingdoms war room launch: host session 0c0ffee0d15ea510 address "
                              "127.0.0.1 plain\n"
+                             "Kingdoms war room launch: unit limit absent creator mission\n"
                              "Kingdoms host listening\n"
                              "Kingdoms war room launch: the battle room is hosted\n"
                              "Kingdoms war room launch: cancelled with the War Room\n";

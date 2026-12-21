@@ -628,6 +628,17 @@ bool drive_war_room_launch(Runtime& runtime);
 /// A scripted match spends no frame budget while waiting for the other process.
 bool poll_room(Runtime& runtime);
 
+/// Points the match loop at the War Room session for one scripted battle.
+///
+/// @param table the run's extension table
+void arm_live_war_room_pump(const Extension& table);
+
+/// Forgets the session arm_live_war_room_pump named.
+void disarm_live_war_room_pump();
+
+/// Services an armed live session, at most ten times a second.
+void pump_live_war_room_during_match();
+
 /// Shows the chat lines the other players have sent to the online room.
 ///
 /// @param[in,out] runtime the run

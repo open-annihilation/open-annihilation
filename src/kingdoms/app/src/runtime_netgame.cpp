@@ -475,6 +475,37 @@ bool drive_war_room_launch(Runtime& runtime) {
 
 namespace {
 
+/// Sends the live check's room line once, the first time another seat is occupied.
+///
+/// Only a host whose run asked the War Room for a battle sends it, and only
+/// when OA_BY_LIVE_SERVER is set. The shown text is built by send_room_chat.
+///
+/// @param[in,out] runtime the run whose room is open
+void offer_live_room_line(Runtime& runtime) {
+    if (runtime.live_room_line_sent || !runtime.lan)
+        return;
+    if (!war_room_battle_requested(runtime.online_table))
+        return;
+    const auto live = oa::platform::environment_value("OA_BY_LIVE_SERVER");
+    if (!live || live->empty())
+        return;
+    const auto& game = runtime.lan->game();
+    if (runtime.lan->info(game.local_seat).host == 0)
+        return;
+    bool remote = false;
+    for (int seat = 0; seat < OA_KINGDOMS_PLAYER_COUNT; ++seat) {
+        if (seat == game.local_seat)
+            continue;
+        if (game.players[seat].occupied != 0)
+            remote = true;
+    }
+    if (!remote)
+        return;
+    runtime.live_room_line_sent = true;
+    runtime.room_chat.typed = "live line";
+    (void)runtime_calls::send_room_chat(runtime);
+}
+
 /// Tells a guest, once for each map the host chooses, that it does not have
 /// the map. The guest can be ready all the same: the host sends the map as the
 /// match loads.
@@ -523,10 +554,12 @@ bool poll_room(Runtime& runtime) {
         do {
             if (auto error = lan.poll(!runtime.headless); !error.empty())
                 return connection_error(runtime, std::move(error));
+            offer_live_room_line(runtime);
         } while (runtime.headless && !runtime.opponents && lan.stage() < LanStage::starting &&
                  !(host && lan.stage() == LanStage::ready) &&
                  !(!host && lan.stage() == LanStage::seated));
     }
+    offer_live_room_line(runtime);
     if (lan.stage() == LanStage::starting) {
         drop_message(runtime);
         release_menu_pictures(runtime);
@@ -548,6 +581,29 @@ bool poll_room(Runtime& runtime) {
             score_read.seats = score_seats;
             score_read.capacity = war_room_score_seats;
         }
+
+        // The match below does not return until it ends. A live session is
+        // serviced from the match loop for that span, then forgotten.
+        struct LivePump {
+            bool armed{false};
+
+            explicit LivePump(Runtime& runtime) {
+                const auto live = oa::platform::environment_value("OA_BY_LIVE_SERVER");
+                if (!runtime.war_room_launch_active || !live || live->empty())
+                    return;
+                runtime_calls::arm_live_war_room_pump(runtime.online_table);
+                armed = true;
+            }
+
+            ~LivePump() {
+                if (armed)
+                    runtime_calls::disarm_live_war_room_pump();
+            }
+
+            LivePump(const LivePump&) = delete;
+            LivePump& operator=(const LivePump&) = delete;
+        } live_pump{runtime};
+
         const auto problem = check_terrain(
             runtime.keyboard,
             *runtime.store,

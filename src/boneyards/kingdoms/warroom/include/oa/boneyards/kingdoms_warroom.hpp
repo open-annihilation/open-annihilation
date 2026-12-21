@@ -62,6 +62,8 @@ struct SessionStatus {
     std::string crusades_notice{};
     bool crusades_refused{false}; ///< true once the service refused the entry
     bool crusades_anew{false};    ///< true when another war runs than on the last visit
+    /// True after the one live battle this run plays. A new open clears it.
+    bool single_battle{false};
 };
 
 /// What the player's settings remember of the last visit to the Crusades.
@@ -99,15 +101,20 @@ class WarRoomSession {
     /// events, activates the client and shows the update console, whose pass
     /// the pumps play into the login console. The player logs in there; a
     /// check that plays a launched battle (SessionConfig::launch_role) logs
-    /// in from its replay by itself. Calling open() while already open is a
+    /// in from its replay, or from OA_BY_USER and OA_BY_PASSWORD when no
+    /// replay is installed. Calling open() while already open is a
     /// no-op and returns true.
     ///
     /// @param[out] error populated with the reason on failure; may be null
     /// @return true when the session is open
     [[nodiscard]] bool open(std::string* error = nullptr);
 
-    /// Notes that a launched battle has ended, so a configured battle
-    /// role asks for its next battle once the session is pumped again.
+    /// Notes that a launched battle has ended.
+    ///
+    /// An installed replay marks the session ready, so the role asks for
+    /// its next battle once the session is pumped again. A role with no
+    /// replay records this as the run's one battle, clears the role and
+    /// leaves, so logout starts after the score report was queued.
     void note_battle_ended();
 
     /// Requests a battle on an open session: hosting a new one, or joining
@@ -358,6 +365,7 @@ class WarRoomSession {
     std::size_t replay_requests_{}; ///< requests of the replay already looked at
     bool logged_in_reported_{false};
     bool dossier_reported_{false};
+    bool disconnected_reported_{false};
     bool battle_requested_{false}; ///< a configured launch role has been requested
 };
 

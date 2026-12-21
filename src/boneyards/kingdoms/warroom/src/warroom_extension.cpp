@@ -11,12 +11,14 @@
 #include "oa/boneyards/network_link.hpp"
 #include "oa/boneyards/overlay_launch.hpp"
 
+#include <cstdint>
+#include <iostream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
 
 static_assert(
-    oa::kingdoms::app::kingdoms_extension_api_version == 4,
+    oa::kingdoms::app::kingdoms_extension_api_version == 5,
     "Kingdoms extension table version changed: update the War Room extension hooks"
 );
 static_assert(
@@ -245,7 +247,10 @@ bool hook_take_war_room_launch(void* /*context*/, oa::kingdoms::app::WarRoomLaun
 void hook_war_room_launch_ended(void* context, oa::kingdoms::app::WarRoomLaunchEnd* end) {
     if (end != nullptr) {
         end->direct_packets = oa::boneyards::kingdoms_launch::direct_packets();
-        (void)oa::boneyards::kingdoms_report::send_war_room_scores(*end);
+        const int32_t handed = oa::boneyards::kingdoms_report::send_war_room_scores(*end);
+        if (end->game_id != nullptr && end->game_id[0] != '\0')
+            std::cout << "Kingdoms war room launch: handed score reports " << handed << '\n'
+                      << std::flush;
     }
     oa::boneyards::kingdoms_launch::finish_launch();
     launch_texts() = LaunchTexts{};
@@ -269,6 +274,23 @@ const char* hook_war_room_launch_notice(void* /*context*/) {
                                                                 : nullptr;
 }
 
+/// Tells whether this session played one battle and has left, or is leaving.
+///
+/// @param context pointer to WarRoomSession
+/// @param offline true to ask whether leave has reached offline
+/// @return false when this run did not record one battle; otherwise true
+///         when offline is false, or when leave has reached offline
+bool hook_war_room_single_battle(void* context, bool offline) {
+    if (context == nullptr)
+        return false;
+    const auto& status = static_cast<WarRoomSession*>(context)->status();
+    if (!status.single_battle)
+        return false;
+    if (!offline)
+        return true;
+    return !status.closing && status.record.level == oa::boneyards::SessionLevel::offline;
+}
+
 } // namespace
 
 void fill_kingdoms_extension(oa::kingdoms::app::Extension* table) {
@@ -287,6 +309,7 @@ void fill_kingdoms_extension(oa::kingdoms::app::Extension* table) {
     table->war_room_launch_ended = hook_war_room_launch_ended;
     table->war_room_battle_noted = hook_war_room_battle_noted;
     table->war_room_launch_notice = hook_war_room_launch_notice;
+    table->war_room_single_battle = hook_war_room_single_battle;
 }
 
 void fill_shell_extension(oa::app::ShellExtension* table) {

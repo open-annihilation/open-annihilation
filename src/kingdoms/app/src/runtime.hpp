@@ -256,6 +256,7 @@ struct Runtime {
     bool room_stale{};
     bool in_war_room{};
     bool war_room_launch_active{}; ///< a War Room launch's battle room is open
+    bool live_room_line_sent{};    ///< the live check's one room line has been sent
     bool launch_opening{};         ///< the launched guest room is still searching
 
     /// A battle the War Room told this run to launch, copied from the

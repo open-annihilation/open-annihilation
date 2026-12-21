@@ -23,6 +23,7 @@
 #include <cstring>
 #include <exception>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <optional>
 #include <string>
@@ -202,6 +203,7 @@ bool WarRoomSession::open(std::string* error) {
     battles_open_ = false;
     logged_in_reported_ = false;
     dossier_reported_ = false;
+    disconnected_reported_ = false;
     battle_requested_ = false;
     house_members_ = 0;
     replay_requests_ = 0;
@@ -223,6 +225,20 @@ bool WarRoomSession::open(std::string* error) {
     events_.user = this;
     events_.login_status = [](void* user, const char* text) {
         static_cast<WarRoomSession*>(user)->on_login_status(text);
+    };
+    // A yard the login cannot reach is a message the console would show.
+    // The line is one row, so a check can tell it from a service that says nothing.
+    events_.notice = [](void* user, const char* text) {
+        if (text == nullptr || text[0] == '\0')
+            return;
+        auto* session = static_cast<WarRoomSession*>(user);
+        session->on_login_status(text);
+        std::string line(text);
+        for (char& letter : line) {
+            if (letter == '\n' || letter == '\r')
+                letter = ' ';
+        }
+        std::cout << "War Room: " << line << '\n' << std::flush;
     };
     events_.login_reset = [](void* user) {
         static_cast<WarRoomSession*>(user)->shell_.login_ended();
@@ -288,13 +304,19 @@ bool WarRoomSession::open(std::string* error) {
               << (profile.houses_service_name != nullptr ? profile.houses_service_name : "")
               << ").\n"
               << std::flush;
-    // A check that plays a launched battle has no one at the login console:
-    // it logs in from the replay by itself.
-    if (status_.replay_installed && !config_.launch_role.empty()) {
-        const std::string user =
-            oa::platform::environment_value("OA_BY_USER").value_or(kLaunchCheckUser);
+    // A check that plays a launched battle has no one at the login console.
+    // A replay supplies the account when the environment does not; a live
+    // check names the account and does not fall back to the replay's name.
+    if (!config_.launch_role.empty()) {
+        const auto named = oa::platform::environment_value("OA_BY_USER");
+        std::string user;
+        if (named && !named->empty())
+            user = *named;
+        else if (status_.replay_installed)
+            user = kLaunchCheckUser;
         const std::string password = oa::platform::environment_value("OA_BY_PASSWORD").value_or("");
-        (void)login({user.c_str(), password.c_str(), false, nullptr});
+        if (status_.replay_installed || !user.empty())
+            (void)login({user.c_str(), password.c_str(), false, nullptr});
     }
     return true;
 }
@@ -408,7 +430,16 @@ ServiceResult WarRoomSession::login(const LoginRequest& request) {
         return ServiceResult::not_connected;
     logged_in_reported_ = false;
     dossier_reported_ = false;
-    return service_.login(service_.user, &request);
+    LoginRequest named = request;
+    // A null name is the list's selected entry. An empty name selects nothing,
+    // so a list given for this session is named before the login starts.
+    // A replay answers the login itself and keeps the name it was given.
+    if (named.server_name == nullptr && !status_.replay_installed && !config_.server_list.empty()) {
+        const char* selected = rover_session_selected_server();
+        if (selected != nullptr && selected[0] != '\0')
+            named.server_name = selected;
+    }
+    return service_.login(service_.user, &named);
 }
 
 void WarRoomSession::pump(uint32_t clock_ms) {
@@ -493,16 +524,40 @@ void WarRoomSession::pump(uint32_t clock_ms) {
         reopen_console(false);
     }
     movies_.pump(clock_ms);
+    // A join with no battle id yet reads the id a live driver writes once
+    // the host's launch names it. A replay join already has the id, and the
+    // host never reads the file. The write is a whole file, so a missing or
+    // empty file is not a partial id.
+    if (status_.open && config_.launch_role == "join" && config_.launch_game_id.empty() &&
+        !status_.replay_installed) {
+        const auto path = oa::platform::environment_value("OA_BY_GAME_FILE");
+        if (path && !path->empty()) {
+            std::ifstream in(*path);
+            std::string text;
+            if (in && std::getline(in, text)) {
+                const auto first = text.find_first_not_of(" \t\r\n");
+                if (first != std::string::npos) {
+                    const auto last = text.find_last_not_of(" \t\r\n");
+                    text = text.substr(first, last - first + 1);
+                    if (!text.empty())
+                        config_.launch_game_id = std::move(text);
+                }
+            }
+        }
+    }
     // A configured launch role asks for its battle once the dossier is in,
     // after the pump that brought it, so the request is not made inside a
-    // session callback.
+    // session callback. A join with no battle id yet waits: a live driver
+    // writes the id after the host's launch, and a replay join already has it.
     if (!battle_requested_ && !config_.launch_role.empty() &&
         oa::boneyards::kingdoms_launch::session_ready()) {
-        battle_requested_ = true;
         const bool hosting = config_.launch_role == "host";
-        (void)oa::boneyards::kingdoms_launch::request_battle(
-            hosting, config_.launch_game_id, config_.launch_password
-        );
+        if (hosting || !config_.launch_game_id.empty()) {
+            battle_requested_ = true;
+            (void)oa::boneyards::kingdoms_launch::request_battle(
+                hosting, config_.launch_game_id, config_.launch_password
+            );
+        }
     }
 }
 
@@ -530,6 +585,13 @@ void WarRoomSession::note_battle_ended() {
     if (!status_.open)
         return;
     battle_requested_ = false;
+    if (!config_.launch_role.empty() && !status_.replay_installed) {
+        config_.launch_role.clear();
+        oa::boneyards::kingdoms_launch::note_battle_role(false);
+        status_.single_battle = true;
+        leave();
+        return;
+    }
     oa::boneyards::kingdoms_launch::note_session_ready();
 }
 
@@ -826,6 +888,9 @@ void WarRoomSession::on_session_changed(const SessionRecord* record) {
                   << std::flush;
         console_.open(service_, *record, profiles_, battles_, gatherings_, houses_);
         tell_of_crusades();
+    } else if (record->level == SessionLevel::disconnected && !disconnected_reported_) {
+        disconnected_reported_ = true;
+        std::cout << "War Room: session disconnected.\n" << std::flush;
     } else if (record->level == SessionLevel::offline && status_.closing) {
         status_.closing = false;
         if (const auto user = replay_logout_user()) {

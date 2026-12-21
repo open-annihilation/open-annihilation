@@ -34,6 +34,62 @@ std::string copy_text(const char* text) {
     return text != nullptr ? std::string(text) : std::string{};
 }
 
+/// The word a launch field's kind is printed as.
+///
+/// @param kind how the service sent the value
+/// @return text, signed_number or unsigned_number
+const char* field_kind_name(AnswerFieldKind kind) {
+    switch (kind) {
+    case AnswerFieldKind::text:
+        return "text";
+    case AnswerFieldKind::signed_number:
+        return "signed_number";
+    case AnswerFieldKind::unsigned_number:
+        return "unsigned_number";
+    }
+    return "text";
+}
+
+/// Prints the unit-limit field of a launch reply, or the other keys when it is absent.
+///
+/// A field named max_units is taken ahead of maxunits. The password is never printed.
+///
+/// @param launch the reply whose fields are printed
+void print_unit_limit(const LaunchReport& launch) {
+    const TerritoryAnswerField* units = nullptr;
+    const TerritoryAnswerField* units_alt = nullptr;
+    std::string keys;
+    if (launch.fields != nullptr) {
+        for (const TerritoryAnswerField& field : launch.fields->fields) {
+            if (field.key == "password")
+                continue;
+            if (field.key == "max_units") {
+                if (units == nullptr)
+                    units = &field;
+                continue;
+            }
+            if (field.key == "maxunits") {
+                if (units_alt == nullptr)
+                    units_alt = &field;
+                continue;
+            }
+            if (!keys.empty())
+                keys += ' ';
+            keys += field.key;
+        }
+    }
+    const TerritoryAnswerField* limit = units != nullptr ? units : units_alt;
+    if (limit != nullptr) {
+        std::cout << "Kingdoms war room launch: unit limit " << limit->key << ' '
+                  << field_kind_name(limit->kind) << ' ' << limit->value << '\n';
+        return;
+    }
+    std::cout << "Kingdoms war room launch: unit limit absent";
+    if (!keys.empty())
+        std::cout << ' ' << keys;
+    std::cout << '\n';
+}
+
 } // namespace
 
 bool note_launch(
@@ -69,8 +125,11 @@ bool note_launch(
     const auto& stored = *g_pending;
     std::cout << "Kingdoms war room launch: " << (stored.hosting ? "host" : "join") << " session "
               << stored.session << " address " << stored.address
-              << (stored.has_overlay ? " overlay" : " plain") << '\n'
-              << std::flush;
+              << (stored.has_overlay ? " overlay" : " plain") << '\n';
+    print_unit_limit(launch);
+    if (!stored.game_id.empty() && !stored.session.empty() && stored.game_id != stored.session)
+        std::cout << "Kingdoms war room launch: game id differs\n";
+    std::cout << std::flush;
     return true;
 }
 

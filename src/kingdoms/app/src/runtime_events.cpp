@@ -944,6 +944,11 @@ bool receive_input(void* context) {
             !runtime.overlay.modal() && runtime.opponents->takes_text()
         );
     pump_war_room(runtime.online_table, runtime.now);
+    // One live battle leaves after its score report. The closed line is
+    // printed by the pump above, on the frame logout finishes, and the
+    // process then exits. Until that frame the run's frame limit still holds.
+    if (war_room_single_battle(runtime.online_table, true))
+        return false;
     if (!runtime.match && runtime.options_dialog && !runtime.overlay.modal())
         changed = runtime.options_dialog->pulse() || changed;
     auto& cinema = runtime.cinema;

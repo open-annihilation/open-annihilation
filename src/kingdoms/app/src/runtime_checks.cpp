@@ -5,6 +5,7 @@
 // by slot, the network starts, the castle picture and stepping the match.
 
 #include "match_setup.hpp"
+#include "runtime_calls.hpp"
 
 #if defined(_WIN32)
 #ifndef NOMINMAX
@@ -282,6 +283,9 @@ std::size_t advance_match(Setup& state, std::size_t count, tick::ReplayOutput ou
     auto& game = state.game;
     std::size_t done = 0;
     while (done < count && state.load_failure.empty() && game.finish_clock < 0) {
+        // A scripted match does not return to the menu, so a live session is
+        // serviced here. The call does nothing unless that session was armed.
+        pump_live_war_room_during_match();
         // One startup frame is two steps. The sight pass runs after the frame.
         const auto room = count - done;
         const auto batch = room < 2 ? room : static_cast<std::size_t>(2);

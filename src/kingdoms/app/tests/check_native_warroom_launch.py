@@ -174,19 +174,39 @@ def replay_text(role, address, fields=None, password=None, launches=1):
     return text
 
 
-def side_command(args, role, folder, replay, ticks, frames, steps, headless, give_orders=False, seed=None):
+def side_command(
+    args, role, folder, replay, ticks, frames, steps, headless, give_orders=False, seed=None, *,
+    server=None, game=None,
+):
+    """One side's command.
+
+    server names a server list and then no replay is passed, even when
+    replay is also set. game None keeps the recorded battle id; game ""
+    leaves the id out.
+    """
     events = folder / "events.json"
     steps = {2: click(518, 300), 3: click(450, 43)} | (steps or {})
     events.write_text(
         json.dumps({"steps": [{"frame": f, "events": e} for f, e in sorted(steps.items())]}),
         encoding="utf-8",
     )
+    online = []
+    if server is not None:
+        online = ["--boneyards-server", str(server)]
+    elif replay is not None:
+        online = ["--boneyards-replay", str(replay)]
+    if game is None:
+        game_args = ["--check-warroom-game", GAME_ID]
+    elif game != "":
+        game_args = ["--check-warroom-game", str(game)]
+    else:
+        game_args = []
     command = [
         args.game, "--game", "kingdoms", "--game-dir", os.environ["OA_KINGDOMS_GAME_DIR"],
         *(["--headless-check"] if headless else []), "--skip-intro", "--mute",
-        "--boneyards-replay", str(replay),
+        *online,
         "--check-warroom-launch", role,
-        "--check-warroom-game", GAME_ID,
+        *game_args,
         "--check-warroom-password", PASSWORD,
         "--frames", str(frames),
         "--input-events", str(events),
@@ -202,7 +222,10 @@ def side_command(args, role, folder, replay, ticks, frames, steps, headless, giv
 
 
 class Side:
-    def __init__(self, args, role, folder, replay, bind, ticks, frames, steps, headless, give_orders, seed):
+    def __init__(
+        self, args, role, folder, replay, bind, ticks, frames, steps, headless, give_orders, seed, *,
+        server=None, game=None, environment=None,
+    ):
         self.role = role
         folder.mkdir(parents=True, exist_ok=True)
         self.log_path = folder / f"{role}.log"
@@ -212,8 +235,17 @@ class Side:
             SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy", SDL_RENDER_DRIVER="software",
             OA_KINGDOMS_BIND_ADDRESS=bind,
         )
+        if environment:
+            env.update(environment)
+        # The joiner's account is copied into OA_BY_USER before the process
+        # starts. Neither game process is given the join names.
+        env.pop("OA_BY_JOIN_USER", None)
+        env.pop("OA_BY_JOIN_PASSWORD", None)
         self.process = subprocess.Popen(
-            side_command(args, role, folder, replay, ticks, frames, steps, headless, give_orders, seed),
+            side_command(
+                args, role, folder, replay, ticks, frames, steps, headless, give_orders, seed,
+                server=server, game=game,
+            ),
             cwd=folder, stdout=self.log, stderr=subprocess.STDOUT, env=env,
         )
 

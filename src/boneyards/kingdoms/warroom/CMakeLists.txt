@@ -110,6 +110,22 @@ if(BUILD_TESTING)
     endif()
   endif()
 
+  # Logs in to a live War Room when OA_BY_LIVE_SERVER, OA_BY_USER and
+  # OA_BY_PASSWORD are set, and skips otherwise.
+  add_executable(oa-boneyards-kingdoms-warroom-live-login-test tests/live/login_test.cpp)
+  target_link_libraries(oa-boneyards-kingdoms-warroom-live-login-test
+    PRIVATE oa-boneyards-kingdoms-warroom oa-boneyards-kingdoms-launch oa-boneyards-client
+      oa-boneyards-tests-installs
+      oa-boneyards-rover oa-kingdoms-netgame-launch oa-platform-preferences
+      oa-platform-shims oa-platform-text-font oa-options)
+  add_test(NAME kingdoms-warroom-live-login
+    COMMAND oa-boneyards-kingdoms-warroom-live-login-test)
+  set_tests_properties(kingdoms-warroom-live-login PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
+  if(OA_KINGDOMS_GAME_DIR)
+    set_property(TEST kingdoms-warroom-live-login APPEND PROPERTY ENVIRONMENT
+      "OA_KINGDOMS_GAME_DIR=${OA_KINGDOMS_GAME_DIR}")
+  endif()
+
   if(TARGET oa-game)
     find_package(Python3 COMPONENTS Interpreter QUIET)
     if(Python3_Interpreter_FOUND)
@@ -135,6 +151,17 @@ if(BUILD_TESTING)
         --no-side "${CMAKE_CURRENT_SOURCE_DIR}/tests/data/kingdoms_no_side.replay")
       if(TEST native-kingdoms-houses)
         set_tests_properties(native-kingdoms-houses PROPERTIES TIMEOUT 300)
+      endif()
+      add_test(NAME kingdoms-warroom-live-battle
+        COMMAND ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tests/live/live_battle.py"
+          --game $<TARGET_FILE:oa-game>
+          --work "${CMAKE_CURRENT_BINARY_DIR}/kingdoms-warroom-live")
+      set_tests_properties(kingdoms-warroom-live-battle PROPERTIES
+        TIMEOUT 1350 SKIP_RETURN_CODE 77)
+      if(OA_KINGDOMS_GAME_DIR)
+        set_property(TEST kingdoms-warroom-live-battle APPEND PROPERTY ENVIRONMENT
+          "OA_KINGDOMS_GAME_DIR=${OA_KINGDOMS_GAME_DIR}")
       endif()
     endif()
   endif()
