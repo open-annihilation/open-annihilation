@@ -8,6 +8,7 @@
 // on. The reference installation's menu, drawn and presented, is checked by
 // running the game (tests/check_native_start.py).
 
+#include "loopback_address.hpp"
 #include "oa/kingdoms/app/menu_input.hpp"
 #include "oa/kingdoms/app/start.hpp"
 #include "oa/kingdoms/ui/screens_multiplayer.hpp"
@@ -3150,11 +3151,7 @@ void given_name_reaches_resolve() {
 #if defined(__linux__)
 /// Two loopback addresses let the host and the guest bind in one process.
 void two_players_finish_the_opening() {
-    const auto pid = static_cast<unsigned>(::getpid());
-    const auto address = [&](int base) {
-        return "127." + std::to_string(base) + "." + std::to_string((pid >> 8) & 255) + "." +
-               std::to_string(pid & 255);
-    };
+    const auto address = oa::kingdoms::app::tests::loopback_address;
     const auto host_address = address(63);
     const auto guest_address = address(64);
     std::string host_error;

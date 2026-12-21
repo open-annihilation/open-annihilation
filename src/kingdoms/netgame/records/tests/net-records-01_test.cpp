@@ -1076,19 +1076,24 @@ struct Broadcast {
         auto& out = *static_cast<Broadcast*>(context);
         ++out.count;
         out.sender = from;
-        constexpr auto type = features::FeatureEvent::type;
-        constexpr auto size = oa::kingdoms::netgame::records::kingdoms_record_layout().length[type];
-        OA_CHECK(
-            shared::encode_shaped(
-                event,
-                type,
-                size,
-                out.packet.data(),
-                out.packet.size(),
-                &out.length,
-                [](auto& writer, auto& body) { shared::visit_fields(writer, body); }
-            ) == wire::WireError::ok
-        );
+        namespace records = oa::kingdoms::netgame::records;
+        oa::kingdoms::KingdomsNetSession network{};
+        oa::kingdoms::sim::core::units::UnitEnv world{&out.state.game};
+        std::array<oa::kingdoms::KingdomsPlayerInfo, OA_KINGDOMS_PLAYER_RECORD_COUNT> info{};
+        records::Session session{out.state.game, network, world, info, {}};
+        session.hooks.context = context;
+        session.hooks.broadcast = [](void* owner,
+                                     uint32_t id,
+                                     std::span<const uint8_t> bytes,
+                                     records::Delivery) -> uint32_t {
+            auto& sent = *static_cast<Broadcast*>(owner);
+            OA_CHECK(id == sent.sender);
+            OA_CHECK(bytes.size() == sent.packet.size());
+            sent.length = std::min(bytes.size(), sent.packet.size());
+            std::copy_n(bytes.begin(), sent.length, sent.packet.begin());
+            return 1;
+        };
+        OA_CHECK(records::net_send_feature_event(session, from, event) == 1);
     }
 };
 

@@ -703,7 +703,11 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
             state.members[seat],
             unit.motion ? &state.motions.at(unit.motion - 1) : nullptr,
             {owner, [](void* context, oa_ref32 ref) {
-                 auto& nav = match(context).paths.at(ref - 1);
+                 // A navigator in the air, or of another machine's unit, keeps no mark.
+                 auto& paths = match(context).paths;
+                 if (ref > paths.size())
+                     return;
+                 auto& nav = paths.at(ref - 1);
                  if (nav.kind == sim::movement::navigator_kind_waypoint_path)
                      nav.flags |= sim::movement::path_mark_changed;
              }}
@@ -756,6 +760,7 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
     script.context = &setup;
     script.units = &env;
     script.convert_unit = convert_unit;
+    setup.session.hooks.convert = receive_unit;
     script.sight_buffers = &setup.sight.buffers;
     script.finish_starts = [](void* owner, int32_t event, int32_t routes) {
         auto& state = match(owner);

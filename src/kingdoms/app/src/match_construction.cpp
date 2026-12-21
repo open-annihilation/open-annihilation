@@ -209,7 +209,7 @@ int32_t construction_order(
             active.env.calls.seat_type_limit(owner, seat, type, static_cast<int32_t>(count))
         );
     };
-    if (kind == ConstructionKind::flying) {
+    if (kind == ConstructionKind::flying || kind == ConstructionKind::flying_repair) {
         orders::SeatEnv flight{};
         flight.random_state = env.random_state;
         flight.queue = state.order_queue;
@@ -290,6 +290,21 @@ int32_t construction_order(
         hooks.pool_from = [](void* owner, uint32_t ref) -> const KingdomsPlayerPool* {
             return &match(owner).pools.at(ref - 1);
         };
+        if (kind == ConstructionKind::flying_repair) {
+            hooks.repair_allowed = [](void* owner, KingdomsUnit& actor, KingdomsUnit& target) {
+                return match(owner).pieces.choice.can_repair(owner, actor, target);
+            };
+            hooks.apply_repair = [](void* owner,
+                                    KingdomsUnit& actor,
+                                    KingdomsUnit& target,
+                                    float amount,
+                                    int32_t charge) {
+                (void)match(owner).walk_state.repair(
+                    actor, target, amount, static_cast<uint8_t>(charge)
+                );
+            };
+            return orders::sim_order_vtol_repair(unit, order, flags, state.game, flight);
+        }
         return orders::sim_order_vtol_build(unit, order, flags, state.game, flight);
     }
     if (kind == ConstructionKind::building) {

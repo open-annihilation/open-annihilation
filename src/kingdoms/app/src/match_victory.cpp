@@ -178,7 +178,15 @@ goals::Condition& objective_at(Setup& state, oa_ref32 ref) {
     records::not_implemented("mission objective reference");
 }
 
-uint32_t convert_unit(void* owner, KingdomsUnit& unit, KingdomsPlayer& target, int32_t) {
+namespace {
+
+/// Gives a unit to a seat, with the values another machine sent about it when it was theirs.
+uint32_t convert(
+    void* owner,
+    KingdomsUnit& unit,
+    const KingdomsPlayer& target,
+    const records::UnitConvertRecord* incoming
+) {
     auto& state = match(owner);
     records::ConvertHooks hooks{};
     hooks.context = owner;
@@ -189,8 +197,24 @@ uint32_t convert_unit(void* owner, KingdomsUnit& unit, KingdomsPlayer& target, i
         outcome::sim_fanout_end_slot2(active.end.lists, original, active.end_hooks);
     };
     return records::net_send_unit_convert(
-        state.delivery, state.announcements, hooks, unit, target, nullptr
+        state.delivery, state.announcements, hooks, unit, target, incoming
     );
+}
+
+} // namespace
+
+uint32_t convert_unit(void* owner, KingdomsUnit& unit, KingdomsPlayer& target, int32_t) {
+    return convert(owner, unit, target, nullptr);
+}
+
+void receive_unit(
+    void* owner, KingdomsUnit& unit, KingdomsPlayer& target, std::span<const uint8_t> bytes
+) {
+    records::UnitConvertRecord incoming{};
+    if (bytes.size() != sizeof incoming)
+        records::not_implemented("unit conversion length");
+    std::memcpy(&incoming, bytes.data(), sizeof incoming);
+    (void)convert(owner, unit, target, &incoming);
 }
 
 void bind_player_status(Setup& setup) {

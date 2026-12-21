@@ -329,6 +329,12 @@ bool prepare_setup(Runtime& runtime) {
             runtime.panel_root, runtime.maps.at(runtime.map_list.selection), runtime.seats, sides
         );
     }
+    if (room && !runtime.computer_names) {
+        // Each machine shuffles the names by its own player's id, so two rarely agree.
+        uint32_t seed = room->game().players[room->game().local_seat].directplay_id;
+        runtime.computer_names = std::make_unique<ui::screens_skirmish::ComputerNames>();
+        runtime.computer_names->load(*runtime.store, seed);
+    }
     auto& controls = runtime.panel_root.children;
     std::vector<oa::formats::gui::Widget> fields;
     for (auto& control : controls) {
@@ -369,9 +375,18 @@ bool prepare_setup(Runtime& runtime) {
             fields.push_back(std::move(control));
             continue;
         }
-        const bool first = control.name.text == "0";
-        const bool second = control.name.text == "1";
-        const uint8_t slot = first ? 0 : 1;
+        // Each player's row is a group named by its number. An option row can have one
+        // of the same names, but holds no player's name.
+        const auto slot = static_cast<uint8_t>(
+            control.name.text.size() == 1 ? control.name.text[0] - '0' : OA_KINGDOMS_PLAYER_COUNT
+        );
+        const bool row =
+            room && slot < OA_KINGDOMS_PLAYER_COUNT &&
+            std::ranges::any_of(
+                control.children,
+                [](const auto& child) { return same_name(child.name.text, "PlayerName"); }
+            );
+        const bool seated = row && room->game().players[slot].occupied;
         const auto colour = std::ranges::find_if(control.children, [](const auto& child) {
             return same_name(child.name.text, "PlayerColor");
         });
@@ -382,10 +397,21 @@ bool prepare_setup(Runtime& runtime) {
                  setup_rule(child.name.text, rules)))
                 show_labels = true;
         for (auto& child : control.children) {
-            if (same_name(child.name.text, "PlayerName") && (first || second))
-                caption(child, room->game().players[slot].name);
-            else if (same_name(child.name.text, "PlayerSide") && (first || second)) {
-                const std::string side = sides.sides[first ? rules.side : rules.enemy_side].name;
+            if (row && same_name(child.name.text, "PlayerName")) {
+                // A click on an empty row seats a computer player there.
+                caption(
+                    child, seated ? room->player_name(slot) : runtime.computer_names->label("Empty")
+                );
+                child.hittable = !seated || room->own_seat(slot);
+            } else if (row && !seated && !same_name(child.name.text, "NumberOfUnits")) {
+                continue;
+            } else if ((row || (!room && slot < 2)) && same_name(child.name.text, "PlayerSide")) {
+                const int32_t played = room        ? room->info(slot).side
+                                       : slot == 0 ? rules.side
+                                                   : rules.enemy_side;
+                if (played >= sides.count)
+                    continue;
+                const std::string side = sides.sides[played].name;
                 // The room has a narrower side column. Use the gap up to the colour swatch.
                 if (colour != control.children.end() && colour->x > child.x)
                     child.width = colour->x - child.x;
@@ -395,15 +421,15 @@ bool prepare_setup(Runtime& runtime) {
                     for (auto& line : child.texts)
                         line.text = text;
                 }
-            } else if (same_name(child.name.text, "PlayerReady") && (first || second)) {
+            } else if (row && same_name(child.name.text, "PlayerReady")) {
                 namespace face = oa::boneyards::ops::face;
-                child.hittable = first && !room->info(slot).host;
+                child.hittable = slot == room->game().local_seat && !room->info(slot).host;
                 constexpr uint8_t ready_flag = 0x20;
                 child.state = (room->info(slot).session_flags & ready_flag) ? face::checked_up
                                                                             : face::unchecked_up;
-            } else if (room && same_name(child.name.text, "PlayerTeam") && (first || second)) {
+            } else if (row && same_name(child.name.text, "PlayerTeam")) {
                 child.enabled = true;
-                child.hittable = first;
+                child.hittable = room->own_seat(slot);
                 const uint8_t clamped = std::min(room->seat_team(slot), ui::multiplayer::no_team);
                 child.state = ui::multiplayer::team_stage_base + static_cast<int32_t>(clamped);
             } else if (same_name(child.name.text, "NumberOfUnits"))

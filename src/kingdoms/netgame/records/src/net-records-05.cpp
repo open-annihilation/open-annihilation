@@ -337,6 +337,11 @@ void net_send_build_complete(Session& s, const KingdomsUnit& source, const Kingd
     );
 }
 
+uint32_t
+net_send_feature_event(Session& s, uint32_t sender, const shared::FeatureEvent<feature>& event) {
+    return broadcast(s, sender, encode(event));
+}
+
 uint32_t net_send_script_call(
     Session& s, const KingdomsUnit& u, int16_t function, uint8_t count, std::array<uint32_t, 4> args
 ) {

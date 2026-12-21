@@ -2921,6 +2921,35 @@ inline constexpr ReleaseFlyerCall release_flyer_calls[] = {
 // End of reference cases rhqmjqqwny.
 // clang-format on
 
+/// A stop heading marks a ground unit's route. A flyer's reference lies past both ground
+/// ranges; its heading is kept the same way and marks no route.
+void check_local_navigator() {
+    namespace movement = oa::kingdoms::sim::movement;
+    constexpr uint16_t heading = 0x4000;
+    movement::Navigator ground[2]{};
+    movement::RemotePath mirrored[2]{};
+    movement::LocalFlyer flights[2]{};
+    units::MotionStore store{};
+    store.paths = ground;
+    store.remote_paths = mirrored;
+    store.local_flyers = flights;
+    for (const uint32_t ref : {2u, 6u}) {
+        ground[1].flags = 0;
+        movement::Motion motion{};
+        motion.navigator = ref;
+        const uint8_t marked = ref == 2 ? movement::path_mark_changed : 0;
+        movement::set_rest_heading(motion, store.local_navigator(motion.navigator), heading);
+        OA_CHECK(static_cast<uint16_t>(motion.rest_heading) == heading);
+        OA_CHECK(motion.flags & movement::motion_stop_and_face);
+        OA_CHECK(ground[1].flags == marked);
+        ground[1].flags = 0;
+        movement::clear_rest_heading(motion, store.local_navigator(motion.navigator));
+        OA_CHECK(!(motion.flags & movement::motion_stop_and_face));
+        OA_CHECK(ground[1].flags == marked);
+        OA_CHECK(ground[0].flags == 0 && flights[1].flag == 0);
+    }
+}
+
 /// A local flyer borrows its goal. Only the motion slot goes back on the free list.
 void check_flyer_removal() {
     namespace movement = oa::kingdoms::sim::movement;
@@ -7864,6 +7893,7 @@ int main() {
     check_settled_flags();
     check_fill_and_place();
     check_recorded_removal();
+    check_local_navigator();
     check_flyer_removal();
     check_removed_sight();
     check_spawn();

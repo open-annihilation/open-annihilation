@@ -154,12 +154,6 @@ void bind_playback(Setup& setup) {
             status, message, &sender, {current_victory(active), active.selected.header, seats, {}}
         );
     };
-    events.tile = [](void* owner, uint16_t x, uint16_t z, int32_t reclaim) {
-        sim::features::net_apply_map_tile_action(match(owner).feature_events, x, z, reclaim);
-    };
-    events.remove_tile = [](void* owner, uint16_t x, uint16_t z, int32_t received) {
-        sim::features::net_send_map_tile_action(match(owner).feature_events, x, z, received);
-    };
 }
 
 } // namespace match_calls

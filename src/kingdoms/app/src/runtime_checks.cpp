@@ -268,9 +268,11 @@ report_network_starts(Setup& setup, std::span<const NetworkSeat> seats, std::ost
         if (!scenario::sim_marker_point(setup.markers, point, number))
             return "Missing or invalid StartPos" + std::to_string(number + 1) + ".";
         out << "Seat " << +player.index << " ("
-            << (player.status == tick::seat_mode_local ? "local" : "remote") << ", " << row.side
-            << "), slots " << player.units_begin << '-' << player.units_end << ": StartPos"
-            << number + 1 << " " << point.x / fixed_scale / scale << ','
+            << (player.status == tick::seat_mode_local      ? "local"
+                : player.status == tick::behind_seat_status ? "remote"
+                                                            : "computer")
+            << ", " << row.side << "), slots " << player.units_begin << '-' << player.units_end
+            << ": StartPos" << number + 1 << " " << point.x / fixed_scale / scale << ','
             << point.z / fixed_scale / scale << " cells, raw XZ " << point.x << ',' << point.z
             << ", definition " << row.definition << " #" << row.type << ", max health "
             << row.max_health << '\n';

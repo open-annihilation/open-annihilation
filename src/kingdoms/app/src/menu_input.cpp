@@ -274,6 +274,7 @@ struct MenuInput::Records {
     std::optional<std::size_t> setup_child{};
     bool main_menu{};
     MenuAction action{};
+    uint8_t action_row{};
     bool adventure{};
     bool options_available{};
     bool options_requested{};
@@ -515,6 +516,35 @@ struct MenuInput::Records {
                                 : std::string(reinterpret_cast<char*>(at(record.name)));
     }
 
+    /// Finds the battle-room row a button belongs to. Every row's buttons have the
+    /// same names, and an empty row shows only its name, so the name buttons mark
+    /// the rows. A panel without them has one row for each button of this name.
+    ///
+    /// @param source the clicked button
+    /// @return the row, counted from the top at 0
+    uint8_t room_row(oa_ref32 source) {
+        const auto middle = [&](oa_ref32 window) {
+            const auto& box = record<KingdomsWindow>(window);
+            return box.top + box.height / 2;
+        };
+        const auto rows = [&](const std::string& name) {
+            std::vector<int32_t> middles;
+            for (const auto& child : controls)
+                if (same_name(name_of(child.window), name))
+                    middles.push_back(middle(child.window));
+            std::ranges::sort(middles);
+            return middles;
+        };
+        auto names = rows("PlayerName");
+        if (names.empty())
+            names = rows(name_of(source));
+        // A row's buttons differ in height, so the nearest name is the row's own.
+        const auto nearest = std::ranges::min_element(names, {}, [&](int32_t name) {
+            return std::abs(name - middle(source));
+        });
+        return static_cast<uint8_t>(nearest - names.begin());
+    }
+
     /// Finds an installed top-level window by its name and toolkit class.
     KingdomsWindow* find_window(const char* name, const char* kind) {
         const gui::ToolkitAccess access(store, hooks, desktop);
@@ -632,22 +662,17 @@ struct MenuInput::Records {
             action = MenuAction::previous;
             return;
         }
-        if (same_name(name, "PlayerSide")) {
-            // Both seat buttons have the same name. The first belongs to the local player.
-            const auto first = std::ranges::find_if(controls, [&](const Control& child) {
-                return same_name(name_of(child.window), name);
-            });
-            if (first != controls.end())
-                action =
-                    first->window == source ? MenuAction::player_side : MenuAction::computer_side;
+        if (same_name(name, "PlayerName") || same_name(name, "PlayerSide") ||
+            same_name(name, "PlayerTeam")) {
+            action_row = room_row(source);
+            action = same_name(name, "PlayerName")   ? MenuAction::player_name
+                     : same_name(name, "PlayerTeam") ? MenuAction::player_team
+                     : action_row == 0               ? MenuAction::player_side
+                                                     : MenuAction::computer_side;
             return;
         }
         if (same_name(name, "PlayerReady")) {
             action = MenuAction::toggle_ready;
-            return;
-        }
-        if (same_name(name, "PlayerTeam")) {
-            action = MenuAction::player_team;
             return;
         }
         if (same_name(name, "Play")) {
@@ -1038,7 +1063,11 @@ struct MenuInput::Records {
                 made.role = Role::plain_button;
             else if (widget.hittable && same_name(widget.name.text, "PlayerReady"))
                 made.role = Role::ready_box;
-            else if (widget.hittable && same_name(widget.name.text, "PlayerTeam"))
+            else if (
+                widget.hittable &&
+                (same_name(widget.name.text, "PlayerTeam") ||
+                 (widget.kind == Kind::stage_button && same_name(widget.name.text, "PlayerName")))
+            )
                 made.role = Role::setup_control;
             else if (!external && main_menu) {
                 made.role = menu::control_role(widget.name.text, made.box);
@@ -3296,6 +3325,10 @@ std::optional<std::size_t> MenuInput::take_setup_child() noexcept {
 
 MenuAction MenuInput::take_action() noexcept {
     return std::exchange(records_->action, MenuAction::none);
+}
+
+uint8_t MenuInput::action_row() const noexcept {
+    return records_->action_row;
 }
 
 std::string MenuInput::take_choice() {

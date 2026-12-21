@@ -612,6 +612,14 @@ movement::LocalFlyer* MotionStore::local_flyer(oa_ref32 ref) const noexcept {
     return &local_flyers[ref - base - 1];
 }
 
+movement::LocalNavigator MotionStore::local_navigator(oa_ref32 ref) const {
+    if (auto* flyer = local_flyer(ref))
+        return *flyer;
+    if (!ref || ref > paths.size())
+        not_implemented("local navigator");
+    return paths[ref - 1];
+}
+
 std::span<const std::string_view> not_implemented_routines() noexcept {
     return {};
 }

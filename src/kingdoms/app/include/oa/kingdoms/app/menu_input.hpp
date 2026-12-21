@@ -174,6 +174,7 @@ enum class MenuAction : uint8_t {
     setup,
     player_side,
     computer_side,
+    player_name,
     player_team,
     multiplayer,
     host,
@@ -534,6 +535,12 @@ class MenuInput {
     ///
     /// @return the requested action or none
     [[nodiscard]] MenuAction take_action() noexcept;
+
+    /// The battle-room row of the last `player_name`, `player_side`,
+    /// `computer_side` or `player_team` action.
+    ///
+    /// @return the row, counted from this machine's player at 0
+    [[nodiscard]] uint8_t action_row() const noexcept;
 
     /// The lines that say what each click did, since the last call: Exit
     /// ends the game and demo selections report what they opened.

@@ -9,6 +9,7 @@
 // bytes after it. The recorded line's later bytes are what an earlier record
 // left in that machine's buffer, so they are not part of the line.
 
+#include "loopback_address.hpp"
 #include "capture_records.hpp"
 #include "lan.hpp"
 #include "runtime.hpp"
@@ -303,11 +304,7 @@ class ListeningLog final : public std::streambuf {
 
 /// Headless loopback exchange with and without OA_KINGDOMS_ROOM_CHAT.
 void loopback_setup_exchanges_room_chat() {
-    const auto pid = static_cast<unsigned>(::getpid());
-    const auto address = [&](int base) {
-        return "127." + std::to_string(base) + "." + std::to_string((pid >> 8) & 255) + "." +
-               std::to_string(pid & 255);
-    };
+    const auto address = oa::kingdoms::app::tests::loopback_address;
     const auto run_pair =
         [&](int base, const char* line, std::string& host_log, std::string& guest_log) {
             ScopedEnv env("OA_KINGDOMS_ROOM_CHAT", line);

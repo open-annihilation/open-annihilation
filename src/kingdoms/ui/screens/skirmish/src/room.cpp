@@ -11,12 +11,12 @@
 #include "oa/kingdoms/data/languages.hpp"
 #include "oa/kingdoms/netgame/lobby/battle_room.hpp"
 #include "oa/kingdoms/netgame/lobby/roster.hpp"
-#include "oa/kingdoms/sim/ai/knowledge.hpp"
 #include "oa/kingdoms/sim/core/phases.hpp"
 #include "oa/kingdoms/sim/core/remote.hpp"
 #include "oa/kingdoms/ui/gui/toolkit_access.hpp"
 #include "oa/kingdoms/ui/language.hpp"
 #include "oa/kingdoms/ui/multiplayer.hpp"
+#include "oa/kingdoms/ui/screens_skirmish/seating.hpp"
 #include "slider.hpp"
 #include "window_store.hpp"
 
@@ -25,7 +25,6 @@
 #include <bit>
 #include <cstdio>
 #include <cstring>
-#include <optional>
 #include <string>
 #include <vector>
 
@@ -33,14 +32,12 @@ namespace oa::kingdoms::ui::screens_skirmish {
 namespace {
 
 namespace lobby = netgame::lobby;
-namespace ai = sim::ai::knowledge;
 namespace lang = data::languages;
 namespace tdf = formats::tdf;
 using formats::gui::Kind;
 using formats::gui::Widget;
 using sim::core::phases::info_alliance_mark;
 using multiplayer::no_team;
-using data::tdf::reader::DefinitionDocument;
 
 constexpr uint8_t human = 1;
 constexpr uint8_t computer = 2;
@@ -78,122 +75,16 @@ void set_caption(Widget& child, const char* text) {
     }
 }
 
-/// Stores the numbered names in their shuffled order for the room's lifetime.
-struct Names {
-    ai::AiNameList list{};
-    std::vector<KingdomsStringObject> slots{};
-    std::vector<ai::AiNameText> strings{};
-    lang::TranslationTable language{};
-    tdf::Document document{};
-    const tdf::Block* section{};
-    std::optional<AssetData> file{};
-
-    ~Names() {
-        lang::translation_table_free(&language);
-        tdf::document_free(&document);
+/// The installed panel can name translation entries in place of captions.
+void translate(const ComputerNames& names, Widget& panel) {
+    for (auto& face : panel.texts) {
+        const auto* text = names.label(face.text.text.c_str());
+        if (text != face.text.text.c_str())
+            face.text = {static_cast<int32_t>(std::strlen(text)), text};
     }
-
-    static Names& get(void* p) { return *static_cast<Names*>(p); }
-
-    const char* label(const char* key) const { return lang::translate(&language, key); }
-
-    /// The installed panel can name translation entries in place of captions.
-    void translate(Widget& panel) const {
-        for (auto& face : panel.texts) {
-            const auto* text = label(face.text.text.c_str());
-            if (text != face.text.text.c_str())
-                face.text = {static_cast<int32_t>(std::strlen(text)), text};
-        }
-        for (auto& child : panel.children)
-            translate(child);
-    }
-
-    void load(const AssetStore& assets, uint32_t& seed) {
-        lang::translation_table_init(&language);
-        (void)lang::load_translation_table(
-            &language, assets, oa::kingdoms::ui::language::active_word()
-        );
-        ai::AiNameHooks hooks{};
-        hooks.context = this;
-        hooks.variant = [](void*) -> const char* { return nullptr; };
-        hooks.build_path = [](void*,
-                              const char*,
-                              std::span<char> path,
-                              const char* folder,
-                              const char* stem,
-                              const char* suffix) {
-            std::snprintf(path.data(), path.size(), "%s/%s.%s", folder, stem, suffix);
-        };
-        hooks.file.context = this;
-        hooks.file.open_archived = [](void* p, const char* path) -> void* {
-            auto& n = get(p);
-            return n.file && std::string_view(path) == "GameData/AINames.tdf" ? &*n.file : nullptr;
-        };
-        hooks.file.file_size = [](void*, void* f) {
-            return static_cast<int32_t>(static_cast<AssetData*>(f)->bytes.size());
-        };
-        hooks.file.seek = [](void*, void*, int32_t) {};
-        hooks.file.read = [](void*, void* f, void* target, int32_t size) {
-            std::memcpy(
-                target, static_cast<AssetData*>(f)->bytes.data(), static_cast<size_t>(size)
-            );
-            return size;
-        };
-        hooks.file.file_flag = [](void*, void* f) {
-            return static_cast<AssetData*>(f)->archived ? 1 : 0;
-        };
-        hooks.file.describe =
-            [](void* p, DefinitionDocument&, void* bytes, int32_t size, int32_t flag, const char*) {
-                auto& n = get(p);
-                (void)tdf::parse_text(
-                    &n.document,
-                    static_cast<const char*>(bytes),
-                    static_cast<uint32_t>(size),
-                    flag != 0,
-                    nullptr
-                );
-            };
-        hooks.file.close = [](void* p, void*) { get(p).file.reset(); };
-        hooks.section = [](void* p, DefinitionDocument&, const char* name) {
-            auto& n = get(p);
-            n.section = tdf::find_child(n.document.root, name);
-            return n.section ? 1 : 0;
-        };
-        hooks.read_text = [](void* p,
-                             DefinitionDocument&,
-                             char* out,
-                             const char* key,
-                             uint32_t capacity,
-                             const char* fallback) {
-            const auto* value = tdf::find_value(get(p).section, key);
-            std::snprintf(out, capacity, "%s", value ? value : fallback);
-            return value ? 1 : 0;
-        };
-        hooks.lookup = [](void* p, const char* key) { return get(p).label(key); };
-        hooks.release = [](void* p, DefinitionDocument&) { tdf::document_free(&get(p).document); };
-
-        // Each numbered key needs at least a name, an equals sign and a semicolon.
-        file = assets.read_if_present("GameData/AINames.tdf");
-        if (!file || file->bytes.size() > tdf::max_input_bytes)
-            return;
-        constexpr size_t shortest_key = sizeof("Name0=;") - 1;
-        const auto count = file->bytes.size() / shortest_key;
-        slots.resize(count);
-        strings.resize(count);
-        list.limit = static_cast<oa_ref32>(count * sizeof(KingdomsStringObject));
-        ai::sim_load_ai_names(list, {slots, strings, 0}, seed, hooks);
-    }
-
-    const char* next() {
-        if (list.end == list.begin)
-            return nullptr;
-        if (list.cursor == list.end)
-            list.cursor = list.begin;
-        const auto ref = slots[list.cursor / sizeof(KingdomsStringObject)].characters;
-        list.cursor += sizeof(KingdomsStringObject);
-        return ref ? strings[ref / sizeof(ai::AiNameText)].text : "";
-    }
-};
+    for (auto& child : panel.children)
+        translate(names, child);
+}
 
 /// Opens the panel stream over the mounted file. Cursor and text belong to
 /// the enclosing menu on the same thread, so no separate hold is needed.
@@ -290,7 +181,7 @@ struct Room::State {
     KingdomsMatchSettings& rules;
     lobby::BattleMenuState live{};
     Panel panel{};
-    Names names{};
+    ComputerNames names{};
     std::string warning{};
     bool bound{};
     bool expansion{};
@@ -405,34 +296,12 @@ struct Room::State {
         return h;
     }
 
-    /// Selects the next free colour, including wrap from an empty seat.
-    uint8_t next_colour(size_t slot) const {
-        std::array<bool, OA_KINGDOMS_PLAYER_COUNT> taken{};
-        for (size_t i = 0; i < OA_KINGDOMS_PLAYER_COUNT; ++i) {
-            const auto& seat = game.players[i];
-            if (lobby::assigned_seat(seat)) {
-                const auto colour = info.at(seat.player_info - 1).colour;
-                if (colour < taken.size())
-                    taken[colour] = true;
-            }
-        }
-        const auto current = info.at(game.players[slot].player_info - 1).colour;
-        uint8_t colour = current;
-        for (size_t i = 0; i < taken.size(); ++i) {
-            if (colour < taken.size() && !taken[colour])
-                return colour;
-            colour =
-                colour + 1 >= static_cast<int>(taken.size()) ? 0 : static_cast<uint8_t>(colour + 1);
-        }
-        return current;
-    }
-
     void add_seat(uint8_t slot, int8_t side) {
         const auto* name = names.next();
         lobby::net_init_named_seat(
             game, slot, slot ? computer : human, side, name, nullptr, roster()
         );
-        seat_info(slot).colour = next_colour(slot);
+        seat_info(slot).colour = next_colour(game, info, slot);
     }
 
     /// Updates only the row's stage faces and labels, retaining their layout.
@@ -567,7 +436,7 @@ struct Room::State {
     /// The map caller has one local seat, plus the host when viewing as a guest.
     bool bind(const std::string* local = nullptr, bool viewer = false) {
         auto& root = *panel.root;
-        names.translate(root);
+        translate(names, root);
         if (!row(0) || !row(1))
             return false;
         for (size_t i = 0; i < OA_KINGDOMS_PLAYER_COUNT; ++i) {
@@ -595,14 +464,14 @@ struct Room::State {
         if (local) {
             if (viewer) {
                 lobby::net_init_named_seat(game, 0, remote, 0, nullptr, nullptr, roster());
-                seat_info(0).colour = next_colour(0);
+                seat_info(0).colour = next_colour(game, info, 0);
                 game.local_seat = 1;
             }
             const auto slot = static_cast<uint8_t>(game.local_seat);
             lobby::net_init_named_seat(
                 game, slot, human, static_cast<int8_t>(rules.side), nullptr, nullptr, roster()
             );
-            seat_info(slot).colour = next_colour(slot);
+            seat_info(slot).colour = next_colour(game, info, slot);
         } else {
             add_seat(0, static_cast<int8_t>(rules.side));
             add_seat(1, static_cast<int8_t>(rules.enemy_side));
@@ -623,11 +492,12 @@ struct Room::State {
         auto& seat = game.players[index];
         auto& player = seat_info(index);
         if (name == "PlayerName") {
-            if (seat.status == human) {
+            const auto click = click_name(seat);
+            if (click == NameClick::none) {
                 set_ready(false);
                 return Action::none;
             }
-            if (seat.occupied) {
+            if (click == NameClick::clear) {
                 set_team(player, no_team);
                 std::memcpy(seat.name, "Empty", sizeof("Empty"));
                 seat.occupied = 0;
@@ -648,7 +518,7 @@ struct Room::State {
             if (!expansion && player.side >= base_sides)
                 player.side = 0;
         } else if (name == "PlayerColor") {
-            player.colour = next_colour(index);
+            player.colour = next_colour(game, info, index);
         } else if (name == "PlayerTeam") {
             if (seat.status != human && seat.status != computer)
                 return Action::none;

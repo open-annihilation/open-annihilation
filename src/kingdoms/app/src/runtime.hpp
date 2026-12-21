@@ -30,6 +30,7 @@
 #include "oa/kingdoms/ui/screens_skirmish/dialogs.hpp"
 #include "oa/kingdoms/ui/screens_skirmish/preview.hpp"
 #include "oa/kingdoms/ui/screens_skirmish/room.hpp"
+#include "oa/kingdoms/ui/screens_skirmish/seating.hpp"
 #include "oa/platform/preferences/identity.hpp"
 #include "oa/platform/system.hpp"
 #include "oa/kingdoms/ui/touch.hpp"
@@ -254,6 +255,10 @@ struct Runtime {
     std::string room_map{};
     /// The room changed while a message covered it.
     bool room_stale{};
+    /// What the room's rows showed when the panel was last drawn.
+    std::string room_rows{};
+    /// The computer players' names a network room seats, read when its panel first opens.
+    std::unique_ptr<ui::screens_skirmish::ComputerNames> computer_names{};
     bool in_war_room{};
     bool war_room_launch_active{}; ///< a War Room launch's battle room is open
     bool live_room_line_sent{};    ///< the live check's one room line has been sent

@@ -860,9 +860,7 @@ int32_t ground_order(
             );
         };
         chase.movement_open = [](void* owner, const KingdomsUnit& actor) {
-            auto& active = match(owner);
-            const auto navigator = active.motions.at(actor.motion - 1).navigator;
-            return navigator && active.paths.at(navigator - 1).goal != 0;
+            return match(owner).order_queue.hooks.motion_goal(owner, actor) != 0;
         };
         chase.circle_goal = [](void* owner,
                                orders::KingdomsOrder& piece,
@@ -937,7 +935,9 @@ int32_t ground_order(
         standby.hooks.step_motion = [](void* owner, uint32_t ref) {
             auto& active = match(owner);
             auto& motion = active.motions.at(ref - 1);
-            sim::movement::clear_rest_heading(motion, active.paths.at(motion.navigator - 1));
+            sim::movement::clear_rest_heading(
+                motion, active.env.motion.local_navigator(motion.navigator)
+            );
         };
         standby.hooks.definition_of = hooks.unit_definition;
         standby.hooks.prepare_follow = [](void* owner, orders::KingdomsOrder& piece, int32_t goal) {

@@ -716,14 +716,21 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     case MenuAction::next_page:
     case MenuAction::prior_page:
         break;
+    case MenuAction::player_name:
+        // The row is empty, or a computer player's that this machine runs.
+        if (runtime.in_room)
+            return click_room_name(runtime, runtime.menu->action_row()) || changed;
+        break;
     case MenuAction::player_side:
     case MenuAction::computer_side:
-        if (runtime.in_setup || (runtime.in_room && action == MenuAction::player_side)) {
+        if (runtime.in_setup ||
+            (runtime.in_room && runtime.lan->own_seat(runtime.menu->action_row()))) {
+            const auto row = runtime.menu->action_row();
             auto& side =
                 action == MenuAction::player_side ? runtime.seats.player : runtime.seats.computer;
             const auto& names = runtime.playable_sides;
             auto selected = std::ranges::find_if(names, [&](const auto& entry) {
-                return runtime.in_room ? entry.first == runtime.lan->settings().side
+                return runtime.in_room ? entry.first == runtime.lan->info(row).side
                                        : entry.second == side;
             });
             if (selected == names.end())
@@ -731,7 +738,7 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             if (++selected == names.end())
                 selected = names.begin();
             if (runtime.in_room) {
-                if (auto error = runtime.lan->choose_side(selected->first); !error.empty())
+                if (auto error = runtime.lan->choose_side(selected->first, row); !error.empty())
                     return connection_error(runtime, std::move(error));
                 return open_room(runtime);
             }
@@ -741,8 +748,9 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         break;
     case MenuAction::player_team:
         if (runtime.in_room && runtime.lan && !runtime.lan->options_locked()) {
-            const auto next = ui::multiplayer::next_team(runtime.lan->seat_team(0));
-            if (auto error = runtime.lan->choose_team(next); !error.empty())
+            const auto row = runtime.menu->action_row();
+            const auto next = ui::multiplayer::next_team(runtime.lan->seat_team(row));
+            if (auto error = runtime.lan->choose_team(next, row); !error.empty())
                 return connection_error(runtime, std::move(error));
             return open_room(runtime);
         }

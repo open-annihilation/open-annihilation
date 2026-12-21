@@ -12,6 +12,7 @@
 //   where the original program draws it, and play under the result.
 
 #include "lan.hpp"
+#include "loopback_address.hpp"
 #include "match_keys.hpp"
 #include "match_state.hpp"
 #include "menu_controls.hpp"
@@ -47,6 +48,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <bit>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -56,6 +58,7 @@
 #include <memory>
 #include <optional>
 #include <random>
+#include <span>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -797,12 +800,7 @@ void test_reject_dialog_on_installed_game_screen() {
 }
 
 #if defined(__linux__)
-/// Creates a unique loopback IPv4 address in 127.<base>.<pid_hi>.<pid_lo>.
-std::string loopback_address(int base) {
-    const auto pid = static_cast<unsigned>(::getpid());
-    return "127." + std::to_string(base) + "." + std::to_string((pid >> 8) & 255) + "." +
-           std::to_string(pid & 255);
-}
+using app::tests::loopback_address;
 
 struct LoopbackNode {
     std::ostringstream log{};
@@ -930,6 +928,15 @@ void enter_live_play(
         app::LoadProbe::game(*node->room).match_phase = 3;
         services.push_back(std::make_unique<RoomServices>(*node->room, artwork, labels));
     }
+}
+
+/// Seats a unit of the second player on this machine, which then reads that player's updates of it.
+void take_updates(KingdomsGame& game, RoomServices& services) {
+    game.unit_def_count = static_cast<int32_t>(services.defs.size());
+    game.type_id_bits = 1;
+    services.stream_hooks.settle = [](void*, KingdomsUnit&) {};
+    services.stream_hooks.full = [](void*, KingdomsUnit&, oa::netgame::BitReader&) {};
+    services.place_unit(1, 2);
 }
 
 /// Real 3-room loopback: a peer that goes silent on the wire is counted down in Reject.gui
@@ -1181,6 +1188,32 @@ void test_loopback_three_rooms_socket_close(
         }
         OA_CHECK(nodes[1]->room->game().players[cy_on_bea].clock_sample == 210);
         OA_CHECK(nodes[2]->room->game().players[bea_on_cy].clock_sample == 210);
+
+        // Bea's session loses Cy while messages from Cy still wait to be read. What Bea sends
+        // before reading that Cy left is lost, and her match plays on.
+        auto& bea = *nodes[1]->room;
+        for (const double seconds : {60.0, 61.0, 62.0}) {
+            svc[2]->clock.seconds = seconds;
+            nodes[2]->room->send_ping();
+            OA_CHECK(nodes[2]->room->flush(static_cast<uint32_t>(seconds * 30.0), true));
+        }
+        svc[2].reset();
+        nodes[2]->room.reset();
+        const auto lost = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+        const auto in_session = [&] {
+            return app::LoadProbe::player_address(bea, cy_id) != std::array<uint8_t, 4>{};
+        };
+        while (std::chrono::steady_clock::now() < lost && in_session())
+            OA_CHECK(app::LoadProbe::dispatch(bea));
+        OA_CHECK(!in_session() && bea.game().players[cy_on_bea].occupied != 0);
+        app::LoadProbe::delivery(bea).relay = true;
+        svc[1]->clock.seconds = 60.0;
+        bea.send_ping();
+        OA_CHECK(bea.flush(1800, true));
+        while (std::chrono::steady_clock::now() < lost &&
+               bea.game().players[cy_on_bea].occupied != 0)
+            OA_CHECK(svc[1]->dispatch());
+        OA_CHECK(bea.game().players[cy_on_bea].occupied == 0);
     }
     std::puts("loopback 3-room socket close: destroy-player and host handover over real sockets");
 }
@@ -1278,6 +1311,107 @@ void test_loopback_map_download_over_wire() {
     std::puts("loopback 2-room 0x2E download: 1500 bytes received over wire onto disk");
 }
 
+/// A machine whose last loading records are held up on the stream already gets the other
+/// player's datagrams of play. They wait, in order, until this machine's match begins.
+void test_play_that_overtakes_the_loading(
+    const oa::AssetStore* artwork, const languages::TranslationTable* labels
+) {
+    constexpr std::array<const char*, 2> names{"Host", "Join"};
+    std::vector<std::unique_ptr<LoopbackNode>> nodes;
+    OA_CHECK(settle_loopback_rooms(nodes, names, "Overtake", 107));
+    if (nodes.size() != 2)
+        return;
+    std::vector<std::unique_ptr<RoomServices>> svc;
+    enter_live_play(nodes, svc, artwork, labels);
+    auto& host = *nodes[0]->room;
+    auto& game = app::LoadProbe::game(host);
+    take_updates(game, *svc[0]);
+    app::LoadProbe::reach(host, app::LanStage::loaded);
+    auto& out = app::LoadProbe::delivery(*nodes[1]->room);
+    const auto owner = nodes[1]->room->game().players[0].directplay_id;
+    uint32_t now = 60;
+    for (uint8_t step = 1; step <= 3; ++step) {
+        // The game speed leads the frame, before the update of the same tick. The unit
+        // modulus is 100, and an update without a change in it is due every 100 ticks.
+        const std::array<uint8_t, 3> speed{0x18, 0x01, static_cast<uint8_t>(10 + step)};
+        std::array<uint8_t, 10> update{0x2c, 0x0a, 0, 0, 0, 0, 0, 0xff, 0xff, 0};
+        bytes::store_le32(update.data() + 3, step * 100u);
+        OA_CHECK(records::net_broadcast_record(out, owner, speed) != 0);
+        OA_CHECK(records::net_broadcast_record(out, owner, update) != 0);
+        OA_CHECK(nodes[1]->room->flush(now += 30, true));
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    for (int pass = 0; pass < 10; ++pass)
+        OA_CHECK(app::LoadProbe::dispatch(host));
+    OA_CHECK(game.players[1].body_tick == 0 && svc[0]->speeds.empty());
+    app::LoadProbe::reach(host, app::LanStage::placed);
+    OA_CHECK(svc[0]->dispatch());
+    OA_CHECK(svc[0]->speeds == (std::vector<uint8_t>{11, 12, 13}));
+    OA_CHECK(game.players[1].body_tick == 300);
+}
+
+/// The death of a unit can be lost while the spawn that reuses its slot arrives. The spawn is
+/// taken and clears the slot; only a match that is still loading refuses a taken slot.
+void test_spawn_on_a_slot_whose_death_was_lost(
+    const oa::AssetStore* artwork, const languages::TranslationTable* labels
+) {
+    ArmedFixture f(true, 100, 200, artwork, labels);
+    f.svc->place_unit(1, 5);
+    units_ns::UnitSpawnMessage spawn{};
+    spawn.message_type = 0x06;
+    spawn.type = 1;
+    spawn.slot = 5;
+    std::array<uint8_t, sizeof spawn> bytes{};
+    std::memcpy(bytes.data(), &spawn, sizeof spawn);
+    OA_CHECK(!app::LoadProbe::accept_record(f.room, bytes));
+    app::LoadProbe::bind_events(f.room, f.svc->events);
+    OA_CHECK(app::LoadProbe::accept_record(f.room, bytes));
+    // Another player's slot is still refused.
+    spawn.slot = 9;
+    std::memcpy(bytes.data(), &spawn, sizeof spawn);
+    OA_CHECK(!app::LoadProbe::accept_record(f.room, bytes));
+
+    // It is taken once that slot belongs to a computer player of the sender's machine.
+    auto& game = app::LoadProbe::game(f.room);
+    auto& computer = game.players[2];
+    computer.occupied = 1;
+    computer.status = 3;
+    computer.directplay_id = 300;
+    computer.units_begin = computer.units_end = 9;
+    computer.group = 1;
+    game.players[1].group = 2;
+    OA_CHECK(!app::LoadProbe::accept_record(f.room, bytes));
+    game.players[1].group = 1;
+    OA_CHECK(app::LoadProbe::accept_record(f.room, bytes));
+}
+
+/// Every machine that destroys a carrier frees what it held, and an unload places its passenger,
+/// so these records can name units of any player. Only a slot outside the pool is refused.
+void test_links_and_places_name_any_players_unit(
+    const oa::AssetStore* artwork, const languages::TranslationTable* labels
+) {
+    ArmedFixture f(true, 100, 200, artwork, labels);
+    f.svc->place_unit(0, 2);
+    f.svc->place_unit(1, 5);
+    oa::kingdoms::sim::movement::CarryLinks links{};
+    const auto accepts = [&](std::array<uint8_t, 2> child, std::array<uint8_t, 2> parent) {
+        const std::array<uint8_t, 7> link{0x07, child[0], child[1], parent[0], parent[1], 0xff, 1};
+        std::array<uint8_t, 15> place{0x29, child[0], child[1]};
+        const bool taken = app::LoadProbe::accept_record(f.room, link);
+        if (!parent[0] && !parent[1])
+            OA_CHECK(app::LoadProbe::accept_record(f.room, place) == taken);
+        return taken;
+    };
+    OA_CHECK(!accepts({2, 0}, {0, 0}));
+    f.svc->events.links = &links;
+    app::LoadProbe::bind_events(f.room, f.svc->events);
+    OA_CHECK(accepts({2, 0}, {0, 0}));
+    OA_CHECK(accepts({5, 0}, {0, 0}));
+    OA_CHECK(accepts({2, 0}, {5, 0}));
+    OA_CHECK(!accepts({16, 0}, {0, 0}));
+    OA_CHECK(!accepts({2, 0}, {2, 1}));
+}
+
 /// Two headless matches on fixed steps keep together: one waits for the other's update of the
 /// tick just played while that player still has units, and not at all otherwise.
 void test_fixed_steps_wait_for_the_owner(
@@ -1306,11 +1440,7 @@ void test_fixed_steps_wait_for_the_owner(
     OA_CHECK(timed() < delay);
 
     // The owner's update of tick 100, with no change in it, ends the wait.
-    svc[0]->place_unit(1, 2);
-    game.unit_def_count = static_cast<int32_t>(svc[0]->defs.size());
-    game.type_id_bits = 1;
-    svc[0]->stream_hooks.settle = [](void*, KingdomsUnit&) {};
-    svc[0]->stream_hooks.full = [](void*, KingdomsUnit&, oa::netgame::BitReader&) {};
+    take_updates(game, *svc[0]);
     const auto owner = nodes[1]->room->game().players[0].directplay_id;
     auto other = later([owner](records::RecordSession& out) {
         const std::array<uint8_t, 10> update{0x2c, 0x0a, 0, 100, 0, 0, 0, 0xff, 0xff, 0};
@@ -1321,8 +1451,24 @@ void test_fixed_steps_wait_for_the_owner(
     OA_CHECK(waited >= delay && waited < std::chrono::seconds(5));
     OA_CHECK(game.players[1].body_tick == 100);
 
-    // So does a pause from the other machine.
+    // An update lost on the wire never comes: the step plays on after a second without it,
+    // and the next step is level again as soon as that step's own update arrives.
     game.players[0].body_tick = 101;
+    waited = timed();
+    OA_CHECK(waited >= std::chrono::milliseconds(900) && waited < std::chrono::seconds(5));
+    OA_CHECK(game.players[1].body_tick == 100);
+    game.players[0].body_tick = 200;
+    other = later([owner](records::RecordSession& out) {
+        const std::array<uint8_t, 10> update{0x2c, 0x0a, 0, 200, 0, 0, 0, 0xff, 0xff, 0};
+        (void)records::net_broadcast_record(out, owner, update);
+    });
+    waited = timed();
+    other.join();
+    OA_CHECK(waited >= delay && waited < std::chrono::milliseconds(900));
+    OA_CHECK(game.players[1].body_tick == 200);
+
+    // A pause from the other machine ends the wait too.
+    game.players[0].body_tick = 201;
     other = later([](records::RecordSession& out) { records::net_broadcast_pause_toggle(out); });
     waited = timed();
     other.join();
@@ -1330,7 +1476,7 @@ void test_fixed_steps_wait_for_the_owner(
     OA_CHECK((game.pause_bit & OA_KINGDOMS_PAUSE_BIT) != 0);
 
     // Level with the other machine, the match still takes in what has arrived.
-    game.players[1].body_tick = 101;
+    game.players[1].body_tick = 201;
     game.pause_bit = 0;
     game.players[1].clock_sample = 0xffff;
     records::net_broadcast_pause_toggle(app::LoadProbe::delivery(*nodes[1]->room));
@@ -1379,6 +1525,86 @@ void test_fixed_steps_wait_for_the_owner(
     records::net_broadcast_pause_toggle(app::LoadProbe::delivery(*nodes[0]->room));
     OA_CHECK(nodes[0]->room->flush(120, true));
     OA_CHECK(sent() == before);
+}
+
+/// Real 2-room loopback: changes to map features, damage to them and a unit given to a player
+/// of the other machine all reach the other machine's battle.
+void test_loopback_map_changes_over_wire(
+    const oa::AssetStore* artwork, const languages::TranslationTable* labels
+) {
+    constexpr std::array<const char*, 2> names{"Host", "Join"};
+    std::vector<std::unique_ptr<LoopbackNode>> nodes;
+    OA_CHECK(settle_loopback_rooms(nodes, names, "MapChanges2", 104));
+    if (nodes.size() != 2)
+        return;
+    std::vector<std::unique_ptr<RoomServices>> svc;
+    enter_live_play(nodes, svc, artwork, labels);
+    const auto guest_id = nodes[1]->room->game().players[0].directplay_id;
+    const auto host_id = nodes[0]->room->game().players[0].directplay_id;
+
+    struct Seen {
+        std::vector<std::array<int32_t, 5>> changes{};
+        std::vector<uint8_t> given{};
+        uint16_t slot{};
+        uint8_t receiver{};
+    };
+
+    static Seen seen;
+    seen = {};
+    auto& calls = svc[0]->events.hooks;
+    calls.tile = [](void*, uint16_t x, uint16_t z, int32_t reclaim) {
+        seen.changes.push_back({1, x, z, reclaim, 0});
+    };
+    calls.remove_tile = [](void*, uint16_t x, uint16_t z, int32_t received) {
+        seen.changes.push_back({2, x, z, received, 0});
+    };
+    calls.damage =
+        [](void*, const map::MapPlot* plot, uint16_t x, uint16_t z, uint16_t amount, uint8_t fire) {
+            OA_CHECK(plot != nullptr);
+            seen.changes.push_back({3, x, z, amount, fire});
+        };
+    calls.convert =
+        [](void*, KingdomsUnit& unit, KingdomsPlayer& receiver, std::span<const uint8_t> bytes) {
+            seen.slot = unit.slot_index;
+            seen.receiver = receiver.index;
+            seen.given.assign(bytes.begin(), bytes.end());
+        };
+    svc[0]->place_unit(1, 2);
+
+    // The guest's own battle sends the changes through the calls its match uses.
+    auto& out = app::LoadProbe::delivery(*nodes[1]->room);
+    svc[1]->events.hooks.context = &out;
+    svc[1]->events.hooks.broadcast =
+        [](void* owner, uint32_t from, std::span<const uint8_t> bytes, records::Delivery) {
+            return records::net_broadcast_record(
+                *static_cast<records::RecordSession*>(owner), from, bytes
+            );
+        };
+    OA_CHECK(records::net_send_feature_event(svc[1]->events, guest_id, {1, 1, 0}) != 0);
+    OA_CHECK(records::net_send_feature_event(svc[1]->events, guest_id, {2, 0, 1}) != 0);
+    OA_CHECK(records::net_send_feature_event(svc[1]->events, guest_id, {3, 1, 1}) != 0);
+    constexpr std::array<uint8_t, 8> damage{0x0d, 1, 0, 1, 0, 0x2c, 0x01, 1};
+    OA_CHECK(out.hooks.directed(out.hooks.context, guest_id, host_id, damage) != 0);
+    records::UnitConvertRecord given{};
+    given.type = 0x13;
+    bytes::store_le16(given.slot, 2);
+    bytes::store_le32(given.new_owner, host_id);
+    bytes::store_le32(given.health, 55);
+    const auto gift = std::bit_cast<std::array<uint8_t, sizeof given>>(given);
+    OA_CHECK(records::net_broadcast_record(out, guest_id, gift) != 0);
+    OA_CHECK(nodes[1]->room->flush(30, true));
+
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    bool running = true;
+    while (running && std::chrono::steady_clock::now() < deadline && seen.given.empty())
+        running = svc[0]->dispatch();
+    OA_CHECK(running);
+    const std::vector<std::array<int32_t, 5>> expected{
+        {1, 1, 0, 0, 0}, {2, 0, 1, 1, 0}, {1, 1, 1, 1, 0}, {3, 1, 1, 300, 1}
+    };
+    OA_CHECK(seen.changes == expected);
+    OA_CHECK(seen.slot == 2 && seen.receiver == 0);
+    OA_CHECK(std::ranges::equal(seen.given, gift));
 }
 
 /// Real 2-room loopback: a 0x23 integrity record sent over the wire posts 12 notices on channel 8.
@@ -1870,11 +2096,15 @@ int main(int argc, char** argv) {
     test_pause_and_speed(artwork, labels);
     test_end_of_game_and_scores(artwork, labels);
     test_reject_dialog_on_installed_game_screen();
+    test_spawn_on_a_slot_whose_death_was_lost(artwork, labels);
+    test_links_and_places_name_any_players_unit(artwork, labels);
 #if defined(__linux__)
     test_loopback_three_rooms_stall_drop(artwork, labels);
     test_loopback_three_rooms_socket_close(artwork, labels);
     test_loopback_map_download_over_wire();
     test_loopback_integrity_record_over_wire(artwork, labels);
+    test_loopback_map_changes_over_wire(artwork, labels);
+    test_play_that_overtakes_the_loading(artwork, labels);
 #else
     std::puts("Multi-room loopback tests require Linux 127.0.0.0/8 routing.");
 #endif

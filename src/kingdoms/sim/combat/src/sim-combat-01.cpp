@@ -231,16 +231,6 @@ movement::Motion& target_motion(core::units::UnitEnv& world, const KingdomsUnit&
     return need(store.blocks, "unit motion")[unit.motion - 1];
 }
 
-/// Resolves the navigator attached to this movement record.
-movement::LocalNavigator aim_path(core::units::UnitEnv& world, const movement::Motion& motion) {
-    if (auto* flyer = world.motion.local_flyer(motion.navigator))
-        return *flyer;
-    const auto paths = world.motion.paths;
-    if (!motion.navigator || motion.navigator > paths.size())
-        not_implemented("aim navigator");
-    return paths[motion.navigator - 1];
-}
-
 /// Subtracts two world coordinates before widening the difference.
 int32_t difference(int32_t a, int32_t b) {
     return static_cast<int32_t>(static_cast<uint32_t>(a) - static_cast<uint32_t>(b));
@@ -553,7 +543,9 @@ bool sim_aim_weapon(
                 // Only a change of heading calls the navigator. Motion can exist
                 // before the unit has a path.
                 if (motion.flags & movement::motion_stop_and_face)
-                    movement::clear_rest_heading(motion, aim_path(env.units, motion));
+                    movement::clear_rest_heading(
+                        motion, env.units.motion.local_navigator(motion.navigator)
+                    );
             }
             return false;
         }
@@ -569,7 +561,9 @@ bool sim_aim_weapon(
             movement::sim_heading_between_points({unit.pos_x, unit.pos_y, unit.pos_z}, point);
         auto& motion = target_motion(env.units, unit);
         movement::set_rest_heading(
-            motion, aim_path(env.units, motion), static_cast<uint16_t>(heading)
+            motion,
+            env.units.motion.local_navigator(motion.navigator),
+            static_cast<uint16_t>(heading)
         );
     }
     if (!(slot.flags & aim_retries)) {

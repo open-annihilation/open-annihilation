@@ -1054,7 +1054,7 @@ constexpr oa_ref32 effect_pool_base = 1;
 static_assert(slot_count + 1 < effect_pool_base + offsetof(effects::EffectPool, preview));
 static_assert(Setup::model_count < effect_pool_base + sizeof(effects::EffectPool));
 
-enum class ConstructionKind { mobile, flying, flying_help, help, building, repair };
+enum class ConstructionKind { mobile, flying, flying_help, flying_repair, help, building, repair };
 
 /// Common queue services for standing orders, movement and mission patrols.
 enum class GroundAction {
@@ -1652,6 +1652,11 @@ goals::Condition& objective_at(Setup& state, oa_ref32 ref);
 
 /// Both local conversion requests report the original unit to the mission before placement.
 uint32_t convert_unit(void* owner, KingdomsUnit& unit, KingdomsPlayer& target, int32_t);
+
+/// Places the unit another machine gave to a seat here, from the record that machine sent.
+void receive_unit(
+    void* owner, KingdomsUnit& unit, KingdomsPlayer& target, std::span<const uint8_t> bytes
+);
 
 /// Binds the players' status reports, their countdowns and the end of the match.
 void bind_player_status(Setup& setup);
@@ -2297,6 +2302,7 @@ oa_ref32 shadow_animation(Setup& state, const auto& assets) {
 /// Send a complete packed simulation notice through the match's active delivery mode.
 template <class Record>
 void broadcast_notice(void* owner, uint32_t from, const Record& record) {
+    static_assert(alignof(Record) == 1, "only a packed record is sent as it is stored");
     const auto bytes = std::bit_cast<std::array<uint8_t, sizeof(record)>>(record);
     records::net_broadcast_record(match(owner).delivery, from, bytes);
 }

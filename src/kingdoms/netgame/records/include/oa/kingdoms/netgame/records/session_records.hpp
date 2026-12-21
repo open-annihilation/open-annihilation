@@ -11,6 +11,7 @@
 #include "oa/kingdoms/sim/map/paths.hpp"
 #include "oa/kingdoms/sim/movement/carry_links.hpp"
 #include "oa/kingdoms/sim/script/calls.hpp"
+#include "oa/sim/match_records.hpp"
 
 #include <array>
 #include <span>
@@ -424,6 +425,15 @@ void net_send_unit_spawn(Session& session, const KingdomsUnit& unit);
 /// @param subject unit being built
 void net_send_build_complete(
     Session& session, const KingdomsUnit& source, const KingdomsUnit& subject
+);
+
+/// Broadcasts a change to a map feature.
+/// @param[in,out] session match and transport
+/// @param sender local player id
+/// @param event the action and the feature's cell
+/// @return the send result
+uint32_t net_send_feature_event(
+    Session& session, uint32_t sender, const oa::sim::match_records::FeatureEvent<0x0c>& event
 );
 
 /// Broadcasts a script start when session traffic is enabled.

@@ -850,9 +850,13 @@ void network_room(const fs::path& folder, bool hosting) {
     };
     const auto names = fields("PlayerName"), sides = fields("PlayerSide"),
                marks = fields("PlayerReady");
-    OA_CHECK(names.size() == 2 && sides.size() == 2 && marks.size() == 2);
-    if (names.size() != 2 || sides.size() != 2 || marks.size() != 2)
+    // The empty rows show only a name, which seats a computer player when it is clicked.
+    OA_CHECK(names.size() > 2 && sides.size() == 2 && marks.size() == 2);
+    if (names.size() <= 2 || sides.size() != 2 || marks.size() != 2)
         return;
+    for (const auto* empty : std::span(names).subspan(2))
+        OA_CHECK(reads(*empty) == reads(*names[2]) && empty->hittable);
+    OA_CHECK(names[0]->hittable && !names[1]->hittable);
     OA_CHECK(reads(*names[0]) == (hosting ? "Host" : "Join"));
     OA_CHECK(reads(*names[1]) == (hosting ? "Join" : "Host"));
     OA_CHECK(reads(*sides[0]) == "ARAMON" && reads(*sides[1]) == "TAROS");

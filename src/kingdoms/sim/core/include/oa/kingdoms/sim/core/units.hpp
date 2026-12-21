@@ -12,6 +12,7 @@
 #include "oa/kingdoms/sim/map/footprint.hpp"
 #include "oa/kingdoms/sim/map/terrain.hpp"
 #include "oa/kingdoms/sim/movement/class_motion.hpp"
+#include "oa/kingdoms/sim/movement/path_nav.hpp"
 #include "oa/kingdoms/sim/orders/issue_orders.hpp"
 #include "oa/kingdoms/sim/visibility/sight.hpp"
 
@@ -55,6 +56,12 @@ struct MotionStore {
     /// @param ref one-based navigator reference
     /// @return the pooled flyer, or null for another range or no navigator
     [[nodiscard]] movement::LocalFlyer* local_flyer(oa_ref32 ref) const noexcept;
+
+    /// Resolves the navigator of a unit this machine moves, on the ground or in the air.
+    /// A reference to neither ends the program.
+    /// @param ref one-based navigator reference
+    /// @return the navigator that takes a change of the unit's stop heading
+    [[nodiscard]] movement::LocalNavigator local_navigator(oa_ref32 ref) const;
 };
 
 #pragma pack(push, 1)

@@ -5,11 +5,13 @@
 // thread of its own and binds an address of its own in 127.0.0.0/8, which
 // only Linux routes without configuration.
 
+#include "loopback_address.hpp"
 #include "lan.hpp"
 
 #include "oa/kingdoms/netgame/launch.hpp"
 #include "oa/kingdoms/session/recording.hpp"
 #include "oa/kingdoms/session/recording/game_file.hpp"
+#include "oa/kingdoms/ui/screens_skirmish/seating.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/scratch_directory.hpp"
 
@@ -22,6 +24,7 @@
 #include <fstream>
 #include <iterator>
 #include <map>
+#include <mutex>
 #include <regex>
 #include <set>
 #include <sstream>
@@ -319,11 +322,7 @@ void four_players_settle_the_room() {
 /// the launch's address, and both are taken to the start.
 void launched_room_reaches_the_start() {
     // Addresses of this run's own, so copies of the test can run together.
-    const auto pid = static_cast<unsigned>(::getpid());
-    const auto address = [&](int base) {
-        return "127." + std::to_string(base) + "." + std::to_string((pid >> 8) & 255) + "." +
-               std::to_string(pid & 255);
-    };
+    const auto address = oa::kingdoms::app::tests::loopback_address;
     const auto host_address = address(94);
     const auto guest_address = address(95);
     const auto refused_address = address(96);
@@ -422,6 +421,163 @@ void launched_room_reaches_the_start() {
     live = {};
 }
 
+/// Both players of a room seat computer players. Each machine runs its own, and
+/// every machine sees the same four players, in two groups, one for each machine.
+void two_players_seat_computers() {
+    using oa::kingdoms::app::RowClick;
+    using oa::kingdoms::ui::screens_skirmish::ComputerNames;
+    const auto address = oa::kingdoms::app::tests::loopback_address;
+    std::ostringstream host_log;
+    std::ostringstream guest_log;
+    LanRoom host(true, host_log);
+    LanRoom guest(false, guest_log);
+    ComputerNames host_names;
+    ComputerNames guest_names;
+    OA_CHECK(host.name("Ada", "Quartet") && guest.name("Bea", "Quartet"));
+    OA_CHECK(host.addresses(address(97), "") && guest.addresses(address(98), address(97)));
+    OA_CHECK(host.connect().empty());
+    // The host answers from a thread of its own: the session's calls of the guest wait for it.
+    std::mutex host_turn;
+    std::string host_error;
+    std::atomic<bool> stop{};
+    std::thread pump([&] {
+        while (!stop) {
+            {
+                const std::scoped_lock turn(host_turn);
+                if (host_error.empty())
+                    host_error = host.poll(true);
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+    });
+    std::string guest_error;
+    const auto until = [&](const char* what, auto reached) {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+        while (std::chrono::steady_clock::now() < deadline && guest_error.empty()) {
+            guest_error = guest.poll(true);
+            {
+                const std::scoped_lock turn(host_turn);
+                if (reached())
+                    return true;
+                if (!host_error.empty())
+                    break;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        std::fprintf(
+            stderr,
+            "%s did not happen: host '%s', guest '%s'\n%s\n%s\n",
+            what,
+            host_error.c_str(),
+            guest_error.c_str(),
+            host_log.str().c_str(),
+            guest_log.str().c_str()
+        );
+        return false;
+    };
+    const auto on_host = [&](auto act) {
+        const std::scoped_lock turn(host_turn);
+        return act();
+    };
+    // The host is ready once every guest is, the guest once the room has settled.
+    const auto settled = [&](uint32_t count) {
+        return host.stage() == LanStage::ready && host.game().player_count == count &&
+               guest.stage() == LanStage::ready && guest.game().player_count == count;
+    };
+    const auto open = [&](uint32_t count) {
+        return host.stage() == LanStage::seated && host.game().player_count == count &&
+               guest.stage() == LanStage::seated && guest.game().player_count == count;
+    };
+    const auto play_through = [&] {
+        for (int attempt = 0; attempt < 20 && !guest.selection(); ++attempt)
+            if (!guest.search().empty())
+                return false;
+        if (!guest.selection() || !guest.connect().empty())
+            return false;
+        if (!until("the first two players", [&] { return open(2); }))
+            return false;
+        // Rows with a person do not change, and neither does a row past the last seat.
+        OA_CHECK(guest.click_name(0, guest_names) == RowClick::none);
+        OA_CHECK(guest.click_name(1, guest_names) == RowClick::none);
+        OA_CHECK(guest.click_name(8, guest_names) == RowClick::none);
+
+        OA_CHECK(on_host([&] { return host.click_name(2, host_names); }) == RowClick::changed);
+        if (!until("the host's computer player", [&] { return open(3); }))
+            return false;
+        OA_CHECK(on_host([&] { return host.own_seat(2); }));
+        OA_CHECK(!guest.own_seat(2));
+        // The guest cannot remove or change a computer player of the host.
+        OA_CHECK(guest.click_name(2, guest_names) == RowClick::none);
+        const auto before = guest.info(2).side;
+        OA_CHECK(guest.choose_side(static_cast<uint8_t>(before + 1), 2).empty());
+        OA_CHECK(guest.info(2).side == before);
+
+        // A guest who is ready no longer is once it has seated a computer player.
+        OA_CHECK(guest.toggle_guest_ready().empty());
+        if (!until("the ready guest", [&] { return settled(3); }))
+            return false;
+        OA_CHECK(guest.click_name(3, guest_names) == RowClick::changed);
+        if (!until("the guest's computer player", [&] { return open(4); }))
+            return false;
+        OA_CHECK(guest.own_seat(3));
+        OA_CHECK(!on_host([&] { return host.own_seat(3); }));
+
+        // Its side and team belong to the guest, and the host sees them change.
+        OA_CHECK(guest.choose_side(2, 3).empty());
+        OA_CHECK(guest.choose_team(1, 3).empty());
+        if (!until("the computer player's side and team", [&] {
+                return open(4) && host.info(3).side == 2 && host.seat_team(3) == 1;
+            }))
+            return false;
+
+        // The name of an own computer player removes it. Its row can be used again.
+        OA_CHECK(guest.click_name(3, guest_names) == RowClick::changed);
+        if (!until("the computer player's leave", [&] { return open(3); }))
+            return false;
+        OA_CHECK(!guest.game().players[3].occupied);
+        OA_CHECK(guest.click_name(3, guest_names) == RowClick::changed);
+        if (!until("the next computer player", [&] { return open(4); }))
+            return false;
+
+        OA_CHECK(guest.toggle_guest_ready().empty());
+        if (!until("the settled room", [&] { return settled(4); }))
+            return false;
+        // Only people say that they are ready, so a computer's mark is not compared.
+        const auto roster = [](const std::ostringstream& log) {
+            auto lines = last_roster(log.str());
+            for (auto& line : lines)
+                if (line.starts_with("AI:"))
+                    line.resize(line.find(" ready "));
+            return lines;
+        };
+        const auto rows = roster(guest_log);
+        OA_CHECK(rows.size() == 4);
+        OA_CHECK(on_host([&] { return roster(host_log); }) == rows);
+        const std::regex row(
+            "^(\\S+) id \\d+ host \\d colour (\\d+) group (\\d+)( ready 0| ready 1)?$"
+        );
+        std::set<std::string> colours;
+        std::map<std::string, std::set<std::string>> machines;
+        for (const auto& line : rows) {
+            std::smatch found;
+            OA_CHECK(std::regex_match(line, found, row));
+            colours.insert(found[2]);
+            machines[found[3]].insert(found[1]);
+        }
+        OA_CHECK(colours.size() == 4);
+        OA_CHECK(machines.size() == 2);
+        std::set<std::set<std::string>> shared;
+        for (const auto& [group, members] : machines)
+            shared.insert(members);
+        OA_CHECK((shared == std::set<std::set<std::string>>{{"Ada", "AI:Ada"}, {"Bea", "AI:Bea"}}));
+
+        return on_host([&] { return host.start_host(); });
+    };
+    OA_CHECK(play_through());
+    stop = true;
+    pump.join();
+}
+
 /// A guest that gives the other players another address, as one inside a
 /// container must, announces its player at that address.
 void guest_announces_the_advertised_address() {
@@ -481,6 +637,7 @@ int main() {
 #if defined(__linux__)
     launched_room_reaches_the_start();
     four_players_settle_the_room();
+    two_players_seat_computers();
     guest_announces_the_advertised_address();
 #else
     std::puts("Four rooms need four loopback addresses, which only Linux routes by default.");

@@ -716,7 +716,7 @@ std::string check_match(
         std::array<uint16_t, OA_KINGDOMS_PLAYER_COUNT> commanders{};
         for (std::size_t i = 0; i < OA_KINGDOMS_PLAYER_COUNT; ++i) {
             const auto& seat = game.players[i];
-            if (!seat.occupied || i == game.local_seat)
+            if (!seat.occupied || lan->own_seat(static_cast<uint8_t>(i)))
                 continue;
             const auto side = script.player_info(script.context, seat)->side;
             commanders[i] =
@@ -785,7 +785,7 @@ std::string check_match(
                 continue;
             const auto side = script.player_info(script.context, seat)->side;
             const auto id = script.type_id(script.context, game.sides[side].commander);
-            if (lan && i != game.local_seat) {
+            if (lan && !lan->own_seat(static_cast<uint8_t>(i))) {
                 // exchange_commanders checked this slot and the completed build.
                 // The first full state from its owner is still outstanding.
                 if (seat.unit_limit != 1 || lan->stage() != LanStage::placed)

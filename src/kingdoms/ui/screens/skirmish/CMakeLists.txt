@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 # Installed Kingdoms skirmish setup screens.
-add_library(oa-kingdoms-ui-screens-skirmish src/skirmish.cpp src/dialogs.cpp src/setup.cpp src/preview.cpp src/room.cpp src/slider.cpp)
+add_library(oa-kingdoms-ui-screens-skirmish src/skirmish.cpp src/dialogs.cpp src/setup.cpp src/preview.cpp src/room.cpp src/seating.cpp src/slider.cpp)
 add_library(oa::kingdoms::ui::screens_skirmish ALIAS oa-kingdoms-ui-screens-skirmish)
 target_include_directories(oa-kingdoms-ui-screens-skirmish PUBLIC include)
 target_link_libraries(oa-kingdoms-ui-screens-skirmish

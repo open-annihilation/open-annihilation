@@ -220,6 +220,13 @@ if(BUILD_TESTING)
     oa-formats-ota oa-formats-tnt oa-kingdoms-ui-frontend oa-kingdoms-sim-scenario
     oa-kingdoms-sim-core oa-kingdoms-sim-ai oa-kingdoms-sim-orders oa-test-support oa-options)
   add_test(NAME kingdoms-app-match-motion COMMAND oa-kingdoms-app-match-motion-test)
+  add_executable(oa-kingdoms-app-flying-repair-test tests/flying_repair_test.cpp)
+  # The battle's own header includes every module the game library links.
+  target_include_directories(oa-kingdoms-app-flying-repair-test PRIVATE src
+    $<TARGET_PROPERTY:oa-kingdoms-app,INCLUDE_DIRECTORIES>)
+  target_link_libraries(oa-kingdoms-app-flying-repair-test PRIVATE oa-kingdoms-app
+    oa-kingdoms-present-model oa-test-support oa-options)
+  add_test(NAME kingdoms-app-flying-repair COMMAND oa-kingdoms-app-flying-repair-test)
   add_executable(oa-kingdoms-app-owner-stream-flyer-test tests/owner_stream_flyer_test.cpp)
   target_include_directories(oa-kingdoms-app-owner-stream-flyer-test PRIVATE src)
   target_link_libraries(oa-kingdoms-app-owner-stream-flyer-test PRIVATE oa-kingdoms-app
@@ -456,7 +463,7 @@ if(BUILD_TESTING)
     target_link_libraries(oa-kingdoms-app-resume-match-test PRIVATE ${oa_kingdoms_app_test_pattern})
     # check_match shares a file with the runtime's start, which reaches the
     # window, so a test that reaches the battle or its terrain links it as well.
-    foreach(oa_battle_test map-side match-motion owner-stream-flyer mirror-stop capture playback
+    foreach(oa_battle_test map-side match-motion flying-repair owner-stream-flyer mirror-stop capture playback
         lan-room launch-rules lan-control match-display battle-picture)
       target_link_libraries(oa-kingdoms-app-${oa_battle_test}-test PRIVATE
         ${oa_kingdoms_app_test_pattern})
@@ -881,6 +888,16 @@ if(BUILD_TESTING)
       -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute --headless-check)
     if(TEST native-kingdoms-lan-match)
       set_tests_properties(native-kingdoms-lan-match PROPERTIES TIMEOUT 600)
+    endif()
+    # Each of the two games seats a computer player by a click on an empty row's
+    # name and runs it, so four players start the match. Both computers build,
+    # and each game ends with the same units of every player.
+    oa_add_kingdoms_native_check(native-kingdoms-lan-computers ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_lan_computers.py"
+      --scratch "${oa_kingdoms_checks}/lan-computers" --ticks 2400
+      -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute --headless-check)
+    if(TEST native-kingdoms-lan-computers)
+      set_tests_properties(native-kingdoms-lan-computers PROPERTIES TIMEOUT 600)
     endif()
     # The guest's recording of a game the original Kingdoms hosted, both monarchs moved and
     # hurt. The digest is the one the guest printed when the live game ended.

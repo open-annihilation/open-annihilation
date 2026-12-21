@@ -657,6 +657,14 @@ bool connect_room(
 /// @return true when the frame changed
 bool drive_war_room_launch(Runtime& runtime);
 
+/// Applies a click on the name in a row of the open network room: an empty row
+/// seats a computer player, and a computer player of this machine leaves its row.
+///
+/// @param[in,out] runtime the run, with its room open
+/// @param row the row, from 0
+/// @return true when the frame changed
+bool click_room_name(Runtime& runtime, uint8_t row);
+
 /// A scripted match spends no frame budget while waiting for the other process.
 bool poll_room(Runtime& runtime);
 

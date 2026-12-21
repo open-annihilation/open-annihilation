@@ -536,9 +536,50 @@ bool report_missing_map(Runtime& runtime) {
            show_message(runtime, {"ok", std::move(text), runtime.options.language()});
 }
 
+/// Everything the room's rows show, to tell when they must be drawn anew.
+///
+/// @param lan the open room
+/// @return one line for each player: row, name, side, team, colour and ready mark
+std::string room_rows(const LanRoom& lan) {
+    constexpr uint8_t ready_flag = 0x20;
+    std::string rows;
+    for (uint8_t slot = 0; slot < OA_KINGDOMS_PLAYER_COUNT; ++slot) {
+        if (!lan.game().players[slot].occupied)
+            continue;
+        const auto& info = lan.info(slot);
+        rows += std::to_string(slot) + ' ' + lan.player_name(slot);
+        for (const int shown :
+             {+info.side, +lan.seat_team(slot), +info.colour, info.session_flags & ready_flag})
+            rows += ' ' + std::to_string(shown);
+        rows += '\n';
+    }
+    return rows;
+}
+
 } // namespace
 
 namespace runtime_calls {
+
+bool click_room_name(Runtime& runtime, uint8_t row) {
+    auto& lan = *runtime.lan;
+    const bool host = lan.info(lan.game().local_seat).host != 0;
+    switch (lan.click_name(row, *runtime.computer_names)) {
+    case RowClick::none:
+        return false;
+    case RowClick::changed:
+        return open_room(runtime);
+    case RowClick::full:
+        return show_message(
+            runtime,
+            {"ok",
+             runtime.computer_names->label(host ? "ADD_PLAYER_HOST" : "ADD_PLAYER_JOINER"),
+             runtime.options.language()}
+        );
+    case RowClick::failed:
+        break;
+    }
+    return connection_error(runtime, "Could not send the computer player's settings.");
+}
 
 bool poll_room(Runtime& runtime) {
     if (!runtime.lan || runtime.lan->stage() < LanStage::waiting ||
@@ -546,8 +587,6 @@ bool poll_room(Runtime& runtime) {
         return false;
     auto& lan = *runtime.lan;
     const auto before = lan.stage();
-    const auto other_side = lan.settings().enemy_side;
-    const auto other_team = lan.seat_team(1);
     const std::string before_map = lan.host_info().map_name;
     const bool host = lan.info(lan.game().local_seat).host != 0;
     if (before != LanStage::starting) {
@@ -666,12 +705,13 @@ bool poll_room(Runtime& runtime) {
     if (before < LanStage::seated)
         runtime.room_map.clear();
     runtime.room_stale = runtime.room_stale || before != lan.stage() ||
-                         other_side != lan.settings().enemy_side ||
-                         other_team != lan.seat_team(1) || before_map != lan.host_info().map_name;
+                         runtime.room_rows != room_rows(lan) ||
+                         before_map != lan.host_info().map_name;
     // A message over the room stays until it is answered; the room under it is then drawn anew.
     if (!runtime.room_stale || (runtime.requester && runtime.behind_dialog))
         return false;
     runtime.room_stale = false;
+    runtime.room_rows = room_rows(lan);
     runtime.opponents.reset();
     if (!open_room(runtime) || !report_missing_map(runtime))
         return false;

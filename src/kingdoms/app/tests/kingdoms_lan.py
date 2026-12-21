@@ -23,9 +23,10 @@ import time
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "tools"))
 import native_offline
 
+COMPUTER_ROWS = {"join": (138, 114), "host": (138, 136)}  # the third and the fourth row's name
 HOST_BUTTONS = [(518, 300), (495, 435), (560, 430)]  # Play an Opponent, Host Game, Play
 JOIN_BUTTONS = [(518, 300), (212, 389), (558, 430), (560, 430)]  # the same, Update, Join, Play
-SEAT = re.compile(r"^Seat (\d+) \((local|remote), ([A-Z]+)\), slots (\d+)-(\d+): (\S+) ", re.M)
+SEAT = re.compile(r"^Seat (\d+) \((local|remote|computer), ([A-Z]+)\), slots (\d+)-(\d+): (\S+) ", re.M)
 DRIVERS = {"SDL_VIDEO_DRIVER": "dummy", "SDL_AUDIO_DRIVER": "dummy", "SDL_RENDER_DRIVER": "software"}
 
 
@@ -146,17 +147,23 @@ def fail(message, logs, lines=40):
     sys.exit(f"{message}\n{tails}")
 
 
-def play(command, scratch, arguments, battle=None):
+def play(command, scratch, arguments, battle=None, computers=False):
     """Plays one menu-started match between a host and a guest to its end.
 
     arguments(folder, name) gives each game's arguments after its menu clicks.
+    With computers each game seats a computer player before it presses Play:
+    the guest first, in the third row, and then the host, in the fourth.
     Returns the host's and the guest's output and their log paths; exits when
     a game does not start, does not finish or exits with an error.
     """
     host_address, guest_address = addresses()
     host_folder = scratch / "host"
+    host_buttons, join_buttons = (
+        [*buttons[:-1], *([COMPUTER_ROWS[name]] if computers else []), buttons[-1]]
+        for name, buttons in (("host", HOST_BUTTONS), ("join", JOIN_BUTTONS))
+    )
     host, host_log, host_path = start(
-        command, host_folder, "host", HOST_BUTTONS, arguments(host_folder, "host"),
+        command, host_folder, "host", host_buttons, arguments(host_folder, "host"),
         {**DRIVERS, "OA_KINGDOMS_BIND_ADDRESS": host_address}, battle,
     )  # fmt: skip
     deadline = time.monotonic() + 120
@@ -167,7 +174,7 @@ def play(command, scratch, arguments, battle=None):
         time.sleep(0.05)
     guest_folder = scratch / "join"
     guest, guest_log, guest_path = start(
-        command, guest_folder, "join", JOIN_BUTTONS, arguments(guest_folder, "join"),
+        command, guest_folder, "join", join_buttons, arguments(guest_folder, "join"),
         {**DRIVERS, "OA_KINGDOMS_BIND_ADDRESS": guest_address, "OA_KINGDOMS_JOIN_ADDRESS": host_address},
         battle,
     )  # fmt: skip

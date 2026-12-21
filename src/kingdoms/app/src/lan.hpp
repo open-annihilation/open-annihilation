@@ -68,6 +68,10 @@ namespace oa::kingdoms::sim::orders {
 struct ConstructionEnv;
 }
 
+namespace oa::kingdoms::ui::screens_skirmish {
+class ComputerNames;
+}
+
 namespace oa::kingdoms::app {
 
 struct MatchState;
@@ -100,6 +104,14 @@ enum class LanPace : uint8_t {
     /// Waits each tick for the other machine's update of that tick. Headless
     /// matches on fixed steps use it to stay together at any speed.
     locked,
+};
+
+/// What became of a click on the name in a battle-room row.
+enum class RowClick : uint8_t {
+    none,    ///< the row is another player's or this player's own, or the room is still settling
+    changed, ///< a computer player was seated or removed
+    full,    ///< the session has no place for another player
+    failed,  ///< the change could not be sent
 };
 
 /// One battle-room chat line, with the seat that sent it.
@@ -240,12 +252,25 @@ class LanRoom {
     [[nodiscard]] std::string poll(bool interactive);
     /// Publishes a local choice while the player can still change sides.
     /// @param side installed side with a starting commander
+    /// @param seat this machine's player, or a computer player it seated; any other is left alone
     /// @return a message if the change could not be sent
-    [[nodiscard]] std::string choose_side(uint8_t side);
+    [[nodiscard]] std::string choose_side(uint8_t side, uint8_t seat = 0);
     /// Publishes a local team choice while the player can still change teams.
     /// @param team team index `0..3` or `4` for no team
+    /// @param seat this machine's player, or a computer player it seated; any other is left alone
     /// @return empty on success or the reason the change failed
-    [[nodiscard]] std::string choose_team(uint8_t team);
+    [[nodiscard]] std::string choose_team(uint8_t team, uint8_t seat = 0);
+    /// @param seat playing seat index
+    /// @return true for this machine's player and the computer players it runs
+    [[nodiscard]] bool own_seat(uint8_t seat) const;
+    /// Applies a click on the name in a room row, as the skirmish room does: an
+    /// empty row seats a computer player that this machine runs, and the name of
+    /// such a player removes it. Any player may seat computers. The room then
+    /// settles again, and a guest who was ready no longer is.
+    /// @param seat the row, from 0
+    /// @param[in,out] names the installed names of computer players
+    /// @return what became of the click
+    [[nodiscard]] RowClick click_name(uint8_t seat, ui::screens_skirmish::ComputerNames& names);
     /// @param seat playing seat index
     /// @return the seat's current team mark (`0..3` or `4` for no team)
     [[nodiscard]] uint8_t seat_team(uint8_t seat) const;

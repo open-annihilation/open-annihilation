@@ -160,7 +160,43 @@ void bind_feature_events(Setup& state) {
     events.sequence = [](void* context, oa_ref32 ref) -> const formats::gaf::Sequence* {
         return match(context).animations.sequence(ref);
     };
-    events.broadcast = broadcast_notice<sim::features::FeatureEvent>;
+    events.broadcast = [](void* context, uint32_t from, const sim::features::FeatureEvent& change) {
+        records::net_send_feature_event(match(context).session, from, change);
+    };
+    events.directed = [](void* context,
+                         uint32_t from,
+                         uint32_t to,
+                         const sim::features::FeatureDamageRequest& request) {
+        const auto& calls = match(context).delivery.hooks;
+        if (!calls.directed)
+            records::not_implemented("net_send_directed");
+        const auto bytes = std::bit_cast<std::array<uint8_t, sizeof request>>(request);
+        calls.directed(calls.context, from, to, bytes);
+    };
+    auto& received = state.session.hooks;
+    received.tile = [](void* context, uint16_t x, uint16_t z, int32_t reclaim) {
+        sim::features::net_apply_map_tile_action(match(context).feature_events, x, z, reclaim);
+    };
+    received.remove_tile = [](void* context, uint16_t x, uint16_t z, int32_t remote) {
+        sim::features::net_send_map_tile_action(match(context).feature_events, x, z, remote);
+    };
+    received.damage = [](void* context,
+                         const sim::map::MapPlot* plot,
+                         uint16_t x,
+                         uint16_t z,
+                         uint16_t amount,
+                         uint8_t fire) {
+        auto& changes = match(context).feature_events;
+        auto& plots = changes.objects.plots;
+        sim::features::net_send_tile_damage(
+            changes,
+            plot ? &plots[static_cast<std::size_t>(plot - plots.data())] : nullptr,
+            x,
+            z,
+            amount,
+            fire
+        );
+    };
     state.shot_env.feature_events = &events;
     state.shot_env.effects.scatter_wide = sim::features::net_send_area_tile_damage;
 }

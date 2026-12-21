@@ -561,12 +561,16 @@ int32_t order_handler(
         turn.hooks.set_heading = [](void* context, uint32_t ref, uint16_t heading) {
             auto& active = match(context);
             auto& motion = active.motions.at(ref - 1);
-            sim::movement::set_rest_heading(motion, active.paths.at(motion.navigator - 1), heading);
+            sim::movement::set_rest_heading(
+                motion, active.env.motion.local_navigator(motion.navigator), heading
+            );
         };
         turn.hooks.clear_heading = [](void* context, uint32_t ref) {
             auto& active = match(context);
             auto& motion = active.motions.at(ref - 1);
-            sim::movement::clear_rest_heading(motion, active.paths.at(motion.navigator - 1));
+            sim::movement::clear_rest_heading(
+                motion, active.env.motion.local_navigator(motion.navigator)
+            );
         };
         return sim::orders::sim_order_turn(*unit, order, flags, state.game, turn);
     }
@@ -596,6 +600,8 @@ int32_t order_handler(
         return construction_order(state, *unit, order, flags, ConstructionKind::flying_help);
     if (handles("VTOL_MobileBuild"))
         return construction_order(state, *unit, order, flags, ConstructionKind::flying);
+    if (handles("VTOL_RepairUnit"))
+        return construction_order(state, *unit, order, flags, ConstructionKind::flying_repair);
     if (handles("MobileBuild"))
         return construction_order(state, *unit, order, flags, ConstructionKind::mobile);
     if (handles("HelpBuild"))
