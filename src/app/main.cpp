@@ -9,6 +9,7 @@
 #include "ta_shell.hpp"
 #include "library_demo_download.hpp"
 #include "device_events.hpp"
+#include "setup_script.hpp"
 #include "oa/app/shell/frame_coordinates.hpp"
 #include "oa/ui/settings/profile.hpp"
 #include "oa/ui/settings/settings.hpp"
@@ -18,6 +19,7 @@
 #include "oa/app/shell/graphics_report.hpp"
 #include "game_files_paint.hpp"
 #include "game_files_screen.hpp"
+#include "game_locate.hpp"
 #include "oa/app/kingdoms_start.hpp"
 #include "ground_picture.hpp"
 #include "oa/app/kingdoms_check.hpp"
@@ -875,8 +877,6 @@ void arm_icloud_wait(const Options& options) {
     set_archive_residence_probe(icloud_wait_residence, nullptr);
     set_evicted_archive_hold(hold_icloud_archive_read, nullptr);
 }
-
-std::optional<fs::path> data_folder_of(const Options& options);
 
 /// Opens the window for the Kingdoms folder chooser and Game files.
 ///
@@ -1979,92 +1979,66 @@ struct GameLibrary {
     std::optional<Slot> requested{};
     LibraryDemoDownload& download;
     const Options& launch;
+    bool attended{};                  ///< someone is there to use the setup's window
+    const SetupScript* setup_input{}; ///< a script's presses for the setup; null without them
 
-    /// Uses the running window for Game files on a device and the game
-    /// locator where the desktop dialog is unavailable.
-    fs::path locate(bool kingdoms, SDL_Window* window, const fs::path& player) const {
-        if (!kingdoms && !kTouchFirst) {
-            FolderChooserDisplayHooks display{};
-            display.context = window;
-            display.window = [](void* p) { return static_cast<SDL_Window*>(p); };
-            display.renderer = [](void* p) { return SDL_GetRenderer(static_cast<SDL_Window*>(p)); };
-            GameFilesNeeded needed{.needed = true, .chooser = true, .stored_folder = folders.ta};
-            std::optional<GameDirectory> chosen;
-            if (!run_folder_chooser_until_resolved(launch, display, needed, chosen) || !chosen)
-                return {};
-            return chosen->installation;
-        }
-        game_files::LocatedInstall selected;
-        const auto destination = kingdoms ? game_files::kingdoms_copy_folder(player)
-                                          : start_game_files(launch).paths.game_folder;
-        if (destination.empty())
-            return {};
-        const GameFilesScreenRequest request{
-            .window = window,
-            .renderer = SDL_GetRenderer(window),
-            .paths =
-                game_files::import_paths(destination, data_folder_of(launch).value_or(fs::path{})),
-            .version = game_files_version_text(),
-            .preferences_file = launch.preferences_file,
-            .user_folder = player,
-            .selection = kingdoms ? &selected : nullptr
-        };
-        if (run_game_files_screen(request) != GameFilesEnd::play)
-            return {};
-        return kingdoms ? selected.folder : destination;
+    /// Returns the game's own window: the focused one, else the one that draws.
+    static SDL_Window* running_window() {
+        if (SDL_Window* focused = SDL_GetKeyboardFocus())
+            return focused;
+        if (SDL_Window* under = SDL_GetMouseFocus())
+            return under;
+        int count = 0;
+        const std::unique_ptr<SDL_Window*, decltype(&SDL_free)> windows(
+            SDL_GetWindows(&count), SDL_free
+        );
+        for (int at = 0; windows && at < count; ++at)
+            if (SDL_GetRenderer(windows.get()[at]) != nullptr)
+                return windows.get()[at];
+        return nullptr;
+    }
+
+    /// Returns where a full game's folder is kept.
+    fs::path& full_folder(GameId game) {
+        return game == GameId::kingdoms ? folders.kingdoms : folders.ta;
     }
 
     /// Checks a new installation before updating the Library. Changing the
     /// mounted game asks the outer loop to start it again with those files.
     static std::string
-    choose_folder(void* context, oa::ui::settings::GameShown game, std::string& problem) {
-        namespace prefs = oa::platform::preferences;
+    choose_folder(void* context, oa::ui::settings::GameShown shown, std::string& problem) {
         auto& self = *static_cast<GameLibrary*>(context);
-        const bool kingdoms = game == oa::ui::settings::GameShown::kingdoms;
-        auto& current = kingdoms ? self.folders.kingdoms : self.folders.ta;
-        SDL_Window* window = SDL_GetKeyboardFocus();
-        if (!window)
-            window = SDL_GetMouseFocus();
-        const auto picked = choose_settings_folder(
-            window,
-            kingdoms,
-            problem,
-            [&](fs::path& choice, std::string& error) {
-                if (kTouchFirst || oa::platform::running_in_steam_game_mode())
-                    return false;
-                return pick_folder_with_dialog(
-                           current,
-                           kingdoms ? "Choose the Kingdoms folder"
-                                    : "Choose the Total Annihilation folder",
-                           &choice,
-                           &error,
-                           window
-                       ) != FolderPick::unavailable;
-            },
-            [&] { return launch_user_folder(self.launch).value_or(fs::path{}); },
-            [&](const fs::path& player) { return self.locate(kingdoms, window, player); }
+        const GameId game =
+            shown == oa::ui::settings::GameShown::kingdoms ? GameId::kingdoms : GameId::totala;
+        auto& current = self.full_folder(game);
+        const Located found = locate_game(
+            game,
+            LocateFor::play,
+            {.options = &self.launch,
+             .window = running_window(),
+             .player = launch_user_folder(self.launch).value_or(fs::path{}),
+             .current = current}
         );
-        if (picked.empty())
+        problem = found.problem;
+        if (found.folder.empty())
             return {};
-        if (kingdoms ? !oa::inspect_kingdoms_install(picked).present
-                     : !usable(inspect_game_install(picked))) {
-            problem = kingdoms ? "Choose a Kingdoms installation with a readable data.hpi."
-                               : "Choose a playable Total Annihilation installation.";
-            return {};
-        }
-        const auto profile = preference_file(self.launch.preferences_file);
-        auto values = prefs::load(profile);
-        remember_game_directory(
-            values, picked, kingdoms ? prefs::GameScope::kingdoms : prefs::GameScope::totala
-        );
-        prefs::save(profile, values);
-        current = picked;
-        if (kingdoms)
+        remember_located(game, self.launch, found.folder, false);
+        current = found.folder;
+        if (game == GameId::kingdoms)
             self.requested = Slot::kingdoms;
         else
             self.folders.ta_managed = false;
         return path_to_utf8(current);
     }
+
+    /// Walks the setup's game step and copying for a full game the Library
+    /// lacks, in the window of the game that is running. A cancel leaves that
+    /// game as it was.
+    ///
+    /// @param slot the full game's row
+    /// @param window the running game's window
+    /// @return true when the game is there to play
+    bool install(Slot slot, SDL_Window* window);
 
     fs::path settings_file{};
     oa::ui::settings::ProfileSettings stored{};
@@ -2158,6 +2132,7 @@ struct GameLibrary {
     }
 
     /// Resolves Play and Locate in the outer run loop, after the old game stops.
+    /// A full game that is missing is set up first, while this one waits.
     static bool press(void* context, Slot slot) {
         auto& self = *static_cast<GameLibrary*>(context);
         if ((slot == Slot::totala_demo || slot == Slot::kingdoms_demo) &&
@@ -2165,6 +2140,8 @@ struct GameLibrary {
             self.download.press(slot);
             return false;
         }
+        if (self.folder(slot).empty() && (self.attended || self.setup_input != nullptr))
+            return self.install(slot, running_window());
         self.requested = slot;
         return true;
     }
@@ -2484,7 +2461,7 @@ int run_once(
     // its archive was unpacked to, and remembered as chosen. A folder found
     // on this machine is remembered too, and the main menu says where it was
     // found.
-    if (game_directory) {
+    const auto adopt_folder = [&] {
         options.game_dir = game_directory->installation;
         if (game_directory->source == GameDirectorySource::chosen ||
             game_directory->source == GameDirectorySource::found)
@@ -2496,7 +2473,9 @@ int run_once(
                 "game directory does not exist: " + path_to_utf8(options.game_dir) +
                 " (name it with --game-dir PATH)"
             );
-    }
+    };
+    if (game_directory)
+        adopt_folder();
 #if OA_SELF_CHECKS
     if (options.check_renderer_proof)
         return renderer_proof::run(options.game_dir, options.snapshot);
@@ -2511,15 +2490,21 @@ int run_once(
         fs::path found_install;
         if (game_directory && game_directory->source != GameDirectorySource::managed)
             found_install = game_directory->installation;
-        const SetupBefore setup = run_setup_before_game(
-            options,
-            SetupDisplay{display.window, display.renderer_host.renderer(), &display.renderer_host},
-            mount_copy,
-            found_install
-        );
+        SetupDisplay shown{
+            display.window, display.renderer_host.renderer(), &display.renderer_host
+        };
+        shown.demos = &games.download;
+        const SetupBefore setup = run_setup_before_game(options, shown, mount_copy, found_install);
         if (setup == SetupBefore::quit)
             return game_files_status(options, 0);
         copied_on_setup = setup == SetupBefore::copied;
+        if (setup == SetupBefore::located) {
+            // The folder the player located is the one this start plays.
+            options.game_dir.clear();
+            game_directory = find_game_directory(options, nullptr, true);
+            if (game_directory)
+                adopt_folder();
+        }
         if (setup == SetupBefore::skipped && !game_directory)
             return game_files_status(options, 0);
     }
@@ -2786,20 +2771,6 @@ void wait_pumping(void*, uint32_t milliseconds) {
         SDL_PumpEvents();
         oa::base::threads::sleep_ms(slice);
         milliseconds -= slice;
-    }
-}
-
-/// Returns the game's data folder: --data-dir, else the platform's.
-///
-/// @param options the parsed command line
-/// @return the folder; nothing when there is none
-std::optional<fs::path> data_folder_of(const Options& options) {
-    if (options.data_dir)
-        return *options.data_dir;
-    try {
-        return oa::platform::preferences::data_directory();
-    } catch (const std::exception&) {
-        return std::nullopt;
     }
 }
 
@@ -3131,6 +3102,63 @@ installed_games(const Options& options, const oa::platform::preferences::Values&
     return result;
 }
 
+bool GameLibrary::install(Slot slot, SDL_Window* window) {
+    namespace prefs = oa::platform::preferences;
+    if (window == nullptr)
+        return false;
+    const GameId game = slot == game_row(GameId::kingdoms).full ? GameId::kingdoms : GameId::totala;
+    const fs::path player = resolved_user_folder(launch);
+    // A folder the system will not show may already hold the game.
+    if (!player.empty() && user_folder_access(player) == UserFolderAccess::refused) {
+        SDL_ShowSimpleMessageBox(
+            SDL_MESSAGEBOX_WARNING,
+            "Open Annihilation",
+            refused_user_folder_message(player).c_str(),
+            window
+        );
+        return false;
+    }
+
+    // The menu draws its own pointer; the setup uses the system's.
+    struct Cursor {
+        bool restore{!SDL_CursorVisible() && SDL_ShowCursor()};
+
+        ~Cursor() {
+            if (restore)
+                (void)SDL_HideCursor();
+        }
+    } cursor;
+
+    SetupDisplay display{window, SDL_GetRenderer(window)};
+    display.entry = SetupEntry::install;
+    display.games = {game};
+    display.demos = &download;
+    display.script = setup_input;
+    const SetupBefore end = run_setup_before_game(launch, display, true, {});
+    if (end != SetupBefore::copied && end != SetupBefore::located)
+        return false;
+    // The game that runs keeps its own folder; only the new one is read again.
+    // A folder named on the command line is the running game's.
+    Options discovery = launch;
+    discovery.game_dir.clear();
+    const GameFolders found =
+        installed_games(discovery, prefs::load(preference_file(launch.preferences_file)));
+    const GameRow& row = game_row(game);
+    if (game == GameId::kingdoms) {
+        folders.kingdoms = found.kingdoms;
+        folders.tak_demo = found.tak_demo;
+    } else {
+        folders.ta = found.ta;
+        folders.ta_managed = found.ta_managed;
+        folders.ta_demo = found.ta_demo;
+    }
+    const Slot ready = folder(row.full).empty() ? row.demo : row.full;
+    if (folder(ready).empty())
+        return false;
+    requested = ready;
+    return true;
+}
+
 namespace menus = oa::ui::settings;
 namespace picker = oa::ui::game_picker;
 
@@ -3331,26 +3359,103 @@ std::optional<ChosenStart> pick_game(
     }
 }
 
-/// The optional choice preceding the game's own list of scripted steps.
-std::vector<automation::InputEvent> choice_events(const fs::path& path) {
+/// Reads one member of an --input-events file.
+///
+/// @param path the file; empty for none
+/// @param name the member
+/// @return the member, or nothing when the file or the member is not there
+std::optional<oa::formats::json::Json> events_member(const fs::path& path, std::string_view name) {
     if (path.empty())
-        return {};
+        return std::nullopt;
     std::ifstream input(path, std::ios::binary);
     if (!input)
-        return {};
+        return std::nullopt;
     constexpr std::size_t limit = 4 * 1024 * 1024;
     std::string bytes(limit, '\0');
     input.read(bytes.data(), limit);
     bytes.resize(static_cast<std::size_t>(input.gcount()));
     automation::JsonError error;
     const auto root = automation::parse_json(bytes, error);
-    if (!root || !root->find("choose"))
-        return {};
+    const oa::formats::json::Json* member = root ? root->find(name) : nullptr;
+    if (member == nullptr)
+        return std::nullopt;
+    return *member;
+}
+
+/// Decodes a script's events, and refuses a list that cannot be read.
+///
+/// @param events the list; null for none
+/// @return the events
+std::vector<automation::InputEvent> scripted_events(const oa::formats::json::Json* events) {
     automation::InputError problem;
-    const auto events = automation::decode_input_events(root->find("choose"), problem);
-    if (!events)
+    const auto decoded = automation::decode_input_events(events, problem);
+    if (!decoded)
         throw std::runtime_error(problem.message);
-    return *events;
+    return *decoded;
+}
+
+/// The optional choice preceding the game's own list of scripted steps.
+std::vector<automation::InputEvent> choice_events(const fs::path& path) {
+    const auto choice = events_member(path, "choose");
+    return choice ? scripted_events(&*choice) : std::vector<automation::InputEvent>{};
+}
+
+/// The presses a script gives the setup's window, what each Locate finds and
+/// where the last step's picture goes.
+///
+/// @param path the --input-events file; empty for none
+/// @return the script, with no events when the file has none for the setup
+SetupScript setup_script(const fs::path& path) {
+    SetupScript script;
+    const auto setup = events_member(path, "setup");
+    if (!setup)
+        return script;
+    script.events = scripted_events(setup->find("events"));
+    if (const oa::formats::json::Json* places = setup->find("locate"))
+        for (const oa::formats::json::Json& place : places->elements())
+            if (const std::string* folder = place.string())
+                script.locate.push_back(path_from_utf8(*folder));
+    if (const oa::formats::json::Json* snapshot = setup->find("snapshot"))
+        if (const std::string* file = snapshot->string())
+            script.snapshot = path_from_utf8(*file);
+    return script;
+}
+
+/// Runs the program's first start in a window of its own: language, the games
+/// and copying, before either game has a runtime.
+///
+/// @param options the parsed command line
+/// @param download brings a demo in
+/// @param script a script's presses; null without them
+/// @return how it ended
+SetupBefore
+first_start(const Options& options, LibraryDemoDownload& download, const SetupScript* script) {
+    const fs::path player = resolved_user_folder(options);
+    // A folder the system will not show may already hold the games.
+    if (!player.empty() && user_folder_access(player) == UserFolderAccess::refused)
+        throw std::runtime_error(refused_user_folder_message(player));
+    Options window_options = options;
+    window_options.native_density_windows = kNativeDensityWindows;
+    HostDisplay host;
+    host.initialize(window_options);
+    SetupDisplay display{host.window, host.renderer_host.renderer(), &host.renderer_host};
+    display.entry = SetupEntry::first_start;
+    display.games = {GameId::totala, GameId::kingdoms};
+    display.demos = &download;
+    display.script = script;
+    return run_setup_before_game(options, display, true, {});
+}
+
+/// Tells whether the command line leaves a start that finds no game to the
+/// setup. A named folder, archives, a stage or a check say what to play.
+///
+/// @param options the parsed command line
+/// @return true when the setup may ask
+bool first_start_allowed(const Options& options) {
+    return options.game_dir.empty() && options.archives.empty() && options.stage_file.empty() &&
+           !options.benchmark_frames && !options.check_first_run && !options.check_setup_window &&
+           !options.check_library && !options.check_game_files && !options.no_game_files_screen &&
+           !netgame_context().options.list_content;
 }
 
 /// Per-process start-up state kept across game switches: the instance lock
@@ -3654,6 +3759,9 @@ int main(int argc, char** argv) {
                               !parsed.remote_controlled && !unattended_display();
         const auto events =
             forced ? std::vector<automation::InputEvent>{} : choice_events(parsed.input_events);
+        const SetupScript setup_input = setup_script(parsed.input_events);
+        const SetupScript* const setup_presses =
+            setup_input.events.empty() ? nullptr : &setup_input;
         const bool interactive =
             attended || parsed.remote_controlled || !parsed.input_events.empty();
         const bool profile = !parsed.check_game_restart && !parsed.check_game_switch &&
@@ -3670,7 +3778,7 @@ int main(int argc, char** argv) {
             }
         }
         std::optional<GameId> remembered;
-        const auto last = prefs::last_game(values);
+        auto last = prefs::last_game(values);
         if (last)
             remembered = last->starts_with("kingdoms") ? GameId::kingdoms : GameId::totala;
         GameFolders folders;
@@ -3680,6 +3788,34 @@ int main(int argc, char** argv) {
             if (forced && named->id == "kingdoms")
                 discovery.game_dir.clear();
             folders = installed_games(discovery, values);
+        }
+        LibraryDemoDownload download(parsed);
+        const auto none_found = [&folders] {
+            return folders.ta.empty() && folders.kingdoms.empty() && folders.ta_demo.empty() &&
+                   folders.tak_demo.empty();
+        };
+        bool set_up_two = false;
+        if (!forced && profile && (attended || setup_presses != nullptr) && none_found() &&
+            first_start_allowed(parsed) && find_game_start(starts, "kingdoms")) {
+            if (first_start(parsed, download, setup_presses) == SetupBefore::quit)
+                return 0;
+            // Two games lead to the picker below; one starts at once.
+            const auto file = preference_file(parsed.preferences_file);
+            values = prefs::load(file);
+            folders = installed_games(parsed, values);
+            const bool ta = !folders.ta.empty() || !folders.ta_demo.empty();
+            const bool kingdoms = !folders.kingdoms.empty() || !folders.tak_demo.empty();
+            set_up_two = ta && kingdoms;
+            if (ta != kingdoms) {
+                const std::string_view played = !folders.ta.empty()         ? "totala"
+                                                : !folders.ta_demo.empty()  ? "totala-demo"
+                                                : !folders.kingdoms.empty() ? "kingdoms"
+                                                                            : "kingdoms-demo";
+                prefs::remember_last_game(values, played);
+                prefs::save(file, values);
+                last = prefs::last_game(values);
+                remembered = ta ? GameId::totala : GameId::kingdoms;
+            }
         }
         const bool both = !folders.ta.empty() && !folders.kingdoms.empty();
         const auto choice = choose_start(
@@ -3705,7 +3841,7 @@ int main(int argc, char** argv) {
         const bool missing_last =
             (remembered == GameId::totala && folders.ta.empty() && !last_ta_demo) ||
             (remembered == GameId::kingdoms && folders.kingdoms.empty() && !last_tak_demo);
-        const bool ask = choice == StartChoice::ask ||
+        const bool ask = choice == StartChoice::ask || set_up_two ||
                          ((missing_last || (!remembered && !events.empty())) &&
                           (attended || !events.empty()) && find_game_start(starts, "kingdoms"));
         bool picked_demo = false;
@@ -3735,7 +3871,6 @@ int main(int argc, char** argv) {
             parsed.game_files_route = GameFilesRoute::demo;
         const auto overlay = game_files_overlay_query();
         bool switched = false;
-        LibraryDemoDownload download(parsed);
         const bool kingdoms_present = oa::inspect_kingdoms_install(parsed.game_dir).present;
         const bool demo = starts_as_demo(
             ask,
@@ -3754,7 +3889,9 @@ int main(int argc, char** argv) {
                                      : (demo ? Slot::totala_demo : Slot::totala),
             {},
             download,
-            parsed
+            parsed,
+            attended,
+            setup_presses
         };
         ProcessStartup startup;
         for (;;) {

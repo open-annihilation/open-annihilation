@@ -489,9 +489,35 @@ oa::ui::first_run::Session game_session() {
     thinner.footnote = "1.0 GB";
     thinner.chips.push_back({"Total Annihilation 3.1c", true});
     thinner.chips.push_back({"Music", true});
-    session.model.sources.push_back(std::move(fuller));
-    session.model.sources.push_back(std::move(thinner));
-    session.model.source = 0;
+    oa::ui::first_run::GameOffer& offer = session.model.games[0];
+    offer.token = "totala";
+    offer.name = "Total Annihilation";
+    offer.title = "Locate Total Annihilation Game Files";
+    offer.offered = true;
+    offer.sources.push_back(std::move(fuller));
+    offer.sources.push_back(std::move(thinner));
+    offer.source = 0;
+    oa::ui::first_run::choose_how(offer, oa::ui::first_run::How::copy);
+    return session;
+}
+
+/// The game step on a first start: both games ticked, the first copied from
+/// the fuller installer and the second played from its own folder.
+///
+/// @return the session
+oa::ui::first_run::Session two_games_session() {
+    oa::ui::first_run::Session session = game_session();
+    session.model.games[0].ways = true;
+    session.model.games[0].demo_offered = true;
+    oa::ui::first_run::GameOffer& second = session.model.games[1];
+    second.token = "kingdoms";
+    second.name = "Total Annihilation: Kingdoms";
+    second.offered = true;
+    second.ways = true;
+    second.copy_asks = true;
+    second.demo_offered = true;
+    second.folder = "~/Games/Total Annihilation Kingdoms";
+    oa::ui::first_run::choose_how(second, oa::ui::first_run::How::locate);
     return session;
 }
 
@@ -768,6 +794,13 @@ int main(int argc, char** argv) {
         session.pulse_ms = 400;
         draw_step(picture, session, manual, icon);
         if (!write_png(picture, directory / "buttons.png"))
+            return 1;
+    }
+    for (const bool small : {false, true}) {
+        const oa::ui::kit::Frame frame = small ? window_frame(640, 480, 1) : manual;
+        Picture picture(fonts.get(), frame, small ? 640 : kWidth, small ? 480 : kHeight);
+        draw_step(picture, in_window(two_games_session()), frame, icon);
+        if (!write_png(picture, directory / (small ? "games-640x480.png" : "games.png")))
             return 1;
     }
     {

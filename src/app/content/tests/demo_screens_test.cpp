@@ -3,10 +3,15 @@
 
 // Drive both native startup loops through the controls they painted.
 #include "demo_registry.hpp"
+#include "folder_chooser_screen.hpp"
 #include "game_files_screen.hpp"
+#include "library_demo_download.hpp"
 #include "oa/app/setup_before_game.hpp"
 #include "oa/app/shell/game_files_hooks.hpp"
+#include "oa/formats/hpi.hpp"
+#include "oa/platform/preferences/identity.hpp"
 #include "oa/ui/kit/layout.hpp"
+#include "oa/ui/library/text.hpp"
 
 #include <cstdio>
 
@@ -24,11 +29,23 @@ FolderPick pick_folder_with_dialog(
     return FolderPick::unavailable;
 }
 
+/// The locator in the game's window stays closed while a picker answers.
+bool run_folder_chooser_until_resolved(
+    const Options&,
+    const FolderChooserDisplayHooks&,
+    GameFilesNeeded&,
+    std::optional<GameDirectory>&
+) {
+    OA_CHECK(false);
+    return false;
+}
+
 } // namespace oa::app
 
 namespace {
 namespace setup = oa::ui::first_run;
 namespace kit = oa::ui::kit;
+namespace words = oa::ui::library::words;
 using Button = screen::ControlKind;
 
 enum class Route { totala, kingdoms, desktop };
@@ -43,7 +60,8 @@ enum class Visit {
     manage,
     unattended,
     headless,
-    ordinary_check
+    ordinary_check,
+    located
 };
 enum class Stage { offer, challenge, cancelled, corrupt, retry, play, local, leave };
 
@@ -78,6 +96,7 @@ struct Walk {
     std::atomic<bool> progress_shown{false};
     Stage stage{Stage::offer};
     std::vector<PickKind> picks{};
+    std::vector<fs::path> answers{}; ///< what each picker is answered with, else a cancel
     uint64_t deadline{SDL_GetTicks() + 15000};
 
     /// Takes the next action only after the worker's change made it to the window.
@@ -217,16 +236,17 @@ struct Walk {
         step(model, window.layout().list, press, [&] { window.request_quit(); });
     }
 
-    /// Uses the setup footer, which changes from Download to Cancel and back.
+    /// Uses the game step's ways, whose demo button changes to Cancel and back.
     void desktop(const setup::Model& model, const setup::Scene& scene, const kit::Frame& frame) {
         if (model.step == setup::Step::language) {
             click(scene, frame, setup::next_id);
             return;
         }
+        const auto& game = model.games.front();
         if (visit == Visit::copy || visit == Visit::ordinary_check) {
-            OA_CHECK(!model.offers_demo_download && !model.downloading_demo);
+            OA_CHECK(!game.demo_downloading);
             if (stage == Stage::offer) {
-                OA_CHECK(model.step == setup::Step::game && model.sources.size() == 1);
+                OA_CHECK(model.step == setup::Step::game && game.sources.size() == 1);
                 click(scene, frame, setup::next_id);
                 stage = Stage::local;
             } else if (model.step != setup::Step::copying || SDL_GetTicks() >= deadline) {
@@ -238,38 +258,177 @@ struct Walk {
             }
             return;
         }
-        OA_CHECK(model.step == setup::Step::game);
-        if (stage == Stage::challenge && !model.downloading_demo) {
-            OA_CHECK(model.downloading_demo);
+        OA_CHECK(model.step == setup::Step::game && game.demo_offered);
+        if (SDL_GetTicks() >= deadline) {
+            std::fprintf(
+                stderr,
+                "Setup walk stopped at stage %d: %s\n",
+                static_cast<int>(stage),
+                game.demo_line.c_str()
+            );
+            OA_CHECK(false);
             click(scene, frame, setup::skip_id);
             return;
         }
-        const auto press = [&](Button button) {
-            if (button == Button::choose_folder) {
-                click(scene, frame, setup::locate_id);
+        const auto way = [&](setup::How how) { click(scene, frame, setup::way_control(0, how)); };
+        const auto* next = kit::control_of(scene.list, setup::next_id);
+        OA_CHECK(next && next->enabled == setup::games_ready(model));
+        if (visit != Visit::install && visit != Visit::skip && visit != Visit::escape) {
+            refused(model, scene, frame, way);
+            return;
+        }
+        OA_CHECK(picks.empty());
+        const std::string& line = game.demo_line;
+        switch (stage) {
+        case Stage::offer:
+            OA_CHECK(site.bodies("/api/v1/downloads").empty());
+            way(setup::How::demo);
+            stage = Stage::challenge;
+            return;
+        case Stage::challenge:
+            if (line.ends_with('%'))
+                progress_shown.store(true);
+            if (line.find("HXQ7-4KP2") == std::string::npos)
+                return;
+            OA_CHECK(progress_shown.load() && game.demo_downloading && !game.demo_ready);
+            if (visit == Visit::skip) {
+                stage = Stage::leave;
+                click(scene, frame, setup::skip_id);
                 return;
             }
-            if (button == Button::cancel_download && visit == Visit::escape) {
+            stage = Stage::cancelled;
+            if (visit == Visit::escape) {
                 SDL_Event event{};
                 event.type = SDL_EVENT_KEY_DOWN;
                 event.key.key = SDLK_ESCAPE;
                 event.key.down = true;
                 OA_CHECK(SDL_PushEvent(&event));
+            } else
+                way(setup::How::demo);
+            return;
+        case Stage::cancelled: {
+            if (game.demo_downloading)
+                return;
+            OA_CHECK(site.bodies(demo.path).empty() && !fs::exists(folder));
+            if (visit == Visit::escape) {
+                stage = Stage::leave;
+                click(scene, frame, setup::skip_id);
                 return;
             }
-            const auto* locate = kit::control_of(scene.list, setup::locate_id);
-            OA_CHECK(locate && locate->enabled != model.downloading_demo);
-            click(scene, frame, setup::next_id);
-        };
-        if (stage == Stage::local && picks.size() == 1) {
-            OA_CHECK(picks.front() == PickKind::game_folder);
-            stage = Stage::leave;
-            click(scene, frame, setup::skip_id);
+            site.issue(demo);
+            fixture::Reply bad;
+            bad.body = demo.installer;
+            bad.body.back() ^= 1;
+            site.server.override_next(demo.path, std::move(bad), 2);
+            way(setup::How::demo);
+            stage = Stage::corrupt;
             return;
         }
-        step(model, scene.list, press, [&] { click(scene, frame, setup::skip_id); });
+        case Stage::corrupt:
+            if (line != words::game_verification_failed)
+                return;
+            OA_CHECK(!game.demo_downloading);
+            OA_CHECK(site.bodies(demo.path).size() == 2 && !fs::exists(folder));
+            way(setup::How::demo);
+            stage = Stage::retry;
+            return;
+        case Stage::retry:
+            if (!game.demo_ready)
+                return;
+            click(scene, frame, setup::next_id);
+            stage = Stage::play;
+            return;
+        default:
+            return;
+        }
+    }
+
+    /// A demo that cannot come says why, and a folder can be located instead.
+    void refused(
+        const setup::Model& model, const setup::Scene& scene, const kit::Frame& frame, auto way
+    ) {
+        const auto& game = model.games.front();
+        if (visit == Visit::located) {
+            if (stage == Stage::offer) {
+                way(setup::How::locate);
+                stage = Stage::local;
+            } else if (stage == Stage::local && picks.size() == 1) {
+                OA_CHECK(!game.problem.empty() && game.folder.empty());
+                way(setup::How::locate);
+                stage = Stage::retry;
+            } else if (stage == Stage::retry && picks.size() == 2) {
+                OA_CHECK(game.problem.empty() && game.how == setup::How::locate);
+                OA_CHECK(setup::games_ready(model));
+                click(scene, frame, setup::next_id);
+                stage = Stage::play;
+            }
+            return;
+        }
+        if (stage == Stage::offer) {
+            way(setup::How::demo);
+            stage = Stage::challenge;
+        } else if (stage == Stage::challenge) {
+            const auto reason =
+                visit == Visit::offline ? words::game_unavailable : words::game_downloads_off;
+            if (game.demo_line != reason)
+                return;
+            OA_CHECK(!game.demo_downloading && !setup::games_ready(model));
+            way(setup::How::locate);
+            stage = Stage::local;
+        } else if (stage == Stage::local && picks.size() == 1) {
+            // The closed picker changes nothing.
+            OA_CHECK(picks.front() == PickKind::game_folder && game.how == setup::How::demo);
+            stage = Stage::leave;
+            click(scene, frame, setup::skip_id);
+        }
     }
 };
+
+/// Makes a folder that holds the archive and the files Total Annihilation needs.
+fs::path playable_folder(const fs::path& folder) {
+    std::vector<oa::HpiWriteFile> files;
+    for (const auto& needed : oa::platform::total_annihilation().required_files) {
+        const std::string folder_name(needed.directory);
+        files.push_back(
+            {(folder_name.empty() ? "" : folder_name + "/") + std::string(needed.name), {'a'}}
+        );
+    }
+    const auto archive = oa::write_hpi(files);
+    fs::create_directories(folder);
+    std::ofstream(folder / "totala1.hpi", std::ios::binary)
+        .write(
+            reinterpret_cast<const char*>(archive.data()),
+            static_cast<std::streamsize>(archive.size())
+        );
+    return folder;
+}
+
+/// Records every file of the base game as copied, as a finished copy does.
+void write_whole_copy(const fs::path& player) {
+    const auto* base = oa::data::content_bundles::find_bundle("totala");
+    OA_CHECK(base != nullptr);
+    ContentRecord record;
+    record.bundle_id = base->id;
+    for (const auto& file : base->files)
+        record.files.push_back({.copy_name = std::string(file.copy_name), .size = file.size});
+    const auto place =
+        bundle_folder(player, *base) / oa::data::content_bundles::content_record_name;
+    OA_CHECK(write_content_record(place, record, nullptr));
+}
+
+/// Asks whether a player's own start opens the setup, away from the
+/// driver this test draws with.
+bool starts_with_setup(const Options& options) {
+    const char* ci = SDL_getenv("CI");
+    const std::string kept = ci ? ci : "";
+    SDL_unsetenv_unsafe("CI");
+    OA_CHECK(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "x11", SDL_HINT_OVERRIDE));
+    const bool due = setup_before_game_due(options, true);
+    OA_CHECK(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE));
+    if (ci)
+        SDL_setenv_unsafe("CI", kept.c_str(), 1);
+    return due;
+}
 
 /// Opens a fresh window session without sharing the last visit's cache.
 void visit_window(
@@ -323,8 +482,12 @@ void visit_window(
                static_cast<uint32_t>(GameFilesCapability::shared_documents);
     };
     hooks.show_picker = [](void* context, PickKind kind, PickerDone done, void* data) {
-        static_cast<Walk*>(context)->picks.push_back(kind);
-        done(data, {}, false, nullptr);
+        auto& visited = *static_cast<Walk*>(context);
+        std::vector<std::string> paths;
+        if (visited.picks.size() < visited.answers.size())
+            paths.push_back(oa::platform::path_to_utf8(visited.answers[visited.picks.size()]));
+        visited.picks.push_back(kind);
+        done(data, paths, false, nullptr);
     };
     set_game_files_hooks(hooks);
     const auto* local = visit == Visit::ordinary_check ? nullptr : &source;
@@ -337,7 +500,18 @@ void visit_window(
         options.preferences_file = site.preferences;
         options.user_folder = site.player;
         options.data_dir = site.data;
+        // An automated start is given no local registry, so its demo stays off.
+        LibraryDemoDownload demos(
+            options, options.unattended || options.headless_check ? nullptr : local
+        );
         SetupDisplay display{window, renderer};
+        display.demos = &demos;
+        if (visit == Visit::located) {
+            options.check_setup_window = false;
+            display.entry = SetupEntry::first_start;
+            walk.answers = {site.root, playable_folder(site.root / "installed")};
+            OA_CHECK(starts_with_setup(options));
+        }
         display.check = {
             &walk,
             [](void* context,
@@ -352,12 +526,33 @@ void visit_window(
         const auto end = run_setup_before_game(options, display, true, {});
         if (options.unattended || options.headless_check || visit == Visit::ordinary_check)
             OA_CHECK(site.server.requests().empty());
-        if (visit == Visit::copy || visit == Visit::ordinary_check) {
+        if (visit == Visit::located) {
+            // Its own start then plays the folder, and goes on at online features.
+            OA_CHECK(end == SetupBefore::located && walk.stage == Stage::play);
+            OA_CHECK(!setup_copied_this_start() && !starts_with_setup(options));
+            OA_CHECK(setup_menu_step() == setup::Step::online);
+            OA_CHECK(setup_menu_walk() == setup::Walk::welcome);
+            // A window closed over the Library's setup closes the game under it.
+            display.entry = SetupEntry::install;
+            SDL_Event close{};
+            close.type = SDL_EVENT_QUIT;
+            OA_CHECK(SDL_PushEvent(&close));
+            OA_CHECK(run_setup_before_game(options, display, true, {}) == SetupBefore::quit);
+            OA_CHECK(SDL_HasEvent(SDL_EVENT_QUIT));
+            SDL_FlushEvent(SDL_EVENT_QUIT);
+        } else if (visit == Visit::copy || visit == Visit::ordinary_check) {
             OA_CHECK(end == SetupBefore::copied && setup_copied_this_start());
             OA_CHECK(walk.stage == Stage::play);
+            // The game's own start finds the copy, and shows nothing.
+            display.check = {};
+            display.entry = SetupEntry::game_start;
+            write_whole_copy(site.player);
+            OA_CHECK(run_setup_before_game(options, display, true, {}) == SetupBefore::not_run);
+            OA_CHECK(setup_menu_step() == setup::Step::online);
+            OA_CHECK(setup_menu_walk() == setup::Walk::setup);
         } else if (visit == Visit::install) {
             OA_CHECK(end == SetupBefore::copied && setup_copied_this_start());
-            OA_CHECK(setup_menu_step() == setup::Step::online && walk.stage == Stage::retry);
+            OA_CHECK(setup_menu_step() == setup::Step::online && walk.stage == Stage::play);
         } else {
             OA_CHECK(end == (visit == Visit::skip ? SetupBefore::skipped : SetupBefore::quit));
             OA_CHECK(!setup_copied_this_start() && walk.stage == Stage::leave);
@@ -430,6 +625,7 @@ int main(int argc, char** argv) {
         }
         visit_window(window, renderer, ta, kingdoms, Route::desktop, Visit::copy);
         visit_window(window, renderer, ta, kingdoms, Route::desktop, Visit::ordinary_check);
+        visit_window(window, renderer, ta, kingdoms, Route::desktop, Visit::located);
         visit_window(window, renderer, ta, kingdoms, Route::desktop, Visit::escape);
         visit_window(window, renderer, ta, kingdoms, Route::desktop, Visit::skip);
         visit_window(window, renderer, ta, kingdoms, Route::desktop, Visit::headless);

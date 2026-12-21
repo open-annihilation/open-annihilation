@@ -462,8 +462,12 @@ oa::ui::first_run::Session game_session() {
         {"Battle Tactics", true},
         {"Music", true},
     };
-    session.model.sources.push_back(std::move(source));
-    session.model.source = 0;
+    oa::ui::first_run::GameOffer& game = session.model.games.front();
+    game.offered = true;
+    game.title = "Locate Total Annihilation Game Files";
+    game.sources.push_back(std::move(source));
+    game.source = 0;
+    oa::ui::first_run::choose_how(game, oa::ui::first_run::How::copy);
     return session;
 }
 

@@ -4,7 +4,8 @@
 // The first-run setup: whether it shows, and the steps a player walks.
 // A player who already has the game walks the welcome (language, online
 // features, the OA buttons). A player who does not walks the setup: language,
-// the game, copying, then those two. The host fills the model and applies
+// the games, copying, then those two. Installing one more game later walks
+// its game step and copying alone. The host fills the model and applies
 // what the player asks. This module reads no preference, clock or network.
 
 #pragma once
@@ -14,6 +15,7 @@
 #include "oa/ui/kit/input.hpp"
 #include "oa/ui/library/library.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -73,7 +75,7 @@ struct GateFacts {
 /// One step of the setup.
 enum class Step : uint8_t {
     language, ///< the language carousel
-    game,     ///< where the game is, or locate another
+    game,     ///< which games to set up, and where each one is
     copying,  ///< the copy and its check
     online,   ///< online features
     buttons,  ///< the OA buttons over the main menu
@@ -81,17 +83,20 @@ enum class Step : uint8_t {
 
 /// Which walk the step line counts. The welcome is what a player who already
 /// has the game sees, and what SHOW AGAIN runs. The setup is the five steps
-/// a player walks the first time the game is copied.
+/// a player walks the first time a game is set up. The install is the two
+/// steps that set up one more game from the Library.
 enum class Walk : uint8_t {
     welcome, ///< language, online features, the OA buttons
     setup,   ///< language, the game, copying, online features, the OA buttons
+    install, ///< the game and copying
 };
 
 /// What the left footer button does on every step of one walk. The host sets
 /// it for the whole walk. The module does not read the preference.
 enum class Leave : uint8_t {
-    quit, ///< Quit: leave, and do not record the welcome as done
-    skip, ///< Skip: record the welcome as done
+    quit,   ///< Quit: leave, and do not record the welcome as done
+    skip,   ///< Skip: record the welcome as done
+    cancel, ///< Cancel: go back to the running game with nothing set up
 };
 
 /// Where a step sits on its walk's step line, and the catalogue word of its name.
@@ -186,6 +191,38 @@ struct GameSource {
     std::vector<SourceChip> chips{};     ///< what the source holds
 };
 
+/// How a game the game step offers is set up.
+enum class How : uint8_t {
+    locate,  ///< play from the folder it is installed in
+    copy,    ///< copy it from a disc, an installer or a folder
+    demo,    ///< play its demo
+    not_now, ///< leave it out
+};
+
+/// One game the game step offers. The host fills it and keeps it current;
+/// `tick` and `choose_how` change what the player chose.
+struct GameOffer {
+    std::string token{};     ///< its word in automation names, such as "totala"
+    std::string name{};      ///< its name, already the words to show
+    std::string title{};     ///< the step's title when it is the only game offered
+    bool offered{};          ///< the step shows it
+    bool ticked{};           ///< it is to be set up
+    How how{How::not_now};   ///< how; not_now while it is not ticked
+    std::string folder{};    ///< the folder it was located in, as the player reads it
+    std::string problem{};   ///< why the folder the player located was refused, or empty
+    bool ways{};             ///< the step asks how; false leaves only the places to copy from
+    bool copy_asks{};        ///< the copy asks for its place itself, so the step lists none
+    bool demo_offered{};     ///< a demo of it can be played
+    bool demo_downloading{}; ///< the demo is arriving, so its button cancels
+    bool demo_ready{};       ///< the demo is here
+    std::string demo_line{}; ///< the demo's progress, or why it is unavailable
+    int32_t source{-1};      ///< the chosen place to copy from; -1 is none
+    std::vector<GameSource> sources{}; ///< the places it can be copied from
+};
+
+/// The most games the game step offers.
+inline constexpr std::size_t most_games = 2;
+
 /// How far one bundle of a copy has got.
 enum class CopyPhase : uint8_t {
     waiting, ///< not started
@@ -253,11 +290,7 @@ struct Model {
     /// word on every step of the walk.
     Leave leave{Leave::skip};
     std::vector<Card> cards{};                    ///< the carousel, built-in languages then packs
-    int32_t source{-1};                           ///< the chosen source; -1 is none
-    std::vector<GameSource> sources{};            ///< the places the game step lists
-    bool offers_demo_download{};                  ///< the game step can fetch a demo
-    bool downloading_demo{};                      ///< Cancel ends the download
-    std::string demo_download_status{};           ///< progress or why the demo is unavailable
+    std::array<GameOffer, most_games> games{};    ///< the games the game step offers
     CopyView copy{};                              ///< the copying step
     bool controller{};                            ///< a controller is connected, so the hint shows
     bool online_on{true};                         ///< Turn on online features is chosen
@@ -358,6 +391,40 @@ struct Session {
     ListScroll copy_list{};   ///< the copying step's bundles
 };
 
+/// Counts the games the game step offers.
+///
+/// @param model the model
+/// @return how many are offered
+[[nodiscard]] std::size_t offered_games(const Model& model) noexcept;
+
+/// Sets how a game is set up, and ticks it, or unticks it for `not_now`.
+///
+/// @param[in,out] offer the game
+/// @param how how it is set up
+void choose_how(GameOffer& offer, How how) noexcept;
+
+/// Ticks a game or unticks it. A game just ticked is set up the first way
+/// that has all it needs: from the folder it was located in, from the places
+/// found to copy from, or else by locating it.
+///
+/// @param[in,out] offer the game
+/// @param ticked true to set it up
+void tick(GameOffer& offer, bool ticked) noexcept;
+
+/// Tells whether a game has all its chosen way needs: the folder, a place to
+/// copy from, or the demo.
+///
+/// @param offer the game
+/// @return true when it can be set up; false for `not_now`
+[[nodiscard]] bool offer_ready(const GameOffer& offer) noexcept;
+
+/// Tells whether the game step can go on: a game is ticked, and every ticked
+/// game is ready.
+///
+/// @param model the model
+/// @return true when Next takes a press
+[[nodiscard]] bool games_ready(const Model& model) noexcept;
+
 /// What the player asked the host to do.
 enum class Ask : uint8_t {
     none,            ///< the picture may have changed; nothing was asked
@@ -369,18 +436,21 @@ enum class Ask : uint8_t {
     retry_download,  ///< Retry
     choose_on,       ///< Turn on online features
     choose_off,      ///< Not now
-    locate,          ///< Locate another…
+    tick_game,       ///< a game was ticked or unticked; the model already says which
+    choose_how,      ///< a way to set a game up was pressed; the host applies it
+    locate,          ///< Locate another…, for one game's places
     pause_copy,      ///< Pause, or continue a paused copy
     cancel_copy,     ///< Cancel the copy and return to the game step
-    quit,            ///< Quit, leaving the game uncopied
+    quit,            ///< Quit or Cancel, leaving the games as they are
 };
 
 /// What a key, a pointer or a tick did.
 struct Outcome {
-    Ask ask{Ask::none}; ///< what the host should do
-    int32_t index{-1};  ///< the card, when ask is pick
-    bool redraw{};      ///< what the screen draws changed
-    bool pass{};        ///< the screen did not take it
+    Ask ask{Ask::none};    ///< what the host should do
+    int32_t index{-1};     ///< the card when ask is pick; the game when it is about one
+    How how{How::not_now}; ///< the way pressed, when ask is choose_how
+    bool redraw{};         ///< what the screen draws changed
+    bool pass{};           ///< the screen did not take it
 };
 
 /// A laid-out step.
@@ -414,7 +484,7 @@ struct Scene {
     kit::DisplayList question_list{};
 };
 
-/// The left footer button: Skip, or Quit when the host set Leave::quit.
+/// The left footer button: Skip, Quit or Cancel, as the host set Leave.
 inline constexpr kit::ControlId skip_id = 1;
 /// Back.
 inline constexpr kit::ControlId back_id = 2;
@@ -434,21 +504,47 @@ inline constexpr kit::ControlId on_id = 8;
 inline constexpr kit::ControlId off_id = 9;
 /// Start playing.
 inline constexpr kit::ControlId start_id = 10;
-/// Locate another…
+/// Locate another…, for the first game. `another_id` numbers each game's.
 inline constexpr kit::ControlId locate_id = 11;
 /// Choose another place, on the question a changed install asks.
 inline constexpr kit::ControlId changed_choose_id = 12;
-/// That question's Quit, or Skip when the host set Leave::skip.
+/// That question's Quit, Skip or Cancel, as the host set Leave.
 inline constexpr kit::ControlId changed_leave_id = 13;
 /// That question's text, which takes no press and which automation reads.
 inline constexpr kit::ControlId changed_text_id = 14;
 /// The language cards, one stop. Tab leaves the group; the arrows move
 /// inside it. Card n is still card_id + n.
 inline constexpr kit::ControlId language_cards_id = 15;
+/// The first game's tick. Game n's is tick_id + n.
+inline constexpr kit::ControlId tick_id = 16;
+/// Locate another…, for the second game.
+inline constexpr kit::ControlId second_locate_id = 18;
 /// The first language card. Card n is card_id + n.
 inline constexpr kit::ControlId card_id = 20;
-/// The first source row. Source n is source_id + n.
+/// The first source row. Source n is source_id + n, counted over the places
+/// of every game that lists them, in the games' order.
 inline constexpr kit::ControlId source_id = 40;
+/// The first game's first way. Way h of game n is way_id + n * ways_count + h.
+inline constexpr kit::ControlId way_id = 200;
+/// How many ways a game has, not_now among them.
+inline constexpr int32_t ways_count = 4;
+
+/// Returns the number of a game's Locate another… button.
+///
+/// @param game the game's index in the model
+/// @return the control's number
+[[nodiscard]] constexpr kit::ControlId another_id(std::size_t game) noexcept {
+    return game == 0 ? locate_id : second_locate_id;
+}
+
+/// Returns the number of the button of one way to set a game up.
+///
+/// @param game the game's index in the model
+/// @param how the way
+/// @return the control's number
+[[nodiscard]] constexpr kit::ControlId way_control(std::size_t game, How how) noexcept {
+    return way_id + static_cast<int32_t>(game) * ways_count + static_cast<int32_t>(how);
+}
 
 /// The most changed archives the question names one by one. With more, it
 /// names one fewer and counts the rest, which the game's log names, so the
@@ -466,12 +562,12 @@ inline constexpr std::size_t changed_files_shown = 6;
 /// copy and that nothing was copied, and asks where to go next. Past
 /// changed_files_shown archives the rest are counted in one line.
 /// Choose another place, marked and in the accent, goes back to the game
-/// step, and so do Escape and No; the walk's Quit or Skip is beside it. Its
+/// step, and so do Escape and No; the walk's Quit, Skip or Cancel is beside it. Its
 /// words are in the language shown.
 ///
 /// @param model the walk's leave word and the copy's changed archives
 /// @param size_class the class the question is laid out at
-/// @return the question; its buttons are Choose another place, then Quit or Skip
+/// @return the question; its buttons are Choose another place, then the walk's leave word
 [[nodiscard]] kit::Question changed_question(const Model& model, kit::SizeClass size_class);
 
 /// Tells whether a download is running, so Next stays disabled.
@@ -557,6 +653,8 @@ enum class PointerKind : uint8_t {
 
 /// Takes a key. Escape does nothing on the language step, goes back on the
 /// game step and the online step, and cancels a copy that is still running.
+/// On the game step of an install, which has no step before it, Escape is
+/// Cancel.
 /// On the buttons step Escape and Enter finish the walk. While a list of the
 /// game or copying step does not fit, Page Up, Page Down, Home and End
 /// scroll it, and on the copying step Up and Down do too.

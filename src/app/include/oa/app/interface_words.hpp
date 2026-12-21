@@ -760,6 +760,11 @@ inline constexpr std::string_view interface_words[] = {
     "yard open",
     "clearing its yard",
     "carried",
+    "Locate Total Annihilation: Kingdoms Game Files",
+    "Choose the Total Annihilation folder",
+    "Choose the Kingdoms folder",
+    "Choose a playable Total Annihilation installation.",
+    "Choose a Kingdoms installation with a readable data.hpi.",
 };
 
 } // namespace oa::app

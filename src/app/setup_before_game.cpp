@@ -10,6 +10,11 @@
 
 #include "oa/app/setup_before_game.hpp"
 
+#include "device_events.hpp"
+#include "setup_script.hpp"
+#include "game_files_paint.hpp"
+#include "game_locate.hpp"
+#include "library_demo_download.hpp"
 #include "oa/app/shell/render_host.hpp"
 #include "window_pixels.hpp"
 
@@ -47,6 +52,7 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -89,22 +95,6 @@ namespace text_font = oa::platform::text_font;
 
 /// How many places the game step lists. More than this would run off the step.
 constexpr int32_t kMostSources = 4;
-
-/// Which reader a remembered place uses.
-enum class SourceKind : uint8_t {
-    folder,  ///< a folder of game files
-    windows, ///< the Windows installer
-    macos,   ///< the macOS package
-    disc,    ///< the disk image
-    fixture, ///< the check's small install
-};
-
-/// A place the game step offered, so the copy can open it again.
-struct Remembered {
-    std::string token{}; ///< the path, as the row keeps it
-    SourceKind kind{SourceKind::folder};
-    fs::path path{};
-};
 
 /// What this start tells the menu welcome.
 struct Resume {
@@ -159,8 +149,8 @@ Resume& resume_state() {
     return state;
 }
 
-std::vector<Remembered>& remembered_sources() {
-    static std::vector<Remembered> sources;
+std::vector<CopyPlace>& remembered_sources() {
+    static std::vector<CopyPlace> sources;
     return sources;
 }
 
@@ -308,36 +298,23 @@ std::string bundle_name(std::span<const bundles::Bundle> table, std::string_view
     return std::string(id);
 }
 
-/// Fills a row from a description. A place with no matched file is not listed,
-/// and a bundle the place lacks is not a chip. The check's install uses this.
-/// The machine's list is gathered and ranked by fill_sources.
+/// Makes a place's row: its name, its size and a chip for each bundle it holds.
 ///
-/// @param[in,out] model the game step
-/// @param[in,out] memory the places already listed, so a scan can keep its own
+/// @param token the path the row is known by
 /// @param path the place
-/// @param kind which reader
-/// @param mark the badge
 /// @param detail the line under the title
+/// @param mark the badge
 /// @param described what the place holds
 /// @param table the table the description was made from
-/// @return true when the row was added
-bool add_described(
-    first_run::Model& model,
-    std::vector<Remembered>& memory,
+/// @return the row
+first_run::GameSource source_row(
+    const std::string& token,
     const fs::path& path,
-    SourceKind kind,
-    first_run::SourceMark mark,
     std::string detail,
+    first_run::SourceMark mark,
     const SourceDescription& described,
     std::span<const bundles::Bundle> table
 ) {
-    if (described.bundles.empty() || static_cast<int32_t>(model.sources.size()) >= kMostSources)
-        return false;
-    const std::string token = path_to_utf8(path);
-    for (const Remembered& held : memory) {
-        if (held.token == token)
-            return false;
-    }
     first_run::GameSource row;
     row.token = token;
     row.title =
@@ -352,15 +329,48 @@ bool add_described(
         chip.id = id;
         row.chips.push_back(std::move(chip));
     }
-    memory.push_back(Remembered{token, kind, path});
-    model.sources.push_back(std::move(row));
+    return row;
+}
+
+/// Lists a described place. A place with no matched file is not listed,
+/// and a bundle the place lacks is not a chip. The check's install uses this.
+/// The machine's list is gathered and ranked by setup_gather_totala.
+///
+/// @param[in,out] offer the game, with its places
+/// @param[in,out] memory the places already listed, so a scan can keep its own
+/// @param path the place
+/// @param kind which reader
+/// @param mark the badge
+/// @param detail the line under the title
+/// @param described what the place holds
+/// @param table the table the description was made from
+/// @return true when the row was added
+bool add_described(
+    first_run::GameOffer& offer,
+    std::vector<CopyPlace>& memory,
+    const fs::path& path,
+    PlaceKind kind,
+    first_run::SourceMark mark,
+    std::string detail,
+    const SourceDescription& described,
+    std::span<const bundles::Bundle> table
+) {
+    if (described.bundles.empty() || static_cast<int32_t>(offer.sources.size()) >= kMostSources)
+        return false;
+    const std::string token = path_to_utf8(path);
+    for (const CopyPlace& held : memory) {
+        if (held.token == token)
+            return false;
+    }
+    memory.push_back(CopyPlace{token, kind, path});
+    offer.sources.push_back(source_row(token, path, std::move(detail), mark, described, table));
     return true;
 }
 
 /// One place gathered before the list is ranked.
 struct HeldSource {
     first_run::GameSource row{};   ///< the row
-    Remembered remembered{};       ///< how the copy opens it
+    CopyPlace remembered{};        ///< how the copy opens it
     installs::SetupSource facts{}; ///< what the rank reads
 };
 
@@ -492,13 +502,13 @@ void gather_installer(
     const bundles::Installer* installer = bundles::find_installer(static_cast<uint64_t>(size));
     if (installer == nullptr)
         return;
-    SourceKind kind = SourceKind::windows;
+    PlaceKind kind = PlaceKind::windows;
     first_run::SourceMark mark = first_run::SourceMark::gog;
     if (installer->kind == bundles::InstallerKind::macos) {
-        kind = SourceKind::macos;
+        kind = PlaceKind::macos;
         mark = first_run::SourceMark::package;
     } else if (installer->kind == bundles::InstallerKind::older_mac) {
-        kind = SourceKind::disc;
+        kind = PlaceKind::disc;
         mark = first_run::SourceMark::disc;
     }
     const std::span<const bundles::Bundle> table = bundles::bundles();
@@ -507,20 +517,9 @@ void gather_installer(
     if (!describe_published_installer(file, described, &error) || described.bundles.empty())
         return;
     HeldSource held;
-    held.row.token = token;
-    held.row.title =
-        file.filename().empty() ? std::string("Total Annihilation") : path_to_utf8(file.filename());
-    held.row.detail = shortened_path(home, file.parent_path());
-    held.row.mark = mark;
-    held.row.footnote = bytes_text(described.bytes_to_copy);
-    for (const std::string& id : described.bundles) {
-        first_run::SourceChip chip;
-        chip.name = bundle_name(table, id);
-        chip.held = true;
-        chip.id = id;
-        held.row.chips.push_back(std::move(chip));
-    }
-    held.remembered = Remembered{token, kind, file};
+    held.row =
+        source_row(token, file, shortened_path(home, file.parent_path()), mark, described, table);
+    held.remembered = CopyPlace{token, kind, file};
     held.facts = rank_facts(token, installs::SetupPlace::installer, described, table);
     found.push_back(std::move(held));
 }
@@ -556,21 +555,11 @@ void gather_folder(
     if (!describe_source(source, table, described, &error) || described.bundles.empty())
         return;
     HeldSource held;
-    held.row.token = token;
-    held.row.title = folder.filename().empty() ? std::string("Total Annihilation")
-                                               : path_to_utf8(folder.filename());
-    held.row.detail = shortened_path(home, folder);
-    held.row.mark = first_run::SourceMark::folder;
+    held.row = source_row(
+        token, folder, shortened_path(home, folder), first_run::SourceMark::folder, described, table
+    );
     held.row.status = std::move(status);
-    held.row.footnote = bytes_text(described.bytes_to_copy);
-    for (const std::string& id : described.bundles) {
-        first_run::SourceChip chip;
-        chip.name = bundle_name(table, id);
-        chip.held = true;
-        chip.id = id;
-        held.row.chips.push_back(std::move(chip));
-    }
-    held.remembered = Remembered{token, SourceKind::folder, folder};
+    held.remembered = CopyPlace{token, PlaceKind::folder, folder};
     held.facts = rank_facts(token, installs::SetupPlace::installation, described, table);
     found.push_back(std::move(held));
 }
@@ -610,14 +599,14 @@ void gather_path(
 /// `found` is this function's own list. The match is taken from it, and copied out, before
 /// the function returns.
 ///
-/// @param[in,out] model the game step
+/// @param[in,out] offer the game, with its places
 /// @param[in,out] memory the places already listed; the scan keeps its own
 /// @param found the places
 /// @param select_best true to select the fullest of the places appended
 /// @return true when a place was appended
 bool append_ranked(
-    first_run::Model& model,
-    std::vector<Remembered>& memory,
+    first_run::GameOffer& offer,
+    std::vector<CopyPlace>& memory,
     std::vector<HeldSource> found,
     bool select_best
 ) {
@@ -630,7 +619,7 @@ bool append_ranked(
     bool appended = false;
     int32_t first_added = -1;
     for (const installs::SetupSource& ranked_row : ranked) {
-        if (static_cast<int32_t>(model.sources.size()) >= kMostSources)
+        if (static_cast<int32_t>(offer.sources.size()) >= kMostSources)
             break;
         const HeldSource* match = nullptr;
         for (const HeldSource& held : found) {
@@ -642,124 +631,28 @@ bool append_ranked(
         if (match == nullptr)
             continue;
         bool seen = false;
-        for (const Remembered& remembered : memory) {
+        for (const CopyPlace& remembered : memory) {
             if (remembered.token == match->remembered.token)
                 seen = true;
         }
         if (seen)
             continue;
         if (first_added < 0)
-            first_added = static_cast<int32_t>(model.sources.size());
+            first_added = static_cast<int32_t>(offer.sources.size());
         memory.push_back(match->remembered);
-        model.sources.push_back(match->row);
+        offer.sources.push_back(match->row);
         appended = true;
     }
     if (select_best && first_added >= 0)
-        model.source = first_added;
+        offer.source = first_added;
     return appended;
 }
 
-/// Lists a folder the player just chose. An installation is one row. A folder of loose files,
-/// or one that holds installers, lists those installers instead, and the fullest new row is
-/// selected.
+/// The search for the offered games' files, off the thread that draws the window.
 ///
-/// @param[in,out] model the game step
-/// @param[in,out] memory the places already listed, so a scan can keep its own
-/// @param folder the folder
-/// @param user_folder the player's folder
-/// @param detail unused; the row says the shortened path
-/// @param table unused; the built-in table is read
-/// @param kind unused; a chosen folder is read as a folder
-void add_folder_source(
-    first_run::Model& model,
-    std::vector<Remembered>& memory,
-    const fs::path& folder,
-    const fs::path& user_folder,
-    std::string detail,
-    std::span<const bundles::Bundle> table,
-    SourceKind kind
-) {
-    std::ignore = detail;
-    std::ignore = table;
-    std::ignore = kind;
-    std::vector<HeldSource> found;
-    gather_path(found, folder, user_folder, {}, installs::home_folder());
-    std::ignore = append_ranked(model, memory, std::move(found), true);
-}
-
-/// Lists an installer the player just chose, and selects it.
-///
-/// @param[in,out] model the game step
-/// @param[in,out] memory the places already listed, so a scan can keep its own
-/// @param file the installer
-/// @param user_folder the player's folder
-void add_installer_source(
-    first_run::Model& model,
-    std::vector<Remembered>& memory,
-    const fs::path& file,
-    const fs::path& user_folder
-) {
-    std::vector<HeldSource> found;
-    gather_installer(found, file, user_folder, installs::home_folder());
-    std::ignore = append_ranked(model, memory, std::move(found), true);
-}
-
-/// Lists the places this machine already has, fullest first, and selects that one.
-///
-/// A folder that is not a game installation is not a row. Installer files found directly
-/// inside it are. At most kMostSources rows are kept, after the rank, so the fullest stay.
-/// The scan calls this on its own thread and passes its own list; nothing here touches the
-/// list the game step is drawing.
-///
-/// @param[in,out] model the game step
-/// @param user_folder the player's folder
-/// @param found_install a folder already found; empty when there is none
-/// @param held the scan's own list; null uses the list the game step keeps
-void fill_sources(
-    first_run::Model& model,
-    const fs::path& user_folder,
-    const fs::path& found_install,
-    std::vector<Remembered>* held
-) {
-    std::vector<Remembered>& memory = held != nullptr ? *held : remembered_sources();
-    model.sources.clear();
-    model.source = -1;
-    memory.clear();
-    const fs::path home = installs::home_folder();
-    std::vector<HeldSource> found;
-    if (!found_install.empty())
-        gather_path(found, found_install, user_folder, {}, home);
-    for (const installs::Candidate& candidate :
-         installs::find_candidates(installs::default_search_roots())) {
-        gather_path(
-            found,
-            candidate.folder,
-            user_folder,
-            std::string(installs::source_words(candidate.source, candidate.removable)),
-            home
-        );
-    }
-    std::vector<fs::path> downloads;
-    if (!home.empty())
-        downloads.push_back(home / "Downloads");
-    try {
-        const fs::path documents = preferences::documents_directory();
-        if (!documents.empty())
-            downloads.push_back(documents.parent_path() / "Downloads");
-    } catch (const std::exception&) {
-    }
-    for (const fs::path& folder : downloads)
-        gather_path(found, folder, user_folder, {}, home);
-    std::ignore = append_ranked(model, memory, std::move(found), false);
-    if (!model.sources.empty())
-        model.source = 0;
-}
-
-/// The installer scan, off the thread that draws the window.
-///
-/// The rows land in `model` and `remembered` and are copied onto the setup
-/// only after `done`. The check's window replaces that list with its own
-/// install, so it does not run this scan.
+/// What it finds lands here and is copied onto the setup only after `done`.
+/// The check's window replaces that list with its own install, so it does
+/// not run this search.
 struct SourceScan {
     ~SourceScan() { finish(); }
 
@@ -775,23 +668,41 @@ struct SourceScan {
 
     std::thread worker{};
     std::atomic<bool> done{false};
-    first_run::Model model{};
-    std::vector<Remembered> remembered{};
+    std::vector<GameId> games{};                           ///< the games searched for
+    std::array<first_run::GameOffer, game_count> offers{}; ///< the places found, by game
+    std::array<fs::path, game_count> folders{};            ///< a folder found, by game
+    std::vector<CopyPlace> places{};                       ///< how the copy opens each place
     std::exception_ptr failure{};
     uint32_t began_ms = 0;
     bool started = false;
     bool applied = false;
 };
 
-/// Starts the scan. The caller keeps `scan` until the setup returns.
+/// Starts the search. The caller keeps `scan` until the setup returns.
+///
+/// @param scan the search
+/// @param games the games to look for
+/// @param user_folder the player's folder
+/// @param found_install a folder already found; empty when there is none
 void start_source_scan(
-    SourceScan& scan, const fs::path& user_folder, const fs::path& found_install
+    SourceScan& scan,
+    std::vector<GameId> games,
+    const fs::path& user_folder,
+    const fs::path& found_install
 ) {
     scan.began_ms = oa::platform::tick_ms();
+    scan.games = std::move(games);
     scan.started = true;
     scan.worker = std::thread([&scan, user_folder, found_install] {
         try {
-            fill_sources(scan.model, user_folder, found_install, &scan.remembered);
+            for (const GameId game : scan.games) {
+                const auto at = static_cast<std::size_t>(game);
+                Gathered found{&scan.places, {}};
+                game_row(game).gather(
+                    {.player = user_folder, .found = found_install}, scan.offers[at], found
+                );
+                scan.folders[at] = std::move(found.folder);
+            }
         } catch (...) {
             scan.failure = std::current_exception();
         }
@@ -799,18 +710,328 @@ void start_source_scan(
     });
 }
 
-/// Copies a finished scan onto the game step. False when it is still running.
-bool take_source_scan(SourceScan& scan, first_run::Model& model) {
-    if (!scan.started || scan.applied || !scan.done.load())
-        return false;
-    scan.finish();
-    if (scan.failure)
-        std::rethrow_exception(scan.failure);
-    model.sources = std::move(scan.model.sources);
-    model.source = scan.model.source;
-    remembered_sources() = std::move(scan.remembered);
-    return true;
-}
+/// The games the setup offers: what is chosen for each, and what is set up.
+///
+/// The step's model says what the player sees. This keeps what the model
+/// does not: the folder itself, and how far each game has got.
+class GameSetup {
+  public:
+
+    /// What Next leads to.
+    enum class Onward : uint8_t {
+        stay,     ///< the game step stays: nothing was copied
+        copying,  ///< a copy runs, shown by the copying step
+        finished, ///< every ticked game is set up
+    };
+
+    /// Puts the offered games on the step. One game alone is ticked.
+    ///
+    /// @param options the parsed command line
+    /// @param display the window and the games it offers
+    /// @param user the player's folder
+    /// @param model the step's model, which outlives this
+    GameSetup(
+        const Options& options, const SetupDisplay& display, fs::path user, first_run::Model& model
+    )
+        : options_(options), display_(display), user_(std::move(user)), model_(model) {
+        for (const GameId game : display_.games) {
+            first_run::GameOffer& offer = offer_of(game);
+            offer_game(game, offer);
+            offer.ways = true;
+            if (display_.games.size() == 1)
+                first_run::tick(offer, true);
+        }
+    }
+
+    /// Gives the games their names in the language now shown.
+    void name_games() {
+        for (const GameId game : display_.games)
+            name_game(game, offer_of(game));
+        follow_demos();
+    }
+
+    /// Copies a finished search onto the step.
+    ///
+    /// @param scan the search
+    /// @return false while it is still running
+    bool take(SourceScan& scan) {
+        if (!scan.started || scan.applied || !scan.done.load())
+            return false;
+        scan.finish();
+        if (scan.failure)
+            std::rethrow_exception(scan.failure);
+        remembered_sources() = std::move(scan.places);
+        for (const GameId game : scan.games) {
+            const auto at = static_cast<std::size_t>(game);
+            first_run::GameOffer& offer = offer_of(game);
+            Choice& choice = choices_[at];
+            offer.sources = std::move(scan.offers[at].sources);
+            offer.source = scan.offers[at].source;
+            if (choice.folder.empty() && !scan.folders[at].empty())
+                keep_folder(game, std::move(scan.folders[at]));
+            if (offer.ticked && !choice.made)
+                first_run::tick(offer, true);
+        }
+        return true;
+    }
+
+    /// Asks for a game's folder and plays it from there. A cancel changes nothing.
+    ///
+    /// @param game the game
+    /// @return true when the step changed
+    bool locate(GameId game) {
+        const Located found = locate_game(game, LocateFor::play, request(game));
+        if (found.folder.empty() && found.problem.empty())
+            return false;
+        first_run::GameOffer& offer = offer_of(game);
+        stop_demo(game);
+        first_run::choose_how(offer, first_run::How::locate);
+        choices_[static_cast<std::size_t>(game)].made = true;
+        keep_folder(game, found.folder);
+        offer.problem = found.problem;
+        return true;
+    }
+
+    /// Asks for another place to copy a game from.
+    ///
+    /// @param game the game
+    /// @return true when a place was added
+    bool add_place(GameId game) { return locate_game(game, LocateFor::copy, request(game)).added; }
+
+    /// Takes the way pressed. Locate asks for the folder; the demo starts
+    /// arriving, and the same press cancels it.
+    ///
+    /// @param game the game
+    /// @param how the way
+    /// @return true when the step changed
+    bool choose(GameId game, first_run::How how) {
+        if (how == first_run::How::locate)
+            return locate(game);
+        first_run::GameOffer& offer = offer_of(game);
+        Choice& choice = choices_[static_cast<std::size_t>(game)];
+        const bool stops = offer.how == how && (offer.demo_downloading || choice.demo_wanted);
+        if (how != first_run::How::demo || stops)
+            stop_demo(game);
+        else
+            choice.demo_wanted = !offer.demo_ready;
+        first_run::choose_how(offer, how);
+        choice.made = true;
+        choice.done = false;
+        offer.problem.clear();
+        follow_demos();
+        return true;
+    }
+
+    /// Follows a tick the player changed: a game left out downloads nothing.
+    /// One already set up stays so.
+    ///
+    /// @param game the game
+    void ticked(GameId game) {
+        if (!offer_of(game).ticked)
+            stop_demo(game);
+    }
+
+    /// Starts a demo that waits for its turn, and shows how each has got on.
+    ///
+    /// @return true when the step changed
+    bool follow_demos() {
+        if (display_.demos == nullptr)
+            return false;
+        oa::ui::library::Games rows;
+        bool changed = display_.demos->update(rows);
+        for (const GameId game : display_.games) {
+            const GameRow& row = game_row(game);
+            Choice& choice = choices_[static_cast<std::size_t>(game)];
+            bool busy = false;
+            for (const oa::ui::library::GameRow& line : rows.rows)
+                busy = busy || line.installing;
+            if (choice.demo_wanted && !busy) {
+                choice.demo_wanted = false;
+                display_.demos->press(row.demo);
+                static_cast<void>(display_.demos->update(rows));
+                changed = true;
+            }
+        }
+        for (const GameId game : display_.games) {
+            const GameRow& row = game_row(game);
+            first_run::GameOffer& offer = offer_of(game);
+            const first_run::GameOffer before = offer;
+            show_demo(rows.rows[static_cast<std::size_t>(row.demo)], *row.demo_files, offer);
+            changed = changed || before.demo_line != offer.demo_line ||
+                      before.demo_downloading != offer.demo_downloading ||
+                      before.demo_ready != offer.demo_ready || !before.demo_offered;
+        }
+        return changed;
+    }
+
+    /// Reports whether a demo is arriving.
+    ///
+    /// @return true while one is
+    [[nodiscard]] bool downloading() const {
+        return std::any_of(model_.games.begin(), model_.games.end(), [](const auto& offer) {
+            return offer.demo_downloading;
+        });
+    }
+
+    /// Stops the demo that is arriving, and forgets one that waits.
+    ///
+    /// @return true when there was one
+    bool stop_demos() {
+        bool stopped = false;
+        for (const GameId game : display_.games)
+            stopped = stop_demo(game) || stopped;
+        return stopped;
+    }
+
+    /// Sets up every ticked game: a located folder is kept, a demo is already
+    /// here, and the copies run one after the other.
+    ///
+    /// @return what the setup shows next
+    Onward begin() {
+        if (!first_run::games_ready(model_))
+            return Onward::stay;
+        copies_.clear();
+        for (const GameId game : display_.games) {
+            const first_run::GameOffer& offer = offer_of(game);
+            Choice& choice = choices_[static_cast<std::size_t>(game)];
+            if (!offer.ticked || choice.done)
+                continue;
+            if (offer.how == first_run::How::copy) {
+                copies_.push_back(game);
+                continue;
+            }
+            if (offer.how == first_run::How::locate)
+                remember_located(game, options_, choice.folder, true);
+            settle(game, offer.how != first_run::How::locate);
+        }
+        return copy_next();
+    }
+
+    /// Takes the copy the copying step finished, and starts the next.
+    ///
+    /// @return what the setup shows next
+    Onward copied() {
+        if (copies_.empty())
+            return Onward::finished;
+        settle(copies_.front(), true);
+        copies_.erase(copies_.begin());
+        return copy_next();
+    }
+
+    /// Reports how a finished setup ended.
+    ///
+    /// @return copied when a copy or a demo was made, else located
+    [[nodiscard]] SetupBefore end() const noexcept {
+        return copied_ ? SetupBefore::copied : SetupBefore::located;
+    }
+
+  private:
+
+    /// What the setup keeps of one game beside the step's model.
+    struct Choice {
+        fs::path folder{};  ///< the folder it was located in
+        bool made{};        ///< the player chose how, so a search leaves it alone
+        bool demo_wanted{}; ///< its demo starts once no other is arriving
+        bool done{};        ///< it is set up
+    };
+
+    first_run::GameOffer& offer_of(GameId game) {
+        return model_.games[static_cast<std::size_t>(game)];
+    }
+
+    LocateRequest request(GameId game) {
+        return {
+            .options = &options_,
+            .window = display_.window,
+            .player = user_,
+            .current = choices_[static_cast<std::size_t>(game)].folder,
+            .offer = &offer_of(game)
+        };
+    }
+
+    void keep_folder(GameId game, fs::path folder) {
+        offer_of(game).folder = shortened_path(installs::home_folder(), folder);
+        Choice& choice = choices_[static_cast<std::size_t>(game)];
+        choice.folder = std::move(folder);
+        choice.done = false;
+    }
+
+    bool stop_demo(GameId game) {
+        Choice& choice = choices_[static_cast<std::size_t>(game)];
+        const bool waited = std::exchange(choice.demo_wanted, false);
+        if (display_.demos == nullptr || !offer_of(game).demo_downloading)
+            return waited;
+        display_.demos->press(game_row(game).demo);
+        static_cast<void>(follow_demos());
+        return true;
+    }
+
+    /// Marks a game set up. Its folder shows if the step comes back for another.
+    void settle(GameId game, bool copied) {
+        const GameRow& row = game_row(game);
+        copied_ = copied_ || copied;
+        if (row.menu_steps) {
+            resume_state().continue_setup = true;
+            resume_state().copied = resume_state().copied || copied;
+        }
+        if (copied) {
+            keep_folder(game, user_);
+            first_run::choose_how(offer_of(game), first_run::How::locate);
+        }
+        choices_[static_cast<std::size_t>(game)].done = true;
+    }
+
+    Onward copy_next() {
+        while (!copies_.empty()) {
+            const GameId game = copies_.front();
+            const CopyStart start = game_row(game).copy(
+                {.options = &options_,
+                 .window = display_.window,
+                 .player = user_,
+                 .offer = &offer_of(game)}
+            );
+            if (start == CopyStart::running)
+                return Onward::copying;
+            if (start == CopyStart::failed) {
+                copies_.clear();
+                return Onward::stay;
+            }
+            settle(game, true);
+            copies_.erase(copies_.begin());
+        }
+        return Onward::finished;
+    }
+
+    /// Fills the demo's line of an offer from its Library row.
+    static void show_demo(
+        const oa::ui::library::GameRow& row, const DemoRelease& files, first_run::GameOffer& offer
+    ) {
+        offer.demo_offered = true;
+        offer.demo_ready = row.installed;
+        offer.demo_downloading = row.installing;
+        if (row.installed)
+            offer.demo_line.clear();
+        else if (!row.error.empty())
+            offer.demo_line = row.error;
+        else if (!row.installing)
+            offer.demo_line = "Core Prime · " + bytes_text(files.installer_size);
+        else if (!row.status.empty())
+            offer.demo_line =
+                row.verification.empty() ? row.status : row.status + " " + row.verification;
+        else if (row.percent >= 0)
+            offer.demo_line = std::to_string(row.percent) + "%";
+        else
+            offer.demo_line = std::string(languages::interface_text("Downloading"));
+    }
+
+    const Options& options_;
+    const SetupDisplay& display_;
+    fs::path user_;
+    first_run::Model& model_;
+    std::array<Choice, game_count> choices_{};
+    std::vector<GameId> copies_{}; ///< the copies not finished, in turn
+    bool copied_{};                ///< a copy or a demo was made
+};
 
 /// Scans still running when the setup ends. They finish after the menu is up,
 /// and are joined when the process leaves, so Skip does not wait for them.
@@ -858,7 +1079,6 @@ struct LanguageOffers {
     fs::path preferences_path{};
     std::unique_ptr<content::Service> service{};
     std::unique_ptr<content::Downloads> downloads{};
-    std::unique_ptr<content::DemoDownload> demo{};
     uint64_t seen_catalogue{0};
     uint64_t seen_downloads{0};
     bool filled{false};
@@ -923,6 +1143,24 @@ bool keep_language_pack(
     return true;
 }
 
+/// Reads the preferences the setup's steps show and change.
+///
+/// @param options the parsed command line
+/// @return the preferences, with no catalogue opened
+LanguageOffers read_setup_preferences(const Options& options) {
+    LanguageOffers offers;
+    try {
+        offers.preferences_path = preference_file(options.preferences_file);
+        std::error_code io_error;
+        if (fs::exists(offers.preferences_path, io_error) && !io_error)
+            offers.values = preferences::load(offers.preferences_path);
+    } catch (const std::exception& caught) {
+        std::cerr << "open-annihilation: the setup could not read preferences: " << caught.what()
+                  << '\n';
+    }
+    return offers;
+}
+
 /// Opens the cached catalogues and the download queue. A check does not refresh.
 ///
 /// @param options the parsed command line
@@ -936,16 +1174,7 @@ LanguageOffers open_language_offers(
     std::string language_tag,
     const content::DemoSource* local
 ) {
-    LanguageOffers offers;
-    try {
-        offers.preferences_path = preference_file(options.preferences_file);
-        std::error_code io_error;
-        if (fs::exists(offers.preferences_path, io_error) && !io_error)
-            offers.values = preferences::load(offers.preferences_path);
-    } catch (const std::exception& caught) {
-        std::cerr << "open-annihilation: the setup could not read preferences: " << caught.what()
-                  << '\n';
-    }
+    LanguageOffers offers = read_setup_preferences(options);
 
     content::ServiceOptions service_options;
     if (options.data_dir) {
@@ -972,19 +1201,6 @@ LanguageOffers open_language_offers(
     try {
         offers.service = std::make_unique<content::Service>(std::move(service_options));
         offers.service->start();
-        if (refresh && !data_folder.empty()) {
-            content::DownloadsOptions downloads;
-            downloads.data_folder = data_folder;
-            downloads.clock = source.clock;
-            offers.demo = std::make_unique<content::DemoDownload>(
-                *offers.service,
-                downloads,
-                user,
-                offers.preferences_path,
-                source.totala,
-                source.registry
-            );
-        }
     } catch (const std::exception& caught) {
         std::cerr << "open-annihilation: the setup could not read the catalogue: " << caught.what()
                   << '\n';
@@ -1633,18 +1849,18 @@ void apply_check(first_run::CopyView& view, const ContentCheck& check, bool fini
 }
 
 /// Opens the chosen place.
-std::unique_ptr<ContentSource> open_source(const Remembered& remembered) {
+std::unique_ptr<ContentSource> open_source(const CopyPlace& remembered) {
     const std::span<const bundles::Bundle> table =
-        remembered.kind == SourceKind::fixture ? copy_check_bundles() : bundles::bundles();
+        remembered.kind == PlaceKind::fixture ? copy_check_bundles() : bundles::bundles();
     switch (remembered.kind) {
-    case SourceKind::folder:
-    case SourceKind::fixture:
+    case PlaceKind::folder:
+    case PlaceKind::fixture:
         return std::make_unique<FolderContentSource>(remembered.path, table);
-    case SourceKind::windows:
+    case PlaceKind::windows:
         return std::make_unique<WindowsInstallerSource>(remembered.path, table);
-    case SourceKind::macos:
+    case PlaceKind::macos:
         return std::make_unique<MacosInstallerSource>(remembered.path, table, true);
-    case SourceKind::disc:
+    case PlaceKind::disc:
         return std::make_unique<DiskImageContentSource>(
             remembered.path, table, DiskImageOptions{true}
         );
@@ -1657,8 +1873,8 @@ void release_picked_sources() {
     const GameFilesHooks& hooks = game_files_hooks();
     if (hooks.release_source == nullptr)
         return;
-    for (const Remembered& remembered : remembered_sources()) {
-        if (remembered.kind == SourceKind::fixture)
+    for (const CopyPlace& remembered : remembered_sources()) {
+        if (remembered.kind == PlaceKind::fixture)
             continue;
         const std::string path = path_to_utf8(remembered.path);
         hooks.release_source(hooks.context, path.c_str());
@@ -1816,49 +2032,6 @@ kit::Point point_of(float x, float y, const kit::Frame& frame) {
     };
 }
 
-struct PickWait {
-    bool done{false};
-    bool quit{false};
-    std::vector<std::string> paths{};
-    std::string error{};
-};
-
-void picker_done(void* userdata, const std::vector<std::string>& paths, bool, const char* error) {
-    auto* wait = static_cast<PickWait*>(userdata);
-    wait->paths = paths;
-    if (error != nullptr)
-        wait->error = error;
-    wait->done = true;
-}
-
-void SDLCALL folder_done(void* userdata, const char* const* filelist, int) {
-    auto* wait = static_cast<PickWait*>(userdata);
-    if (filelist == nullptr) {
-        const char* error = SDL_GetError();
-        if (error != nullptr && error[0] != '\0')
-            wait->error = error;
-    } else if (filelist[0] != nullptr) {
-        wait->paths.emplace_back(filelist[0]);
-    }
-    wait->done = true;
-}
-
-/// Pumps until the picker answers. A quit is pushed back for the setup.
-bool pump_until_picked(PickWait& wait) {
-    while (!wait.done) {
-        SDL_Event event;
-        if (!SDL_WaitEventTimeout(&event, 50))
-            continue;
-        if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
-            wait.quit = true;
-            wait.done = true;
-            SDL_PushEvent(&event);
-            break;
-        }
-    }
-    return !wait.quit && !wait.paths.empty() && wait.error.empty();
-}
-
 /// Writes the check's small files under `folder`, one path piece at a time.
 bool write_fixture(const fs::path& folder) {
     for (const CopyCheckFile& file : copy_check_files()) {
@@ -1893,6 +2066,9 @@ bool setup_due(const Options& options, bool mount_copy) {
     if (options.check_setup_window && !options.check_first_run)
         return true;
     if (!mount_copy || options.game_dir_named || options.check_first_run)
+        return false;
+    // A folder the setup located is played where it is.
+    if (setup_located(GameId::totala, options))
         return false;
     if (options.unattended || options.headless_check || options.benchmark_frames.has_value() ||
         !options.stage_file.empty() || options.remote_controlled)
@@ -2186,7 +2362,9 @@ void drive_setup_window_check(
         setup_check_expect(
             session.model.step == first_run::Step::game, "the game step did not show"
         );
-        setup_check_expect(session.model.source == 0, "the check's install was not chosen");
+        setup_check_expect(
+            session.model.games.front().source == 0, "the check's install was not chosen"
+        );
         setup_check_expect(
             scene.title_text == "Spieldateien von Total Annihilation suchen",
             "the game step's title is not German"
@@ -2245,6 +2423,131 @@ void drive_setup_window_check(
     }
 }
 
+/// Drives the setup window with a script's input events, and prints what it shows.
+///
+/// The events go through SDL's queue as a device's do, one a pass, and only
+/// while the setup waits for the player. The places Locate asks for are the
+/// script's answers, given where a platform's own picker gives them.
+class ScriptedWalk {
+  public:
+
+    /// Takes the script's place for the platform's picker while the window is open.
+    ///
+    /// @param display the window and the script; no script does nothing
+    explicit ScriptedWalk(const SetupDisplay& display) : script_(display.script) {
+        if (script_ == nullptr)
+            return;
+        placement_ = {
+            display.window,
+            display.renderer,
+            SDL_GetWindowID(display.window),
+            SDL_GetWindowPixelDensity(display.window)
+        };
+        maker_.emplace(placement_, automation::HeldDevices{}, 0, 0);
+        for (const automation::InputEvent& event : script_->events)
+            if (!maker_->make(event, 1, false))
+                throw std::runtime_error("Cannot place a setup event");
+        held_ = game_files_hooks();
+        GameFilesHooks hooks;
+        hooks.context = this;
+        hooks.show_picker = answer;
+        set_game_files_hooks(hooks);
+    }
+
+    ScriptedWalk(const ScriptedWalk&) = delete;
+    ScriptedWalk& operator=(const ScriptedWalk&) = delete;
+
+    ~ScriptedWalk() {
+        if (script_ != nullptr)
+            set_game_files_hooks(held_);
+    }
+
+    /// Reports the step when it changed, and gives the next event.
+    ///
+    /// @param session the setup
+    /// @param scene what is laid out
+    /// @param pixels what was drawn last
+    /// @param waits the setup waits for the player
+    void pass(
+        const first_run::Session& session,
+        const first_run::Scene& scene,
+        const paint::Canvas& pixels,
+        bool waits
+    ) {
+        report(session, scene);
+        drawn_ = &pixels;
+        if (!waits)
+            return;
+        if (next_ < maker_->steps().size()) {
+            SDL_Event event = maker_->steps()[next_++].event;
+            SDL_PushEvent(&event);
+        } else if (++idle_ > most_idle_passes)
+            throw std::runtime_error("the setup's input events ended before the setup did");
+    }
+
+    /// Writes the picture of the last step drawn.
+    void finish() const {
+        std::string error;
+        if (!script_->snapshot.empty() && drawn_ != nullptr &&
+            !write_game_files_png(script_->snapshot, *drawn_, &error))
+            throw std::runtime_error(error);
+    }
+
+  private:
+
+    /// The passes the setup may wait after the last event, which is not yet
+    /// handled on the pass that gives it.
+    static constexpr int most_idle_passes = 30;
+
+    static void answer(void* context, PickKind, PickerDone done, void* data) {
+        auto& walk = *static_cast<ScriptedWalk*>(context);
+        std::vector<std::string> paths;
+        if (walk.answered_ < walk.script_->locate.size())
+            paths.push_back(path_to_utf8(walk.script_->locate[walk.answered_++]));
+        done(data, paths, false, nullptr);
+    }
+
+    /// Prints the step, the focused control and each game's row, once a change.
+    void report(const first_run::Session& session, const first_run::Scene& scene) {
+        const first_run::Model& model = session.model;
+        const first_run::StepPlace place = first_run::step_place(model.step, model.walk);
+        std::string text = "OA setup " + std::string(first_run::step_token(model.step)) + " " +
+                           std::to_string(place.index) + " of " + std::to_string(place.count);
+        if (model.step == first_run::Step::game) {
+            for (const first_run::GameOffer& offer : model.games) {
+                if (!offer.offered)
+                    continue;
+                constexpr std::array<std::string_view, first_run::ways_count> ways{
+                    "locate", "copy", "demo", "not-now"
+                };
+                text += "\nOA setup game " + offer.token + " " +
+                        std::string(ways[static_cast<std::size_t>(offer.how)]) +
+                        (first_run::offer_ready(offer) ? " ready" : "");
+            }
+        }
+        if (text != reported_) {
+            reported_ = text;
+            std::cout << text << std::endl;
+        }
+        const kit::Control* focused = kit::control_of(scene.list, session.interaction.focused);
+        if (focused != nullptr && focused->name != focused_) {
+            focused_ = focused->name;
+            std::cout << "OA setup focus " << focused_ << std::endl;
+        }
+    }
+
+    const SetupScript* script_{};
+    automation::WindowPlacement placement_{};
+    std::optional<automation::StepMaker> maker_{};
+    GameFilesHooks held_{};
+    std::size_t next_{};
+    std::size_t answered_{};
+    int idle_{};
+    const paint::Canvas* drawn_{};
+    std::string reported_{};
+    std::string focused_{};
+};
+
 /// Stops a copy this window started, and lets the display sleep again.
 ///
 /// @param[in,out] session the session
@@ -2277,14 +2580,21 @@ void setup_welcome_again() noexcept {
 SetupBefore run_setup_before_game(
     const Options& options, SetupDisplay display, bool mount_copy, const fs::path& found_install
 ) {
-    resume_state() = {};
-    if (!setup_due(options, mount_copy) || display.window == nullptr || display.renderer == nullptr)
+    const bool game_start = display.entry == SetupEntry::game_start;
+    const bool installing = display.entry == SetupEntry::install;
+    if (game_start && !setup_due(options, mount_copy))
+        return SetupBefore::not_run;
+    if (display.window == nullptr || display.renderer == nullptr || display.games.empty())
         return SetupBefore::not_run;
     const fs::path user = resolve_user_folder(options);
     if (user.empty())
         return SetupBefore::not_run;
-    if (managed_base_present(user, bundles::bundles()))
+    if (game_start && managed_base_present(user, bundles::bundles()))
         return SetupBefore::not_run;
+    // A game set up from the first start or the Library continues over its
+    // main menu, so only a walk that starts over forgets the one before.
+    if (!installing)
+        resume_state() = {};
     // The setup draws this window from here. A launch pump must not clear it.
     release_launch_window();
 
@@ -2293,18 +2603,31 @@ SetupBefore run_setup_before_game(
     const languages::Language& shown = languages::interface_language();
 
     first_run::Session session;
-    session.model.walk = first_run::Walk::setup;
+    session.model.walk = installing ? first_run::Walk::install : first_run::Walk::setup;
     // Nothing is set up yet: Quit, on every step. A welcome already recorded
-    // as done is a re-run of the copy, so the same button says Skip.
-    const bool again = welcome_is_done(options);
-    session.model.leave = again ? first_run::Leave::skip : first_run::Leave::quit;
-    resume_state().leave = session.model.leave;
-    resume_state().leave_set = true;
-    session.model.step = again ? first_run::Step::game : first_run::Step::language;
+    // as done is a re-run of the copy, so the same button says Skip. From the
+    // Library it is Cancel, back to the game that is running.
+    const bool again = game_start && welcome_is_done(options);
+    session.model.leave = installing ? first_run::Leave::cancel
+                          : again    ? first_run::Leave::skip
+                                     : first_run::Leave::quit;
+    if (!installing) {
+        resume_state().leave = session.model.leave;
+        resume_state().leave_set = true;
+    }
+    session.model.step = again || installing ? first_run::Step::game : first_run::Step::language;
     session.model.controller = SDL_HasGamepad();
     std::string shown_tag(shown.tag);
-    LanguageOffers offers = open_language_offers(options, user, shown_tag, display.check.demos);
-    static_cast<void>(refresh_language_cards(session, offers, shown_tag, options.check_first_run));
+    // The Library's walk has no language step, so it reads no catalogue.
+    LanguageOffers offers =
+        installing ? read_setup_preferences(options)
+                   : open_language_offers(options, user, shown_tag, display.check.demos);
+    if (!installing)
+        static_cast<void>(
+            refresh_language_cards(session, offers, shown_tag, options.check_first_run)
+        );
+    GameSetup games(options, display, user, session.model);
+    static_cast<void>(games.follow_demos());
 
     // The step on screen, and whether its first frame has been presented.
     struct SetupStepTiming {
@@ -2365,7 +2688,7 @@ SetupBefore run_setup_before_game(
         if (session.model.step == first_run::Step::game)
             setup_install_check_source(user, session.model);
     } else {
-        start_source_scan(sources, user, found_install);
+        start_source_scan(sources, display.games, user, found_install);
     }
 
     std::unique_ptr<text_font::FontStack> fonts;
@@ -2487,7 +2810,7 @@ SetupBefore run_setup_before_game(
             kit::WorkDialog dialog;
             dialog.title = std::string(languages::interface_text("Open Annihilation"));
             dialog.line =
-                std::string(languages::interface_text("Checking your copy of Total Annihilation"));
+                std::string(languages::interface_text(game_row(display.games.front()).searching));
             dialog.progress = -1;
             dialog.turn = eighth;
             dialog.size_class = room.size_class;
@@ -2502,11 +2825,41 @@ SetupBefore run_setup_before_game(
         note_setup_frame();
     };
 
+    const auto show_game_step = [&] {
+        session.model.step = first_run::Step::game;
+        first_run::reset_copy_continue(session);
+        session.focus_ready = false;
+        if (awake) {
+            SDL_EnableScreenSaver();
+            awake = false;
+        }
+    };
+    /// Shows what the games' setup leads to.
+    const auto go_on = [&](GameSetup::Onward onward) {
+        switch (onward) {
+        case GameSetup::Onward::stay:
+            if (session.model.step == first_run::Step::copying)
+                show_game_step();
+            return;
+        case GameSetup::Onward::copying:
+            session.model.step = first_run::Step::copying;
+            first_run::reset_copy_continue(session);
+            session.copy_continue_armed = true;
+            session.focus_ready = false;
+            if (!awake) {
+                SDL_DisableScreenSaver();
+                awake = true;
+            }
+            return;
+        case GameSetup::Onward::finished:
+            ended = games.end();
+            return;
+        }
+    };
     const auto handle = [&](const first_run::Outcome& outcome) {
-        if (offers.demo && offers.demo->downloading() && outcome.ask != first_run::Ask::quit &&
-            outcome.ask != first_run::Ask::skip) {
-            if (outcome.ask == first_run::Ask::back || outcome.ask == first_run::Ask::advance)
-                offers.demo->cancel();
+        // Escape and Back stop a demo that is arriving before they leave the step.
+        if (outcome.ask == first_run::Ask::back && games.stop_demos()) {
+            dirty = true;
             return;
         }
         if (outcome.ask == first_run::Ask::none) {
@@ -2519,12 +2872,14 @@ SetupBefore run_setup_before_game(
         case first_run::Ask::skip:
             if (session.model.step == first_run::Step::copying)
                 stop_running_copy(session, awake);
+            games.stop_demos();
             write_preference(options, first_run::preference_key, first_run::preference_done);
             ended = SetupBefore::skipped;
             return;
         case first_run::Ask::quit:
             if (session.model.step == first_run::Step::copying)
                 stop_running_copy(session, awake);
+            games.stop_demos();
             ended = SetupBefore::quit;
             return;
         case first_run::Ask::back:
@@ -2542,40 +2897,25 @@ SetupBefore run_setup_before_game(
                 if (offers.downloads)
                     offers.downloads->set_language(shown_tag);
                 session.model.step = first_run::Step::game;
+                games.name_games();
                 note_setup_step();
                 // The check's install replaces the machine's list. A player's
                 // list is already being read, and is shown when it is ready.
                 if (options.check_setup_window && !display.check.no_installs)
                     setup_install_check_source(user, session.model);
                 else
-                    std::ignore = take_source_scan(sources, session.model);
+                    std::ignore = games.take(sources);
                 session.focus_ready = false;
             } else if (session.model.step == first_run::Step::game) {
-                std::ignore = take_source_scan(sources, session.model);
-                if (sources.started && !sources.applied)
-                    break;
-                if (offers.demo && session.model.sources.empty() && offers.demo->offered()) {
-                    offers.demo->start(shown_tag);
-                    break;
-                }
-                if (setup_begin_copy(user, session.model)) {
-                    session.model.step = first_run::Step::copying;
-                    first_run::reset_copy_continue(session);
-                    session.copy_continue_armed = true;
-                    session.focus_ready = false;
-                    if (!awake) {
-                        SDL_DisableScreenSaver();
-                        awake = true;
-                    }
-                }
+                std::ignore = games.take(sources);
+                go_on(games.begin());
             } else if (
                 session.model.step == first_run::Step::copying && session.model.copy.checked
             ) {
-                resume_state().continue_setup = true;
-                resume_state().copied = true;
-                ended = SetupBefore::copied;
-                return;
+                go_on(games.copied());
             }
+            if (ended == SetupBefore::copied || ended == SetupBefore::located)
+                return;
             break;
         case first_run::Ask::pick: {
             const int32_t picked = session.carousel.selected;
@@ -2592,11 +2932,17 @@ SetupBefore run_setup_before_game(
             break;
         }
         case first_run::Ask::locate:
-            std::ignore = take_source_scan(sources, session.model);
+            std::ignore = games.take(sources);
             if (sources.started && !sources.applied)
                 break;
-            if (setup_locate_source(display.window, user, session.model))
+            if (games.add_place(static_cast<GameId>(outcome.index)))
                 session.focus_ready = false;
+            break;
+        case first_run::Ask::tick_game:
+            games.ticked(static_cast<GameId>(outcome.index));
+            break;
+        case first_run::Ask::choose_how:
+            static_cast<void>(games.choose(static_cast<GameId>(outcome.index), outcome.how));
             break;
         case first_run::Ask::pause_copy:
             setup_set_paused(!session.model.copy.paused);
@@ -2608,13 +2954,7 @@ SetupBefore run_setup_before_game(
             session.model.copy.running = false;
             session.model.copy.paused = false;
             session.model.copy.changed.clear();
-            session.model.step = first_run::Step::game;
-            first_run::reset_copy_continue(session);
-            session.focus_ready = false;
-            if (awake) {
-                SDL_EnableScreenSaver();
-                awake = false;
-            }
+            show_game_step();
             break;
         case first_run::Ask::cancel_download:
             if (offers.downloads && offers.download_item != 0)
@@ -2632,6 +2972,7 @@ SetupBefore run_setup_before_game(
         dirty = true;
     };
 
+    ScriptedWalk walk(display);
     WindowPress press;
     ended = SetupBefore::not_run;
     bool running = true;
@@ -2657,6 +2998,9 @@ SetupBefore run_setup_before_game(
                 setup_stop_join();
                 ended = SetupBefore::quit;
                 running = false;
+                // The game under the Library's setup closes with its window.
+                if (installing)
+                    SDL_PushEvent(&event);
                 break;
             }
             if (const std::optional<kit::Key> pressed = setup_key(event)) {
@@ -2743,29 +3087,13 @@ SetupBefore run_setup_before_game(
         first_run::tick(session, dt);
         if (session.carousel.elapsed_ms != elapsed_before)
             dirty = true;
-        if (refresh_language_cards(session, offers, shown_tag, options.check_first_run))
+        if (!installing &&
+            refresh_language_cards(session, offers, shown_tag, options.check_first_run))
             dirty = true;
-        if (take_source_scan(sources, session.model))
+        if (games.take(sources))
             dirty = true;
-        if (offers.demo && sources.applied && session.model.step == first_run::Step::game &&
-            session.model.sources.empty() && offers.demo->poll()) {
-            const auto& demo = *offers.demo;
-            if (!demo.installed().empty()) {
-                resume_state().continue_setup = true;
-                resume_state().copied = true;
-                ended = SetupBefore::copied;
-                break;
-            }
-            session.model.offers_demo_download = demo.offered();
-            session.model.downloading_demo = demo.downloading();
-            session.model.demo_download_status = demo.status();
-            if (demo.offered() && demo.status().empty())
-                session.model.demo_download_status = looked_up("Total Annihilation demo") +
-                                                     " · Core Prime · " +
-                                                     bytes_text(demo_1997.installer_size);
-            session.focus_ready = false;
+        if (games.follow_demos())
             dirty = true;
-        }
         const uint32_t progress_now = oa::platform::tick_ms();
         if (!progress_hold.shown && scan_waiting() &&
             progress_now - step_timing.began_ms >= long_work_show_after_ms) {
@@ -2794,7 +3122,15 @@ SetupBefore run_setup_before_game(
             scene = relayout(room);
             present();
         }
-        if (display.check.pass) {
+        if (display.script)
+            walk.pass(
+                session,
+                scene,
+                pixels,
+                (!sources.started || sources.applied) && !session.model.copy.running &&
+                    !games.downloading()
+            );
+        else if (display.check.pass) {
             display.check.pass(display.check.context, session.model, scene, room);
         } else if (options.check_setup_window) {
             try {
@@ -2812,8 +3148,7 @@ SetupBefore run_setup_before_game(
                 throw;
             }
         }
-        if (ended == SetupBefore::skipped || ended == SetupBefore::quit ||
-            ended == SetupBefore::copied)
+        if (ended != SetupBefore::not_run)
             running = false;
         else
             SDL_Delay(16);
@@ -2824,6 +3159,8 @@ SetupBefore run_setup_before_game(
     release_picked_sources();
     if (ended == SetupBefore::not_run)
         ended = SetupBefore::quit;
+    if (display.script)
+        walk.finish();
     if (progress_hold.shown && !progress_hold.closed) {
         std::cerr << "open-annihilation: progress dialog: closed\n";
         oa::platform::log_files::note_timing("progress dialog closed");
@@ -2836,7 +3173,8 @@ first_run::Step setup_menu_step() noexcept {
 }
 
 first_run::Walk setup_menu_walk() noexcept {
-    return resume_state().continue_setup ? first_run::Walk::setup : first_run::Walk::welcome;
+    const Resume& state = resume_state();
+    return state.continue_setup && state.copied ? first_run::Walk::setup : first_run::Walk::welcome;
 }
 
 first_run::Leave setup_menu_leave() noexcept {
@@ -2850,8 +3188,12 @@ bool setup_copied_this_start() noexcept {
 }
 
 void setup_install_check_source(const fs::path& user_folder, first_run::Model& model) {
-    model.sources.clear();
-    model.source = -1;
+    first_run::GameOffer& offer = model.games.front();
+    if (!offer.offered)
+        offer_game(GameId::totala, offer);
+    offer.sources.clear();
+    offer.source = -1;
+    first_run::choose_how(offer, first_run::How::copy);
     remembered_sources().clear();
     if (user_folder.empty())
         return;
@@ -2869,29 +3211,29 @@ void setup_install_check_source(const fs::path& user_folder, first_run::Model& m
         return;
     }
     add_described(
-        model,
+        offer,
         remembered_sources(),
         folder,
-        SourceKind::fixture,
+        PlaceKind::fixture,
         first_run::SourceMark::folder,
         {},
         described,
         copy_check_bundles()
     );
-    if (!model.sources.empty()) {
-        model.source = 0;
+    if (!offer.sources.empty()) {
+        offer.source = 0;
         // The copying step's "from" line says this is the check's install,
         // and the check that follows uses the check's table.
-        model.sources.front().title = "Total Annihilation";
+        offer.sources.front().title = "Total Annihilation";
     }
 }
 
-bool setup_begin_copy(const fs::path& user_folder, const first_run::Model& model) {
-    if (model.source < 0 || static_cast<std::size_t>(model.source) >= model.sources.size())
+bool setup_begin_copy(const fs::path& user_folder, const first_run::GameOffer& offer) {
+    if (offer.source < 0 || static_cast<std::size_t>(offer.source) >= offer.sources.size())
         return false;
-    const std::string token = model.sources[static_cast<std::size_t>(model.source)].token;
-    const Remembered* chosen = nullptr;
-    for (const Remembered& remembered : remembered_sources()) {
+    const std::string token = offer.sources[static_cast<std::size_t>(offer.source)].token;
+    const CopyPlace* chosen = nullptr;
+    for (const CopyPlace& remembered : remembered_sources()) {
         if (remembered.token == token)
             chosen = &remembered;
     }
@@ -2908,7 +3250,7 @@ bool setup_begin_copy(const fs::path& user_folder, const first_run::Model& model
     job.view.from = path_to_utf8(chosen->path.filename());
     job.view.running = true;
     job.view.whole = 1000;
-    const bool fixture = chosen->kind == SourceKind::fixture;
+    const bool fixture = chosen->kind == PlaceKind::fixture;
     job.needs_check = false;
     job.pending_check = {};
     job.copied_bundle_ids.clear();
@@ -2921,9 +3263,9 @@ bool setup_begin_copy(const fs::path& user_folder, const first_run::Model& model
     job.files_total = 0;
     const std::span<const bundles::Bundle> table =
         fixture ? copy_check_bundles() : bundles::bundles();
-    const first_run::GameSource& chosen_row = model.sources[static_cast<std::size_t>(model.source)];
+    const first_run::GameSource& chosen_row = offer.sources[static_cast<std::size_t>(offer.source)];
     prime_bundles(job, table, chosen_row.chips);
-    const Remembered copy = *chosen;
+    const CopyPlace copy = *chosen;
     job.worker = std::thread([copy, user_folder] {
         CopyJob& held = copy_job();
         CopyResult result;
@@ -2935,7 +3277,7 @@ bool setup_begin_copy(const fs::path& user_folder, const first_run::Model& model
                 CopyRequest request;
                 request.user_folder = user_folder;
                 request.bundles =
-                    copy.kind == SourceKind::fixture ? copy_check_bundles() : bundles::bundles();
+                    copy.kind == PlaceKind::fixture ? copy_check_bundles() : bundles::bundles();
                 request.stop = &held.stop;
                 request.on_progress = on_copy_progress;
                 request.progress_context = &held;
@@ -2961,7 +3303,7 @@ bool setup_begin_copy(const fs::path& user_folder, const first_run::Model& model
             // language in use.
             if (result.status == CopyStatus::changed) {
                 const std::span<const bundles::Bundle> table =
-                    copy.kind == SourceKind::fixture ? copy_check_bundles() : bundles::bundles();
+                    copy.kind == PlaceKind::fixture ? copy_check_bundles() : bundles::bundles();
                 for (const ChangedContentFile& changed : result.changed) {
                     std::string owner = changed.bundle_id;
                     for (const bundles::Bundle& bundle : table) {
@@ -2999,7 +3341,7 @@ bool setup_begin_copy(const fs::path& user_folder, const first_run::Model& model
         bool threw = false;
         try {
             const std::span<const bundles::Bundle> checked =
-                copy.kind == SourceKind::fixture ? copy_check_bundles() : bundles::bundles();
+                copy.kind == PlaceKind::fixture ? copy_check_bundles() : bundles::bundles();
             check = check_managed_content(user_folder, checked, on_copy_check, &held, &held.stop);
         } catch (const std::exception& caught) {
             threw = true;
@@ -3101,52 +3443,45 @@ void setup_stop_join() {
         job.worker.join();
 }
 
-bool setup_locate_source(SDL_Window* window, const fs::path& user_folder, first_run::Model& model) {
-    PickWait wait;
-    const GameFilesHooks& hooks = game_files_hooks();
-    if (hooks.show_picker != nullptr) {
-        hooks.show_picker(hooks.context, PickKind::game_folder, picker_done, &wait);
-        if (!pump_until_picked(wait))
-            return false;
-    } else {
-        // The title says which folder qualifies. SDL copies it during Show.
-        const std::string title = std::string(
-            languages::interface_text(oa::platform::game_in_play().choose_folder_holding_marker)
+void setup_gather_totala(
+    const GatherRequest& request, first_run::GameOffer& offer, Gathered& gathered
+) {
+    std::vector<CopyPlace>& memory =
+        gathered.places != nullptr ? *gathered.places : remembered_sources();
+    const fs::path home = installs::home_folder();
+    if (!request.chosen.empty()) {
+        for (const fs::path& path : request.chosen) {
+            std::vector<HeldSource> found;
+            gather_path(found, path, request.player, {}, home);
+            std::ignore = append_ranked(offer, memory, std::move(found), true);
+        }
+        return;
+    }
+    std::vector<HeldSource> found;
+    if (!request.found.empty())
+        gather_path(found, request.found, request.player, {}, home);
+    for (const installs::Candidate& candidate :
+         installs::find_candidates(installs::default_search_roots())) {
+        gather_path(
+            found,
+            candidate.folder,
+            request.player,
+            std::string(installs::source_words(candidate.source, candidate.removable)),
+            home
         );
-        const SDL_PropertiesID properties = SDL_CreateProperties();
-        if (properties == 0)
-            return false;
-        (void)SDL_SetStringProperty(properties, SDL_PROP_FILE_DIALOG_TITLE_STRING, title.c_str());
-        if (window != nullptr)
-            (void)SDL_SetPointerProperty(properties, SDL_PROP_FILE_DIALOG_WINDOW_POINTER, window);
-        (void)SDL_SetBooleanProperty(properties, SDL_PROP_FILE_DIALOG_MANY_BOOLEAN, false);
-        SDL_ShowFileDialogWithProperties(SDL_FILEDIALOG_OPENFOLDER, folder_done, &wait, properties);
-        SDL_DestroyProperties(properties);
-        if (!pump_until_picked(wait))
-            return false;
     }
-    bool added = false;
-    for (const std::string& path : wait.paths) {
-        const fs::path folder = path_from_utf8(path);
-        const std::size_t before = model.sources.size();
-        std::error_code failure;
-        if (fs::is_directory(folder, failure) && !failure)
-            add_folder_source(
-                model,
-                remembered_sources(),
-                folder,
-                user_folder,
-                {},
-                bundles::bundles(),
-                SourceKind::folder
-            );
-        else
-            add_installer_source(model, remembered_sources(), folder, user_folder);
-        // add_folder_source and add_installer_source select the fullest new row.
-        if (model.sources.size() != before)
-            added = true;
+    std::vector<fs::path> downloads;
+    if (!home.empty())
+        downloads.push_back(home / "Downloads");
+    try {
+        const fs::path documents = preferences::documents_directory();
+        if (!documents.empty())
+            downloads.push_back(documents.parent_path() / "Downloads");
+    } catch (const std::exception&) {
     }
-    return added;
+    for (const fs::path& folder : downloads)
+        gather_path(found, folder, request.player, {}, home);
+    std::ignore = append_ranked(offer, memory, std::move(found), true);
 }
 
 void setup_release_located() {

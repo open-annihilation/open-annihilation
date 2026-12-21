@@ -10,11 +10,18 @@ folder with `--game-dir`, sees only the welcome: the language, online
 features, and the two buttons, over the main menu, as 1 of 3, 2 of 3 and
 3 of 3.
 
+The first start of all, when neither Total Annihilation nor Total
+Annihilation: Kingdoms nor a demo of either is found and `--game` names
+none, asks about both on the game step ([the first start](#the-first-start)).
+The Library's **Install** walks the game step alone for one more game
+([Install in the Library](#install-in-the-library)).
+
 The left footer button says the same word on every step of one walk.
 A first start, when nothing is set up yet, says **Quit**. **Quit** leaves
 without writing `open-annihilation.first-run` and without leaving a copy
 running. Closing the window does the same, so the next start shows the
-walk again. A re-run (Settings › System › Welcome setup, **SHOW AGAIN**)
+walk again. The Library's **Install** says **Cancel**, back to the game
+that is running. A re-run (Settings › System › Welcome setup, **SHOW AGAIN**)
 and the welcome a player who already has the game sees say **Skip** on
 every step. **Skip**, or **Start playing** at the end, writes
 `open-annihilation.first-run` as `done`, and the walk does not return.
@@ -135,7 +142,8 @@ so language packs stay offline." The built-in languages still switch.
 
 ![The game: Locate Total Annihilation Game Files, two installer rows with the fuller one selected, Locate another, and Copy the game.](images/first-run/game.png)
 
-This step is only on the five-step walk, and it is the second step.
+This step is on the five-step walk, where it is the second step, and on
+the Library's **Install**, where it is the first of two.
 Language comes first. A start that will show these steps does not ask for
 a folder before them: no system folder dialog, no folder locator, and no
 Game files screen.
@@ -163,6 +171,52 @@ is the walk's **Quit** or **Skip**.
 
 The line under the rows says the copies go to Documents › Open
 Annihilation, and that the installation is left as it is.
+
+Over the rows are the ways to set the game up:
+
+- **Locate…** asks for the folder the game is installed in, and plays it
+  from there. The line under the ways names the folder. A folder that does
+  not hold the game is refused, and the line says why. Closing the folder
+  dialog changes nothing. The located folder is kept, and the setup does
+  not ask again while it is the folder in use and still holds the game.
+- **Copy from a disc or installer** copies the game into Documents › Open
+  Annihilation. Total Annihilation lists the places found, as above. For
+  Kingdoms, **Next** opens [Game files](game-files.md), which finds its
+  discs and installers.
+- **Play the demo** downloads the game's demo. The line under the ways
+  shows its size, how far it has come, or why it could not be downloaded.
+  The same button then says **Cancel download**, and Escape cancels it too;
+  from the Library, Escape is **Cancel**, which also leaves the setup.
+  One demo downloads at a time; another waits for it.
+
+**Next** is available once every game to set up has its folder, its place
+to copy from or its demo. It says **Copy the game** while one is to be
+copied.
+
+### The first start
+
+The title is "Choose Your Games". Total Annihilation and Total
+Annihilation: Kingdoms each have a card with a tick. Ticking one shows its
+ways under it, with **Not now** as a fourth, which unticks it. Neither is
+ticked to start with, and **Next** waits for one. **Next** then sets up
+each ticked game: a located folder is kept, and copies run one after the
+other. The language chosen on the first step is kept for both games.
+
+With both games set up, the game picker asks which to play.
+With one, that game starts. A game left out can be added from the Library.
+Total Annihilation's online features and buttons steps follow over its
+main menu. Kingdoms has neither step, and does not write
+`open-annihilation.first-run`. **Quit** closes the program with the games
+not yet set up left for the next start.
+
+### Install in the Library
+
+Library › Games, the **Locate…** button of a full game that is not
+installed, opens the game step over the game that is running, as 1 of 2, with that game
+alone and its three ways. A copy is step 2 of 2. The language, online
+features and the buttons are not asked again. The left button is
+**Cancel** on both steps: it returns to the game that is running, which
+has stayed as it was. Once the game is set up, the Library switches to it.
 
 ## Copying
 
@@ -322,6 +376,15 @@ run that would otherwise hide it. A stage file's line `first-run language`, `fir
 `first-run online` or `first-run buttons` opens that step for a picture. A
 stage file without one of those lines does not show the walk.
 
+The file `--input-events` names can hold a member `setup`, which presses
+the setup's own window on the first start or after the Library's
+**Install**: `events`, a list as `steps` holds, given one at a time while
+the setup waits for the player; `locate`, the folder each **Locate…** is
+answered with, in order; and `snapshot`, a PNG file for the last picture.
+The run prints `OA setup <step> <index> of <count>`, a line for each game
+with its way, and the control with the focus. It fails when the events end
+before the setup does.
+
 The log says `first-run: showing step language` (or `game`, `copying`,
 `online`, or `buttons`) when the step opens, and `first-run: not showing:`
 with one of `done`, `headless check`, `preferences file`, `benchmark`,
@@ -329,7 +392,9 @@ with one of `done`, `headless check`, `preferences file`, `benchmark`,
 
 A program that presses the controls finds them as `oa.first-run.` and the
 step (`language`, `game`, `copying`, `online` or `buttons`) and the
-control. The language cards are `oa.first-run.language.card.` and the tag
+control. The game step's ways are `game.<game>.locate`, `.copy`, `.demo`,
+`.not-now` and, with two games, `.tick` and `.another`, where `<game>` is
+`totala` or `kingdoms`. The language cards are `oa.first-run.language.card.` and the tag
 in lower case, with anything else a hyphen (`de`, `en-xa`). The rest are
 `skip`, `back`, `next`, `previous`, `next-card`, `cancel` and `retry` on
 the language step; `skip`, `back`, `next` (Copy the game), `locate`

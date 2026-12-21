@@ -6,6 +6,7 @@
 // itself is the OA layer's (OaLayer::make_settings_dialog).
 
 #include "engine_settings_state.hpp"
+#include "game_locate.hpp"
 #include "graphics_card.hpp"
 #include "library_host.hpp"
 #include "mod_install_state.hpp"
@@ -695,8 +696,13 @@ void start_game_content_copy(
         return;
     const bool was_checking = rows_checking(dialog.game_content);
     halt_content_check(false, content);
-    oa::ui::first_run::Model model;
-    if (!setup_locate_source(window, user_folder, model)) {
+    oa::ui::first_run::GameOffer offer;
+    if (!locate_game(
+             GameId::totala,
+             LocateFor::copy,
+             {.window = window, .player = user_folder, .offer = &offer}
+        )
+             .added) {
         setup_release_located();
         if (was_checking)
             halt_content_check(true, content);
@@ -708,7 +714,7 @@ void start_game_content_copy(
         row.bar_done = -1;
     }
     watch.content = content;
-    if (!setup_begin_copy(user_folder, model)) {
+    if (!setup_begin_copy(user_folder, offer)) {
         setup_release_located();
         watch.before.clear();
         if (was_checking)

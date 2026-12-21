@@ -1,0 +1,315 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+#include "game_locate.hpp"
+
+#include "folder_chooser_screen.hpp"
+#include "game_files_screen.hpp"
+#include "oa/app/app.hpp"
+#include "oa/app/game_directory.hpp"
+#include "oa/app/game_files_import.hpp"
+#include "oa/app/setup_before_game.hpp"
+#include "oa/app/shell/game_files_hooks.hpp"
+#include "oa/app/shell/settings_folder.hpp"
+#include "oa/data/languages/interface_text.hpp"
+#include "oa/formats/hpi.hpp"
+#include "oa/platform/preferences/identity.hpp"
+#include "oa/platform/machine.hpp"
+#include "oa/platform/system.hpp"
+#include "oa/ui/library/text.hpp"
+
+#include <exception>
+#include <iostream>
+#include <span>
+#include <utility>
+
+namespace oa::app {
+namespace {
+
+namespace fs = std::filesystem;
+namespace first_run = oa::ui::first_run;
+namespace prefs = oa::platform::preferences;
+using Slot = oa::ui::library::GameSlot;
+using oa::data::languages::interface_text;
+
+/// What a platform's picker answers.
+struct PickWait {
+    bool done{false};
+    bool quit{false};
+    std::vector<std::string> paths{};
+    std::string error{};
+};
+
+void picker_done(void* userdata, const std::vector<std::string>& paths, bool, const char* error) {
+    auto* wait = static_cast<PickWait*>(userdata);
+    wait->paths = paths;
+    if (error != nullptr)
+        wait->error = error;
+    wait->done = true;
+}
+
+/// Pumps until the picker answers. A quit is pushed back for the caller.
+bool pump_until_picked(PickWait& wait) {
+    while (!wait.done) {
+        SDL_Event event;
+        if (!SDL_WaitEventTimeout(&event, 50))
+            continue;
+        if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
+            wait.quit = true;
+            wait.done = true;
+            SDL_PushEvent(&event);
+            break;
+        }
+    }
+    return !wait.quit && !wait.paths.empty() && wait.error.empty();
+}
+
+/// Shows Game files on the game's window.
+///
+/// @param request the window and the player's folder
+/// @param destination the folder the files are copied into
+/// @param selection takes the game and folder picked; null for Total Annihilation's screen
+/// @return true when the player chose Play
+bool ask_game_files(
+    const LocateRequest& request, const fs::path& destination, game_files::LocatedInstall* selection
+) {
+    if (destination.empty() || request.window == nullptr)
+        return false;
+    const GameFilesScreenRequest screen{
+        .window = request.window,
+        .renderer = SDL_GetRenderer(request.window),
+        .paths = game_files::import_paths(
+            destination, data_folder_of(*request.options).value_or(fs::path{})
+        ),
+        .version = game_files_version_text(),
+        .preferences_file = request.options->preferences_file,
+        .user_folder = request.player,
+        .selection = selection
+    };
+    return run_game_files_screen(screen) == GameFilesEnd::play;
+}
+
+bool totala_present(const fs::path& folder) {
+    return usable(inspect_game_install(folder));
+}
+
+bool kingdoms_present(const fs::path& folder) {
+    return oa::inspect_kingdoms_install(folder).present;
+}
+
+/// Total Annihilation's locator on the desktop, and Game files on a device.
+fs::path choose_totala(const LocateRequest& request) {
+    const GameFilesHooks& hooks = game_files_hooks();
+    if (game_files_import_offered(hooks)) {
+        std::string folder;
+        if (!hooks.game_folder(hooks.context, &folder))
+            return {};
+        const fs::path destination = path_from_utf8(folder);
+        return ask_game_files(request, destination, nullptr) ? destination : fs::path{};
+    }
+    FolderChooserDisplayHooks display{};
+    display.context = request.window;
+    display.window = [](void* window) { return static_cast<SDL_Window*>(window); };
+    display.renderer = [](void* window) {
+        return SDL_GetRenderer(static_cast<SDL_Window*>(window));
+    };
+    GameFilesNeeded needed{.needed = true, .chooser = true, .stored_folder = request.current};
+    std::optional<GameDirectory> chosen;
+    if (!run_folder_chooser_until_resolved(*request.options, display, needed, chosen) || !chosen)
+        return {};
+    return chosen->installation;
+}
+
+/// Kingdoms' folder comes from Game files, which copies it or takes it in place.
+fs::path choose_kingdoms(const LocateRequest& request) {
+    game_files::LocatedInstall selected;
+    if (!ask_game_files(request, game_files::kingdoms_copy_folder(request.player), &selected))
+        return {};
+    return selected.folder;
+}
+
+/// Finds a Kingdoms folder on this machine. Its copy asks for the place itself.
+void gather_kingdoms(const GatherRequest&, first_run::GameOffer&, Gathered& found) {
+    for (const game_files::LocatedInstall& place : game_files::locate_game_folders_here()) {
+        if (place.game_id == "kingdoms" && kingdoms_present(place.folder)) {
+            found.folder = place.folder;
+            return;
+        }
+    }
+}
+
+/// Copies Kingdoms through Game files, which finds its discs and installers.
+CopyStart copy_kingdoms(const GameCopy& request) {
+    const LocateRequest where{
+        .options = request.options, .window = request.window, .player = request.player
+    };
+    const fs::path folder = choose_kingdoms(where);
+    if (folder.empty() || !kingdoms_present(folder))
+        return CopyStart::failed;
+    remember_located(GameId::kingdoms, *request.options, folder, false);
+    return CopyStart::done;
+}
+
+/// Copies Total Annihilation's bundles while the copying step shows them.
+CopyStart copy_totala(const GameCopy& request) {
+    return setup_begin_copy(request.player, *request.offer) ? CopyStart::running
+                                                            : CopyStart::failed;
+}
+
+} // namespace
+
+const GameRow& game_row(GameId game) noexcept {
+    static const GameRow rows[game_count]{
+        {
+            .token = "totala",
+            .name = "Total Annihilation",
+            .step_title = "Locate Total Annihilation Game Files",
+            .folder_title = "Choose the Total Annihilation folder",
+            .copy_title = oa::platform::total_annihilation().choose_folder_holding_marker,
+            .refusal = "Choose a playable Total Annihilation installation.",
+            .scope = prefs::GameScope::totala,
+            .setup_key = setup_folder_key,
+            .full = Slot::totala,
+            .demo = Slot::totala_demo,
+            .demo_files = &demo_1997,
+            .searching = "Checking your copy of Total Annihilation",
+            .copy_asks = false,
+            .menu_steps = true,
+            .present = totala_present,
+            .choose = choose_totala,
+            .gather = setup_gather_totala,
+            .copy = copy_totala,
+        },
+        {
+            .token = "kingdoms",
+            .name = oa::ui::library::words::game_kingdoms,
+            .step_title = "Locate Total Annihilation: Kingdoms Game Files",
+            .folder_title = "Choose the Kingdoms folder",
+            .copy_title = "Choose the Kingdoms folder",
+            .refusal = "Choose a Kingdoms installation with a readable data.hpi.",
+            .scope = prefs::GameScope::kingdoms,
+            .setup_key = {},
+            .full = Slot::kingdoms,
+            .demo = Slot::kingdoms_demo,
+            .demo_files = &kingdoms_demo,
+            .searching = "Checking…",
+            .copy_asks = true,
+            .menu_steps = false,
+            .present = kingdoms_present,
+            .choose = choose_kingdoms,
+            .gather = gather_kingdoms,
+            .copy = copy_kingdoms,
+        },
+    };
+    return rows[static_cast<std::size_t>(game)];
+}
+
+Located locate_game(GameId game, LocateFor why, const LocateRequest& request) {
+    const GameRow& row = game_row(game);
+    const GameFilesHooks& hooks = game_files_hooks();
+    const bool playing = why == LocateFor::play;
+    // A device's Game files screen brings a game in to play it there.
+    const bool device_files = playing && game_files_import_offered(hooks);
+    Located found;
+    std::vector<fs::path> picked;
+    if (hooks.show_picker != nullptr && !device_files) {
+        PickWait wait;
+        hooks.show_picker(hooks.context, PickKind::game_folder, picker_done, &wait);
+        if (!pump_until_picked(wait))
+            return found;
+        for (const std::string& path : wait.paths)
+            picked.push_back(path_from_utf8(path));
+    } else {
+        const std::string title(interface_text(playing ? row.folder_title : row.copy_title));
+        const auto dialog = [&](fs::path& choice, std::string& error) {
+            if (playing && (device_files || oa::platform::running_in_steam_game_mode()))
+                return false;
+            return pick_folder_with_dialog(
+                       request.current, title, &choice, &error, request.window
+                   ) != FolderPick::unavailable ||
+                   !playing;
+        };
+        fs::path folder = choose_settings_folder(
+            request.window,
+            row.scope == prefs::GameScope::kingdoms,
+            found.problem,
+            dialog,
+            [&] { return request.player; },
+            [&](const fs::path&) { return row.choose(request); }
+        );
+        if (!folder.empty())
+            picked.push_back(std::move(folder));
+    }
+    if (picked.empty())
+        return found;
+    if (!playing) {
+        if (request.offer == nullptr)
+            return found;
+        const std::size_t before = request.offer->sources.size();
+        Gathered gathered;
+        row.gather(
+            {.player = request.player, .chosen = std::move(picked)}, *request.offer, gathered
+        );
+        found.added = request.offer->sources.size() != before;
+        return found;
+    }
+    if (!row.present(picked.front())) {
+        found.problem = interface_text(row.refusal);
+        return found;
+    }
+    found.folder = std::move(picked.front());
+    return found;
+}
+
+void remember_located(GameId game, const Options& options, const fs::path& folder, bool by_setup) {
+    const GameRow& row = game_row(game);
+    const fs::path profile = preference_file(options.preferences_file);
+    prefs::Values values = prefs::load(profile);
+    remember_game_directory(values, folder, row.scope);
+    if (by_setup && !row.setup_key.empty())
+        if (const auto kept = stored_game_directory(values, row.scope))
+            values[std::string(row.setup_key)] = *kept;
+    prefs::save(profile, values);
+}
+
+bool setup_located(GameId game, const Options& options) {
+    const GameRow& row = game_row(game);
+    if (row.setup_key.empty())
+        return false;
+    try {
+        const prefs::Values values = prefs::load(preference_file(options.preferences_file));
+        const auto kept = values.find(std::string(row.setup_key));
+        const auto played = stored_game_directory(values, row.scope);
+        return kept != values.end() && played && kept->second == *played &&
+               row.present(path_from_utf8(*played));
+    } catch (const std::exception&) {
+        return false;
+    }
+}
+
+void name_game(GameId game, first_run::GameOffer& offer) {
+    const GameRow& row = game_row(game);
+    offer.name = interface_text(row.name);
+    offer.title = interface_text(row.step_title);
+}
+
+void offer_game(GameId game, first_run::GameOffer& offer) {
+    const GameRow& row = game_row(game);
+    offer = {};
+    offer.token = row.token;
+    name_game(game, offer);
+    offer.offered = true;
+    offer.copy_asks = row.copy_asks;
+}
+
+std::optional<fs::path> data_folder_of(const Options& options) {
+    if (options.data_dir)
+        return *options.data_dir;
+    try {
+        return prefs::data_directory();
+    } catch (const std::exception&) {
+        return std::nullopt;
+    }
+}
+
+} // namespace oa::app

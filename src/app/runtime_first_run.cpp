@@ -11,6 +11,7 @@
 #include "oa_layer.hpp"
 #include "render_run.hpp"
 #include "engine_settings_menu_host.hpp"
+#include "game_locate.hpp"
 #include "engine_settings_state.hpp"
 #include "language_state.hpp"
 
@@ -502,9 +503,13 @@ class FirstRunScreen final : public LayerScreen {
         // copying step is part of that walk too. Anything else follows the
         // walk this start is on: the welcome, or the setup after a copy.
         if (runtime_.options_.check_first_run || step == first_run::Step::game ||
-            step == first_run::Step::copying)
+            step == first_run::Step::copying) {
             session_.model.walk = first_run::Walk::setup;
-        else
+            // This screen copies the one game the menu belongs to.
+            first_run::GameOffer& offer = session_.model.games.front();
+            offer_game(GameId::totala, offer);
+            first_run::choose_how(offer, first_run::How::copy);
+        } else
             session_.model.walk = setup_menu_walk();
         // The welcome, including Show again, has a menu to return to, so the
         // left button is Skip. A five-step walk keeps the word the pre-game
@@ -1106,7 +1111,7 @@ class FirstRunScreen final : public LayerScreen {
                 }
                 session_.focus_ready = false;
             } else if (session_.model.step == first_run::Step::game) {
-                if (setup_begin_copy(runtime_.user_folder(), session_.model)) {
+                if (setup_begin_copy(runtime_.user_folder(), session_.model.games.front())) {
                     session_.model.step = first_run::Step::copying;
                     first_run::reset_copy_continue(session_);
                     session_.copy_continue_armed = true;
@@ -1147,8 +1152,20 @@ class FirstRunScreen final : public LayerScreen {
         case first_run::Ask::choose_off:
             break;
         case first_run::Ask::locate:
-            if (setup_locate_source(runtime_.sdl_.window, runtime_.user_folder(), session_.model))
+            if (locate_game(
+                    static_cast<GameId>(outcome.index),
+                    LocateFor::copy,
+                    {.options = &runtime_.options_,
+                     .window = runtime_.sdl_.window,
+                     .player = runtime_.user_folder(),
+                     .offer = &session_.model.games[static_cast<std::size_t>(outcome.index)]}
+                )
+                    .added)
                 session_.focus_ready = false;
+            break;
+        case first_run::Ask::tick_game:
+        case first_run::Ask::choose_how:
+            // One game is copied here, so the step asks neither.
             break;
         case first_run::Ask::pause_copy:
             setup_set_paused(!session_.model.copy.paused);

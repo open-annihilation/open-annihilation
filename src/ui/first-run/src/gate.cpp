@@ -92,6 +92,10 @@ StepPlace step_place(Step step, Walk walk) noexcept {
             return {1, 3, "WELCOME"};
         }
     }
+    if (walk == Walk::install && step == Step::game)
+        return {1, 2, "THE GAME"};
+    if (walk == Walk::install && step == Step::copying)
+        return {2, 2, "COPYING"};
     switch (step) {
     case Step::language:
         return {1, 5, "LANGUAGE"};
@@ -105,6 +109,54 @@ StepPlace step_place(Step step, Walk walk) noexcept {
         return {5, 5, "THE MAIN MENU"};
     }
     return {1, 3, "WELCOME"};
+}
+
+std::size_t offered_games(const Model& model) noexcept {
+    std::size_t count = 0;
+    for (const GameOffer& offer : model.games)
+        count += offer.offered ? 1U : 0U;
+    return count;
+}
+
+void choose_how(GameOffer& offer, How how) noexcept {
+    offer.how = how;
+    offer.ticked = how != How::not_now;
+}
+
+void tick(GameOffer& offer, bool ticked) noexcept {
+    if (!ticked)
+        choose_how(offer, How::not_now);
+    else if (offer.folder.empty() && !offer.sources.empty())
+        choose_how(offer, How::copy);
+    else
+        choose_how(offer, How::locate);
+}
+
+bool offer_ready(const GameOffer& offer) noexcept {
+    switch (offer.how) {
+    case How::locate:
+        return !offer.folder.empty();
+    case How::copy:
+        return offer.copy_asks ||
+               (offer.source >= 0 && offer.source < static_cast<int32_t>(offer.sources.size()));
+    case How::demo:
+        return offer.demo_ready;
+    case How::not_now:
+        break;
+    }
+    return false;
+}
+
+bool games_ready(const Model& model) noexcept {
+    bool any = false;
+    for (const GameOffer& offer : model.games) {
+        if (!offer.offered || !offer.ticked)
+            continue;
+        if (!offer_ready(offer))
+            return false;
+        any = true;
+    }
+    return any;
 }
 
 bool download_busy(const Model& model) noexcept {

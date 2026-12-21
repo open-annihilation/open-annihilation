@@ -2,22 +2,29 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Steps 1 to 3 of the setup, before the game is mounted: language, where the
-// game is, and the copy with its check. A player who already has the game
+// games are, and the copy with its check. A player who already has a game
 // does not see them. The menu welcome continues at online features when this
-// start copied the game and the welcome is not finished.
+// start set the game up and the welcome is not finished. The Library's
+// Install walks the game and copying alone, over the game that is running.
 
 #pragma once
 
 #include "oa/app/app.hpp"
+#include "oa/app/game_switch.hpp"
 #include "oa/ui/first_run/first_run.hpp"
 
 #include <SDL3/SDL.h>
 #include <filesystem>
 #include <string>
+#include <vector>
 
 namespace oa::app {
 
+class LibraryDemoDownload;
 class RendererHost;
+struct GatherRequest;
+struct Gathered;
+struct SetupScript;
 
 namespace content {
 struct DemoSource;
@@ -37,19 +44,31 @@ struct SetupCheckHooks {
     bool no_installs{};                 ///< leave out the setup check's local install
 };
 
+/// Which start or button opened the setup.
+enum class SetupEntry : uint8_t {
+    game_start,  ///< a game's own start, which has no copy to play
+    first_start, ///< the program's first start, with no game found
+    install,     ///< Install in the Library, over the game that is running
+};
+
 /// How the setup reaches the game's window, which the caller opens first.
 struct SetupDisplay {
-    SDL_Window* window{};     ///< the game's window
-    SDL_Renderer* renderer{}; ///< its renderer
-    RendererHost* host{};     ///< what made the renderer; may be null
-    SetupCheckHooks check{};  ///< empty for players
+    SDL_Window* window{};                      ///< the game's window
+    SDL_Renderer* renderer{};                  ///< its renderer
+    RendererHost* host{};                      ///< what made the renderer; may be null
+    SetupCheckHooks check{};                   ///< empty for players
+    SetupEntry entry{SetupEntry::game_start};  ///< what opened it
+    std::vector<GameId> games{GameId::totala}; ///< the games the game step offers
+    LibraryDemoDownload* demos{};              ///< brings a demo in; null offers none
+    const SetupScript* script{};               ///< drives the window; null for players
 };
 
 /// How the pre-game setup ended.
 enum class SetupBefore : uint8_t {
     not_run, ///< this start does not show the game steps
     skipped, ///< Skip: the silent copy may still run
-    copied,  ///< the copy finished on the copying step
+    copied,  ///< a copy finished on the copying step, or a demo arrived
+    located, ///< a game is played from the folder the player located
     quit,    ///< the player left before the game was copied
 };
 
@@ -72,9 +91,11 @@ void apply_stored_interface_language(const Options& options);
 /// continue a five-step walk that already copied the game on this start.
 void setup_welcome_again() noexcept;
 
-/// Shows language, the game and copying when this start has no managed copy
-/// and did not name --game-dir. --check-first-run walks those steps with the
-/// menu instead, so a player who named a folder never sees them here.
+/// Shows language, the games and copying. A game's own start shows them when
+/// it has no managed copy and did not name --game-dir. --check-first-run
+/// walks those steps with the menu instead, so a player who named a folder
+/// never sees them here. The first start and the Library's Install have
+/// already found their games missing.
 ///
 /// @param options the parsed command line
 /// @param display the window, opened by the caller
@@ -119,13 +140,14 @@ void setup_install_check_source(
     const std::filesystem::path& user_folder, oa::ui::first_run::Model& model
 );
 
-/// Starts the copy of the model's chosen source on a side thread.
+/// Starts the copy of a game's chosen source on a side thread.
 ///
 /// @param user_folder the player's folder
-/// @param model the game step, with a source chosen
+/// @param offer the game, with a source chosen
 /// @return false when nothing was chosen or the source cannot be opened
-[[nodiscard]] bool
-setup_begin_copy(const std::filesystem::path& user_folder, const oa::ui::first_run::Model& model);
+[[nodiscard]] bool setup_begin_copy(
+    const std::filesystem::path& user_folder, const oa::ui::first_run::GameOffer& offer
+);
 
 /// Pauses the copy, or lets it continue.
 ///
@@ -144,18 +166,20 @@ void setup_request_cancel();
 /// Waits for a copy that is still running, after the setup has closed.
 void setup_stop_join();
 
-/// Asks for another place and adds it to the game step when it holds the game.
+/// Lists the places Total Annihilation can be copied from, fullest first, and
+/// chooses the first new one.
 ///
-/// The system's folder picker is used. On a platform that brings game files
-/// in, that picker's hook is used instead, so the system's sheet is the one
-/// the player already knows. A cancel leaves the model as it was.
+/// A folder that is not a game installation is not a row. Installer files
+/// found directly inside it are. A few rows are kept, after the rank, so the
+/// fullest stay. The search of the machine calls this on its own thread and
+/// passes its own list; nothing here touches the list the game step is
+/// drawing unless that list is null.
 ///
-/// @param window the window the picker is attached to; may be null
-/// @param user_folder the player's folder, so a place already inside the copy is not listed
-/// @param[in,out] model the game step
-/// @return true when a place was added
-[[nodiscard]] bool setup_locate_source(
-    SDL_Window* window, const std::filesystem::path& user_folder, oa::ui::first_run::Model& model
+/// @param request where to look
+/// @param[in,out] offer the game, which takes the rows
+/// @param[in,out] gathered takes how the copy opens each row
+void setup_gather_totala(
+    const GatherRequest& request, oa::ui::first_run::GameOffer& offer, Gathered& gathered
 );
 
 /// Ends access a system picker gave, after a copy no longer reads the place.

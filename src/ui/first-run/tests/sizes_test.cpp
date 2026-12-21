@@ -274,8 +274,14 @@ first_run::Session game_session() {
     first_run::GameSource thinner = fuller;
     thinner.title = "setup_total_annihilation_2.exe";
     thinner.chips = {{"Total Annihilation 3.1c", true}, {"Music", true}};
-    session.model.sources = {fuller, thinner};
-    session.model.source = 0;
+    first_run::GameOffer& offer = session.model.games[0];
+    offer.token = "totala";
+    offer.name = "Total Annihilation";
+    offer.title = languages::interface_text("Locate Total Annihilation Game Files");
+    offer.offered = true;
+    offer.sources = {fuller, thinner};
+    offer.source = 0;
+    first_run::choose_how(offer, first_run::How::copy);
     return session;
 }
 
@@ -284,8 +290,9 @@ first_run::Session game_session() {
 /// @return the session
 first_run::Session crowded_game_session() {
     first_run::Session session = game_session();
-    const first_run::GameSource fuller = session.model.sources.front();
-    session.model.sources.clear();
+    first_run::GameOffer& offer = session.model.games[0];
+    const first_run::GameSource fuller = offer.sources.front();
+    offer.sources.clear();
 
     const struct {
         const char* title;
@@ -316,9 +323,46 @@ first_run::Session crowded_game_session() {
         source.chips.clear();
         for (std::size_t at = 0; at < place.held; ++at)
             source.chips.push_back({bundles[at], true});
-        session.model.sources.push_back(std::move(source));
+        offer.sources.push_back(std::move(source));
     }
-    session.model.source = static_cast<int32_t>(session.model.sources.size()) - 1;
+    offer.source = static_cast<int32_t>(offer.sources.size()) - 1;
+    return session;
+}
+
+/// The game step with one game, before it says where it is: its ways alone.
+///
+/// @return the session
+first_run::Session install_session() {
+    first_run::Session session = game_session();
+    session.model.walk = first_run::Walk::install;
+    session.model.leave = first_run::Leave::cancel;
+    first_run::GameOffer& offer = session.model.games[0];
+    offer.ways = true;
+    offer.demo_offered = true;
+    offer.sources.clear();
+    offer.source = -1;
+    first_run::choose_how(offer, first_run::How::locate);
+    return session;
+}
+
+/// The game step with both games ticked: the first copied from one of two
+/// places, the second located in a folder with a long path.
+///
+/// @return the session
+first_run::Session two_games_session() {
+    first_run::Session session = game_session();
+    session.model.games[0].ways = true;
+    session.model.games[0].demo_offered = true;
+    first_run::GameOffer& second = session.model.games[1];
+    second.token = "kingdoms";
+    second.name = "Total Annihilation: Kingdoms";
+    second.offered = true;
+    second.ways = true;
+    second.copy_asks = true;
+    second.demo_offered = true;
+    second.folder =
+        "/Users/commander/Library/Application Support/Games/Total Annihilation Kingdoms";
+    first_run::choose_how(second, first_run::How::locate);
     return session;
 }
 
@@ -664,11 +708,15 @@ void check_step(
 
     // Nothing the step draws reaches under the header or past the footer's
     // top: a list that does not fit is clipped above the lines under it.
+    // A game played from its own folder is not copied, so its line says so.
+    const bool located = first_run::offered_games(session.model) == 1 &&
+                         session.model.games[0].how == first_run::How::locate;
     const std::string destination = std::string(
         languages::interface_text(
             session.model.step == first_run::Step::copying
                 ? "To Documents › Open Annihilation › Games and Expansions"
-                : "Copies go to Documents › Open Annihilation"
+            : located ? "Choose the folder the game is installed in."
+                      : "Copies go to Documents › Open Annihilation"
         )
     );
     std::vector<kit::Rect> lines;
@@ -693,13 +741,29 @@ void check_step(
         OA_CHECK(inside);
         if (item.role == kit::Role::text && item.text == destination)
             lines.push_back(shown);
+        // A way's words fit beside its mark.
+        if (const auto* radio = std::get_if<kit::RadioLook>(&item.look)) {
+            const int32_t words =
+                drawn_width(drawing.canvas, kit::FontRole::regular, radio->caption);
+            const int32_t space = kit::radio_parts(item.rect, true).caption.width;
+            if (words > space)
+                std::fprintf(
+                    stderr,
+                    "%s: \"%s\" is %d points beside its mark, in %d\n",
+                    where.c_str(),
+                    radio->caption.c_str(),
+                    words,
+                    space
+                );
+            OA_CHECK(words <= space);
+        }
     }
     // The line that says where the copies go meets nothing else it draws.
     const bool says_where = session.model.step == first_run::Step::copying ||
                             session.model.step == first_run::Step::game;
     if (says_where) {
         if (lines.empty())
-            std::fprintf(stderr, "%s: no line says where the copies go\n", where.c_str());
+            std::fprintf(stderr, "%s: the line under the step is missing\n", where.c_str());
         OA_CHECK(!lines.empty());
     }
     for (const kit::Rect& line : lines) {
@@ -1059,6 +1123,8 @@ int main(int argc, char** argv) {
                     crowded_game_session(),
                     full_copy_session(CopyStage::started),
                     language_session(language.tag),
+                    install_session(),
+                    two_games_session(),
                 };
                 // With a controller its hint takes the band's last line.
                 steps[7].model.controller = true;
@@ -1098,7 +1164,7 @@ int main(int argc, char** argv) {
         }
         for (const Window& window : kWindows) {
             for (const bool windowed : {true, false}) {
-                for (const Leave leave : {Leave::quit, Leave::skip}) {
+                for (const Leave leave : {Leave::quit, Leave::skip, Leave::cancel}) {
                     for (const bool many : {false, true}) {
                         first_run::Session session = changed_session(many);
                         session.model.windowed = windowed;

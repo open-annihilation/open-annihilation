@@ -18,8 +18,10 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <initializer_list>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -440,6 +442,117 @@ std::string facts_text(const Card& card, const oa::data::languages::Language* la
     return {};
 }
 
+/// The left footer button's word.
+///
+/// @param leave what the button does
+/// @return the catalogue text
+std::string_view leave_word(Leave leave) noexcept {
+    switch (leave) {
+    case Leave::quit:
+        return "Quit";
+    case Leave::cancel:
+        return "Cancel";
+    case Leave::skip:
+        break;
+    }
+    return "Skip";
+}
+
+/// What the left footer button asks for.
+///
+/// @param leave what the button does
+/// @return skip for Skip; quit for Quit and Cancel, which leave the games as they are
+Ask leave_ask(Leave leave) noexcept {
+    return leave == Leave::skip ? Ask::skip : Ask::quit;
+}
+
+/// Tells whether a ticked game is to be copied.
+///
+/// @param model the model
+/// @return true when the copying step follows the game step
+bool copies_a_game(const Model& model) noexcept {
+    for (const GameOffer& offer : model.games) {
+        if (offer.offered && offer.how == How::copy)
+            return true;
+    }
+    return false;
+}
+
+/// Tells whether the game step lists the places a game can be copied from.
+///
+/// @param offer the game
+/// @return true when its places and Locate another… show
+bool lists_places(const GameOffer& offer) noexcept {
+    return offer.offered && offer.how == How::copy && !offer.copy_asks;
+}
+
+/// The place a source row stands for.
+struct PlaceSpot {
+    std::size_t game{}; ///< the game, by its index in the model
+    int32_t index{-1};  ///< the place in that game's list; -1 when there is none
+};
+
+/// Finds the place a source row stands for.
+///
+/// @param model the model
+/// @param row the row, counted over every game that lists its places
+/// @return the game and its place; an index of -1 when there is no such row
+PlaceSpot place_at(const Model& model, int32_t row) noexcept {
+    if (row < 0)
+        return {};
+    for (std::size_t game = 0; game < model.games.size(); ++game) {
+        const GameOffer& offer = model.games[game];
+        if (!lists_places(offer))
+            continue;
+        const auto count = static_cast<int32_t>(offer.sources.size());
+        if (row < count)
+            return {game, row};
+        row -= count;
+    }
+    return {};
+}
+
+/// Finds a game's first source row.
+///
+/// @param model the model
+/// @param game the game, by its index in the model
+/// @return the row, counted over every game that lists its places
+int32_t first_row(const Model& model, std::size_t game) noexcept {
+    int32_t row = 0;
+    for (std::size_t at = 0; at < game && at < model.games.size(); ++at) {
+        if (lists_places(model.games[at]))
+            row += static_cast<int32_t>(model.games[at].sources.size());
+    }
+    return row;
+}
+
+/// Finds the source row the step has chosen: the first game's that has one.
+///
+/// @param model the model
+/// @return the row, counted over every game that lists its places; -1 for none
+int32_t chosen_row(const Model& model) noexcept {
+    for (std::size_t game = 0; game < model.games.size(); ++game) {
+        const GameOffer& offer = model.games[game];
+        if (lists_places(offer) && offer.source >= 0 &&
+            offer.source < static_cast<int32_t>(offer.sources.size()))
+            return first_row(model, game) + offer.source;
+    }
+    return -1;
+}
+
+/// The page word beside the title: Setup before the game is mounted, Welcome after.
+///
+/// @param session the session
+/// @param language the language the language step is speaking; null otherwise
+/// @return the word
+std::string page_word(const Session& session, const oa::data::languages::Language* language) {
+    const bool setup_page =
+        session.model.walk != Walk::welcome &&
+        (session.model.step == Step::language || session.model.step == Step::game ||
+         session.model.step == Step::copying);
+    return show(setup_page ? "Setup" : "Welcome", language);
+}
+
 /// Fills the setup chrome's look for a step.
 ///
 /// @param session the session
@@ -449,19 +562,6 @@ std::string facts_text(const Card& card, const oa::data::languages::Language* la
 /// @param next_enabled Next takes a press
 /// @param language the language the language step is speaking; null on the other steps
 /// @return the look
-/// The page word beside the title: Setup before the game is mounted, Welcome after.
-///
-/// @param session the session
-/// @param language the language the language step is speaking; null otherwise
-/// @return the word
-std::string page_word(const Session& session, const oa::data::languages::Language* language) {
-    const bool setup_page =
-        session.model.walk == Walk::setup &&
-        (session.model.step == Step::language || session.model.step == Step::game ||
-         session.model.step == Step::copying);
-    return show(setup_page ? "Setup" : "Welcome", language);
-}
-
 kit::SetupChromeLook chrome_look(
     const Session& session,
     int32_t width,
@@ -484,7 +584,7 @@ kit::SetupChromeLook chrome_look(
     look.step_count = place.count;
     // One word for the whole walk. The host chooses it. Copying does not
     // swap in Cancel: Escape still returns to the game step.
-    look.skip = show(session.model.leave == Leave::quit ? "Quit" : "Skip", language);
+    look.skip = show(leave_word(session.model.leave), language);
     look.back = show("Back", language);
     look.next = show("Next", language);
     look.skip_enabled = true;
@@ -492,18 +592,13 @@ kit::SetupChromeLook chrome_look(
     look.next_enabled = next_enabled;
     const Step step = session.model.step;
     if (step == Step::game) {
-        look.back_enabled = true;
-        look.next = show("Copy the game", language);
-        look.next_enabled =
-            session.model.source >= 0 &&
-            session.model.source < static_cast<int32_t>(session.model.sources.size());
-        if (session.model.sources.empty() &&
-            (session.model.offers_demo_download || session.model.downloading_demo)) {
-            look.next = show(
-                session.model.downloading_demo ? "Cancel download" : "Download demo", language
-            );
-            look.next_enabled = true;
-        }
+        // An install has no step before this one.
+        look.back_enabled = session.model.walk != Walk::install;
+        look.next = show(copies_a_game(session.model) ? "Copy the game" : "Next", language);
+        look.next_enabled = games_ready(session.model);
+        // The accent's look does not say that a button takes no press.
+        if (!look.next_enabled)
+            look.next_style = kit::ButtonStyle::plain;
     } else if (step == Step::copying) {
         look.back_enabled = false;
         if (session.model.copy.checked || session.model.copy.paused) {
@@ -685,6 +780,31 @@ bool follow_chosen(Session& session) noexcept {
     return true;
 }
 
+/// The control the game step opens on: with two games the first one's tick;
+/// with one, the place chosen, Next once the game is ready, or the way to set
+/// it up.
+///
+/// @param model the model
+/// @return that control
+kit::ControlId game_target(const Model& model) noexcept {
+    const std::size_t offered = offered_games(model);
+    for (std::size_t game = 0; game < model.games.size(); ++game) {
+        const GameOffer& offer = model.games[game];
+        if (!offer.offered)
+            continue;
+        if (offered > 1)
+            return tick_id + static_cast<int32_t>(game);
+        if (const int32_t row = chosen_row(model); row >= 0)
+            return source_id + row;
+        if (games_ready(model))
+            return next_id;
+        if (lists_places(offer))
+            return another_id(game);
+        return way_control(game, offer.ticked ? offer.how : How::locate);
+    }
+    return next_id;
+}
+
 /// The control Return and Space act on before a key has shown the ring: the
 /// card, source, online choice or footer button the step opened on.
 ///
@@ -693,10 +813,8 @@ bool follow_chosen(Session& session) noexcept {
 kit::ControlId opening_target(const Session& session) noexcept {
     if (session.model.step == Step::language)
         return card_id + session.carousel.selected;
-    if (session.model.step == Step::game && session.model.downloading_demo)
-        return next_id;
     if (session.model.step == Step::game)
-        return session.model.source >= 0 ? source_id + session.model.source : locate_id;
+        return game_target(session.model);
     if (session.model.step == Step::online)
         return session.model.online_on ? on_id : off_id;
     if (session.model.step == Step::buttons)
@@ -1347,12 +1465,430 @@ int32_t chip_width(const kit::Fonts* fonts, std::string_view text, int32_t room)
     return std::min(measured, std::max(room, int32_t{48}));
 }
 
-/// Lays the game step out: the sources that were found, and Locate another.
+/// One row of the game step's column.
+struct GameRow {
+    int32_t height{};                   ///< how tall it is, in points
+    int32_t gap{};                      ///< the room under it before the next row
+    kit::ControlId first{};             ///< its first control
+    int32_t controls{1};                ///< how many follow on from it, by number
+    std::function<void(int32_t)> add{}; ///< adds it to the scene with its top there
+};
+
+/// One label laid out on a row that wraps.
+struct Spot {
+    std::string text{};
+    int32_t x{};
+    int32_t y{};
+    int32_t width{};
+};
+
+/// Puts the next label of a wrapping row down.
 ///
-/// The column is as wide as Settings' panel. Each row holds its path and the bundles it has,
-/// and the rows are separated by the panel's padding. Rows that do not fit
-/// above Locate another… and the line under it scroll between the title and
-/// Locate another…, with a scroll bar right of them.
+/// @param[in,out] spots the labels so far
+/// @param text its words
+/// @param label_width its width, in points
+/// @param room the row's width
+/// @param step how far one line is under the next
+/// @param gap the room between two labels
+void add_spot(
+    std::vector<Spot>& spots,
+    std::string text,
+    int32_t label_width,
+    int32_t room,
+    int32_t step,
+    int32_t gap
+) {
+    Spot spot;
+    if (!spots.empty()) {
+        const Spot& last = spots.back();
+        spot.x = last.x + last.width + gap;
+        spot.y = last.y;
+        if (spot.x + label_width > room) {
+            spot.x = 0;
+            spot.y += step;
+        }
+    }
+    spot.text = std::move(text);
+    spot.width = label_width;
+    spots.push_back(std::move(spot));
+}
+
+/// The words of one way to set a game up.
+///
+/// @param offer the game
+/// @param how the way
+/// @return the words, in the language in use
+std::string way_caption(const GameOffer& offer, How how) {
+    switch (how) {
+    case How::locate:
+        return show("Locate…");
+    case How::copy:
+        return show("Copy from a disc or installer");
+    case How::demo:
+        return show(offer.demo_downloading ? "Cancel download" : "Play the demo");
+    case How::not_now:
+        break;
+    }
+    return show("Not now");
+}
+
+/// The automation word of one way to set a game up.
+///
+/// @param how the way
+/// @return locate, copy, demo or not-now
+std::string_view way_word(How how) noexcept {
+    switch (how) {
+    case How::locate:
+        return "locate";
+    case How::copy:
+        return "copy";
+    case How::demo:
+        return "demo";
+    case How::not_now:
+        break;
+    }
+    return "not-now";
+}
+
+/// The line that says what a game's chosen way does.
+///
+/// @param offer the game
+/// @return the line, in the language in use
+std::string way_line(const GameOffer& offer) {
+    switch (offer.how) {
+    case How::locate:
+        if (!offer.problem.empty())
+            return offer.problem;
+        if (offer.folder.empty())
+            return show("Choose the folder the game is installed in.");
+        return filled("Plays from {folder}", {{"folder", offer.folder}});
+    case How::copy:
+        return show(
+            offer.copy_asks ? "The next step asks where to copy it from."
+                            : "Copies go to Documents › Open Annihilation"
+        );
+    case How::demo:
+        if (!offer.demo_line.empty())
+            return offer.demo_line;
+        return show("The demo is ready to play.");
+    case How::not_now:
+        break;
+    }
+    return show("Library › Games can set it up later.");
+}
+
+/// A game's name in the automation names of its own controls.
+///
+/// @param offer the game
+/// @param control the control's word
+/// @return first-run.game.<game>.<control>
+std::string offer_name(const GameOffer& offer, std::string_view control) {
+    std::string word = offer.token;
+    word += '.';
+    word += control;
+    return control_name(Step::game, word);
+}
+
+/// Builds the game step's rows for a column's width.
+class GameRows {
+  public:
+
+    /// @param scene the scene the rows are added to
+    /// @param session the session
+    /// @param metrics the size class's sizes
+    /// @param fonts the fonts; null estimates
+    /// @param left the column's left
+    /// @param column the column's width
+    GameRows(
+        Scene& scene,
+        const Session& session,
+        const kit::Metrics& metrics,
+        const kit::Fonts* fonts,
+        int32_t left,
+        int32_t column
+    )
+        : scene_(scene), session_(session), metrics_(metrics), fonts_(fonts), left_(left),
+          column_(column) {}
+
+    /// Builds the rows of every game offered, in order. With two games each
+    /// has a card that ticks it, and Locate another… is a row under its
+    /// places; with one, Locate another… is the caller's.
+    ///
+    /// @return the rows, top to bottom
+    [[nodiscard]] std::vector<GameRow> all() const {
+        const Model& model = session_.model;
+        const bool several = offered_games(model) > 1;
+        std::vector<GameRow> rows;
+        int32_t place = 0;
+        for (std::size_t game = 0; game < model.games.size(); ++game) {
+            const GameOffer& offer = model.games[game];
+            if (!offer.offered)
+                continue;
+            if (several)
+                rows.push_back(tick_row(game));
+            if (offer.ways && (offer.ticked || !several))
+                rows.push_back(ways_row(game, several));
+            if (!lists_places(offer))
+                continue;
+            for (std::size_t at = 0; at < offer.sources.size(); ++at)
+                rows.push_back(source_row(offer, at, place++));
+            if (several)
+                rows.push_back(another_row(game));
+        }
+        return rows;
+    }
+
+    /// Builds the row of a game's Locate another….
+    ///
+    /// @param game the game, by its index in the model
+    /// @return the row
+    [[nodiscard]] GameRow another_row(std::size_t game) const {
+        GameRow row;
+        row.height = kit::compact_metrics.button_height;
+        row.gap = metrics_.padding;
+        row.first = another_id(game);
+        row.add = [this, game](int32_t top) {
+            const GameOffer& offer = session_.model.games[game];
+            const std::string caption = show("Locate another…");
+            const int32_t width =
+                std::min(footer_button_width(fonts_, caption), std::max(column_, int32_t{1}));
+            std::vector<kit::ControlId> unused;
+            add_button(
+                scene_.list,
+                unused,
+                {left_ + std::max((column_ - width) / 2, int32_t{0}),
+                 top,
+                 width,
+                 kit::compact_metrics.button_height},
+                another_id(game),
+                game == 0 ? control_name(Step::game, "locate") : offer_name(offer, "another"),
+                caption,
+                true,
+                kit::ButtonStyle::plain
+            );
+        };
+        return row;
+    }
+
+  private:
+
+    // The choice card's text starts after the radio, and stops short of the card's right edge.
+    static constexpr int32_t kTextInset = 24;
+    static constexpr int32_t kTextEnd = 6;
+    static constexpr int32_t kCardPad = 6;
+    static constexpr int32_t kChipGap = 6;
+
+    [[nodiscard]] int32_t words_width() const noexcept {
+        return std::max(column_ - kTextInset - kTextEnd, int32_t{1});
+    }
+
+    /// The card that ticks a game: its name, and what its chosen way does.
+    [[nodiscard]] GameRow tick_row(std::size_t game) const {
+        const GameOffer& offer = session_.model.games[game];
+        kit::ChoiceCardLook card;
+        card.title = offer.name;
+        card.hint = way_line(offer);
+        card.chosen = offer.ticked;
+        GameRow row;
+        row.height = std::max(
+            2 * kCardPad + kit::compact_metrics.regular_line + kit::compact_metrics.hint_gap +
+                paragraph_height(fonts_, words_width(), card.hint, kit::FontRole::small),
+            kit::choice_card_height()
+        );
+        // A ticked game's ways sit close under its card.
+        row.gap = offer.ticked && offer.ways ? kChipGap : metrics_.padding;
+        row.first = tick_id + static_cast<int32_t>(game);
+        row.add = [this, card, id = row.first, high = row.height, name = offer_name(offer, "tick")](
+                      int32_t top
+                  ) {
+            kit::add_choice_card(scene_.list, {left_, top, column_, high}, card, id, name);
+        };
+        return row;
+    }
+
+    /// The ways to set a game up, side by side, wrapped where they do not fit.
+    [[nodiscard]] GameRow ways_row(std::size_t game, bool several) const {
+        const GameOffer& offer = session_.model.games[game];
+        const int32_t high = kit::compact_metrics.button_height;
+        std::vector<How> ways{How::locate, How::copy};
+        if (offer.demo_offered)
+            ways.push_back(How::demo);
+        if (several)
+            ways.push_back(How::not_now);
+        std::vector<Spot> spots;
+        for (const How how : ways) {
+            std::string caption = way_caption(offer, how);
+            // The mark takes a square of the row's height before the words.
+            // The estimate made without fonts is for lighter letters than these.
+            const int32_t measured = measure_of(fonts_, kit::FontRole::regular)(caption);
+            const int32_t words = measured + measured / 8;
+            const int32_t width =
+                std::min(words + high + 2 * kit::compact_metrics.choice_text_inset, column_);
+            add_spot(spots, std::move(caption), width, column_, high + kChipGap, kChipGap);
+        }
+        GameRow row;
+        row.height = spots.back().y + high;
+        row.gap = metrics_.padding;
+        row.first = way_control(game, How::locate);
+        row.controls = ways_count;
+        row.add = [this, game, ways, spots](int32_t top) {
+            const GameOffer& shown = session_.model.games[game];
+            for (std::size_t at = 0; at < ways.size(); ++at) {
+                kit::RadioLook look;
+                look.caption = spots[at].text;
+                look.on = shown.how == ways[at];
+                kit::add_radio(
+                    scene_.list,
+                    {left_ + spots[at].x, top + spots[at].y, spots[at].width, high},
+                    look,
+                    way_control(game, ways[at]),
+                    offer_name(shown, way_word(ways[at]))
+                );
+            }
+        };
+        return row;
+    }
+
+    /// One place a game can be copied from: its path, and the bundles it has.
+    [[nodiscard]] GameRow source_row(const GameOffer& offer, std::size_t at, int32_t place) const {
+        const GameSource& source = offer.sources[at];
+        const int32_t text_w = words_width();
+        const int32_t chip_h = kit::pill_height();
+        kit::ChoiceCardLook card;
+        card.title = source.title;
+        card.chosen = offer.source == static_cast<int32_t>(at);
+        card.hint = std::string(source_badge(source.mark));
+        for (const std::string& part : {source.detail, source.status}) {
+            if (part.empty())
+                continue;
+            card.hint += " · ";
+            card.hint += part;
+        }
+        std::vector<Spot> spots;
+        for (const SourceChip& chip : source.chips) {
+            if (chip.held && !chip.name.empty())
+                add_spot(
+                    spots,
+                    chip.name,
+                    chip_width(fonts_, chip.name, text_w),
+                    text_w,
+                    chip_h + kChipGap,
+                    kChipGap
+                );
+        }
+        const int32_t chip_block = spots.empty() ? 0 : spots.back().y + chip_h;
+        const int32_t chips_down =
+            kCardPad + metrics_.regular_line + metrics_.hint_gap +
+            std::max(
+                paragraph_height(fonts_, text_w, card.hint, kit::FontRole::small),
+                metrics_.small_line
+            ) +
+            metrics_.hint_gap;
+        const int32_t note_down = chips_down + (spots.empty() ? 0 : chip_block + metrics_.hint_gap);
+        int32_t high = note_down - metrics_.hint_gap;
+        if (!source.footnote.empty())
+            high += metrics_.hint_gap +
+                    paragraph_height(fonts_, text_w, source.footnote, kit::FontRole::small);
+        GameRow row;
+        row.height = std::max(high + kCardPad, kit::choice_card_height());
+        row.gap = metrics_.padding;
+        row.first = source_id + place;
+        row.add = [this,
+                   card,
+                   spots,
+                   chips_down,
+                   note_down,
+                   text_w,
+                   place,
+                   note = source.footnote,
+                   tall = row.height](int32_t top) {
+            const int32_t text_left = left_ + kTextInset;
+            kit::add_choice_card(
+                scene_.list,
+                {left_, top, column_, tall},
+                card,
+                source_id + place,
+                control_name(Step::game, "source." + std::to_string(place))
+            );
+            for (const Spot& spot : spots) {
+                kit::PillLook pill;
+                pill.text = spot.text;
+                pill.state = card.chosen ? kit::PillState::active : kit::PillState::neutral;
+                kit::add_pill(
+                    scene_.list,
+                    {text_left + spot.x, top + chips_down + spot.y, spot.width, chip_h},
+                    pill,
+                    kit::no_control,
+                    {}
+                );
+            }
+            if (!note.empty())
+                add_paragraph(
+                    scene_.list,
+                    fonts_,
+                    text_left,
+                    top + note_down,
+                    text_w,
+                    note,
+                    kit::FontRole::small,
+                    kit::colour::quiet
+                );
+        };
+        return row;
+    }
+
+    Scene& scene_;
+    const Session& session_;
+    const kit::Metrics& metrics_;
+    const kit::Fonts* fonts_;
+    int32_t left_;
+    int32_t column_;
+};
+
+/// Finds the row the game step's list keeps in view: the one the focus is
+/// on, else the chosen place.
+///
+/// @param session the session
+/// @param rows the rows
+/// @return its index; -1 for none
+int32_t followed_row(const Session& session, const std::vector<GameRow>& rows) noexcept {
+    const int32_t chosen = chosen_row(session.model);
+    for (const kit::ControlId wanted :
+         {session.interaction.focused, chosen < 0 ? kit::no_control : source_id + chosen}) {
+        for (std::size_t at = 0; at < rows.size(); ++at) {
+            if (wanted != kit::no_control && wanted >= rows[at].first &&
+                wanted < rows[at].first + rows[at].controls)
+                return static_cast<int32_t>(at);
+        }
+    }
+    return -1;
+}
+
+/// Returns the line under the title of a step about one game.
+///
+/// @param how how the game is set up
+/// @return the line, a catalogue text
+std::string_view way_note(How how) noexcept {
+    switch (how) {
+    case How::locate:
+        return "Nothing is installed and your files are not changed.";
+    case How::demo:
+        return "Copies go to Documents › Open Annihilation";
+    case How::copy:
+    case How::not_now:
+        break;
+    }
+    return "OA copies the game once. The installation is left as it is.";
+}
+
+/// Lays the game step out: the games offered, how each is set up, and the
+/// places found to copy from.
+///
+/// The column is as wide as Settings' panel, and its rows are separated by
+/// the panel's padding. With one game the step is about that game: its ways,
+/// its places, and Locate another… under them. With two, each has a card that
+/// ticks it, and its ways and places show while it is ticked. Rows that do not
+/// fit above the lines under them scroll, with a scroll bar right of them.
 ///
 /// @param[in,out] scene the scene
 /// @param session the session
@@ -1363,165 +1899,73 @@ void lay_game(
 ) {
     const int32_t width = frame.area.width;
     const int32_t height = frame.area.height;
-    std::vector<kit::ControlId> order;
-    add_chrome(scene, order, session, width, height, true, true, nullptr);
+    const Model& model = session.model;
+    std::vector<kit::ControlId> footer;
+    add_chrome(scene, footer, session, width, height, true, true, nullptr);
     const Band band = content_band(width, height);
     const kit::Metrics& metrics = kit::metrics_of(frame.size_class);
     int32_t column = std::min(band.width, metrics.dialog_width);
     const int32_t left = band.left + std::max((band.width - column) / 2, int32_t{0});
-    // The choice card's text starts after the radio, and stops short of the card's right edge.
-    constexpr int32_t kTextInset = 24;
-    constexpr int32_t kTextEnd = 6;
-    const int32_t text_left = left + kTextInset;
 
-    int32_t row = add_title(
-        scene,
-        fonts,
-        band,
-        show("Locate Total Annihilation Game Files"),
-        show("OA copies the game once. The installation is left as it is.")
-    );
-    row += metrics.padding;
-    const int32_t list_top = row;
+    const bool several = offered_games(model) > 1;
+    std::size_t only = 0;
+    while (only + 1 < model.games.size() && !model.games[only].offered)
+        ++only;
+    const GameOffer& single = model.games[only];
+    const int32_t list_top =
+        add_title(
+            scene,
+            fonts,
+            band,
+            several ? show("Choose Your Games") : single.title,
+            several ? show("Tick each game to set up. A game left out can be added later.")
+                    : show(way_note(single.how))
+        ) +
+        metrics.padding;
 
-    constexpr int32_t kCardPad = 6;
-    constexpr int32_t kChipGap = 6;
-    const int32_t chip_h = kit::pill_height();
-    const auto count = static_cast<int32_t>(session.model.sources.size());
-
-    struct ChipSpot {
-        std::string text{};
-        int32_t x{};
-        int32_t y{};
-        int32_t width{};
-    };
-
-    /// One row's words and its chips, laid out for the text's width.
-    struct CardPlan {
-        std::string hint{};
-        std::vector<ChipSpot> spots{};
-        int32_t chip_block{};
-        int32_t hint_h{};
-        int32_t height{};
-    };
-
-    const auto plan_cards = [&](int32_t words_width) {
-        std::vector<CardPlan> made;
-        for (const GameSource& source : session.model.sources) {
-            CardPlan plan;
-            plan.hint = std::string(source_badge(source.mark));
-            if (!source.detail.empty()) {
-                plan.hint += " · ";
-                plan.hint += source.detail;
-            }
-            if (!source.status.empty()) {
-                plan.hint += " · ";
-                plan.hint += source.status;
-            }
-            int32_t cursor = 0;
-            int32_t chip_row = 0;
-            for (const SourceChip& chip : source.chips) {
-                if (!chip.held || chip.name.empty())
-                    continue;
-                const int32_t pill_w = chip_width(fonts, chip.name, words_width);
-                if (cursor > 0 && cursor + pill_w > words_width) {
-                    cursor = 0;
-                    ++chip_row;
-                }
-                ChipSpot spot;
-                spot.text = chip.name;
-                spot.x = cursor;
-                spot.y = chip_row * (chip_h + kChipGap);
-                spot.width = pill_w;
-                cursor += pill_w + kChipGap;
-                plan.spots.push_back(std::move(spot));
-            }
-            const int32_t chip_rows = plan.spots.empty() ? 0 : chip_row + 1;
-            plan.chip_block = chip_rows == 0 ? 0 : chip_rows * chip_h + (chip_rows - 1) * kChipGap;
-            plan.hint_h = std::max(
-                paragraph_height(fonts, words_width, plan.hint, kit::FontRole::small),
-                metrics.small_line
-            );
-            const int32_t note_h =
-                source.footnote.empty()
-                    ? 0
-                    : paragraph_height(fonts, words_width, source.footnote, kit::FontRole::small);
-            int32_t card_h = kCardPad + metrics.regular_line + metrics.hint_gap + plan.hint_h;
-            if (plan.chip_block > 0)
-                card_h += metrics.hint_gap + plan.chip_block;
-            if (note_h > 0)
-                card_h += metrics.hint_gap + note_h;
-            card_h += kCardPad;
-            plan.height = std::max(card_h, kit::choice_card_height());
-            made.push_back(std::move(plan));
-        }
-        return made;
-    };
-    const auto list_height = [&](const std::vector<CardPlan>& planned) {
-        int32_t total = 0;
-        for (const CardPlan& plan : planned)
-            total += plan.height + metrics.padding;
-        return std::max(total - metrics.padding, int32_t{0});
-    };
-
-    int32_t text_w = std::max(column - kTextInset - kTextEnd, int32_t{1});
-    std::vector<CardPlan> plans = plan_cards(text_w);
-    int32_t content_height = list_height(plans);
-
-    // Under the rows: Locate another…, the line under it, and with a
+    // Under the rows: one game's Locate another…, a line, and with a
     // controller the band's last line, which its hint takes.
-    const std::string locate = show("Locate another…");
-    const std::string copies = count == 0 && !session.model.demo_download_status.empty()
-                                   ? session.model.demo_download_status
-                                   : show("Copies go to Documents › Open Annihilation");
+    const bool another = !several && lists_places(single);
+    const std::string line =
+        several ? show("Copies go to Documents › Open Annihilation") : way_line(single);
     const int32_t button_height = kit::compact_metrics.button_height;
-    const int32_t under_rows =
-        metrics.padding + button_height + 8 +
-        paragraph_height(fonts, column, copies, kit::FontRole::small) +
-        (session.model.controller ? kit::compact_metrics.small_line : int32_t{0});
+    const int32_t under_rows = metrics.padding + (another ? button_height + 8 : 0) +
+                               paragraph_height(fonts, column, line, kit::FontRole::small) +
+                               (model.controller ? kit::compact_metrics.small_line : int32_t{0});
     const int32_t room = std::max(band.top + band.height - under_rows - list_top, int32_t{0});
-    const bool scrolls = count > 0 && content_height > room;
-    if (scrolls && left + column + kBarGap + kWellWidth > band.left + band.width) {
+
+    const auto height_of = [&](const std::vector<GameRow>& rows) {
+        int32_t total = 0;
+        for (const GameRow& row : rows)
+            total += row.height + row.gap;
+        return rows.empty() ? 0 : total - rows.back().gap;
+    };
+    GameRows builder(scene, session, metrics, fonts, left, column);
+    std::vector<GameRow> rows = builder.all();
+    const bool scrolls = height_of(rows) > room;
+    if (scrolls && left + column + kBarGap + kWellWidth > band.left + band.width)
         // No room right of the rows for the scroll bar, so the rows give it theirs.
         column = std::max(column - kBarGap - kWellWidth, int32_t{1});
-        text_w = std::max(column - kTextInset - kTextEnd, int32_t{1});
-        plans = plan_cards(text_w);
-        content_height = list_height(plans);
-    }
+    const GameRows fitted(scene, session, metrics, fonts, left, column);
+    rows = fitted.all();
+    const int32_t content_height = height_of(rows);
 
-    std::vector<int32_t> tops;
-    int32_t top = 0;
-    for (const CardPlan& plan : plans) {
-        tops.push_back(top);
-        top += plan.height + metrics.padding;
-    }
     kit::ScrollArea area;
     kit::Rect clip{};
     if (scrolls) {
-        const kit::Rect view{left, list_top, column, room};
-        const kit::Rect well{left + column + kBarGap, list_top, kWellWidth, room};
-        // The list follows the place the focus is on, else the chosen one.
-        int32_t followed = -1;
-        const kit::ControlId focused = session.interaction.focused;
-        if (focused >= source_id && focused < source_id + count)
-            followed = focused - source_id;
-        else if (session.model.source >= 0 && session.model.source < count)
-            followed = session.model.source;
-        int32_t follow_top = 0;
-        int32_t follow_height = 0;
-        if (followed >= 0) {
-            const auto at = static_cast<std::size_t>(followed);
-            follow_top = list_top + tops[at] - kFollowMargin;
-            follow_height = plans[at].height + 2 * kFollowMargin;
-        }
+        const int32_t followed = followed_row(session, rows);
+        int32_t follow_top = list_top - kFollowMargin;
+        for (int32_t at = 0; at < followed; ++at)
+            follow_top +=
+                rows[static_cast<std::size_t>(at)].height + rows[static_cast<std::size_t>(at)].gap;
         area = list_area(
-            view,
-            well,
+            {left, list_top, column, room},
+            {left + column + kBarGap, list_top, kWellWidth, room},
             content_height,
             session.source_list,
-            follow_top,
-            follow_height,
-            followed == count - 1
+            followed < 0 ? 0 : follow_top,
+            followed < 0 ? 0 : rows[static_cast<std::size_t>(followed)].height + 2 * kFollowMargin,
+            followed + 1 == static_cast<int32_t>(rows.size())
         );
         scene.list_scroll = area;
         // The focus ring stands just outside a row, so the clip leaves it
@@ -1531,88 +1975,39 @@ void lay_game(
         };
     }
 
-    for (int32_t index = 0; index < count; ++index) {
-        const auto at = static_cast<std::size_t>(index);
-        const GameSource& source = session.model.sources[at];
-        const CardPlan& plan = plans[at];
-        const std::size_t items_from = scene.list.items.size();
-        const std::size_t controls_from = scene.list.controls.size();
-        kit::ChoiceCardLook card;
-        card.title = source.title;
-        card.hint = plan.hint;
-        card.chosen = session.model.source == index;
-        const kit::Rect rect = area.placed({left, list_top + tops[at], column, plan.height});
-        const kit::ControlId id = source_id + index;
-        kit::add_choice_card(
-            scene.list, rect, card, id, control_name(Step::game, "source." + std::to_string(index))
-        );
-        order.insert(order.begin(), id);
-        const int32_t chips_y = rect.y + kCardPad + metrics.regular_line + metrics.hint_gap +
-                                plan.hint_h + metrics.hint_gap;
-        for (const ChipSpot& spot : plan.spots) {
-            kit::PillLook pill;
-            pill.text = spot.text;
-            pill.state = card.chosen ? kit::PillState::active : kit::PillState::neutral;
-            kit::add_pill(
-                scene.list,
-                {text_left + spot.x, chips_y + spot.y, spot.width, chip_h},
-                pill,
-                kit::no_control,
-                {}
-            );
-        }
-        if (!source.footnote.empty()) {
-            const int32_t note_y =
-                plan.chip_block > 0 ? chips_y + plan.chip_block + metrics.hint_gap : chips_y;
-            add_paragraph(
-                scene.list,
-                fonts,
-                text_left,
-                note_y,
-                text_w,
-                source.footnote,
-                kit::FontRole::small,
-                kit::colour::quiet
-            );
-        }
-        if (scrolls)
-            clip_since(scene.list, items_from, controls_from, clip);
+    const std::size_t items_from = scene.list.items.size();
+    const std::size_t controls_from = scene.list.controls.size();
+    int32_t top = list_top - area.offset;
+    for (const GameRow& row : rows) {
+        row.add(top);
+        top += row.height + row.gap;
     }
-    if (scrolls)
+    if (scrolls) {
+        clip_since(scene.list, items_from, controls_from, clip);
         add_list_bar(scene.list, area, session.source_list);
-    if (scrolls)
-        row = list_top + room + metrics.padding;
-    else if (count > 0)
-        row = list_top + content_height + metrics.padding;
-
-    const int32_t locate_w =
-        std::min(footer_button_width(fonts, locate), std::max(column, int32_t{1}));
-    const kit::Rect locate_rect{
-        left + std::max((column - locate_w) / 2, int32_t{0}), row, locate_w, button_height
-    };
-    add_button(
-        scene.list,
-        order,
-        locate_rect,
-        locate_id,
-        control_name(Step::game, "locate"),
-        locate,
-        !session.model.downloading_demo,
-        kit::ButtonStyle::plain
-    );
-    row += button_height + 8;
+        top = list_top + room + metrics.padding;
+    }
+    if (another) {
+        fitted.another_row(only).add(top);
+        top += button_height + 8;
+    }
+    // Tab goes down the rows, then along the footer.
+    std::vector<kit::ControlId> order;
+    for (std::size_t at = controls_from; at < scene.list.controls.size(); ++at)
+        order.push_back(scene.list.controls[at].id);
+    order.insert(order.end(), footer.begin(), footer.end());
     add_paragraph(
         scene.list,
         fonts,
         left,
-        row,
+        top,
         column,
-        copies,
+        line,
         kit::FontRole::small,
         kit::colour::quiet,
         kit::Align::centre
     );
-    if (session.model.controller) {
+    if (model.controller) {
         add_paragraph(
             scene.list,
             fonts,
@@ -2286,17 +2681,29 @@ void follow_places(Session& session, const Scene& scene) noexcept {
     session.source_list.held = false;
 }
 
-/// Lets the game step's list follow again once the focus moves onto a place.
+/// Lets the game step's list follow again once the focus moves onto one of
+/// its rows.
 ///
 /// @param[in,out] session the session
 /// @param scene the layout the list is in now
 /// @param was the control the focus was on before
 void follow_focused_place(Session& session, const Scene& scene, kit::ControlId was) noexcept {
     const kit::ControlId now = session.interaction.focused;
-    const auto count = static_cast<kit::ControlId>(session.model.sources.size());
-    if (session.model.step == Step::game && now != was && now >= source_id &&
-        now < source_id + count)
+    const kit::Control* control = kit::control_of(scene.list, now);
+    if (session.model.step == Step::game && now != was && control != nullptr &&
+        control->clip.width > 0)
         follow_places(session, scene);
+}
+
+/// What Back, Escape and a controller's B ask for.
+///
+/// @param model the model
+/// @return back on the game, online and buttons steps; quit on an install's
+/// game step, which has none before it; none on the other two
+Ask back_ask(const Model& model) noexcept {
+    if (model.step == Step::language || model.step == Step::copying)
+        return Ask::none;
+    return model.walk == Walk::install ? Ask::quit : Ask::back;
 }
 
 /// What a control asks for.
@@ -2312,11 +2719,10 @@ Outcome activate(Session& session, const Scene& scene, kit::ControlId id) {
         return outcome;
     switch (id) {
     case skip_id:
-        outcome.ask = session.model.leave == Leave::quit ? Ask::quit : Ask::skip;
+        outcome.ask = leave_ask(session.model.leave);
         return outcome;
     case back_id:
-        if (session.model.step != Step::language && session.model.step != Step::copying)
-            outcome.ask = Ask::back;
+        outcome.ask = back_ask(session.model);
         return outcome;
     case next_id:
     case start_id:
@@ -2327,13 +2733,15 @@ Outcome activate(Session& session, const Scene& scene, kit::ControlId id) {
             outcome.ask = Ask::advance;
         return outcome;
     case locate_id:
+    case second_locate_id:
         outcome.ask = Ask::locate;
+        outcome.index = id == locate_id ? 0 : 1;
         return outcome;
     case changed_choose_id:
         outcome.ask = Ask::cancel_copy;
         return outcome;
     case changed_leave_id:
-        outcome.ask = session.model.leave == Leave::quit ? Ask::quit : Ask::skip;
+        outcome.ask = leave_ask(session.model.leave);
         return outcome;
     case on_id:
         session.model.online_on = true;
@@ -2368,16 +2776,39 @@ Outcome activate(Session& session, const Scene& scene, kit::ControlId id) {
     default:
         break;
     }
+    const auto games = static_cast<int32_t>(session.model.games.size());
+    if (id >= way_id) {
+        const int32_t way = id - way_id;
+        if (way >= games * ways_count)
+            return outcome;
+        session.interaction.focused = id;
+        outcome.ask = Ask::choose_how;
+        outcome.index = way / ways_count;
+        outcome.how = static_cast<How>(way % ways_count);
+        outcome.redraw = true;
+        return outcome;
+    }
+    if (id >= tick_id && id < tick_id + games) {
+        GameOffer& offer = session.model.games[static_cast<std::size_t>(id - tick_id)];
+        tick(offer, !offer.ticked);
+        session.interaction.focused = id;
+        follow_places(session, scene);
+        outcome.ask = Ask::tick_game;
+        outcome.index = id - tick_id;
+        outcome.redraw = true;
+        return outcome;
+    }
     if (id >= source_id) {
-        const int32_t index = id - source_id;
-        if (index < 0 || index >= static_cast<int32_t>(session.model.sources.size()))
+        const PlaceSpot spot = place_at(session.model, id - source_id);
+        if (spot.index < 0)
             return outcome;
         // The list follows the place chosen, even after the player scrolled it.
         if (session.source_list.held)
             outcome.redraw = true;
         follow_places(session, scene);
-        if (session.model.source != index) {
-            session.model.source = index;
+        GameOffer& offer = session.model.games[spot.game];
+        if (offer.source != spot.index) {
+            offer.source = spot.index;
             session.interaction.focused = id;
             outcome.redraw = true;
         }
@@ -2573,8 +3004,10 @@ void ensure_focus(Session& session, const kit::DisplayList& list, bool show) {
         return;
     }
     session.focus_ready = true;
-    kit::ControlId focused =
-        list.tab_order.empty() ? opening_target(session) : list.tab_order.front();
+    // The game step opens on what it would act on, the chosen place among it.
+    kit::ControlId focused = list.tab_order.empty() || session.model.step == Step::game
+                                 ? opening_target(session)
+                                 : list.tab_order.front();
     if (kit::control_of(list, focused) == nullptr)
         focused = opening_target(session);
     session.interaction.focused = focused;
@@ -2708,19 +3141,25 @@ Outcome key(Session& session, const Scene& scene, kit::Key pressed) {
     if (pressed == kit::Key::escape) {
         if (session.model.step == Step::copying && !session.model.copy.checked)
             outcome.ask = Ask::cancel_copy;
-        else if (session.model.step != Step::language && session.model.step != Step::copying)
-            outcome.ask = Ask::back;
+        else
+            outcome.ask = back_ask(session.model);
         return outcome;
     }
     if (session.model.step == Step::game &&
         (pressed == kit::Key::up || pressed == kit::Key::down || pressed == kit::Key::left ||
          pressed == kit::Key::right)) {
-        const int32_t count = static_cast<int32_t>(session.model.sources.size());
-        if (count > 0) {
-            const int32_t index = session.model.source < 0 ? 0 : session.model.source;
-            const int32_t next = kit::choice_step(index, count, pressed);
-            if (next != session.model.source)
-                return activate(session, scene, source_id + next);
+        // The arrows choose among one game's places while the focus is there.
+        const kit::ControlId at = session.interaction.focused;
+        const PlaceSpot spot =
+            at >= source_id && at < way_id ? place_at(session.model, at - source_id) : PlaceSpot{};
+        if (spot.index >= 0) {
+            const GameOffer& offer = session.model.games[spot.game];
+            const auto count = static_cast<int32_t>(offer.sources.size());
+            const int32_t next = kit::choice_step(std::max(offer.source, 0), count, pressed);
+            if (next != offer.source)
+                return activate(
+                    session, scene, source_id + first_row(session.model, spot.game) + next
+                );
         }
     }
     // Before a key shows the ring, Tab and Shift+Tab move on from the first
@@ -2769,8 +3208,8 @@ Outcome key(Session& session, const Scene& scene, kit::Key pressed) {
     if (taken.result == kit::KeyResult::cancel) {
         if (session.model.step == Step::copying && !session.model.copy.checked)
             outcome.ask = Ask::cancel_copy;
-        else if (session.model.step != Step::language && session.model.step != Step::copying)
-            outcome.ask = Ask::back;
+        else
+            outcome.ask = back_ask(session.model);
         return outcome;
     }
     if (taken.result == kit::KeyResult::redraw) {
@@ -2913,8 +3352,8 @@ kit::Question changed_question(const Model& model, kit::SizeClass size_class) {
          false}
     );
     question.buttons.push_back({show("Choose another place"), true, "choose"});
-    const bool quits = model.leave == Leave::quit;
-    question.buttons.push_back({show(quits ? "Quit" : "Skip"), false, quits ? "quit" : "skip"});
+    const std::string_view leave = leave_word(model.leave);
+    question.buttons.push_back({show(leave), false, tag_word(leave)});
     question.cancel_button = 0;
     question.primary_button = 0;
     question.marked = 0;

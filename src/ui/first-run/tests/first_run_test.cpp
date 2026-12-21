@@ -830,6 +830,21 @@ void check_leave_word() {
     }
 }
 
+/// Offers one game on the game step, copied from the places it lists.
+///
+/// @param[in,out] session the session
+/// @param title the step's title, in the language shown
+/// @return the game
+oa::ui::first_run::GameOffer& offer_one_game(Session& session, std::string title) {
+    auto& offer = session.model.games[0];
+    offer.token = "totala";
+    offer.name = "Total Annihilation";
+    offer.title = std::move(title);
+    offer.offered = true;
+    oa::ui::first_run::choose_how(offer, oa::ui::first_run::How::copy);
+    return offer;
+}
+
 /// The game step's column is Settings' panel, and its rows leave room between them.
 void check_game_column() {
     using oa::ui::first_run::GameSource;
@@ -866,9 +881,10 @@ void check_game_column() {
             SourceChip{"Total Annihilation 3.1c", true},
             SourceChip{"Music", true},
         };
-        session.model.sources.push_back(std::move(fuller));
-        session.model.sources.push_back(std::move(thinner));
-        session.model.source = 0;
+        auto& offer = offer_one_game(session, "Locate Total Annihilation Game Files");
+        offer.sources.push_back(std::move(fuller));
+        offer.sources.push_back(std::move(thinner));
+        offer.source = 0;
         const auto scene = oa::ui::first_run::lay_out(session, frame, nullptr);
         const oa::ui::kit::Control* first =
             oa::ui::kit::control_of(scene.list, oa::ui::first_run::source_id);
@@ -1732,36 +1748,211 @@ void check_copy_list_scrolls() {
         OA_CHECK(item.clip.width == 0);
 }
 
-/// With no sources, the footer offers the demo or cancels the current request.
-void check_demo_offer() {
-    namespace kit = oa::ui::kit;
+/// The footer's three words and which of them take a press.
+///
+/// @param scene the layout
+/// @return the chrome; empty words when the scene has none
+oa::ui::kit::SetupChromeLook footer_of(const oa::ui::first_run::Scene& scene) {
+    for (const auto& item : scene.list.items) {
+        if (const auto* look = std::get_if<oa::ui::kit::SetupChromeLook>(&item.look))
+            return *look;
+    }
+    return {};
+}
+
+/// Presses a control with the mouse.
+///
+/// @param[in,out] session the session
+/// @param frame the room
+/// @param id the control
+/// @return what the setup did
+oa::ui::first_run::Outcome
+press(Session& session, const oa::ui::kit::Frame& frame, oa::ui::kit::ControlId id) {
     namespace first_run = oa::ui::first_run;
+    const first_run::Scene scene = first_run::lay_out(session, frame, nullptr);
+    const oa::ui::kit::Control* control = oa::ui::kit::control_of(scene.list, id);
+    OA_CHECK(control != nullptr);
+    if (control == nullptr)
+        return {};
+    const oa::ui::kit::Point at{
+        control->rect.x + control->rect.width / 2, control->rect.y + control->rect.height / 2
+    };
+    std::ignore = first_run::pointer(session, scene, first_run::PointerKind::down, at, 0);
+    return first_run::pointer(session, scene, first_run::PointerKind::up, at, 0);
+}
+
+/// Tells whether a layout has a control.
+///
+/// @param scene the layout
+/// @param id the control
+/// @return true when it is there
+bool has(const oa::ui::first_run::Scene& scene, oa::ui::kit::ControlId id) {
+    return oa::ui::kit::control_of(scene.list, id) != nullptr;
+}
+
+/// One game's ways: pressing one asks the host for it, and Next waits until
+/// the way has what it needs.
+void check_one_game_ways() {
+    namespace first_run = oa::ui::first_run;
+    using first_run::How;
     Session session;
     session.model.step = Step::game;
     session.model.walk = Walk::setup;
+    session.model.leave = Leave::quit;
+    auto& offer = offer_one_game(session, "Locate Total Annihilation Game Files");
+    offer.ways = true;
+    offer.demo_offered = true;
     const auto frame = first_run::setup_frame(640, 480, 100, true);
-    const auto local = first_run::lay_out(session, frame, nullptr);
-    OA_CHECK(shows_line(local, "Copies go to Documents › Open Annihilation"));
-    const auto* next = kit::control_of(local.list, first_run::next_id);
-    OA_CHECK(next && !next->enabled);
-    for (const bool busy : {false, true}) {
-        session.model.downloading_demo = busy;
-        session.model.offers_demo_download = !busy;
-        session.model.demo_download_status = busy ? "1 MB / 21 MB" : "Core Prime";
-        const auto scene = first_run::lay_out(session, frame, nullptr);
-        const auto* locate = kit::control_of(scene.list, first_run::locate_id);
-        OA_CHECK(locate && locate->enabled != busy);
-        OA_CHECK(shows_line(scene, session.model.demo_download_status));
-        std::string action;
-        for (const auto& item : scene.list.items) {
-            const auto* look = std::get_if<kit::SetupChromeLook>(&item.look);
-            if (look && look->next_enabled)
-                action = look->next;
-        }
-        OA_CHECK(action == (busy ? "Cancel download" : "Download demo"));
-        const auto enter = first_run::key(session, scene, kit::Key::enter);
-        OA_CHECK(enter.ask == (busy ? first_run::Ask::advance : first_run::Ask::locate));
+    auto scene = first_run::lay_out(session, frame, nullptr);
+    OA_CHECK(!has(scene, first_run::tick_id));
+    OA_CHECK(!has(scene, first_run::way_control(0, How::not_now)));
+    OA_CHECK(has(scene, first_run::locate_id));
+    OA_CHECK(shows_line(scene, "Copies go to Documents › Open Annihilation"));
+    OA_CHECK(!footer_of(scene).next_enabled);
+    // With no place to copy from, Return is Locate another….
+    const auto entered = first_run::key(session, scene, oa::ui::kit::Key::enter);
+    OA_CHECK(entered.ask == first_run::Ask::locate && entered.index == 0);
+
+    // The way pressed is the host's to apply, so a cancelled dialog changes nothing.
+    const auto located = press(session, frame, first_run::way_control(0, How::locate));
+    OA_CHECK(located.ask == first_run::Ask::choose_how);
+    OA_CHECK(located.index == 0 && located.how == How::locate);
+    OA_CHECK(offer.how == How::copy);
+
+    first_run::choose_how(offer, How::locate);
+    scene = first_run::lay_out(session, frame, nullptr);
+    OA_CHECK(!has(scene, first_run::locate_id));
+    OA_CHECK(shows_line(scene, "Nothing is installed and your files are not changed."));
+    OA_CHECK(!footer_of(scene).next_enabled);
+    OA_CHECK(footer_of(scene).next_style == oa::ui::kit::ButtonStyle::plain);
+    offer.problem = "That folder is something else.";
+    scene = first_run::lay_out(session, frame, nullptr);
+    OA_CHECK(shows_line(scene, "That folder is something else."));
+    offer.problem.clear();
+    offer.folder = "/games/totala";
+    scene = first_run::lay_out(session, frame, nullptr);
+    OA_CHECK(shows_line(scene, "Plays from /games/totala"));
+    OA_CHECK(footer_of(scene).next_enabled && footer_of(scene).next == "Next");
+    OA_CHECK(footer_of(scene).next_style == oa::ui::kit::ButtonStyle::accent);
+
+    // The demo's button cancels while the demo arrives.
+    first_run::choose_how(offer, How::demo);
+    offer.demo_downloading = true;
+    offer.demo_line = "1 MB / 21 MB";
+    scene = first_run::lay_out(session, frame, nullptr);
+    const auto* demo = oa::ui::kit::control_of(scene.list, first_run::way_control(0, How::demo));
+    OA_CHECK(demo != nullptr && demo->text == "Cancel download");
+    OA_CHECK(shows_line(scene, "1 MB / 21 MB"));
+    OA_CHECK(!footer_of(scene).next_enabled);
+    offer.demo_downloading = false;
+    offer.demo_line.clear();
+    offer.demo_ready = true;
+    scene = first_run::lay_out(session, frame, nullptr);
+    OA_CHECK(footer_of(scene).next_enabled);
+
+    // A walk that only copies has no ways, only the places.
+    offer.ways = false;
+    first_run::choose_how(offer, How::copy);
+    scene = first_run::lay_out(session, frame, nullptr);
+    OA_CHECK(!has(scene, first_run::way_control(0, How::locate)));
+    OA_CHECK(has(scene, first_run::locate_id));
+}
+
+/// Two games: each is ticked by its card, shows its ways while it is, and
+/// Next waits for every ticked game and no other.
+void check_two_games() {
+    namespace first_run = oa::ui::first_run;
+    using first_run::How;
+    Session session;
+    session.model.step = Step::game;
+    session.model.walk = Walk::setup;
+    session.model.leave = Leave::quit;
+    const char* tokens[] = {"totala", "kingdoms"};
+    for (std::size_t game = 0; game < session.model.games.size(); ++game) {
+        auto& offer = session.model.games[game];
+        offer.token = tokens[game];
+        offer.name = tokens[game];
+        offer.offered = true;
+        offer.ways = true;
+        offer.demo_offered = true;
     }
+    auto& first = session.model.games[0];
+    auto& second = session.model.games[1];
+    second.copy_asks = true;
+    const auto frame = first_run::setup_frame(1920, 1080, 100, true);
+    auto scene = first_run::lay_out(session, frame, nullptr);
+    OA_CHECK(scene.title_text == "Choose Your Games");
+    OA_CHECK(has(scene, first_run::tick_id) && has(scene, first_run::tick_id + 1));
+    OA_CHECK(!has(scene, first_run::way_control(0, How::locate)));
+    OA_CHECK(!footer_of(scene).next_enabled);
+
+    // A press on the second game's card ticks it alone.
+    const auto ticked = press(session, frame, first_run::tick_id + 1);
+    OA_CHECK(ticked.ask == first_run::Ask::tick_game && ticked.index == 1);
+    OA_CHECK(second.ticked && second.how == How::locate && !first.ticked);
+    scene = first_run::lay_out(session, frame, nullptr);
+    OA_CHECK(!has(scene, first_run::way_control(0, How::locate)));
+    const auto* way = oa::ui::kit::control_of(scene.list, first_run::way_control(1, How::locate));
+    OA_CHECK(way != nullptr && way->name == "first-run.game.kingdoms.locate");
+    OA_CHECK(!footer_of(scene).next_enabled);
+    const auto pressed = press(session, frame, first_run::way_control(1, How::copy));
+    OA_CHECK(pressed.index == 1 && pressed.how == How::copy);
+
+    // Located, it can go on alone; ticking the first game holds Next again.
+    second.folder = "/games/kingdoms";
+    scene = first_run::lay_out(session, frame, nullptr);
+    OA_CHECK(footer_of(scene).next_enabled && footer_of(scene).next == "Next");
+    std::ignore = press(session, frame, first_run::tick_id);
+    scene = first_run::lay_out(session, frame, nullptr);
+    OA_CHECK(first.ticked && !footer_of(scene).next_enabled);
+
+    // Places found to copy from are what a tick chooses first, and each row
+    // stands for its own game's place.
+    first_run::tick(first, false);
+    OA_CHECK(first.how == How::not_now);
+    first.sources.resize(2);
+    first.sources[0].title = "one";
+    first.sources[1].title = "two";
+    std::ignore = press(session, frame, first_run::tick_id);
+    OA_CHECK(first.how == How::copy);
+    std::ignore = press(session, frame, first_run::source_id + 1);
+    OA_CHECK(first.source == 1 && second.source == -1);
+    scene = first_run::lay_out(session, frame, nullptr);
+    OA_CHECK(footer_of(scene).next_enabled && footer_of(scene).next == "Copy the game");
+
+    // Not now leaves a game out, as unticking it does.
+    const auto left_out = press(session, frame, first_run::way_control(0, How::not_now));
+    first_run::choose_how(first, left_out.how);
+    OA_CHECK(!first.ticked && first_run::games_ready(session.model));
+
+    // A copy that asks for its own place lists none and needs none.
+    first_run::choose_how(second, How::copy);
+    scene = first_run::lay_out(session, frame, nullptr);
+    OA_CHECK(!has(scene, first_run::second_locate_id));
+    OA_CHECK(footer_of(scene).next_enabled && footer_of(scene).next == "Copy the game");
+}
+
+/// An install counts two steps, has no Back on the first, and its Cancel and
+/// Escape leave.
+void check_install_walk() {
+    namespace first_run = oa::ui::first_run;
+    const auto game = first_run::step_place(Step::game, Walk::install);
+    OA_CHECK(game.index == 1 && game.count == 2 && game.name == "THE GAME");
+    const auto copying = first_run::step_place(Step::copying, Walk::install);
+    OA_CHECK(copying.index == 2 && copying.count == 2 && copying.name == "COPYING");
+    Session session;
+    session.model.step = Step::game;
+    session.model.walk = Walk::install;
+    session.model.leave = Leave::cancel;
+    auto& offer = offer_one_game(session, "Locate Total Annihilation Game Files");
+    offer.ways = true;
+    const auto frame = first_run::setup_frame(1280, 720, 100, true);
+    const auto scene = first_run::lay_out(session, frame, nullptr);
+    const auto footer = footer_of(scene);
+    OA_CHECK(footer.skip == "Cancel" && footer.page == "Setup");
+    OA_CHECK(!footer.back_enabled);
+    OA_CHECK(press(session, frame, first_run::skip_id).ask == first_run::Ask::quit);
+    OA_CHECK(first_run::key(session, scene, oa::ui::kit::Key::escape).ask == first_run::Ask::quit);
 }
 
 /// The game step's places scroll between the title and Locate another…, and
@@ -1774,6 +1965,7 @@ void check_source_list_scrolls() {
     session.model.walk = Walk::setup;
     session.model.leave = Leave::quit;
     session.model.step = Step::game;
+    auto& offer = offer_one_game(session, "Locate Total Annihilation Game Files");
     for (int32_t index = 0; index < 5; ++index) {
         oa::ui::first_run::GameSource source;
         source.title = "setup_total_annihilation_" + std::to_string(index) + ".exe";
@@ -1781,9 +1973,9 @@ void check_source_list_scrolls() {
         source.mark = oa::ui::first_run::SourceMark::gog;
         source.footnote = "1.0 GB";
         source.chips = {{"Total Annihilation 3.1c", true}, {"Campaign", true}, {"Music", true}};
-        session.model.sources.push_back(std::move(source));
+        offer.sources.push_back(std::move(source));
     }
-    session.model.source = 4;
+    offer.source = 4;
     first_run::Scene scene = first_run::lay_out(session, frame, nullptr);
     first_run::ensure_focus(session, scene.list);
     scene = first_run::lay_out(session, frame, nullptr);
@@ -1809,7 +2001,7 @@ void check_source_list_scrolls() {
         std::ignore = first_run::key(session, scene, kit::Key::up);
         scene = first_run::lay_out(session, frame, nullptr);
     }
-    OA_CHECK(session.model.source == 0);
+    OA_CHECK(offer.source == 0);
     OA_CHECK(scene.list_scroll.offset == 0);
     const kit::Control* first_place = kit::control_of(scene.list, first_run::source_id);
     OA_CHECK(first_place != nullptr && kit::wholly_in(first_place->rect, first_place->clip));
@@ -1821,7 +2013,7 @@ void check_source_list_scrolls() {
     OA_CHECK(scene.list_scroll.offset == scene.list_scroll.limit);
     std::ignore = first_run::key(session, scene, kit::Key::down);
     scene = first_run::lay_out(session, frame, nullptr);
-    OA_CHECK(session.model.source == 1);
+    OA_CHECK(offer.source == 1);
     OA_CHECK(!session.source_list.held);
     const kit::Control* second = kit::control_of(scene.list, first_run::source_id + 1);
     OA_CHECK(second != nullptr && kit::wholly_in(second->rect, second->clip));
@@ -1829,14 +2021,14 @@ void check_source_list_scrolls() {
 
     // Following moves the list no more than it must: a place already in
     // view leaves it where it is.
-    session.model.source = 4;
+    offer.source = 4;
     std::ignore = first_run::key(session, scene, kit::Key::end);
     scene = first_run::lay_out(session, frame, nullptr);
     const int32_t at_end = scene.list_scroll.offset;
     OA_CHECK(at_end == scene.list_scroll.limit);
     std::ignore = first_run::key(session, scene, kit::Key::up);
     scene = first_run::lay_out(session, frame, nullptr);
-    OA_CHECK(session.model.source == 3);
+    OA_CHECK(offer.source == 3);
     OA_CHECK(scene.list_scroll.offset == at_end);
 }
 } // namespace
@@ -1994,7 +2186,9 @@ int main() {
     check_brand();
     check_setup_scale();
     check_copy_list_scrolls();
-    check_demo_offer();
+    check_one_game_ways();
+    check_two_games();
+    check_install_walk();
     check_source_list_scrolls();
     check_changed_question();
     return oa::test::check_exit_status();

@@ -150,9 +150,9 @@ what is installed and the version where known.
 
 | Game | When its files are missing |
 |---|---|
-| Total Annihilation | **Locate…** opens the folder chooser |
+| Total Annihilation | **Locate…** opens the [setup](first-run.md#install-in-the-library) for this game |
 | Total Annihilation Demo | **Install** downloads the demo |
-| Total Annihilation: Kingdoms | **Locate…** opens Game files |
+| Total Annihilation: Kingdoms | **Locate…** opens the setup for this game |
 | Total Annihilation: Kingdoms Demo | **Install** downloads the demo |
 
 **Install** uses Core Prime’s signed catalogue and your registry install

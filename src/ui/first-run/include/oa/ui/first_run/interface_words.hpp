@@ -101,6 +101,17 @@ inline constexpr std::string_view interface_words[] = {
     "mod or another program may have changed them.",
     "Your Total Annihilation has been changed",
     "{file}, from {bundle}, is {size} bytes. It should be {expected}.",
+    "Choose Your Games",
+    "Tick each game to set up. A game left out can be added later.",
+    "Copy from a disc or installer",
+    "Play the demo",
+    "Choose the folder the game is installed in.",
+    "Plays from {folder}",
+    "The next step asks where to copy it from.",
+    "The demo is ready to play.",
+    "Library › Games can set it up later.",
+    "Cancel",
+    "Locate…",
 };
 
 } // namespace oa::ui::first_run

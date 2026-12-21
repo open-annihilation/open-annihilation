@@ -32898,3 +32898,115 @@
 	es=Atlas;
 	it=Atlas;
 	}
+
+[Choose Your Games]
+	{
+	de=Wähle deine Spiele;
+	fr=Choisis tes jeux;
+	es=Elige tus juegos;
+	it=Scegli i tuoi giochi;
+	}
+
+[Tick each game to set up. A game left out can be added later.]
+	{
+	de=Hake jedes Spiel an, das eingerichtet werden soll. Ein ausgelassenes Spiel lässt sich später hinzufügen.;
+	fr=Coche chaque jeu à préparer. Un jeu laissé de côté peut être ajouté plus tard.;
+	es=Marca cada juego que quieras preparar. Un juego que dejes fuera se puede añadir más tarde.;
+	it=Spunta ogni gioco da preparare. Un gioco escluso si può aggiungere più tardi.;
+	}
+
+[Copy from a disc or installer]
+	{
+	de=Von Disc oder Installer kopieren;
+	fr=Copier depuis un disque ou un installeur;
+	es=Copiar de un disco o instalador;
+	it=Copia da un disco o un installer;
+	}
+
+[Play the demo]
+	{
+	de=Die Demo spielen;
+	fr=Jouer à la démo;
+	es=Jugar a la demo;
+	it=Gioca alla demo;
+	}
+
+[Choose the folder the game is installed in.]
+	{
+	de=Wähle den Ordner, in dem das Spiel installiert ist.;
+	fr=Choisis le dossier où le jeu est installé.;
+	es=Elige la carpeta donde está instalado el juego.;
+	it=Scegli la cartella in cui è installato il gioco.;
+	}
+
+[Plays from {folder}]
+	{
+	de=Spielt aus {folder};
+	fr=Se joue depuis {folder};
+	es=Se juega desde {folder};
+	it=Si gioca da {folder};
+	}
+
+[The next step asks where to copy it from.]
+	{
+	de=Der nächste Schritt fragt, woher es kopiert werden soll.;
+	fr=L'étape suivante demande d'où le copier.;
+	es=El siguiente paso pregunta de dónde copiarlo.;
+	it=Il passo successivo chiede da dove copiarlo.;
+	}
+
+[The demo is ready to play.]
+	{
+	de=Die Demo ist spielbereit.;
+	fr=La démo est prête à jouer.;
+	es=La demo está lista para jugar.;
+	it=La demo è pronta da giocare.;
+	}
+
+[Library › Games can set it up later.]
+	{
+	de=Bibliothek › Spiele kann es später einrichten.;
+	fr=Bibliothèque › Jeux peut le préparer plus tard.;
+	es=Biblioteca › Juegos puede prepararlo más tarde.;
+	it=Biblioteca › Giochi può prepararlo più tardi.;
+	}
+
+[Locate Total Annihilation: Kingdoms Game Files]
+	{
+	de=Spieldateien von Total Annihilation: Kingdoms suchen;
+	fr=Localiser les fichiers du jeu Total Annihilation: Kingdoms;
+	es=Localizar los archivos del juego Total Annihilation: Kingdoms;
+	it=Individua i file di gioco di Total Annihilation: Kingdoms;
+	}
+
+[Choose the Total Annihilation folder]
+	{
+	de=Wähle den Ordner von Total Annihilation;
+	fr=Choisis le dossier de Total Annihilation;
+	es=Elige la carpeta de Total Annihilation;
+	it=Scegli la cartella di Total Annihilation;
+	}
+
+[Choose the Kingdoms folder]
+	{
+	de=Wähle den Kingdoms-Ordner;
+	fr=Choisis le dossier de Kingdoms;
+	es=Elige la carpeta de Kingdoms;
+	it=Scegli la cartella di Kingdoms;
+	}
+
+[Choose a playable Total Annihilation installation.]
+	{
+	de=Wähle eine spielbare Installation von Total Annihilation.;
+	fr=Choisis une installation jouable de Total Annihilation.;
+	es=Elige una instalación jugable de Total Annihilation.;
+	it=Scegli un'installazione giocabile di Total Annihilation.;
+	}
+
+[Choose a Kingdoms installation with a readable data.hpi.]
+	{
+	de=Wähle eine Kingdoms-Installation mit lesbarer data.hpi.;
+	fr=Choisis une installation de Kingdoms dont data.hpi est lisible.;
+	es=Elige una instalación de Kingdoms con un data.hpi legible.;
+	it=Scegli un'installazione di Kingdoms con un data.hpi leggibile.;
+	}

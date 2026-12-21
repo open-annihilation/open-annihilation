@@ -1,6 +1,6 @@
 # First-run setup
 
-The welcome a player sees at the first main menu: a language, what online features do, and where the Library and Settings buttons are.
+The welcome a player sees at the first main menu: a language, what online features do, and where the Library and Settings buttons are. Before a game is there, the same screen asks which games to set up and copies them.
 
 ## Entry points
 
@@ -8,7 +8,7 @@ The welcome a player sees at the first main menu: a language, what online featur
 
 ## State
 
-A `Session` holds the `Model` (the step, the language cards, the online-features choice, the button rectangles and whether the game runs in a window), the carousel's place and the focus. The host fills the model. Nothing here reads a preference, a clock or the network.
+A `Session` holds the `Model` (the step, the language cards, the online-features choice, the button rectangles and whether the game runs in a window), the carousel's place and the focus. The game step shows `Model::games`: each `GameOffer` is one game, with how it is set up (`How`) and the places it can be copied from. The host says which are offered and applies `Ask::choose_how`; `offer_ready` and `games_ready` say when Next can be pressed. The host fills the model. Nothing here reads a preference, a clock or the network.
 
 ## Invariants
 
@@ -23,7 +23,9 @@ A `Session` holds the `Model` (the step, the language cards, the online-features
 - The setup's words, buttons and cards grow together with a window larger than 960 by 540 points; below that the room is the window's own points.
 - Nothing a step draws reaches past the footer's top. The game step's places and the copying step's bundles scroll when they do not fit: clipped to the room above Locate another… on the game step, and inside the panel above the two lines at the band's foot on the copying step, each with a scroll bar. Until the player scrolls a list (the wheel, Page Up, Page Down, Home and End, Up and Down on the copying step, or dragging the list or its bar), it follows its row: the place focused or chosen, the bundle being copied (then the first that differs, the first with a note, or the last done). Choosing a place follows again, and the copying list follows again each time its step opens (`reset_copy_continue`).
 - The line that says where the copies go sits under the list on both steps and meets nothing else.
-- The left footer button says **Quit** or **Skip** for the whole walk, whichever the host set on the model. It does not change from step to step. Copying does not relabel it Cancel. Escape on that step still returns to the game step.
+- With one game offered the step is about that game, and offers no **Not now**. With two, each has a card that ticks it, and its ways show while it is ticked.
+- `Walk::install` has the game and copying alone, and nothing before them, so Back is disabled and Escape on the game step leaves.
+- The left footer button says **Quit**, **Skip** or **Cancel** for the whole walk, whichever the host set on the model. It does not change from step to step. Copying does not relabel it Cancel. Escape on that step still returns to the game step.
 - While the copy names archives a changed install holds at other sizes, of the base game and of expansions in one list, the copying step draws `changed_question` over itself, under a dim: the kit's question, centred, naming each archive with what it is from and both sizes (past `changed_files_shown` it names one fewer and counts the rest), with **Choose another place** (back to the game step, as Escape) and the walk's **Quit** or **Skip**. Only its buttons take the keys and the pointer, and the step's title stays under the dim.
 - On the language step, a built-in or installed language in the middle shows that step's words in itself. A pack that is not installed yet leaves them in the language in use, and nothing is downloaded to preview it. The other steps stay in the language in use until the player chooses.
 

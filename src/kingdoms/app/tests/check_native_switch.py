@@ -4,6 +4,7 @@
 
 """Operate the installed Kingdoms menus and their Games page with device events."""
 
+import contextlib
 import hashlib
 import json
 import os
@@ -558,11 +559,58 @@ def kingdoms_keys(game):
     print("Settings Controls offers Kingdoms' own key bindings page")
 
 
-def shared_choices(game):
-    """Choose a language on both menus, then find it and the left hand in Total Annihilation."""
+@contextlib.contextmanager
+def driven_run(command, root, env, what):
+    """A run that ends in Total Annihilation's main menu, with its endpoint and its output so far.
+
+    A check that fails, and a run that does not end well once it is told to
+    quit, end the script with what the run printed.
+    """
     import threading
     import time
 
+    import check_native_automation as automation
+
+    fark = root / "automation.json"
+    process = subprocess.Popen([*command, "--fark", "--fark-file", str(fark)], cwd=root, env=env,
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                               encoding="utf-8", errors="replace")
+    lines = []
+    reader = threading.Thread(target=lambda: lines.extend(process.stdout), daemon=True)
+    reader.start()
+    client = None
+    try:
+        deadline = time.monotonic() + 90
+        while not fark.is_file():
+            if process.poll() is not None or time.monotonic() > deadline:
+                raise automation.AutomationFailure("Total Annihilation did not start")
+            time.sleep(0.05)
+        endpoint = json.loads(fark.read_text(encoding="utf-8"))
+        client = automation.Client(endpoint["address"])
+        client.sock.settimeout(60)
+        if not client.request("hello", versions=[1], client="settings",
+                              token=endpoint["token"]).get("ok"):
+            raise automation.AutomationFailure("The endpoint refused the check")
+        while client.request("screen").get("screen") != "main_menu":
+            if time.monotonic() > deadline:
+                raise automation.AutomationFailure("Total Annihilation showed no main menu")
+            time.sleep(0.05)
+        yield client, lines
+        client.send_raw(automation.encode({"id": client.next_id + 1, "op": "quit"}))
+        if process.wait(timeout=60):
+            raise automation.AutomationFailure(f"The run ended with {process.returncode}")
+    except Exception as problem:
+        process.kill()
+        process.wait()
+        reader.join(timeout=5)
+        sys.exit(f"{what}: {problem}\n{''.join(lines)[-4000:]}")
+    finally:
+        if client is not None:
+            client.close()
+
+
+def shared_choices(game):
+    """Choose a language on both menus, then find it and the left hand in Total Annihilation."""
     import check_native_automation as automation
     import check_native_automation_settings as ta_settings
     from battle_steps import click
@@ -591,36 +639,13 @@ def shared_choices(game):
         prefs = root / "preferences.conf"
         prefs.write_text(native_offline.preferences_text() +
                          '"open-annihilation.last-game" "kingdoms"\n', encoding="utf-8")
-        fark = root / "automation.json"
         env = dict(os.environ, HOME=home, XDG_DATA_HOME=str(root / "offline-data"),
                    XDG_CONFIG_HOME=str(root / "config"), SDL_VIDEO_DRIVER="dummy",
                    SDL_AUDIO_DRIVER="dummy", SDL_RENDER_DRIVER="software")
-        process = subprocess.Popen(
-            [game, "--game-dir", env["OA_GAME_DIR"], "--skip-intro", "--mute", "--fark",
-             "--fark-file", str(fark), "--resolution", "640x480", "--preferences-file", str(prefs),
-             "--input-events", str(script)],
-            cwd=root, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-            encoding="utf-8", errors="replace")
-        lines = []
-        reader = threading.Thread(target=lambda: lines.extend(process.stdout), daemon=True)
-        reader.start()
-        client = None
-        try:
-            deadline = time.monotonic() + 90
-            while not fark.is_file():
-                if process.poll() is not None or time.monotonic() > deadline:
-                    raise automation.AutomationFailure("Total Annihilation did not start")
-                time.sleep(0.05)
-            endpoint = json.loads(fark.read_text(encoding="utf-8"))
-            client = automation.Client(endpoint["address"])
-            client.sock.settimeout(60)
-            if not client.request("hello", versions=[1], client="settings",
-                                  token=endpoint["token"]).get("ok"):
-                raise automation.AutomationFailure("The endpoint refused the check")
-            while client.request("screen").get("screen") != "main_menu":
-                if time.monotonic() > deadline:
-                    raise automation.AutomationFailure("Total Annihilation showed no main menu")
-                time.sleep(0.05)
+        command = [game, "--game-dir", env["OA_GAME_DIR"], "--skip-intro", "--mute",
+                   "--resolution", "640x480", "--preferences-file", str(prefs),
+                   "--input-events", str(script)]
+        with driven_run(command, root, env, "Shared choices") as (client, lines):
             report = "".join(lines)
             place = 0
             for fact in expected:
@@ -642,17 +667,6 @@ def shared_choices(game):
             ta_settings.click(client, "oa.settings.nav.controller")
             ta_settings.wait_control(client, "oa.settings.pad-left-handed.on",
                                      lambda control: control.get("checked"))
-            client.send_raw(automation.encode({"id": client.next_id + 1, "op": "quit"}))
-            if process.wait(timeout=60):
-                raise automation.AutomationFailure(f"The run ended with {process.returncode}")
-        except Exception as problem:
-            process.kill()
-            process.wait()
-            reader.join(timeout=5)
-            sys.exit(f"{problem}\n{''.join(lines)[-4000:]}")
-        finally:
-            if client is not None:
-                client.close()
         saved = prefs.read_text(encoding="utf-8")
         for item in ('"open-annihilation.language" "de"', '"open-annihilation.pad-left-handed" "1"'):
             if item not in saved.splitlines():
@@ -660,6 +674,207 @@ def shared_choices(game):
         if "open-annihilation.kingdoms." in saved:
             sys.exit(f"Kingdoms kept a setting of its own in {saved}")
     print("Both menus change language, and Total Annihilation shows the same choices")
+
+
+def fresh_home(home):
+    """An environment whose home and settings are new, with no display or sound card."""
+    root = Path(home)
+    env = dict(os.environ, HOME=home, XDG_DATA_HOME=str(root / "offline-data"),
+               XDG_CONFIG_HOME=str(root / "config"), SDL_VIDEO_DRIVER="dummy",
+               SDL_AUDIO_DRIVER="dummy", SDL_RENDER_DRIVER="software")
+    prefs = root / "preferences.conf"
+    prefs.write_text(native_offline.preferences_text(), encoding="utf-8")
+    return root, env, prefs
+
+
+def in_order(report, facts, what):
+    """Find each fact after the one before it."""
+    place = 0
+    for fact in facts:
+        found = report.find(fact, place)
+        if found < 0:
+            sys.exit(f"{what}: missing {fact!r} in its place\n{report[-6000:]}")
+        place = found + len(fact)
+
+
+def setup_picture(path, what):
+    """A setup picture was written, and is not one flat colour."""
+    data = path.read_bytes() if path.is_file() else b""
+    if not data.startswith(b"\x89PNG") or len(data) < 10000:
+        sys.exit(f"{what}: no picture of the setup in {path}")
+
+
+SETUP_GAMES = "\nOA setup game "
+
+
+def first_start(game):
+    """With no game found, the setup offers both. What is ticked and located is what plays."""
+    folders = {name: os.environ[key] for name, key in
+               (("totala", "OA_GAME_DIR"), ("kingdoms", "OA_KINGDOMS_GAME_DIR"))}
+    tab, press, back = (tap("key", name) for name in ("tab", "accept", "cancel"))
+    # The language step opens on Quit, and Next is two stops on. The game
+    # step opens on the first game's tick, with its ways after it.
+    language = tab * 2 + press
+    locate = press + tab + press
+    both = dict(events=language + locate + tab * 4 + locate + tab * 6 + press,
+                locate=[folders["totala"], folders["kingdoms"]])
+    alone = dict(events=language + tab + locate + tab * 6 + press, locate=[folders["kingdoms"]])
+    for what, setup in (("both", both), ("Kingdoms", alone)):
+        with tempfile.TemporaryDirectory() as home:
+            root, env, prefs = fresh_home(home)
+            for key in ("OA_GAME_DIR", "OA_KINGDOMS_GAME_DIR"):
+                env.pop(key, None)
+            shot = root / "setup.png"
+            script = root / "input.json"
+            wanted = dict(setup=dict(setup, snapshot=str(shot)))
+            command = [game, "--skip-intro", "--mute", "--preferences-file", str(prefs),
+                       "--user-folder", str(root / "player"), "--input-events", str(script)]
+            if what == "both":
+                wanted["choose"] = back
+            else:
+                command += ["--frames", "5"]
+                wanted["steps"] = [dict(frame=2, events=tap("touch", "accept", (564, 82))),
+                                   dict(frame=3, events=back)]
+            script.write_text(json.dumps(wanted), encoding="utf-8")
+            run = subprocess.run(command, cwd=root, env=env, timeout=90, capture_output=True,
+                                 text=True, encoding="utf-8", errors="replace")
+            report = run.stdout + run.stderr
+            saved = prefs.read_text(encoding="utf-8")
+            if run.returncode:
+                sys.exit(f"First start, {what}: status {run.returncode}\n{report[-6000:]}")
+            facts = ["OA setup language 1 of 5\n", "OA setup game 2 of 5",
+                     SETUP_GAMES + "totala not-now", SETUP_GAMES + "kingdoms not-now"]
+            if what == "both":
+                facts += [SETUP_GAMES + "totala locate ready", SETUP_GAMES + "kingdoms locate ready",
+                          "oa_choose_game neutral", " Found Found\n"]
+                kept = list(folders.values())
+            else:
+                facts += [SETUP_GAMES + "totala not-now",
+                          SETUP_GAMES + "kingdoms locate ready", "The main menu is ready.",
+                          "OA screen " + GAMES, "OA screen mainmenu1"]
+                kept = [folders["kingdoms"], '"open-annihilation.last-game" "kingdoms"']
+            in_order(report, facts, f"First start, {what}")
+            setup_picture(shot, f"First start, {what}")
+            for item in kept:
+                if item not in saved:
+                    sys.exit(f"First start, {what}: {item} was not kept in {saved}")
+            if what != "both" and (folders["totala"] in saved or
+                                   "open-annihilation.first-run" in saved):
+                sys.exit(f"Setting up Kingdoms alone changed Total Annihilation's setup: {saved}")
+
+    # Total Annihilation alone plays the folder that was located.
+    with tempfile.TemporaryDirectory() as home:
+        root, env, prefs = fresh_home(home)
+        for key in ("OA_GAME_DIR", "OA_KINGDOMS_GAME_DIR"):
+            env.pop(key, None)
+        script = root / "input.json"
+        script.write_text(json.dumps(dict(setup=dict(
+            events=language + locate + tab * 7 + press, locate=[folders["totala"]]
+        ))), encoding="utf-8")
+        command = [game, "--skip-intro", "--mute", "--resolution", "640x480", "--preferences-file",
+                   str(prefs), "--user-folder", str(root / "player"), "--input-events", str(script)]
+        with driven_run(command, root, env, "First start, Total Annihilation") as (_, lines):
+            in_order("".join(lines), [SETUP_GAMES + "totala locate ready"],
+                     "First start, Total Annihilation")
+        saved = prefs.read_text(encoding="utf-8")
+        for item in ("open-annihilation.game-directory", "open-annihilation.setup-folder"):
+            if f'"{item}" "{folders["totala"]}"' not in saved:
+                sys.exit(f"First start, Total Annihilation: {item} was not kept in {saved}")
+    print("The first start sets up both games, or one alone")
+
+
+def install_from_switcher(game):
+    """Install asks for one game's files alone, and Cancel leaves the running game as it was."""
+    import check_native_automation as automation
+    import check_native_automation_settings as ta_settings
+
+    def asked(report, wanted, other, what):
+        if ("\nOA setup game 1 of 2" + SETUP_GAMES + wanted not in report or
+                SETUP_GAMES + other in report or "OA setup language" in report or
+                "OA setup online" in report or "OA setup buttons" in report):
+            sys.exit(f"{what} did not ask for {wanted} alone\n{report[-6000:]}")
+
+    # Total Annihilation is missing. The steps after Cancel reach the same menu.
+    with tempfile.TemporaryDirectory() as home:
+        root, env, prefs = fresh_home(home)
+        env.pop("OA_GAME_DIR", None)
+        with prefs.open("a", encoding="utf-8") as stored:
+            stored.write('"open-annihilation.last-game" "kingdoms"\n')
+        shot = root / "setup.png"
+        script = root / "input.json"
+        steps = [tap("touch", "accept", (564, 82)), tap("touch", "accept", (505, 150)),
+                 tap("key", "cancel"), tap("touch", "accept", (612, 82)), tap("key", "cancel")]
+        script.write_text(json.dumps(dict(
+            setup=dict(events=tap("key", "cancel"), snapshot=str(shot)),
+            steps=[dict(frame=frame, events=events) for frame, events in enumerate(steps, 2)]
+        )), encoding="utf-8")
+        run = subprocess.run([game, "--skip-intro", "--mute", "--preferences-file", str(prefs),
+                              "--user-folder", str(root / "player"), "--input-events", str(script),
+                              "--frames", str(len(steps) + 3)], cwd=root, env=env, timeout=90,
+                             capture_output=True, text=True, encoding="utf-8", errors="replace")
+        report = run.stdout + run.stderr
+        if run.returncode:
+            sys.exit(f"Install over Kingdoms: status {run.returncode}\n{report[-6000:]}")
+        asked(run.stdout, "totala", "kingdoms", "Install over Kingdoms")
+        in_order(run.stdout, ["OA screen " + GAMES, "OA setup game 1 of 2", "OA screen mainmenu1",
+                              "OA screen oa_settings", "OA screen mainmenu1"],
+                 "Install over Kingdoms")
+        setup_picture(shot, "Install over Kingdoms")
+        if "open-annihilation.setup-folder" in prefs.read_text(encoding="utf-8"):
+            sys.exit("Cancel kept a folder")
+
+    # Kingdoms is missing. Total Annihilation plays its own copy by then.
+    with tempfile.TemporaryDirectory() as home:
+        root, env, prefs = fresh_home(home)
+        env.pop("OA_KINGDOMS_GAME_DIR", None)
+        with prefs.open("a", encoding="utf-8") as stored:
+            stored.write('"open-annihilation.last-game" "totala"\n'
+                         f'"open-annihilation.game-directory" "{env["OA_GAME_DIR"]}"\n')
+        shot = root / "setup.png"
+        script = root / "input.json"
+        script.write_text(json.dumps(dict(
+            setup=dict(events=tap("key", "cancel"), snapshot=str(shot))
+        )), encoding="utf-8")
+        player = root / "player"
+        command = [game, "--skip-intro", "--mute", "--resolution", "640x480",
+                   "--preferences-file", str(prefs), "--user-folder", str(player),
+                   "--input-events", str(script)]
+        with driven_run(command, root, env, "Install over Total Annihilation") as (client, lines):
+            if not (player / "Games" / "totala" / ".oa-content").is_file():
+                raise automation.AutomationFailure("Total Annihilation made no copy of its own")
+            ta_settings.click(client, "oa.button")
+            ta_settings.wait_control(client, "oa.library.games.kingdoms.locate")
+            ta_settings.click(client, "oa.library.games.kingdoms.locate")
+            # The setup has the window until Cancel, so this answer comes after it.
+            row = ta_settings.wait_control(client, "oa.library.games.totala.state")
+            if "Playing" not in row.get("text", ""):
+                raise automation.AutomationFailure(f"The running game changed: {row}")
+            ta_settings.click(client, "oa.library.close")
+            ta_settings.back_on_main_menu(client)
+            if client.request("screen").get("screen") != "main_menu":
+                raise automation.AutomationFailure("Total Annihilation left its main menu")
+            asked("".join(lines), "kingdoms", "totala", "Install over Total Annihilation")
+        setup_picture(shot, "Install over Total Annihilation")
+
+    # Kingdoms is named on the command line. The game located is played all the same.
+    with tempfile.TemporaryDirectory() as home:
+        root, env, prefs = fresh_home(home)
+        located = env.pop("OA_GAME_DIR")
+        with prefs.open("a", encoding="utf-8") as stored:
+            stored.write('"open-annihilation.last-game" "kingdoms"\n')
+        script = root / "input.json"
+        tab, press = tap("key", "tab"), tap("key", "accept")
+        script.write_text(json.dumps(dict(
+            setup=dict(events=press + tab * 5 + press, locate=[located]),
+            steps=[dict(frame=2, events=tap("touch", "accept", (564, 82))),
+                   dict(frame=3, events=tap("touch", "accept", (505, 150)))]
+        )), encoding="utf-8")
+        command = [game, "--game-dir", env["OA_KINGDOMS_GAME_DIR"], "--skip-intro", "--mute",
+                   "--resolution", "640x480", "--preferences-file", str(prefs),
+                   "--user-folder", str(root / "player"), "--input-events", str(script)]
+        with driven_run(command, root, env, "Install, then play") as (_, lines):
+            asked("".join(lines), "totala", "kingdoms", "Install, then play")
+    print("Install asks for the missing game alone, Cancel keeps the running one, and Next plays it")
 
 
 def main():
@@ -674,6 +889,8 @@ def main():
         one_dialog(sys.argv[1])
         kingdoms_keys(sys.argv[1])
     else:
+        first_start(sys.argv[1])
+        install_from_switcher(sys.argv[1])
         shared_choices(sys.argv[1])
     demo = os.environ.get("OA_KINGDOMS_DEMO_DIR")
     if not locked and demo and (Path(demo) / "demo.hpi").is_file():

@@ -1408,7 +1408,7 @@ if(BUILD_TESTING)
     set_tests_properties(app-extension-text PROPERTIES TIMEOUT 120)
   endif()
 endif()
-set(oa_game_sources src/app/main.cpp src/app/library_demo_download.cpp src/app/ta_shell.cpp src/app/full_screen.cpp src/app/runtime_window.cpp
+set(oa_game_sources src/app/main.cpp src/app/ta_shell.cpp src/app/full_screen.cpp src/app/runtime_window.cpp
   src/app/screen_size.cpp src/app/graphics_card.cpp src/app/ground_picture.cpp
   src/app/screen_mode.cpp src/app/runtime_screen_size.cpp
   src/app/game_directory_dialog.cpp src/app/runtime.cpp
@@ -1791,17 +1791,18 @@ endif()
 if(OA_BUILD_PLATFORM)
   # The game and the local registry check run the same startup windows.
   add_library(oa-app-startup-windows STATIC src/app/game_files_screen.cpp
-    src/app/game_files_paint.cpp src/app/game_files_dialog.cpp src/app/setup_before_game.cpp
-    src/app/window_pixels.cpp)
+    src/app/game_files_paint.cpp src/app/game_files_dialog.cpp src/app/game_locate.cpp
+    src/app/library_demo_download.cpp src/app/setup_before_game.cpp src/app/window_pixels.cpp)
   add_library(oa::app::startup_windows ALIAS oa-app-startup-windows)
   target_include_directories(oa-app-startup-windows PUBLIC src/app)
   target_link_libraries(oa-app-startup-windows
     PUBLIC oa-present-renderer oa-app-kingdoms-files oa-ui-first-run oa-ui-paint SDL3::SDL3
       oa-app-command-line oa-ui-frontend-state oa-sim-scenario oa-app-shell-window-surface
-    PRIVATE oa-app-content oa-app-language-packs
+      oa-app-game-switch oa-ui-library
+    PRIVATE oa-app-content oa-app-language-packs oa-app-automation-device-events
       oa-app-shell-render-host oa-app-render-pattern oa-app-shell-window-icon oa-app-shell-input
       oa-present-output oa-platform-game-installs oa-platform-locale oa-data-languages
-      oa-formats-png oa-options)
+      oa-formats-png oa-options oa-app-shell-user-folder)
   add_executable(oa-game ${oa_game_sources})
   if(TARGET oa-app-installed-face-test)
     add_dependencies(oa-app-installed-face-test oa-game)
@@ -1899,8 +1900,9 @@ if(OA_BUILD_PLATFORM)
     if(BUILD_TESTING)
       set_source_files_properties(src/app/library_demo_download.cpp PROPERTIES
         COMPILE_DEFINITIONS OA_LIBRARY_DEMO_FIXTURE=1)
-      target_link_libraries(oa-game PRIVATE oa-app-content-demo-fixture oa-formats-pe-test-image oa-test-support
-        oa-base-bytes oa-base-threads oa-base-sha256 oa-base-signing)
+      target_link_libraries(oa-app-startup-windows PRIVATE oa-app-content-demo-fixture
+        oa-netgame-http-fixture oa-formats-pe-test-image oa-test-support oa-base-bytes
+        oa-base-threads oa-base-sha256 oa-base-signing)
       add_executable(oa-app-library-demo-test src/app/library_demo_download.cpp
         src/app/library_demo_download_test.cpp)
       target_link_libraries(oa-app-library-demo-test PRIVATE oa-app-content-demo-fixture
