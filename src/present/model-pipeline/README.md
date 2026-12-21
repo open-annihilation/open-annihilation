@@ -19,6 +19,9 @@ lives here once.
 | `sort_piece_faces` | selection first, then by mean height, heights travelling with faces |
 | `Bounds`, `frame_of` | extremes of projected vertices, and an image's size and hotspot; `Bounds` starts at the origin or empty, as the caller asks |
 | `two_plane_size` | whether two planes of a size fit; their layout is `drawing::create_two_planes` |
+| `build_texture_index`, `find_texture_sequence`, `fold_texture_name` | one texture index over a game's loaded GAF archives: sequences in load order with one-based links, a folded name kept by its first archive, and each sequence's team flag from the profile's `team_sequence` |
+| `classify_texture_binding` | a face's binding from its sequence's frame count and team flag: empty, single, animated or team |
+| `step_cursors_last_first` | steps registered animation cursors, last registered first |
 
 Each game's own records stay in its own module. Its drawing code gathers
 its vertices, normals and faces into these functions and draws what they

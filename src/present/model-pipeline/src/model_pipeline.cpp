@@ -91,6 +91,63 @@ Frame frame_of(const Bounds& bounds, int32_t margin) noexcept {
     };
 }
 
+std::string fold_texture_name(std::string_view name) {
+    std::string folded(name);
+    for (char& c : folded)
+        if (c >= 'A' && c <= 'Z')
+            c = static_cast<char>(c - 'A' + 'a');
+    return folded;
+}
+
+bool is_team_sequence(
+    const GameRenderProfile& profile,
+    std::string_view archive,
+    std::string_view sequence,
+    std::size_t frames
+) {
+    return profile.team_sequence != nullptr &&
+           profile.team_sequence(profile.context, archive, sequence, frames);
+}
+
+TextureIndex build_texture_index(
+    std::span<const TextureArchiveInput> archives, const GameRenderProfile& profile
+) {
+    TextureIndex index;
+    for (const TextureArchiveInput& input : archives) {
+        if (input.archive == nullptr)
+            continue;
+        for (const formats::gaf::Sequence& sequence : input.archive->sequences) {
+            TextureSequenceRef entry;
+            entry.sequence = &sequence;
+            entry.team =
+                is_team_sequence(profile, input.name, sequence.name, sequence.frames.size());
+            entry.link = index.sequences.size() + 1;
+            const auto [placed, inserted] = index.first_by_name.emplace(
+                fold_texture_name(sequence.name), index.sequences.size()
+            );
+            (void)placed;
+            entry.first = inserted;
+            index.sequences.push_back(entry);
+        }
+    }
+    return index;
+}
+
+const TextureSequenceRef* find_texture_sequence(const TextureIndex& index, std::string_view name) {
+    const auto found = index.first_by_name.find(fold_texture_name(name));
+    if (found == index.first_by_name.end())
+        return nullptr;
+    return &index.sequences[found->second];
+}
+
+TextureBinding classify_texture_binding(std::size_t frames, bool team) noexcept {
+    if (frames == 0)
+        return TextureBinding::empty;
+    if (frames == 1)
+        return TextureBinding::single;
+    return team ? TextureBinding::team : TextureBinding::animated;
+}
+
 bool two_plane_size(
     int32_t width, int32_t height, int32_t max_side, uint64_t max_pixels, std::size_t& pixels
 ) noexcept {

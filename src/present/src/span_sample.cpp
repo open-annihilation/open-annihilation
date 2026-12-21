@@ -240,9 +240,4 @@ void clear_sprite_below_depth(Sprite& sprite, uint8_t threshold) noexcept {
     drawing::clear_below_depth(pixel, depth, total, sprite.key, threshold);
 }
 
-void step_all_cursors(void* const* cursors, int32_t count, CursorStep step) noexcept {
-    for (int32_t i = count - 1; i >= 0; --i)
-        step(cursors[i]);
-}
-
 } // namespace oa::present

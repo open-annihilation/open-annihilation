@@ -6,7 +6,7 @@ add_library(oa-present-model-pipeline src/model_pipeline.cpp)
 add_library(oa::present::model_pipeline ALIAS oa-present-model-pipeline)
 target_include_directories(oa-present-model-pipeline PUBLIC include)
 target_link_libraries(oa-present-model-pipeline
-  PUBLIC oa-present-scene oa-present-drawing oa-formats-objects3d
+  PUBLIC oa-present-scene oa-present-drawing oa-formats-objects3d oa-formats-gaf
   PRIVATE oa-base-game-math oa-options)
 target_compile_features(oa-present-model-pipeline PUBLIC cxx_std_20)
 

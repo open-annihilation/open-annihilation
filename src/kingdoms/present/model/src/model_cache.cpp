@@ -3,8 +3,8 @@
 
 #include "oa/kingdoms/present/model.hpp"
 
-#include "oa/kingdoms/data/defs_effects/animations.hpp"
 #include "oa/kingdoms/present/core/render_core_04.hpp"
+#include "oa/present/model_pipeline.hpp"
 
 #include <bit>
 #include <cstddef>
@@ -19,7 +19,14 @@ constexpr oa_ref32 playback_table = 1;
 constexpr uint32_t solid = 1;
 constexpr uint32_t animated = 2;
 constexpr uint32_t team_colour = 4;
-constexpr std::size_t team_count = 10;
+
+namespace pipeline = oa::present::model_pipeline;
+
+/// This game's team rule for the shared texture index: ten frames in a
+/// sequence whose name holds logo, in any archive.
+bool team_sequence(void*, std::string_view, std::string_view sequence, std::size_t frames) {
+    return frames == 10 && pipeline::fold_texture_name(sequence).find("logo") != std::string::npos;
+}
 
 /// Converts a packed byte link to one of the records in the validated tree.
 template <class Record>
@@ -28,15 +35,6 @@ Record* resolve(LoadedGeometry& model, oa_ref32 ref, std::size_t count = 1) {
     if (offset > model.bytes.size() || count > (model.bytes.size() - offset) / sizeof(Record))
         not_implemented("model byte link");
     return reinterpret_cast<Record*>(model.bytes.data() + offset);
-}
-
-/// Names in model keys and player logos use ASCII lower case.
-std::string folded(std::string_view name) {
-    std::string result(name);
-    for (auto& c : result)
-        if (c >= 'A' && c <= 'Z')
-            c = static_cast<char>(c + ('a' - 'A'));
-    return result;
 }
 
 /// Keeps Y and reverses both horizontal coordinates with 32-bit wrap.
@@ -62,37 +60,19 @@ void orient(LoadedGeometry& model, oa_ref32 root) {
     }
 }
 
-/// Looks through the directory slots, leaving empty file links in place.
-oa_ref32 texture(const KingdomsGame& game, const TextureFiles& files, const char* name) {
-    if (game.texture_count <= 0)
-        not_implemented("unit texture archives");
-    oa_ref32 first = 1;
-    for (int32_t i = 0; i < game.texture_count; ++i) {
-        const auto link = files.links.at(static_cast<std::size_t>(i));
-        if (!link)
-            continue;
-        const auto& archive = files.archives.at(link - 1);
-        const auto found = data::defs_effects::defs_find_animation(archive, first, name);
-        if (found)
-            return found;
-        first += static_cast<oa_ref32>(archive.sequences.size());
-    }
-    return 0;
-}
-
 /// Binds sibling, then child, then this piece. Each face owns its cursor.
 void bind_faces(
     KingdomsGame& game,
     ModelCache& cache,
-    const TextureFiles& files,
+    const pipeline::TextureIndex& index,
     LoadedGeometry& model,
     oa_ref32 root
 ) {
     const auto node = *resolve<KingdomsModelNode>(model, root);
     if (node.sibling)
-        bind_faces(game, cache, files, model, node.sibling);
+        bind_faces(game, cache, index, model, node.sibling);
     if (node.child)
-        bind_faces(game, cache, files, model, node.child);
+        bind_faces(game, cache, index, model, node.child);
     const auto count = static_cast<uint32_t>(node.face_count);
     if (!count)
         return;
@@ -102,16 +82,22 @@ void bind_faces(
         const auto name = face.texture.source.name_or_picture;
         if (!name)
             continue;
-        const auto link = texture(game, files, resolve<char>(model, name));
-        if (!link) {
+        if (game.texture_count <= 0)
+            not_implemented("unit texture archives");
+        const pipeline::TextureSequenceRef* found =
+            pipeline::find_texture_sequence(index, resolve<char>(model, name));
+        if (!found) {
             face.colour_index = 255;
             face.flags |= solid;
             continue;
         }
-        const auto* sequence = cache.textures.at(link - 1);
-        if (sequence->frames.empty())
+        const auto link = static_cast<oa_ref32>(found->link);
+        const auto* sequence = found->sequence;
+        const pipeline::TextureBinding binding =
+            pipeline::classify_texture_binding(sequence->frames.size(), found->team);
+        if (binding == pipeline::TextureBinding::empty)
             not_implemented("empty model texture");
-        if (sequence->frames.size() == 1) {
+        if (binding == pipeline::TextureBinding::single) {
             face.texture.source.name_or_picture = link;
             face.flags &= ~animated;
             continue;
@@ -120,8 +106,7 @@ void bind_faces(
         start_picture_cursor(play, sequence, link);
         face.texture.animation = play;
         face.flags |= animated;
-        if (sequence->frames.size() == team_count &&
-            folded(sequence->name).find("logo") != std::string::npos)
+        if (binding == pipeline::TextureBinding::team)
             face.flags |= team_colour;
         else {
             face.flags &= ~team_colour;
@@ -267,14 +252,19 @@ void bind_model_textures(
     KingdomsGame& game, ModelCache& cache, const TextureFiles& files, LoadedGeometry& model
 ) {
     if (cache.textures.empty()) {
+        std::vector<pipeline::TextureArchiveInput> inputs;
         for (int32_t i = 0; i < game.texture_count; ++i) {
             const auto link = files.links.at(static_cast<std::size_t>(i));
             if (link)
-                for (const auto& sequence : files.archives.at(link - 1).sequences)
-                    cache.textures.push_back(&sequence);
+                inputs.push_back({"", &files.archives.at(link - 1)});
         }
+        oa::present::GameRenderProfile profile{};
+        profile.team_sequence = &team_sequence;
+        cache.texture_index = pipeline::build_texture_index(inputs, profile);
+        for (const pipeline::TextureSequenceRef& entry : cache.texture_index.sequences)
+            cache.textures.push_back(entry.sequence);
     }
-    bind_faces(game, cache, files, model, model.root);
+    bind_faces(game, cache, cache.texture_index, model, model.root);
 }
 
 oa_ref32 load_unit_geometry(
@@ -285,7 +275,7 @@ oa_ref32 load_unit_geometry(
     std::string_view name,
     std::string_view path
 ) {
-    auto key = folded(name);
+    auto key = pipeline::fold_texture_name(name);
     if (const auto found = cache.names.find(key); found != cache.names.end())
         return found->second;
     oa_ref32 root = first_block;

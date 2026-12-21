@@ -23,15 +23,12 @@ namespace oa::present::model {
 namespace {
 
 constexpr std::size_t sampler_window = 0x10000;
-constexpr uint16_t team_frame_count = 10;
 constexpr std::string_view team_archive_name = "textures/logos.gaf";
 
-std::string folded(std::string_view text) {
-    std::string out(text);
-    for (char& c : out)
-        if (c >= 'A' && c <= 'Z')
-            c = static_cast<char>(c - 'A' + 'a');
-    return out;
+/// This game's team rule for the shared texture index: ten frames in the
+/// logo archive.
+bool team_sequence(void*, std::string_view archive, std::string_view, std::size_t frames) {
+    return model_pipeline::fold_texture_name(archive) == team_archive_name && frames == 10;
 }
 
 bool readable_frame(const formats::gaf::Frame& frame) noexcept {
@@ -114,8 +111,8 @@ void erase_prepared_models(
 TextureLibrary load_texture_library(AssetStore& assets) {
     TextureLibrary library;
     const auto paths = assets.list_effective_in_mount_order("textures", ".gaf");
-    std::vector<std::pair<const formats::gaf::Archive*, bool>> order;
-    const auto load = [&](const std::string& path, bool team) {
+    std::vector<std::pair<std::string, const formats::gaf::Archive*>> order;
+    const auto load = [&](const std::string& path) {
         const auto data = assets.read(path);
         // An empty file wins its path and contributes nothing (oamod-standard
         // 4.1): a mod hides an archive's texture GAF with one.
@@ -129,14 +126,14 @@ TextureLibrary load_texture_library(AssetStore& assets) {
         library.archives.push_back(
             std::make_unique<formats::gaf::Archive>(std::move(*parsed.archive))
         );
-        order.emplace_back(library.archives.back().get(), team);
+        order.emplace_back(path, library.archives.back().get());
     };
     for (const auto& path : paths)
-        if (folded(path) != team_archive_name)
-            load(path, false);
+        if (model_pipeline::fold_texture_name(path) != team_archive_name)
+            load(path);
     for (const auto& path : paths)
-        if (folded(path) == team_archive_name)
-            load(path, true);
+        if (model_pipeline::fold_texture_name(path) == team_archive_name)
+            load(path);
     std::size_t bytes = 0;
     for (const auto& archive : library.archives)
         for (const auto& sequence : archive->sequences)
@@ -144,33 +141,40 @@ TextureLibrary load_texture_library(AssetStore& assets) {
                 if (readable_frame(frame))
                     bytes += static_cast<std::size_t>(frame.width) * frame.height;
     library.pixels.assign(bytes + sampler_window, 0);
+    std::vector<model_pipeline::TextureArchiveInput> inputs;
+    inputs.reserve(order.size());
+    for (const auto& [path, archive] : order)
+        inputs.push_back({path, archive});
+    present::GameRenderProfile profile{};
+    profile.team_sequence = &team_sequence;
+    const model_pipeline::TextureIndex index = model_pipeline::build_texture_index(inputs, profile);
     std::size_t cursor = 0;
-    for (const auto& [archive, team] : order) {
-        for (const auto& sequence : archive->sequences) {
-            auto key = folded(sequence.name);
-            if (library.sequences.contains(key))
-                continue;
-            TextureSequence entry;
-            entry.sequence = &sequence;
-            entry.team_archive = team && sequence.frames.size() == team_frame_count;
-            for (const auto& frame : sequence.frames) {
-                Sprite sprite{};
-                if (readable_frame(frame)) {
-                    const std::size_t size = static_cast<std::size_t>(frame.width) * frame.height;
-                    std::memcpy(library.pixels.data() + cursor, frame.pixels.data(), size);
-                    sprite.width = frame.width;
-                    sprite.height = frame.height;
-                    sprite.origin_x = frame.origin_x;
-                    sprite.origin_y = frame.origin_y;
-                    sprite.key = frame.transparency_index;
-                    sprite.encoding = OA_SPRITE_RAW;
-                    sprite.data = library.pixels.data() + cursor;
-                    cursor += size;
-                }
-                entry.frames.push_back(sprite);
+    for (const model_pipeline::TextureSequenceRef& ref : index.sequences) {
+        if (!ref.first)
+            continue;
+        const formats::gaf::Sequence& sequence = *ref.sequence;
+        TextureSequence entry;
+        entry.sequence = &sequence;
+        entry.team_archive = ref.team;
+        for (const auto& frame : sequence.frames) {
+            Sprite sprite{};
+            if (readable_frame(frame)) {
+                const std::size_t size = static_cast<std::size_t>(frame.width) * frame.height;
+                std::memcpy(library.pixels.data() + cursor, frame.pixels.data(), size);
+                sprite.width = frame.width;
+                sprite.height = frame.height;
+                sprite.origin_x = frame.origin_x;
+                sprite.origin_y = frame.origin_y;
+                sprite.key = frame.transparency_index;
+                sprite.encoding = OA_SPRITE_RAW;
+                sprite.data = library.pixels.data() + cursor;
+                cursor += size;
             }
-            library.sequences.emplace(std::move(key), std::move(entry));
+            entry.frames.push_back(sprite);
         }
+        library.sequences.emplace(
+            model_pipeline::fold_texture_name(sequence.name), std::move(entry)
+        );
     }
     return library;
 }
@@ -308,7 +312,9 @@ const PreparedModel& prepare_model(
                 continue;
             }
             primitive.flags &= ~primitive_team;
-            const auto match = library.textures.sequences.find(folded(source.texture_name));
+            const auto match = library.textures.sequences.find(
+                model_pipeline::fold_texture_name(source.texture_name)
+            );
             if (match == library.textures.sequences.end()) {
                 primitive.flags |= primitive_colored;
                 primitive.color = missing_texture_color;
@@ -319,7 +325,11 @@ const PreparedModel& prepare_model(
             fill_pictures(texture);
             if (texture.team_archive)
                 primitive.flags |= primitive_team;
-            if (texture.sequence->frames.size() < 2) {
+            const model_pipeline::TextureBinding binding = model_pipeline::classify_texture_binding(
+                texture.sequence->frames.size(), texture.team_archive
+            );
+            if (binding == model_pipeline::TextureBinding::single ||
+                binding == model_pipeline::TextureBinding::empty) {
                 primitive.flags &= ~primitive_animated;
                 primitive.frame = texture.frames.empty() ? nullptr : &texture.frames.front();
             } else {
@@ -384,15 +394,9 @@ const Sprite* primitive_texture(
 }
 
 void step_texture_animations(ModelLibrary& library) noexcept {
-    present::step_all_cursors(
-        reinterpret_cast<void* const*>(library.cursors.data()),
-        static_cast<int32_t>(library.cursors.size()),
-        [](void* cursor) -> int32_t {
-            return sim::sprite_animation::tick(*static_cast<sim::sprite_animation::Cursor*>(cursor))
-                       ? 1
-                       : 0;
-        }
-    );
+    model_pipeline::step_cursors_last_first(library.cursors.size(), [&](std::size_t place) {
+        (void)sim::sprite_animation::tick(*library.cursors[place]);
+    });
 }
 
 void build_model_display(ModelDisplay& display, const Palette& palette) {

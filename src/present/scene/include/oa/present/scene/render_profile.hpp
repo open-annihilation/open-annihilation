@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <string_view>
 
 namespace oa::present {
 
@@ -96,6 +97,19 @@ struct GameRenderProfile {
     ///     where the game has one set for the use
     /// @return the colours, with a palette of 1024 bytes
     ColourTables (*colours)(void* context, PictureUse use, uint8_t colour_set){};
+
+    /// Tells whether one texture sequence is a team's: its frame is chosen
+    /// by the team colour instead of being stepped. Null: no sequence is.
+    ///
+    /// @param context GameRenderProfile::context
+    /// @param archive the archive the sequence was loaded from, as the game
+    ///     names it; empty where the game's rule does not name it
+    /// @param sequence the sequence's name, as loaded
+    /// @param frames the sequence's frame count
+    /// @return true for a team sequence
+    bool (*team_sequence)(
+        void* context, std::string_view archive, std::string_view sequence, std::size_t frames
+    ){};
 
     ModelPolicy model{}; ///< left alone, no light: every lit face reads row 0
     FogLook fog{};       ///< left alone, ground never seen is black

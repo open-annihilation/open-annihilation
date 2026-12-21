@@ -3,6 +3,7 @@
 
 #include "oa/kingdoms/present/effects.hpp"
 
+#include "oa/present/model_pipeline.hpp"
 #include "oa/sim/particle_steps.hpp"
 #include "oa/base/game_math.hpp"
 #include "oa/base/rand15.hpp"
@@ -239,11 +240,13 @@ void render_tick_anim_plays(
     EffectRecords<KingdomsFeatureCursor> cursors,
     const PictureHooks& pictures
 ) {
-    for (auto count = game.anim_play_count; count > 0;) {
-        --count;
-        const auto ref = game.anim_play_list + uint32_t(count) * uint32_t(sizeof(oa_ref32));
+    const std::size_t plays =
+        game.anim_play_count > 0 ? static_cast<std::size_t>(game.anim_play_count) : 0;
+    oa::present::model_pipeline::step_cursors_last_first(plays, [&](std::size_t place) {
+        const auto ref = game.anim_play_list +
+                         static_cast<uint32_t>(place) * static_cast<uint32_t>(sizeof(oa_ref32));
         advance(cursors.at(slots.at(ref)), pictures);
-    }
+    });
 }
 
 EffectPool& render_init_effect_pool(EffectStorage& storage) {

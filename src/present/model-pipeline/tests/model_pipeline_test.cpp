@@ -113,6 +113,72 @@ struct FakePicture {
     int data{}, aux{};
 };
 
+oa::formats::gaf::Sequence sequence_of(std::string name, std::size_t frames) {
+    oa::formats::gaf::Sequence sequence;
+    sequence.name = std::move(name);
+    sequence.frames.resize(frames);
+    return sequence;
+}
+
+void check_texture_index() {
+    oa::formats::gaf::Archive first, second;
+    first.sequences.push_back(sequence_of("Foo", 1));
+    first.sequences.push_back(sequence_of("UnitLogo1", 10));
+    second.sequences.push_back(sequence_of("FOO", 2));
+    second.sequences.push_back(sequence_of("Bar", 10));
+
+    // One game's rule: the logo archive with ten frames; the other's: a
+    // name holding logo with ten frames in any archive.
+    oa::present::GameRenderProfile by_archive{};
+    by_archive.team_sequence =
+        [](void*, std::string_view archive, std::string_view, std::size_t frames) {
+            return fold_texture_name(archive) == "textures/logos.gaf" && frames == 10;
+        };
+    oa::present::GameRenderProfile by_name{};
+    by_name.team_sequence =
+        [](void*, std::string_view, std::string_view sequence, std::size_t frames) {
+            return fold_texture_name(sequence).find("logo") != std::string::npos && frames == 10;
+        };
+
+    const std::array<TextureArchiveInput, 2> archives{{
+        {"textures/other.gaf", &first},
+        {"textures/logos.gaf", &second},
+    }};
+    const TextureIndex index = build_texture_index(archives, by_archive);
+    OA_CHECK(index.sequences.size() == 4);
+    OA_CHECK(index.sequences[0].link == 1 && !index.sequences[0].team && index.sequences[0].first);
+    OA_CHECK(index.sequences[1].link == 2 && !index.sequences[1].team);
+    OA_CHECK(index.sequences[2].link == 3 && !index.sequences[2].first);
+    OA_CHECK(index.sequences[3].link == 4 && index.sequences[3].team);
+
+    const auto* found = find_texture_sequence(index, "fOO");
+    OA_CHECK(found != nullptr && found->sequence == &first.sequences[0] && found->link == 1);
+    OA_CHECK(find_texture_sequence(index, "missing") == nullptr);
+
+    const TextureIndex named = build_texture_index(archives, by_name);
+    OA_CHECK(!named.sequences[0].team && named.sequences[1].team && !named.sequences[3].team);
+    const oa::present::GameRenderProfile none{};
+    OA_CHECK(!is_team_sequence(none, "textures/logos.gaf", "UnitLogo1", 10));
+
+    OA_CHECK(fold_texture_name("AbC-1.X") == "abc-1.x");
+}
+
+void check_texture_binding() {
+    OA_CHECK(classify_texture_binding(0, false) == TextureBinding::empty);
+    OA_CHECK(classify_texture_binding(1, false) == TextureBinding::single);
+    OA_CHECK(classify_texture_binding(1, true) == TextureBinding::single);
+    OA_CHECK(classify_texture_binding(2, false) == TextureBinding::animated);
+    OA_CHECK(classify_texture_binding(10, true) == TextureBinding::team);
+}
+
+void check_step_cursors() {
+    std::array<int, 3> order{};
+    std::size_t at = 0;
+    step_cursors_last_first(3, [&](std::size_t place) { order[at++] = static_cast<int>(place); });
+    OA_CHECK((order == std::array<int, 3>{2, 1, 0}));
+    step_cursors_last_first(0, [&](std::size_t) { OA_CHECK(false); });
+}
+
 void check_two_planes() {
     std::size_t pixels = 0;
     OA_CHECK(two_plane_size(3, 2, 65535, 100, pixels) && pixels == 6);
@@ -139,6 +205,9 @@ int main() {
     check_sort();
     check_bounds();
     check_normal();
+    check_texture_index();
+    check_texture_binding();
+    check_step_cursors();
     check_two_planes();
     return oa::test::check_exit_status();
 }

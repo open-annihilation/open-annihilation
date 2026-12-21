@@ -75,14 +75,4 @@ void tint_sprite_below_depth(Sprite& sprite, uint8_t threshold) noexcept;
 /// @param threshold highest depth cleared
 void clear_sprite_below_depth(Sprite& sprite, uint8_t threshold) noexcept;
 
-// Advances one animation cursor; the result is ignored by the caller below.
-using CursorStep = int32_t (*)(void* cursor);
-
-/// Steps every registered animation cursor, last registered first.
-///
-/// @param cursors registered cursors
-/// @param count number of cursors; non-positive steps none
-/// @param step function that advances one cursor; its result is ignored
-void step_all_cursors(void* const* cursors, int32_t count, CursorStep step) noexcept;
-
 } // namespace oa::present

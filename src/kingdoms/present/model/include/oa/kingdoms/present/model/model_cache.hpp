@@ -6,6 +6,7 @@
 #include "oa/kingdoms/present/model/faces.hpp"
 #include "oa/kingdoms/present/model/pieces.hpp"
 #include "oa/kingdoms/present/model/textures.hpp"
+#include "oa/present/model_pipeline.hpp"
 
 #include <array>
 #include <map>
@@ -49,6 +50,9 @@ struct ModelCache {
     std::map<std::string, oa_ref32> names;
     std::vector<oa_ref32> animations;
     std::vector<const formats::gaf::Sequence*> textures;
+    /// The one texture index over the match's archives, built at the first
+    /// binding; `textures` holds its sequences in link order for its readers.
+    oa::present::model_pipeline::TextureIndex texture_index;
 
     /// Resolves a link from the playback list to the cursor stored in its face.
     /// @param link one of the active animation links

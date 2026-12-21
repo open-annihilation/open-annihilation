@@ -483,24 +483,6 @@ void test_mesh_spans() {
     CHECK(clipped.depth[8] == 5 && clipped.depth[14] == 5 && clipped.depth[0] == 0);
 }
 
-std::array<int, 4> visit_order{};
-int visits = 0;
-
-int32_t record_visit(void* cursor) {
-    visit_order[static_cast<std::size_t>(visits++)] = *static_cast<int*>(cursor);
-    return 0;
-}
-
-void test_step_all_cursors() {
-    int a = 1, b = 2, c = 3;
-    void* cursors[] = {&a, &b, &c};
-    step_all_cursors(cursors, 3, record_visit);
-    CHECK(visits == 3);
-    CHECK(visit_order[0] == 3 && visit_order[1] == 2 && visit_order[2] == 1);
-    step_all_cursors(cursors, 0, record_visit);
-    CHECK(visits == 3);
-}
-
 } // namespace
 
 int main() {
@@ -514,7 +496,6 @@ int main() {
     test_composite_past_the_target();
     test_depth_masks();
     test_mesh_spans();
-    test_step_all_cursors();
     if (failures != 0) {
         std::fprintf(stderr, "%d failure(s)\n", failures);
         return EXIT_FAILURE;

@@ -277,7 +277,6 @@ namespace {
 constexpr int32_t hotspot_x = 15, hotspot_y = 16;
 constexpr uint32_t marker_white = 0x00ffffff;
 constexpr uint8_t masked_index = 9;
-constexpr uint32_t team_start = 16, team_end = 32;
 constexpr int32_t block_side = 2;
 constexpr int32_t quarter = 4;
 
@@ -341,16 +340,28 @@ FramePixels prepare(
     return frame;
 }
 
+/// The palette entry a picture index takes in a team's ramp, or -1 where
+/// the index has no colour: the masked index 9, an index at or past 32, or,
+/// where `direct`, a ramp entry past the palette. Team ramps hold 16
+/// entries from entry 16, one ramp a team.
+int32_t team_colour_index(uint32_t index, uint32_t team, bool direct) noexcept {
+    constexpr uint32_t ramp_first = 16;
+    constexpr uint32_t ramp_past = 32;
+    if (index == masked_index || index >= ramp_past)
+        return -1;
+    uint32_t entry = index;
+    if (index >= ramp_first) {
+        entry = index + team * ramp_first;
+        if (direct && entry >= OA_KINGDOMS_PALETTE_COUNT)
+            return -1;
+    }
+    return static_cast<int32_t>(entry);
+}
+
 /// Maps a team index only after testing the transparent key and the two ramps.
 const ImageColour* lookup(const FramePixels& frame, uint32_t team, uint32_t index, bool direct) {
-    if (index == masked_index || index >= team_end)
-        return nullptr;
-    if (index >= team_start) {
-        index += team * team_start;
-        if (direct && index >= OA_KINGDOMS_PALETTE_COUNT)
-            return nullptr;
-    }
-    return frame.colours + index;
+    const int32_t entry = team_colour_index(index, team, direct);
+    return entry < 0 ? nullptr : frame.colours + entry;
 }
 
 /// Averages the unquantised components of the visible samples, columns first.

@@ -10,6 +10,7 @@
 #pragma once
 
 #include "oa/base/geometry.hpp"
+#include "oa/formats/gaf.hpp"
 #include "oa/formats/objects3d/model_order.hpp"
 #include "oa/present/drawing/polygon.hpp"
 #include "oa/present/scene/render_profile.hpp"
@@ -18,6 +19,10 @@
 #include <cstdint>
 #include <limits>
 #include <span>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+#include <vector>
 
 namespace oa::present::model_pipeline {
 
@@ -147,6 +152,94 @@ struct Frame {
 /// @param margin pixels added at every side
 /// @return the image's size and hotspot
 [[nodiscard]] Frame frame_of(const Bounds& bounds, int32_t margin) noexcept;
+
+/// Returns a texture or model name folded to lower case: ASCII letters
+/// only, every other byte kept.
+///
+/// @param name the name as loaded
+/// @return the folded name
+[[nodiscard]] std::string fold_texture_name(std::string_view name);
+
+/// Tells whether one texture sequence is a team's under a game's profile.
+///
+/// @param profile the game's rules; a profile with no `team_sequence` has none
+/// @param archive the archive the sequence was loaded from, as the game names it
+/// @param sequence the sequence's name, as loaded
+/// @param frames the sequence's frame count
+/// @return true for a team sequence
+[[nodiscard]] bool is_team_sequence(
+    const GameRenderProfile& profile,
+    std::string_view archive,
+    std::string_view sequence,
+    std::size_t frames
+);
+
+/// One loaded texture archive handed to build_texture_index, in the order
+/// its game loads them.
+struct TextureArchiveInput {
+    std::string_view name{};                ///< as the game names the archive; may be empty
+    const formats::gaf::Archive* archive{}; ///< null contributes nothing
+};
+
+/// One sequence of the texture index, in load order across its archives.
+struct TextureSequenceRef {
+    const formats::gaf::Sequence* sequence{};
+    bool team{};  ///< a team sequence under the profile that built the index
+    bool first{}; ///< the first sequence of its folded name, in load order
+    /// One-based place among every sequence of the index, in load order.
+    std::size_t link{};
+};
+
+/// Every game's texture archives as one index: the sequences in load order
+/// and, by folded name, the first of them.
+struct TextureIndex {
+    std::vector<TextureSequenceRef> sequences;
+    std::unordered_map<std::string, std::size_t> first_by_name;
+};
+
+/// Builds the one texture index over a game's loaded archives.
+///
+/// @param archives the archives in load order; a folded name is kept by the
+///     first archive that has it, and a sequence's link counts every
+///     sequence before it in that order
+/// @param profile the game's rules, for each sequence's team flag
+/// @return the index; its references borrow the archives
+[[nodiscard]] TextureIndex build_texture_index(
+    std::span<const TextureArchiveInput> archives, const GameRenderProfile& profile
+);
+
+/// Finds the first sequence of a texture name, ignoring ASCII case.
+///
+/// @param index the texture index
+/// @param name the texture name a model names
+/// @return the sequence, or null where no archive has the name
+[[nodiscard]] const TextureSequenceRef*
+find_texture_sequence(const TextureIndex& index, std::string_view name);
+
+/// How a model face binds to its texture sequence.
+enum class TextureBinding : uint8_t {
+    empty,    ///< no frames: no picture
+    single,   ///< one frame, shown as it is
+    animated, ///< stepped through its frames
+    team,     ///< stepped frames, but the frame is the team colour's
+};
+
+/// Classifies a texture binding from its frame count and team flag.
+///
+/// @param frames the sequence's frame count
+/// @param team whether the sequence is a team sequence
+/// @return the binding
+[[nodiscard]] TextureBinding classify_texture_binding(std::size_t frames, bool team) noexcept;
+
+/// Steps registered animation cursors, last registered first.
+///
+/// @param count how many cursors are registered
+/// @param advance steps the cursor at the given registration place
+template <class Advance>
+void step_cursors_last_first(std::size_t count, Advance advance) {
+    for (std::size_t place = count; place-- > 0;)
+        advance(place);
+}
 
 /// Whether a two-plane picture of this size can be allocated, and how
 /// many pixels one of its planes holds.
