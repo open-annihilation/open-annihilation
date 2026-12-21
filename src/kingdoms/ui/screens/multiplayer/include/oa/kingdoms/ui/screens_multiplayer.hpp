@@ -283,10 +283,14 @@ class Screens {
     /// @param[in,out] frame the composed screen
     void draw(present::surface::Frame& frame) const;
     /// Paints the War Room dialogue's pictures over the controls they cover,
-    /// and the caret of the entry typed in.
+    /// and the caret of the entry typed in; or, under the controls, the
+    /// pictures that go between the panel's picture and its controls.
     /// @param panel the panel just drawn, one of panels()
     /// @param[in,out] frame the composed screen
-    void draw_pictures(const formats::gui::Widget& panel, present::surface::Frame& frame) const;
+    /// @param under true to paint only the pictures under the controls
+    void draw_pictures(
+        const formats::gui::Widget& panel, present::surface::Frame& frame, bool under = false
+    ) const;
 
   private:
 

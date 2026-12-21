@@ -700,6 +700,31 @@ void war_room_dialogues(oa::AssetStore& store) {
         OA_CHECK(same);
     }
 
+    // A picture under the controls is drawn only in the pass before them,
+    // from the panel's corner and its own offset, each sample mixed with the
+    // frame by its opacity; nothing else is drawn in that pass.
+    {
+        const uint16_t mixed[2] = {uint16_t(31 << 10), uint16_t(31)};
+        const uint8_t opacity[2] = {255, 51};
+        dialogue.picture = {"", 2, 1, mixed, 3, 4, opacity, true};
+        const auto& top = screens.panels().back();
+        const int left = top.x + 3, row = top.y + 4;
+        present::surface::Frame over_pass(640, 480);
+        screens.draw_pictures(top, over_pass);
+        OA_CHECK(over_pass.pixels()[row * 640 + left] == 0);
+        present::surface::Frame under_pass(640, 480);
+        under_pass.pixels()[row * 640 + left + 1] = uint16_t(31 << 5);
+        screens.draw_pictures(top, under_pass, true);
+        OA_CHECK(under_pass.pixels()[row * 640 + left] == (31 << 10));
+        OA_CHECK(
+            under_pass.pixels()[row * 640 + left + 1] == ((31 * 51 / 255) | (31 * 204 / 255) << 5)
+        );
+        OA_CHECK(
+            std::count(under_pass.pixels(), under_pass.pixels() + 640 * 480, uint16_t{0}) ==
+            640 * 480 - 2
+        );
+    }
+
     // It closes with the session's dialogue; one that is not installed is told of and dropped.
     dialogue.dismiss();
     OA_CHECK(screens.update() && screens.current() == "byupdateconsole");

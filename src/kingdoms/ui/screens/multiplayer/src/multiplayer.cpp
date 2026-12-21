@@ -94,6 +94,8 @@ constexpr OnlineScreen session_screens[] = {
     {"byviewgatheringdialogue", "byviewgatheringdialogue"},
     {"oa_by_gathering_password", password},
     {"bylocatordialogue", "bylocatordialogue"},
+    {"bymetamovie", "bymetamovie"},
+    {"bymovieviewerdialogue", "bymovieviewerdialogue"},
     {"bybattlehostdialogue", "bybattlehostdialogue"},
     {"bybattleformingdialogue", "bybattleformingdialogue"},
     {"oa_by_battle_password", password},
@@ -2460,12 +2462,12 @@ void Screens::type(std::string_view text) {
     static_cast<void>(follow_dialogue());
 }
 
-void Screens::draw_pictures(const Widget& panel, present::surface::Frame& frame) const {
+void Screens::draw_pictures(const Widget& panel, present::surface::Frame& frame, bool under) const {
     const auto* shown = in_war_room() ? state_->dialogue() : nullptr;
     if (!shown)
         return;
     auto& s = *state_;
-    if (const auto* entry = &panel == &s.layers.back() ? s.typed_entry() : nullptr;
+    if (const auto* entry = !under && &panel == &s.layers.back() ? s.typed_entry() : nullptr;
         entry && s.entry_measure(*entry)) {
         constexpr int32_t trim = 2;
         constexpr uint16_t white = 0xffff;
@@ -2476,24 +2478,52 @@ void Screens::draw_pictures(const Widget& panel, present::surface::Frame& frame)
                 frame.pixels()[static_cast<std::ptrdiff_t>(row) * frame.stride() + column] = white;
     }
     for (const auto& picture : shown->pictures()) {
-        const auto place = std::ranges::find_if(panel.children, [&](const Widget& w) {
-            return w.name.text == picture.control;
-        });
-        if (place == panel.children.end())
+        if (picture.under != under)
             continue;
+        int32_t left = panel.x, top = panel.y;
+        if (!picture.control.empty()) {
+            const auto place = std::ranges::find_if(panel.children, [&](const Widget& w) {
+                return w.name.text == picture.control;
+            });
+            if (place == panel.children.end())
+                continue;
+            left = place->x;
+            top = place->y;
+        }
+        left += picture.x;
+        top += picture.y;
         const auto columns = static_cast<std::size_t>(picture.width);
+        const bool blended =
+            picture.alpha.size() >= columns * static_cast<std::size_t>(picture.height);
         for (int32_t y = 0; y < picture.height; ++y) {
             for (int32_t x = 0; x < picture.width; ++x) {
-                const int32_t column = place->x + x, row = place->y + y;
+                const int32_t column = left + x, row = top + y;
                 if (column < 0 || row < 0 || column >= frame.width() || row >= frame.height())
                     continue;
-                const auto sample =
-                    picture.samples
-                        [static_cast<std::size_t>(y) * columns + static_cast<std::size_t>(x)];
-                if (sample != dialogue_clear_sample)
+                const std::size_t at =
+                    static_cast<std::size_t>(y) * columns + static_cast<std::size_t>(x);
+                const auto sample = picture.samples[at];
+                const int32_t opacity = blended ? picture.alpha[at] : 255;
+                // A sample of no opacity mixes to the frame's own colour.
+                if (sample == dialogue_clear_sample)
+                    continue;
+                auto& pixel =
                     frame.pixels()
                         [static_cast<std::size_t>(row) * static_cast<std::size_t>(frame.stride()) +
-                         static_cast<std::size_t>(column)] = sample;
+                         static_cast<std::size_t>(column)];
+                if (opacity >= 255) {
+                    pixel = sample;
+                    continue;
+                }
+                // Each five-bit channel mixes by the sample's opacity.
+                const auto mix = [&](int shift) {
+                    const int32_t top_channel = (sample >> shift) & 31;
+                    const int32_t under_channel = (pixel >> shift) & 31;
+                    return (top_channel * opacity + under_channel * (255 - opacity)) / 255;
+                };
+                pixel = static_cast<uint16_t>(
+                    (sample & 0x8000) | (mix(10) << 10) | (mix(5) << 5) | mix(0)
+                );
             }
         }
     }

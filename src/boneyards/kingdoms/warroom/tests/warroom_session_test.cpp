@@ -21,6 +21,7 @@
 #include "oa/test/check.hpp"
 #include "oa/test/scratch_directory.hpp"
 
+#include <cstdint>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -47,6 +48,8 @@ using oa::boneyards::kingdoms_warroom::fill_kingdoms_extension;
 using oa::boneyards::kingdoms_warroom::fill_shell_extension;
 
 constexpr const char* kEntryReplay = OA_KINGDOMS_WARROOM_TEST_DATA "/kingdoms_warroom_entry.replay";
+constexpr const char* kMoviesReplay =
+    OA_KINGDOMS_WARROOM_TEST_DATA "/kingdoms_crusades_movies.replay";
 constexpr const char* kTerritoryReplay =
     OA_KINGDOMS_WARROOM_TEST_DATA "/kingdoms_crusades_territory.replay";
 
@@ -1006,6 +1009,53 @@ void check_empty_territory_install() {
 
 } // namespace
 
+/// The war ends while the player is in the Crusades: the War Room shows the
+/// end-of-war screen, which gives way to the war's replay. The replay's first
+/// file comes from the war's address and plays to its last frame, and leaving
+/// closes the viewer. The whole run goes through the hooks the game calls.
+void check_movies_replay() {
+    const std::filesystem::path install = make_territory_install();
+    WarRoomSession session;
+    SessionConfig config{};
+    config.install_dir = install.string();
+    config.replay_file = kMoviesReplay;
+    OA_CHECK(session.configure(config));
+    OA_CHECK(session.open());
+    pump_frames(session);
+    oa::kingdoms::app::Extension table{};
+    fill_kingdoms_extension(&table);
+    const auto shown = [&] { return table.online_dialogue(&session); };
+    OA_CHECK(shown() == &session.dialogue());
+
+    OA_CHECK(session.enter_crusades({}) == ServiceResult::pending);
+    uint32_t clock_ms = 0;
+    const auto run_until = [&](auto&& done) {
+        for (int frame = 0; frame < 2000 && !done(); ++frame) {
+            clock_ms += 100;
+            table.online_pump(&session, clock_ms);
+        }
+        OA_CHECK(done());
+    };
+    run_until([&] { return shown()->screen() == "bymetamovie"; });
+    OA_CHECK(session.territories().map.event_line == "The War is Over - Honor is Victorious.");
+    run_until([&] { return shown()->screen() == "bymovieviewerdialogue"; });
+
+    // Frames 1 to 3: the file's change at frame 3 runs it one frame past.
+    run_until([&] { return shown()->scroll().position == 2; });
+    OA_CHECK(shown()->scroll().last == 2);
+    std::vector<std::string> fetched;
+    ReplaySent sent{};
+    for (std::size_t index = 0; oa::boneyards::rover_replay_sent(index, &sent); ++index)
+        if (sent.request == oa::boneyards::ReplayRequest::fetch)
+            fetched.emplace_back(sent.text);
+    OA_CHECK(!fetched.empty() && fetched[0] == "70.frd");
+
+    table.online_leave(&session);
+    OA_CHECK(shown() == &session.dialogue());
+    session.shutdown();
+    std::filesystem::remove_all(install);
+}
+
 int main() {
     check_front_dialogue();
     check_session_replay_lifecycle();
@@ -1021,6 +1071,7 @@ int main() {
     check_failed_client_refuses_entry();
     check_network_hook();
     check_extension_hooks();
+    check_movies_replay();
     check_launch_role_requests_battle();
     return oa::test::check_exit_status();
 }

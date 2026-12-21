@@ -189,6 +189,9 @@ bool WarRoomSession::open(std::string* error) {
     events_.territory_answer = [](void* user, const oa::boneyards::TerritoryAnswer* answer) {
         static_cast<WarRoomSession*>(user)->on_territory_answer(answer);
     };
+    events_.file_arrived = [](void* user, const char* url, const char* path, int32_t status) {
+        static_cast<WarRoomSession*>(user)->on_file_arrived(url, path, status);
+    };
     bind_battles();
     service_.set_events(service_.user, &events_);
     oa::boneyards::kingdoms_launch::bind_battle_requester(request_war_room_battle);
@@ -228,6 +231,7 @@ bool WarRoomSession::open(std::string* error) {
     battles_.set_crusades(false);
     gatherings_.set_font_folder(fonts);
     profiles_.bind(&service_);
+    movies_.bind(&service_);
     const oa::rover::GameProfile& profile = oa::rover::active_profile();
     std::cout << "War Room: session opened (port " << profile.default_yard_port << ", service "
               << (profile.houses_service_name != nullptr ? profile.houses_service_name : "")
@@ -311,7 +315,10 @@ ServiceResult WarRoomSession::request_overview() {
 void WarRoomSession::on_territory_answer(const oa::boneyards::TerritoryAnswer* answer) {
     if (answer == nullptr || !status_.territories_loaded)
         return;
+    const bool war_was_over = territories_.map.war_over;
     kingdoms_crusades::apply_answer(&territories_, *answer);
+    if (!war_was_over)
+        (void)movies_.open_end_of_war(territories_);
     battles_.set_crusades(territories_.map.entered);
     std::string_view result;
     for (const auto& field : answer->fields)
@@ -417,6 +424,7 @@ void WarRoomSession::pump(uint32_t clock_ms) {
         close_meta();
         reopen_console(false);
     }
+    movies_.pump(clock_ms);
     // A configured launch role asks for its battle once the dossier is in,
     // after the pump that brought it, so the request is not made inside a
     // session callback.
@@ -460,6 +468,7 @@ void WarRoomSession::leave() {
     status_.closing = true;
     (void)leave_crusades();
     profiles_.bind(nullptr);
+    movies_.bind(nullptr);
     if (status_.record.level >= SessionLevel::logged_in)
         status_.logout_requested = true;
     if (service_.close != nullptr)
@@ -557,6 +566,14 @@ void WarRoomSession::bind_battles() {
 oa::boneyards::kingdoms_ui_screens_by_profile::ProfileDialogues&
 WarRoomSession::profiles() noexcept {
     return profiles_;
+}
+
+oa::boneyards::kingdoms_crusades_movies::MovieDialogues& WarRoomSession::movies() noexcept {
+    return movies_;
+}
+
+void WarRoomSession::on_file_arrived(const char* url, const char* path, int32_t status) {
+    movies_.on_file_arrived(url, path, status);
 }
 
 const SessionStatus& WarRoomSession::status() const noexcept {

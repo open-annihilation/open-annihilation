@@ -71,7 +71,13 @@ if(BUILD_TESTING)
     add_test(NAME kingdoms-warroom-battles-lists-data
       COMMAND oa-boneyards-kingdoms-warroom-battles-data-test lists)
 
-    foreach(test IN ITEMS kingdoms-warroom-profiles-data kingdoms-warroom-battles-data
+    add_executable(oa-boneyards-kingdoms-warroom-movies-data-test tests/warroom_movies_test.cpp)
+    oa_warroom_in_game_program(oa-boneyards-kingdoms-warroom-movies-data-test movies)
+    add_test(NAME kingdoms-warroom-movies-data
+      COMMAND oa-boneyards-kingdoms-warroom-movies-data-test)
+
+    foreach(test IN ITEMS kingdoms-warroom-profiles-data kingdoms-warroom-movies-data
+        kingdoms-warroom-battles-data
         kingdoms-warroom-battles-marks-data kingdoms-warroom-battles-lists-data)
       oa_kingdoms_game_data_tests(${test})
       set_tests_properties(${test} PROPERTIES TIMEOUT 180)

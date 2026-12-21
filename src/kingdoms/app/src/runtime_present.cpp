@@ -386,6 +386,7 @@ bool compose_menu(Runtime& runtime) {
                     return false;
                 }
             }
+            runtime.opponents->draw_pictures(source, *runtime.composed, true);
             using formats::gui::Kind;
             for (auto& w : panel.children) {
                 if (w.kind == Kind::list_box && !w.children.empty()) {

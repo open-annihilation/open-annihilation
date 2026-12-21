@@ -162,7 +162,10 @@ void hook_online_pump(void* context, uint32_t clock_ms) {
 /// @param context pointer to WarRoomSession
 /// @return the session's one dialogue
 oa::kingdoms::ui::screens_multiplayer::WarRoomDialogue* hook_online_dialogue(void* context) {
-    return &static_cast<WarRoomSession*>(context)->dialogue();
+    auto& session = *static_cast<WarRoomSession*>(context);
+    if (!session.movies().screen().empty())
+        return &session.movies();
+    return &session.dialogue();
 }
 
 /// Closes the War Room session when the player leaves the War Room.

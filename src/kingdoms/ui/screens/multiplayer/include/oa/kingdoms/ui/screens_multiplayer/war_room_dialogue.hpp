@@ -24,12 +24,18 @@ inline constexpr uint16_t dialogue_clear_sample = 0x7c1f;
 
 /// A picture drawn over one of the panel's controls, its corner at the control's.
 struct DialoguePicture {
-    /// The control the picture covers.
+    /// The control the picture covers; empty for the panel itself.
     std::string_view control{};
     /// Columns and rows of `samples`.
     int32_t width{}, height{};
     /// Frame samples, top row first. dialogue_clear_sample is not drawn.
     std::span<const uint16_t> samples{};
+    /// Columns and rows from the control's corner to the picture's.
+    int32_t x{}, y{};
+    /// Opacity of each sample, 0 clear to 255 opaque; empty draws every sample opaque.
+    std::span<const uint8_t> alpha{};
+    /// Drawn after the panel's picture and before its controls.
+    bool under{};
 };
 
 /// A sentence the player reads over the dialogue.

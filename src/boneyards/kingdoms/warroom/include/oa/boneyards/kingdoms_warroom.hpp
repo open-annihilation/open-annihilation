@@ -9,6 +9,7 @@
 
 #include "oa/app/shell/extension.hpp"
 #include "oa/boneyards/kingdoms_crusades.hpp"
+#include "oa/boneyards/kingdoms_crusades_movies.hpp"
 #include "oa/boneyards/kingdoms_ui_screens_by_battles.hpp"
 #include "oa/boneyards/kingdoms_ui_screens_by_gatherings.hpp"
 #include "oa/boneyards/kingdoms_ui_screens_by_profile.hpp"
@@ -144,6 +145,11 @@ class WarRoomSession {
     [[nodiscard]] oa::boneyards::kingdoms_ui_screens_by_profile::ProfileDialogues&
     profiles() noexcept;
 
+    /// Returns the session's movie screens.
+    ///
+    /// @return the movie dialogues
+    [[nodiscard]] oa::boneyards::kingdoms_crusades_movies::MovieDialogues& movies() noexcept;
+
     /// Returns the current session status.
     ///
     /// @return session status snapshot
@@ -262,6 +268,12 @@ class WarRoomSession {
     ///
     /// @param answer territory answer; ignored when null or not loaded
     void on_territory_answer(const oa::boneyards::TerritoryAnswer* answer);
+    /// Hands a finished replay download to the movie viewer.
+    ///
+    /// @param url address fetched
+    /// @param path file it was saved to
+    /// @param status fetch status
+    void on_file_arrived(const char* url, const char* path, int32_t status);
     /// Takes the entry confirmation: tells the player, then asks for the
     /// overview unless the entry was refused.
     ///
@@ -290,6 +302,7 @@ class WarRoomSession {
     oa::boneyards::BoneyardsService service_{};
     oa::boneyards::ServiceEvents events_{};
     oa::boneyards::kingdoms_ui_screens_by_profile::ProfileDialogues profiles_{};
+    oa::boneyards::kingdoms_crusades_movies::MovieDialogues movies_{}; ///< movie screens
     oa::boneyards::kingdoms_ui_screens_by_battles::BattleDialogues battles_{};
     kingdoms_ui_screens_by_war::WarConsole console_{};
     kingdoms_ui_screens_by_gatherings::Gatherings gatherings_{};

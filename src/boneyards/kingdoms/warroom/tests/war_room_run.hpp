@@ -119,7 +119,7 @@ std::string key(int code, int scan) {
 }
 
 /// Types lower-case letters, one key after the other.
-std::string letters(const char* text) {
+[[maybe_unused]] std::string letters(const char* text) {
     std::string events;
     for (; *text != '\0'; ++text)
         events += (events.empty() ? "" : ",") + key(*text, *text - 'a' + 4);
@@ -144,11 +144,13 @@ void wait(std::vector<Step>& steps, std::size_t frames) {
 /// Plays one step a frame from the main menu, without a window.
 /// @param replay the recorded session
 /// @param kept text in the requests to keep
+/// @param clock milliseconds the game reads as its clock; the machine's when null
 Run play(
     const std::filesystem::path& folder,
     const std::vector<Step>& steps,
     const std::string& replay,
-    const char* kept
+    const char* kept,
+    uint32_t (*clock)() = nullptr
 ) {
     const auto home = oa::test::make_scratch_directory("oa-kingdoms-war-room");
     const auto events = home / "events.json";
@@ -178,6 +180,7 @@ Run play(
     launch.frame_limit = steps.size();
     launch.input_events = events;
     launch.snapshot = home / "frame.ppm";
+    launch.clock_ms = clock;
 
     std::ostringstream output;
     std::ostringstream errors;
