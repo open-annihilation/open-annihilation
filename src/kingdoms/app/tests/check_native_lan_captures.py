@@ -76,15 +76,17 @@ def frames(path):
     return [frame[FRAME_HEADER:] for frame in SENT.findall(text_of(path))]
 
 
-def linked_game(folder, *packages):
+def linked_game(folder, *packages, without=()):
     """A game folder that links to the installation, with copies of only these map packages.
+
+    The files named in without, in lower case, are left out.
 
     A game sends no file that a link brings in from outside its folder.
     """
     installed = Path(os.environ["OA_KINGDOMS_GAME_DIR"])
     folder.mkdir(parents=True)
     for entry in installed.iterdir():
-        if entry.name.lower() != "maps":
+        if entry.name.lower() not in ("maps", *without):
             (folder / entry.name).symlink_to(entry)
     maps = folder / "Maps"
     maps.mkdir()

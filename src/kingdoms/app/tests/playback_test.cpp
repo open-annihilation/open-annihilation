@@ -7,6 +7,7 @@
 // one each tick, hold where a unit stood on that tick.
 
 #include "match_keys.hpp"
+#include "match_setup.hpp"
 #include "skirmish.hpp"
 #include "terrain.hpp"
 
@@ -419,6 +420,33 @@ void the_end_is_announced(oa::AssetStore& store, const std::filesystem::path& co
     OA_CHECK(shown.back() == after);
 }
 
+/// A recorded battle has no room, so its start has a host to name and no one to ask for a file.
+void a_recorded_battle_fetches_nothing(oa::AssetStore& store, const std::filesystem::path& corpus) {
+    const auto watch = session::demo::prepare_watch(
+        corpus / "captures" / "2026-12-12-two-client-tcp" / "host.pcap"
+    );
+    const auto battle = app::begin_battle();
+    std::string report;
+    bool completed = false;
+    OA_CHECK(play_to(store, watch, 0, report, completed, battle.get()).empty());
+    OA_CHECK(battle->state != nullptr);
+    if (!battle->state)
+        return;
+    auto& match = *battle->state;
+    OA_CHECK(match.room == nullptr);
+    const auto& hooks = match.hooks;
+    const auto host = hooks.host_seat(&match);
+    OA_CHECK(host < OA_KINGDOMS_PLAYER_COUNT);
+    if (host >= OA_KINGDOMS_PLAYER_COUNT)
+        return;
+    // The player who hosted the captured game called themselves Host.
+    OA_CHECK(std::string_view(match.game.players[host].name) == "Host");
+    char path[] = "MAPS\\abnar's terrace.KMP";
+    hooks.request_file(&match, path, match.game.players[host]);
+    OA_CHECK(hooks.file_pending(&match) == 0);
+    OA_CHECK(hooks.file_progress(&match) == 100);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -439,6 +467,8 @@ int main(int argc, char** argv) {
         the_end_is_announced(store, corpus);
     else if (argc > 1 && std::string_view(argv[1]) == "departure")
         a_departure_ends_the_units(store, corpus);
+    else if (argc > 1 && std::string_view(argv[1]) == "roomless")
+        a_recorded_battle_fetches_nothing(store, corpus);
     else
         captures_play_to_their_ends(store, corpus);
     return oa::test::check_exit_status();

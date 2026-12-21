@@ -12,6 +12,10 @@ playback menu holds the battle, Resume goes on from the held tick, and Stop watc
 returns to where the battle was started. Escape opens the same menu when the
 player's setting says so, and otherwise leaves the recording playing.
 
+With --missing-map it plays a relay log in a game folder that has the recorded map, to
+its end, and in one without the archive that holds the map. There the game says which
+file it could not find, from --play-demo and from the Recordings screen alike.
+
 With --recording FILE TICK DIGEST it plays that recording alone, which must end at that
 tick with the units the live game ended with.
 """
@@ -27,6 +31,8 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "tools"))
 import native_offline
+
+from check_native_lan_captures import linked_game
 
 
 def click(x, y):
@@ -81,6 +87,11 @@ def stopped_tick(result, label):
 # The playback menu's Resume and Stop watching, in game space.
 RESUME = (454, 212)
 STOP = (274, 139)
+# Play an Opponent, Recordings, then Watch on the first listed recording.
+WATCH_LISTED = [(5, click(518, 300)), (8, click(570, 60)), (11, click(543, 397))]
+# The archive that holds the relay log's map, and what the game says without it.
+MAP_ARCHIVE = "maps.hpi"
+MISSING_MAP = "Could not find maps/Athri Cay.ota."
 # The monarch's placement record in the relay log.
 MIDDLE = "8000"  # a tick of the corpus game with both armies in the field
 MONARCH = "WATCH slot 126 ARAKING #14 XYZ 382730240,4849664,217055232 "
@@ -138,6 +149,35 @@ def check_import(command, profile, home, logs, recording):
                 sys.exit(f"{name}'s {what} differ:\n{joined[name]}\n{alone[name]}")
 
 
+def check_missing_map(command, profile, home, file):
+    """Plays a recording with its map in the game folder and without it."""
+    whole = linked_game(home / "whole-game")
+    lacking = linked_game(home / "lacking-game", without=(MAP_ARCHIVE,))
+    play([*command, "--game-dir", str(whole)], profile, home, file)
+
+    command = [*command, "--game-dir", str(lacking)]
+    watch = ["--headless-check", *profile, "--play-demo", str(file)]
+    for name, extra in (("counted", ["--match-ticks", "10"]), ("watched", ["--frames", "20"])):
+        refused = run(command, [*watch, *extra], home)
+        if refused.returncode != 1 or MISSING_MAP not in refused.stderr.splitlines():
+            sys.exit(f"{name}: exited {refused.returncode}\n{refused.stdout[-4000:]}\n{refused.stderr}")
+
+    listed = home / "lacking-user" / "Recordings" / "default"
+    listed.mkdir(parents=True)
+    shutil.copyfile(file, listed / "steve.cgr1")
+    screen = run(
+        command,
+        ["--headless-check", "--user-folder", str(home / "lacking-user"), *profile],
+        home,
+        frames=45,
+        script=steps(home / "lacking.json", WATCH_LISTED),
+    )
+    if screen.returncode or "Recorded battle" in screen.stdout:
+        sys.exit(f"the screen exited {screen.returncode}\n{screen.stdout}\n{screen.stderr}")
+    require(screen.stdout, [MISSING_MAP], "recordings screen without the map")
+    print("playback check: a recording without its map is refused")
+
+
 def main(argv):
     args = list(argv)
     if "--" not in args or "--home" not in args:
@@ -153,6 +193,9 @@ def main(argv):
         return 0
     corpus = Path(os.environ["OA_KINGDOMS_CORPUS_DIR"])
     relay = corpus / "relay" / "513a65dedcef72" / "513a65dedcef72-steve-out.rec.zst"
+    if "--missing-map" in args:
+        check_missing_map(command, profile, home, relay)
+        return 0
     loaded = [
         "Terrain: Athri Cay,",
         "Loading screen players: steve 100% Player 2 100%",
@@ -224,9 +267,7 @@ def main(argv):
     script = steps(
         home / "watch.json",
         [
-            (5, click(518, 300)),
-            (8, click(570, 60)),
-            (11, click(543, 397)),
+            *WATCH_LISTED,
             (30, press_f1()),
             (35, click(*STOP)),
         ],

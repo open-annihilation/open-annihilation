@@ -6,6 +6,8 @@
 
 #include "match_setup.hpp"
 
+#include "oa/kingdoms/netgame/lobby/seats.hpp"
+
 namespace oa::kingdoms::app {
 
 namespace match_calls {
@@ -1643,15 +1645,23 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
         return state.room ? state.room->host_id()
                           : static_cast<int32_t>(records::net_setup_host_id(state.session));
     };
-    hooks.host_seat = [](void* owner) -> uint32_t { return match(owner).room->host_seat(); };
+    // A recorded match has no room, so no host can send it a file.
+    hooks.host_seat = [](void* owner) -> uint32_t {
+        auto& state = match(owner);
+        return state.room ? state.room->host_seat()
+                          : netgame::lobby::net_find_host_seat(state.session);
+    };
     hooks.request_file = [](void* owner, char* path, KingdomsPlayer& seat) {
-        (void)match(owner).room->request_map_file(path, seat);
+        if (auto* room = match(owner).room)
+            (void)room->request_map_file(path, seat);
     };
     hooks.file_pending = [](void* owner) -> uint32_t {
-        return match(owner).room->file_transfer_pending();
+        const auto* room = match(owner).room;
+        return room ? room->file_transfer_pending() : 0;
     };
     hooks.file_progress = [](void* owner) -> uint32_t {
-        return match(owner).room->file_transfer_progress();
+        const auto* room = match(owner).room;
+        return room ? room->file_transfer_progress() : records::net_lowest_file_slot_progress({});
     };
     hooks.sleep = [](void* owner, uint32_t) {
         auto& state = match(owner);

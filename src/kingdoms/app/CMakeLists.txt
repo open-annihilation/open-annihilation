@@ -259,6 +259,10 @@ if(BUILD_TESTING)
     oa-kingdoms-sim-combat oa-kingdoms-sim-core oa-kingdoms-sim-scenario oa-kingdoms-netgame-match-status
     oa-formats-ota oa-formats-tnt oa-test-game-data oa-test-support oa-options)
   add_test(NAME kingdoms-app-playback COMMAND oa-kingdoms-app-playback-test)
+  # The room-less check reads the match's own records, which are private to the application.
+  target_include_directories(oa-kingdoms-app-playback-test PRIVATE
+    $<TARGET_PROPERTY:oa-kingdoms-app,INCLUDE_DIRECTORIES>)
+  add_test(NAME kingdoms-app-playback-roomless COMMAND oa-kingdoms-app-playback-test roomless)
   add_test(NAME kingdoms-app-playback-relay COMMAND oa-kingdoms-app-playback-test relay)
   add_test(NAME kingdoms-app-playback-refused COMMAND oa-kingdoms-app-playback-test refused)
   add_test(NAME kingdoms-app-playback-speed COMMAND oa-kingdoms-app-playback-test speed)
@@ -266,7 +270,7 @@ if(BUILD_TESTING)
   add_test(NAME kingdoms-app-playback-departure COMMAND oa-kingdoms-app-playback-test departure)
   foreach(oa_playback_test kingdoms-app-playback kingdoms-app-playback-relay
           kingdoms-app-playback-refused kingdoms-app-playback-speed kingdoms-app-playback-notice
-          kingdoms-app-playback-departure)
+          kingdoms-app-playback-departure kingdoms-app-playback-roomless)
     oa_kingdoms_corpus_tests(${oa_playback_test})
     oa_kingdoms_game_data_tests(${oa_playback_test})
   endforeach()
@@ -1518,6 +1522,19 @@ Ticks run: 200 of 200.
       if(TEST native-kingdoms-playback-relay)
         set_tests_properties(native-kingdoms-playback-relay PROPERTIES TIMEOUT 300)
         oa_kingdoms_corpus_tests(native-kingdoms-playback-relay)
+      endif()
+      # The same log plays to its end with its map in the game folder. Without the map the
+      # game names the file it could not find, and the Recordings screen stays open. The
+      # folders link to the installation.
+      if(UNIX)
+        oa_add_kingdoms_native_check(native-kingdoms-playback-missing-map ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_playback.py"
+          --home "${oa_setup_path}-playback-missing-map-home" --missing-map
+          -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute)
+      endif()
+      if(TEST native-kingdoms-playback-missing-map)
+        set_tests_properties(native-kingdoms-playback-missing-map PROPERTIES TIMEOUT 180)
+        oa_kingdoms_corpus_tests(native-kingdoms-playback-missing-map)
       endif()
     endif()
 
