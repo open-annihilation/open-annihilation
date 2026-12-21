@@ -129,10 +129,19 @@ std::string key(int code, int scan) {
 const std::string kEnter = key(13, 40);
 const std::string kTab = key(9, 43);
 
-/// Returns the steps into the War Room and through the recorded login.
+/// Returns the steps into the War Room and through the recorded login: the
+/// update console's pass, then a name and a password typed in the login
+/// console and its Okay pressed.
 std::vector<Step> entered() {
     std::vector<Step> steps{{}, {click(518, 300)}, {click(450, 43)}};
-    steps.resize(12);
+    // The pass takes two seconds of frames.
+    steps.resize(70);
+    steps.push_back({click(199, 140)});
+    steps.push_back({letters("oacheck")});
+    steps.push_back({click(199, 203)});
+    steps.push_back({letters("secret")});
+    steps.push_back({click(503, 376)});
+    steps.resize(steps.size() + 9);
     return steps;
 }
 

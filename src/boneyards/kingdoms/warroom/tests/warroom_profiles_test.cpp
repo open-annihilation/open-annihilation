@@ -49,6 +49,7 @@ void check_view(const std::filesystem::path& folder) {
     check_told(
         run,
         "Multiplayer screen byupdateconsole\n"
+        "Multiplayer screen byloginconsole\n"
         "Multiplayer screen bywarconsole\n"
         "Multiplayer screen byviewprofiledialogue\n"
     );
@@ -102,6 +103,7 @@ void check_edits(const std::filesystem::path& folder) {
     check_told(
         run,
         "Multiplayer screen byupdateconsole\n"
+        "Multiplayer screen byloginconsole\n"
         "Multiplayer screen bywarconsole\n"
         "Multiplayer screen byprofileeditdialogue\n"
         "Multiplayer screen byeditregistrationdialogue\n"
@@ -166,6 +168,7 @@ void check_affiliation(const std::filesystem::path& folder) {
     check_told(
         asked,
         "Multiplayer screen byupdateconsole\n"
+        "Multiplayer screen byloginconsole\n"
         "Multiplayer screen bywarconsole\n"
         "Multiplayer screen byprofileeditdialogue\n"
         "Multiplayer screen okcancel\n"

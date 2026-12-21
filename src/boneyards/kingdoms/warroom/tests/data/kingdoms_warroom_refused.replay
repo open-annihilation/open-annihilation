@@ -1,0 +1,17 @@
+# Recorded Rover replies for a login refused and then tried again.
+# The first login is answered with a wrong password. Every later one is let in.
+
+delay 20
+progress 4 0 0 0
+progress 7 0 0 0
+progress 8 4 0 0
+
+next_login
+progress 4 0 0 0
+progress 7 0 0 0
+progress 8 0 1 0
+
+delay 1
+dossier USER_STATUS int 1
+dossier LOGINNAME string oa_check
+dossier ALLEGIANCE string A

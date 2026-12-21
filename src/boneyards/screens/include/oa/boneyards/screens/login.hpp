@@ -22,6 +22,11 @@ inline constexpr int32_t kLoginLogoFrames = 3;
 /// chosen. Set this to offer Guest Login again; the guest login itself stays.
 inline constexpr bool kGuestsOffered = false;
 
+// What the session reports as a login moves on: the server has answered, and
+// it is checking the name and the password.
+inline constexpr const char* kLoginContactText = "Contact Established";
+inline constexpr const char* kLoginClearanceText = "Verifying Clearance";
+
 // The login result for a password that does not match the name, as the
 // session reports it. The dialog adds the reset address before showing it.
 inline constexpr const char* kWrongPasswordStatus =

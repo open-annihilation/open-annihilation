@@ -3,9 +3,11 @@
 
 #include "oa/kingdoms/ui/gui/panel_parts.hpp"
 
+#include "oa/kingdoms/present/palette.hpp"
 #include "oa/kingdoms/ui/gui.hpp"
 #include "oa/kingdoms/ui/gui/list_edit.hpp"
 #include "oa/kingdoms/ui/gui/room_lists.hpp"
+#include "oa/kingdoms/ui/gui/window_record.hpp"
 
 #include <algorithm>
 #include <utility>
@@ -586,6 +588,47 @@ void place_slider(Widget& root, int maximum, int position, std::string_view name
             thumb->top = ops::slider_track(&b.slider.window, a).low - thumb->height / 2;
     }
     b.display();
+}
+
+std::vector<uint16_t>
+progress_fill(const Widget& bar, int32_t value, int32_t range, Brush brush, uint16_t clear) {
+    struct Picture {
+        int32_t columns{}, rows{};
+        std::vector<uint16_t> samples;
+    } picture{bar.width, bar.height, {}};
+
+    picture.samples.assign(
+        static_cast<std::size_t>(std::max(0, bar.width)) *
+            static_cast<std::size_t>(std::max(0, bar.height)),
+        clear
+    );
+    DesktopRecords records{};
+    records.hooks.context = &picture;
+    records.hooks.create_color = [](void*, uint8_t r, uint8_t g, uint8_t b, uint8_t) -> int32_t {
+        return present::palette::pack_sample(r, g, b);
+    };
+    records.hooks.release_color = [](void*, int32_t) {};
+    records.hooks.fill_color =
+        [](void* p, int32_t x, int32_t y, int32_t width, int32_t height, int32_t sample) {
+            auto& shown = *static_cast<Picture*>(p);
+            const int32_t right = std::min(shown.columns, x + width);
+            const int32_t bottom = std::min(shown.rows, y + height);
+            for (int32_t row = std::max(0, y); row < bottom; ++row)
+                for (int32_t column = std::max(0, x); column < right; ++column)
+                    shown.samples[static_cast<std::size_t>(row * shown.columns + column)] =
+                        static_cast<uint16_t>(sample);
+        };
+    KingdomsProgress record{};
+    record.window.width = bar.width;
+    record.window.height = bar.height;
+    record.window.enabled = 1;
+    record.window.brush_id = -1;
+    record.value = value;
+    record.range = range;
+    record.reverse = bar.reverse != 0 ? 1 : 0;
+    gui_set_brush(records, record.window, brush.red, brush.green, brush.blue, brush.opacity);
+    (void)ops::progress_draw(&record, ToolkitAccess(records.store, records.hooks, records.desktop));
+    return std::move(picture.samples);
 }
 
 } // namespace oa::kingdoms::ui::gui::panel

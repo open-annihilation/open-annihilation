@@ -7,7 +7,10 @@
 // logout recorded by the replay on leave (at both logged_in and
 // dossier_loaded), shutdown drain, shell option peeking, the server's port, a
 // bad option refused at start, and a client that cannot start refusing the
-// entry with its reason.
+// entry with its reason. The update console comes first and the login console
+// after it; Okay logs in with what was typed, a refused password is told and
+// can be tried again, and the login's name and BetaLoginUX are kept in the
+// player's folder.
 #include "oa/boneyards/kingdoms_launch.hpp"
 #include "oa/boneyards/kingdoms_warroom.hpp"
 
@@ -15,12 +18,15 @@
 #include "oa/boneyards/rover_calls.hpp"
 #include "oa/boneyards/rover_replay.hpp"
 #include "oa/boneyards/rover_session.hpp"
+#include "oa/formats/gui.hpp"
 #include "oa/formats/png.hpp"
 #include "oa/platform/files.hpp"
+#include "oa/platform/preferences.hpp"
 #include "oa/rover/profile.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/scratch_directory.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
@@ -50,6 +56,8 @@ using oa::boneyards::kingdoms_warroom::fill_shell_extension;
 constexpr const char* kEntryReplay = OA_KINGDOMS_WARROOM_TEST_DATA "/kingdoms_warroom_entry.replay";
 constexpr const char* kMoviesReplay =
     OA_KINGDOMS_WARROOM_TEST_DATA "/kingdoms_crusades_movies.replay";
+constexpr const char* kRefusedReplay =
+    OA_KINGDOMS_WARROOM_TEST_DATA "/kingdoms_warroom_refused.replay";
 constexpr const char* kTerritoryReplay =
     OA_KINGDOMS_WARROOM_TEST_DATA "/kingdoms_crusades_territory.replay";
 
@@ -61,6 +69,75 @@ struct CaptureStdout {
 
     ~CaptureStdout() { std::cout.rdbuf(previous); }
 };
+
+/// The login console's controls with a name and a password typed.
+oa::formats::gui::Widget typed_login(const char* name, const char* password) {
+    oa::formats::gui::Widget root;
+    const std::pair<const char*, const char*> entries[] = {
+        {"Username", name}, {"Password", password}
+    };
+    for (const auto& [control, text] : entries) {
+        auto& entry = root.children.emplace_back();
+        entry.name.text = control;
+        entry.kind = oa::formats::gui::Kind::edit_box;
+        entry.edit_text = {static_cast<int32_t>(std::strlen(text)), text};
+    }
+    for (const char* control : {"Okay", "Cancel", "Register"}) {
+        auto& button = root.children.emplace_back();
+        button.name.text = control;
+        button.kind = oa::formats::gui::Kind::button;
+        button.state = 2;
+    }
+    return root;
+}
+
+/// Plays the update pass until the login console shows.
+void reach_login(WarRoomSession& session, uint32_t now = 0) {
+    for (int frame = 0; frame < 60 && session.dialogue().screen() != "byloginconsole"; ++frame) {
+        OA_CHECK(session.dialogue().screen() == "byupdateconsole");
+        session.pump(now);
+    }
+    OA_CHECK(session.dialogue().screen() == "byloginconsole");
+}
+
+/// Logs in as the player does: the update pass, then Okay with a name and a password.
+void login_via_console(WarRoomSession& session, uint32_t now = 0) {
+    reach_login(session, now);
+    auto panel = typed_login("oa_check", "secret");
+    oa::boneyards::ReplayLogin asked{};
+    session.dialogue().press(panel, "Okay");
+    OA_CHECK(oa::boneyards::rover_replay_login(&asked));
+    OA_CHECK(std::string_view(asked.name) == "oa_check");
+    OA_CHECK(std::string_view(asked.password) == "secret");
+    // The answer comes later, so the console stays.
+    OA_CHECK(session.dialogue().screen() == "byloginconsole");
+}
+
+/// The words of the login console's status list.
+std::vector<std::string> login_rows(WarRoomSession& session) {
+    std::vector<std::string> rows;
+    for (const auto& list : session.dialogue().lists())
+        if (list.control == "Status")
+            for (const auto& row : list.rows)
+                rows.push_back(row.text);
+    return rows;
+}
+
+/// Tells whether the login console's status list holds a row.
+bool login_says(WarRoomSession& session, const std::string& row) {
+    const auto rows = login_rows(session);
+    return std::find(rows.begin(), rows.end(), row) != rows.end();
+}
+
+/// Pumps until the login console has gone or a refusal has ended the login.
+void await_answer(WarRoomSession& session, const char* last_row) {
+    for (int frame = 0; frame < 120; ++frame) {
+        if (session.dialogue().screen() != "byloginconsole" || login_says(session, last_row))
+            return;
+        session.pump(0);
+    }
+    OA_CHECK(false);
+}
 
 void check_session_replay_lifecycle() {
     WarRoomSession session;
@@ -76,6 +153,7 @@ void check_session_replay_lifecycle() {
     std::string error;
     OA_CHECK(session.open(&error));
     OA_CHECK(error.empty());
+    login_via_console(session);
     OA_CHECK(session.status().open);
     OA_CHECK(session.status().replay_installed);
     OA_CHECK(!session.profiles().edit());
@@ -175,6 +253,7 @@ void check_second_login_and_destruction() {
         config.replay_file = kEntryReplay;
         OA_CHECK(session.configure(config));
         OA_CHECK(session.open());
+        login_via_console(session);
         for (int frame = 0; frame < 6; ++frame)
             session.pump(0);
         OA_CHECK(printed(captured, "War Room: logged in (user 1).\n") == 1);
@@ -201,19 +280,162 @@ void check_second_login_and_destruction() {
     OA_CHECK(printed(captured, "War Room: session closed.\n") == 1);
 }
 
+/// The update console opens with the War Room and plays its pass under the
+/// session's frames; the login console follows, and Cancel there leaves.
+void check_consoles_in_front() {
+    WarRoomSession session;
+    SessionConfig config{};
+    config.replay_file = kEntryReplay;
+    OA_CHECK(session.configure(config));
+    OA_CHECK(session.dialogue().screen().empty());
+    OA_CHECK(session.open());
+    OA_CHECK(session.dialogue().screen() == "byupdateconsole");
+    OA_CHECK(session.dialogue().pictures().size() == 1);
+    OA_CHECK(session.dialogue().lists().size() == 1);
+    reach_login(session);
+    const auto lists = session.dialogue().lists();
+    OA_CHECK(lists.size() == 2 && lists[0].control == "ServerList");
+    OA_CHECK(lists[0].rows.size() == 1 && lists[0].rows[0].text == "Alpha (alpha.coreprime.net)");
+    OA_CHECK(session.dialogue().masked("Password") && !session.dialogue().masked("Username"));
+    // Nothing logs in until Okay, however long the console waits.
+    for (int frame = 0; frame < 30; ++frame)
+        session.pump(0);
+    OA_CHECK(session.status().record.level < SessionLevel::logged_in);
+    oa::boneyards::ReplayLogin asked{};
+    OA_CHECK(!oa::boneyards::rover_replay_login(&asked));
+    OA_CHECK(!session.dialogue().leaves());
+    auto panel = typed_login("", "");
+    session.dialogue().press(panel, "Cancel");
+    OA_CHECK(session.dialogue().leaves());
+    OA_CHECK(session.dialogue().screen() != "byloginconsole");
+    session.shutdown();
+
+    // Leaving the War Room from the login console closes it.
+    WarRoomSession left;
+    OA_CHECK(left.configure(config));
+    OA_CHECK(left.open());
+    reach_login(left);
+    left.leave();
+    OA_CHECK(left.dialogue().screen() != "byloginconsole" && login_rows(left).empty());
+    left.shutdown();
+}
+
+/// A refused password keeps the login console with the original's lines and
+/// the server's reason, and a second Okay logs in.
+void check_refused_login() {
+    WarRoomSession session;
+    SessionConfig config{};
+    config.replay_file = kRefusedReplay;
+    OA_CHECK(session.configure(config));
+    CaptureStdout captured;
+    OA_CHECK(session.open());
+    login_via_console(session);
+    await_answer(session, "  coreprime.net/forgot");
+    OA_CHECK(session.dialogue().screen() == "byloginconsole");
+    OA_CHECK(session.status().record.level < SessionLevel::logged_in);
+    for (const char* row :
+         {"Searching for a Server",
+          "Server System Found...",
+          "Requesting Permission",
+          "PERMISSION DENIED",
+          "If you are a registered user,",
+          "The password you provided was",
+          "  coreprime.net/forgot"})
+        OA_CHECK(login_says(session, row));
+    OA_CHECK(!login_says(session, "Permission Granted"));
+    auto panel = typed_login("oa_check", "secret");
+    session.dialogue().press(panel, "Okay");
+    await_answer(session, "Permission Granted");
+    for (int frame = 0; frame < 60 && session.dialogue().screen() == "byloginconsole"; ++frame)
+        session.pump(0);
+    OA_CHECK(session.dialogue().screen() == "bywarconsole");
+    OA_CHECK(session.status().record.level == SessionLevel::dossier_loaded);
+    session.shutdown();
+}
+
+/// The dossier's name and BetaLoginUX are kept in the player's folder, and
+/// the next login console fills the name in.
+void check_login_preferences() {
+    namespace fs = std::filesystem;
+    namespace preferences = oa::platform::preferences;
+    const fs::path scratch = oa::test::make_scratch_directory("oa-kingdoms-warroom-keeps-test");
+    const fs::path file = scratch / oa::boneyards::kingdoms_warroom::kBoneyardsSettingsFile;
+    preferences::save(file, {{"another.key", "kept"}});
+    // A Beta Tester's login.
+    const fs::path beta = scratch / "beta.replay";
+    {
+        std::ofstream out(beta, std::ios::binary | std::ios::trunc);
+        out << "delay 1\n"
+               "progress 4 0 0 0\n"
+               "progress 7 0 0 0\n"
+               "progress 8 0 1 0\n"
+               "delay 1\n"
+               "dossier USER_STATUS int 5\n"
+               "dossier LOGINNAME string oa_check\n"
+               "dossier ALLEGIANCE string A\n";
+    }
+    const oa::AssetStore files(scratch);
+    CaptureStdout captured;
+    const auto visit = [&](const fs::path& replay, bool log_in) {
+        WarRoomSession session;
+        SessionConfig config{};
+        config.replay_file = oa::platform::path_to_utf8(replay);
+        config.player_folder = oa::platform::path_to_utf8(scratch);
+        OA_CHECK(session.configure(config));
+        OA_CHECK(session.open());
+        reach_login(session);
+        auto shown = typed_login("", "");
+        session.dialogue().opened(shown, files);
+        const std::string name = shown.children[0].edit_text.text;
+        // A remembered login opens with the prompt for one.
+        const auto rows = login_rows(session);
+        OA_CHECK(
+            rows.size() > 1 &&
+            rows[1] == (name.empty() ? "If this is your first time" : "Enter your username and")
+        );
+        if (log_in) {
+            auto panel = typed_login("oa_check", "secret");
+            session.dialogue().press(panel, "Okay");
+            for (int frame = 0; frame < 60 && session.dialogue().screen() == "byloginconsole";
+                 ++frame)
+                session.pump(0);
+            OA_CHECK(session.status().record.level == SessionLevel::dossier_loaded);
+        }
+        session.shutdown();
+        return name;
+    };
+    const std::string beta_key = "open-annihilation.kingdoms.boneyards.BetaLoginUX";
+    const std::string name_key = "open-annihilation.kingdoms.boneyards.Username";
+    OA_CHECK(visit(kEntryReplay, true).empty());
+    auto stored = preferences::load(file);
+    OA_CHECK(stored[beta_key] == "0" && stored[name_key] == "oa_check");
+    OA_CHECK(stored["another.key"] == "kept");
+    OA_CHECK(visit(beta, true) == "oa_check");
+    stored = preferences::load(file);
+    OA_CHECK(stored[beta_key] == "1" && stored[name_key] == "oa_check");
+    OA_CHECK(visit(kEntryReplay, false) == "oa_check");
+    OA_CHECK(preferences::load(file)[beta_key] == "1");
+    std::error_code ignored;
+    fs::remove_all(scratch, ignored);
+}
+
 void check_leave_at_logged_in_and_shutdown_drain() {
     WarRoomSession session;
     SessionConfig config{};
     config.replay_file = kEntryReplay;
     OA_CHECK(session.configure(config));
     OA_CHECK(session.open());
+    login_via_console(session);
 
     // One pump delivers progress 4, 7, 8 -> SessionLevel::logged_in (before dossier).
     session.pump(0);
     OA_CHECK(session.status().record.level == SessionLevel::logged_in);
+    OA_CHECK(login_says(session, "Permission Granted"));
 
     // Shutdown while open calls leave() at logged_in and drains the logout callback.
     session.shutdown();
+    // Leaving closes the login console.
+    OA_CHECK(session.dialogue().screen() != "byloginconsole" && login_rows(session).empty());
     OA_CHECK(!session.status().open);
     OA_CHECK(!session.status().closing);
     OA_CHECK(session.status().logout_requested);
@@ -247,6 +469,7 @@ void check_sector_clock_and_non_logout_records() {
     config.replay_file = oa::platform::path_to_utf8(replay);
     OA_CHECK(session.configure(config));
     OA_CHECK(session.open());
+    login_via_console(session);
 
     // The wait is three seconds of the game's clock, however many frames it draws.
     // The clock starts well past zero, as a menu left open does.
@@ -596,8 +819,17 @@ void check_extension_hooks() {
         oa::boneyards::rover_session_placed_path("install_only.txt").find(install_utf8) == 0
     );
 
+    {
+        // The update pass plays, then Okay logs in on the login console.
+        auto* front = table.online_dialogue(table.context);
+        for (int frame = 0; frame < 60; ++frame)
+            table.online_pump(table.context, static_cast<uint32_t>(frame * 33));
+        OA_CHECK(front->screen() == "byloginconsole");
+        auto panel = typed_login("oa_check", "secret");
+        front->press(panel, "Okay");
+    }
     for (int frame = 0; frame < 6; ++frame)
-        table.online_pump(table.context, static_cast<uint32_t>(frame * 33));
+        table.online_pump(table.context, static_cast<uint32_t>(2000 + frame * 33));
     OA_CHECK(WarRoomSession::instance().status().record.level == SessionLevel::dossier_loaded);
 
     table.online_leave(table.context);
@@ -780,6 +1012,7 @@ void check_territory_replay() {
     OA_CHECK(session.enter_crusades({}) == ServiceResult::not_connected);
     OA_CHECK(session.open());
     OA_CHECK(session.status().territories_loaded);
+    login_via_console(session);
     pump_frames(session);
     OA_CHECK(session.status().record.level == SessionLevel::dossier_loaded);
     OA_CHECK(session.selected_territory() == 0);
@@ -926,6 +1159,7 @@ void check_crusades_entry() {
         config.replay_file = oa::platform::path_to_utf8(replay);
         OA_CHECK(session.configure(config));
         OA_CHECK(session.open());
+        login_via_console(session);
         pump_frames(session);
         OA_CHECK(session.enter_crusades({}) == ServiceResult::pending);
         // Until the confirmation only the entry itself is sent.
@@ -951,6 +1185,7 @@ void check_crusades_entry() {
         session.leave();
         pump_frames(session);
         OA_CHECK(session.open());
+        login_via_console(session);
         pump_frames(session);
         OA_CHECK(refusal(session) == launch_refusal_text(7, false));
         session.shutdown();
@@ -999,6 +1234,7 @@ void check_empty_territory_install() {
     OA_CHECK(session.open());
     OA_CHECK(session.status().territories_loaded);
     OA_CHECK(session.territories().map.territories.empty());
+    login_via_console(session);
     pump_frames(session);
     OA_CHECK(session.enter_crusades({}) == ServiceResult::not_connected);
     pump_frames(session);
@@ -1021,6 +1257,7 @@ void check_movies_replay() {
     config.replay_file = kMoviesReplay;
     OA_CHECK(session.configure(config));
     OA_CHECK(session.open());
+    login_via_console(session);
     pump_frames(session);
     oa::kingdoms::app::Extension table{};
     fill_kingdoms_extension(&table);
@@ -1064,6 +1301,9 @@ int main() {
     check_missing_territory_install();
     check_empty_territory_install();
     check_second_login_and_destruction();
+    check_consoles_in_front();
+    check_refused_login();
+    check_login_preferences();
     check_leave_at_logged_in_and_shutdown_drain();
     check_sector_clock_and_non_logout_records();
     check_bad_options_refused();

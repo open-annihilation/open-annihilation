@@ -83,6 +83,7 @@ struct OnlineScreen {
 };
 
 constexpr OnlineScreen session_screens[] = {
+    {"byloginconsole", "byloginconsole"},
     {"byviewprofiledialogue", "byviewprofiledialogue"},
     {edit_profile, edit_profile},
     {edit_registration, edit_registration},

@@ -14,6 +14,7 @@
 #include "oa/boneyards/kingdoms_ui_screens_by_gatherings.hpp"
 #include "oa/boneyards/kingdoms_ui_screens_by_profile.hpp"
 #include "oa/boneyards/kingdoms_ui_screens_by_meta.hpp"
+#include "oa/boneyards/kingdoms_ui_screens_by_shell.hpp"
 #include "oa/boneyards/kingdoms_ui_screens_by_war.hpp"
 #include "oa/boneyards/kingdoms_warroom/front_dialogue.hpp"
 #include "oa/boneyards/service.hpp"
@@ -34,10 +35,11 @@ inline constexpr const char* kBoneyardsSettingPrefix = "open-annihilation.kingdo
 
 /// Paths and test options passed to the War Room session.
 struct SessionConfig {
-    std::string install_dir{};   ///< UTF-8 path to the Kingdoms installation folder
-    std::string player_folder{}; ///< UTF-8 path to the player's own folder
-    std::string server_list{};   ///< server list path, or a host with or without ":9120"
-    std::string replay_file{};   ///< UTF-8 Rover replay file for offline checks
+    std::string install_dir{}; ///< UTF-8 path to the Kingdoms installation folder
+    /// UTF-8 path to the player's own folder, which keeps the last login; empty keeps none
+    std::string player_folder{};
+    std::string server_list{}; ///< server list path, or a host with or without ":9120"
+    std::string replay_file{}; ///< UTF-8 Rover replay file for offline checks
     std::string launch_role{}; ///< "host" or "join" to request a battle once ready, empty for none
     std::string launch_game_id{};  ///< the battle a "join" launch role joins
     std::string launch_password{}; ///< the password a launch role's battle request carries
@@ -92,9 +94,11 @@ class WarRoomSession {
     ///
     /// Configures Rover's files, installs any configured replay file, obtains
     /// the shared service with oa::rover::kingdoms_profile(), binds session
-    /// events and activates the client. Calling open() while already open is a
-    /// no-op and returns true. When a replay file is configured, starts login
-    /// with OA_BY_USER/OA_BY_PASSWORD or the guest check account.
+    /// events, activates the client and shows the update console, whose pass
+    /// the pumps play into the login console. The player logs in there; a
+    /// check that plays a launched battle (SessionConfig::launch_role) logs
+    /// in from its replay by itself. Calling open() while already open is a
+    /// no-op and returns true.
     ///
     /// @param[out] error populated with the reason on failure; may be null
     /// @return true when the session is open
@@ -123,7 +127,8 @@ class WarRoomSession {
     /// Pumps the shared Rover session for one frame.
     ///
     /// Tells Rover the frontend clock, thirty units a second, and runs the
-    /// service pump while the session is open or waiting for logout completion.
+    /// service pump while the session is open or waiting for logout
+    /// completion. Plays one frame of the update console's pass.
     ///
     /// @param clock_ms the game's running clock, in milliseconds
     void pump(uint32_t clock_ms);
@@ -160,7 +165,8 @@ class WarRoomSession {
     /// @return the console, which the session passes what the client reports
     [[nodiscard]] kingdoms_ui_screens_by_war::WarConsole& console() noexcept;
 
-    /// Returns what the game's screens show: the console, under the battles,
+    /// Returns what the game's screens show: the update and login consoles
+    /// until the dossier comes, then the War Room console, under the battles,
     /// the gathering dialogues and the profiles that open over it.
     ///
     /// @return the one dialogue of the session
@@ -261,6 +267,12 @@ class WarRoomSession {
     ///
     /// @param record latest session record; ignored when null
     void on_session_changed(const oa::boneyards::SessionRecord* record);
+    /// Reads the name and BetaLoginUX the last login kept in the player's folder.
+    void read_login_preferences();
+    /// Keeps the dossier's name and the account's BetaLoginUX in the player's folder.
+    ///
+    /// @param record session record the dossier filled
+    void store_login_preferences(const oa::boneyards::SessionRecord& record);
     /// Passes the console the client's reports of gatherings, members, chat and alerts.
     void bind_console();
     /// Applies one Crusades answer to the held territory map, and goes on
@@ -314,6 +326,11 @@ class WarRoomSession {
     /// The gathering dialogues over the battles and the console.
     FrontDialogue gathering_front_{gatherings_, over_console_};
     FrontDialogue front_{profiles_, gathering_front_};
+    /// The update and login consoles, before any of the others.
+    kingdoms_ui_screens_by_shell::ShellDialogue shell_{};
+    FrontDialogue shell_front_{shell_, front_};
+    int32_t beta_login_ux_{};   ///< BetaLoginUX of the last login, 0 or 1
+    std::string login_name_{};  ///< name of the last login; empty for none
     bool battles_open_{};       ///< the battles have been asked for this session
     std::string server_list_{}; ///< the list config_.server_list resolved to
     uint32_t clock_ms_{};       ///< the clock the last pump was given

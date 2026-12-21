@@ -21,6 +21,7 @@
 #include "lobby.h"
 #include "sector_fetch.h"
 #include "servers.h"
+#include "oa/boneyards/screens/login.hpp"
 #include "oa/boneyards/screens/profile.hpp"
 #include "oa/platform/files.hpp"
 
@@ -136,9 +137,7 @@ constexpr const char* kLoginFailedText = "Unable to login to Boneyards, try agai
 // Core Prime's result for a registered account whose email address is not confirmed yet. The 3.1c
 // client shows kLoginFailedText for it, as for every result it does not explain.
 constexpr int32_t kEmailUnconfirmedResult = 9;
-constexpr const char* kContactText = "Contact Established";
 constexpr const char* kNoContactText = "Server Not responding";
-constexpr const char* kClearanceText = "Verifying Clearance";
 constexpr const char* kTryAgainText = "Try a different server or come back later";
 constexpr const char* kDossierFailedText = "Unable to access dossier, Login Aborted";
 
@@ -306,7 +305,7 @@ void ROVER_CALL on_login_progress(
         return;
     case LoginStage::contact:
         if (result == kLoginAccepted) {
-            show_login_status(s, kContactText);
+            show_login_status(s, screens::kLoginContactText);
             return;
         }
         if (message != nullptr) {
@@ -318,7 +317,7 @@ void ROVER_CALL on_login_progress(
         break;
     case LoginStage::clearance:
         if (result == kLoginAccepted) {
-            show_login_status(s, kClearanceText);
+            show_login_status(s, screens::kLoginClearanceText);
             return;
         }
         show_login_status(s, kRelayFailedText);

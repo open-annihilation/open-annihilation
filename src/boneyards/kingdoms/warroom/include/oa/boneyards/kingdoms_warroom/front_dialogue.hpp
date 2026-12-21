@@ -98,10 +98,12 @@ class FrontDialogue final : public oa::kingdoms::ui::screens_multiplayer::WarRoo
     /// @param position steps below the first place
     void scroll_to(int32_t position) override { front().scroll_to(position); }
 
-    /// Returns the lists showing.
+    /// Returns the lists showing: those of the screens, or the front
+    /// dialogue's while the screens show none.
     [[nodiscard]] std::span<const oa::kingdoms::ui::screens_multiplayer::DialogueList>
     lists() const override {
-        return under_.lists();
+        const auto below = under_.lists();
+        return below.empty() && !over_.screen().empty() ? over_.lists() : below;
     }
 
     /// Takes the player's choice of a row.
@@ -173,8 +175,11 @@ class FrontDialogue final : public oa::kingdoms::ui::screens_multiplayer::WarRoo
         return under_.window();
     }
 
-    /// Tells, once, that the player leaves the War Room.
-    [[nodiscard]] bool leaves() override { return under_.leaves(); }
+    /// Tells, once, that the player leaves the War Room from either dialogue.
+    [[nodiscard]] bool leaves() override {
+        const bool over = over_.leaves();
+        return under_.leaves() || over;
+    }
 
   private:
 

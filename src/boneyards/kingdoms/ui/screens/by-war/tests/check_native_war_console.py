@@ -4,8 +4,8 @@
 
 """Play through the War Room console in the game itself under a Rover replay.
 
-Opens Multiplayer, presses the War Room control and waits for the replay's
-gathering. Each picture is the game's own: the page that waits, the reply to
+Opens Multiplayer, presses the War Room control, logs in on the login console
+and waits for the replay's gathering. Each picture is the game's own: the page that waits, the reply to
 it, the console with the people of the gathering, a person's menu and
 profile, and the gatherings. A line typed must change the chat and nothing but
 the chat, and Back returns to the connection screen.
@@ -52,7 +52,10 @@ def main():
     args = parser.parse_args()
     command = [args.game, "--game", "kingdoms", "--game-dir", os.environ["OA_KINGDOMS_GAME_DIR"],
                "--headless-check", "--skip-intro", "--mute"]
-    enter = [None, click(518, 300), click(450, 43)] + [None] * 12
+    # The update console's pass, then a name and a password typed on the login console.
+    log_in = [click(199, 140), [{"kind": "text", "text": "oacheck"}], click(199, 203),
+              [{"kind": "text", "text": "secret"}], click(503, 376)]
+    enter = [None, click(518, 300), click(450, 43)] + [None] * 67 + log_in + [None] * 12
 
     def picture(name, steps, *facts, without=()):
         pictures = []

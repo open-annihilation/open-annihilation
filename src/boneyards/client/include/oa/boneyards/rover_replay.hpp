@@ -41,6 +41,8 @@
 //                    a login progress report, queued by start_login; the
 //                    confirmation (stage 8, result 0) names the user id
 //                    echoes come from
+//   next_login       the progress lines after it answer the session's next
+//                    login; the last such lines answer every later one
 //   alert KIND TEXT[|NOTIFICATION_TYPE]
 //                    a system alert of KIND (0 ticker, 1 message box, 2
 //                    page, 3 notification) whose bag holds the command and,
@@ -245,6 +247,19 @@ std::size_t rover_replay_sent_count();
 /// @param[out] out request and its arguments
 /// @return false past the last request
 bool rover_replay_sent(std::size_t index, ReplaySent* out);
+
+// The name and the password a login was asked for with. It is not one of the
+// requests above, which a session sends once it is logged in.
+struct ReplayLogin {
+    char name[kReplaySentNameCapacity]{};
+    char password[kReplaySentNameCapacity]{};
+};
+
+/// Returns the last login the installed replay was asked for.
+///
+/// @param[out] out the login's name and password
+/// @return false before the first login since the replay was installed
+bool rover_replay_login(ReplayLogin* out);
 
 // What the installed replay's room, member and said lines record: row
 // `index` of `area_id`'s room list, and member or line `index` of one of its

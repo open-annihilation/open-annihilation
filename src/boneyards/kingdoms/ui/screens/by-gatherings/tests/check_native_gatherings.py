@@ -40,7 +40,11 @@ OKAY = click(503, 376)
 CANCEL = click(142, 376)
 GAME = click(289, 255)
 
-OPEN = [None, click(518, 300), click(450, 43), *WAIT, *WAIT, GATHERINGS, None]
+# The update console's pass, then a name and a password typed on the login console.
+LOG_IN = [*[None] * 67, click(199, 140), [{"kind": "text", "text": "oacheck"}], click(199, 203),
+          [{"kind": "text", "text": "secret"}], OKAY]
+
+OPEN = [None, click(518, 300), click(450, 43), *LOG_IN, *WAIT, *WAIT, GATHERINGS, None]
 
 # The password dialogue's edit, and the picture's width.
 PASSWORD_EDIT = (242, 226, 158, 18)

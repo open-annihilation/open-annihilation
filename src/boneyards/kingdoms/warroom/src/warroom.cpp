@@ -9,6 +9,7 @@
 #include "oa/base/game_loop.hpp"
 #include "oa/boneyards/kingdoms_launch.hpp"
 #include "oa/boneyards/overlay_launch.hpp"
+#include "oa/boneyards/release.hpp"
 #include "oa/boneyards/rover_replay.hpp"
 #include "oa/boneyards/rover_session.hpp"
 #include "oa/platform/files.hpp"
@@ -30,11 +31,15 @@
 namespace oa::boneyards::kingdoms_warroom {
 namespace {
 
-/// Guest account name used when an offline replay runs without OA_BY_USER.
-constexpr const char* kReplayDefaultUser = "oa_check";
+/// The Boneyards value holding the name of the last login.
+constexpr std::string_view kLoginName = "Username";
 
 /// The area of a player whose login names none.
 constexpr uint32_t kFirstArea = 1;
+
+/// The name a check that plays a launched battle logs in with, unless
+/// OA_BY_USER names another.
+constexpr const char* kLaunchCheckUser = "oa_check";
 
 // The Boneyards values the Crusades remember between visits, by the game's names.
 constexpr std::string_view kLastDarienName = "BYLastDarien";
@@ -123,7 +128,27 @@ bool WarRoomSession::configure(const SessionConfig& config, std::string* error) 
         }
         drop_replay();
     }
+    read_login_preferences();
     return true;
+}
+
+void WarRoomSession::read_login_preferences() {
+    beta_login_ux_ = boneyards_value(kBetaLoginUxKey) == "1" ? 1 : 0;
+    login_name_ = boneyards_value(kLoginName);
+}
+
+void WarRoomSession::store_login_preferences(const SessionRecord& record) {
+    const int32_t status =
+        record.matchmaking_enabled != 0 ? kAccountStatusAdmin : kAccountStatusActive;
+    beta_login_ux_ = beta_login_ux_for_status(status);
+    if (record.user_name[0] != '\0')
+        login_name_ = record.user_name;
+    if (config_.player_folder.empty())
+        return;
+    // The login stands without them; the next login console asks for the name again.
+    if (!store_boneyards_value(kBetaLoginUxKey, beta_login_ux_ != 0 ? "1" : "0") ||
+        !store_boneyards_value(kLoginName, login_name_))
+        std::cerr << "War Room: the login's name was not kept.\n";
 }
 
 bool WarRoomSession::install_replay(std::string* error) {
@@ -179,6 +204,9 @@ bool WarRoomSession::open(std::string* error) {
     events_.login_status = [](void* user, const char* text) {
         static_cast<WarRoomSession*>(user)->on_login_status(text);
     };
+    events_.login_reset = [](void* user) {
+        static_cast<WarRoomSession*>(user)->shell_.login_ended();
+    };
     events_.session_changed = [](void* user, const SessionRecord* record) {
         static_cast<WarRoomSession*>(user)->on_session_changed(record);
     };
@@ -232,18 +260,19 @@ bool WarRoomSession::open(std::string* error) {
     gatherings_.set_font_folder(fonts);
     profiles_.bind(&service_);
     movies_.bind(&service_);
+    shell_.open(&service_, beta_login_ux_, login_name_);
     const oa::rover::GameProfile& profile = oa::rover::active_profile();
     std::cout << "War Room: session opened (port " << profile.default_yard_port << ", service "
               << (profile.houses_service_name != nullptr ? profile.houses_service_name : "")
               << ").\n"
               << std::flush;
-
-    if (status_.replay_installed) {
+    // A check that plays a launched battle has no one at the login console:
+    // it logs in from the replay by itself.
+    if (status_.replay_installed && !config_.launch_role.empty()) {
         const std::string user =
-            oa::platform::environment_value("OA_BY_USER").value_or(kReplayDefaultUser);
+            oa::platform::environment_value("OA_BY_USER").value_or(kLaunchCheckUser);
         const std::string password = oa::platform::environment_value("OA_BY_PASSWORD").value_or("");
-        const LoginRequest request{user.c_str(), password.c_str(), false, nullptr};
-        (void)login(request);
+        (void)login({user.c_str(), password.c_str(), false, nullptr});
     }
     return true;
 }
@@ -368,6 +397,7 @@ void WarRoomSession::pump(uint32_t clock_ms) {
     if (service_.pump != nullptr)
         service_.pump(service_.user);
     console_.pump(clock_ms);
+    shell_.step();
     // The Crusades button of the War Room console opens the meta console;
     // the same button of the Crusades' war room goes back to it.
     const bool crusades_pressed = status_.open && console_.takes_crusades();
@@ -459,6 +489,7 @@ void WarRoomSession::leave() {
     oa::boneyards::kingdoms_launch::drop_launch();
     if (!status_.open)
         return;
+    shell_.close();
     console_.close();
     console_crusades_ = false;
     if (in_meta_)
@@ -545,7 +576,7 @@ bool WarRoomSession::store_boneyards_value(std::string_view name, std::string_vi
 oa::kingdoms::ui::screens_multiplayer::WarRoomDialogue& WarRoomSession::dialogue() noexcept {
     if (in_meta_ && !crusades_war_)
         return meta_;
-    return front_;
+    return shell_front_;
 }
 
 void WarRoomSession::bind_battles() {
@@ -666,8 +697,10 @@ void WarRoomSession::bind_console() {
 }
 
 void WarRoomSession::on_login_status(const char* text) {
-    if (text != nullptr)
-        status_.last_status = text;
+    if (text == nullptr)
+        return;
+    status_.last_status = text;
+    shell_.login_report(text);
 }
 
 void WarRoomSession::on_session_changed(const SessionRecord* record) {
@@ -682,9 +715,14 @@ void WarRoomSession::on_session_changed(const SessionRecord* record) {
     }
     if (record->level == SessionLevel::logged_in && !logged_in_reported_) {
         logged_in_reported_ = true;
+        shell_.login_granted();
+        if (ReplayLogin asked{}; rover_replay_login(&asked))
+            std::cout << "War Room: login received for " << asked.name << ".\n";
         std::cout << "War Room: logged in (user " << record->user_id << ").\n" << std::flush;
     } else if (record->level == SessionLevel::dossier_loaded && !dossier_reported_) {
         dossier_reported_ = true;
+        store_login_preferences(*record);
+        shell_.close();
         oa::boneyards::kingdoms_launch::note_session_ready();
         std::cout << "War Room: dossier loaded for " << record->user_name << " (user "
                   << record->user_id << ").\n"

@@ -766,6 +766,11 @@ void pump(WarRoomSession& session, int frames) {
         session.pump(0);
 }
 
+/// Asks for the login the player makes on the login console.
+void log_in(WarRoomSession& session) {
+    OA_CHECK(session.login({"oa_check", "", false, nullptr}) == ServiceResult::pending);
+}
+
 /// The battle requests the replay received, as the service gets them.
 std::vector<std::string> battle_requests() {
     std::vector<std::string> texts;
@@ -852,7 +857,9 @@ void check_session(const std::filesystem::path& folder) {
     OA_CHECK(session.configure(config));
     OA_CHECK(session.open());
     shown::WarRoomDialogue& dialogue = session.dialogue();
-    OA_CHECK(dialogue.screen().empty());
+    // The update console shows until the login's dossier has come.
+    OA_CHECK(dialogue.screen() == "byupdateconsole");
+    log_in(session);
     pump(session, 8);
     OA_CHECK(session.status().record.level == SessionLevel::dossier_loaded);
 
@@ -942,6 +949,7 @@ void check_first_area(const std::filesystem::path& folder) {
     config.replay_file = path.string();
     OA_CHECK(session.configure(config));
     OA_CHECK(session.open());
+    log_in(session);
     pump(session, 8);
     check_request("{[GameManager<U:area_id=1><S:command=enter_battles>]}");
     session.shutdown();
@@ -1330,6 +1338,7 @@ void check_refusal() {
     shown::WarRoomDialogue& dialogue = session.dialogue();
     for (const bool read : {false, true}) {
         OA_CHECK(session.open());
+        log_in(session);
         pump(session, 8);
         OA_CHECK(dialogue.take_notice().text.empty());
         show_battles(dialogue, files);

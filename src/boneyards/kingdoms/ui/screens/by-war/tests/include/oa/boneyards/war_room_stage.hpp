@@ -260,6 +260,8 @@ struct Replayed {
             config.install_dir = install;
         OA_CHECK(session.configure(config));
         OA_CHECK(session.open());
+        // The login the player makes on the login console.
+        OA_CHECK(session.login({"oa_check", "", false, nullptr}) == ServiceResult::pending);
     }
 
     /// Ends the session and removes the player's folder.

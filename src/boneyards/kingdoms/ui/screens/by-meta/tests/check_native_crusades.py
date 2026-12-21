@@ -23,7 +23,10 @@ from check_native_start import region_digest  # noqa: E402
 NAME = "native-kingdoms-warroom-crusades"
 
 WAIT = [None] * 8
-OPEN = [None, click(518, 300), click(450, 43), *WAIT, *WAIT]
+# The update console's pass, then a name and a password typed on the login console.
+LOG_IN = [*[None] * 67, click(199, 140), [{"kind": "text", "text": "oacheck"}], click(199, 203),
+          [{"kind": "text", "text": "secret"}], click(503, 376)]
+OPEN = [None, click(518, 300), click(450, 43), *LOG_IN, *WAIT, *WAIT]
 PAGE_OK = click(460, 235)
 METAGAME = click(141, 432)
 SMALL_MAP = click(530, 163)

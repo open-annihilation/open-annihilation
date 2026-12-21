@@ -12,8 +12,8 @@ target_include_directories(oa-boneyards-kingdoms-warroom PUBLIC include)
 target_link_libraries(oa-boneyards-kingdoms-warroom
   PUBLIC oa-boneyards-screens oa-boneyards-kingdoms-crusades
     oa-boneyards-kingdoms-ui-screens-by-battles oa-boneyards-kingdoms-ui-screens-by-gatherings
-    oa-boneyards-kingdoms-ui-screens-by-profile oa-boneyards-kingdoms-ui-screens-by-war
-    oa-boneyards-kingdoms-ui-screens-by-meta
+    oa-boneyards-kingdoms-ui-screens-by-profile oa-boneyards-kingdoms-ui-screens-by-shell
+    oa-boneyards-kingdoms-ui-screens-by-war oa-boneyards-kingdoms-ui-screens-by-meta
     oa-kingdoms-app-extension oa-app-shell-includes
   PRIVATE oa-boneyards-client oa-boneyards-kingdoms-launch oa-boneyards-rover
     oa-base-game-loop oa-platform-preferences oa-platform-shims oa-platform-text-font oa-options)
@@ -23,7 +23,8 @@ if(BUILD_TESTING)
   add_executable(oa-boneyards-kingdoms-warroom-test tests/warroom_session_test.cpp)
   target_link_libraries(oa-boneyards-kingdoms-warroom-test
     PRIVATE oa-boneyards-kingdoms-warroom oa-boneyards-kingdoms-launch oa-boneyards-client
-      oa-boneyards-rover oa-formats-png oa-platform-shims oa-test-support oa-options)
+      oa-boneyards-rover oa-formats-png oa-platform-preferences oa-platform-shims oa-test-support
+      oa-options)
   target_compile_definitions(oa-boneyards-kingdoms-warroom-test PRIVATE
     "OA_KINGDOMS_WARROOM_TEST_DATA=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/data\"")
   add_test(NAME boneyards-kingdoms-warroom COMMAND oa-boneyards-kingdoms-warroom-test)
@@ -100,9 +101,10 @@ if(BUILD_TESTING)
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_warroom_entry.py"
         --game $<TARGET_FILE:oa-game>
         --replay "${CMAKE_CURRENT_SOURCE_DIR}/tests/data/kingdoms_warroom_entry.replay"
+        --refused "${CMAKE_CURRENT_SOURCE_DIR}/tests/data/kingdoms_warroom_refused.replay"
         --battles "${CMAKE_CURRENT_SOURCE_DIR}/tests/data/kingdoms_battles.replay")
       if(TEST native-kingdoms-warroom-entry)
-        set_tests_properties(native-kingdoms-warroom-entry PROPERTIES TIMEOUT 120)
+        set_tests_properties(native-kingdoms-warroom-entry PROPERTIES TIMEOUT 300)
         if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
           set_property(TEST native-kingdoms-warroom-entry APPEND PROPERTY ENVIRONMENT
             "OA_KINGDOMS_BIND_ADDRESS=127.92.0.1")

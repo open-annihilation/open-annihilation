@@ -137,6 +137,7 @@ void check_join(const std::filesystem::path& folder) {
     check_told(
         run,
         "Multiplayer screen byupdateconsole\n"
+        "Multiplayer screen byloginconsole\n"
         "Multiplayer screen bywarconsole\n"
         "Multiplayer screen bybattleformingdialogue\n"
         "Multiplayer screen oa_by_battle_password\n"
@@ -171,6 +172,7 @@ void check_host(const std::filesystem::path& folder) {
     // The service's answer launches the battle, whose room is hosted at the
     // answer's address; the run ends before the room is shown.
     const std::string told = "Multiplayer screen byupdateconsole\n"
+                             "Multiplayer screen byloginconsole\n"
                              "Multiplayer screen bywarconsole\n"
                              "Multiplayer screen bybattlehostdialogue\n"
                              "Multiplayer screen bywarconsole\n"
@@ -216,6 +218,7 @@ void check_host(const std::filesystem::path& folder) {
     check_told(
         left,
         "Multiplayer screen byupdateconsole\n"
+        "Multiplayer screen byloginconsole\n"
         "Multiplayer screen bywarconsole\n"
         "Multiplayer screen bybattlehostdialogue\n"
         "Multiplayer screen bywarconsole\n"
@@ -329,6 +332,7 @@ void check_progress(const std::filesystem::path& folder) {
     check_told(
         run,
         "Multiplayer screen byupdateconsole\n"
+        "Multiplayer screen byloginconsole\n"
         "Multiplayer screen bywarconsole\n"
         "Multiplayer screen bybattleformingdialogue\n"
         "Multiplayer screen bywarconsole\n"

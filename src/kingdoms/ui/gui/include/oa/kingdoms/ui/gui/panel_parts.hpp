@@ -340,4 +340,26 @@ void place_slider(
     bool enabled = true
 );
 
+/// The colour a progress bar is filled with, as its screen gives it.
+struct Brush {
+    uint8_t red{}, green{}, blue{};
+    uint8_t opacity{}; ///< kept with the brush; the fill is drawn opaque
+};
+
+/// Paints a progress bar's fill as the toolkit draws it, into a picture the
+/// size of the bar.
+///
+/// The bar takes the brush, then the toolkit's own drawing fills the part of
+/// it that `value` is of `range`.
+///
+/// @param bar the progress bar of an installed panel
+/// @param value the part filled
+/// @param range the whole of the bar
+/// @param brush the fill's colour
+/// @param clear the sample of the part the fill leaves
+/// @return the bar's samples, top row first, as 5 red, 5 green and 5 blue bits
+[[nodiscard]] std::vector<uint16_t> progress_fill(
+    const formats::gui::Widget& bar, int32_t value, int32_t range, Brush brush, uint16_t clear
+);
+
 } // namespace oa::kingdoms::ui::gui::panel

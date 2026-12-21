@@ -6,17 +6,26 @@
 
 Opens Multiplayer (selectgame) and presses the War Room control (Boneyards).
 The session opens with the Kingdoms profile (port 9120, HousesManager), the
-first console (byupdateconsole) shows, and the replay logs in and gives the
-dossier, with which the War Room console opens. Its Back leaves, and the session
-closes once the replay has received the logout.
-Another run opens the console's battles over a recorded list, tries the wrong
-password of a locked battle, looks at one in progress and hosts one. This
-machine needs a network interface that is up: without one the game asks first,
-as it does for a player. A last run names a replay that does not exist and
-must end at the start with the reason.
+update console (byupdateconsole) plays its placeholder pass into the login
+console (byloginconsole), and a name and a password typed key by key and one
+press of Okay log in: the replay gives the dossier, with which the War Room
+console opens. Its Back leaves, and the session closes once the replay has
+received the logout.
+
+Further runs read the composed frame: the update list and its bar change as
+the pass runs, the server list is not blank, a refused password shows in the
+status list and a second Okay logs in, and two passwords of one length look
+the same. A second start with the same home finds the name and BetaLoginUX
+kept and fills the name in. Another run opens the console's battles over a
+recorded list, tries the wrong password of a locked battle, looks at one in
+progress and hosts one. This machine needs a network interface that is up:
+without one the game asks first, as it does for a player. A last run names a
+replay that does not exist and must end at the start with the reason.
 """
 
 import argparse
+import concurrent.futures
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -27,7 +36,52 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[5] / "src/kingdoms/app/t
 from battle_steps import check, click, key, native_offline  # noqa: E402
 
 NAME = "native-kingdoms-warroom-entry"
+WIDTH, HEIGHT = 640, 480
 ESCAPE = key(27, 41)
+
+# The boxes of the frame the checks read: x, y, width, height.
+UPDATE_LIST = (123, 135, 154, 108)
+UPDATE_BAR = (127, 247, 166, 17)
+LOGIN_STATUS = (320, 192, 174, 129)
+SERVER_LIST = (134, 257, 117, 65)
+USERNAME = (132, 130, 135, 20)
+PASSWORD = (132, 193, 135, 20)
+
+ENTER = [None, click(518, 300), click(450, 43)]
+# The update pass takes sixty frames; the login console follows it.
+PASS = [None] * 65
+OKAY = click(503, 376)
+
+BETA_KEY = "open-annihilation.kingdoms.boneyards.BetaLoginUX"
+NAME_KEY = "open-annihilation.kingdoms.boneyards.Username"
+
+
+def typed(text):
+    """Type a name or password, one key event a character."""
+    events = []
+    for char in text:
+        if "a" <= char <= "z":
+            events += key(ord(char), 4 + ord(char) - ord("a"))
+        elif char == "_":
+            events += key(ord(char), 45)
+        else:
+            events += key(ord(char), 30)
+    return events
+
+
+def login(name, password):
+    """Fill in both fields and press Okay."""
+    return [click(200, 140), typed(name), click(200, 203), typed(password), OKAY]
+
+
+def region(picture, box):
+    """The bytes of one box of a composed frame."""
+    header, body = picture[:15], picture[15:]
+    if header != b"P6\n640 480\n255\n" or len(body) != WIDTH * HEIGHT * 3:
+        sys.exit(f"{NAME} snapshot is not a {WIDTH}x{HEIGHT} picture: {header!r}")
+    x, y, width, height = box
+    return b"".join(body[(row * WIDTH + x) * 3:(row * WIDTH + x + width) * 3]
+                    for row in range(y, y + height))
 
 
 def refuse_missing_replay(command, folder):
@@ -44,10 +98,8 @@ def refuse_missing_replay(command, folder):
 
 
 def check_entry(command, replay):
-    """The War Room console opens with the dossier, and Back leaves."""
-    # The replay answers the login and the dossier over the four frames the
-    # console is open, and the logout over the frames after Escape, its Back.
-    steps = [None, click(518, 300), click(450, 43), *[None] * 6, ESCAPE, *[None] * 5]
+    """The typed login reaches the War Room console, and Back leaves."""
+    steps = ENTER + PASS + login("oa_check", "secret") + [None] * 10 + [ESCAPE, *[None] * 5]
     check(
         command, NAME, steps, None,
         extra=["--boneyards-replay", replay],
@@ -55,6 +107,8 @@ def check_entry(command, replay):
             "Multiplayer screen selectgame",
             "War Room: session opened (port 9120, service HousesManager).",
             "Multiplayer screen byupdateconsole",
+            "Multiplayer screen byloginconsole",
+            "War Room: login received for oa_check.",
             "War Room: logged in (user 1).",
             "War Room: dossier loaded for oa_check (user 1).",
             "Multiplayer screen bywarconsole",
@@ -66,31 +120,117 @@ def check_entry(command, replay):
     )
 
 
+def check_pictures(command, accepted, refused):
+    """Compare what the player sees at chosen moments, one run for each."""
+    waiting = ENTER + PASS + login("oa_check", "secret") + [None]
+    tried = waiting + [None] * 70
+    runs = {
+        "pass begun": (ENTER + [None] * 6, accepted, ["Multiplayer screen byupdateconsole"],
+                       ["Multiplayer screen byloginconsole"]),
+        "pass later": (ENTER + [None] * 45, accepted, ["Multiplayer screen byupdateconsole"],
+                       ["Multiplayer screen byloginconsole"]),
+        "password": (waiting[:-2] + [None], accepted, ["Multiplayer screen byloginconsole"],
+                     ["War Room: logged in"]),
+        "same length": (ENTER + PASS + login("oa_check", "zebras")[:-1] + [None], accepted,
+                        [], ["War Room: logged in"]),
+        "longer": (ENTER + PASS + login("oa_check", "secretive")[:-1] + [None], accepted, [], []),
+        "asked": (waiting, refused, [], ["War Room: logged in"]),
+        "refused": (tried, refused, ["Multiplayer screen byloginconsole"],
+                    ["War Room: logged in", "Multiplayer screen bywarconsole"]),
+        "tried again": (tried + [OKAY] + [None] * 70, refused,
+                        ["Multiplayer screen byloginconsole", "War Room: logged in (user 1).",
+                         "Multiplayer screen bywarconsole"], []),
+    }
+
+    def picture(item):
+        label, (steps, replay, ordered, without) = item
+        taken = []
+        check(command, f"{NAME} {label}", steps, None, snapshot=True, pictures=taken,
+              extra=["--boneyards-replay", replay], ordered=ordered, without=without, timeout=60)
+        return label, taken[0]
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+        seen = dict(pool.map(picture, runs.items()))
+
+    def differ(one, other, box, what):
+        if region(seen[one], box) == region(seen[other], box):
+            sys.exit(f"{NAME} {what} looks the same in {one!r} and {other!r}")
+
+    differ("pass begun", "pass later", UPDATE_LIST, "the update list")
+    differ("pass begun", "pass later", UPDATE_BAR, "the update bar")
+    if seen["password"] != seen["same length"]:
+        sys.exit(f"{NAME} two passwords of one length do not look the same")
+    differ("password", "longer", PASSWORD, "the password")
+    differ("asked", "refused", LOGIN_STATUS, "the login status")
+    if len(set(region(seen["refused"], SERVER_LIST))) < 3:
+        sys.exit(f"{NAME} the server list is blank")
+
+
+def kept_login(home):
+    """The login preferences the War Room kept under a home folder."""
+    found = sorted(Path(home).rglob("warroom.conf"))
+    if len(found) != 1:
+        sys.exit(f"{NAME} found {len(found)} kept logins under the home folder")
+    values = {}
+    for line in found[0].read_text(encoding="utf-8").splitlines()[1:]:
+        decoder = json.JSONDecoder()
+        option, end = decoder.raw_decode(line)
+        values[option] = decoder.raw_decode(line[end:].lstrip())[0]
+    return values
+
+
+def check_second_start(command, replay):
+    """The name and BetaLoginUX outlive the run, and the next start fills the name in."""
+    first = ENTER + PASS + login("oa_check", "secret") + [None] * 10
+    with tempfile.TemporaryDirectory() as fresh:
+        empty = []
+        check(command, f"{NAME} fresh start", ENTER + PASS + [None], None, snapshot=True,
+              pictures=empty, profile_home=fresh, extra=["--boneyards-replay", replay],
+              ordered=["Multiplayer screen byloginconsole"], timeout=60)
+    with tempfile.TemporaryDirectory() as home:
+        check(command, f"{NAME} first start", first, None, profile_home=home,
+              extra=["--boneyards-replay", replay],
+              ordered=["War Room: dossier loaded for oa_check (user 1)."], timeout=60)
+        values = kept_login(home)
+        if values.get(NAME_KEY) != "oa_check" or values.get(BETA_KEY) not in ("0", "1"):
+            sys.exit(f"{NAME} the kept login is {values!r}")
+        filled = []
+        check(command, f"{NAME} second start", ENTER + PASS + [None], None, snapshot=True,
+              pictures=filled, profile_home=home, extra=["--boneyards-replay", replay],
+              ordered=["Multiplayer screen byloginconsole"], timeout=60)
+        if region(empty[0], USERNAME) == region(filled[0], USERNAME):
+            sys.exit(f"{NAME} the second start does not show the kept name")
+        # The kept name is filled in: a password alone logs in.
+        check(command, f"{NAME} password only", ENTER + PASS +
+              [click(200, 203), typed("secret"), OKAY] + [None] * 10, None, profile_home=home,
+              extra=["--boneyards-replay", replay],
+              ordered=["War Room: login received for oa_check.",
+                       "War Room: dossier loaded for oa_check (user 1).",
+                       "Multiplayer screen bywarconsole"], timeout=60)
+
+
 def check_battles(command, replay):
     """Mouse and keys take a player through each of the battle dialogues."""
     def row(index):
         """Two clicks on a row of the battles window, in one frame."""
         return click(460, 149 + index * 17) * 2
 
-    def typed(text):
-        return [key(ord(letter), ord(letter) - ord("a") + 4) for letter in text]
-
     battles = click(530, 110)
-    okay = click(503, 376)
     steps = [
-        None, click(518, 300), click(450, 43), *[None] * 10, battles, *[None] * 36,
+        *ENTER, *PASS, *login("oa_check", "secret"), *[None] * 10, battles, *[None] * 36,
         # The locked battle, its password and the service's answer.
-        row(2), *[None] * 4, okay, None, *typed("oak"), click(400, 291), *[None] * 6,
+        row(2), *[None] * 4, OKAY, None, typed("oak"), click(400, 291), *[None] * 6,
         key(13, 40), None,
         # The one in progress.
-        row(5), *[None] * 8, okay, None,
+        row(5), *[None] * 8, OKAY, None,
         # A battle of the player's own.
-        click(510, 368), None, *typed("dawn"), None, okay, *[None] * 6,
+        click(510, 368), None, typed("dawn"), None, OKAY, *[None] * 6,
     ]
     check(
         command, NAME, steps, None,
         extra=["--boneyards-replay", replay],
         ordered=[
+            "Multiplayer screen byloginconsole",
             "Multiplayer screen bywarconsole",
             "Multiplayer screen bybattleformingdialogue",
             "Multiplayer screen oa_by_battle_password",
@@ -110,12 +250,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     parser.add_argument("--game", required=True, help="the open-annihilation executable")
     parser.add_argument("--replay", required=True, help="Rover replay file of a login")
+    parser.add_argument("--refused", required=True,
+                        help="Rover replay file of a login refused and then tried again")
     parser.add_argument("--battles", required=True, help="Rover replay file with battles")
     args = parser.parse_args()
     command = [args.game, "--game", "kingdoms", "--game-dir", os.environ["OA_KINGDOMS_GAME_DIR"],
                "--headless-check", "--skip-intro", "--mute"]
 
     check_entry(command, args.replay)
+    check_pictures(command, args.replay, args.refused)
+    check_second_start(command, args.replay)
     check_battles(command, args.battles)
     with tempfile.TemporaryDirectory() as folder:
         refuse_missing_replay(command, folder)

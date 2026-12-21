@@ -149,6 +149,8 @@ int main() {
     config.replay_file = kReplay;
     OA_CHECK(session.configure(config));
     OA_CHECK(session.open());
+    // The login the player makes on the login console.
+    OA_CHECK(session.login({"oa_check", "", false, nullptr}) == ServiceResult::pending);
     const auto pump = [&session] {
         for (int frame = 0; frame < 8; ++frame)
             session.pump(0);

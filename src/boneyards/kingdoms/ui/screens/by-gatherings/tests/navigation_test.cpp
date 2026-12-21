@@ -326,6 +326,10 @@ struct Visit {
         std::string error;
         OA_CHECK(session.configure(config, &error));
         OA_CHECK(session.open(&error));
+        // The login the player makes on the login console.
+        OA_CHECK(
+            session.login({"oa_check", "", false, nullptr}) == oa::boneyards::ServiceResult::pending
+        );
         OA_CHECK(screens.activate(place("Boneyards")) == mp::Action::online);
         wait();
     }

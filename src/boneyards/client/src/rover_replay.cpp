@@ -105,6 +105,7 @@ struct Progress {
     bool has_message;
     char message[kMessageCapacity];
     int32_t delay;
+    int32_t login{}; // which login of the session it answers, from 0
 };
 
 enum class FieldType : uint8_t { int32, uint32, text };
@@ -331,6 +332,7 @@ struct Battle {
 struct Script {
     Progress progress[kMaxProgress];
     std::size_t progress_count;
+    int32_t last_login{}; // the last login the progress lines answer, from 0
     TypedField dossier[kMaxDossierFields];
     std::size_t dossier_count;
     int32_t dossier_delay;
@@ -453,6 +455,13 @@ RoverInterface g_table{};
 ReplaySent g_sent[kMaxSent];
 std::size_t g_sent_count = 0;
 uint32_t g_user_id = 0; // from the replayed login confirmation
+
+// The login start_login answers next, from 0.
+int32_t g_next_login{};
+
+// The last login asked for, once there is one.
+ReplayLogin g_login{};
+bool g_login_asked{};
 
 RoverLoginProgressFn g_progress = nullptr;
 RoverSystemAlertFn g_alert = nullptr;
@@ -848,7 +857,14 @@ const char* parse_entry(Script* s, Line* line, ParseState* state) {
             return "progress takes STAGE RESULT DETAIL_A DETAIL_B [MESSAGE]";
         p.has_message = p.message[0] != '\0';
         p.delay = delay;
+        p.login = s->last_login;
         ++s->progress_count;
+        return nullptr;
+    }
+    if (std::strcmp(command, "next_login") == 0) {
+        if (!at_end(line))
+            return "next_login takes nothing";
+        ++s->last_login;
         return nullptr;
     }
     if (std::strcmp(command, "dossier") == 0) {
@@ -1733,16 +1749,23 @@ bool ROVER_CALL replay_reset_session() {
 // after its delay.
 bool ROVER_CALL replay_start_login(
     const char*,
-    const char*,
-    const char*,
+    const char* username,
+    const char* password,
     RoverLoginProgressFn progress,
     RoverSystemAlertFn system_alert,
     RoverDisconnectFn
 ) {
     g_progress = progress;
     g_alert = system_alert;
+    copy_bounded(g_login.name, sizeof g_login.name, username);
+    copy_bounded(g_login.password, sizeof g_login.password, password);
+    g_login_asked = true;
+    const int32_t login = g_next_login;
+    if (g_next_login < g_script.last_login)
+        ++g_next_login;
     for (std::size_t i = 0; i < g_script.progress_count; ++i)
-        queue(ReplyKind::progress, i, g_script.progress[i].delay);
+        if (g_script.progress[i].login == login)
+            queue(ReplyKind::progress, i, g_script.progress[i].delay);
     for (std::size_t i = 0; i < g_script.alert_count; ++i)
         if (!g_script.alerts[i].follows_answer)
             queue(ReplyKind::alert, i, g_script.alerts[i].delay);
@@ -2223,6 +2246,9 @@ void ROVER_CALL replay_get_interface(const RoverInterface** out) {
 
 void reset_replies() {
     g_queue_count = 0;
+    g_next_login = 0;
+    g_login = {};
+    g_login_asked = false;
     g_pumps = 0;
     g_sent_count = 0;
     g_user_id = 0;
@@ -2343,6 +2369,13 @@ bool rover_replay_sent(std::size_t index, ReplaySent* out) {
     if (index >= g_sent_count)
         return false;
     *out = g_sent[index];
+    return true;
+}
+
+bool rover_replay_login(ReplayLogin* out) {
+    if (!g_login_asked)
+        return false;
+    *out = g_login;
     return true;
 }
 

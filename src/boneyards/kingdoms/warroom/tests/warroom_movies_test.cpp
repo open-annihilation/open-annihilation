@@ -27,6 +27,7 @@ constexpr const char* kFetched = ".frd";
 constexpr std::size_t kTerritories = 313;
 
 const std::string kToViewer = "Multiplayer screen byupdateconsole\n"
+                              "Multiplayer screen byloginconsole\n"
                               "Multiplayer screen bywarconsole\n"
                               "Multiplayer screen bymetamovie\n"
                               "Multiplayer screen bymovieviewerdialogue\n";
@@ -78,6 +79,7 @@ void check_end_of_war(const std::filesystem::path& folder, const std::string& se
     check_told(
         run,
         "Multiplayer screen byupdateconsole\n"
+        "Multiplayer screen byloginconsole\n"
         "Multiplayer screen bywarconsole\n"
         "Multiplayer screen bymetamovie\n"
     );
