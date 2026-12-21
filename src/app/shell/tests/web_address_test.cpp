@@ -7,12 +7,14 @@
 // An extension's address goes to the opener the runtime installed, nowhere
 // without one, and the recorded web links keep it and write it to standard
 // error instead of opening a browser.
-#include "web_address.hpp"
+#include "oa/app/shell/web_address.hpp"
 
-#include "oa/app/extension.hpp"
-#include "oa/app/web_link.hpp"
+#include "oa/app/shell/web_address_opener.hpp"
+#include "oa/app/shell/web_link.hpp"
 #include "oa/platform/machine.hpp"
 #include "oa/test/check.hpp"
+
+#include <SDL3/SDL.h>
 
 #include <iostream>
 #include <sstream>
@@ -179,6 +181,51 @@ void recorded_links_keep_and_tell_the_address() {
     OA_CHECK(told.str() == "open-annihilation: link: would open https://example.test/register\n");
 }
 
+/// A run the caller says nobody watches installs hooks that keep a record.
+void an_unwatched_run_records_links() {
+    std::vector<std::string> requests;
+    const oa::app::WebLinkHooks hooks = oa::app::install_run_web_links(true, requests);
+    OA_CHECK(hooks.context == &requests);
+    OA_CHECK(oa::app::installed_web_address_opener().open == hooks.open);
+    OA_CHECK(oa::app::installed_web_address_opener().context == &requests);
+    oa::app::install_web_address_opener(oa::app::WebAddressOpener{});
+}
+
+/// A run that ends takes away its own opener and leaves another run's.
+void a_run_takes_away_only_its_own_opener() {
+    Opened mine{};
+    Opened other{};
+    oa::app::install_web_address_opener(stub_opener(other));
+    oa::app::uninstall_web_address_opener(stub_opener(mine));
+    OA_CHECK(oa::app::installed_web_address_opener().context == &other);
+    oa::app::uninstall_web_address_opener(stub_opener(other));
+    OA_CHECK(oa::app::installed_web_address_opener().open == nullptr);
+    OA_CHECK(oa::app::installed_web_address_opener().context == nullptr);
+}
+
+/// A run whose video driver shows no window records its links, watched or not.
+void a_driver_without_a_window_records_links() {
+    SDL_UnsetEnvironmentVariable(SDL_GetEnvironment(), "CI");
+    std::vector<std::string> requests;
+    const auto records = [&](const char* driver) {
+        OA_CHECK(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, driver, SDL_HINT_OVERRIDE));
+        return oa::app::install_run_web_links(false, requests).context == &requests;
+    };
+    OA_CHECK(records("dummy") && records("offscreen,x11"));
+    OA_CHECK(!records("x11") && !records("x11,dummy"));
+    OA_CHECK(SDL_SetEnvironmentVariable(SDL_GetEnvironment(), "CI", "true", true));
+    OA_CHECK(records("x11"));
+    SDL_UnsetEnvironmentVariable(SDL_GetEnvironment(), "CI");
+    SDL_ResetHint(SDL_HINT_VIDEO_DRIVER);
+    oa::app::install_web_address_opener(oa::app::WebAddressOpener{});
+}
+
+/// A link's caption names the address without its scheme and last slash.
+void captions_name_the_address() {
+    OA_CHECK(oa::app::web_link_caption("https://example.test/") == "Go to example.test");
+    OA_CHECK(oa::app::web_link_caption("http://example.test/page") == "Go to example.test/page");
+}
+
 } // namespace
 
 int main() {
@@ -190,5 +237,9 @@ int main() {
     nothing_opens_without_an_installed_opener();
     the_installed_opener_takes_extension_addresses();
     recorded_links_keep_and_tell_the_address();
+    an_unwatched_run_records_links();
+    a_run_takes_away_only_its_own_opener();
+    a_driver_without_a_window_records_links();
+    captions_name_the_address();
     return oa::test::check_exit_status();
 }

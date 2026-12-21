@@ -29,6 +29,9 @@ class FrontDialogue final : public oa::kingdoms::ui::screens_multiplayer::WarRoo
     /// Returns the installed screen in front; empty when none is open.
     [[nodiscard]] std::string_view screen() const override { return front().screen(); }
 
+    /// Returns the panel of the screen in front; empty when the game installs it.
+    [[nodiscard]] std::string_view layout() const override { return front().layout(); }
+
     /// Fills a newly loaded panel.
     ///
     /// @param[in,out] panel the panel, its controls in file order

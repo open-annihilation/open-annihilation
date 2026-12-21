@@ -1,0 +1,249 @@
+1 1
+2 79 70 486 344 1 1 1 0
+3 255 255 255 255
+1 0 0 1 0 17 ByRegisterConsole 1 2
+2
+1 21 BYRegisterConsole.gaf 10 BYRegister 0 9
+1 21 BYRegisterConsole.gaf 10 BYRegister 1 9
+2
+2 0 0 2 0 0 2
+1 0 1 0 2 0 22 #Enter#Okay#Esc#Cancel
+12
+
+4 1
+1
+2 123 351 39 51 1 0 0 0
+3 255 255 255 255
+1 0 0 1 0 6 Cancel 2 3
+3
+1 21 BYRegisterConsole.gaf 12 CancelButton 0 9
+1 21 BYRegisterConsole.gaf 12 CancelButton 1 9
+1 21 BYRegisterConsole.gaf 12 CancelButton 2 9
+3
+2 0 0 2 0 0 2 0 0 3
+1 0 1 10 cancel.wav
+1 0 2 0 13 Back to login
+0
+
+4 1
+1
+2 484 351 39 51 1 0 0 0
+3 255 255 255 255
+1 0 0 1 0 4 Okay 2 3
+3
+1 21 BYRegisterConsole.gaf 8 OKButton 0 9
+1 21 BYRegisterConsole.gaf 8 OKButton 1 9
+1 21 BYRegisterConsole.gaf 8 OKButton 2 9
+3
+2 0 0 2 0 0 2 0 0 3
+1 0 1 6 ok.wav
+1 0 2 0 8 Register
+0
+
+15 2 3 255 0 0 255
+0 0 0 0
+1
+2 314 212 207 94 1 0 0 0
+3 0 0 0 0
+1 0 0 1 0 6 Status 1 2
+2
+1 0 0 0 0
+1 0 0 0 0
+2
+2 0 0 2 0 0 2
+1 0 1 0 2 0 0 1
+
+12 1 100 50 1 0 0
+1
+2 495 212 26 94 1 0 0 0
+3 255 255 255 255
+1 0 0 1 0 6 slider 2 3
+3
+1 14 scrollbars.gaf 9 BYRegDBar 0 9
+1 14 scrollbars.gaf 9 BYRegDBar 1 9
+1 14 scrollbars.gaf 9 BYRegDBar 2 9
+3
+2 0 0 2 0 0 2 0 0 3
+1 0 1 0 1 0 2 0 0 3
+
+14 1
+1
+1
+1
+2 496 212 25 21 1 0 0 0
+3 255 255 255 255
+1 0 0 1 0 9 incbutton 2 3
+3
+1 14 scrollbars.gaf 9 ScrollInc 0 9
+1 14 scrollbars.gaf 9 ScrollInc 1 9
+1 14 scrollbars.gaf 9 ScrollInc 2 9
+3
+2 0 0 2 0 0 2 0 0 3
+1 0 1 0 1 0 2 0 0 0
+
+14 1
+1
+1
+1
+2 498 250 22 22 1 0 0 0
+3 255 255 255 255
+1 0 0 1 0 7 sbutton 2 3
+3
+1 14 scrollbars.gaf 11 ScrollThumb 0 9
+1 14 scrollbars.gaf 11 ScrollThumb 1 9
+1 14 scrollbars.gaf 11 ScrollThumb 2 9
+3
+2 0 0 2 0 0 2 0 0 3
+1 0 1 0 1 0 2 0 0 0
+
+14 1
+1
+1
+1
+2 496 285 25 21 1 0 0 0
+3 255 255 255 255
+1 0 0 1 0 9 decbutton 2 3
+3
+1 14 scrollbars.gaf 9 ScrollDec 0 9
+1 14 scrollbars.gaf 9 ScrollDec 1 9
+1 14 scrollbars.gaf 9 ScrollDec 2 9
+3
+2 0 0 2 0 0 2 0 0 3
+1 0 1 0 1 0 2 0 0 0
+
+19 1
+1
+2 204 381 236 31 1 0 0 0
+3 255 255 255 255
+1 0 0 1 26 times new roman (100b).gaf
+8 HelpText 1 2
+2
+1 0 0 0 0
+1 0 0 0 0
+2
+2 0 0 2 0 0 2
+1 0 1 0 2 0 0 0
+
+21 3 22 40
+0 0 0 0 0 5 16 1 1 0 0
+3 255 192 192 192
+3 255 128 128 128
+1
+2 135 136 140 20 1 1 0 0
+3 0 0 0 0
+1 0 0 1 25 times new roman (100).gaf
+8 Username 1 2
+2
+1 0 0 0 0
+1 0 0 0 0
+2
+2 0 0 2 0 0 2
+1 0 1 7 Default
+2 0 0 0
+
+21 3 22 40
+0 0 0 0 0 5 16 1 1 0 0
+3 255 192 192 192
+3 255 128 128 128
+1
+2 135 212 140 20 1 1 0 0
+3 0 0 0 0
+1 0 0 1 25 times new roman (100).gaf
+8 Password 1 2
+2
+1 0 0 0 0
+1 0 0 0 0
+2
+2 0 0 2 0 0 2
+1 0 1 7 Default
+2 0 0 0
+
+21 3 22 40
+0 0 0 0 0 5 16 1 1 0 0
+3 255 192 192 192
+3 255 128 128 128
+1
+2 135 288 140 20 1 1 0 0
+3 0 0 0 0
+1 0 0 1 25 times new roman (100).gaf
+5 Email 1 2
+2
+1 0 0 0 0
+1 0 0 0 0
+2
+2 0 0 2 0 0 2
+1 0 1 7 Default
+2 0 0 0
+
+19 1
+1
+2 131 104 150 20 1 0 0 0
+3 255 255 255 255
+1 0 0 1 18 lombardic (cd).gaf
+9 NameLabel 1 2
+2
+1 0 0 0 0
+1 0 0 0 0
+2
+2 1 6 BYName
+2 1 6 BYName
+2
+1 0 1 0 2 0 0 0
+
+19 1
+1
+2 131 180 150 20 1 0 0 0
+3 255 255 255 255
+1 0 0 1 18 lombardic (cd).gaf
+13 PasswordLabel 1 2
+2
+1 0 0 0 0
+1 0 0 0 0
+2
+2 1 10 BYPassword
+2 1 10 BYPassword
+2
+1 0 1 0 2 0 0 0
+
+19 1
+1
+2 131 256 150 20 1 0 0 0
+3 255 255 255 255
+1 0 0 1 18 lombardic (cd).gaf
+10 EmailLabel 1 2
+2
+1 0 0 0 0
+1 0 0 0 0
+2
+2 1 13 Email Address
+2 1 13 Email Address
+2
+1 0 1 0 2 0 0 0
+
+19 1
+1
+2 319 180 200 20 1 0 0 0
+3 255 255 255 255
+1 0 0 1 18 lombardic (cd).gaf
+11 StatusLabel 1 2
+2
+1 0 0 0 0
+1 0 0 0 0
+2
+2 1 8 BYStatus
+2 1 8 BYStatus
+2
+1 0 1 0 2 0 0 0
+
+19 1
+1
+2 160 312 323 74 1 0 0 0
+3 255 255 255 255
+1 0 0 1 25 times new roman (100).gaf
+7 Privacy 1 2
+2
+1 0 0 0 0
+1 0 0 0 0
+2
+2 16 0 2 16 0 2
+1 0 1 0 2 0 0 0

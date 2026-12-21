@@ -78,6 +78,8 @@ constexpr std::string_view installed[] = {question,      notice_page, consent,  
                                           search,        information, reject,     leaderboard};
 
 /// A screen an online session can show, and the installed panel it is made of.
+/// The dialogue gives the oa_by_register panels and byregisterconsole itself
+/// (WarRoomDialogue::layout).
 struct OnlineScreen {
     std::string_view id{};
     std::string_view file{};
@@ -85,6 +87,9 @@ struct OnlineScreen {
 
 constexpr OnlineScreen session_screens[] = {
     {"byloginconsole", "byloginconsole"},
+    {"oa_by_register", "oa_by_register"},
+    {"oa_by_register_deck", "oa_by_register_deck"},
+    {"byregisterconsole", "byregisterconsole"},
     {"byviewprofiledialogue", "byviewprofiledialogue"},
     {edit_profile, edit_profile},
     {edit_registration, edit_registration},
@@ -850,14 +855,19 @@ struct Screens::State {
         return hooks.lookup(this, english.c_str());
     }
 
-    /// Reads an installed panel, its nested controls beside its own.
-    std::optional<Widget> load_panel(std::string_view file) const {
-        const auto bytes = store.read_if_present("guis/" + std::string(file) + ".gui");
-        if (!bytes)
-            return std::nullopt;
-        auto doc = formats::gui::parse(
-            {reinterpret_cast<const char*>(bytes->bytes.data()), bytes->bytes.size()}
-        );
+    /// Reads a panel, its nested controls beside its own.
+    ///
+    /// @param file the installed panel
+    /// @param layout the panel's text when the dialogue gives it; empty for an installed one
+    std::optional<Widget> load_panel(std::string_view file, std::string_view layout = {}) const {
+        std::optional<AssetData> bytes;
+        if (layout.empty()) {
+            bytes = store.read_if_present("guis/" + std::string(file) + ".gui");
+            if (!bytes)
+                return std::nullopt;
+            layout = {reinterpret_cast<const char*>(bytes->bytes.data()), bytes->bytes.size()};
+        }
+        auto doc = formats::gui::parse(layout);
         if (!doc.ok() || doc.value->roots.size() != 1)
             return std::nullopt;
         auto root = std::move(doc.value->roots.front());
@@ -1559,7 +1569,8 @@ bool Screens::open(std::string_view id) {
         const auto it = std::ranges::find(installed, id);
         if (!dialogue && it == std::end(installed))
             return false;
-        auto panel = s.load_panel(file);
+        const auto* shown = dialogue ? s.dialogue() : nullptr;
+        auto panel = s.load_panel(file, shown != nullptr ? shown->layout() : std::string_view{});
         if (!panel)
             return false;
         id = dialogue ? online_screen->id : *it;

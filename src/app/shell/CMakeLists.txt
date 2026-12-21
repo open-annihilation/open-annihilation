@@ -24,6 +24,14 @@ target_compile_features(oa-app-shell-user-folder PUBLIC cxx_std_20)
 target_link_libraries(oa-app-shell-user-folder PUBLIC oa-platform-preferences oa-ui-engine-settings
   PRIVATE oa-options)
 
+# Opening a web address for an extension of either game: the scheme rules,
+# and the opener the running game installs. It links no SDL.
+add_library(oa-app-shell-web-address src/web_address.cpp)
+add_library(oa::app::shell_web_address ALIAS oa-app-shell-web-address)
+target_include_directories(oa-app-shell-web-address PUBLIC include)
+target_compile_features(oa-app-shell-web-address PUBLIC cxx_std_20)
+target_link_libraries(oa-app-shell-web-address PRIVATE oa-platform-shims oa-options)
+
 # The renderer records: what the engine has seen of each render driver on
 # this machine, and the sentinel of the stage a start has reached. Their
 # text and rules are pure; renderer state keeps them in their two files
@@ -228,6 +236,15 @@ if(OA_BUILD_PLATFORM)
   target_compile_definitions(oa-app-shell-folder-open PRIVATE
     "OA_PROCESS_SPAWNING=$<BOOL:${OA_PROCESS_SPAWNING}>")
 
+  # A run's web links: the player's browser through SDL, or a record of the
+  # requests in a run nobody watches.
+  add_library(oa-app-shell-web-link src/web_link.cpp)
+  add_library(oa::app::shell_web_link ALIAS oa-app-shell-web-link)
+  target_include_directories(oa-app-shell-web-link PUBLIC include)
+  target_compile_features(oa-app-shell-web-link PUBLIC cxx_std_20)
+  target_link_libraries(oa-app-shell-web-link PUBLIC oa-app-shell-web-address
+    PRIVATE SDL3::SDL3 oa-options)
+
   # The developer's video capture (--capture-video): presented frames and
   # the mix SDL plays, encoded by the ffmpeg program.
   add_library(oa-app-shell-capture src/video_capture.cpp)
@@ -290,8 +307,8 @@ if(OA_BUILD_PLATFORM)
     oa-ui-key-bindings oa-ui-key-editor oa-ui-kit oa-ui-library oa-ui-screen-registry
     oa-platform-text-font SDL3::SDL3)
 
-  list(APPEND oa_app_shell_parts oa-app-shell-input oa-app-shell-folder-open oa-app-shell-capture
-    oa-app-shell-render-host oa-app-shell-window-surface oa-app-shell-screen
+  list(APPEND oa_app_shell_parts oa-app-shell-input oa-app-shell-folder-open oa-app-shell-web-link
+    oa-app-shell-capture oa-app-shell-render-host oa-app-shell-window-surface oa-app-shell-screen
     oa-app-shell-game-surface)
 endif()
 
@@ -413,6 +430,15 @@ if(BUILD_TESTING)
     target_link_libraries(oa-app-video-capture-test PRIVATE oa-app-shell-capture oa-app-headers
       oa-options)
     add_test(NAME app-video-capture COMMAND oa-app-video-capture-test)
+
+    # An extension opens an http or https address through a stub opener, and
+    # every other scheme is refused. Availability follows the machine. The
+    # address goes to the opener the running game installed, nowhere without
+    # one, and a run nobody watches keeps and logs it.
+    add_executable(oa-app-web-address-test tests/web_address_test.cpp)
+    target_link_libraries(oa-app-web-address-test PRIVATE oa-app-shell-web-link SDL3::SDL3
+      oa-platform-shims oa-test-support oa-options)
+    add_test(NAME app-web-address COMMAND oa-app-web-address-test)
 
     # The walk of the render drivers through stand-in hooks: SDL's order,
     # one driver at a time, every refusal logged, the first driver that

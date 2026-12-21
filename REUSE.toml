@@ -284,6 +284,7 @@ path = [
     "data/boneyards/**.htm",
     "data/boneyards/**.md",
     "data/boneyards/**.yaml",
+    "src/boneyards/kingdoms/ui/screens/by-shell/gui/**.gui",
     "languages/boneyards.tdf",
 ]
 SPDX-FileCopyrightText = "The Open Annihilation Authors; see COPYRIGHT"

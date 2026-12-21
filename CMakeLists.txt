@@ -1356,15 +1356,6 @@ if(BUILD_TESTING)
     add_test(NAME app-retina-layout COMMAND oa-app-retina-layout-test)
     set_tests_properties(app-retina-layout PROPERTIES TIMEOUT 120
       ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
-    # An extension opens an http or https address through a stub opener, and
-    # every other scheme is refused. Availability follows the machine. The
-    # address goes to the opener the runtime installed, nowhere without one,
-    # and the recorded web links keep and log it.
-    add_executable(oa-app-web-address-test src/app/web_address_test.cpp src/app/web_address.cpp
-      src/app/web_link.cpp)
-    target_link_libraries(oa-app-web-address-test PRIVATE oa-app-headers oa-platform-shims
-      SDL3::SDL3 oa-test-support oa-options)
-    add_test(NAME app-web-address COMMAND oa-app-web-address-test)
     # An extension reads one file from the game's files: a loose file wins
     # over the same path in an archive, an archive-only file is read, and a
     # missing path returns false.
@@ -1441,8 +1432,7 @@ set(oa_game_sources src/app/main.cpp src/app/ta_shell.cpp
   src/app/screen_reader_tree.cpp
   src/app/runtime_match_view.cpp
   src/app/runtime_play_host.cpp
-  src/app/runtime_notices.cpp src/app/web_link.cpp
-  src/app/web_address.cpp
+  src/app/runtime_notices.cpp
   src/app/game_file.cpp
   src/app/modern_text.cpp src/app/text_input_area.cpp
   src/app/runtime_user_folder.cpp
@@ -1677,7 +1667,7 @@ set(oa_game_libraries oa-formats-hpi oa-formats-json oa-app-game-options oa-app-
   oa-app-shell
   oa-app-view-rules
   oa-app-shell-window-icon
-  oa-app-shell-capture oa-app-shell-render-host
+  oa-app-shell-capture oa-app-shell-web-link oa-app-shell-render-host
   # After the render host, which calls it: a static link reads archives in order.
   oa-app-render-pattern
   oa-ui-frontend-renderer oa-ui-gui-input oa-ui-frontend-state oa-audio-sdl

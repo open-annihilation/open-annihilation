@@ -82,6 +82,10 @@ void Window::present(
 ) {
 }
 
+oa::app::WebAddressOpener Window::install_web_links(bool, std::vector<std::string>&) {
+    return {};
+}
+
 void Window::release_pointer() {
 }
 

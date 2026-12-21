@@ -1,13 +1,20 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The update console's placeholder pass and the login console, over the
-// shared login and update-pass models. The multiplayer screens fill and
-// scroll the lists, type in the entries and draw the asterisks; this file
-// says what the lists hold and what the buttons do.
+// The update console's placeholder pass, the login console and the
+// registration consoles, over the shared login, update-pass and registration
+// models. The multiplayer screens fill and scroll the lists, type in the
+// entries and draw the asterisks; this file says what the lists hold and what
+// the buttons do.
 
 #include "oa/boneyards/kingdoms_ui_screens_by_shell.hpp"
 
+#include "panels.hpp"
+#include "registration_code.hpp"
+
+#include "oa/boneyards/screens/registration.hpp"
+#include "oa/boneyards/shown_text.hpp"
+#include "oa/formats/gui.hpp"
 #include "oa/kingdoms/ui/gui/panel_parts.hpp"
 
 #include <algorithm>
@@ -29,6 +36,13 @@ constexpr std::string_view kServerList = "ServerList";
 constexpr std::string_view kStatusList = "Status";
 constexpr std::string_view kNameEntry = "Username";
 constexpr std::string_view kPasswordEntry = "Password";
+constexpr std::string_view kEmailEntry = "Email";
+constexpr std::string_view kFormEntries[] = {kNameEntry, kPasswordEntry, kEmailEntry};
+constexpr std::string_view kCodePicture = "QR";
+/// The way from the web console to the form: the button and what it stands on.
+constexpr std::string_view kInGameParts[] = {"InGame", "InGameEdge", "InGameFace", "InGameLabel"};
+/// The gold of its letters: red, green and blue.
+constexpr int32_t kInGameLetters[] = {214, 172, 66};
 /// A button's faces: greyed and refusing a press, and ready for one.
 constexpr int32_t kDisabled = 0;
 constexpr int32_t kReady = 2;
@@ -37,7 +51,13 @@ constexpr int32_t kReady = 2;
 constexpr int32_t kWholeRow = std::numeric_limits<int16_t>::max();
 
 /// The console showing.
-enum class Console : uint8_t { none, update, login };
+enum class Console : uint8_t { none, update, login, register_web, register_deck, register_form };
+
+/// Tells whether a console is one Register opens.
+bool registers(Console console) {
+    return console == Console::register_web || console == Console::register_deck ||
+           console == Console::register_form;
+}
 
 /// Copies `text` into a fixed field, as the shared models keep it.
 ///
@@ -75,6 +95,30 @@ std::vector<shown::DialogueRow> rows_of(const std::vector<std::string>& lines) {
     for (const std::string& line : lines)
         rows.push_back({line});
     return rows;
+}
+
+/// Returns the note about the player's details from the installed form.
+///
+/// It is the caption at the place of our form's own note, which holds no words.
+///
+/// @param note our form's note
+/// @param files the installed game files
+/// @return its words; empty when the installed form has none there
+std::string installed_note(const Widget& note, const oa::AssetStore& files) {
+    const auto file = files.read_if_present("guis/" + std::string(kRegisterFormScreen) + ".gui");
+    if (!file)
+        return {};
+    const auto installed = oa::formats::gui::parse(
+        {reinterpret_cast<const char*>(file->bytes.data()), file->bytes.size()}
+    );
+    if (!installed.ok() || installed.value->roots.empty())
+        return {};
+    for (const Widget& w : installed.value->roots.front().children) {
+        const auto state = static_cast<std::size_t>(w.state);
+        if (w.kind == note.kind && w.x == note.x && w.y == note.y && state < w.texts.size())
+            return w.texts[state].text.text;
+    }
+    return {};
 }
 
 } // namespace
@@ -115,6 +159,11 @@ struct ShellState {
     std::vector<uint16_t> bar{};
     shown::DialoguePicture picture{};
 
+    screens::RegistrationConsole web{};
+    screens::RegistrationForm form{};
+    std::vector<std::string> form_lines{};
+    std::vector<shown::DialogueRow> form_rows{};
+
     [[nodiscard]] bool busy() const { return login.state == screens::LoginState::connecting; }
 
     /// Shows the update pass as far as it has gone: its lines and its bar.
@@ -151,20 +200,24 @@ struct ShellState {
         if (console != Console::login)
             return;
         status_rows = rows_of(status_lines);
-        ++status_revision;
         shown::DialogueList servers;
         servers.control = kServerList;
         servers.shape = shown::DialogueRows::lines;
         servers.rows = server_rows;
         servers.selected = 0;
+        lists = {servers, status_list(status_rows)};
+    }
+
+    /// Returns the status list of a console, showing its newest row.
+    shown::DialogueList status_list(const std::vector<shown::DialogueRow>& rows) {
         shown::DialogueList status;
         status.control = kStatusList;
         status.shape = shown::DialogueRows::wrapped;
-        status.rows = status_rows;
+        status.rows = rows;
         status.wrap = kWholeRow;
-        status.revision = status_revision;
+        status.revision = ++status_revision;
         status.follows = true;
-        lists = {servers, status};
+        return status;
     }
 
     /// Adds a line to the status list.
@@ -196,22 +249,94 @@ struct ShellState {
         leaving = true;
     }
 
-    /// Greys Okay while the name or the password is empty, or while a login
-    /// is on its way.
+    /// Shows the web registration console over the login console. A machine
+    /// that cannot open a browser has the one without the button for it.
+    void show_registration() {
+        const bool browser = screens::registration_browser_available();
+        screens::registration_init(
+            &web, generated::registration_address, browser ? 1 : 0, login.registration_form
+        );
+        console = browser ? Console::register_web : Console::register_deck;
+        lists.clear();
+    }
+
+    /// Shows the registration form with its opening lines, when the account
+    /// is offered it.
+    void show_form() {
+        screens::registration_select(&web, 1);
+        if (web.route == 0)
+            return;
+        screens::registration_form_init(&form);
+        form.single_entry = 1;
+        form.name_max = kRegisterNameCharacters;
+        form_lines.clear();
+        for (const char* line : kRegisterPrompt)
+            append_list_rows(line, form_lines);
+        console = Console::register_form;
+        show_form_list();
+    }
+
+    /// Shows the registration form's list.
+    void show_form_list() {
+        form_rows = rows_of(form_lines);
+        lists = {status_list(form_rows)};
+    }
+
+    /// Goes back from a registration console to the login console.
+    void back_to_login() {
+        console = Console::login;
+        form = {};
+        show_login_lists();
+    }
+
+    /// Tells whether every entry of the registration form holds something.
+    static bool form_filled(Widget& panel) {
+        return std::ranges::none_of(kFormEntries, [&](std::string_view entry) {
+            return panel::typed(panel, entry).empty();
+        });
+    }
+
+    /// Checks the registration form and says why it cannot be sent, or what
+    /// the server answers. No server takes registrations from the game yet, so
+    /// a form that passes gets that answer and the page's address, and can be
+    /// sent again.
+    void send_form(Widget& panel) {
+        if (!form_filled(panel))
+            return;
+        copy_field(form.name, sizeof form.name, panel::typed(panel, kNameEntry));
+        copy_field(form.password, sizeof form.password, panel::typed(panel, kPasswordEntry));
+        copy_field(form.email, sizeof form.email, panel::typed(panel, kEmailEntry));
+        if (screens::registration_form_submit(&form) != screens::registration_check::ok) {
+            // The line after the form's two hints says what is wrong.
+            constexpr std::size_t problem = 2;
+            append_lines(oa::boneyards::shown_text(form.status[problem]), form_lines);
+        } else {
+            append_list_rows(kSubmittingLine, form_lines);
+            screens::registration_form_receive(&form);
+            char reply[256];
+            screens::registration_reply_text(form.reply, form.name, reply, sizeof reply);
+            append_lines(oa::boneyards::shown_text(reply), form_lines);
+            append_list_rows(web.host, form_lines);
+            screens::registration_form_abandon(&form);
+        }
+        show_form_list();
+    }
+
+    /// Greys Okay while an entry of the login console or of the registration
+    /// form is empty, or while a login is on its way.
     ///
-    /// @param panel the login console's controls
+    /// @param panel the console's controls
     /// @return true when Okay changed its face
     bool face_okay(Widget& panel) const {
-        Widget* okay = panel::find(panel, "Okay");
-        if (console != Console::login || okay == nullptr)
+        bool ready = false;
+        if (console == Console::register_form)
+            ready = form_filled(panel);
+        else if (console == Console::login)
+            ready = !busy() && !panel::typed(panel, kNameEntry).empty() &&
+                    !panel::typed(panel, kPasswordEntry).empty();
+        else
             return false;
-        const bool ready = !busy() && !panel::typed(panel, kNameEntry).empty() &&
-                           !panel::typed(panel, kPasswordEntry).empty();
-        const int32_t face = ready ? kReady : kDisabled;
-        if (okay->state == face)
-            return false;
-        okay->state = face;
-        return true;
+        return panel::set_face(panel, "Okay", ready ? kReady : kDisabled);
     }
 
     /// Logs in with the name and password typed, when both are there.
@@ -249,6 +374,8 @@ void ShellDialogue::open(
     State& s = *state_;
     screens::login_init(&s.login, service, nullptr, nullptr);
     screens::login_set_registration_access(&s.login, beta_login_ux);
+    s.login.registration_user = &s;
+    s.login.open_registration = [](void* user) { static_cast<State*>(user)->show_registration(); };
     s.saved_name = std::move(saved_name);
     s.leaving = false;
     screens::update_pass_reset(&s.pass);
@@ -312,14 +439,58 @@ std::string_view ShellDialogue::screen() const {
         return kUpdateScreen;
     case Console::login:
         return kLoginScreen;
+    case Console::register_web:
+        return kRegisterScreen;
+    case Console::register_deck:
+        return kRegisterDeckScreen;
+    case Console::register_form:
+        return kRegisterFormScreen;
     case Console::none:
         break;
     }
     return {};
 }
 
-void ShellDialogue::opened(Widget& panel, const oa::AssetStore& /*files*/) {
+std::string_view ShellDialogue::layout() const {
+    switch (state_->console) {
+    case Console::register_web:
+        return panels::web_console();
+    case Console::register_deck:
+        return panels::deck_console();
+    case Console::register_form:
+        return panels::form_console();
+    case Console::none:
+    case Console::update:
+    case Console::login:
+        break;
+    }
+    return {};
+}
+
+void ShellDialogue::opened(Widget& panel, const oa::AssetStore& files) {
     State& s = *state_;
+    if (s.console == Console::register_form) {
+        if (Widget* note = panel::find(panel, "Privacy"))
+            panel::caption(*note, installed_note(*note, files));
+        s.face_okay(panel);
+        return;
+    }
+    if (registers(s.console)) {
+        (void)panel::recaption(panel, "Address", s.web.host);
+        if (Widget* okay = panel::find(panel, "Okay")) {
+            const std::string help = "Open " + std::string(s.web.host) + " in your browser";
+            okay->help.text = {static_cast<int32_t>(help.size()), help};
+        }
+        if (s.web.in_game_route == 0) {
+            for (const std::string_view part : kInGameParts)
+                panel::hide(panel, part);
+        } else if (Widget* label = panel::find(panel, "InGameLabel")) {
+            constexpr int32_t plain_colour = 3; // red, green, blue and opacity
+            label->text_colour.kind = plain_colour;
+            std::ranges::copy(kInGameLetters, std::begin(label->text_colour.component));
+        }
+        return;
+    }
     if (s.console != Console::login)
         return;
     if (Widget* name = panel::find(panel, kNameEntry))
@@ -336,6 +507,17 @@ bool ShellDialogue::refresh(Widget& panel, const oa::AssetStore& /*files*/) {
 
 void ShellDialogue::press(Widget& panel, std::string_view control) {
     State& s = *state_;
+    if (registers(s.console)) {
+        if (control == "Cancel")
+            s.back_to_login();
+        else if (control == "InGame")
+            s.show_form();
+        else if (control == "Okay" && s.console == Console::register_form)
+            s.send_form(panel);
+        else if (control == "Okay")
+            screens::registration_open_browser(&s.web);
+        return;
+    }
     if (s.console != Console::login)
         return;
     if (control == "Okay")
@@ -347,7 +529,9 @@ void ShellDialogue::press(Widget& panel, std::string_view control) {
 }
 
 void ShellDialogue::dismiss() {
-    if (state_->console != Console::none)
+    if (registers(state_->console))
+        state_->back_to_login();
+    else if (state_->console != Console::none)
         state_->leave();
 }
 
@@ -359,6 +543,14 @@ void ShellDialogue::agree() {
 }
 
 std::size_t ShellDialogue::text_limit(std::string_view control) const {
+    if (state_->console == Console::register_form) {
+        if (control == kNameEntry)
+            return static_cast<std::size_t>(kRegisterNameCharacters);
+        if (control == kEmailEntry)
+            return static_cast<std::size_t>(kRegisterEmailCharacters);
+        return control == kPasswordEntry ? static_cast<std::size_t>(kRegisterPasswordCharacters)
+                                         : 0;
+    }
     return control == kNameEntry || control == kPasswordEntry
                ? static_cast<std::size_t>(kPlayerNameCharacters)
                : 0;
@@ -369,9 +561,25 @@ bool ShellDialogue::masked(std::string_view control) const {
 }
 
 std::span<const shown::DialoguePicture> ShellDialogue::pictures() const {
-    if (state_->console != Console::update)
-        return {};
-    return {&state_->picture, 1};
+    // The page's address as a code, which the build draws.
+    static const shown::DialoguePicture code{
+        kCodePicture,
+        generated::registration_code_side,
+        generated::registration_code_side,
+        generated::registration_code
+    };
+    switch (state_->console) {
+    case Console::update:
+        return {&state_->picture, 1};
+    case Console::register_web:
+    case Console::register_deck:
+        return {&code, 1};
+    case Console::none:
+    case Console::login:
+    case Console::register_form:
+        break;
+    }
+    return {};
 }
 
 shown::DialogueScroll ShellDialogue::scroll() const {
@@ -386,7 +594,11 @@ std::span<const shown::DialogueList> ShellDialogue::lists() const {
 }
 
 bool ShellDialogue::holds(std::string_view screen) const {
-    return screen != kLoginScreen || state_->console == Console::login;
+    if (screen == kLoginScreen)
+        return state_->console == Console::login || registers(state_->console);
+    const bool registration =
+        screen == kRegisterScreen || screen == kRegisterDeckScreen || screen == kRegisterFormScreen;
+    return !registration || screen == this->screen();
 }
 
 bool ShellDialogue::leaves() {

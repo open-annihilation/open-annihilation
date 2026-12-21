@@ -311,6 +311,9 @@ bool connect_room(
 /// Keeps the advertised instance alive between discovery and the player's choice.
 void bind_lan(Runtime& runtime) {
     using ui::frontend::messages::ListedGame;
+    // The War Room's web links. Without a launch there is no player to show a page to.
+    const bool unwatched = runtime.launch == nullptr || runtime.launch->headless;
+    runtime.web_links.opener = Window::install_web_links(unwatched, runtime.web_links.requests);
     runtime.session.context = &runtime;
     runtime.session.connected = [](void* p) {
         return war_room_network_available(static_cast<Runtime*>(p)->online_table);

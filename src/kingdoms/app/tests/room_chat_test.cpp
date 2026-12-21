@@ -14,6 +14,7 @@
 #include "lan.hpp"
 #include "runtime.hpp"
 
+#include "oa/app/shell/web_address_opener.hpp"
 #include "oa/kingdoms/app/multiplayer_fixture.hpp"
 #include "oa/kingdoms/netgame/records.hpp"
 #include "oa/kingdoms/ui/screens_multiplayer.hpp"
@@ -378,6 +379,31 @@ void bind_lan_without_room() {
     OA_CHECK(runtime.session.player_name(runtime.session.context, 0).empty());
 }
 
+#if defined(OA_TEST_WEB_LINKS)
+/// bind_lan installs the run's web links. A run without a window keeps the
+/// address, and the opener goes with the run.
+void bind_lan_installs_the_web_links() {
+    const char* const address = "https://example.test/register";
+    const app::Launch windowless = [] {
+        app::Launch launch;
+        launch.headless = true;
+        return launch;
+    }();
+    for (const app::Launch* launch : {static_cast<const app::Launch*>(nullptr), &windowless}) {
+        {
+            app::Runtime runtime;
+            runtime.launch = launch;
+            app::bind_lan(runtime);
+            const auto opener = oa::app::installed_web_address_opener();
+            OA_CHECK(opener.context == &runtime.web_links.requests);
+            OA_CHECK(oa::app::open_web_address_with(address, opener));
+            OA_CHECK(runtime.web_links.requests == std::vector<std::string>{address});
+        }
+        OA_CHECK(oa::app::installed_web_address_opener().open == nullptr);
+    }
+}
+#endif
+
 /// One recorded room on its battle screen, bound through the product's
 /// `bind_lan`: typing sends through the room, and the room's lines appear in
 /// the list beside the sender's name.
@@ -528,6 +554,9 @@ int main() {
     two_rooms_chat();
     in_play_line_stays_out_of_the_room_list();
     bind_lan_without_room();
+#if defined(OA_TEST_WEB_LINKS)
+    bind_lan_installs_the_web_links();
+#endif
 #if defined(__linux__)
     loopback_setup_exchanges_room_chat();
 #endif

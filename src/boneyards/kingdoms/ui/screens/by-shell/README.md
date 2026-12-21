@@ -1,6 +1,6 @@
-# War Room update and login consoles
+# War Room update, login and registration consoles
 
-The first two consoles of a War Room visit, as one dialogue of the game's
+The first consoles of a War Room visit, as one dialogue of the game's
 multiplayer screens (`ShellDialogue`, a `WarRoomDialogue`).
 
 - The update console plays the shared placeholder pass
@@ -15,8 +15,26 @@ multiplayer screens (`ShellDialogue`, a `WarRoomDialogue`).
   was typed; the session's reports go to the status list, broken into rows as
   Kingdoms' own lists break them (`append_list_rows`). A refused password
   shows the original's lines and the reset address.
-- Register goes to the registration console the login model is given. Until
-  that console is attached, Register opens nothing.
+- Register opens the web registration console (`oa_by_register`) over the
+  login console: the address of Core Prime's registration page and its QR
+  code. Okay opens the page in the player's browser through the shared opener
+  (`oa/app/shell/web_address.hpp`). A machine that cannot open one, as a Steam
+  Deck in Game Mode, gets the console without Okay (`oa_by_register_deck`).
+  Cancel and Escape go back to the login console, which keeps what was typed.
+- IN-GAME FORM shows only with BetaLoginUX and opens the registration form
+  (`byregisterconsole`): name, password and e-mail address, and no key of the
+  disc. It works over the shared form model
+  (`oa/boneyards/screens/registration.hpp`), which says what is wrong with
+  the form. No server takes registrations from the game yet, so a form that
+  passes gets that answer and the page's address, and nothing is sent.
+
+The panels of the registration consoles are ours (`gui/`). They name only art,
+fonts and sounds the game installs, and are built into the program. The note
+about the player's details is read from the installed form.
+
+`OA_KINGDOMS_REGISTRATION_URL` is the address of the page. The build draws the
+code from it with `tools/boneyards/build_coreprime_ccx.py --kingdoms-code`, so
+that the code, the caption and what Okay opens are one address.
 
 The War Room session (`src/boneyards/kingdoms/warroom`) opens the dialogue,
 plays one frame of the pass per game frame, passes it the login reports and
@@ -28,6 +46,8 @@ Target `oa-boneyards-kingdoms-ui-screens-by-shell`, header
 `oa::boneyards::kingdoms_ui_screens_by_shell`.
 
 Tests: `boneyards-kingdoms-ui-screens-by-shell` (the rows, the recorded list
-cases, the pass and its bar, a login the test answers) and
-`kingdoms-ui-screens-by-shell-data` (both consoles on the installed screens:
-every control, typing, masking, the server list and the saved name).
+cases, the pass and its bar, a login the test answers, the recorded form cases
+and the registration consoles over a browser the test plays) and
+`kingdoms-ui-screens-by-shell-data` (every console on the installed screens:
+every control, typing, masking, the server list, the saved name, and captions
+that fit their boxes).

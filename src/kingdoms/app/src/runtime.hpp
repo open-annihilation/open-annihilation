@@ -17,6 +17,7 @@
 #include "terrain.hpp"
 
 #include "oa/app/shell/game_hooks.hpp"
+#include "oa/app/shell/web_address_opener.hpp"
 #include "oa/kingdoms/app/extension.hpp"
 #include "oa/kingdoms/app/start.hpp"
 #include "oa/kingdoms/platform/options.hpp"
@@ -60,6 +61,21 @@ struct Launch;
 struct PausedBattle;
 class GameSound;
 
+/// How a run opens web addresses. The run's own opener goes with it.
+struct WebLinks {
+    /// Makes links with no opener installed.
+    WebLinks() = default;
+    WebLinks(const WebLinks&) = delete;
+    WebLinks& operator=(const WebLinks&) = delete;
+
+    /// Takes the run's opener away (oa::app::uninstall_web_address_opener).
+    ~WebLinks() { oa::app::uninstall_web_address_opener(opener); }
+
+    /// The addresses a run nobody watches asked for. The opener writes here.
+    std::vector<std::string> requests{};
+    oa::app::WebAddressOpener opener{};
+};
+
 struct Runtime {
     /// Starts a session with no book or match selected.
     Runtime();
@@ -88,6 +104,7 @@ struct Runtime {
     /// Outcome the campaign walk forces after the mission has loaded.
     bool campaign_win{true};
     const oa::app::FolderOpenerHooks* opener{};
+    WebLinks web_links{};
     bool demo{};
     bool skip_intro{};
     bool intro_played{};

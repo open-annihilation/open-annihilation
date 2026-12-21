@@ -136,7 +136,10 @@ inline constexpr int32_t name_taken = 3;
 
 // The in-game registration form: the fields, the check that last ran, and the
 // status lines the form is showing. `sending` is 1 while a request is out.
-// `status_bright` is the line drawn in the bright colour, or -1.
+// `status_bright` is the line drawn in the bright colour, or -1. `name_max` is
+// the most characters a name has, up to kRegistrationNameMax. `single_entry`
+// is 1 for a form without a second password and without the Rules of Conduct,
+// which checks neither.
 struct RegistrationForm {
     char name[oa::boneyards::utf8::bytes_for(static_cast<std::size_t>(kRegistrationNameMax))];
     char password[48];
@@ -150,13 +153,16 @@ struct RegistrationForm {
     int32_t check;
     int32_t status_count;
     int32_t status_bright;
+    int32_t name_max{};
+    int32_t single_entry{};
     char status[kRegistrationStatusLines][kRegistrationStatusBytes];
 };
 
 /// Clears a registration form.
 ///
 /// Core starts selected, the Rules of Conduct are not accepted, and the
-/// status lines ask for a name. Nothing is being sent.
+/// status lines ask for a name. Nothing is being sent. A name has up to
+/// kRegistrationNameMax characters, and the password is entered twice.
 ///
 /// @param[out] form form to clear; null is ignored
 void registration_form_init(RegistrationForm* form);

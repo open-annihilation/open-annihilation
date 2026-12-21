@@ -4,9 +4,9 @@
 // Opening a web address for an extension: only http and https are handed to
 // the opener the runtime installed, and a Steam Deck in Game Mode has no
 // browser to hand one to.
-#include "web_address.hpp"
+#include "oa/app/shell/web_address.hpp"
 
-#include "oa/app/extension.hpp"
+#include "oa/app/shell/web_address_opener.hpp"
 #include "oa/platform/machine.hpp"
 
 #include <string_view>
@@ -91,6 +91,11 @@ void install_web_address_opener(const WebAddressOpener& opener) noexcept {
 
 WebAddressOpener installed_web_address_opener() noexcept {
     return installed_opener;
+}
+
+void uninstall_web_address_opener(const WebAddressOpener& mine) noexcept {
+    if (installed_opener.open == mine.open && installed_opener.context == mine.context)
+        installed_opener = {};
 }
 
 bool open_web_address(const char* address) {

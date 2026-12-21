@@ -26,3 +26,6 @@ game-data tests.
 ## Limitations
 
 The in-game registration form stays behind its release option, which is off.
+A form with one password entry (`single_entry`), as TA: Kingdoms' has, is not
+asked for the password again or for the rules, and `name_max` is its own limit
+for the name.

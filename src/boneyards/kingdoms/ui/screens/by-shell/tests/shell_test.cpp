@@ -1,14 +1,16 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The War Room's update and login consoles. Without game data: the rows of
-// each list and how a long line is broken, the update pass and its bar, and a
-// login the test answers. With game data, on the game's multiplayer screens:
-// every control of both consoles, the typed name and masked password, the
-// server list and the saved name.
+// The War Room's update, login and registration consoles. Without game data: the rows of
+// each list and how a long line is broken, the update pass and its bar, a
+// login the test answers, and the registration consoles over a browser the
+// test plays. With game data, on the game's multiplayer screens: every control
+// of the consoles, the typed name and masked password, the server list, the
+// saved name, the registration page's address and code, and the form.
 
 #include "oa/boneyards/kingdoms_ui_screens_by_shell.hpp"
 
+#include "oa/boneyards/screens/registration.hpp"
 #include "oa/boneyards/war_room_stage.hpp"
 #include "oa/formats/gui.hpp"
 #include "oa/formats/hpi.hpp"
@@ -26,9 +28,11 @@
 #include <cstring>
 #include <filesystem>
 #include <iterator>
+#include <span>
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -836,8 +840,10 @@ void check_login(const oa::AssetStore& files) {
     type_in(root, "Password", "zebras");
     dialogue.press(root, "Okay");
     OA_CHECK(asked.logins == 2 && asked.password == "zebras");
-    // Register opens nothing until the registration console is given to the login.
+    // Register opens its console while a login is on its way, and the login goes on.
     dialogue.press(root, "Register");
+    OA_CHECK(dialogue.screen() == shell::kRegisterDeckScreen);
+    dialogue.dismiss();
     OA_CHECK(dialogue.screen() == shell::kLoginScreen && logging_in(dialogue, files));
     dialogue.login_report(screens::kLoginContactText);
     dialogue.login_report(screens::kLoginClearanceText);
@@ -960,6 +966,631 @@ void check_logins_apart(const oa::AssetStore& files) {
     OA_CHECK(!dialogue.leaves());
     dialogue.close();
     OA_CHECK(dialogue.lists().empty() && dialogue.screen().empty());
+}
+
+// clang-format off
+// Reference cases, generated: set xvyzzswztw, 1 case. Do not edit by hand.
+enum OpenRegisterConsoleBuffer : int8_t { open_register_console_console, open_register_console_username, open_register_console_password, open_register_console_key, open_register_console_email, open_register_console_status, open_register_console_okay, open_register_console_cancel, open_register_console_shade, open_register_console_shade_table };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct OpenRegisterConsoleRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct OpenRegisterConsoleCase {
+    const char* name{};
+    OpenRegisterConsoleRef self{};
+    OpenRegisterConsoleRef shade_table{};
+    uint32_t shade_table_picture{};
+    uint32_t current{};
+    OpenRegisterConsoleRef result{};
+    bool current_written{};
+    uint32_t current_after{};
+    /// Index into open_register_console_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into open_register_console_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr OpenRegisterConsoleCase open_register_console_cases[] = {
+    {"opened", {open_register_console_console, 0}, {open_register_console_shade_table, 0}, 5736160u, 0u, {open_register_console_console, 0}, true, 939528192u, 0, 23, 0, 26},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct OpenRegisterConsoleChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr OpenRegisterConsoleChange open_register_console_changes[] = {
+    {open_register_console_console, 0, 0x14},
+    {open_register_console_console, 1, 0xf8},
+    {open_register_console_console, 2, 0x5e},
+    {open_register_console_console, 162, 0x1e},
+    {open_register_console_console, 164, 0x38},
+    {open_register_console_console, 166, 0x1c},
+    {open_register_console_console, 168, 0x38},
+    {open_register_console_console, 170, 0x12},
+    {open_register_console_console, 172, 0x38},
+    {open_register_console_console, 174, 0x18},
+    {open_register_console_console, 176, 0x38},
+    {open_register_console_console, 178, 0x14},
+    {open_register_console_console, 180, 0x38},
+    {open_register_console_console, 182, 0x16},
+    {open_register_console_console, 184, 0x38},
+    {open_register_console_console, 186, 0x1a},
+    {open_register_console_console, 188, 0x38},
+    {open_register_console_console, 190, 0x20},
+    {open_register_console_console, 192, 0x38},
+    {open_register_console_console, 193, 0x07},
+    {open_register_console_password, 189, 0x01},
+    {open_register_console_email, 189, 0x01},
+    {open_register_console_status, 150, 0x01},
+};
+enum OpenRegisterConsoleCalled : uint8_t { open_register_console_calls_load_panel, open_register_console_calls_find_control, open_register_console_calls_set_text_limit, open_register_console_calls_set_face, open_register_console_calls_focus, open_register_console_calls_add_status_line, open_register_console_calls_allocate, open_register_console_calls_make_shade, open_register_console_calls_view_height, open_register_console_calls_view_width, open_register_console_calls_place_shade, open_register_console_calls_shade_picture, open_register_console_calls_make_brush };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct OpenRegisterConsoleCall {
+    OpenRegisterConsoleCalled called{};
+    uint8_t argument_count{};
+    OpenRegisterConsoleRef arguments[8]{};
+    OpenRegisterConsoleRef result{};
+};
+inline constexpr OpenRegisterConsoleCall open_register_console_calls[] = {
+    {open_register_console_calls_load_panel, 5, {{open_register_console_console, 0}, {-3, 0}, {-1, 0}, {-1, 1}, {-1, 0}}, {-1, 0}},
+    {open_register_console_calls_find_control, 3, {{open_register_console_console, 0}, {-3, 0}, {-1, 0}}, {open_register_console_username, 0}},
+    {open_register_console_calls_set_text_limit, 2, {{open_register_console_username, 0}, {-1, 14}}, {-1, 0}},
+    {open_register_console_calls_find_control, 3, {{open_register_console_console, 0}, {-3, 0}, {-1, 0}}, {open_register_console_password, 0}},
+    {open_register_console_calls_set_text_limit, 2, {{open_register_console_password, 0}, {-1, 15}}, {-1, 0}},
+    {open_register_console_calls_find_control, 3, {{open_register_console_console, 0}, {-3, 0}, {-1, 0}}, {open_register_console_key, 0}},
+    {open_register_console_calls_set_text_limit, 2, {{open_register_console_key, 0}, {-1, 32}}, {-1, 0}},
+    {open_register_console_calls_find_control, 3, {{open_register_console_console, 0}, {-3, 0}, {-1, 0}}, {open_register_console_email, 0}},
+    {open_register_console_calls_set_text_limit, 2, {{open_register_console_email, 0}, {-1, 63}}, {-1, 0}},
+    {open_register_console_calls_find_control, 3, {{open_register_console_console, 0}, {-3, 0}, {-1, 0}}, {open_register_console_status, 0}},
+    {open_register_console_calls_find_control, 3, {{open_register_console_console, 0}, {-3, 0}, {-1, 0}}, {open_register_console_okay, 0}},
+    {open_register_console_calls_set_face, 2, {{open_register_console_okay, 0}, {-1, 0}}, {-1, 0}},
+    {open_register_console_calls_find_control, 3, {{open_register_console_console, 0}, {-3, 0}, {-1, 0}}, {open_register_console_cancel, 0}},
+    {open_register_console_calls_focus, 2, {{open_register_console_username, 0}, {open_register_console_username, 0}}, {-1, 0}},
+    {open_register_console_calls_add_status_line, 1, {{-3, 0}}, {-1, 0}},
+    {open_register_console_calls_add_status_line, 1, {{-3, 0}}, {-1, 0}},
+    {open_register_console_calls_add_status_line, 1, {{-3, 0}}, {-1, 0}},
+    {open_register_console_calls_add_status_line, 1, {{-3, 0}}, {-1, 0}},
+    {open_register_console_calls_add_status_line, 1, {{-3, 0}}, {-1, 0}},
+    {open_register_console_calls_allocate, 1, {{-1, 121}}, {open_register_console_shade, 0}},
+    {open_register_console_calls_make_shade, 1, {{open_register_console_shade, 0}}, {open_register_console_shade, 0}},
+    {open_register_console_calls_view_height, 1, {{open_register_console_shade, 0}}, {-1, 480}},
+    {open_register_console_calls_view_width, 1, {{open_register_console_shade, 0}}, {-1, 640}},
+    {open_register_console_calls_place_shade, 8, {{open_register_console_shade, 0}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 640}, {-1, 480}, {open_register_console_console, 0}, {-1, 0}}, {-1, 0}},
+    {open_register_console_calls_shade_picture, 5, {{open_register_console_shade, 0}, {-3, 0}, {-3, 0}, {-1, 0}, {-1, 18}}, {-1, 0}},
+    {open_register_console_calls_make_brush, 4, {{-1, 0}, {-1, 0}, {-1, 0}, {-1, 128}}, {-1, 7}},
+};
+// End of reference cases xvyzzswztw.
+// Reference cases, generated: set xgqmvyrrmw, 10 cases. Do not edit by hand.
+enum GateRegisterOkayBuffer : int8_t { gate_register_okay_console, gate_register_okay_username, gate_register_okay_password, gate_register_okay_key, gate_register_okay_email, gate_register_okay_username_letters, gate_register_okay_password_letters, gate_register_okay_key_letters, gate_register_okay_email_letters, gate_register_okay_okay };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct GateRegisterOkayRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct GateRegisterOkayCase {
+    const char* name{};
+    GateRegisterOkayRef self{};
+    uint8_t console_shown{};
+    GateRegisterOkayRef console_okay{};
+    GateRegisterOkayRef console_username{};
+    GateRegisterOkayRef console_email{};
+    GateRegisterOkayRef console_password{};
+    GateRegisterOkayRef console_key{};
+    uint8_t console_sending{};
+    GateRegisterOkayRef username_username_text{};
+    uint32_t username_username_length{};
+    uint32_t username_username_room{};
+    GateRegisterOkayRef password_password_text{};
+    uint32_t password_password_length{};
+    uint32_t password_password_room{};
+    GateRegisterOkayRef key_key_text{};
+    uint32_t key_key_length{};
+    uint32_t key_key_room{};
+    GateRegisterOkayRef email_email_text{};
+    uint32_t email_email_length{};
+    uint32_t email_email_room{};
+    int32_t okay_face{};
+    int32_t okay_face_count{};
+    /// Index into gate_register_okay_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+inline constexpr GateRegisterOkayCase gate_register_okay_cases[] = {
+    {"case 0", {gate_register_okay_console, 0}, 1u, {gate_register_okay_okay, 0}, {gate_register_okay_username, 0}, {gate_register_okay_email, 0}, {gate_register_okay_password, 0}, {gate_register_okay_key, 0}, 0u, {gate_register_okay_username_letters, 1}, 1u, 31u, {gate_register_okay_password_letters, 1}, 1u, 31u, {gate_register_okay_key_letters, 1}, 1u, 31u, {gate_register_okay_email_letters, 1}, 1u, 31u, 0, 3, 0, 1},
+    {"case 1", {gate_register_okay_console, 0}, 1u, {gate_register_okay_okay, 0}, {gate_register_okay_username, 0}, {gate_register_okay_email, 0}, {gate_register_okay_password, 0}, {gate_register_okay_key, 0}, 0u, {gate_register_okay_username_letters, 1}, 1u, 31u, {gate_register_okay_password_letters, 1}, 1u, 31u, {gate_register_okay_key_letters, 1}, 1u, 31u, {gate_register_okay_email_letters, 1}, 1u, 31u, 2, 3, 1, 0},
+    {"case 2", {gate_register_okay_console, 0}, 1u, {gate_register_okay_okay, 0}, {gate_register_okay_username, 0}, {gate_register_okay_email, 0}, {gate_register_okay_password, 0}, {gate_register_okay_key, 0}, 1u, {gate_register_okay_username_letters, 1}, 1u, 31u, {gate_register_okay_password_letters, 1}, 1u, 31u, {gate_register_okay_key_letters, 1}, 1u, 31u, {gate_register_okay_email_letters, 1}, 1u, 31u, 0, 3, 1, 0},
+    {"nothing", {gate_register_okay_console, 0}, 1u, {gate_register_okay_okay, 0}, {gate_register_okay_username, 0}, {gate_register_okay_email, 0}, {gate_register_okay_password, 0}, {gate_register_okay_key, 0}, 0u, {-1, 0}, 0u, 0u, {-1, 0}, 0u, 0u, {-1, 0}, 0u, 0u, {-1, 0}, 0u, 0u, 0, 3, 1, 0},
+    {"no name", {gate_register_okay_console, 0}, 1u, {gate_register_okay_okay, 0}, {gate_register_okay_username, 0}, {gate_register_okay_email, 0}, {gate_register_okay_password, 0}, {gate_register_okay_key, 0}, 0u, {-1, 0}, 0u, 0u, {gate_register_okay_password_letters, 1}, 1u, 31u, {gate_register_okay_key_letters, 1}, 1u, 31u, {gate_register_okay_email_letters, 1}, 1u, 31u, 0, 3, 1, 0},
+    {"no name, okay raised", {gate_register_okay_console, 0}, 1u, {gate_register_okay_okay, 0}, {gate_register_okay_username, 0}, {gate_register_okay_email, 0}, {gate_register_okay_password, 0}, {gate_register_okay_key, 0}, 0u, {-1, 0}, 0u, 0u, {gate_register_okay_password_letters, 1}, 1u, 31u, {gate_register_okay_key_letters, 1}, 1u, 31u, {gate_register_okay_email_letters, 1}, 1u, 31u, 2, 3, 1, 1},
+    {"case 6", {gate_register_okay_console, 0}, 1u, {gate_register_okay_okay, 0}, {gate_register_okay_username, 0}, {gate_register_okay_email, 0}, {gate_register_okay_password, 0}, {gate_register_okay_key, 0}, 0u, {gate_register_okay_username_letters, 1}, 1u, 31u, {-1, 0}, 0u, 0u, {gate_register_okay_key_letters, 1}, 1u, 31u, {gate_register_okay_email_letters, 1}, 1u, 31u, 0, 3, 2, 0},
+    {"case 7", {gate_register_okay_console, 0}, 1u, {gate_register_okay_okay, 0}, {gate_register_okay_username, 0}, {gate_register_okay_email, 0}, {gate_register_okay_password, 0}, {gate_register_okay_key, 0}, 0u, {gate_register_okay_username_letters, 1}, 1u, 31u, {-1, 0}, 0u, 0u, {gate_register_okay_key_letters, 1}, 1u, 31u, {gate_register_okay_email_letters, 1}, 1u, 31u, 2, 3, 2, 1},
+    {"case 8", {gate_register_okay_console, 0}, 1u, {gate_register_okay_okay, 0}, {gate_register_okay_username, 0}, {gate_register_okay_email, 0}, {gate_register_okay_password, 0}, {gate_register_okay_key, 0}, 0u, {gate_register_okay_username_letters, 1}, 1u, 31u, {gate_register_okay_password_letters, 1}, 1u, 31u, {gate_register_okay_key_letters, 1}, 1u, 31u, {-1, 0}, 0u, 0u, 0, 3, 3, 0},
+    {"case 9", {gate_register_okay_console, 0}, 1u, {gate_register_okay_okay, 0}, {gate_register_okay_username, 0}, {gate_register_okay_email, 0}, {gate_register_okay_password, 0}, {gate_register_okay_key, 0}, 0u, {gate_register_okay_username_letters, 1}, 1u, 31u, {gate_register_okay_password_letters, 1}, 1u, 31u, {gate_register_okay_key_letters, 1}, 1u, 31u, {-1, 0}, 0u, 0u, 2, 3, 3, 1},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct GateRegisterOkayChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr GateRegisterOkayChange gate_register_okay_changes[] = {
+    {gate_register_okay_okay, 60, 0x02},
+    {gate_register_okay_okay, 60, 0x00},
+    {gate_register_okay_okay, 60, 0x00},
+    {gate_register_okay_okay, 60, 0x00},
+};
+// End of reference cases xgqmvyrrmw.
+// Reference cases, generated: set zhzpjxvpzx, 3 cases. Do not edit by hand.
+enum PressRegisterButtonBuffer : int8_t { press_register_button_console, press_register_button_username, press_register_button_password, press_register_button_key, press_register_button_email, press_register_button_username_letters, press_register_button_password_letters, press_register_button_key_letters, press_register_button_email_letters, press_register_button_okay, press_register_button_cancel, press_register_button_press, press_register_button_session };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct PressRegisterButtonRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct PressRegisterButtonCase {
+    PressRegisterButtonRef self{};
+    PressRegisterButtonRef message{};
+    uint8_t console_shown{};
+    PressRegisterButtonRef console_cancel{};
+    PressRegisterButtonRef console_okay{};
+    PressRegisterButtonRef console_username{};
+    PressRegisterButtonRef console_email{};
+    PressRegisterButtonRef console_password{};
+    PressRegisterButtonRef console_key{};
+    uint8_t console_sending{};
+    PressRegisterButtonRef username_username_text{};
+    uint32_t username_username_length{};
+    uint32_t username_username_room{};
+    PressRegisterButtonRef password_password_text{};
+    uint32_t password_password_length{};
+    uint32_t password_password_room{};
+    PressRegisterButtonRef key_key_text{};
+    uint32_t key_key_length{};
+    uint32_t key_key_room{};
+    PressRegisterButtonRef email_email_text{};
+    uint32_t email_email_length{};
+    uint32_t email_email_room{};
+    int32_t okay_face{};
+    int32_t okay_face_count{};
+    PressRegisterButtonRef press_control{};
+    PressRegisterButtonRef session_at{};
+    uint32_t copy_text_at{};
+    bool copy_text_at_written{};
+    uint32_t copy_text_at_after{};
+    /// Index into press_register_button_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into press_register_button_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr PressRegisterButtonCase press_register_button_cases[] = {
+    {{press_register_button_console, 0}, {press_register_button_press, 0}, 1u, {press_register_button_cancel, 0}, {press_register_button_okay, 0}, {press_register_button_username, 0}, {press_register_button_email, 0}, {press_register_button_password, 0}, {press_register_button_key, 0}, 0u, {press_register_button_username_letters, 1}, 1u, 31u, {press_register_button_password_letters, 1}, 1u, 31u, {press_register_button_key_letters, 1}, 1u, 31u, {press_register_button_email_letters, 1}, 1u, 31u, 2, 3, {press_register_button_okay, 0}, {press_register_button_session, 0}, 5736160u, false, 0, 0, 2, 0, 5},
+    {{press_register_button_console, 0}, {press_register_button_press, 0}, 1u, {press_register_button_cancel, 0}, {press_register_button_okay, 0}, {press_register_button_username, 0}, {press_register_button_email, 0}, {press_register_button_password, 0}, {press_register_button_key, 0}, 0u, {press_register_button_username_letters, 1}, 1u, 31u, {press_register_button_password_letters, 1}, 1u, 31u, {press_register_button_key_letters, 1}, 1u, 31u, {press_register_button_email_letters, 1}, 1u, 31u, 0, 3, {press_register_button_okay, 0}, {press_register_button_session, 0}, 5736160u, false, 0, 2, 0, 5, 0},
+    {{press_register_button_console, 0}, {press_register_button_press, 0}, 1u, {press_register_button_cancel, 0}, {press_register_button_okay, 0}, {press_register_button_username, 0}, {press_register_button_email, 0}, {press_register_button_password, 0}, {press_register_button_key, 0}, 0u, {press_register_button_username_letters, 1}, 1u, 31u, {press_register_button_password_letters, 1}, 1u, 31u, {press_register_button_key_letters, 1}, 1u, 31u, {press_register_button_email_letters, 1}, 1u, 31u, 2, 3, {press_register_button_cancel, 0}, {press_register_button_session, 0}, 5736160u, false, 0, 2, 1, 5, 2},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct PressRegisterButtonChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr PressRegisterButtonChange press_register_button_changes[] = {
+    {press_register_button_console, 199, 0x01},
+    {press_register_button_okay, 60, 0x00},
+    {press_register_button_console, 23, 0x01},
+};
+enum PressRegisterButtonCalled : uint8_t { press_register_button_calls_add_status_line, press_register_button_calls_copy_text, press_register_button_calls_assign_text, press_register_button_calls_send_request, press_register_button_calls_allocate };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct PressRegisterButtonCall {
+    PressRegisterButtonCalled called{};
+    uint8_t argument_count{};
+    PressRegisterButtonRef arguments[6]{};
+    PressRegisterButtonRef result{};
+};
+inline constexpr PressRegisterButtonCall press_register_button_calls[] = {
+    {press_register_button_calls_add_status_line, 1, {{-3, 0}}, {-1, 0}},
+    {press_register_button_calls_copy_text, 3, {{press_register_button_session, 117}, {press_register_button_username_letters, 1}, {-1, 16}}, {-1, 0}},
+    {press_register_button_calls_copy_text, 3, {{press_register_button_session, 133}, {press_register_button_password_letters, 1}, {-1, 16}}, {-1, 0}},
+    {press_register_button_calls_assign_text, 3, {{-2, 0}, {press_register_button_key_letters, 1}, {-1, 1}}, {-1, 0}},
+    {press_register_button_calls_send_request, 6, {{-3, 0}, {press_register_button_session, 117}, {press_register_button_email_letters, 1}, {press_register_button_session, 133}, {press_register_button_key_letters, 1}, {-3, 0}}, {-1, 0}},
+    {press_register_button_calls_add_status_line, 1, {{-3, 0}}, {-1, 0}},
+    {press_register_button_calls_allocate, 1, {{-1, 351}}, {-1, 0}},
+};
+// End of reference cases zhzpjxvpzx.
+// clang-format on
+
+constexpr std::string_view kPage = "https://register.coreprime.net";
+constexpr std::string_view kPageHost = "register.coreprime.net";
+
+/// The browser the test plays: whether there is one, and what it was asked to open.
+struct Browser {
+    static inline bool there{};
+    static inline Rows opened{};
+
+    explicit Browser(bool available) {
+        there = available;
+        opened.clear();
+        screens::registration_set_web_entry(
+            {[] { return there; },
+             [](const char* address) {
+                 opened.emplace_back(address);
+                 return true;
+             }}
+        );
+    }
+
+    Browser(const Browser&) = delete;
+    Browser& operator=(const Browser&) = delete;
+
+    ~Browser() { screens::registration_set_web_entry({}); }
+};
+
+/// The panel a dialogue gives for its registration console.
+Widget given_panel(const ShellDialogue& dialogue) {
+    const auto read = oa::formats::gui::parse(dialogue.layout());
+    OA_CHECK(read.ok() && read.value->roots.size() == 1);
+    if (!read.ok() || read.value->roots.empty())
+        return Widget{};
+    Widget root = read.value->roots.front();
+    panel::flatten(root);
+    return root;
+}
+
+/// The words of a control.
+std::string words(Widget& root, std::string_view name) {
+    const Widget* w = panel::find(root, name);
+    OA_CHECK(w != nullptr);
+    const auto state = w != nullptr ? static_cast<std::size_t>(w->state) : 0;
+    return w != nullptr && state < w->texts.size() ? w->texts[state].text.text : std::string{};
+}
+
+/// Opens a dialogue on its registration form, filled when `fill` says so.
+Widget reach_form(ShellDialogue& dialogue, const oa::AssetStore& files, bool fill) {
+    dialogue.open(&fake_service, 1, "");
+    for (int32_t frame = 0; frame < screens::kUpdatePassFrames; ++frame)
+        dialogue.step();
+    Widget login = login_panel();
+    dialogue.press(login, "Register");
+    dialogue.press(login, "InGame");
+    OA_CHECK(dialogue.screen() == shell::kRegisterFormScreen);
+    Widget form = given_panel(dialogue);
+    dialogue.opened(form, files);
+    if (fill) {
+        type_in(form, "Username", "oa_check");
+        type_in(form, "Password", "secret");
+        type_in(form, "Email", "check@example.org");
+        OA_CHECK(dialogue.refresh(form, files));
+    }
+    return form;
+}
+
+/// The web console: the page's address and code, Okay opens the page, and
+/// Cancel and Escape go back. BetaLoginUX alone offers the form.
+void check_web_console(const oa::AssetStore& files) {
+    const Browser browser(true);
+    for (const int32_t beta : {0, 1}) {
+        ShellDialogue dialogue;
+        dialogue.open(&fake_service, beta, "oa_check");
+        for (int32_t frame = 0; frame < screens::kUpdatePassFrames; ++frame)
+            dialogue.step();
+        OA_CHECK(dialogue.layout().empty());
+        const Rows login_rows = texts(list_of(dialogue, "Status"));
+        Widget login = login_panel();
+        dialogue.press(login, "Register");
+        OA_CHECK(dialogue.screen() == shell::kRegisterScreen);
+        // The login console waits under it; the others are gone.
+        OA_CHECK(dialogue.holds(shell::kLoginScreen) && dialogue.holds(shell::kRegisterScreen));
+        OA_CHECK(!dialogue.holds(shell::kRegisterFormScreen));
+        OA_CHECK(!dialogue.holds(shell::kRegisterDeckScreen) && dialogue.holds("bywarconsole"));
+        OA_CHECK(dialogue.lists().empty());
+        Widget web = given_panel(dialogue);
+        OA_CHECK(words(web, "Address").empty());
+        dialogue.opened(web, files);
+        OA_CHECK(words(web, "Address") == kPageHost);
+        OA_CHECK(
+            panel::find(web, "Okay")->help.text.text ==
+            "Open register.coreprime.net in your browser"
+        );
+        OA_CHECK(!dialogue.refresh(web, files) && panel::find(web, "Okay")->state == 2);
+        for (const char* part : {"InGame", "InGameEdge", "InGameFace", "InGameLabel"})
+            OA_CHECK((panel::find(web, part)->width > 0) == (beta != 0));
+        // The code covers its control in the console's two colours.
+        const auto pictures = dialogue.pictures();
+        OA_CHECK(pictures.size() == 1 && pictures[0].control == "QR");
+        OA_CHECK(pictures[0].width == 99 && pictures[0].height == 99);
+        OA_CHECK(pictures[0].samples.size() == 99 * 99);
+        const uint16_t light = oa::kingdoms::present::palette::pack_sample(236, 222, 190);
+        const uint16_t dark = oa::kingdoms::present::palette::pack_sample(36, 28, 16);
+        const auto lights = std::ranges::count(pictures[0].samples, light);
+        const auto darks = std::ranges::count(pictures[0].samples, dark);
+        OA_CHECK(lights + darks == 99 * 99 && darks > 99 * 99 / 5 && light != dark);
+        dialogue.press(web, "Okay");
+        OA_CHECK(Browser::opened == Rows{std::string(kPage)});
+        OA_CHECK(dialogue.screen() == shell::kRegisterScreen);
+        Browser::opened.clear();
+        dialogue.press(web, "InGame");
+        OA_CHECK(
+            dialogue.screen() == (beta != 0 ? shell::kRegisterFormScreen : shell::kRegisterScreen)
+        );
+        OA_CHECK(dialogue.pictures().empty() == (beta != 0));
+        dialogue.press(web, "Cancel");
+        OA_CHECK(dialogue.screen() == shell::kLoginScreen && !dialogue.leaves());
+        OA_CHECK(texts(list_of(dialogue, "Status")) == login_rows);
+        OA_CHECK(dialogue.pictures().empty() && !dialogue.holds(shell::kRegisterScreen));
+        // Escape does the same, and from the login console it leaves.
+        dialogue.press(login, "Register");
+        dialogue.dismiss();
+        OA_CHECK(dialogue.screen() == shell::kLoginScreen && !dialogue.leaves());
+        dialogue.press(login, "Register");
+        dialogue.close();
+        OA_CHECK(dialogue.screen().empty() && !dialogue.holds(shell::kLoginScreen));
+        OA_CHECK(dialogue.layout().empty());
+        OA_CHECK(Browser::opened.empty());
+    }
+}
+
+/// A machine without a browser gets the console without the button for one.
+void check_deck_console(const oa::AssetStore& files) {
+    const Browser browser(false);
+    ShellDialogue dialogue;
+    dialogue.open(&fake_service, 1, "");
+    for (int32_t frame = 0; frame < screens::kUpdatePassFrames; ++frame)
+        dialogue.step();
+    Widget login = login_panel();
+    dialogue.press(login, "Register");
+    OA_CHECK(dialogue.screen() == shell::kRegisterDeckScreen);
+    Widget deck = given_panel(dialogue);
+    dialogue.opened(deck, files);
+    OA_CHECK(words(deck, "Address") == kPageHost);
+    OA_CHECK(panel::find(deck, "Okay") == nullptr && panel::find(deck, "InGame") == nullptr);
+    OA_CHECK(dialogue.pictures().size() == 1);
+    dialogue.press(deck, "Okay");
+    OA_CHECK(Browser::opened.empty() && dialogue.screen() == shell::kRegisterDeckScreen);
+    dialogue.press(deck, "Cancel");
+    OA_CHECK(dialogue.screen() == shell::kLoginScreen);
+}
+
+/// The form opens as the recorded console does: the entries' limits, Okay
+/// greyed and its first lines. The key of the disc is the one entry left out.
+void check_recorded_form_start(const oa::AssetStore& files) {
+    const Browser browser(true);
+    for (const OpenRegisterConsoleCase& c : open_register_console_cases) {
+        ShellDialogue dialogue;
+        Widget form = reach_form(dialogue, files, false);
+        std::size_t lines = 0;
+        for (uint32_t i = 0; i < c.call_count; ++i) {
+            const auto& call = open_register_console_calls[c.first_call + i];
+            lines += call.called == open_register_console_calls_add_status_line;
+            if (call.called == open_register_console_calls_set_face)
+                OA_CHECK(call.arguments[1].offset == panel::find(form, "Okay")->state);
+            if (call.called != open_register_console_calls_set_text_limit)
+                continue;
+            const auto limit = static_cast<std::size_t>(call.arguments[1].offset);
+            switch (call.arguments[0].buffer) {
+            case open_register_console_username:
+                OA_CHECK(dialogue.text_limit("Username") == limit);
+                break;
+            case open_register_console_password:
+                OA_CHECK(dialogue.text_limit("Password") == limit);
+                break;
+            case open_register_console_email:
+                OA_CHECK(dialogue.text_limit("Email") == limit);
+                break;
+            default:
+                OA_CHECK(call.arguments[0].buffer == open_register_console_key);
+            }
+        }
+        OA_CHECK(lines == texts(list_of(dialogue, "Status")).size());
+    }
+}
+
+/// Okay is raised and greyed as the recorded console's is, from what the
+/// entries hold. The recorded console waits for the key of the disc too, which
+/// no case leaves out alone.
+void check_recorded_form_okay(const oa::AssetStore& files) {
+    const Browser browser(true);
+    int checked = 0;
+    for (const GateRegisterOkayCase& c : gate_register_okay_cases) {
+        // A form is answered at once here, so none is ever on its way.
+        if (c.console_sending != 0)
+            continue;
+        ShellDialogue dialogue;
+        Widget form = reach_form(dialogue, files, false);
+        type_in(form, "Username", c.username_username_length != 0 ? "a" : "");
+        type_in(form, "Password", c.password_password_length != 0 ? "a" : "");
+        type_in(form, "Email", c.email_email_length != 0 ? "a" : "");
+        panel::find(form, "Okay")->state = c.okay_face;
+        int32_t face = c.okay_face;
+        for (uint32_t i = 0; i < c.change_count; ++i) {
+            const auto& change = gate_register_okay_changes[c.first_change + i];
+            if (change.buffer == gate_register_okay_okay)
+                face = change.value;
+        }
+        OA_CHECK(dialogue.refresh(form, files) == (c.change_count != 0));
+        OA_CHECK(panel::find(form, "Okay")->state == face);
+        ++checked;
+    }
+    OA_CHECK(checked == 9);
+}
+
+/// Okay sends as the recorded console does: its line comes first, a greyed
+/// Okay sends nothing, and Cancel closes the console.
+void check_recorded_form_presses(const oa::AssetStore& files) {
+    const Browser browser(true);
+    int sent = 0, waited = 0, cancelled = 0;
+    for (const PressRegisterButtonCase& c : press_register_button_cases) {
+        ShellDialogue dialogue;
+        Widget form = reach_form(dialogue, files, c.okay_face != 0);
+        const std::size_t seen = texts(list_of(dialogue, "Status")).size();
+        const bool okay = c.press_control.buffer == press_register_button_okay;
+        dialogue.press(form, okay ? "Okay" : "Cancel");
+        const Rows added = since(dialogue, seen);
+        // The console's mark that it closes.
+        constexpr uint32_t closed_mark = 23;
+        bool closes = false;
+        for (uint32_t i = 0; i < c.change_count; ++i) {
+            const auto& change = press_register_button_changes[c.first_change + i];
+            closes = closes || (change.buffer == press_register_button_console &&
+                                change.offset == closed_mark && change.value != 0);
+        }
+        OA_CHECK((dialogue.screen() == shell::kLoginScreen) == closes);
+        bool sends = false;
+        for (uint32_t i = 0; i < c.call_count; ++i)
+            sends = sends || press_register_button_calls[c.first_call + i].called ==
+                                 press_register_button_calls_send_request;
+        if (!okay) {
+            ++cancelled;
+        } else if (sends) {
+            OA_CHECK(!added.empty() && added.front() == "Submitting Registration");
+            ++sent;
+        } else {
+            OA_CHECK(added.empty());
+            ++waited;
+        }
+    }
+    OA_CHECK(sent == 1 && waited == 1 && cancelled == 1);
+}
+
+/// The form: what is wrong with it is said, a good one gets the answer that
+/// the server takes no registrations from the game, and it can be sent again.
+void check_form(const oa::AssetStore& files) {
+    const Browser browser(true);
+    ShellDialogue dialogue;
+    Widget form = reach_form(dialogue, files, false);
+    OA_CHECK(
+        (texts(list_of(dialogue, "Status")) == Rows{
+                                                   "Register here for the",
+                                                   "Boneyards. If you've already",
+                                                   "registered for TA97 you",
+                                                   "may register with the same",
+                                                   "username and password."
+                                               })
+    );
+    OA_CHECK(list_of(dialogue, "Status").follows && dialogue.lists().size() == 1);
+    OA_CHECK(dialogue.masked("Password") && !dialogue.masked("Email"));
+    OA_CHECK(dialogue.text_limit("Okay") == 0);
+    // Without the installed form there is no note to show.
+    OA_CHECK(words(form, "Privacy").empty());
+    // The web console is gone and the login console waits.
+    OA_CHECK(!dialogue.holds(shell::kRegisterScreen) && dialogue.holds(shell::kLoginScreen));
+
+    struct Case {
+        const char *name, *password, *email;
+        Rows rows;
+    };
+
+    const Rows answer = {
+        "Submitting Registration",
+        "  Request",
+        "This server does not take",
+        "registrations from the game",
+        "  yet.",
+        "Please use the web page.",
+        "register.coreprime.net"
+    };
+    const Rows short_name = {"Choose a name of 3 to 14", "  characters."};
+    const Case cases[] = {
+        {"ab", "secret", "check@example.org", short_name},
+        {"abcdefghijklmno", "secret", "check@example.org", short_name},
+        {"   ", "secret", "check@example.org", {"Enter a name."}},
+        {"oa_check",
+         "it's",
+         "check@example.org",
+         {"A password cannot contain an", "  apostrophe."}},
+        {"oa_check", "secret", "check.example.org", {"Enter an e-mail address."}},
+        {"oa_check", "secret", "check@example.org", answer},
+        {"abcdefghijklmn", "secret", "check@example.org", answer},
+    };
+    for (const Case& c : cases) {
+        type_in(form, "Username", c.name);
+        type_in(form, "Password", c.password);
+        type_in(form, "Email", c.email);
+        (void)dialogue.refresh(form, files);
+        OA_CHECK(panel::find(form, "Okay")->state == 2);
+        const std::size_t seen = texts(list_of(dialogue, "Status")).size();
+        const uint32_t revision = list_of(dialogue, "Status").revision;
+        dialogue.press(form, "Okay");
+        const Rows added = since(dialogue, seen);
+        if (added != c.rows)
+            for (const auto& row : added)
+                std::fprintf(stderr, "%s: %s\n", c.name, row.c_str());
+        OA_CHECK(added == c.rows);
+        OA_CHECK(list_of(dialogue, "Status").revision != revision);
+        // Okay can be pressed again.
+        (void)dialogue.refresh(form, files);
+        OA_CHECK(panel::find(form, "Okay")->state == 2);
+        OA_CHECK(dialogue.screen() == shell::kRegisterFormScreen);
+    }
+    OA_CHECK(Browser::opened.empty());
+    dialogue.dismiss();
+    OA_CHECK(dialogue.screen() == shell::kLoginScreen && !dialogue.leaves());
+    // The form opens anew.
+    Widget again = reach_form(dialogue, files, false);
+    OA_CHECK(texts(list_of(dialogue, "Status")).size() == std::size(shell::kRegisterPrompt));
+    // Without BetaLoginUX no press opens it.
+    ShellDialogue plain;
+    reach_login(plain, "");
+    plain.press(again, "Register");
+    plain.press(again, "InGame");
+    OA_CHECK(plain.screen() == shell::kRegisterScreen);
+}
+
+/// The registration panels name what the installed game has, ask for no key of
+/// the disc, and place no two texts at one spot.
+void check_registration_panels(const oa::AssetStore* installed) {
+    const oa::boneyards::BoneyardsService* service = &fake_service;
+    for (const std::string_view screen :
+         {shell::kRegisterScreen, shell::kRegisterDeckScreen, shell::kRegisterFormScreen}) {
+        const Browser browser(screen != shell::kRegisterDeckScreen);
+        ShellDialogue dialogue;
+        dialogue.open(service, 1, "");
+        for (int32_t frame = 0; frame < screens::kUpdatePassFrames; ++frame)
+            dialogue.step();
+        Widget login = login_panel();
+        dialogue.press(login, "Register");
+        if (screen == shell::kRegisterFormScreen)
+            dialogue.press(login, "InGame");
+        OA_CHECK(dialogue.screen() == screen);
+        const Widget root = given_panel(dialogue);
+        OA_CHECK(root.x == 79 && root.y == 70 && root.width == 486 && root.height == 344);
+        OA_CHECK(dialogue.layout().find("CD Key") == std::string_view::npos);
+        std::vector<std::pair<int32_t, int32_t>> places;
+        std::vector<Widget> all = root.children;
+        all.push_back(root);
+        for (const Widget& w : all) {
+            OA_CHECK(w.name.text != "CDKey");
+            if (w.kind == Kind::static_widget && !w.texts.empty() &&
+                !w.texts[static_cast<std::size_t>(w.state)].text.text.empty()) {
+                OA_CHECK(!w.font.name.text.empty());
+                OA_CHECK(std::ranges::find(places, std::pair{w.x, w.y}) == places.end());
+                places.emplace_back(w.x, w.y);
+            }
+            if (installed == nullptr)
+                continue;
+            const auto there = [&](const char* folder, const std::string& file) {
+                const bool found = file.empty() || file == "Default" ||
+                                   installed->read_if_present(folder + file).has_value();
+                if (!found)
+                    std::fprintf(stderr, "not installed: %s%s\n", folder, file.c_str());
+                OA_CHECK(found);
+            };
+            there("fonts/", w.font.name.text);
+            for (const auto& frame : w.frames)
+                there("anims/", frame.gaf.text);
+            for (const auto& sound : w.sounds)
+                there("sounds/", sound.name.text);
+        }
+        OA_CHECK(places.size() >= 4);
+    }
 }
 
 /// What the consoles tell the screens about their entries and pages.
@@ -1112,8 +1743,11 @@ void check_login_console(oa::AssetStore& files) {
         OA_CHECK(stage.on(shell::kLoginScreen));
     }
     OA_CHECK(asked.logins == 0);
+    // Register opens its console, which goes back to what was typed.
     stage.click("Register");
-    OA_CHECK(stage.on(shell::kLoginScreen) && asked.logins == 0);
+    OA_CHECK(stage.on(shell::kRegisterDeckScreen) && asked.logins == 0);
+    stage.click("Cancel");
+    OA_CHECK(stage.on(shell::kLoginScreen) && stage.typed("Password") == "zebras");
     // Okay logs in with what was typed, once.
     stage.click("Okay");
     OA_CHECK(asked.logins == 1 && asked.name == "oa_check" && asked.password == "zebras");
@@ -1170,6 +1804,249 @@ void check_login_console(oa::AssetStore& files) {
     OA_CHECK(done.on(shell::kUpdateScreen));
 }
 
+/// A control a player finds on a registration console, as
+/// flow/design/design.json and flow/specs/navigation.json place it.
+struct Placed {
+    const char* name{};
+    int32_t x{}, y{}, width{}, height{};
+};
+
+/// Checks that a console has the controls named, each at its place.
+void check_places(const Stage& stage, std::span<const Placed> places) {
+    for (const Placed& p : places) {
+        const Widget& w = stage.at(p.name);
+        const bool there = w.x == p.x && w.y == p.y && w.width == p.width && w.height == p.height;
+        if (!there)
+            std::fprintf(stderr, "%s at %d,%d %dx%d\n", p.name, w.x, w.y, w.width, w.height);
+        OA_CHECK(there);
+    }
+}
+
+/// Opens the registration console from the login console on the screens.
+void open_registration(Stage& stage) {
+    stage.step(screens::kUpdatePassFrames);
+    stage.click("Username");
+    stage.screens.type("oa_typed");
+    (void)stage.screens.update();
+    stage.click("Register");
+}
+
+/// Checks that every caption of the console in front is shown whole.
+void check_captions_fit(Stage& stage, oa::AssetStore& files) {
+    const auto measure = stage.settings(files).text_width;
+    OA_CHECK(measure != nullptr);
+    if (!measure)
+        return;
+    int measured = 0;
+    for (const Widget& w : stage.screens.controls()) {
+        constexpr int32_t wraps = 16;
+        const auto state = static_cast<std::size_t>(w.state);
+        if (w.kind != Kind::static_widget || state >= w.texts.size() ||
+            (w.texts[state].alignment & wraps) != 0 || w.texts[state].text.text.empty())
+            continue;
+        const std::string& text = w.texts[state].text.text;
+        const int32_t width = measure(w.font.name.text.c_str(), text);
+        if (width <= 0 || width > w.width)
+            std::fprintf(stderr, "\"%s\" is %d wide in %d\n", text.c_str(), width, w.width);
+        OA_CHECK(width > 0 && width <= w.width);
+        ++measured;
+    }
+    OA_CHECK(measured >= 4);
+}
+
+/// The web console and the one without a browser on the screens: every
+/// control, the help line, and the way back to what was typed.
+void check_web_console_on_screens(oa::AssetStore& files) {
+    constexpr Placed web[] = {
+        {"Cancel", 123, 351, 39, 51},
+        {"Okay", 484, 351, 39, 51},
+        {"HelpText", 204, 381, 236, 31},
+        {"Title", 131, 104, 186, 20},
+        {"Address", 131, 140, 156, 20},
+        {"QR", 367, 212, 99, 99},
+    };
+    constexpr Placed in_game[] = {{"InGame", 319, 336, 160, 16}};
+    for (const int32_t beta : {0, 1}) {
+        const Browser browser(true);
+        ShellDialogue dialogue;
+        dialogue.open(&fake_service, beta, "");
+        Stage stage(files, dialogue);
+        open_registration(stage);
+        OA_CHECK(stage.on(shell::kRegisterScreen));
+        const auto names = stage.names();
+        OA_CHECK(names.size() == 18);
+        check_places(stage, web);
+        if (beta != 0)
+            check_places(stage, in_game);
+        OA_CHECK(stage.text("Address") == kPageHost && stage.text("Title") == "ENLIST ON THE WEB");
+        OA_CHECK(!stage.screens.takes_text());
+        check_captions_fit(stage, files);
+        // The controls that are only looked at stay on the console.
+        for (std::size_t index = 0; index < names.size(); ++index) {
+            if (names[index] == "Okay" || names[index] == "Cancel" ||
+                (names[index] == "InGame" && beta != 0))
+                continue;
+            (void)stage.screens.activate(index);
+            (void)stage.screens.update();
+            OA_CHECK(stage.on(shell::kRegisterScreen));
+        }
+        OA_CHECK(Browser::opened.empty());
+        const room::Point okay = stage.centre("Okay");
+        stage.screens.hover(okay.x, okay.y);
+        OA_CHECK(stage.text("HelpText") == "Open register.coreprime.net in your browser");
+        stage.click("Okay");
+        OA_CHECK(Browser::opened == Rows{std::string(kPage)} && stage.on(shell::kRegisterScreen));
+        stage.key(room::kEnter);
+        OA_CHECK(Browser::opened.size() == 2 && stage.on(shell::kRegisterScreen));
+        // The form's button answers where it is drawn, and nothing does without it.
+        stage.click(room::Point{399, 344});
+        OA_CHECK(stage.on(beta != 0 ? shell::kRegisterFormScreen : shell::kRegisterScreen));
+        stage.click("Cancel");
+        OA_CHECK(stage.on(shell::kLoginScreen) && stage.typed("Username") == "oa_typed");
+        OA_CHECK(stage.rows("Status").size() == std::size(shell::kFirstVisitPrompt));
+        OA_CHECK(stage.rows("ServerList") == Rows{shell::kMasterServerLabel});
+        stage.click("Register");
+        stage.key(kEscape);
+        OA_CHECK(stage.on(shell::kLoginScreen) && stage.typed("Username") == "oa_typed");
+        stage.key(kEscape);
+        OA_CHECK(stage.on(kSelectGame));
+    }
+
+    const Browser browser(false);
+    ShellDialogue dialogue;
+    dialogue.open(&fake_service, 1, "");
+    Stage stage(files, dialogue);
+    open_registration(stage);
+    OA_CHECK(stage.on(shell::kRegisterDeckScreen));
+    const auto names = stage.names();
+    OA_CHECK(names.size() == 13);
+    OA_CHECK(std::ranges::find(names, "Okay") == names.end());
+    OA_CHECK(std::ranges::find(names, "InGame") == names.end());
+    OA_CHECK(stage.text("Address") == kPageHost);
+    check_captions_fit(stage, files);
+    stage.key(room::kEnter);
+    stage.click(room::Point{503, 376});
+    OA_CHECK(stage.on(shell::kRegisterDeckScreen) && Browser::opened.empty());
+    stage.click("Cancel");
+    OA_CHECK(stage.on(shell::kLoginScreen) && stage.typed("Username") == "oa_typed");
+}
+
+/// The words the installed form shows at a place.
+std::string installed_words(const oa::AssetStore& files, int32_t x, int32_t y) {
+    const auto bytes = files.read("guis/byregisterconsole.gui").bytes;
+    const auto read =
+        oa::formats::gui::parse({reinterpret_cast<const char*>(bytes.data()), bytes.size()});
+    OA_CHECK(read.ok());
+    if (read.ok())
+        for (const Widget& w : read.value->roots.front().children)
+            if (w.kind == Kind::static_widget && w.x == x && w.y == y)
+                return w.texts.front().text.text;
+    return {};
+}
+
+/// The form on the screens: every control, typing by key, the masked password,
+/// the entries' limits, what its list says, and the way back.
+void check_form_on_screens(oa::AssetStore& files) {
+    constexpr Placed form[] = {
+        {"Cancel", 123, 351, 39, 51},
+        {"Okay", 484, 351, 39, 51},
+        {"HelpText", 204, 381, 236, 31},
+        {"Username", 135, 136, 140, 20},
+        {"Password", 135, 212, 140, 20},
+        {"Email", 135, 288, 140, 20},
+        {"Status", 314, 212, 207, 94},
+        {"slider", 495, 212, 26, 94},
+        {"Privacy", 160, 312, 323, 74},
+    };
+    const Browser browser(true);
+    ShellDialogue dialogue;
+    dialogue.open(&fake_service, 1, "");
+    Stage stage(files, dialogue);
+    open_registration(stage);
+    stage.click("InGame");
+    OA_CHECK(stage.on(shell::kRegisterFormScreen));
+    check_places(stage, form);
+    check_captions_fit(stage, files);
+    const auto names = stage.names();
+    OA_CHECK(names.size() == 16 && std::ranges::find(names, "CDKey") == names.end());
+    OA_CHECK(stage.rows("Status").size() == std::size(shell::kRegisterPrompt));
+    // The installed form's note is shown, read from the player's own file.
+    const std::string note = installed_words(files, 160, 312);
+    OA_CHECK(!note.empty() && stage.text("Privacy") == note);
+    // Each label is read in the player's language, and the disc's key has none.
+    for (const char* label : {"NameLabel", "PasswordLabel", "EmailLabel", "StatusLabel"})
+        OA_CHECK(!stage.text(label).empty() && !stage.text(label).starts_with("BY"));
+    OA_CHECK(stage.at("Okay").state == 0);
+    // Typing goes to the first entry, as the recorded console's focus does.
+    const auto fill = [&](const char* entry, std::string_view text) {
+        stage.click(entry);
+        while (!stage.typed(entry).empty())
+            stage.key(kBackspace);
+        for (const char letter : text)
+            stage.key(letter);
+    };
+    stage.key('o');
+    OA_CHECK(stage.typed("Username") == "o");
+    fill("Username", "oa_check_is_too_long");
+    OA_CHECK(stage.typed("Username") == "oa_check_is_to");
+    fill("Password", "secretsecretsecret");
+    OA_CHECK(stage.typed("Password").size() == 15);
+    fill("Password", "secret");
+    const std::string secret = stage.shown("Password");
+    fill("Password", "zebras");
+    OA_CHECK(secret == "******" && stage.shown("Password") == secret);
+    OA_CHECK(stage.at("Okay").state == 0);
+    fill("Email", std::string(70, 'e'));
+    OA_CHECK(stage.typed("Email").size() == 63 && stage.at("Okay").state == 2);
+    // The recorded console lets its password and e-mail address slide in their
+    // boxes: the end being typed stays in view.
+    constexpr uint32_t slides_mark = 189;
+    const auto measure = stage.settings(files).text_width;
+    int sliding = 0;
+    for (const auto& change : open_register_console_changes) {
+        if (change.offset != slides_mark || change.value == 0)
+            continue;
+        OA_CHECK(
+            change.buffer == open_register_console_email ||
+            change.buffer == open_register_console_password
+        );
+        const char* entry = change.buffer == open_register_console_email ? "Email" : "Password";
+        const std::string kept = stage.typed(entry);
+        fill(entry, std::string(70, 'w'));
+        const std::string shown = stage.shown(entry);
+        const Widget& box = stage.at(entry);
+        OA_CHECK(!shown.empty() && measure(box.font.name.text.c_str(), shown) <= box.width);
+        OA_CHECK(entry != std::string_view("Email") || shown.size() < stage.typed(entry).size());
+        fill(entry, kept);
+        ++sliding;
+    }
+    OA_CHECK(sliding == 2);
+    const std::size_t seen = texts(list_of(dialogue, "Status")).size();
+    stage.click("Okay");
+    OA_CHECK((since(dialogue, seen) == Rows{"Enter an e-mail address."}));
+    fill("Email", "check@example.org");
+    OA_CHECK(stage.shown("Email") == "check@example.org");
+    // The controls that are only looked at stay on the form.
+    for (std::size_t index = 0; index < names.size(); ++index) {
+        if (names[index] == "Okay" || names[index] == "Cancel")
+            continue;
+        (void)stage.screens.activate(index);
+        (void)stage.screens.update();
+        OA_CHECK(stage.on(shell::kRegisterFormScreen));
+    }
+    // Enter presses Okay. The newest rows of the answer are in view.
+    stage.click("Email");
+    stage.key(room::kEnter);
+    const Rows status = stage.rows("Status");
+    OA_CHECK(!status.empty() && status.back() == kPageHost);
+    OA_CHECK(stage.on(shell::kRegisterFormScreen) && Browser::opened.empty());
+    // Cancel skips the web console and finds the login console as it was.
+    stage.click("Cancel");
+    OA_CHECK(stage.on(shell::kLoginScreen) && stage.typed("Username") == "oa_typed");
+    OA_CHECK(stage.rows("Status").size() == std::size(shell::kFirstVisitPrompt));
+    OA_CHECK(asked.logins == 0);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -1188,6 +2065,13 @@ int main(int argc, char** argv) {
             check_login(files);
             check_logins_apart(files);
             check_edges(files);
+            check_web_console(files);
+            check_deck_console(files);
+            check_recorded_form_start(files);
+            check_recorded_form_okay(files);
+            check_recorded_form_presses(files);
+            check_form(files);
+            check_registration_panels(nullptr);
         }
         std::error_code ignored;
         std::filesystem::remove_all(home, ignored);
@@ -1198,5 +2082,9 @@ int main(int argc, char** argv) {
     store.discover(oa::kingdoms_discovery_plan());
     check_update_console(store);
     check_login_console(store);
+    asked = {};
+    check_web_console_on_screens(store);
+    check_form_on_screens(store);
+    check_registration_panels(&store);
     return oa::test::check_exit_status();
 }

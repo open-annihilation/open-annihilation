@@ -140,6 +140,12 @@ class WarRoomDialogue {
     /// Returns the installed screen to show; empty when no dialogue is open.
     [[nodiscard]] virtual std::string_view screen() const = 0;
 
+    /// Returns the panel of screen() when the game installs none: the text of
+    /// a screen file that names installed pictures, fonts and sounds. The
+    /// screens open it as they open an installed one.
+    /// @return the text, kept as long as the dialogue; empty for an installed panel
+    [[nodiscard]] virtual std::string_view layout() const { return {}; }
+
     /// Fills a newly loaded panel.
     /// @param[in,out] panel the panel, its controls in file order
     /// @param files the installed game files

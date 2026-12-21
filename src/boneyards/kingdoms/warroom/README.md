@@ -45,5 +45,5 @@ Target `oa-boneyards-kingdoms-warroom`, header `oa/boneyards/kingdoms_warroom.hp
 ## Known limitations
 
 - The launch of a battle and the battle room follow in their own module.
-- Register on the login console opens nothing until the registration console is attached to the login.
+- The registration form in the game is answered here and sends nothing: Core Prime takes registrations on its web page only.
 - Creating a house, its orders and its crest follow in their own modules. No console opens one's own profile for editing yet.

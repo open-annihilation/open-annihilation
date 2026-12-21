@@ -877,13 +877,6 @@ std::optional<GameDirectory> resolve_game_directory(
     }
 }
 
-bool unattended_environment(std::string_view ci, std::string_view video_drivers) {
-    if (!ci.empty())
-        return true;
-    const auto first = video_drivers.substr(0, video_drivers.find(','));
-    return equal_ignoring_case(first, "dummy") || equal_ignoring_case(first, "offscreen");
-}
-
 std::string dialog_location(const fs::path& start) {
     if (start.empty())
         return {};

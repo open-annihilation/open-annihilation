@@ -6,12 +6,14 @@
 // the session, pumps it each frame, and logs out and closes cleanly on leave.
 #include "oa/boneyards/kingdoms_warroom.hpp"
 
+#include "oa/app/shell/web_address.hpp"
 #include "oa/base/game_loop.hpp"
 #include "oa/boneyards/kingdoms_launch.hpp"
 #include "oa/boneyards/overlay_launch.hpp"
 #include "oa/boneyards/release.hpp"
 #include "oa/boneyards/rover_replay.hpp"
 #include "oa/boneyards/rover_session.hpp"
+#include "oa/boneyards/screens/registration.hpp"
 #include "oa/platform/files.hpp"
 #include "oa/platform/preferences.hpp"
 #include "oa/platform/system.hpp"
@@ -300,6 +302,9 @@ bool WarRoomSession::open(std::string* error) {
     profiles_.bind(&service_);
     houses_.bind(&service_);
     movies_.bind(&service_);
+    screens::registration_set_web_entry(
+        {oa::app::web_address_available, oa::app::open_web_address}
+    );
     shell_.open(&service_, beta_login_ux_, login_name_);
     const oa::rover::GameProfile& profile = oa::rover::active_profile();
     std::cout << "War Room: session opened (port " << profile.default_yard_port << ", service "

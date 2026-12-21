@@ -11,6 +11,8 @@
 // after it; Okay logs in with what was typed, a refused password is told and
 // can be tried again, and the login's name and BetaLoginUX are kept in the
 // player's folder.
+#include "oa/app/shell/web_address.hpp"
+#include "oa/app/shell/web_address_opener.hpp"
 #include "oa/boneyards/kingdoms_launch.hpp"
 #include "oa/kingdoms/netgame/launch.hpp"
 #include "oa/boneyards/kingdoms_warroom.hpp"
@@ -279,6 +281,37 @@ void check_second_login_and_destruction() {
     OA_CHECK(!oa::boneyards::rover_module_state()->bound);
     OA_CHECK(oa::boneyards::rover_session()->events.user == nullptr);
     OA_CHECK(printed(captured, "War Room: session closed.\n") == 1);
+}
+
+/// Register's page is opened through the opener the running game installed.
+void check_registration_page() {
+    std::string opened;
+    oa::app::install_web_address_opener({&opened, [](void* context, const char* address) {
+                                             *static_cast<std::string*>(context) = address;
+                                             return true;
+                                         }});
+    WarRoomSession session;
+    SessionConfig config{};
+    config.replay_file = kEntryReplay;
+    OA_CHECK(session.configure(config));
+    OA_CHECK(session.open());
+    reach_login(session);
+    auto panel = typed_login("", "");
+    session.dialogue().press(panel, "Register");
+    // A Steam Deck in Game Mode has no browser and gets the console without Okay's page.
+    const bool browser = oa::app::web_address_available();
+    OA_CHECK(session.dialogue().screen() == (browser ? "oa_by_register" : "oa_by_register_deck"));
+    // The War Room's front dialogue passes the panel on.
+    OA_CHECK(!session.dialogue().layout().empty());
+    OA_CHECK(session.dialogue().pictures().size() == 1);
+    OA_CHECK(opened.empty());
+    session.dialogue().press(panel, "Okay");
+    OA_CHECK(opened == (browser ? "https://register.coreprime.net" : ""));
+    session.dialogue().press(panel, "Cancel");
+    OA_CHECK(session.dialogue().screen() == "byloginconsole");
+    OA_CHECK(session.dialogue().layout().empty());
+    session.shutdown();
+    oa::app::install_web_address_opener({});
 }
 
 /// The update console opens with the War Room and plays its pass under the
@@ -1354,6 +1387,7 @@ int main() {
     check_missing_territory_install();
     check_empty_territory_install();
     check_second_login_and_destruction();
+    check_registration_page();
     check_consoles_in_front();
     check_refused_login();
     check_login_preferences();

@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The War Room's first two consoles as one dialogue of the game's
-// multiplayer screens: the update console's placeholder pass, then the login
-// console with the master server baked into the build, over the shared login
-// and update-pass models.
+// The War Room's first consoles as one dialogue of the game's multiplayer
+// screens: the update console's placeholder pass, the login console with the
+// master server baked into the build, and the registration consoles its
+// Register button opens, over the shared login, update-pass and registration
+// models.
 #pragma once
 
 #include "oa/boneyards/screens/login.hpp"
@@ -26,6 +27,12 @@ namespace oa::boneyards::kingdoms_ui_screens_by_shell {
 inline constexpr std::string_view kUpdateScreen = "byupdateconsole";
 /// The installed screen of the login console.
 inline constexpr std::string_view kLoginScreen = "byloginconsole";
+/// The web registration console: the page's address and its code.
+inline constexpr std::string_view kRegisterScreen = "oa_by_register";
+/// The web registration console of a machine that cannot open a browser.
+inline constexpr std::string_view kRegisterDeckScreen = "oa_by_register_deck";
+/// The registration form an account with BetaLoginUX can open in the game.
+inline constexpr std::string_view kRegisterFormScreen = "byregisterconsole";
 
 /// The master server baked into the build, as the login list shows it. The
 /// login goes to the entry the session's server list selects, which is this
@@ -81,6 +88,21 @@ inline constexpr const char* kFirstVisitPrompt[] = {
     "corner to register.",
 };
 
+/// The most characters the registration form's entries take.
+inline constexpr int32_t kRegisterNameCharacters = 14;
+inline constexpr int32_t kRegisterPasswordCharacters = 15;
+inline constexpr int32_t kRegisterEmailCharacters = 63;
+/// The registration form's list opens with these.
+inline constexpr const char* kRegisterPrompt[] = {
+    "Register here for the",
+    "Boneyards. If you've already",
+    "registered for TA97 you",
+    "may register with the same",
+    "username and password.",
+};
+/// The registration form's list says this when Okay sends the form.
+inline constexpr const char* kSubmittingLine = "Submitting Registration Request";
+
 /// How many characters of a line a console's list shows before it goes on in
 /// the next row.
 inline constexpr std::size_t kListRowCharacters = 30;
@@ -103,13 +125,15 @@ struct ShellState;
 
 } // namespace detail
 
-/// The update console, then the login console, of one War Room visit.
+/// The update console, the login console and the registration consoles of one
+/// War Room visit.
 ///
 /// The session opens it with the War Room and passes it what the service
 /// reports about the login. The update console is the screen the game opens
 /// for the War Room; the session's frames play its pass. The login console
 /// is a dialogue of the game's multiplayer screens, which pass it the
-/// player's presses. Once the dossier of a login has come, it shows nothing
+/// player's presses. Register opens a registration console over it, which
+/// goes back to it with what the player typed. Once the dossier of a login has come, it shows nothing
 /// and the War Room console takes its place.
 class ShellDialogue final : public oa::kingdoms::ui::screens_multiplayer::WarRoomDialogue {
   public:
@@ -154,35 +178,46 @@ class ShellDialogue final : public oa::kingdoms::ui::screens_multiplayer::WarRoo
     /// and the account's dossier is on its way.
     void login_granted();
 
-    /// Returns the update console's or the login console's screen; empty when
-    /// neither shows.
+    /// Returns the screen of the console showing; empty when none shows.
     [[nodiscard]] std::string_view screen() const override;
 
-    /// Fills the login console the screens have just loaded: the name of the
-    /// last login, Guest Login not offered, and Okay waiting for a name and a
-    /// password.
+    /// Returns the panel of the registration console showing; empty for the
+    /// update and login consoles, which the game installs.
+    [[nodiscard]] std::string_view layout() const override;
+
+    /// Fills the console the screens have just loaded. The login console has
+    /// the name of the last login, Guest Login not offered, and Okay waiting
+    /// for a name and a password. The web registration console has the page's
+    /// address, and its way to the form only with BetaLoginUX. The form has
+    /// the note about the player's details that the installed form shows.
     ///
     /// @param panel the console's controls
     /// @param files the installed game files
     void opened(oa::formats::gui::Widget& panel, const oa::AssetStore& files) override;
 
-    /// Greys Okay while the name or the password is empty, or while a login
-    /// is on its way.
+    /// Greys the login console's Okay while the name or the password is
+    /// empty, or while a login is on its way, and the registration form's
+    /// while one of its entries is empty.
     ///
-    /// @param panel the login console's controls
+    /// @param panel the console's controls
     /// @param files the installed game files
     /// @return true when Okay changed its face
     bool refresh(oa::formats::gui::Widget& panel, const oa::AssetStore& files) override;
 
-    /// Acts on a control of the login console: Okay logs in with the name and
-    /// password typed, Cancel leaves the War Room, and Register opens the
-    /// registration console the login model is given, or nothing.
+    /// Acts on a control of the console showing. On the login console Okay
+    /// logs in with the name and password typed, Cancel leaves the War Room,
+    /// and Register opens the web registration console. There Okay opens the
+    /// page in the player's browser and InGame opens the form. The form's
+    /// Okay checks what was typed and says why it cannot be sent, or that the
+    /// server takes no registrations from the game yet. Cancel on a
+    /// registration console goes back to the login console.
     ///
     /// @param panel the console's controls, with what the player typed
     /// @param control the control's name
     void press(oa::formats::gui::Widget& panel, std::string_view control) override;
 
-    /// Leaves the War Room, as Cancel does.
+    /// Does what Cancel does: goes back from a registration console, and
+    /// leaves the War Room from another one.
     void dismiss() override;
 
     /// Returns nothing: the consoles tell the player everything in their lists.
@@ -191,7 +226,7 @@ class ShellDialogue final : public oa::kingdoms::ui::screens_multiplayer::WarRoo
     /// Does nothing: the consoles ask no question.
     void agree() override;
 
-    /// Returns the characters the name and the password take.
+    /// Returns the characters an entry of the console showing takes.
     ///
     /// @param control the entry's name
     [[nodiscard]] std::size_t text_limit(std::string_view control) const override;
@@ -201,7 +236,8 @@ class ShellDialogue final : public oa::kingdoms::ui::screens_multiplayer::WarRoo
     /// @param control the entry's name
     [[nodiscard]] bool masked(std::string_view control) const override;
 
-    /// Returns the update console's progress bar, filled as far as the pass has gone.
+    /// Returns the update console's progress bar, filled as far as the pass
+    /// has gone, or the web registration console's code.
     [[nodiscard]] std::span<const oa::kingdoms::ui::screens_multiplayer::DialoguePicture>
     pictures() const override;
 
@@ -213,11 +249,13 @@ class ShellDialogue final : public oa::kingdoms::ui::screens_multiplayer::WarRoo
     /// @param position steps below the first place
     void scroll_to(int32_t position) override;
 
-    /// Returns the update list, or the server list and the status list.
+    /// Returns the update list, the login console's server list and status
+    /// list, or the registration form's status list.
     [[nodiscard]] std::span<const oa::kingdoms::ui::screens_multiplayer::DialogueList>
     lists() const override;
 
-    /// Tells that the login console is gone once it has closed.
+    /// Tells which consoles are gone: the login console once it has closed,
+    /// and a registration console once another one shows.
     ///
     /// @param screen a screen shown before
     [[nodiscard]] bool holds(std::string_view screen) const override;

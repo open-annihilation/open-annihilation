@@ -590,6 +590,7 @@ mp::Session settings() {
 /// An online session's dialogue that shows what the test names.
 struct NamedDialogue : mp::WarRoomDialogue {
     std::string_view name{};
+    std::string given{}; ///< the panel's own text; empty for an installed panel
     mp::DialoguePicture picture{};
     mp::DialogueNotice notice{};
     std::vector<std::string> pressed{};
@@ -605,6 +606,8 @@ struct NamedDialogue : mp::WarRoomDialogue {
     bool leaving{};
 
     std::string_view screen() const override { return name; }
+
+    std::string_view layout() const override { return given; }
 
     void opened(oa::formats::gui::Widget&, const oa::AssetStore&) override {}
 
@@ -1153,6 +1156,37 @@ void war_room_panel_files(oa::AssetStore& installed) {
         OA_CHECK(screens.notice() == "Could not open " + name && dialogue.name.empty());
     }
     fs::remove_all(root);
+}
+
+/// A panel the dialogue gives opens in place of an installed one of its name,
+/// with its captions in the player's language, and a text that is no panel
+/// does not open.
+void war_room_given_panels(oa::AssetStore& store) {
+    NamedDialogue dialogue;
+    auto session = settings();
+    session.context = &dialogue;
+    session.war_room_dialogue = [](void* context) -> mp::WarRoomDialogue* {
+        return static_cast<NamedDialogue*>(context);
+    };
+    Screens screens(store, session);
+    OA_CHECK(click(screens, "Boneyards") == Action::online);
+    const auto bytes = store.read("guis/byeditregistrationdialogue.gui").bytes;
+    const std::string text(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+    for (const char* name : {"oa_by_register", "oa_by_register_deck", "byregisterconsole"}) {
+        dialogue.name = name;
+        dialogue.given = text;
+        OA_CHECK(screens.update() && screens.current() == name);
+        OA_CHECK(index_of(screens, "ChangePassword") < screens.controls().size());
+        dialogue.dismiss();
+        while (screens.update()) {
+        }
+        OA_CHECK(screens.current() == "byupdateconsole");
+        dialogue.name = name;
+        dialogue.given = "no panel";
+        OA_CHECK(screens.update() && screens.current() == "byupdateconsole");
+        OA_CHECK(screens.notice() == "Could not open " + std::string(name));
+        OA_CHECK(dialogue.name.empty());
+    }
 }
 
 /// Every entry stops taking characters at its own length.
@@ -4352,6 +4386,7 @@ int main(int argc, char** argv) {
         war_room_long_list(store);
         war_room_wrapped_list(store);
         war_room_panel_files(store);
+        war_room_given_panels(store);
         entry_lengths(store);
         search_and_join(store);
         game_list(store);

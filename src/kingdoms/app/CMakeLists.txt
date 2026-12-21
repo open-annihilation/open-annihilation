@@ -59,6 +59,7 @@ target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game oa-kingdoms-sim-b
   oa-kingdoms-ui-screens-ingame-menus oa-ui-pad-controls
   oa-app-automation-input oa-formats-json oa-base-threads oa-kingdoms-core-ui
   oa-kingdoms-ui-screens-multiplayer oa-kingdoms-ui-multiplayer oa-app-shell-user-folder
+  oa-app-shell-web-address
   oa-kingdoms-ui-frontend oa-kingdoms-netgame-lobby oa-kingdoms-ui-text oa-formats-ota oa-formats-tnt oa::formats::tdf
   oa-kingdoms-ui-screens-loadsave
   oa-kingdoms-platform oa-kingdoms-data-campaign oa-kingdoms-data-languages
@@ -100,7 +101,7 @@ if(OA_BUILD_PLATFORM)
   target_sources(oa-kingdoms-app PRIVATE src/score.cpp)
   target_compile_definitions(oa-kingdoms-app PRIVATE OA_KINGDOMS_AUDIO)
   target_link_libraries(oa-kingdoms-app PRIVATE oa-audio-sdl oa-kingdoms-data-defs-misc
-    oa-app-shell-render-host oa-ui-engine-settings oa-app-shell-folder-open oa-app-shell-user-folder
+    oa-app-shell-render-host oa-ui-engine-settings oa-app-shell-folder-open oa-app-shell-web-link oa-app-shell-user-folder
     oa-platform-display-modes-sdl oa-platform-render-probe oa-app-automation-device-events oa-platform-screen-reader
     oa-app-shell-window-surface oa-app-shell-screen oa-app-shell-acceleration oa-ui-paint oa-ui-kit
     SDL3::SDL3)
@@ -299,7 +300,8 @@ if(BUILD_TESTING)
     oa-test-game-data oa-test-support oa-options)
   if(OA_BUILD_PLATFORM)
     target_link_libraries(oa-kingdoms-app-room-chat-test PRIVATE
-      oa-app-shell-render-host oa-app-render-pattern)
+      oa-app-shell-render-host oa-app-render-pattern oa-app-shell-web-address)
+    target_compile_definitions(oa-kingdoms-app-room-chat-test PRIVATE OA_TEST_WEB_LINKS)
   endif()
   add_test(NAME kingdoms-room-chat COMMAND oa-kingdoms-app-room-chat-test)
   oa_kingdoms_corpus_tests(kingdoms-room-chat)

@@ -16,6 +16,7 @@
 
 #include "oa/app/demo_installer.hpp"
 #include "oa/app/mod_profile_loader.hpp"
+#include "oa/app/shell/unattended.hpp"
 #include "oa/data/content_bundles/content_choice.hpp"
 #include "oa/platform/files.hpp"
 #include "oa/platform/game_installs.hpp"
@@ -439,15 +440,6 @@ struct GameDirectory {
     const GameDirectoryHost& host,
     GameFilesNeeded* needed = nullptr
 );
-
-/// Tests whether nobody can answer a dialog.
-///
-/// SDL's dialogs ignore the video driver.
-///
-/// @param ci value of the CI environment variable
-/// @param video_drivers SDL video driver hint, a comma-separated list
-/// @return true for CI and for a driver list headed by dummy or offscreen
-[[nodiscard]] bool unattended_environment(std::string_view ci, std::string_view video_drivers);
 
 /// Picks the folder the dialog opens in.
 ///

@@ -16,6 +16,7 @@
 #include "oa/app/shell/user_folder.hpp"
 #include "oa/app/shell/scaled_world.hpp"
 #include "oa/app/shell/screen_size.hpp"
+#include "oa/app/shell/web_link.hpp"
 #include "oa/app/shell/window_surface.hpp"
 #include "oa/audio/sound_output.hpp"
 #include "oa/kingdoms/present/output.hpp"
@@ -506,6 +507,12 @@ void Window::present(
     parts.last_present = SDL_GetTicksNS();
     if (!SDL_RenderPresent(renderer))
         oa::app::throw_present_error("SDL_RenderPresent");
+}
+
+oa::app::WebAddressOpener
+Window::install_web_links(bool unwatched, std::vector<std::string>& requests) {
+    const oa::app::WebLinkHooks hooks = oa::app::install_run_web_links(unwatched, requests);
+    return {hooks.context, hooks.open};
 }
 
 void Window::release_pointer() {

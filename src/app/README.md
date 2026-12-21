@@ -4189,10 +4189,11 @@ prompts, Settings › Updates and the headers name one state with one size.
 - `runtime_notices.cpp`: the notices for the entries the game data cannot
   support, such as skirmish, multiplayer and the missions after the last in
   the Total Annihilation demo (1997): DEMOMSG.GUI when the data can draw it,
-  else a message box. `web_link.hpp` and `web_link.cpp` hold the seam the
+  else a message box. `shell/web_link.hpp` and its `web_link.cpp` hold the seam the
   notice's website button opens its address through: the player's browser,
   or in a run nobody watches only a record of the request; the runtime keeps
-  the hooks it chose and that record in `web_link_state.hpp`.
+  the hooks it chose and that record in `web_link_state.hpp`. TA: Kingdoms
+  installs the same links in `bind_lan`.
   `runtime_notice_check.cpp` holds the navigation and load-save checks over
   such data.
 - `map_picture_state.hpp`: the map selection's picture, the selected map's

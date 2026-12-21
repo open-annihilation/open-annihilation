@@ -48,4 +48,18 @@ inline constexpr std::string_view recorded_web_link_line = "open-annihilation: l
 /// @return the hooks
 [[nodiscard]] WebLinkHooks recorded_web_links(std::vector<std::string>& requests) noexcept;
 
+/// Chooses how a run opens web addresses, and installs the choice as the
+/// opener an extension's open_web_address reaches.
+///
+/// A run someone watches opens the player's browser. A run the caller says
+/// nobody watches, one on CI and one whose video driver shows no window
+/// (unattended_environment) keep recorded_web_links instead.
+///
+/// @param unwatched true when the caller knows nobody watches the run
+/// @param[in,out] requests receives the recorded addresses; it must outlive
+///     the hooks and the installed opener
+/// @return the hooks chosen
+[[nodiscard]] WebLinkHooks
+install_run_web_links(bool unwatched, std::vector<std::string>& requests);
+
 } // namespace oa::app

@@ -12,6 +12,8 @@
 
 #include "input_events.hpp"
 
+#include "oa/app/shell/web_address_opener.hpp"
+
 #include "oa/kingdoms/present/surface.hpp"
 #include "oa/platform/display_modes.hpp"
 #include "oa/ui/settings/settings.hpp"
@@ -214,6 +216,18 @@ class Window {
     void close() noexcept;
     /// Shows the discovered game folder in the system file manager.
     void show_folder(const std::filesystem::path& folder, const oa::app::FolderOpenerHooks* opener);
+
+    /// Installs how this run opens web addresses
+    /// (oa::app::install_run_web_links): the player's browser, or a record
+    /// of the requests when nobody watches the run. A build without the
+    /// platform layer installs nothing.
+    ///
+    /// @param unwatched true when nobody watches the run
+    /// @param[in,out] requests receives the recorded addresses; it must
+    ///     outlive the installed opener
+    /// @return the opener installed, for oa::app::uninstall_web_address_opener
+    static oa::app::WebAddressOpener
+    install_web_links(bool unwatched, std::vector<std::string>& requests);
 
     /// Releases mouse capture before leaving the front end.
     static void release_pointer();

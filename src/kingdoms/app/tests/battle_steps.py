@@ -80,12 +80,13 @@ def ppm_pixel(data, x, y):
 def check(command, name, steps, digest, *facts, moves=(), display=None, turned=False, snapshot=False,
           region=None, preferences=None, preferences_file=None, size=(640, 480), menu=None,
           timeout=60, pixel=None, without=(), extra=(), label_box=None, profile_home=None,
-          pictures=None, ordered=()):
+          pictures=None, ordered=(), links=()):
     """Pin the entire native PPM and verify the matching report from this run.
 
     profile_home reuses one directory. The caller removes it.
     A list passed as `pictures` receives the snapshot's bytes.
     Each fact in `ordered` must follow the one before it in the report.
+    `links` are the web addresses the run must ask to open, in order.
     """
     folder = tempfile.mkdtemp() if profile_home is None else os.fspath(profile_home)
     try:
@@ -118,6 +119,11 @@ def check(command, name, steps, digest, *facts, moves=(), display=None, turned=F
         report = result.stdout.decode("cp1252", errors="replace")
         errors = re.sub(rb"^open-annihilation: device budget: [^\n]*\n", b"", result.stderr,
                         count=1, flags=re.M)
+        for address in links:
+            line = f"open-annihilation: link: would open {address}\n".encode()
+            if not errors.startswith(line):
+                sys.exit(f"{name} did not ask to open {address}\n{report}\n{result.stderr!r}")
+            errors = errors[len(line):]
         if result.returncode or errors:
             sys.exit(f"{name} exited {result.returncode}\n{report}\n{result.stderr!r}")
         for fact in facts:

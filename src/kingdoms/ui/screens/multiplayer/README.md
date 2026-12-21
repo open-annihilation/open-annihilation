@@ -17,7 +17,7 @@ offline connection continues online. Acknowledging a failed join searches again.
 
 The War Room's dialogues open over its first console. `Session::war_room_dialogue`
 supplies the one in front (`oa/kingdoms/ui/screens_multiplayer/war_room_dialogue.hpp`). The screens
-load its panels, pass it presses and typed text, move its page slider and draw
+load its panels, the installed ones or a panel of its own (`WarRoomDialogue::layout`), pass it presses and typed text, move its page slider and draw
 its pictures. They show its notices and questions in the installed message
 boxes. A password is drawn as asterisks. A dialogue can also give the rows of
 its list boxes, name an installed window that stands on its panel, and end the

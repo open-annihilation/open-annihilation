@@ -91,7 +91,6 @@ void registration_open_address(const char* address) {
 
 namespace {
 
-constexpr char kNameHint[] = "Choose a name of 3 to 15 characters.";
 constexpr char kPasswordHint[] = "Your password travels as a digest, never in clear.";
 constexpr char kReady[] = "Ready to enlist.";
 constexpr char kEmptyName[] = "Enter a name.";
@@ -163,30 +162,47 @@ int32_t judge(const RegistrationForm* form) {
     if (blank_name(form->name))
         return registration_check::empty_name;
     const int32_t count = utf8_characters(form->name);
-    if (count > kRegistrationNameMax)
+    if (count > form->name_max)
         return registration_check::name_too_long;
     if (count < kRegistrationNameMin)
         return registration_check::name_too_short;
     if (has_apostrophe(form->password) || has_apostrophe(form->confirm))
         return registration_check::password_mark;
-    if (std::strcmp(form->password, form->confirm) != 0)
+    if (form->single_entry == 0 && std::strcmp(form->password, form->confirm) != 0)
         return registration_check::password_mismatch;
     if (form->password[0] == '\0')
         return registration_check::password_empty;
     if (!email_plausible(form->email))
         return registration_check::bad_email;
-    if (form->rules == 0)
+    if (form->single_entry == 0 && form->rules == 0)
         return registration_check::rules;
     return registration_check::ok;
 }
 
-const char* verdict(int32_t check) {
+// The line that says how long a name is.
+struct NameHint {
+    char text[kRegistrationStatusBytes]{};
+};
+
+NameHint name_hint(const RegistrationForm* form) {
+    NameHint hint{};
+    std::snprintf(
+        hint.text,
+        sizeof hint.text,
+        "Choose a name of %d to %d characters.",
+        kRegistrationNameMin,
+        form->name_max
+    );
+    return hint;
+}
+
+const char* verdict(int32_t check, const NameHint& hint) {
     switch (check) {
     case registration_check::empty_name:
         return kEmptyName;
     case registration_check::name_too_long:
     case registration_check::name_too_short:
-        return kNameHint;
+        return hint.text;
     case registration_check::password_mismatch:
         return kPasswordMismatch;
     case registration_check::password_mark:
@@ -209,9 +225,10 @@ void set_line(RegistrationForm* form, int32_t index, const char* text) {
 }
 
 void set_idle(RegistrationForm* form, int32_t check) {
-    set_line(form, 0, kNameHint);
+    const NameHint hint = name_hint(form);
+    set_line(form, 0, hint.text);
     set_line(form, 1, kPasswordHint);
-    set_line(form, 2, verdict(check));
+    set_line(form, 2, verdict(check, hint));
     set_line(form, 3, "");
     form->status_count = 3;
     form->status_bright = -1;
@@ -237,9 +254,10 @@ void set_sending(RegistrationForm* form) {
 void registration_form_init(RegistrationForm* form) {
     if (form == nullptr)
         return;
-    std::memset(form, 0, sizeof *form);
+    *form = {};
     form->side = registration_side::core;
     form->status_bright = -1;
+    form->name_max = kRegistrationNameMax;
     set_idle(form, registration_check::empty_name);
 }
 
