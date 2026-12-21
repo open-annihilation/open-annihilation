@@ -57,6 +57,9 @@ Target `oa-data-mutators`, alias `oa::data::mutators`, namespace
   `tdf_load_moveinfo_and_canbuild`, then records `canonical_loadout` on
   the match. A resume plays the saved loadout, or no mutators when the
   account is absent or the blob is empty.
+- `mutator_run_refusal` is why a run cannot be played, as one line both
+  match starts print, and `mutators_in_play` writes a loadout as the
+  `id version` entries a match start names after `mutators in play:`.
 - `hold_narrow_fields` holds a number the run changed at the end of the
   range its field stores. See [Held values](#held-values).
 - `integrity_issues` walks one state of the documents and reports every

@@ -14,6 +14,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace oa::data::mutators {
@@ -28,6 +29,18 @@ enum class Phase : uint8_t {
     hooks,     ///< that mutator's units, weapons, features, sides, tables, then menus hooks
     integrity, ///< the check that follows the last hook
 };
+
+/// The word a log line and a refusal use for a phase.
+///
+/// @param phase the phase
+/// @return its name
+[[nodiscard]] std::string_view phase_word(Phase phase) noexcept;
+
+/// One line, with breaks turned into spaces.
+///
+/// @param text the text
+/// @return the text on one line
+[[nodiscard]] std::string one_line(std::string text);
 
 /// Which collection a change belongs to.
 enum class Collection : uint8_t {

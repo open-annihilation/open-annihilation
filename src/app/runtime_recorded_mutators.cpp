@@ -120,7 +120,7 @@ std::string Runtime::recorded_mutators_refusal(
     // those packages are looked up. N05's saves ask the same question here.
     if (options_.no_mutators && !parsed->entries.empty()) {
         std::cerr << "open-annihilation: mutators: --no-mutators refused the recorded "
-                  << mutator_names(*parsed) << '\n';
+                  << mutators::mutators_in_play(*parsed) << '\n';
         return std::string(oa::data::languages::interface_text(kPlayedNone));
     }
     const fs::path folder =

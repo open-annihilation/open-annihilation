@@ -10,6 +10,7 @@
 #include "oa/app/runtime.hpp"
 #include "oa/base/sha256.hpp"
 #include "oa/data/mutators/choice.hpp"
+#include "oa/data/mutators/journal.hpp"
 #include "oa/data/mutators/loadout.hpp"
 #include "oa/data/mutators/pipeline.hpp"
 
@@ -20,17 +21,7 @@
 
 namespace oa::app {
 
-/// One line, with breaks turned into spaces.
-///
-/// @param text the text
-/// @return the text on one line
-inline std::string one_line(std::string text) {
-    for (char& byte : text) {
-        if (byte == '\n' || byte == '\r')
-            byte = ' ';
-    }
-    return text;
-}
+using oa::data::mutators::one_line;
 
 /// The first count of a digest's hexadecimal digits.
 ///

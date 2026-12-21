@@ -12,35 +12,6 @@
 
 namespace oa::kingdoms::app {
 
-namespace {
-
-/// Why a run cannot be played, as one line the match start can return.
-std::string mutator_reason(const oa::data::mutators::MatchMutatorRun& run) {
-    namespace mut = oa::data::mutators;
-    if (run.stop == mut::MatchMutatorStop::release_failed)
-        return "the mutator layer could not be released";
-    if (!run.result.refusal.empty())
-        return run.result.refusal;
-    // The run lists one outcome per judged mutator. Another length has no
-    // slot this reason can name.
-    if (run.result.mutators.size() != run.judged.size())
-        return "the mutators did not apply";
-    const std::size_t count = run.judged.size();
-    for (std::size_t index = 0; index != count; ++index) {
-        if (run.result.mutators[index].outcome == mut::Outcome::applied)
-            continue;
-        const std::string& id = run.judged[index].manifest.id.empty()
-                                    ? run.result.mutators[index].id
-                                    : run.judged[index].manifest.id;
-        if (run.result.mutators[index].message.empty())
-            return id + " did not apply";
-        return id + ": " + run.result.mutators[index].message;
-    }
-    return "the mutators did not apply";
-}
-
-} // namespace
-
 namespace match_calls {
 
 std::string mount_match_mutators(
@@ -109,7 +80,7 @@ std::string mount_match_mutators(
     if (!run.ok) {
         if (store.mutator_layer_mounted())
             static_cast<void>(store.unmount_mutator_layer());
-        return mutator_reason(run);
+        return mut::mutator_run_refusal(run);
     }
     setup.mutator_loadout = run.canonical;
     mounted = store.mutator_layer_mounted();

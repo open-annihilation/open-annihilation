@@ -868,6 +868,18 @@ base::sha256::Digest fold_sim_hash(
     return base::sha256::finish(hasher);
 }
 
+std::string mutators_in_play(const Loadout& loadout) {
+    std::string text;
+    for (const LoadoutEntry& entry : loadout.entries) {
+        if (!text.empty())
+            text += ", ";
+        text += entry.id;
+        text += ' ';
+        text += entry.version;
+    }
+    return text;
+}
+
 std::string option_text(const LoadoutOption& option) {
     switch (option_kind(option)) {
     case OptionKind::boolean:

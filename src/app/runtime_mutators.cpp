@@ -46,30 +46,6 @@ static_assert(mutators::unit_sync_limit == oa::ui::frontend_multiplayer::kMaxSyn
 
 namespace {
 
-/// The phase word a log line uses.
-///
-/// @param phase the phase
-/// @return its name
-const char* phase_name(mutators::Phase phase) {
-    switch (phase) {
-    case mutators::Phase::loadout:
-        return "loadout";
-    case mutators::Phase::manifest:
-        return "manifest";
-    case mutators::Phase::plan:
-        return "plan";
-    case mutators::Phase::files:
-        return "files";
-    case mutators::Phase::rules:
-        return "rules";
-    case mutators::Phase::hooks:
-        return "hooks";
-    case mutators::Phase::integrity:
-        return "integrity";
-    }
-    return "loadout";
-}
-
 /// The seed every machine shares for one mod and one mutator list.
 ///
 /// The first eight bytes, little-endian, of the SHA-256 of the simulation
@@ -114,50 +90,6 @@ oa::formats::oamut::ClashMode clash_default_of(const std::map<std::string, std::
     const auto stored = values.find(std::string{mutators::clash_default_preference});
     return stored == values.end() ? mutators::clash_setting_default
                                   : mutators::clash_from_setting(stored->second);
-}
-
-/// Why a result cannot be played.
-///
-/// A refusal is that text. Otherwise the mutator `first_blocking` names,
-/// by its manifest name and its id, with that mutator's own reason. A
-/// mutator that failed alone is not named while another failure stops the
-/// start. When nothing else stops it, the first mutator that did not apply
-/// is named.
-///
-/// @param chosen the mutators, in the order they were run
-/// @param result the pipeline's result
-/// @return the reason
-std::string failure_text(
-    const std::vector<mutators::ResolvedMutator>& chosen, const mutators::PipelineResult& result
-) {
-    if (!result.refusal.empty())
-        return one_line(result.refusal);
-    std::vector<mutators::PipelineMutator> listed;
-    listed.reserve(chosen.size());
-    for (const mutators::ResolvedMutator& one : chosen) {
-        mutators::PipelineMutator item;
-        item.manifest = one.manifest;
-        listed.push_back(std::move(item));
-    }
-    const auto named = [&](std::size_t index) {
-        const mutators::MutatorResult& one = result.mutators[index];
-        std::string shown = one.id;
-        std::string id = one.id;
-        if (index < chosen.size()) {
-            id = chosen[index].manifest.id;
-            if (!chosen[index].manifest.name.empty())
-                shown = chosen[index].manifest.name;
-        }
-        return shown + " (" + id + "): " + phase_name(one.phase) + ": " + one_line(one.message);
-    };
-    const std::optional<std::size_t> stopper = mutators::first_blocking(result, listed);
-    if (stopper.has_value() && *stopper < result.mutators.size())
-        return named(*stopper);
-    for (std::size_t index = 0; index < result.mutators.size(); ++index) {
-        if (result.mutators[index].outcome != mutators::Outcome::applied)
-            return named(index);
-    }
-    return "the mutators did not apply";
 }
 
 const char* outcome_word(mutators::Outcome outcome);
@@ -288,8 +220,8 @@ void log_applied(
         std::string message = one_line(one.message);
         if (message.empty())
             message = outcome_word(one.outcome);
-        std::cerr << "open-annihilation: mutator " << one.id << ": " << phase_name(one.phase)
-                  << ": " << message << '\n';
+        std::cerr << "open-annihilation: mutator " << one.id << ": "
+                  << mutators::phase_word(one.phase) << ": " << message << '\n';
     }
 }
 
@@ -519,7 +451,9 @@ void Runtime::apply_match_mutators(const MatchBootstrap& bootstrap) {
     mutator_start_setup_.reset();
     if (options_.no_mutators) {
         if (mutator_state_ != nullptr && !mutator_state_->chosen.empty()) {
-            note_mutators_refused(mutator_names(mutators::loadout_of(mutator_state_->chosen)));
+            note_mutators_refused(
+                mutators::mutators_in_play(mutators::loadout_of(mutator_state_->chosen))
+            );
         }
         return;
     }
@@ -579,9 +513,7 @@ void Runtime::apply_match_mutators(const MatchBootstrap& bootstrap) {
         mutators::run_match_mutators(assets_, listed, prepare, hooks, false);
     if (!run.ok) {
         const bool release_failed = run.stop == mutators::MatchMutatorStop::release_failed;
-        const std::string reason = release_failed
-                                       ? std::string("the mutator layer could not be released")
-                                       : failure_text(run.judged, run.result);
+        const std::string reason = mutators::mutator_run_refusal(run);
         if (!release_failed)
             remember_mutator_start_stops(pending_setup, stops_of(run.judged, run.result));
         release_match_mutators();
@@ -606,7 +538,8 @@ void Runtime::apply_match_mutators(const MatchBootstrap& bootstrap) {
     arm_mutator_sentinel(pending_setup, run.applied);
     // The applied line above names the same mutators and then the files
     // they changed. This line is the one a crash report can quote.
-    std::cerr << "open-annihilation: mutators in play: " << mutator_names(run.applied) << '\n';
+    std::cerr << "open-annihilation: mutators in play: " << mutators::mutators_in_play(run.applied)
+              << '\n';
     try {
         const oa::base::sha256::Digest layer =
             mutators::layer_digest(mutator_state_->result->layer, [this](std::string_view path) {
@@ -660,7 +593,10 @@ Runtime::mutator_pipeline_input(const std::vector<mutators::ResolvedMutator>& ch
 std::string Runtime::mutator_failure_text(
     const std::vector<mutators::ResolvedMutator>& chosen, const mutators::PipelineResult& result
 ) {
-    return failure_text(chosen, result);
+    mutators::MatchMutatorRun run;
+    run.result = result;
+    run.judged = chosen;
+    return mutators::mutator_run_refusal(run);
 }
 
 void Runtime::release_match_mutators() noexcept {

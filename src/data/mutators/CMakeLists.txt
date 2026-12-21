@@ -213,6 +213,10 @@ if(BUILD_TESTING)
   add_test(NAME data-mutators-weapon-ids COMMAND oa-data-mutators-weapon-ids-test)
   set_tests_properties(data-mutators-weapon-ids PROPERTIES TIMEOUT 30)
 
+  add_executable(oa-data-mutators-match-apply-test tests/match_apply_test.cpp)
+  target_link_libraries(oa-data-mutators-match-apply-test PRIVATE oa-data-mutators oa-test-support)
+  add_test(NAME data-mutators-match-apply COMMAND oa-data-mutators-match-apply-test)
+
   add_executable(oa-data-mutators-verdicts-test tests/verdicts_test.cpp)
   target_link_libraries(oa-data-mutators-verdicts-test PRIVATE oa-data-mutators oa-test-support)
   add_test(NAME data-mutators-verdicts COMMAND oa-data-mutators-verdicts-test)

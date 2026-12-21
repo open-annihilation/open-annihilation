@@ -7,6 +7,7 @@
 
 #include "oa/data/mutators/loadout.hpp"
 
+#include <string>
 #include <utility>
 
 namespace oa::data::mutators {
@@ -112,6 +113,20 @@ bool run_is_blocking(const PipelineResult& result, const PipelineInput& input) {
     return first_blocking(result, input.mutators).has_value();
 }
 
+/// One mutator as a refusal names it: its manifest name, or its id when
+/// the manifest names none, then its id, its phase and its message.
+///
+/// @param run the run that cannot be played
+/// @param index the mutator's slot in the judged list
+/// @return that mutator's line
+std::string refusal_named(const MatchMutatorRun& run, std::size_t index) {
+    const MutatorResult& one = run.result.mutators[index];
+    const std::string& shown =
+        run.judged[index].manifest.name.empty() ? one.id : run.judged[index].manifest.name;
+    return shown + " (" + run.judged[index].manifest.id +
+           "): " + std::string{phase_word(one.phase)} + ": " + one_line(one.message);
+}
+
 } // namespace
 
 MatchMutatorRun run_match_mutators(
@@ -196,6 +211,32 @@ MatchMutatorRun run_match_mutators(
     run.result = std::move(result);
     remember_judged(run, chosen);
     return run;
+}
+
+std::string mutator_run_refusal(const MatchMutatorRun& run) {
+    if (run.stop == MatchMutatorStop::release_failed)
+        return "the mutator layer could not be released";
+    if (!run.result.refusal.empty())
+        return one_line(run.result.refusal);
+    // The result lists one outcome per judged mutator. Another length has
+    // no slot this text can name.
+    if (run.result.mutators.size() != run.judged.size())
+        return "the mutators did not apply";
+    std::vector<PipelineMutator> listed;
+    listed.reserve(run.judged.size());
+    for (const ResolvedMutator& one : run.judged) {
+        PipelineMutator item;
+        item.manifest = one.manifest;
+        listed.push_back(std::move(item));
+    }
+    const std::optional<std::size_t> stopper = first_blocking(run.result, listed);
+    if (stopper.has_value() && *stopper < run.result.mutators.size())
+        return refusal_named(run, *stopper);
+    for (std::size_t index = 0; index < run.result.mutators.size(); ++index) {
+        if (run.result.mutators[index].outcome != Outcome::applied)
+            return refusal_named(run, index);
+    }
+    return "the mutators did not apply";
 }
 
 } // namespace oa::data::mutators

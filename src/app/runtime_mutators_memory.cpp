@@ -50,18 +50,6 @@ void Runtime::destroy_mutator_memory(MutatorMemory* memory) noexcept {
     delete memory;
 }
 
-std::string Runtime::mutator_names(const mutators::Loadout& loadout) {
-    std::string names;
-    for (const mutators::LoadoutEntry& entry : loadout.entries) {
-        if (!names.empty())
-            names += ", ";
-        names += entry.id;
-        names += ' ';
-        names += entry.version;
-    }
-    return names;
-}
-
 std::string Runtime::mutator_list_text(const std::vector<std::string>& names) {
     std::string joined;
     for (const std::string& name : names) {
@@ -132,7 +120,7 @@ void Runtime::start_with_mutators(
 ) {
     const mutators::Loadout loadout = mutators::loadout_of(chosen);
     if (options_.no_mutators) {
-        note_mutators_refused(mutator_names(loadout));
+        note_mutators_refused(mutators::mutators_in_play(loadout));
         mutator_setup_.reset();
         choose_match_mutators({});
         return;
@@ -182,7 +170,7 @@ void Runtime::open_mutator_sentinel() {
                              "mutators could not be read\n";
             } else {
                 std::cerr << "open-annihilation: mutators: the last game ended in a crash with "
-                          << mutator_names(leftover->loadout) << '\n';
+                          << mutators::mutators_in_play(leftover->loadout) << '\n';
             }
             made->sentinel.clear();
         }

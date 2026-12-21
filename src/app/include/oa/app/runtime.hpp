@@ -9165,12 +9165,6 @@ class Runtime final : public menu::Host,
     /// @param named the list, as it was named
     void note_mutators_refused(std::string_view named);
 
-    /// The mutators of a loadout, as a log line names them.
-    ///
-    /// @param loadout the loadout
-    /// @return `<id> <version>`, joined by commas
-    [[nodiscard]] static std::string mutator_names(const oa::data::mutators::Loadout& loadout);
-
     /// Joins mutators as a command line or a launch file named them.
     ///
     /// @param names `--mutator` values, or a launch file's items

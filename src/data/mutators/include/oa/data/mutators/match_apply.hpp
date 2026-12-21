@@ -97,4 +97,19 @@ struct MatchMutatorRun {
     bool drop_mounted = true
 );
 
+/// Why a run cannot be played, as one line of text.
+///
+/// A run that could not release its layer is `the mutator layer could not
+/// be released`. A refused list is its refusal, with line breaks turned
+/// into spaces. A result whose outcomes cannot be paired with the judged
+/// list, and a run where every mutator applied, is `the mutators did not
+/// apply`. Otherwise the mutator `first_blocking` names, or the first
+/// mutator that did not apply when none stops the start, is written as
+/// `Name (id): phase: message`, the name the manifest gives or the id
+/// when it gives none, and the message on one line.
+///
+/// @param run the run that cannot be played
+/// @return the reason, on one line
+[[nodiscard]] std::string mutator_run_refusal(const MatchMutatorRun& run);
+
 } // namespace oa::data::mutators
