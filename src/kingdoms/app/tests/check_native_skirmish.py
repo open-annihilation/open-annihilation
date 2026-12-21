@@ -936,8 +936,8 @@ def custom_key(command):
     escape = key(27, 41)
     move = key(109, 16)
     bind = key(98, 5)
-    # Gear, then Controls, then two tabs to Edit keys, then Space.
-    open_entry = click(135, 121) + tab * 2 + space
+    # Gear, then Controls, then one tab to Kingdoms key bindings, then Space.
+    open_entry = click(135, 121) + tab + space
     change = [None, click(612, 82), open_entry, move, bind, enter, None]
     with tempfile.TemporaryDirectory() as folder:
         player = Path(folder) / "player"

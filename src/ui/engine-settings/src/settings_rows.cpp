@@ -2725,6 +2725,8 @@ std::string key_layout_value(const SettingsModel& model) {
 }
 
 /// Returns Key layout's hint, with Cmd or Ctrl in place of {primary}.
+/// The dialog shows this row as its card, whose own words say where the
+/// layout applies, so no game needs a different hint here.
 std::string key_layout_hint(const SettingsModel& model, std::size_t line) {
     if (line != 0)
         return {};

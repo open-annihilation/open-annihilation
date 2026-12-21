@@ -135,6 +135,9 @@ void SettingsDialog::open(
         devices.pad
     );
     dialog_.game_controls = hooks.game_controls;
+    // This dialog always shows Kingdoms, which keeps its own keys: the
+    // key layout card must not say the layout applies to it.
+    dialog_.kingdoms_key_bindings = true;
     dialog_.library_link = hooks.read_packages != nullptr;
     if (request.files != nullptr)
         dialog_.user_folder = oa::platform::path_to_utf8(*request.files / "Kingdoms");

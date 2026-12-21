@@ -244,15 +244,21 @@ KeyCard key_card(
     card.card = {sized.content_left, top, sized.content_width, 0};
     const int32_t right = card.card.x + card.card.width - inset;
 
-    // The buttons: Change layout… only where the Library can open.
-    card.edit_caption = std::string(geometry::shown_text(edit_keys_text));
+    // The buttons: Change layout… only where the Library can open, and
+    // never while Kingdoms is shown, whose own key bindings page the
+    // other button opens instead of the key editor.
+    card.edit_caption = std::string(
+        geometry::shown_text(
+            dialog.kingdoms_key_bindings ? kingdoms_key_bindings_text : edit_keys_text
+        )
+    );
     const int32_t button_height = metrics.control_height;
     const auto button_width = [&](const std::string& caption) {
         return std::max(regular(caption) + 4 * metrics.space, 2 * metrics.control_height);
     };
     const int32_t edit_width = button_width(card.edit_caption);
     int32_t change_width = 0;
-    if (dialog.library_link) {
+    if (dialog.library_link && !dialog.kingdoms_key_bindings) {
         card.change_caption = std::string(geometry::shown_text(change_layout_text));
         change_width = button_width(card.change_caption);
     }
@@ -301,15 +307,22 @@ KeyCard key_card(
         }
     }
     y += kLineGap;
+    // While Kingdoms is shown the layout applies to Total Annihilation
+    // only and the keys shortcut is not named, because it does not work
+    // in that game.
     const std::string applies =
-        dialog.key_layout_mod_only && !dialog.played_mod.empty()
+        dialog.kingdoms_key_bindings
+            ? std::string(geometry::shown_text(applies_to_total_annihilation_text))
+        : dialog.key_layout_mod_only && !dialog.played_mod.empty()
             ? geometry::filled(applies_with_mod_text, {{"mod", dialog.played_mod}})
             : std::string(geometry::shown_text(applies_everywhere_text));
     const std::string shown_keys =
-        geometry::filled(keys_in_match_text, {{"primary", dialog.primary_modifier}});
+        dialog.kingdoms_key_bindings
+            ? std::string{}
+            : " " + geometry::filled(keys_in_match_text, {{"primary", dialog.primary_modifier}});
     add_wrapped(
         card.lines,
-        applies + " " + shown_keys,
+        applies + shown_keys,
         DialogFont::small,
         kit::colour::text_secondary,
         small,

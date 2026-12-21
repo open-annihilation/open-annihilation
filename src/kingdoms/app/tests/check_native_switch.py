@@ -260,9 +260,9 @@ def saved_settings(game):
     left = tap("key", "left")
     # Tab from the section entry to the first Graphics row.
     renderer = graphics + tab
-    # Pass the key layout's two buttons, show shortcuts, adjust both volumes,
+    # Pass the key layout's one button, show shortcuts, adjust both volumes,
     # and silence the music and spoken acknowledgements.
-    sound = controls + tab * 3 + right + tab + right + tab + left + tab + left + tab + left
+    sound = controls + tab * 2 + right + tab + right + tab + left + tab + left + tab + left
     # The renderer is the choice both games share, and the unit limit is
     # Total Annihilation's own.
     other = '"open-annihilation.unit-limit" "1000"'
@@ -281,7 +281,7 @@ def saved_settings(game):
         page_down = key(1073741902, 78)
         page_up = key(1073741899, 75)
         check(command, "keyboard navigation in Controls",
-              [back_tab, space, controls, space, page_down, page_up, controls + tab * 8 + left,
+              [back_tab, space, controls, space, page_down, page_up, controls + tab * 7 + left,
                click(518, 377)],
               None, "OA screen oa_settings", "OA screen mainmenu1", preferences_file=prefs)
         check(command, "accept controls and graphics",
@@ -526,6 +526,38 @@ def one_dialog(game):
     print("Settings is one dialog from mainmenu1 and f2menuskirmish")
 
 
+def kingdoms_keys(game):
+    """Settings' Controls card offers Kingdoms' own key bindings page."""
+    from battle_steps import check, click
+
+    command = [game, "--game", "kingdoms", "--headless-check", "--skip-intro", "--mute"]
+    gear = dialog_steps()[0]
+    controls = click(135, 121)
+    aside = [dict(kind="pointer_move", x=5, y=5)]
+    taken = []
+    check(command, "Settings Controls with Kingdoms keys", [*gear, controls, aside, []],
+          None, "OA screen oa_settings", snapshot=True, pictures=taken)
+    header = b"P6\n640 480\n255\n"
+    if not taken or not taken[0].startswith(header):
+        sys.exit("No 640x480 picture of Settings Controls")
+    # The card's words in the picture: where the layout applies and the
+    # button's caption, hashed as a region of the snapshot.
+    from check_native_start import region_digest
+
+    box = (270, 195, 280, 55)
+    digest = region_digest(taken[0], 640, *box)
+    expected = "8c6ac60e294aee12aec712cb1d8a8c3537e3b4670313da71a78afb4b14b824fd"
+    if digest != expected:
+        sys.exit(f"Settings Controls card at {box} has digest {digest}, expected {expected}")
+    tab = tap("key", "tab")
+    space = tap("key", "space")
+    # One tab from the section entry reaches the card's one button.
+    check(command, "Kingdoms key bindings from Settings",
+          [*gear, controls + tab + space, []],
+          None, "OA screen oa_settings", "Options page keybindings")
+    print("Settings Controls offers Kingdoms' own key bindings page")
+
+
 def shared_choices(game):
     """Choose a language on both menus, then find it and the left hand in Total Annihilation."""
     import threading
@@ -640,6 +672,7 @@ def main():
         skirmish(sys.argv[1])
         saved_settings(sys.argv[1])
         one_dialog(sys.argv[1])
+        kingdoms_keys(sys.argv[1])
     else:
         shared_choices(sys.argv[1])
     demo = os.environ.get("OA_KINGDOMS_DEMO_DIR")

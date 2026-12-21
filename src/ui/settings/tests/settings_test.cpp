@@ -973,9 +973,22 @@ void test_library_links_and_the_last_page() {
         const auto control = oa::test::overlay_control(overlay, name);
         return control && control->checked;
     };
+    // Controls has no Library link for its key layout while Kingdoms is
+    // shown: its one button opens Kingdoms' own key bindings page.
+    {
+        Overlay overlay;
+        overlay.open_menu("mainmenu1");
+        OA_CHECK(overlay.open_settings());
+        const oa::test::OverlayPointer pointer{overlay};
+        OA_CHECK(pointer.press("settings.nav.controls"));
+        OA_CHECK(!oa::test::overlay_control(overlay, "settings.key-layout.change"));
+        const auto edit = oa::test::overlay_control(overlay, "settings.key-layout.edit");
+        OA_CHECK(edit && edit->text == "Kingdoms key bindings…");
+        OA_CHECK(pointer.press("settings.key-layout.edit"));
+        OA_CHECK(overlay.take_key_bindings_request());
+    }
     for (const auto& [section, link, tab] :
-         {std::array{"settings.nav.controls", "settings.key-layout.change", "library.tab.keys"},
-          {"settings.nav.language", "settings.more-in-library", "library.tab.languages"},
+         {std::array{"settings.nav.language", "settings.more-in-library", "library.tab.languages"},
           {"settings.nav.downloads", "settings.registries-in-library", "library.tab.registries"}}) {
         Overlay overlay;
         overlay.open_menu("mainmenu1");

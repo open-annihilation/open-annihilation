@@ -384,6 +384,8 @@ void room_after_wait(RoomChoice choice) {
     // The side change opened the panel again. The pointer stays on the side cell.
     OA_CHECK(run.menu->pointer_x() == 231 && run.menu->pointer_y() == 93);
     // Toggle Show on buttons, cancel, then reopen the same page to check the saved choice.
+    // Its switch is at (524, 273), under the key layout card; the card's own
+    // button sits at the point this test used before the card changed.
     const auto settings = [&] {
         click(500, 434);
         OA_CHECK(run.overlay.modal() && std::string_view(run.overlay.screen().id) == "oa_settings");
@@ -397,13 +399,13 @@ void room_after_wait(RoomChoice choice) {
     };
     settings();
     OA_CHECK(!show_keys());
-    click(524, 237);
+    click(524, 273);
     OA_CHECK(show_keys());
     click(454, 377);
     OA_CHECK(!run.overlay.modal());
     settings();
     OA_CHECK(!show_keys());
-    click(524, 237);
+    click(524, 273);
     click(518, 377);
     OA_CHECK(!run.overlay.modal());
     settings();
