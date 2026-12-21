@@ -2200,26 +2200,1108 @@ void check_stream_bounds() {
 
 } // namespace
 
+// Reference cases, generated: set wmmynrzvmz, 8 cases. Do not edit by hand.
+enum ClipLineBuffer : int8_t { clip_line_dst, clip_line_out };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct ClipLineRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct ClipLineCase {
+    const char* name{};
+    ClipLineRef dst_arg{};
+    int32_t x{};
+    int32_t y{};
+    int32_t end_x{};
+    int32_t end_y{};
+    int32_t dst_width{};
+    int32_t dst_height{};
+    int32_t dst_pitch{};
+    ClipLineRef dst_pixels{};
+    int32_t result{};
+};
+
+inline constexpr ClipLineCase clip_line_cases[] = {
+    {"left to bottom", {clip_line_dst, 0}, -2, 2, 6, 10, 8, 6, 12, {clip_line_out, 0}, 2},
+    {"outside", {clip_line_dst, 0}, 10, 0, 9, 3, 8, 6, 12, {clip_line_out, 0}, 0},
+    {"shallow", {clip_line_dst, 0}, 1, 1, 7, 4, 8, 6, 12, {clip_line_out, 0}, 1},
+    {"steep", {clip_line_dst, 0}, 7, 0, 5, 5, 8, 6, 12, {clip_line_out, 0}, 1},
+    {"vertical", {clip_line_dst, 0}, 3, 4, 3, 1, 8, 6, 12, {clip_line_out, 0}, 1},
+    {"horizontal", {clip_line_dst, 0}, 6, 3, 2, 3, 8, 6, 12, {clip_line_out, 0}, 1},
+    {"both left reversed", {clip_line_dst, 0}, -1, 1, -5, 3, 8, 6, 12, {clip_line_out, 0}, 0},
+    {"start on right edge", {clip_line_dst, 0}, 8, 1, 9, 3, 8, 6, 12, {clip_line_out, 0}, 0},
+};
+// End of reference cases wmmynrzvmz.
+
+// Reference cases, generated: set thwvyjhxsn, 11 cases. Do not edit by hand.
+enum ClipSegmentBuffer : int8_t { clip_segment_extent, clip_segment_area };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct ClipSegmentRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct ClipSegmentCase {
+    const char* name{};
+    ClipSegmentRef area_arg{};
+    ClipSegmentRef esi{};
+    uint16_t extent_width{};
+    uint16_t extent_height{};
+    int32_t area_x1{};
+    int32_t area_y1{};
+    int32_t area_x2{};
+    int32_t area_y2{};
+    int32_t result{};
+    /// Index into clip_segment_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+
+inline constexpr ClipSegmentCase clip_segment_cases[] = {
+    {"left to bottom",
+     {clip_segment_area, 0},
+     {clip_segment_extent, 0},
+     8u,
+     6u,
+     -2,
+     2,
+     6,
+     10,
+     2,
+     0,
+     7},
+    {"outside", {clip_segment_area, 0}, {clip_segment_extent, 0}, 8u, 6u, 10, 0, 9, 3, 0, 7, 0},
+    {"shallow", {clip_segment_area, 0}, {clip_segment_extent, 0}, 8u, 6u, 1, 1, 7, 4, 1, 7, 0},
+    {"steep", {clip_segment_area, 0}, {clip_segment_extent, 0}, 8u, 6u, 7, 0, 5, 5, 1, 7, 0},
+    {"vertical", {clip_segment_area, 0}, {clip_segment_extent, 0}, 8u, 6u, 3, 4, 3, 1, 1, 7, 0},
+    {"horizontal", {clip_segment_area, 0}, {clip_segment_extent, 0}, 8u, 6u, 6, 3, 2, 3, 1, 7, 0},
+    {"low word negative",
+     {clip_segment_area, 0},
+     {clip_segment_extent, 0},
+     8u,
+     6u,
+     0,
+     1,
+     1,
+     32768,
+     0,
+     7,
+     0},
+    {"right to left clips",
+     {clip_segment_area, 0},
+     {clip_segment_extent, 0},
+     8u,
+     6u,
+     10,
+     1,
+     2,
+     3,
+     1,
+     7,
+     1},
+    {"end on left edge from below",
+     {clip_segment_area, 0},
+     {clip_segment_extent, 0},
+     8u,
+     6u,
+     2,
+     9,
+     0,
+     1,
+     1,
+     8,
+     2},
+    {"both above reversed",
+     {clip_segment_area, 0},
+     {clip_segment_extent, 0},
+     8u,
+     6u,
+     1,
+     -2,
+     3,
+     -4,
+     0,
+     10,
+     0},
+    {"vertical to bottom edge",
+     {clip_segment_area, 0},
+     {clip_segment_extent, 0},
+     8u,
+     6u,
+     0,
+     1,
+     0,
+     9,
+     2,
+     10,
+     1},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct ClipSegmentChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr ClipSegmentChange clip_segment_changes[] = {
+    {clip_segment_area, 0, 0x00},
+    {clip_segment_area, 1, 0x00},
+    {clip_segment_area, 2, 0x00},
+    {clip_segment_area, 3, 0x00},
+    {clip_segment_area, 4, 0x04},
+    {clip_segment_area, 8, 0x01},
+    {clip_segment_area, 12, 0x05},
+    {clip_segment_area, 0, 0x07},
+    {clip_segment_area, 0, 0x01},
+    {clip_segment_area, 4, 0x05},
+    {clip_segment_area, 12, 0x05},
+};
+// End of reference cases thwvyjhxsn.
+
+// Reference cases, generated: set jktzqvwwvn, 6 cases. Do not edit by hand.
+enum FillLineBuffer : int8_t { fill_line_dst, fill_line_out };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct FillLineRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct FillLineCase {
+    const char* name{};
+    FillLineRef dst_arg{};
+    int32_t x{};
+    int32_t y{};
+    int32_t end_x{};
+    int32_t end_y{};
+    uint8_t ink{};
+    int32_t dst_width{};
+    int32_t dst_height{};
+    int32_t dst_pitch{};
+    FillLineRef dst_pixels{};
+    /// Index into fill_line_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+
+inline constexpr FillLineCase fill_line_cases[] = {
+    {"left to bottom", {fill_line_dst, 0}, -2, 2, 6, 10, 182u, 8, 6, 12, {fill_line_out, 0}, 0, 2},
+    {"outside", {fill_line_dst, 0}, 10, 0, 9, 3, 182u, 8, 6, 12, {fill_line_out, 0}, 2, 0},
+    {"shallow", {fill_line_dst, 0}, 1, 1, 7, 4, 182u, 8, 6, 12, {fill_line_out, 0}, 2, 7},
+    {"steep", {fill_line_dst, 0}, 7, 0, 5, 5, 182u, 8, 6, 12, {fill_line_out, 0}, 9, 6},
+    {"vertical", {fill_line_dst, 0}, 3, 4, 3, 1, 182u, 8, 6, 12, {fill_line_out, 0}, 15, 4},
+    {"horizontal", {fill_line_dst, 0}, 6, 3, 2, 3, 182u, 8, 6, 12, {fill_line_out, 0}, 19, 5},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct FillLineChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr FillLineChange fill_line_changes[] = {
+    {fill_line_out, 48, 0xb6}, {fill_line_out, 61, 0xb6}, {fill_line_out, 13, 0xb6},
+    {fill_line_out, 26, 0xb6}, {fill_line_out, 27, 0xb6}, {fill_line_out, 40, 0xb6},
+    {fill_line_out, 41, 0xb6}, {fill_line_out, 54, 0xb6}, {fill_line_out, 55, 0xb6},
+    {fill_line_out, 7, 0xb6},  {fill_line_out, 19, 0xb6}, {fill_line_out, 30, 0xb6},
+    {fill_line_out, 42, 0xb6}, {fill_line_out, 53, 0xb6}, {fill_line_out, 65, 0xb6},
+    {fill_line_out, 15, 0xb6}, {fill_line_out, 27, 0xb6}, {fill_line_out, 39, 0xb6},
+    {fill_line_out, 51, 0xb6}, {fill_line_out, 38, 0xb6}, {fill_line_out, 39, 0xb6},
+    {fill_line_out, 40, 0xb6}, {fill_line_out, 41, 0xb6}, {fill_line_out, 42, 0xb6},
+};
+// End of reference cases jktzqvwwvn.
+
+// Reference cases, generated: set hkwnpmjwxx, 4 cases. Do not edit by hand.
+enum FillRectBuffer : int8_t { fill_rect_dst, fill_rect_out, fill_rect_area };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct FillRectRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct FillRectCase {
+    const char* name{};
+    FillRectRef dst_arg{};
+    FillRectRef area_arg{};
+    uint8_t ink{};
+    int32_t dst_width{};
+    int32_t dst_height{};
+    int32_t dst_pitch{};
+    FillRectRef dst_pixels{};
+    int32_t area_x1{};
+    int32_t area_y1{};
+    int32_t area_x2{};
+    int32_t area_y2{};
+    /// Index into fill_rect_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+
+inline constexpr FillRectCase fill_rect_cases[] = {
+    {"unaligned",
+     {fill_rect_dst, 0},
+     {fill_rect_area, 0},
+     182u,
+     8,
+     6,
+     12,
+     {fill_rect_out, 0},
+     1,
+     2,
+     5,
+     4,
+     0,
+     15},
+    {"aligned",
+     {fill_rect_dst, 0},
+     {fill_rect_area, 0},
+     182u,
+     8,
+     6,
+     12,
+     {fill_rect_out, 0},
+     0,
+     1,
+     7,
+     2,
+     15,
+     16},
+    {"inverted",
+     {fill_rect_dst, 0},
+     {fill_rect_area, 0},
+     182u,
+     8,
+     6,
+     12,
+     {fill_rect_out, 0},
+     2,
+     4,
+     5,
+     1,
+     31,
+     4},
+    {"single column",
+     {fill_rect_dst, 0},
+     {fill_rect_area, 0},
+     182u,
+     8,
+     6,
+     12,
+     {fill_rect_out, 0},
+     2,
+     1,
+     2,
+     3,
+     35,
+     3},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct FillRectChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr FillRectChange fill_rect_changes[] = {
+    {fill_rect_out, 25, 0xb6}, {fill_rect_out, 26, 0xb6}, {fill_rect_out, 27, 0xb6},
+    {fill_rect_out, 28, 0xb6}, {fill_rect_out, 29, 0xb6}, {fill_rect_out, 37, 0xb6},
+    {fill_rect_out, 38, 0xb6}, {fill_rect_out, 39, 0xb6}, {fill_rect_out, 40, 0xb6},
+    {fill_rect_out, 41, 0xb6}, {fill_rect_out, 49, 0xb6}, {fill_rect_out, 50, 0xb6},
+    {fill_rect_out, 51, 0xb6}, {fill_rect_out, 52, 0xb6}, {fill_rect_out, 53, 0xb6},
+    {fill_rect_out, 12, 0xb6}, {fill_rect_out, 13, 0xb6}, {fill_rect_out, 14, 0xb6},
+    {fill_rect_out, 15, 0xb6}, {fill_rect_out, 16, 0xb6}, {fill_rect_out, 17, 0xb6},
+    {fill_rect_out, 18, 0xb6}, {fill_rect_out, 19, 0xb6}, {fill_rect_out, 24, 0xb6},
+    {fill_rect_out, 25, 0xb6}, {fill_rect_out, 26, 0xb6}, {fill_rect_out, 27, 0xb6},
+    {fill_rect_out, 28, 0xb6}, {fill_rect_out, 29, 0xb6}, {fill_rect_out, 30, 0xb6},
+    {fill_rect_out, 31, 0xb6}, {fill_rect_out, 50, 0xb6}, {fill_rect_out, 51, 0xb6},
+    {fill_rect_out, 52, 0xb6}, {fill_rect_out, 53, 0xb6}, {fill_rect_out, 14, 0xb6},
+    {fill_rect_out, 26, 0xb6}, {fill_rect_out, 38, 0xb6},
+};
+// End of reference cases hkwnpmjwxx.
+
+// Reference cases, generated: set wsnwtqnhzh, 4 cases. Do not edit by hand.
+enum XorLineBuffer : int8_t { xor_line_bitmap, xor_line_out };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct XorLineRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct XorLineCase {
+    const char* name{};
+    int32_t x{};
+    int32_t y{};
+    int32_t end_x{};
+    int32_t end_y{};
+    uint8_t ink{};
+    XorLineRef edi{};
+    uint16_t bitmap_pitch{};
+    XorLineRef bitmap_pixels{};
+    /// Index into xor_line_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into xor_line_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr XorLineCase xor_line_cases[] = {
+    {"shallow", 1, 1, 7, 4, 182u, {xor_line_bitmap, 0}, 12u, {xor_line_out, 0}, 0, 7, 0, 1},
+    {"steep", 7, 0, 5, 5, 182u, {xor_line_bitmap, 0}, 12u, {xor_line_out, 0}, 7, 6, 1, 1},
+    {"vertical", 3, 4, 3, 1, 182u, {xor_line_bitmap, 0}, 12u, {xor_line_out, 0}, 13, 4, 2, 1},
+    {"horizontal", 6, 3, 2, 3, 182u, {xor_line_bitmap, 0}, 12u, {xor_line_out, 0}, 17, 5, 3, 1},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct XorLineChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr XorLineChange xor_line_changes[] = {
+    {xor_line_out, 13, 0x48}, {xor_line_out, 26, 0x6d}, {xor_line_out, 27, 0x5a},
+    {xor_line_out, 40, 0x7f}, {xor_line_out, 41, 0x6c}, {xor_line_out, 54, 0x01},
+    {xor_line_out, 55, 0x7e}, {xor_line_out, 7, 0x2e},  {xor_line_out, 19, 0xd2},
+    {xor_line_out, 30, 0xa9}, {xor_line_out, 42, 0x5d}, {xor_line_out, 53, 0x10},
+    {xor_line_out, 65, 0xc4}, {xor_line_out, 15, 0x96}, {xor_line_out, 27, 0x5a},
+    {xor_line_out, 39, 0x0e}, {xor_line_out, 51, 0x32}, {xor_line_out, 38, 0x11},
+    {xor_line_out, 39, 0x0e}, {xor_line_out, 40, 0x7f}, {xor_line_out, 41, 0x6c},
+    {xor_line_out, 42, 0x5d},
+};
+
+enum XorLineCalled : uint8_t { xor_line_calls_clip };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct XorLineCall {
+    XorLineCalled called{};
+    uint8_t argument_count{};
+    XorLineRef arguments[4]{};
+    XorLineRef result{};
+};
+
+inline constexpr XorLineCall xor_line_calls[] = {
+    {xor_line_calls_clip, 4, {{-1, 1}, {-1, 1}, {-1, 7}, {-1, 4}}, {-1, 1}},
+    {xor_line_calls_clip, 4, {{-1, 7}, {-1, 0}, {-1, 5}, {-1, 5}}, {-1, 1}},
+    {xor_line_calls_clip, 4, {{-1, 3}, {-1, 4}, {-1, 3}, {-1, 1}}, {-1, 1}},
+    {xor_line_calls_clip, 4, {{-1, 6}, {-1, 3}, {-1, 2}, {-1, 3}}, {-1, 1}},
+};
+// End of reference cases wsnwtqnhzh.
+
+// Reference cases, generated: set njygztpxnk, 3 cases. Do not edit by hand.
+enum XorRectBuffer : int8_t { xor_rect_bitmap, xor_rect_out, xor_rect_area };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct XorRectRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct XorRectCase {
+    const char* name{};
+    XorRectRef bitmap_arg{};
+    XorRectRef area_arg{};
+    uint8_t ink{};
+    uint16_t bitmap_pitch{};
+    XorRectRef bitmap_pixels{};
+    int32_t area_x1{};
+    int32_t area_y1{};
+    int32_t area_x2{};
+    int32_t area_y2{};
+    /// Index into xor_rect_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+
+inline constexpr XorRectCase xor_rect_cases[] = {
+    {"unaligned",
+     {xor_rect_bitmap, 0},
+     {xor_rect_area, 0},
+     182u,
+     12u,
+     {xor_rect_out, 0},
+     1,
+     2,
+     5,
+     4,
+     0,
+     15},
+    {"aligned",
+     {xor_rect_bitmap, 0},
+     {xor_rect_area, 0},
+     182u,
+     12u,
+     {xor_rect_out, 0},
+     0,
+     1,
+     7,
+     2,
+     15,
+     16},
+    {"inverted",
+     {xor_rect_bitmap, 0},
+     {xor_rect_area, 0},
+     182u,
+     12u,
+     {xor_rect_out, 0},
+     2,
+     4,
+     5,
+     1,
+     31,
+     4},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct XorRectChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr XorRectChange xor_rect_changes[] = {
+    {xor_rect_out, 25, 0x7c}, {xor_rect_out, 26, 0x6d}, {xor_rect_out, 27, 0x5a},
+    {xor_rect_out, 28, 0x4b}, {xor_rect_out, 29, 0xb8}, {xor_rect_out, 37, 0x20},
+    {xor_rect_out, 38, 0x11}, {xor_rect_out, 39, 0x0e}, {xor_rect_out, 40, 0x7f},
+    {xor_rect_out, 41, 0x6c}, {xor_rect_out, 49, 0xd4}, {xor_rect_out, 50, 0xc5},
+    {xor_rect_out, 51, 0x32}, {xor_rect_out, 52, 0x23}, {xor_rect_out, 53, 0x10},
+    {xor_rect_out, 12, 0x5b}, {xor_rect_out, 13, 0x48}, {xor_rect_out, 14, 0xb9},
+    {xor_rect_out, 15, 0x96}, {xor_rect_out, 16, 0x87}, {xor_rect_out, 17, 0xf4},
+    {xor_rect_out, 18, 0xe5}, {xor_rect_out, 19, 0xd2}, {xor_rect_out, 24, 0x0f},
+    {xor_rect_out, 25, 0x7c}, {xor_rect_out, 26, 0x6d}, {xor_rect_out, 27, 0x5a},
+    {xor_rect_out, 28, 0x4b}, {xor_rect_out, 29, 0xb8}, {xor_rect_out, 30, 0xa9},
+    {xor_rect_out, 31, 0x86}, {xor_rect_out, 50, 0xc5}, {xor_rect_out, 51, 0x32},
+    {xor_rect_out, 52, 0x23}, {xor_rect_out, 53, 0x10},
+};
+// End of reference cases njygztpxnk.
+
+// Reference cases, generated: set zqrtmyqrvx, 1 case. Do not edit by hand.
+enum OutlineBuffer : int8_t { outline_dst, outline_out, outline_area };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct OutlineRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct OutlineCase {
+    const char* name{};
+    OutlineRef dst_arg{};
+    OutlineRef area_arg{};
+    uint8_t ink{};
+    int32_t dst_width{};
+    int32_t dst_height{};
+    int32_t dst_pitch{};
+    OutlineRef dst_pixels{};
+    int32_t area_x1{};
+    int32_t area_y1{};
+    int32_t area_x2{};
+    int32_t area_y2{};
+    /// Index into outline_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr OutlineCase outline_cases[] = {
+    {"four edges",
+     {outline_dst, 0},
+     {outline_area, 0},
+     182u,
+     8,
+     6,
+     12,
+     {outline_out, 0},
+     2,
+     1,
+     6,
+     5,
+     0,
+     4},
+};
+
+enum OutlineCalled : uint8_t { outline_calls_edge };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct OutlineCall {
+    OutlineCalled called{};
+    uint8_t argument_count{};
+    OutlineRef arguments[6]{};
+    OutlineRef result{};
+};
+
+inline constexpr OutlineCall outline_calls[] = {
+    {outline_calls_edge,
+     6,
+     {{outline_dst, 0}, {-1, 2}, {-1, 1}, {-1, 6}, {-1, 1}, {-1, 182}},
+     {-1, 0}},
+    {outline_calls_edge,
+     6,
+     {{outline_dst, 0}, {-1, 2}, {-1, 5}, {-1, 6}, {-1, 5}, {-1, 182}},
+     {-1, 0}},
+    {outline_calls_edge,
+     6,
+     {{outline_dst, 0}, {-1, 2}, {-1, 1}, {-1, 2}, {-1, 5}, {-1, 182}},
+     {-1, 0}},
+    {outline_calls_edge,
+     6,
+     {{outline_dst, 0}, {-1, 6}, {-1, 1}, {-1, 6}, {-1, 5}, {-1, 182}},
+     {-1, 0}},
+};
+// End of reference cases zqrtmyqrvx.
+
+// Reference cases, generated: set ptrprpnyqr, 1 case. Do not edit by hand.
+enum XorOutlineBuffer : int8_t { xor_outline_bitmap, xor_outline_out, xor_outline_area };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct XorOutlineRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct XorOutlineCase {
+    const char* name{};
+    XorOutlineRef area_arg{};
+    uint8_t ink{};
+    XorOutlineRef edi{};
+    uint16_t bitmap_pitch{};
+    XorOutlineRef bitmap_pixels{};
+    int32_t area_x1{};
+    int32_t area_y1{};
+    int32_t area_x2{};
+    int32_t area_y2{};
+    /// Index into xor_outline_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr XorOutlineCase xor_outline_cases[] = {
+    {"corners once",
+     {xor_outline_area, 0},
+     182u,
+     {xor_outline_bitmap, 0},
+     12u,
+     {xor_outline_out, 0},
+     1,
+     1,
+     6,
+     4,
+     0,
+     4},
+};
+
+enum XorOutlineCalled : uint8_t { xor_outline_calls_edge };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct XorOutlineCall {
+    XorOutlineCalled called{};
+    uint8_t argument_count{};
+    XorOutlineRef arguments[5]{};
+    XorOutlineRef result{};
+};
+
+inline constexpr XorOutlineCall xor_outline_calls[] = {
+    {xor_outline_calls_edge, 5, {{-1, 1}, {-1, 1}, {-1, 6}, {-1, 1}, {-1, 182}}, {-1, 0}},
+    {xor_outline_calls_edge, 5, {{-1, 1}, {-1, 4}, {-1, 6}, {-1, 4}, {-1, 182}}, {-1, 0}},
+    {xor_outline_calls_edge, 5, {{-1, 1}, {-1, 2}, {-1, 1}, {-1, 3}, {-1, 182}}, {-1, 0}},
+    {xor_outline_calls_edge, 5, {{-1, 6}, {-1, 2}, {-1, 6}, {-1, 3}, {-1, 182}}, {-1, 0}},
+};
+// End of reference cases ptrprpnyqr.
+
+// Reference cases, generated: set ppkppptgrs, 7 cases. Do not edit by hand.
+enum RemapLineBuffer : int8_t { remap_line_dst, remap_line_out, remap_line_lut };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct RemapLineRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct RemapLineCase {
+    const char* name{};
+    RemapLineRef dst_arg{};
+    int32_t x{};
+    int32_t y{};
+    int32_t end_x{};
+    int32_t end_y{};
+    int32_t level{};
+    RemapLineRef lut_arg{};
+    int32_t dst_width{};
+    int32_t dst_height{};
+    int32_t dst_pitch{};
+    RemapLineRef dst_pixels{};
+    /// Index into remap_line_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+
+inline constexpr RemapLineCase remap_line_cases[] = {
+    {"shallow",
+     {remap_line_dst, 0},
+     1,
+     1,
+     7,
+     4,
+     2,
+     {remap_line_lut, 0},
+     8,
+     6,
+     12,
+     {remap_line_out, 0},
+     0,
+     4},
+    {"steep",
+     {remap_line_dst, 0},
+     7,
+     0,
+     5,
+     5,
+     2,
+     {remap_line_lut, 0},
+     8,
+     6,
+     12,
+     {remap_line_out, 0},
+     4,
+     6},
+    {"vertical",
+     {remap_line_dst, 0},
+     3,
+     4,
+     3,
+     1,
+     2,
+     {remap_line_lut, 0},
+     8,
+     6,
+     12,
+     {remap_line_out, 0},
+     10,
+     4},
+    {"horizontal",
+     {remap_line_dst, 0},
+     6,
+     3,
+     2,
+     3,
+     2,
+     {remap_line_lut, 0},
+     8,
+     6,
+     12,
+     {remap_line_out, 0},
+     14,
+     5},
+    {"diagonal",
+     {remap_line_dst, 0},
+     0,
+     0,
+     2,
+     2,
+     2,
+     {remap_line_lut, 0},
+     8,
+     6,
+     12,
+     {remap_line_out, 0},
+     19,
+     3},
+    {"half slope",
+     {remap_line_dst, 0},
+     0,
+     0,
+     4,
+     2,
+     2,
+     {remap_line_lut, 0},
+     8,
+     6,
+     12,
+     {remap_line_out, 0},
+     22,
+     3},
+    {"steep half",
+     {remap_line_dst, 0},
+     0,
+     0,
+     2,
+     4,
+     2,
+     {remap_line_lut, 0},
+     8,
+     6,
+     12,
+     {remap_line_out, 0},
+     25,
+     5},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct RemapLineChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr RemapLineChange remap_line_changes[] = {
+    {remap_line_out, 13, 0x04}, {remap_line_out, 25, 0xc6}, {remap_line_out, 37, 0x52},
+    {remap_line_out, 49, 0xde}, {remap_line_out, 2, 0x71},  {remap_line_out, 15, 0x36},
+    {remap_line_out, 27, 0x62}, {remap_line_out, 40, 0x27}, {remap_line_out, 52, 0x53},
+    {remap_line_out, 65, 0x18}, {remap_line_out, 11, 0xd2}, {remap_line_out, 23, 0xfe},
+    {remap_line_out, 35, 0x2a}, {remap_line_out, 47, 0x56}, {remap_line_out, 38, 0xf5},
+    {remap_line_out, 39, 0x8e}, {remap_line_out, 40, 0x27}, {remap_line_out, 41, 0xc0},
+    {remap_line_out, 42, 0x59}, {remap_line_out, 0, 0x3f},  {remap_line_out, 12, 0x6b},
+    {remap_line_out, 24, 0x97}, {remap_line_out, 0, 0x3f},  {remap_line_out, 12, 0xd9},
+    {remap_line_out, 24, 0x65}, {remap_line_out, 0, 0x3f},  {remap_line_out, 12, 0x6b},
+    {remap_line_out, 23, 0xfe}, {remap_line_out, 35, 0x2a}, {remap_line_out, 46, 0xbd},
+};
+// End of reference cases ppkppptgrs.
+
+// Reference cases, generated: set xksqjvxswn, 1 case. Do not edit by hand.
+enum SteepRemapBuffer : int8_t { steep_remap_dst, steep_remap_out, steep_remap_lut };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SteepRemapRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct SteepRemapCase {
+    const char* name{};
+    SteepRemapRef dst_arg{};
+    int32_t x{};
+    int32_t y{};
+    int32_t end_x{};
+    int32_t end_y{};
+    int32_t level{};
+    SteepRemapRef lut_arg{};
+    int32_t dst_width{};
+    int32_t dst_height{};
+    int32_t dst_pitch{};
+    SteepRemapRef dst_pixels{};
+    /// Index into steep_remap_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+
+inline constexpr SteepRemapCase steep_remap_cases[] = {
+    {"steep line with leading space",
+     {steep_remap_dst, 0},
+     0,
+     5,
+     1,
+     0,
+     2,
+     {steep_remap_lut, 0},
+     8,
+     6,
+     12,
+     {steep_remap_out, 16},
+     0,
+     6},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct SteepRemapChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr SteepRemapChange steep_remap_changes[] = {
+    {steep_remap_out, 12, 0x6b},
+    {steep_remap_out, 25, 0x30},
+    {steep_remap_out, 38, 0xf5},
+    {steep_remap_out, 50, 0x21},
+    {steep_remap_out, 63, 0xe6},
+    {steep_remap_out, 76, 0xab},
+};
+// End of reference cases xksqjvxswn.
+
+// Reference cases, generated: set hrgstpymnp, 3 cases. Do not edit by hand.
+enum RemapBlockBuffer : int8_t { remap_block_out, remap_block_lut };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct RemapBlockRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct RemapBlockCase {
+    const char* name{};
+    RemapBlockRef out_arg{};
+    int32_t pitch{};
+    int32_t width{};
+    int32_t height{};
+    RemapBlockRef lut_arg{};
+    /// Index into remap_block_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+
+inline constexpr RemapBlockCase remap_block_cases[] = {
+    {"aligned", {remap_block_out, 0}, 12, 8, 3, {remap_block_lut, 0}, 0, 24},
+    {"unaligned", {remap_block_out, 1}, 12, 8, 3, {remap_block_lut, 0}, 24, 24},
+    {"odd", {remap_block_out, 0}, 12, 7, 3, {remap_block_lut, 0}, 48, 21},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct RemapBlockChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr RemapBlockChange remap_block_changes[] = {
+    {remap_block_out, 0, 0x9c},  {remap_block_out, 1, 0x69},  {remap_block_out, 2, 0x36},
+    {remap_block_out, 3, 0x03},  {remap_block_out, 4, 0xd0},  {remap_block_out, 5, 0x9d},
+    {remap_block_out, 6, 0x6a},  {remap_block_out, 7, 0x37},  {remap_block_out, 12, 0x38},
+    {remap_block_out, 13, 0x05}, {remap_block_out, 14, 0xd2}, {remap_block_out, 15, 0x9f},
+    {remap_block_out, 16, 0x6c}, {remap_block_out, 17, 0x39}, {remap_block_out, 18, 0x06},
+    {remap_block_out, 19, 0xd3}, {remap_block_out, 24, 0xd4}, {remap_block_out, 25, 0xa1},
+    {remap_block_out, 26, 0x6e}, {remap_block_out, 27, 0x3b}, {remap_block_out, 28, 0x08},
+    {remap_block_out, 29, 0xd5}, {remap_block_out, 30, 0xa2}, {remap_block_out, 31, 0x6f},
+    {remap_block_out, 1, 0x69},  {remap_block_out, 2, 0x36},  {remap_block_out, 3, 0x03},
+    {remap_block_out, 4, 0xd0},  {remap_block_out, 5, 0x9d},  {remap_block_out, 6, 0x6a},
+    {remap_block_out, 7, 0x37},  {remap_block_out, 8, 0x04},  {remap_block_out, 13, 0x05},
+    {remap_block_out, 14, 0xd2}, {remap_block_out, 15, 0x9f}, {remap_block_out, 16, 0x6c},
+    {remap_block_out, 17, 0x39}, {remap_block_out, 18, 0x06}, {remap_block_out, 19, 0xd3},
+    {remap_block_out, 20, 0xa0}, {remap_block_out, 25, 0xa1}, {remap_block_out, 26, 0x6e},
+    {remap_block_out, 27, 0x3b}, {remap_block_out, 28, 0x08}, {remap_block_out, 29, 0xd5},
+    {remap_block_out, 30, 0xa2}, {remap_block_out, 31, 0x6f}, {remap_block_out, 32, 0x3c},
+    {remap_block_out, 0, 0x9c},  {remap_block_out, 1, 0x69},  {remap_block_out, 2, 0x36},
+    {remap_block_out, 3, 0x03},  {remap_block_out, 4, 0xd0},  {remap_block_out, 5, 0x9d},
+    {remap_block_out, 6, 0x6a},  {remap_block_out, 12, 0x38}, {remap_block_out, 13, 0x05},
+    {remap_block_out, 14, 0xd2}, {remap_block_out, 15, 0x9f}, {remap_block_out, 16, 0x6c},
+    {remap_block_out, 17, 0x39}, {remap_block_out, 18, 0x06}, {remap_block_out, 24, 0xd4},
+    {remap_block_out, 25, 0xa1}, {remap_block_out, 26, 0x6e}, {remap_block_out, 27, 0x3b},
+    {remap_block_out, 28, 0x08}, {remap_block_out, 29, 0xd5}, {remap_block_out, 30, 0xa2},
+};
+// End of reference cases hrgstpymnp.
+
+/// Fills a case's pixel buffer with the pattern its description gave it.
+void fill_pattern(Buffers& b, size_t buffer) {
+    for (size_t i = 0; i < b.bytes[buffer].size(); ++i)
+        b.bytes[buffer][i] = static_cast<uint8_t>(0x21 + 0x11 * i);
+}
+
+/// Builds the surface record of a line case over its pixel buffer.
+core::PictureSurface line_surface(Buffers& b, size_t dst, size_t out, const auto& c) {
+    auto& surface = b.record<core::PictureSurface>(dst);
+    surface.width = c.dst_width;
+    surface.height = c.dst_height;
+    surface.pitch = c.dst_pitch;
+    surface.pixels = Buffers::reference(out, static_cast<size_t>(c.dst_pixels.offset));
+    return surface;
+}
+
+void check_recorded_lines() {
+    for (const auto& c : clip_line_cases) {
+        Buffers b;
+        b.add(48, 0);
+        b.add(96, 0);
+        fill_pattern(b, 1);
+        int32_t x0 = c.x, y0 = c.y, x1 = c.end_x, y1 = c.end_y;
+        OA_CHECK(
+            core::render_clip_line_bounds(c.dst_width, c.dst_height, x0, y0, x1, y1) == c.result
+        );
+    }
+    for (const auto& c : clip_segment_cases) {
+        Buffers b;
+        b.add(4, 0);
+        b.add(16, 0);
+        b.put16(0, 0, c.extent_width);
+        b.put16(0, 2, c.extent_height);
+        b.put32(1, 0, static_cast<uint32_t>(c.area_x1));
+        b.put32(1, 4, static_cast<uint32_t>(c.area_y1));
+        b.put32(1, 8, static_cast<uint32_t>(c.area_x2));
+        b.put32(1, 12, static_cast<uint32_t>(c.area_y2));
+        core::PictureRect segment{c.area_x1, c.area_y1, c.area_x2, c.area_y2};
+        const Buffers before = b;
+        OA_CHECK(core::util_clip_rect(c.extent_width, c.extent_height, segment) == c.result);
+        // The changed bytes of the area buffer are the clipped segment.
+        b.put32(1, 0, static_cast<uint32_t>(segment.x1));
+        b.put32(1, 4, static_cast<uint32_t>(segment.y1));
+        b.put32(1, 8, static_cast<uint32_t>(segment.x2));
+        b.put32(1, 12, static_cast<uint32_t>(segment.y2));
+        OA_CHECK(matches(before, b, clip_segment_changes, c.first_change, c.change_count));
+    }
+    for (const auto& c : fill_line_cases) {
+        Buffers b;
+        b.add(48, 0);
+        b.add(96, 0);
+        fill_pattern(b, 1);
+        auto surface = line_surface(b, 0, 1, c);
+        const Buffers before = b;
+        core::render_draw_line_span(access_for(b), surface, c.x, c.y, c.end_x, c.end_y, c.ink);
+        OA_CHECK(matches(before, b, fill_line_changes, c.first_change, c.change_count));
+    }
+    for (const auto& c : fill_rect_cases) {
+        Buffers b;
+        b.add(48, 0);
+        b.add(96, 0);
+        b.add(16, 0);
+        fill_pattern(b, 1);
+        auto surface = line_surface(b, 0, 1, c);
+        const Buffers before = b;
+        core::render_fill_rect(
+            access_for(b), surface, {c.area_x1, c.area_y1, c.area_x2, c.area_y2}, c.ink
+        );
+        OA_CHECK(matches(before, b, fill_rect_changes, c.first_change, c.change_count));
+    }
+    for (const auto& c : xor_line_cases) {
+        Buffers b;
+        b.add(8, 0);
+        b.add(96, 0);
+        fill_pattern(b, 1);
+        auto& bitmap = b.record<core::PictureBitmap>(0);
+        bitmap.pitch = c.bitmap_pitch;
+        bitmap.pixels = Buffers::reference(1, 0);
+        const Buffers before = b;
+        core::render_xor_line_span(access_for(b), bitmap, 8, 6, c.x, c.y, c.end_x, c.end_y, c.ink);
+        OA_CHECK(matches(before, b, xor_line_changes, c.first_change, c.change_count));
+    }
+    for (const auto& c : xor_rect_cases) {
+        Buffers b;
+        b.add(8, 0);
+        b.add(96, 0);
+        b.add(16, 0);
+        fill_pattern(b, 1);
+        auto& bitmap = b.record<core::PictureBitmap>(0);
+        bitmap.pitch = c.bitmap_pitch;
+        bitmap.pixels = Buffers::reference(1, 0);
+        const Buffers before = b;
+        core::render_xor_rect(
+            access_for(b), bitmap, {c.area_x1, c.area_y1, c.area_x2, c.area_y2}, c.ink
+        );
+        OA_CHECK(matches(before, b, xor_rect_changes, c.first_change, c.change_count));
+    }
+    for (const auto& c : outline_cases) {
+        Buffers b;
+        b.add(48, 0);
+        b.add(96, 0);
+        b.add(16, 0);
+        fill_pattern(b, 1);
+        auto surface = line_surface(b, 0, 1, c);
+        core::render_draw_rect_outline(
+            access_for(b), surface, {c.area_x1, c.area_y1, c.area_x2, c.area_y2}, c.ink
+        );
+        // The four recorded edge calls, drawn on the pattern, are the result.
+        for (uint32_t i = c.first_call; i < c.first_call + c.call_count; ++i) {
+            const auto& call = outline_calls[i];
+            const int32_t x0 = static_cast<int32_t>(call.arguments[1].offset);
+            const int32_t y0 = static_cast<int32_t>(call.arguments[2].offset);
+            const int32_t x1 = static_cast<int32_t>(call.arguments[3].offset);
+            const int32_t y1 = static_cast<int32_t>(call.arguments[4].offset);
+            for (int32_t y = y0; y <= y1; ++y)
+                for (int32_t x = x0; x <= x1; ++x)
+                    OA_CHECK(b.bytes[1][static_cast<size_t>(y * 12 + x)] == c.ink);
+        }
+    }
+    for (const auto& c : xor_outline_cases) {
+        Buffers b;
+        b.add(8, 0);
+        b.add(96, 0);
+        b.add(16, 0);
+        fill_pattern(b, 1);
+        auto& bitmap = b.record<core::PictureBitmap>(0);
+        bitmap.pitch = c.bitmap_pitch;
+        bitmap.pixels = Buffers::reference(1, 0);
+        Buffers expected = b;
+        for (uint32_t i = c.first_call; i < c.first_call + c.call_count; ++i) {
+            const auto& call = xor_outline_calls[i];
+            const int32_t x0 = static_cast<int32_t>(call.arguments[0].offset);
+            const int32_t y0 = static_cast<int32_t>(call.arguments[1].offset);
+            const int32_t x1 = static_cast<int32_t>(call.arguments[2].offset);
+            const int32_t y1 = static_cast<int32_t>(call.arguments[3].offset);
+            for (int32_t y = y0; y <= y1; ++y)
+                for (int32_t x = x0; x <= x1; ++x) {
+                    auto& byte = expected.bytes[1][static_cast<size_t>(y * 12 + x)];
+                    byte = static_cast<uint8_t>(byte ^ c.ink);
+                }
+        }
+        core::render_xor_rect_outline(
+            access_for(b), bitmap, 8, 6, {c.area_x1, c.area_y1, c.area_x2, c.area_y2}, c.ink
+        );
+        OA_CHECK(b.bytes == expected.bytes);
+    }
+    for (const auto& c : remap_line_cases) {
+        Buffers b;
+        b.add(48, 0);
+        b.add(96, 0);
+        b.add(768, 0);
+        fill_pattern(b, 1);
+        for (size_t i = 0; i < b.bytes[2].size(); ++i)
+            b.bytes[2][i] = static_cast<uint8_t>(9 * (i % 256) + 11 * (i / 256));
+        auto surface = line_surface(b, 0, 1, c);
+        const Buffers before = b;
+        core::render_draw_line_span_lut(
+            access_for(b), surface, c.x, c.y, c.end_x, c.end_y, c.level, b.bytes[2].data()
+        );
+        OA_CHECK(matches(before, b, remap_line_changes, c.first_change, c.change_count));
+    }
+    for (const auto& c : steep_remap_cases) {
+        Buffers b;
+        b.add(48, 0);
+        b.add(96, 0);
+        b.add(768, 0);
+        fill_pattern(b, 1);
+        for (size_t i = 0; i < b.bytes[2].size(); ++i)
+            b.bytes[2][i] = static_cast<uint8_t>(9 * (i % 256) + 11 * (i / 256));
+        auto surface = line_surface(b, 0, 1, c);
+        const Buffers before = b;
+        core::render_draw_line_span_lut(
+            access_for(b), surface, c.x, c.y, c.end_x, c.end_y, c.level, b.bytes[2].data()
+        );
+        OA_CHECK(matches(before, b, steep_remap_changes, c.first_change, c.change_count));
+    }
+    for (const auto& c : remap_block_cases) {
+        Buffers b;
+        b.add(96, 0);
+        b.add(256, 0);
+        fill_pattern(b, 0);
+        for (size_t i = 0; i < b.bytes[1].size(); ++i)
+            b.bytes[1][i] = static_cast<uint8_t>(255 - 3 * i);
+        const Buffers before = b;
+        core::render_apply_lut_rows(
+            b.bytes[0].data() + c.out_arg.offset, c.pitch, c.width, c.height, b.bytes[1].data()
+        );
+        OA_CHECK(matches(before, b, remap_block_changes, c.first_change, c.change_count));
+    }
+}
+
 /// Checks the 8-bit draws and the display and raster operations still pending.
 void check_render_core_02() {
     constexpr std::string_view pending[] = {
         "video_get_palette_field",
-        "render_clip_line_bounds",
-        "render_draw_line_span",
-        "render_draw_line_span_lut",
-        "render_xor_line_span",
-        "util_clip_rect",
-        "render_draw_rect_outline",
-        "render_xor_rect_outline",
-        "render_fill_rect",
-        "render_xor_rect",
-        "render_apply_lut_rows",
     };
     const auto names = core::pending_render_core_02();
     OA_CHECK(std::ranges::equal(names, pending));
     for (const auto name : names) {
         std::printf("%.*s\n", static_cast<int>(name.size()), name.data());
     }
+    check_recorded_lines();
     check_copies();
     check_outside();
     check_tables();

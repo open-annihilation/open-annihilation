@@ -38,30 +38,58 @@ void render_draw_point(
     const PictureAccess& access, PictureSurface& surface, int32_t x, int32_t y, uint32_t colour
 ) noexcept;
 
-/// Drawing operations on the caller's indexed surface.
-struct PictureRasterHooks {
-    void* context{};
-    /// Clips both endpoints in place. Returns a full word, 1 for a visible
-    /// line and 0 for a miss. A null operation ends the program when needed.
-    int32_t (*clip_line)(void*, const PictureSurface&, PicturePoint&, PicturePoint&){};
-    /// Remaps the inclusive line through the given table row. A null
-    /// operation ends the program when a line survives clipping.
-    void (*remap_line)(
-        void*, PictureSurface&, PicturePoint, PicturePoint, int32_t level, const uint8_t* table
-    ){};
-    /// Draws the visible part in the low colour byte. Returns a full word,
-    /// 1 if visible or 0 if clipped away. Null ends the program on an edge.
-    int32_t (*draw_clipped_line)(
-        void*, PictureSurface&, PicturePoint, PicturePoint, uint32_t colour
-    ){};
-    /// Clamps the rectangle in place. Returns a full word, 0 for a missing
-    /// or empty rectangle and 1 otherwise. Null ends the program when needed.
-    int32_t (*clip_rect)(void*, const PictureSurface&, PictureRect&){};
-    /// XORs the low colour byte into the inclusive rectangle. The bitmap
-    /// uses the low word of width as stride and the height slot as its
-    /// pixel reference. Null ends the program on a visible rectangle.
-    void (*xor_rect)(void*, PictureSurface&, const PictureRect&, uint32_t colour){};
-};
+/// Clips a segment, held as a rectangle {x1, y1, x2, y2}, to the
+/// surface's inclusive clip.
+///
+/// @param surface destination picture (its clip is used)
+/// @param[in,out] segment start (x1, y1) and end (x2, y2) in pixels
+/// @return 1 when the segment is drawable, 0 when it lies outside
+[[nodiscard]] int32_t
+render_clip_line(const PictureSurface& surface, PictureRect& segment) noexcept;
+
+/// Draws the visible part of a segment, held as a rectangle {x1, y1, x2, y2},
+/// in the low colour byte.
+///
+/// @param access resolves the pixel plane
+/// @param[in,out] surface destination picture
+/// @param segment start (x1, y1) and end (x2, y2) in pixels
+/// @param colour low byte is the palette index
+/// @return 1 if visible, 0 if clipped away
+[[nodiscard]] int32_t render_draw_clipped_line(
+    const PictureAccess& access,
+    PictureSurface& surface,
+    const PictureRect& segment,
+    uint32_t colour
+) noexcept;
+
+/// Clamps a rectangle to the surface's inclusive clip.
+///
+/// @param surface destination picture (its clip is used)
+/// @param[in,out] rect rectangle to clamp; a right edge of -1 is rejected
+/// @return 1 when a non-empty rectangle remains, 0 otherwise
+[[nodiscard]] int32_t render_clip_rect(const PictureSurface& surface, PictureRect& rect) noexcept;
+
+/// Fills the visible part of a rectangle.
+///
+/// @param access resolves the pixel plane
+/// @param[in,out] surface destination picture
+/// @param rect inclusive rectangle (clipped on a copy)
+/// @param colour low byte is the palette index
+/// @return 1 for a visible rectangle, 0 otherwise
+[[nodiscard]] int32_t render_fill_clipped_rect(
+    const PictureAccess& access, PictureSurface& surface, const PictureRect& rect, uint32_t colour
+) noexcept;
+
+/// Draws the four edges of a rectangle, each clipped.
+///
+/// @param access resolves the pixel plane
+/// @param[in,out] surface destination picture
+/// @param rect inclusive rectangle
+/// @param colour low byte is the palette index
+/// @return 1
+[[nodiscard]] int32_t render_stroke_rect_edges(
+    const PictureAccess& access, PictureSurface& surface, const PictureRect& rect, uint32_t colour
+) noexcept;
 
 /// Remaps a clipped line through the display's alpha table.
 ///
@@ -70,7 +98,7 @@ struct PictureRasterHooks {
 /// @param last end in pixels
 /// @param level row of the alpha table
 /// @param tables current display palette
-/// @param hooks line clipping and drawing operations
+/// @param access resolves the pixel plane
 /// @return 1 if the line was drawn, 0 if clipped away
 [[nodiscard]] int32_t render_draw_other_lut_line(
     PictureSurface& surface,
@@ -78,7 +106,7 @@ struct PictureRasterHooks {
     PicturePoint last,
     int32_t level,
     const palette::Set& tables,
-    const PictureRasterHooks& hooks
+    const PictureAccess& access
 ) noexcept;
 
 /// Reads one palette index without applying the clip.
@@ -98,14 +126,14 @@ struct PictureRasterHooks {
 /// @param points consecutive vertices in pixels
 /// @param count number of vertices
 /// @param colour line colour passed to each edge
-/// @param hooks clipped line operation
+/// @param access resolves the pixel plane
 /// @return 1 even if no edge is visible
 [[nodiscard]] int32_t render_draw_polyline(
     PictureSurface& surface,
     const PicturePoint* points,
     int32_t count,
     uint32_t colour,
-    const PictureRasterHooks& hooks
+    const PictureAccess& access
 ) noexcept;
 
 /// Draws consecutive open paths without joining them.
@@ -115,7 +143,7 @@ struct PictureRasterHooks {
 /// @param counts vertex count of each path
 /// @param count number of paths
 /// @param colour line colour passed to each edge
-/// @param hooks clipped line operation
+/// @param access resolves the pixel plane
 /// @return 1 even if no path is drawn
 /// @quirk A path with no edges still advances by one vertex.
 [[nodiscard]] int32_t render_draw_polylines(
@@ -124,7 +152,7 @@ struct PictureRasterHooks {
     const int32_t* counts,
     int32_t count,
     uint32_t colour,
-    const PictureRasterHooks& hooks
+    const PictureAccess& access
 ) noexcept;
 
 /// XORs a colour into the visible part of a rectangle.
@@ -132,10 +160,10 @@ struct PictureRasterHooks {
 /// @param[in,out] surface drawing target with a pitched bitmap prefix
 /// @param rect inclusive pixel bounds, clipped on a copy
 /// @param colour mask passed to the bitmap draw
-/// @param hooks rectangle clipping and drawing operations
+/// @param access resolves the pixel plane
 /// @return 1 for a visible rectangle, 0 otherwise
 [[nodiscard]] int32_t render_paint_clipped_rect(
-    PictureSurface& surface, PictureRect rect, uint32_t colour, const PictureRasterHooks& hooks
+    const PictureAccess& access, PictureSurface& surface, PictureRect rect, uint32_t colour
 ) noexcept;
 
 /// Tests whether a point lies strictly to the right of every directed

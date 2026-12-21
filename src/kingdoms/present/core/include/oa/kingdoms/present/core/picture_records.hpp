@@ -25,6 +25,15 @@ inline constexpr int32_t picture_surface_after_pixels_value = 10000;
 /// What describing a surface stores in the word before the origin.
 inline constexpr int32_t picture_surface_before_origin_value = -1;
 
+/// The bitmap the XOR draws read: a 16-bit row stride and the first row's
+/// reference. A surface viewed this way gives its low width word as the
+/// stride and its height word as the reference.
+struct PictureBitmap {
+    uint16_t pitch{};          ///< bytes from one row to the next
+    uint16_t reserved{};       ///< unused
+    PictureReference pixels{}; ///< the first row
+};
+
 /// Picture encoding: pixels, one picture width to a row.
 inline constexpr uint8_t picture_encoding_pixels = 0;
 /// Picture encoding drawn by alternating runs, which the keyed picture draw
@@ -83,6 +92,9 @@ struct Picture {
 
 #pragma pack(pop)
 
+OA_ASSERT_SIZE(PictureBitmap, 0x8);
+OA_ASSERT_OFFSET(PictureBitmap, pitch, 0x0);
+OA_ASSERT_OFFSET(PictureBitmap, pixels, 0x4);
 OA_ASSERT_SIZE(PictureRect, 0x10);
 OA_ASSERT_SIZE(PictureSurface, 0x30);
 OA_ASSERT_OFFSET(PictureSurface, width, 0x0);
@@ -138,6 +150,11 @@ struct PictureAccess {
     /// @return the first row
     uint8_t* pixels(const Surface& surface) const noexcept {
         return resolve(context, surface.pixels);
+    }
+
+    /// @return the first row of a bitmap view
+    uint8_t* pixels(const PictureBitmap& bitmap) const noexcept {
+        return resolve(context, bitmap.pixels);
     }
 
     /// @return the inclusive clip

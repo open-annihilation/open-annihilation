@@ -6,6 +6,7 @@
 #include "oa/kingdoms/present/core/render_core_02.hpp"
 
 #include "oa/present/drawing/copy.hpp"
+#include "oa/present/drawing/lines.hpp"
 #include "oa/present/drawing/rle.hpp"
 
 #include <algorithm>
@@ -292,19 +293,103 @@ bool render_process_block_ac65f(
     );
 }
 
+namespace {
+
+drawing::Plane<uint8_t> plane_of(const PictureAccess& access, const PictureSurface& surface) {
+    return {access.pixels(surface), surface.pitch, surface.width, surface.height};
+}
+
+} // namespace
+
+int32_t render_clip_line_bounds(
+    int32_t width, int32_t height, int32_t& x0, int32_t& y0, int32_t& x1, int32_t& y1
+) noexcept {
+    return drawing::clip_line_to_extent(width, height, x0, y0, x1, y1);
+}
+
+void render_draw_line_span(
+    const PictureAccess& access,
+    PictureSurface& surface,
+    int32_t x0,
+    int32_t y0,
+    int32_t x1,
+    int32_t y1,
+    uint8_t colour
+) noexcept {
+    drawing::fill_line(plane_of(access, surface), drawing::every_row(), x0, y0, x1, y1, colour);
+}
+
+void render_draw_line_span_lut(
+    const PictureAccess& access,
+    PictureSurface& surface,
+    int32_t x0,
+    int32_t y0,
+    int32_t x1,
+    int32_t y1,
+    int32_t row,
+    const uint8_t* table
+) noexcept {
+    drawing::remap_line(plane_of(access, surface), x0, y0, x1, y1, drawing::TableRow{table, row});
+}
+
+void render_xor_line_span(
+    const PictureAccess& access,
+    const PictureBitmap& bitmap,
+    int32_t width,
+    int32_t height,
+    int32_t x0,
+    int32_t y0,
+    int32_t x1,
+    int32_t y1,
+    uint8_t value
+) noexcept {
+    const drawing::Plane<uint8_t> plane{access.pixels(bitmap), bitmap.pitch, width, height};
+    drawing::xor_line(plane, width, height, x0, y0, x1, y1, value);
+}
+
+int32_t util_clip_rect(uint16_t width, uint16_t height, PictureRect& segment) noexcept {
+    return drawing::clip_segment_to_extent(width, height, segment);
+}
+
+void render_draw_rect_outline(
+    const PictureAccess& access, PictureSurface& surface, const PictureRect& rect, uint8_t colour
+) noexcept {
+    drawing::outline_rect(plane_of(access, surface), drawing::every_row(), rect, colour);
+}
+
+void render_xor_rect_outline(
+    const PictureAccess& access,
+    const PictureBitmap& bitmap,
+    int32_t width,
+    int32_t height,
+    const PictureRect& rect,
+    uint8_t value
+) noexcept {
+    const drawing::Plane<uint8_t> plane{access.pixels(bitmap), bitmap.pitch, width, height};
+    drawing::xor_rect_outline(plane, width, height, rect, value);
+}
+
+void render_fill_rect(
+    const PictureAccess& access, PictureSurface& surface, const PictureRect& rect, uint8_t colour
+) noexcept {
+    drawing::fill_rect(plane_of(access, surface), rect, colour);
+}
+
+void render_xor_rect(
+    const PictureAccess& access, const PictureBitmap& bitmap, const PictureRect& rect, uint8_t value
+) noexcept {
+    drawing::xor_rect(access.pixels(bitmap), bitmap.pitch, rect, value);
+}
+
+void render_apply_lut_rows(
+    uint8_t* first, int32_t pitch, int32_t width, int32_t height, const uint8_t* table
+) noexcept {
+    drawing::remap_rows(first, pitch, width, height, drawing::TableRow{table, 0});
+}
+
 std::span<const std::string_view> pending_render_core_02() noexcept {
     static constexpr std::string_view pending[] = {
-        "video_get_palette_field",   // Read the display's text skip colour.
-        "render_clip_line_bounds",   // Clip both line endpoints to the surface extent.
-        "render_draw_line_span",     // Fill a clipped line on an 8-bit surface.
-        "render_draw_line_span_lut", // Remap a line with the steep slope steps.
-        "render_xor_line_span",      // Clip and toggle a line on a pitched bitmap.
-        "util_clip_rect",            // Clip a segment to 16-bit extents.
-        "render_draw_rect_outline",  // Draw all four outline edges.
-        "render_xor_rect_outline",   // Toggle the edges with each corner counted once.
-        "render_fill_rect",          // Fill an inclusive 8-bit rectangle.
-        "render_xor_rect",           // Toggle a rectangle on a pitched bitmap.
-        "render_apply_lut_rows",     // Remap rows from right to left.
+        "video_get_palette_field", // Read the display's text skip colour.
     };
     return pending;
 }

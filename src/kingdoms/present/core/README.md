@@ -2,15 +2,15 @@
 
 Target `oa-kingdoms-present-core`, header `oa/kingdoms/present/core.hpp`, namespace `oa::kingdoms::present::core`.
 
-36 routines are named and have no body yet. `pending_name_count` returns that number. Sixteen units each have a header, a source and a test. Each source that has names registers them. Routines that are not named yet are absent from these lists. Many of the subsystem's picture draws, surface records, clip helpers and picture-row encoders are drawn by engine code this library does not link yet, so they are not registered here. The software backend's frame fill and its 16-bit picture copies are drawn by the Kingdoms surface and blit modules, so they are not registered here either.
+19 routines are named and have no body yet. `pending_name_count` returns that number. Sixteen units each have a header, a source and a test. Each source that has names registers them. Routines that are not named yet are absent from these lists. Many of the subsystem's picture draws, surface records, clip helpers and picture-row encoders are drawn by engine code this library does not link yet, so they are not registered here. The software backend's frame fill and its 16-bit picture copies are drawn by the Kingdoms surface and blit modules, so they are not registered here either.
 
 | What it holds | Header | Source | Names |
 | --- | --- | --- | --- |
 | Indexed pictures, surface views, clips, rectangle copies, cursor updates and surface release. | `render_core_01.hpp` | `src/render-core-01.cpp` | 3 |
-| 8-bit picture copies and row commands. The text skip colour and raster operations await shared access. | `render_core_02.hpp` | `src/render-core-02.cpp` | 11 |
+| 8-bit picture copies, row commands and the shared line, clip and XOR rectangle draws. The text skip colour awaits shared access. | `render_core_02.hpp` | `src/render-core-02.cpp` | 1 |
 | Cached pictures, team colours, palette ramps, markers and frame statistics. | `render_core_03.hpp` | `src/render-core-03.cpp` | 0 |
 | Draw targets, saved surfaces, model packing and bounds, and display palette updates. | `render_core_04.hpp` | `src/render-core-04.cpp` | 1 |
-| Pixel sampling, clipped points, polylines, alpha lines, XOR rectangles and polygon tests. | `render_core_05.hpp` | `src/render-core-05.cpp` | 15 |
+| Pixel sampling, clipped points, polylines, alpha lines, XOR rectangles and polygon tests. | `render_core_05.hpp` | `src/render-core-05.cpp` | 10 |
 | GIF frame playback. The file reader is `oa/formats/gif`. | `render_core_06.hpp` | `src/render-core-06.cpp` | 0 |
 | The graphics handler, the cursor, and the brush. | `render_core_07.hpp` | `src/render-core-07.cpp` | 0 |
 | Image slots and the fire surface. | `render_core_08.hpp` | `src/render-core-08.cpp` | 0 |
@@ -20,8 +20,8 @@ Target `oa-kingdoms-present-core`, header `oa/kingdoms/present/core.hpp`, namesp
 | The software backend's sprite draw, surface records, clip, points and lines. | `render_core_17.hpp` | `src/render-core-17.cpp` | 0 |
 | Software cursor, locked frames, wide pixel transfers and texture levels. | `render_core_18.hpp` | `src/render-core-18.cpp` | 0 |
 | JPEG and PNG picture files and image slot claims. | `render_core_19.hpp` | `src/render-core-19.cpp` | 0 |
-| Indexed picture masks, depth tinting and scaled draws. | `render_core_20.hpp` | `src/render-core-20.cpp` | 1 |
-| Held palettes, animation cursors, picture files, scaled draws and row encoding. | `render_core_21.hpp` | `src/render-core-21.cpp` | 5 |
+| Indexed picture masks, depth tinting and scaled draws. | `render_core_20.hpp` | `src/render-core-20.cpp` | 0 |
+| Held palettes, animation cursors, picture files, scaled draws and row encoding. | `render_core_21.hpp` | `src/render-core-21.cpp` | 4 |
 
 `not_implemented` prints `not implemented:` and the name it is given, then ends the program.
 
@@ -100,12 +100,14 @@ The two origin-relative draws subtract signed hotspots before clipping. The opaq
 The two open path draws visit adjacent vertices in order. Even a path of
 length zero consumes a vertex in `render_draw_polylines`.
 
-The presenter must bind `PictureRasterHooks` for clipped edges, alpha lines
-and XOR rectangles. The alpha line uses the display palette's alpha table.
-The XOR draw clips a copy and uses the target's bitmap prefix.
-`kingdoms-present-core` checks the sample, winding, wrapped products, call
-order, clipping and table selection. Sixteen drawing operations still need
-shared line, rectangle, circle and text routines for these records.
+Clipped edges, alpha lines and XOR rectangles draw through the shared
+drawing library over the caller's picture access. The alpha line uses the
+display palette's alpha table. The XOR draw clips a copy and uses the
+target's bitmap prefix: the low width word as its stride and the height
+word as its pixel reference.
+`kingdoms-present-core` checks the sample, winding, wrapped products,
+clipping and table selection. Ten drawing operations still need shared
+circle and text routines for these records.
 
 ## GIF animation
 

@@ -4,10 +4,34 @@
 // Indexed drawing and polygon hit testing.
 
 #include "oa/kingdoms/present/core.hpp"
+#include "oa/present/drawing/lines.hpp"
 #include "oa/present/drawing/point.hpp"
 #include "oa/kingdoms/present/palette.hpp"
 
 namespace oa::kingdoms::present::core {
+
+namespace drawing = oa::present::drawing;
+
+namespace {
+
+constexpr std::string_view k_pending[] = {
+    "render_draw_lut_line",        // light table line
+    "render_remap_rect_lut",       // shade and light rows spaced by surface width
+    "render_stroke_rect",          // light table outline
+    "render_mask_clipped_rect",    // gray table remap
+    "render_checker_rect",         // phased checker clear
+    "render_stroke_circle",        // solid ring on a picture surface
+    "render_stroke_dashed_circle", // alternating ring segments
+    "render_set_text_colours",     // display foreground and background
+    "render_measure_line",         // glyph widths through the first line break
+    "render_draw_text",            // width limit and whole-string clip
+};
+
+drawing::Plane<uint8_t> plane_of(const PictureAccess& access, const PictureSurface& surface) {
+    return {access.pixels(surface), surface.pitch, surface.width, surface.height};
+}
+
+} // namespace
 
 void render_draw_point(
     const PictureAccess& access, PictureSurface& surface, int32_t x, int32_t y, uint32_t colour
@@ -24,53 +48,56 @@ void render_draw_point(
     );
 }
 
-namespace {
-
-constexpr std::string_view k_pending[] = {
-    "render_draw_clipped_line",    // solid line with a visible-edge result
-    "render_clip_line",            // endpoint clipping on a picture surface
-    "render_draw_lut_line",        // light table line
-    "render_remap_rect_lut",       // shade and light rows spaced by surface width
-    "render_clip_rect",            // inclusive clip with an absent right edge
-    "render_fill_clipped_rect",    // solid byte fill
-    "render_stroke_rect",          // light table outline
-    "render_stroke_rect_edges",    // solid outline
-    "render_mask_clipped_rect",    // gray table remap
-    "render_checker_rect",         // phased checker clear
-    "render_stroke_circle",        // solid ring on a picture surface
-    "render_stroke_dashed_circle", // alternating ring segments
-    "render_set_text_colours",     // display foreground and background
-    "render_measure_line",         // glyph widths through the first line break
-    "render_draw_text",            // width limit and whole-string clip
-};
-
-/// Requires a drawing operation only when the draw reaches it.
-template <typename Operation>
-Operation required(Operation operation, const char* name) noexcept {
-    if (!operation) {
-        not_implemented(name);
-    }
-    return operation;
+int32_t render_clip_line(const PictureSurface& surface, PictureRect& segment) noexcept {
+    return drawing::clip_line_to_rect(surface.clip, segment.x1, segment.y1, segment.x2, segment.y2);
 }
 
-/// Counts the edges of an open path with a signed, wrapping vertex count.
-int32_t edge_count(int32_t vertices) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(vertices) - 1u);
-}
-
-/// Draws the edge at the current vertex, even when both ends coincide.
-void draw_edge(
+int32_t render_draw_clipped_line(
+    const PictureAccess& access,
     PictureSurface& surface,
-    const PicturePoint* points,
-    uint32_t colour,
-    const PictureRasterHooks& hooks
+    const PictureRect& segment,
+    uint32_t colour
 ) noexcept {
-    required(hooks.draw_clipped_line, "render_draw_clipped_line")(
-        hooks.context, surface, points[0], points[1], colour
+    PictureRect clipped = segment;
+    if (!render_clip_line(surface, clipped)) {
+        return 0;
+    }
+    drawing::fill_line(
+        plane_of(access, surface),
+        drawing::every_row(),
+        clipped.x1,
+        clipped.y1,
+        clipped.x2,
+        clipped.y2,
+        static_cast<uint8_t>(colour)
     );
+    return 1;
 }
 
-} // namespace
+int32_t render_clip_rect(const PictureSurface& surface, PictureRect& rect) noexcept {
+    return drawing::clip_rect(surface.clip, rect, true) ? 1 : 0;
+}
+
+int32_t render_fill_clipped_rect(
+    const PictureAccess& access, PictureSurface& surface, const PictureRect& rect, uint32_t colour
+) noexcept {
+    PictureRect clipped = rect;
+    if (!render_clip_rect(surface, clipped)) {
+        return 0;
+    }
+    drawing::fill_rect(plane_of(access, surface), clipped, static_cast<uint8_t>(colour));
+    return 1;
+}
+
+int32_t render_stroke_rect_edges(
+    const PictureAccess& access, PictureSurface& surface, const PictureRect& rect, uint32_t colour
+) noexcept {
+    (void)render_draw_clipped_line(access, surface, {rect.x1, rect.y1, rect.x2, rect.y1}, colour);
+    (void)render_draw_clipped_line(access, surface, {rect.x2, rect.y1, rect.x2, rect.y2}, colour);
+    (void)render_draw_clipped_line(access, surface, {rect.x1, rect.y2, rect.x2, rect.y2}, colour);
+    (void)render_draw_clipped_line(access, surface, {rect.x1, rect.y1, rect.x1, rect.y2}, colour);
+    return 1;
+}
 
 int32_t render_draw_other_lut_line(
     PictureSurface& surface,
@@ -78,13 +105,19 @@ int32_t render_draw_other_lut_line(
     PicturePoint last,
     int32_t level,
     const palette::Set& tables,
-    const PictureRasterHooks& hooks
+    const PictureAccess& access
 ) noexcept {
-    if (!required(hooks.clip_line, "render_clip_line")(hooks.context, surface, first, last)) {
+    PictureRect segment{first.x, first.y, last.x, last.y};
+    if (!render_clip_line(surface, segment)) {
         return 0;
     }
-    required(hooks.remap_line, "render_draw_line_span_lut")(
-        hooks.context, surface, first, last, level, tables.alpha
+    drawing::remap_line(
+        plane_of(access, surface),
+        segment.x1,
+        segment.y1,
+        segment.x2,
+        segment.y2,
+        drawing::TableRow{tables.alpha, level}
     );
     return 1;
 }
@@ -105,12 +138,11 @@ int32_t render_draw_polyline(
     const PicturePoint* points,
     int32_t count,
     uint32_t colour,
-    const PictureRasterHooks& hooks
+    const PictureAccess& access
 ) noexcept {
-    for (int32_t left = edge_count(count); left > 0; --left) {
-        draw_edge(surface, points, colour, hooks);
-        ++points;
-    }
+    drawing::draw_polyline(points, count, [&](const PicturePoint& a, const PicturePoint& b) {
+        (void)render_draw_clipped_line(access, surface, {a.x, a.y, b.x, b.y}, colour);
+    });
     return 1;
 }
 
@@ -120,26 +152,32 @@ int32_t render_draw_polylines(
     const int32_t* counts,
     int32_t count,
     uint32_t colour,
-    const PictureRasterHooks& hooks
+    const PictureAccess& access
 ) noexcept {
     for (; count > 0; --count) {
-        for (int32_t i = 0; i < edge_count(*counts); ++i) {
-            draw_edge(surface, points, colour, hooks);
-            ++points;
-        }
-        ++points;
+        const PicturePoint* path = points;
+        const int32_t drawn = drawing::draw_polyline(
+            path, *counts, [&](const PicturePoint& a, const PicturePoint& b) {
+                (void)render_draw_clipped_line(access, surface, {a.x, a.y, b.x, b.y}, colour);
+            }
+        );
+        points += drawn + 1;
         ++counts;
     }
     return 1;
 }
 
 int32_t render_paint_clipped_rect(
-    PictureSurface& surface, PictureRect rect, uint32_t colour, const PictureRasterHooks& hooks
+    const PictureAccess& access, PictureSurface& surface, PictureRect rect, uint32_t colour
 ) noexcept {
-    if (!required(hooks.clip_rect, "render_clip_rect")(hooks.context, surface, rect)) {
+    PictureRect clipped = rect;
+    if (!render_clip_rect(surface, clipped)) {
         return 0;
     }
-    required(hooks.xor_rect, "render_xor_rect")(hooks.context, surface, rect, colour);
+    PictureBitmap bitmap{};
+    bitmap.pitch = static_cast<uint16_t>(surface.width);
+    bitmap.pixels = static_cast<PictureReference>(surface.height);
+    render_xor_rect(access, bitmap, clipped, static_cast<uint8_t>(colour));
     return 1;
 }
 

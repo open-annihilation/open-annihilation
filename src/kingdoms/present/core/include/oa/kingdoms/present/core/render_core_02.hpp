@@ -221,6 +221,149 @@ void render_process_block_ac7d2(
     const uint8_t* table
 ) noexcept;
 
+/// Clips both line endpoints to the surface extent.
+///
+/// @param width extent width in pixels
+/// @param height extent height in rows
+/// @param[in,out] x0 start column
+/// @param[in,out] y0 start row
+/// @param[in,out] x1 end column
+/// @param[in,out] y1 end row
+/// @return 0 when nothing remains, non-zero otherwise
+[[nodiscard]] int32_t render_clip_line_bounds(
+    int32_t width, int32_t height, int32_t& x0, int32_t& y0, int32_t& x1, int32_t& y1
+) noexcept;
+
+/// Fills a line on an 8-bit surface, clipped to the surface extent.
+///
+/// @param access resolves the pixel references
+/// @param[in,out] surface destination surface
+/// @param x0 start column
+/// @param y0 start row
+/// @param x1 end column
+/// @param y1 end row
+/// @param colour palette index
+void render_draw_line_span(
+    const PictureAccess& access,
+    PictureSurface& surface,
+    int32_t x0,
+    int32_t y0,
+    int32_t x1,
+    int32_t y1,
+    uint8_t colour
+) noexcept;
+
+/// Remaps a line on an 8-bit surface through one row of a table.
+///
+/// @param access resolves the pixel references
+/// @param[in,out] surface destination surface
+/// @param x0 start column
+/// @param y0 start row
+/// @param x1 end column
+/// @param y1 end row
+/// @param row table row (256 bytes each)
+/// @param table remap table
+void render_draw_line_span_lut(
+    const PictureAccess& access,
+    PictureSurface& surface,
+    int32_t x0,
+    int32_t y0,
+    int32_t x1,
+    int32_t y1,
+    int32_t row,
+    const uint8_t* table
+) noexcept;
+
+/// Clips and XORs a line on an 8-bit bitmap.
+///
+/// @param access resolves the pixel references
+/// @param bitmap destination bitmap (16-bit stride and first row)
+/// @param width clip extent width in pixels
+/// @param height clip extent height in rows
+/// @param x0 start column
+/// @param y0 start row
+/// @param x1 end column
+/// @param y1 end row
+/// @param value XOR mask
+void render_xor_line_span(
+    const PictureAccess& access,
+    const PictureBitmap& bitmap,
+    int32_t width,
+    int32_t height,
+    int32_t x0,
+    int32_t y0,
+    int32_t x1,
+    int32_t y1,
+    uint8_t value
+) noexcept;
+
+/// Clips a segment held as a rectangle to 16-bit extents.
+///
+/// @param width extent width in pixels
+/// @param height extent height in rows
+/// @param[in,out] segment start (x1, y1) and end (x2, y2)
+/// @return 0 when nothing remains, non-zero otherwise
+[[nodiscard]] int32_t
+util_clip_rect(uint16_t width, uint16_t height, PictureRect& segment) noexcept;
+
+/// Draws all four outline edges of an inclusive rectangle.
+///
+/// @param access resolves the pixel references
+/// @param[in,out] surface destination surface
+/// @param rect inclusive rectangle
+/// @param colour palette index
+void render_draw_rect_outline(
+    const PictureAccess& access, PictureSurface& surface, const PictureRect& rect, uint8_t colour
+) noexcept;
+
+/// XORs the edges of an inclusive rectangle, each corner counted once.
+///
+/// @param access resolves the pixel references
+/// @param bitmap destination bitmap (16-bit stride and first row)
+/// @param width clip extent width in pixels
+/// @param height clip extent height in rows
+/// @param rect inclusive rectangle
+/// @param value XOR mask
+void render_xor_rect_outline(
+    const PictureAccess& access,
+    const PictureBitmap& bitmap,
+    int32_t width,
+    int32_t height,
+    const PictureRect& rect,
+    uint8_t value
+) noexcept;
+
+/// Fills an inclusive 8-bit rectangle.
+///
+/// @param access resolves the pixel references
+/// @param[in,out] surface destination surface
+/// @param rect inclusive rectangle inside the surface
+/// @param colour palette index
+void render_fill_rect(
+    const PictureAccess& access, PictureSurface& surface, const PictureRect& rect, uint8_t colour
+) noexcept;
+
+/// XORs an inclusive rectangle on an 8-bit bitmap.
+///
+/// @param access resolves the pixel references
+/// @param bitmap destination bitmap (16-bit stride and first row)
+/// @param rect inclusive rectangle; not clipped
+/// @param value XOR mask
+void render_xor_rect(
+    const PictureAccess& access, const PictureBitmap& bitmap, const PictureRect& rect, uint8_t value
+) noexcept;
+
+/// Remaps rows from right to left through a 256-byte table.
+///
+/// @param[in,out] first first pixel of the block
+/// @param pitch bytes between rows
+/// @param width row width in pixels; non-positive does nothing
+/// @param height number of rows; non-positive does nothing
+/// @param table 256-byte remap table
+void render_apply_lut_rows(
+    uint8_t* first, int32_t pitch, int32_t width, int32_t height, const uint8_t* table
+) noexcept;
+
 /// Lists the display and raster operations still awaiting shared access.
 ///
 /// @return the pending names, in a fixed order

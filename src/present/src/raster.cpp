@@ -4,6 +4,7 @@
 #include "oa/present/raster.hpp"
 
 #include "oa/present/display.hpp"
+#include "oa/present/drawing/lines.hpp"
 #include "oa/present/drawing/point.hpp"
 #include "oa/present/surface.hpp"
 #include "oa/base/text.hpp"
@@ -20,17 +21,6 @@ namespace oa::present {
 
 namespace {
 
-// Signed 32-bit product (wrapping) and quotient, as the game computes them.
-int32_t mul_div32(int32_t a, int32_t b, int32_t divisor) noexcept {
-    const auto product = static_cast<int32_t>(static_cast<uint32_t>(a) * static_cast<uint32_t>(b));
-    return product / divisor;
-}
-
-// 64-bit product followed by a 32-bit quotient.
-int32_t mul_div64(int32_t a, int32_t b, int32_t divisor) noexcept {
-    return static_cast<int32_t>((static_cast<int64_t>(a) * b) / divisor);
-}
-
 uint8_t* pixel_at(uint8_t* base, int32_t pitch, int32_t x, int32_t y) noexcept {
     return base + static_cast<std::ptrdiff_t>(y) * pitch + x;
 }
@@ -42,35 +32,13 @@ bool rect_inside(const Rect32& inner, const Rect32& outer) noexcept {
            outer.y1 <= inner.y2 && inner.y2 <= outer.y2;
 }
 
-bool in_extent(int32_t value, int32_t limit) noexcept {
-    return value < limit && static_cast<uint32_t>(value) < static_cast<uint32_t>(limit);
+drawing::Plane<uint8_t> plane_of(const Surface& surface) noexcept {
+    return {surface.pixels, surface.pitch, surface.width, surface.height};
 }
 
-// Bresenham setup shared by the three span routines: after the caller has
-// ordered the endpoints so x grows, returns the major/minor lengths and the
-// error terms, and flips `step` when y shrinks.
-struct LineSteps {
-    int32_t major = 0;
-    int32_t error = 0;
-    int32_t minor_add = 0;    // 2*minor
-    int32_t diagonal_add = 0; // 2*minor - 2*major
-    bool y_major = false;
-};
-
-LineSteps line_steps(int32_t dx, int32_t dy) noexcept {
-    LineSteps s;
-    int32_t major = dx;
-    int32_t minor = dy;
-    if (dy > dx) {
-        s.y_major = true;
-        major = dy;
-        minor = dx;
-    }
-    s.major = major;
-    s.minor_add = minor * 2;
-    s.error = minor * 2 - major;
-    s.diagonal_add = minor * 2 - major * 2;
-    return s;
+drawing::Rows band_of(const Surface& surface) noexcept {
+    const SurfaceRows band = surface_band(surface);
+    return {band.first, band.end};
 }
 
 // The frame this presenter draws into: the pixels, then the row stride.
@@ -93,141 +61,15 @@ void for_each_edge(const Rect32& r, Draw draw) {
 int32_t clip_line_to_extent(
     int32_t width, int32_t height, int32_t& x0, int32_t& y0, int32_t& x1, int32_t& y1
 ) noexcept {
-    int32_t result = 1;
-    for (;;) {
-        if (in_extent(x0, width) && in_extent(x1, width) && in_extent(y0, height) &&
-            in_extent(y1, height)) {
-            return result;
-        }
-        const int32_t dx = x1 - x0;
-        if (dx < 0) {
-            if (x0 < 0 || x1 >= width) {
-                return 0;
-            }
-        } else if (x0 >= width || x1 < 0) {
-            return 0;
-        }
-        const int32_t dy = y1 - y0;
-        if (dy < 0) {
-            if (y0 < 0 || y1 >= height) {
-                return 0;
-            }
-        } else if (y0 >= height || y1 < 0) {
-            return 0;
-        }
-        if (x0 < 0) {
-            y0 += mul_div64(-x0, dy, dx);
-            x0 = 0;
-        } else if (x0 - width >= 0) {
-            y0 += mul_div64(-(x0 - width + 1), dy, dx);
-            x0 = width - 1;
-        }
-        if (y0 < 0) {
-            x0 += mul_div64(-y0, dx, dy);
-            y0 = 0;
-        } else if (y0 - height >= 0) {
-            x0 += mul_div64(-(y0 - height + 1), dx, dy);
-            y0 = height - 1;
-        }
-        if (x1 < 0) {
-            y1 += mul_div64(-x1, dy, dx);
-            x1 = 0;
-        } else if (x1 - width >= 0) {
-            y1 += mul_div64(-(x1 - width + 1), dy, dx);
-            x1 = width - 1;
-        }
-        if (y1 < 0) {
-            x1 += mul_div64(-y1, dx, dy);
-            y1 = 0;
-        } else if (y1 - height >= 0) {
-            x1 += mul_div64(-(y1 - height + 1), dx, dy);
-            y1 = height - 1;
-            ++result;
-        }
-    }
+    return drawing::clip_line_to_extent(width, height, x0, y0, x1, y1);
 }
 
 void fill_line(
     Surface& surface, int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint8_t color
 ) noexcept {
-    if (clip_line_to_extent(surface.width, surface.height, x0, y0, x1, y1) == 0) {
-        return;
-    }
     // A band (surface_band) leaves the line's pixels outside it unwritten;
     // the steps between them are the same.
-    const SurfaceRows band = surface_band(surface);
-    const auto in_band = [&band](int32_t y) { return y >= band.first && y < band.end; };
-    const int32_t pitch = surface.pitch;
-    int32_t dx = x1 - x0;
-    if (dx == 0) {
-        int32_t top = y0;
-        int32_t count = y1 - y0;
-        if (count < 0) {
-            count = -count;
-            top = y1;
-        }
-        const int32_t first = std::max(top, band.first);
-        const int32_t last = std::min(top + count, band.end - 1);
-        if (first > last) {
-            return;
-        }
-        uint8_t* p = pixel_at(surface.pixels, pitch, x0, first);
-        for (int32_t y = first; y <= last; ++y, p += pitch) {
-            *p = color;
-        }
-        return;
-    }
-    if (dx < 0) {
-        dx = -dx;
-        std::swap(x0, x1);
-        std::swap(y0, y1);
-    }
-    int32_t dy = y1 - y0;
-    if (dy == 0) {
-        if (!in_band(y0)) {
-            return;
-        }
-        uint8_t* p = pixel_at(surface.pixels, pitch, x0, y0);
-        for (int32_t i = 0; i <= dx; ++i) {
-            p[i] = color;
-        }
-        return;
-    }
-    int32_t step = pitch;
-    int32_t row_step = 1;
-    if (dy < 0) {
-        dy = -dy;
-        step = -pitch;
-        row_step = -1;
-    }
-    const LineSteps s = line_steps(dx, dy);
-    int32_t error = s.error;
-    uint8_t* p = pixel_at(surface.pixels, pitch, x0, y0);
-    int32_t y = y0;
-    for (int32_t i = 0; i <= s.major; ++i) {
-        if (in_band(y)) {
-            *p = color;
-        }
-        if (s.y_major) {
-            p += step;
-            y += row_step;
-            if (error >= 0) {
-                error += s.diagonal_add;
-                ++p;
-            } else {
-                error += s.minor_add;
-            }
-        } else {
-            ++p;
-            if (error >= 0) {
-                error += s.diagonal_add;
-                p += step;
-                y += row_step;
-            } else {
-                error += s.minor_add;
-            }
-        }
-    }
+    drawing::fill_line(plane_of(surface), band_of(surface), x0, y0, x1, y1, color);
 }
 
 void remap_line(
@@ -240,60 +82,7 @@ void remap_line(
     const uint8_t* table
 ) noexcept {
     assert(!surface_banded(surface) && "remap_line does not honour a surface's band");
-    const uint8_t* lut = table + static_cast<std::ptrdiff_t>(row) * 0x100;
-    int32_t pitch = surface.pitch;
-    int32_t dx = x1 - x0;
-    if (dx == 0) {
-        int32_t top = y0;
-        int32_t count = y1 - y0;
-        if (count < 0) {
-            count = -count;
-            top = y1;
-        }
-        uint8_t* p = pixel_at(surface.pixels, surface.width, x0, top);
-        for (int32_t i = 0; i <= count; ++i, p += pitch) {
-            *p = lut[*p];
-        }
-        return;
-    }
-    if (dx < 0) {
-        dx = -dx;
-        std::swap(x0, x1);
-        std::swap(y0, y1);
-    }
-    int32_t dy = y1 - y0;
-    if (dy == 0) {
-        uint8_t* p = pixel_at(surface.pixels, pitch, x0, y0);
-        for (int32_t i = 0; i <= dx; ++i) {
-            p[i] = lut[p[i]];
-        }
-        return;
-    }
-    int32_t step = pitch;
-    if (dy < 0) {
-        dy = -dy;
-        step = -pitch;
-    }
-    const LineSteps s = line_steps(dx, dy);
-    int32_t error = s.error;
-    uint8_t* p = pixel_at(surface.pixels, pitch, x0, y0);
-    for (int32_t i = 0; i <= s.major; ++i) {
-        *p = lut[*p];
-        if (s.y_major) {
-            p += step;
-            if (error >= 0) {
-                error += s.diagonal_add;
-            } else {
-                error += s.minor_add;
-                --p;
-            }
-        } else if (error >= 0) {
-            error += s.diagonal_add;
-            p += step;
-        } else {
-            error += s.minor_add;
-        }
-    }
+    drawing::remap_line(plane_of(surface), x0, y0, x1, y1, drawing::TableRow{table, row});
 }
 
 void xor_line(
@@ -306,257 +95,44 @@ void xor_line(
     int32_t y1,
     uint8_t value
 ) noexcept {
-    if (clip_line_to_extent(width, height, x0, y0, x1, y1) == 0) {
-        return;
-    }
-    const int32_t pitch = bitmap.pitch;
-    int32_t dx = x1 - x0;
-    if (dx == 0) {
-        int32_t top = y0;
-        int32_t count = y1 - y0;
-        if (count < 0) {
-            count = -count;
-            top = y1;
-        }
-        uint8_t* p = pixel_at(bitmap.pixels, pitch, x0, top);
-        for (int32_t i = 0; i <= count; ++i, p += pitch) {
-            *p ^= value;
-        }
-        return;
-    }
-    if (dx < 0) {
-        dx = -dx;
-        std::swap(x0, x1);
-        std::swap(y0, y1);
-    }
-    int32_t dy = y1 - y0;
-    if (dy == 0) {
-        uint8_t* p = pixel_at(bitmap.pixels, pitch, x0, y0);
-        for (int32_t i = 0; i <= dx; ++i) {
-            p[i] ^= value;
-        }
-        return;
-    }
-    int32_t step = pitch;
-    if (dy < 0) {
-        dy = -dy;
-        step = -pitch;
-    }
-    const LineSteps s = line_steps(dx, dy);
-    int32_t error = s.error;
-    uint8_t* p = pixel_at(bitmap.pixels, pitch, x0, y0);
-    for (int32_t i = 0; i <= s.major; ++i) {
-        *p ^= value;
-        if (s.y_major) {
-            p += step + 1;
-            if (error >= 0) {
-                error += s.diagonal_add;
-            } else {
-                error += s.minor_add;
-                --p;
-            }
-        } else {
-            ++p;
-            if (error >= 0) {
-                error += s.diagonal_add;
-                p += step;
-            } else {
-                error += s.minor_add;
-            }
-        }
-    }
+    const drawing::Plane<uint8_t> plane{bitmap.pixels, bitmap.pitch, width, height};
+    drawing::xor_line(plane, width, height, x0, y0, x1, y1, value);
 }
 
 int32_t clip_segment_to_extent(uint16_t width, uint16_t height, Rect32& s) noexcept {
-    const int32_t w = width;
-    const int32_t h = height;
-    int32_t result = 1;
-    auto scaled = [](int32_t a, int32_t b, int32_t divisor) {
-        return divisor == 0 ? 0 : mul_div64(a, b, divisor);
-    };
-    for (;;) {
-        if (in_extent(s.x1, w) && in_extent(s.x2, w) && in_extent(s.y1, h) && in_extent(s.y2, h)) {
-            return result;
-        }
-        const int32_t dx = s.x2 - s.x1;
-        if (dx < 0) {
-            if (s.x1 < 0 || s.x2 >= w) {
-                return 0;
-            }
-        } else if (s.x1 >= w || s.x2 < 0) {
-            return 0;
-        }
-        const int32_t dy = s.y2 - s.y1;
-        if (dy < 0) {
-            if (s.y1 < 0 || s.y2 >= h) {
-                return 0;
-            }
-        } else if (s.y1 >= h || static_cast<int16_t>(s.y2) < 0) {
-            return 0;
-        }
-        if (s.x1 < 0) {
-            s.y1 += scaled(-s.x1, dy, dx);
-            s.x1 = 0;
-        } else if (s.x1 >= w) {
-            s.y1 += scaled(-(s.x1 - w + 1), dy, dx);
-            s.x1 = w - 1;
-        }
-        if (s.y1 < 0) {
-            s.x1 += scaled(-s.y1, dx, dy);
-            s.y1 = 0;
-        } else if (s.y1 >= h) {
-            s.x1 += scaled(-(s.y1 - h + 1), dx, dy);
-            s.y1 = h - 1;
-        }
-        if (s.x2 < 0) {
-            s.y2 += scaled(-s.x2, dy, dx);
-            s.x2 = 0;
-        } else if (s.x2 >= w) {
-            s.y2 += scaled(-(s.x2 - w + 1), dy, dx);
-            s.x2 = w - 1;
-        }
-        if (s.y2 < 0) {
-            s.x2 += scaled(-s.y2, dx, dy);
-            s.y2 = 0;
-        } else if (s.y2 >= h) {
-            s.x2 += scaled(-(s.y2 - h + 1), dx, dy);
-            s.y2 = h - 1;
-            ++result;
-        }
-    }
+    return drawing::clip_segment_to_extent(width, height, s);
 }
 
 void outline_rect(Surface& surface, const Rect32& r, uint8_t color) noexcept {
-    fill_line(surface, r.x1, r.y1, r.x2, r.y1, color);
-    fill_line(surface, r.x1, r.y2, r.x2, r.y2, color);
-    fill_line(surface, r.x1, r.y1, r.x1, r.y2, color);
-    fill_line(surface, r.x2, r.y1, r.x2, r.y2, color);
+    drawing::outline_rect(plane_of(surface), band_of(surface), r, color);
 }
 
 void xor_rect_outline(
     const PitchedBitmap& bitmap, int32_t width, int32_t height, const Rect32& r, uint8_t value
 ) noexcept {
-    xor_line(bitmap, width, height, r.x1, r.y1, r.x2, r.y1, value);
-    xor_line(bitmap, width, height, r.x1, r.y2, r.x2, r.y2, value);
-    xor_line(bitmap, width, height, r.x1, r.y1 + 1, r.x1, r.y2 - 1, value);
-    xor_line(bitmap, width, height, r.x2, r.y1 + 1, r.x2, r.y2 - 1, value);
+    const drawing::Plane<uint8_t> plane{bitmap.pixels, bitmap.pitch, width, height};
+    drawing::xor_rect_outline(plane, width, height, r, value);
 }
 
 void fill_rect(Surface& surface, const Rect32& r, uint8_t color) noexcept {
     assert(!surface_banded(surface) && "fill_rect does not honour a surface's band");
-    const int32_t width = r.x2 - r.x1 + 1;
-    if (width <= 0) {
-        return;
-    }
-    uint8_t* p = pixel_at(surface.pixels, surface.pitch, r.x1, r.y1);
-    int32_t rows = r.y2 - r.y1;
-    do {
-        for (int32_t i = 0; i < width; ++i) {
-            p[i] = color;
-        }
-        p += surface.pitch;
-        --rows;
-    } while (rows >= 0);
+    drawing::fill_rect(plane_of(surface), r, color);
 }
 
 void xor_rect(const PitchedBitmap& bitmap, const Rect32& r, uint8_t value) noexcept {
-    const auto y = static_cast<uint32_t>(r.y1);
-    const uint32_t low = (y * bitmap.pitch) & 0xFFFFu;
-    const uint32_t offset = (y & 0xFFFF0000u) | low;
-    uint8_t* p = bitmap.pixels + offset + r.x1;
-    const int32_t width = r.x2 - r.x1 + 1;
-    if (width <= 0) {
-        return;
-    }
-    int32_t rows = r.y2 - r.y1;
-    do {
-        for (int32_t i = 0; i < width; ++i) {
-            p[i] ^= value;
-        }
-        p += bitmap.pitch;
-        --rows;
-    } while (rows >= 0);
+    drawing::xor_rect(bitmap.pixels, bitmap.pitch, r, value);
 }
 
 void remap_rows(
     uint8_t* first, int32_t pitch, int32_t width, int32_t height, const uint8_t* table
 ) noexcept {
-    if (width <= 0 || height <= 0) {
-        return;
-    }
-    uint8_t* row = first;
-    for (int32_t y = 0; y < height; ++y, row += pitch) {
-        for (int32_t x = width - 1; x >= 0; --x) {
-            row[x] = table[row[x]];
-        }
-    }
+    drawing::remap_rows(first, pitch, width, height, drawing::TableRow{table, 0});
 }
 
 int32_t clip_line_to_rect(
     const Surface& surface, int32_t& x0, int32_t& y0, int32_t& x1, int32_t& y1
 ) noexcept {
-    const bool x_grows = x0 <= x1;
-    const bool y_grows = y0 <= y1;
-    const int32_t dx = x1 - x0;
-    const int32_t dy = y1 - y0;
-    const Rect32 c = surface.clip;
-    if (x0 < c.x1) {
-        if (!x_grows || dx == 0) {
-            return 0;
-        }
-        y0 += mul_div32(c.x1 - x0, dy, dx);
-        x0 = c.x1;
-    }
-    if (y0 < c.y1) {
-        if (!y_grows || dy == 0) {
-            return 0;
-        }
-        x0 += mul_div32(c.y1 - y0, dx, dy);
-        y0 = c.y1;
-    }
-    if (c.x2 < x0) {
-        if (x_grows || dx == 0) {
-            return 0;
-        }
-        y0 += mul_div32(c.x2 - x0, dy, dx);
-        x0 = c.x2;
-    }
-    if (c.y2 < y0) {
-        if (y_grows || dy == 0) {
-            return 0;
-        }
-        x0 += mul_div32(c.y2 - y0, dx, dy);
-        y0 = c.y2;
-    }
-    if (x1 < c.x1) {
-        if (x_grows || dx == 0) {
-            return 0;
-        }
-        y1 += mul_div32(c.x1 - x1, dy, dx);
-        x1 = c.x1;
-    }
-    if (y1 < c.y1) {
-        if (y_grows || dy == 0) {
-            return 0;
-        }
-        x1 += mul_div32(c.y1 - y1, dx, dy);
-        y1 = c.y1;
-    }
-    if (c.x2 < x1) {
-        if (!x_grows || dx == 0) {
-            return 0;
-        }
-        y1 += mul_div32(c.x2 - x1, dy, dx);
-        x1 = c.x2;
-    }
-    if (c.y2 < y1) {
-        if (!y_grows || dy == 0) {
-            return 0;
-        }
-        x1 += mul_div32(c.y2 - y1, dx, dy);
-        y1 = c.y2;
-    }
-    return 1;
+    return drawing::clip_line_to_rect(surface.clip, x0, y0, x1, y1);
 }
 
 int32_t draw_clipped_line(
@@ -608,8 +184,8 @@ int32_t draw_point(Surface* target, int32_t x, int32_t y, uint8_t color) noexcep
     const auto plot = [=](const Surface& surface) {
         const auto band = surface_band(surface);
         if (y >= band.first && y < band.end)
-            drawing::draw_surface_point(surface, x, y, color, [](const Surface& row) {
-                return row.pixels;
+            drawing::draw_surface_point(surface, x, y, color, [](const Surface& s) {
+                return s.pixels;
             });
     };
     if (target != nullptr) {
@@ -626,23 +202,7 @@ int32_t draw_point(Surface* target, int32_t x, int32_t y, uint8_t color) noexcep
 }
 
 bool clip_rect(const Surface& surface, Rect32& rect) noexcept {
-    const Rect32 c = surface.clip;
-    if (c.x1 > rect.x2 || rect.x1 > c.x2 || c.y1 > rect.y2 || rect.y1 > c.y2) {
-        return false;
-    }
-    if (rect.x1 < c.x1) {
-        rect.x1 = c.x1;
-    }
-    if (rect.y1 < c.y1) {
-        rect.y1 = c.y1;
-    }
-    if (c.x2 < rect.x2) {
-        rect.x2 = c.x2;
-    }
-    if (c.y2 < rect.y2) {
-        rect.y2 = c.y2;
-    }
-    return rect.x1 <= rect.x2 && rect.y1 <= rect.y2;
+    return drawing::clip_rect(surface.clip, rect);
 }
 
 bool fill_clipped_rect(Surface* target, const Rect32& rect, uint8_t color) noexcept {

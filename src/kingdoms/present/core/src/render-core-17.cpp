@@ -6,6 +6,7 @@
 
 #include "oa/base/game_math.hpp"
 #include "oa/kingdoms/present/palette.hpp"
+#include "oa/present/drawing/lines.hpp"
 
 #include <algorithm>
 #include <cstring>
@@ -23,7 +24,6 @@ using oa::base::game_math::truncate_low32;
 using Vertices = std::span<const HandlerVertex>;
 using Indices = std::span<const uint16_t>;
 
-constexpr uint32_t left_side = 1, right_side = 2, top_side = 4, bottom_side = 8;
 constexpr int32_t points = 1, pairs = 2, strip = 3;
 constexpr uint16_t opaque = 0x8000;
 constexpr int32_t sample_step = 1 << 16;
@@ -40,13 +40,6 @@ F require(F fn, std::string_view name) {
 /// Subtracts screen coordinates with 32-bit wrap before conversion to double.
 int32_t difference(int32_t a, int32_t b) {
     return int32_t(uint32_t(a) - uint32_t(b));
-}
-
-/// Rounds the ratio, product and sum separately to double, then truncates towards zero.
-int32_t intersection(int32_t edge, int32_t x, int32_t u, int32_t y, int32_t v) {
-    const double ratio = double(difference(edge, x)) / difference(u, x);
-    const volatile double offset = ratio * difference(v, y);
-    return truncate_low32(offset + y);
 }
 
 /// Packs diffuse colour with bit 31 becoming the interface mark.
@@ -104,73 +97,33 @@ void draw_strip(SoftwareBackend& backend, int32_t count, At at) {
 } // namespace
 
 uint32_t render_clip_outcode(const surface::Frame& frame, int32_t x, int32_t y) {
-    uint32_t code = 0;
-    if (x < frame.clip_left())
-        code = left_side;
-    else if (x >= frame.clip_right())
-        code = right_side;
-    if (y < frame.clip_top())
-        code |= top_side;
-    else if (y >= frame.clip_bottom())
-        code |= bottom_side;
-    return code;
+    return oa::present::drawing::clip_outcode(
+        frame.clip_left(), frame.clip_top(), frame.clip_right(), frame.clip_bottom(), x, y
+    );
 }
 
 bool render_clip_segment(
     const surface::Frame& frame, int32_t& x, int32_t& y, int32_t& u, int32_t& v
 ) {
-    auto first = render_clip_outcode(frame, x, y);
-    auto last = render_clip_outcode(frame, u, v);
-    while (first || last) {
-        if (first & last)
-            return true;
-        const auto side = first ? first : last;
-        int32_t column, row;
-        if (side & (left_side | right_side)) {
-            column = (side & left_side) ? frame.clip_left() : difference(frame.clip_right(), 1);
-            row = intersection(column, x, u, y, v);
-        } else {
-            row = (side & top_side) ? frame.clip_top() : difference(frame.clip_bottom(), 1);
-            column = intersection(row, y, v, x, u);
-        }
-        if (first) {
-            x = column;
-            y = row;
-            first = render_clip_outcode(frame, x, y);
-        } else {
-            u = column;
-            v = row;
-            last = render_clip_outcode(frame, u, v);
-        }
-    }
-    return false;
+    return oa::present::drawing::clip_segment_outcode(
+        frame.clip_left(), frame.clip_top(), frame.clip_right(), frame.clip_bottom(), x, y, u, v
+    );
 }
 
 void SoftwareBackend::draw_line(int32_t x, int32_t y, int32_t u, int32_t v, uint16_t colour) {
-    if (render_clip_segment(frame, x, y, u, v))
-        return;
-    const int32_t pitch = frame.stride();
-    int32_t position = y * pitch + x;
-    const int32_t end = v * pitch + u;
-    int32_t major_step = u > x ? 1 : -1;
-    int32_t minor_step = v > y ? pitch : -pitch;
-    int32_t major = int32_t(2u * uint32_t(std::abs(u - x)));
-    int32_t minor = int32_t(2u * uint32_t(std::abs(v - y)));
-    if (major <= minor) {
-        std::swap(major, minor);
-        std::swap(major_step, minor_step);
-    }
-    int32_t error = -(major >> 1);
-    frame.pixels()[position] = colour;
-    while (position != end) {
-        error = int32_t(uint32_t(error) + uint32_t(minor));
-        if (error >= 0) {
-            error = difference(error, major);
-            position += minor_step;
-        }
-        position += major_step;
-        frame.pixels()[position] = colour;
-    }
+    oa::present::drawing::draw_line_outcode(
+        frame.pixels(),
+        frame.stride(),
+        frame.clip_left(),
+        frame.clip_top(),
+        frame.clip_right(),
+        frame.clip_bottom(),
+        x,
+        y,
+        u,
+        v,
+        colour
+    );
 }
 
 void SoftwareBackend::plot_points(Vertices vertices, int32_t count) {

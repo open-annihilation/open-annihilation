@@ -15,6 +15,7 @@
 #include "oa/present/drawing/radar.hpp"
 #include "oa/present/scene/minimap_source.hpp"
 #include "oa/present/drawing/display.hpp"
+#include "oa/present/drawing/lines.hpp"
 #include "oa/present/drawing/rle.hpp"
 #include "oa/present/drawing/sprite.hpp"
 #include "oa/present/drawing/surface.hpp"
@@ -840,6 +841,52 @@ void check_caption_layout() {
     OA_CHECK(rows.size() == 2 && rows[0] == "ab" && rows[1] == "cd");
 }
 
+/// Checks the shared lines on 16-bit samples: a fill and an XOR line keep
+/// the high byte of each sample.
+void check_lines_wide() {
+    std::array<uint16_t, 48> pixels{};
+    pixels.fill(0xEE00);
+    const drawing::Plane<uint16_t> plane{pixels.data(), 16, 8, 6};
+    drawing::fill_line(plane, drawing::every_row(), 0, 0, 4, 4, uint16_t(0x5AA5));
+    for (int32_t i = 0; i <= 4; ++i)
+        OA_CHECK(pixels[size_t(i) * 8 + size_t(i)] == 0x5AA5);
+    drawing::xor_line(plane, 8, 6, 1, 2, 5, 2, uint16_t(0xFF00));
+    for (int32_t x = 1; x <= 5; ++x)
+        OA_CHECK(pixels[2 * 8 + size_t(x)] == (x == 2 ? 0xA5A5 : 0x1100));
+}
+
+/// Checks the behaviours the shared lines add beyond the two games'
+/// recorded pictures: a band limits a fill to its rows, a table policy
+/// reads the row it is given, and a polyline reports its edge count.
+void check_lines_representative() {
+    std::array<uint8_t, 60> banded{};
+    banded.fill(0xEE);
+    const drawing::Plane<uint8_t> band_plane{banded.data(), 10, 8, 6};
+    drawing::fill_line(band_plane, drawing::Rows{1, 2}, 0, 0, 4, 4, uint8_t(0x5A));
+    OA_CHECK(banded[11] == 0x5A && banded[0] == 0xEE && banded[22] == 0xEE);
+
+    std::array<uint8_t, 512> table{};
+    for (int32_t i = 0; i < 512; ++i)
+        table[size_t(i)] = static_cast<uint8_t>((i % 256) + (i / 256));
+    std::array<uint8_t, 60> pixels{};
+    pixels.fill(0x10);
+    const drawing::Plane<uint8_t> plane{pixels.data(), 10, 8, 6};
+    drawing::remap_line(plane, 1, 1, 3, 1, drawing::TableRow{table.data(), 1});
+    OA_CHECK(pixels[11] == 0x11 && pixels[13] == 0x11 && pixels[14] == 0x10);
+
+    struct Pt {
+        int32_t x;
+        int32_t y;
+    };
+
+    const Pt points[4] = {{0, 0}, {2, 0}, {2, 2}, {4, 2}};
+    size_t used = 0;
+    const int32_t drawn = drawing::draw_polyline(points, 4, [&](const Pt&, const Pt&) { ++used; });
+    OA_CHECK(used == 3 && drawn == 3);
+    const int32_t none = drawing::draw_polyline(points, 1, [&](const Pt&, const Pt&) { ++used; });
+    OA_CHECK(used == 3 && none == 0);
+}
+
 void check_radar_compositor() {
     // A source whose picture and colours the compositor asks for.
     struct FakeMap {
@@ -1011,6 +1058,8 @@ int main() {
     check_game_entry_points();
     check_band_and_display_target();
     check_caption_layout();
+    check_lines_wide();
+    check_lines_representative();
     check_radar_compositor();
     return oa::test::check_exit_status();
 }

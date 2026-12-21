@@ -18,6 +18,7 @@ Target `oa-present-drawing` (header only), namespace
 | `access.hpp` | The access a caller provides; `Rows`, `every_row`, `table_row_bytes`, `pixel_at`. |
 | `surface.hpp` | `init_surface`, `reset_clip`, `surface_clip`, `set_surface_clip`, `surface_from_sprite`, `trim_to_clip`, `trim_to_surface`. |
 | `copy.hpp` | `Plane`, `copy_surface_clipped`, `copy_surface_keyed`, `copy_rect`, `copy_rect_keyed`, `blit_rect`, `copy_tile`. These move whole pixels of any width. |
+| `lines.hpp` | `clip_line_to_extent`, `clip_segment_to_extent`, `clip_line_to_rect`, `clip_rect`, `clip_outcode`, `clip_segment_outcode`, `fill_line`, `remap_line` (through a table policy such as `TableRow`), `xor_line`, `fill_rect`, `xor_rect`, `outline_rect`, `xor_rect_outline`, `remap_rows`, `draw_line_outcode`, `draw_polyline`. Templated on the plane's pixel type. |
 | `rle.hpp` | The row-command decoders (plain, blended, shaded, remapped), the encoder (`emit_literal_runs`, `emit_repeat_runs`, `encode_rle_row`, `encode_rle_sprite`) and the keyed table copies (`copy_rect_blended`, `remap_under_mask`, `copy_rect_shaded`). 8-bit pixels. |
 | `sprite.hpp` | `place_sprite`, `draw_sprite`, `draw_sprite_blended`, `draw_sprite_lit`, `draw_sprite_shadow`, `draw_sprite_opaque`, `draw_sprite_gray`, `erase_sprite_dithered`. |
 | `display.hpp` | `lock_display_surface`, `unlock_display_surface`, `set_active_surface`, `clear_surface`, `with_target`. |
