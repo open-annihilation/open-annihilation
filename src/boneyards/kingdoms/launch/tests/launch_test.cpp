@@ -7,6 +7,7 @@
 
 #include "oa/boneyards/kingdoms_launch.hpp"
 
+#include "oa/kingdoms/netgame/launch.hpp"
 #include "oa/netgame/socket/overlay_route.hpp"
 #include "oa/test/check.hpp"
 
@@ -70,14 +71,14 @@ int routed_address() {
 /// arrives while a battle plays leaves that battle's route alone.
 void a_route_belongs_to_its_battle() {
     const auto first = overlay(10);
-    OA_CHECK(note_launch(reply(true, 0), &first, "oa_host"));
+    OA_CHECK(note_launch(reply(true, 0), &first, {"oa_host"}));
     OA_CHECK(routed_address() == 0);
     const auto plan = take_launch();
     OA_CHECK(plan && plan->has_overlay);
     OA_CHECK(routed_address() == 10);
 
     const auto second = overlay(12);
-    OA_CHECK(note_launch(reply(true, 0), &second, "oa_host"));
+    OA_CHECK(note_launch(reply(true, 0), &second, {"oa_host"}));
     OA_CHECK(routed_address() == 10);
     finish_launch();
     OA_CHECK(routed_address() == 0);
@@ -87,18 +88,66 @@ void a_route_belongs_to_its_battle() {
     OA_CHECK(routed_address() == 0);
 }
 
+/// A launch's rules are the network game's live settings while its battle
+/// plays: not before it is taken, and not after its end.
+void the_rules_live_with_their_battle() {
+    const auto& live = *oa::kingdoms::netgame::launch::net_get_online_launch_block();
+    oa::boneyards::TerritoryAnswer fields{};
+    fields.fields = {
+        {"max_units", "250", oa::boneyards::AnswerFieldKind::unsigned_number},
+        {"tournament", "1", oa::boneyards::AnswerFieldKind::signed_number}
+    };
+    LaunchReport first = reply(true, 0);
+    first.fields = &fields;
+    OA_CHECK(note_launch(first, nullptr, {"oa_host", true, false}));
+    OA_CHECK(live.from_service == 0);
+    const auto plan = take_launch();
+    OA_CHECK(plan && plan->setup.max_units == 250 && plan->setup.game_kind == 1);
+    OA_CHECK(live.from_service == 1 && live.max_units == 250 && live.tournament == 1);
+
+    OA_CHECK(note_launch(reply(true, 0), nullptr, {"oa_host"}));
+    OA_CHECK(live.max_units == 250 && live.tournament == 1);
+    finish_launch();
+    OA_CHECK(live.from_service == 0 && live.max_units == 0 && live.tournament == 0);
+    OA_CHECK(take_launch().has_value());
+    OA_CHECK(live.max_units == 200 && live.tournament == 0 && live.game_kind == 0);
+    finish_launch();
+}
+
+/// A battle with the fifth race launches only where The Iron Plague is
+/// installed; elsewhere the player is told, and nothing is stored.
+void the_fifth_race_needs_its_expansion() {
+    oa::boneyards::TerritoryAnswer fields{};
+    fields.fields = {{"5th_race", "1", oa::boneyards::AnswerFieldKind::signed_number}};
+    LaunchReport launch = reply(true, 0);
+    launch.fields = &fields;
+    std::string notice;
+    OA_CHECK(!note_launch(launch, nullptr, {"oa_host", true, false}, &notice));
+    OA_CHECK(notice == "NEED_EXPANSION_TO_PLAY" && !launch_pending());
+    OA_CHECK(!note_launch(launch, nullptr, {"oa_host", true, false}));
+    notice.clear();
+    OA_CHECK(note_launch(launch, nullptr, {"oa_host", true, true}, &notice));
+    OA_CHECK(notice.empty() && launch_pending());
+    drop_launch();
+    // The dialogues tell a refusal of the service's own.
+    launch.result = 5;
+    OA_CHECK(!note_launch(launch, nullptr, {"oa_host", true, true}, &notice) && notice.empty());
+}
+
 } // namespace
 
 int main() {
     a_route_belongs_to_its_battle();
+    the_rules_live_with_their_battle();
+    the_fifth_race_needs_its_expansion();
 
     // A refused reply launches nothing.
-    OA_CHECK(!note_launch(reply(true, 1), nullptr, "oa_host"));
+    OA_CHECK(!note_launch(reply(true, 1), nullptr, {"oa_host"}));
     OA_CHECK(!launch_pending());
     OA_CHECK(!take_launch().has_value());
 
     // A plain reply is stored whole for the application to take once.
-    OA_CHECK(note_launch(reply(true, 0), nullptr, "oa_host"));
+    OA_CHECK(note_launch(reply(true, 0), nullptr, {"oa_host"}));
     OA_CHECK(launch_pending());
     const auto plan = take_launch();
     OA_CHECK(plan.has_value());
@@ -116,13 +165,13 @@ int main() {
     OA_CHECK(!take_launch().has_value());
 
     // A join reply hosts nothing, and dropping leaves nothing stored.
-    OA_CHECK(note_launch(reply(false, 0), nullptr, "oa_joiner"));
+    OA_CHECK(note_launch(reply(false, 0), nullptr, {"oa_joiner"}));
     drop_launch();
     OA_CHECK(!launch_pending());
 
     // A launch stored while a battle ends is kept for the next battle;
     // leaving the War Room drops it.
-    OA_CHECK(note_launch(reply(true, 0), nullptr, "oa_host"));
+    OA_CHECK(note_launch(reply(true, 0), nullptr, {"oa_host"}));
     finish_launch();
     OA_CHECK(launch_pending());
     drop_launch();

@@ -12,6 +12,7 @@
 // can be tried again, and the login's name and BetaLoginUX are kept in the
 // player's folder.
 #include "oa/boneyards/kingdoms_launch.hpp"
+#include "oa/kingdoms/netgame/launch.hpp"
 #include "oa/boneyards/kingdoms_warroom.hpp"
 
 #include "oa/boneyards/network_link.hpp"
@@ -689,6 +690,7 @@ void check_launch_role_requests_battle() {
                "answer host_game {[Rover<S:command=launch_game><U:area_id=1>"
                "<S:game_id=c0ffee0a11b223><S:address=10.66.1.10><S:password=secret>"
                "<S:session=c0ffee0a11b223><I:creator=1><I:result=0><S:overlay_ip=10.66.1.10>"
+               "<U:max_units=fa><I:tournament=1><I:lockOptions=1>"
                "<S:key=000102030405060708090a0b0c0d0e0f><U:key_id=1><S:relay=127.0.0.1%69>]}\n";
     }
     const std::string replay_utf8 = oa::platform::path_to_utf8(replay);
@@ -743,8 +745,14 @@ void check_launch_role_requests_battle() {
     OA_CHECK(handed.has_overlay);
     OA_CHECK(handed.overlay_ip[0] == 10 && handed.overlay_ip[3] == 10);
     OA_CHECK(!launch::launch_pending());
+    // The rules the reply names are the network game's until the battle ends.
+    const auto& live = *oa::kingdoms::netgame::launch::net_get_online_launch_block();
+    OA_CHECK(live.creator == 1 && live.max_units == 250);
+    OA_CHECK(live.tournament == 1 && live.lock_options == 1);
+    OA_CHECK(live.watching == 2 && live.game_kind == 0);
 
     table.online_leave(table.context);
+    OA_CHECK(live.from_service == 0 && live.max_units == 0);
     OA_CHECK(!launch::launch_pending());
     OA_CHECK(!launch::session_ready());
     table.shutdown(table.context);
@@ -1193,6 +1201,51 @@ void check_crusades_entry() {
     std::filesystem::remove_all(install);
 }
 
+/// A launch in the Darien Crusades has their rules, and one with the fifth
+/// race tells a player without The Iron Plague what the battle needs. The
+/// service writes an unsigned number in base 16: fa is 250.
+void check_crusades_launch() {
+    namespace launch = oa::boneyards::kingdoms_launch;
+    const std::filesystem::path install = make_territory_install();
+    const std::filesystem::path replay = install / "launch.replay";
+    {
+        const std::string reply =
+            "answer host_game {[Rover<S:command=launch_game><U:area_id=1><S:game_id=B-1>"
+            "<S:address=127.0.0.1><S:password=oak><S:session=B-1><I:creator=1><I:result=0>"
+            "<I:game_type=4><U:max_units=fa>";
+        std::ofstream out(replay, std::ios::binary | std::ios::trunc);
+        out << "delay 1\nprogress 4 0 0 0\nprogress 7 0 0 0\nprogress 8 0 1 0\n"
+               "dossier USER_STATUS int 1\n"
+               "crusades_reply {[Rover<S:command=metagame_enter_conf><I:result=0>"
+               "<S:darien_id=d7>]}\n"
+            << reply << "]}\n"
+            << reply << "<I:5th_race=1>]}\n";
+    }
+    WarRoomSession session;
+    SessionConfig config{};
+    config.install_dir = install.string();
+    config.replay_file = oa::platform::path_to_utf8(replay);
+    OA_CHECK(session.configure(config));
+    OA_CHECK(session.open());
+    login_via_console(session);
+    pump_frames(session);
+    OA_CHECK(session.enter_crusades({}) == ServiceResult::pending);
+    pump_frames(session);
+    OA_CHECK(session.territories().map.entered);
+
+    OA_CHECK(refusal(session).empty());
+    const auto plan = launch::take_launch();
+    OA_CHECK(plan && plan->hosting && plan->setup.max_units == 250);
+    OA_CHECK(plan && plan->setup.watching == 1 && plan->setup.game_kind == 1);
+    launch::finish_launch();
+
+    OA_CHECK(refusal(session) == "NEED_EXPANSION_TO_PLAY");
+    OA_CHECK(!launch::launch_pending());
+    OA_CHECK(session.status().open);
+    session.shutdown();
+    std::filesystem::remove_all(install);
+}
+
 /// An install without the Crusades' files: the War Room opens and says why
 /// there is no map.
 void check_missing_territory_install() {
@@ -1313,5 +1366,6 @@ int main() {
     check_extension_hooks();
     check_movies_replay();
     check_launch_role_requests_battle();
+    check_crusades_launch();
     return oa::test::check_exit_status();
 }

@@ -174,6 +174,8 @@ struct Campaign;
 struct Launch;
 struct ChapterLocation;
 struct LiveBattle;
+struct WarRoomScoreRead;
+struct WarRoomScoreSeat;
 struct SkirmishSides;
 struct MenuEvent;
 enum class BattleAction : uint8_t;
@@ -378,6 +380,25 @@ void set_battle_blood(LiveBattle& battle, uint8_t show) noexcept;
 /// @return victory, defeat or no result while play is still in progress
 [[nodiscard]] std::optional<bool> battle_result(const LiveBattle& battle);
 
+/// Copies each listed seat's score figures before the battle is released.
+/// A seat is listed while it is occupied or it has built units.
+///
+/// @param battle the match
+/// @param[out] seats listed seats, at most `capacity`
+/// @param capacity how many seats `seats` can hold
+/// @param[out] local_seat the match's local seat; may be null
+/// @param[out] link_flags the match's link flags; may be null
+/// @param[out] finish_clock the match's finish clock; may be null
+/// @return how many listed seats were copied
+[[nodiscard]] int32_t read_war_room_scores(
+    const LiveBattle& battle,
+    WarRoomScoreSeat* seats,
+    int32_t capacity,
+    uint8_t* local_seat,
+    uint16_t* link_flags,
+    int32_t* finish_clock
+);
+
 /// Runs the live match and draws its next frame.
 /// @param[in,out] battle running match
 /// @param[out] victory local result once the match ends
@@ -393,6 +414,29 @@ void set_battle_blood(LiveBattle& battle, uint8_t show) noexcept;
     present::surface::Frame& frame,
     bool fixed,
     std::vector<std::string>& messages
+);
+
+/// Loads the unit names, agrees them with the other players and takes the
+/// room's map from its host. A player without the host's map does this before
+/// the match is read. The match start then goes on from the agreed names.
+/// @param store mounted game files
+/// @param[in,out] lan the started room
+/// @param map the room's map, as its host named it
+/// @param user_folder where the map is kept, in Maps
+/// @param mutators the room's mutators
+/// @param mutators_folder the installed mutator packages
+/// @param no_mutators play none
+/// @param seed the run's seed, if one was given
+/// @return empty once the map is saved, or why the match cannot start
+[[nodiscard]] std::string fetch_network_map(
+    AssetStore& store,
+    LanRoom& lan,
+    const std::string& map,
+    const std::filesystem::path& user_folder,
+    const std::vector<oa::data::mutators::ResolvedMutator>& mutators,
+    const std::filesystem::path& mutators_folder,
+    bool no_mutators,
+    std::optional<uint32_t> seed
 );
 
 /// Checks the seats, definitions and empty unit pool before match start.
@@ -475,7 +519,8 @@ void set_battle_blood(LiveBattle& battle, uint8_t show) noexcept;
     std::string_view brain_levels = {},
     const oa::data::mod_profile::ModProfile* played_profile = nullptr,
     const session::demo::Watch* watch = nullptr,
-    uint8_t show_blood = 0
+    uint8_t show_blood = 0,
+    WarRoomScoreRead* scores = nullptr
 );
 
 } // namespace oa::kingdoms::app

@@ -367,6 +367,10 @@ void show_listing(Runtime& runtime);
 /// Leave the packages out of the unit and artwork search.
 bool list_maps(Runtime& runtime);
 
+/// Lists the maps a network game's host can choose: the installed ones by
+/// name, then the packages by file name, with those other players have sent.
+bool list_room_maps(Runtime& runtime);
+
 /// Both setup routes keep the chosen rules until the player leaves the room.
 KingdomsMatchSettings& solo_rules(Runtime& runtime);
 
@@ -454,6 +458,9 @@ void installation_notices(Runtime& runtime, bool discovered);
 /// Both the opening preview and a live requester cover the last composed
 /// picture, including any panel that was already over the main menu.
 bool show_message(Runtime& runtime, const ui::screens_dialogs::Request& request);
+
+/// Takes a message off the screen without an answer when what it covers goes away.
+void drop_message(Runtime& runtime);
 
 /// Shows the Iron Plague notice once on this main menu when the data is absent.
 void maybe_iron_plague_notice(Runtime& runtime);
@@ -564,8 +571,9 @@ bool close_room_dialog(Runtime& runtime);
 /// comes through here, so none leaves a room or a route behind.
 ///
 /// @param[in,out] runtime the run
+/// @param scores seats read before the battle was released; null sends none
 /// @return what the launch's route reports as it is removed
-WarRoomLaunchEnd end_launch(Runtime& runtime);
+WarRoomLaunchEnd end_launch(Runtime& runtime, const Runtime::WarRoomScoreHandoff* scores = nullptr);
 
 /// Leaves the War Room and any battle it launched.
 ///

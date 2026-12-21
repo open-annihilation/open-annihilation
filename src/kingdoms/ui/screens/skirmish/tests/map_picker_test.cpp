@@ -27,6 +27,8 @@ namespace {
 namespace fs = std::filesystem;
 using oa::data::limits::MapSide;
 using oa::kingdoms::ui::screens_skirmish::map_names;
+using oa::kingdoms::ui::screens_skirmish::network_map_present;
+using oa::kingdoms::ui::screens_skirmish::shown_map_name;
 
 constexpr uint32_t kPast =
     oa::data::limits::base_map_side + oa::formats::tnt::layout::attribute_cells_per_tile_edge;
@@ -112,6 +114,21 @@ void check_picker(const fs::path& root) {
         std::find(dialog.begin(), dialog.end(), "Small") != dialog.end() &&
         std::find(dialog.begin(), dialog.end(), "Ghost") != dialog.end()
     );
+
+    // A network game names a package by its file, and one whose name starts
+    // with a space follows every other map, as the original's chooser lists it.
+    write_file(maps / " arches of zhon.kmp", oa::write_hpi(packaged));
+    const std::vector<std::string> network_names{
+        "Exact", "Ghost", "Made", "Small", " Arches Of Zhon"
+    };
+    const auto network = map_names(store, false, nullptr);
+    if (network != network_names)
+        show(network);
+    OA_CHECK(network == network_names);
+    OA_CHECK(shown_map_name(" Arches Of Zhon") == "Arches Of Zhon");
+    OA_CHECK(network_map_present(store, " arches of zhon"));
+    OA_CHECK(network_map_present(store, "ghost"));
+    OA_CHECK(!network_map_present(store, "arches of zhon"));
 }
 
 /// The installed chooser lists a loose description that has no ground, and

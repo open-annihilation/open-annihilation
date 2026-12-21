@@ -1672,6 +1672,9 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map);
 
 // Defined in match_sides.cpp.
 
+/// Keeps the unit types of the sides in play, in the order every player numbers them.
+void filter_types(Setup& setup, const AssetStore& store, const defs::LoadContext& context);
+
 /// Switches from the installed directory to the active sides. Keep the directory
 /// digest separate, since mission type numbers only exist after selection.
 bool select_types(
@@ -2041,6 +2044,18 @@ void focus_snapshot(Setup& active);
 
 /// Reads the local result before shutdown can trigger any further unit events.
 std::optional<bool> match_result(const KingdomsGame& game);
+
+/// Copies listed seats. A seat is listed while it is occupied or it has
+/// built units. A seat whose player left has no id of its own, so it keeps
+/// the one the report table holds. Packed fields are read into locals.
+int32_t copy_score_seats(
+    const Setup& state,
+    WarRoomScoreSeat* seats,
+    int32_t capacity,
+    uint8_t* local_seat,
+    uint16_t* link_flags,
+    int32_t* finish_clock
+);
 
 /// Live orders and bounded runs report arrival from the same movement goal.
 void report_move(const Setup& state, std::ostream& out);

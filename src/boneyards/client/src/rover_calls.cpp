@@ -416,6 +416,14 @@ bool rover_call_send_score_report(
                                         );
 }
 
+bool rover_call_send_score_report_props(
+    uint32_t area_id, const char* game_id, uint32_t dpid, RoverPropertyBag* props, bool last
+) {
+    TableCall call;
+    return g_module.table != nullptr &&
+           g_module.table->send_score_report_props(area_id, game_id, dpid, props, last);
+}
+
 bool rover_call_send_score_report_message(
     uint32_t area_id, const char* game_id, uint32_t dpid, const char* message
 ) {

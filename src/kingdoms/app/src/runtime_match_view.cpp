@@ -5,8 +5,15 @@
 // snapshot, and what it reports when it stops.
 
 #include "match_setup.hpp"
+#include "oa/kingdoms/app/extension.hpp"
+
+#include "oa/netgame/match_records/score_report.hpp"
 
 namespace oa::kingdoms::app {
+
+static_assert(
+    war_room_score_seats == OA_KINGDOMS_PLAYER_COUNT, "a launched battle reports every seat"
+);
 
 namespace match_calls {
 
@@ -121,6 +128,68 @@ std::string open_battle_desktop(Setup& state, AssetStore& store) {
     return {};
 }
 
+int32_t copy_score_seats(
+    const Setup& state,
+    WarRoomScoreSeat* seats,
+    int32_t capacity,
+    uint8_t* local_seat,
+    uint16_t* link_flags,
+    int32_t* finish_clock
+) {
+    if (seats == nullptr || capacity <= 0)
+        return 0;
+    const KingdomsGame& game = state.game;
+    const uint8_t local = game.local_seat;
+    const uint16_t flags = game.link_flags;
+    if (local_seat != nullptr)
+        *local_seat = local;
+    if (link_flags != nullptr)
+        *link_flags = flags;
+    if (finish_clock != nullptr)
+        *finish_clock = game.finish_clock;
+    int32_t count = 0;
+    for (int32_t index = 0; index < OA_KINGDOMS_PLAYER_COUNT && count < capacity; ++index) {
+        const KingdomsPlayer player = game.players[index];
+        if (!oa::netgame::match_records::score_seat_listed(
+                player,
+                [](const KingdomsPlayer& row) { return row.occupied != 0; },
+                [](const KingdomsPlayer& row) { return row.units_built; }
+            ))
+            continue;
+        WarRoomScoreSeat row{};
+        uint32_t dpid = player.directplay_id;
+        if (dpid == static_cast<uint32_t>(OA_KINGDOMS_NET_NO_ID))
+            dpid = state.reports.seats[index].player.net_id;
+        const int32_t kills = static_cast<int16_t>(player.kills);
+        const int32_t losses = static_cast<int16_t>(player.losses);
+        const uint32_t total_score = player.score;
+        const int32_t pos_tick = player.pos_tick;
+        const uint32_t peak_units = player.units_built;
+        const uint32_t current_units = player.unit_limit;
+        const uint32_t pool_slot = player.float_object;
+        row.dpid = dpid;
+        row.seat = index;
+        row.kills = kills;
+        row.losses = losses;
+        row.total_score = total_score;
+        row.pos_tick = pos_tick;
+        row.peak_units = peak_units;
+        row.current_units = current_units;
+        row.occupied = player.occupied != 0 ? 1 : 0;
+        if (pool_slot >= 1 && pool_slot <= static_cast<uint32_t>(OA_KINGDOMS_PLAYER_COUNT)) {
+            const KingdomsPlayerPool pool = state.pools[pool_slot - 1];
+            const double total = pool.total;
+            const double wasted = pool.wasted;
+            row.has_pool = 1;
+            row.mana_total = total;
+            row.mana_wasted = wasted;
+        }
+        seats[count] = row;
+        ++count;
+    }
+    return count;
+}
+
 } // namespace match_calls
 
 std::string watched_units(const LiveBattle& battle) {
@@ -135,6 +204,19 @@ std::string watched_units(const LiveBattle& battle) {
 
 std::optional<bool> battle_result(const LiveBattle& battle) {
     return match_result(battle.state->game);
+}
+
+int32_t read_war_room_scores(
+    const LiveBattle& battle,
+    WarRoomScoreSeat* seats,
+    int32_t capacity,
+    uint8_t* local_seat,
+    uint16_t* link_flags,
+    int32_t* finish_clock
+) {
+    if (battle.state == nullptr)
+        return 0;
+    return copy_score_seats(*battle.state, seats, capacity, local_seat, link_flags, finish_clock);
 }
 
 std::string step_battle(
@@ -165,7 +247,10 @@ std::string step_battle(
         // Keep presenting the final image while the display clock runs on.
         if (!plays_on)
             netgame::match_status::net_check_finish_clock(game, state.status.finish);
-        const bool closed = (game.link_flags & OA_KINGDOMS_LINK_LOCAL_LOST) != 0;
+        const bool ended = (game.link_flags & OA_KINGDOMS_LINK_LOCAL_LOST) != 0;
+        // A live network match stays open until every other machine has this
+        // player's last scores and has sent its own.
+        const bool closed = ended && (!plays_on || state.room->scores_settled());
         if (closed)
             victory = match_result(game);
         else if (!plays_on)

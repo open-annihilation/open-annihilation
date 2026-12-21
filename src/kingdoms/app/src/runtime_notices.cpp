@@ -71,6 +71,15 @@ bool show_message(Runtime& runtime, const ui::screens_dialogs::Request& request)
     return true;
 }
 
+void drop_message(Runtime& runtime) {
+    if (!runtime.requester || !runtime.behind_dialog)
+        return;
+    // The message's menu goes first: it gives the focus back as it goes.
+    runtime.menu = std::move(runtime.requester);
+    runtime.composed = std::move(runtime.behind_dialog);
+    runtime.behind_dialog.reset();
+}
+
 void maybe_iron_plague_notice(Runtime& runtime) {
     // This launch presses Play the Adventure itself. The notice would take that press.
     if (runtime.campaign_walk)

@@ -20,6 +20,7 @@
 
 #include <cstddef>
 #include <cstdlib>
+#include <cstring>
 #include <exception>
 #include <filesystem>
 #include <iostream>
@@ -62,6 +63,17 @@ namespace preferences = oa::platform::preferences;
             return sent.target_user_id;
     }
     return std::nullopt;
+}
+
+/// Prints the battle requests the installed replay received since the last call.
+///
+/// @param[in,out] seen the replay's requests already looked at
+void print_battle_requests(std::size_t& seen) {
+    ReplaySent sent{};
+    for (; rover_replay_sent(seen, &sent); ++seen)
+        if (sent.request == ReplayRequest::record &&
+            std::strstr(sent.text, "command=host_game>") != nullptr)
+            std::cout << "War Room: battle requested " << sent.text << '\n' << std::flush;
 }
 
 /// Converts an activation failure into a plain-English error message.
@@ -162,6 +174,7 @@ bool WarRoomSession::install_replay(std::string* error) {
         return false;
     }
     status_.replay_installed = true;
+    replay_seen_ = 0;
     return true;
 }
 
@@ -188,6 +201,8 @@ bool WarRoomSession::open(std::string* error) {
     logged_in_reported_ = false;
     dossier_reported_ = false;
     battle_requested_ = false;
+    house_members_ = 0;
+    replay_requests_ = 0;
 
     rover_session_configure(
         config_.install_dir.empty() ? nullptr : config_.install_dir.c_str(),
@@ -261,7 +276,9 @@ bool WarRoomSession::open(std::string* error) {
     battles_.set_font_folder(fonts);
     battles_.set_crusades(false);
     gatherings_.set_font_folder(fonts);
+    houses_.set_font_folder(fonts);
     profiles_.bind(&service_);
+    houses_.bind(&service_);
     movies_.bind(&service_);
     shell_.open(&service_, beta_login_ux_, login_name_);
     const oa::rover::GameProfile& profile = oa::rover::active_profile();
@@ -399,11 +416,14 @@ void WarRoomSession::pump(uint32_t clock_ms) {
     rover_session_note_clock(oa::base::game_loop::scaled_clock(clock_ms, kFrontendClockHz));
     if (service_.pump != nullptr)
         service_.pump(service_.user);
+    print_battle_requests(replay_seen_);
     console_.pump(clock_ms);
     shell_.step();
+    pump_houses();
     // The Crusades button of the War Room console opens the meta console;
-    // the same button of the Crusades' war room goes back to it.
-    const bool crusades_pressed = status_.open && console_.takes_crusades();
+    // the same button of the Crusades' war room and of a house goes back to it.
+    const bool map_pressed = houses_.takes_map();
+    const bool crusades_pressed = status_.open && (console_.takes_crusades() || map_pressed);
     if (crusades_pressed && in_meta_) {
         crusades_war_ = false;
         meta_.show_again();
@@ -484,6 +504,20 @@ void WarRoomSession::pump(uint32_t clock_ms) {
     }
 }
 
+void WarRoomSession::pump_houses() {
+    houses_.pump();
+    const std::size_t members = houses_.member_count();
+    if (members != 0 && members != house_members_)
+        std::cout << "War Room: house members " << members << " (leader " << houses_.leader_name()
+                  << ").\n"
+                  << std::flush;
+    house_members_ = members;
+    for (ReplaySent sent{}; rover_replay_sent(replay_requests_, &sent); ++replay_requests_)
+        if (std::string_view(sent.text).find("command=set_house_member_info>") !=
+            std::string_view::npos)
+            std::cout << "War Room: house request received " << sent.text << ".\n" << std::flush;
+}
+
 void WarRoomSession::note_battle_ended() {
     if (!status_.open)
         return;
@@ -495,9 +529,15 @@ void WarRoomSession::on_launch(const LaunchReport* launch) {
     if (launch == nullptr)
         return;
     battles_.on_launch(*launch);
-    (void)oa::boneyards::kingdoms_launch::note_launch(
-        *launch, oa::boneyards::current_overlay_launch(), status_.record.user_name
-    );
+    std::string notice;
+    if (!oa::boneyards::kingdoms_launch::note_launch(
+            *launch,
+            oa::boneyards::current_overlay_launch(),
+            {status_.record.user_name, territories_.map.entered, battles_.iron_plague()},
+            &notice
+        ) &&
+        !notice.empty())
+        battles_.tell(std::move(notice));
 }
 
 void WarRoomSession::leave() {
@@ -514,6 +554,7 @@ void WarRoomSession::leave() {
     status_.closing = true;
     (void)leave_crusades();
     profiles_.bind(nullptr);
+    houses_.bind(nullptr);
     movies_.bind(nullptr);
     if (status_.record.level >= SessionLevel::logged_in)
         status_.logout_requested = true;
@@ -560,7 +601,7 @@ void WarRoomSession::reopen_console(bool crusades, bool on_battles) {
         record.area_id = static_cast<uint32_t>(
             territories[static_cast<std::size_t>(selected_territory_)].terr_id
         );
-    console_.open(service_, record, profiles_, battles_, gatherings_, on_battles);
+    console_.open(service_, record, profiles_, battles_, gatherings_, houses_, on_battles);
     battles_.set_crusades(crusades);
     tell_of_crusades();
 }
@@ -754,6 +795,7 @@ void WarRoomSession::on_session_changed(const SessionRecord* record) {
     // A profile asked for sooner would take the answer the login waits for.
     if (status_.open && record->level == SessionLevel::dossier_loaded) {
         profiles_.set_player(record->user_id);
+        houses_.set_player(record->user_id);
         if (!std::exchange(battles_open_, true))
             battles_.open(service_, record->area_id != 0 ? record->area_id : kFirstArea);
     }
@@ -771,7 +813,7 @@ void WarRoomSession::on_session_changed(const SessionRecord* record) {
         std::cout << "War Room: dossier loaded for " << record->user_name << " (user "
                   << record->user_id << ").\n"
                   << std::flush;
-        console_.open(service_, *record, profiles_, battles_, gatherings_);
+        console_.open(service_, *record, profiles_, battles_, gatherings_, houses_);
         tell_of_crusades();
     } else if (record->level == SessionLevel::offline && status_.closing) {
         status_.closing = false;

@@ -17,6 +17,16 @@ the relay cannot be reached the route marks it here
 (`take_relay_failure`) for the War Room to show the player. A reply with
 no overlay takes the plain path and installs nothing.
 
+The reply also names the battle's rules: the units a player may have, a
+monarch's death, sight, mapping, cheats, start places, watching, a
+tournament, locked options, and the player's kingdom and team.
+`read_launch_setup` reads them with the game's own reader and gives each one
+the reply leaves out the game's default, which in the Darien Crusades turns
+watching off. `take_launch` makes them the network game's live settings, and
+`finish_launch` clears those. The battle room takes them before it opens. A
+battle for the fifth race is refused where The Iron Plague is not installed,
+and the War Room tells the player so.
+
 Target `oa-boneyards-kingdoms-launch`, header
 `oa/boneyards/kingdoms_launch.hpp`, namespace
 `oa::boneyards::kingdoms_launch`.
@@ -27,13 +37,31 @@ Target `oa-boneyards-kingdoms-launch`, header
   is installed when its launch is taken and removed when that launch ends,
   and a battle request reaches the bound War Room session with the battle it
   names.
+- `boneyards-kingdoms-launch-crusades-battle`: the rules read from replies
+  with and without each field, in and out of the Crusades, against recorded
+  cases.
+- `kingdoms-app-launch-rules`: the battle room's rules, kingdom and team for
+  recorded launches.
 - `native-kingdoms-warroom-launch`: two Kingdoms copies, each with an
   online replay whose launch names a relay on 127.0.0.1 and overlay
   addresses 10.66.1.10 and 10.66.1.11, meet in the online battle room,
   play to tick 300 through the local relay and return to the War Room;
   neither side may report a direct packet and the relay must forward data
-  frames from both overlays. Further pairs play over plain TCP/IP; start a
+  frames from both overlays. That match has no result, so neither side sends
+  a final score report. Further pairs play over plain TCP/IP; start a
   battle themselves, with a chat line, Ready and Play, and leave it with
   Escape; stay in the room while the guest is not ready; leave the War Room
   while looking for a host that opens its room later; and give the wrong
-  password.
+  password. One launched battle is played until a side wins: that side's
+  replay holds one score request per listed seat, and the other side's holds
+  none. In another the joiner leaves and the host wins: the host reports both
+  seats, the joiner's under the id it played with. In the last pair both
+  players enter the Crusades, and the launch names a territory's battle of
+  250 units, a tournament with nobody watching.
+
+## Known limitations
+
+- A battle has two players. A Crusades battle for four can be hosted, but
+  the room does not start it.
+- The races a launch allows are read and kept, and the room does not limit
+  the players' choice to them.

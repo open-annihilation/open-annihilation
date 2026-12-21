@@ -614,6 +614,7 @@ enum class PlayersRule : int32_t {
     any,
     two_only,
     three_or_more,
+    two_or_four, // the panel has no choice of three
 };
 
 // One game type a game offers of its own.
@@ -629,6 +630,7 @@ struct GameSetupRules {
     const GameSetupType* types{};
     std::size_t type_count{}; // at most kGameModeCount
     int32_t death_codes[3]{}; // Ends, Continues, Deathmatch
+    bool players_only{};      // the request carries no skill and no On Commander Death
 };
 
 // Most characters of a battle's name and of its password.

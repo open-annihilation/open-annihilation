@@ -226,6 +226,8 @@ struct Runtime {
     bool dragging{};
     std::vector<std::pair<uint8_t, std::string>> playable_sides{};
     std::vector<std::string> maps{};
+    /// The maps a network game's host can choose, as its players name them.
+    std::vector<std::string> room_maps{};
     KingdomsListBox map_list{};
     /// The unspent part of a wheel turn over the open map or campaign list.
     oa::ui::kit::WheelCarry list_wheel{};
@@ -248,6 +250,10 @@ struct Runtime {
 
     bool in_multiplayer{};
     bool in_room{};
+    /// The host's map this guest last looked for among its own.
+    std::string room_map{};
+    /// The room changed while a message covered it.
+    bool room_stale{};
     bool in_war_room{};
     bool war_room_launch_active{}; ///< a War Room launch's battle room is open
     bool launch_opening{};         ///< the launched guest room is still searching
@@ -263,9 +269,33 @@ struct Runtime {
         std::string player{};
         bool has_overlay{};
         std::array<uint8_t, 4> overlay_ip{};
+        std::string game_id{};
+        uint32_t area_id{};
+    };
+
+    /// Listed seats of a launched battle whose simulation already ended.
+    /// `finish_clock` is minus one until the match has a local result.
+    struct HeldWarRoomScores {
+        uint8_t local_seat{};
+        uint16_t link_flags{};
+        int32_t finish_clock{-1};
+        int32_t seat_count{};
+        WarRoomScoreSeat seats[war_room_score_seats]{};
+    };
+
+    /// Seats handed to the launch's end. The game id stays alive through that call.
+    struct WarRoomScoreHandoff {
+        std::string game_id{};
+        uint32_t area_id{};
+        uint8_t local_seat{};
+        uint16_t link_flags{};
+        int32_t finish_clock{-1};
+        int32_t seat_count{};
+        WarRoomScoreSeat seats[war_room_score_seats]{};
     };
 
     std::optional<LaunchedBattle> launch_plan{};
+    std::optional<HeldWarRoomScores> launch_scores{};
     RoomChat room_chat{}; ///< the online battle room's chat
 
     /// Returns whether the online battle room is the panel on screen: not a

@@ -817,7 +817,7 @@ void network_room(const fs::path& folder, bool hosting) {
     OA_CHECK(game.in_multiplayer && std::string_view(game.overlay.screen().id) == "selectgame");
 
     // Two seated players, without a socket. Nothing is polled before a room waits.
-    game.maps = oa::kingdoms::ui::screens_skirmish::map_names(*game.store, true, nullptr);
+    game.room_maps = oa::kingdoms::ui::screens_skirmish::map_names(*game.store, false, nullptr);
     game.lan = std::make_unique<LanRoom>(hosting, log);
     auto& room = *game.lan;
     LoadProbe::arm(room, hosting ? 1 : 2, hosting ? 2 : 1);

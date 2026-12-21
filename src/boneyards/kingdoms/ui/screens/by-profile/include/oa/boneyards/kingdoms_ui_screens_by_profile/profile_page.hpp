@@ -7,6 +7,7 @@
 
 #include "oa/boneyards/html.hpp"
 #include "oa/boneyards/html_fonts.hpp"
+#include "oa/boneyards/screens/profile.hpp"
 #include "oa/formats/hpi.hpp"
 #include "oa/kingdoms/ui/screens_multiplayer/war_room_dialogue.hpp"
 
@@ -27,6 +28,20 @@ namespace oa::boneyards::kingdoms_ui_screens_by_profile {
 
 /// The text of each field a page names, by key.
 using PageFields = std::map<std::string, std::string, std::less<>>;
+
+/// Reads a field of a profile as a page prints it: a text as it is and a number in decimal.
+///
+/// @param context the screens::ProfileFields a profile's answer carries
+/// @param key the field
+/// @param[out] text its text
+/// @return false when the answer has no such field
+bool read_profile_field(void* context, const char* key, std::string& text);
+
+/// Adds the fields of a profile's answer that the profile pages name.
+///
+/// @param reply the answer's fields
+/// @param[in,out] page receives them
+void add_profile_fields(const screens::ProfileFields& reply, PageFields& page);
 
 /// Names the fields of a ladder standing as the profile page does.
 ///
@@ -105,13 +120,23 @@ void draw_rank(
 /// The installed page of a player's profile.
 inline constexpr std::string_view kProfilePage = "boneyards/Profile/Personal_NoName.htm";
 
+/// The controls a page is shown over, and how much of it they show.
+struct PageView {
+    std::string_view left{"HTML_Left"};   ///< control under the first 256 columns
+    std::string_view right{"HTML_Right"}; ///< control under the other 64
+    int32_t columns{270};                 ///< columns the markup is laid out in
+    int32_t rows{170};                    ///< rows in view
+};
+
 /// The page's markup, pictures and place under its slider.
 class ProfilePage {
   public:
 
     /// Creates an empty page.
     /// @param file the installed page
-    explicit ProfilePage(std::string_view file = kProfilePage) : file_(file) {}
+    /// @param view the controls it is shown over, whose names it keeps
+    explicit ProfilePage(std::string_view file = kProfilePage, const PageView& view = {})
+        : file_(file), view_(view) {}
 
     /// Closes the page's fonts.
     ~ProfilePage();
@@ -121,6 +146,10 @@ class ProfilePage {
     /// Names the folder of the page's fonts, opened with the first page.
     /// @param folder UTF-8 path
     void set_font_folder(std::string folder) { font_folder_ = std::move(folder); }
+
+    /// Names another installed page, shown from the next load on.
+    /// @param file the page
+    void set_file(std::string_view file) { file_ = file; }
 
     /// Reads the installed page, puts the fields in it and shows its top.
     /// @param files the installed game files
@@ -149,6 +178,7 @@ class ProfilePage {
     void copy_visible();
 
     std::string file_;
+    PageView view_;
     std::string font_folder_{};
     bool fonts_tried_{};
     oa::platform::FontLibrary* library_{};

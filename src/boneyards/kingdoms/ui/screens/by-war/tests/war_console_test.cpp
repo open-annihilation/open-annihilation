@@ -6,6 +6,7 @@
 // the keys, and what is sent is read from the replay.
 
 #include "oa/boneyards/kingdoms_ui_screens_by_gatherings.hpp"
+#include "oa/boneyards/kingdoms_ui_screens_by_houses.hpp"
 #include "oa/boneyards/kingdoms_ui_screens_by_profile.hpp"
 #include "oa/boneyards/kingdoms_warroom.hpp"
 #include "oa/boneyards/rover_replay.hpp"
@@ -37,6 +38,7 @@ using oa::boneyards::ReplayRequest;
 using oa::boneyards::ReplaySent;
 using oa::boneyards::kingdoms_ui_screens_by_gatherings::Gatherings;
 using oa::boneyards::kingdoms_ui_screens_by_battles::BattleDialogues;
+using oa::boneyards::kingdoms_ui_screens_by_houses::HouseDialogues;
 using oa::boneyards::kingdoms_ui_screens_by_profile::ProfileDialogues;
 using oa::boneyards::kingdoms_ui_screens_by_war::WarConsole;
 using oa::boneyards::kingdoms_warroom::FrontDialogue;
@@ -587,6 +589,7 @@ void check_reports(oa::AssetStore& store) {
     ProfileDialogues profiles;
     Gatherings gatherings;
     BattleDialogues battles;
+    HouseDialogues houses;
     FrontDialogue under(gatherings, console);
     FrontDialogue front(profiles, under);
     Stage stage(store, front, [&](uint32_t now) { console.pump(now); });
@@ -609,7 +612,7 @@ void check_reports(oa::AssetStore& store) {
     console.room_entered(0);
 
     battles.open(table, 2);
-    console.open(table, record, profiles, battles, gatherings);
+    console.open(table, record, profiles, battles, gatherings, houses);
     OA_CHECK(calls() == (Rows{"battles 2", "areas 8192 0", "list 1"}));
     // A message that is there before the console waits until the console stands.
     console.alert({1, "The yard closes at noon.", 7, ""});
@@ -769,9 +772,51 @@ void check_reports(oa::AssetStore& store) {
     profiles.dismiss();
     stage.step(1);
     OA_CHECK(stage.on("byupdateconsole") && !console.is_open());
-    console.open(table, record, profiles, battles, gatherings);
+    console.open(table, record, profiles, battles, gatherings, houses);
     stage.step(1);
     OA_CHECK(stage.on(kConsole) && stage.rows("PeopleList").empty());
+}
+
+/// The button at the bottom right leads to Quick Play in the War Room and to
+/// the player's house in the Crusades' war room, which an ordinary account
+/// does not get.
+void check_houses_button(oa::AssetStore& store) {
+    const struct {
+        bool crusades;
+        uint8_t unfinished;
+        std::string_view screen;
+        Rows calls;
+    } cases[] = {
+        {true, 1, "bymetawarconsole", {"profile 1"}},
+        {true, 0, "bymetawarconsole", {}},
+        {false, 1, "oa_by_quickplay", {}},
+    };
+
+    for (const auto& c : cases) {
+        Service service;
+        WarConsole console;
+        ProfileDialogues profiles;
+        Gatherings gatherings;
+        BattleDialogues battles;
+        HouseDialogues houses;
+        FrontDialogue front(gatherings, console);
+        Stage stage(store, front, [&](uint32_t now) { console.pump(now); });
+        oa::boneyards::SessionRecord record{};
+        record.user_id = 1;
+        record.matchmaking_enabled = c.unfinished;
+        const auto table = service.table();
+        houses.bind(&table);
+        houses.set_player(1);
+        console.set_crusades(c.crusades);
+        console.open(table, record, profiles, battles, gatherings, houses);
+        stage.step(1);
+        const bool off = c.crusades && c.unfinished == 0;
+        OA_CHECK((stage.at("Quickplay").state == 0) == off);
+        OA_CHECK((stage.at("Quickplay").help.text.text == "Houses (Coming Soon)") == off);
+        service.calls.clear();
+        stage.click("Quickplay");
+        OA_CHECK(stage.on(c.screen) && service.calls == c.calls);
+    }
 }
 
 /// An installation whose console screen is damaged says so once and shows no console.
@@ -790,8 +835,9 @@ void check_damaged(const std::filesystem::path& installed) {
         ProfileDialogues profiles;
         Gatherings gatherings;
         BattleDialogues battles;
+        HouseDialogues houses;
         Stage stage(store, console, [&](uint32_t now) { console.pump(now); });
-        console.open(service.table(), {}, profiles, battles, gatherings);
+        console.open(service.table(), {}, profiles, battles, gatherings, houses);
         stage.step(1);
         OA_CHECK(stage.screens.notice() == "Could not open bywarconsole");
         OA_CHECK(console.screen().empty());
@@ -843,6 +889,7 @@ int main() {
     store.discover(oa::kingdoms_discovery_plan());
     check_damaged(folder);
     check_reports(store);
+    check_houses_button(store);
     check_refused(store);
     Yard yard(store, kReplay, 16);
     check_arrival(yard);

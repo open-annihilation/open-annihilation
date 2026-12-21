@@ -1048,6 +1048,25 @@ void check_requests(const std::filesystem::path& folder) {
         service.pump(service.user);
     OA_CHECK(launch_result == 0);
 
+    // A battle of the Crusades names its type and its players alone.
+    HostGameRequest crusade{};
+    crusade.area_id = 7;
+    crusade.game_mode = 5;
+    crusade.name = "Night War";
+    crusade.skill = 2;
+    crusade.players = 2;
+    crusade.commander_death = 2;
+    crusade.players_only = true;
+    OA_CHECK(service.host_game(service.user, &crusade) == ServiceResult::pending);
+    for (int frame = 0; frame < 4; ++frame)
+        service.pump(service.user);
+    check_request(
+        "{[GameManager<U:area_id=7><S:command=host_game><S:name=Night War><I:players=4>"
+        "<I:type=5>]}"
+    );
+    for (int frame = 0; frame < 8; ++frame)
+        service.pump(service.user);
+
     // Without the fifth race the field is not sent.
     host.fifth_race = false;
     host.password = nullptr;

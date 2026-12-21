@@ -10,6 +10,7 @@
 #include "oa/kingdoms/present/terrain/sections.hpp"
 
 #include <cstdint>
+#include <filesystem>
 #include <string>
 
 namespace oa {
@@ -42,8 +43,12 @@ struct Preview {
     /// @param store mounted game files
     /// @param name map name without a folder or extension
     /// @param map_side the played profile's side, or null for the side the original game ships
+    /// @param downloads folder that keeps the maps other players sent, or empty
     void read(
-        const AssetStore& store, const std::string& name, const oa::data::limits::MapSide* map_side
+        const AssetStore& store,
+        const std::string& name,
+        const oa::data::limits::MapSide* map_side,
+        const std::filesystem::path& downloads = {}
     );
 
     /// Draws the overview centred in a control, over black, keeping the map's shape.

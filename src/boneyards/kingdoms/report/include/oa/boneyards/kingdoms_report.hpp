@@ -1,15 +1,76 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Reports a Kingdoms online match sends when it ends. The library is registered. The behaviour is
-// not in it yet.
+// The score report a Kingdoms online match sends when it ends.
 #pragma once
+
+#include "oa/kingdoms/app/extension.hpp"
+
+#include <cstdint>
 
 namespace oa::boneyards::kingdoms_report {
 
-/// Reports that this library is linked into the program.
+/// One seat's figures before they are placed on the score report.
+struct ScoreSource {
+    uint32_t dpid{};
+    int32_t seat{};
+    int32_t kills{};
+    int32_t losses{};
+    uint32_t total_score{};
+    int32_t pos_tick{};
+    uint32_t peak_units{};
+    uint32_t current_units{};
+    bool has_pool{};
+    double mana_total{};
+    double mana_wasted{};
+};
+
+/// The score report of one seat. Its fields are this record's.
+struct ScoreRecord {
+    uint32_t dpid{};
+    int32_t kills{};
+    int32_t losses{};
+    int32_t total_mana{};
+    int32_t mana_wasted{};
+    int32_t current_units{};
+    int32_t peak_units{};
+    int32_t score{};
+    int32_t total_score{};
+    int32_t winner{};
+
+    static constexpr int32_t field_count = 9;
+
+    /// The name of field `index`, in the order the report lists them.
+    static const char* field_key(int32_t index) noexcept;
+
+    /// The value of field `index`.
+    [[nodiscard]] int32_t field_value(int32_t index) const noexcept;
+};
+
+/// Fills one seat's score report.
 ///
-/// @return true while the library is part of the program
-[[nodiscard]] bool module_present() noexcept;
+/// `local_winner` is true when this seat is the local seat and the match
+/// has cleared the local link. The score is the placement tick divided by
+/// 30. Mana keeps the low 32 bits of the pool total converted toward zero,
+/// or 0 when the seat has no pool. `current_units` is the seat's Current Units.
+///
+/// @param source the seat's figures
+/// @param local_winner whether this seat is the winner of a finished match
+/// @return the report for this seat
+[[nodiscard]] ScoreRecord fill_score(const ScoreSource& source, bool local_winner) noexcept;
+
+/// Sends the final score report from the winner's machine.
+///
+/// A match whose finish clock is set submits the end event. Only the local
+/// winner sends, and it sends every listed seat with the report marked last.
+/// A loser submits that same event and sends nothing. A match with no result
+/// and an abandoned battle submit the closed session and send nothing.
+///
+/// @param end the battle's end, including the seats read before it was released
+/// @return how many reports the session accepted
+[[nodiscard]] int32_t send_war_room_scores(const oa::kingdoms::app::WarRoomLaunchEnd& end);
+
+/// Prints each new score-report request the session has recorded.
+void print_new_score_reports();
 
 } // namespace oa::boneyards::kingdoms_report

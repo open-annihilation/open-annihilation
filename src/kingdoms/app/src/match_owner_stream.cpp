@@ -302,12 +302,12 @@ void send_owner_state(void* context, KingdomsPlayer& player) {
     auto& state = match(walk.env.calls.context);
     const auto first = player.units_begin;
     const auto last = player.units_end;
-    if (!first || last < first || last >= state.slots.size() || last - first >= favourite_units ||
+    if (!first || last < first || last >= state.slots.size() || last - first >= max_seat_units ||
         state.rules.unit_modulus <= 0 ||
         static_cast<uint32_t>(state.rules.unit_modulus) > last - first + 1)
         records::not_implemented("owner unit window");
     auto units = std::span(state.slots).subspan(first, last - first + 1);
-    std::array<sim::movement::UnitLinks, favourite_units> links{};
+    std::array<sim::movement::UnitLinks, max_seat_units> links{};
     for (size_t i = 0; i < units.size(); ++i) {
         const auto& unit = units[i];
         if (!(unit.flags & OA_KINGDOMS_UNIT_ALIVE))

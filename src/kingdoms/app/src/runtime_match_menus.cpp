@@ -6,6 +6,8 @@
 
 #include "runtime_calls.hpp"
 
+#include "oa/kingdoms/netgame/launch.hpp"
+
 namespace oa::kingdoms::app {
 
 namespace runtime_calls {
@@ -13,6 +15,7 @@ namespace runtime_calls {
 bool open_panel(
     Runtime& runtime, const char* name, Destination next, oa::formats::gui::Widget* prepared
 ) {
+    drop_message(runtime);
     if (runtime.room && same_name(name, kSkirmishScreen))
         runtime.panel_root = runtime.room->panel;
     else if (prepared) {
@@ -35,11 +38,14 @@ bool open_panel(
     if (opening)
         runtime.lan_background = runtime.composed;
     if (opening && choosing_map) {
-        const auto current = std::ranges::find_if(runtime.maps, [&](const auto& item) {
+        const auto& maps = runtime.room_maps;
+        const auto current = std::ranges::find_if(maps, [&](const auto& item) {
             return same_name(item, runtime.lan->host_info().map_name);
         });
-        if (current != runtime.maps.end())
-            runtime.map_list.selection = static_cast<int32_t>(current - runtime.maps.begin());
+        runtime.map_list = {};
+        runtime.map_list.item_count = static_cast<int32_t>(maps.size());
+        if (current != maps.end())
+            runtime.map_list.selection = static_cast<int32_t>(current - maps.begin());
     }
     runtime.in_room = map_dialog || same_name(name, room_panel(runtime));
     runtime.in_multiplayer = runtime.in_room || address || same_name(name, "selectgame");
@@ -54,8 +60,9 @@ bool open_panel(
         runtime.map_picture.emplace().read(
             *runtime.store,
             runtime.viewing_map ? std::string(runtime.lan->host_info().map_name)
-                                : runtime.maps.at(runtime.map_list.selection),
-            runtime.played_side()
+                                : runtime.room_maps.at(runtime.map_list.selection),
+            runtime.played_side(),
+            runtime.user_folder
         );
     if (!runtime.in_setup && !runtime.in_multiplayer && next == Destination::pause &&
         runtime.binding && runtime.pause_mode == SaveMode::multiplayer &&
@@ -107,7 +114,7 @@ bool open_panel(
             false,
             runtime.lan->host_info().map_name,
             runtime.viewing_map ? std::string_view{}
-                                : std::string_view(runtime.maps.at(runtime.map_list.selection))
+                                : std::string_view(runtime.room_maps.at(runtime.map_list.selection))
         );
     else
         runtime.menu =
@@ -145,8 +152,12 @@ bool open_panel(
 }
 
 bool open_pause(Runtime& runtime) {
-    if (runtime.showing_battle)
-        runtime.binding.emplace(live_battle_menus(*runtime.battle, *runtime.launch));
+    if (runtime.showing_battle) {
+        auto& menus = live_battle_menus(*runtime.battle, *runtime.launch);
+        // A tournament's host cannot change the rules once it is played.
+        menus.restrict_control = netgame::launch::net_get_online_launch_block()->tournament != 0;
+        runtime.binding.emplace(menus);
+    }
     if (runtime.binding) {
         if (!runtime.binding->open(runtime.pause_mode)) {
             fail(runtime, "The battle desktop could not open F2.");

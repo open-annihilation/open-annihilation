@@ -606,6 +606,9 @@ void test_end_of_game_and_scores(
     OA_CHECK(gl.players[1].unit_limit == 0);
     // Verify real MatchState::reports received (event 3, routes 3).
     OA_CHECK(f_lose.svc->submitted_reports == (std::vector<std::pair<int32_t, uint8_t>>{{3, 3}}));
+    // The seat's id is cleared; the report table keeps the id the player left with.
+    OA_CHECK(gl.players[1].directplay_id == 0xffffffffu);
+    OA_CHECK(f_lose.room.state().reports.seats[1].player.net_id == 200);
     // Verify clear_team cleared seat 1's team mark and rebuilt seat 0's alliance row.
     OA_CHECK(phases::info_alliance_mark(app::LoadProbe::info(f_lose.room, 1)).mark == 4);
     OA_CHECK(gl.players[0].allied[1] == 0);

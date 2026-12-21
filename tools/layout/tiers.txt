@@ -283,6 +283,7 @@ src/boneyards/console totala
 src/boneyards/extension totala
 src/boneyards/kingdoms kingdoms
 src/boneyards/reporter totala
+src/boneyards/reporter/shared shared
 src/formats/bink shared
 src/formats/content-needs shared
 src/formats/crt shared

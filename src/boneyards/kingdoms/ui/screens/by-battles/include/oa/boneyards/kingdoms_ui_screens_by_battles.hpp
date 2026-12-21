@@ -47,6 +47,13 @@ struct BattlesOptions {
 /// @return the rules, which live as long as the program
 [[nodiscard]] const oa::boneyards::screens::GameSetupRules& host_rules();
 
+/// The Darien Crusades' rules for the shared host panel: the one type its
+/// host dialogue sends, for two or four players, with neither the skill nor
+/// what a monarch's death does.
+///
+/// @return the rules, which live as long as the program
+[[nodiscard]] const oa::boneyards::screens::GameSetupRules& meta_host_rules();
+
 /// Names a battle's game type.
 ///
 /// @param type game type value
@@ -201,6 +208,11 @@ class BattleDialogues final : public oa::kingdoms::ui::screens_multiplayer::WarR
     /// @param files the installed game files
     void set_installed(const oa::AssetStore& files);
 
+    /// Tells whether set_installed last found The Iron Plague.
+    ///
+    /// @return true when it is installed
+    [[nodiscard]] bool iron_plague() const noexcept;
+
     /// Puts what the service told in the battles window, which stands on the
     /// War Room console.
     ///
@@ -212,7 +224,8 @@ class BattleDialogues final : public oa::kingdoms::ui::screens_multiplayer::WarR
     void close();
 
     /// Tells the dialogues whether the player is in the Darien Crusades,
-    /// which colour the rows and have ranks and refusals of their own.
+    /// which colour the rows and have ranks, refusals and a host dialogue of
+    /// their own.
     ///
     /// @param crusades true while the player is
     void set_crusades(bool crusades);
@@ -228,6 +241,10 @@ class BattleDialogues final : public oa::kingdoms::ui::screens_multiplayer::WarR
     /// Takes the answer to a battle hosted or joined: tells the player why
     /// the service refused it.
     void on_launch(const LaunchReport& launch);
+    /// Tells the player something in a message box, once the dialogues are open.
+    ///
+    /// @param text the text, or its key
+    void tell(std::string text);
 
     /// Returns the dialogue in front; empty when none is open over the
     /// battles window.

@@ -7,6 +7,7 @@
 #include "oa/kingdoms/core/game.h"
 #include "oa/kingdoms/media/video/display.hpp"
 #include "oa/kingdoms/platform/options.hpp"
+#include "oa/kingdoms/ui/frontend/lobby.hpp"
 #include "oa/kingdoms/ui/frontend/messages.hpp"
 
 #include <array>
@@ -149,6 +150,23 @@ class LanRoom {
     /// @param text password text, at most 15 characters, empty for an unlocked game
     /// @return false when not hosting, once the room is open, or longer than 15 characters
     [[nodiscard]] bool password(std::string_view text);
+    /// Sets the rules a launch names before opening the room.
+    ///
+    /// Both machines take their own player's kingdom and team. The host also
+    /// takes the battle's rules, which the room then sends its guests. A
+    /// rule outside the values it can have keeps the room's own, and the
+    /// unit limit is held between 20 and 500.
+    ///
+    /// @param setup the network game's live settings
+    /// @return false once the room is open
+    [[nodiscard]] bool launch_rules(const ui::frontend::FrontendMissionSetup& setup);
+    /// Tells whether the launch locks the room's map and teams.
+    /// @return true when only sides, colours and readiness may change
+    [[nodiscard]] bool options_locked() const;
+    /// Tells whether this machine's player may choose the map: a host whose
+    /// launch does not lock the options. Every other player views it.
+    /// @return true when the room offers Map, false when it offers ViewMap
+    [[nodiscard]] bool may_choose_map() const;
     /// Sets what this machine plays, which an Open Annihilation peer must agree with.
     ///
     /// The host sends its mod, mod profile and mutators to a guest that is an
@@ -257,6 +275,13 @@ class LanRoom {
     /// Publishes the selected map and waits for both players to begin loading.
     /// @return empty on success or the reason the start failed
     [[nodiscard]] std::string start_loading();
+    /// Exchanges the unit names with every other player. Later calls do nothing.
+    /// @param units local definitions filtered by the occupied sides
+    /// @return empty once every player has the same names
+    [[nodiscard]] std::string exchange_names(const data::defs_units::UnitTable& units);
+    /// Asks the host for the room's map package and waits until it is saved.
+    /// @return empty once the package is in the transfer folder
+    [[nodiscard]] std::string fetch_map();
     /// Checks that both machines have selected the same unit files. With an
     /// Open Annihilation peer, the two machines then compare a digest of every
     /// unit and weapon value they loaded and one digest per kind of script,
@@ -312,6 +337,10 @@ class LanRoom {
     /// @param event battle input event
     /// @return true when the event activated a control on the open reject dialogue
     bool handle_reject_input(const MenuEvent& event);
+    /// Trades the final scores with every other player once the match has its
+    /// result. Asks again four times a second until each has answered.
+    /// @return true once no other player is still to be asked or heard
+    [[nodiscard]] bool scores_settled();
     /// Requests a missing map file from the supplying seat through 0x2E.
     /// @param path game-relative map path
     /// @param seat supplying seat
@@ -326,12 +355,14 @@ class LanRoom {
     /// @param send publishes the loaded flag and host assignments
     /// @return true while the load can proceed
     [[nodiscard]] bool poll_load(void* owner, uint32_t (*send)(void*));
-    /// Sends this player's commander and applies the other player's placement and completion.
+    /// Sends this player's commander and applies every other player's placement and completion.
     /// @param[in,out] build match construction and activity services
-    /// @param type remote side's starting unit
-    /// @return empty once both placements have completed, otherwise the network error
-    [[nodiscard]] std::string
-    exchange_commanders(sim::orders::ConstructionEnv& build, uint16_t type);
+    /// @param types each seat's starting unit, by seat number; the local seat's is not read
+    /// @return empty once every placement has completed, otherwise the network error
+    [[nodiscard]] std::string exchange_commanders(
+        sim::orders::ConstructionEnv& build,
+        const std::array<uint16_t, OA_KINGDOMS_PLAYER_COUNT>& types
+    );
     /// Flushes the room's active channels at the network step.
     /// @param now current scaled display time
     /// @param force send even when a channel is not due

@@ -249,6 +249,7 @@ struct WarConsole::State {
     kingdoms_ui_screens_by_profile::ProfileDialogues* profiles{};
     kingdoms_ui_screens_by_gatherings::Gatherings* gatherings{};
     kingdoms_ui_screens_by_battles::BattleDialogues* battles{};
+    kingdoms_ui_screens_by_houses::HouseDialogues* houses{};
     screens::ChatSession session{};
     screens::ChatConsole chat{};
     screens::ChatRules rules{};
@@ -665,7 +666,8 @@ struct WarConsole::State {
         if (crusades) {
             if (Widget* map = panels::find(panel, "Metagame"); map != nullptr)
                 map->help.text.text = "Map of Darien";
-            if (quick != nullptr) {
+            // This button leads to the houses here, which are not finished either.
+            if (quick != nullptr && record.matchmaking_enabled == 0) {
                 quick->state = kDisabled;
                 quick->help.text.text = "Houses (Coming Soon)";
             }
@@ -823,6 +825,8 @@ struct WarConsole::State {
             gatherings->create();
         else if (name == "ActionButton")
             gatherings->locate();
+        else if (name == "Quickplay" && crusades)
+            (void)houses->enter();
         else if (name == "Quickplay")
             gatherings->quick_play();
         else
@@ -843,6 +847,7 @@ void WarConsole::open(
     kingdoms_ui_screens_by_profile::ProfileDialogues& profiles,
     kingdoms_ui_screens_by_battles::BattleDialogues& battles,
     kingdoms_ui_screens_by_gatherings::Gatherings& gatherings,
+    kingdoms_ui_screens_by_houses::HouseDialogues& houses,
     bool on_battles
 ) {
     const bool crusades = state_->crusades;
@@ -856,6 +861,7 @@ void WarConsole::open(
     s.profiles = &profiles;
     s.gatherings = &gatherings;
     s.battles = &battles;
+    s.houses = &houses;
     s.open = true;
     s.start();
 }
@@ -1178,6 +1184,11 @@ std::span<const shown::DialogueList> WarConsole::lists() const {
     s.fill_lists();
     std::ranges::copy(s.battles->lists(), std::back_inserter(s.lists));
     std::ranges::copy(s.gatherings->lists(), std::back_inserter(s.lists));
+    // A house's list has the name of the locator's, which it covers.
+    for (const shown::DialogueList& list : s.houses->lists()) {
+        std::erase_if(s.lists, [&](const auto& under) { return under.control == list.control; });
+        s.lists.push_back(list);
+    }
     return s.lists;
 }
 

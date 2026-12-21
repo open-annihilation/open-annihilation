@@ -1119,6 +1119,26 @@ void test_map_transfer_store() {
     OA_CHECK(from_assets == exact16);
     asset_store.close(ah);
 
+    // A signed installation hides its loose files, but its map packages can still be sent.
+    const auto installed = temp_root / "installed";
+    std::filesystem::create_directories(installed / "Maps");
+    {
+        std::ofstream package(installed / "Maps" / " Far Shore.kmp", std::ios::binary);
+        package.write(reinterpret_cast<const char*>(exact16.data()), 16);
+    }
+    constexpr char key[] = "\x30\x0c\x02\x01\x17\x02\x01\x0b\x02\x01\x02\x02\x01\x08";
+    std::ofstream(installed / "Kingdoms.key", std::ios::binary).write(key, sizeof key - 1);
+    oa::AssetStore installation(installed);
+    (void)installation.discover(oa::kingdoms_discovery_plan());
+    OA_CHECK(!installation.read_if_present("maps/ far shore.kmp"));
+    control::MapTransferStore package_store{};
+    package_store.configure(&installation, {}, 16);
+    const auto ph = package_store.open_read("MAPS\\ far shore.KMP");
+    OA_CHECK(ph != 0);
+    OA_CHECK(package_store.size(ph) == exact16.size());
+    OA_CHECK(package_store.open_read("MAPS\\ far shor.KMP") == 0);
+    package_store.close(ph);
+
     // Write size cap ignores oversized buffers.
     control::MapTransferStore capped_write{};
     capped_write.configure(nullptr, guest_dir, 16);

@@ -101,6 +101,7 @@ constexpr OnlineScreen session_screens[] = {
     {"bymetamovie", "bymetamovie"},
     {"bymovieviewerdialogue", "bymovieviewerdialogue"},
     {"bybattlehostdialogue", "bybattlehostdialogue"},
+    {"bymetabattlehostdialogue", "bymetabattlehostdialogue"},
     {"bybattleformingdialogue", "bybattleformingdialogue"},
     {"oa_by_battle_password", password},
     {"bybattleinprogressdialogue", "bybattleinprogressdialogue"},
@@ -113,6 +114,10 @@ constexpr OnlineScreen session_screens[] = {
     {"bymetawargatheringwindow", "bymetawargatheringwindow"},
     {"bymetawarbattleswindow", "bymetawarbattleswindow"},
     {"bymetawarfinderwindow", "bymetawarfinderwindow"},
+    {"byhouseconsole_honor", "byhouseconsole_honor"},
+    {"byhouseconsole_terror", "byhouseconsole_terror"},
+    {"byhousenonmember", "byhousenonmember"},
+    {"byacceptorrejectalldialogue", "byacceptorrejectalldialogue"},
 };
 using gui::panel::caption;
 using gui::panel::find;
@@ -957,11 +962,21 @@ struct Screens::State {
     /// Moves the choice with a key.
     void choose_row(WarRoomDialogue& shown, std::size_t place, int32_t key) {
         gui::panel::RowList rows(active(), place);
+        const std::string name = rows.box.name.text;
+        const auto lists = shown.lists();
+        const auto list = std::ranges::find(lists, name, &DialogueList::control);
+        // A person's row has no shade but its own, so the box keeps no choice of its own.
+        const bool people = list != lists.end() && list->shape == DialogueRows::people;
+        if (people)
+            rows.list.selection = list->selected;
         const int32_t before = rows.list.selection;
         rows.key(key);
+        const int32_t chosen = rows.list.selection;
+        if (people)
+            rows.list.selection = -1;
         rows.display();
-        if (rows.list.selection != before && rows.list.item_count > 0)
-            shown.choose(active(), std::string(rows.box.name.text), rows.list.selection);
+        if (chosen != before && rows.list.item_count > 0)
+            shown.choose(active(), name, chosen);
     }
 
     /// The dialogue's slider and its buttons as installed, while its page fits
@@ -1788,6 +1803,10 @@ bool Screens::follow_dialogue() {
     while (s.on_dialogue() && s.screen != wanted &&
            (wanted.empty() || !shown->holds(s.screen) ||
             std::ranges::find(s.parents, wanted) != s.parents.end())) {
+        // A screen under this one can have a list of the same name.
+        std::erase_if(s.filled, [&](const auto& list) {
+            return find(s.active(), list.first) != nullptr;
+        });
         s.back();
         changed = true;
     }

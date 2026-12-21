@@ -86,6 +86,18 @@ bool offline_quickplay_take(void*, QuickPlayNotice*) {
     return false;
 }
 
+ServiceResult offline_house_info_req(void*, const char*, uint32_t) {
+    return ServiceResult::not_connected;
+}
+
+ServiceResult offline_set_house_member_info(void*, const char*, uint32_t, uint32_t) {
+    return ServiceResult::not_connected;
+}
+
+bool offline_house_take(void*, HouseReply*) {
+    return false;
+}
+
 ServiceResult offline_enter_metagame(void*) {
     return ServiceResult::not_connected;
 }
@@ -357,6 +369,12 @@ void boneyards_service_fill_offline(BoneyardsService* s) {
         s->quickplay_answer = offline_quickplay_answer;
     if (s->quickplay_take == nullptr)
         s->quickplay_take = offline_quickplay_take;
+    if (s->house_info_req == nullptr)
+        s->house_info_req = offline_house_info_req;
+    if (s->set_house_member_info == nullptr)
+        s->set_house_member_info = offline_set_house_member_info;
+    if (s->house_take == nullptr)
+        s->house_take = offline_house_take;
     if (s->request_territory_info == nullptr)
         s->request_territory_info = offline_request_territory_info;
     if (s->enter_metagame == nullptr)

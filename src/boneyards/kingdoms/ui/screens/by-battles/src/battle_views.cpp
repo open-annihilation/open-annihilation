@@ -38,6 +38,13 @@ constexpr GameSetupType kHostTypes[] = {
     {{"Clash of Nations", kClashOfNations}, PlayersRule::two_only},
 };
 
+// The one type a battle of the Darien Crusades is hosted with.
+constexpr auto kCrusadesBattle = static_cast<GameMode>(5);
+
+constexpr GameSetupType kMetaHostTypes[] = {
+    {{"Darien Crusades", kCrusadesBattle}, PlayersRule::two_or_four},
+};
+
 constexpr const char* kUnknown = "Unknown";
 constexpr const char* kPasswordRequired = "Required";
 
@@ -73,6 +80,13 @@ const screens::BattleListRules& battle_list_rules() {
 
 const screens::GameSetupRules& host_rules() {
     static constexpr screens::GameSetupRules rules{kHostTypes, std::size(kHostTypes), {1, 2, 2}};
+    return rules;
+}
+
+const screens::GameSetupRules& meta_host_rules() {
+    static constexpr screens::GameSetupRules rules{
+        kMetaHostTypes, std::size(kMetaHostTypes), {}, true
+    };
     return rules;
 }
 

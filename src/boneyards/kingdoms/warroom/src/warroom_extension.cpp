@@ -7,6 +7,7 @@
 #include "oa/boneyards/kingdoms_warroom.hpp"
 
 #include "oa/boneyards/kingdoms_launch.hpp"
+#include "oa/boneyards/kingdoms_report.hpp"
 #include "oa/boneyards/network_link.hpp"
 #include "oa/boneyards/overlay_launch.hpp"
 
@@ -155,6 +156,7 @@ oa::kingdoms::app::OnlineEntry hook_online_entry(void* context, const char** rea
 /// @param clock_ms the game's running clock, in milliseconds
 void hook_online_pump(void* context, uint32_t clock_ms) {
     static_cast<WarRoomSession*>(context)->pump(clock_ms);
+    oa::boneyards::kingdoms_report::print_new_score_reports();
 }
 
 /// Gives the War Room console with the battle and profile dialogues over it.
@@ -190,6 +192,7 @@ struct LaunchTexts {
     std::string password{};
     std::string mission{};
     std::string player{};
+    std::string game_id{};
 };
 
 /// Returns the process's handed-over launch texts.
@@ -218,6 +221,7 @@ bool hook_take_war_room_launch(void* /*context*/, oa::kingdoms::app::WarRoomLaun
     texts.password = plan->password;
     texts.mission = plan->mission;
     texts.player = plan->player;
+    texts.game_id = plan->game_id;
     *launch = oa::kingdoms::app::WarRoomLaunch{};
     launch->hosting = plan->hosting;
     launch->session = texts.session.c_str();
@@ -225,6 +229,8 @@ bool hook_take_war_room_launch(void* /*context*/, oa::kingdoms::app::WarRoomLaun
     launch->password = texts.password.c_str();
     launch->mission = texts.mission.c_str();
     launch->player_name = texts.player.c_str();
+    launch->game_id = texts.game_id.c_str();
+    launch->area_id = plan->area_id;
     launch->has_overlay = plan->has_overlay;
     if (plan->has_overlay)
         for (int i = 0; i < 4; ++i)
@@ -237,8 +243,10 @@ bool hook_take_war_room_launch(void* /*context*/, oa::kingdoms::app::WarRoomLaun
 /// @param context pointer to WarRoomSession
 /// @param[out] end the battle's direct-packet count; may be null
 void hook_war_room_launch_ended(void* context, oa::kingdoms::app::WarRoomLaunchEnd* end) {
-    if (end != nullptr)
+    if (end != nullptr) {
         end->direct_packets = oa::boneyards::kingdoms_launch::direct_packets();
+        (void)oa::boneyards::kingdoms_report::send_war_room_scores(*end);
+    }
     oa::boneyards::kingdoms_launch::finish_launch();
     launch_texts() = LaunchTexts{};
     static_cast<WarRoomSession*>(context)->note_battle_ended();

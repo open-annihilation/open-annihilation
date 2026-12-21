@@ -7,6 +7,7 @@
 
 #include "lan.hpp"
 
+#include "oa/kingdoms/netgame/launch.hpp"
 #include "oa/kingdoms/session/recording.hpp"
 #include "oa/kingdoms/session/recording/game_file.hpp"
 #include "oa/test/check.hpp"
@@ -326,6 +327,14 @@ void launched_room_reaches_the_start() {
     const auto host_address = address(94);
     const auto guest_address = address(95);
     const auto refused_address = address(96);
+    // The launch's rules, as the network game's live settings hold them.
+    auto& live = *oa::kingdoms::netgame::launch::net_get_online_launch_block();
+    live.from_service = 1;
+    live.max_units = 250;
+    live.tournament = 1;
+    live.watching = 1;
+    live.kingdom = 2;
+    live.team = 5;
     std::ostringstream host_log;
     std::ostringstream guest_log;
     LanRoom host(true, host_log);
@@ -402,6 +411,15 @@ void launched_room_reaches_the_start() {
     }
     OA_CHECK(host.stage() == LanStage::starting);
     OA_CHECK(guest.stage() >= LanStage::opening);
+    // Both rooms play the host's rules, and each player has the launch's kingdom.
+    constexpr const char* rules = "Kingdoms room rules units 250 tournament 1 watching 0\n";
+    OA_CHECK(host_log.str().find(rules) != std::string::npos);
+    OA_CHECK(guest_log.str().find(rules) != std::string::npos);
+    for (const auto* room : {&host, &guest})
+        OA_CHECK(room->info(0).side == 1 && room->info(1).side == 1);
+    // The rules came before the room opened; none is taken afterwards.
+    OA_CHECK(!host.launch_rules(live) && !guest.launch_rules(live));
+    live = {};
 }
 
 /// A guest that gives the other players another address, as one inside a

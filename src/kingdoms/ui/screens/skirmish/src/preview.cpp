@@ -21,13 +21,19 @@
 namespace oa::kingdoms::ui::screens_skirmish {
 
 void Preview::read(
-    const AssetStore& store, const std::string& name, const oa::data::limits::MapSide* map_side
+    const AssetStore& store,
+    const std::string& name,
+    const oa::data::limits::MapSide* map_side,
+    const std::filesystem::path& downloads
 ) {
     *this = {};
     const std::string stem = "maps/" + name;
     auto header = store.read_if_present(stem + ".ota");
     std::optional<AssetData> terrain;
     if (!header && !read_map_package(store, "kmap/" + name, header, terrain).empty())
+        return;
+    std::string base;
+    if (!header && !read_map_package_file(store, name, downloads, base, header, terrain).empty())
         return;
     if (!header)
         return;

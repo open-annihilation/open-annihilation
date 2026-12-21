@@ -54,7 +54,7 @@ def type_keys(text):
     ]
 
 
-def live_steps(host, line=""):
+def live_steps(host, line="", ready=None):
     """The steps that take a windowed game without --match-ticks into a battle.
 
     Such a game opens the full connection screens, which ask for the names. It
@@ -62,6 +62,11 @@ def live_steps(host, line=""):
     is seated, the host's once the guest is ready, and the rest do nothing.
     A guest given a line types it in the battle room before each press, which
     then start four seconds later, when it has been seated.
+
+    A room of more than two waits for every guest: given ready, a frame, the
+    host's presses start there and a guest presses Play once, at that frame,
+    since a second press would clear its ready lamp while another guest is
+    not yet ready.
     """
     opponent, play = HOST_BUTTONS[0], HOST_BUTTONS[-1]
     if host:
@@ -71,9 +76,11 @@ def live_steps(host, line=""):
         steps = {
             2: click(*opponent), 5: click(*update), 30: type_keys("\tguest"), 60: click(*join),
         }  # fmt: skip
-    first = 360 if line else 120
+    if ready is not None and not host:
+        return steps | {ready: click(*play)}
+    first, last = (360 if line else 120, 3720) if ready is None else (ready, ready + 3600)
     typed = type_keys(line + "\r") if line else []
-    return steps | {frame: typed + click(*play) for frame in range(first, 3720, 60)}
+    return steps | {frame: typed + click(*play) for frame in range(first, last, 60)}
 
 
 def script(path, buttons, battle=None):

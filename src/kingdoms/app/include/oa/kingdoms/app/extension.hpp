@@ -109,6 +109,48 @@ struct WarRoomLaunch {
     bool has_overlay{};
     /// This machine's overlay address when has_overlay is true, first octet first.
     uint8_t overlay_ip[4]{};
+    /// The reply's game id, which the score report names. Null when none.
+    const char* game_id{};
+    /// The planet the launch reply names. 0 when the reply names none.
+    uint32_t area_id{};
+};
+
+/// How many seats a launched battle can hand to its score report.
+inline constexpr int32_t war_room_score_seats = 10;
+
+/// One listed seat, read before the battle is released, for its score report.
+/// A seat is listed while it is occupied or it has built units.
+struct WarRoomScoreSeat {
+    uint32_t dpid{};
+    int32_t seat{};
+    int32_t kills{};
+    int32_t losses{};
+    uint32_t total_score{};
+    int32_t pos_tick{};
+    uint32_t peak_units{};
+    /// Current Units.
+    uint32_t current_units{};
+    uint8_t has_pool{};
+    double mana_total{};
+    double mana_wasted{};
+    /// Nonzero while the seat is occupied.
+    uint8_t occupied{};
+};
+
+/// A buffer the match fills with listed seats before it releases them.
+struct WarRoomScoreRead {
+    /// Listed seats. Null skips the read.
+    WarRoomScoreSeat* seats{};
+    /// How many seats `seats` can hold.
+    int32_t capacity{};
+    /// How many listed seats were copied.
+    int32_t count{};
+    /// The match's local seat.
+    uint8_t local_seat{};
+    /// The match's link flags.
+    uint16_t link_flags{};
+    /// Minus one until the match has a local result.
+    int32_t finish_clock{-1};
 };
 
 /// What a launched battle's end hands back (Extension::war_room_launch_ended).
@@ -116,6 +158,21 @@ struct WarRoomLaunchEnd {
     /// Packets the battle sent or received directly while its route was
     /// installed, as the shared socket layer counts them.
     uint64_t direct_packets{};
+    /// The planet the launch reply names. The score report uses it.
+    uint32_t area_id{};
+    /// The battle's game id. Null when the launch named none. Valid for the call.
+    const char* game_id{};
+    /// The local seat index.
+    uint8_t local_seat{};
+    /// The match link flags, including whether the local link was cleared.
+    uint16_t link_flags{};
+    /// Minus one when the battle ended with no local result. Zero and above
+    /// is a result: the winner's machine then sends the final scores.
+    int32_t finish_clock{-1};
+    /// Listed seats in `seats`.
+    int32_t seat_count{};
+    /// Listed seats, read before the battle was released.
+    WarRoomScoreSeat seats[war_room_score_seats]{};
 };
 
 /// What a lobby launch asks an extension to start.

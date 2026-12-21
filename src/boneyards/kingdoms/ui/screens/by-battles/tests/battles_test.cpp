@@ -2604,6 +2604,429 @@ inline constexpr HostSubmitCall host_submit_calls[] = {
 };
 // End of reference cases knpgzqyksr.
 
+// Reference cases, generated: set hkzjknxgpk, 8 cases. Do not edit by hand.
+enum MetaSubmitBuffer : int8_t {
+    meta_submit_event,
+    meta_submit_dialogue,
+    meta_submit_okay,
+    meta_submit_cancel,
+    meta_submit_name_entry,
+    meta_submit_password_entry,
+    meta_submit_two,
+    meta_submit_four,
+    meta_submit_name_text,
+    meta_submit_password_text,
+    meta_submit_session,
+    meta_submit_box,
+    meta_submit_bag,
+    meta_submit_screen,
+    meta_submit_message_box
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct MetaSubmitRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct MetaSubmitCase {
+    const char* name{};
+    MetaSubmitRef dialogue_item{};
+    MetaSubmitRef event_item{};
+    MetaSubmitRef event_control{};
+    MetaSubmitRef dialogue_cancel{};
+    MetaSubmitRef dialogue_okay{};
+    MetaSubmitRef dialogue_name_entry{};
+    MetaSubmitRef dialogue_password_entry{};
+    MetaSubmitRef dialogue_two{};
+    MetaSubmitRef dialogue_four{};
+    int32_t okay_state{};
+    MetaSubmitRef name_entry_text{};
+    uint32_t name_entry_length{};
+    uint32_t name_entry_room{};
+    MetaSubmitRef password_entry_text{};
+    uint32_t password_entry_length{};
+    uint32_t password_entry_room{};
+    int32_t two_state{};
+    int32_t four_state{};
+    uint32_t session_lobby{};
+    MetaSubmitRef open_screen{};
+    MetaSubmitRef open_session{};
+    /// Index into meta_submit_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into meta_submit_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr MetaSubmitCase meta_submit_cases[] = {
+    {"two players",
+     {meta_submit_dialogue, 0},
+     {meta_submit_event, 0},
+     {meta_submit_okay, 0},
+     {meta_submit_cancel, 0},
+     {meta_submit_okay, 0},
+     {meta_submit_name_entry, 0},
+     {meta_submit_password_entry, 0},
+     {meta_submit_two, 0},
+     {meta_submit_four, 0},
+     1,
+     {meta_submit_name_text, 1},
+     10u,
+     127u,
+     {-1, 0},
+     0u,
+     127u,
+     1,
+     2,
+     77u,
+     {meta_submit_screen, 0},
+     {meta_submit_session, 0},
+     0,
+     1,
+     0,
+     6},
+    {"four players, locked",
+     {meta_submit_dialogue, 0},
+     {meta_submit_event, 0},
+     {meta_submit_okay, 0},
+     {meta_submit_cancel, 0},
+     {meta_submit_okay, 0},
+     {meta_submit_name_entry, 0},
+     {meta_submit_password_entry, 0},
+     {meta_submit_two, 0},
+     {meta_submit_four, 0},
+     1,
+     {meta_submit_name_text, 1},
+     9u,
+     127u,
+     {meta_submit_password_text, 1},
+     6u,
+     127u,
+     2,
+     1,
+     77u,
+     {meta_submit_screen, 0},
+     {meta_submit_session, 0},
+     1,
+     1,
+     6,
+     6},
+    {"fifth race ticked",
+     {meta_submit_dialogue, 0},
+     {meta_submit_event, 0},
+     {meta_submit_okay, 0},
+     {meta_submit_cancel, 0},
+     {meta_submit_okay, 0},
+     {meta_submit_name_entry, 0},
+     {meta_submit_password_entry, 0},
+     {meta_submit_two, 0},
+     {meta_submit_four, 0},
+     1,
+     {meta_submit_name_text, 1},
+     9u,
+     127u,
+     {-1, 0},
+     0u,
+     127u,
+     2,
+     1,
+     77u,
+     {meta_submit_screen, 0},
+     {meta_submit_session, 0},
+     2,
+     1,
+     12,
+     8},
+    {"fifth race unticked",
+     {meta_submit_dialogue, 0},
+     {meta_submit_event, 0},
+     {meta_submit_okay, 0},
+     {meta_submit_cancel, 0},
+     {meta_submit_okay, 0},
+     {meta_submit_name_entry, 0},
+     {meta_submit_password_entry, 0},
+     {meta_submit_two, 0},
+     {meta_submit_four, 0},
+     1,
+     {meta_submit_name_text, 1},
+     9u,
+     127u,
+     {-1, 0},
+     0u,
+     127u,
+     1,
+     2,
+     77u,
+     {meta_submit_screen, 0},
+     {meta_submit_session, 0},
+     3,
+     1,
+     20,
+     7},
+    {"long words",
+     {meta_submit_dialogue, 0},
+     {meta_submit_event, 0},
+     {meta_submit_okay, 0},
+     {meta_submit_cancel, 0},
+     {meta_submit_okay, 0},
+     {meta_submit_name_entry, 0},
+     {meta_submit_password_entry, 0},
+     {meta_submit_two, 0},
+     {meta_submit_four, 0},
+     1,
+     {meta_submit_name_text, 1},
+     70u,
+     127u,
+     {meta_submit_password_text, 1},
+     70u,
+     127u,
+     1,
+     2,
+     77u,
+     {meta_submit_screen, 0},
+     {meta_submit_session, 0},
+     4,
+     1,
+     27,
+     6},
+    {"no name",
+     {meta_submit_dialogue, 0},
+     {meta_submit_event, 0},
+     {meta_submit_okay, 0},
+     {meta_submit_cancel, 0},
+     {meta_submit_okay, 0},
+     {meta_submit_name_entry, 0},
+     {meta_submit_password_entry, 0},
+     {meta_submit_two, 0},
+     {meta_submit_four, 0},
+     1,
+     {-1, 0},
+     0u,
+     127u,
+     {meta_submit_password_text, 1},
+     1u,
+     127u,
+     1,
+     2,
+     77u,
+     {meta_submit_screen, 0},
+     {meta_submit_session, 0},
+     5,
+     0,
+     33,
+     4},
+    {"cancel",
+     {meta_submit_dialogue, 0},
+     {meta_submit_event, 0},
+     {meta_submit_cancel, 0},
+     {meta_submit_cancel, 0},
+     {meta_submit_okay, 0},
+     {meta_submit_name_entry, 0},
+     {meta_submit_password_entry, 0},
+     {meta_submit_two, 0},
+     {meta_submit_four, 0},
+     1,
+     {meta_submit_name_text, 1},
+     10u,
+     127u,
+     {-1, 0},
+     0u,
+     127u,
+     1,
+     2,
+     77u,
+     {meta_submit_screen, 0},
+     {meta_submit_session, 0},
+     5,
+     1,
+     37,
+     0},
+    {"okay disabled",
+     {meta_submit_dialogue, 0},
+     {meta_submit_event, 0},
+     {meta_submit_okay, 0},
+     {meta_submit_cancel, 0},
+     {meta_submit_okay, 0},
+     {meta_submit_name_entry, 0},
+     {meta_submit_password_entry, 0},
+     {meta_submit_two, 0},
+     {meta_submit_four, 0},
+     0,
+     {meta_submit_name_text, 1},
+     10u,
+     127u,
+     {-1, 0},
+     0u,
+     127u,
+     1,
+     2,
+     77u,
+     {meta_submit_screen, 0},
+     {meta_submit_session, 0},
+     6,
+     0,
+     37,
+     0},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct MetaSubmitChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr MetaSubmitChange meta_submit_changes[] = {
+    {meta_submit_dialogue, 23, 0x01},
+    {meta_submit_dialogue, 23, 0x01},
+    {meta_submit_dialogue, 23, 0x01},
+    {meta_submit_dialogue, 23, 0x01},
+    {meta_submit_dialogue, 23, 0x01},
+    {meta_submit_dialogue, 23, 0x01},
+};
+
+enum MetaSubmitCalled : uint8_t {
+    meta_submit_calls_set_state,
+    meta_submit_calls_allocate,
+    meta_submit_calls_show_message,
+    meta_submit_calls_make_bag,
+    meta_submit_calls_put_number,
+    meta_submit_calls_find_box,
+    meta_submit_calls_box_ticked,
+    meta_submit_calls_host_game,
+    meta_submit_calls_drop_bag
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct MetaSubmitCall {
+    MetaSubmitCalled called{};
+    uint8_t argument_count{};
+    MetaSubmitRef arguments[8]{};
+    MetaSubmitRef result{};
+};
+
+inline constexpr MetaSubmitCall meta_submit_calls[] = {
+    {meta_submit_calls_set_state, 2, {{meta_submit_okay, 0}, {-1, 0}}, {-1, 0}},
+    {meta_submit_calls_make_bag, 0, {}, {meta_submit_bag, 0}},
+    {meta_submit_calls_put_number, 3, {{meta_submit_bag, 0}, {-3, 0}, {-1, 2}}, {-1, 0}},
+    {meta_submit_calls_find_box, 3, {{-1, 0}, {-3, 0}, {-3, 0}}, {-1, 0}},
+    {meta_submit_calls_host_game,
+     8,
+     {{-1, 77}, {-1, 5}, {-2, 0}, {-1, 0}, {-1, 0}, {meta_submit_bag, 0}, {-3, 0}, {-3, 0}},
+     {-1, 0}},
+    {meta_submit_calls_drop_bag, 1, {{meta_submit_bag, 0}}, {-1, 0}},
+    {meta_submit_calls_set_state, 2, {{meta_submit_okay, 0}, {-1, 0}}, {-1, 0}},
+    {meta_submit_calls_make_bag, 0, {}, {meta_submit_bag, 0}},
+    {meta_submit_calls_put_number, 3, {{meta_submit_bag, 0}, {-3, 0}, {-1, 4}}, {-1, 0}},
+    {meta_submit_calls_find_box, 3, {{-1, 0}, {-3, 0}, {-3, 0}}, {-1, 0}},
+    {meta_submit_calls_host_game,
+     8,
+     {{-1, 77}, {-1, 5}, {-2, 0}, {-2, 0}, {-1, 0}, {meta_submit_bag, 0}, {-3, 0}, {-3, 0}},
+     {-1, 0}},
+    {meta_submit_calls_drop_bag, 1, {{meta_submit_bag, 0}}, {-1, 0}},
+    {meta_submit_calls_set_state, 2, {{meta_submit_okay, 0}, {-1, 0}}, {-1, 0}},
+    {meta_submit_calls_make_bag, 0, {}, {meta_submit_bag, 0}},
+    {meta_submit_calls_put_number, 3, {{meta_submit_bag, 0}, {-3, 0}, {-1, 4}}, {-1, 0}},
+    {meta_submit_calls_find_box, 3, {{-1, 0}, {-3, 0}, {-3, 0}}, {meta_submit_box, 0}},
+    {meta_submit_calls_box_ticked, 1, {{meta_submit_box, 0}}, {-1, 1}},
+    {meta_submit_calls_put_number, 3, {{meta_submit_bag, 0}, {-3, 0}, {-1, 1}}, {-1, 0}},
+    {meta_submit_calls_host_game,
+     8,
+     {{-1, 77}, {-1, 5}, {-2, 0}, {-1, 0}, {-1, 0}, {meta_submit_bag, 0}, {-3, 0}, {-3, 0}},
+     {-1, 0}},
+    {meta_submit_calls_drop_bag, 1, {{meta_submit_bag, 0}}, {-1, 0}},
+    {meta_submit_calls_set_state, 2, {{meta_submit_okay, 0}, {-1, 0}}, {-1, 0}},
+    {meta_submit_calls_make_bag, 0, {}, {meta_submit_bag, 0}},
+    {meta_submit_calls_put_number, 3, {{meta_submit_bag, 0}, {-3, 0}, {-1, 2}}, {-1, 0}},
+    {meta_submit_calls_find_box, 3, {{-1, 0}, {-3, 0}, {-3, 0}}, {meta_submit_box, 0}},
+    {meta_submit_calls_box_ticked, 1, {{meta_submit_box, 0}}, {-1, 0}},
+    {meta_submit_calls_host_game,
+     8,
+     {{-1, 77}, {-1, 5}, {-2, 0}, {-1, 0}, {-1, 0}, {meta_submit_bag, 0}, {-3, 0}, {-3, 0}},
+     {-1, 0}},
+    {meta_submit_calls_drop_bag, 1, {{meta_submit_bag, 0}}, {-1, 0}},
+    {meta_submit_calls_set_state, 2, {{meta_submit_okay, 0}, {-1, 0}}, {-1, 0}},
+    {meta_submit_calls_make_bag, 0, {}, {meta_submit_bag, 0}},
+    {meta_submit_calls_put_number, 3, {{meta_submit_bag, 0}, {-3, 0}, {-1, 2}}, {-1, 0}},
+    {meta_submit_calls_find_box, 3, {{-1, 0}, {-3, 0}, {-3, 0}}, {-1, 0}},
+    {meta_submit_calls_host_game,
+     8,
+     {{-1, 77}, {-1, 5}, {-2, 0}, {-2, 0}, {-1, 0}, {meta_submit_bag, 0}, {-3, 0}, {-3, 0}},
+     {-1, 0}},
+    {meta_submit_calls_drop_bag, 1, {{meta_submit_bag, 0}}, {-1, 0}},
+    {meta_submit_calls_set_state, 2, {{meta_submit_okay, 0}, {-1, 0}}, {-1, 0}},
+    {meta_submit_calls_allocate, 1, {{-1, 135}}, {meta_submit_message_box, 0}},
+    {meta_submit_calls_show_message,
+     6,
+     {{meta_submit_message_box, 0}, {-3, 0}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}},
+     {-1, 0}},
+    {meta_submit_calls_set_state, 2, {{meta_submit_okay, 0}, {-1, 2}}, {-1, 0}},
+};
+// End of reference cases hkzjknxgpk.
+
+// Reference cases, generated: set ktqmmwjpmg, 5 cases. Do not edit by hand.
+enum MetaPlayersBuffer : int8_t { meta_players_dialogue, meta_players_two, meta_players_four };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct MetaPlayersRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct MetaPlayersCase {
+    const char* name{};
+    MetaPlayersRef dialogue_item{};
+    MetaPlayersRef dialogue_two{};
+    MetaPlayersRef dialogue_four{};
+    int32_t two_state{};
+    int32_t four_state{};
+    int32_t result{};
+};
+
+inline constexpr MetaPlayersCase meta_players_cases[] = {
+    {"two 1, four 2",
+     {meta_players_dialogue, 0},
+     {meta_players_two, 0},
+     {meta_players_four, 0},
+     1,
+     2,
+     2},
+    {"two 2, four 1",
+     {meta_players_dialogue, 0},
+     {meta_players_two, 0},
+     {meta_players_four, 0},
+     2,
+     1,
+     4},
+    {"two 2, four 2",
+     {meta_players_dialogue, 0},
+     {meta_players_two, 0},
+     {meta_players_four, 0},
+     2,
+     2,
+     1},
+    {"two 1, four 0",
+     {meta_players_dialogue, 0},
+     {meta_players_two, 0},
+     {meta_players_four, 0},
+     1,
+     0,
+     2},
+    {"two 0, four 1",
+     {meta_players_dialogue, 0},
+     {meta_players_two, 0},
+     {meta_players_four, 0},
+     0,
+     1,
+     4},
+};
+// End of reference cases ktqmmwjpmg.
+
 /// The calls of one case.
 template <typename Call, std::size_t Count, typename Case>
 std::vector<Call> calls_of(const Call (&calls)[Count], const Case& c) {
@@ -3380,6 +3803,111 @@ void check_dialogues() {
     OA_CHECK(dialogues.take_notice().text.empty());
 }
 
+/// The Crusades' host dialogue, whose choices are two or four players.
+Widget meta_host_panel() {
+    Widget panel;
+    panel.children.reserve(16);
+    add(panel, Kind::single_edit, "GameName");
+    add(panel, Kind::single_edit, "GamePassword");
+    add(panel, Kind::group_box, "NumPlayersBox");
+    for (const char* players : {"Two", "Four"})
+        add(panel, Kind::radio_button, players);
+    add(panel, Kind::check_box, "PersistantUnits").width = 20;
+    add(panel, Kind::static_widget, "StaticX").width = 20;
+    return panel;
+}
+
+/// Okay and Cancel over the Crusades' host dialogue, by the recorded cases.
+void check_meta_host_dialogue() {
+    const oa::AssetStore files(std::filesystem::path("."));
+    for (const MetaSubmitCase& c : meta_submit_cases) {
+        // The screens never press a greyed button.
+        if (c.okay_state == 0)
+            continue;
+        std::vector<int64_t> numbers;
+        bool ticked = false, told = false;
+        const MetaSubmitCall* host = nullptr;
+        const auto calls = calls_of(meta_submit_calls, c);
+        for (const MetaSubmitCall& call : calls) {
+            if (call.called == meta_submit_calls_put_number)
+                numbers.push_back(call.arguments[2].offset);
+            else if (call.called == meta_submit_calls_box_ticked)
+                ticked = call.result.offset != 0;
+            else if (call.called == meta_submit_calls_host_game)
+                host = &call;
+            told |= call.called == meta_submit_calls_show_message;
+        }
+        // The one byte a call changes in the dialogue marks it as done.
+        const bool closed = std::ranges::any_of(
+            std::span(meta_submit_changes).subspan(c.first_change, c.change_count),
+            [](const MetaSubmitChange& change) {
+                return change.buffer == meta_submit_dialogue && change.value == 1;
+            }
+        );
+        FakeService fake;
+        BattleDialogues dialogues;
+        dialogues.open(fake.service, c.session_lobby);
+        dialogues.set_crusades(true);
+        Widget panel = meta_host_panel();
+        dialogues.press(panel, "BattleAction");
+        OA_CHECK(dialogues.screen() == "bymetabattlehostdialogue");
+        OA_CHECK(dialogues.holds("bymetabattlehostdialogue"));
+        OA_CHECK(!dialogues.holds("bybattlehostdialogue"));
+        dialogues.opened(panel, files);
+        OA_CHECK(named(panel, "PersistantUnits").width == 0);
+        OA_CHECK(named(panel, "StaticX").width == 0);
+        // There is no list of types to choose from.
+        OA_CHECK(dialogues.lists().size() == 1);
+        OA_CHECK(named(panel, "Two").state == 1 && named(panel, "Four").state == 2);
+        named(panel, "GameName").edit_text.text = std::string(c.name_entry_length, 'n');
+        named(panel, "GamePassword").edit_text.text = std::string(c.password_entry_length, 'p');
+        if (c.four_state == 1)
+            dialogues.press(panel, "Four");
+        add(panel, Kind::check_box, "Creon_CB").state = ticked ? 4 : 3;
+        dialogues.press(panel, c.event_control.buffer == meta_submit_okay ? "Okay" : "Cancel");
+        OA_CHECK(fake.hosted.size() == (host != nullptr ? 1u : 0u));
+        OA_CHECK(dialogues.take_notice().text.empty() == !told);
+        OA_CHECK(dialogues.screen().empty() == closed);
+        if (host == nullptr || fake.hosted.empty())
+            continue;
+        const HostGameRequest& sent = fake.hosted.front();
+        OA_CHECK(sent.area_id == host->arguments[0].offset);
+        OA_CHECK(sent.game_mode == host->arguments[1].offset);
+        OA_CHECK((sent.password == nullptr) == (host->arguments[3].buffer == -1));
+        // The players, and the fifth race when it is ticked, are all it names.
+        OA_CHECK(sent.players_only && numbers.size() == (ticked ? 2u : 1u));
+        OA_CHECK(sent.players + 2 == numbers[0]);
+        OA_CHECK(sent.fifth_race == ticked);
+    }
+    // Out of the Crusades the host dialogue is the War Room's.
+    FakeService fake;
+    BattleDialogues dialogues;
+    dialogues.open(fake.service, 7);
+    Widget panel = host_panel();
+    dialogues.press(panel, "BattleAction");
+    OA_CHECK(dialogues.screen() == "bybattlehostdialogue");
+    OA_CHECK(!dialogues.holds("bymetabattlehostdialogue"));
+}
+
+/// The number of players each choice of the Crusades' dialogue asks for.
+void check_meta_players() {
+    for (const MetaPlayersCase& c : meta_players_cases) {
+        FakeService fake;
+        screens::GameSetupPanel panel{};
+        screens::game_setup_init(&panel, &fake.service, nullptr, nullptr);
+        screens::game_setup_use_rules(&panel, &meta_host_rules());
+        screens::game_setup_select_type(&panel, 0);
+        OA_CHECK(panel.players.count == 2);
+        // A chosen button has state 1; the dialogue always has one chosen.
+        if (c.two_state != 1 && c.four_state != 1)
+            continue;
+        screens::radio_select_by_name(&panel.players, c.two_state == 1 ? "2" : "4");
+        std::snprintf(panel.game_name, sizeof panel.game_name, "Night War");
+        OA_CHECK(screens::game_setup_start(&panel));
+        OA_CHECK(fake.hosted.size() == 1 && fake.hosted.front().players + 2 == c.result);
+    }
+}
+
 void check_words() {
     OA_CHECK(launch_refusal_text(0, false) == nullptr);
     OA_CHECK(std::string(launch_refusal_text(-1, false)) == "INTERNAL:  Unknown failure");
@@ -3420,6 +3948,8 @@ int main() {
     check_type_choices();
     check_host_requests();
     check_host_dialogue();
+    check_meta_host_dialogue();
+    check_meta_players();
     check_dialogues();
     check_words();
     return oa::test::check_exit_status();

@@ -1,0 +1,48 @@
+# SYNTHETIC: made-up Rover replies for the Kingdoms house checks.
+# The leader of house 2a logs in, enters the Crusades and opens the house. A
+# member's status is the character whose code holds its bits: I leads and is
+# online, B is the champion, H is online, P waits, @ has none. Bob is the
+# champion and the member the player follows. The members come in two parts,
+# the player neither first nor in the first.
+delay 1
+progress 4 0 0 0
+progress 7 0 0 0
+progress 8 0 1 0
+
+area 1 3 Halls of Darien
+room 1 11 2 1 0 Great Hall
+entered 1 11 0
+member 1 11 1 1 5 2 A oa_check
+
+# The player's own profile is their dossier too. User status 5 is a beta
+# tester's, which opens the houses.
+profile 1 USER_STATUS int 5
+profile 1 LOGINNAME string oa_check
+profile 1 ALLEGIANCE string A
+profile 1 TEAM_ID uint 42
+profile 1 CRUSADES_ALLEGIANCE int 1
+profile 1 CRUSADES_RANK int 5
+profile 22 LOGINNAME string Bob
+profile 22 CRUSADES_RANK_TITLE string Reaver
+profile 22 BIOBOX string Bob kept the gates of Elsin through a long winter. Bob kept the gates of Elsin through a long winter. Bob kept the gates of Elsin through a long winter. Bob kept the gates of Elsin through a long winter. Bob kept the gates of Elsin through a long winter. Bob kept the gates of Elsin through a long winter. Bob kept the gates of Elsin through a long winter. Bob kept the gates of Elsin through a long winter. Bob kept the gates of Elsin through a long winter. Bob kept the gates of Elsin through a long winter.
+profile 33 LOGINNAME string Carol
+profile 44 LOGINNAME string Dave
+
+crusades_reply {[Rover<S:command=metagame_enter_conf><I:result=0><S:darien_id=second>]}
+crusades_reply {[Rover<S:command=metagame_overview>]}
+
+# The house as it is opened.
+answer house_info_req {[Rover<S:command=house_core><S:name=House of Tests><U:fealty_uid=16>]}
+answer house_info_req {[Rover<S:command=house_overview><S:contact_info=Write to us><S:creed=For honour><S:house_desc=A fine house><S:orders=Hold the pass>]}
+answer house_info_req {[Rover<S:command=house_members><S:status=B @><S:user_ids=16 21><S:user_names=Bob Carol>]}
+then {[Rover<S:command=house_members><I:last=1><S:status=I H P P><S:user_ids=1 2c 37 42><S:user_names=oa_check Dave Eve Finn>]}
+answer house_info_req {[Rover<S:command=house_history><S:description=Won the winter campaign>]}
+
+# Carol is booted, and is gone from the next list.
+answer set_house_member_info {[Rover<S:command=house_member_info_set_conf><U:result=1>]}
+answer house_info_req {[Rover<S:command=house_members><I:last=1><S:status=B I H P P><S:user_ids=16 1 2c 37 42><S:user_names=Bob oa_check Dave Eve Finn>]}
+# Eve and Finn wait and are accepted, each with an answer and a list of their own.
+answer set_house_member_info {[Rover<S:command=house_member_info_set_conf><U:result=1>]}
+answer set_house_member_info {[Rover<S:command=house_member_info_set_conf><U:result=1>]}
+answer house_info_req {[Rover<S:command=house_members><I:last=1><S:status=B I H @ P><S:user_ids=16 1 2c 37 42><S:user_names=Bob oa_check Dave Eve Finn>]}
+answer house_info_req {[Rover<S:command=house_members><I:last=1><S:status=B I H @ @><S:user_ids=16 1 2c 37 42><S:user_names=Bob oa_check Dave Eve Finn>]}

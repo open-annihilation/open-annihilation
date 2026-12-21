@@ -824,6 +824,21 @@ void war_room_lists(oa::AssetStore& store) {
     dialogue.chosen = -1;
     OA_CHECK(screens.key(0x40000051) == Action::none && dialogue.chosen == 1);
 
+    // In a list of people the keys move from the row the dialogue has chosen.
+    rows = {{"Alice"}, {"Bob"}, {"Carol"}, {"Dave"}};
+    dialogue.name = "byhouseconsole_honor";
+    dialogue.list = {"List", mp::DialogueRows::people, rows, 5, 1};
+    OA_CHECK(screens.update() && screens.current() == "byhouseconsole_honor");
+    const auto people = [&]() -> const auto& {
+        return screens.controls()[index_of(screens, "List")];
+    };
+    OA_CHECK(screens.pointer(people().x + 40, people().y + 25, true) == Action::none);
+    OA_CHECK(screens.pointer(people().x + 40, people().y + 25, false) == Action::none);
+    for (const auto& [key, row] : {std::pair{0x40000051, 2}, {0x40000052, 0}}) {
+        dialogue.chosen = -1;
+        OA_CHECK(screens.key(key) == Action::none && dialogue.chosen == row);
+    }
+
     // The page's bar keeps its dialogue until it is let go.
     dialogue.page = {"HTMLSlider", 5, 0};
     dialogue.name = "byviewgatheringdialogue";

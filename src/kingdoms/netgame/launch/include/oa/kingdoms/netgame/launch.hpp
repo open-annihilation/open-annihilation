@@ -10,7 +10,8 @@ namespace oa::kingdoms::netgame::launch {
 
 /// Returns the live network launch settings. The same block for the life of the process.
 ///
-/// The match report reads the name stored here. Nothing in the running game calls this yet.
+/// The match report reads the name stored here. A battle launched from the War
+/// Room fills the block when it starts and clears it when it ends.
 ///
 /// @return the settings block
 [[nodiscard]] ui::frontend::FrontendMissionSetup* net_get_online_launch_block() noexcept;

@@ -36,9 +36,7 @@ void saved_side_prefixes(
 
 namespace match_calls {
 
-bool select_types(
-    Setup& setup, const AssetStore& store, const defs::LoadContext& context, std::ostream& out
-) {
+void filter_types(Setup& setup, const AssetStore& store, const defs::LoadContext& context) {
     auto& catalogue = setup.catalogue;
     catalogue.files = &store;
     catalogue.context = context;
@@ -66,6 +64,13 @@ bool select_types(
         filter.hooks.saved_prefixes = saved_side_prefixes;
     game.reload_unit_defs = 1;
     defs::defs_reload_unit_fbi(game, catalogue);
+}
+
+bool select_types(
+    Setup& setup, const AssetStore& store, const defs::LoadContext& context, std::ostream& out
+) {
+    filter_types(setup, store, context);
+    auto& game = setup.game;
     auto& env = setup.env;
     env.def_count = game.unit_def_count;
     env.map.definition_count = env.def_count;
@@ -391,7 +396,7 @@ bool select_types(
     sim::combat::bind_weapon_slots<clear_target>(env.calls);
     setup.images.resize(setup.types.units.size());
     auto& scripts = setup.scripts;
-    scripts.definitions = catalogue.definitions.first(setup.images.size());
+    scripts.definitions = setup.catalogue.definitions.first(setup.images.size());
     scripts.images = setup.images;
     scripts.slots = setup.machines;
     scripts.names = setup.names;

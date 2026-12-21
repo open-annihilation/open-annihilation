@@ -84,6 +84,7 @@ target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game oa-kingdoms-sim-b
   oa-kingdoms-present-view oa-kingdoms-sim-combat oa-kingdoms-sim-script
   oa-kingdoms-media-video oa-kingdoms-sim-map oa-kingdoms-sim-scenario oa-kingdoms-sim-economy
   oa-kingdoms-netgame-lobby oa-kingdoms-netgame-records oa-kingdoms-netgame-launch oa-kingdoms-netgame-match-status
+  oa-netgame-match-records
   oa-kingdoms-netgame-control oa-kingdoms-netgame-session
   oa-netgame-socket oa-netgame-recorder-commands oa-kingdoms-netgame-transport oa-kingdoms-session-recording
   oa-kingdoms-session-recorder
@@ -322,10 +323,16 @@ if(BUILD_TESTING)
   add_executable(oa-kingdoms-app-lan-room-test tests/lan_room_test.cpp)
   target_include_directories(oa-kingdoms-app-lan-room-test PRIVATE src)
   target_link_libraries(oa-kingdoms-app-lan-room-test PRIVATE oa-kingdoms-app oa-kingdoms-media-video
-    oa-kingdoms-session-recording oa-test-support oa-options)
+    oa-kingdoms-netgame-launch oa-kingdoms-session-recording oa-test-support oa-options)
   # Four rooms on four loopback addresses settle one battle room.
   add_test(NAME kingdoms-app-lan-room COMMAND oa-kingdoms-app-lan-room-test)
   set_tests_properties(kingdoms-app-lan-room PROPERTIES TIMEOUT 180)
+  add_executable(oa-kingdoms-app-launch-rules-test tests/launch_rules_test.cpp)
+  target_include_directories(oa-kingdoms-app-launch-rules-test PRIVATE src)
+  target_link_libraries(oa-kingdoms-app-launch-rules-test PRIVATE oa-kingdoms-app
+    oa-kingdoms-media-video oa-kingdoms-netgame-launch oa-kingdoms-ui-multiplayer
+    oa-test-support oa-options)
+  add_test(NAME kingdoms-app-launch-rules COMMAND oa-kingdoms-app-launch-rules-test)
   add_executable(oa-kingdoms-app-lan-control-test tests/lan_control_test.cpp)
   target_include_directories(oa-kingdoms-app-lan-control-test PRIVATE src)
   target_link_libraries(oa-kingdoms-app-lan-control-test PRIVATE oa-kingdoms-app
@@ -443,7 +450,7 @@ if(BUILD_TESTING)
     # check_match shares a file with the runtime's start, which reaches the
     # window, so a test that reaches the battle or its terrain links it as well.
     foreach(oa_battle_test map-side match-motion owner-stream-flyer mirror-stop capture playback
-        lan-room lan-control match-display battle-picture)
+        lan-room launch-rules lan-control match-display battle-picture)
       target_link_libraries(oa-kingdoms-app-${oa_battle_test}-test PRIVATE
         ${oa_kingdoms_app_test_pattern})
     endforeach()
@@ -869,6 +876,28 @@ if(BUILD_TESTING)
     endif()
     if(TEST native-kingdoms-lan-failure)
       set_tests_properties(native-kingdoms-lan-failure PROPERTIES TIMEOUT 300)
+    endif()
+    # Live matches of three and of four players entered from the menus; the
+    # host's window closes and the others agree on the new host and play on.
+    if(UNIX)
+      oa_add_kingdoms_native_check(native-kingdoms-lan-players ${Python3_EXECUTABLE}
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_lan_players.py"
+        --scratch "${oa_kingdoms_checks}/lan-players"
+        -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute)
+    endif()
+    if(TEST native-kingdoms-lan-players)
+      set_tests_properties(native-kingdoms-lan-players PROPERTIES TIMEOUT 300)
+    endif()
+    # Live matches whose pause, speed, defeat and map transfer records must be
+    # the ones two copies of the original game send.
+    if(UNIX)
+      oa_add_kingdoms_native_check(native-kingdoms-lan-captures ${Python3_EXECUTABLE}
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_lan_captures.py"
+        --scratch "${oa_kingdoms_checks}/lan-captures"
+        -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute)
+    endif()
+    if(TEST native-kingdoms-lan-captures)
+      set_tests_properties(native-kingdoms-lan-captures PROPERTIES TIMEOUT 400)
     endif()
     # The same two games, each clicking its monarch and ordering it to open
     # ground, first headless and then in a window on the dummy driver: the

@@ -192,6 +192,8 @@ add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/client"
   "${CMAKE_BINARY_DIR}/src/boneyards/client")
 add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/reporter"
   "${CMAKE_BINARY_DIR}/src/boneyards/reporter")
+add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/reporter/shared"
+  "${CMAKE_BINARY_DIR}/src/boneyards/reporter/shared")
 add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/extension"
   "${CMAKE_BINARY_DIR}/src/boneyards/extension")
 # Kingdoms' online client. Empty until its tickets fill it, and registered

@@ -428,6 +428,18 @@ bool rover_call_send_score_report(
     bool last
 );
 
+/// Sends one player's score report as the fields of a property bag.
+///
+/// @param area_id area of the battle
+/// @param game_id battle id
+/// @param dpid player id in the game session
+/// @param props numbered fields of the report; still the caller's
+/// @param last whether this is the last report of the battle
+/// @return true when Rover accepted the request
+bool rover_call_send_score_report_props(
+    uint32_t area_id, const char* game_id, uint32_t dpid, RoverPropertyBag* props, bool last
+);
+
 /// Sends a player's message with the score reports (slot 31).
 ///
 /// @param area_id area of the battle

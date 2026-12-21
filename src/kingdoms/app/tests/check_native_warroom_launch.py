@@ -13,18 +13,30 @@ side must name.
 - overlay: a scripted match to tick 300. The launch names a relay on
   127.0.0.1 and overlay addresses 10.66.1.10 (host) and 10.66.1.11
   (joiner). Neither side may report a direct packet, and the relay must
-  forward a data frame from each overlay.
-- plain: the same over plain TCP/IP, with two launches in one run.
+  forward a data frame from each overlay. The match has no result, so
+  neither side sends a final score report.
+- plain: the same over plain TCP/IP, with two launches in one run, and no
+  final score report from either launch.
 - live: an overlay launch the players start themselves. The host sends a
   chat line, the guest presses Ready, the host presses Play, and both
-  leave the battle by the battle menu's Exit, then Main Menu.
+  leave the battle by the battle menu's Exit, then Main Menu. Leaving
+  sends no final score report.
 - idle: the guest never makes ready, so the host's Play starts nothing and
   both stay in the room.
 - leave: a joiner leaves the War Room while it looks for its host, promptly,
   and stays out when the host then opens the room.
 - wrong: a joiner with the wrong password is refused.
+- result: a launched battle played until one side wins. The winner's replay
+  holds one score request per listed seat, and the loser's holds none.
+- gone: the joiner leaves a live battle by the battle menu and the host plays
+  on until it wins. The host's replay holds a request for each seat, the
+  joiner's under the id it played with. The joiner's replay holds none.
+- crusades: both players enter the Darien Crusades, and an overlay launch
+  names a territory's battle: 250 units a player, a tournament and nobody
+  watching. Both rooms must take these rules, and the match plays to tick
+  300 with no direct packet.
 
-The live, idle and leave pairs run at the player's pace on the dummy
+The live, idle, leave and gone pairs run at the player's pace on the dummy
 drivers; the others run headless.
 """
 
@@ -64,14 +76,35 @@ GUEST_READY = "Kingdoms war room launch: the guest pressed Ready"
 HOST_PLAYED = "Kingdoms war room launch: the host pressed Play"
 CHAT_LINE = "Kingdoms war room chat oa_host: hello"
 DIRECT = re.compile(r"^Kingdoms war room launch: direct packets (\d+)$", re.M)
+SCORE_PREFIX = "Kingdoms war room launch: score report "
 TICKS = re.compile(r"^Ticks run: 300 of 300\.$", re.M)
-ROOM_MAP = "Kingdoms room adamantine gate"
-SESSION = re.compile(r"^Kingdoms game \d+ \S+ \d+ oa_host \d+ adamantine gate$", re.M)
+ROOM_MAP = "Kingdoms room  adamantine gate"  # the package's file name starts with a space
+SESSION = re.compile(r"^Kingdoms game \d+ \S+ \d+ oa_host \d+  adamantine gate$", re.M)
 BATTLE_TICK = re.compile(r"^(?:Network battle at tick |Tick )(\d+)", re.M)
 ESCAPE = (27, 41)
 PLAY = (560, 430)
 READY = (76, 69)
 CHAT = (150, 378)
+# The Ok of the box that tells a new player of the Crusades, then the Crusades
+# button of the War Room console, and the frames they are pressed in.
+TOLD_OK = (460, 235)
+TOLD_OK_FRAME = 60
+CRUSADES = (141, 432)
+CRUSADES_FRAME = 70
+CRUSADES_SCREEN = "Multiplayer screen bymetaconsole"
+# The reply comes once both players are in the Crusades.
+CRUSADES_DELAY = 200
+CRUSADES_DATA = (
+    Path(__file__).resolve().parents[4]
+    / "src/boneyards/kingdoms/ui/screens/by-meta/tests/data/kingdoms_meta_console.replay"
+)
+# Geola's Inlet's chat area, which both players log in to: a launch is only for
+# the area its battle was asked for in.
+TERRITORY = 8195
+BATTLE_REQUESTED = "War Room: battle requested {[GameManager<U:area_id=%x>" % TERRITORY
+# The service writes an unsigned number in base 16: 250 units.
+CRUSADES_RULES = "<I:game_type=4><U:max_units=fa>"
+ROOM_RULES = "Kingdoms room rules units %d tournament %d watching %d\n"
 LEAVE_FRAME = 600
 # The box that tells a new player of the Crusades is closed well before that.
 TOLD_FRAME = 500
@@ -100,6 +133,28 @@ def launch_line(role):
     raise SystemExit(f"no launch record in {name}")
 
 
+def entry_line():
+    """The answer to entering the Crusades, from the meta console check's replies."""
+    for line in CRUSADES_DATA.read_text(encoding="utf-8").splitlines():
+        if line.startswith("crusades_reply ") and "command=metagame_enter_conf>" in line:
+            return line
+    raise SystemExit(f"no entry to the Crusades in {CRUSADES_DATA.name}")
+
+
+def crusades_text(text):
+    """The same replies for a player who enters the Crusades, whose launch is a territory's."""
+    text = re.sub(r"^(progress 8 0 \d+) 0$", rf"\1 {TERRITORY}", text, count=1, flags=re.M)
+    for old, new in (
+        ("\ndelay 5\n", f"\ndelay 5\n{entry_line()}\n\ndelay {CRUSADES_DELAY}\n"),
+        ("<U:area_id=1>", f"<U:area_id={TERRITORY:x}>"),
+        ("<I:tournament=0>", "<I:tournament=1>" + CRUSADES_RULES),
+    ):
+        if text.count(old) != 1:
+            raise SystemExit(f"the replay names {old!r} {text.count(old)} times")
+        text = text.replace(old, new)
+    return text
+
+
 def replay_text(role, address, fields=None, password=None, launches=1):
     """One side's online replies, naming this pair's address in the launches."""
     user_id, user = (11, "oa_host") if role == "host" else (12, "oa_joiner")
@@ -119,7 +174,7 @@ def replay_text(role, address, fields=None, password=None, launches=1):
     return text
 
 
-def side_command(args, role, folder, replay, ticks, frames, steps, headless):
+def side_command(args, role, folder, replay, ticks, frames, steps, headless, give_orders=False, seed=None):
     events = folder / "events.json"
     steps = {2: click(518, 300), 3: click(450, 43)} | (steps or {})
     events.write_text(
@@ -139,11 +194,15 @@ def side_command(args, role, folder, replay, ticks, frames, steps, headless):
     ]
     if ticks is not None:
         command += ["--match-ticks", str(ticks)]
+    if give_orders:
+        command += ["--give-orders"]
+    if seed is not None:
+        command += ["--seed", str(seed)]
     return command
 
 
 class Side:
-    def __init__(self, args, role, folder, replay, bind, ticks, frames, steps, headless):
+    def __init__(self, args, role, folder, replay, bind, ticks, frames, steps, headless, give_orders, seed):
         self.role = role
         folder.mkdir(parents=True, exist_ok=True)
         self.log_path = folder / f"{role}.log"
@@ -154,7 +213,7 @@ class Side:
             OA_KINGDOMS_BIND_ADDRESS=bind,
         )
         self.process = subprocess.Popen(
-            side_command(args, role, folder, replay, ticks, frames, steps, headless),
+            side_command(args, role, folder, replay, ticks, frames, steps, headless, give_orders, seed),
             cwd=folder, stdout=self.log, stderr=subprocess.STDOUT, env=env,
         )
 
@@ -188,7 +247,7 @@ class Side:
 
 def start_side(
     args, pair, role, relay=None, ticks=None, frames=3000, steps=None, headless=True,
-    password=None, launches=1,
+    password=None, launches=1, give_orders=False, seed=None, crusades=False,
 ):
     """Starts one side of a pair; the relay is left to the caller."""
     host_address, guest_address = addresses(PAIRS.index(pair))
@@ -205,9 +264,10 @@ def start_side(
         )
     address = overlay_check.HOST_OVERLAY if relay is not None else host_address
     replay = folder / f"{role}.replay"
-    replay.write_text(replay_text(role, address, fields, password, launches), encoding="utf-8")
+    text = replay_text(role, address, fields, password, launches)
+    replay.write_text(crusades_text(text) if crusades else text, encoding="utf-8")
     bind = host_address if hosting else guest_address
-    return Side(args, role, folder, replay, bind, ticks, frames, steps, headless)
+    return Side(args, role, folder, replay, bind, ticks, frames, steps, headless, give_orders, seed)
 
 
 def relay_forwards_ok(relay):
@@ -218,6 +278,11 @@ def relay_forwards_ok(relay):
         and counts.get(overlay_check.HOST_OVERLAY, 0) > 0
         and counts.get(overlay_check.JOIN_OVERLAY, 0) > 0
     )
+
+
+def score_lines(text):
+    """The score-report requests this side's replay recorded."""
+    return [line for line in text.splitlines() if line.startswith(SCORE_PREFIX)]
 
 
 def report(label, role, code, text, good):
@@ -231,6 +296,8 @@ def report(label, role, code, text, good):
         )
     ]
     for line in shown[-6:]:
+        print("[%s %s] %s" % (label, role, line), flush=True)
+    for line in score_lines(text):
         print("[%s %s] %s" % (label, role, line), flush=True)
     if not good:
         for line in lines[-8:]:
@@ -263,13 +330,19 @@ def judge(pair, side, code, text, checks):
     return report(pair, side, code, text, not failed)
 
 
-def play_ticks(args, pair, overlay, launches):
+def play_ticks(args, pair, overlay, launches, crusades=False):
     """Launches in one run, each played to tick 300."""
+    steps = None
+    if crusades:
+        steps = {TOLD_OK_FRAME: click(*TOLD_OK), CRUSADES_FRAME: click(*CRUSADES)}
+    rules = ROOM_RULES % ((250, 1, 0) if crusades else (200, 0, 0))
     relay = overlay_check.Relay(args.relay) if overlay else None
     sides = []
     try:
         for role in ("host", "join"):
-            sides.append(start_side(args, pair, role, relay, 300, launches=launches))
+            sides.append(start_side(
+                args, pair, role, relay, 300, steps=steps, launches=launches, crusades=crusades
+            ))
         deadline = time.monotonic() + args.timeout
         results = [(side, *side.wait(deadline)) for side in sides]
     finally:
@@ -286,7 +359,13 @@ def play_ticks(args, pair, overlay, launches):
             "returned": text.count(RETURNED) == launches,
             "tick 300": len(TICKS.findall(text)) >= launches,
             "the launch's map": ROOM_MAP in text,
+            "no score report": not score_lines(text),
+            "the launch's rules": text.count(rules) == launches,
         }
+        if crusades:
+            checks["in the Crusades"] = in_order(text, CRUSADES_SCREEN, BATTLE_ROOM)
+            if side.role == "host":
+                checks["asked for in the territory"] = BATTLE_REQUESTED in text
         if side.role == "join":
             checks["the host's game"] = SESSION.search(text) is not None
         if overlay:
@@ -301,6 +380,10 @@ def play_overlay(args):
 
 def play_plain(args):
     return play_ticks(args, "plain", False, 2)
+
+
+def play_crusades(args):
+    return play_ticks(args, "crusades", True, 1, crusades=True)
 
 
 def play_live(args):
@@ -342,6 +425,7 @@ def play_live(args):
             "past tick 1": bool(ticks) and max(ticks) > 1,
             "War Room after the battle": WAR_ROOM in text[text.find(pressed):],
             "no direct packets": no_direct_packets(text),
+            "no score report": not score_lines(text),
         }
         ok = judge("live", side.role, code, text, checks) and ok
     return ok
@@ -362,6 +446,7 @@ def play_idle(args):
             "online battle room": BATTLE_ROOM in text,
             "no button counted": HOST_PLAYED not in text and GUEST_READY not in text,
             "no battle": BATTLE_TICK.search(text) is None,
+            "no score report": not score_lines(text),
         }) and ok  # fmt: skip
     return ok
 
@@ -393,11 +478,13 @@ def play_leave(args):
         "left while searching": left and in_order(text, SEARCHING, CANCELLED),
         "left promptly": seconds < LEAVE_SECONDS,
         "stayed out of the room": BATTLE_ROOM not in text and ROOM_MAP not in text,
+        "no score report": not score_lines(text),
     })  # fmt: skip
     return judge("leave", "host", host_code, host_text, {
         "exit 0": host_code == 0,
         "hosted while the joiner ran": hosted_while_joiner_ran,
         "nobody joined": BATTLE_ROOM not in host_text,
+        "no score report": not score_lines(host_text),
     }) and ok  # fmt: skip
 
 
@@ -419,12 +506,167 @@ def play_wrong(args):
         "refused": "Wrong password for game" in text,
         "no room": BATTLE_ROOM not in text and BATTLE_ROOM not in host_text,
         "no battle": "Ticks run" not in text and PASSED not in text,
+        "no score report": not score_lines(text) and not score_lines(host_text),
     })  # fmt: skip
+
+
+RESULT_TICKS = 6000
+VICTORY = re.compile(r"^Victory at tick (\d+)\.$", re.M)
+DEFEAT = re.compile(r"^Defeat at tick (\d+)\.$", re.M)
+ATTACK = re.compile(r"^ATTACK slot \d+ \S+ target slot \d+$", re.M)
+SCORE_BODY = re.compile(
+    r"^\{\[GameManager<U:area_id=1><S:command=score_report><I:current_units=(-?\d+)>"
+    r"<U:dpid=[0-9a-f]+><S:game_id=%s><I:kills=(-?\d+)><I:last=1><I:losses=(-?\d+)>"
+    r"<I:mana_wasted=(-?\d+)><I:peak_units=(-?\d+)><I:score=(-?\d+)><I:total_mana=(-?\d+)>"
+    r"<I:total_score=(-?\d+)><I:winner=([01])>\]\}$" % GAME_ID
+)
+# One monarch falls. The columns are SCORE_BODY's groups: current units,
+# kills, losses, mana wasted, peak units, score, total mana, total score,
+# winner. None is a column the lockstep's arrival changes (the tick, the
+# mana, and sometimes a second loss on the seat that died). "score" is the
+# victory tick divided by 30. DirectPlay ids are not in these columns.
+WINNER_FIELDS = (1, 1, 0, None, 1, "score", None, 151, 1)
+OTHER_FIELDS = (0, 0, None, None, 1, None, None, 0, 0)
+
+
+def fields_match(row, spec, score):
+    """Whether one seat's captured columns equal the literals of this result."""
+    for got, want in zip(row, spec):
+        if want is None:
+            continue
+        if want == "score":
+            if got != score:
+                return False
+        elif got != want:
+            return False
+    return True
+
+
+def result_score(text):
+    """(tick, request field tuples) from one side, or None when it did not win."""
+    found = VICTORY.search(text)
+    if found is None:
+        return None
+    tick = int(found.group(1))
+    rows = []
+    for line in score_lines(text):
+        body = line[len(SCORE_PREFIX):]
+        match = SCORE_BODY.fullmatch(body)
+        if match is None:
+            return tick, None
+        rows.append(tuple(int(value) for value in match.groups()))
+    return tick, rows
+
+
+def play_result(args):
+    """Plays a launched battle until one monarch falls. Only the winner reports."""
+    sides = []
+    try:
+        for role in ("host", "join"):
+            sides.append(
+                start_side(args, "result", role, ticks=RESULT_TICKS, give_orders=True, seed=1)
+            )
+        deadline = time.monotonic() + max(args.timeout, 240.0)
+        results = [(side, *side.wait(deadline)) for side in sides]
+    finally:
+        for side in sides:
+            side.stop()
+    parsed = []
+    ok = True
+    for side, code, text in results:
+        victory = result_score(text)
+        parsed.append((side, code, text, victory))
+        ok = judge("result", side.role, code, text, {
+            "exit 0": code == 0,
+            "attack ordered": ATTACK.search(text) is not None,
+            "returned": RETURNED in text and PASSED in text,
+            "the launch's map": ROOM_MAP in text,
+        }) and ok
+    winners = [item for item in parsed if item[3] is not None and item[3][1] is not None]
+    losers = [item for item in parsed if VICTORY.search(item[2]) is None]
+    if len(winners) != 1 or len(losers) != 1:
+        print("[result] expected one winner and one loser", flush=True)
+        return False
+    _side, _code, winner_text, (tick, rows) = winners[0]
+    loser = losers[0]
+    if rows is None:
+        print("[result] a score request did not match the report shape", flush=True)
+        return False
+    expect_score = tick // 30
+    winner_rows = [row for row in rows if row[-1] == 1]
+    other_rows = [row for row in rows if row[-1] == 0]
+    pinned = (
+        len(winner_rows) == 1
+        and len(other_rows) == 1
+        and fields_match(winner_rows[0], WINNER_FIELDS, expect_score)
+        and fields_match(other_rows[0], OTHER_FIELDS, expect_score)
+    )
+    if not pinned:
+        print("[result] played tick %s figures %s" % (tick, rows), flush=True)
+        print("[result] winner literals %s" % (WINNER_FIELDS,), flush=True)
+        print("[result] other literals %s" % (OTHER_FIELDS,), flush=True)
+    winner_ok = judge("result", winners[0][0].role, winners[0][1], winner_text, {
+        "listed seats": len(rows) == 2,
+        "one local winner": len(winner_rows) == 1 and len(other_rows) == 1,
+        "winner score is the victory tick": any(
+            row[-1] == 1 and row[5] == expect_score for row in rows
+        ),
+        "the battle's figures": pinned,
+    })
+    loser_ok = judge("result", loser[0].role, loser[1], loser[2], {
+        "defeat": DEFEAT.search(loser[2]) is not None,
+        "no score report": not score_lines(loser[2]),
+    })
+    return ok and winner_ok and loser_ok
+
+
+PEER = re.compile(r"^Kingdoms local (\d+) remote (\d+)$", re.M)
+SCORE_SEAT = re.compile(r"<U:dpid=([0-9a-f]+)>.*<I:last=1>.*<I:winner=([01])>")
+
+
+def play_gone(args):
+    """The joiner leaves a live battle; the host wins it and reports both seats."""
+    leave = leave_battle()
+    leave[2] = click(301, 200)
+    leaving = {2400 + 10 * step: events for step, events in enumerate(leave)}
+    host_steps = {frame: click(*PLAY) for frame in range(1500, 2000, 60)}
+    sides = []
+    try:
+        sides.append(start_side(args, "gone", "host", frames=5400, steps=host_steps, headless=False))
+        sides.append(
+            start_side(
+                args, "gone", "join", frames=3600, steps={1200: click(*READY)} | leaving,
+                headless=False,
+            )
+        )
+        deadline = time.monotonic() + args.timeout
+        results = [(side, *side.wait(deadline)) for side in sides]
+    finally:
+        for side in sides:
+            side.stop()
+    (host, host_code, host_text), (guest, guest_code, guest_text) = results
+    ids = PEER.search(host_text)
+    seats = [SCORE_SEAT.search(line) for line in score_lines(host_text)]
+    named = sorted((int(seat[1], 16), seat[2]) for seat in seats if seat)
+    ok = judge("gone", "join", guest_code, guest_text, {
+        "exit 0": guest_code == 0,
+        "left the battle": in_order(guest_text, GUEST_READY, RETURNED, PASSED),
+        "no score report": not score_lines(guest_text),
+    })  # fmt: skip
+    return judge("gone", "host", host_code, host_text, {
+        "exit 0": host_code == 0,
+        "played on and returned": in_order(host_text, HOST_PLAYED, "Kingdoms dropped player", RETURNED),
+        "both seats under the ids they played with": ids is not None
+        and len(seats) == 2
+        and named == sorted([(int(ids[1]), "1"), (int(ids[2]), "0")]),
+    }) and ok  # fmt: skip
 
 
 PLAYS = {
     "overlay": play_overlay, "plain": play_plain, "live": play_live,
-    "idle": play_idle, "leave": play_leave, "wrong": play_wrong,
+    "idle": play_idle, "leave": play_leave, "wrong": play_wrong, "result": play_result,
+    "gone": play_gone,
+    "crusades": play_crusades,
 }  # fmt: skip
 PAIRS = list(PLAYS)
 

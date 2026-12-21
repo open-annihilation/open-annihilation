@@ -107,7 +107,8 @@ struct DialogueList {
     std::span<const DialogueRow> rows{};
     /// A number that changes with the rows.
     uint32_t revision{};
-    /// The selected row of a list of lines, with or without pictures.
+    /// The selected row of a list of lines, with or without pictures. In a list
+    /// of people it is the row the keys move from; -1 for none.
     int32_t selected{};
     /// Whether the list shows its newest row, unless the player has scrolled back.
     bool follows{};

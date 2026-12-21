@@ -271,6 +271,8 @@ struct BattleReport {
     const char* message; // empty on a score line
 };
 
+struct TerritoryAnswer;
+
 // The launch_game reply to a battle hosted or joined: result 0 launches the
 // game the other fields describe, any other refuses it. The texts live for
 // the call.
@@ -302,12 +304,22 @@ struct LaunchReport {
     uint32_t area_id = 0;
     // Kingdoms only: the battle allows the fifth race.
     bool fifth_race = false;
+    // Kingdoms only: every field of the reply, which live for the call; null when none.
+    const TerritoryAnswer* fields = nullptr;
+};
+
+/// How the service sent a field's value.
+enum class AnswerFieldKind : uint8_t {
+    text,
+    signed_number,
+    unsigned_number,
 };
 
 /// One field of a territory answer.
 struct TerritoryAnswerField {
     std::string key{};   ///< field key, such as terr_id
     std::string value{}; ///< field text, or the decimal of a numbered field
+    AnswerFieldKind kind = AnswerFieldKind::text; ///< how the value was sent
 };
 
 /// One answer of the Crusades service: its command, such as terr_status, and
@@ -494,6 +506,8 @@ struct HostGameRequest {
     int32_t players;         // number-of-players radio index
     int32_t commander_death; // 1 continues, 2 ends, 3 deathmatch; in Kingdoms 1 ends, 2 continues
     bool fifth_race = false; // Kingdoms only: the battle allows the fifth race
+    // Kingdoms only: the request names neither the skill nor the commander's death.
+    bool players_only = false;
 };
 
 // What the game shows when its launch_game reply refuses a battle, by
@@ -670,6 +684,33 @@ struct QuickPlayNotice {
     QuickPlayScanNotice scan{};
     QuickPlayFoundNotice found{};
     QuickPlayWithdrawnNotice withdrawn{};
+};
+
+/// Bytes, terminator included, of a house reply field's key.
+inline constexpr std::size_t kHouseKeyCapacity = 32;
+
+/// Bytes, terminator included, of a house reply field's value: sixteen names of a member list.
+inline constexpr std::size_t kHouseValueCapacity = 512;
+
+/// Fields of one house reply the service keeps.
+inline constexpr std::size_t kHouseFieldCapacity = 24;
+
+/// Bytes, terminator included, of a house reply's command.
+inline constexpr std::size_t kHouseCommandCapacity = 32;
+
+/// One field of a house reply, copied out of the pump that delivered it.
+struct HouseField {
+    char key[kHouseKeyCapacity]{};
+    char value[kHouseValueCapacity]{};
+};
+
+/// One inbound house reply, copied out of the pump that delivered it. Its command is
+/// house_core, house_overview, house_members, house_history, house_member_info_set_conf,
+/// house_info_set_conf, house_created_conf, house_found or set_affiliation_conf.
+struct HouseReply {
+    char command[kHouseCommandCapacity]{};
+    HouseField fields[kHouseFieldCapacity]{};
+    std::size_t field_count{};
 };
 
 /// Which inbound matchmaking record a notice carries.
@@ -852,6 +893,14 @@ struct BoneyardsService {
     ServiceResult (*quickplay_answer)(void* user, const char* offer_id, int32_t accept){};
     /// Takes the next status, scan or found copied during a pump. False when none is waiting.
     bool (*quickplay_take)(void* user, QuickPlayNotice* out){};
+    /// Asks for one kind of information on a house.
+    ServiceResult (*house_info_req)(void* user, const char* type, uint32_t house_id){};
+    /// Sends one member action for a house member.
+    ServiceResult (*set_house_member_info)(
+        void* user, const char* type, uint32_t user_id, uint32_t house_id
+    ){};
+    /// Takes the next house reply copied during a pump. False when none is waiting.
+    bool (*house_take)(void* user, HouseReply* out){};
     /// Asks the Crusades service for one territory's information: kind is
     /// "overview", "status", "history", "mapinfo" or "recon", and any other
     /// fails. Its answers arrive through the territory_answer event.

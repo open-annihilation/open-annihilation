@@ -392,15 +392,15 @@ void check_visits(Yard& yard, bool returning) {
     OA_CHECK(yard.chat().starts_with(kDarienWelcome));
     OA_CHECK(yard.find("PeopleList") != nullptr);
 
-    // Its houses button is off, and two buttons have help of their own.
+    // Its houses button is on for an administrator, and the way back has help of its own.
     const auto button = [&](std::string_view name) {
         const Widget* w = yard.find(name);
         OA_CHECK(w != nullptr);
         return w != nullptr ? *w : Widget{};
     };
     OA_CHECK(button("Metagame").help.text.text == "Map of Darien");
-    OA_CHECK(button("Quickplay").help.text.text == "Houses (Coming Soon)");
-    OA_CHECK(button("Quickplay").state == 0);
+    OA_CHECK(button("Quickplay").help.text.text != "Houses (Coming Soon)");
+    OA_CHECK(button("Quickplay").state != 0);
 
     // Every control of its war room and of its people, gathering and battles windows.
     const Way war_ways[] = {
@@ -428,7 +428,7 @@ void check_visits(Yard& yard, bool returning) {
         {"People", kPeopleControls, {"PageAction", "bywarplayerpagedialogue"}},
         {"Gatherings", kGatheringControls, {"GatherAction", "bymetawarconsole"}},
         {"Locator", kFinderControls, {"ActionButton", "bylocatordialogue"}},
-        {"Battles", kBattlesControls, {"BattleAction", "bybattlehostdialogue"}},
+        {"Battles", kBattlesControls, {"BattleAction", "bymetabattlehostdialogue"}},
     };
     for (const Window& window : windows) {
         click_on(yard, "GatheringName", window.tab);

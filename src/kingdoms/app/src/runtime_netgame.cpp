@@ -55,14 +55,27 @@ bool close_room_dialog(Runtime& runtime) {
     return runtime.in_room ? open_room(runtime) : open_panel(runtime, "selectgame");
 }
 
-WarRoomLaunchEnd end_launch(Runtime& runtime) {
+WarRoomLaunchEnd end_launch(Runtime& runtime, const Runtime::WarRoomScoreHandoff* scores) {
     runtime.lan.reset();
     runtime.in_room = false;
     runtime.war_room_launch_active = false;
     runtime.launch_opening = false;
-    runtime.launch_plan.reset();
-    runtime.room_chat = {};
     WarRoomLaunchEnd end{};
+    if (scores != nullptr) {
+        end.area_id = scores->area_id;
+        end.game_id = scores->game_id.c_str();
+        end.local_seat = scores->local_seat;
+        end.link_flags = scores->link_flags;
+        end.finish_clock = scores->finish_clock;
+        const int32_t count =
+            scores->seat_count < war_room_score_seats ? scores->seat_count : war_room_score_seats;
+        end.seat_count = count;
+        for (int32_t index = 0; index < count; ++index)
+            end.seats[index] = scores->seats[index];
+    }
+    runtime.launch_plan.reset();
+    runtime.launch_scores.reset();
+    runtime.room_chat = {};
     end_war_room_launch(runtime.online_table, &end);
     return end;
 }
@@ -280,12 +293,12 @@ bool connect_room(
     if (!hosting && !runtime.opponents &&
         (lan.selection()->description.flags_hi & OA_KINGDOMS_INFO_HI_PASSWORD))
         return ask_password(runtime, *lan.selection());
-    if (runtime.maps.empty() && !list_maps(runtime))
+    if (!list_room_maps(runtime))
         return false;
     if (records_network_games(runtime))
         lan.listen();
     runtime.recording_name.clear();
-    if (auto error = lan.connect(runtime.maps); !error.empty())
+    if (auto error = lan.connect(runtime.room_maps); !error.empty())
         return connection_error(runtime, std::move(error));
     for (auto& control : runtime.panel_root.children)
         if (same_name(control.name.text, "GameStatus"))
@@ -371,7 +384,10 @@ bool drive_war_room_launch(Runtime& runtime) {
             if (runtime.launch_opening) {
                 // A run without a window has no player to keep waiting.
                 if (auto error = search_launched_room(
-                        *runtime.lan, runtime.launch_plan->password, runtime.maps, runtime.headless
+                        *runtime.lan,
+                        runtime.launch_plan->password,
+                        runtime.room_maps,
+                        runtime.headless
                     );
                     !error.empty())
                     return launch_failed(runtime, std::move(error));
@@ -404,13 +420,15 @@ bool drive_war_room_launch(Runtime& runtime) {
     plan.password = handed.password != nullptr ? handed.password : "";
     plan.mission = handed.mission != nullptr ? handed.mission : "";
     plan.player = handed.player_name != nullptr ? handed.player_name : "";
+    plan.game_id = handed.game_id != nullptr ? handed.game_id : "";
+    plan.area_id = handed.area_id;
     plan.has_overlay = handed.has_overlay;
     for (int i = 0; i < 4; ++i)
         plan.overlay_ip[i] = handed.overlay_ip[i];
     auto room = std::make_unique<LanRoom>(plan.hosting, std::cout);
     room->set_loadout(runtime.profile.get(), runtime.mutators, runtime.mutators_folder);
     room->read_drop_rule(runtime.options);
-    if (runtime.maps.empty() && !list_maps(runtime))
+    if (!list_room_maps(runtime))
         return launch_failed(runtime, "The installed maps could not be listed.");
     const auto bind = oa::platform::environment_value("OA_KINGDOMS_BIND_ADDRESS");
     const std::string local = bind.value_or("");
@@ -426,6 +444,7 @@ bool drive_war_room_launch(Runtime& runtime) {
     // A new battle starts with the last one's completion cleared, as the
     // terrain check clears it when the next battle starts.
     runtime.match_completed = false;
+    runtime.launch_scores.reset();
     if (auto error = prepare_launched_room(
             *room,
             plan.hosting,
@@ -436,7 +455,7 @@ bool drive_war_room_launch(Runtime& runtime) {
             local,
             target,
             advertised,
-            runtime.maps
+            runtime.room_maps
         );
         !error.empty())
         return launch_failed(runtime, std::move(error));
@@ -451,6 +470,44 @@ bool drive_war_room_launch(Runtime& runtime) {
               << std::flush;
     return true;
 }
+
+} // namespace runtime_calls
+
+namespace {
+
+/// Tells a guest, once for each map the host chooses, that it does not have
+/// the map. The guest can be ready all the same: the host sends the map as the
+/// match loads.
+///
+/// @param[in,out] runtime the run, with the room's panel open
+/// @return false when the message cannot be shown
+bool report_missing_map(Runtime& runtime) {
+    auto& lan = *runtime.lan;
+    const std::string map = lan.host_info().map_name;
+    if (lan.info(lan.game().local_seat).host || map.empty() || map == runtime.room_map)
+        return true;
+    runtime.room_map = map;
+    // Nobody answers a message in a scripted match.
+    if (runtime.match_ticks || setup::network_map_present(*runtime.store, map, runtime.user_folder))
+        return true;
+    data::languages::TranslationTable words{};
+    if (!data::languages::load_translation_table(
+            &words, *runtime.store, runtime.options.language().c_str()
+        )) {
+        fail(runtime, "The message catalogue could not be loaded.");
+        return false;
+    }
+    std::string text = data::languages::translate(&words, "MAP_DOESNT_EXIST");
+    if (const auto at = text.find("%s"); at != std::string::npos)
+        text.replace(at, 2, map);
+    runtime.pending.push_back("Kingdoms room message: " + text);
+    return compose_menu(runtime) &&
+           show_message(runtime, {"ok", std::move(text), runtime.options.language()});
+}
+
+} // namespace
+
+namespace runtime_calls {
 
 bool poll_room(Runtime& runtime) {
     if (!runtime.lan || runtime.lan->stage() < LanStage::waiting ||
@@ -471,6 +528,7 @@ bool poll_room(Runtime& runtime) {
                  !(!host && lan.stage() == LanStage::seated));
     }
     if (lan.stage() == LanStage::starting) {
+        drop_message(runtime);
         release_menu_pictures(runtime);
         auto battle =
             runtime.match_ticks
@@ -484,6 +542,12 @@ bool poll_room(Runtime& runtime) {
         const std::vector<oa::data::mutators::ResolvedMutator> played(
             room_list.begin(), room_list.end()
         );
+        WarRoomScoreRead score_read{};
+        WarRoomScoreSeat score_seats[war_room_score_seats]{};
+        if (runtime.war_room_launch_active) {
+            score_read.seats = score_seats;
+            score_read.capacity = war_room_score_seats;
+        }
         const auto problem = check_terrain(
             runtime.keyboard,
             *runtime.store,
@@ -512,14 +576,27 @@ bool poll_room(Runtime& runtime) {
             // with --no-mutators plays the host's list, which the host checked.
             false,
             {},
-            {},
+            runtime.user_folder,
             {},
             {},
             nullptr,
-            options::show_blood(runtime.options)
+            options::show_blood(runtime.options),
+            runtime.war_room_launch_active ? &score_read : nullptr
         );
         if (!problem.empty())
             return connection_error(runtime, problem);
+        if (runtime.war_room_launch_active && score_read.count > 0) {
+            Runtime::HeldWarRoomScores held{};
+            held.local_seat = score_read.local_seat;
+            held.link_flags = score_read.link_flags;
+            held.finish_clock = score_read.finish_clock;
+            const int32_t count =
+                score_read.count < war_room_score_seats ? score_read.count : war_room_score_seats;
+            held.seat_count = count;
+            for (int32_t index = 0; index < count; ++index)
+                held.seats[index] = score_seats[index];
+            runtime.launch_scores = held;
+        }
         runtime.pending.push_back(std::move(report));
         if (battle && runtime.match_completed) {
             enter_battle(runtime, std::move(battle));
@@ -528,12 +605,19 @@ bool poll_room(Runtime& runtime) {
     }
     if (runtime.viewing_map)
         return before_map != lan.host_info().map_name && open_panel(runtime, "viewmap");
-    if (runtime.choosing_map() || lan.stage() < LanStage::seated ||
-        (before == lan.stage() && other_side == lan.settings().enemy_side &&
-         other_team == lan.seat_team(1) && before_map == lan.host_info().map_name))
+    if (runtime.choosing_map() || lan.stage() < LanStage::seated)
         return false;
+    if (before < LanStage::seated)
+        runtime.room_map.clear();
+    runtime.room_stale = runtime.room_stale || before != lan.stage() ||
+                         other_side != lan.settings().enemy_side ||
+                         other_team != lan.seat_team(1) || before_map != lan.host_info().map_name;
+    // A message over the room stays until it is answered; the room under it is then drawn anew.
+    if (!runtime.room_stale || (runtime.requester && runtime.behind_dialog))
+        return false;
+    runtime.room_stale = false;
     runtime.opponents.reset();
-    if (!open_room(runtime))
+    if (!open_room(runtime) || !report_missing_map(runtime))
         return false;
     if (before < LanStage::seated && runtime.in_room)
         runtime.pending.emplace_back("OA screen " + std::string(runtime.overlay.screen().id));

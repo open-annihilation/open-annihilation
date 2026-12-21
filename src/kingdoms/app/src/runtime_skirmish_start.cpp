@@ -159,6 +159,63 @@ struct MutatorLayerHold {
 
 } // namespace
 
+std::string fetch_network_map(
+    AssetStore& store,
+    LanRoom& lan,
+    const std::string& map,
+    const std::filesystem::path& user_folder,
+    const std::vector<oa::data::mutators::ResolvedMutator>& mutators,
+    const std::filesystem::path& mutators_folder,
+    bool no_mutators,
+    std::optional<uint32_t> seed
+) {
+    auto setup = std::make_unique<Setup>(store, lan.state());
+    auto& game = setup->game;
+    auto& selected = setup->selected;
+    if (map.size() >= sizeof(selected.mission_name))
+        return "The map name is too long.";
+    lan.bind_load_clock(setup->display, {.seconds = elapsed});
+    lan.bind_transfer_store(&store, user_folder);
+    setup->rules = lan.settings();
+    std::memset(selected.mission_name, 0, sizeof(selected.mission_name));
+    std::copy(map.begin(), map.end(), selected.mission_name);
+    // The other players see this machine without its map until it arrives.
+    selected.after_kingdom = 0;
+    if (auto error = lan.start_loading(); !error.empty())
+        return error;
+    if (!read_table(store, "gamedata/sidedata.tdf", setup->sides, data::defs_sides::load_text))
+        return "Could not read the side definitions.";
+    data::defs_sides::store(&game, &setup->sides);
+    if (!read_table(
+            store, "gamedata/moveinfo.tdf", setup->movement, data::defs_movement::load_text
+        ))
+        return "Could not read the movement classes.";
+    MutatorLayerHold layers{store};
+    if (auto reason = mount_match_mutators(
+            store, *setup, mutators, mutators_folder, seed, nullptr, layers.hold, no_mutators
+        );
+        !reason.empty())
+        return reason;
+    const defs::LoadContext context{
+        .movement = &setup->movement, .sides = game.sides, .side_count = game.side_count
+    };
+    const auto set =
+        setup->rules.crusades_balance ? defs::UnitSet::crusades : defs::UnitSet::standard;
+    if (!defs::load_installed(store, set, &setup->types, &context, nullptr))
+        return "Could not load the skirmish units.";
+    for (const auto& type : setup->types.units)
+        setup->definitions.push_back(type.def);
+    game.unit_def_count = static_cast<int32_t>(setup->definitions.size());
+    game.unit_defs = 1;
+    setup->hooks.session_kind = [](void* owner, oa_ref32) {
+        return mission::campaign_kind(&match(owner).selected.header);
+    };
+    filter_types(*setup, store, context);
+    if (auto error = lan.exchange_names(setup->types); !error.empty())
+        return error;
+    return lan.fetch_map();
+}
+
 std::string check_match(
     BattleKeyboard& keyboard,
     AssetStore& store,
@@ -198,7 +255,8 @@ std::string check_match(
     std::string_view brain_levels,
     const oa::data::mod_profile::ModProfile* played_profile,
     const session::demo::Watch* watch,
-    uint8_t show_blood
+    uint8_t show_blood,
+    WarRoomScoreRead* scores
 ) {
     completed = false;
     const auto castle_flag = oa::platform::environment_value("OA_CASTLE_CHECK");
@@ -267,8 +325,10 @@ std::string check_match(
         setup->gods.second = lan->host_info().copied_word;
         out << "Kingdoms god appearance second " << setup->gods.second << '\n';
         setup->schema.header = setup->selected.header;
-        if (setup->rules.unit_modulus <= 0 || setup->rules.unit_modulus > favourite_units)
+        if (setup->rules.unit_modulus <= 0 || setup->rules.unit_modulus > max_seat_units)
             return "The network unit limit is outside the pool.";
+        // One start marker for each player the room seated.
+        setup->markers.resize(setup->game.player_count);
     }
     setup->terrain_file = std::move(terrain_file);
     setup->walk_state.keyboard = &keyboard;
@@ -651,13 +711,20 @@ std::string check_match(
             return "The network match did not finish loading." + pending;
         if (auto error = report_network_starts(*setup, lan_seats, out); !error.empty())
             return error;
+        // Each other player's monarch is the commander of that player's side.
         const auto& script = setup->load.script_hooks.owner;
-        const auto& remote = game.players[game.local_seat == 0 ? 1 : 0];
-        const auto side = script.player_info(script.context, remote)->side;
-        const auto id = script.type_id(script.context, game.sides[side].commander);
+        std::array<uint16_t, OA_KINGDOMS_PLAYER_COUNT> commanders{};
+        for (std::size_t i = 0; i < OA_KINGDOMS_PLAYER_COUNT; ++i) {
+            const auto& seat = game.players[i];
+            if (!seat.occupied || i == game.local_seat)
+                continue;
+            const auto side = script.player_info(script.context, seat)->side;
+            commanders[i] =
+                static_cast<uint16_t>(script.type_id(script.context, game.sides[side].commander));
+        }
         sim::orders::ConstructionEnv build{};
         bind_build_completion(*setup, build.hooks);
-        if (auto error = lan->exchange_commanders(build, static_cast<uint16_t>(id)); !error.empty())
+        if (auto error = lan->exchange_commanders(build, commanders); !error.empty())
             return error;
     }
     if (story) {
@@ -1159,6 +1226,23 @@ std::string check_match(
             live->terrain = map;
         live->state = std::move(setup);
         layers.keep = true;
+    }
+    if (scores != nullptr && scores->seats != nullptr && scores->capacity > 0) {
+        const Setup* played = nullptr;
+        if (live != nullptr && live->state)
+            played = live->state.get();
+        else if (setup)
+            played = setup.get();
+        if (played != nullptr) {
+            scores->count = copy_score_seats(
+                *played,
+                scores->seats,
+                scores->capacity,
+                &scores->local_seat,
+                &scores->link_flags,
+                &scores->finish_clock
+            );
+        }
     }
     return {};
 }

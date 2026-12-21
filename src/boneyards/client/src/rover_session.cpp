@@ -25,6 +25,7 @@
 #include "oa/boneyards/screens/profile.hpp"
 #include "oa/platform/files.hpp"
 
+#include <algorithm>
 #include <cerrno>
 #include <cstddef>
 #include <cstdio>
@@ -94,6 +95,29 @@ int32_t g_quick_notice_count = 0;
 
 void clear_quick_notices() {
     g_quick_notice_count = 0;
+}
+
+// House replies copied out of the pump. Sixteen holds a full round of house answers; a
+// further reply drops the oldest.
+constexpr int32_t kHouseReplyCapacity = 16;
+HouseReply g_house_replies[kHouseReplyCapacity]{};
+int32_t g_house_reply_count;
+
+void clear_house_replies() {
+    g_house_reply_count = 0;
+}
+
+void push_house_reply(const HouseReply& reply) {
+    if (g_house_reply_count >= kHouseReplyCapacity) {
+        std::memmove(
+            g_house_replies,
+            g_house_replies + 1,
+            sizeof(HouseReply) * static_cast<std::size_t>(kHouseReplyCapacity - 1)
+        );
+        g_house_reply_count = kHouseReplyCapacity - 1;
+    }
+    g_house_replies[g_house_reply_count] = reply;
+    ++g_house_reply_count;
 }
 
 void push_quick_notice(const QuickPlayNotice& notice) {
@@ -474,6 +498,8 @@ void ROVER_CALL release_client() {
     clear_match_notices();
     rover_quickplay_set_handlers(nullptr, nullptr, nullptr, nullptr);
     clear_quick_notices();
+    rover_house_set_handler(nullptr);
+    clear_house_replies();
     s->pump_enabled = 0;
     s->record.level = SessionLevel::offline;
     publish(s);
@@ -1036,6 +1062,8 @@ void ROVER_CALL on_launch(
                               allegiance, team,        result});
 }
 
+TerritoryAnswer answer_from_bag(const char* command, RoverPropertyBag* bag);
+
 /// Reports the answer to a Kingdoms host or join request.
 void ROVER_CALL on_launch_fields(
     const char* game_id,
@@ -1059,6 +1087,8 @@ void ROVER_CALL on_launch_fields(
     launch.allegiance = "";
     launch.result = result;
     launch.fifth_race = bag_number(fields, kBagFifthRace, 0) != 0;
+    const TerritoryAnswer answer = answer_from_bag("launch_game", fields);
+    launch.fields = &answer;
     raise_launch(launch);
 }
 
@@ -1210,9 +1240,11 @@ ServiceResult service_host_game_fields(void*, const HostGameRequest* request) {
     RoverPropertyBag* fields = rover_call_create_property_bag();
     if (fields == nullptr)
         return ServiceResult::failed;
-    rover_call_set_field_int(fields, kBagSkill, request->skill);
+    if (!request->players_only)
+        rover_call_set_field_int(fields, kBagSkill, request->skill);
     rover_call_set_field_int(fields, kBagPlayers, players_count(request->players));
-    rover_call_set_field_int(fields, kBagOnDeath, request->commander_death);
+    if (!request->players_only)
+        rover_call_set_field_int(fields, kBagOnDeath, request->commander_death);
     if (request->fifth_race)
         rover_call_set_field_int(fields, kBagFifthRace, 1);
     const bool queued = rover_call_host_game_fields(
@@ -1752,6 +1784,38 @@ ServiceResult service_matchmaking_answer(void*, const char* offer_id, int32_t ac
     return accepted(rover_matchmaking_answer(offer_id, accept));
 }
 
+void on_house_reply(const RoverHouseReply* reply) {
+    if (reply == nullptr)
+        return;
+    HouseReply out{};
+    copy_match_id(out.command, sizeof out.command, reply->command);
+    std::memcpy(out.fields, reply->fields, sizeof out.fields);
+    out.field_count = std::min(static_cast<std::size_t>(reply->field_count), kHouseFieldCapacity);
+    push_house_reply(out);
+}
+
+ServiceResult service_house_info_req(void*, const char* type, uint32_t house_id) {
+    return accepted(rover_house_info_req(type, house_id));
+}
+
+ServiceResult
+service_set_house_member_info(void*, const char* type, uint32_t user_id, uint32_t house_id) {
+    return accepted(rover_set_house_member_info(type, user_id, house_id));
+}
+
+bool service_house_take(void*, HouseReply* out) {
+    if (out == nullptr || g_house_reply_count == 0)
+        return false;
+    *out = g_house_replies[0];
+    std::memmove(
+        g_house_replies,
+        g_house_replies + 1,
+        sizeof(HouseReply) * static_cast<std::size_t>(g_house_reply_count - 1)
+    );
+    --g_house_reply_count;
+    return true;
+}
+
 bool service_matchmaking_take(void*, MatchmakingNotice* out) {
     if (out == nullptr || g_match_notice_count == 0)
         return false;
@@ -1890,12 +1954,14 @@ TerritoryAnswer answer_from_bag(const char* command, RoverPropertyBag* bag) {
             int32_t held = 0;
             rover_get_entry_int(entry, &held);
             field.value = std::to_string(held);
+            field.kind = AnswerFieldKind::signed_number;
             break;
         }
         case OA_ROVER_ENTRY_UINT: {
             uint32_t held = 0;
             rover_get_entry_uint(entry, &held);
             field.value = std::to_string(held);
+            field.kind = AnswerFieldKind::unsigned_number;
             break;
         }
         case OA_ROVER_ENTRY_STRING:
@@ -2101,6 +2167,9 @@ BoneyardsService rover_session_service(const oa::rover::GameProfile& profile) {
     service.quickplay_cancel = service_quickplay_cancel;
     service.quickplay_answer = service_quickplay_answer;
     service.quickplay_take = service_quickplay_take;
+    service.house_info_req = service_house_info_req;
+    service.set_house_member_info = service_set_house_member_info;
+    service.house_take = service_house_take;
     service.request_territory_info = service_request_territory_info;
     service.enter_metagame = service_enter_metagame;
     service.leave_metagame = service_leave_metagame;
@@ -2111,6 +2180,8 @@ BoneyardsService rover_session_service(const oa::rover::GameProfile& profile) {
         on_quickplay_status, on_quickplay_scan, on_quickplay_found, on_quickplay_withdrawn
     );
     clear_quick_notices();
+    rover_house_set_handler(on_house_reply);
+    clear_house_replies();
     boneyards_service_fill_offline(&service);
     return service;
 }

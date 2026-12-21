@@ -231,6 +231,11 @@ void choose_radio(Widget& root, std::size_t place) {
         button->state = form.get<KingdomsWindow>(ref).state_index;
 }
 
+void choose_radio(Widget& root, std::string_view name) {
+    if (const Widget* button = find(root, name))
+        choose_radio(root, static_cast<std::size_t>(button - root.children.data()));
+}
+
 uint8_t* Records::at(void* p, oa_ref32 slot) {
     return &static_cast<Records*>(p)->bytes.at(slot);
 }

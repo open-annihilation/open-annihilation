@@ -4,7 +4,7 @@ The live settings of a Kingdoms network game.
 
 Target `oa-kingdoms-netgame-launch`, header `oa/kingdoms/netgame/launch.hpp`, namespace `oa::kingdoms::netgame::launch`.
 
-`net_get_online_launch_block` returns the settings block for the network game. It is the same block for the life of the process. The match report is the reader of the name in that block. No running game calls it yet.
+`net_get_online_launch_block` returns the settings block for the network game. It is the same block for the life of the process. A battle launched from the War Room fills the block when it starts and clears it when it ends ([launch](../../../boneyards/kingdoms/launch/README.md)). While it is filled, the battle room takes its rules, the options stay locked when the launch locks them, and the battle's menu follows its tournament rule. The match report is the reader of the name in that block.
 
 Loading progress is sent by the battle room on the display clock, not by a helper in this module.
 

@@ -31,6 +31,7 @@ using screens::GameSetupPanel;
 using screens::RadioGroup;
 
 constexpr std::string_view kHostScreen = "bybattlehostdialogue";
+constexpr std::string_view kMetaHostScreen = "bymetabattlehostdialogue";
 constexpr std::string_view kFormingScreen = "bybattleformingdialogue";
 constexpr std::string_view kPasswordScreen = "oa_by_battle_password";
 constexpr std::string_view kProgressScreen = "bybattleinprogressdialogue";
@@ -132,16 +133,25 @@ void copy_text(std::span<char> out, const std::string& text) {
     std::snprintf(out.data(), out.size(), "%s", text.c_str());
 }
 
+/// A place on a panel, from its top left corner.
+struct Place {
+    int32_t left{}, top{};
+};
+
+/// Where each host dialogue has its Creon box.
+constexpr Place kHostCreon{0x118, 0xf3};
+constexpr Place kMetaHostCreon{0x4b, 0xca};
+
 /// Adds the check box that lets the battle's players choose Creon.
-void add_creon_box(Widget& panel) {
-    constexpr int32_t left = 0x118, top = 0xf3, width = 150, height = 30;
+void add_creon_box(Widget& panel, Place place) {
+    constexpr int32_t width = 150, height = 30;
     constexpr int32_t gap = 6, side = 13, faces = 5, centred_left = 1;
     const auto panel_left = panel.x, panel_top = panel.y;
     Widget box;
     box.kind = Kind::check_box;
     box.name.text = kCreonBox;
-    box.x = panel_left + left;
-    box.y = panel_top + top + (height - side) / 2;
+    box.x = panel_left + place.left;
+    box.y = panel_top + place.top + (height - side) / 2;
     box.width = width;
     box.height = side;
     box.state = kChecked;
@@ -156,7 +166,7 @@ void add_creon_box(Widget& panel) {
     label.kind = Kind::static_widget;
     label.name.text = "Creon_Label";
     label.x = box.x + side + gap;
-    label.y = panel_top + top;
+    label.y = panel_top + place.top;
     label.width = width - side - gap;
     label.height = height;
     label.state_count = 1;
@@ -248,11 +258,17 @@ struct BattleDialogues::State {
         return true;
     }
 
+    /// Whether the host dialogue open is the Darien Crusades' own.
+    [[nodiscard]] bool meta_host() const { return setup.rules == &meta_host_rules(); }
+
     /// Starts the host dialogue as it opens: a battle for fun between two
-    /// seasoned players, over when a monarch dies.
+    /// seasoned players, over when a monarch dies, or in the Darien Crusades
+    /// a battle of theirs between two players.
     void start_setup() {
         screens::game_setup_init(&setup, &service, nullptr, nullptr);
-        screens::game_setup_use_rules(&setup, &host_rules());
+        screens::game_setup_use_rules(
+            &setup, options.crusades ? &meta_host_rules() : &host_rules()
+        );
         setup.area_id = list.area_id;
         screens::radio_select_by_name(&setup.skill, "Seasoned");
         screens::radio_select_by_name(&setup.commander_death, "Ends");
@@ -480,15 +496,19 @@ void BattleDialogues::on_report(const BattleReport& report) {
 }
 
 void BattleDialogues::on_launch(const LaunchReport& launch) {
-    if (const char* refusal = launch_refusal_text(launch.result, state_->options.crusades);
-        refusal != nullptr && state_->open)
-        state_->notices.emplace_back(refusal);
+    if (const char* refusal = launch_refusal_text(launch.result, state_->options.crusades))
+        tell(refusal);
+}
+
+void BattleDialogues::tell(std::string text) {
+    if (state_->open)
+        state_->notices.push_back(std::move(text));
 }
 
 std::string_view BattleDialogues::screen() const {
     const State& s = *state_;
     if (s.list.host_visible)
-        return kHostScreen;
+        return s.meta_host() ? kMetaHostScreen : kHostScreen;
     if (s.list.join_visible)
         return s.asks_password ? kPasswordScreen : kFormingScreen;
     return s.list.scoreboard_visible ? kProgressScreen : std::string_view{};
@@ -496,8 +516,8 @@ std::string_view BattleDialogues::screen() const {
 
 bool BattleDialogues::holds(std::string_view screen) const {
     const State& s = *state_;
-    if (screen == kHostScreen)
-        return s.list.host_visible;
+    if (screen == kHostScreen || screen == kMetaHostScreen)
+        return s.list.host_visible && s.meta_host() == (screen == kMetaHostScreen);
     if (screen == kFormingScreen)
         return s.list.join_visible;
     if (screen == kPasswordScreen)
@@ -508,6 +528,10 @@ bool BattleDialogues::holds(std::string_view screen) const {
 void BattleDialogues::set_installed(const oa::AssetStore& files) {
     state_->options.iron_plague =
         oa::kingdoms::ui::screens_campaign::expansion_installed(files, false);
+}
+
+bool BattleDialogues::iron_plague() const noexcept {
+    return state_->options.iron_plague;
 }
 
 bool BattleDialogues::show_window(Widget& panel) {
@@ -521,14 +545,19 @@ bool BattleDialogues::show_window(Widget& panel) {
 void BattleDialogues::opened(Widget& panel, const oa::AssetStore& files) {
     State& s = *state_;
     const std::string_view now = screen();
-    if (now == kHostScreen) {
-        (void)select_colour(panel, kTypeList, kTypeSelection);
-        if (Widget* list = panels::find(panel, kTypeList))
-            list->height += kTypeListExtraRows;
-        panels::hide(panel, "ThreePlus");
-        panels::hide(panel, "StaticThreePlus");
+    if (s.list.host_visible) {
+        if (s.meta_host()) {
+            panels::hide(panel, "PersistantUnits");
+            panels::hide(panel, "StaticX");
+        } else {
+            (void)select_colour(panel, kTypeList, kTypeSelection);
+            if (Widget* list = panels::find(panel, kTypeList))
+                list->height += kTypeListExtraRows;
+            panels::hide(panel, "ThreePlus");
+            panels::hide(panel, "StaticThreePlus");
+        }
         if (s.options.iron_plague)
-            add_creon_box(panel);
+            add_creon_box(panel, s.meta_host() ? kMetaHostCreon : kHostCreon);
         s.show_choices(panel);
         follow_entry(panel, "Okay", kNameEntry);
     } else if (now == kFormingScreen) {
@@ -546,7 +575,7 @@ bool BattleDialogues::refresh(Widget& panel, const oa::AssetStore& files) {
     State& s = *state_;
     const bool listed = s.list_battles();
     const std::string_view now = screen();
-    if (now == kHostScreen)
+    if (s.list.host_visible)
         return follow_entry(panel, "Okay", kNameEntry) || listed;
     if (now == kPasswordScreen)
         return follow_entry(panel, "Ok", kJoinPassword) || listed;
@@ -567,14 +596,14 @@ void BattleDialogues::press(Widget& panel, std::string_view control) {
     }
     if (control == "Cancel") {
         dismiss();
-    } else if (now == kHostScreen && control != "Okay") {
+    } else if (s.list.host_visible && control != "Okay") {
         each_host_radio(
             panel, s.setup, [&](const Widget& radio, RadioGroup& group, int32_t member) {
                 if (radio.name.text == control)
                     screens::radio_select_by_name(&group, group.members[member].name);
             }
         );
-    } else if (now == kHostScreen) {
+    } else if (s.list.host_visible) {
         s.host_battle(panel);
     } else if (now == kFormingScreen && control == "Okay") {
         const BattleEntry* entry = s.battle();
@@ -642,7 +671,7 @@ std::span<const shown::DialogueList> BattleDialogues::lists() const {
     const State& s = *state_;
     if (!s.open)
         return {};
-    return std::span(s.lists).first(s.list.host_visible ? 2 : 1);
+    return std::span(s.lists).first(s.list.host_visible && !s.meta_host() ? 2 : 1);
 }
 
 void BattleDialogues::press_row(

@@ -16,18 +16,25 @@ selected territory, which flashes with the pointer still and stays lit by S.
 A double click on a territory asks for its details, whose last answer here
 brings news that repaints the map. The people of a
 territory's war room show the ranks of the Crusades.
+
+Another run hosts a battle from the Crusades' war room: its own dialogue asks
+for a name, a password and two or four players, and the request holds those, the
+battle's type and the fifth race, whose box The Iron Plague adds ticked. The password is drawn as marks, so two of one length
+give one picture.
 """
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
+import re
 import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[7] / "src/kingdoms/app/tests"))
 from battle_steps import check, click, key, secondary  # noqa: E402
 from check_native_start import region_digest  # noqa: E402
+from kingdoms_lan import type_keys  # noqa: E402
 
 NAME = "native-kingdoms-warroom-crusades"
 
@@ -48,6 +55,17 @@ WAR_CONSOLE = click(251, 417)
 CRUSADES = click(74, 432)
 WAR_ROOM = click(139, 431)
 LEAVE_OK = click(460, 235)
+# The Crusades' war room: its battles, its Host button, and the host dialogue.
+BATTLES = click(530, 110)
+HOST = click(510, 368)
+PASSWORD = click(250, 217)
+FOUR = click(341, 263)
+HOST_OK = click(362, 336)
+HOST_BOX = (79, 70, 345, 303)
+REQUEST = re.compile(
+    r"^War Room: battle requested \{\[GameManager<I:5th_race=1><U:area_id=1><S:command=host_game>"
+    r"<S:name=dawn><S:password=oak><I:players=4><I:type=5>\]\}$", re.M
+)
 
 LABEL = click(500, 300)
 # A territory that Honor holds.
@@ -104,6 +122,35 @@ RANKS = (432, 144, 14, 85)
 # to end, and for the window to come far.
 FLASH_ENDS = 480
 RESTS = 120
+
+
+def check_host(command, extra, enter):
+    """A battle of the Crusades is hosted from their war room."""
+    def filled(password):
+        return [*enter, WAR_CONSOLE, *WAIT, PAGE_OK, *WAIT, BATTLES, *WAIT, HOST, None,
+                type_keys("dawn"), PASSWORD, type_keys(password), FOUR, None]
+
+    report = check(
+        command, NAME, [*filled("oak"), HOST_OK, *WAIT], None, extra=extra,
+        ordered=[
+            "Multiplayer screen bymetawarconsole",
+            "Multiplayer screen bymetabattlehostdialogue",
+            "Multiplayer screen bymetawarconsole",
+        ],
+        without=["Multiplayer screen bybattlehostdialogue"],
+        timeout=90,
+    )
+    if len(REQUEST.findall(report)) != 1:
+        sys.exit(f"{NAME}: the battle request is not the dialogue's\n{report}")
+
+    shown = []
+    for password in ("oak", "elm", "yew.wood"):
+        pictures = []
+        check(command, NAME, filled(password), None, extra=extra, snapshot=True,
+              pictures=pictures, timeout=90)
+        shown.append(region_digest(pictures[0], PICTURE_WIDTH, *HOST_BOX))
+    if shown[0] != shown[1] or shown[0] == shown[2]:
+        sys.exit(f"{NAME}: the password is not drawn as one mark a letter: {shown}")
 
 
 def main():
@@ -235,6 +282,7 @@ def main():
     people, icon, side = (seen[name][4] for name in ("people", "other icon", "other side"))
     if people != icon or people == side:
         sys.exit(f"{NAME}: the people show the War Room's ranks: {people} {icon} {side}")
+    check_host(command, extra, enter)
     print(f"{NAME}: ok")
 
 

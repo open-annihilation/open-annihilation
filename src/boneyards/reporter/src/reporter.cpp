@@ -4,6 +4,7 @@
 #include "oa/boneyards/reporter.hpp"
 
 #include "oa/netgame/match_records/report_timer.hpp"
+#include "oa/netgame/match_records/score_report.hpp"
 #include "oa/data/campaign/campaign_file.hpp"
 #include "oa/sim/simulation_state.hpp"
 #include "oa/ui/frontend_multiplayer/connect.hpp"
@@ -94,11 +95,7 @@ bool remote_defeated(const World& world, const Player& player) noexcept {
 // Truncates toward zero to a 64-bit integer and keeps the low 32 bits; NaN
 // and values outside the 64-bit range give 0 (the low half of INT64_MIN).
 int32_t truncated_low32(double value) noexcept {
-    if (!(value > -9.2233720368547758e18 && value < 9.2233720368547758e18))
-        return 0;
-    return static_cast<int32_t>(
-        static_cast<uint32_t>(static_cast<uint64_t>(static_cast<int64_t>(value)))
-    );
+    return oa::netgame::match_records::truncated_low32(value);
 }
 
 // Copies at most size - 1 characters and always terminates; `limit` bounds
@@ -461,13 +458,14 @@ void upload_event(
         reporter.upload_countdown = upload_interval;
     }
     const bool winner = reporter.boards[local].lines[score_line::winner].value != 0;
-    if ((event == event::interval && host) || (event == event::game_ended && winner))
-        for (int32_t index = 0; index < count; ++index)
+    oa::netgame::match_records::dispatch_listed_scores(
+        host, winner, event, count, [&](int32_t index, bool last) {
             if (hooks.upload_score != nullptr)
                 hooks.upload_score(
-                    hooks.context,
-                    score_upload(reporter, static_cast<uint32_t>(index), event == event::game_ended)
+                    hooks.context, score_upload(reporter, static_cast<uint32_t>(index), last)
                 );
+        }
+    );
     if (event == event::game_ended || event == event::session_closed) {
         reporter.upload_countdown = upload_off;
         world.game.password[0] = '\0';
@@ -590,7 +588,11 @@ int32_t build_score_report(
     int32_t count = 0;
     for (uint32_t index = 0; index < OA_PLAYER_COUNT; ++index) {
         const Player& player = world.game.players[index];
-        if (player.in_use == 0 && player.units_created == 0)
+        if (!oa::netgame::match_records::score_seat_listed(
+                player,
+                [](const Player& row) { return row.in_use != 0; },
+                [](const Player& row) { return row.units_created; }
+            ))
             continue;
         ++count;
         fill_player(reporter, world, index);

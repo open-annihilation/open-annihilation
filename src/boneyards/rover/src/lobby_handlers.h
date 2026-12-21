@@ -492,3 +492,65 @@ bool rover_quickplay_answer(const char* offer_id, int32_t accept);
 /// @param entry the entry's fields
 /// @return true when the command is one of the QuickPlay replies
 bool rover_quickplay_offer(const RoverField& command, const RoverEntry& entry);
+
+/// Bytes, terminator included, of a house reply field's key.
+inline constexpr int32_t kRoverHouseKeyBytes = 32;
+
+/// Bytes, terminator included, of a house reply field's value. The longest is a column of the
+/// member list, which holds sixteen names.
+inline constexpr int32_t kRoverHouseValueBytes = 512;
+
+/// Fields of one house reply the client keeps.
+inline constexpr int32_t kRoverHouseFieldCount = 24;
+
+/// Bytes, terminator included, of a house reply's command.
+inline constexpr int32_t kRoverHouseCommandBytes = 32;
+
+/// One field of a house reply, copied out of the entry before it is destroyed.
+struct RoverHouseField {
+    char key[kRoverHouseKeyBytes]{};
+    char value[kRoverHouseValueBytes]{};
+};
+
+/// One house reply: its command and every field it carried, in key order.
+struct RoverHouseReply {
+    char command[kRoverHouseCommandBytes]{};
+    RoverHouseField fields[kRoverHouseFieldCount]{};
+    int32_t field_count{};
+};
+
+/// Receives a house reply. The reply lives only for the call.
+using RoverHouseReplyFn = void (*)(const RoverHouseReply* reply);
+
+/// Installs the house reply callback. Null is allowed, and a house reply is still taken.
+/// This is not a handler slot.
+///
+/// @param reply called for each house reply
+void rover_house_set_handler(RoverHouseReplyFn reply);
+
+/// Sends a house_info_req for one kind of house information. Only the Kingdoms game has houses;
+/// under another profile nothing is sent.
+///
+/// @param type core_info, overview, members or history
+/// @param house_id house the request is for
+/// @return true when the record was queued
+bool rover_house_info_req(const char* type, uint32_t house_id);
+
+/// Sends set_house_member_info for one member action, under the Kingdoms profile only.
+///
+/// @param type the action text: Accept, SetChampion or Boot
+/// @param user_id member the action is for
+/// @param house_id house the member belongs to
+/// @return true when the record was queued
+bool rover_set_house_member_info(const char* type, uint32_t user_id, uint32_t house_id);
+
+/// Takes the house replies and the affiliation confirmation.
+///
+/// Called from dispatch before the armed handlers. A house command is consumed even when the
+/// callback is null. Any other command is left for the handlers, and so is a house command
+/// under a profile whose game has no houses.
+///
+/// @param command the entry's command field
+/// @param entry the entry's fields
+/// @return true when the command is one of the house replies
+bool rover_house_offer(const RoverField& command, const RoverEntry& entry);

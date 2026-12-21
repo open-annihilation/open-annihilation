@@ -12,6 +12,7 @@
 #include "oa/boneyards/kingdoms_crusades_movies.hpp"
 #include "oa/boneyards/kingdoms_ui_screens_by_battles.hpp"
 #include "oa/boneyards/kingdoms_ui_screens_by_gatherings.hpp"
+#include "oa/boneyards/kingdoms_ui_screens_by_houses.hpp"
 #include "oa/boneyards/kingdoms_ui_screens_by_profile.hpp"
 #include "oa/boneyards/kingdoms_ui_screens_by_meta.hpp"
 #include "oa/boneyards/kingdoms_ui_screens_by_shell.hpp"
@@ -20,6 +21,7 @@
 #include "oa/boneyards/service.hpp"
 #include "oa/kingdoms/app/extension.hpp"
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -167,7 +169,7 @@ class WarRoomSession {
 
     /// Returns what the game's screens show: the update and login consoles
     /// until the dossier comes, then the War Room console, under the battles,
-    /// the gathering dialogues and the profiles that open over it.
+    /// the gathering dialogues, the houses and the profiles that open over it.
     ///
     /// @return the one dialogue of the session
     [[nodiscard]] oa::kingdoms::ui::screens_multiplayer::WarRoomDialogue& dialogue() noexcept;
@@ -314,12 +316,16 @@ class WarRoomSession {
     void drop_replay();
     /// Binds the service's five battle events to the battle dialogues.
     void bind_battles();
+    /// Gives the house screens the replies that came, and prints the members
+    /// of the house showing and the member changes a replay received.
+    void pump_houses();
 
     SessionConfig config_{};
     SessionStatus status_{};
     kingdoms_crusades::CrusadesData territories_{}; ///< territory map and its answers
     CrusadesVisit last_visit_{};                    ///< the visit enter_crusades was given
     int selected_territory_{};                      ///< place of the selected territory
+    std::size_t replay_seen_{};                     ///< the replay's requests already looked at
     bool crusades_asked_{false}; ///< true from asking to enter until asking to leave
     oa::boneyards::BoneyardsService service_{};
     oa::boneyards::ServiceEvents events_{};
@@ -328,13 +334,16 @@ class WarRoomSession {
     oa::boneyards::kingdoms_ui_screens_by_battles::BattleDialogues battles_{};
     kingdoms_ui_screens_by_war::WarConsole console_{};
     kingdoms_ui_screens_by_gatherings::Gatherings gatherings_{};
+    kingdoms_ui_screens_by_houses::HouseDialogues houses_{};
     kingdoms_ui_screens_by_meta::MetaConsole meta_{};
     bool in_meta_{};      ///< the player is in the Crusades
     bool crusades_war_{}; ///< the Crusades' war room stands over the meta console
     FrontDialogue over_console_{battles_, console_}; ///< a battle's dialogues over the console
     /// The gathering dialogues over the battles and the console.
     FrontDialogue gathering_front_{gatherings_, over_console_};
-    FrontDialogue front_{profiles_, gathering_front_};
+    /// The house screens over those, which the Crusades' war room opens.
+    FrontDialogue house_front_{houses_, gathering_front_};
+    FrontDialogue front_{profiles_, house_front_};
     /// The update and login consoles, before any of the others.
     kingdoms_ui_screens_by_shell::ShellDialogue shell_{};
     FrontDialogue shell_front_{shell_, front_};
@@ -343,6 +352,9 @@ class WarRoomSession {
     bool battles_open_{};       ///< the battles have been asked for this session
     std::string server_list_{}; ///< the list config_.server_list resolved to
     uint32_t clock_ms_{};       ///< the clock the last pump was given
+
+    std::size_t house_members_{};   ///< members of the house last printed
+    std::size_t replay_requests_{}; ///< requests of the replay already looked at
     bool logged_in_reported_{false};
     bool dossier_reported_{false};
     bool battle_requested_{false}; ///< a configured launch role has been requested

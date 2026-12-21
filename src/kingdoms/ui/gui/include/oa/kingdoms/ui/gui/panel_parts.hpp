@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Parts every installed panel shares: finding and captioning its controls,
-// keeping nested ones in one list, typing in an entry, choosing a radio
-// button, and the slider and the list box, run by the toolkit's own records.
+// keeping nested ones in one list, menus, typing in an entry, choosing a
+// radio button, and the slider and the list box, run by the toolkit's own records.
 #pragma once
 
 #include "oa/formats/gui.hpp"
@@ -119,6 +119,12 @@ void type(formats::gui::Widget& entry, int32_t key, std::size_t limit, Caret& ca
 /// @param[in,out] root the panel
 /// @param place the button's place in the panel
 void choose_radio(formats::gui::Widget& root, std::size_t place);
+
+/// Chooses a radio button by its name.
+///
+/// @param[in,out] root the panel
+/// @param name the button's name in the screen file; nothing happens when the panel has none
+void choose_radio(formats::gui::Widget& root, std::string_view name);
 
 /// Holds the toolkit records of one press, drag or dialog notification.
 struct Records {

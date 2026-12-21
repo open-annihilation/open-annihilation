@@ -267,6 +267,16 @@ bool list_maps(Runtime& runtime) {
     return true;
 }
 
+bool list_room_maps(Runtime& runtime) {
+    auto& maps = runtime.room_maps;
+    maps = setup::map_names(*runtime.store, false, runtime.played_side(), runtime.user_folder);
+    if (maps.empty() || maps.size() > INT32_MAX) {
+        fail(runtime, "Could not list the installed maps.");
+        return false;
+    }
+    return true;
+}
+
 KingdomsMatchSettings& solo_rules(Runtime& runtime) {
     return runtime.room ? runtime.room->settings : runtime.skirmish_rules;
 }
@@ -289,8 +299,12 @@ bool prepare_setup(Runtime& runtime) {
         return false;
     }
 
+    // A room's map chooser uses the same list box for its own maps.
+    if (!room && runtime.map_list.item_count != static_cast<int32_t>(runtime.maps.size()))
+        runtime.maps.clear();
     if (!room && runtime.maps.empty() && !list_maps(runtime))
         return false;
+    std::string row_title;
     if (runtime.playable_sides.empty()) {
         for (int32_t i = 0; i < sides.count; ++i)
             if (sides.sides[i].commander[0])
@@ -318,22 +332,24 @@ bool prepare_setup(Runtime& runtime) {
     auto& controls = runtime.panel_root.children;
     std::vector<oa::formats::gui::Widget> fields;
     for (auto& control : controls) {
-        if (room &&
-            same_name(
-                control.name.text, room->info(room->game().local_seat).host ? "ViewMap" : "Map"
-            ))
+        if (room && same_name(control.name.text, room->may_choose_map() ? "ViewMap" : "Map"))
             continue;
         if (room && same_name(control.name.text, "MapName"))
-            caption(control, room->host_info().map_name);
+            caption(control, std::string(setup::shown_map_name(room->host_info().map_name)));
         if (room && same_name(control.name.text, "MapDescription"))
-            caption(control, room->host_info().map_name);
+            caption(control, std::string(setup::shown_map_name(room->host_info().map_name)));
         if ((!room || runtime.choosing_map()) && same_name(control.name.text, "MapList")) {
             if (auto error = append_list_rows(
                     control,
                     runtime.choosing_map() ? "MapName" : "MapNameTemplate",
                     runtime.map_list,
                     fields,
-                    [&](size_t index) -> const std::string& { return runtime.maps.at(index); }
+                    [&](size_t index) -> const std::string& {
+                        if (!runtime.choosing_map())
+                            return runtime.maps.at(index);
+                        row_title = setup::shown_map_name(runtime.room_maps.at(index));
+                        return row_title;
+                    }
                 );
                 !error.empty()) {
                 fail(runtime, std::move(error));

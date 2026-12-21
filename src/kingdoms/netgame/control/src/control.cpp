@@ -380,8 +380,9 @@ oa_ref32 MapTransferStore::open_read(const char* name) {
     if (!root_.empty())
         found =
             read_bounded_file(root_ / oa::platform::path_from_utf8(normalized), max_bytes_, loaded);
+    // A map package is a loose file, which an installation with a signature key hides.
     if (!found && assets_) {
-        if (auto entry = assets_->read_if_present(normalized);
+        if (auto entry = assets_->read_if_present(normalized, oa::LoosePolicy::prefer_loose);
             entry && entry->bytes.size() <= max_bytes_) {
             loaded = std::move(entry->bytes);
             found = true;

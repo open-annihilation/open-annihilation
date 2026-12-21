@@ -61,12 +61,38 @@ struct MapFiles {
     tnt::ParseResult loaded;
     const oa::data::limits::MapSide* map_side{};
 
-    /// Resolves the files once for a menu preview or a match.
-    std::string open(const AssetStore& store, const std::string& name, const Campaign* story) {
+    /// Reads the package a network game names by its file name.
+    std::string open_package(
+        const AssetStore& store, const std::string& name, const std::filesystem::path& downloads
+    ) {
+        std::string base;
+        auto error = ui::screens_skirmish::read_map_package_file(
+            store, name, downloads, base, description, terrain
+        );
+        if (error.empty() && description) {
+            file = base + ".ota";
+            ground = base + ".tnt";
+        }
+        return error;
+    }
+
+    /// Resolves the files once for a menu preview or a match. A network game
+    /// plays the package of the name before a loose or built-in map.
+    std::string open(
+        const AssetStore& store,
+        const std::string& name,
+        const Campaign* story,
+        bool network,
+        const std::filesystem::path& downloads
+    ) {
         const std::string base = "maps/" + name;
         file = story ? story->mission_path : base + ".ota";
         ground = story ? story->mission.strings[1] : base + ".tnt";
-        description = store.read_if_present(file);
+        if (network)
+            if (auto error = open_package(store, name, downloads); !error.empty())
+                return error;
+        if (!description)
+            description = store.read_if_present(file);
         if (!description && !story) {
             const auto packaged = "kmap/" + name;
             if (auto error =
@@ -76,7 +102,8 @@ struct MapFiles {
             if (description) {
                 file = packaged + ".ota";
                 ground = packaged + ".tnt";
-            }
+            } else if (auto error = open_package(store, name, downloads); !error.empty())
+                return error;
         }
         if (!description)
             return "Could not find " + file + ".";
@@ -156,7 +183,8 @@ std::string check_terrain(
     std::string_view map_name,
     std::string_view brain_levels,
     const session::demo::Watch* watch,
-    uint8_t show_blood
+    uint8_t show_blood,
+    WarRoomScoreRead* scores
 ) {
     match_completed = false;
     const oa::data::limits::MapSide* map_side = played_side_of(profile);
@@ -168,9 +196,16 @@ std::string check_terrain(
         }
         return problem;
     };
+    if (lan && !ui::screens_skirmish::network_map_present(store, name, user_folder)) {
+        if (auto error = fetch_network_map(
+                store, *lan, name, user_folder, mutators, mutators_folder, no_mutators, seed
+            );
+            !error.empty())
+            return error;
+    }
     MapFiles files;
     files.map_side = map_side;
-    if (auto error = files.open(store, name, story); !error.empty())
+    if (auto error = files.open(store, name, story, lan != nullptr, user_folder); !error.empty())
         return unplayable(std::move(error));
     const auto& file = files.file;
     const auto& ground = files.ground;
@@ -253,7 +288,8 @@ std::string check_terrain(
             brain_levels,
             profile,
             watch,
-            show_blood
+            show_blood,
+            scores
         );
         if (!problem.empty()) {
             // The caller prints this report when the match is refused. Leaving

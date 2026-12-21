@@ -12,10 +12,12 @@ target_include_directories(oa-boneyards-kingdoms-warroom PUBLIC include)
 target_link_libraries(oa-boneyards-kingdoms-warroom
   PUBLIC oa-boneyards-screens oa-boneyards-kingdoms-crusades
     oa-boneyards-kingdoms-ui-screens-by-battles oa-boneyards-kingdoms-ui-screens-by-gatherings
-    oa-boneyards-kingdoms-ui-screens-by-profile oa-boneyards-kingdoms-ui-screens-by-shell
+    oa-boneyards-kingdoms-ui-screens-by-houses oa-boneyards-kingdoms-ui-screens-by-profile
+    oa-boneyards-kingdoms-ui-screens-by-shell
     oa-boneyards-kingdoms-ui-screens-by-war oa-boneyards-kingdoms-ui-screens-by-meta
     oa-kingdoms-app-extension oa-app-shell-includes
-  PRIVATE oa-boneyards-client oa-boneyards-kingdoms-launch oa-boneyards-rover
+  PRIVATE oa-boneyards-client oa-boneyards-kingdoms-launch oa-boneyards-kingdoms-report
+    oa-boneyards-rover
     oa-base-game-loop oa-platform-preferences oa-platform-shims oa-platform-text-font oa-options)
 target_compile_features(oa-boneyards-kingdoms-warroom PUBLIC cxx_std_20)
 
@@ -23,8 +25,8 @@ if(BUILD_TESTING)
   add_executable(oa-boneyards-kingdoms-warroom-test tests/warroom_session_test.cpp)
   target_link_libraries(oa-boneyards-kingdoms-warroom-test
     PRIVATE oa-boneyards-kingdoms-warroom oa-boneyards-kingdoms-launch oa-boneyards-client
-      oa-boneyards-rover oa-formats-png oa-platform-preferences oa-platform-shims oa-test-support
-      oa-options)
+      oa-boneyards-rover oa-kingdoms-netgame-launch oa-formats-png oa-platform-preferences
+      oa-platform-shims oa-test-support oa-options)
   target_compile_definitions(oa-boneyards-kingdoms-warroom-test PRIVATE
     "OA_KINGDOMS_WARROOM_TEST_DATA=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/data\"")
   add_test(NAME boneyards-kingdoms-warroom COMMAND oa-boneyards-kingdoms-warroom-test)
@@ -77,7 +79,22 @@ if(BUILD_TESTING)
     add_test(NAME kingdoms-warroom-movies-data
       COMMAND oa-boneyards-kingdoms-warroom-movies-data-test)
 
+    add_executable(oa-boneyards-kingdoms-warroom-houses-data-test tests/warroom_houses_test.cpp)
+    oa_warroom_in_game_program(oa-boneyards-kingdoms-warroom-houses-data-test houses)
+    target_link_libraries(oa-boneyards-kingdoms-warroom-houses-data-test
+      PRIVATE oa-boneyards-kingdoms-ui-screens-by-war-stage oa-platform-text-font)
+    if(OA_BUILD_PLATFORM)
+      # A static link reads in order: the fixture, the game library it uses, the
+      # renderer host that library reaches, and the host's pattern.
+      target_link_libraries(oa-boneyards-kingdoms-warroom-houses-data-test PRIVATE
+        oa-kingdoms-app-multiplayer-fixture oa-kingdoms-app oa-app-shell-render-host
+        oa-app-render-pattern)
+    endif()
+    add_test(NAME kingdoms-warroom-houses-data
+      COMMAND oa-boneyards-kingdoms-warroom-houses-data-test)
+
     foreach(test IN ITEMS kingdoms-warroom-profiles-data kingdoms-warroom-movies-data
+        kingdoms-warroom-houses-data
         kingdoms-warroom-battles-data
         kingdoms-warroom-battles-marks-data kingdoms-warroom-battles-lists-data)
       oa_kingdoms_game_data_tests(${test})
@@ -109,6 +126,14 @@ if(BUILD_TESTING)
           set_property(TEST native-kingdoms-warroom-entry APPEND PROPERTY ENVIRONMENT
             "OA_KINGDOMS_BIND_ADDRESS=127.92.0.1")
         endif()
+      endif()
+      oa_add_kingdoms_native_check(native-kingdoms-houses
+        ${Python3_EXECUTABLE}
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_houses.py"
+        --game $<TARGET_FILE:oa-game>
+        --replay "${CMAKE_CURRENT_SOURCE_DIR}/tests/data/kingdoms_houses.replay")
+      if(TEST native-kingdoms-houses)
+        set_tests_properties(native-kingdoms-houses PROPERTIES TIMEOUT 300)
       endif()
     endif()
   endif()

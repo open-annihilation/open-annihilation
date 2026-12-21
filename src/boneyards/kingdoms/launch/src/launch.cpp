@@ -5,6 +5,7 @@
 #include "oa/boneyards/kingdoms_launch.hpp"
 
 #include "oa/boneyards/tunnel/overlay_route.hpp"
+#include "oa/kingdoms/netgame/launch.hpp"
 #include "oa/netgame/socket/overlay_route.hpp"
 
 #include <atomic>
@@ -35,17 +36,30 @@ std::string copy_text(const char* text) {
 
 } // namespace
 
-bool note_launch(const LaunchReport& launch, const OverlayLaunch* overlay, const char* player) {
+bool note_launch(
+    const LaunchReport& launch,
+    const OverlayLaunch* overlay,
+    const LaunchPlayer& player,
+    std::string* notice
+) {
     if (launch.result != 0)
         return false;
+    LaunchSetup read = read_launch_setup(launch, player);
+    if (!read.launches) {
+        if (notice != nullptr)
+            *notice = std::move(read.notice);
+        return false;
+    }
     LaunchPlan plan{};
+    plan.setup = read.setup;
     plan.hosting = launch.creator;
     plan.game_id = copy_text(launch.game_id);
     plan.session = copy_text(launch.session);
     plan.address = copy_text(launch.address);
     plan.password = copy_text(launch.password);
     plan.mission = copy_text(launch.mission);
-    plan.player = copy_text(player);
+    plan.player = copy_text(player.name);
+    plan.area_id = launch.area_id;
     if (overlay != nullptr) {
         plan.has_overlay = true;
         plan.overlay = *overlay;
@@ -63,6 +77,8 @@ bool note_launch(const LaunchReport& launch, const OverlayLaunch* overlay, const
 std::optional<LaunchPlan> take_launch() {
     auto plan = std::move(g_pending);
     g_pending.reset();
+    if (plan)
+        *oa::kingdoms::netgame::launch::net_get_online_launch_block() = plan->setup;
     if (plan && plan->has_overlay)
         oa::boneyards::tunnel::install_overlay_route(plan->overlay, show_relay_failure);
     return plan;
@@ -74,6 +90,7 @@ bool launch_pending() noexcept {
 
 void finish_launch() {
     oa::boneyards::tunnel::remove_overlay_route();
+    *oa::kingdoms::netgame::launch::net_get_online_launch_block() = {};
     g_session_ready = false;
 }
 

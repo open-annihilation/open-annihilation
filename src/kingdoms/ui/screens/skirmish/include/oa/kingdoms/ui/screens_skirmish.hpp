@@ -10,6 +10,7 @@
 #include "oa/kingdoms/present/surface.hpp"
 #include "oa/kingdoms/platform/options.hpp"
 
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -32,11 +33,46 @@ struct PlayerProfiles;
 /// left out. A missing, short or unrecognised header stays listed.
 ///
 /// @param store mounted game files
-/// @param local include paired maps from packages and sort by name
+/// @param local true for the maps of a battle on this machine, with packages listed by the
+///        name of the map inside; false for a network game, with packages listed by the name
+///        of their file
 /// @param map_side the played profile's side, or null for the side the original game ships
+/// @param downloads folder that keeps the maps other players sent, or empty; read for a
+///        network game only
 /// @return map names in list order
+[[nodiscard]] std::vector<std::string> map_names(
+    const AssetStore& store,
+    bool local,
+    const oa::data::limits::MapSide* map_side = nullptr,
+    const std::filesystem::path& downloads = {}
+);
+
+/// Lists the map packages as a network game names them: by the package's file name.
+///
+/// The players of a network game send that name to each other, and a player without the map
+/// asks for the package of that name. A shipped package's name starts with a space.
+///
+/// @param store mounted game files
+/// @param downloads folder that keeps the maps other players sent, or empty
+/// @return package names with each word capitalised, in no particular order
 [[nodiscard]] std::vector<std::string>
-map_names(const AssetStore& store, bool local, const oa::data::limits::MapSide* map_side = nullptr);
+network_packages(const AssetStore& store, const std::filesystem::path& downloads = {});
+
+/// Orders a network game's maps: names that start with a space follow all others.
+/// @param[in,out] names names to sort by letter, dropping repeats
+void sort_network_maps(std::vector<std::string>& names);
+
+/// @param name a map name as a network game sends it
+/// @return the name as the screens show it, without the leading space of a package
+[[nodiscard]] std::string_view shown_map_name(std::string_view name);
+
+/// @param store mounted game files
+/// @param name a map name as a network game sends it
+/// @param downloads folder that keeps the maps other players sent, or empty
+/// @return true when this machine has the map's package or its description
+[[nodiscard]] bool network_map_present(
+    const AssetStore& store, std::string_view name, const std::filesystem::path& downloads = {}
+);
 
 /// True when a loose ground file fits the side this game plays.
 ///
@@ -77,6 +113,23 @@ map_names(const AssetStore& store, bool local, const oa::data::limits::MapSide* 
 [[nodiscard]] std::string read_map_package(
     const AssetStore& store,
     const std::string& base,
+    std::optional<AssetData>& description,
+    std::optional<AssetData>& terrain
+);
+
+/// Reads the first map in the package with a given file name.
+/// @param store installed game roots
+/// @param name package file name without its extension
+/// @param downloads folder that keeps the maps other players sent, or empty
+/// @param[out] base path inside the package, without an extension, when found
+/// @param[out] description map settings when found
+/// @param[out] terrain matching ground data when found
+/// @return an error for an unreadable map, empty on success or no match
+[[nodiscard]] std::string read_map_package_file(
+    const AssetStore& store,
+    std::string_view name,
+    const std::filesystem::path& downloads,
+    std::string& base,
     std::optional<AssetData>& description,
     std::optional<AssetData>& terrain
 );

@@ -25,8 +25,6 @@ using oa::base::text::iequals;
 /// What the page reads while its file is missing.
 constexpr const char* kWaitingPage = "<BODY>\nWaiting for contents list to load.\n<BODY>\n";
 constexpr const char* kPageFace = "TIMES NEW ROMAN";
-constexpr int32_t kPageColumns = 270;
-constexpr int32_t kPageRows = 170;
 /// Rows the page moves for a step of its slider.
 constexpr int32_t kRowsPerStep = 3;
 constexpr int32_t kLeftColumns = 256;
@@ -151,7 +149,50 @@ bool field_text(void* context, const char* tag, const char** value) {
     return true;
 }
 
+/// Bytes of the longest text a field holds, its end included.
+constexpr std::size_t kFieldCapacity = 0x400;
+
+/// The fields of a profile the pages name.
+constexpr const char* kPageFields[] = {
+    "LOGINNAME",
+    "VISITCOUNT",
+    "BONETIME",
+    "PAGEIGNORE",
+    "DISCONNECTS",
+    "CONTACTINFO",
+    "BIOBOX",
+    "CRUSADES_JOINDATE",
+    "CRUSADES_ALLEGIANCE",
+    "CRUSADES_RANK",
+    "CRUSADES_RANK_TITLE",
+};
+
 } // namespace
+
+bool read_profile_field(void* context, const char* key, std::string& text) {
+    const auto& fields = *static_cast<const screens::ProfileFields*>(context);
+    char value[kFieldCapacity] = {};
+    if (fields.get_string(fields.user, key, value, sizeof value)) {
+        text = value;
+        return true;
+    }
+    int32_t number{};
+    uint32_t count{};
+    if (!fields.get_int(fields.user, key, &number)) {
+        if (!fields.get_uint(fields.user, key, &count))
+            return false;
+        // The page prints an unsigned number as a signed one too.
+        number = static_cast<int32_t>(count);
+    }
+    text = std::to_string(number);
+    return true;
+}
+
+void add_profile_fields(const screens::ProfileFields& reply, PageFields& page) {
+    for (const char* key : kPageFields)
+        if (std::string text; read_profile_field(context_of(reply), key, text))
+            page[key] = text;
+}
 
 void add_ladder_fields(
     int32_t ladder_id,
@@ -311,9 +352,9 @@ void ProfilePage::load(const oa::AssetStore& files, const PageFields& fields) {
     document_ = {};
     if (library_ != nullptr) {
         html::document_init(document_, env);
-        html::document_set_width(document_, kPageColumns);
+        html::document_set_width(document_, view_.columns);
         if (html::document_load(document_, page) && html::document_paint(document_))
-            hidden_rows_ = std::max(0, html::document_height(document_) - kPageRows);
+            hidden_rows_ = std::max(0, html::document_height(document_) - view_.rows);
     }
     copy_visible();
 }
@@ -345,7 +386,7 @@ void ProfilePage::copy_visible() {
             *surface,
             hidden_rows_,
             from_bottom,
-            kPageRows,
+            view_.rows,
             left_.data(),
             kLeftColumns,
             right_.data(),
@@ -356,8 +397,8 @@ void ProfilePage::copy_visible() {
         );
     }
     pictures_ = {{
-        {"HTML_Left", kLeftColumns, html::k_keyed_page_rows, left_},
-        {"HTML_Right", kRightColumns, html::k_keyed_page_rows, right_},
+        {view_.left, kLeftColumns, html::k_keyed_page_rows, left_},
+        {view_.right, kRightColumns, html::k_keyed_page_rows, right_},
     }};
 }
 

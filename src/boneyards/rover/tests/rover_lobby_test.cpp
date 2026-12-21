@@ -6,17 +6,20 @@
 // reply reaches the game's callback through the pump. HTTP fetches run on
 // the fetch thread against a platform table that answers from memory.
 
+#include "../src/lobby_handlers.h"
 #include "../src/requests.h"
 #include "../src/state.h"
 #include "../src/wire_text.h"
 #include "oa/rover/interface.h"
 #include "oa/rover/platform.h"
+#include "oa/rover/profile.hpp"
 #include "oa/rover/strings.h"
 #include "oa/rover/wire_text.h"
 #include "oa/platform/system.hpp"
 #include "oa/platform/files.hpp"
 
 #include <atomic>
+#include <string>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1914,6 +1917,94 @@ void check_report_wire() {
     rover_set_wire_utf8(false);
 }
 
+// ---- houses ----------------------------------------------------------------------
+
+RoverHouseReply g_house_reply{};
+int32_t g_house_reply_calls = 0;
+
+void on_house_reply(const RoverHouseReply* reply) {
+    if (reply != nullptr) {
+        g_house_reply = *reply;
+        ++g_house_reply_calls;
+    }
+}
+
+/// Returns a field of the last house reply, or null.
+const char* house_field(const char* key) {
+    for (int32_t index = 0; index < g_house_reply.field_count; ++index)
+        if (strcmp(g_house_reply.fields[index].key, key) == 0)
+            return g_house_reply.fields[index].value;
+    return nullptr;
+}
+
+void check_houses() {
+    constexpr const char* members =
+        "{[Rover<S:command=house_members><S:status=1 2><S:user_ids=11 22><S:user_names=Alice Bob>]"
+        "}";
+    rover_house_set_handler(on_house_reply);
+    g_house_reply_calls = 0;
+
+    // Total Annihilation has no houses: its lobby neither asks for them nor takes their replies.
+    check(!rover_house_info_req("core_info", 0x2a), "TA's profile asks for no house");
+    check(!rover_set_house_member_info("Accept", 0x21, 0x2a), "TA's profile changes no member");
+    check_nothing_sent("TA's profile sends no house request");
+    deliver(members);
+    check(g_house_reply_calls == 0, "TA's profile takes no house reply");
+
+    const oa::rover::GameProfile kingdoms = oa::rover::kingdoms_profile();
+    oa::rover::set_active_profile(&kingdoms);
+    check(rover_house_info_req("core_info", 0x2a), "house_info_req for core_info reports true");
+    check_sent(
+        "{[HousesManager<S:command=house_info_req><U:house_id=2a><S:type=core_info>]}",
+        "house_info_req for core_info, as the game sends it"
+    );
+    check(!rover_house_info_req("", 0x2a), "house_info_req refuses an empty type");
+    check(!rover_house_info_req(nullptr, 0x2a), "house_info_req refuses no type");
+    check(rover_set_house_member_info("Accept", 0x21, 0x2a), "set_house_member_info reports true");
+    check_sent(
+        "{[HousesManager<S:command=set_house_member_info><U:houseid=2a><S:type=Accept><U:uid=21>]"
+        "}",
+        "set_house_member_info, as the game sends it"
+    );
+    check(!rover_set_house_member_info("", 0x21, 0x2a), "a member change refuses an empty type");
+    check_nothing_sent("a refused house request sends nothing");
+
+    deliver(members);
+    check(g_house_reply_calls == 1, "a house reply reaches its callback once");
+    check(strcmp(g_house_reply.command, "house_members") == 0, "the reply keeps its command");
+    check(g_house_reply.field_count == 3, "the reply keeps its three fields");
+    const char* names = house_field("user_names");
+    check(names != nullptr && strcmp(names, "Alice Bob") == 0, "the reply keeps field text");
+
+    // Sixteen names of thirty letters stay whole.
+    std::string list;
+    for (int32_t index = 0; index < 16; ++index)
+        list += (index > 0 ? " " : "") + std::string(30, static_cast<char>('a' + index));
+    deliver(("{[Rover<S:command=house_members><S:user_names=" + list + ">]}").c_str());
+    names = house_field("user_names");
+    check(names != nullptr && list == names, "a full part of the member list stays whole");
+
+    // A reply with twenty-five fields keeps twenty-four, and a thirty-two
+    // character key is cut to thirty-one.
+    std::string many = "{[Rover<S:command=house_history><S:abcdefghijklmnopqrstuvwxyz123456=long>";
+    for (int32_t index = 1; index <= 24; ++index) {
+        char field[16];
+        snprintf(field, sizeof field, "<S:f%02d=v%02d>", index, index);
+        many += field;
+    }
+    deliver((many + "]}").c_str());
+    check(g_house_reply.field_count == 24, "a full reply keeps twenty-four fields");
+    check(
+        house_field("abcdefghijklmnopqrstuvwxyz12345") != nullptr,
+        "a long key is cut to thirty-one characters"
+    );
+    check(house_field("f23") != nullptr, "the twenty-fourth field is kept");
+    check(house_field("f24") == nullptr, "the twenty-fifth field is dropped");
+
+    rover_house_set_handler(nullptr);
+    oa::rover::set_active_profile(nullptr);
+}
+
 } // namespace
 
 int main() {
@@ -1953,6 +2044,7 @@ int main() {
         check_room_creation();
         check_chat_areas();
         check_battles();
+        check_houses();
         check_http_fetch();
         check_report_wire();
         check_nothing_sent("no request left unchecked");

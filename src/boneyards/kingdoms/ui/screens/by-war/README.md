@@ -16,7 +16,7 @@ Target `oa-boneyards-kingdoms-ui-screens-by-war`, header `oa/boneyards/kingdoms_
 - A page opens a box. With Reply to Page ticked, OK opens the page dialog addressed to its sender. The horn under the people list opens the same dialog for a page by name.
 - Chat, names and pages take any language the menu's fonts hold.
 - Battles shows the area's battles, which [their own dialogues](../by-battles/README.md) host, join and watch over the console. Going to another area's gathering lists that area's battles.
-- Quick Play is open to administrators and beta testers.
+- Quick Play is open to administrators and beta testers. In the Crusades' war room the same button opens the player's [house](../by-houses/README.md), for the same accounts.
 
 ## Parts
 

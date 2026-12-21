@@ -111,6 +111,8 @@ struct GroundPicture {
 [[nodiscard]] const oa::data::limits::MapSide*
 played_side_of(const oa::data::mod_profile::ModProfile* profile);
 
+struct WarRoomScoreRead;
+
 /// Checks a map and optionally draws the ground around StartPos1, in the
 /// colours of the map's kingdom (`palettes/<kingdom>.pcx`).
 ///
@@ -174,7 +176,8 @@ played_side_of(const oa::data::mod_profile::ModProfile* profile);
     std::string_view map_name = {},
     std::string_view brain_levels = {},
     const session::demo::Watch* watch = nullptr,
-    uint8_t show_blood = 0
+    uint8_t show_blood = 0,
+    WarRoomScoreRead* scores = nullptr
 );
 
 } // namespace oa::kingdoms::app

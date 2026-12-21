@@ -9,6 +9,7 @@
 
 #include "bags.h"
 #include "lobby_handlers.h"
+#include "oa/rover/profile.hpp"
 #include "wire_text.h"
 #include "protocol.h"
 #include "requests.h"
@@ -950,4 +951,103 @@ bool rover_quickplay_offer(const RoverField& command, const RoverEntry& entry) {
         return true;
     }
     return false;
+}
+
+// Houses are not an interface slot. The house consoles build their requests here and queue
+// them the same way as the other lobby requests, addressed to the houses service the active
+// profile names. Replies are offered from dispatch, before the armed handlers.
+namespace {
+
+constexpr char kCommandHouseInfoReq[] = "house_info_req";
+constexpr char kCommandSetHouseMemberInfo[] = "set_house_member_info";
+constexpr char kCommandHouseCore[] = "house_core";
+constexpr char kCommandHouseOverview[] = "house_overview";
+constexpr char kCommandHouseMembers[] = "house_members";
+constexpr char kCommandHouseHistory[] = "house_history";
+constexpr char kCommandHouseMemberInfoSetConf[] = "house_member_info_set_conf";
+constexpr char kCommandHouseInfoSetConf[] = "house_info_set_conf";
+constexpr char kCommandHouseCreatedConf[] = "house_created_conf";
+constexpr char kCommandHouseFound[] = "house_found";
+constexpr char kCommandSetAffiliationConf[] = "set_affiliation_conf";
+
+constexpr char kKeyHouseId[] = "house_id";
+constexpr char kKeyMemberHouse[] = "houseid";
+constexpr char kKeyMember[] = "uid";
+
+RoverHouseReplyFn g_house_reply = nullptr;
+
+/// True under the Kingdoms profile, the only one whose game has houses.
+bool game_has_houses() {
+    return oa::rover::active_profile().has_attach_with_settings;
+}
+
+/// Starts a request to the houses service with its type, or returns null.
+RoverEntry* begin_house_request(const char* command, const char* type, RoverRecord** record) {
+    if (g_rover_state == nullptr || !game_has_houses() || type == nullptr || type[0] == '\0')
+        return nullptr;
+    RoverEntry* entry = rover_add_request(record, RoverService::HouseManager, command);
+    if (entry != nullptr)
+        rover_entry_set_string(*entry, kRoverKeyType, type);
+    return entry;
+}
+
+} // namespace
+
+void rover_house_set_handler(RoverHouseReplyFn reply) {
+    g_house_reply = reply;
+}
+
+bool rover_house_info_req(const char* type, uint32_t house_id) {
+    RoverRecord* record = nullptr;
+    RoverEntry* entry = begin_house_request(kCommandHouseInfoReq, type, &record);
+    if (entry == nullptr)
+        return false;
+    rover_entry_set_uint(*entry, kKeyHouseId, house_id);
+    rover_send_to_boneyard(record);
+    return true;
+}
+
+bool rover_set_house_member_info(const char* type, uint32_t user_id, uint32_t house_id) {
+    RoverRecord* record = nullptr;
+    RoverEntry* entry = begin_house_request(kCommandSetHouseMemberInfo, type, &record);
+    if (entry == nullptr)
+        return false;
+    rover_entry_set_uint(*entry, kKeyMember, user_id);
+    rover_entry_set_uint(*entry, kKeyMemberHouse, house_id);
+    rover_send_to_boneyard(record);
+    return true;
+}
+
+bool rover_house_offer(const RoverField& command, const RoverEntry& entry) {
+    const bool house_reply = rover_command_is(command, kCommandHouseCore) ||
+                             rover_command_is(command, kCommandHouseOverview) ||
+                             rover_command_is(command, kCommandHouseMembers) ||
+                             rover_command_is(command, kCommandHouseHistory) ||
+                             rover_command_is(command, kCommandHouseMemberInfoSetConf) ||
+                             rover_command_is(command, kCommandHouseInfoSetConf) ||
+                             rover_command_is(command, kCommandHouseCreatedConf) ||
+                             rover_command_is(command, kCommandHouseFound) ||
+                             rover_command_is(command, kCommandSetAffiliationConf);
+    if (!house_reply || !game_has_houses())
+        return false;
+    if (g_house_reply != nullptr) {
+        RoverHouseReply reply{};
+        rover_copy_bounded(reply.command, command.value, kRoverHouseCommandBytes);
+        int32_t count = 0;
+        for (const RoverField* field = entry.first_field; field != nullptr;
+             field = rover_field_next(*field)) {
+            if (rover_text_equals(field->key, field->key_length, kRoverKeyCommand))
+                continue;
+            if (count >= kRoverHouseFieldCount)
+                break;
+            RoverHouseField& out = reply.fields[count];
+            const char* key = rover_field_key(*field);
+            rover_copy_bounded(out.key, key, kRoverHouseKeyBytes);
+            rover_copy_bounded(out.value, field->value, kRoverHouseValueBytes);
+            ++count;
+        }
+        reply.field_count = count;
+        g_house_reply(&reply);
+    }
+    return true;
 }

@@ -6,6 +6,7 @@
 #include "oa/boneyards/toolkit.hpp"
 #include "text.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 
@@ -49,6 +50,20 @@ void radio_select_by_name(RadioGroup* g, const char* name) {
 void radio_refresh(RadioGroup* g) {
     for (std::int32_t i = 0; i < g->count; ++i)
         g->members[i].value = i == g->selected ? widget_value::selected : widget_value::enabled;
+}
+
+void radio_remove_by_name(RadioGroup* g, const char* name) {
+    for (int32_t i = 0; i < g->count; ++i) {
+        if (std::strcmp(g->members[i].name, name) != 0)
+            continue;
+        std::copy(g->members + i + 1, g->members + g->count, g->members + i);
+        g->members[--g->count] = {};
+        if (g->selected == i)
+            g->selected = -1;
+        else if (g->selected > i)
+            --g->selected;
+        return;
+    }
 }
 
 void radio_disable_by_name(RadioGroup* g, const char* name) {

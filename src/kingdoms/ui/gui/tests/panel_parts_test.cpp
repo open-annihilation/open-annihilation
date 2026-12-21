@@ -96,6 +96,46 @@ void check_order() {
         OA_CHECK(w.x == 363 && w.y == -2);
 }
 
+/// A menu opens at the pointer or at the screen's edge, its lines are words
+/// without pictures, and the line under the pointer is shaded.
+void check_menu() {
+    const std::vector<std::string> words{"View Profile", "Boot Member", "Not a line"};
+
+    const struct {
+        int32_t x, y, left, top;
+    } places[] = {{100, 90, 100, 90}, {630, 470, 640 - 130, 480 - 40}};
+
+    for (const auto& place : places) {
+        Widget root;
+        root.width = 130;
+        root.height = 40;
+        for (const char* name : {"1", "2"}) {
+            Widget& line = root.children.emplace_back(control(Kind::button, name, 0, 20));
+            line.x = 0;
+            line.y = 20 * (name[0] - '1');
+            line.width = 120;
+            line.frames.resize(3);
+        }
+        panel::fill_menu(root, place.x, place.y, words);
+        OA_CHECK(root.x == place.left && root.y == place.top);
+        // The shade lies under the lines, and each line's words over it.
+        OA_CHECK(root.children.size() == 5 && root.children[0].kind == Kind::framed_window);
+        for (std::size_t line = 0; line < 2; ++line) {
+            const Widget& pressed = root.children[1 + line];
+            const Widget& shown = root.children[3 + line];
+            OA_CHECK(pressed.frames.empty() && shown.kind == Kind::static_widget);
+            OA_CHECK(shown.texts.front().text.text == words[line]);
+            OA_CHECK(shown.x == place.left && shown.y == place.top + 20 * int32_t(line));
+        }
+        const Widget& shade = root.children[0];
+        OA_CHECK(shade.height == 0);
+        panel::point_at_line(root, "2");
+        OA_CHECK(shade.y == place.top + 20 && shade.width == 120 && shade.height == 20);
+        panel::point_at_line(root, "");
+        OA_CHECK(shade.width == 0 && shade.height == 0);
+    }
+}
+
 /// Keys edit at the caret, stop at the limit, and start at the end of a text set elsewhere.
 void check_typing() {
     Widget entry = control(Kind::edit_box, "Name", 0, 20);
@@ -133,6 +173,9 @@ void check_radio() {
     panel::choose_radio(root, 3);
     panel::choose_radio(root, 3);
     OA_CHECK(states() == " 221 21");
+    panel::choose_radio(root, "Novice");
+    panel::choose_radio(root, "Absent");
+    OA_CHECK(states() == " 122 21");
 }
 
 /// Reference 0 names nothing, a text has a byte before it and a zero after it, and every byte
@@ -457,6 +500,7 @@ void check_list() {
 int main() {
     check_captions();
     check_order();
+    check_menu();
     check_typing();
     check_radio();
     check_records();

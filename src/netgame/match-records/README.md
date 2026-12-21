@@ -55,6 +55,18 @@ targets. This target adds wire encoding and record admission.
   type. It refuses a null pointer, a size that is not the length, and a
   different type byte.
 
+`oa/netgame/match_records/score_report.hpp`:
+
+- `score_seat_listed` is true when the seat is occupied or it has built units.
+- `score_dispatch` sends an interval from the host and the final report from
+  the local winner. A closed session sends nothing. The final report is the
+  last one.
+- `dispatch_score_seats` sends each listed seat that decision names.
+- `dispatch_listed_scores` is that send when the count is already the listed seats.
+  Both games call it.
+- `truncated_low32` keeps the low 32 bits of a total converted toward zero.
+  A value outside the 64-bit range, and a non-number, gives 0.
+
 The caller supplies an access type with static `id`, `status` and `in_use`,
 and for a host lookup a `mark` of the setup block. The seat count is the
 span's size.

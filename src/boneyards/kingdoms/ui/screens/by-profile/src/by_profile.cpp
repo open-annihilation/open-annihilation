@@ -34,7 +34,6 @@ constexpr std::string_view kAffiliation = "EditAffiliation";
 constexpr std::string_view kSlider = "HTMLSlider";
 /// The contact line and the biography hold this many characters.
 constexpr std::size_t kProfileCharacters = 255;
-constexpr std::size_t kFieldCapacity = 0x400;
 constexpr int32_t kChecked = 4;
 constexpr int32_t kUnchecked = 3;
 /// A button's faces: greyed and refusing a press, and ready for one.
@@ -50,41 +49,6 @@ constexpr const char* kLeaveHouse = "You are about to leave your House. Press Ok
 constexpr const char* kLeaveUnfinished =
     "Congrats, you got this far. But, sorry this part isn't done yet. Don't feel bad, go talk to "
     "Jeff - He'll buy you some coffee";
-
-/// The fields the profile page names; a ladder standing's are added to them.
-constexpr const char* kPageFields[] = {
-    "LOGINNAME",
-    "VISITCOUNT",
-    "BONETIME",
-    "PAGEIGNORE",
-    "DISCONNECTS",
-    "CONTACTINFO",
-    "BIOBOX",
-    "CRUSADES_JOINDATE",
-    "CRUSADES_ALLEGIANCE",
-    "CRUSADES_RANK",
-    "CRUSADES_RANK_TITLE",
-};
-
-/// Reads a field as the page prints it: a text as it is and a number in decimal.
-bool read_field(void* context, const char* key, std::string& text) {
-    const auto& fields = *static_cast<const screens::ProfileFields*>(context);
-    char value[kFieldCapacity] = {};
-    if (fields.get_string(fields.user, key, value, sizeof value)) {
-        text = value;
-        return true;
-    }
-    int32_t number{};
-    uint32_t count{};
-    if (!fields.get_int(fields.user, key, &number)) {
-        if (!fields.get_uint(fields.user, key, &count))
-            return false;
-        // The page prints an unsigned number as a signed one too.
-        number = static_cast<int32_t>(count);
-    }
-    text = std::to_string(number);
-    return true;
-}
 
 void fill_entry(Widget& panel, std::string_view name, const std::string& text) {
     if (Widget* control = find(panel, name))
@@ -158,7 +122,9 @@ struct ProfileDialogues::State {
                 if (!s.is_open(kRegistrationScreen))
                     return;
                 Loaded loaded;
-                read_field(const_cast<screens::ProfileFields*>(reply), "EMAIL", loaded.email);
+                read_profile_field(
+                    const_cast<screens::ProfileFields*>(reply), "EMAIL", loaded.email
+                );
                 s.registration = std::move(loaded);
                 s.registration_arrived = true;
             },
@@ -268,10 +234,7 @@ bool ProfileDialogues::view(uint32_t user_id) {
             State& owner = State::self(context);
             if (!owner.is_open(kViewScreen))
                 return;
-            for (const char* key : kPageFields)
-                if (std::string text;
-                    read_field(const_cast<screens::ProfileFields*>(reply), key, text))
-                    owner.fields[key] = text;
+            add_profile_fields(*reply, owner.fields);
             owner.view_arrived = true;
         },
         [](void* context,
@@ -283,7 +246,7 @@ bool ProfileDialogues::view(uint32_t user_id) {
                 add_ladder_fields(
                     ladder_id,
                     ladder_subid,
-                    read_field,
+                    read_profile_field,
                     const_cast<screens::ProfileFields*>(reply),
                     owner.fields
                 );
@@ -309,10 +272,10 @@ bool ProfileDialogues::edit() {
                 return;
             auto* fields = const_cast<screens::ProfileFields*>(reply);
             Loaded loaded;
-            read_field(fields, "CONTACTINFO", loaded.contact);
-            read_field(fields, "BIOBOX", loaded.biography);
+            read_profile_field(fields, "CONTACTINFO", loaded.contact);
+            read_profile_field(fields, "BIOBOX", loaded.biography);
             std::string ignores;
-            read_field(fields, "PAGEIGNORE", ignores);
+            read_profile_field(fields, "PAGEIGNORE", ignores);
             loaded.ignores_pages = oa::base::text::iequals(ignores, "yes");
             fields->get_uint(fields->user, "TEAM_ID", &loaded.house);
             owner.edit = std::move(loaded);

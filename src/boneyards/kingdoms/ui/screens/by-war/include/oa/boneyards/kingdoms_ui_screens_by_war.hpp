@@ -7,6 +7,7 @@
 #pragma once
 
 #include "oa/boneyards/kingdoms_ui_screens_by_gatherings.hpp"
+#include "oa/boneyards/kingdoms_ui_screens_by_houses.hpp"
 #include "oa/boneyards/kingdoms_ui_screens_by_battles.hpp"
 #include "oa/boneyards/kingdoms_ui_screens_by_profile.hpp"
 #include "oa/boneyards/service.hpp"
@@ -46,6 +47,8 @@ class WarConsole final : public oa::kingdoms::ui::screens_multiplayer::WarRoomDi
     /// @param gatherings the session's gathering, locator and Quick Play
     ///        dialogues, which the console's buttons open; kept until close(),
     ///        which ends them
+    /// @param houses the session's house screens, which the Crusades' console
+    ///        opens in place of Quick Play; kept until close()
     /// @param on_battles true to open on the battles, false on the people
     void open(
         const BoneyardsService& service,
@@ -53,6 +56,7 @@ class WarConsole final : public oa::kingdoms::ui::screens_multiplayer::WarRoomDi
         kingdoms_ui_screens_by_profile::ProfileDialogues& profiles,
         kingdoms_ui_screens_by_battles::BattleDialogues& battles,
         kingdoms_ui_screens_by_gatherings::Gatherings& gatherings,
+        kingdoms_ui_screens_by_houses::HouseDialogues& houses,
         bool on_battles = false
     );
 
@@ -205,7 +209,8 @@ class WarConsole final : public oa::kingdoms::ui::screens_multiplayer::WarRoomDi
     /// Does nothing: there is no page.
     void scroll_to(int32_t position) override;
 
-    /// Returns the chat, the people, the areas with their gatherings, and the battles.
+    /// Returns the chat, the people, the areas with their gatherings, the
+    /// battles, and the lists of the dialogues that stand on the console.
     [[nodiscard]] std::span<const oa::kingdoms::ui::screens_multiplayer::DialogueList>
     lists() const override;
 

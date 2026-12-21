@@ -706,6 +706,25 @@ void game_setup_update_types(GameSetupPanel* p) {
     radio_refresh(&p->commander_death);
 }
 
+namespace {
+
+/// Returns the request's number-of-players selector for the chosen member,
+/// which a group without every number has at another place.
+int32_t players_choice(const RadioGroup& players) {
+    if (players.selected < 0)
+        return players.selected;
+    const char* const chosen = players.members[players.selected].name;
+    int32_t selector = 0;
+    for (const char* name : {kPlayers2, kPlayers3, kPlayers4}) {
+        if (std::strcmp(chosen, name) == 0)
+            return selector;
+        ++selector;
+    }
+    return -1;
+}
+
+} // namespace
+
 void game_setup_select_type(GameSetupPanel* p, std::int32_t index) {
     if (index < 0 || index >= static_cast<std::int32_t>(p->type_count))
         return;
@@ -716,6 +735,8 @@ void game_setup_select_type(GameSetupPanel* p, std::int32_t index) {
     if (p->rules != nullptr) {
         const PlayersRule players = p->rules->types[index].players;
         const bool more = players == PlayersRule::three_or_more;
+        if (players == PlayersRule::two_or_four)
+            radio_remove_by_name(&p->players, kPlayers3);
         radio_select_by_name(&p->players, more ? kPlayers3 : kPlayers2);
         if (more)
             radio_disable_by_name(&p->players, kPlayers2);
@@ -780,11 +801,12 @@ bool game_setup_start(GameSetupPanel* p) {
     request.name = p->game_name;
     request.password = p->password[0] != '\0' ? p->password : nullptr;
     request.skill = p->skill.selected;
-    request.players = p->players.selected;
+    request.players = players_choice(p->players);
     request.commander_death = p->commander_death.selected >= 0 && p->commander_death.selected < 3
                                   ? death_codes[p->commander_death.selected]
                                   : 0;
     request.fifth_race = p->fifth_race;
+    request.players_only = p->rules != nullptr && p->rules->players_only;
     arm_after_battle(request.game_mode);
     p->service->host_game(p->service->user, &request);
     p->visible = false;

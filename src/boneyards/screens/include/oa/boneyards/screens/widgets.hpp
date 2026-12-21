@@ -72,6 +72,13 @@ void radio_refresh(RadioGroup* group);
 /// @param name widget name
 void radio_disable_by_name(RadioGroup* group, const char* name);
 
+/// Takes the member with this name out of a radio group; the later members
+/// move up, and the selected member stays selected.
+///
+/// @param[in,out] group group to change
+/// @param name widget name
+void radio_remove_by_name(RadioGroup* group, const char* name);
+
 /// Disables every member except the selected one.
 ///
 /// @param[in,out] group radio group

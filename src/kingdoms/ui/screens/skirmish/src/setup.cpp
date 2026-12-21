@@ -17,9 +17,12 @@
 #include "oa/formats/tdf.hpp"
 #include "oa/formats/tnt.hpp"
 #include "oa/kingdoms/present/palette.hpp"
+#include "oa/platform/files.hpp"
 
 #include <algorithm>
 #include <array>
+#include <filesystem>
+#include <iterator>
 #include <utility>
 #include <vector>
 
@@ -51,6 +54,105 @@ std::string read_map_package(
         }
     }
     return {};
+}
+
+namespace {
+
+constexpr std::string_view package_folder = "kmap/";
+constexpr std::string_view description_extension = ".ota";
+
+/// The packages of the installation, then those other players sent.
+std::vector<std::filesystem::path>
+all_packages(const AssetStore& store, const std::filesystem::path& downloads) {
+    std::vector<std::filesystem::path> result;
+    const auto add = [&](const std::filesystem::path& root) {
+        auto found = kingdoms_map_packages(root);
+        std::ranges::move(found, std::back_inserter(result));
+    };
+    for (const auto& root : store.loose_roots())
+        add(root);
+    if (!downloads.empty())
+        add(downloads);
+    return result;
+}
+
+std::string package_name(const std::filesystem::path& path) {
+    return oa::platform::path_to_utf8(path.stem());
+}
+
+} // namespace
+
+std::string read_map_package_file(
+    const AssetStore& store,
+    std::string_view name,
+    const std::filesystem::path& downloads,
+    std::string& base,
+    std::optional<AssetData>& description,
+    std::optional<AssetData>& terrain
+) {
+    for (const auto& path : all_packages(store, downloads)) {
+        if (!same_archive_file_name(package_name(path), name))
+            continue;
+        const auto opened = open_hpi_file(path);
+        if (!opened.ok())
+            return package_name(path) + ": " + opened.error.message;
+        for (const auto& entry : opened.value->entries()) {
+            const std::string_view file = entry.path;
+            if (file.size() <= package_folder.size() + description_extension.size() ||
+                !same_archive_file_name(file.substr(0, package_folder.size()), package_folder) ||
+                !same_archive_file_name(
+                    file.substr(file.size() - description_extension.size()), description_extension
+                ))
+                continue;
+            base = file.substr(0, file.size() - description_extension.size());
+            auto text = opened.value->read(entry.path);
+            if (!text.ok())
+                return entry.path + ": " + text.error.message;
+            auto data = opened.value->read(base + ".tnt");
+            if (!data.ok())
+                return base + ".tnt: " + data.error.message;
+            description = AssetData{std::move(*text.value), path, true};
+            terrain = AssetData{std::move(*data.value), path, true};
+            return {};
+        }
+        return package_name(path) + ": no map in the package.";
+    }
+    return {};
+}
+
+std::vector<std::string>
+network_packages(const AssetStore& store, const std::filesystem::path& downloads) {
+    std::vector<std::string> result;
+    for (const auto& path : all_packages(store, downloads)) {
+        auto name = package_name(path);
+        for (std::size_t i = 0; i < name.size(); ++i)
+            if ((i == 0 || name[i - 1] == ' ') && name[i] >= 'a' && name[i] <= 'z')
+                name[i] = static_cast<char>(name[i] - 'a' + 'A');
+        result.push_back(std::move(name));
+    }
+    return result;
+}
+
+void sort_network_maps(std::vector<std::string>& names) {
+    std::ranges::sort(names, [](const auto& a, const auto& b) {
+        const bool a_last = a.starts_with(' '), b_last = b.starts_with(' ');
+        return a_last != b_last ? b_last : formats::tdf::compare_nocase(a.c_str(), b.c_str()) < 0;
+    });
+    names.erase(std::unique(names.begin(), names.end(), same_archive_file_name), names.end());
+}
+
+std::string_view shown_map_name(std::string_view name) {
+    return name.starts_with(' ') ? name.substr(1) : name;
+}
+
+bool network_map_present(
+    const AssetStore& store, std::string_view name, const std::filesystem::path& downloads
+) {
+    return std::ranges::any_of(
+               all_packages(store, downloads),
+               [&](const auto& path) { return same_archive_file_name(package_name(path), name); }
+           ) ||
+           store.provider("maps/" + std::string(name) + ".ota").kind != ProviderKind::none;
 }
 
 namespace {
@@ -180,10 +282,14 @@ bool package_map_within_played_side(
     return header_within_played_side({data.value->data(), data.value->size()}, side);
 }
 
-/// Network dialogs keep the mounted directory order. Local games also
-/// offer standalone packages by their internal map names.
-std::vector<std::string>
-map_names(const AssetStore& store, bool local, const oa::data::limits::MapSide* map_side) {
+/// A network game lists packages by file name, which is the name its players
+/// send. A local game lists them by the name of the map inside.
+std::vector<std::string> map_names(
+    const AssetStore& store,
+    bool local,
+    const oa::data::limits::MapSide* map_side,
+    const std::filesystem::path& downloads
+) {
     std::vector<std::string> result;
     for (const auto& file : store.find("maps\\*.ota")) {
         auto name = file.name.substr(0, file.name.rfind('.'));
@@ -200,8 +306,11 @@ map_names(const AssetStore& store, bool local, const oa::data::limits::MapSide* 
         }
         result.push_back(std::move(name));
     }
-    if (!local)
+    if (!local) {
+        std::ranges::move(network_packages(store, downloads), std::back_inserter(result));
+        sort_network_maps(result);
         return result;
+    }
     constexpr std::string_view extension = ".ota";
     constexpr std::string_view folder = "kmap/";
     for (const auto& root : store.loose_roots()) {
@@ -350,7 +459,7 @@ struct Setup::State {
             dialogs.select_map(maps[index]);
         if (page == Page::view_map)
             if (auto* label = find(root(), "MapName"))
-                caption(*label, maps[index]);
+                caption(*label, shown_map_name(maps[index]));
     }
 
     /// Keeps the list template off the desktop and draws only its visible rows.

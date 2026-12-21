@@ -706,7 +706,7 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         }
         break;
     case MenuAction::player_team:
-        if (runtime.in_room && runtime.lan) {
+        if (runtime.in_room && runtime.lan && !runtime.lan->options_locked()) {
             const auto next = ui::multiplayer::next_team(runtime.lan->seat_team(0));
             if (auto error = runtime.lan->choose_team(next); !error.empty())
                 return connection_error(runtime, std::move(error));
@@ -762,11 +762,9 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     if (runtime.in_multiplayer && !runtime.in_room && same_name(choice, "EnterTCPIPAddress") &&
         (!runtime.lan || runtime.lan->stage() < LanStage::waiting))
         return open_panel(runtime, "entertcpipaddress") || changed;
-    if (runtime.in_room && same_name(choice, "Map") &&
-        runtime.lan->info(runtime.lan->game().local_seat).host)
+    if (runtime.in_room && same_name(choice, "Map") && runtime.lan->may_choose_map())
         return open_panel(runtime, "choosemap") || changed;
-    if (runtime.in_room && same_name(choice, "ViewMap") &&
-        !runtime.lan->info(runtime.lan->game().local_seat).host)
+    if (runtime.in_room && same_name(choice, "ViewMap") && !runtime.lan->may_choose_map())
         return open_panel(runtime, "viewmap") || changed;
     if (covering && !runtime.binding && !runtime.showing_battle && !runtime.story &&
         (choice == "LoadGame" || choice == "SaveGame")) {
