@@ -95,10 +95,11 @@
 //                    the answer to entering (slot 10) or switching to (slot
 //                    11) ROOM (0 entered); once entered, the room's members
 //                    and lines follow, then the updates after this line
-//   member AREA ROOM USER_ID LATENCY ICON RANK ALLEGIANCE NAME
+//   member AREA ROOM USER_ID LATENCY ICON RANK ALLEGIANCE NAME [house HOUSE]
 //   said AREA ROOM USER_ID TEXT
 //                    a member of ROOM and a line said there (USER_ID 0: a
-//                    line from the server)
+//                    line from the server); HOUSE is the member's house in
+//                    the Kingdoms game, left out when they are in none
 //   update CHANGE AREA ROOM USERS TYPE NEEDS_PW NAME[|DESCRIPTION[|TAG]]
 //                    a room-list row of AREA through the entered room's
 //                    room-list feed (CHANGE 0 adds or refreshes, 1 removes),

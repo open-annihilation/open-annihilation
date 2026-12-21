@@ -118,7 +118,7 @@ void check_numbers() {
     OA_CHECK(houses::reply_number(reply, "user_names") == -3);
     OA_CHECK(houses::reply_id(reply, "house_id") == 0);
     OA_CHECK(houses::reply_number(reply, "house_id") == 0);
-    OA_CHECK(houses::reply_text(reply, "house_id") == nullptr);
+    OA_CHECK(oa::boneyards::reply_text(reply, "house_id") == nullptr);
 }
 
 /// Each action's request word, its question, and what a refusal of it says.
@@ -145,6 +145,11 @@ void check_actions() {
          "Boot",
          "Reject Carol from your house?",
          "Unable to boot user at this time. Don't worry - you can still boot him out later."},
+        {MemberAction::invite,
+         "Nominate",
+         "Invite Carol into your House?\n\nYou will be notified when Carol accepts/rejects your "
+         "invitation.",
+         "Unable to nominate this user at this time. Please try again later."},
     };
 
     for (const auto& c : cases) {

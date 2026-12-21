@@ -1,0 +1,32 @@
+# SYNTHETIC: made-up Rover replies for the choice of a side in the Crusades.
+# A player who has chosen no side goes to the Crusades' war room and hosts a
+# battle there. The server refuses the first side asked for and takes the next.
+delay 1
+progress 4 0 0 0
+progress 7 0 0 0
+progress 8 0 1 0
+
+area 1 3 Halls of Darien
+room 1 11 2 1 0 Great Hall
+entered 1 11 0
+member 1 11 1 1 5 2 A oa_check
+
+# The chat area of the territory the Crusades open on.
+area 8193 3 Torcairn
+room 8193 31 3 1 0 The Cairn
+entered 8193 31 0
+member 8193 31 1 1 5 0 0 oa_check
+
+# The player's own profile is their dossier too.
+profile 1 USER_STATUS int 5
+profile 1 LOGINNAME string oa_check
+profile 1 ALLEGIANCE string A
+profile 1 TEAM_ID uint 0
+profile 1 CRUSADES_ALLEGIANCE int 0
+profile 1 CRUSADES_RANK int 0
+
+crusades_reply {[Rover<S:command=metagame_enter_conf><I:result=0><S:darien_id=second>]}
+crusades_reply {[Rover<S:command=metagame_overview>]}
+
+answer set_affiliation {[Rover<S:command=set_affiliation_conf><I:result=1>]}
+answer set_affiliation {[Rover<S:command=set_affiliation_conf><I:result=0>]}

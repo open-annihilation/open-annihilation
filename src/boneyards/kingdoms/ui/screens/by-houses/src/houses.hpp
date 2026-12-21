@@ -12,8 +12,9 @@
 
 namespace oa::boneyards::kingdoms_ui_screens_by_houses {
 
-/// What a house's leader can do with one member.
-enum class MemberAction : uint8_t { boot, champion, accept, reject };
+/// What a house's leader can do with one member, and the invitation any member
+/// can send a player in no house.
+enum class MemberAction : uint8_t { boot, champion, accept, reject, invite };
 
 /// Returns the request's word for an action. Rejecting a player boots them.
 [[nodiscard]] const char* member_action_type(MemberAction action) noexcept;
@@ -40,9 +41,6 @@ struct HouseMember {
     int32_t rank_icon{}; ///< place in the list of Crusades rank pictures
     uint32_t status{};   ///< member_status bits
 };
-
-/// Returns a field of a house reply, or null when it has none.
-[[nodiscard]] const char* reply_text(const HouseReply& reply, const char* key) noexcept;
 
 /// Returns a number of a house reply; 0 when it has none.
 [[nodiscard]] int32_t reply_number(const HouseReply& reply, const char* key) noexcept;

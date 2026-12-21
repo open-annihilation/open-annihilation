@@ -24,6 +24,8 @@ const char* member_action_type(MemberAction action) noexcept {
         return "SetChampion";
     case MemberAction::accept:
         return "Accept";
+    case MemberAction::invite:
+        return "Nominate";
     }
     return "";
 }
@@ -38,6 +40,9 @@ std::string member_question(MemberAction action, const std::string& name) {
         return "Accept " + name + " into your house?";
     case MemberAction::reject:
         return "Reject " + name + " from your house?";
+    case MemberAction::invite:
+        return "Invite " + name + " into your House?\n\nYou will be notified when " + name +
+               " accepts/rejects your invitation.";
     }
     return {};
 }
@@ -55,19 +60,13 @@ const char* member_failure(const char* type) noexcept {
         {"SetChampion", "Unable to set house champion at this time. Please try again later."},
         {"Boot",
          "Unable to boot user at this time. Don't worry - you can still boot him out later."},
+        {"Nominate", "Unable to nominate this user at this time. Please try again later."},
     };
 
     for (const auto& failure : failures)
         if (type != nullptr && std::strcmp(type, failure.type) == 0)
             return failure.text;
     return "Unable to set House Member data. Please try again later.";
-}
-
-const char* reply_text(const HouseReply& reply, const char* key) noexcept {
-    for (std::size_t at = 0; at < reply.field_count; ++at)
-        if (std::strcmp(reply.fields[at].key, key) == 0)
-            return reply.fields[at].value;
-    return nullptr;
 }
 
 int32_t reply_number(const HouseReply& reply, const char* key) noexcept {

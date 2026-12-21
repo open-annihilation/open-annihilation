@@ -316,8 +316,9 @@ class WarRoomSession {
     void drop_replay();
     /// Binds the service's five battle events to the battle dialogues.
     void bind_battles();
-    /// Gives the house screens the replies that came, and prints the members
-    /// of the house showing and the member changes a replay received.
+    /// Gives the house screens and the choice of a side the replies that came,
+    /// and prints the members of the house showing and the changes of a member
+    /// or a side a replay received.
     void pump_houses();
 
     SessionConfig config_{};

@@ -403,6 +403,9 @@ struct ServiceEvents {
         int32_t rank,
         const char* allegiance
     );
+    // The house of a member just reported to room_member, in the game that has
+    // houses; 0 when the member is in none.
+    void (*member_house)(void* user, uint32_t user_id, uint32_t house_id){};
     void (*chat_message)(void* user, bool from_server, uint32_t user_id, const char* text);
     void (*room_left)(void* user, bool failed);
     void (*room_created)(void* user, uint32_t area_id, uint32_t room_id, const char* name);
@@ -716,6 +719,13 @@ struct HouseReply {
     std::size_t field_count{};
 };
 
+/// Finds one field of a house reply.
+///
+/// @param reply the reply
+/// @param key the field's name
+/// @return the field's text, or null when the reply has no such field
+[[nodiscard]] const char* reply_text(const HouseReply& reply, const char* key) noexcept;
+
 /// Which inbound matchmaking record a notice carries.
 enum class MatchmakingNoticeKind : int32_t { none = 0, status = 1, found = 2, go = 3 };
 
@@ -902,6 +912,9 @@ struct BoneyardsService {
     ServiceResult (*set_house_member_info)(
         void* user, const char* type, uint32_t user_id, uint32_t house_id
     ){};
+    /// Asks for the player's side in the Crusades: 1 honour, 2 terror; any other fails.
+    /// The answer is a set_affiliation_conf taken by house_take.
+    ServiceResult (*set_affiliation)(void* user, int32_t side){};
     /// Takes the next house reply copied during a pump. False when none is waiting.
     bool (*house_take)(void* user, HouseReply* out){};
     /// Asks the Crusades service for one territory's information: kind is

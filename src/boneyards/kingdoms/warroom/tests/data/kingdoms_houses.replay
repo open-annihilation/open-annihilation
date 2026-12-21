@@ -14,6 +14,15 @@ room 1 11 2 1 0 Great Hall
 entered 1 11 0
 member 1 11 1 1 5 2 A oa_check
 
+# The chat area of the territory the Crusades open on. Kirenna is in no house
+# and elsin is in one.
+area 8193 3 Torcairn
+room 8193 31 3 1 0 The Cairn
+entered 8193 31 0
+member 8193 31 1 1 5 5 1 oa_check house 42
+member 8193 31 9 2 3 3 1 elsin house 43
+member 8193 31 7 3 9 4 1 Kirenna
+
 # The player's own profile is their dossier too. User status 5 is a beta
 # tester's, which opens the houses.
 profile 1 USER_STATUS int 5

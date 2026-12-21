@@ -1,0 +1,22 @@
+# SYNTHETIC: made-up Rover replies for a player who changes sides.
+# The player is of honour, in no house, and has a rank to lose. The server takes
+# the change.
+delay 1
+progress 4 0 0 0
+progress 7 0 0 0
+progress 8 0 1 0
+
+area 1 3 Halls of Darien
+room 1 11 2 1 0 Great Hall
+entered 1 11 0
+member 1 11 1 1 5 2 A oa_check
+
+profile 1 LOGINNAME string oa_check
+profile 1 TEAM_ID uint 0
+profile 1 CRUSADES_ALLEGIANCE int 1
+profile 1 CRUSADES_RANK int 5
+
+crusades_reply {[Rover<S:command=metagame_enter_conf><I:result=0><S:darien_id=second>]}
+crusades_reply {[Rover<S:command=metagame_overview>]}
+
+answer set_affiliation {[Rover<S:command=set_affiliation_conf><I:result=0>]}

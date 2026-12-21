@@ -21,7 +21,7 @@ namespace oa::boneyards::kingdoms_ui_screens_by_houses {
 /// The house screens of one War Room session, in the order they opened.
 ///
 /// Replies arrive through the service's pump, on the thread that calls these
-/// functions, and through pump(). The object must stay in place until that
+/// functions, and through take(). The object must stay in place until that
 /// service is closed. A reply to a screen that has closed changes nothing.
 class HouseDialogues final : public oa::kingdoms::ui::screens_multiplayer::WarRoomDialogue {
   public:
@@ -57,8 +57,23 @@ class HouseDialogues final : public oa::kingdoms::ui::screens_multiplayer::WarRo
     /// @return false when no service is bound or nobody is logged in
     bool enter();
 
-    /// Takes the house replies the service has received.
-    void pump();
+    /// Takes one of the replies the service's house_take gives. Without an open
+    /// console it changes nothing.
+    ///
+    /// @param reply the reply
+    void take(const HouseReply& reply);
+
+    /// Returns what a player is asked before they invite another into their house.
+    ///
+    /// @param name the player to invite
+    [[nodiscard]] static std::string invite_question(const std::string& name);
+
+    /// Asks the server to invite a player into a house. The answer goes to the
+    /// player invited; nothing here follows it.
+    ///
+    /// @param user_id the player to invite
+    /// @param house_id the house of the player who invites
+    void invite(uint32_t user_id, uint32_t house_id);
 
     /// Returns how many members the console's house has; 0 before they are known.
     [[nodiscard]] std::size_t member_count() const noexcept;

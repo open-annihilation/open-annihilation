@@ -40,6 +40,8 @@ using oa::boneyards::kingdoms_ui_screens_by_houses::HouseDialogues;
 
 constexpr const char* kLeader = OA_KINGDOMS_WARROOM_TEST_DATA "/house_leader.replay";
 constexpr const char* kMember = OA_KINGDOMS_WARROOM_TEST_DATA "/house_terror.replay";
+constexpr const char* kLed = OA_KINGDOMS_WARROOM_TEST_DATA "/kingdoms_houses.replay";
+constexpr const char* kTurncoat = OA_KINGDOMS_WARROOM_TEST_DATA "/house_affiliation.replay";
 constexpr int32_t kDown = 0x40000051, kUp = 0x40000052;
 
 constexpr std::string_view kWarRoom = "bymetawarconsole";
@@ -89,7 +91,8 @@ struct Yard : public Replayed, public Stage {
         oa::boneyards::ReplaySent request{};
         for (; oa::boneyards::rover_replay_sent(heard, &request); ++heard)
             if (std::strncmp(request.text, "{[HousesManager<S:command=house_info_req>", 41) == 0 ||
-                std::strstr(request.text, "command=set_house_member_info>") != nullptr)
+                std::strstr(request.text, "command=set_house_member_info>") != nullptr ||
+                std::strstr(request.text, "command=set_affiliation>") != nullptr)
                 found.emplace_back(request.text);
         return found;
     }
@@ -120,15 +123,6 @@ struct Yard : public Replayed, public Stage {
             return 0;
         const auto& colour = cells[place].colour;
         return colour.kind == 3 ? colour.component[0] : 0;
-    }
-
-    /// The words of the menu in front.
-    [[nodiscard]] Rows menu() const {
-        Rows found;
-        for (const Widget& line : screens.controls())
-            if (line.kind == oa::formats::gui::Kind::static_widget && !line.texts.empty())
-                found.push_back(line.texts.front().text.text);
-        return found;
     }
 
     [[nodiscard]] std::string help() const { return at("ActionButton").help.text.text; }
@@ -398,35 +392,57 @@ void check_member(oa::AssetStore& files, const char* install) {
     yard.check_sent({});
 }
 
+/// A member of a house invites a person of the war room who is in none.
+void check_invitation(oa::AssetStore& files, const char* install) {
+    Yard yard(files, kLed, install);
+    OA_CHECK(yard.rows("PeopleList") == (Rows{"elsin", "Kirenna", "oa_check"}));
+    yard.click(yard.row("PeopleList", 0), true);
+    OA_CHECK(yard.on("rc3line"));
+    yard.key(kEscape);
+    yard.click(yard.row("PeopleList", 1), true);
+    OA_CHECK(yard.on("rc4line"));
+    OA_CHECK(
+        yard.menu() == (Rows{"View Profile", "Whisper Lock", "Mute User", "Invite into House"})
+    );
+    yard.click("4");
+    yard.check_told(
+        "Invite Kirenna into your House?\n\nYou will be notified when Kirenna accepts/rejects "
+        "your invitation."
+    );
+    yard.step(4);
+    yard.check_sent({member_request("Nominate", "7")});
+    OA_CHECK(yard.on(kWarRoom));
+}
+
+/// A player in no house changes sides from their own profile, once they know what it costs.
+void check_change_of_side(oa::AssetStore& files, const char* install) {
+    constexpr std::string_view profile = "byprofileeditdialogue";
+    constexpr std::string_view sides = "byeditaffiliationdialogue";
+    Yard yard(files, kTurncoat, install);
+    OA_CHECK(yard.session.profiles().edit());
+    yard.step(4);
+    OA_CHECK(yard.on(profile));
+    yard.click("EditAffiliation");
+    OA_CHECK(yard.on(sides) && yard.at("Honor").state == 1);
+    yard.click("Terror");
+    yard.click("Ok");
+    yard.check_sent({});
+    yard.check_told("Changing affiliations will cost you a rank. Press Ok to continue.");
+    OA_CHECK(yard.on(sides));
+    yard.step(4);
+    yard.check_sent({"{[UserManager<I:affiliation=2><S:command=set_affiliation>]}"});
+    yard.check_told("Affiliation changed successfully.");
+    OA_CHECK(yard.on(profile));
+    // The profile knows the new side, which closes the dialogue at once.
+    yard.click("EditAffiliation");
+    yard.click("Terror");
+    yard.click("Ok");
+    yard.step(4);
+    OA_CHECK(yard.on(profile));
+    yard.check_sent({});
+}
+
 // ---- The screens over a service of the test's own ----
-
-/// A profile's answer made of fields written here.
-struct Answer {
-    const std::vector<std::pair<std::string, std::string>>& texts;
-
-    [[nodiscard]] oa::boneyards::screens::ProfileFields fields() {
-        oa::boneyards::screens::ProfileFields made{};
-        made.user = this;
-        made.get_string = [](void* user, const char* key, char* out, std::size_t capacity) {
-            for (const auto& [name, value] : static_cast<Answer*>(user)->texts)
-                if (name == key) {
-                    std::snprintf(out, capacity, "%s", value.c_str());
-                    return true;
-                }
-            return false;
-        };
-        made.get_int = [](void*, const char*, int32_t*) { return false; };
-        made.get_uint = [](void* user, const char* key, uint32_t* out) {
-            for (const auto& [name, value] : static_cast<Answer*>(user)->texts)
-                if (name == key) {
-                    *out = static_cast<uint32_t>(std::stoul(value));
-                    return true;
-                }
-            return false;
-        };
-        return made;
-    }
-};
 
 /// The house screens alone on the stage. Profiles are kept until the test
 /// answers them, in any order: a recording forgets a request once another is
@@ -444,7 +460,10 @@ struct Lone {
     Stage stage;
 
     explicit Lone(oa::AssetStore& files)
-        : stage(files, dialogues, [this](uint32_t) { dialogues.pump(); }) {
+        : stage(files, dialogues, [this](uint32_t) {
+              for (; !replies.empty(); replies.pop_front())
+                  dialogues.take(replies.front());
+          }) {
         BoneyardsService service{};
         service.user = this;
         service.request_profile = [](void* user,
@@ -457,14 +476,6 @@ struct Lone {
         };
         service.house_info_req = [](void*, const char*, uint32_t) {
             return oa::boneyards::ServiceResult::ok;
-        };
-        service.house_take = [](void* user, HouseReply* out) {
-            auto& waiting = static_cast<Lone*>(user)->replies;
-            if (waiting.empty())
-                return false;
-            *out = waiting.front();
-            waiting.pop_front();
-            return true;
         };
         dialogues.set_font_folder(
             oa::platform::path_to_utf8(oa::platform::text_font::bundled_font_directory())
@@ -691,6 +702,8 @@ int main() {
         }
     }
     check_member(store, install.c_str());
+    check_invitation(store, install.c_str());
+    check_change_of_side(store, install.c_str());
     check_late_profile(store);
     check_house_pages(folder);
     check_outside(store);

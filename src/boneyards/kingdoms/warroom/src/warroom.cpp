@@ -507,7 +507,12 @@ void WarRoomSession::pump(uint32_t clock_ms) {
 }
 
 void WarRoomSession::pump_houses() {
-    houses_.pump();
+    for (oa::boneyards::HouseReply reply{};
+         service_.house_take != nullptr && service_.house_take(service_.user, &reply);
+         reply = {}) {
+        profiles_.take(reply);
+        houses_.take(reply);
+    }
     const std::size_t members = houses_.member_count();
     if (members != 0 && members != house_members_)
         std::cout << "War Room: house members " << members << " (leader " << houses_.leader_name()
@@ -515,8 +520,9 @@ void WarRoomSession::pump_houses() {
                   << std::flush;
     house_members_ = members;
     for (ReplaySent sent{}; rover_replay_sent(replay_requests_, &sent); ++replay_requests_)
-        if (std::string_view(sent.text).find("command=set_house_member_info>") !=
-            std::string_view::npos)
+        if (const std::string_view text = sent.text;
+            text.find("command=set_house_member_info>") != std::string_view::npos ||
+            text.find("command=set_affiliation>") != std::string_view::npos)
             std::cout << "War Room: house request received " << sent.text << ".\n" << std::flush;
 }
 
@@ -773,6 +779,9 @@ void WarRoomSession::bind_console() {
         static_cast<WarRoomSession*>(user)->console_.room_member(
             change != 0, member, name, latency, icon, rank, allegiance
         );
+    };
+    events_.member_house = [](void* user, uint32_t member, uint32_t house) {
+        static_cast<WarRoomSession*>(user)->console_.member_house(member, house);
     };
     events_.chat_message = [](void* user, bool, uint32_t speaker, const char* text) {
         static_cast<WarRoomSession*>(user)->console_.chat_message(speaker, text);

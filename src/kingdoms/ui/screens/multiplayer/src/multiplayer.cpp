@@ -88,12 +88,14 @@ constexpr OnlineScreen session_screens[] = {
     {"byviewprofiledialogue", "byviewprofiledialogue"},
     {edit_profile, edit_profile},
     {edit_registration, edit_registration},
+    {"byeditaffiliationdialogue", "byeditaffiliationdialogue"},
     {"bywarconsole", "bywarconsole"},
     {"bywarplayerpagedialogue", "bywarplayerpagedialogue"},
     {"bypagemessagedialogue", "bypagemessagedialogue"},
     {"rc1line", "rc1line"},
     {"rc2line", "rc2line"},
     {"rc3line", "rc3line"},
+    {"rc4line", "rc4line"},
     {"bygatheringcreatedialogue", "bygatheringcreatedialogue"},
     {"byviewgatheringdialogue", "byviewgatheringdialogue"},
     {"oa_by_gathering_password", password},
@@ -319,6 +321,7 @@ struct Screens::State {
     int32_t message_kind{};
     messages::GameListReply reply{};
     std::size_t saved_focus{absent};
+    bool goes_on{}; ///< the dialogue goes on when the box showing closes
 
     void notice(
         const char* text,
@@ -1860,6 +1863,7 @@ bool Screens::follow_dialogue() {
         changed = true;
     if (const auto notice = shown->take_notice(); !notice.text.empty()) {
         s.notice(s.translated(notice.text).c_str(), 0);
+        s.goes_on = notice.goes_on;
         if (!open(notice.asks ? consent : notice_page))
             s.label("HelpText", s.message);
         changed = true;
@@ -1979,7 +1983,8 @@ Action Screens::activate(std::size_t index, bool twice) {
         s.session.sound(s.session.context, sound->name.text);
     if (modal) {
         const bool yes = name == "Yes";
-        const bool agreed = s.screen == consent && name == "Ok";
+        const bool agreed =
+            std::exchange(s.goes_on, false) || (s.screen == consent && name == "Ok");
         const auto reply = std::exchange(s.reply, messages::GameListReply::none);
         s.back();
         s.focus = s.saved_focus;

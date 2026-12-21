@@ -94,6 +94,10 @@ ServiceResult offline_set_house_member_info(void*, const char*, uint32_t, uint32
     return ServiceResult::not_connected;
 }
 
+ServiceResult offline_set_affiliation(void*, int32_t) {
+    return ServiceResult::not_connected;
+}
+
 bool offline_house_take(void*, HouseReply*) {
     return false;
 }
@@ -270,6 +274,13 @@ void state_erase(void* user, const char* list, uint32_t id) {
 
 } // namespace
 
+const char* reply_text(const HouseReply& reply, const char* key) noexcept {
+    for (std::size_t at = 0; at < reply.field_count; ++at)
+        if (std::strcmp(reply.fields[at].key, key) == 0)
+            return reply.fields[at].value;
+    return nullptr;
+}
+
 void boneyards_service_fill_offline(BoneyardsService* s) {
     if (s->network_available == nullptr)
         s->network_available = offline_network_available;
@@ -373,6 +384,8 @@ void boneyards_service_fill_offline(BoneyardsService* s) {
         s->house_info_req = offline_house_info_req;
     if (s->set_house_member_info == nullptr)
         s->set_house_member_info = offline_set_house_member_info;
+    if (s->set_affiliation == nullptr)
+        s->set_affiliation = offline_set_affiliation;
     if (s->house_take == nullptr)
         s->house_take = offline_house_take;
     if (s->request_territory_info == nullptr)

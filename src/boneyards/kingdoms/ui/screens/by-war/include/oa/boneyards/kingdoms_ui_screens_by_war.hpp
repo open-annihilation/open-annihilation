@@ -41,7 +41,8 @@ class WarConsole final : public oa::kingdoms::ui::screens_multiplayer::WarRoomDi
     /// @param session the player's session record; its area is the one whose
     ///        gathering the player enters, the first when it is 0
     /// @param profiles the session's profile dialogues, which a person's menu
-    ///        opens; kept until close()
+    ///        opens, and a player without a side who wants a battle or a
+    ///        gathering of the Crusades; kept until close()
     /// @param battles the session's battles, whose window is the console's
     ///        fourth tab; kept until close()
     /// @param gatherings the session's gathering, locator and Quick Play
@@ -117,6 +118,12 @@ class WarConsole final : public oa::kingdoms::ui::screens_multiplayer::WarRoomDi
         const char* allegiance
     );
 
+    /// Takes the house of a member room_member() has just reported.
+    ///
+    /// @param user_id the member
+    /// @param house_id their house; 0 when they are in none
+    void member_house(uint32_t user_id, uint32_t house_id);
+
     /// Takes a line said in the gathering, or whispered to the player.
     void chat_message(uint32_t user_id, const char* text);
 
@@ -155,7 +162,8 @@ class WarConsole final : public oa::kingdoms::ui::screens_multiplayer::WarRoomDi
     void choose(oa::formats::gui::Widget& panel, std::string_view list, int32_t row) override;
 
     /// Opens an area or a battle, enters a gathering, or opens the menu of a
-    /// gathering or a person, or a person's profile.
+    /// gathering or a person, or a person's profile. In the Crusades a member of
+    /// a house can invite a person in none from their menu.
     /// @param[in,out] panel the panel showing
     /// @param list the list's name
     /// @param pressed the row, the place and the button
@@ -186,10 +194,11 @@ class WarConsole final : public oa::kingdoms::ui::screens_multiplayer::WarRoomDi
     /// Closes the screen in front without sending anything.
     void dismiss() override;
 
-    /// Returns nothing: the console's messages have a screen of their own.
+    /// Returns, once, the question before a player is invited into a house. The
+    /// console's messages have a screen of their own.
     [[nodiscard]] oa::kingdoms::ui::screens_multiplayer::DialogueNotice take_notice() override;
 
-    /// Does nothing: the console asks no question.
+    /// Invites the player the last question was about.
     void agree() override;
 
     /// Returns the characters an entry holds.

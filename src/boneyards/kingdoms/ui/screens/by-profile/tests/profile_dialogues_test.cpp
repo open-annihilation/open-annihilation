@@ -3,8 +3,8 @@
 
 // The profile dialogues over a recorded Rover session: the fields and rank
 // pictures of a profile's page, the change each Okay sends, and what the
-// player reads when the server takes or refuses it. With --data the installed
-// page and rank pictures are read, and the multiplayer screens show the
+// player reads when the server takes or refuses it, and the choice of a side in
+// the Crusades. With --data the installed page and rank pictures are read, and the multiplayer screens show the
 // dialogues over the War Room: every control, typing, scrolling and notices.
 
 #include "oa/boneyards/html.hpp"
@@ -14,6 +14,7 @@
 #include "oa/boneyards/rover_session.hpp"
 #include "oa/kingdoms/ui/screens_multiplayer.hpp"
 #include "oa/platform/files.hpp"
+#include "oa/rover/profile.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/game_data.hpp"
 #include "oa/test/scratch_directory.hpp"
@@ -805,6 +806,7 @@ inline constexpr RankPictureCall rank_picture_calls[] = {
 namespace fs = std::filesystem;
 namespace by = oa::boneyards::kingdoms_ui_screens_by_profile;
 using oa::boneyards::BoneyardsService;
+using oa::boneyards::HouseReply;
 using oa::formats::gui::Kind;
 using oa::formats::gui::Widget;
 using by::ProfileDialogues;
@@ -909,7 +911,7 @@ struct Session {
         if (error[0] != '\0')
             std::fprintf(stderr, "%s\n", error);
         *oa::boneyards::rover_session() = oa::boneyards::RoverSession{};
-        service = oa::boneyards::rover_session_service();
+        service = oa::boneyards::rover_session_service(oa::rover::kingdoms_profile());
         oa::boneyards::ServiceEvents events{};
         events.user = this;
         events.session_changed = [](void* user, const oa::boneyards::SessionRecord* record) {
@@ -943,6 +945,18 @@ struct Session {
     void pump(int times) {
         for (int i = 0; i < times; ++i)
             service.pump(service.user);
+        for (HouseReply reply{}; service.house_take(service.user, &reply); reply = {})
+            dialogues.take(reply);
+    }
+
+    /// Returns every choice of a side sent so far.
+    [[nodiscard]] static std::vector<std::string> side_requests() {
+        std::vector<std::string> sent;
+        oa::boneyards::ReplaySent request{};
+        for (std::size_t i = 0; oa::boneyards::rover_replay_sent(i, &request); ++i)
+            if (std::strstr(request.text, "command=set_affiliation>") != nullptr)
+                sent.emplace_back(request.text);
+        return sent;
     }
 
     /// Returns every profile change sent so far, as the server reads it.
@@ -1144,7 +1158,350 @@ void check_unsent(const oa::AssetStore& files) {
     OA_CHECK(dialogues.take_notice().text.empty());
 }
 
-/// Outside a house the affiliation button asks nothing.
+// clang-format off
+// Reference cases, generated: set vrrzxqhjmg, 32 cases. Do not edit by hand.
+enum AffiliationPressBuffer : int8_t { affiliation_press_dialogue, affiliation_press_notice, affiliation_press_ok, affiliation_press_cancel, affiliation_press_honour, affiliation_press_standing, affiliation_press_box };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct AffiliationPressRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct AffiliationPressCase {
+    const char* name{};
+    AffiliationPressRef self{};
+    AffiliationPressRef note{};
+    uint8_t dialogue_closing{};
+    AffiliationPressRef dialogue_cancel{};
+    AffiliationPressRef dialogue_ok{};
+    AffiliationPressRef dialogue_honour{};
+    AffiliationPressRef dialogue_side_place{};
+    int32_t dialogue_chosen{};
+    int32_t dialogue_rank{};
+    AffiliationPressRef notice_pressed{};
+    int32_t honour_state{};
+    int32_t standing_side{};
+    /// Index into affiliation_press_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into affiliation_press_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr AffiliationPressCase affiliation_press_cases[] = {
+    {"side 0 rank -1 honour", {affiliation_press_dialogue, 0}, {affiliation_press_notice, 0}, 0u, {affiliation_press_cancel, 0}, {affiliation_press_ok, 0}, {affiliation_press_honour, 0}, {affiliation_press_standing, 0}, 0, -1, {affiliation_press_ok, 0}, 1, 0, 0, 1, 0, 2},
+    {"side 0 rank 0 honour", {affiliation_press_dialogue, 0}, {affiliation_press_notice, 0}, 0u, {affiliation_press_cancel, 0}, {affiliation_press_ok, 0}, {affiliation_press_honour, 0}, {affiliation_press_standing, 0}, 0, 0, {affiliation_press_ok, 0}, 1, 0, 1, 1, 2, 2},
+    {"side 0 rank 1 honour", {affiliation_press_dialogue, 0}, {affiliation_press_notice, 0}, 0u, {affiliation_press_cancel, 0}, {affiliation_press_ok, 0}, {affiliation_press_honour, 0}, {affiliation_press_standing, 0}, 0, 1, {affiliation_press_ok, 0}, 1, 0, 2, 1, 4, 2},
+    {"side 0 rank 2 honour", {affiliation_press_dialogue, 0}, {affiliation_press_notice, 0}, 0u, {affiliation_press_cancel, 0}, {affiliation_press_ok, 0}, {affiliation_press_honour, 0}, {affiliation_press_standing, 0}, 0, 2, {affiliation_press_ok, 0}, 1, 0, 3, 1, 6, 2},
+    {"side 0 rank 9 honour", {affiliation_press_dialogue, 0}, {affiliation_press_notice, 0}, 0u, {affiliation_press_cancel, 0}, {affiliation_press_ok, 0}, {affiliation_press_honour, 0}, {affiliation_press_standing, 0}, 0, 9, {affiliation_press_ok, 0}, 1, 0, 4, 1, 8, 2},
+    {"side 0 rank -1 terror", {affiliation_press_dialogue, 0}, {affiliation_press_notice, 0}, 0u, {affiliation_press_cancel, 0}, {affiliation_press_ok, 0}, {affiliation_press_honour, 0}, {affiliation_press_standing, 0}, 0, -1, {affiliation_press_ok, 0}, 2, 0, 5, 1, 10, 2},
+    {"side 0 rank 0 terror", {affiliation_press_dialogue, 0}, {affiliation_press_notice, 0}, 0u, {affiliation_press_cancel, 0}, {affiliation_press_ok, 0}, {affiliation_press_honour, 0}, {affiliation_press_standing, 0}, 0, 0, {affiliation_press_ok, 0}, 2, 0, 6, 1, 12, 2},
+    {"side 0 rank 1 terror", {affiliation_press_dialogue, 0}, {affiliation_press_notice, 0}, 0u, {affiliation_press_cancel, 0}, {affiliation_press_ok, 0}, {affiliation_press_honour, 0}, {affiliation_press_standing, 0}, 0, 1, {affiliation_press_ok, 0}, 2, 0, 7, 1, 14, 2},
+    {"side 0 rank 2 terror", {affiliation_press_dialogue, 0}, {affiliation_press_notice, 0}, 0u, {affiliation_press_cancel, 0}, {affiliation_press_ok, 0}, {affiliation_press_honour, 0}, {affiliation_press_standing, 0}, 0, 2, {affiliation_press_ok, 0}, 2, 0, 8, 1, 16, 2},
+    {"side 0 rank 9 terror", {affiliation_press_dialogue, 0}, {affiliation_press_notice, 0}, 0u, {affiliation_press_cancel, 0}, {affiliation_press_ok, 0}, {affiliation_press_honour, 0}, {affiliation_press_standing, 0}, 0, 9, {affiliation_press_ok, 0}, 2, 0, 9, 1, 18, 2},
+    {"side 1 rank -1 honour", {affiliation_press_dialogue, 0}, {affiliation_press_notice, 0}, 0u, {affiliation_press_cancel, 0}, {affiliation_press_ok, 0}, {affiliation_press_honour, 0}, {affiliation_press_standing, 0}, 0, -1, {affiliation_press_ok, 0}, 1, 1, 10, 2, 20, 1},
+    {"side 1 rank 0 honour", {affiliation_press_dialogue, 0}, {affiliation_press_notice, 0}, 0u, {affiliation_press_cancel, 0}, {affiliation_press_ok, 0}, {affiliation_press_honour, 0}, {affiliation_press_standing, 0}, 0, 0, {affiliation_press_ok, 0}, 1, 1, 12, 2, 21, 1},
+    {"side 1 rank 1 honour", {affiliation_press_dialogue, 0}, {affiliation_press_notice, 0}, 0u, {affiliation_press_cancel, 0}, {affiliation_press_ok, 0}, {affiliation_press_honour, 0}, {affiliation_press_standing, 0}, 0, 1, {affiliation_press_ok, 0}, 1, 1, 14, 2, 22, 1},
+    {"side 1 rank 2 honour", {affiliation_press_dialogue, 0}, {affiliation_press_notice, 0}, 0u, {affiliation_press_cancel, 0}, {affiliation_press_ok, 0}, {affiliation_press_honour, 0}, {affiliation_press_standing, 0}, 0, 2, {affiliation_press_ok, 0}, 1, 1, 16, 2, 23, 1},
+    {"side 1 rank 9 honour", {affiliation_press_dialogue, 0}, {affiliation_press_notice, 0}, 0u, {affiliation_press_cancel, 0}, {affiliation_press_ok, 0}, {affiliation_press_honour, 0}, {affiliation_press_standing, 0}, 0, 9, {affiliation_press_ok, 0}, 1, 1, 18, 2, 24, 1},
+    {"side 1 rank -1 terror", {affiliation_press_dialogue, 0}, {affiliation_press_notice, 0}, 0u, {affiliation_press_cancel, 0}, {affiliation_press_ok, 0}, {affiliation_press_honour, 0}, {affiliation_press_standing, 0}, 0, -1, {affiliation_press_ok, 0}, 2, 1, 20, 1, 25, 2},
+    {"side 1 rank 0 terror", {affiliation_press_dialogue, 0}, {affiliation_press_notice, 0}, 0u, {affiliation_press_cancel, 0}, {affiliation_press_ok, 0}, {affiliation_press_honour, 0}, {affiliation_press_standing, 0}, 0, 0, {affiliation_press_ok, 0}, 2, 1, 21, 1, 27, 2},
+    {"side 1 rank 1 terror", {affiliation_press_dialogue, 0}, {affiliation_press_notice, 0}, 0u, {affiliation_press_cancel, 0}, {affiliation_press_ok, 0}, {affiliation_press_honour, 0}, {affiliation_press_standing, 0}, 0, 1, {affiliation_press_ok, 0}, 2, 1, 22, 1, 29, 2},
+    {"side 1 rank 2 terror", {affiliation_press_dialogue, 0}, {affiliation_press_notice, 0}, 0u, {affiliation_press_cancel, 0}, {affiliation_press_ok, 0}, {affiliation_press_honour, 0}, {affiliation_press_standing, 0}, 0, 2, {affiliation_press_ok, 0}, 2, 1, 23, 1, 31, 3},
+    {"side 1 rank 9 terror", {affiliation_press_dialogue, 0}, {affiliation_press_notice, 0}, 0u, {affiliation_press_cancel, 0}, {affiliation_press_ok, 0}, {affiliation_press_honour, 0}, {affiliation_press_standing, 0}, 0, 9, {affiliation_press_ok, 0}, 2, 1, 24, 1, 34, 3},
+    {"side 2 rank -1 honour", {affiliation_press_dialogue, 0}, {affiliation_press_notice, 0}, 0u, {affiliation_press_cancel, 0}, {affiliation_press_ok, 0}, {affiliation_press_honour, 0}, {affiliation_press_standing, 0}, 0, -1, {affiliation_press_ok, 0}, 1, 2, 25, 1, 37, 2},
+    {"side 2 rank 0 honour", {affiliation_press_dialogue, 0}, {affiliation_press_notice, 0}, 0u, {affiliation_press_cancel, 0}, {affiliation_press_ok, 0}, {affiliation_press_honour, 0}, {affiliation_press_standing, 0}, 0, 0, {affiliation_press_ok, 0}, 1, 2, 26, 1, 39, 2},
+    {"side 2 rank 1 honour", {affiliation_press_dialogue, 0}, {affiliation_press_notice, 0}, 0u, {affiliation_press_cancel, 0}, {affiliation_press_ok, 0}, {affiliation_press_honour, 0}, {affiliation_press_standing, 0}, 0, 1, {affiliation_press_ok, 0}, 1, 2, 27, 1, 41, 2},
+    {"side 2 rank 2 honour", {affiliation_press_dialogue, 0}, {affiliation_press_notice, 0}, 0u, {affiliation_press_cancel, 0}, {affiliation_press_ok, 0}, {affiliation_press_honour, 0}, {affiliation_press_standing, 0}, 0, 2, {affiliation_press_ok, 0}, 1, 2, 28, 1, 43, 3},
+    {"side 2 rank 9 honour", {affiliation_press_dialogue, 0}, {affiliation_press_notice, 0}, 0u, {affiliation_press_cancel, 0}, {affiliation_press_ok, 0}, {affiliation_press_honour, 0}, {affiliation_press_standing, 0}, 0, 9, {affiliation_press_ok, 0}, 1, 2, 29, 1, 46, 3},
+    {"side 2 rank -1 terror", {affiliation_press_dialogue, 0}, {affiliation_press_notice, 0}, 0u, {affiliation_press_cancel, 0}, {affiliation_press_ok, 0}, {affiliation_press_honour, 0}, {affiliation_press_standing, 0}, 0, -1, {affiliation_press_ok, 0}, 2, 2, 30, 2, 49, 1},
+    {"side 2 rank 0 terror", {affiliation_press_dialogue, 0}, {affiliation_press_notice, 0}, 0u, {affiliation_press_cancel, 0}, {affiliation_press_ok, 0}, {affiliation_press_honour, 0}, {affiliation_press_standing, 0}, 0, 0, {affiliation_press_ok, 0}, 2, 2, 32, 2, 50, 1},
+    {"side 2 rank 1 terror", {affiliation_press_dialogue, 0}, {affiliation_press_notice, 0}, 0u, {affiliation_press_cancel, 0}, {affiliation_press_ok, 0}, {affiliation_press_honour, 0}, {affiliation_press_standing, 0}, 0, 1, {affiliation_press_ok, 0}, 2, 2, 34, 2, 51, 1},
+    {"side 2 rank 2 terror", {affiliation_press_dialogue, 0}, {affiliation_press_notice, 0}, 0u, {affiliation_press_cancel, 0}, {affiliation_press_ok, 0}, {affiliation_press_honour, 0}, {affiliation_press_standing, 0}, 0, 2, {affiliation_press_ok, 0}, 2, 2, 36, 2, 52, 1},
+    {"side 2 rank 9 terror", {affiliation_press_dialogue, 0}, {affiliation_press_notice, 0}, 0u, {affiliation_press_cancel, 0}, {affiliation_press_ok, 0}, {affiliation_press_honour, 0}, {affiliation_press_standing, 0}, 0, 9, {affiliation_press_ok, 0}, 2, 2, 38, 2, 53, 1},
+    {"cancel", {affiliation_press_dialogue, 0}, {affiliation_press_notice, 0}, 0u, {affiliation_press_cancel, 0}, {affiliation_press_ok, 0}, {affiliation_press_honour, 0}, {affiliation_press_standing, 0}, 0, 5, {affiliation_press_cancel, 0}, 2, 1, 40, 1, 54, 0},
+    {"a radio button", {affiliation_press_dialogue, 0}, {affiliation_press_notice, 0}, 0u, {affiliation_press_cancel, 0}, {affiliation_press_ok, 0}, {affiliation_press_honour, 0}, {affiliation_press_standing, 0}, 0, 5, {affiliation_press_honour, 0}, 1, 2, 41, 0, 54, 0},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct AffiliationPressChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr AffiliationPressChange affiliation_press_changes[] = {
+    {affiliation_press_dialogue, 182, 0x01},
+    {affiliation_press_dialogue, 182, 0x01},
+    {affiliation_press_dialogue, 182, 0x01},
+    {affiliation_press_dialogue, 182, 0x01},
+    {affiliation_press_dialogue, 182, 0x01},
+    {affiliation_press_dialogue, 182, 0x02},
+    {affiliation_press_dialogue, 182, 0x02},
+    {affiliation_press_dialogue, 182, 0x02},
+    {affiliation_press_dialogue, 182, 0x02},
+    {affiliation_press_dialogue, 182, 0x02},
+    {affiliation_press_dialogue, 23, 0x01},
+    {affiliation_press_dialogue, 182, 0x01},
+    {affiliation_press_dialogue, 23, 0x01},
+    {affiliation_press_dialogue, 182, 0x01},
+    {affiliation_press_dialogue, 23, 0x01},
+    {affiliation_press_dialogue, 182, 0x01},
+    {affiliation_press_dialogue, 23, 0x01},
+    {affiliation_press_dialogue, 182, 0x01},
+    {affiliation_press_dialogue, 23, 0x01},
+    {affiliation_press_dialogue, 182, 0x01},
+    {affiliation_press_dialogue, 182, 0x02},
+    {affiliation_press_dialogue, 182, 0x02},
+    {affiliation_press_dialogue, 182, 0x02},
+    {affiliation_press_dialogue, 182, 0x02},
+    {affiliation_press_dialogue, 182, 0x02},
+    {affiliation_press_dialogue, 182, 0x01},
+    {affiliation_press_dialogue, 182, 0x01},
+    {affiliation_press_dialogue, 182, 0x01},
+    {affiliation_press_dialogue, 182, 0x01},
+    {affiliation_press_dialogue, 182, 0x01},
+    {affiliation_press_dialogue, 23, 0x01},
+    {affiliation_press_dialogue, 182, 0x02},
+    {affiliation_press_dialogue, 23, 0x01},
+    {affiliation_press_dialogue, 182, 0x02},
+    {affiliation_press_dialogue, 23, 0x01},
+    {affiliation_press_dialogue, 182, 0x02},
+    {affiliation_press_dialogue, 23, 0x01},
+    {affiliation_press_dialogue, 182, 0x02},
+    {affiliation_press_dialogue, 23, 0x01},
+    {affiliation_press_dialogue, 182, 0x02},
+    {affiliation_press_dialogue, 23, 0x01},
+};
+enum AffiliationPressCalled : uint8_t { affiliation_press_calls_set_face, affiliation_press_calls_send, affiliation_press_calls_allocate, affiliation_press_calls_show_box };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct AffiliationPressCall {
+    AffiliationPressCalled called{};
+    uint8_t argument_count{};
+    AffiliationPressRef arguments[6]{};
+    AffiliationPressRef result{};
+};
+inline constexpr AffiliationPressCall affiliation_press_calls[] = {
+    {affiliation_press_calls_set_face, 2, {{affiliation_press_ok, 0}, {-1, 0}}, {-1, 0}},
+    {affiliation_press_calls_send, 0, {}, {-1, 0}},
+    {affiliation_press_calls_set_face, 2, {{affiliation_press_ok, 0}, {-1, 0}}, {-1, 0}},
+    {affiliation_press_calls_send, 0, {}, {-1, 0}},
+    {affiliation_press_calls_set_face, 2, {{affiliation_press_ok, 0}, {-1, 0}}, {-1, 0}},
+    {affiliation_press_calls_send, 0, {}, {-1, 0}},
+    {affiliation_press_calls_set_face, 2, {{affiliation_press_ok, 0}, {-1, 0}}, {-1, 0}},
+    {affiliation_press_calls_send, 0, {}, {-1, 0}},
+    {affiliation_press_calls_set_face, 2, {{affiliation_press_ok, 0}, {-1, 0}}, {-1, 0}},
+    {affiliation_press_calls_send, 0, {}, {-1, 0}},
+    {affiliation_press_calls_set_face, 2, {{affiliation_press_ok, 0}, {-1, 0}}, {-1, 0}},
+    {affiliation_press_calls_send, 0, {}, {-1, 0}},
+    {affiliation_press_calls_set_face, 2, {{affiliation_press_ok, 0}, {-1, 0}}, {-1, 0}},
+    {affiliation_press_calls_send, 0, {}, {-1, 0}},
+    {affiliation_press_calls_set_face, 2, {{affiliation_press_ok, 0}, {-1, 0}}, {-1, 0}},
+    {affiliation_press_calls_send, 0, {}, {-1, 0}},
+    {affiliation_press_calls_set_face, 2, {{affiliation_press_ok, 0}, {-1, 0}}, {-1, 0}},
+    {affiliation_press_calls_send, 0, {}, {-1, 0}},
+    {affiliation_press_calls_set_face, 2, {{affiliation_press_ok, 0}, {-1, 0}}, {-1, 0}},
+    {affiliation_press_calls_send, 0, {}, {-1, 0}},
+    {affiliation_press_calls_set_face, 2, {{affiliation_press_ok, 0}, {-1, 0}}, {-1, 0}},
+    {affiliation_press_calls_set_face, 2, {{affiliation_press_ok, 0}, {-1, 0}}, {-1, 0}},
+    {affiliation_press_calls_set_face, 2, {{affiliation_press_ok, 0}, {-1, 0}}, {-1, 0}},
+    {affiliation_press_calls_set_face, 2, {{affiliation_press_ok, 0}, {-1, 0}}, {-1, 0}},
+    {affiliation_press_calls_set_face, 2, {{affiliation_press_ok, 0}, {-1, 0}}, {-1, 0}},
+    {affiliation_press_calls_set_face, 2, {{affiliation_press_ok, 0}, {-1, 0}}, {-1, 0}},
+    {affiliation_press_calls_send, 0, {}, {-1, 0}},
+    {affiliation_press_calls_set_face, 2, {{affiliation_press_ok, 0}, {-1, 0}}, {-1, 0}},
+    {affiliation_press_calls_send, 0, {}, {-1, 0}},
+    {affiliation_press_calls_set_face, 2, {{affiliation_press_ok, 0}, {-1, 0}}, {-1, 0}},
+    {affiliation_press_calls_send, 0, {}, {-1, 0}},
+    {affiliation_press_calls_set_face, 2, {{affiliation_press_ok, 0}, {-1, 0}}, {-1, 0}},
+    {affiliation_press_calls_allocate, 1, {{-1, 135}}, {affiliation_press_box, 0}},
+    {affiliation_press_calls_show_box, 6, {{affiliation_press_box, 0}, {-3, 0}, {-1, 1}, {-1, 0}, {-1, 0}, {-3, 0}}, {-1, 0}},
+    {affiliation_press_calls_set_face, 2, {{affiliation_press_ok, 0}, {-1, 0}}, {-1, 0}},
+    {affiliation_press_calls_allocate, 1, {{-1, 135}}, {affiliation_press_box, 0}},
+    {affiliation_press_calls_show_box, 6, {{affiliation_press_box, 0}, {-3, 0}, {-1, 1}, {-1, 0}, {-1, 0}, {-3, 0}}, {-1, 0}},
+    {affiliation_press_calls_set_face, 2, {{affiliation_press_ok, 0}, {-1, 0}}, {-1, 0}},
+    {affiliation_press_calls_send, 0, {}, {-1, 0}},
+    {affiliation_press_calls_set_face, 2, {{affiliation_press_ok, 0}, {-1, 0}}, {-1, 0}},
+    {affiliation_press_calls_send, 0, {}, {-1, 0}},
+    {affiliation_press_calls_set_face, 2, {{affiliation_press_ok, 0}, {-1, 0}}, {-1, 0}},
+    {affiliation_press_calls_send, 0, {}, {-1, 0}},
+    {affiliation_press_calls_set_face, 2, {{affiliation_press_ok, 0}, {-1, 0}}, {-1, 0}},
+    {affiliation_press_calls_allocate, 1, {{-1, 135}}, {affiliation_press_box, 0}},
+    {affiliation_press_calls_show_box, 6, {{affiliation_press_box, 0}, {-3, 0}, {-1, 1}, {-1, 0}, {-1, 0}, {-3, 0}}, {-1, 0}},
+    {affiliation_press_calls_set_face, 2, {{affiliation_press_ok, 0}, {-1, 0}}, {-1, 0}},
+    {affiliation_press_calls_allocate, 1, {{-1, 135}}, {affiliation_press_box, 0}},
+    {affiliation_press_calls_show_box, 6, {{affiliation_press_box, 0}, {-3, 0}, {-1, 1}, {-1, 0}, {-1, 0}, {-3, 0}}, {-1, 0}},
+    {affiliation_press_calls_set_face, 2, {{affiliation_press_ok, 0}, {-1, 0}}, {-1, 0}},
+    {affiliation_press_calls_set_face, 2, {{affiliation_press_ok, 0}, {-1, 0}}, {-1, 0}},
+    {affiliation_press_calls_set_face, 2, {{affiliation_press_ok, 0}, {-1, 0}}, {-1, 0}},
+    {affiliation_press_calls_set_face, 2, {{affiliation_press_ok, 0}, {-1, 0}}, {-1, 0}},
+    {affiliation_press_calls_set_face, 2, {{affiliation_press_ok, 0}, {-1, 0}}, {-1, 0}},
+};
+// End of reference cases vrrzxqhjmg.
+// clang-format on
+
+constexpr const char* kSideScreen = "byeditaffiliationdialogue";
+constexpr const char* kRankCost =
+    "Changing affiliations will cost you a rank. Press Ok to continue.";
+constexpr const char* kSideChanged = "Affiliation changed successfully.";
+constexpr const char* kSideKept = "Affiliation could not be changed.\nTry again later.";
+
+Widget side_panel() {
+    Widget panel = panel_of(
+        {{"Honor", Kind::radio_button},
+         {"Terror", Kind::radio_button},
+         {"Ok", Kind::button},
+         {"Cancel", Kind::button}}
+    );
+    constexpr int32_t faces = 3;
+    for (auto& child : panel.children) {
+        child.state = 2;
+        child.state_count = faces;
+    }
+    return panel;
+}
+
+/// The sides asked for, and those the dialogue's owner is told of.
+struct Sides {
+    oa::boneyards::ServiceResult result{oa::boneyards::ServiceResult::pending};
+    std::vector<int32_t> asked{}, changed{};
+
+    static void note(void* context, int32_t side) {
+        static_cast<Sides*>(context)->changed.push_back(side);
+    }
+};
+
+/// Binds the dialogues to a service that only keeps the sides asked for.
+BoneyardsService side_service(Sides& sides) {
+    BoneyardsService service{};
+    service.user = &sides;
+    service.set_affiliation = [](void* user, int32_t side) {
+        auto& self = *static_cast<Sides*>(user);
+        self.asked.push_back(side);
+        return self.result;
+    };
+    return service;
+}
+
+/// What Ok does with each side and rank: closes, asks the server, or warns
+/// first, as the recorded cases do.
+void check_side_presses(const oa::AssetStore& files) {
+    // Where the recorded dialogue keeps that it closes, and the side chosen.
+    constexpr uint32_t closing_byte = 23;
+    constexpr uint32_t chosen_byte = 182;
+    for (const auto& c : affiliation_press_cases) {
+        Sides sides;
+        const BoneyardsService service = side_service(sides);
+        ProfileDialogues dialogues;
+        dialogues.bind(&service);
+        dialogues.set_player(1);
+        Widget panel = side_panel();
+        OA_CHECK(dialogues.choose_side({c.standing_side, c.dialogue_rank, 0}, Sides::note, &sides));
+        OA_CHECK(dialogues.screen() == kSideScreen && dialogues.holds(kSideScreen));
+        dialogues.opened(panel, files);
+        OA_CHECK(control(panel, "Honor").state == 1 && control(panel, "Terror").state == 2);
+        control(panel, "Honor").state = c.honour_state;
+        control(panel, "Terror").state = c.honour_state == 1 ? 2 : 1;
+        dialogues.press(
+            panel,
+            c.notice_pressed.buffer == affiliation_press_ok       ? "Ok"
+            : c.notice_pressed.buffer == affiliation_press_cancel ? "Cancel"
+                                                                  : "Honor"
+        );
+
+        int32_t chosen = 0;
+        bool closes = false;
+        for (uint32_t i = 0; i < c.change_count; ++i) {
+            const auto& change = affiliation_press_changes[c.first_change + i];
+            if (change.offset == chosen_byte)
+                chosen = change.value;
+            closes = closes || change.offset == closing_byte;
+        }
+        bool greys = false, sends = false, warns = false;
+        for (uint32_t i = 0; i < c.call_count; ++i) {
+            const auto called = affiliation_press_calls[c.first_call + i].called;
+            greys = greys || called == affiliation_press_calls_set_face;
+            sends = sends || called == affiliation_press_calls_send;
+            warns = warns || called == affiliation_press_calls_show_box;
+        }
+        const std::vector<int32_t> wanted{chosen};
+        const auto notice = dialogues.take_notice();
+        const bool same =
+            dialogues.screen().empty() == closes && dialogues.holds(kSideScreen) != closes &&
+            (control(panel, "Ok").state == 0) == greys &&
+            (sends ? sides.asked == wanted : sides.asked.empty()) && notice.goes_on == warns &&
+            !notice.asks && notice.text == (warns ? kRankCost : "");
+        if (!same)
+            std::fprintf(stderr, "side press: %s\n", c.name);
+        OA_CHECK(same);
+        if (warns) {
+            dialogues.agree();
+            OA_CHECK(sides.asked == wanted && dialogues.screen() == kSideScreen);
+        }
+        OA_CHECK(sides.changed.empty());
+    }
+}
+
+/// What becomes of a side asked for: the server's answer, or a request that
+/// does not go out, closes the dialogue, and only a change reaches its owner.
+void check_side_answers(const oa::AssetStore& files) {
+    constexpr struct {
+        const char* command;
+        const char* key;
+        const char* value;
+        const char* told; ///< null when the dialogue stays as it is
+    } answers[] = {
+        {"set_affiliation_conf", "result", "0", kSideChanged},
+        {"set_affiliation_conf", "result", "1", kSideKept},
+        {"set_affiliation_conf", "reason", "0", kSideKept},
+        {"house_member_info_set_conf", "result", "0", nullptr},
+    };
+
+    Sides sides;
+    const BoneyardsService service = side_service(sides);
+    ProfileDialogues dialogues;
+    OA_CHECK(!dialogues.choose_side({}, Sides::note, &sides));
+    dialogues.bind(&service);
+    OA_CHECK(!dialogues.choose_side({}, Sides::note, &sides) && dialogues.screen().empty());
+    dialogues.set_player(1);
+    const auto choose_terror = [&] {
+        Widget panel = side_panel();
+        OA_CHECK(dialogues.choose_side({}, Sides::note, &sides));
+        dialogues.opened(panel, files);
+        control(panel, "Honor").state = 2;
+        dialogues.press(panel, "Ok");
+    };
+    for (const auto& answer : answers) {
+        HouseReply reply{};
+        std::snprintf(reply.command, sizeof reply.command, "%s", answer.command);
+        std::snprintf(reply.fields[0].key, sizeof reply.fields[0].key, "%s", answer.key);
+        std::snprintf(reply.fields[0].value, sizeof reply.fields[0].value, "%s", answer.value);
+        reply.field_count = 1;
+        sides.changed.clear();
+        choose_terror();
+        dialogues.take(reply);
+        OA_CHECK(dialogues.screen().empty() == (answer.told != nullptr));
+        OA_CHECK(dialogues.take_notice().text == (answer.told != nullptr ? answer.told : ""));
+        const bool changed = answer.told == kSideChanged;
+        OA_CHECK(sides.changed == (changed ? std::vector<int32_t>{2} : std::vector<int32_t>{}));
+
+        // The answer to a dialogue closed since says nothing.
+        sides.changed.clear();
+        choose_terror();
+        dialogues.dismiss();
+        dialogues.take(reply);
+        OA_CHECK(dialogues.take_notice().text.empty() && sides.changed.empty());
+    }
+    for (const auto refused :
+         {oa::boneyards::ServiceResult::not_connected, oa::boneyards::ServiceResult::failed}) {
+        sides.result = refused;
+        choose_terror();
+        OA_CHECK(dialogues.screen().empty() && dialogues.take_notice().text == kSideKept);
+        OA_CHECK(sides.changed.empty());
+    }
+}
+
+/// Outside a house the affiliation button asks for a side. The profile knows
+/// the one the server has changed it to.
 void check_no_house(const oa::AssetStore& files) {
     Session session;
     auto& dialogues = session.dialogues;
@@ -1159,9 +1516,30 @@ void check_no_house(const oa::AssetStore& files) {
     session.pump(3);
     OA_CHECK(dialogues.refresh(panel, files));
     OA_CHECK(control(panel, "EditAffiliation").state == 2);
+    // User 7 is of terror and has a rank to lose.
     dialogues.press(panel, "EditAffiliation");
     OA_CHECK(dialogues.take_notice().text.empty());
+    OA_CHECK(dialogues.screen() == kSideScreen && dialogues.holds("byprofileeditdialogue"));
+    Widget sides = side_panel();
+    dialogues.opened(sides, files);
+    dialogues.press(sides, "Ok");
+    OA_CHECK(dialogues.take_notice().text == kRankCost && session.side_requests().empty());
+    dialogues.agree();
+    session.pump(3);
+    const auto sent = session.side_requests();
+    OA_CHECK(
+        sent.size() == 1 &&
+        sent.front() == "{[UserManager<I:affiliation=1><S:command=set_affiliation>]}"
+    );
+    OA_CHECK(dialogues.take_notice().text == kSideChanged);
     OA_CHECK(dialogues.screen() == "byprofileeditdialogue");
+
+    dialogues.press(panel, "EditAffiliation");
+    dialogues.opened(sides, files);
+    control(sides, "Ok").state = 2;
+    dialogues.press(sides, "Ok");
+    OA_CHECK(dialogues.screen() == "byprofileeditdialogue");
+    OA_CHECK(dialogues.take_notice().text.empty() && session.side_requests().size() == 1);
 }
 
 /// A panel without the dialogue's controls is left as it is.
@@ -1688,6 +2066,56 @@ void check_affiliation_and_waiting(oa::AssetStore& files) {
     OA_CHECK(room.session.changes().size() == 1 && screens.current() == "ok");
 }
 
+/// The installed choice of a side: the radio buttons, the warning a lost rank
+/// is worth, which has Ok alone, and the answer read over the profile.
+void check_side_screen(oa::AssetStore& files) {
+    Room room(files);
+    auto& screens = room.screens;
+    room.session.dialogues.set_player(7);
+    room.show("byprofileeditdialogue");
+    const auto open_sides = [&] {
+        OA_CHECK(room.press("EditAffiliation") == mp::Action::none);
+        OA_CHECK(screens.current() == kSideScreen);
+        OA_CHECK(room.at("Honor").state == 1 && room.at("Terror").state == 2);
+    };
+    // Cancel, Escape and the side the player has send nothing.
+    open_sides();
+    OA_CHECK(room.press("Cancel") == mp::Action::none);
+    OA_CHECK(screens.current() == "byprofileeditdialogue");
+    open_sides();
+    OA_CHECK(screens.key(kEscape) == mp::Action::none);
+    OA_CHECK(screens.current() == "byprofileeditdialogue");
+    open_sides();
+    OA_CHECK(room.press("Terror") == mp::Action::none);
+    OA_CHECK(room.at("Honor").state == 2 && room.at("Terror").state == 1);
+    OA_CHECK(room.press("Ok") == mp::Action::none);
+    OA_CHECK(screens.current() == "byprofileeditdialogue");
+    OA_CHECK(room.session.side_requests().empty());
+
+    // Closing the warning goes on, whichever key closes it.
+    for (const char key : {kEnter, kEscape}) {
+        room.session.dialogues.dismiss();
+        OA_CHECK(screens.update());
+        room.show("byprofileeditdialogue");
+        open_sides();
+        const std::size_t sent = room.session.side_requests().size();
+        OA_CHECK(room.press("Ok") == mp::Action::none);
+        OA_CHECK(screens.current() == "ok" && screens.notice() == kRankCost);
+        OA_CHECK(room.session.side_requests().size() == sent);
+        OA_CHECK(screens.key(key) == mp::Action::none);
+        OA_CHECK(screens.current() == kSideScreen && room.at("Ok").state == 0);
+        OA_CHECK(room.press("Ok") == mp::Action::none);
+        room.answer();
+        OA_CHECK(room.session.side_requests().size() == sent + 1);
+        OA_CHECK(screens.current() == "ok");
+        OA_CHECK(screens.notice() == (key == kEnter ? kSideChanged : kSideKept));
+        // This box closes and nothing goes on from it.
+        OA_CHECK(room.press("Ok") == mp::Action::none);
+        OA_CHECK(screens.current() == "byprofileeditdialogue");
+        OA_CHECK(room.session.side_requests().size() == sent + 1);
+    }
+}
+
 /// The view's title, page and slider, and the help under the pointer.
 void check_view_screen(oa::AssetStore& files) {
     Room room(files);
@@ -1839,6 +2267,7 @@ int main(int argc, char** argv) {
         check_navigation(files);
         check_typing(files);
         check_affiliation_and_waiting(files);
+        check_side_screen(files);
         check_view_screen(files);
         check_short_page(game, scratch);
     } else {
@@ -1852,6 +2281,8 @@ int main(int argc, char** argv) {
         check_unsent(files);
         check_bare_panel(files);
         check_no_house(files);
+        check_side_presses(files);
+        check_side_answers(files);
         check_empty_rank_lists(scratch);
         check_unbound();
     }

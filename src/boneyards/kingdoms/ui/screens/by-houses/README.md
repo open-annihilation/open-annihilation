@@ -18,7 +18,7 @@ Target `oa-boneyards-kingdoms-ui-screens-by-houses`, header `oa/boneyards/kingdo
 - `src/house_dialogues.cpp`: `HouseDialogues`, the dialogues the game's [multiplayer screens](../../../../../kingdoms/ui/screens/multiplayer/README.md) show for `byhouseconsole_honor`, `byhouseconsole_terror`, `byhousenonmember`, `byacceptorrejectalldialogue`, `rc2line` and `rc3line`. The page beside the list is the [profile page](../by-profile/README.md) laid out for this console.
 - `src/houses.cpp`: how the server's answers are read, and the words of each action.
 
-The screens ask the shared service through `house_info_req`, `set_house_member_info` and `house_take`. The multiplayer screens load the panels, draw the lists, and route the pointer and the keys.
+The screens ask the shared service through `house_info_req` and `set_house_member_info`, and the War Room session gives `take` the server's answers. The [war room](../by-war/README.md) asks with `invite_question` and sends with `invite` when a member invites another player into the house. The multiplayer screens load the panels, draw the lists, and route the pointer and the keys.
 
 ## Tests
 

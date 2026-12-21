@@ -41,7 +41,8 @@ struct DialoguePicture {
 /// A sentence the player reads over the dialogue.
 struct DialogueNotice {
     std::string text{};
-    bool asks{}; ///< the box has Ok and Cancel, and Ok calls WarRoomDialogue::agree()
+    bool asks{};    ///< the box has Ok and Cancel, and Ok calls WarRoomDialogue::agree()
+    bool goes_on{}; ///< the box has Ok alone, and closing it calls WarRoomDialogue::agree()
 };
 
 /// A page's place under its slider.
@@ -164,7 +165,8 @@ class WarRoomDialogue {
     /// @return the sentence; its text is empty when none is waiting
     [[nodiscard]] virtual DialogueNotice take_notice() = 0;
 
-    /// Takes the player's Ok to the question taken last.
+    /// Takes the player's Ok to the question taken last, or the end of a
+    /// sentence that goes on.
     virtual void agree() = 0;
 
     /// Returns the most characters an entry holds.

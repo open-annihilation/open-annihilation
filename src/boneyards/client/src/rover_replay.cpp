@@ -209,8 +209,13 @@ struct Member {
     int32_t rank;
     char allegiance[kAllegianceCapacity];
     char name[kNameCapacity];
+    bool house_known{};
+    uint32_t house_id{};
     int32_t delay;
 };
+
+constexpr char kMemberForm[] =
+    "member takes AREA ROOM USER_ID LATENCY ICON RANK ALLEGIANCE NAME [house HOUSE]";
 
 struct Said {
     uint32_t area_id;
@@ -983,8 +988,17 @@ const char* parse_entry(Script* s, Line* line, ParseState* state) {
         if (!next_id(line, &m.area_id) || !next_id(line, &m.room_id) ||
             !next_id(line, &m.user_id) || !next_int(line, &m.latency) || !next_int(line, &m.icon) ||
             !next_int(line, &m.rank) || !next_word(line, m.allegiance, sizeof m.allegiance) ||
-            !next_word(line, m.name, sizeof m.name) || !at_end(line))
-            return "member takes AREA ROOM USER_ID LATENCY ICON RANK ALLEGIANCE NAME";
+            !next_word(line, m.name, sizeof m.name))
+            return kMemberForm;
+        m.house_known = false;
+        m.house_id = 0;
+        if (!at_end(line)) {
+            char word[sizeof "house"];
+            if (!next_word(line, word, sizeof word) || std::strcmp(word, "house") != 0 ||
+                !next_id(line, &m.house_id) || !at_end(line))
+                return kMemberForm;
+            m.house_known = true;
+        }
         m.delay = delay;
         ++s->member_count;
         return nullptr;
@@ -1643,7 +1657,8 @@ void deliver(const Reply& reply) {
         break;
     case ReplyKind::member: {
         const Member& m = g_script.members[reply.index];
-        if (in_room(m.area_id, m.room_id) && g_room.room_info != nullptr)
+        if (in_room(m.area_id, m.room_id) && g_room.room_info != nullptr) {
+            rover_note_member_house(m.house_known, m.house_id);
             g_room.room_info(
                 kRoomAdded,
                 static_cast<int32_t>(m.user_id),
@@ -1653,6 +1668,9 @@ void deliver(const Reply& reply) {
                 m.rank,
                 m.allegiance
             );
+            uint32_t dropped_house = 0;
+            (void)rover_take_member_house(&dropped_house);
+        }
         break;
     }
     case ReplyKind::said: {

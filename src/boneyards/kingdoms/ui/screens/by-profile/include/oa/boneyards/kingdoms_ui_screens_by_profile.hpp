@@ -2,20 +2,37 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The War Room's profile dialogues: viewing a player's profile, editing one's
-// own, and changing the registration's password and e-mail address. They ask
-// and change profiles through the shared Boneyards service, and the
-// multiplayer screens show them.
+// own, changing the registration's password and e-mail address, and choosing a
+// side in the Crusades. They ask and change profiles through the shared
+// Boneyards service, and the multiplayer screens show them.
 #pragma once
 
+#include "oa/boneyards/screens/profile.hpp"
 #include "oa/boneyards/service.hpp"
 #include "oa/kingdoms/ui/screens_multiplayer/war_room_dialogue.hpp"
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 
 namespace oa::boneyards::kingdoms_ui_screens_by_profile {
+
+/// A player's place in the Crusades, as their profile tells it.
+struct Standing {
+    int32_t side{};                  ///< 1 honour, 2 terror, 0 for none chosen yet
+    int32_t rank{-1};                ///< -1 when the profile names none
+    std::optional<uint32_t> house{}; ///< 0 for a player in none; empty when the profile is silent
+};
+
+/// Reads a player's place in the Crusades.
+///
+/// @param fields the profile the server answered with
+[[nodiscard]] Standing read_standing(const screens::ProfileFields& fields);
+
+/// Told the side a player has changed to: 1 honour, 2 terror.
+using SideChanged = void (*)(void* context, int32_t side);
 
 /// The profile dialogues of one War Room session, in the order they opened.
 ///
@@ -64,6 +81,23 @@ class ProfileDialogues final : public oa::kingdoms::ui::screens_multiplayer::War
     /// @return false when no service is bound or nobody is logged in
     [[nodiscard]] bool edit();
 
+    /// Asks the player for a side in the Crusades, and the server for the change.
+    ///
+    /// Choosing the side the player has closes the dialogue without asking. A
+    /// player with a rank to lose is warned before the request goes out.
+    ///
+    /// @param standing the player's place now
+    /// @param changed called once the server has made the change; may be null
+    /// @param context passed to `changed`
+    /// @return false when no service is bound or nobody is logged in
+    [[nodiscard]] bool choose_side(const Standing& standing, SideChanged changed, void* context);
+
+    /// Takes the server's answer to a change of side; every other reply, and
+    /// one that comes after the dialogue has closed, is left alone.
+    ///
+    /// @param reply one of the replies the service's house_take gives
+    void take(const HouseReply& reply);
+
     /// Returns the dialogue in front, by its panel's name; empty when none is open.
     [[nodiscard]] std::string_view screen() const override;
 
@@ -92,7 +126,7 @@ class ProfileDialogues final : public oa::kingdoms::ui::screens_multiplayer::War
     /// Returns what the player is to read in a message box, once.
     [[nodiscard]] oa::kingdoms::ui::screens_multiplayer::DialogueNotice take_notice() override;
 
-    /// Goes on after the player accepts the question shown last.
+    /// Goes on after the player accepts the question, or has read the warning, shown last.
     void agree() override;
 
     /// Returns the characters an entry takes.
@@ -117,7 +151,7 @@ class ProfileDialogues final : public oa::kingdoms::ui::screens_multiplayer::War
     /// @param position steps below the top
     void scroll_to(int32_t position) override;
 
-    /// Tells whether one of the three dialogues is still open.
+    /// Tells whether one of these dialogues is still open.
     ///
     /// @param screen a panel's name
     /// @return true for a panel of another dialogue too

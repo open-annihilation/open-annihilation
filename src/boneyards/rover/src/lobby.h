@@ -167,3 +167,19 @@ void rover_note_room_global(bool known, int32_t global);
 /// @param[out] global receives the field's value when it was present
 /// @return true when the row carried global
 bool rover_take_room_global(int32_t* global);
+
+/// Notes the house of the member a room_info entry about to be handed over describes.
+///
+/// The member callback's arguments are the 3.1c table's, so the house travels beside it.
+///
+/// @param known true when the entry named a house
+/// @param house_id the house's id
+void rover_note_member_house(bool known, uint32_t house_id);
+
+/// Takes the house noted for the room member callback in progress.
+///
+/// The note is cleared either way, so a later member cannot inherit it.
+///
+/// @param[out] house_id receives the house's id when the entry named one
+/// @return true when the entry named a house
+bool rover_take_member_house(uint32_t* house_id);

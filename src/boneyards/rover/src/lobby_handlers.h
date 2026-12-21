@@ -540,11 +540,18 @@ bool rover_house_info_req(const char* type, uint32_t house_id);
 
 /// Sends set_house_member_info for one member action, under the Kingdoms profile only.
 ///
-/// @param type the action text: Accept, SetChampion or Boot
+/// @param type the action text: Accept, SetChampion, Boot or Nominate
 /// @param user_id member the action is for
 /// @param house_id house the member belongs to
 /// @return true when the record was queued
 bool rover_set_house_member_info(const char* type, uint32_t user_id, uint32_t house_id);
+
+/// Sends set_affiliation, the player's choice of a side in the Crusades, to the users service.
+/// Under a profile whose game has no houses nothing is sent.
+///
+/// @param side 1 for honour, 2 for terror; any other is refused
+/// @return true when the record was queued
+bool rover_set_affiliation(int32_t side);
 
 /// Takes the house replies and the affiliation confirmation.
 ///

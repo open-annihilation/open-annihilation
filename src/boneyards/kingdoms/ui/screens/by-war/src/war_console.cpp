@@ -21,6 +21,7 @@
 #include <cstdlib>
 #include <deque>
 #include <iterator>
+#include <map>
 #include <optional>
 #include <span>
 #include <string>
@@ -48,8 +49,9 @@ constexpr std::string_view kMetaBattlesScreen = "bymetawarbattleswindow";
 constexpr std::string_view kMetaFinderScreen = "bymetawarfinderwindow";
 constexpr std::string_view kPageScreen = "bywarplayerpagedialogue";
 constexpr std::string_view kMessageScreen = "bypagemessagedialogue";
-/// The menus of one, two and three lines.
-constexpr std::string_view kMenuScreens[] = {"rc1line", "rc2line", "rc3line"};
+/// The menus of one to four lines.
+constexpr std::string_view kMenuScreens[] = {"rc1line", "rc2line", "rc3line", "rc4line"};
+constexpr std::string_view kHostButton = "BattleAction";
 
 constexpr std::string_view kChatList = "ChatResults";
 constexpr std::string_view kPeopleList = "PeopleList";
@@ -77,6 +79,9 @@ constexpr const char* kReplyName = "<Reply to Page>";
 constexpr uint32_t kCrusadesAreas = 0x2000;
 /// The area of the gatherings everybody can enter.
 constexpr uint32_t kFirstArea = 1;
+
+/// The highest id of a house. An id over it stands for no house to invite into.
+constexpr uint32_t kLastHouse = 0xfffffff;
 
 constexpr int32_t kChatWidth = 0x130; ///< where a chat line breaks
 
@@ -212,9 +217,16 @@ struct RowMenu {
     uint32_t user{};                      ///< the person it is for, 0 for another row
     std::pair<uint32_t, uint32_t> room{}; ///< the gathering's area and id
     int32_t x{}, y{};
-    std::vector<std::string> lines{}; ///< the words of one to three lines
+    std::vector<std::string> lines{}; ///< the words of one to four lines
     /// What the locator found, when the menu is for that.
     std::optional<kingdoms_ui_screens_by_gatherings::QuickAccess> found{};
+};
+
+/// What the player asked for in the Crusades that needs a side.
+struct Errand {
+    bool hosts{};                          ///< a battle; otherwise the gathering below
+    Room gathering{};                      ///< the list can be without it
+    std::optional<std::string> password{}; ///< what the player typed for the gathering
 };
 
 /// A list's rows and the number that changes with them.
@@ -233,6 +245,7 @@ struct Rows {
 } // namespace
 
 struct WarConsole::State {
+    WarConsole* owner{}; ///< what the service's answers find; it outlives this state
     bool open{};
     bool crusades{};        ///< the Crusades' panels stand on the console
     bool crusades_wanted{}; ///< the Crusades button was pressed
@@ -272,6 +285,12 @@ struct WarConsole::State {
     std::string last_paged{};
     std::optional<Page> page{};
     std::optional<RowMenu> menu{};
+    /// The player's own place in the Crusades; empty until their profile has come.
+    std::optional<kingdoms_ui_screens_by_profile::Standing> standing{};
+    std::optional<Errand> errand{}; ///< goes on once the player has a side
+    std::map<uint32_t, uint32_t> member_houses{};
+    uint32_t invited{};            ///< the person the player was asked about last
+    std::string invite_question{}; ///< to be asked; empty once it is
     std::deque<MessageBox> messages{};
 
     int32_t rest{}; ///< the way out's picture while nothing is awaited
@@ -389,10 +408,87 @@ struct WarConsole::State {
             return;
         const Room* listed = tree.find(chosen.area, chosen.id);
         const Room& room = listed != nullptr ? *listed : chosen;
+        if (!has_side({false, room, typed_password(password)}))
+            return;
         if (room.password && password == nullptr)
             gatherings->ask_password(room);
         else
             enter(room, false, password);
+    }
+
+    static std::optional<std::string> typed_password(const char* password) {
+        return password != nullptr ? std::optional<std::string>(password) : std::nullopt;
+    }
+
+    // ---- The player's side in the Crusades ----
+
+    /// Asks the server for the player's own profile.
+    void ask_standing() {
+        const ServiceResult sent = service.request_profile(
+            service.user,
+            record.user_id,
+            [](void* context, bool ok, const screens::ProfileFields* reply) {
+                // The console can have closed, and opened as the War Room's, since.
+                State& s = *static_cast<WarConsole*>(context)->state_;
+                if (!s.open || !s.crusades)
+                    return;
+                const bool waited = !s.standing;
+                if (ok && reply != nullptr)
+                    s.standing = kingdoms_ui_screens_by_profile::read_standing(*reply);
+                if (s.standing && waited)
+                    s.run_errand();
+                else if (!s.standing)
+                    s.errand.reset();
+            },
+            nullptr,
+            owner
+        );
+        if (sent != ServiceResult::pending && sent != ServiceResult::ok)
+            errand.reset();
+    }
+
+    /// Tells whether the player may do something the Crusades want a side for.
+    /// A player without one is asked for it and goes on once the server has
+    /// taken it. While their profile has not come they are asked nothing.
+    ///
+    /// @param wanted what the player goes on with
+    bool has_side(Errand wanted) {
+        if (!crusades || (standing && standing->side != 0))
+            return true;
+        errand = std::move(wanted);
+        if (!standing)
+            ask_standing();
+        else if (!profiles->choose_side(
+                     *standing,
+                     [](void* context, int32_t side) {
+                         State& s = *static_cast<WarConsole*>(context)->state_;
+                         if (!s.open || !s.standing)
+                             return;
+                         s.standing->side = side;
+                         s.run_errand();
+                     },
+                     owner
+                 ))
+            errand.reset();
+        return false;
+    }
+
+    /// Goes on with what waited for the player's side.
+    void run_errand() {
+        const std::optional<Errand> wanted = std::exchange(errand, std::nullopt);
+        if (!wanted)
+            return;
+        if (wanted->hosts) {
+            // Hosting starts from the console, and reads nothing on it.
+            Widget panel;
+            host(panel);
+        } else
+            go_to(wanted->gathering, wanted->password ? wanted->password->c_str() : nullptr);
+    }
+
+    void host(Widget& panel) {
+        if (has_side({true}))
+            battles->press(panel, kHostButton);
     }
 
     void listed(uint32_t area, bool last) {
@@ -411,6 +507,7 @@ struct WarConsole::State {
             old->people = std::max(0, chat.player_count - 1);
         const uint32_t area = session.pending_area_id;
         title = session.pending_room_name;
+        member_houses.clear();
         session.area_id = area;
         screens::chat_enter_pending_room(&chat);
         opened_area = 0;
@@ -495,6 +592,8 @@ struct WarConsole::State {
              chat.whisper_lock_user == user ? "Whisper UnLock" : "Whisper Lock",
              screens::chat_is_silenced(&chat, user) ? "Un-Mute User" : "Mute User"}
         };
+        if (can_invite(user))
+            menu->lines.emplace_back("Invite into House");
         changed();
     }
 
@@ -606,6 +705,23 @@ struct WarConsole::State {
         }
     }
 
+    /// Tells whether the player can invite a person: from their own house, one who has none.
+    [[nodiscard]] bool can_invite(uint32_t user) const {
+        const uint32_t own = standing ? standing->house.value_or(0) : 0;
+        const auto theirs = member_houses.find(user);
+        return crusades && own != 0 && own <= kLastHouse &&
+               (theirs == member_houses.end() || theirs->second == 0);
+    }
+
+    void ask_to_invite(uint32_t user) {
+        const auto* player = screens::chat_find_player(&chat, user);
+        if (player == nullptr)
+            return;
+        invited = user;
+        invite_question =
+            kingdoms_ui_screens_by_houses::HouseDialogues::invite_question(player->name);
+    }
+
     /// Runs a line of the menu a row opens.
     void run_menu(int32_t line) {
         const RowMenu opened = *std::exchange(menu, std::nullopt);
@@ -619,6 +735,8 @@ struct WarConsole::State {
             (void)profiles->view(user);
         else if (line == 1)
             screens::chat_set_whisper_lock(&chat, user, chat.whisper_lock_user != user);
+        else if (line == 3)
+            ask_to_invite(user);
         else
             (void)screens::chat_toggle_silence(&chat, user);
     }
@@ -872,8 +990,8 @@ struct WarConsole::State {
             tab = Tab::finder;
         else if (name == "Battles")
             tab = Tab::battles;
-        else if (name == "BattleAction")
-            battles->press(panel, name);
+        else if (name == kHostButton)
+            host(panel);
         else if (name == "PageAction")
             open_page(0);
         else if (name == "GatherAction")
@@ -909,6 +1027,7 @@ void WarConsole::open(
     close();
     state_ = std::make_unique<State>();
     State& s = *state_;
+    s.owner = this;
     s.crusades = crusades;
     s.tab = on_battles ? Tab::battles : Tab::people;
     s.service = service;
@@ -919,6 +1038,8 @@ void WarConsole::open(
     s.houses = &houses;
     s.open = true;
     s.start();
+    if (crusades)
+        s.ask_standing();
 }
 
 void WarConsole::close() {
@@ -1012,6 +1133,11 @@ void WarConsole::room_member(
     state_->changed();
 }
 
+void WarConsole::member_house(uint32_t user_id, uint32_t house_id) {
+    if (state_->open)
+        state_->member_houses[user_id] = house_id;
+}
+
 void WarConsole::chat_message(uint32_t user_id, const char* text) {
     State& s = *state_;
     if (!s.open || text == nullptr || screens::chat_is_silenced(&s.chat, user_id))
@@ -1100,7 +1226,7 @@ void WarConsole::press(Widget& panel, std::string_view control) {
         s.press_console(panel, control);
         break;
     case Front::menu:
-        for (const std::string_view line : {"1", "2", "3"})
+        for (const std::string_view line : {"1", "2", "3", "4"})
             if (control == line) {
                 s.run_menu(line.front() - '1');
                 break;
@@ -1210,10 +1336,16 @@ void WarConsole::dismiss() {
 }
 
 shown::DialogueNotice WarConsole::take_notice() {
-    return {};
+    if (state_->invite_question.empty())
+        return {};
+    return {.text = std::exchange(state_->invite_question, {}), .asks = true};
 }
 
 void WarConsole::agree() {
+    State& s = *state_;
+    const uint32_t user = std::exchange(s.invited, 0);
+    if (s.open && user != 0 && s.standing)
+        s.houses->invite(user, s.standing->house.value_or(0));
 }
 
 std::size_t WarConsole::text_limit(std::string_view control) const {

@@ -6,6 +6,7 @@
 // reply reaches the game's callback through the pump. HTTP fetches run on
 // the fetch thread against a platform table that answers from memory.
 
+#include "../src/lobby.h"
 #include "../src/lobby_handlers.h"
 #include "../src/requests.h"
 #include "../src/state.h"
@@ -778,6 +779,8 @@ int32_t g_member_latency = -1;
 int32_t g_member_icon = -1;
 int32_t g_member_rank = -1;
 char g_member_allegiance[16];
+bool g_member_housed = false;
+uint32_t g_member_house = 0;
 int32_t g_chat_server = -1;
 int32_t g_chat_user = -1;
 char g_chat_text[64];
@@ -849,6 +852,7 @@ void ROVER_CALL on_member(
     g_member_icon = icon;
     g_member_rank = rank;
     snprintf(g_member_allegiance, sizeof g_member_allegiance, "%s", allegiance);
+    g_member_housed = rover_take_member_house(&g_member_house);
 }
 
 void ROVER_CALL on_chat(int32_t from_server, int32_t user, const char* text) {
@@ -1106,6 +1110,27 @@ void check_rooms() {
             g_member_latency == 1 && g_member_icon == 4 && g_member_rank == 3 &&
             strcmp(g_member_allegiance, "CORE") == 0,
         "room_info passes the member, an unknown latency as 1"
+    );
+    check(!g_member_housed, "a member whose entry names no house has none");
+    deliver(
+        "{[Rover<S:command=room_info><U:area_id=709><U:room_id=5><U:user_id=3><S:username=third>"
+        "<U:TEAM_ID=2a>]}"
+    );
+    check(
+        g_member_id == 3 && g_member_housed && g_member_house == 0x2a,
+        "room_info names the member's house beside the callback"
+    );
+    deliver(
+        "{[Rover<S:command=room_info><U:area_id=709><U:room_id=5><U:user_id=2><S:username=second>"
+        "<I:latency=7><I:icon=4><I:rank=3><S:allegiance=CORE>]}"
+    );
+    check(!g_member_housed, "a later member does not inherit the house");
+    uint32_t left_house = 0;
+    rover_note_member_house(true, 0x2a);
+    check(
+        rover_take_member_house(&left_house) && left_house == 0x2a &&
+            !rover_take_member_house(&left_house),
+        "a noted house is taken once"
     );
     deliver("{[Rover<S:command=room_list><U:area_id=709><U:room_id=5><S:name=Lobby><I:users=13>]}");
     check(
@@ -1947,6 +1972,7 @@ void check_houses() {
     // Total Annihilation has no houses: its lobby neither asks for them nor takes their replies.
     check(!rover_house_info_req("core_info", 0x2a), "TA's profile asks for no house");
     check(!rover_set_house_member_info("Accept", 0x21, 0x2a), "TA's profile changes no member");
+    check(!rover_set_affiliation(1), "TA's profile chooses no side");
     check_nothing_sent("TA's profile sends no house request");
     deliver(members);
     check(g_house_reply_calls == 0, "TA's profile takes no house reply");
@@ -1967,6 +1993,13 @@ void check_houses() {
         "set_house_member_info, as the game sends it"
     );
     check(!rover_set_house_member_info("", 0x21, 0x2a), "a member change refuses an empty type");
+    check(rover_set_affiliation(2), "set_affiliation reports true");
+    check_sent(
+        "{[UserManager<I:affiliation=2><S:command=set_affiliation>]}",
+        "set_affiliation, as the game sends it"
+    );
+    check(!rover_set_affiliation(0), "no side is not a choice");
+    check(!rover_set_affiliation(3), "a third side is not a choice");
     check_nothing_sent("a refused house request sends nothing");
 
     deliver(members);

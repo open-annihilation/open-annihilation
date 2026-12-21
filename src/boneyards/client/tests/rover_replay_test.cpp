@@ -500,7 +500,8 @@ void test_rooms() {
         "entered 1801 1 0\n"
         "entered 1801 2 3\n"
         "delay 2\n"
-        "member 1801 1 9 2 3 12 C Dan\n"
+        "member 1801 1 9 2 3 12 C Dan house 42\n"
+        "member 1801 1 11 1 3 0 A Fay\n"
         "member 1801 2 10 1 3 0 A Eve\n"
         "said 1801 1 9 hello  there\n"
     );
@@ -510,7 +511,12 @@ void test_rooms() {
         std::fprintf(stderr, "%s\n", error);
     *rover_session() = RoverSession{};
     BoneyardsService service = rover_session_service();
-    const ServiceEvents events = room_events();
+    ServiceEvents events = room_events();
+    events.member_house = [](void*, uint32_t user_id, uint32_t house_id) {
+        g_room_events.push_back(
+            "house " + std::to_string(user_id) + "," + std::to_string(house_id)
+        );
+    };
     service.set_events(service.user, &events);
     CHECK(service.activate(service.user) == ActivationResult::ok);
     g_room_events.clear();
@@ -527,7 +533,14 @@ void test_rooms() {
     pump(service, 1);
     CHECK_EVENTS({});
     pump(service, 1);
-    CHECK_EVENTS({"member 0,9,Dan,2,3,12,C", "chat 0,9,hello  there"});
+    // A member with no recorded house is reported in none, whatever the one before had.
+    CHECK_EVENTS(
+        {"member 0,9,Dan,2,3,12,C",
+         "house 9,42",
+         "member 0,11,Fay,1,3,0,A",
+         "house 11,0",
+         "chat 0,9,hello  there"}
+    );
 
     CHECK(
         service.switch_room(service.user, 1801, 2, "pw", 1801, 1, "Vault") == ServiceResult::pending
@@ -1326,6 +1339,8 @@ void test_malformed() {
         {"room 1801 1 3 1 0\n", ":1: room takes"},
         {"entered 1801 1\n", ":1: entered takes"},
         {"member 1801 1 9 2 3 12 C\n", ":1: member takes"},
+        {"member 1801 1 9 2 3 12 C Dan 42\n", ":1: member takes"},
+        {"member 1801 1 9 2 3 12 C Dan house\n", ":1: member takes"},
         {"said 1801 1 9\n", ":1: said takes"},
         {"room 1801 1 3 1 0 A|B|C|D\n", ":1: room takes"},
         {"update 0 1801 1 2 1 0 Main\n", ":1: update follows"},

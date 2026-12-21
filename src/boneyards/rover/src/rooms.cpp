@@ -37,6 +37,7 @@ constexpr char kKeyUsers[] = "users";
 constexpr char kKeyFull[] = "full";
 constexpr char kKeyNeedsPassword[] = "needs_pw";
 constexpr char kKeyGlobal[] = "global";
+constexpr char kKeyHouse[] = "TEAM_ID";
 constexpr char kKeyTag[] = "tag";
 constexpr char kKeyLatency[] = "latency";
 constexpr char kKeyRank[] = "rank";
@@ -196,6 +197,18 @@ void drop_room_global() {
     (void)rover_take_room_global(&global);
 }
 
+// Notes the member's house for the room member callback, then drops it if the callback did not.
+void report_member_house(const RoverEntry& entry) {
+    uint32_t house_id = 0;
+    const bool known = rover_entry_get_uint(entry, kKeyHouse, &house_id, 0);
+    rover_note_member_house(known, house_id);
+}
+
+void drop_member_house() {
+    uint32_t house_id = 0;
+    (void)rover_take_member_house(&house_id);
+}
+
 /// Takes a room_list row answering get_rooms and reports it; the row marked "last" ends the list
 /// and disarms the handler.
 ///
@@ -337,6 +350,7 @@ bool accept_room_info(
     rover_entry_get_string(entry, kRoverKeyAllegiance, &allegiance, kRoverNoText);
     uint32_t user_id = rover_field_uint(*user, 0);
     if (username->value_length != 0) {
+        report_member_house(entry);
         if (handler.callback) {
             handler.callback(
                 static_cast<int32_t>(change),
@@ -377,6 +391,7 @@ bool accept_room_info(
             );
             rover_release_field_bag(extra);
         }
+        drop_member_house();
     }
     return true;
 }

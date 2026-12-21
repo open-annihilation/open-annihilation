@@ -7,6 +7,7 @@
 #pragma once
 
 #include "oa/boneyards/kingdoms_warroom.hpp"
+#include "oa/boneyards/screens/profile.hpp"
 #include "oa/formats/gui.hpp"
 #include "oa/formats/hpi.hpp"
 #include "oa/kingdoms/app/multiplayer_fixture.hpp"
@@ -210,6 +211,15 @@ struct Stage {
         return found;
     }
 
+    /// The words of the menu in front.
+    [[nodiscard]] Rows menu() const {
+        Rows found;
+        for (const Widget& line : screens.controls())
+            if (line.kind == formats::gui::Kind::static_widget && !line.texts.empty())
+                found.push_back(line.texts.front().text.text);
+        return found;
+    }
+
     /// The last line of the chat, its rows joined again.
     [[nodiscard]] std::string chat() const {
         std::string all;
@@ -236,6 +246,35 @@ struct Stage {
     /// What is typed in an entry.
     [[nodiscard]] std::string typed(std::string_view entry) const {
         return at(entry).edit_text.text;
+    }
+};
+
+/// A profile's answer made of fields written here.
+struct Answer {
+    const std::vector<std::pair<std::string, std::string>>& texts;
+
+    /// Returns the fields as the service hands them over. They read this answer.
+    [[nodiscard]] screens::ProfileFields fields() {
+        screens::ProfileFields made{};
+        made.user = this;
+        made.get_string = [](void* user, const char* key, char* out, std::size_t capacity) {
+            for (const auto& [name, value] : static_cast<Answer*>(user)->texts)
+                if (name == key) {
+                    std::snprintf(out, capacity, "%s", value.c_str());
+                    return true;
+                }
+            return false;
+        };
+        made.get_int = [](void*, const char*, int32_t*) { return false; };
+        made.get_uint = [](void* user, const char* key, uint32_t* out) {
+            for (const auto& [name, value] : static_cast<Answer*>(user)->texts)
+                if (name == key) {
+                    *out = static_cast<uint32_t>(std::stoul(value));
+                    return true;
+                }
+            return false;
+        };
+        return made;
     }
 };
 

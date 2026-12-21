@@ -131,7 +131,8 @@ if(BUILD_TESTING)
         ${Python3_EXECUTABLE}
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_houses.py"
         --game $<TARGET_FILE:oa-game>
-        --replay "${CMAKE_CURRENT_SOURCE_DIR}/tests/data/kingdoms_houses.replay")
+        --replay "${CMAKE_CURRENT_SOURCE_DIR}/tests/data/kingdoms_houses.replay"
+        --no-side "${CMAKE_CURRENT_SOURCE_DIR}/tests/data/kingdoms_no_side.replay")
       if(TEST native-kingdoms-houses)
         set_tests_properties(native-kingdoms-houses PROPERTIES TIMEOUT 300)
       endif()

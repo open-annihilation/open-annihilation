@@ -12,6 +12,8 @@ progress 8 0 1 0
 dossier USER_STATUS int 4
 dossier LOGINNAME string oa_check
 dossier ALLEGIANCE string A
+# The Crusades let a player of a side host battles and enter gatherings.
+dossier CRUSADES_ALLEGIANCE int 1
 
 # area AREA ACTIVITY NAME. The last has the bit the War Room does not ask for.
 area 2 1 Tournament Halls

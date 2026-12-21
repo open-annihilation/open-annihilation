@@ -48,3 +48,7 @@ reply {[Rover<S:command=profile_updated><U:user_id=1><I:result=0>]}
 reply {[Rover<S:command=profile_updated><U:user_id=1><I:result=1>]}
 reply {[Rover<S:command=profile_updated><U:user_id=1><I:result=0>]}
 reply {[Rover<S:command=profile_updated><U:user_id=1><I:result=1>]}
+
+# The answers to the side chosen, in the order they are asked: changed, refused.
+answer set_affiliation {[Rover<S:command=set_affiliation_conf><I:result=0>]}
+answer set_affiliation {[Rover<S:command=set_affiliation_conf><I:result=1>]}

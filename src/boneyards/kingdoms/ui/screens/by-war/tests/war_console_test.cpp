@@ -520,6 +520,13 @@ struct Service {
     std::vector<std::string> calls{};
     std::vector<uint32_t> silenced{};
 
+    struct Asked {
+        oa::boneyards::ProfileCallback profile{};
+        void* context{};
+    };
+
+    std::vector<Asked> asked{}; ///< the profiles asked for, which the test answers
+
     static Service& of(void* user) { return *static_cast<Service*>(user); }
 
     [[nodiscard]] oa::boneyards::BoneyardsService table() {
@@ -551,22 +558,34 @@ struct Service {
         t.switch_room = [](void* user,
                            uint32_t area,
                            uint32_t room,
-                           const char*,
+                           const char* password,
                            uint32_t old_area,
                            uint32_t old_room,
                            const char* name) {
             of(user).calls.push_back(
                 "switch " + std::to_string(area) + " " + std::to_string(room) + " from " +
-                std::to_string(old_area) + " " + std::to_string(old_room) + " " + name
+                std::to_string(old_area) + " " + std::to_string(old_room) + " " + name +
+                (password != nullptr ? std::string(" by ") + password : "")
             );
             return ServiceResult{};
         };
         t.request_profile = [](void* user,
                                uint32_t id,
-                               oa::boneyards::ProfileCallback,
+                               oa::boneyards::ProfileCallback profile,
                                oa::boneyards::LadderCallback,
-                               void*) {
+                               void* context) {
             of(user).calls.push_back("profile " + std::to_string(id));
+            of(user).asked.push_back({profile, context});
+            return ServiceResult{};
+        };
+        t.set_affiliation = [](void* user, int32_t side) {
+            of(user).calls.push_back("side " + std::to_string(side));
+            return ServiceResult{};
+        };
+        t.set_house_member_info = [](void* user, const char* type, uint32_t id, uint32_t house) {
+            of(user).calls.push_back(
+                std::string(type) + " " + std::to_string(id) + " " + std::to_string(house)
+            );
             return ServiceResult{};
         };
         t.peoplelist_contains = [](void* user, const char*, uint32_t id) {
@@ -869,6 +888,541 @@ void check_found_crusader(oa::AssetStore& store) {
     }
 }
 
+// clang-format off
+// Reference cases, generated: set wptkprzqmj, 18 cases. Do not edit by hand.
+enum PersonMenuBuffer : int8_t { person_menu_console, person_menu_people, person_menu_person, person_menu_menu, person_menu_desktop };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct PersonMenuRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct PersonMenuCase {
+    const char* name{};
+    PersonMenuRef self{};
+    int32_t x{};
+    int32_t y{};
+    int32_t kind{};
+    PersonMenuRef clicked{};
+    PersonMenuRef console_people{};
+    uint32_t console_house{};
+    uint8_t console_crusades{};
+    uint32_t person_house{};
+    uint8_t person_silenced{};
+    uint8_t person_locked{};
+    int32_t desktop_columns{};
+    int32_t desktop_rows{};
+    PersonMenuRef open_desktop{};
+    /// Index into person_menu_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr PersonMenuCase person_menu_cases[] = {
+    {"crusades 0 house 0 theirs 0", {person_menu_console, 0}, 100, 120, 1, {person_menu_person, 0}, {person_menu_people, 0}, 0u, 0u, 0u, 0u, 0u, 640, 480, {person_menu_desktop, 0}, 0, 10},
+    {"crusades 0 house 0 theirs 2a", {person_menu_console, 0}, 100, 120, 1, {person_menu_person, 0}, {person_menu_people, 0}, 0u, 0u, 42u, 0u, 0u, 640, 480, {person_menu_desktop, 0}, 10, 10},
+    {"crusades 0 house 2a theirs 0", {person_menu_console, 0}, 100, 120, 1, {person_menu_person, 0}, {person_menu_people, 0}, 42u, 0u, 0u, 0u, 0u, 640, 480, {person_menu_desktop, 0}, 20, 10},
+    {"crusades 0 house 2a theirs 2a", {person_menu_console, 0}, 100, 120, 1, {person_menu_person, 0}, {person_menu_people, 0}, 42u, 0u, 42u, 0u, 0u, 640, 480, {person_menu_desktop, 0}, 30, 10},
+    {"crusades 1 house 0 theirs 0", {person_menu_console, 0}, 100, 120, 1, {person_menu_person, 0}, {person_menu_people, 0}, 0u, 1u, 0u, 0u, 0u, 640, 480, {person_menu_desktop, 0}, 40, 10},
+    {"crusades 1 house 0 theirs 2a", {person_menu_console, 0}, 100, 120, 1, {person_menu_person, 0}, {person_menu_people, 0}, 0u, 1u, 42u, 0u, 0u, 640, 480, {person_menu_desktop, 0}, 50, 10},
+    {"crusades 1 house 1 theirs 0", {person_menu_console, 0}, 100, 120, 1, {person_menu_person, 0}, {person_menu_people, 0}, 1u, 1u, 0u, 0u, 0u, 640, 480, {person_menu_desktop, 0}, 60, 10},
+    {"crusades 1 house 1 theirs 2a", {person_menu_console, 0}, 100, 120, 1, {person_menu_person, 0}, {person_menu_people, 0}, 1u, 1u, 42u, 0u, 0u, 640, 480, {person_menu_desktop, 0}, 70, 10},
+    {"crusades 1 house 2a theirs 0", {person_menu_console, 0}, 100, 120, 1, {person_menu_person, 0}, {person_menu_people, 0}, 42u, 1u, 0u, 0u, 0u, 640, 480, {person_menu_desktop, 0}, 80, 10},
+    {"crusades 1 house 2a theirs 2a", {person_menu_console, 0}, 100, 120, 1, {person_menu_person, 0}, {person_menu_people, 0}, 42u, 1u, 42u, 0u, 0u, 640, 480, {person_menu_desktop, 0}, 90, 10},
+    {"crusades 1 house 3000000 theirs 0", {person_menu_console, 0}, 100, 120, 1, {person_menu_person, 0}, {person_menu_people, 0}, 50331648u, 1u, 0u, 0u, 0u, 640, 480, {person_menu_desktop, 0}, 100, 10},
+    {"crusades 1 house 3000000 theirs 2a", {person_menu_console, 0}, 100, 120, 1, {person_menu_person, 0}, {person_menu_people, 0}, 50331648u, 1u, 42u, 0u, 0u, 640, 480, {person_menu_desktop, 0}, 110, 10},
+    {"crusades 1 house fffffff theirs 0", {person_menu_console, 0}, 100, 120, 1, {person_menu_person, 0}, {person_menu_people, 0}, 268435455u, 1u, 0u, 0u, 0u, 640, 480, {person_menu_desktop, 0}, 120, 10},
+    {"crusades 1 house fffffff theirs 2a", {person_menu_console, 0}, 100, 120, 1, {person_menu_person, 0}, {person_menu_people, 0}, 268435455u, 1u, 42u, 0u, 0u, 640, 480, {person_menu_desktop, 0}, 130, 10},
+    {"crusades 1 house 10000000 theirs 0", {person_menu_console, 0}, 100, 120, 1, {person_menu_person, 0}, {person_menu_people, 0}, 268435456u, 1u, 0u, 0u, 0u, 640, 480, {person_menu_desktop, 0}, 140, 10},
+    {"crusades 1 house 10000000 theirs 2a", {person_menu_console, 0}, 100, 120, 1, {person_menu_person, 0}, {person_menu_people, 0}, 268435456u, 1u, 42u, 0u, 0u, 640, 480, {person_menu_desktop, 0}, 150, 10},
+    {"crusades 1 house ffffffff theirs 0", {person_menu_console, 0}, 100, 120, 1, {person_menu_person, 0}, {person_menu_people, 0}, 4294967295u, 1u, 0u, 0u, 0u, 640, 480, {person_menu_desktop, 0}, 160, 10},
+    {"crusades 1 house ffffffff theirs 2a", {person_menu_console, 0}, 100, 120, 1, {person_menu_person, 0}, {person_menu_people, 0}, 4294967295u, 1u, 42u, 0u, 0u, 640, 480, {person_menu_desktop, 0}, 170, 10},
+};
+enum PersonMenuCalled : uint8_t { person_menu_calls_clear_text, person_menu_calls_make_room, person_menu_calls_cast, person_menu_calls_allocate, person_menu_calls_make_menu, person_menu_calls_load_panel, person_menu_calls_four_lines, person_menu_calls_three_lines };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct PersonMenuCall {
+    PersonMenuCalled called{};
+    uint8_t argument_count{};
+    PersonMenuRef arguments[10]{};
+    PersonMenuRef result{};
+};
+inline constexpr PersonMenuCall person_menu_calls[] = {
+    {person_menu_calls_clear_text, 2, {{-2, 0}, {-1, 0}}, {-1, 0}},
+    {person_menu_calls_clear_text, 2, {{-2, 0}, {-1, 0}}, {-1, 0}},
+    {person_menu_calls_cast, 5, {{person_menu_person, 0}, {-1, 0}, {-3, 0}, {-3, 0}, {-1, 0}}, {person_menu_person, 0}},
+    {person_menu_calls_make_room, 3, {{-2, 0}, {-1, 12}, {-1, 1}}, {-1, 0}},
+    {person_menu_calls_make_room, 3, {{-2, 0}, {-1, 9}, {-1, 1}}, {-1, 0}},
+    {person_menu_calls_allocate, 1, {{-1, 205}}, {person_menu_menu, 0}},
+    {person_menu_calls_make_menu, 1, {{person_menu_menu, 0}}, {-1, 0}},
+    {person_menu_calls_load_panel, 2, {{person_menu_menu, 0}, {-3, 0}}, {-1, 0}},
+    {person_menu_calls_cast, 5, {{person_menu_menu, 0}, {-1, 0}, {-3, 0}, {-3, 0}, {-1, 0}}, {person_menu_menu, 0}},
+    {person_menu_calls_three_lines, 8, {{person_menu_menu, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}}, {-1, 0}},
+    {person_menu_calls_clear_text, 2, {{-2, 0}, {-1, 0}}, {-1, 0}},
+    {person_menu_calls_clear_text, 2, {{-2, 0}, {-1, 0}}, {-1, 0}},
+    {person_menu_calls_cast, 5, {{person_menu_person, 0}, {-1, 0}, {-3, 0}, {-3, 0}, {-1, 0}}, {person_menu_person, 0}},
+    {person_menu_calls_make_room, 3, {{-2, 0}, {-1, 12}, {-1, 1}}, {-1, 0}},
+    {person_menu_calls_make_room, 3, {{-2, 0}, {-1, 9}, {-1, 1}}, {-1, 0}},
+    {person_menu_calls_allocate, 1, {{-1, 205}}, {person_menu_menu, 0}},
+    {person_menu_calls_make_menu, 1, {{person_menu_menu, 0}}, {-1, 0}},
+    {person_menu_calls_load_panel, 2, {{person_menu_menu, 0}, {-3, 0}}, {-1, 0}},
+    {person_menu_calls_cast, 5, {{person_menu_menu, 0}, {-1, 0}, {-3, 0}, {-3, 0}, {-1, 0}}, {person_menu_menu, 0}},
+    {person_menu_calls_three_lines, 8, {{person_menu_menu, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}}, {-1, 0}},
+    {person_menu_calls_clear_text, 2, {{-2, 0}, {-1, 0}}, {-1, 0}},
+    {person_menu_calls_clear_text, 2, {{-2, 0}, {-1, 0}}, {-1, 0}},
+    {person_menu_calls_cast, 5, {{person_menu_person, 0}, {-1, 0}, {-3, 0}, {-3, 0}, {-1, 0}}, {person_menu_person, 0}},
+    {person_menu_calls_make_room, 3, {{-2, 0}, {-1, 12}, {-1, 1}}, {-1, 0}},
+    {person_menu_calls_make_room, 3, {{-2, 0}, {-1, 9}, {-1, 1}}, {-1, 0}},
+    {person_menu_calls_allocate, 1, {{-1, 205}}, {person_menu_menu, 0}},
+    {person_menu_calls_make_menu, 1, {{person_menu_menu, 0}}, {-1, 0}},
+    {person_menu_calls_load_panel, 2, {{person_menu_menu, 0}, {-3, 0}}, {-1, 0}},
+    {person_menu_calls_cast, 5, {{person_menu_menu, 0}, {-1, 0}, {-3, 0}, {-3, 0}, {-1, 0}}, {person_menu_menu, 0}},
+    {person_menu_calls_three_lines, 8, {{person_menu_menu, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}}, {-1, 0}},
+    {person_menu_calls_clear_text, 2, {{-2, 0}, {-1, 0}}, {-1, 0}},
+    {person_menu_calls_clear_text, 2, {{-2, 0}, {-1, 0}}, {-1, 0}},
+    {person_menu_calls_cast, 5, {{person_menu_person, 0}, {-1, 0}, {-3, 0}, {-3, 0}, {-1, 0}}, {person_menu_person, 0}},
+    {person_menu_calls_make_room, 3, {{-2, 0}, {-1, 12}, {-1, 1}}, {-1, 0}},
+    {person_menu_calls_make_room, 3, {{-2, 0}, {-1, 9}, {-1, 1}}, {-1, 0}},
+    {person_menu_calls_allocate, 1, {{-1, 205}}, {person_menu_menu, 0}},
+    {person_menu_calls_make_menu, 1, {{person_menu_menu, 0}}, {-1, 0}},
+    {person_menu_calls_load_panel, 2, {{person_menu_menu, 0}, {-3, 0}}, {-1, 0}},
+    {person_menu_calls_cast, 5, {{person_menu_menu, 0}, {-1, 0}, {-3, 0}, {-3, 0}, {-1, 0}}, {person_menu_menu, 0}},
+    {person_menu_calls_three_lines, 8, {{person_menu_menu, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}}, {-1, 0}},
+    {person_menu_calls_clear_text, 2, {{-2, 0}, {-1, 0}}, {-1, 0}},
+    {person_menu_calls_clear_text, 2, {{-2, 0}, {-1, 0}}, {-1, 0}},
+    {person_menu_calls_cast, 5, {{person_menu_person, 0}, {-1, 0}, {-3, 0}, {-3, 0}, {-1, 0}}, {person_menu_person, 0}},
+    {person_menu_calls_make_room, 3, {{-2, 0}, {-1, 12}, {-1, 1}}, {-1, 0}},
+    {person_menu_calls_make_room, 3, {{-2, 0}, {-1, 9}, {-1, 1}}, {-1, 0}},
+    {person_menu_calls_allocate, 1, {{-1, 205}}, {person_menu_menu, 0}},
+    {person_menu_calls_make_menu, 1, {{person_menu_menu, 0}}, {-1, 0}},
+    {person_menu_calls_load_panel, 2, {{person_menu_menu, 0}, {-3, 0}}, {-1, 0}},
+    {person_menu_calls_cast, 5, {{person_menu_menu, 0}, {-1, 0}, {-3, 0}, {-3, 0}, {-1, 0}}, {person_menu_menu, 0}},
+    {person_menu_calls_three_lines, 8, {{person_menu_menu, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}}, {-1, 0}},
+    {person_menu_calls_clear_text, 2, {{-2, 0}, {-1, 0}}, {-1, 0}},
+    {person_menu_calls_clear_text, 2, {{-2, 0}, {-1, 0}}, {-1, 0}},
+    {person_menu_calls_cast, 5, {{person_menu_person, 0}, {-1, 0}, {-3, 0}, {-3, 0}, {-1, 0}}, {person_menu_person, 0}},
+    {person_menu_calls_make_room, 3, {{-2, 0}, {-1, 12}, {-1, 1}}, {-1, 0}},
+    {person_menu_calls_make_room, 3, {{-2, 0}, {-1, 9}, {-1, 1}}, {-1, 0}},
+    {person_menu_calls_allocate, 1, {{-1, 205}}, {person_menu_menu, 0}},
+    {person_menu_calls_make_menu, 1, {{person_menu_menu, 0}}, {-1, 0}},
+    {person_menu_calls_load_panel, 2, {{person_menu_menu, 0}, {-3, 0}}, {-1, 0}},
+    {person_menu_calls_cast, 5, {{person_menu_menu, 0}, {-1, 0}, {-3, 0}, {-3, 0}, {-1, 0}}, {person_menu_menu, 0}},
+    {person_menu_calls_three_lines, 8, {{person_menu_menu, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}}, {-1, 0}},
+    {person_menu_calls_clear_text, 2, {{-2, 0}, {-1, 0}}, {-1, 0}},
+    {person_menu_calls_clear_text, 2, {{-2, 0}, {-1, 0}}, {-1, 0}},
+    {person_menu_calls_cast, 5, {{person_menu_person, 0}, {-1, 0}, {-3, 0}, {-3, 0}, {-1, 0}}, {person_menu_person, 0}},
+    {person_menu_calls_make_room, 3, {{-2, 0}, {-1, 12}, {-1, 1}}, {-1, 0}},
+    {person_menu_calls_make_room, 3, {{-2, 0}, {-1, 9}, {-1, 1}}, {-1, 0}},
+    {person_menu_calls_allocate, 1, {{-1, 205}}, {person_menu_menu, 0}},
+    {person_menu_calls_make_menu, 1, {{person_menu_menu, 0}}, {-1, 0}},
+    {person_menu_calls_load_panel, 2, {{person_menu_menu, 0}, {-3, 0}}, {-1, 0}},
+    {person_menu_calls_cast, 5, {{person_menu_menu, 0}, {-1, 0}, {-3, 0}, {-3, 0}, {-1, 0}}, {person_menu_menu, 0}},
+    {person_menu_calls_four_lines, 10, {{person_menu_menu, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}}, {-1, 0}},
+    {person_menu_calls_clear_text, 2, {{-2, 0}, {-1, 0}}, {-1, 0}},
+    {person_menu_calls_clear_text, 2, {{-2, 0}, {-1, 0}}, {-1, 0}},
+    {person_menu_calls_cast, 5, {{person_menu_person, 0}, {-1, 0}, {-3, 0}, {-3, 0}, {-1, 0}}, {person_menu_person, 0}},
+    {person_menu_calls_make_room, 3, {{-2, 0}, {-1, 12}, {-1, 1}}, {-1, 0}},
+    {person_menu_calls_make_room, 3, {{-2, 0}, {-1, 9}, {-1, 1}}, {-1, 0}},
+    {person_menu_calls_allocate, 1, {{-1, 205}}, {person_menu_menu, 0}},
+    {person_menu_calls_make_menu, 1, {{person_menu_menu, 0}}, {-1, 0}},
+    {person_menu_calls_load_panel, 2, {{person_menu_menu, 0}, {-3, 0}}, {-1, 0}},
+    {person_menu_calls_cast, 5, {{person_menu_menu, 0}, {-1, 0}, {-3, 0}, {-3, 0}, {-1, 0}}, {person_menu_menu, 0}},
+    {person_menu_calls_three_lines, 8, {{person_menu_menu, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}}, {-1, 0}},
+    {person_menu_calls_clear_text, 2, {{-2, 0}, {-1, 0}}, {-1, 0}},
+    {person_menu_calls_clear_text, 2, {{-2, 0}, {-1, 0}}, {-1, 0}},
+    {person_menu_calls_cast, 5, {{person_menu_person, 0}, {-1, 0}, {-3, 0}, {-3, 0}, {-1, 0}}, {person_menu_person, 0}},
+    {person_menu_calls_make_room, 3, {{-2, 0}, {-1, 12}, {-1, 1}}, {-1, 0}},
+    {person_menu_calls_make_room, 3, {{-2, 0}, {-1, 9}, {-1, 1}}, {-1, 0}},
+    {person_menu_calls_allocate, 1, {{-1, 205}}, {person_menu_menu, 0}},
+    {person_menu_calls_make_menu, 1, {{person_menu_menu, 0}}, {-1, 0}},
+    {person_menu_calls_load_panel, 2, {{person_menu_menu, 0}, {-3, 0}}, {-1, 0}},
+    {person_menu_calls_cast, 5, {{person_menu_menu, 0}, {-1, 0}, {-3, 0}, {-3, 0}, {-1, 0}}, {person_menu_menu, 0}},
+    {person_menu_calls_four_lines, 10, {{person_menu_menu, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}}, {-1, 0}},
+    {person_menu_calls_clear_text, 2, {{-2, 0}, {-1, 0}}, {-1, 0}},
+    {person_menu_calls_clear_text, 2, {{-2, 0}, {-1, 0}}, {-1, 0}},
+    {person_menu_calls_cast, 5, {{person_menu_person, 0}, {-1, 0}, {-3, 0}, {-3, 0}, {-1, 0}}, {person_menu_person, 0}},
+    {person_menu_calls_make_room, 3, {{-2, 0}, {-1, 12}, {-1, 1}}, {-1, 0}},
+    {person_menu_calls_make_room, 3, {{-2, 0}, {-1, 9}, {-1, 1}}, {-1, 0}},
+    {person_menu_calls_allocate, 1, {{-1, 205}}, {person_menu_menu, 0}},
+    {person_menu_calls_make_menu, 1, {{person_menu_menu, 0}}, {-1, 0}},
+    {person_menu_calls_load_panel, 2, {{person_menu_menu, 0}, {-3, 0}}, {-1, 0}},
+    {person_menu_calls_cast, 5, {{person_menu_menu, 0}, {-1, 0}, {-3, 0}, {-3, 0}, {-1, 0}}, {person_menu_menu, 0}},
+    {person_menu_calls_three_lines, 8, {{person_menu_menu, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}}, {-1, 0}},
+    {person_menu_calls_clear_text, 2, {{-2, 0}, {-1, 0}}, {-1, 0}},
+    {person_menu_calls_clear_text, 2, {{-2, 0}, {-1, 0}}, {-1, 0}},
+    {person_menu_calls_cast, 5, {{person_menu_person, 0}, {-1, 0}, {-3, 0}, {-3, 0}, {-1, 0}}, {person_menu_person, 0}},
+    {person_menu_calls_make_room, 3, {{-2, 0}, {-1, 12}, {-1, 1}}, {-1, 0}},
+    {person_menu_calls_make_room, 3, {{-2, 0}, {-1, 9}, {-1, 1}}, {-1, 0}},
+    {person_menu_calls_allocate, 1, {{-1, 205}}, {person_menu_menu, 0}},
+    {person_menu_calls_make_menu, 1, {{person_menu_menu, 0}}, {-1, 0}},
+    {person_menu_calls_load_panel, 2, {{person_menu_menu, 0}, {-3, 0}}, {-1, 0}},
+    {person_menu_calls_cast, 5, {{person_menu_menu, 0}, {-1, 0}, {-3, 0}, {-3, 0}, {-1, 0}}, {person_menu_menu, 0}},
+    {person_menu_calls_four_lines, 10, {{person_menu_menu, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}}, {-1, 0}},
+    {person_menu_calls_clear_text, 2, {{-2, 0}, {-1, 0}}, {-1, 0}},
+    {person_menu_calls_clear_text, 2, {{-2, 0}, {-1, 0}}, {-1, 0}},
+    {person_menu_calls_cast, 5, {{person_menu_person, 0}, {-1, 0}, {-3, 0}, {-3, 0}, {-1, 0}}, {person_menu_person, 0}},
+    {person_menu_calls_make_room, 3, {{-2, 0}, {-1, 12}, {-1, 1}}, {-1, 0}},
+    {person_menu_calls_make_room, 3, {{-2, 0}, {-1, 9}, {-1, 1}}, {-1, 0}},
+    {person_menu_calls_allocate, 1, {{-1, 205}}, {person_menu_menu, 0}},
+    {person_menu_calls_make_menu, 1, {{person_menu_menu, 0}}, {-1, 0}},
+    {person_menu_calls_load_panel, 2, {{person_menu_menu, 0}, {-3, 0}}, {-1, 0}},
+    {person_menu_calls_cast, 5, {{person_menu_menu, 0}, {-1, 0}, {-3, 0}, {-3, 0}, {-1, 0}}, {person_menu_menu, 0}},
+    {person_menu_calls_three_lines, 8, {{person_menu_menu, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}}, {-1, 0}},
+    {person_menu_calls_clear_text, 2, {{-2, 0}, {-1, 0}}, {-1, 0}},
+    {person_menu_calls_clear_text, 2, {{-2, 0}, {-1, 0}}, {-1, 0}},
+    {person_menu_calls_cast, 5, {{person_menu_person, 0}, {-1, 0}, {-3, 0}, {-3, 0}, {-1, 0}}, {person_menu_person, 0}},
+    {person_menu_calls_make_room, 3, {{-2, 0}, {-1, 12}, {-1, 1}}, {-1, 0}},
+    {person_menu_calls_make_room, 3, {{-2, 0}, {-1, 9}, {-1, 1}}, {-1, 0}},
+    {person_menu_calls_allocate, 1, {{-1, 205}}, {person_menu_menu, 0}},
+    {person_menu_calls_make_menu, 1, {{person_menu_menu, 0}}, {-1, 0}},
+    {person_menu_calls_load_panel, 2, {{person_menu_menu, 0}, {-3, 0}}, {-1, 0}},
+    {person_menu_calls_cast, 5, {{person_menu_menu, 0}, {-1, 0}, {-3, 0}, {-3, 0}, {-1, 0}}, {person_menu_menu, 0}},
+    {person_menu_calls_four_lines, 10, {{person_menu_menu, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}}, {-1, 0}},
+    {person_menu_calls_clear_text, 2, {{-2, 0}, {-1, 0}}, {-1, 0}},
+    {person_menu_calls_clear_text, 2, {{-2, 0}, {-1, 0}}, {-1, 0}},
+    {person_menu_calls_cast, 5, {{person_menu_person, 0}, {-1, 0}, {-3, 0}, {-3, 0}, {-1, 0}}, {person_menu_person, 0}},
+    {person_menu_calls_make_room, 3, {{-2, 0}, {-1, 12}, {-1, 1}}, {-1, 0}},
+    {person_menu_calls_make_room, 3, {{-2, 0}, {-1, 9}, {-1, 1}}, {-1, 0}},
+    {person_menu_calls_allocate, 1, {{-1, 205}}, {person_menu_menu, 0}},
+    {person_menu_calls_make_menu, 1, {{person_menu_menu, 0}}, {-1, 0}},
+    {person_menu_calls_load_panel, 2, {{person_menu_menu, 0}, {-3, 0}}, {-1, 0}},
+    {person_menu_calls_cast, 5, {{person_menu_menu, 0}, {-1, 0}, {-3, 0}, {-3, 0}, {-1, 0}}, {person_menu_menu, 0}},
+    {person_menu_calls_three_lines, 8, {{person_menu_menu, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}}, {-1, 0}},
+    {person_menu_calls_clear_text, 2, {{-2, 0}, {-1, 0}}, {-1, 0}},
+    {person_menu_calls_clear_text, 2, {{-2, 0}, {-1, 0}}, {-1, 0}},
+    {person_menu_calls_cast, 5, {{person_menu_person, 0}, {-1, 0}, {-3, 0}, {-3, 0}, {-1, 0}}, {person_menu_person, 0}},
+    {person_menu_calls_make_room, 3, {{-2, 0}, {-1, 12}, {-1, 1}}, {-1, 0}},
+    {person_menu_calls_make_room, 3, {{-2, 0}, {-1, 9}, {-1, 1}}, {-1, 0}},
+    {person_menu_calls_allocate, 1, {{-1, 205}}, {person_menu_menu, 0}},
+    {person_menu_calls_make_menu, 1, {{person_menu_menu, 0}}, {-1, 0}},
+    {person_menu_calls_load_panel, 2, {{person_menu_menu, 0}, {-3, 0}}, {-1, 0}},
+    {person_menu_calls_cast, 5, {{person_menu_menu, 0}, {-1, 0}, {-3, 0}, {-3, 0}, {-1, 0}}, {person_menu_menu, 0}},
+    {person_menu_calls_three_lines, 8, {{person_menu_menu, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}}, {-1, 0}},
+    {person_menu_calls_clear_text, 2, {{-2, 0}, {-1, 0}}, {-1, 0}},
+    {person_menu_calls_clear_text, 2, {{-2, 0}, {-1, 0}}, {-1, 0}},
+    {person_menu_calls_cast, 5, {{person_menu_person, 0}, {-1, 0}, {-3, 0}, {-3, 0}, {-1, 0}}, {person_menu_person, 0}},
+    {person_menu_calls_make_room, 3, {{-2, 0}, {-1, 12}, {-1, 1}}, {-1, 0}},
+    {person_menu_calls_make_room, 3, {{-2, 0}, {-1, 9}, {-1, 1}}, {-1, 0}},
+    {person_menu_calls_allocate, 1, {{-1, 205}}, {person_menu_menu, 0}},
+    {person_menu_calls_make_menu, 1, {{person_menu_menu, 0}}, {-1, 0}},
+    {person_menu_calls_load_panel, 2, {{person_menu_menu, 0}, {-3, 0}}, {-1, 0}},
+    {person_menu_calls_cast, 5, {{person_menu_menu, 0}, {-1, 0}, {-3, 0}, {-3, 0}, {-1, 0}}, {person_menu_menu, 0}},
+    {person_menu_calls_three_lines, 8, {{person_menu_menu, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}}, {-1, 0}},
+    {person_menu_calls_clear_text, 2, {{-2, 0}, {-1, 0}}, {-1, 0}},
+    {person_menu_calls_clear_text, 2, {{-2, 0}, {-1, 0}}, {-1, 0}},
+    {person_menu_calls_cast, 5, {{person_menu_person, 0}, {-1, 0}, {-3, 0}, {-3, 0}, {-1, 0}}, {person_menu_person, 0}},
+    {person_menu_calls_make_room, 3, {{-2, 0}, {-1, 12}, {-1, 1}}, {-1, 0}},
+    {person_menu_calls_make_room, 3, {{-2, 0}, {-1, 9}, {-1, 1}}, {-1, 0}},
+    {person_menu_calls_allocate, 1, {{-1, 205}}, {person_menu_menu, 0}},
+    {person_menu_calls_make_menu, 1, {{person_menu_menu, 0}}, {-1, 0}},
+    {person_menu_calls_load_panel, 2, {{person_menu_menu, 0}, {-3, 0}}, {-1, 0}},
+    {person_menu_calls_cast, 5, {{person_menu_menu, 0}, {-1, 0}, {-3, 0}, {-3, 0}, {-1, 0}}, {person_menu_menu, 0}},
+    {person_menu_calls_three_lines, 8, {{person_menu_menu, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}}, {-1, 0}},
+    {person_menu_calls_clear_text, 2, {{-2, 0}, {-1, 0}}, {-1, 0}},
+    {person_menu_calls_clear_text, 2, {{-2, 0}, {-1, 0}}, {-1, 0}},
+    {person_menu_calls_cast, 5, {{person_menu_person, 0}, {-1, 0}, {-3, 0}, {-3, 0}, {-1, 0}}, {person_menu_person, 0}},
+    {person_menu_calls_make_room, 3, {{-2, 0}, {-1, 12}, {-1, 1}}, {-1, 0}},
+    {person_menu_calls_make_room, 3, {{-2, 0}, {-1, 9}, {-1, 1}}, {-1, 0}},
+    {person_menu_calls_allocate, 1, {{-1, 205}}, {person_menu_menu, 0}},
+    {person_menu_calls_make_menu, 1, {{person_menu_menu, 0}}, {-1, 0}},
+    {person_menu_calls_load_panel, 2, {{person_menu_menu, 0}, {-3, 0}}, {-1, 0}},
+    {person_menu_calls_cast, 5, {{person_menu_menu, 0}, {-1, 0}, {-3, 0}, {-3, 0}, {-1, 0}}, {person_menu_menu, 0}},
+    {person_menu_calls_three_lines, 8, {{person_menu_menu, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}, {-3, 0}}, {-1, 0}},
+};
+// End of reference cases wptkprzqmj.
+// clang-format on
+
+constexpr const char* kCrusadesConsole = "bymetawarconsole";
+constexpr const char* kInviteMenu = "rc4line";
+constexpr const char* kSides = "byeditaffiliationdialogue";
+constexpr const char* kPassword = "oa_by_gathering_password";
+constexpr uint32_t kKirenna = 7;
+
+/// The Crusades' war room over a service of the test's own. The player is in
+/// its gathering Anvil with Kirenna.
+struct Crusade {
+    Service service{};
+    WarConsole console{};
+    ProfileDialogues profiles{};
+    Gatherings gatherings{};
+    BattleDialogues battles{};
+    HouseDialogues houses{};
+    FrontDialogue over_battles{battles, console};
+    FrontDialogue over_gatherings{gatherings, over_battles};
+    FrontDialogue over_houses{houses, over_gatherings};
+    FrontDialogue front{profiles, over_houses};
+    oa::boneyards::BoneyardsService table = service.table();
+    Stage stage;
+
+    explicit Crusade(oa::AssetStore& store, bool crusades = true)
+        : stage(store, front, [this](uint32_t now) { console.pump(now); }) {
+        profiles.bind(&table);
+        profiles.set_player(1);
+        houses.bind(&table);
+        houses.set_player(1);
+        battles.set_crusades(crusades);
+        battles.open(table, 1);
+        open(crusades);
+        console.area_listed(1, "Halls");
+        console.room_listed(false, {1, 11, "Great Hall", 2}, false);
+        console.room_listed(false, locked_gathering(), false);
+        // The gathering the player lands in asks for no side.
+        service.calls.clear();
+        console.room_listed(false, {1, 12, "Anvil", 3}, true);
+        OA_CHECK(calls() == Rows{"join 1 12 Anvil"});
+        console.room_entered(0);
+        console.room_member(false, 1, "me", 1, 5, 1, "A");
+        console.room_member(false, kKirenna, "Kirenna", 1, 5, 1, "A");
+        stage.step(2);
+        (void)calls();
+    }
+
+    void open(bool crusades) {
+        oa::boneyards::SessionRecord record{};
+        record.user_id = 1;
+        console.set_crusades(crusades);
+        console.open(table, record, profiles, battles, gatherings, houses);
+    }
+
+    static oa::boneyards::kingdoms_ui_screens_by_gatherings::Gathering locked_gathering() {
+        oa::boneyards::kingdoms_ui_screens_by_gatherings::Gathering vault{1, 13, "Vault", 1};
+        vault.password = true;
+        return vault;
+    }
+
+    /// The requests since the last call.
+    Rows calls() { return std::exchange(service.calls, {}); }
+
+    /// Answers the last request for a profile.
+    void answer(const std::vector<std::pair<std::string, std::string>>& texts, bool ok = true) {
+        OA_CHECK(!service.asked.empty());
+        if (service.asked.empty())
+            return;
+        Answer reply{texts};
+        const auto fields = reply.fields();
+        const auto asked = service.asked.back();
+        asked.profile(asked.context, ok, &fields);
+        stage.step(2);
+    }
+
+    /// Delivers the server's answer to a choice of a side.
+    void answer_side(const char* result) {
+        oa::boneyards::HouseReply reply{};
+        std::snprintf(reply.command, sizeof reply.command, "set_affiliation_conf");
+        std::snprintf(reply.fields[0].key, sizeof reply.fields[0].key, "result");
+        std::snprintf(reply.fields[0].value, sizeof reply.fields[0].value, "%s", result);
+        reply.field_count = 1;
+        profiles.take(reply);
+        stage.step(2);
+    }
+
+    /// Presses a row of the gatherings. A row of the people is pressed first, so
+    /// that two presses in a row are never a double click.
+    void press_room(int32_t row) {
+        stage.click("People");
+        stage.click(stage.row("PeopleList", 1));
+        stage.click("Gatherings");
+        stage.click(stage.row("ChatRoomList", row));
+    }
+
+    /// Opens the menu of Kirenna, who comes first in the list.
+    void open_menu() { stage.click(stage.row("PeopleList", 0), true); }
+};
+
+/// The menu of a person offers an invitation where the recorded cases do.
+void check_invitation_menus(oa::AssetStore& store) {
+    for (const bool crusades : {false, true}) {
+        Crusade war(store, crusades);
+        OA_CHECK(war.service.asked.empty() != crusades);
+        for (const auto& c : person_menu_cases) {
+            if ((c.console_crusades != 0) != crusades)
+                continue;
+            if (crusades)
+                war.answer({{"TEAM_ID", std::to_string(c.console_house)}});
+            war.console.member_house(kKirenna, c.person_house);
+            war.open_menu();
+            bool invites = false;
+            for (uint32_t i = 0; i < c.call_count; ++i)
+                invites = invites || person_menu_calls[c.first_call + i].called ==
+                                         person_menu_calls_four_lines;
+            Rows lines{"View Profile", "Whisper Lock", "Mute User"};
+            if (invites)
+                lines.emplace_back("Invite into House");
+            const bool same = war.stage.on(invites ? kInviteMenu : kMenu) &&
+                              war.stage.menu() == lines && war.console.holds(kMenu) != invites &&
+                              war.console.holds(kInviteMenu) == invites;
+            if (!same)
+                std::fprintf(stderr, "person menu: %s\n", c.name);
+            OA_CHECK(same);
+            war.stage.key(kEscape);
+        }
+    }
+}
+
+/// The invitation is asked first, and goes out in the name of the player's house.
+void check_invitation(oa::AssetStore& store) {
+    Crusade war(store);
+    auto& stage = war.stage;
+    // Before the player's profile has come there is no house to invite into.
+    war.open_menu();
+    OA_CHECK(stage.on(kMenu));
+    stage.key(kEscape);
+    war.answer({{"TEAM_ID", "42"}, {"CRUSADES_ALLEGIANCE", "1"}});
+    for (const bool accepts : {false, true}) {
+        war.open_menu();
+        stage.click("4");
+        OA_CHECK(stage.on("okcancel"));
+        OA_CHECK(
+            stage.text("Message") ==
+            "Invite Kirenna into your House?\n\nYou will be notified when Kirenna "
+            "accepts/rejects your invitation."
+        );
+        OA_CHECK(war.calls().empty());
+        stage.click(accepts ? "Ok" : "Cancel");
+        stage.step(2);
+        OA_CHECK(stage.on(kCrusadesConsole));
+        OA_CHECK(war.calls() == (accepts ? Rows{"Nominate 7 42"} : Rows{}));
+    }
+    // The other lines of the longer menu do what those of the shorter one do.
+    war.open_menu();
+    stage.click("1");
+    OA_CHECK(stage.on(kProfile) && war.calls() == Rows{"profile 7"});
+    stage.key(kEscape);
+    war.console.member_house(kKirenna, 42);
+    war.open_menu();
+    OA_CHECK(stage.on(kMenu));
+}
+
+/// What the Crusades want a side for: the way there, and where it leads.
+struct SideErrand {
+    const char* name{};
+    void (*ask)(Crusade& war){};
+    const char* screen{};
+    Rows calls{};
+};
+
+const SideErrand kSideErrands[] = {
+    {"host",
+     [](Crusade& war) {
+         war.stage.click("Battles");
+         war.stage.click("BattleAction");
+     },
+     "bymetabattlehostdialogue",
+     {}},
+    {"gathering",
+     [](Crusade& war) { war.press_room(2); },
+     kCrusadesConsole,
+     {"switch 1 11 from 1 12 Great Hall"}},
+    {"locked gathering", [](Crusade& war) { war.press_room(3); }, kPassword, {}},
+    {"password typed",
+     [](Crusade& war) {
+         war.gatherings.ask_password(Crusade::locked_gathering());
+         war.stage.step(1);
+         OA_CHECK(war.stage.on(kPassword));
+         war.stage.screens.type("oak");
+         war.stage.click("Ok");
+     },
+     kCrusadesConsole,
+     {"switch 1 13 from 1 12 Vault by oak"}},
+};
+
+/// A battle to host and a gathering to enter wait for the player's side.
+void check_sides(oa::AssetStore& store) {
+    const std::vector<std::pair<std::string, std::string>> honour{{"CRUSADES_ALLEGIANCE", "1"}};
+    const std::vector<std::pair<std::string, std::string>> none{{"TEAM_ID", "0"}};
+    for (const auto& errand : kSideErrands) {
+        const auto check = [&](Crusade& war, std::string_view screen, const Rows& calls) {
+            const bool same = war.stage.on(screen) && war.calls() == calls;
+            if (!same)
+                std::fprintf(stderr, "a side for: %s\n", errand.name);
+            OA_CHECK(same);
+        };
+        {
+            // A player with a side is asked nothing, nor is anybody in the War Room.
+            Crusade war(store);
+            war.answer(honour);
+            errand.ask(war);
+            check(war, errand.screen, errand.calls);
+        }
+        {
+            // A profile that has not come is no missing side: it is asked for again.
+            Crusade war(store);
+            errand.ask(war);
+            check(war, kCrusadesConsole, {"profile 1"});
+            war.answer(honour);
+            check(war, errand.screen, errand.calls);
+        }
+        {
+            Crusade war(store);
+            errand.ask(war);
+            check(war, kCrusadesConsole, {"profile 1"});
+            war.answer(none);
+            check(war, kSides, {});
+            // Without a choice nothing goes on, now or later.
+            war.stage.click("Cancel");
+            check(war, kCrusadesConsole, {});
+            errand.ask(war);
+            check(war, kSides, {});
+            war.stage.click("Ok");
+            check(war, kSides, {"side 1"});
+            war.answer_side("1");
+            OA_CHECK(
+                war.stage.text("Message") == "Affiliation could not be changed.\nTry again later."
+            );
+            war.stage.click("Ok");
+            check(war, kCrusadesConsole, {});
+            errand.ask(war);
+            war.stage.click("Terror");
+            war.stage.click("Ok");
+            check(war, kSides, {"side 2"});
+            war.answer_side("0");
+            OA_CHECK(war.stage.text("Message") == "Affiliation changed successfully.");
+            war.stage.click("Ok");
+            check(war, errand.screen, errand.calls);
+        }
+    }
+
+    Crusade open_to_all(store, false);
+    kSideErrands[0].ask(open_to_all);
+    OA_CHECK(open_to_all.stage.on("bybattlehostdialogue") && open_to_all.calls().empty());
+}
+
+/// An answer to a console closed since, or opened as the War Room's, does nothing.
+void check_late_side(oa::AssetStore& store) {
+    const std::vector<std::pair<std::string, std::string>> honour{{"CRUSADES_ALLEGIANCE", "1"}};
+    const auto& enter = kSideErrands[1];
+    {
+        Crusade war(store);
+        enter.ask(war);
+        war.console.close();
+        war.answer(honour);
+        war.open(false);
+        war.answer(honour);
+        war.stage.step(2);
+        OA_CHECK(war.calls() == (Rows{"profile 1", "areas 8192 0", "list 1"}));
+    }
+    {
+        Crusade war(store);
+        war.answer({{"TEAM_ID", "0"}});
+        enter.ask(war);
+        OA_CHECK(war.stage.on(kSides));
+        war.stage.click("Ok");
+        (void)war.calls();
+        war.console.close();
+        war.answer_side("0");
+        OA_CHECK(war.calls().empty() && !war.console.is_open());
+    }
+    {
+        // A profile that could not be read ends what waited for it.
+        Crusade war(store);
+        enter.ask(war);
+        war.answer({}, false);
+        OA_CHECK(war.stage.on(kCrusadesConsole));
+        (void)war.calls();
+        war.answer(honour);
+        OA_CHECK(war.calls().empty() && war.stage.on(kCrusadesConsole));
+    }
+}
+
 /// An installation whose console screen is damaged says so once and shows no console.
 void check_damaged(const std::filesystem::path& installed) {
     const auto folder = oa::test::make_scratch_directory("oa-kingdoms-war-damaged");
@@ -941,6 +1495,10 @@ int main() {
     check_reports(store);
     check_houses_button(store);
     check_found_crusader(store);
+    check_invitation_menus(store);
+    check_invitation(store);
+    check_sides(store);
+    check_late_side(store);
     check_refused(store);
     Yard yard(store, kReplay, 16);
     check_arrival(yard);

@@ -41,6 +41,15 @@ struct RoomGlobalNote {
 
 static RoomGlobalNote g_room_global{};
 
+// The house of a room_info entry, noted before the member callback and taken by it.
+struct MemberHouseNote {
+    bool pending{};
+    bool known{};
+    uint32_t house_id{};
+};
+
+static MemberHouseNote g_member_house{};
+
 namespace {
 
 constexpr char kCommandGetCensus[] = "get_census";
@@ -614,6 +623,23 @@ bool rover_take_room_global(int32_t* global) {
     return true;
 }
 
+void rover_note_member_house(bool known, uint32_t house_id) {
+    g_member_house.pending = true;
+    g_member_house.known = known;
+    g_member_house.house_id = house_id;
+}
+
+bool rover_take_member_house(uint32_t* house_id) {
+    if (!g_member_house.pending)
+        return false;
+    g_member_house.pending = false;
+    if (!g_member_house.known)
+        return false;
+    if (house_id != nullptr)
+        *house_id = g_member_house.house_id;
+    return true;
+}
+
 void ROVER_CALL rover_locate_target(const char* name, RoverGameLocatedFn located) {
     if (!g_rover_state)
         return;
@@ -972,11 +998,16 @@ constexpr char kCommandHouseMemberInfoSetConf[] = "house_member_info_set_conf";
 constexpr char kCommandHouseInfoSetConf[] = "house_info_set_conf";
 constexpr char kCommandHouseCreatedConf[] = "house_created_conf";
 constexpr char kCommandHouseFound[] = "house_found";
+constexpr char kCommandSetAffiliation[] = "set_affiliation";
 constexpr char kCommandSetAffiliationConf[] = "set_affiliation_conf";
 
 constexpr char kKeyHouseId[] = "house_id";
 constexpr char kKeyMemberHouse[] = "houseid";
 constexpr char kKeyMember[] = "uid";
+constexpr char kKeyAffiliation[] = "affiliation";
+
+constexpr int32_t kAffiliationHonour = 1;
+constexpr int32_t kAffiliationTerror = 2;
 
 RoverHouseReplyFn g_house_reply = nullptr;
 
@@ -1018,6 +1049,20 @@ bool rover_set_house_member_info(const char* type, uint32_t user_id, uint32_t ho
         return false;
     rover_entry_set_uint(*entry, kKeyMember, user_id);
     rover_entry_set_uint(*entry, kKeyMemberHouse, house_id);
+    rover_send_to_boneyard(record);
+    return true;
+}
+
+bool rover_set_affiliation(int32_t side) {
+    if (g_rover_state == nullptr || !game_has_houses() ||
+        (side != kAffiliationHonour && side != kAffiliationTerror))
+        return false;
+    RoverRecord* record = nullptr;
+    RoverEntry* entry =
+        rover_add_request(&record, RoverService::UserManager, kCommandSetAffiliation);
+    if (entry == nullptr)
+        return false;
+    rover_entry_set_int(*entry, kKeyAffiliation, side);
     rover_send_to_boneyard(record);
     return true;
 }

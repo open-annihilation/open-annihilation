@@ -735,6 +735,8 @@ void ROVER_CALL on_room_member(
     const char* allegiance
 ) {
     const RoverSession* s = &g_session;
+    uint32_t house_id = 0;
+    (void)rover_take_member_house(&house_id);
     if (s->events.room_member != nullptr)
         s->events.room_member(
             s->events.user,
@@ -746,6 +748,8 @@ void ROVER_CALL on_room_member(
             rank,
             allegiance
         );
+    if (s->events.member_house != nullptr)
+        s->events.member_house(s->events.user, static_cast<uint32_t>(user_id), house_id);
 }
 
 void ROVER_CALL on_chat_message(int32_t no_user_id, int32_t user_id, const char* text) {
@@ -1805,6 +1809,10 @@ service_set_house_member_info(void*, const char* type, uint32_t user_id, uint32_
     return accepted(rover_set_house_member_info(type, user_id, house_id));
 }
 
+ServiceResult service_set_affiliation(void*, int32_t side) {
+    return accepted(rover_set_affiliation(side));
+}
+
 bool service_house_take(void*, HouseReply* out) {
     if (out == nullptr || g_house_reply_count == 0)
         return false;
@@ -2173,6 +2181,7 @@ BoneyardsService rover_session_service(const oa::rover::GameProfile& profile) {
     service.quickplay_take = service_quickplay_take;
     service.house_info_req = service_house_info_req;
     service.set_house_member_info = service_set_house_member_info;
+    service.set_affiliation = service_set_affiliation;
     service.house_take = service_house_take;
     service.request_territory_info = service_request_territory_info;
     service.enter_metagame = service_enter_metagame;

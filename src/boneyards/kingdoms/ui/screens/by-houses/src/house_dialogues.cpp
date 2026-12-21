@@ -7,13 +7,13 @@
 #include "oa/boneyards/kingdoms_ui_screens_by_houses.hpp"
 
 #include "houses.hpp"
+#include "oa/boneyards/kingdoms_ui_screens_by_profile.hpp"
 #include "oa/boneyards/kingdoms_ui_screens_by_profile/profile_page.hpp"
 #include "oa/boneyards/screens/profile.hpp"
 #include "oa/kingdoms/ui/gui/panel_parts.hpp"
 
 #include <algorithm>
 #include <array>
-#include <cstdlib>
 #include <iterator>
 #include <map>
 #include <optional>
@@ -296,9 +296,9 @@ struct HouseDialogues::State {
         drop_choice();
     }
 
-    void send(MemberAction action, uint32_t user_id) {
+    void send(MemberAction action, uint32_t user_id, uint32_t house_id) {
         service->set_house_member_info(
-            service->user, member_action_type(action), user_id, house.id
+            service->user, member_action_type(action), user_id, house_id
         );
     }
 
@@ -333,7 +333,7 @@ struct HouseDialogues::State {
     void settle_pending(MemberAction action) {
         for (const HouseMember& member : house.members)
             if ((member.status & member_status::pending) != 0)
-                send(action, member.user_id);
+                send(action, member.user_id, house.id);
         drop_choice();
     }
 
@@ -645,21 +645,13 @@ bool HouseDialogues::enter() {
             State& owner = *static_cast<State*>(context);
             if (!std::exchange(owner.entering, false))
                 return;
-            auto* fields = const_cast<screens::ProfileFields*>(reply);
-            uint32_t team = 0;
-            if (!fields->get_uint(fields->user, "TEAM_ID", &team))
+            const profiles::Standing standing = profiles::read_standing(*reply);
+            if (!standing.house)
                 return;
-            const auto number = [&](const char* key) {
-                std::string text;
-                profiles::read_profile_field(fields, key, text);
-                return std::atoi(text.c_str());
-            };
-            owner.may_create = number("CRUSADES_RANK") > kCreatorRank;
-            owner.waits = team == kPendingTeam;
-            if (team != 0 && !owner.waits)
-                owner.open_console(
-                    team, number("CRUSADES_ALLEGIANCE") == kHonour ? kHonour : kTerror
-                );
+            owner.may_create = standing.rank > kCreatorRank;
+            owner.waits = *standing.house == kPendingTeam;
+            if (*standing.house != 0 && !owner.waits)
+                owner.open_console(*standing.house, standing.side == kHonour ? kHonour : kTerror);
             else
                 owner.open = {kNonMember};
         },
@@ -669,12 +661,17 @@ bool HouseDialogues::enter() {
     return true;
 }
 
-void HouseDialogues::pump() {
-    State& s = *state_;
-    if (!s.service)
-        return;
-    for (HouseReply reply{}; s.service->house_take(s.service->user, &reply); reply = {})
-        s.take(reply);
+void HouseDialogues::take(const HouseReply& reply) {
+    state_->take(reply);
+}
+
+std::string HouseDialogues::invite_question(const std::string& name) {
+    return member_question(MemberAction::invite, name);
+}
+
+void HouseDialogues::invite(uint32_t user_id, uint32_t house_id) {
+    if (state_->service)
+        state_->send(MemberAction::invite, user_id, house_id);
 }
 
 std::size_t HouseDialogues::member_count() const noexcept {
@@ -758,7 +755,7 @@ void HouseDialogues::agree() {
     State& s = *state_;
     const Notice answered = std::exchange(s.answered, {});
     if (s.service && answered.action)
-        s.send(*answered.action, answered.user_id);
+        s.send(*answered.action, answered.user_id, s.house.id);
 }
 
 std::size_t HouseDialogues::text_limit(std::string_view) const {

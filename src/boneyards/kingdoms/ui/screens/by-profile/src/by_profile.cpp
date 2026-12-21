@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// What the three profile dialogues show, what their buttons send and what the
-// player is told. Each waits for the player's profile: an edit that has not
-// been filled yet, or that changes nothing, closes without sending.
+// What the profile dialogues show, what their buttons send and what the player
+// is told. The first three wait for the player's profile: an edit that has not
+// been filled yet, or that changes nothing, closes without sending. The choice
+// of a side is given the player's place by whoever opens it.
 
 #include "oa/boneyards/kingdoms_ui_screens_by_profile.hpp"
 
@@ -13,6 +14,7 @@
 #include "oa/kingdoms/ui/gui/panel_parts.hpp"
 
 #include <algorithm>
+#include <cstdlib>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -22,6 +24,7 @@ namespace {
 
 using oa::formats::gui::Widget;
 namespace shown = oa::kingdoms::ui::screens_multiplayer;
+using oa::kingdoms::ui::gui::panel::choose_radio;
 using oa::kingdoms::ui::gui::panel::find;
 using oa::kingdoms::ui::gui::panel::hide;
 using oa::kingdoms::ui::gui::panel::set_face;
@@ -30,6 +33,7 @@ using oa::kingdoms::ui::gui::panel::typed;
 constexpr std::string_view kViewScreen = "byviewprofiledialogue";
 constexpr std::string_view kEditScreen = "byprofileeditdialogue";
 constexpr std::string_view kRegistrationScreen = "byeditregistrationdialogue";
+constexpr std::string_view kSideScreen = "byeditaffiliationdialogue";
 constexpr std::string_view kPasswordEntry = "ChangePassword";
 constexpr std::string_view kAffiliation = "EditAffiliation";
 constexpr std::string_view kSlider = "HTMLSlider";
@@ -39,7 +43,15 @@ constexpr int32_t kChecked = 4;
 constexpr int32_t kUnchecked = 3;
 /// A button's faces: greyed and refusing a press, and ready for one.
 constexpr int32_t kDisabled = 0;
+constexpr int32_t kPressed = 1;
 constexpr int32_t kReady = 2;
+
+constexpr int32_t kHonour = 1;
+constexpr int32_t kTerror = 2;
+/// The lowest rank a change of side takes one away from.
+constexpr int32_t kRankToLose = 2;
+constexpr const char* kRankCost =
+    "Changing affiliations will cost you a rank. Press Ok to continue.";
 
 /// What a member of a house who wants another affiliation reads, one after
 /// the other. The last is all the game does about leaving a house.
@@ -62,7 +74,15 @@ struct Loaded {
     std::string biography{};
     std::string email{};
     bool ignores_pages{};
-    uint32_t house{}; ///< the player's house; 0 outside one
+    Standing standing{};
+};
+
+/// The choice of a side while its dialogue is open.
+struct SideChoice {
+    Standing standing{};
+    SideChanged changed{};
+    void* context{};
+    int32_t wanted{}; ///< the side Ok was pressed on
 };
 
 } // namespace
@@ -72,8 +92,9 @@ struct ProfileDialogues::State {
     std::optional<uint32_t> player{};
     std::vector<std::string_view> open{};
     std::vector<shown::DialogueNotice> notices{};
-    /// The question about the player's house that was asked last.
-    const char* house_question{};
+    /// What agree() goes on from: the question or warning given last.
+    const char* asked{};
+    SideChoice side{};
 
     PageFields fields{};
     /// The viewed profile's answer has come and is not shown yet.
@@ -101,8 +122,47 @@ struct ProfileDialogues::State {
     void tell(const char* text) { notices.push_back({text, false}); }
 
     void ask_about_house(const char* text) {
-        house_question = text;
+        asked = text;
         notices.push_back({text, true});
+    }
+
+    /// Opens the choice of a side.
+    void open_sides(const SideChoice& choice) {
+        side = choice;
+        show(kSideScreen);
+    }
+
+    /// Asks for the side chosen, once the player knows what it costs.
+    void save_side(Widget& panel) {
+        set_face(panel, "Ok", kDisabled);
+        const Widget* honour = find(panel, "Honor");
+        side.wanted = honour != nullptr && honour->state == kPressed ? kHonour : kTerror;
+        if (side.wanted == side.standing.side)
+            close(kSideScreen);
+        else if (side.standing.side == 0 || side.standing.rank < kRankToLose)
+            send_side();
+        else {
+            asked = kRankCost;
+            notices.push_back({.text = kRankCost, .goes_on = true});
+        }
+    }
+
+    void send_side() {
+        const ServiceResult sent = service->set_affiliation(service->user, side.wanted);
+        // A request that could not be sent is refused as the server would.
+        if (sent != ServiceResult::pending && sent != ServiceResult::ok)
+            settle_side(false);
+    }
+
+    /// Closes the choice of a side with what became of it.
+    void settle_side(bool done) {
+        tell(
+            done ? "Affiliation changed successfully."
+                 : "Affiliation could not be changed.\nTry again later."
+        );
+        close(kSideScreen);
+        if (done && side.changed != nullptr)
+            side.changed(side.context, side.wanted);
     }
 
     /// Opens the registration over the profile it was chosen from.
@@ -193,6 +253,21 @@ struct ProfileDialogues::State {
     }
 };
 
+Standing read_standing(const screens::ProfileFields& fields) {
+    auto* profile = const_cast<screens::ProfileFields*>(&fields);
+    const auto number = [&](const char* key, int32_t absent) {
+        std::string text;
+        read_profile_field(profile, key, text);
+        return text.empty() ? absent : std::atoi(text.c_str());
+    };
+    Standing standing;
+    standing.side = number("CRUSADES_ALLEGIANCE", standing.side);
+    standing.rank = number("CRUSADES_RANK", standing.rank);
+    if (uint32_t house = 0; fields.get_uint(fields.user, "TEAM_ID", &house))
+        standing.house = house;
+    return standing;
+}
+
 ProfileDialogues::ProfileDialogues() : state_(std::make_unique<State>()) {
 }
 
@@ -273,7 +348,7 @@ bool ProfileDialogues::edit() {
             std::string ignores;
             read_profile_field(fields, "PAGEIGNORE", ignores);
             loaded.ignores_pages = oa::base::text::iequals(ignores, "yes");
-            fields->get_uint(fields->user, "TEAM_ID", &loaded.house);
+            loaded.standing = read_standing(*reply);
             owner.edit = std::move(loaded);
             owner.edit_arrived = true;
         },
@@ -281,6 +356,20 @@ bool ProfileDialogues::edit() {
         &s
     );
     return true;
+}
+
+bool ProfileDialogues::choose_side(const Standing& standing, SideChanged changed, void* context) {
+    if (!state_->service || !state_->player)
+        return false;
+    state_->open_sides({standing, changed, context});
+    return true;
+}
+
+void ProfileDialogues::take(const HouseReply& reply) {
+    if (std::string_view(reply.command) != "set_affiliation_conf" || !state_->is_open(kSideScreen))
+        return;
+    const char* result = reply_text(reply, "result");
+    state_->settle_side(result != nullptr && std::string_view(result) == "0");
 }
 
 std::string_view ProfileDialogues::screen() const {
@@ -292,6 +381,8 @@ void ProfileDialogues::opened(Widget& panel, const oa::AssetStore& files) {
         state_->page.load(files, {});
         return;
     }
+    if (screen() == kSideScreen)
+        choose_radio(panel, "Honor");
     if (screen() != kEditScreen)
         return;
     // The filter is not offered: its box is hidden and its choice is not sent.
@@ -343,8 +434,19 @@ void ProfileDialogues::press(Widget& panel, std::string_view control) {
         dismiss();
     else if (control == "EditReg" && screen() == kEditScreen)
         s.open_registration();
-    else if (control == kAffiliation && s.edit && s.edit->house != 0)
+    else if (control == kAffiliation && s.edit && s.edit->standing.house.value_or(0) != 0)
         s.ask_about_house(kHouseMember);
+    else if (control == kAffiliation && s.edit)
+        s.open_sides(
+            {s.edit->standing,
+             [](void* context, int32_t side) {
+                 if (auto& edit = State::self(context).edit)
+                     edit->standing.side = side;
+             },
+             &s}
+        );
+    else if (control == "Ok" && screen() == kSideScreen)
+        s.save_side(panel);
     else if (control != "Okay")
         return;
     else if (screen() == kViewScreen)
@@ -371,15 +473,17 @@ shown::DialogueNotice ProfileDialogues::take_notice() {
 
 void ProfileDialogues::agree() {
     State& s = *state_;
-    if (s.house_question == kHouseMember)
+    if (s.asked == kHouseMember)
         s.ask_about_house(kLeaveHouse);
-    else if (s.house_question == kLeaveHouse)
+    else if (s.asked == kLeaveHouse)
         s.tell(kLeaveUnfinished);
+    else if (s.asked == kRankCost && s.is_open(kSideScreen))
+        s.send_side();
 }
 
 bool ProfileDialogues::holds(std::string_view screen) const {
-    const bool own =
-        screen == kViewScreen || screen == kEditScreen || screen == kRegistrationScreen;
+    const bool own = screen == kViewScreen || screen == kEditScreen ||
+                     screen == kRegistrationScreen || screen == kSideScreen;
     return !own || state_->is_open(screen);
 }
 
