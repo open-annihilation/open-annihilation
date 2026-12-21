@@ -44,6 +44,14 @@ namespace oa::kingdoms::ui::gui::panel {
 /// @param name the control's name in the screen file; nothing happens when the panel has none
 void hide(formats::gui::Widget& root, std::string_view name);
 
+/// Gives a control a face: disabled, pressed or raised, or clear or ticked.
+///
+/// @param[in,out] root the panel
+/// @param name the control's name in the screen file; nothing happens when the panel has none
+/// @param face the face's place among the control's pictures
+/// @return true when the control had another one
+bool set_face(formats::gui::Widget& root, std::string_view name, int32_t face);
+
 /// Writes a caption in the control's current state.
 ///
 /// @param[in,out] w the control

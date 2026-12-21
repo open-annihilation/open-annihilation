@@ -6,13 +6,19 @@
 
 A Rover replay logs in a Beta Tester and answers each request. The check is
 refused by a wrong password, finds a player, misses a battle, starts and stops
-a Quick Play search, and makes and views a gathering. It then draws
+a Quick Play search, and makes and views a gathering. Another run opens the
+menus of the people and battles the locator finds: a page, a profile, a
+gathering the list does not hold, whose name then stands over the console, a
+battle to view and to join, and one to watch. A Quick Play search for four
+players, a Monarch whose death ends the battle and a favourite map must send
+all three. It then draws
 the password dialogue with different words typed: words of one length must
 give the same picture, so what was typed is hidden, and a shorter word
 another. A description's first words must stand at the top of their box.
 """
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
 import sys
@@ -36,6 +42,13 @@ QUICK_PLAY = click(565, 432)
 SECOND_GATHERING = click(440, 166)
 # The menu of the first gathering, and its first line.
 VIEW = [secondary(440, 150), click(500, 162)]
+# The Quick Play card's four players and a Monarch's death that ends the battle.
+FOUR = click(448, 233)
+ENDS = click(365, 301)
+# Its favourite map, then the chooser's first map and OK.
+FAVOURITE_MAP = click(230, 202)
+FIRST_MAP = click(210, 120)
+MAP_OK = click(500, 410)
 OKAY = click(503, 376)
 CANCEL = click(142, 376)
 GAME = click(289, 255)
@@ -51,6 +64,10 @@ OPEN = [None, click(518, 300), click(450, 43), *LOG_IN, *WAIT, *WAIT, ESCAPE, No
 # The password dialogue's edit, and the picture's width.
 PASSWORD_EDIT = (242, 226, 158, 18)
 PICTURE_WIDTH = 640
+# The locator window's line with the battle of the person found, under two that take two lines each.
+BATTLE_ROW = 5
+# The gathering's name over the console.
+TITLE = (44, 98, 355, 29)
 # The creation dialogue's description: its first line, and the rows under it.
 DESCRIPTION_TOP = (314, 139, 200, 20)
 DESCRIPTION_REST = (314, 162, 200, 100)
@@ -59,6 +76,63 @@ DESCRIPTION_REST = (314, 162, 200, 100)
 def typed(word):
     """Press each letter of a lower-case word."""
     return [key(ord(letter), 4 + ord(letter) - ord("a")) for letter in word]
+
+
+def found(row, line):
+    """Open the menu of a row of the locator window and press one of its lines."""
+    x, y = 450, 149 + 17 * row
+    return [secondary(x, y), click(x + 40, y + 12 + 20 * (line - 1))]
+
+
+def quick_access(command, extra):
+    """Use the menus of what the locator finds, and ask Quick Play for a battle of one's own."""
+    def person(name):
+        return [ACTION, None, *typed(name), ENTER, *WAIT]
+
+    def with_battle(name):
+        return [*person(name), *found(0, 1), *WAIT]
+
+    steps = [
+        *OPEN, LOCATOR,
+        *person("orric"), *found(0, 3), None, ESCAPE, None, *found(0, 2), *WAIT,
+        *person("wren"), *found(0, 1), *WAIT, ESCAPE, None,
+        *with_battle("dorn"), *found(BATTLE_ROW, 1), *WAIT, ESCAPE, None,
+        *found(BATTLE_ROW, 2), None, *typed("oak"), ENTER, *WAIT,
+        *with_battle("ysolt"), *found(BATTLE_ROW, 1), *WAIT, ESCAPE, None,
+        QUICK_PLAY, None, FOUR, ENDS, FAVOURITE_MAP, None, FIRST_MAP, None, MAP_OK, None,
+        OKAY, *WAIT, CANCEL, None, ESCAPE, None, ESCAPE, *WAIT,
+    ]
+    console = "bywarconsole"
+    screens = [
+        console, "bylocatordialogue", console, "rc3line", "bywarplayerpagedialogue", console,
+        "rc3line", console,
+        "bylocatordialogue", console, "rc2line", "byviewprofiledialogue", console,
+        "bylocatordialogue", console, "rc2line", console,
+        "rc2line", "bybattleformingdialogue", console,
+        "rc2line", "oa_by_battle_password", console,
+        "bylocatordialogue", console, "rc2line", console,
+        "rc1line", "bybattleinprogressdialogue", console,
+        "oa_by_quickplay", "oa_by_quickplay_map", "oa_by_quickplay", "oa_by_quickplay_searching",
+    ]
+    check(
+        command, NAME, steps, None, extra=extra, timeout=90,
+        ordered=[
+            *(f"Multiplayer screen {screen}\n" for screen in screens),
+            "War Room: battle requested {[GameManager<S:command=quickplay_join><S:favorite=",
+            "><I:game_type=0><I:on_death=1><I:players=4><I:prefer_favorite=1>",
+            "Multiplayer screen oa_by_quickplay\n",
+            "Multiplayer screen selectgame",
+        ],
+    )
+
+
+def title_after(command, extra, line):
+    """Digest of the gathering's name after a line of a chatting person's menu."""
+    pictures = []
+    steps = [*OPEN, LOCATOR, ACTION, None, *typed("orric"), ENTER, *WAIT, *found(0, line), *WAIT,
+             *([ESCAPE, None] if line != 2 else [])]
+    check(command, NAME, steps, None, extra=extra, snapshot=True, pictures=pictures, timeout=90)
+    return region_digest(pictures[0], PICTURE_WIDTH, *TITLE)
 
 
 def main():
@@ -106,6 +180,13 @@ def main():
         ],
         timeout=90,
     )
+
+    with ThreadPoolExecutor(3) as pool:
+        menus = pool.submit(quick_access, command, extra)
+        paged, went = (pool.submit(title_after, command, extra, line) for line in (3, 2))
+        menus.result()
+        if paged.result() == went.result():
+            sys.exit(f"{NAME}: Go to leaves the name of the gathering over the console")
 
     seen = {}
     for word in ("", "nop", "nope", "wxyz"):

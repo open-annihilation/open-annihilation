@@ -60,6 +60,11 @@ void hide(Widget& root, std::string_view name) {
     }
 }
 
+bool set_face(Widget& root, std::string_view name, int32_t face) {
+    Widget* w = find(root, name);
+    return w != nullptr && std::exchange(w->state, face) != face;
+}
+
 void caption(Widget& w, std::string_view text, std::optional<int32_t> alignment) {
     if (w.state < 0 || w.state >= formats::gui::limit::states)
         return;

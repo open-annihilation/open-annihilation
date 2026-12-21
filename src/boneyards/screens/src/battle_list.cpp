@@ -219,17 +219,16 @@ void file_battle(BattleList* list, uint32_t area_id, int32_t battle) {
     }
 }
 
-/// Makes the record of a battle first reported and files it under its game mode.
+/// Makes a battle's record, which no category lists.
 ///
-/// @param[in,out] list battle list
-/// @param area_id the session's current area
-/// @param game_id battle id
-/// @param type game mode id
 /// The records grow as needed; the index of a free slot is reused.
 ///
+/// @param[in,out] list battle list
+/// @param game_id battle id
+/// @param type game mode id
 /// @return the record's index, or kNoBattle when the list holds kMaxBattles records or
 ///     cannot grow
-int32_t create_battle(BattleList* list, uint32_t area_id, const char* game_id, int32_t type) {
+int32_t make_battle(BattleList* list, const char* game_id, int32_t type) {
     std::size_t slot = 0;
     while (slot < list->battle_slots && list->battles[slot].used)
         ++slot;
@@ -238,7 +237,6 @@ int32_t create_battle(BattleList* list, uint32_t area_id, const char* game_id, i
         return kNoBattle;
     list->battles = static_cast<BattleEntry*>(items);
     battle_entry_init(&list->battles[slot], game_id, type);
-    file_battle(list, area_id, static_cast<int32_t>(slot));
     return static_cast<int32_t>(slot);
 }
 
@@ -288,6 +286,29 @@ void close_battle_panel(BattleList* list, bool* visible, int32_t* panel_battle) 
 void request_intel(const BattleList* list, const BattleEntry* b) {
     set_activity(list, true);
     settle(list, list->service->get_battle(list->service->user, b->area_id, b->game_id));
+}
+
+/// Asks for a battle's intel and shows it on the panel of its state.
+///
+/// @param[in,out] list battle list
+/// @param battle record index; a free slot does nothing
+void open_battle(BattleList* list, int32_t battle) {
+    const BattleEntry* b = entry_at(list, battle);
+    if (b == nullptr)
+        return;
+    request_intel(list, b);
+    switch (b->forming) {
+    case kInProgress:
+        battle_list_close_panels(list);
+        battle_list_hold(list, BattlePanel::scoreboard, battle);
+        break;
+    case kForming:
+        battle_list_close_panels(list);
+        battle_list_hold(list, BattlePanel::join, battle);
+        break;
+    default:
+        break;
+    }
 }
 
 /// Closes or swaps the single list's panels as a battle's row asks.
@@ -470,6 +491,29 @@ void battle_list_hold(BattleList* list, BattlePanel panel, int32_t battle) {
     }
 }
 
+int32_t battle_list_show(BattleList* list, const GameLocateReport& report) {
+    // Closed first: the battle a panel shows can go with it.
+    battle_list_close_panels(list);
+    int32_t battle = battle_list_find(list, report.game_id);
+    if (battle == kNoBattle) {
+        battle = make_battle(list, report.game_id, report.type);
+        if (battle == kNoBattle)
+            return kNoBattle;
+        BattleEntry* b = &list->battles[battle];
+        b->area_id = report.area_id;
+        b->has_password = report.pass_required ? 1 : 0;
+        battle_entry_set_info(
+            b,
+            report.name,
+            report.forming ? kForming : kInProgress,
+            b->host_code,
+            list->rules.name_characters
+        );
+    }
+    open_battle(list, battle);
+    return battle;
+}
+
 void battle_list_close_panel(BattleList* list, BattlePanel panel) {
     switch (panel) {
     case BattlePanel::host:
@@ -515,22 +559,7 @@ void battle_list_on_control(BattleList* list, BattleControl control, std::size_t
         list->categories[r.category].expanded = !list->categories[r.category].expanded;
         return;
     }
-    const BattleEntry* b = entry_at(list, r.battle);
-    if (b == nullptr)
-        return;
-    request_intel(list, b);
-    switch (b->forming) {
-    case kInProgress:
-        battle_list_close_panels(list);
-        battle_list_hold(list, BattlePanel::scoreboard, r.battle);
-        break;
-    case kForming:
-        battle_list_close_panels(list);
-        battle_list_hold(list, BattlePanel::join, r.battle);
-        break;
-    default:
-        break;
-    }
+    open_battle(list, r.battle);
 }
 
 void battle_list_on_done(BattleList* list) {
@@ -552,11 +581,13 @@ void battle_list_on_battle_info(
     list->rows_dirty = true;
     if (change == kChangeAdded) {
         if (battle == kNoBattle)
-            battle = create_battle(list, area_id, game_id, type);
-        else if (list->battles[battle].area_id != area_id)
-            file_battle(list, area_id, battle);
+            battle = make_battle(list, game_id, type);
         if (battle == kNoBattle)
             return;
+        // One shown from a search is in its area without being listed.
+        if (const BattleEntry& b = list->battles[battle];
+            b.area_id != area_id || b.category == kNoBattleCategory)
+            file_battle(list, area_id, battle);
         battle_entry_set_info(
             &list->battles[battle], name, forming, host_code, list->rules.name_characters
         );

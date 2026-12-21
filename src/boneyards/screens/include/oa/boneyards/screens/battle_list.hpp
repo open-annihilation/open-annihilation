@@ -284,6 +284,18 @@ void battle_list_request_intel(BattleList* list, int32_t battle);
 /// @param battle record index
 void battle_list_hold(BattleList* list, BattlePanel panel, int32_t battle);
 
+/// Shows a battle a search found, which can be in another area than the list's.
+///
+/// It opens as a battle's row does: its intel is asked for, and it is on the
+/// Join summary while forming and on the Scoreboard while in progress. One the
+/// list does not have gets a record of its own area, which no category lists
+/// and which goes with its panel.
+///
+/// @param[in,out] list battle list
+/// @param report the search's answer
+/// @return the record's index, or kNoBattle when no record could be made
+int32_t battle_list_show(BattleList* list, const GameLocateReport& report);
+
 /// Closes one panel; the Join summary and the Scoreboard let go of their records.
 ///
 /// @param[in,out] list battle list

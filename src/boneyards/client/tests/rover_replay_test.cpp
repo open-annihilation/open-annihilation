@@ -462,6 +462,7 @@ void test_locate() {
     if (located.size() == 1) {
         const LocateReport& r = located[0];
         CHECK(r.status == 3 && std::strcmp(r.user_name, "Fighter") == 0);
+        CHECK(r.user_id == 20);
         CHECK(r.area_id == 1801 && r.room_id == 5 && r.pass_required == 1);
         CHECK(std::strcmp(r.game_id, "4f1c2d3e") == 0);
         CHECK(std::strcmp(r.game_name, "Duel at dawn") == 0);

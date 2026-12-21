@@ -967,6 +967,85 @@ void war_room_wrapped_list(oa::AssetStore& store) {
     OA_CHECK(screens.pointer(x, y, false) == Action::none && dialogue.chosen == -1);
 }
 
+/// A dialogue that notes the rows the secondary button was pressed on.
+struct MenuDialogue final : NamedDialogue {
+    std::vector<int32_t> menus{};
+
+    void press_row(
+        oa::formats::gui::Widget& panel, std::string_view control, const mp::DialogueRowPress& press
+    ) override {
+        if (press.secondary)
+            menus.push_back(press.row);
+        else
+            NamedDialogue::press_row(panel, control, press);
+    }
+};
+
+/// Wrapped words take the secondary button only where their dialogue has menus,
+/// and every line of a row is that row. The primary button and the keys choose nothing.
+void war_room_wrapped_menus(oa::AssetStore& store) {
+    MenuDialogue dialogue;
+    auto session = settings();
+    session.context = &dialogue;
+    session.war_room_dialogue = [](void* context) -> mp::WarRoomDialogue* {
+        return static_cast<MenuDialogue*>(context);
+    };
+    app::fixture::bind_chat_font(session, store);
+    Screens screens(store, session);
+    OA_CHECK(click(screens, "Boneyards") == Action::online);
+    const std::vector<mp::DialogueRow> rows{
+        {"Vera"},
+        {"This person is chatting with the others in the hall of the War Room."},
+        {"Orric"}
+    };
+    dialogue.name = "bywarconsole";
+    dialogue.over = {"bywarconsole", "bywarfinderwindow"};
+    dialogue.list = {"List", mp::DialogueRows::wrapped, rows, 1};
+    OA_CHECK(screens.update() && screens.current() == "bywarconsole");
+    const auto box = [&]() -> const auto& { return screens.controls()[index_of(screens, "List")]; };
+    const auto lines = box().children.size();
+    OA_CHECK(lines > rows.size());
+    const auto press_all = [&](bool secondary) {
+        for (std::size_t i = 0; i < lines; ++i) {
+            const int x = box().children[i].x + 2, y = box().children[i].y + 2;
+            OA_CHECK(screens.pointer(x, y, true, secondary) == Action::none);
+            OA_CHECK(screens.pointer(x, y, false, secondary) == Action::none);
+        }
+    };
+    press_all(true);
+    OA_CHECK(dialogue.menus.empty());
+    dialogue.list.menus = true;
+    press_all(false);
+    OA_CHECK(screens.key(0x40000051) == Action::none);
+    OA_CHECK(dialogue.menus.empty() && dialogue.chosen == -1 && box().selection == -1);
+    press_all(true);
+    std::vector<int32_t> wanted(lines, 1);
+    wanted.front() = 0;
+    wanted.back() = 2;
+    OA_CHECK(dialogue.menus == wanted && dialogue.chosen == -1 && box().selection == -1);
+}
+
+/// A list of lines keeps every one of them, past the rows a list keeps by itself.
+void war_room_long_list(oa::AssetStore& store) {
+    NamedDialogue dialogue;
+    auto session = settings();
+    session.context = &dialogue;
+    session.war_room_dialogue = [](void* context) -> mp::WarRoomDialogue* {
+        return static_cast<NamedDialogue*>(context);
+    };
+    Screens screens(store, session);
+    OA_CHECK(click(screens, "Boneyards") == Action::online);
+    std::vector<mp::DialogueRow> rows;
+    for (int i = 0; i < 520; ++i)
+        rows.push_back({"Isle " + std::to_string(i)});
+    dialogue.name = "oa_by_quickplay_map";
+    dialogue.list = {"MapList", mp::DialogueRows::lines, rows, 1};
+    OA_CHECK(screens.update() && screens.current() == "oa_by_quickplay_map");
+    const auto& box = screens.controls()[index_of(screens, "MapList")];
+    OA_CHECK(box.item_count == 520 && box.selection == 0);
+    OA_CHECK(box.children.front().texts.front().text.text == "Isle 0");
+}
+
 /// A panel's help names its buttons for Enter and Escape. One it does not have
 /// leaves the usual button, and a file that holds no single panel does not open.
 void war_room_panel_files(oa::AssetStore& installed) {
@@ -4221,6 +4300,8 @@ int main(int argc, char** argv) {
         war_room_dialogues(store);
         war_room_lists(store);
         war_room_map_input(store);
+        war_room_wrapped_menus(store);
+        war_room_long_list(store);
         war_room_wrapped_list(store);
         war_room_panel_files(store);
         entry_lengths(store);

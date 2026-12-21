@@ -241,6 +241,8 @@ void quickplay_init(QuickPlay* play) {
     play->side = QuickPlaySide::either;
     play->prefer_favorite = true;
     copy_text(play->favorite, sizeof play->favorite, kDefaultMap);
+    play->players = 0;
+    play->on_death = 0;
     play->requests_sent = 0;
     stop_search(play);
     quickplay_set_place(play, false, 0, 'U');
@@ -434,6 +436,8 @@ void quickplay_query(
     out->prefer_favorite = play->prefer_favorite ? 1 : 0;
     if (play->prefer_favorite)
         copy_text(out->favorite, sizeof out->favorite, play->favorite);
+    out->players = play->players;
+    out->on_death = play->on_death;
     out->area_id = area_id;
     out->area_known = area_known;
 }

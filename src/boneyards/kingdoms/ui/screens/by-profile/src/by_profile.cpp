@@ -24,6 +24,7 @@ using oa::formats::gui::Widget;
 namespace shown = oa::kingdoms::ui::screens_multiplayer;
 using oa::kingdoms::ui::gui::panel::find;
 using oa::kingdoms::ui::gui::panel::hide;
+using oa::kingdoms::ui::gui::panel::set_face;
 using oa::kingdoms::ui::gui::panel::typed;
 
 constexpr std::string_view kViewScreen = "byviewprofiledialogue";
@@ -53,11 +54,6 @@ constexpr const char* kLeaveUnfinished =
 void fill_entry(Widget& panel, std::string_view name, const std::string& text) {
     if (Widget* control = find(panel, name))
         control->edit_text = {static_cast<int32_t>(text.size()), text};
-}
-
-void set_face(Widget& panel, std::string_view name, int32_t face) {
-    if (Widget* control = find(panel, name))
-        control->state = face;
 }
 
 /// An edit dialogue's fields as the server last gave them.

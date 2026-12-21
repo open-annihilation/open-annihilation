@@ -37,6 +37,8 @@ struct Service {
     OfflineServiceState people{};
     BoneyardsService table = boneyards_offline_service(&people);
     std::vector<std::string> sent{};
+    LocateCallback person{};
+    void* person_context{};
     GameLocateCallback battle{};
     void* battle_context{};
     ServiceResult join{ServiceResult::ok};
@@ -57,6 +59,11 @@ struct Player {
         // The offline service keeps its own state; only these calls use the player.
         static Player* active{};
         active = this;
+        table.locate_user = [](void*, const char*, LocateCallback answer, void* context) {
+            active->service.person = answer;
+            active->service.person_context = context;
+            return ServiceResult::pending;
+        };
         table.locate_game = [](void*, const char*, GameLocateCallback answer, void* context) {
             active->service.battle = answer;
             active->service.battle_context = context;
@@ -92,13 +99,12 @@ struct Player {
         kingdoms_ui_screens_by_gatherings::set_gathering_rules(rules);
         chat->rules = &rules;
         dialogues.begin(
-            table,
-            {chat.get(), this, [](void*, uint32_t area, uint32_t room, const char* password) {
-                 active->service.sent.push_back(
-                     std::to_string(area) + "/" + std::to_string(room) + " " +
-                     (password != nullptr ? password : "asks")
-                 );
-             }}
+            table, {chat.get(), this, [](void*, const Gathering& room, const char* password) {
+                        active->service.sent.push_back(
+                            std::to_string(room.area) + "/" + std::to_string(room.id) + " " +
+                            (password != nullptr ? password : "asks")
+                        );
+                    }}
         );
         OA_CHECK(dialogues.open() && dialogues.screen().empty());
     }
@@ -199,6 +205,55 @@ void check_battle_search() {
     OA_CHECK(player.dialogues.screen().empty());
 }
 
+/// The answer about a person's battle goes with that person's rows: one that
+/// comes after another search, or after the session, changes nothing.
+void check_named_battle() {
+    Player player;
+    const auto find_person = [&] {
+        player.dialogues.locate();
+        player.press("Player");
+        player.type("Name", "dorn");
+        player.press("Ok");
+        LocateReport report{};
+        report.status = static_cast<int32_t>(LocateStatus::in_battle);
+        std::snprintf(report.user_name, sizeof report.user_name, "dorn");
+        std::snprintf(report.game_name, sizeof report.game_name, "Lake Siege");
+        player.service.person(player.service.person_context, &report);
+    };
+    GameLocateReport battle{};
+    std::snprintf(battle.name, sizeof battle.name, "Lake Siege");
+    std::snprintf(battle.game_id, sizeof battle.game_id, "lake1");
+    battle.last = true;
+    const auto answer = [&] { player.service.battle(player.service.battle_context, &battle); };
+
+    find_person();
+    const auto alone = player.rows("List");
+    OA_CHECK(player.dialogues.quick_access(0) && !player.dialogues.quick_access(1));
+    player.dialogues.find_named("Lake Siege");
+    OA_CHECK(player.rows("List") == alone);
+    answer();
+    OA_CHECK(player.rows("List").size() == alone.size() + 1);
+    OA_CHECK(player.dialogues.quick_access(static_cast<int32_t>(alone.size())));
+    // The search is over, so a second answer is nobody's.
+    answer();
+    OA_CHECK(player.rows("List").size() == alone.size() + 1);
+
+    player.dialogues.find_named("Lake Siege");
+    find_person();
+    answer();
+    OA_CHECK(player.rows("List") == alone);
+    player.dialogues.find_named("Lake Siege");
+    player.dialogues.locate();
+    OA_CHECK(!player.dialogues.quick_access(0));
+    answer();
+    OA_CHECK(!player.dialogues.quick_access(0) && player.rows("List").size() == 1);
+
+    player.dialogues.find_named("Lake Siege");
+    player.dialogues.end();
+    answer();
+    OA_CHECK(player.dialogues.lists().empty() && !player.dialogues.quick_access(0));
+}
+
 /// An answer that comes after the session ended changes nothing.
 void check_late_battle() {
     Player player;
@@ -284,6 +339,7 @@ int main() {
     check_creation();
     check_entry();
     check_battle_search();
+    check_named_battle();
     check_late_battle();
     check_unanswered_search();
     check_quick_play(scratch);

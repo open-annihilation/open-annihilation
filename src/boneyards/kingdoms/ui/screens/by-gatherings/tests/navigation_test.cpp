@@ -10,14 +10,18 @@
 #include "oa/boneyards/rover_replay.hpp"
 #include "oa/kingdoms/app/multiplayer_fixture.hpp"
 #include "oa/kingdoms/ui/screens_multiplayer.hpp"
+#include "oa/kingdoms/ui/screens_skirmish.hpp"
+#include "oa/kingdoms/ui/screens_skirmish/preview.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/game_data.hpp"
 
 #include <algorithm>
 #include <cstring>
 #include <iostream>
+#include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -325,6 +329,8 @@ struct Visit {
         config.replay_file = kReplay;
         std::string error;
         OA_CHECK(session.configure(config, &error));
+        if (!error.empty())
+            std::cerr << error << '\n';
         OA_CHECK(session.open(&error));
         // The login the player makes on the login console.
         OA_CHECK(
@@ -397,6 +403,41 @@ struct Visit {
         click(line);
     }
 
+    /// Finds a person or a battle, and returns the locator window's words.
+    std::string search(bool battle, std::string_view text) {
+        click("ActionButton");
+        click(battle ? "Game" : "Player");
+        OA_CHECK(state("Game") == (battle ? 1 : 2));
+        click("Name");
+        type(text);
+        click("Ok");
+        wait();
+        OA_CHECK(on("bywarconsole"));
+        return rows("List");
+    }
+
+    /// Opens the menu of a line of the locator window.
+    ///
+    /// @param words the line's words
+    /// @return the menu's lines from the first down; none when none opened
+    [[nodiscard]] std::vector<std::string> found_menu(std::string_view words) {
+        const auto& shown = at("List").children;
+        const auto line = std::ranges::find_if(shown, [&](const Widget& cell) {
+            return cell.texts.front().text.text == words;
+        });
+        OA_CHECK(line != shown.end());
+        if (line != shown.end())
+            click_at(line->x + 20, line->y + 5, true);
+        std::vector<std::string> lines;
+        if (screens.current() == "bywarconsole")
+            return lines;
+        for (const Widget& w : screens.controls())
+            if (!w.texts.empty() && !w.texts.front().text.text.empty())
+                lines.push_back(w.texts.front().text.text);
+        OA_CHECK(on("rc" + std::to_string(lines.size()) + "line"));
+        return lines;
+    }
+
     void key(int32_t code) {
         OA_CHECK(screens.key(code) == mp::Action::none);
         static_cast<void>(screens.update());
@@ -438,6 +479,16 @@ struct Visit {
                 *last = one;
             }
         return count;
+    }
+
+    /// Returns the last record sent that holds a text.
+    [[nodiscard]] static std::string last_record(const char* text) {
+        std::string last;
+        ReplaySent one{};
+        for (std::size_t i = 0; rover_replay_sent(i, &one); ++i)
+            if (one.request == ReplayRequest::record && std::strstr(one.text, text) != nullptr)
+                last = one.text;
+        return last;
     }
 
     /// Counts the records sent that hold a text.
@@ -601,15 +652,7 @@ void check_locator(Visit& visit) {
     OA_CHECK(visit.on("bywarconsole"));
 
     const auto search = [&](bool battle, std::string_view text) {
-        visit.click("ActionButton");
-        visit.click(battle ? "Game" : "Player");
-        OA_CHECK(visit.state("Game") == (battle ? 1 : 2));
-        visit.click("Name");
-        visit.type(text);
-        visit.click("Ok");
-        visit.wait();
-        OA_CHECK(visit.on("bywarconsole"));
-        return visit.rows("List");
+        return visit.search(battle, text);
     };
     OA_CHECK(
         search(false, "vera") == "vera This person is chatting. Area: Veruna Coast Gathering: "
@@ -632,7 +675,118 @@ void check_locator(Visit& visit) {
     visit.click("Gatherings");
 }
 
-void check_quick_play(Visit& visit) {
+/// The favourite map: the installed maps, each with its words and picture, and
+/// what the card keeps of the choice.
+void check_favourite_map(Visit& visit, const oa::AssetStore& files) {
+    namespace skirmish = oa::kingdoms::ui::screens_skirmish;
+    const auto names = skirmish::map_names(files, true);
+    OA_CHECK(names.size() > 2);
+    if (names.size() < 3)
+        return;
+    const auto letters = [](std::string text) {
+        std::erase_if(text, [](char c) { return c == ' ' || c == '\n' || c == '\r'; });
+        return text;
+    };
+    const auto chosen = [&] { return visit.at("MapList").selection; };
+    // Tells whether a map's own words and picture show, or neither for any map.
+    const auto shows = [&](const std::string& name) {
+        skirmish::Preview preview;
+        if (!name.empty())
+            preview.read(files, name, nullptr);
+        if (letters(visit.rows("MapInfo")) != letters(preview.description))
+            return false;
+        const auto pictures = visit.session.dialogue().pictures();
+        if (name.empty())
+            return pictures.empty();
+        Widget box;
+        box.width = box.height = 128;
+        oa::kingdoms::present::surface::Frame frame(box.width, box.height);
+        preview.draw(frame, box);
+        return pictures.size() == 1 && pictures[0].control == "MapView" &&
+               std::ranges::equal(
+                   pictures[0].samples,
+                   std::span<const uint16_t>(
+                       frame.pixels(), static_cast<std::size_t>(frame.pixel_count())
+                   )
+               );
+    };
+
+    OA_CHECK(visit.caption("FavouriteMapText") == "Any map");
+    visit.click("FavouriteMap");
+    OA_CHECK(visit.on("oa_by_quickplay_map"));
+    std::string all = "Any map";
+    for (const auto& name : names)
+        all += " " + name;
+    OA_CHECK(visit.rows("MapList") == all);
+    OA_CHECK(chosen() == 0 && shows({}) && visit.at("MapName").width == 0);
+    visit.click_row("MapList", 1);
+    OA_CHECK(chosen() == 1 && shows(names[0]));
+    visit.key(kDown);
+    OA_CHECK(chosen() == 2 && shows(names[1]) && !shows(names[0]));
+    visit.click("OK");
+    OA_CHECK(visit.on("oa_by_quickplay") && visit.caption("FavouriteMapText") == names[1]);
+
+    // Cancel and Escape keep the card's map, which the list opens at.
+    for (const bool escape : {false, true}) {
+        visit.click("FavouriteMap");
+        OA_CHECK(chosen() == 2 && shows(names[1]));
+        visit.key(kDown);
+        OA_CHECK(chosen() == 3);
+        if (escape)
+            visit.key(kEscape);
+        else
+            visit.click("Cancel");
+        OA_CHECK(visit.on("oa_by_quickplay") && visit.caption("FavouriteMapText") == names[1]);
+    }
+}
+
+/// Every number of players and both ends of a Monarch go out with the search,
+/// with the numbers a hosted battle sends, and so does the favourite map.
+void check_quick_play_requests(Visit& visit, const std::string& favourite) {
+    const auto search = [&] {
+        visit.click("Okay");
+        visit.wait();
+        OA_CHECK(visit.on("oa_by_quickplay_searching"));
+        const std::string record = Visit::last_record("command=quickplay_join");
+        visit.click("Cancel");
+        visit.wait();
+        OA_CHECK(visit.on("oa_by_quickplay"));
+        return record;
+    };
+    const auto has = [](const std::string& record, const std::string& field) {
+        if (record.find(field) == std::string::npos)
+            std::cerr << "no " << field << " in " << record << '\n';
+        return record.find(field) != std::string::npos;
+    };
+    const std::pair<const char*, const char*> players[] = {
+        {"Two", "<I:players=2>"},
+        {"Three", "<I:players=3>"},
+        {"Four", "<I:players=4>"},
+        {"ThreePlus", "<I:players=1>"}
+    };
+    const std::pair<const char*, const char*> deaths[] = {
+        {"Ends", "<I:on_death=1>"}, {"Continues", "<I:on_death=2>"}
+    };
+    for (const auto& [count, count_field] : players)
+        for (const auto& [death, death_field] : deaths) {
+            visit.click(count);
+            visit.click(death);
+            const std::string record = search();
+            OA_CHECK(has(record, count_field) && has(record, death_field));
+            OA_CHECK(has(record, "<I:prefer_favorite=1>"));
+            OA_CHECK(has(record, "<S:favorite=" + favourite + ">"));
+        }
+    visit.click("FavouriteMap");
+    visit.click_row("MapList", 0);
+    visit.click("OK");
+    OA_CHECK(visit.caption("FavouriteMapText") == "Any map");
+    const std::string record = search();
+    OA_CHECK(
+        has(record, "<I:prefer_favorite=0>") && record.find("favorite=" + favourite) == record.npos
+    );
+}
+
+void check_quick_play(Visit& visit, const oa::AssetStore& files) {
     visit.click("Quickplay");
     OA_CHECK(visit.on("oa_by_quickplay"));
     OA_CHECK(visit.rows("GameType") == "For Fun Duel Winner Takes All Clash of Nations");
@@ -641,10 +795,10 @@ void check_quick_play(Visit& visit) {
         OA_CHECK(visit.caption("SideText") == side);
         visit.click("Side");
     }
-    OA_CHECK(visit.caption("FavouriteMapText") == "Any map");
-    visit.click("FavouriteMap");
-    OA_CHECK(visit.on("ok") && visit.screens.notice() == "Choosing a map is not implemented.");
-    visit.key(kEnter);
+    // The card opens as a battle's own dialogue asks: two players, and a Monarch's death goes on.
+    OA_CHECK(
+        visit.state("Novice") == 1 && visit.state("Two") == 1 && visit.state("Continues") == 1
+    );
     const std::vector<std::vector<const char*>> groups{
         {"Expert", "Novice", "Seasoned"},
         {"Three", "Four", "Two", "ThreePlus"},
@@ -688,6 +842,8 @@ void check_quick_play(Visit& visit) {
     visit.wait();
     OA_CHECK(visit.records("command=quickplay_cancel") == 1);
     OA_CHECK(visit.on("oa_by_quickplay"));
+    check_favourite_map(visit, files);
+    check_quick_play_requests(visit, visit.caption("FavouriteMapText"));
     visit.key(kEscape);
     OA_CHECK(visit.on("bywarconsole"));
 }
@@ -756,6 +912,132 @@ void check_create(Visit& visit, const oa::AssetStore& files) {
     visit.key(kEscape);
 }
 
+/// The menus of the people and the battles the locator finds, and what each line does.
+void check_quick_access(Visit& visit) {
+    using Lines = std::vector<std::string>;
+    ReplaySent request{};
+    const int switched = visit.sent(ReplayRequest::switch_room, &request);
+    const int joined = visit.records("command=join_game");
+    visit.click("Locator");
+
+    // Someone who chats. Only the name has a menu.
+    OA_CHECK(
+        visit.search(false, "orric") == "orric This person is chatting. Area: Gatherings "
+                                        "Gathering: Old Mill Right click for quick access."
+    );
+    for (const char* line : {"Area: Gatherings", "Gathering: Old Mill"})
+        OA_CHECK(visit.found_menu(line).empty());
+    visit.click_row("List", 0);
+    OA_CHECK(visit.on("bywarconsole"));
+    const Lines chatting{"View Profile", "Go to", "Page Person"};
+    OA_CHECK(visit.found_menu("orric") == chatting);
+    visit.click("3");
+    OA_CHECK(visit.on("bywarplayerpagedialogue") && visit.at("Name").edit_text.text == "orric");
+    visit.click("Cancel");
+    // A gathering the list does not hold is entered all the same, and only once.
+    for (int i = 0; i < 2; ++i) {
+        OA_CHECK(visit.found_menu("orric") == chatting);
+        visit.click("2");
+        visit.wait();
+        OA_CHECK(visit.on("bywarconsole"));
+        OA_CHECK(visit.sent(ReplayRequest::switch_room, &request) == switched + 1);
+        OA_CHECK(request.area_id == 4097 && request.room_id == 905 && request.password[0] == 0);
+        OA_CHECK(visit.caption("GatheringName") == "War Room: old mill");
+    }
+
+    // One that asks for a password.
+    visit.search(false, "mabel");
+    OA_CHECK(visit.found_menu("mabel") == chatting);
+    visit.click("2");
+    OA_CHECK(visit.on("oa_by_gathering_password"));
+    visit.type("key");
+    visit.click("Ok");
+    visit.wait();
+    OA_CHECK(visit.sent(ReplayRequest::switch_room, &request) == switched + 2);
+    OA_CHECK(request.area_id == 4097 && request.room_id == 906);
+    OA_CHECK(std::strcmp(request.password, "key") == 0);
+    OA_CHECK(visit.caption("GatheringName") == "War Room: quiet cellar");
+
+    // Someone among the battles: the battle's name comes under theirs, with its own menu.
+    const std::string busy = " This person is engaged in battle. Right click for quick access.";
+    OA_CHECK(visit.search(false, "dorn") == "dorn" + busy);
+    OA_CHECK((visit.found_menu("dorn") == Lines{"Find Battle", "Page Person"}));
+    visit.click("2");
+    OA_CHECK(visit.on("bywarplayerpagedialogue") && visit.at("Name").edit_text.text == "dorn");
+    visit.click("Cancel");
+    OA_CHECK(visit.found_menu("dorn").size() == 2);
+    visit.click("1");
+    visit.wait();
+    OA_CHECK(visit.rows("List") == "dorn" + busy + " Ford Skirmish");
+    const Lines forming{"View Battle", "Join Battle"};
+    OA_CHECK(visit.found_menu("Ford Skirmish") == forming);
+    visit.click("1");
+    visit.wait();
+    OA_CHECK(visit.on("bybattleformingdialogue"));
+    visit.key(kEscape);
+    OA_CHECK(visit.on("bywarconsole") && visit.found_menu("Ford Skirmish") == forming);
+    visit.click("2");
+    OA_CHECK(visit.on("oa_by_battle_password"));
+    visit.type("oak");
+    visit.click("Ok");
+    visit.wait();
+    OA_CHECK(visit.on("bywarconsole") && visit.records("command=join_game") == joined + 1);
+    const std::string join = Visit::last_record("command=join_game");
+    for (const char* field : {"area_id=2>", "game_id=ford1>", "password=oak>"})
+        OA_CHECK(join.find(field) != join.npos);
+
+    // One in a battle under way, which can only be watched.
+    visit.search(false, "ysolt");
+    OA_CHECK(visit.found_menu("ysolt").size() == 2);
+    visit.click("1");
+    visit.wait();
+    OA_CHECK(visit.rows("List") == "ysolt" + busy + " Dusk Siege");
+    OA_CHECK(visit.found_menu("Dusk Siege") == Lines{"View Battle"});
+    visit.click("1");
+    visit.wait();
+    OA_CHECK(visit.on("bybattleinprogressdialogue"));
+    visit.key(kEscape);
+
+    // One whose battle is over.
+    visit.search(false, "ulric");
+    OA_CHECK(visit.found_menu("ulric").size() == 2);
+    visit.click("1");
+    visit.wait();
+    OA_CHECK(visit.rows("List") == "ulric" + busy + " Unable to find game: Gone Keep.");
+
+    visit.search(false, "tamsin");
+    OA_CHECK(visit.found_menu("tamsin") == Lines{"Go to Server"});
+    visit.click("1");
+    visit.wait();
+    OA_CHECK(visit.on("bypagemessagedialogue"));
+    OA_CHECK(visit.caption("Message") == "Going to another server is not in this build.");
+    visit.click("Ok");
+
+    // One who reads the news: the page is that person's own.
+    visit.search(false, "wren");
+    OA_CHECK((visit.found_menu("wren") == Lines{"View Profile", "Page"}));
+    visit.click("2");
+    OA_CHECK(visit.on("bywarplayerpagedialogue") && visit.at("Name").edit_text.text == "wren");
+    visit.click("Cancel");
+    OA_CHECK(visit.found_menu("wren").size() == 2);
+    visit.click("1");
+    visit.wait();
+    OA_CHECK(visit.on("byviewprofiledialogue"));
+    OA_CHECK(visit.caption("PlayerName") == "wren's Profile");
+    visit.key(kEscape);
+
+    // Nobody has no menu, and neither has a name an earlier search found.
+    visit.search(false, "nobody");
+    OA_CHECK(visit.found_menu("nobody").empty());
+
+    visit.search(true, "Lake");
+    OA_CHECK(visit.found_menu("Lake Siege") == forming);
+    visit.key(kEscape);
+    OA_CHECK(visit.found_menu("Lake Crusade") == Lines{"Darien Crusades"});
+    visit.key(kEscape);
+    visit.click("Gatherings");
+}
+
 /// The way out ends the visit; the session closes its screens.
 void check_leaving(Visit& visit) {
     visit.click("Back");
@@ -774,8 +1056,9 @@ int main() {
     check_windows(visit);
     check_password(visit, store);
     check_locator(visit);
-    check_quick_play(visit);
+    check_quick_play(visit, store);
     check_create(visit, store);
+    check_quick_access(visit);
     check_leaving(visit);
     return oa::test::check_exit_status();
 }

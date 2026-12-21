@@ -178,6 +178,17 @@ void check_radio() {
     OA_CHECK(states() == " 122 21");
 }
 
+/// A face goes to the control named, and only another one counts as a change.
+void check_faces() {
+    Widget root;
+    for (const char* name : {"Okay", "Cancel"})
+        root.children.push_back(control(Kind::button, name, 0, 13));
+    root.children[0].state = root.children[1].state = 2;
+    OA_CHECK(panel::set_face(root, "Okay", 0));
+    OA_CHECK(root.children[0].state == 0 && root.children[1].state == 2);
+    OA_CHECK(!panel::set_face(root, "Okay", 0) && !panel::set_face(root, "Absent", 1));
+}
+
 /// Reference 0 names nothing, a text has a byte before it and a zero after it, and every byte
 /// can be used.
 void check_records() {
@@ -503,6 +514,7 @@ int main() {
     check_menu();
     check_typing();
     check_radio();
+    check_faces();
     check_records();
     check_slider_lookup();
     check_placing();

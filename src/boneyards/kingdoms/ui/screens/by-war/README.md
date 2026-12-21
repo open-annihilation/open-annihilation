@@ -8,7 +8,7 @@ Target `oa-boneyards-kingdoms-ui-screens-by-war`, header `oa/boneyards/kingdoms_
 
 - On entry the console asks for the chat areas and goes to a gathering with fewer than 20 people, the first by name. When every gathering is fuller it takes the emptiest. The way out turns while an answer is awaited.
 - People and Gatherings switch the list at the right. An area opens and closes with a click, and a click on a gathering goes there. A gathering that turns the player away brings them back to the last one.
-- A right click on a gathering opens a menu: its page, entering it, and taking it off the list. Create a Gathering, a gathering's page and its password are [dialogues over the console](../by-gatherings/README.md), as are the locator's search and Quick Play. Locator shows the last search at the right.
+- A right click on a gathering opens a menu: its page, entering it, and taking it off the list. Create a Gathering, a gathering's page and its password are [dialogues over the console](../by-gatherings/README.md), as are the locator's search and Quick Play. Locator shows the last search at the right. A right click on the person or the battle found opens a menu of one to three lines: the profile, a page, going to the person's gathering, finding the person's battle, viewing or joining a battle, or the Darien Crusades.
 - A right click on a person opens a menu: the profile, which [its own dialogue](../by-profile/README.md) shows over the console, the whisper lock and mute. `+whisper`, `+page`, `+sortpeoplebyname`, `+sortpeoplebyrank` and `+sortpeoplebytime` are typed. The other commands are those of the shared [chat console](../../../../screens/README.md).
 - Over the lists stands the gathering's name in lower case after "War Room: ".
 - In the Crusades the console lists the territories' chat areas alone and enters the one it is opened for. A person's picture is that of their rank in the Crusades, ten to a side; a person without a rank has one of the War Room's. By rank, each side counts from its own first picture.
@@ -20,7 +20,7 @@ Target `oa-boneyards-kingdoms-ui-screens-by-war`, header `oa/boneyards/kingdoms_
 
 ## Parts
 
-- `src/war_console.cpp`: `WarConsole`, the dialogue the game's [multiplayer screens](../../../../../kingdoms/ui/screens/multiplayer/README.md) show for the installed screens `bywarconsole`, `bywarpeoplewindow`, `bywargatheringwindow`, `bywarfinderwindow`, `bywarbattleswindow`, `bywarplayerpagedialogue`, `bypagemessagedialogue` and `rc3line`.
+- `src/war_console.cpp`: `WarConsole`, the dialogue the game's [multiplayer screens](../../../../../kingdoms/ui/screens/multiplayer/README.md) show for the installed screens `bywarconsole`, `bywarpeoplewindow`, `bywargatheringwindow`, `bywarfinderwindow`, `bywarbattleswindow`, `bywarplayerpagedialogue`, `bypagemessagedialogue`, `rc1line`, `rc2line` and `rc3line`.
 - `src/room_tree.cpp`: the areas and gatherings, in the order they are listed, and the choice of the first gathering.
 - `src/chat_text.cpp`: what a line says and its colour.
 
@@ -34,5 +34,6 @@ The console says what each screen holds and what its controls do. The multiplaye
 
 ## Known limitations
 
-- The news and the help say that they are not in this build.
+- The news and the help say that they are not in this build. So does Go to Server, on the menu of a person who is on another server.
+- In the Crusades' war room the names the locator finds have no menu.
 - News ticker lines are not shown, and there is no filter for bad language.

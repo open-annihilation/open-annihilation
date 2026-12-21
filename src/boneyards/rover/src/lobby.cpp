@@ -859,6 +859,10 @@ bool rover_quickplay_join(const RoverQuickPlayQuery* query) {
     rover_entry_set_int(*entry, kKeyPreferFavorite, query->prefer_favorite);
     if (query->prefer_favorite != 0 && query->favorite[0] != '\0')
         rover_entry_set_string(*entry, kKeyFavorite, query->favorite);
+    if (query->players != 0)
+        rover_entry_set_int(*entry, kKeyPlayers, query->players);
+    if (query->on_death != 0)
+        rover_entry_set_int(*entry, kKeyOnDeath, query->on_death);
     if (query->area_known)
         rover_entry_set_uint(*entry, kRoverKeyAreaId, query->area_id);
     rover_send_to_boneyard(record);

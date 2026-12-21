@@ -386,6 +386,8 @@ struct RoverQuickPlayQuery {
     int32_t side{};
     int32_t prefer_favorite{};
     char favorite[kRoverQuickPlayMapBytes]{};
+    int32_t players{};  // 0 is not sent
+    int32_t on_death{}; // 0 is not sent
     uint32_t area_id{};
     bool area_known{};
 };
@@ -465,7 +467,7 @@ void rover_quickplay_set_handlers(
 );
 
 /// Sends quickplay_join. area_id is omitted unless the query says it is known. favorite is omitted
-/// unless prefer_favorite is set and the name is not empty.
+/// unless prefer_favorite is set and the name is not empty, players and on_death while they are 0.
 ///
 /// @param query filters; null sends nothing
 /// @return true when the record was queued

@@ -107,6 +107,7 @@ constexpr OnlineScreen session_screens[] = {
     {"bybattleinprogressdialogue", "bybattleinprogressdialogue"},
     {"oa_by_quickplay", "bybattlehostdialogue"},
     {"oa_by_quickplay_searching", "bybattlehostdialogue"},
+    {"oa_by_quickplay_map", "choosemap"},
     {"bymetaconsole", "bymetaconsole"},
     {"bymetaleave", "bymetaleave"},
     {"bymetawarconsole", "bymetawarconsole"},
@@ -925,10 +926,15 @@ struct Screens::State {
         return list->shape;
     }
 
-    /// Returns the online session's dialogue when the player can choose a row of this list.
-    WarRoomDialogue* chooser(const Widget& box) const {
+    /// Returns the online session's dialogue when the player can choose a row
+    /// of this list, or open a menu on one with the secondary button.
+    WarRoomDialogue* chooser(const Widget& box, bool secondary = false) const {
         auto* shown = on_dialogue() ? dialogue() : nullptr;
-        return shown && choices(*shown, box) ? shown : nullptr;
+        if (!shown || choices(*shown, box))
+            return shown;
+        const auto lists = shown->lists();
+        const auto list = std::ranges::find(lists, box.name.text, &DialogueList::control);
+        return secondary && list != lists.end() && list->menus ? shown : nullptr;
     }
 
     /// The list and the row pressed last, for a double click.
@@ -946,6 +952,16 @@ struct Screens::State {
             pressed_row = {name, pressed.twice ? -1 : pressed.row};
             clicked = now;
         }
+        const auto lists = shown.lists();
+        const auto list = std::ranges::find(lists, name, &DialogueList::control);
+        if (list != lists.end())
+            pressed.row = dialogue_row_at(
+                rows.box,
+                *list,
+                pressed.row,
+                [this](const std::string& text) { return translated(text); },
+                session
+            );
         if (pressed.row < 0)
             return;
         if (!secondary) {
@@ -2242,7 +2258,7 @@ Action Screens::pointer(int x, int y, bool down, bool secondary) {
     if (std::exchange(s.held, absent) != hit || hit == absent || s.held_secondary != secondary)
         return Action::none;
     const auto& w = controls()[hit];
-    if (auto* choosing = s.chooser(w)) {
+    if (auto* choosing = s.chooser(w, secondary)) {
         s.press_row(*choosing, hit, x, y, secondary);
         static_cast<void>(follow_dialogue());
         return Action::none;

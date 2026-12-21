@@ -15,14 +15,18 @@ Target `oa-boneyards-kingdoms-ui-screens-by-gatherings`, header `oa/boneyards/ki
 | `oa_by_gathering_password` | `entergamepassword` | entering a gathering that needs a password |
 | `bylocatordialogue` | the same | Find Player/Game, on the console's locator window |
 | `oa_by_quickplay`, `oa_by_quickplay_searching` | `bybattlehostdialogue` | Quick Play, for Admin and Beta Tester accounts |
+| `oa_by_quickplay_map` | `choosemap` | Favourite map, on the Quick Play card |
 
-The rows of the locator window (`bywarfinderwindow`) are this module's list. The window itself stands on the console.
+The rows of the locator window (`bywarfinderwindow`) are this module's list. The window itself stands on the console, which opens the menu `quick_access` gives a found person's or battle's name. `find_named` looks for the battle a found person is in.
 
 ## State and invariants
 
 - The console keeps the chat and the gatherings. `GatheringHost` lends its chat, which makes a gathering, and goes to one the player chose.
 - `set_gathering_rules` sets the shared chat's Kingdoms rules: gatherings are made in area 0x1001, with a name and a password of 63 characters.
 - The shared [locator and Quick Play models](../../../../screens/README.md) hold the search and the card.
+- The card's players and On Monarch's Death go out as `players` and `on_death`, with the numbers a hosted battle sends: 1 player for three or more, 1 for a death that ends the battle and 2 for one that does not.
+- The favourite map is the session's own. Any map sends none.
+- The locator window's menus go with its rows: a new search forgets them.
 - A list's `revision` changes with its rows, so the screens fill it again only then.
 - A password keeps the letters typed. The screens draw asterisks for it.
 - The gathering's page is drawn by the profiles' `ProfilePage`.
@@ -37,5 +41,5 @@ The rows of the locator window (`bywarfinderwindow`) are this module's list. The
 
 ## Limitations
 
-- The Quick Play request has no field for the number of players or for what a Monarch's death does. Choosing a favourite map is not implemented, and an offered battle is declined.
-- The player and battle found have no menu of their own in the locator window.
+- An offered battle is declined.
+- The favourite map is not kept from one visit to the next.

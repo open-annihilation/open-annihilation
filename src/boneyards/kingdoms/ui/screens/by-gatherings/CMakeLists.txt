@@ -3,7 +3,9 @@
 
 # The War Room's gathering, locator and Quick Play screens, on the models the
 # shared Boneyards consoles use. The multiplayer screens show them through
-# WarRoomDialogue, so only that header's target is linked here.
+# WarRoomDialogue, so only that header's target is linked here. The skirmish
+# screens give the installed maps and their pictures, and the battles the codes
+# a battle's request sends.
 add_library(oa-boneyards-kingdoms-ui-screens-by-gatherings STATIC
   src/gatherings.cpp
   src/locator_rows.cpp)
@@ -11,7 +13,9 @@ add_library(oa::boneyards::kingdoms_ui_screens_by_gatherings
   ALIAS oa-boneyards-kingdoms-ui-screens-by-gatherings)
 target_link_libraries(oa-boneyards-kingdoms-ui-screens-by-gatherings
   PUBLIC oa-boneyards-screens oa-kingdoms-ui-screens-multiplayer-dialogue
-  PRIVATE oa-boneyards-kingdoms-ui-screens-by-profile oa-formats-gaf oa-kingdoms-ui-gui oa-options)
+  PRIVATE oa-boneyards-kingdoms-ui-screens-by-battles oa-boneyards-kingdoms-ui-screens-by-profile
+    oa-formats-gaf oa-kingdoms-present-surface oa-kingdoms-ui-gui oa-kingdoms-ui-screens-skirmish
+    oa-options)
 target_include_directories(oa-boneyards-kingdoms-ui-screens-by-gatherings PUBLIC include)
 target_compile_features(oa-boneyards-kingdoms-ui-screens-by-gatherings PUBLIC cxx_std_20)
 
@@ -36,7 +40,8 @@ if(BUILD_TESTING)
     tests/navigation_test.cpp)
   target_link_libraries(oa-boneyards-kingdoms-ui-screens-by-gatherings-navigation-test
     PRIVATE oa-boneyards-kingdoms-warroom oa-boneyards-client oa-kingdoms-app-multiplayer-fixture
-      oa-kingdoms-ui-screens-multiplayer oa-test-game-data oa-test-support oa-options)
+      oa-kingdoms-ui-screens-multiplayer oa-kingdoms-ui-screens-skirmish oa-test-game-data
+      oa-test-support oa-options)
   if(OA_BUILD_PLATFORM)
     # The fixture uses the game library, so the game library is named
     # again before the renderer host and its pattern: a static link reads in order.

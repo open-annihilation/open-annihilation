@@ -1424,11 +1424,13 @@ void read_bag_text(RoverPropertyBag* bag, const char* key, char* out, std::size_
 
 // Rover's end of the locator callback: the answer's code and name, and the
 // numbers (0 when absent) and texts (empty when absent) the game reads from
-// its bag; the user id and icon are not used.
-void ROVER_CALL
-on_user_located(int32_t loc_code, uint32_t, const char* name, int32_t, RoverPropertyBag* fields) {
+// its bag; the icon is not used.
+void ROVER_CALL on_user_located(
+    int32_t loc_code, uint32_t user_id, const char* name, int32_t, RoverPropertyBag* fields
+) {
     LocateReport report{};
     report.status = loc_code;
+    report.user_id = user_id;
     copy_bounded(report.user_name, sizeof report.user_name, name);
     rover_call_get_field_uint(fields, kLocateAreaIdKey, &report.area_id);
     rover_call_get_field_uint(fields, kLocateRoomIdKey, &report.room_id);
@@ -1904,6 +1906,8 @@ RoverQuickPlayQuery wire_quick_query(const QuickPlayQuery* query) {
     wire.side = query->side;
     wire.prefer_favorite = query->prefer_favorite;
     copy_match_id(wire.favorite, sizeof wire.favorite, query->favorite);
+    wire.players = query->players;
+    wire.on_death = query->on_death;
     wire.area_id = query->area_id;
     wire.area_known = query->area_known;
     return wire;

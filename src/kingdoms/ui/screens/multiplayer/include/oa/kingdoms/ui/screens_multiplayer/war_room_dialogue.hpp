@@ -116,6 +116,10 @@ struct DialogueList {
     int32_t wrap{};
     /// Whether the rows are the game's own words, to be read in the player's language.
     bool translated{};
+    /// Whether a list of wrapped words takes the secondary button on its rows,
+    /// which it reports by WarRoomDialogue::press_row(). The primary button
+    /// and the keys still choose nothing there.
+    bool menus{};
 };
 
 /// An installed window that stands on a dialogue's panel as part of it.

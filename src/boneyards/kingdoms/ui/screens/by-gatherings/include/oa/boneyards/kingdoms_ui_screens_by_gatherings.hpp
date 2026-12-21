@@ -13,8 +13,11 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
+#include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace oa::boneyards::screens {
 struct ChatConsole;
@@ -36,13 +39,37 @@ struct Gathering {
     bool hidden{};         ///< the player took it off the list
 };
 
+/// What a line of a found row's menu does.
+enum class QuickLine : uint8_t {
+    view_profile,
+    go_to, ///< to the gathering the person is in
+    page_person,
+    find_battle,  ///< the person's own
+    go_to_server, ///< to the server the person is on
+    page,         ///< page_person, on the menu of a person who reads pages
+    crusades,     ///< to the Darien Crusades
+    view_battle,
+    join_battle,
+};
+
+/// The menu of a person or a battle the locator found, and what it is for.
+struct QuickAccess {
+    std::vector<QuickLine> lines{};
+    LocateReport person{};     ///< empty on a battle's menu
+    GameLocateReport battle{}; ///< empty on a person's menu
+};
+
+/// Returns a line's words, in English.
+[[nodiscard]] const char* quick_line_text(QuickLine line);
+
 /// The console the dialogues open over.
 struct GatheringHost {
     /// The session's chat, which makes the gatherings. Its rules hold set_gathering_rules.
     screens::ChatConsole* chat{};
     void* user{};
-    /// Goes to a gathering. A null password asks for one when the gathering needs it.
-    void (*enter)(void* user, uint32_t area, uint32_t room, const char* password){};
+    /// Goes to a gathering, listed on the console or not. A null password asks
+    /// for one when the gathering needs it.
+    void (*enter)(void* user, const Gathering& room, const char* password){};
 };
 
 /// Sets where the War Room's chat makes gatherings, how long their words are,
@@ -93,6 +120,18 @@ class Gatherings final : public oa::kingdoms::ui::screens_multiplayer::WarRoomDi
     void locate();
     /// Opens the Quick Play card.
     void quick_play();
+
+    /// Returns the menu of a row of the locator window.
+    ///
+    /// @param row the row, from 0
+    /// @return the menu; none for a row that is not a found person's or battle's name,
+    ///     or when nothing can be done with it
+    [[nodiscard]] std::optional<QuickAccess> quick_access(int32_t row) const;
+    /// Looks for a battle by its name and adds the answer under the rows of
+    /// the locator window.
+    ///
+    /// @param name the battle's name
+    void find_named(const char* name);
 
     /// Tells the player something over the dialogue showing.
     ///
@@ -154,7 +193,7 @@ class Gatherings final : public oa::kingdoms::ui::screens_multiplayer::WarRoomDi
     ///
     /// @param position steps below the first place
     void scroll_to(int32_t position) override;
-    /// Returns the Quick Play card's game types, and the locator window's results.
+    /// Returns the Quick Play card's game types and maps, and the locator window's results.
     [[nodiscard]] std::span<const oa::kingdoms::ui::screens_multiplayer::DialogueList>
     lists() const override;
     /// Takes the player's choice of a row.

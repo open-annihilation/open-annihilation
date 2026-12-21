@@ -232,7 +232,11 @@ void fill_list(
     const bool selects = lines || list.shape == DialogueRows::pictured;
     auto rows =
         lines ? std::vector<std::vector<Widget>>{} : Cells{box, list, wording, session}.rows();
-    gui::panel::RowList shown(root, place, lines ? list.rows.size() : rows.size());
+    // A list of names loses none of them, however many files are installed.
+    const auto kept =
+        lines ? std::max(gui::panel::RowList::usual_limit, static_cast<int32_t>(list.rows.size()))
+              : gui::panel::RowList::usual_limit;
+    gui::panel::RowList shown(root, place, lines ? list.rows.size() : rows.size(), kept);
     shown.clear();
     if (lines)
         for (const auto& row : list.rows)
@@ -247,6 +251,27 @@ void fill_list(
     else
         shown.list.selection = -1;
     shown.display();
+}
+
+int32_t dialogue_row_at(
+    const Widget& box,
+    const DialogueList& list,
+    int32_t line,
+    const Wording& wording,
+    const Session& session
+) {
+    if (list.shape != DialogueRows::wrapped || line < 0)
+        return line;
+    const Cells cells{box, list, wording, session};
+    auto left_over = static_cast<std::size_t>(line);
+    for (std::size_t i = 0; i < list.rows.size(); ++i) {
+        const auto& row = list.rows[i];
+        const auto parts = cells.broken(row, list.translated ? wording(row.text) : row.text).size();
+        if (left_over < parts)
+            return static_cast<int32_t>(i);
+        left_over -= parts;
+    }
+    return -1;
 }
 
 } // namespace oa::kingdoms::ui::screens_multiplayer

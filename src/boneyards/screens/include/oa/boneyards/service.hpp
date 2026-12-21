@@ -65,6 +65,7 @@ struct LocateReport {
     char area_name[kLocateTextCapacity];
     char room_name[kLocateTextCapacity];
     char server_name[kLocateTextCapacity];
+    uint32_t user_id{}; // the player's; a profile is asked for by it
 };
 
 using LocateCallback = void (*)(void* context, const LocateReport* report);
@@ -616,6 +617,8 @@ struct QuickPlayQuery {
     int32_t side{};  // 0 Arm, 1 Core, 2 Either; Kingdoms 3 Aramon to 7 Creon (QuickPlaySide)
     int32_t prefer_favorite{};
     char favorite[kQuickPlayMapBytes]{};
+    int32_t players{};  // as host_game sends them: 2 to 4, 1 three or more; 0 omits them
+    int32_t on_death{}; // what a commander's death does, the game's own code; 0 omits it
     uint32_t area_id{};
     bool area_known{}; // false omits area_id
 };

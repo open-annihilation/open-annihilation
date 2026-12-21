@@ -65,14 +65,16 @@ namespace preferences = oa::platform::preferences;
     return std::nullopt;
 }
 
-/// Prints the battle requests the installed replay received since the last call.
+/// Prints the battle requests, Quick Play's among them, the installed replay received
+/// since the last call.
 ///
 /// @param[in,out] seen the replay's requests already looked at
 void print_battle_requests(std::size_t& seen) {
     ReplaySent sent{};
     for (; rover_replay_sent(seen, &sent); ++seen)
         if (sent.request == ReplayRequest::record &&
-            std::strstr(sent.text, "command=host_game>") != nullptr)
+            (std::strstr(sent.text, "command=host_game>") != nullptr ||
+             std::strstr(sent.text, "command=quickplay_join>") != nullptr))
             std::cout << "War Room: battle requested " << sent.text << '\n' << std::flush;
 }
 

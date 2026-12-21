@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The lines the locator window shows for an answer. A player or a battle in
-// the Darien Crusades is told apart by its area.
+// The lines the locator window shows for an answer, and the menus of the names
+// among them. A player in the Darien Crusades is told apart by the area, and a
+// battle by its type.
 #include "locator_rows.hpp"
 
 #include <cstdio>
@@ -31,6 +32,11 @@ void add_line(
         std::snprintf(row->detail, sizeof row->detail, "%s%s%s", label, text, after);
 }
 
+/// Tells whether a found person is in the Darien Crusades.
+bool in_crusades(const LocateReport& report) {
+    return (report.area_id & kCrusadesArea) != 0;
+}
+
 } // namespace
 
 void add_player_rows(screens::Locator* locator, const LocateReport* report) {
@@ -39,7 +45,7 @@ void add_player_rows(screens::Locator* locator, const LocateReport* report) {
         add_line(locator, "Unable to find user: ", report->user_name, ".");
         return;
     }
-    const bool crusades = (report->area_id & kCrusadesArea) != 0;
+    const bool crusades = in_crusades(*report);
     add_line(locator, report->user_name);
     switch (status) {
     case LocateStatus::chatting:
@@ -89,6 +95,69 @@ void add_battle_rows(screens::Locator* locator, const GameLocateReport* report) 
         locator,
         report->type == kCrusadesBattle ? "This is a Darien Crusades battle." : kQuickAccess
     );
+}
+
+void add_found_battle_row(screens::Locator* locator, const GameLocateReport* report) {
+    if (report->game_id[0] == '\0')
+        add_battle_rows(locator, report);
+    else
+        add_line(locator, report->name);
+}
+
+std::vector<QuickLine> person_lines(const LocateReport& report) {
+    const auto status = static_cast<LocateStatus>(report.status);
+    if (status == LocateStatus::logged_out || status == LocateStatus::no_such_user)
+        return {};
+    // The Crusades come before what the person does there, on this server or another.
+    if (in_crusades(report))
+        return {QuickLine::crusades};
+    switch (status) {
+    case LocateStatus::chatting:
+        return {QuickLine::view_profile, QuickLine::go_to, QuickLine::page_person};
+    case LocateStatus::examining_battles:
+    case LocateStatus::in_battle:
+        return {QuickLine::find_battle, QuickLine::page_person};
+    case LocateStatus::other_server:
+        return {QuickLine::go_to_server};
+    case LocateStatus::viewing_pages:
+        return {QuickLine::view_profile, QuickLine::page};
+    default:
+        return {};
+    }
+}
+
+std::vector<QuickLine> battle_lines(const GameLocateReport& report) {
+    if (report.game_id[0] == '\0')
+        return {};
+    if (report.type == kCrusadesBattle)
+        return {QuickLine::crusades};
+    if (report.forming)
+        return {QuickLine::view_battle, QuickLine::join_battle};
+    return {QuickLine::view_battle};
+}
+
+const char* quick_line_text(QuickLine line) {
+    switch (line) {
+    case QuickLine::view_profile:
+        return "View Profile";
+    case QuickLine::go_to:
+        return "Go to";
+    case QuickLine::page_person:
+        return "Page Person";
+    case QuickLine::find_battle:
+        return "Find Battle";
+    case QuickLine::go_to_server:
+        return "Go to Server";
+    case QuickLine::page:
+        return "Page";
+    case QuickLine::crusades:
+        return "Darien Crusades";
+    case QuickLine::view_battle:
+        return "View Battle";
+    case QuickLine::join_battle:
+        return "Join Battle";
+    }
+    return "";
 }
 
 } // namespace oa::boneyards::kingdoms_ui_screens_by_gatherings

@@ -36,6 +36,9 @@ Target `oa-boneyards-kingdoms-ui-screens-by-battles`, header
   battle first. The password is shown as asterisks.
 - The battles are those of the area the player is in. Entering a gathering of
   another area leaves the old area's battles and asks for the new one's.
+- A battle the locator found can be in another area. It opens on the same
+  dialogues without joining the list, and joining it sends its own area. Join
+  Battle on its menu asks for the password at once.
 - The host dialogue asks for a name and says "You must enter a game name"
   without one. Escape closes the dialogue in front.
 

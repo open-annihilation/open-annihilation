@@ -17,7 +17,6 @@
 #include "oa/kingdoms/ui/gui/panel_parts.hpp"
 
 #include <algorithm>
-#include <array>
 #include <cstddef>
 #include <cstdlib>
 #include <deque>
@@ -49,13 +48,15 @@ constexpr std::string_view kMetaBattlesScreen = "bymetawarbattleswindow";
 constexpr std::string_view kMetaFinderScreen = "bymetawarfinderwindow";
 constexpr std::string_view kPageScreen = "bywarplayerpagedialogue";
 constexpr std::string_view kMessageScreen = "bypagemessagedialogue";
-constexpr std::string_view kMenuScreen = "rc3line";
+/// The menus of one, two and three lines.
+constexpr std::string_view kMenuScreens[] = {"rc1line", "rc2line", "rc3line"};
 
 constexpr std::string_view kChatList = "ChatResults";
 constexpr std::string_view kPeopleList = "PeopleList";
 constexpr std::string_view kRoomList = "ChatRoomList";
 constexpr std::string_view kBattleList = "BattleList";
-constexpr std::size_t kOwnLists = 3; ///< the chat, the people and the gatherings
+constexpr std::string_view kFoundList = "List"; ///< the locator window's
+constexpr std::size_t kOwnLists = 3;            ///< the chat, the people and the gatherings
 constexpr std::string_view kChatEntry = "ChatEntry";
 constexpr std::string_view kReplyCaption = "ReplyCaption";
 
@@ -186,13 +187,6 @@ void fill_entry(Widget& panel, std::string_view name, const std::string& text) {
         entry->edit_text = {static_cast<int32_t>(text.size()), text};
 }
 
-/// Changes a control's state when it differs.
-/// @return true when it did
-bool set_state(Widget& panel, std::string_view name, int32_t state) {
-    Widget* w = panels::find(panel, name);
-    return w != nullptr && std::exchange(w->state, state) != state;
-}
-
 /// Gives an entry the letters of the chat, at its left edge.
 void prepare_entry(Widget& panel, std::string_view name) {
     if (Widget* w = panels::find(panel, name)) {
@@ -215,9 +209,12 @@ struct MessageBox {
 
 /// The menu of a row, and where it opens.
 struct RowMenu {
-    uint32_t user{};                      ///< the person it is for, 0 for a gathering
+    uint32_t user{};                      ///< the person it is for, 0 for another row
     std::pair<uint32_t, uint32_t> room{}; ///< the gathering's area and id
     int32_t x{}, y{};
+    std::vector<std::string> lines{}; ///< the words of one to three lines
+    /// What the locator found, when the menu is for that.
+    std::optional<kingdoms_ui_screens_by_gatherings::QuickAccess> found{};
 };
 
 /// A list's rows and the number that changes with them.
@@ -342,10 +339,9 @@ struct WarConsole::State {
         kingdoms_ui_screens_by_gatherings::set_gathering_rules(rules);
         chat.rules = &rules;
         gatherings->begin(
-            service,
-            {&chat, this, [](void* user, uint32_t area, uint32_t room, const char* password) {
-                 static_cast<State*>(user)->go_to(area, room, password);
-             }}
+            service, {&chat, this, [](void* user, const Room& room, const char* password) {
+                          static_cast<State*>(user)->go_to(room, password);
+                      }}
         );
         say(crusades ? kCrusadesWelcome : kWelcome, LineStyle::system);
         ask_for_default(session.area_id);
@@ -386,17 +382,17 @@ struct WarConsole::State {
 
     /// Goes to a gathering the player chose.
     ///
+    /// @param chosen the gathering, which the list can be without
     /// @param password what the player typed; null asks for it when it is needed
-    void go_to(uint32_t area, uint32_t id, const char* password) {
-        if (area == session.area_id && id == session.room_id)
+    void go_to(const Room& chosen, const char* password) {
+        if (chosen.area == session.area_id && chosen.id == session.room_id)
             return;
-        const Room* found = tree.find(area, id);
-        if (found == nullptr)
-            return;
-        if (found->password && password == nullptr)
-            gatherings->ask_password(*found);
+        const Room* listed = tree.find(chosen.area, chosen.id);
+        const Room& room = listed != nullptr ? *listed : chosen;
+        if (room.password && password == nullptr)
+            gatherings->ask_password(room);
         else
-            enter(*found, false, password);
+            enter(room, false, password);
     }
 
     void listed(uint32_t area, bool last) {
@@ -469,8 +465,7 @@ struct WarConsole::State {
             changed();
             return;
         }
-        const Room& room = *rooms[at].room;
-        go_to(room.area, room.id, nullptr);
+        go_to(*rooms[at].room, nullptr);
     }
 
     /// Opens the menu of a gathering's row. An area has none.
@@ -479,7 +474,40 @@ struct WarConsole::State {
         const auto at = static_cast<std::size_t>(pressed.row);
         if (at >= rooms.size() || rooms[at].room == nullptr)
             return;
-        menu = RowMenu{0, {rooms[at].room->area, rooms[at].room->id}, pressed.x, pressed.y};
+        menu = RowMenu{
+            0,
+            {rooms[at].room->area, rooms[at].room->id},
+            pressed.x,
+            pressed.y,
+            {"View Gathering", "Enter Gathering", "Hide Gathering"}
+        };
+        changed();
+    }
+
+    /// Opens the menu of a person's row.
+    void open_person_menu(uint32_t user, const shown::DialogueRowPress& pressed) {
+        menu = RowMenu{
+            user,
+            {},
+            pressed.x,
+            pressed.y,
+            {"View Profile",
+             chat.whisper_lock_user == user ? "Whisper UnLock" : "Whisper Lock",
+             screens::chat_is_silenced(&chat, user) ? "Un-Mute User" : "Mute User"}
+        };
+        changed();
+    }
+
+    /// Opens the menu of what the locator found. The Crusades' names have none.
+    void open_found_menu(const shown::DialogueRowPress& pressed) {
+        auto found = crusades ? std::nullopt : gatherings->quick_access(pressed.row);
+        if (!found)
+            return;
+        RowMenu made{0, {}, pressed.x, pressed.y};
+        for (const auto line : found->lines)
+            made.lines.emplace_back(kingdoms_ui_screens_by_gatherings::quick_line_text(line));
+        made.found = std::move(found);
+        menu = std::move(made);
         changed();
     }
 
@@ -537,18 +565,56 @@ struct WarConsole::State {
         if (line == 0)
             gatherings->view(*room);
         else if (line == 1)
-            go_to(area, id, nullptr);
+            go_to(*room, nullptr);
         else if (area != session.area_id || id != session.room_id)
             room->hidden = true;
     }
 
+    /// Runs a line of the menu of what the locator found.
+    void
+    run_found_menu(const kingdoms_ui_screens_by_gatherings::QuickAccess& found, std::size_t line) {
+        using kingdoms_ui_screens_by_gatherings::QuickLine;
+        const LocateReport& person = found.person;
+        switch (found.lines[line]) {
+        case QuickLine::view_profile:
+            (void)profiles->view(person.user_id);
+            break;
+        case QuickLine::go_to: {
+            Room room{person.area_id, person.room_id, person.room_name};
+            room.password = person.pass_required != 0;
+            go_to(room, nullptr);
+            break;
+        }
+        case QuickLine::page_person:
+        case QuickLine::page:
+            last_paged = person.user_name;
+            open_page(0);
+            break;
+        case QuickLine::find_battle:
+            gatherings->find_named(person.game_name);
+            break;
+        case QuickLine::go_to_server:
+            not_here("Going to another server is");
+            break;
+        case QuickLine::crusades:
+            crusades_wanted = true;
+            break;
+        case QuickLine::view_battle:
+        case QuickLine::join_battle:
+            battles->view(found.battle, found.lines[line] == QuickLine::join_battle);
+            break;
+        }
+    }
+
     /// Runs a line of the menu a row opens.
     void run_menu(int32_t line) {
-        const uint32_t user = menu->user;
-        const auto room = menu->room;
-        close_menu();
-        if (user == 0)
-            run_room_menu(room.first, room.second, line);
+        const RowMenu opened = *std::exchange(menu, std::nullopt);
+        const uint32_t user = opened.user;
+        changed();
+        if (opened.found)
+            run_found_menu(*opened.found, static_cast<std::size_t>(line));
+        else if (user == 0)
+            run_room_menu(opened.room.first, opened.room.second, line);
         else if (line == 0)
             (void)profiles->view(user);
         else if (line == 1)
@@ -694,13 +760,14 @@ struct WarConsole::State {
     bool show_console(Widget& panel) const {
         bool differs =
             !title.empty() && panels::recaption(panel, "GatheringName", gathering_title(title));
-        differs |= set_state(panel, "People", tab == Tab::people ? kPressed : kRaised);
-        differs |= set_state(panel, "Gatherings", tab == Tab::gatherings ? kPressed : kRaised);
-        differs |= set_state(panel, "Locator", tab == Tab::finder ? kPressed : kRaised);
-        differs |= set_state(panel, "Battles", tab == Tab::battles ? kPressed : kRaised);
+        differs |= panels::set_face(panel, "People", tab == Tab::people ? kPressed : kRaised);
+        differs |=
+            panels::set_face(panel, "Gatherings", tab == Tab::gatherings ? kPressed : kRaised);
+        differs |= panels::set_face(panel, "Locator", tab == Tab::finder ? kPressed : kRaised);
+        differs |= panels::set_face(panel, "Battles", tab == Tab::battles ? kPressed : kRaised);
         // The Crusades have no gatherings but their territories'.
         if (crusades && tab == Tab::gatherings)
-            differs |= set_state(panel, "GatherAction", kDisabled);
+            differs |= panels::set_face(panel, "GatherAction", kDisabled);
         if (tab == Tab::battles)
             differs |= battles->show_window(panel);
         return turn_way_out(panel) || differs;
@@ -729,7 +796,7 @@ struct WarConsole::State {
         }
         const bool ready = !panels::typed(panel, "Message").empty() &&
                            (page->reply_to != 0 || !panels::typed(panel, "Name").empty());
-        return set_state(panel, "Okay", ready ? kRaised : kDisabled) || fresh;
+        return panels::set_face(panel, "Okay", ready ? kRaised : kDisabled) || fresh;
     }
 
     void prepare_message(Widget& panel) {
@@ -760,18 +827,6 @@ struct WarConsole::State {
             }
         }
         return true;
-    }
-
-    /// Makes the panel the menu of the row pressed.
-    void prepare_menu(Widget& panel) const {
-        std::array<std::string, 3> captions{"View Gathering", "Enter Gathering", "Hide Gathering"};
-        if (menu->user != 0)
-            captions = {
-                "View Profile",
-                chat.whisper_lock_user == menu->user ? "Whisper UnLock" : "Whisper Lock",
-                screens::chat_is_silenced(&chat, menu->user) ? "Un-Mute User" : "Mute User",
-            };
-        panels::fill_menu(panel, menu->x, menu->y, captions);
     }
 
     // ---- What the buttons do ----
@@ -985,7 +1040,7 @@ std::string_view WarConsole::screen() const {
     case Front::console:
         return state_->console_screen();
     case Front::menu:
-        return kMenuScreen;
+        return kMenuScreens[state_->menu->lines.size() - 1];
     case Front::page:
         return kPageScreen;
     case Front::message:
@@ -1004,7 +1059,7 @@ void WarConsole::opened(Widget& panel, const AssetStore& files) {
         s.open_console(panel);
         break;
     case Front::menu:
-        s.prepare_menu(panel);
+        panels::fill_menu(panel, s.menu->x, s.menu->y, s.menu->lines);
         break;
     case Front::page:
         State::prepare_page(panel);
@@ -1082,12 +1137,16 @@ void WarConsole::press_row(
             s.press_room(pressed.row);
         return;
     }
+    if (list == kFoundList) {
+        if (pressed.secondary)
+            s.open_found_menu(pressed);
+        return;
+    }
     const auto row = static_cast<std::size_t>(pressed.row);
     if (list != kPeopleList || row >= s.people.size())
         return;
     if (pressed.secondary) {
-        s.menu = RowMenu{s.people[row], {}, pressed.x, pressed.y};
-        s.changed();
+        s.open_person_menu(s.people[row], pressed);
     } else if (pressed.twice)
         (void)s.profiles->view(s.people[row]);
 }
@@ -1121,8 +1180,8 @@ bool WarConsole::entered(Widget& panel) {
 
 bool WarConsole::holds(std::string_view screen) const {
     const State& s = *state_;
-    if (screen == kMenuScreen)
-        return s.menu.has_value();
+    if (std::ranges::find(kMenuScreens, screen) != std::end(kMenuScreens))
+        return s.menu && screen == kMenuScreens[s.menu->lines.size() - 1];
     if (screen == kPageScreen)
         return s.page.has_value();
     if (screen == kMessageScreen)

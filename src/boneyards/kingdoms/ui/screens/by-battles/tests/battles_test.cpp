@@ -3037,6 +3037,7 @@ std::vector<Call> calls_of(const Call (&calls)[Count], const Case& c) {
 struct FakeService {
     BoneyardsService service{};
     std::vector<HostGameRequest> hosted{};
+    std::vector<std::string> joined{};
     std::string name{};
     std::string password{};
     /// Players whose profile was asked for, and where the last answer goes.
@@ -3056,6 +3057,12 @@ struct FakeService {
             };
         service.enter_battles = [](void*, uint32_t) { return ServiceResult::pending; };
         service.get_battle = [](void*, uint32_t, const char*) { return ServiceResult::pending; };
+        service.join_game = [](void* user, uint32_t area, const char* id, const char* password) {
+            static_cast<FakeService*>(user)->joined.push_back(
+                std::to_string(area) + " " + id + " " + (password != nullptr ? password : "-")
+            );
+            return ServiceResult::pending;
+        };
         service.host_game = [](void* user, const HostGameRequest* request) {
             auto& fake = *static_cast<FakeService*>(user);
             fake.hosted.push_back(*request);
@@ -3803,6 +3810,53 @@ void check_dialogues() {
     OA_CHECK(dialogues.take_notice().text.empty());
 }
 
+/// A battle the locator found in another area: shown, or joined at once.
+void check_found_battle() {
+    FakeService fake;
+    BattleDialogues dialogues;
+    GameLocateReport found{};
+    found.area_id = 9;
+    copy_text(found.game_id, sizeof found.game_id, "F-1");
+    copy_text(found.name, sizeof found.name, "Ford Skirmish");
+    found.type = 1;
+    found.forming = true;
+    dialogues.view(found, true);
+    OA_CHECK(dialogues.screen().empty() && fake.joined.empty());
+
+    dialogues.open(fake.service, 7);
+    dialogues.view(found, false);
+    OA_CHECK(dialogues.screen() == "bybattleformingdialogue");
+    OA_CHECK(dialogues.lists()[0].rows.empty());
+    Widget panel;
+    dialogues.press(panel, "Okay");
+    OA_CHECK(dialogues.screen().empty() && fake.joined == std::vector<std::string>{"9 F-1 -"});
+    dialogues.view(found, true);
+    OA_CHECK(dialogues.screen().empty() && fake.joined.size() == 2);
+
+    // Asked for by the menu, the password stands alone; by the page's button, on the page.
+    found.pass_required = true;
+    add(panel, Kind::single_edit, "Password").edit_text.text = "oak";
+    dialogues.view(found, true);
+    OA_CHECK(dialogues.screen() == "oa_by_battle_password");
+    dialogues.dismiss();
+    OA_CHECK(dialogues.screen().empty() && fake.joined.size() == 2);
+    dialogues.view(found, true);
+    dialogues.press(panel, "Ok");
+    OA_CHECK(dialogues.screen().empty() && fake.joined.back() == "9 F-1 oak");
+    dialogues.view(found, false);
+    OA_CHECK(dialogues.screen() == "bybattleformingdialogue");
+    dialogues.press(panel, "Okay");
+    OA_CHECK(dialogues.screen() == "oa_by_battle_password");
+    dialogues.dismiss();
+    OA_CHECK(dialogues.screen() == "bybattleformingdialogue");
+
+    // One in progress is watched, however it was asked for.
+    found.forming = false;
+    copy_text(found.game_id, sizeof found.game_id, "F-2");
+    dialogues.view(found, true);
+    OA_CHECK(dialogues.screen() == "bybattleinprogressdialogue" && fake.joined.size() == 3);
+}
+
 /// The Crusades' host dialogue, whose choices are two or four players.
 Widget meta_host_panel() {
     Widget panel;
@@ -3951,6 +4005,7 @@ int main() {
     check_meta_host_dialogue();
     check_meta_players();
     check_dialogues();
+    check_found_battle();
     check_words();
     return oa::test::check_exit_status();
 }

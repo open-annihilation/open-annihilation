@@ -199,6 +199,8 @@ struct BattleDialogues::State {
     std::vector<shown::DialogueRow> types{};
 
     bool asks_password{};
+    /// The password was asked for without the forming battle's dialogue.
+    bool joins_directly{};
     by_profile::PageFields fields{};
     by_profile::ProfilePage page{kFormingPage};
 
@@ -308,11 +310,20 @@ struct BattleDialogues::State {
         if (const BattleEntry* entry = battle())
             service.join_game(
                 service.user,
-                list.area_id,
+                entry->area_id,
                 entry->game_id,
                 password.empty() ? nullptr : password.c_str()
             );
         screens::battle_list_close_panel(&list, BattlePanel::join);
+    }
+
+    /// Joins the forming battle, or asks for its password first.
+    void join_or_ask() {
+        const BattleEntry* entry = battle();
+        if (entry != nullptr && entry->has_password != 0)
+            asks_password = true;
+        else
+            join({});
     }
 
     /// Gives the forming battle's page its fields. A field without a value
@@ -462,6 +473,16 @@ void BattleDialogues::enter_area(uint32_t area_id) {
     open(service, area_id);
 }
 
+void BattleDialogues::view(const GameLocateReport& battle, bool joins) {
+    State& s = *state_;
+    if (!s.open || screens::battle_list_show(&s.list, battle) == screens::kNoBattle)
+        return;
+    s.asks_password = false;
+    s.joins_directly = joins && s.list.join_visible;
+    if (s.joins_directly)
+        s.join_or_ask();
+}
+
 void BattleDialogues::close() {
     State& s = *state_;
     screens::battle_list_release(&s.list);
@@ -606,11 +627,8 @@ void BattleDialogues::press(Widget& panel, std::string_view control) {
     } else if (s.list.host_visible) {
         s.host_battle(panel);
     } else if (now == kFormingScreen && control == "Okay") {
-        const BattleEntry* entry = s.battle();
-        if (entry != nullptr && entry->has_password != 0)
-            s.asks_password = true;
-        else
-            s.join({});
+        s.joins_directly = false;
+        s.join_or_ask();
     } else if (now == kPasswordScreen && control == "Ok") {
         s.join(panels::typed(panel, kJoinPassword));
     } else if (now == kProgressScreen && control == "Okay") {
@@ -621,7 +639,7 @@ void BattleDialogues::press(Widget& panel, std::string_view control) {
 void BattleDialogues::dismiss() {
     State& s = *state_;
     const std::string_view now = screen();
-    if (now == kPasswordScreen) {
+    if (now == kPasswordScreen && !s.joins_directly) {
         s.asks_password = false;
     } else if (!now.empty()) {
         screens::battle_list_close_panels(&s.list);

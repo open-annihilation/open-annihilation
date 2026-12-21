@@ -85,6 +85,8 @@ struct QuickPlay {
     QuickPlaySide side;
     bool prefer_favorite;
     char favorite[kQuickPlayFavoriteCapacity];
+    int32_t players{};  // QuickPlayQuery::players; 0 where the card does not ask
+    int32_t on_death{}; // QuickPlayQuery::on_death; 0 where the card does not ask
     bool searching;
     int32_t elapsed_ms;
     int32_t requests_sent{}; // join, cancel and answer records the console actually sent
@@ -272,6 +274,7 @@ int32_t quickplay_meter_frame(const QuickPlay* play);
 ///
 /// game_type is the wire value: For Fun 0, Duel 1, Winner Takes All 2, Galactic War 4, War
 /// Training 7. area_id is stored as given. favorite is copied only while the check is on.
+/// players and on_death are the card's own, 0 on a card that does not ask for them.
 ///
 /// @param play card; null leaves `out` empty
 /// @param area_id selected planet, used only when `area_known` is true

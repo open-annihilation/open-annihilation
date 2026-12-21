@@ -9,13 +9,17 @@
 
 #include "locator_rows.hpp"
 
+#include "oa/boneyards/kingdoms_ui_screens_by_battles.hpp"
 #include "oa/boneyards/kingdoms_ui_screens_by_profile/profile_page.hpp"
 #include "oa/boneyards/release.hpp"
 #include "oa/boneyards/screens/chat.hpp"
 #include "oa/boneyards/screens/quickplay.hpp"
 #include "oa/boneyards/utf8.hpp"
 #include "oa/formats/gaf.hpp"
+#include "oa/kingdoms/present/surface.hpp"
 #include "oa/kingdoms/ui/gui/panel_parts.hpp"
+#include "oa/kingdoms/ui/screens_skirmish.hpp"
+#include "oa/kingdoms/ui/screens_skirmish/preview.hpp"
 
 #include <algorithm>
 #include <iterator>
@@ -53,8 +57,15 @@ constexpr const char* kBallPath = "anims/crystalballeffect.gaf";
 constexpr const char* kBallPicture = "crystalballeffect.gaf";
 constexpr const char* kBallSequence = "CrystalBallEffect";
 
-/// The text of the side chosen on the Quick Play card.
+/// The texts of the side and the map chosen on the Quick Play card.
 constexpr const char* kSideText = "SideText";
+constexpr const char* kMapText = "FavouriteMapText";
+constexpr const char* kAnyMap = "Any map";
+
+/// The lists and the picture of the map chooser.
+constexpr const char* kMapList = "MapList";
+constexpr const char* kMapInfo = "MapInfo";
+constexpr const char* kMapView = "MapView";
 
 /// Where the searching screen draws its crystal ball and the line beside it.
 constexpr int32_t kBallX = 359;
@@ -66,7 +77,6 @@ constexpr int32_t kSearchingHeight = 34;
 
 /// Faces of a button.
 constexpr int32_t kDisabled = 0;
-constexpr int32_t kPressed = 1;
 constexpr int32_t kRaised = 2;
 constexpr int32_t kButtonFaces = 3;
 
@@ -75,7 +85,7 @@ constexpr int32_t kLeft = 1;
 constexpr int32_t kWrap = 16;
 
 /// The dialogue showing, and its screen's name.
-enum class Dialogue { none, create, view, password, locate, quick_play, searching };
+enum class Dialogue { none, create, view, password, locate, quick_play, searching, maps };
 constexpr std::string_view kScreens[] = {
     {},
     "bygatheringcreatedialogue",
@@ -84,6 +94,7 @@ constexpr std::string_view kScreens[] = {
     "bylocatordialogue",
     "oa_by_quickplay",
     "oa_by_quickplay_searching",
+    "oa_by_quickplay_map",
 };
 
 /// A game type of Quick Play, in the Host Battle dialogue's order.
@@ -114,6 +125,30 @@ constexpr Side kSides[] = {
     {QuickPlaySide::creon, "Creon"},
 };
 
+/// A radio button of the Quick Play card and what it asks for.
+template <class T>
+struct Choice {
+    std::string_view control{};
+    T value{};
+};
+
+constexpr Choice<QuickPlaySkill> kSkills[] = {
+    {"Novice", QuickPlaySkill::novice},
+    {"Seasoned", QuickPlaySkill::seasoned},
+    {"Expert", QuickPlaySkill::expert},
+};
+
+/// The numbers of players, as a battle's own request sends them: 1 is three or more.
+constexpr Choice<int32_t> kPlayers[] = {{"Two", 2}, {"Three", 3}, {"Four", 4}, {"ThreePlus", 1}};
+
+/// What a Monarch's death does, by its place among the host's codes.
+constexpr Choice<int32_t> kDeaths[] = {{"Ends", 0}, {"Continues", 1}};
+
+/// Returns the code a battle's request sends for one of kDeaths.
+int32_t death_code(int32_t place) {
+    return kingdoms_ui_screens_by_battles::host_rules().death_codes[place];
+}
+
 /// Returns the name of a gathering's type.
 const char* type_name(int32_t type) {
     switch (type) {
@@ -141,19 +176,6 @@ kingdoms_ui_screens_by_profile::PageFields page_fields(const Gathering& room) {
     add("PASSWORD", room.password ? "Required" : "");
     add("DESCRIPTION", room.description);
     return fields;
-}
-
-/// Gives a control a face.
-///
-/// @return true when it had another one
-bool set_face(Widget& panel, std::string_view control, int32_t face) {
-    auto* w = panel_parts::find(panel, control);
-    return w != nullptr && std::exchange(w->state, face) != face;
-}
-
-/// Presses the radio button that is on and raises another.
-void set_choice(Widget& panel, std::string_view control, bool on) {
-    set_face(panel, control, on ? kPressed : kRaised);
 }
 
 /// Makes an entry of the Host Battle dialogue a button that shows a choice.
@@ -242,12 +264,22 @@ struct Gatherings::State {
 
     Gathering viewed{};
     kingdoms_ui_screens_by_profile::ProfilePage page{kPageFile};
-    int32_t players{};
-    bool battle_ends{};
     int32_t balls{};
+
+    /// The menus of the locator window's rows.
+    std::vector<std::pair<int32_t, QuickAccess>> found{};
+    /// The battle a found person is in is looked for.
+    bool sought{};
+
+    int32_t map{};    ///< the map chooser's row, 0 for any map
+    bool map_stale{}; ///< the picture and the words are another map's
+    std::vector<uint16_t> map_samples{};
+    std::vector<shown::DialoguePicture> map_pictures{};
 
     Rows result_rows{};
     Rows type_rows{};
+    Rows map_rows{};
+    Rows info_rows{};
     std::vector<shown::DialogueList> lists{};
 
     std::optional<uint64_t> pulse{};
@@ -268,13 +300,23 @@ struct Gatherings::State {
              .shape = DialogueRows::wrapped,
              .rows = result_rows.rows,
              .revision = result_rows.revision,
-             .translated = true},
+             .translated = true,
+             .menus = true},
             {.control = "GameType",
              .shape = DialogueRows::lines,
              .rows = type_rows.rows,
              .revision = type_rows.revision,
              .selected = static_cast<int32_t>(type - std::begin(kGameTypes)),
              .translated = true},
+            {.control = kMapList,
+             .shape = DialogueRows::lines,
+             .rows = map_rows.rows,
+             .revision = map_rows.revision,
+             .selected = map},
+            {.control = kMapInfo,
+             .shape = DialogueRows::wrapped,
+             .rows = info_rows.rows,
+             .revision = info_rows.revision},
         };
     }
 
@@ -301,7 +343,49 @@ struct Gatherings::State {
         );
     }
 
+    /// Forgets the rows' menus with the rows they are for.
+    void forget_found() {
+        found.clear();
+        sought = false;
+    }
+
+    /// Keeps the menu of the row the answer's name was given, if it has one.
+    void offer(int32_t row, QuickAccess menu) {
+        if (row < screens::locator_result_count(&locator) && !menu.lines.empty())
+            found.emplace_back(row, std::move(menu));
+    }
+
+    static void on_person(screens::Locator* locator, const LocateReport* report) {
+        auto& s = *static_cast<State*>(locator->user);
+        // Another answer took the place of the last one's rows.
+        s.forget_found();
+        const int32_t row = screens::locator_result_count(locator);
+        add_player_rows(locator, report);
+        s.offer(row, {person_lines(*report), *report, {}});
+    }
+
+    static void on_battle(screens::Locator* locator, const GameLocateReport* report) {
+        const int32_t row = screens::locator_result_count(locator);
+        add_battle_rows(locator, report);
+        static_cast<State*>(locator->user)->offer(row, {battle_lines(*report), {}, *report});
+    }
+
+    /// Takes an answer to find_named(). The locator outlives the session, whose
+    /// end leaves it without a user.
+    static void on_named(void* context, const GameLocateReport* report) {
+        auto& locator = *static_cast<screens::Locator*>(context);
+        auto* s = static_cast<State*>(locator.user);
+        if (s == nullptr || !s->sought)
+            return;
+        s->sought = !report->last;
+        const int32_t row = screens::locator_result_count(&locator);
+        add_found_battle_row(&locator, report);
+        s->offer(row, {battle_lines(*report), {}, *report});
+        s->show_results();
+    }
+
     void search(const std::string& query) {
+        forget_found();
         screens::locator_set_kind(&locator, locator.kind);
         screens::locator_set_query(&locator, query.c_str());
         locating = true;
@@ -326,7 +410,7 @@ struct Gatherings::State {
     /// @param password what the player typed; null asks for it when it is needed
     void enter(const char* password) {
         dialogue = Dialogue::none;
-        host.enter(host.user, viewed.area, viewed.id, password);
+        host.enter(host.user, viewed, password);
     }
 
     static bool accepted(ServiceResult result) {
@@ -354,24 +438,84 @@ struct Gatherings::State {
         return std::ranges::find(kSides, play.side, &Side::side)->name;
     }
 
+    /// Returns the name of the map the card asks for.
+    const char* map_name() const { return play.prefer_favorite ? play.favorite : kAnyMap; }
+
+    /// Lists the installed maps on the chooser, with the card's own selected.
+    void open_maps(Widget& panel, const AssetStore& files) {
+        // Its words are the file's own.
+        panel_parts::hide(panel, "MapName");
+        map_rows.rows = {{kAnyMap, {}}};
+        map = 0;
+        for (auto& name : oa::kingdoms::ui::screens_skirmish::map_names(files, true)) {
+            if (play.prefer_favorite && name == play.favorite)
+                map = static_cast<int32_t>(map_rows.rows.size());
+            map_rows.rows.push_back({std::move(name), {}});
+        }
+        ++map_rows.revision;
+        map_stale = true;
+    }
+
+    /// Shows the chosen map's description and picture; any map has none.
+    ///
+    /// @return true when they were another map's
+    bool show_map(Widget& panel, const AssetStore& files) {
+        if (!std::exchange(map_stale, false))
+            return false;
+        oa::kingdoms::ui::screens_skirmish::Preview preview;
+        if (map > 0)
+            preview.read(files, map_rows.rows[static_cast<std::size_t>(map)].text, nullptr);
+        info_rows.rows = {{preview.description, {}}};
+        ++info_rows.revision;
+        map_pictures.clear();
+        const auto* view = panel_parts::find(panel, kMapView);
+        if (view != nullptr && preview.image.width != 0) {
+            Widget box;
+            box.width = view->width;
+            box.height = view->height;
+            oa::kingdoms::present::surface::Frame frame(box.width, box.height);
+            preview.draw(frame, box);
+            map_samples.assign(frame.pixels(), frame.pixels() + frame.pixel_count());
+            map_pictures.push_back(
+                {.control = kMapView,
+                 .width = box.width,
+                 .height = box.height,
+                 .samples = map_samples}
+            );
+        }
+        show_lists();
+        return true;
+    }
+
+    /// Takes the chooser's map for the card.
+    void keep_map() {
+        play.prefer_favorite = map > 0;
+        if (map > 0)
+            screens::quickplay_set_favorite(
+                &play, map_rows.rows[static_cast<std::size_t>(map)].text.c_str()
+            );
+        dialogue = Dialogue::quick_play;
+    }
+
     /// Shows the card on the Host Battle dialogue's panel.
     void fill_card(Widget& panel) const {
         set_caption(panel, "Static0", "Side");
         set_caption(panel, "Static1", "Favourite map");
         make_choice(panel, "GameName", "Side", kSideText, side_name());
-        make_choice(panel, "GamePassword", "FavouriteMap", "FavouriteMapText", "Any map");
-        set_choice(panel, "Novice", play.skill == QuickPlaySkill::novice);
-        set_choice(panel, "Seasoned", play.skill == QuickPlaySkill::seasoned);
-        set_choice(panel, "Expert", play.skill == QuickPlaySkill::expert);
-        constexpr const char* counts[] = {"Two", "Three", "Four", "ThreePlus"};
-        for (int32_t i = 0; i < static_cast<int32_t>(std::size(counts)); ++i)
-            set_choice(panel, counts[i], i == players);
-        set_choice(panel, "Continues", !battle_ends);
-        set_choice(panel, "Ends", battle_ends);
+        make_choice(panel, "GamePassword", "FavouriteMap", kMapText, map_name());
+        for (const auto& [control, skill] : kSkills)
+            if (skill == play.skill)
+                panel_parts::choose_radio(panel, control);
+        for (const auto& [control, players] : kPlayers)
+            if (players == play.players)
+                panel_parts::choose_radio(panel, control);
+        for (const auto& [control, place] : kDeaths)
+            if (death_code(place) == play.on_death)
+                panel_parts::choose_radio(panel, control);
         set_help(panel, "Okay", "Find Battle");
         if (dialogue != Dialogue::searching)
             return;
-        set_face(panel, "Okay", kDisabled);
+        panel_parts::set_face(panel, "Okay", kDisabled);
         set_help(panel, "Cancel", "Stop searching");
         Widget line;
         line.kind = Kind::static_widget;
@@ -412,7 +556,7 @@ struct Gatherings::State {
     /// Enables the button that accepts once something is typed and nothing is awaited.
     static bool
     gate(Widget& panel, std::string_view button, std::string_view entry, bool waiting = false) {
-        return set_face(
+        return panel_parts::set_face(
             panel, button, waiting || panel_parts::typed(panel, entry).empty() ? kDisabled : kRaised
         );
     }
@@ -436,25 +580,18 @@ struct Gatherings::State {
             step_side();
             set_caption(panel, kSideText, side_name());
         } else if (control == "FavouriteMap")
-            say("Choosing a map is not implemented.");
-        else if (control == "Novice")
-            play.skill = QuickPlaySkill::novice;
-        else if (control == "Seasoned")
-            play.skill = QuickPlaySkill::seasoned;
-        else if (control == "Expert")
-            play.skill = QuickPlaySkill::expert;
-        else if (control == "Two")
-            players = 0;
-        else if (control == "Three")
-            players = 1;
-        else if (control == "Four")
-            players = 2;
-        else if (control == "ThreePlus")
-            players = 3;
-        else if (control == "Continues" || control == "Ends")
-            battle_ends = control == "Ends";
+            dialogue = Dialogue::maps;
         else if (control == "Okay")
             find_battle();
+        for (const auto& [name, skill] : kSkills)
+            if (name == control)
+                play.skill = skill;
+        for (const auto& [name, players] : kPlayers)
+            if (name == control)
+                play.players = players;
+        for (const auto& [name, place] : kDeaths)
+            if (name == control)
+                play.on_death = death_code(place);
     }
 
     void take_quick_play() {
@@ -502,12 +639,14 @@ void Gatherings::begin(BoneyardsService& service, const GatheringHost& host) {
     screens::locator_init(&s.locator, &service);
     s.locator.user = &s;
     s.locator.changed = [](void* user) { static_cast<State*>(user)->searched(); };
-    s.locator.player_rows = add_player_rows;
-    s.locator.battle_rows = add_battle_rows;
+    s.locator.player_rows = State::on_person;
+    s.locator.battle_rows = State::on_battle;
 
     screens::quickplay_init(&s.play);
     s.play.skill = QuickPlaySkill::novice;
     s.play.prefer_favorite = false;
+    s.play.players = 2;
+    s.play.on_death = death_code(1);
     for (bool& allowed : s.play.allowed)
         allowed = false;
     for (const auto& type : kGameTypes)
@@ -553,12 +692,33 @@ void Gatherings::ask_password(const Gathering& gathering) {
 
 void Gatherings::locate() {
     state_->locating = false;
+    state_->forget_found();
     screens::locator_set_kind(&state_->locator, screens::locator_kind::player);
     state_->dialogue = Dialogue::locate;
 }
 
 void Gatherings::quick_play() {
     state_->dialogue = Dialogue::quick_play;
+}
+
+std::optional<QuickAccess> Gatherings::quick_access(int32_t row) const {
+    for (const auto& [place, menu] : state_->found)
+        if (place == row)
+            return menu;
+    return std::nullopt;
+}
+
+void Gatherings::find_named(const char* name) {
+    State& s = *state_;
+    screens::locator_set_query(&s.locator, name);
+    if (s.service->locate_game == nullptr)
+        return;
+    // The answer can come before the request returns.
+    s.sought = true;
+    if (!State::accepted(
+            s.service->locate_game(s.service->user, s.locator.query, State::on_named, &s.locator)
+        ))
+        s.sought = false;
 }
 
 bool Gatherings::tell(const char* text) {
@@ -593,9 +753,10 @@ bool Gatherings::holds(std::string_view screen) const {
     if (at == std::end(kScreens))
         return true;
     const auto dialogue = static_cast<Dialogue>(at - std::begin(kScreens));
-    // The search stands on the card it was started from.
+    // The search and the map chooser stand on the card they were opened from.
     return dialogue == state_->dialogue ||
-           (dialogue == Dialogue::quick_play && state_->dialogue == Dialogue::searching);
+           (dialogue == Dialogue::quick_play &&
+            (state_->dialogue == Dialogue::searching || state_->dialogue == Dialogue::maps));
 }
 
 std::span<const shown::DialogueList> Gatherings::lists() const {
@@ -615,8 +776,9 @@ void Gatherings::opened(Widget& panel, const AssetStore& files) {
         s.page.load(files, page_fields(s.viewed));
         break;
     case Dialogue::locate:
-        set_choice(panel, "Player", s.locator.kind != screens::locator_kind::battle);
-        set_choice(panel, "Game", s.locator.kind == screens::locator_kind::battle);
+        panel_parts::choose_radio(
+            panel, s.locator.kind == screens::locator_kind::battle ? "Game" : "Player"
+        );
         break;
     case Dialogue::none:
     case Dialogue::password:
@@ -627,10 +789,13 @@ void Gatherings::opened(Widget& panel, const AssetStore& files) {
     case Dialogue::quick_play:
         s.fill_card(panel);
         break;
+    case Dialogue::maps:
+        s.open_maps(panel, files);
+        break;
     }
 }
 
-bool Gatherings::refresh(Widget& panel, const AssetStore&) {
+bool Gatherings::refresh(Widget& panel, const AssetStore& files) {
     State& s = *state_;
     switch (s.dialogue) {
     case Dialogue::create:
@@ -641,6 +806,10 @@ bool Gatherings::refresh(Widget& panel, const AssetStore&) {
         return s.gate(panel, "Ok", "Password");
     case Dialogue::searching:
         return s.turn_ball(panel);
+    case Dialogue::quick_play:
+        return panel_parts::recaption(panel, kMapText, s.map_name());
+    case Dialogue::maps:
+        return s.show_map(panel, files);
     default:
         return false;
     }
@@ -652,7 +821,7 @@ void Gatherings::press(Widget& panel, std::string_view control) {
         dismiss();
         return;
     }
-    const bool accept = control == "Okay" || control == "Ok";
+    const bool accept = control == "Okay" || control == "Ok" || control == "OK";
     switch (s.dialogue) {
     case Dialogue::create:
         if (accept)
@@ -676,25 +845,32 @@ void Gatherings::press(Widget& panel, std::string_view control) {
     case Dialogue::quick_play:
         s.quick_play_click(panel, control);
         break;
+    case Dialogue::maps:
+        if (accept)
+            s.keep_map();
+        break;
     default:
         break;
     }
 }
 
-void Gatherings::choose(Widget&, std::string_view, int32_t row) {
-    // The Quick Play card has the one list to choose from.
+void Gatherings::choose(Widget&, std::string_view list, int32_t row) {
     State& s = *state_;
-    if (s.dialogue != Dialogue::quick_play)
+    if (s.dialogue == Dialogue::maps && list == kMapList) {
+        s.map_stale = s.map_stale || s.map != row;
+        s.map = row;
+    } else if (s.dialogue == Dialogue::quick_play)
+        screens::quickplay_select_type(&s.play, kGameTypes[row].type);
+    else
         return;
-    screens::quickplay_select_type(&s.play, kGameTypes[row].type);
     s.show_lists();
 }
 
 void Gatherings::dismiss() {
     State& s = *state_;
-    const bool searching = s.dialogue == Dialogue::searching;
+    const bool on_card = s.dialogue == Dialogue::searching || s.dialogue == Dialogue::maps;
     s.stop_searching();
-    s.dialogue = searching ? Dialogue::quick_play : Dialogue::none;
+    s.dialogue = on_card ? Dialogue::quick_play : Dialogue::none;
 }
 
 shown::DialogueNotice Gatherings::take_notice() {
@@ -715,6 +891,8 @@ bool Gatherings::masked(std::string_view control) const {
 }
 
 std::span<const shown::DialoguePicture> Gatherings::pictures() const {
+    if (state_->dialogue == Dialogue::maps)
+        return state_->map_pictures;
     if (state_->dialogue != Dialogue::view)
         return {};
     return state_->page.pictures();

@@ -819,6 +819,56 @@ void check_houses_button(oa::AssetStore& store) {
     }
 }
 
+/// The War Room's locator offers someone in the Crusades the way there, on this
+/// server or another. The Crusades' own names have no menu.
+void check_found_crusader(oa::AssetStore& store) {
+    using oa::boneyards::LocateStatus;
+    static LocateStatus status{};
+    constexpr std::pair<bool, LocateStatus> cases[] = {
+        {false, LocateStatus::chatting},
+        {false, LocateStatus::other_server},
+        {true, LocateStatus::chatting},
+    };
+    for (const auto& [crusades, found] : cases) {
+        status = found;
+        Service service;
+        WarConsole console;
+        ProfileDialogues profiles;
+        Gatherings gatherings;
+        BattleDialogues battles;
+        HouseDialogues houses;
+        FrontDialogue front(gatherings, console);
+        Stage stage(store, front, [&](uint32_t now) { console.pump(now); });
+        oa::boneyards::SessionRecord record{};
+        record.user_id = 1;
+        auto table = service.table();
+        table.locate_user =
+            [](void*, const char* name, oa::boneyards::LocateCallback answer, void* context) {
+                oa::boneyards::LocateReport report{};
+                report.status = static_cast<int32_t>(status);
+                report.area_id = 0x2001;
+                std::snprintf(report.user_name, sizeof report.user_name, "%s", name);
+                answer(context, &report);
+                return oa::boneyards::ServiceResult::pending;
+            };
+        console.set_crusades(crusades);
+        console.open(table, record, profiles, battles, gatherings, houses);
+        stage.step(1);
+        stage.click("Locator");
+        stage.click("ActionButton");
+        stage.say("kirenna");
+        stage.step(1);
+        OA_CHECK(stage.rows("List").front() == "kirenna");
+        stage.click(stage.row("List", 0), true);
+        OA_CHECK(stage.on(crusades ? "bymetawarconsole" : "rc1line"));
+        if (crusades)
+            continue;
+        OA_CHECK(stage.find("Darien Crusades") != nullptr && !console.takes_crusades());
+        stage.click("1");
+        OA_CHECK(stage.on(kConsole) && console.takes_crusades());
+    }
+}
+
 /// An installation whose console screen is damaged says so once and shows no console.
 void check_damaged(const std::filesystem::path& installed) {
     const auto folder = oa::test::make_scratch_directory("oa-kingdoms-war-damaged");
@@ -890,6 +940,7 @@ int main() {
     check_damaged(folder);
     check_reports(store);
     check_houses_button(store);
+    check_found_crusader(store);
     check_refused(store);
     Yard yard(store, kReplay, 16);
     check_arrival(yard);

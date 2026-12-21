@@ -220,6 +220,13 @@ class BattleDialogues final : public oa::kingdoms::ui::screens_multiplayer::WarR
     /// @return true when something changed
     bool show_window(oa::formats::gui::Widget& panel);
 
+    /// Opens a battle a search found, which can be in another area than the
+    /// player.
+    ///
+    /// @param battle the search's answer
+    /// @param joins true to join it at once, or to ask for its password; false to show it
+    void view(const GameLocateReport& battle, bool joins);
+
     /// Closes every dialogue and frees the list. Sends nothing.
     void close();
 
