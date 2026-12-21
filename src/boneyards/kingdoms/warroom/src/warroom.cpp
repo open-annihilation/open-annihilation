@@ -12,11 +12,14 @@
 #include "oa/boneyards/rover_replay.hpp"
 #include "oa/boneyards/rover_session.hpp"
 #include "oa/platform/files.hpp"
+#include "oa/platform/preferences.hpp"
 #include "oa/platform/system.hpp"
 #include "oa/platform/text_font.hpp"
 #include "oa/rover/profile.hpp"
 
 #include <cstddef>
+#include <cstdlib>
+#include <exception>
 #include <filesystem>
 #include <iostream>
 #include <optional>
@@ -32,6 +35,14 @@ constexpr const char* kReplayDefaultUser = "oa_check";
 
 /// The area of a player whose login names none.
 constexpr uint32_t kFirstArea = 1;
+
+// The Boneyards values the Crusades remember between visits, by the game's names.
+constexpr std::string_view kLastDarienName = "BYLastDarien";
+constexpr std::string_view kLastTerritoryName = "BYMetaConsole_LastTerr";
+constexpr std::string_view kDontShowName = "MetaConsoleDontShowAgain";
+constexpr std::string_view kMapHelpName = "BYHelp_MetaConsole";
+
+namespace preferences = oa::platform::preferences;
 
 /// Returns the user whose logout the installed replay received.
 ///
@@ -262,6 +273,7 @@ ServiceResult WarRoomSession::enter_crusades(const CrusadesVisit& last) {
     last_visit_ = last;
     status_.crusades_notice.clear();
     status_.crusades_refused = false;
+    status_.crusades_anew = false;
     selected_territory_ = kingdoms_crusades::opening_territory(territories_.map, last.terr_id);
     crusades_asked_ = true;
     if (territories_.map.entered)
@@ -309,6 +321,10 @@ void WarRoomSession::on_territory_answer(const oa::boneyards::TerritoryAnswer* a
         on_crusades_entry(result);
     else if (answer->command == "metagame_leave_conf" && result == "1")
         status_.crusades_notice = "Could not logout of metagame. Please try again later";
+    if (in_meta_ && answer->command == "metagame_enter_conf")
+        meta_.set_notice(status_.crusades_notice, status_.crusades_anew);
+    else if (in_meta_ && answer->command == "metagame_leave_conf")
+        meta_.set_notice(status_.crusades_notice, false);
 }
 
 void WarRoomSession::on_crusades_entry(std::string_view result) {
@@ -323,6 +339,9 @@ void WarRoomSession::on_crusades_entry(std::string_view result) {
     const std::string& darien = territories_.map.darien_id;
     status_.crusades_anew =
         !darien.empty() && !last_visit_.darien_id.empty() && darien != last_visit_.darien_id;
+    // The war entered is remembered for the next visit's comparison.
+    if (!darien.empty())
+        (void)store_boneyards_value(kLastDarienName, darien);
     (void)request_overview();
 }
 
@@ -342,6 +361,62 @@ void WarRoomSession::pump(uint32_t clock_ms) {
     if (service_.pump != nullptr)
         service_.pump(service_.user);
     console_.pump(clock_ms);
+    // The Crusades button of the War Room console opens the meta console;
+    // the same button of the Crusades' war room goes back to it.
+    const bool crusades_pressed = status_.open && console_.takes_crusades();
+    if (crusades_pressed && in_meta_)
+        crusades_war_ = false;
+    else if (crusades_pressed) {
+        kingdoms_ui_screens_by_meta::MetaActions actions{};
+        actions.user = this;
+        actions.enter = [](void* user) {
+            auto* self = static_cast<WarRoomSession*>(user);
+            CrusadesVisit last;
+            last.terr_id = std::atoi(self->boneyards_value(kLastTerritoryName).c_str());
+            last.darien_id = self->boneyards_value(kLastDarienName);
+            return self->enter_crusades(last);
+        };
+        actions.leave = [](void* user) {
+            return static_cast<WarRoomSession*>(user)->leave_crusades();
+        };
+        actions.select = [](void* user, int index) {
+            return static_cast<WarRoomSession*>(user)->select_territory(index);
+        };
+        actions.request = [](void* user, int32_t terr_id, const char* kind) {
+            return static_cast<WarRoomSession*>(user)->request_territory(terr_id, kind);
+        };
+        actions.selected = [](void* user) {
+            return static_cast<WarRoomSession*>(user)->selected_territory();
+        };
+        actions.dont_show = [](void* user) {
+            const std::string kept =
+                static_cast<WarRoomSession*>(user)->boneyards_value(kDontShowName);
+            return std::atoi(kept.empty() ? "0" : kept.c_str()) != 0;
+        };
+        actions.remember_dont_show = [](void* user) {
+            (void)static_cast<WarRoomSession*>(user)->store_boneyards_value(kDontShowName, "1");
+        };
+        actions.first_help = [](void* user, kingdoms_ui_screens_by_meta::MapHelp help) {
+            auto* self = static_cast<WarRoomSession*>(user);
+            const int read = std::atoi(self->boneyards_value(kMapHelpName).c_str());
+            const int bit = static_cast<int>(help);
+            if ((read & bit) != 0)
+                return false;
+            (void)self->store_boneyards_value(kMapHelpName, std::to_string(read | bit));
+            return true;
+        };
+        meta_.open(territories_, actions);
+        in_meta_ = true;
+    }
+    if (in_meta_ && meta_.war_console_wanted()) {
+        if (!console_crusades_)
+            reopen_console(true);
+        crusades_war_ = true;
+    }
+    if (in_meta_ && meta_.war_room_wanted()) {
+        close_meta();
+        reopen_console(false);
+    }
     // A configured launch role asks for its battle once the dossier is in,
     // after the pump that brought it, so the request is not made inside a
     // session callback.
@@ -377,6 +452,9 @@ void WarRoomSession::leave() {
     if (!status_.open)
         return;
     console_.close();
+    console_crusades_ = false;
+    if (in_meta_)
+        close_meta();
     battles_.close();
     status_.open = false;
     status_.closing = true;
@@ -402,7 +480,62 @@ kingdoms_ui_screens_by_war::WarConsole& WarRoomSession::console() noexcept {
     return console_;
 }
 
+void WarRoomSession::close_meta() {
+    // The territory last selected is remembered for the next visit.
+    const auto& territories = territories_.map.territories;
+    if (!territories.empty() && selected_territory_ >= 0 &&
+        static_cast<std::size_t>(selected_territory_) < territories.size())
+        (void)store_boneyards_value(
+            kLastTerritoryName,
+            std::to_string(territories[static_cast<std::size_t>(selected_territory_)].terr_id)
+        );
+    meta_.close();
+    in_meta_ = false;
+    crusades_war_ = false;
+}
+
+void WarRoomSession::reopen_console(bool crusades) {
+    // Each way between the Crusades and the War Room builds the console
+    // again, with the panels and welcome of the one entered.
+    console_.close();
+    console_.set_crusades(crusades);
+    console_.open(service_, status_.record, profiles_, battles_, gatherings_);
+    console_crusades_ = crusades;
+    battles_.set_crusades(crusades);
+}
+
+std::string WarRoomSession::boneyards_value(std::string_view name) const {
+    if (config_.player_folder.empty())
+        return {};
+    try {
+        const preferences::Values kept = preferences::load(
+            oa::platform::path_from_utf8(config_.player_folder) / kBoneyardsSettingsFile
+        );
+        const auto found = kept.find(std::string(kBoneyardsSettingPrefix) + std::string(name));
+        return found == kept.end() ? std::string{} : found->second;
+    } catch (const std::exception&) {
+        return {};
+    }
+}
+
+bool WarRoomSession::store_boneyards_value(std::string_view name, std::string_view value) {
+    if (config_.player_folder.empty())
+        return false;
+    try {
+        const auto file =
+            oa::platform::path_from_utf8(config_.player_folder) / kBoneyardsSettingsFile;
+        preferences::Values kept = preferences::load(file);
+        kept[std::string(kBoneyardsSettingPrefix) + std::string(name)] = std::string(value);
+        preferences::save(file, kept);
+        return true;
+    } catch (const std::exception&) {
+        return false;
+    }
+}
+
 oa::kingdoms::ui::screens_multiplayer::WarRoomDialogue& WarRoomSession::dialogue() noexcept {
+    if (in_meta_ && !crusades_war_)
+        return meta_;
     return front_;
 }
 

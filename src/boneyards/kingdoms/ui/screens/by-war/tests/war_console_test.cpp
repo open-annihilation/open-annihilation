@@ -9,6 +9,7 @@
 #include "oa/boneyards/kingdoms_ui_screens_by_profile.hpp"
 #include "oa/boneyards/kingdoms_warroom.hpp"
 #include "oa/boneyards/rover_replay.hpp"
+#include "oa/boneyards/war_room_stage.hpp"
 #include "oa/formats/gui.hpp"
 #include "oa/formats/hpi.hpp"
 #include "oa/kingdoms/app/multiplayer_fixture.hpp"
@@ -39,15 +40,11 @@ using oa::boneyards::kingdoms_ui_screens_by_battles::BattleDialogues;
 using oa::boneyards::kingdoms_ui_screens_by_profile::ProfileDialogues;
 using oa::boneyards::kingdoms_ui_screens_by_war::WarConsole;
 using oa::boneyards::kingdoms_warroom::FrontDialogue;
-using oa::boneyards::kingdoms_warroom::SessionConfig;
-using oa::boneyards::kingdoms_warroom::WarRoomSession;
-using oa::formats::gui::Widget;
-namespace mp = oa::kingdoms::ui::screens_multiplayer;
-using Rows = std::vector<std::string>;
+using namespace oa::boneyards::war_room_stage;
 
 constexpr const char* kReplay = OA_WAR_CONSOLE_TEST_DATA "/kingdoms_war_console.replay";
 constexpr const char* kRefused = OA_WAR_CONSOLE_TEST_DATA "/kingdoms_war_refused.replay";
-constexpr int32_t kEnter = 13, kEscape = 27, kBackspace = 8, kTab = 9;
+constexpr int32_t kBackspace = 8, kTab = 9;
 constexpr int32_t kRight = 0x4000004f, kLeft = 0x40000050;
 
 constexpr const char* kConsole = "bywarconsole";
@@ -59,186 +56,17 @@ constexpr const char* kProfile = "byviewprofiledialogue";
 /// The cells of a person's row.
 enum PersonCell : std::size_t { chosen, locked, rank, name, latency, silenced, person_cells };
 
-struct Point {
-    int32_t x{};
-    int32_t y{};
-};
-
-/// The game's screens over a dialogue, worked by pointer and keys.
-struct Stage {
-    mp::WarRoomDialogue& dialogue;
-    /// Runs what feeds the dialogue for one frame.
-    std::function<void(uint32_t)> feed;
-    std::vector<std::string> sounds{};
-    uint32_t clock{};
-    bool changed{}; ///< the last frame is to be drawn
-    mp::Screens screens;
-
-    Stage(oa::AssetStore& files, mp::WarRoomDialogue& shown, std::function<void(uint32_t)> frame)
-        : dialogue(shown), feed(std::move(frame)), screens(files, settings(files)) {
-        (void)screens.activate(place("Boneyards"));
-        OA_CHECK(screens.current() == "byupdateconsole");
-    }
-
-    Stage(const Stage&) = delete;
-    Stage& operator=(const Stage&) = delete;
-
-    mp::Session settings(oa::AssetStore& files) {
-        mp::Session result;
-        result.context = this;
-        result.connected = [](void*) { return true; };
-        result.war_room_dialogue = [](void* context) {
-            return &static_cast<Stage*>(context)->dialogue;
-        };
-        result.sound = [](void* context, std::string_view file) {
-            static_cast<Stage*>(context)->sounds.emplace_back(file);
-        };
-        oa::kingdoms::app::fixture::bind_chat_font(result, files);
-        oa::kingdoms::app::fixture::bind_measures(result, files);
-        return result;
-    }
-
-    /// Runs as many frames as the game would.
-    void step(int frames = 4) {
-        for (int frame = 0; frame < frames; ++frame) {
-            feed(clock += 33);
-            changed = screens.update();
-        }
-    }
-
-    [[nodiscard]] bool on(std::string_view screen) const {
-        if (screens.current() != screen)
-            std::fprintf(
-                stderr,
-                "on %s, not %s\n",
-                std::string(screens.current()).c_str(),
-                std::string(screen).c_str()
-            );
-        return screens.current() == screen;
-    }
-
-    /// Finds a control of the panels on the screen, the front one first.
-    [[nodiscard]] const Widget* find(std::string_view control) const {
-        const auto panels = screens.panels();
-        for (std::size_t i = panels.size(); i-- > 0;)
-            for (const Widget& w : panels[i].children)
-                if (w.name.text == control)
-                    return &w;
-        return nullptr;
-    }
-
-    [[nodiscard]] const Widget& at(std::string_view control) const {
-        static const Widget none{};
-        const Widget* w = find(control);
-        if (w == nullptr)
-            std::fprintf(stderr, "no control %s\n", std::string(control).c_str());
-        OA_CHECK(w != nullptr);
-        return w != nullptr ? *w : none;
-    }
-
-    [[nodiscard]] std::size_t place(std::string_view control) const {
-        const auto all = screens.controls();
-        const auto found =
-            std::ranges::find_if(all, [&](const Widget& w) { return w.name.text == control; });
-        OA_CHECK(found != all.end());
-        return static_cast<std::size_t>(found - all.begin());
-    }
-
-    [[nodiscard]] Point centre(std::string_view control) const {
-        const Widget& w = at(control);
-        return {w.x + w.width / 2, w.y + w.height / 2};
-    }
-
-    void press(Point where) { (void)screens.pointer(where.x, where.y, true); }
-
-    void release(Point where) {
-        (void)screens.pointer(where.x, where.y, false);
-        step(1);
-    }
-
-    void click(Point where, bool secondary = false) {
-        (void)screens.pointer(where.x, where.y, true, secondary);
-        (void)screens.pointer(where.x, where.y, false, secondary);
-        step(1);
-    }
-
-    void click(std::string_view control) { click(centre(control)); }
-
-    void key(int32_t code) {
-        (void)screens.key(code);
-        step(1);
-    }
-
-    void say(std::string_view text) {
-        screens.type(text);
-        key(kEnter);
-    }
-
-    /// The words in view in a list's rows.
-    [[nodiscard]] Rows rows(std::string_view list) const {
-        Rows found;
-        for (const Widget& cell : at(list).children)
-            if (cell.enabled != 0 && !cell.texts.empty() && !cell.texts.front().text.text.empty())
-                found.push_back(cell.texts.front().text.text);
-        return found;
-    }
-
-    /// The last line of the chat, its rows joined again.
-    [[nodiscard]] std::string chat() const {
-        std::string all;
-        for (const auto& row : rows("ChatResults"))
-            all += (all.empty() ? "" : " ") + row;
-        return all;
-    }
-
-    /// The point of a list's row, counted from the first in view.
-    [[nodiscard]] Point row(std::string_view list, int32_t index) const {
-        const Widget& w = at(list);
-        return {w.x + 40, w.y + 17 * index + 8};
-    }
-
-    [[nodiscard]] std::string text(std::string_view control) const {
-        const Widget& w = at(control);
-        const auto state = static_cast<std::size_t>(w.state);
-        return state < w.texts.size() ? w.texts[state].text.text : std::string{};
-    }
-
-    /// What is typed in an entry.
-    [[nodiscard]] std::string typed(std::string_view entry) const {
-        return at(entry).edit_text.text;
-    }
-};
-
-/// The session a replay answers, which feeds its console as the game does.
-struct Replayed {
-    std::filesystem::path home{oa::test::make_scratch_directory("oa-kingdoms-war-console")};
-    WarRoomSession session{};
-
-    explicit Replayed(const char* replay) {
-        SessionConfig config;
-        config.player_folder = oa::platform::path_to_utf8(home);
-        config.replay_file = replay;
-        OA_CHECK(session.configure(config));
-        OA_CHECK(session.open());
-    }
-
-    ~Replayed() {
-        session.shutdown();
-        std::error_code ignored;
-        std::filesystem::remove_all(home, ignored);
-    }
-
-    Replayed(const Replayed&) = delete;
-    Replayed& operator=(const Replayed&) = delete;
-};
-
 /// A stage on a replayed session.
 struct Yard : private Replayed, public Stage {
     using Replayed::session;
 
     Yard(oa::AssetStore& files, const char* replay, int frames)
-        : Replayed(replay),
-          Stage(files, session.dialogue(), [this](uint32_t now) { session.pump(now); }) {
+        : Replayed(replay), Stage(
+                                files,
+                                session.dialogue(),
+                                [this](uint32_t now) { session.pump(now); },
+                                [this] { return &session.dialogue(); }
+                            ) {
         step(frames);
     }
 };
@@ -606,7 +434,6 @@ void check_every_control(Yard& yard) {
     };
 
     constexpr Control controls[] = {
-        {"Metagame", "Darien Crusades", "The Darien Crusades are not in this build."},
         {"News", "News and Information", "The news is not in this build."},
         {"Help", "Help", "The online help is not in this build."},
     };
@@ -655,6 +482,25 @@ void check_every_control(Yard& yard) {
     yard.key('b');
     OA_CHECK(yard.typed("ChatEntry") == "ab");
 
+    // The Crusades button opens the meta console, which says at once that a
+    // session with no territory map has no Crusades; its public War Room
+    // button returns here.
+    OA_CHECK(help("Metagame") == "Darien Crusades");
+    yard.click("Metagame");
+    OA_CHECK(
+        yard.on("ok") &&
+        yard.text("Message") == "The Crusades service is not available in this build."
+    );
+    yard.click("Ok");
+    OA_CHECK(yard.on("bymetaconsole"));
+    yard.click("WarRoom");
+    OA_CHECK(yard.on("bymetaleave"));
+    yard.click("Ok");
+    yard.step(4);
+    // The console joins its gathering again, whose recording pages again.
+    OA_CHECK(yard.text("Message") == "Page from Kirenna: will you join us?");
+    yard.click("Ok");
+    OA_CHECK(yard.on(kConsole));
     // A button let go elsewhere does nothing.
     OA_CHECK(help("Back") == "Exit Boneyards");
     yard.press(yard.centre("Back"));

@@ -41,6 +41,11 @@ constexpr std::string_view kPeopleScreen = "bywarpeoplewindow";
 constexpr std::string_view kGatheringScreen = "bywargatheringwindow";
 constexpr std::string_view kFinderScreen = "bywarfinderwindow";
 constexpr std::string_view kBattlesScreen = "bywarbattleswindow";
+constexpr std::string_view kMetaConsoleScreen = "bymetawarconsole";
+constexpr std::string_view kMetaPeopleScreen = "bymetawarpeoplewindow";
+constexpr std::string_view kMetaGatheringScreen = "bymetawargatheringwindow";
+constexpr std::string_view kMetaBattlesScreen = "bymetawarbattleswindow";
+constexpr std::string_view kMetaFinderScreen = "bymetawarfinderwindow";
 constexpr std::string_view kPageScreen = "bywarplayerpagedialogue";
 constexpr std::string_view kMessageScreen = "bypagemessagedialogue";
 constexpr std::string_view kMenuScreen = "rc3line";
@@ -60,6 +65,7 @@ constexpr const char* kAreaFont = "B_Times New Roman (100B).gaf";
 
 constexpr const char* kWelcome = "<Welcome to the TA Kingdoms Boneyards OPEN BETA. Use the help in "
                                  "the lower right hand corner of the screen if you get stuck.>";
+constexpr const char* kCrusadesWelcome = "<Welcome to the Darien Crusades.>";
 constexpr const char* kNoRoomTitle = "War Room";
 constexpr const char* kUnknownName = "UNK";
 constexpr const char* kReplyName = "<Reply to Page>";
@@ -142,19 +148,6 @@ void fill_entry(Widget& panel, std::string_view name, const std::string& text) {
         entry->edit_text = {static_cast<int32_t>(text.size()), text};
 }
 
-/// Writes a caption when it differs from the one there.
-/// @return true when it did
-bool write(Widget& panel, std::string_view name, std::string_view text) {
-    Widget* w = panels::find(panel, name);
-    if (w == nullptr || w->state < 0)
-        return false;
-    const auto state = static_cast<std::size_t>(w->state);
-    if (text == (state < w->texts.size() ? std::string_view(w->texts[state].text.text) : ""))
-        return false;
-    panels::caption(*w, text);
-    return true;
-}
-
 /// Changes a control's state when it differs.
 /// @return true when it did
 bool set_state(Widget& panel, std::string_view name, int32_t state) {
@@ -206,8 +199,10 @@ struct Rows {
 
 struct WarConsole::State {
     bool open{};
-    bool stands{};  ///< the console's panel has been loaded
-    bool leaving{}; ///< the player leaves the War Room
+    bool crusades{};        ///< the Crusades' panels stand on the console
+    bool crusades_wanted{}; ///< the Crusades button was pressed
+    bool stands{};          ///< the console's panel has been loaded
+    bool leaving{};         ///< the player leaves the War Room
     bool dirty{true};
     uint32_t clock_ms{};
 
@@ -312,7 +307,7 @@ struct WarConsole::State {
              }}
         );
         title = kNoRoomTitle;
-        say(kWelcome, LineStyle::system);
+        say(crusades ? kCrusadesWelcome : kWelcome, LineStyle::system);
         ask_for_default(session.area_id);
     }
 
@@ -600,6 +595,10 @@ struct WarConsole::State {
 
     // ---- The installed screens ----
 
+    [[nodiscard]] std::string_view console_screen() const {
+        return crusades ? kMetaConsoleScreen : kConsoleScreen;
+    }
+
     [[nodiscard]] Front front() const {
         if (!open)
             return Front::none;
@@ -619,8 +618,17 @@ struct WarConsole::State {
         if (Widget* back = panels::find(panel, "Back"); back && back->frames.size() > kRaised)
             rest = back->frames[kRaised].frame;
         Widget* quick = panels::find(panel, "Quickplay");
-        if (quick != nullptr &&
-            !gated_feature_shown(ReleaseFeature::kingdoms_quickplay, record.matchmaking_enabled)) {
+        if (crusades) {
+            if (Widget* map = panels::find(panel, "Metagame"); map != nullptr)
+                map->help.text.text = "Map of Darien";
+            if (quick != nullptr) {
+                quick->state = kDisabled;
+                quick->help.text.text = "Houses (Coming Soon)";
+            }
+        } else if (
+            quick != nullptr &&
+            !gated_feature_shown(ReleaseFeature::kingdoms_quickplay, record.matchmaking_enabled)
+        ) {
             quick->state = kDisabled;
             quick->help.text.text = "Quick Play (Coming Soon)";
         }
@@ -638,11 +646,14 @@ struct WarConsole::State {
     }
 
     bool show_console(Widget& panel) const {
-        bool differs = write(panel, "GatheringName", title);
+        bool differs = panels::recaption(panel, "GatheringName", title);
         differs |= set_state(panel, "People", tab == Tab::people ? kPressed : kRaised);
         differs |= set_state(panel, "Gatherings", tab == Tab::gatherings ? kPressed : kRaised);
         differs |= set_state(panel, "Locator", tab == Tab::finder ? kPressed : kRaised);
         differs |= set_state(panel, "Battles", tab == Tab::battles ? kPressed : kRaised);
+        // The Crusades have no gatherings but their territories'.
+        if (crusades && tab == Tab::gatherings)
+            differs |= set_state(panel, "GatherAction", kDisabled);
         if (tab == Tab::battles)
             differs |= battles->show_window(panel);
         return turn_way_out(panel) || differs;
@@ -691,8 +702,8 @@ struct WarConsole::State {
         MessageBox& box = messages.front();
         if (!std::exchange(box.fresh, false))
             return false;
-        write(panel, "Message", box.text);
-        write(panel, kReplyCaption, box.sender != 0 ? reply.help.text.text : "");
+        panels::recaption(panel, "Message", box.text);
+        panels::recaption(panel, kReplyCaption, box.sender != 0 ? reply.help.text.text : "");
         if (Widget* tick = panels::find(panel, "Reply")) {
             *tick = reply;
             tick->state = kClear;
@@ -784,12 +795,13 @@ struct WarConsole::State {
 
     void press_console(Widget& panel, std::string_view name) {
         static constexpr std::pair<std::string_view, std::string_view> left_out[] = {
-            {"Metagame", "The Darien Crusades are"},
             {"News", "The news is"},
             {"Help", "The online help is"},
         };
         if (name == "Back")
             leaving = true;
+        else if (name == "Metagame")
+            crusades_wanted = true;
         else if (name == "People")
             tab = Tab::people;
         else if (name == "Gatherings")
@@ -827,9 +839,11 @@ void WarConsole::open(
     kingdoms_ui_screens_by_battles::BattleDialogues& battles,
     kingdoms_ui_screens_by_gatherings::Gatherings& gatherings
 ) {
+    const bool crusades = state_->crusades;
     close();
     state_ = std::make_unique<State>();
     State& s = *state_;
+    s.crusades = crusades;
     s.service = service;
     s.record = session;
     s.profiles = &profiles;
@@ -952,7 +966,7 @@ void WarConsole::alert(const AlertReport& alert) {
 std::string_view WarConsole::screen() const {
     switch (state_->front()) {
     case Front::console:
-        return kConsoleScreen;
+        return state_->console_screen();
     case Front::menu:
         return kMenuScreen;
     case Front::page:
@@ -1004,7 +1018,7 @@ bool WarConsole::refresh(Widget& panel, const AssetStore& /*files*/) {
 }
 
 bool WarConsole::refresh_under(std::string_view screen, Widget& panel) {
-    return state_->open && screen == kConsoleScreen && state_->show_console(panel);
+    return state_->open && screen == state_->console_screen() && state_->show_console(panel);
 }
 
 void WarConsole::press(Widget& panel, std::string_view control) {
@@ -1061,7 +1075,9 @@ void WarConsole::press_row(
         (void)s.profiles->view(s.people[row]);
 }
 
-void WarConsole::pressed_away() {
+void WarConsole::pressed_away(
+    Widget& /*panel*/, int32_t /*x*/, int32_t /*y*/, bool /*secondary*/
+) {
     if (state_->front() == Front::menu)
         state_->close_menu();
 }
@@ -1094,7 +1110,7 @@ bool WarConsole::holds(std::string_view screen) const {
         return s.page.has_value();
     if (screen == kMessageScreen)
         return !s.messages.empty();
-    return screen != kConsoleScreen || s.open;
+    return screen != s.console_screen() || s.open;
 }
 
 void WarConsole::dismiss() {
@@ -1160,11 +1176,23 @@ shown::DialogueWindow WarConsole::window() const {
     static constexpr std::string_view windows[] = {
         kPeopleScreen, kGatheringScreen, kFinderScreen, kBattlesScreen
     };
-    return {kConsoleScreen, windows[static_cast<std::size_t>(state_->tab)]};
+    static constexpr std::string_view crusades_windows[] = {
+        kMetaPeopleScreen, kMetaGatheringScreen, kMetaFinderScreen, kMetaBattlesScreen
+    };
+    const auto tab = static_cast<std::size_t>(state_->tab);
+    return {state_->console_screen(), state_->crusades ? crusades_windows[tab] : windows[tab]};
 }
 
 bool WarConsole::leaves() {
     return std::exchange(state_->leaving, false);
+}
+
+void WarConsole::set_crusades(bool crusades) {
+    state_->crusades = crusades;
+}
+
+bool WarConsole::takes_crusades() {
+    return std::exchange(state_->crusades_wanted, false);
 }
 
 } // namespace oa::boneyards::kingdoms_ui_screens_by_war

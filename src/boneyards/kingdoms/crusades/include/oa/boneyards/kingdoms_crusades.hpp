@@ -329,6 +329,7 @@ struct CrusadesData {
     AllegiancePictures pictures{};  ///< allegiance pictures
     PaintedMap painted{};           ///< painted map, current for the owners
     CrestPictures crests{};         ///< pictures the house crests are made of
+    CrestSheet map_frame{};         ///< frame of the map window on the small map
     IndexedPicture honor_shield{};  ///< shield of the Order of Honor
     IndexedPicture terror_shield{}; ///< shield of the Council of Terror
 };

@@ -14,7 +14,7 @@ Target `oa-boneyards-kingdoms-crusades`, header `oa/boneyards/kingdoms_crusades.
 
 ## Entry points
 
-- `load_crusades_data` loads the definition, the allegiance pictures, the crest pictures and the side shields from an installation and paints the map.
+- `load_crusades_data` loads the definition, the allegiance pictures, the crest pictures, the side shields and the frame of the map window from an installation and paints the map.
 - `apply_answer` takes one answer or event of the Crusades service into the data. New owners repaint the map; the crest numbers of a recon or history answer are painted.
 - `opening_territory` chooses the territory the map opens on.
 - `load_darien_definition` reads the definition through the shared record reader; `find_territory` and `territory_id_less` locate and order territories.

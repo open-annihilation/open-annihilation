@@ -13,9 +13,10 @@ target_link_libraries(oa-boneyards-kingdoms-warroom
   PUBLIC oa-boneyards-screens oa-boneyards-kingdoms-crusades
     oa-boneyards-kingdoms-ui-screens-by-battles oa-boneyards-kingdoms-ui-screens-by-gatherings
     oa-boneyards-kingdoms-ui-screens-by-profile oa-boneyards-kingdoms-ui-screens-by-war
+    oa-boneyards-kingdoms-ui-screens-by-meta
     oa-kingdoms-app-extension oa-app-shell-includes
   PRIVATE oa-boneyards-client oa-boneyards-kingdoms-launch oa-boneyards-rover
-    oa-base-game-loop oa-platform-shims oa-platform-text-font oa-options)
+    oa-base-game-loop oa-platform-preferences oa-platform-shims oa-platform-text-font oa-options)
 target_compile_features(oa-boneyards-kingdoms-warroom PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)

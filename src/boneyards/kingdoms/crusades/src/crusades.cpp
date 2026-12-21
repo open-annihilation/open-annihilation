@@ -161,9 +161,11 @@ std::string metagame_path(const std::string& install_dir, std::string_view file)
     return install_dir + "/boneyards/metagame/" + std::string{file};
 }
 
-/// Loads one sheet of crest pictures and its colours; left empty when the
-/// installation does not hold it.
-CrestSheet load_crest_sheet(oa::AssetStore& store, const std::string& resource) {
+/// Loads one sheet of pictures and its colours: the sequence named, or the
+/// file's first. Left empty when the installation does not hold it.
+CrestSheet load_crest_sheet(
+    oa::AssetStore& store, const std::string& resource, std::string_view sequence = {}
+) {
     CrestSheet sheet{};
     const auto file = store.read_if_present(resource);
     if (!file)
@@ -177,9 +179,15 @@ CrestSheet load_crest_sheet(oa::AssetStore& store, const std::string& resource) 
         UINT16_MAX,
         oa::formats::gaf::Game::kingdoms
     );
-    if (!parsed.ok() || parsed.archive->sequences.empty())
+    if (!parsed.ok())
         return sheet;
-    for (const auto& source : parsed.archive->sequences.front().frames) {
+    const auto& sequences = parsed.archive->sequences;
+    const auto wanted = std::ranges::find_if(sequences, [&](const auto& held) {
+        return sequence.empty() || held.name == sequence;
+    });
+    if (wanted == sequences.end())
+        return sheet;
+    for (const auto& source : wanted->frames) {
         auto rendered = oa::formats::gaf::render_normal(source);
         if (!rendered.ok())
             return CrestSheet{};
@@ -207,8 +215,9 @@ CrestSheet load_crest_sheet(oa::AssetStore& store, const std::string& resource) 
     return sheet;
 }
 
-/// Loads the pictures crests are made of; what is missing stays empty.
-CrestPictures load_crest_pictures(const std::string& install_dir) {
+/// Loads the pictures crests are made of, and the frame that marks the map
+/// window on the small map; what is missing stays empty.
+CrestPictures load_crest_pictures(const std::string& install_dir, CrestSheet* map_frame) {
     CrestPictures pictures{};
     try {
         oa::AssetStore store(std::filesystem::path{oa::platform::path_from_utf8(install_dir)});
@@ -218,6 +227,7 @@ CrestPictures load_crest_pictures(const std::string& install_dir) {
         pictures.secondary = load_crest_sheet(store, "Anims/BYC_Secondary.gaf");
         pictures.icons = load_crest_sheet(store, "Anims/BYC_Icons.gaf");
         pictures.standards = load_crest_sheet(store, "Anims/KnightErrant.gaf");
+        *map_frame = load_crest_sheet(store, "Anims/BYMetaConsole.gaf", "MapBorder");
     } catch (const std::exception&) {
         // Crests without pictures are painted clear.
     }
@@ -960,7 +970,7 @@ bool load_crusades_data(const std::string& install_dir, CrusadesData* data, std:
     load_picture(
         metagame_path(install_dir, "tarosShield.png"), &loaded.terror_shield, &local_error
     );
-    loaded.crests = load_crest_pictures(install_dir);
+    loaded.crests = load_crest_pictures(install_dir, &loaded.map_frame);
     *data = std::move(loaded);
     return true;
 }

@@ -127,7 +127,15 @@ class FrontDialogue final : public oa::kingdoms::ui::screens_multiplayer::WarRoo
     }
 
     /// Takes a press that landed on none of the panel's controls.
-    void pressed_away() override { front().pressed_away(); }
+    ///
+    /// @param[in,out] panel the panel showing
+    /// @param x the pointer's column on the screen
+    /// @param y the pointer's row on the screen
+    /// @param secondary true for the secondary button
+    void
+    pressed_away(oa::formats::gui::Widget& panel, int32_t x, int32_t y, bool secondary) override {
+        front().pressed_away(panel, x, y, secondary);
+    }
 
     /// Takes the pointer's move to another control.
     ///

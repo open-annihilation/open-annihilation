@@ -100,6 +100,13 @@ constexpr OnlineScreen session_screens[] = {
     {"bybattleinprogressdialogue", "bybattleinprogressdialogue"},
     {"oa_by_quickplay", "bybattlehostdialogue"},
     {"oa_by_quickplay_searching", "bybattlehostdialogue"},
+    {"bymetaconsole", "bymetaconsole"},
+    {"bymetaleave", "bymetaleave"},
+    {"bymetawarconsole", "bymetawarconsole"},
+    {"bymetawarpeoplewindow", "bymetawarpeoplewindow"},
+    {"bymetawargatheringwindow", "bymetawargatheringwindow"},
+    {"bymetawarbattleswindow", "bymetawarbattleswindow"},
+    {"bymetawarfinderwindow", "bymetawarfinderwindow"},
 };
 using gui::panel::caption;
 using gui::panel::find;
@@ -2165,7 +2172,7 @@ Action Screens::pointer(int x, int y, bool down, bool secondary) {
     auto* shown = s.on_dialogue() ? s.dialogue() : nullptr;
     if (down) {
         if (shown && hit == absent) {
-            shown->pressed_away();
+            shown->pressed_away(s.active(), x, y, secondary);
             static_cast<void>(follow_dialogue());
             s.held = absent;
             return Action::none;

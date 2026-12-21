@@ -53,7 +53,8 @@ class WarConsole final : public oa::kingdoms::ui::screens_multiplayer::WarRoomDi
         kingdoms_ui_screens_by_gatherings::Gatherings& gatherings
     );
 
-    /// Closes the console and forgets what it showed. The session stays with its owner.
+    /// Closes the console and forgets what it showed, the Crusades' panels
+    /// too. The session stays with its owner.
     void close();
 
     /// Tells whether the console is open.
@@ -155,7 +156,8 @@ class WarConsole final : public oa::kingdoms::ui::screens_multiplayer::WarRoomDi
     ) override;
 
     /// Closes the menu of a row when the player presses beside it.
-    void pressed_away() override;
+    void
+    pressed_away(oa::formats::gui::Widget& panel, int32_t x, int32_t y, bool secondary) override;
 
     /// Shades the line of a row's menu under the pointer.
     /// @param[in,out] panel the panel showing
@@ -206,6 +208,19 @@ class WarConsole final : public oa::kingdoms::ui::screens_multiplayer::WarRoomDi
 
     /// Tells, once, that the player leaves the War Room.
     [[nodiscard]] bool leaves() override;
+
+    /// Uses the Crusades' war console screens instead of the War Room's.
+    ///
+    /// The chat, gatherings, people and battles are the same; the installed
+    /// panels differ, and the chat opens with the Crusades' welcome instead
+    /// of the War Room's. Call before open(), which writes the welcome.
+    ///
+    /// @param crusades true for the Crusades' panels
+    void set_crusades(bool crusades);
+
+    /// Tells, once, that the player pressed the Crusades button.
+    /// @return true once for each press since the last call
+    [[nodiscard]] bool takes_crusades();
 
   private:
 

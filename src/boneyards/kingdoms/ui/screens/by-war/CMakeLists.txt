@@ -22,12 +22,20 @@ if(BUILD_TESTING)
     PRIVATE oa-boneyards-kingdoms-ui-screens-by-war oa-test-support oa-options)
   add_test(NAME boneyards-kingdoms-chat-text COMMAND oa-boneyards-kingdoms-chat-text-test)
 
+  # The multiplayer screens over a War Room session a replay answers, which
+  # this console's test and the Crusades console's share.
+  add_library(oa-boneyards-kingdoms-ui-screens-by-war-stage INTERFACE)
+  add_library(oa::boneyards::kingdoms_ui_screens_by_war_stage ALIAS oa-boneyards-kingdoms-ui-screens-by-war-stage)
+  target_include_directories(oa-boneyards-kingdoms-ui-screens-by-war-stage INTERFACE tests/include)
+  target_link_libraries(oa-boneyards-kingdoms-ui-screens-by-war-stage
+    INTERFACE oa-boneyards-kingdoms-warroom oa-kingdoms-app-multiplayer-fixture
+      oa-kingdoms-ui-screens-multiplayer oa-platform-shims oa-test-support)
+
   # The console on the installed screens, over a Rover replay.
   add_executable(oa-boneyards-kingdoms-war-console-test tests/war_console_test.cpp)
   target_link_libraries(oa-boneyards-kingdoms-war-console-test
-    PRIVATE oa-boneyards-kingdoms-warroom oa-boneyards-client oa-kingdoms-app
-      oa-kingdoms-app-multiplayer-fixture oa-kingdoms-ui-screens-multiplayer
-      oa-platform-shims oa-test-support oa-test-game-data oa-options)
+    PRIVATE oa-boneyards-kingdoms-ui-screens-by-war-stage oa-boneyards-client oa-kingdoms-app
+      oa-test-game-data oa-options)
   oa_copy_text_fonts(oa-boneyards-kingdoms-war-console-test
     "$<TARGET_FILE_DIR:oa-boneyards-kingdoms-war-console-test>")
   target_compile_definitions(oa-boneyards-kingdoms-war-console-test PRIVATE

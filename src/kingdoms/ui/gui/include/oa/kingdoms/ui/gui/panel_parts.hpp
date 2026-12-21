@@ -51,6 +51,16 @@ void hide(formats::gui::Widget& root, std::string_view name);
 /// @param alignment its place in the control, or nothing to keep the file's
 void caption(formats::gui::Widget& w, std::string_view text, std::optional<int32_t> alignment = {});
 
+/// Writes a caption in a named control's current state when it differs from
+/// the one there.
+///
+/// @param[in,out] root the panel
+/// @param name the control's name in the screen file
+/// @param text the caption
+/// @return true when the caption changed; false when it was already there,
+///     the panel has no such control or its state holds no caption
+bool recaption(formats::gui::Widget& root, std::string_view name, std::string_view text);
+
 /// Adds a control to a panel with the controls inside it after it.
 ///
 /// Screen coordinates and the depth-first order of the nested controls stay.

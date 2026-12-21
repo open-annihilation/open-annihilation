@@ -1,14 +1,136 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Shared-campaign pages in the War Room. The library is registered. The behaviour is not in it yet.
+// The Darien Crusades' own console: the territory map and its standing, the
+// way into its war room, and the box that asks before leaving. Its war room
+// is the War Room console opened on the Crusades' panels, which the owner
+// shows. The War Room session opens it and passes it what the Crusades
+// service answers.
 #pragma once
+
+#include "oa/boneyards/kingdoms_crusades.hpp"
+#include "oa/boneyards/service.hpp"
+#include "oa/kingdoms/ui/screens_multiplayer/war_room_dialogue.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <span>
+#include <string_view>
 
 namespace oa::boneyards::kingdoms_ui_screens_by_meta {
 
-/// Reports that this library is linked into the program.
-///
-/// @return true while the library is part of the program
-[[nodiscard]] bool module_present() noexcept;
+/// The help the console gives once: a box the first time a kind of
+/// territory is chosen. The values are the bits the settings remember.
+enum class MapHelp : int32_t {
+    contested = 1, ///< a territory battles are fought over
+    held = 2,      ///< a territory a side holds
+};
+
+/// What the meta console asks its owner to do about the Crusades.
+struct MetaActions {
+    void* user{}; ///< the owner the calls below are made on
+    /// Asks to enter the Crusades.
+    ServiceResult (*enter)(void* user){};
+    /// Asks to leave the Crusades.
+    ServiceResult (*leave)(void* user){};
+    /// Selects a territory by its place in the map and asks for its standing.
+    ServiceResult (*select)(void* user, int index){};
+    /// Asks for one kind of territory news: overview, status, history,
+    /// mapinfo or recon.
+    ServiceResult (*request)(void* user, int32_t terr_id, const char* kind){};
+    /// Returns the place in the map of the territory selected.
+    int (*selected)(void* user){};
+    /// Tells whether the player's settings say the leave box is not to be
+    /// shown again. Read each time the public War Room is asked for.
+    bool (*dont_show)(void* user){};
+    /// Remembers in the player's settings that the leave box is not to be
+    /// shown again.
+    void (*remember_dont_show)(void* user){};
+    /// Tells whether the player has not read a help box yet, and remembers
+    /// in the player's settings that it is read now.
+    bool (*first_help)(void* user, MapHelp help){};
+};
+
+/// The Crusades' meta console and its leave box.
+class MetaConsole final : public oa::kingdoms::ui::screens_multiplayer::WarRoomDialogue {
+  public:
+
+    /// Creates a closed meta console.
+    MetaConsole();
+    /// Destroys the meta console.
+    ~MetaConsole() override;
+    MetaConsole(const MetaConsole&) = delete;
+    MetaConsole& operator=(const MetaConsole&) = delete;
+
+    /// Opens the console on the territory map and asks to enter. Tells the
+    /// player nothing: what the entry's answer says comes by set_notice().
+    ///
+    /// @param data the territory map, kept and read as answers refresh it
+    /// @param actions what the console asks its owner to do
+    void open(const kingdoms_crusades::CrusadesData& data, const MetaActions& actions);
+
+    /// Closes the console. Sends nothing.
+    void close();
+
+    /// Tells whether the console is open.
+    [[nodiscard]] bool is_open() const noexcept;
+
+    /// Takes what an answer to entering or leaving the Crusades told the player.
+    ///
+    /// @param notice the sentence for the status line; empty clears it
+    /// @param anew true when the entry's answer names another war than the
+    ///     one the player's settings remember: the player is told so in a
+    ///     box of its own
+    void set_notice(std::string_view notice, bool anew);
+
+    /// Tells, once, that the player left the Crusades for the public War Room.
+    [[nodiscard]] bool war_room_wanted();
+
+    /// Tells, once, that the player asked for the Crusades' war room, which
+    /// the owner then shows over the console.
+    [[nodiscard]] bool war_console_wanted();
+
+    /// Returns the screen in front: the leave box or the meta console.
+    [[nodiscard]] std::string_view screen() const override;
+    /// Prepares a freshly loaded panel of the screen in front.
+    void opened(oa::formats::gui::Widget& panel, const oa::AssetStore& files) override;
+    /// Writes into the front panel whatever has changed since the last frame; true when it changed the panel.
+    bool refresh(oa::formats::gui::Widget& panel, const oa::AssetStore& files) override;
+    /// Writes the meta console into a panel of its own screen while the leave box stands over it.
+    bool refresh_under(std::string_view screen, oa::formats::gui::Widget& panel) override;
+    /// Presses a button of the screen in front.
+    void press(oa::formats::gui::Widget& panel, std::string_view control) override;
+    /// Chooses the contested territory pressed on the map, or moves the map
+    /// window to the place pressed on the small map.
+    void
+    pressed_away(oa::formats::gui::Widget& panel, int32_t x, int32_t y, bool secondary) override;
+    /// Holds a screen of its own while it is showing.
+    [[nodiscard]] bool holds(std::string_view screen) const override;
+    /// Closes the screen in front one step: the leave box, or the console.
+    void dismiss() override;
+    /// Takes the next sentence to show the player.
+    [[nodiscard]] oa::kingdoms::ui::screens_multiplayer::DialogueNotice take_notice() override;
+    /// Agrees to nothing: the console asks no question.
+    void agree() override;
+    /// Returns how many characters a field holds.
+    [[nodiscard]] std::size_t text_limit(std::string_view control) const override;
+    /// Tells that no field is typed in secret.
+    [[nodiscard]] bool masked(std::string_view control) const override;
+    /// Returns the map window, the small map and the window's frame on it, once the Crusades are entered.
+    [[nodiscard]] std::span<const oa::kingdoms::ui::screens_multiplayer::DialoguePicture>
+    pictures() const override;
+    /// Returns no scroll: the console has no scrolled page.
+    [[nodiscard]] oa::kingdoms::ui::screens_multiplayer::DialogueScroll scroll() const override;
+    /// Scrolls nothing.
+    void scroll_to(int32_t position) override;
+    /// Tells, once, that the player leaves the Boneyards by Back.
+    [[nodiscard]] bool leaves() override;
+
+  private:
+
+    struct State;
+    std::unique_ptr<State> state_;
+};
 
 } // namespace oa::boneyards::kingdoms_ui_screens_by_meta

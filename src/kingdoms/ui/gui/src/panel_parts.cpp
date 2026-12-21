@@ -65,6 +65,17 @@ void caption(Widget& w, std::string_view text, std::optional<int32_t> alignment)
         w.texts[slot].alignment = *alignment;
 }
 
+bool recaption(Widget& root, std::string_view name, std::string_view text) {
+    Widget* w = find(root, name);
+    if (w == nullptr || w->state < 0)
+        return false;
+    const auto state = static_cast<std::size_t>(w->state);
+    if (text == (state < w->texts.size() ? std::string_view(w->texts[state].text.text) : ""))
+        return false;
+    caption(*w, text);
+    return true;
+}
+
 void append(Widget& root, Widget w) {
     auto children = std::exchange(w.children, {});
     root.children.push_back(std::move(w));

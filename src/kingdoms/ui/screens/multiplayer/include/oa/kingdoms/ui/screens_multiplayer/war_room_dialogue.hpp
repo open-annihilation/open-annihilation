@@ -199,7 +199,16 @@ class WarRoomDialogue {
     }
 
     /// Takes a press that landed on none of the panel's controls.
-    virtual void pressed_away() {}
+    /// @param[in,out] panel the panel showing
+    /// @param x the pointer's column on the screen
+    /// @param y the pointer's row on the screen
+    /// @param secondary true for the secondary button
+    virtual void pressed_away(
+        [[maybe_unused]] formats::gui::Widget& panel,
+        [[maybe_unused]] int32_t x,
+        [[maybe_unused]] int32_t y,
+        [[maybe_unused]] bool secondary
+    ) {}
 
     /// Takes the pointer's move to another control.
     /// @param[in,out] panel the panel showing

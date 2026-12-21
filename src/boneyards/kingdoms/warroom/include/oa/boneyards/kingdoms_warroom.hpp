@@ -12,6 +12,7 @@
 #include "oa/boneyards/kingdoms_ui_screens_by_battles.hpp"
 #include "oa/boneyards/kingdoms_ui_screens_by_gatherings.hpp"
 #include "oa/boneyards/kingdoms_ui_screens_by_profile.hpp"
+#include "oa/boneyards/kingdoms_ui_screens_by_meta.hpp"
 #include "oa/boneyards/kingdoms_ui_screens_by_war.hpp"
 #include "oa/boneyards/kingdoms_warroom/front_dialogue.hpp"
 #include "oa/boneyards/service.hpp"
@@ -22,6 +23,13 @@
 #include <string_view>
 
 namespace oa::boneyards::kingdoms_warroom {
+
+/// The file in the player's folder that keeps what the Boneyards remember
+/// between sessions, in the preferences store's form. Each value's key is
+/// kBoneyardsSettingPrefix and the game's own name for it.
+inline constexpr const char* kBoneyardsSettingsFile = "warroom.conf";
+/// What starts the key of each remembered Boneyards value.
+inline constexpr const char* kBoneyardsSettingPrefix = "open-annihilation.kingdoms.boneyards.";
 
 /// Paths and test options passed to the War Room session.
 struct SessionConfig {
@@ -205,6 +213,22 @@ class WarRoomSession {
     /// @return service result; not_connected when the session is not open
     [[nodiscard]] ServiceResult request_territory(int32_t terr_id, const char* kind);
 
+    /// Reads a value the Boneyards remember between sessions.
+    ///
+    /// @param name the game's name for it, such as BYLastDarien
+    /// @return the value; empty when none is kept, the session has no
+    ///     player's folder or the file cannot be read
+    [[nodiscard]] std::string boneyards_value(std::string_view name) const;
+
+    /// Remembers a Boneyards value between sessions, keeping the file's other
+    /// values.
+    ///
+    /// @param name the game's name for it
+    /// @param value what to keep
+    /// @return false when the session has no player's folder or the file
+    ///     cannot be written
+    bool store_boneyards_value(std::string_view name, std::string_view value);
+
     /// Returns the process's War Room session owned by the Kingdoms extension.
     ///
     /// @return the War Room session
@@ -212,6 +236,12 @@ class WarRoomSession {
 
   private:
 
+    /// Remembers the territory selected and closes the meta console.
+    void close_meta();
+    /// Builds the War Room console again, on the Crusades' panels or the War Room's.
+    ///
+    /// @param crusades true for the Crusades' war room
+    void reopen_console(bool crusades);
     /// Keeps a launch reply's result and refusal text, and stores an
     /// accepted launch with this session's login name.
     ///
@@ -263,6 +293,10 @@ class WarRoomSession {
     oa::boneyards::kingdoms_ui_screens_by_battles::BattleDialogues battles_{};
     kingdoms_ui_screens_by_war::WarConsole console_{};
     kingdoms_ui_screens_by_gatherings::Gatherings gatherings_{};
+    kingdoms_ui_screens_by_meta::MetaConsole meta_{};
+    bool in_meta_{};          ///< the player is in the Crusades
+    bool crusades_war_{};     ///< the Crusades' war room stands over the meta console
+    bool console_crusades_{}; ///< the console is open on the Crusades' panels
     FrontDialogue over_console_{battles_, console_}; ///< a battle's dialogues over the console
     /// The gathering dialogues over the battles and the console.
     FrontDialogue gathering_front_{gatherings_, over_console_};
