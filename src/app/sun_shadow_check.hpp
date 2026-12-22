@@ -15,6 +15,7 @@
 #include "oa/sim/model_runtime/instance.hpp"
 
 #include <algorithm>
+#include <bitset>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -22,6 +23,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -85,11 +87,18 @@ inline std::filesystem::path sun_shadow_pack_folder(const std::filesystem::path&
            "sun-shadow";
 }
 
-/// Boxes of the posed models on a built frame. Markers and a model past
-/// the instance list cast nothing. The list stops at the caster limit.
+/// One bit per card unit id, so checking every posed building takes one pass.
+using SunShadowCardUnits = std::bitset<UINT16_MAX + 1u>;
+
+/// Gathers the posed models on a built frame, skipping markers and invalid instances.
+/// @param scene the built frame
+/// @param[in,out] selection the frame's shared caster list
+/// @param[out] boxed the unit ids with valid card boxes
 template <typename Scene>
 void sun_shadow_model_casters(
-    const Scene& scene, std::vector<oa::present::gpu_world::SunCaster>& casters
+    const Scene& scene,
+    oa::present::gpu_world::SunCasterSelection& selection,
+    SunShadowCardUnits& boxed
 ) {
     namespace gpu = oa::present::gpu_world;
     for (const auto& unit : scene.cards.units) {
@@ -97,8 +106,6 @@ void sun_shadow_model_casters(
             continue;
         if (unit.instance >= scene.cards.instances.size())
             continue;
-        if (static_cast<int32_t>(casters.size()) >= gpu::sun_shadow_caster_limit)
-            break;
         const auto& instance = scene.cards.instances[unit.instance];
         gpu::SunCaster box{};
         if (!gpu::sun_shadow_model_box(
@@ -111,33 +118,11 @@ void sun_shadow_model_casters(
                 box
             ))
             continue;
-        casters.push_back(box);
+        boxed.set(unit.unit_id);
+        selection.consider(
+            box, unit.unit_id == 0 ? gpu::SunCasterKind::feature : gpu::SunCasterKind::unit
+        );
     }
-}
-
-/// True when a card already casts this unit from a posed box.
-template <typename Scene>
-bool sun_shadow_card_holds(const Scene& scene, uint16_t unit_id) {
-    namespace gpu = oa::present::gpu_world;
-    for (const auto& unit : scene.cards.units) {
-        if (unit.marker || unit.unit_id != unit_id)
-            continue;
-        if (unit.instance >= scene.cards.instances.size())
-            continue;
-        const auto& instance = scene.cards.instances[unit.instance];
-        gpu::SunCaster box{};
-        if (gpu::sun_shadow_model_box(
-                instance.origin[0],
-                instance.origin[1],
-                instance.origin[2],
-                scene.cards.positions,
-                instance.positions,
-                instance.position_count,
-                box
-            ))
-            return true;
-    }
-    return false;
 }
 
 /// The box of a building the card did not pack. The frame posed its
@@ -208,32 +193,33 @@ bool sun_shadow_posed_box(const Draw& draw, oa::present::gpu_world::SunCaster& b
     return true;
 }
 
-/// Buildings the card draws as vertices. A building already on the card
-/// keeps that box. The list stops at the caster limit.
-template <typename Scene, typename Models>
+/// Gathers buildings drawn as vertices unless their card already supplied a box.
+/// @param boxed the unit ids with valid card boxes
+/// @param models the frame's posed models
+/// @param[in,out] selection the frame's shared caster list
+template <typename Models>
 void sun_shadow_posed_casters(
-    const Scene& scene,
+    const SunShadowCardUnits& boxed,
     const Models& models,
-    std::vector<oa::present::gpu_world::SunCaster>& casters
+    oa::present::gpu_world::SunCasterSelection& selection
 ) {
     namespace gpu = oa::present::gpu_world;
     for (const auto& draw : models) {
-        if (static_cast<int32_t>(casters.size()) >= gpu::sun_shadow_caster_limit)
-            break;
-        if (draw.model.unit != nullptr && sun_shadow_card_holds(scene, draw.model.unit->id))
+        if (draw.model.unit != nullptr && boxed.test(draw.model.unit->id))
             continue;
         gpu::SunCaster box{};
         if (!sun_shadow_posed_box(draw, box))
             continue;
-        casters.push_back(box);
+        selection.consider(box, gpu::SunCasterKind::unit);
     }
 }
 
-/// Boxes of standing sprites. A shadow sprite, an explosion, a sprite
-/// with no frame, or a sprite with no world position casts nothing.
+/// Gathers standing sprites, skipping shadows, explosions and missing pictures or positions.
+/// @param sprites the frame's sprites
+/// @param[in,out] selection the frame's shared caster list
 template <typename Sprite>
 void sun_shadow_sprite_casters(
-    const Sprite& sprites, std::vector<oa::present::gpu_world::SunCaster>& casters
+    const Sprite& sprites, oa::present::gpu_world::SunCasterSelection& selection
 ) {
     namespace gpu = oa::present::gpu_world;
     for (const auto& sprite : sprites) {
@@ -245,8 +231,6 @@ void sun_shadow_sprite_casters(
             continue;
         if (!sprite.world_position)
             continue;
-        if (static_cast<int32_t>(casters.size()) >= gpu::sun_shadow_caster_limit)
-            break;
         const auto place = *sprite.world_position;
         gpu::SunCaster box{};
         if (!gpu::sun_shadow_sprite_box(
@@ -258,7 +242,7 @@ void sun_shadow_sprite_casters(
                 box
             ))
             continue;
-        casters.push_back(box);
+        selection.consider(box, gpu::SunCasterKind::feature);
     }
 }
 
@@ -297,17 +281,19 @@ oa::present::gpu_world::SunShadowField sun_shadow_ta_field(
     std::vector<uint8_t>& heights
 ) {
     namespace gpu = oa::present::gpu_world;
-    casters.clear();
-    sun_shadow_model_casters(scene, casters);
-    if (draws != nullptr)
-        sun_shadow_posed_casters(scene, draws->models, casters);
-    if (draws != nullptr)
-        sun_shadow_sprite_casters(draws->sprites, casters);
     gpu::SunShadowField field;
     field.left = left;
     field.top = top;
     field.right = right;
     field.bottom = bottom;
+    gpu::SunCasterSelection selection(field);
+    SunShadowCardUnits boxed;
+    sun_shadow_model_casters(scene, selection, boxed);
+    if (draws != nullptr) {
+        sun_shadow_posed_casters(boxed, draws->models, selection);
+        sun_shadow_sprite_casters(draws->sprites, selection);
+    }
+    selection.finish(casters);
     field.cell = static_cast<int32_t>(oa::formats::tnt::layout::attribute_cell_pixels);
     sun_shadow_copy_heights(map, heights, field.height_columns, field.height_rows);
     field.heights = heights;
@@ -417,6 +403,15 @@ void sun_shadow_report_frame(
     int units = 0;
     int buildings = 0;
     int trees = 0;
+    int model_features = 0;
+    // Match each unit to a distinct box used by the projection. A dark
+    // ground sample alone could come from a neighbouring tree.
+    auto remaining = laid.casters;
+    const auto match_unit = [&](const gpu::SunCaster& box) {
+        const auto found = std::find(remaining.begin(), remaining.end(), box);
+        if (found != remaining.end())
+            remaining.erase(found);
+    };
     int slopes = 0;
     int unboxed = 0;
     std::vector<uint16_t> counted;
@@ -459,8 +454,11 @@ void sun_shadow_report_frame(
         const int32_t longest = std::max(edge_x, std::max(edge_y, edge_z));
         // A feature stand-in keeps no unit id. A placed unit is a building
         // when its record says so, and a mobile unit otherwise.
-        if (unit.unit_id == 0)
+        if (unit.unit_id == 0) {
+            ++model_features;
             continue;
+        }
+        match_unit(box);
         bool building = longest >= 24;
         if (draws != nullptr) {
             for (const auto& model : draws->models) {
@@ -506,6 +504,7 @@ void sun_shadow_report_frame(
             }
             if (seen)
                 continue;
+            match_unit(box);
             ++buildings;
             counted.push_back(body->id);
             const int32_t x = (box.x0 + box.x1) / 2;
@@ -601,7 +600,13 @@ void sun_shadow_report_frame(
               << width << 'x' << height << " window " << window_width << 'x' << window_height
               << " mask " << laid.mask.size() << " card " << gpu::sun_shadow_card_bytes()
               << " casters " << laid.casters.size() << " posed " << (units + buildings) << '\n';
+    const auto kept = laid.casters.size() - remaining.size();
+    const auto posed = static_cast<std::size_t>(units + buildings);
+    std::cout << "sun shadow " << picture << ' ' << width << ": kept units " << kept << '/' << posed
+              << " features " << remaining.size() << '/' << (trees + model_features) << '\n';
     std::cout.flush();
+    if (laid.draw && kept != std::min<std::size_t>(posed, gpu::sun_shadow_caster_limit))
+        throw std::runtime_error("sun shadow: the frame lost a unit caster");
 }
 
 } // namespace oa::app

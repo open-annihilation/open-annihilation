@@ -18,15 +18,17 @@
 #include "oa/present/materials/lighting.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <tuple>
 #include <vector>
 
 namespace oa::present::gpu_world {
 
-/// Casters kept from one frame. Further casters are ignored.
+/// Maximum number of casters projected in one frame.
 inline constexpr int32_t sun_shadow_caster_limit = 256;
 
 /// Cells on one side of the height grid. A wider crop grows its cell until
@@ -42,6 +44,11 @@ struct SunCaster {
     int32_t x1{};
     int32_t y1{};
     int32_t z1{};
+
+    /// Compares all six edges of two volumes.
+    /// @param other the box to compare
+    /// @return true when both boxes cover the same volume
+    bool operator==(const SunCaster& other) const = default;
 };
 
 /// The ground the rays start from. `heights` is row-major, one byte a cell,
@@ -81,6 +88,41 @@ struct SunShadowField {
     int32_t height_rows{};
     std::span<const uint8_t> heights{};
     std::span<const SunCaster> casters{};
+};
+
+/// Buildings cast with units. Scenery includes both models and sprites.
+enum class SunCasterKind { unit, feature };
+
+/// Keeps one bounded selection across all the draw lists of a frame.
+/// Units take priority over features, then nearer ground centres win,
+/// with the earlier draw winning a tie.
+class SunCasterSelection {
+  public:
+
+    /// Sets the centre of the visible ground before the grid rounds its edges.
+    /// @param field the frame's crop in world pixels
+    explicit SunCasterSelection(const SunShadowField& field) noexcept;
+
+    /// Considers another volume, even after the list fills.
+    /// @param box the caster's world bounds
+    /// @param kind the caster's priority group
+    void consider(const SunCaster& box, SunCasterKind kind) noexcept;
+
+    /// Writes the chosen boxes and empties the selection.
+    /// @param[out] casters all boxes in draw order if they fit, otherwise the best in priority order
+    void finish(std::vector<SunCaster>& casters);
+
+  private:
+
+    struct Candidate {
+        std::tuple<SunCasterKind, double, std::size_t> priority{};
+        SunCaster box{};
+    };
+
+    double centre_x_{};
+    double centre_z_{};
+    std::size_t seen_{};
+    std::array<Candidate, sun_shadow_caster_limit> kept_{};
 };
 
 /// What one lay stored. `grid.heights` addresses `heights`. `draw` is false

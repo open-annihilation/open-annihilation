@@ -10,11 +10,14 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <initializer_list>
 #include <optional>
+#include <random>
 #include <vector>
 
 namespace {
@@ -424,19 +427,22 @@ int32_t load_i32(const uint8_t* texel) {
     return static_cast<int32_t>(bits);
 }
 
-// The field the old frame built: source cell 16, heights from the map's
+// The field for a frame: source cell 16, heights from the map's
 // attribute grid with its origin at (0, 0), casters from posed models and
 // standing sprites. The lay samples each shadow cell's centre.
 template <typename Scene>
 gw::SunShadowLaid lay_frame(Scene& scene, const ShadowInputs& inputs, bool enabled) {
-    std::vector<gw::SunCaster> casters;
+    gw::SunShadowField field;
+    field.left = inputs.left;
+    field.top = inputs.top;
+    field.right = inputs.right;
+    field.bottom = inputs.bottom;
+    gw::SunCasterSelection selection(field);
     for (const auto& unit : scene.cards.units) {
         if (unit.marker)
             continue;
         if (unit.instance >= scene.cards.instances.size())
             continue;
-        if (static_cast<int32_t>(casters.size()) >= gw::sun_shadow_caster_limit)
-            break;
         const auto& instance = scene.cards.instances[unit.instance];
         gw::SunCaster box{};
         if (!gw::sun_shadow_model_box(
@@ -449,7 +455,7 @@ gw::SunShadowLaid lay_frame(Scene& scene, const ShadowInputs& inputs, bool enabl
                 box
             ))
             continue;
-        casters.push_back(box);
+        selection.consider(box, gw::SunCasterKind::unit);
     }
     if (inputs.draws != nullptr) {
         for (const auto& sprite : inputs.draws->sprites) {
@@ -461,8 +467,6 @@ gw::SunShadowLaid lay_frame(Scene& scene, const ShadowInputs& inputs, bool enabl
                 continue;
             if (!sprite.world_position)
                 continue;
-            if (static_cast<int32_t>(casters.size()) >= gw::sun_shadow_caster_limit)
-                break;
             const oa::FixedVec3 place = *sprite.world_position;
             gw::SunCaster box{};
             if (!gw::sun_shadow_sprite_box(
@@ -474,15 +478,12 @@ gw::SunShadowLaid lay_frame(Scene& scene, const ShadowInputs& inputs, bool enabl
                     box
                 ))
                 continue;
-            casters.push_back(box);
+            selection.consider(box, gw::SunCasterKind::feature);
         }
     }
+    std::vector<gw::SunCaster> casters;
+    selection.finish(casters);
     std::vector<uint8_t> heights;
-    gw::SunShadowField field;
-    field.left = inputs.left;
-    field.top = inputs.top;
-    field.right = inputs.right;
-    field.bottom = inputs.bottom;
     field.cell = static_cast<int32_t>(oa::formats::tnt::layout::attribute_cell_pixels);
     if (inputs.map != nullptr && inputs.map->attribute_width > 0) {
         field.height_columns = static_cast<int32_t>(inputs.map->attribute_width);
@@ -1303,6 +1304,107 @@ void test_army_cost() {
     OA_CHECK(mask[0] == 255);
 }
 
+/// Checks the stored mask on both sides of the first overflow.
+void test_caster_boundary() {
+    bind_sun(128, 255, 128);
+    gw::SunShadowField field{0, 0, 32, 32, 8};
+    std::vector<gw::SunCaster> kept;
+    for (const int count : {2, 256, 257}) {
+        gw::SunCasterSelection selection(field);
+        // The last box is the only one casting on the unit's cell.
+        for (int i = 1; i < count; ++i)
+            selection.consider(stored_casters[1], gw::SunCasterKind::feature);
+        selection.consider(stored_casters[0], gw::SunCasterKind::unit);
+        selection.finish(kept);
+        field.casters = kept;
+        const auto laid = gw::lay_sun_shadows(field, true);
+        OA_CHECK(laid.draw);
+        OA_CHECK(
+            laid.mask.size() == sizeof stored_straight_up &&
+            same_bytes(laid.mask.data(), stored_straight_up, sizeof stored_straight_up)
+        );
+        if (count <= 256) {
+            OA_CHECK(kept.size() == static_cast<std::size_t>(count));
+            OA_CHECK(!kept.empty() && kept.back() == stored_casters[0]);
+        }
+    }
+}
+
+/// Checks that all twenty distant units displace scenery, with the nearest trees left.
+void test_mixed_casters() {
+    const gw::SunShadowField field{100, 200, 1100, 1200, 16};
+    gw::SunCasterSelection selection(field);
+    for (int z = 1000; z > 700; --z)
+        selection.consider({599, 0, z - 1, 601, 8, z + 1}, gw::SunCasterKind::feature);
+    for (int x = 200; x < 220; ++x)
+        selection.consider({x - 1, 0, 699, x + 1, 32, 701}, gw::SunCasterKind::unit);
+    std::vector<gw::SunCaster> kept;
+    selection.finish(kept);
+    OA_CHECK(kept.size() == 256);
+    for (int x = 200; x < 220; ++x) {
+        const gw::SunCaster unit{x - 1, 0, 699, x + 1, 32, 701};
+        OA_CHECK(std::count(kept.begin(), kept.end(), unit) == 1);
+    }
+    OA_CHECK(std::count_if(kept.begin(), kept.end(), [](const auto& box) {
+                 return box.y1 == 8 && box.z0 >= 700 && box.z0 < 936;
+             }) == 236);
+}
+
+/// Checks two shuffles against the same nearest 256, then breaks a tie at the cutoff.
+void test_nearest_units() {
+    const gw::SunShadowField field{100, 200, 1100, 1200, 16};
+    std::vector<gw::SunCaster> army;
+    for (int distance = 1; distance <= 400; ++distance) {
+        const int x = 600 - (distance % 2 == 0 ? distance : 0);
+        const int z = 700 + (distance % 2 == 0 ? 0 : distance);
+        army.push_back({x - 1, 0, z - 1, x + 1, 32, z + 1});
+    }
+    const std::vector<gw::SunCaster> nearest(army.begin(), army.begin() + 256);
+    std::mt19937 shuffle(42);
+    std::vector<gw::SunCaster> kept;
+    for (int run = 0; run < 2; ++run) {
+        std::shuffle(army.begin(), army.end(), shuffle);
+        gw::SunCasterSelection selection(field);
+        for (const auto& box : army)
+            selection.consider(box, gw::SunCasterKind::unit);
+        selection.finish(kept);
+        OA_CHECK(kept == nearest);
+    }
+    // Both centres are 256 pixels away. Altitude and box width do not decide.
+    gw::SunCasterSelection tied(field);
+    const gw::SunCaster first{840, 500, 699, 872, 510, 701};
+    tied.consider(first, gw::SunCasterKind::unit);
+    for (const auto& box : nearest)
+        tied.consider(box, gw::SunCasterKind::unit);
+    tied.finish(kept);
+    OA_CHECK(kept.size() == 256 && kept.back() == first);
+}
+
+/// Times selection alone, including the copy into the frame's caster list.
+void test_caster_cost() {
+    const gw::SunShadowField field{0, 0, 4096, 4096, 16};
+    std::vector<gw::SunCaster> boxes;
+    for (int x = 1; x <= 2000; ++x)
+        boxes.push_back({x - 1, 0, 2047, x + 1, 24, 2049});
+    std::mt19937 shuffle(123);
+    std::shuffle(boxes.begin(), boxes.end(), shuffle);
+    constexpr int runs = 100;
+    std::vector<gw::SunCaster> kept;
+    const auto start = std::chrono::steady_clock::now();
+    for (int run = 0; run < runs; ++run) {
+        gw::SunCasterSelection selection(field);
+        for (const auto& box : boxes)
+            selection.consider(box, gw::SunCasterKind::unit);
+        selection.finish(kept);
+    }
+    const std::chrono::duration<double, std::micro> elapsed =
+        std::chrono::steady_clock::now() - start;
+    std::printf(
+        "sun shadow: 2000 casters, %.2f us per selection (%d runs)\n", elapsed.count() / runs, runs
+    );
+    OA_CHECK(kept.size() == 256 && kept.front().x0 == 1999 && kept.back().x0 == 1744);
+}
+
 void test_wide_cell() {
     bind_sun(128, 255, 128);
     const gw::SunCaster box{0, 0, 0, 24, 24, 24};
@@ -1339,6 +1441,10 @@ int main() {
     test_boxes_and_card();
     test_edges();
     test_army_cost();
+    test_caster_boundary();
+    test_mixed_casters();
+    test_nearest_units();
+    test_caster_cost();
     test_wide_cell();
     return oa::test::check_exit_status();
 }

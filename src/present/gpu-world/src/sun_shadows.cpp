@@ -165,6 +165,40 @@ CardStore& card_store() noexcept {
 
 } // namespace
 
+SunCasterSelection::SunCasterSelection(const SunShadowField& field) noexcept
+    : centre_x_((static_cast<double>(field.left) + field.right) / 2),
+      centre_z_((static_cast<double>(field.top) + field.bottom) / 2) {
+}
+
+void SunCasterSelection::consider(const SunCaster& box, SunCasterKind kind) noexcept {
+    const double dx = (static_cast<double>(box.x0) + box.x1) / 2 - centre_x_;
+    const double dz = (static_cast<double>(box.z0) + box.z1) / 2 - centre_z_;
+    const std::size_t order = seen_++;
+    const Candidate next{{kind, dx * dx + dz * dz, order}, box};
+    if (order < kept_.size()) {
+        kept_[order] = next;
+        return;
+    }
+    // Only overflow changes the draw order. The worst retained box stays
+    // at the front so a late unit can displace even the first feature.
+    if (order == kept_.size())
+        std::ranges::make_heap(kept_, {}, &Candidate::priority);
+    if (next.priority < kept_.front().priority) {
+        std::ranges::pop_heap(kept_, {}, &Candidate::priority);
+        kept_.back() = next;
+        std::ranges::push_heap(kept_, {}, &Candidate::priority);
+    }
+}
+
+void SunCasterSelection::finish(std::vector<SunCaster>& casters) {
+    if (seen_ > kept_.size())
+        std::ranges::sort_heap(kept_, {}, &Candidate::priority);
+    casters.resize(std::min(seen_, kept_.size()));
+    for (std::size_t index = 0; index < casters.size(); ++index)
+        casters[index] = kept_[index].box;
+    seen_ = 0;
+}
+
 uint8_t sun_shadow_of_point(
     const materials::MapLight& light,
     std::span<const SunCaster> casters,
