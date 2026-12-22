@@ -28,6 +28,7 @@ namespace oa::boneyards::kingdoms_ui_screens_by_meta {
 namespace {
 
 using formats::gui::Widget;
+using kingdoms_crusades::MarkerMode;
 namespace shown = oa::kingdoms::ui::screens_multiplayer;
 namespace panels = oa::kingdoms::ui::gui::panel;
 
@@ -47,8 +48,6 @@ constexpr uint32_t kTicksPerSecond = 30;
 constexpr uint32_t kMostTicks = 5;
 /// The labels and the capture scale beside the map, as one place to press.
 constexpr int32_t kLabelsLeft = 450, kLabelsTop = 232, kLabelsWidth = 160, kLabelsHeight = 150;
-/// Pixels the small map's frame stands outside it.
-constexpr int32_t kFrameEdge = 2;
 /// The colour of the frame's art that shows what is under it.
 constexpr uint8_t kClearIndex = 9;
 
@@ -98,7 +97,6 @@ struct TerritoryMenu {
 
 /// What the capture scale was made from.
 struct ScaleState {
-    int32_t selected{-1};
     int32_t side{};
     int32_t count{};
     float part{};
@@ -113,6 +111,10 @@ struct Painted {
     const uint16_t* pixels{};
     bool lit{};
     ScaleState scale{};
+    MarkerMode mode{};
+    std::vector<ScaleState> activity{};
+    std::vector<kingdoms_crusades::NeededTerritory> needed{};
+    std::vector<int32_t> mini_fires{};
     bool operator==(const Painted&) const = default;
 };
 
@@ -137,6 +139,9 @@ struct MetaConsole::State {
     bool in_front{};                ///< the console was the screen in front since the last pump
     TerritoryMenu menu{};
     CaptureScale scale{};
+    MarkerMode mode{MarkerMode::fires};
+    uint32_t marker_tick{1};
+    kingdoms_crusades::ColourPicture tinted{}, thumbnail{};
     bool burnt{}; ///< the scale changed since the pictures were last shown
     kingdoms_crusades::ColourPicture window{}, small{}, frame_art{};
     std::vector<shown::DialoguePicture> pictures{};
@@ -224,9 +229,22 @@ struct MetaConsole::State {
             centre();
         const auto chosen = static_cast<int32_t>(selected());
         Painted now{view_at, chosen, {}, map.pixels.data(), flash.lit};
-        now.scale = {chosen, t->activity_side, t->activity_count, t->activity_scale};
-        for (const auto& each : data->map.territories)
+        now.scale = {t->activity_side, t->activity_count, t->activity_scale};
+        now.mode = mode;
+        if (mode == MarkerMode::points)
+            now.needed = data->map.needed;
+        if (mode == MarkerMode::fires)
+            now.mini_fires = data->map.mini_fires;
+        now.owners.reserve(data->map.territories.size());
+        if (mode != MarkerMode::points)
+            now.activity.reserve(data->map.territories.size());
+        for (const auto& each : data->map.territories) {
             now.owners.push_back(each.owner);
+            if (mode != MarkerMode::points)
+                now.activity.push_back(
+                    {each.activity_side, each.activity_count, each.activity_scale}
+                );
+        }
         const Widget* corner = panels::find(panel, kSmallMapControl);
         if (border != nullptr && corner != nullptr) {
             const MapPlace at = on_small_map(map, view_at);
@@ -234,14 +252,22 @@ struct MetaConsole::State {
             border->y = corner->y - kFrameEdge + at.y;
         }
         const bool changed = std::exchange(burnt, false);
-        if (made == now)
-            return changed;
-        if (!made || made->scale != now.scale)
+        if (!changed && made == now)
+            return false;
+        if (!made || made->selected != chosen || made->scale != now.scale)
             scale = scale_picture(*t, kScaleWidth, kScaleHeight);
-        window = map_window(map, view_at);
-        if (flash.lit)
-            tint_territory(window, map, view_at, *t, kLitTint);
-        small = small_map(map, now.selected, kSmallMapWidth, kSmallMapHeight);
+        const bool repaint = !made || made->selected != chosen || made->pixels != now.pixels ||
+                             made->owners != now.owners;
+        if (repaint)
+            thumbnail = small_map(map, chosen, kSmallMapWidth, kSmallMapHeight);
+        if (repaint || made->view != view_at || made->lit != flash.lit) {
+            tinted = map_window(map, view_at);
+            if (flash.lit)
+                tint_territory(tinted, map, view_at, *t, kLitTint);
+        }
+        window = tinted;
+        small = thumbnail;
+        draw_markers(*data, {view_at.x, view_at.y, chosen, marker_tick, mode}, window, small);
         pictures = {{kMapControl, window.width, window.height, window.pixels}};
         if (!small.pixels.empty())
             pictures.push_back({kSmallMapControl, small.width, small.height, small.pixels});
@@ -407,6 +433,20 @@ struct MetaConsole::State {
     /// Takes one of the map's keys; false for a key the map does not have.
     bool press_key(int32_t code) {
         constexpr auto keys = oa::kingdoms::ui::gui::toolkit_rules::keys();
+        if (code == '~' || code == '`') {
+            switch (mode) {
+            case MarkerMode::fires:
+                mode = MarkerMode::bars;
+                break;
+            case MarkerMode::bars:
+                mode = MarkerMode::points;
+                break;
+            case MarkerMode::points:
+                mode = MarkerMode::fires;
+                break;
+            }
+            return true;
+        }
         if (code == 's' || code == 'S') {
             flash.kept = !flash.kept;
             flash.lit = flash.kept;
@@ -431,6 +471,7 @@ struct MetaConsole::State {
 
     /// Takes the map one tick on.
     void run_tick() {
+        ++marker_tick;
         (void)pan_view(data->painted, view_at, pointer, pan_speed);
         (void)step_flash(flash);
         if (const auto* t = territory()) {

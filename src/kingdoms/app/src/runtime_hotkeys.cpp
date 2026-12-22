@@ -480,7 +480,7 @@ battle_input(LiveBattle& battle, const MenuEvent& event, std::vector<std::string
         } else if (action == BattleAction::cancel) {
             state.exit_menu.reset();
         } else if (
-            action != BattleAction::none && action != BattleAction::settings &&
+            action != BattleAction::none && action != BattleAction::options &&
             action != BattleAction::save && action != BattleAction::load &&
             action != BattleAction::confirm_exit
         ) {

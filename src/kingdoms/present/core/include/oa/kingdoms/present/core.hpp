@@ -34,12 +34,12 @@ namespace oa::kingdoms::present::core {
 [[nodiscard]] inline std::size_t pending_name_count() noexcept {
     return pending_render_core_01().size() + pending_render_core_02().size() +
            pending_render_core_03().size() + pending_render_core_04().size() +
-           pending_render_core_05().size() + pending_render_core_06().size() +
-           pending_render_core_07().size() + pending_render_core_08().size() +
-           pending_render_core_14().size() + pending_render_core_15().size() +
-           pending_render_core_16().size() + pending_render_core_17().size() +
-           pending_render_core_18().size() + pending_render_core_19().size() +
-           pending_render_core_20().size() + pending_render_core_21().size();
+           pending_render_core_06().size() + pending_render_core_07().size() +
+           pending_render_core_08().size() + pending_render_core_14().size() +
+           pending_render_core_15().size() + pending_render_core_16().size() +
+           pending_render_core_17().size() + pending_render_core_18().size() +
+           pending_render_core_19().size() + pending_render_core_20().size() +
+           pending_render_core_21().size();
 }
 
 /// Prints `not implemented:` and the name, then ends the program.

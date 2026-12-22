@@ -7535,32 +7535,56 @@ oa::formats::gaf::Frame indexed_frame(const IndexedSceneCase& c) {
     return cel;
 }
 
+/// A profile that colours every picture by one ramp.
+struct TestColours {
+    std::array<uint16_t, 256> ramp{};
+    std::array<uint8_t, 1024> palette{};
+    oa::present::GameRenderProfile rules{};
+
+    TestColours() {
+        ramp[1] = 0x4210;
+        ramp[2] = 0x7fff;
+        for (std::size_t i = 0; i < ramp.size(); ++i) {
+            const auto shown = oa::kingdoms::present::scene::widen_sample(ramp[i]);
+            std::copy(shown.begin(), shown.end(), palette.begin() + static_cast<int>(i * 4));
+        }
+        rules.context = this;
+        rules.colours = [](void* context, oa::present::PictureUse, uint8_t) {
+            oa::present::ColourTables tables{};
+            tables.palette = static_cast<TestColours*>(context)->palette;
+            return tables;
+        };
+    }
+
+    TestColours(const TestColours&) = delete;
+    TestColours& operator=(const TestColours&) = delete;
+};
+
 /// Check the recorded scene submission and the coverage of its decoded material.
 void check_indexed_scene() {
     using namespace oa::kingdoms;
-    std::array<uint16_t, 256> ramp{};
-    ramp[1] = 0x4210;
-    ramp[2] = 0x7fff;
+    namespace scene = present::scene;
+    using oa::present::PictureUse;
+    using oa::present::scene::DrawKind;
+    const TestColours colours;
+    const auto& ramp = colours.ramp;
     for (const auto& c : indexed_scene_cases) {
         app::MatchRadar pictures;
         auto cel = indexed_frame(c);
         app::MatchSoftware screen(12, 8, pictures.access());
-        const auto& picture = screen.bind_indexed(cel, ramp.data());
+        screen.profile = &colours.rules;
+        const auto& picture = screen.bind_indexed(cel, PictureUse::effect);
         OA_CHECK(picture.encoding == c.frame_encoding);
-        OA_CHECK(&screen.bind_indexed(cel, ramp.data()) == &picture);
+        OA_CHECK(&screen.bind_indexed(cel, {}) == &picture);
         OA_CHECK(screen.counts.textures == 1);
         const auto& binding = screen.animations.at(&cel).binding;
         OA_CHECK(binding.width == c.binding_w && binding.height == c.binding_h);
         OA_CHECK(binding.handle == c.binding_handle && !binding.source);
         screen.record.sample_key = 0x2222;
-        screen.begin_picture();
+        screen.begin_picture(true);
         screen.draw_animation(
             cel,
-            {c.x, c.y},
-            static_cast<uint8_t>(c.shadow),
-            c.fade,
-            static_cast<uint32_t>(c.alpha),
-            0
+            {{c.x, c.y}, static_cast<uint8_t>(c.shadow), c.fade, static_cast<uint32_t>(c.alpha), 0}
         );
         OA_CHECK(screen.record.sample_key == 0x2222);
         const auto calls = std::span{indexed_scene_calls}.subspan(c.first_call, c.call_count);
@@ -7574,19 +7598,32 @@ void check_indexed_scene() {
             calls[6].called == indexed_scene_calls_leave
         );
         OA_CHECK(!screen.holder.use_count && !screen.holder.flag);
-        OA_CHECK(screen.world.size() == 1);
-        if (screen.world.size() != 1)
+        OA_CHECK(screen.world.draws.size() == 1 && screen.world.sprites.size() == 1);
+        if (screen.world.draws.size() != 1 || screen.world.sprites.size() != 1)
             continue;
-        const auto& command = screen.world.front();
-        OA_CHECK(command.texture == calls[4].arguments[1].offset);
-        OA_CHECK(command.keyed == (calls[2].arguments[1].offset == 8));
-        OA_CHECK(command.blend == (calls[3].arguments[1].offset != 4));
-        OA_CHECK(command.upright == (calls[3].arguments[1].offset == 4));
-        OA_CHECK(command.weighted == (calls[3].arguments[1].offset == 6));
-        screen.record.sample_key = command.sample_key;
+        const auto state = calls[3].arguments[1].offset;
+        const auto& sprite = screen.world.sprites.front();
+        OA_CHECK(scene::leaf_of(sprite).bound == &picture);
+        OA_CHECK(binding.handle == calls[4].arguments[1].offset);
+        OA_CHECK((screen.record.key_enabled != 0) == (calls[2].arguments[1].offset == 8));
+        OA_CHECK(
+            screen.world.draws.front().kind ==
+            (state == 5 ? DrawKind::blended_sprite : DrawKind::sprite)
+        );
+        OA_CHECK(sprite.terrain_decal == (state != 4));
+        OA_CHECK(sprite.opacity.has_value() == (state == 6));
+        OA_CHECK(!sprite.opacity || *sprite.opacity == c.alpha);
+        OA_CHECK(sprite.place.x == c.x && sprite.place.y == c.y);
+        OA_CHECK(sprite.use == PictureUse::effect && !sprite.packed && sprite.frame);
+        if (sprite.frame)
+            OA_CHECK(
+                sprite.frame->pixels == cel.pixels && sprite.frame->coverage == cel.coverage &&
+                sprite.frame->origin_x == c.frame_dx && sprite.frame->origin_y == c.frame_dy
+            );
         std::fill_n(screen.frame.pixels(), screen.frame.pixel_count(), uint16_t{0x2222});
-        screen.backend.blit_sprite(screen.texture(command.texture), command.vertices);
-        if (!command.blend) {
+        scene::replay_draws(screen.world, 0, 1, screen.backend, screen.device_pictures());
+        OA_CHECK(screen.record.sample_key == 0x2222);
+        if (state == 4) {
             const auto* start = screen.frame.pixels() + (c.y - c.frame_dy) * screen.frame.stride() +
                                 c.x - c.frame_dx;
             OA_CHECK(
@@ -7597,18 +7634,41 @@ void check_indexed_scene() {
             composite.layers = {cel, cel};
             composite.layer_count = 2;
             composite.layers.back().special_render_flag = 1;
-            screen.begin_picture();
-            screen.draw_animation(composite, {c.x, c.y}, 0, 0, 0, 0, ramp.data());
-            OA_CHECK(screen.world.size() == composite.layer_count);
+            screen.begin_picture(true);
+            screen.draw_animation(composite, {{c.x, c.y}, 0, 0, 0, 0}, PictureUse::effect);
+            const auto& draws = screen.world.draws;
+            const auto& sprites = screen.world.sprites;
+            OA_CHECK(draws.size() == composite.layer_count && sprites.size() == draws.size());
+            if (sprites.size() != composite.layer_count)
+                continue;
             // Only the keyed body rises with the camera. The special layer
             // stays blended into the ground in its original draw order.
-            OA_CHECK(screen.world.front().upright && !screen.world.back().upright);
-            OA_CHECK(screen.world.front().foot == c.y && screen.world.front().elevation == 0);
-            OA_CHECK(!screen.world.front().blend && screen.world.back().blend);
-            OA_CHECK(screen.world.front().texture != screen.world.back().texture);
+            OA_CHECK(!sprites.front().terrain_decal && sprites.back().terrain_decal);
+            OA_CHECK(sprites.front().place.y == c.y);
+            OA_CHECK(sprites.front().world_position && sprites.front().world_position->y == 0);
+            OA_CHECK(
+                draws.front().kind == DrawKind::sprite &&
+                draws.back().kind == DrawKind::blended_sprite
+            );
+            OA_CHECK(sprites.front().key != sprites.back().key);
             OA_CHECK(!screen.holder.use_count && !screen.holder.flag);
         }
     }
+}
+
+/// A cell of the fog whose left and right edges have a weight each.
+oa::kingdoms::present::core::HandlerQuad
+shroud_cell(int32_t x, int32_t y, int32_t width, int32_t height, uint32_t left, uint32_t right) {
+    const auto x0 = static_cast<float>(x);
+    const auto y0 = static_cast<float>(y);
+    const auto x1 = static_cast<float>(x + width);
+    const auto y1 = static_cast<float>(y + height);
+    return {{
+        {x0, y0, 0, 1, left, 0, 0, 0},
+        {x1, y0, 0, 1, right, 0, 0, 0},
+        {x1, y1, 0, 1, right, 0, 0, 0},
+        {x0, y1, 0, 1, left, 0, 0, 0},
+    }};
 }
 
 /// Recombine a standing material at the classic angle. Both the alpha mask
@@ -7620,11 +7680,10 @@ void check_standing(
     const auto& c = indexed_scene_cases[0];
     oa::formats::gaf::Sequence sequence{};
     sequence.frames.push_back(indexed_frame(c));
-    std::array<uint16_t, 256> ramp{};
-    ramp[1] = 0x4210;
-    ramp[2] = 0x7fff;
+    const TestColours colours;
+    display.profile = &colours.rules;
     display.backend.fast_fill = true;
-    display.begin_picture();
+    display.begin_picture(true);
     sim::map::map_draw_terrain(
         view.game,
         view.plots,
@@ -7656,8 +7715,7 @@ void check_standing(
     struct Pictures {
         app::MatchSoftware& display;
         const oa::formats::gaf::Sequence& frames;
-        const uint16_t* ramp;
-    } pictures{display, sequence, ramp.data()};
+    } pictures{display, sequence};
 
     uint32_t random{};
     fx::EnergyStore store{{1, nodes}, 0, {1, units}, random, {}};
@@ -7669,21 +7727,24 @@ void check_standing(
     store.pictures.standing =
         [](void* ctx, const oa::formats::gaf::Frame* frame, int32_t x, int32_t y, int32_t height) {
             auto& target = *static_cast<Pictures*>(ctx);
-            target.display.draw_animation(*frame, {x, y}, 0, 0, 0, height, target.ramp);
+            target.display.draw_animation(
+                *frame, {.at = {x, y}, .elevation = height}, oa::present::PictureUse::effect
+            );
         };
     fx::render_draw_energy_behind(emitter, store, view.game, display.drawing());
-    OA_CHECK(display.world.size() == display.terrain_end);
+    OA_CHECK(!display.world.ground.empty() && display.world.draws.empty());
     fx::render_draw_energy_in_front(emitter, store, view.game, display.drawing());
-    OA_CHECK(display.world.size() == display.terrain_end + 1);
-    if (display.world.size() != display.terrain_end + 1)
+    OA_CHECK(display.world.draws.size() == 1 && display.world.sprites.size() == 1);
+    if (display.world.sprites.size() != 1)
         return;
-    const auto& body = display.world.back();
-    OA_CHECK(body.upright && body.foot == c.y && body.elevation == 8);
-    auto cell = body.vertices;
-    cell[0].colour = cell[3].colour = 0;
-    cell[1].colour = cell[2].colour = 0xff000000u;
+    const auto& body = display.world.sprites.back();
+    OA_CHECK(!body.terrain_decal && body.place.y == c.y);
+    OA_CHECK(body.world_position && body.world_position->y >> 16 == 8);
+    const auto cell = shroud_cell(
+        body.place.x - c.frame_dx, body.place.y - c.frame_dy, c.frame_w, c.frame_h, 0, 0xff000000u
+    );
     display.backend.set_state(6);
-    display.submit(0, cell, true);
+    display.submit(0, cell, present::scene::QuadList::shroud);
     app::GroundPicture picture{};
     bool hidden = false;
     picture.presenter.context = &hidden;
@@ -7724,9 +7785,108 @@ void check_standing(
     display.present(picture, view, map, report);
     hidden = true;
     display.backend.set_state(4);
-    display.submit(0, cell, true);
+    display.submit(0, cell, present::scene::QuadList::shroud);
     display.present(picture, view, map, report);
     display.recording = false;
+    display.profile = nullptr;
+}
+
+/// The display's own drawing of a walk: each draw reaches it in its turn,
+/// although the walk is recorded.
+void check_walk(
+    oa::kingdoms::app::MatchSoftware& display, oa::kingdoms::ui::hud::BattleView& view
+) {
+    using namespace oa::kingdoms;
+    using present::scene::QuadList;
+    const auto pixels = display.backend.hooks.pixels;
+    const auto& h = view.hooks;
+    const auto device = h.acquire(h.context, h.holder(h.context));
+    auto* const frame = display.frame.pixels();
+    const auto at = [&](int32_t x, int32_t y) { return frame[y * display.frame.stride() + x]; };
+    const TestColours colours;
+    display.profile = &colours.rules;
+
+    const auto begin = [&] {
+        std::fill_n(frame, display.frame.pixel_count(), uint16_t{0x2222});
+        display.begin_picture(false);
+        h.clip(h.context, device, {0, 0, 36, 32});
+    };
+
+    // A model's texels are written again for the next model once it is drawn.
+    std::array<uint8_t, 4> plane{1, 1, 1, 1};
+    const auto refer = [&](const void* at) { return pixels.refer(pixels.context, at); };
+    auto layer =
+        display.backend.bind_surface(1, 2, 2, refer(plane.data()), refer(colours.ramp.data()));
+    const auto corners = [](float x, float y) {
+        return present::core::HandlerQuad{{
+            {x, y, 0, 1, 0xffffffffu, 0, 0, 0},
+            {x + 2, y, 0, 1, 0xffffffffu, 0, 1, 0},
+            {x + 2, y + 2, 0, 1, 0xffffffffu, 0, 1, 1},
+            {x, y + 2, 0, 1, 0xffffffffu, 0, 0, 1},
+        }};
+    };
+    begin();
+    display.backend.set_state(4);
+    display.submit(layer, corners(4, 4));
+    plane.fill(2);
+    display.backend.track_bytes(display.texture(layer));
+    display.submit(layer, corners(8, 4));
+    h.reset(h.context, device);
+    OA_CHECK(at(4, 4) == 0x4210 && at(5, 5) == 0x4210);
+    OA_CHECK(at(8, 4) == 0x7fff && at(9, 5) == 0x7fff);
+
+    // Words written on the display lie over the pictures drawn before them and
+    // under those drawn after.
+    oa::formats::gaf::Frame cel{};
+    cel.width = cel.height = 2;
+    cel.pixels = {1, 1, 1, 1};
+    cel.coverage = {1, 1, 1, 1};
+    constexpr uint16_t ink = 0x1357;
+    begin();
+    display.draw_animation(cel, {.at = {4, 4}}, oa::present::PictureUse::effect);
+    display.replay();
+    frame[4 * display.frame.stride() + 5] = ink;
+    frame[5 * display.frame.stride() + 5] = ink;
+    display.draw_animation(cel, {.at = {5, 5}});
+    h.reset(h.context, device);
+    OA_CHECK(at(4, 4) == 0x4210 && at(5, 4) == ink);
+    OA_CHECK(at(5, 5) == 0x4210 && at(6, 6) == 0x4210);
+
+    // The pointer's band lies over the fog, and a cell beside it is shaded.
+    begin();
+    display.backend.set_state(6);
+    display.submit(0, shroud_cell(4, 4, 16, 16, 0x80000000u, 0x80000000u), QuadList::shroud);
+    const auto band = app::selection_drawing(view);
+    const std::array<present::core::HandlerVertex, 2> line{
+        {{0, 10, 0, 1, 0xffffffffu, 0, 0, 0}, {30, 10, 0, 1, 0xffffffffu, 0, 0, 0}}
+    };
+    constexpr uint32_t pairs = 2;
+    band.lines(band.context, device, pairs, line);
+    h.reset(h.context, device);
+    OA_CHECK(at(2, 10) == 0xffff && at(10, 10) == 0xffff);
+    OA_CHECK(at(2, 11) == 0x2222);
+    OA_CHECK((at(10, 11) & 0x7fff) < 0x2222);
+
+    // A picture of the frame is made later: a point is on the desktop layer over it already.
+    const std::array<present::core::HandlerVertex, 1> drop{{{7, 9, 0, 1, 0xffffffffu, 0, 0, 0}}};
+    constexpr int32_t points = 1;
+    display.begin_picture(true);
+    h.clip(h.context, device, {0, 0, 36, 32});
+    const auto draw = display.drawing();
+    draw.lines(draw.context, device, points, drop);
+    draw.lines(draw.context, device, pairs, line);
+    OA_CHECK(at(7, 9) == 0xffff && at(10, 10) == 0);
+    OA_CHECK(display.world.squares.size() == 1 && display.world.lines.size() == 1);
+    h.reset(h.context, device);
+    display.for_card = false;
+
+    // Without a walk a draw reaches the display at once.
+    display.backend.set_state(4);
+    display.submit(layer, corners(20, 20));
+    OA_CHECK(at(20, 20) == 0x7fff);
+    display.backend.release_surface(layer);
+    display.profile = nullptr;
+    h.release(h.context, h.holder(h.context));
 }
 
 // Reference cases, generated: set xtthjyyqyt, 1 case. Do not edit by hand.
@@ -8068,7 +8228,7 @@ void check_uploads() {
         screen.upload_animation(sequence, mode.result.offset != 0);
         OA_CHECK(screen.counts.textures == 1);
         if (!mode.result.offset)
-            screen.draw_animation(frame, {3, 4}, 0, 0, 0);
+            screen.draw_animation(frame, {.at = {3, 4}});
         OA_CHECK(screen.holder.use_count == 0 && !screen.holder.flag);
     }
 }
@@ -8265,8 +8425,7 @@ void check_open_camera(
     } seen{};
 
     display.recording = false;
-    display.terrain_end = 0;
-    display.world.clear();
+    present::scene::clear_frame(display.world);
     std::fill_n(display.frame.pixels(), display.frame.pixel_count(), uint16_t{});
     display.frame.set_clip(0, 0, display.frame.width(), display.frame.height());
     view.game.view_x = 0;
@@ -8283,8 +8442,8 @@ void check_open_camera(
         view.terrain_y,
         view.terrain
     );
-    OA_CHECK(display.terrain_end == 0);
-    OA_CHECK(display.world.empty());
+    OA_CHECK(display.world.ground.empty());
+    OA_CHECK(display.world.draws.empty());
     oa::kingdoms::app::GroundPicture picture{};
     picture.presenter.context = &seen;
     picture.presenter.draw = [](void* context,
@@ -8541,6 +8700,7 @@ int main() {
     h.release(h.context, holder);
     OA_CHECK(display.holder.use_count == 0 && display.holder.flag == 0);
     check_standing(display, view);
+    check_walk(display, view);
     check_open_camera(display, view);
     display.backend.release_surface(handle);
     OA_CHECK(handle == 0);

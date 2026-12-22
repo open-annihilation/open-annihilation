@@ -6,7 +6,7 @@ add_library(oa-present ${oa_present_sources})
 add_library(oa::present ALIAS oa-present)
 target_include_directories(oa-present PUBLIC include)
 target_link_libraries(oa-present PUBLIC oa-core-types PRIVATE oa-options oa-base-game-math oa-base-bytes oa-base-text
-  oa-base-threads oa-ui-glyph-raster)
+  oa-base-threads)
 target_compile_features(oa-present PUBLIC cxx_std_20)
 
 # This game's in-game movie. The shared play loop stays in

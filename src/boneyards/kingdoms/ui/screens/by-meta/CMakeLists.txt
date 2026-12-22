@@ -11,7 +11,7 @@ target_include_directories(oa-boneyards-kingdoms-ui-screens-by-meta PUBLIC inclu
 target_link_libraries(oa-boneyards-kingdoms-ui-screens-by-meta
   PUBLIC oa-boneyards-screens oa-boneyards-kingdoms-crusades
     oa-kingdoms-ui-screens-multiplayer-dialogue
-  PRIVATE oa-base-game-loop oa-base-rand15 oa-kingdoms-ui-gui oa-formats-gui oa-options)
+  PRIVATE oa-base-game-loop oa-base-rand15 oa-kingdoms-ui-gui oa-formats-gui oa-formats-fnt oa-options)
 target_compile_features(oa-boneyards-kingdoms-ui-screens-by-meta PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)

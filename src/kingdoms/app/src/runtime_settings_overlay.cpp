@@ -242,6 +242,17 @@ std::vector<options::Row> preview_settings(const Runtime& runtime) {
 
 namespace {
 
+/// Returns how far the options dialog stands from its installed place. Over
+/// a battle larger than the menus it moves with the middle of the picture.
+oa::ui::kit::Point options_shift(const Runtime& runtime) {
+    if (!runtime.showing_battle || !runtime.frame)
+        return {};
+    return {
+        std::max(0, (runtime.frame->width() - runtime.screen.width) / 2),
+        std::max(0, (runtime.frame->height() - runtime.screen.height) / 2)
+    };
+}
+
 /// Dismiss the chooser while retaining the underlying battle hold.
 void finish_chooser(Runtime& runtime) {
     const auto action = runtime.chooser->action();
@@ -364,6 +375,28 @@ void open_chooser(Runtime& runtime, std::string_view button) {
     finish_chooser(runtime);
 }
 
+bool has_installed_options(const Runtime& runtime) {
+    return runtime.store->read_if_present("guis/options.gui").has_value();
+}
+
+formats::gui::Widget shown_options(const Runtime& runtime) {
+    auto shown = runtime.options_dialog->drawing();
+    const auto [dx, dy] = options_shift(runtime);
+    for (auto& control : shown.children) {
+        control.x += dx;
+        control.y += dy;
+    }
+    return shown;
+}
+
+bool draw_options(Runtime& runtime, Frame& frame) {
+    dim_frame(frame);
+    auto controls = draw_controls(*runtime.store, shown_options(runtime), frame, runtime.pictures);
+    if (!controls.problem.empty())
+        fail(runtime, std::move(controls.problem));
+    return controls.problem.empty() && runtime.problem.empty();
+}
+
 void open_installed_options(Runtime& runtime) {
     runtime.options_dialog = std::make_unique<options::Screen>(
         *runtime.store, runtime.options, offered_sizes(runtime), runtime.custom_keys
@@ -386,15 +419,20 @@ bool take_options_dialog(Runtime& runtime, const MenuEvent& event) {
     const auto before = screen.page();
     const bool key = event.kind == MenuEvent::Kind::key;
     const bool pad = event.kind == MenuEvent::Kind::pad;
-    if (event.kind == MenuEvent::Kind::move || event.kind == MenuEvent::Kind::press ||
-        event.kind == MenuEvent::Kind::release)
+    // A battle keeps its own pointer and may have no menu under it.
+    if (!runtime.showing_battle &&
+        (event.kind == MenuEvent::Kind::move || event.kind == MenuEvent::Kind::press ||
+         event.kind == MenuEvent::Kind::release))
         runtime.menu->point(event.x, event.y);
+    const auto [dx, dy] = options_shift(runtime);
+    const int x = event.x - dx;
+    const int y = event.y - dy;
     if (event.kind == MenuEvent::Kind::move)
-        screen.move(event.x, event.y);
+        screen.move(x, y);
     else if (event.kind == MenuEvent::Kind::press)
-        screen.press(event.x, event.y);
+        screen.press(x, y);
     else if (event.kind == MenuEvent::Kind::release)
-        screen.release(event.x, event.y);
+        screen.release(x, y);
     else if (key && (event.key == menu_keys::right || event.key == menu_keys::up))
         screen.arrow(true);
     else if (key && (event.key == menu_keys::left || event.key == menu_keys::down))
@@ -420,9 +458,17 @@ bool take_options_dialog(Runtime& runtime, const MenuEvent& event) {
                     {static_cast<uint16_t>(size->width), static_cast<uint16_t>(size->height)}
                 );
             runtime.hardware_cursor = screen.hardware_cursor();
-            // Play and Restart read the saved sound settings from this session.
-            if (runtime.skirmish && runtime.sound)
+            // Play and Restart read the saved sound settings from this session,
+            // and a battle under the dialog plays on with what it chose.
+            if ((runtime.skirmish || runtime.battle) && runtime.sound)
                 runtime.sound->apply(runtime.options);
+            if (runtime.battle) {
+                set_battle_order_button(
+                    *runtime.battle,
+                    runtime.options.flag("InterfaceOptions", "UseLeftClickIface", true)
+                );
+                set_battle_blood(*runtime.battle, options::show_blood(runtime.options));
+            }
         }
         if (runtime.information)
             runtime.pending.emplace_back("Game information closed");

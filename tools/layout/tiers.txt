@@ -340,6 +340,7 @@ src/kingdoms/present/live kingdoms
 src/kingdoms/present/model kingdoms
 src/kingdoms/present/output kingdoms
 src/kingdoms/present/palette kingdoms
+src/kingdoms/present/scene kingdoms
 src/kingdoms/present/surface kingdoms
 src/kingdoms/present/terrain kingdoms
 src/kingdoms/present/terrain-cache kingdoms

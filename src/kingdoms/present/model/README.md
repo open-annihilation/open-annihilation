@@ -96,12 +96,11 @@ the projected bounds and the size of a two-plane picture are the shared
 pipeline's (`oa-present-model-pipeline`); its layout is
 `drawing::create_two_planes`. The scene's layer measures and the
 projectile picture measure their bounds through the pipeline's `Bounds`
-started empty. This module's one policy source is `model_policy`: a
-face's own normal over an ambient row; its image key is `model_image_key`
-(9). A render
-profile of this game takes its model policy from there. This module keeps
-the selection-quad pick, the cached and moving layers and double-size
-pictures.
+started empty. The model policy and the rule that tells a team's
+textures from the others are the caller's, from the game's render profile
+(`oa/kingdoms/present/scene/render_profile.hpp`); the image key is
+`model_image_key` (9). This module keeps the selection-quad pick, the cached
+and moving layers and double-size pictures.
 
 Automatic shadow detail repeats every ten slots, across the range from
 five up to fifteen. The redraw threshold can change independently of

@@ -277,7 +277,7 @@ def main(command):
         sys.exit("A secondary click confirmed the save")
     live = check(command, "play and abandon",
           darien + [start, key(13, 40), click(192, 216), click(260, 180), *leave_battle(), back[:1]],
-          "5b92702a280da947a00fcae47ef9a33d5b29e257aa005a59241581f7e4e8c35f",
+          "95c219ffb51da277f49795e8fed98cb3d485a7284f78af43c2d324bea1aab8cc",
           "Campaign battle at tick 1, visible units 12.", "OA screen mainmenu1")
     # The starting view touches the south edge. Its origin moves from
     # (976, 2512) to (784, 2224), keeping the bottom of the map visible.
@@ -290,7 +290,7 @@ def main(command):
         if (not emen or f"Selected slot {emen[1]}\n" not in chapter or
                 f"MOVE slot {emen[1]} Move_Ground target XYZ 81002496,5242880,179044352" not in chapter):
             sys.exit(f"The live campaign did not select and move Emen\n{chapter}")
-    ticks = check([*command, "--match-ticks", "306", "--seed", "7"], "return", darien + [start, key(27, 41), back], "5b92702a280da947a00fcae47ef9a33d5b29e257aa005a59241581f7e4e8c35f", "OA screen mainmenu1",
+    ticks = check([*command, "--match-ticks", "306", "--seed", "7"], "return", darien + [start, key(27, 41), back], "95c219ffb51da277f49795e8fed98cb3d485a7284f78af43c2d324bea1aab8cc", "OA screen mainmenu1",
           "Requested match seed: 7", "Mission started. Live units: 62.", "Ticks run: 306 of 306.")
     checks = re.search(r"Map ticks: 306, trigger hits: (\d+), victory checks: (\d+), defeat checks: (\d+)\.", ticks)
     if not checks or min(map(int, checks.groups())) <= 1:

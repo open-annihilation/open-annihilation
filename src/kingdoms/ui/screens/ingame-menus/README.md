@@ -19,8 +19,9 @@ The following services belong to the match that supplies the desktop.
   and delivers the selected request to that session. The active mission
   determines the mode. Dismissal leaves F2 holding the HUD. The campaign
   can save the running chapter and load the book and chapter named in a save.
-- Options opens the native Settings overlay or uses the match's supplied
-  options root and page services. Multiplayer uses
+- Options asks the host for the game's Options dialog with
+  `MenuHooks::open_options`, or uses the match's supplied options root and
+  page services. Multiplayer uses
   the alliance and watcher services for Diplomacy and Control.
 - Resume closes F2 and calls the match's resume handler. Restart sets the
   restart byte. Returning to the main menu restores the display and lets
@@ -29,14 +30,14 @@ The following services belong to the match that supplies the desktop.
   the match intact. Yes dismisses the current mission and delivers the
   deferred exit click once. The frontend leaves the system.
 
-The small OA mark next to Resume opens Settings. Ctrl+comma or Command+comma
+The OA icon at the panel's bottom left, across from Resume, opens Settings. Ctrl+comma or Command+comma
 opens Settings on any F2 or exit panel. Match restrictions stay in effect
 and multiplayer keeps running. Closing Settings returns to the same panel.
 
 The native desktop opens the installed F2 panel with F1 or Start. F2 follows
 the installed key table, which binds it to the briefing.
-It centres the panel in the play area and the Settings mark moves with
-Resume. The HUD keeps its selection and restores the previous pause state.
+It centres the panel in the play area and the Settings icon moves with
+it. The HUD keeps its selection and restores the previous pause state.
 Exit opens the installed exit panel. The native desktop defers the system
 exit click until Yes. No and Escape discard that click, keeping the exit
 panel and HUD hold. Restart and Exit Battle use the active session's map,

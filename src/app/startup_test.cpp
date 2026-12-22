@@ -430,6 +430,7 @@ const std::vector<FlagCase>& flag_cases() {
         {"--check-mod-warning", &Options::check_mod_warning, {}},
         {"--check-mod-install", &Options::check_mod_install, {}},
         {"--check-language-install", &Options::check_language_install, {}},
+        {"--check-shader-install", &Options::check_shader_install, {}},
         {"--check-challenge", &Options::check_challenge, {}},
         {"--check-registries", &Options::check_registries, {}},
         {"--check-library", &Options::check_library, {}},

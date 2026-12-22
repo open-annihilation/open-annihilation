@@ -94,12 +94,19 @@ void discard(const std::vector<fs::path>& folders) {
 /// @param origin where it came from
 /// @param user_folder the player's folder
 /// @param game the profile game, empty for the installer's default
+/// @param game_folder where to look for the game's expansions
 /// @return empty when it was installed, otherwise why not
 std::string install_one_package(
-    const fs::path& file, install::Origin origin, const fs::path& user_folder, std::string_view game
+    const fs::path& file,
+    install::Origin origin,
+    const fs::path& user_folder,
+    std::string_view game,
+    const fs::path& game_folder
 ) {
     install::PackageOptions options{};
     options.game = game;
+    if (const auto* kind = install::kind_for_file(file); kind && kind->name == "oashader")
+        options.game_folder = game_folder;
     install::ChangeOptions timing{};
     timing.first_retry_ms = 0;
     timing.most_wait_ms = 0;
@@ -288,14 +295,18 @@ LibraryRemoval remove_library_package(
 }
 
 std::string fill_library_packages(
-    ui::library::Inputs& inputs, const fs::path& user_folder, const fs::path& played_mod
+    ui::library::Inputs& inputs,
+    const fs::path& user_folder,
+    const fs::path& played_mod,
+    const fs::path& game_folder
 ) {
     const std::string_view game = profile_game(inputs);
     std::string problems;
     while (std::optional<install::OpenedPackage> opened = install::take_package_file()) {
         std::string problem;
         try {
-            problem = install_one_package(opened->file, opened->origin, user_folder, game);
+            problem =
+                install_one_package(opened->file, opened->origin, user_folder, game, game_folder);
         } catch (const std::exception& error) {
             problem = utf8_of(opened->file.filename()) + ": " + error.what();
         }

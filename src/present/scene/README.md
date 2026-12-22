@@ -11,7 +11,7 @@ Target `oa-present-scene` (headers only):
 
 ## The profile
 
-Total Annihilation fills it in `src/app/ta_render_profile.cpp`, and its runtime hands it out with `Runtime::render_profile` and `Runtime::picture_colours`. Kingdoms does not fill it yet.
+Total Annihilation fills it in `src/app/ta_render_profile.cpp`, and its runtime hands it out with `Runtime::render_profile` and `Runtime::picture_colours`. Kingdoms fills it in `src/kingdoms/present/scene/src/render_profile.cpp`, and its match gives it the palettes.
 
 ### What belongs in it
 
@@ -41,13 +41,14 @@ The game owns the profile and everything it points to, for as long as a match dr
 
 A game's planner works out a `Frame`, and the backend draws `draws` from the first to the last, each over the ones before it. `Draw::kind` says which list holds the draw and `Draw::index` where in it. The backend changes nothing, and whatever a draw points at stays valid until the planner clears the frame.
 
-Total Annihilation plans `oa::app::WorldDrawList` (`src/app/world_draws.hpp`), which is a `Frame` with what its own rasteriser needs besides. A shared backend takes a `const Frame&` and never names the derived type.
+Total Annihilation plans `oa::app::WorldDrawList` (`src/app/world_draws.hpp`), which is a `Frame` with what its own rasteriser needs besides. Kingdoms' walk records `oa::kingdoms::present::scene::KingdomsFrame` (`src/kingdoms/present/scene`), which adds what only its 16-bit device draws. A shared backend takes a `const Frame&` and never names a derived type.
 
 - Colours are red, green and blue of 8 bits. A game whose colours hold 5 bits each widens them and gets the same ones back.
 - A 16-bit colour's sixteenth bit does not survive that, so a game whose rasteriser reads it sets `marked` on the square, the particle or the line.
 - `view` says which part of the map the frame shows, at what scale, and which of its pixels show the world. The frame names no buffer: each backend is handed the one it writes, in that backend's own format.
 - A model (`MeshDraw`) is its posed pieces and the faces of its type (`MeshModel`), with what its game settled about it: whether it is lit, how it is being built, what shadow it casts. `image` is the picture the game's own rasteriser keeps of it, if it keeps one. A model's pieces lie in `mesh_pieces`; `pieces_of` finds them.
-- `fog` is drawn over the draws. Without `tiles` the frame has none; without `shapes` the edges of the fog fade instead of following the game's cut-outs.
+- A picture (`SpriteDraw`) is `frame`, palette indices in the colours `use` and `colour_set` name, or `packed`, 16-bit texels with colours of their own. `opacity` is there for a picture that fades; one without it is copied.
+- `fog` is drawn over the first `fog_start` draws, which are all of them unless the planner says otherwise. Without `tiles` the frame has none; without `shapes` the edges of the fog fade instead of following the game's cut-outs.
 - `commit` and `commit_always` are where a rasteriser that draws models in a working picture of its own writes it back. A backend without one passes them over.
 
 A member arrives with the first backend that reads it.

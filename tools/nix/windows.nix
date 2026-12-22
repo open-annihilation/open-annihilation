@@ -71,6 +71,9 @@
       # The release's mingw DLL for this target. A Windows 95 build still
       # compiles the bridge out, because -DOA_WINDOWS_95=ON is set with it.
       "-DOA_ACCESSKIT_DIR=${accesskit}"
+      # The shader compiler's sources are downloaded when CMake configures,
+      # and a Nix build has no network, so these builds leave it out.
+      "-DOA_SHADER_COMPILER=OFF"
       # Nothing here runs on the build machine, so no test may be configured.
       "-DBUILD_TESTING=OFF"
     ] ++ lib.optionals fullPackage [

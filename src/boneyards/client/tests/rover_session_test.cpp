@@ -1573,6 +1573,49 @@ void test_locate_user() {
     rover_module_unload();
 }
 
+/// A Crusades chat area identifies a player among the battles or in one.
+void test_locate_crusades() {
+    // Zero leaves the field out of the reply.
+    const auto area = [](int32_t status, uint32_t battle, uint32_t chat) {
+        std::vector<LocateReport> located;
+        CHECK(
+            g_service.locate_user(g_service.user, "lyra", record_locate, &located) ==
+            ServiceResult::pending
+        );
+        RoverPropertyBag* bag = rover_call_create_property_bag();
+        if (battle != 0)
+            put_uint(bag, "area_id", battle);
+        if (chat != 0)
+            put_uint(bag, "chat_area_id", chat);
+        if (g_fake.located != nullptr)
+            g_fake.located(status, 88, "lyra", 3, bag);
+        rover_call_destroy_property_bag(bag);
+        CHECK(located.size() == 1 && located.front().status == status);
+        return located.empty() ? 0u : located.front().area_id;
+    };
+
+    reset_all();
+    g_service = rover_session_service(oa::rover::kingdoms_profile());
+    CHECK(g_service.activate(g_service.user) == ActivationResult::ok);
+    CHECK(area(3, 8193, 0) == 8193);
+    CHECK(area(2, 0, 8194) == 8194);
+    CHECK(area(3, 0, 8193) == 8193);
+    CHECK(area(3, 2, 8193) == 8193);
+    CHECK(area(2, 8194, 1) == 8194);
+    CHECK(area(2, 8193, 8194) == 8194);
+    CHECK(area(3, 2, 1) == 2);
+    CHECK(area(3, 2, 73731) == 73731);
+    CHECK(area(2, 0, 0) == 0);
+    CHECK(area(3, 0, 0) == 0);
+    CHECK(area(1, 2, 8193) == 2);
+
+    // Total Annihilation keeps the battle area.
+    reset_all();
+    CHECK(g_service.activate(g_service.user) == ActivationResult::ok);
+    CHECK(area(3, 2, 8193) == 2);
+    rover_module_unload();
+}
+
 // What a profile request's callbacks read from the fields they were handed:
 // the user id, login name and icon of a profile (and a text it wrote back),
 // the user id and rank of a ladder standing.
@@ -2516,6 +2559,7 @@ int main() {
     test_war_map_entries();
     test_offline_war_map();
     test_locate_user();
+    test_locate_crusades();
     test_profile_requests();
     test_chat_room_entries();
     test_content_fetches();

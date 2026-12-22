@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/kingdoms/present/model/mesh.hpp"
+#include "oa/kingdoms/present/scene/render_profile.hpp"
 #include "oa/test/check.hpp"
 
 #include <array>
@@ -1735,7 +1736,7 @@ void check_mesh(const Case& c, const Change* changes, int colour, int depth) {
     shades[3911] = c.lut_flat;
     shades[5191] = c.lut_bright;
     shades[839] = c.lut_dark;
-    ModelLight light{
+    scene::ModelLight light{
         {std::bit_cast<float>(c.sun_x),
          std::bit_cast<float>(c.sun_y),
          std::bit_cast<float>(c.sun_z)},
@@ -1749,7 +1750,7 @@ void check_mesh(const Case& c, const Change* changes, int colour, int depth) {
         c.kind_flags,
         0,
         static_cast<uint8_t>(c.display_key),
-        light,
+        scene::model_policy(light),
         shades,
         &planes,
         Planes::texture

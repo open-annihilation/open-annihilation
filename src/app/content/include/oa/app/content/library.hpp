@@ -201,11 +201,13 @@ struct LibraryRemoval {
 /// @param[in,out] inputs the Library's lists; its games say which title is playing
 /// @param user_folder the player's folder
 /// @param played_mod the mod folder in use; empty when the game itself is in use
+/// @param game_folder the game in play, for shaders that need expansions
 /// @return the problems of packages that were not installed; empty when every queued file was
 [[nodiscard]] std::string fill_library_packages(
     ui::library::Inputs& inputs,
     const std::filesystem::path& user_folder,
-    const std::filesystem::path& played_mod
+    const std::filesystem::path& played_mod,
+    const std::filesystem::path& game_folder = {}
 );
 
 /// What Play now, Switch off or Uninstall did.

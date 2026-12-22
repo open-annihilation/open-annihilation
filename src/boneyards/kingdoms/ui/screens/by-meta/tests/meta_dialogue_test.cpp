@@ -627,7 +627,7 @@ void check_flash(const oa::AssetStore& files) {
         flash.wait = by::kFlashWait;
         OA_CHECK(follow(80) && changes == by::kFlashChanges);
     }
-    OA_CHECK(!stage.meta.key(stage.panel, 'x') && !stage.meta.key(stage.panel, '~'));
+    OA_CHECK(!stage.meta.key(stage.panel, 'x'));
 
     // S keeps the territory lit, and then unlit, with no flash.
     OA_CHECK(stage.meta.key(stage.panel, 's'));

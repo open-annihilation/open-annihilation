@@ -59,7 +59,7 @@ if(BUILD_TESTING)
 
   add_executable(oa-kingdoms-present-model-mesh-test tests/mesh_test.cpp)
   target_link_libraries(oa-kingdoms-present-model-mesh-test
-    PRIVATE oa-kingdoms-present-model oa-test-support oa-options)
+    PRIVATE oa-kingdoms-present-model oa-kingdoms-present-scene oa-test-support oa-options)
   add_test(NAME kingdoms-present-model-mesh COMMAND oa-kingdoms-present-model-mesh-test)
 
   add_executable(oa-kingdoms-present-model-scene-test tests/scene_test.cpp)
@@ -74,7 +74,8 @@ if(BUILD_TESTING)
 
   add_executable(oa-kingdoms-present-model-cache-test tests/model_cache_test.cpp)
   target_link_libraries(oa-kingdoms-present-model-cache-test
-    PRIVATE oa-kingdoms-present-model oa-kingdoms-data-defs-effects oa-test-support oa-test-game-data oa-options)
+    PRIVATE oa-kingdoms-present-model oa-kingdoms-present-scene oa-kingdoms-data-defs-effects
+            oa-test-support oa-test-game-data oa-options)
   add_test(NAME kingdoms-present-model-cache COMMAND oa-kingdoms-present-model-cache-test)
   oa_add_kingdoms_game_data_test(kingdoms-present-model-cache-data
     oa-kingdoms-present-model-cache-test --data)

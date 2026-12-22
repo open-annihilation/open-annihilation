@@ -611,17 +611,7 @@ void draw_effect(
     uint32_t alpha,
     bool attached
 ) {
-    auto& world = state.software->world;
-    const auto first = world.size();
-    draw_world_frame(state, frame, at, elevation, shadow, fade, alpha);
-    for (auto& quad : std::span(world).subspan(first)) {
-        if (attached && quad.texture && quad.keyed && quad.blend && !quad.weighted)
-            quad.upright = true;
-        if (quad.upright)
-            quad.anchor = KingdomsPoint{
-                at.x + state.game.view_x, elevation, at.y + state.game.view_y + (elevation >> 1)
-            };
-    }
+    draw_world_frame(state, frame, {at, shadow, fade, alpha, elevation, attached, true});
 }
 
 } // namespace match_calls

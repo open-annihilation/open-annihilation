@@ -14,7 +14,8 @@ add_library(oa-app-package-install src/package.cpp src/names.cpp src/plan_oamod.
   src/handoff.cpp src/kinds.cpp src/prompts_oamod.cpp src/prompts_oamap.cpp src/prompts_oalang.cpp
   src/prompts_oaexp.cpp src/plan_oaexp.cpp src/plan_oamut.cpp src/prompts_oamut.cpp
   src/plan_oabrain.cpp src/prompts_oabrain.cpp src/plan_oakeys.cpp src/prompts_oakeys.cpp
-  src/plan_oagfx.cpp src/prompts_oagfx.cpp src/origin.cpp src/replay_release.cpp)
+  src/plan_oagfx.cpp src/prompts_oagfx.cpp src/plan_oashader.cpp src/prompts_oashader.cpp
+  src/origin.cpp src/replay_release.cpp)
 add_library(oa::app::package_install ALIAS oa-app-package-install)
 target_sources(oa-app-package-install PRIVATE src/install_file.cpp)
 target_include_directories(oa-app-package-install PUBLIC include)
@@ -23,7 +24,7 @@ target_link_libraries(oa-app-package-install PUBLIC oa-formats-zip oa-formats-hp
   oa-data-brain-library oa-data-map-pack oa-data-map-fit oa-platform-preferences
   oa-ui-engine-settings oa-base-sha256
   PRIVATE oa-formats-oamod oa-formats-oamut oa-formats-oabrain oa-formats-oakeys
-  oa-formats-graphics-pack
+  oa-formats-graphics-pack oa-present-shader-packs
   oa-data-mutator-library oa-data-key-library oa-ui-key-bindings
   oa-data-content-bundles oa-formats-png oa-data-languages
   oa-data-registry oa-app-mod-profile oa-app-shell-user-folder oa-app-game-directory
@@ -146,6 +147,22 @@ if(BUILD_TESTING)
     oa-formats-zip oa-formats-graphics-pack oa-base-sha256 ZLIB::ZLIB oa-test-support oa-options)
   add_test(NAME app-package-install-oagfx COMMAND oa-app-package-install-oagfx-test)
   set_tests_properties(app-package-install-oagfx PROPERTIES TIMEOUT 30)
+  set(oa_shader_examples "${PROJECT_SOURCE_DIR}/src/formats/graphics-pack/examples/example-units/shaders")
+  add_executable(oa-app-package-install-oashader-test tests/oashader_test.cpp)
+  target_link_libraries(oa-app-package-install-oashader-test PRIVATE oa-app-package-install
+    oa-app-content oa-data-languages oa-test-support oa-options)
+  target_compile_definitions(oa-app-package-install-oashader-test PRIVATE
+    "OA_SHADER_CATALOGUE=\"${PROJECT_SOURCE_DIR}/languages/interface.tdf\""
+    "OA_EXAMPLE_SHADERS=\"${oa_shader_examples}\"")
+  add_test(NAME app-package-install-oashader COMMAND oa-app-package-install-oashader-test)
+  set_tests_properties(app-package-install-oashader PROPERTIES TIMEOUT 30)
+  if(OA_BUILD_PLATFORM AND OA_SELF_CHECKS AND IS_DIRECTORY "${OA_GAME_DIR}")
+    find_package(Python3 COMPONENTS Interpreter REQUIRED)
+    add_test(NAME native-shader-install COMMAND ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_shader_install.py"
+      --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}" --examples "${oa_shader_examples}")
+    set_tests_properties(native-shader-install PROPERTIES TIMEOUT 300)
+  endif()
   # A language pack: its manifest, the engine it needs, its tables, fonts and
   # warm-up, a question, a replace that keeps .backup, and a font that does
   # not open after unpacking.

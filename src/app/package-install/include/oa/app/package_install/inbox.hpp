@@ -86,9 +86,8 @@ void finish_package_file();
 /// @return true while one does
 [[nodiscard]] bool package_files_waiting();
 
-/// Tells whether a file is one of the seven the game installs or adds: a .oamod, .oalang,
-/// .oamap, .oamut, .oabrain, .oakeys or .oareg file, by its extension, without case. A .oalaunch launch file, which the
-/// game also opens, is not one of them.
+/// Recognises installed file types and package kinds by extension without case.
+/// Network launch files and replays have their own handlers.
 ///
 /// @param file the file
 /// @return true when the extension is one of those

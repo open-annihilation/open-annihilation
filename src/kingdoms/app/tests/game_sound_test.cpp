@@ -361,7 +361,7 @@ void playing(app::GameSound& sound) {
 
 /// Make the same sound adjustments on a running menu and on a muted start.
 void sound_controls(const auto& click, const auto& key, int32_t raise_effects) {
-    click(610, 80);
+    click(604, 36);
     click(135, 121);
     key(app::menu_keys::tab, 3);
     key(app::menu_keys::right, raise_effects);
@@ -470,9 +470,9 @@ void play(
         initial.current.music_volume = 127;
         oa::ui::settings::set_switch_hooks({.settings = &initial, .game_controls = true});
         key(app::menu_keys::f1);
-        click(88, 204);
+        click(76, 278);
         OA_CHECK(run.overlay.modal());
-        // A battle menu opens the shared Controls section. The ring starts
+        // The battle menu's OA icon opens the shared Controls section. The ring starts
         // hidden on that section, so Tab lands on Key layout, then Show keys
         // on buttons, then Sound effects.
         for (int i = 0; i < 3; ++i)
@@ -656,7 +656,7 @@ void play(
     OA_CHECK(audio::mixer_wave_out_volume(mixer) == 57344);
     OA_CHECK(audio::mixer_music_line_volume(mixer) == 29 * 65535 / 127);
     const auto toggle_music = [&](int32_t direction) {
-        click(610, 80);
+        click(604, 36);
         click(135, 121);
         press_key(app::menu_keys::tab, 5);
         press_key(direction);

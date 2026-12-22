@@ -6,10 +6,12 @@
 
 A Rover replay logs in a Beta Tester and answers each request. The check is
 refused by a wrong password, finds a player, misses a battle, starts and stops
-a Quick Play search, and makes and views a gathering. Another run opens the
-menus of the people and battles the locator finds: a page, a profile, a
-gathering the list does not hold, whose name then stands over the console, a
-battle to view and to join, and one to watch. A Quick Play search for four
+a Quick Play search, and makes and views a gathering. A battle reply giving
+only a Crusades chat area must show the full Crusades sentence and menu.
+Another run opens the menus of the people and battles the locator finds:
+a page, a profile, a gathering the list does not hold, whose name then
+stands over the console, a battle to view and to join, and one to watch.
+A Quick Play search for four
 players, a Monarch whose death ends the battle and a favourite map must send
 all three. It then draws
 the password dialogue with different words typed: words of one length must
@@ -84,17 +86,20 @@ def found(row, line):
     return [secondary(x, y), click(x + 40, y + 12 + 20 * (line - 1))]
 
 
+def person(name):
+    """Find a player from the locator window."""
+    return [ACTION, None, *typed(name), ENTER, *WAIT]
+
+
 def quick_access(command, extra):
     """Use the menus of what the locator finds, and ask Quick Play for a battle of one's own."""
-    def person(name):
-        return [ACTION, None, *typed(name), ENTER, *WAIT]
-
     def with_battle(name):
         return [*person(name), *found(0, 1), *WAIT]
 
     steps = [
         *OPEN, LOCATOR,
         *person("orric"), *found(0, 3), None, ESCAPE, None, *found(0, 2), *WAIT,
+        *person("lyra"), secondary(450, 149), None, ESCAPE, None,
         *person("wren"), *found(0, 1), *WAIT, ESCAPE, None,
         *with_battle("dorn"), *found(BATTLE_ROW, 1), *WAIT, ESCAPE, None,
         *found(BATTLE_ROW, 2), None, *typed("oak"), ENTER, *WAIT,
@@ -106,6 +111,7 @@ def quick_access(command, extra):
     screens = [
         console, "bylocatordialogue", console, "rc3line", "bywarplayerpagedialogue", console,
         "rc3line", console,
+        "bylocatordialogue", console, "rc1line", console,
         "bylocatordialogue", console, "rc2line", "byviewprofiledialogue", console,
         "bylocatordialogue", console, "rc2line", console,
         "rc2line", "bybattleformingdialogue", console,
@@ -124,6 +130,41 @@ def quick_access(command, extra):
             "Multiplayer screen selectgame",
         ],
     )
+
+
+def crusades_text(command, extra):
+    """Compare the wrapped battle reply with the same sentence given as a server name."""
+    def result(search):
+        pictures = []
+        check(command, NAME, [*OPEN, LOCATOR, *search], None, extra=extra, snapshot=True,
+              pictures=pictures,
+              ordered=["Multiplayer screen bylocatordialogue", "Multiplayer screen bywarconsole"],
+              timeout=90)
+        return pictures[0].split(b"\n", 3)[-1]
+
+    def letters(picture, background):
+        # Leave out the first row (the name) and the scrollbar. The server
+        # heading wraps above its text, so align the first ink in each picture.
+        mask = []
+        left, top, scrollbar, bottom = 429, 141, 575, 349
+        row_height = 17
+        for y in range(top + row_height, bottom):
+            for x in range(left, scrollbar):
+                i = (y * PICTURE_WIDTH + x) * 3
+                if picture[i:i + 3] != background[i:i + 3]:
+                    mask.append((x, y))
+        if not mask or mask[-1][1] - mask[0][1] < row_height:
+            sys.exit(f"{NAME}: missing wrapped locator text ({len(mask)} pixels)")
+        return [(x, y - mask[0][1]) for x, y in mask]
+
+    # A one-letter game search misses in a single row. Rill has the
+    # same server heading as Fenn but no server name below it.
+    miss = [ACTION, None, GAME, *typed("x"), ENTER, *WAIT]
+    actual = letters(result(person("lyra")), result(miss))
+    expected = letters(result(person("fenn")), result(person("rill")))
+    if actual != expected:
+        sys.exit(f"{NAME}: Crusades battle text differs ({len(actual)} pixels, "
+                 f"expected {len(expected)})")
 
 
 def title_after(command, extra, line):
@@ -183,8 +224,11 @@ def main():
 
     with ThreadPoolExecutor(3) as pool:
         menus = pool.submit(quick_access, command, extra)
+        crusades = pool.submit(crusades_text, command, extra)
         paged, went = (pool.submit(title_after, command, extra, line) for line in (3, 2))
+        crusades.result()
         menus.result()
+        print(f"{NAME}: lyra shows the Darien Crusades battle text and one-line menu")
         if paged.result() == went.result():
             sys.exit(f"{NAME}: Go to leaves the name of the gathering over the console")
 

@@ -34,6 +34,12 @@ std::string played_mod(const Runtime& runtime) {
 } // namespace runtime_calls
 
 Runtime::Runtime() : skirmish_rules(skirmish_settings()) {
+    overlay.icons.context = &menu_icons;
+    overlay.icons.read = [](void* icons, bool library, int32_t side) {
+        const auto* icon = static_cast<oa::app::MenuIcons*>(icons)->icon_for(library, side);
+        return icon ? decltype(oa::ui::kit::Canvas::icon){icon->width, icon->height, icon->pixels}
+                    : decltype(oa::ui::kit::Canvas::icon){};
+    };
 }
 
 Runtime::~Runtime() {

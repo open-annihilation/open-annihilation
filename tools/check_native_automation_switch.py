@@ -153,7 +153,7 @@ def check(args, scratch, device, reference=None):
                 for phase in ("down", "up")]
 
     data = {"steps": [
-        {"frame": 2, "events": touch(564, 82)},
+        {"frame": 2, "events": touch(544, 36)},
         {"frame": 3, "events": touch(505, 150)}
     ]}
     options = ["--resolution", "640x480"]

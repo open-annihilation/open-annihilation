@@ -24,8 +24,8 @@ in this repository or in the release packages.
 | [Bink movies](#bink-movies) | the engine's decoder | GPL-3.0-only | the engine's code | the engine's code | the engine's code |
 | [FreeType](#freetype) | 2.14.3 | FreeType License | static | static | static |
 | [HarfBuzz](#harfbuzz) | 15.1.0 | Old MIT | static | static | static |
-| [glslang](#glslang) | 16.6.0 | BSD, MIT, Apache 2.0, GPL with Bison exception, NVIDIA | static | | |
-| [SPIRV-Cross](#spirv-cross) | vulkan-sdk-1.4.370.0 | MIT | static | | |
+| [glslang](#glslang) | 16.6.0 | BSD, MIT, Apache 2.0, GPL with Bison exception, NVIDIA | static | static, 64-bit packages only | |
+| [SPIRV-Cross](#spirv-cross) | vulkan-sdk-1.4.370.0 | MIT | static | static, 64-bit packages only | |
 | [DejaVu fonts](#dejavu-fonts) | 2.37, DejaVu Sans and DejaVu Sans Bold | Bitstream Vera and Arev licences; DejaVu changes public domain | font files | font files | font files |
 | [Noto Sans CJK](#noto-sans-cjk) | 2.004, SC Bold, cut to the languages' own names and the language notice | SIL Open Font License 1.1 | font file | font file | font file |
 | [Noto Sans Bengali](#noto-sans-bengali) | 3.011, Bold, cut to Bengali's own name and the language notice | SIL Open Font License 1.1 | font file | font file | font file |
@@ -98,7 +98,10 @@ repository with CMake links these components as follows:
   the macOS package in the table above has them.
 - The same macOS bootstrap builds glslang and SPIRV-Cross from the pins
   in `tools/bootstrap_shader_compiler.py`. The release requires both.
-  Other builds with `OA_SHADER_COMPILER=AUTO` compile graphics packs'
+- A 64-bit Windows build with `OA_SHADER_COMPILER=ON`, its default, builds
+  both from the same pins and links them statically. A 32-bit Windows build
+  and the flake's Windows builds leave them out.
+- Other builds with `OA_SHADER_COMPILER=AUTO` compile graphics packs'
   shaders when CMake finds the two C interfaces.
 - FreeType, HarfBuzz and the fonts come from `tools/bootstrap_text_fonts.py`,
   which builds FreeType 2.14.3 and HarfBuzz 15.1.0 as static libraries into
@@ -508,8 +511,9 @@ The packages hold one face for HarfBuzz to shape with, the Bengali cut (see
 
 [glslang 16.6.0](https://github.com/KhronosGroup/glslang/tree/16.6.0)
 (SHA-256 `9c09b901149c729df745057dafa815278aaa101b84d2b6e14f16a42de52f97f2`)
-compiles a graphics pack's GLSL to SPIR-V. The macOS package links the
-compiler and its default resource limits statically. The
+compiles a graphics pack's GLSL to SPIR-V. The macOS package and the 64-bit
+Windows packages link the compiler and its default resource limits
+statically. The
 [upstream licences](https://github.com/KhronosGroup/glslang/blob/16.6.0/LICENSE.txt)
 include the BSD and MIT terms below, the NVIDIA preprocessor notice,
 [Apache 2.0](licenses/AccessKit-Apache-2.0.txt) and the
@@ -692,8 +696,9 @@ IN THE MATERIALS.
 
 [SPIRV-Cross vulkan-sdk-1.4.370.0](https://github.com/KhronosGroup/SPIRV-Cross/tree/vulkan-sdk-1.4.370.0)
 (SHA-256 `b18cbcbc564ba21853e2d77956de949157cf70cf50928a7f97a5287e70494093`)
-writes Metal shading language from SPIR-V. The macOS package links its C
-interface, Metal and GLSL writers and core statically. The code offers a
+writes Metal shading language from SPIR-V. The macOS package and the 64-bit
+Windows packages link its C interface, Metal and GLSL writers and core
+statically. The code offers a
 choice of [Apache 2.0](licenses/AccessKit-Apache-2.0.txt) or MIT. We use
 MIT. The following MIT terms also apply to the SPIR-V headers of both
 projects.

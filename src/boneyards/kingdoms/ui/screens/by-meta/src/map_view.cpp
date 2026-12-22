@@ -5,6 +5,10 @@
 // the pointer, and the small map that moves it.
 #include "map_view.hpp"
 
+#include "capture_scale.hpp"
+#include "oa/formats/fnt.hpp"
+#include "oa/kingdoms/ui/gui/gui_host.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -236,6 +240,183 @@ ColourPicture small_map(const PaintedMap& map, int32_t selected, int32_t width, 
             small.pixels.push_back(static_cast<uint16_t>(mixed));
         }
     return small;
+}
+
+void draw_markers(
+    const kingdoms_crusades::CrusadesData& data,
+    kingdoms_crusades::MarkerView view,
+    ColourPicture& window,
+    ColourPicture& small
+) {
+    namespace gui = oa::kingdoms::ui::gui;
+    namespace fnt = oa::formats::fnt;
+    using namespace kingdoms_crusades;
+    using oa::kingdoms::KingdomsGafSequence;
+    using oa::kingdoms::KingdomsGafFile;
+    using oa::kingdoms::oa_ref32;
+    const auto& art = data.markers;
+    const auto* font = art.font.get();
+    view.project = [&](MarkerPoint at) {
+        const auto place = on_small_map(data.painted, {at.x, at.y});
+        return MarkerPoint{place.x, place.y};
+    };
+    view.measure = [font](std::string_view name) {
+        return font ? MarkerPoint{fnt::layout_width(*font, name), font->nominal_height}
+                    : MarkerPoint{};
+    };
+
+    // The activity label selects a named sheet and a frame on its own clock.
+    struct Activity {
+        ColourPicture& window;
+        const MarkerPictures& pictures;
+        const MapMarker* fire{};
+        KingdomsGafSequence sequence{};
+    } activity{window, art};
+
+    gui::ActivityOwner owner{};
+    owner.clock = view.tick;
+    gui::ActivityHooks hooks{};
+    hooks.context = &activity;
+    hooks.set_picture_name = [](void*, KingdomsGafFile& picture, const char* name) {
+        const auto& levels = MarkerPictures::levels;
+        const auto at = std::ranges::find(levels, name);
+        picture.sequence = at == std::end(levels) ? 0 : static_cast<oa_ref32>(at - levels + 1);
+        picture.frame = 0;
+        picture.layer_index = 0;
+    };
+    hooks.frame_table = [](void* context, oa_ref32 sequence) -> const KingdomsGafSequence* {
+        auto& a = *static_cast<Activity*>(context);
+        a.sequence.frame_count =
+            static_cast<uint16_t>(a.pictures.activity[sequence - 1].frames.size());
+        return &a.sequence;
+    };
+    hooks.select_frame = [](void*, KingdomsGafFile& picture, uint32_t index) {
+        picture.frame = index + 1;
+        picture.layer_index = 0;
+    };
+    hooks.compose = [](void* context,
+                       gui::ActivityCompose&,
+                       KingdomsGafFile& picture,
+                       const gui::ActivityClip& clip) {
+        auto& a = *static_cast<Activity*>(context);
+        const auto& sheet = a.pictures.activity[picture.sequence - 1];
+        gui_compose_temp_surface(
+            &a.window,
+            sheet.frames[picture.frame - 1],
+            sheet.palette,
+            a.fire->x,
+            a.fire->y,
+            marker_radius,
+            {clip.left, clip.top, clip.right, clip.bottom}
+        );
+    };
+
+    // Draw the names together. Their palette is applied once before the
+    // selection goes on top, or at the end if the selection is out of view.
+    std::vector<uint8_t> pixels, coverage;
+    const auto show_names = [&] {
+        if (pixels.empty())
+            return;
+        const auto& palette = *font->palette;
+        for (std::size_t i = 0; i < pixels.size(); ++i)
+            if (coverage[i]) {
+                constexpr std::size_t bytes_per_colour = 4;
+                const auto at = pixels[i] * bytes_per_colour;
+                window.pixels[i] = picture_colour16(palette[at], palette[at + 1], palette[at + 2]);
+            }
+        pixels.clear();
+    };
+    for (const auto& mark : map_markers(data, view)) {
+        const auto& territory = data.map.territories[static_cast<std::size_t>(mark.territory)];
+        const auto paint = [&](ColourPicture& picture, const CrestSheet& sheet, int32_t inset) {
+            if (mark.frame < sheet.frames.size())
+                gui_compose_temp_surface(
+                    &picture,
+                    sheet.frames[mark.frame],
+                    sheet.palette,
+                    mark.x - inset,
+                    mark.y - inset,
+                    marker_radius,
+                    mark.clip
+                );
+        };
+        switch (mark.kind) {
+        case MarkerKind::fire: {
+            if (mark.level < std::size(art.activity) && art.activity[mark.level].frames.empty())
+                break;
+            activity.fire = &mark;
+            const auto& c = mark.clip;
+            (void)gui::gui_label_activity_level(
+                owner,
+                mark.level,
+                static_cast<uint32_t>(territory.fire_step),
+                {c.left, c.top, c.right, c.bottom},
+                hooks
+            );
+            break;
+        }
+        case MarkerKind::badge:
+            paint(small, art.mini_fire, kFrameEdge);
+            break;
+        case MarkerKind::bar: {
+            if (mark.x + bar_width > window.width || mark.y + bar_height > window.height)
+                break;
+            Territory standing;
+            standing.activity_side = static_cast<int32_t>(mark.side);
+            standing.activity_count = mark.count;
+            standing.activity_scale = mark.fraction;
+            const auto bar = scale_picture(standing, bar_width, bar_height);
+            for (int32_t y = 0; y < bar_height; ++y)
+                std::copy_n(
+                    bar.shown.pixels.begin() + y * bar_width,
+                    bar_width,
+                    window.pixels.begin() + (mark.y + y) * window.width + mark.x
+                );
+            break;
+        }
+        case MarkerKind::point:
+            paint(window, art.strategic[static_cast<std::size_t>(mark.side)], 0);
+            break;
+        case MarkerKind::small_point:
+            paint(small, art.strategic_jr[static_cast<std::size_t>(mark.side)], kFrameEdge);
+            break;
+        case MarkerKind::caption: {
+            if (!font || !font->palette)
+                break;
+            const std::string_view name = territory.name;
+            int32_t pen = mark.x;
+            const auto stride = static_cast<std::size_t>(window.width);
+            if (pixels.empty()) {
+                pixels.resize(window.pixels.size());
+                coverage.resize(pixels.size());
+            }
+            const fnt::IndexedSurface surface{
+                static_cast<uint32_t>(window.width),
+                static_cast<uint32_t>(window.height),
+                stride,
+                pixels,
+                coverage
+            };
+            for (std::size_t i = 0; i < name.size(); ++i) {
+                const auto letter = name.substr(i, 1);
+                (void)fnt::raster_text(surface, *font, letter, pen, mark.y);
+                pen += fnt::layout_width(*font, letter);
+                if (i + 1 < name.size())
+                    pen += fnt::kerning_adjustment(
+                        font->kerning,
+                        static_cast<unsigned char>(name[i]),
+                        static_cast<unsigned char>(name[i + 1])
+                    );
+            }
+            break;
+        }
+        case MarkerKind::highlight:
+            show_names();
+            paint(window, art.attack, 0);
+            break;
+        }
+    }
+    show_names();
 }
 
 } // namespace oa::boneyards::kingdoms_ui_screens_by_meta

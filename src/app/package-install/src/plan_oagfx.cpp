@@ -7,6 +7,7 @@
 // written. A pack does not change what network play compares.
 
 #include "files.hpp"
+#include "visual_package.hpp"
 
 #include "oa/app/package_install/oagfx.hpp"
 #include "oa/app/shell/user_folder.hpp"
@@ -297,46 +298,6 @@ bool check_files(
     return true;
 }
 
-/// Reads a folder's oagfx.yaml.
-///
-/// @param folder the folder
-/// @param[out] manifest the manifest, when it was read
-/// @return true when the folder holds a readable manifest
-bool read_folder_manifest(const fs::path& folder, packs::Manifest& manifest) {
-    const auto found = entry_without_case(folder, packs::manifest_file);
-    if (!found)
-        return false;
-    std::ifstream in(*found, std::ios::binary);
-    if (!in)
-        return false;
-    std::vector<uint8_t> bytes;
-    for (std::istreambuf_iterator<char> at{in}, end;
-         at != end && bytes.size() <= engine::max_input_bytes;
-         ++at)
-        bytes.push_back(static_cast<uint8_t>(*at));
-    if (bytes.size() > engine::max_input_bytes)
-        return false;
-    std::vector<packs::Problem> problems;
-    return packs::read_manifest(bytes, manifest, problems);
-}
-
-/// Fills what a folder holds from a manifest it gave.
-///
-/// @param manifest the manifest
-/// @return the folder, of kind package; revision is 0
-InstalledPackage installed_of(const packs::Manifest& manifest) {
-    InstalledPackage installed{};
-    installed.kind = FolderKind::package;
-    installed.id = manifest.id;
-    installed.name = manifest.name;
-    installed.version = oa::formats::oamut::version_text(manifest.version);
-    installed.revision = 0;
-    installed.author = manifest.author.name;
-    installed.description = manifest.description;
-    installed.supported_games = manifest.supported_games;
-    return installed;
-}
-
 /// The sentence for an engine requirement this build does not meet.
 ///
 /// @param range the requirement
@@ -460,49 +421,28 @@ bool read_manifest(
 }
 
 InstalledPackage read_installed(const fs::path& folder) {
-    InstalledPackage installed{};
-    try {
-        std::error_code error;
-        const fs::file_status status = fs::symlink_status(folder, error);
-        if (error || !fs::exists(status))
+    return detail::read_visual_folder(
+        folder, packs::manifest_file, engine::max_input_bytes, [](std::span<const uint8_t> bytes) {
+            packs::Manifest manifest;
+            std::vector<packs::Problem> problems;
+            if (!packs::read_manifest(bytes, manifest, problems))
+                return InstalledPackage{};
+            InstalledPackage installed{};
+            installed.kind = FolderKind::package;
+            installed.id = manifest.id;
+            installed.name = manifest.name;
+            installed.version = oa::formats::oamut::version_text(manifest.version);
+            installed.revision = 0;
+            installed.author = manifest.author.name;
+            installed.description = manifest.description;
+            installed.supported_games = manifest.supported_games;
             return installed;
-        installed.kind = FolderKind::other;
-        if (is_link_or_junction(folder) || !fs::is_directory(status))
-            return installed;
-        // A folder the player keeps for their own changes is never a package,
-        // even when its oagfx.yaml would otherwise read.
-        if (own_folder_name(folder) || origin_says_own(folder))
-            return installed;
-        packs::Manifest manifest;
-        if (read_folder_manifest(folder, manifest) && !manifest.id.empty())
-            return installed_of(manifest);
-        // Empty folders alone, as a file sync can bring back after an
-        // uninstall, hold nothing of the player's: the folder is free, and
-        // an install removes them first.
-        if (detail::holds_only_empty_folders(folder))
-            return InstalledPackage{};
-        return installed;
-    } catch (const std::exception&) {
-        return installed;
-    }
+        }
+    );
 }
 
 std::optional<InstalledPackage> read_backup(const fs::path& folder) {
-    try {
-        const auto kept = entry_without_case(folder, backup_folder_name);
-        if (!kept)
-            return std::nullopt;
-        InstalledPackage backup = read_installed(*kept);
-        if (backup.kind == FolderKind::missing)
-            return std::nullopt;
-        const InstalledPackage own = read_installed(folder);
-        if (backup.kind == FolderKind::package &&
-            (own.kind != FolderKind::package || own.id != backup.id))
-            backup.kind = FolderKind::other;
-        return backup;
-    } catch (const std::exception&) {
-        return std::nullopt;
-    }
+    return detail::read_visual_backup(folder, read_installed);
 }
 
 InstallPlan plan_install(const Incoming& incoming, const FolderHooks& hooks) {
@@ -572,3 +512,73 @@ InstallPlan plan_install(const Incoming& incoming, const FolderHooks& hooks) {
 }
 
 } // namespace oa::app::package_install::oagfx
+
+namespace oa::app::package_install::detail {
+
+namespace fs = std::filesystem;
+
+InstalledPackage read_visual_folder(
+    const fs::path& folder,
+    std::string_view name,
+    std::size_t limit,
+    InstalledPackage (*decode)(std::span<const uint8_t>)
+) {
+    InstalledPackage installed{};
+    try {
+        std::error_code error;
+        const fs::file_status status = fs::symlink_status(folder, error);
+        if (error || !fs::exists(status))
+            return installed;
+        installed.kind = FolderKind::other;
+        if (is_link_or_junction(folder) || !fs::is_directory(status))
+            return installed;
+        // A folder the player keeps for their own changes is never a package,
+        // even when its manifest would otherwise read.
+        if (oagfx::own_folder_name(folder) || oagfx::origin_says_own(folder))
+            return installed;
+        const auto found = entry_without_case(folder, name);
+        // Graphics packs may link their manifest. A standalone shader must own its files.
+        const bool allow_link = name == oa::formats::graphics_pack::manifest_file;
+        if (found && (allow_link || !is_link_or_junction(*found)) && fs::is_regular_file(*found)) {
+            std::ifstream in(*found, std::ios::binary);
+            std::vector<uint8_t> bytes;
+            for (std::istreambuf_iterator<char> at{in}, end; at != end && bytes.size() <= limit;
+                 ++at)
+                bytes.push_back(static_cast<uint8_t>(*at));
+            if (!bytes.empty() && bytes.size() <= limit) {
+                const auto decoded = decode(bytes);
+                if (!decoded.id.empty())
+                    return decoded;
+            }
+        }
+        // Empty folders alone, as a file sync can bring back after an
+        // uninstall, hold nothing of the player's: the folder is free, and
+        // an install removes them first.
+        if (detail::holds_only_empty_folders(folder))
+            return InstalledPackage{};
+        return installed;
+    } catch (const std::exception&) {
+        return installed;
+    }
+}
+
+std::optional<InstalledPackage>
+read_visual_backup(const fs::path& folder, InstalledPackage (*read)(const fs::path&)) {
+    try {
+        const auto kept = entry_without_case(folder, backup_folder_name);
+        if (!kept)
+            return std::nullopt;
+        InstalledPackage backup = read(*kept);
+        if (backup.kind == FolderKind::missing)
+            return std::nullopt;
+        const InstalledPackage own = read(folder);
+        if (backup.kind == FolderKind::package &&
+            (own.kind != FolderKind::package || own.id != backup.id))
+            backup.kind = FolderKind::other;
+        return backup;
+    } catch (const std::exception&) {
+        return std::nullopt;
+    }
+}
+
+} // namespace oa::app::package_install::detail

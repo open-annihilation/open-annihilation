@@ -6,6 +6,7 @@
 // never offered: installing a pack does not change the game.
 
 #include "prompt_text.hpp"
+#include "visual_package.hpp"
 
 #include "oa/app/package_install/oagfx.hpp"
 #include "oa/ui/game_files.hpp"
@@ -32,9 +33,6 @@ using detail::text_of;
 using detail::tr;
 
 namespace {
-
-/// The most manifest diagnostics a refusal shows; the log has them all.
-constexpr std::size_t shown_diagnostics = 3;
 
 /// The Install button of a new pack the player opened.
 constexpr std::string_view install_caption = "Install";
@@ -67,13 +65,14 @@ std::string version_label(std::string_view version, int64_t revision, bool with_
 /// Returns the sentence that names the kept version a replace removes.
 ///
 /// @param backup what the .backup holds
+/// @param with_revision whether to show the graphics pack revision
 /// @return the sentence
-std::string backup_removed(const InstalledPackage& backup) {
+std::string backup_removed(const InstalledPackage& backup, bool with_revision) {
     if (backup.kind != FolderKind::package)
         return fill("The version kept, which cannot be read, is removed.", {});
     return fill(
         "The version kept ({backup}) is removed.",
-        {{"backup", version_label(backup.version, backup.revision, true)}}
+        {{"backup", version_label(backup.version, backup.revision, with_revision)}}
     );
 }
 
@@ -148,6 +147,12 @@ PackagePrompt question_prompt(
     const fs::path&,
     bool
 ) {
+    return visual_question(plan, incoming, file_name, false);
+}
+
+PackagePrompt visual_question(
+    const InstallPlan& plan, const Incoming& incoming, std::string_view file_name, bool shader
+) {
     PackagePrompt made{};
     auto& text = made.prompt.paragraphs;
     const InstalledPackage& installed = plan.installed;
@@ -155,9 +160,10 @@ PackagePrompt question_prompt(
     const std::string file(file_name);
     switch (plan.kind) {
     case PlanKind::ask_install:
-        made.prompt.title = tr("INSTALL GRAPHICS PACK");
+        made.prompt.title = tr(shader ? "INSTALL SHADER" : "INSTALL GRAPHICS PACK");
         text.push_back(text_of(fill(
-            "Install the graphics pack {name} {version}?",
+            shader ? "Install the shader {name} {version}?"
+                   : "Install the graphics pack {name} {version}?",
             {{"name", title}, {"version", incoming.version}}
         )));
         add_button(made, cancel_caption, Answer::cancel);
@@ -165,7 +171,7 @@ PackagePrompt question_prompt(
         set_keys(made, Answer::cancel, Answer::alongside, Answer::alongside);
         break;
     case PlanKind::ask_update:
-        made.prompt.title = tr("UPDATE GRAPHICS PACK");
+        made.prompt.title = tr(shader ? "UPDATE SHADER" : "UPDATE GRAPHICS PACK");
         text.push_back(text_of(fill(
             "{title} {installed} is installed. Replace it with {incoming} from {file}?",
             {{"title", title},
@@ -177,7 +183,7 @@ PackagePrompt question_prompt(
             text_of(fill("The version installed is kept, and can be brought back.", {}))
         );
         if (plan.backup)
-            text.push_back(text_of(backup_removed(*plan.backup)));
+            text.push_back(text_of(backup_removed(*plan.backup, !shader)));
         add_button(made, cancel_caption, Answer::cancel);
         add_button(made, replace_caption, Answer::replace, true);
         set_keys(
@@ -185,10 +191,11 @@ PackagePrompt question_prompt(
         );
         break;
     case PlanKind::ask_reinstall:
-        made.prompt.title = tr("REINSTALL GRAPHICS PACK");
+        made.prompt.title = tr(shader ? "REINSTALL SHADER" : "REINSTALL GRAPHICS PACK");
         text.push_back(text_of(fill(
-            "{title} {version}, revision {revision}, is already installed. Install its "
-            "files again from {file}?",
+            shader ? "{title} {version} is already installed. Install its files again from {file}?"
+                   : "{title} {version}, revision {revision}, is already installed. Install its "
+                     "files again from {file}?",
             {{"title", title},
              {"version", incoming.version},
              {"revision", std::to_string(incoming.revision)},
@@ -203,7 +210,8 @@ PackagePrompt question_prompt(
             if (plan.backup->kind == FolderKind::package)
                 text.push_back(text_of(fill(
                     "The version kept, {backup}, stays.",
-                    {{"backup", version_label(plan.backup->version, plan.backup->revision, true)}}
+                    {{"backup",
+                      version_label(plan.backup->version, plan.backup->revision, !shader)}}
                 )));
             else
                 text.push_back(text_of(fill("The version kept stays.", {})));
@@ -213,7 +221,7 @@ PackagePrompt question_prompt(
         set_keys(made, Answer::cancel, Answer::reinstall, Answer::cancel);
         break;
     case PlanKind::ask_version:
-        made.prompt.title = tr("REPLACE GRAPHICS PACK");
+        made.prompt.title = tr(shader ? "REPLACE SHADER" : "REPLACE GRAPHICS PACK");
         if (other_registry(plan, incoming))
             text.push_back(text_of(fill(
                 "Replace {name} from {old} with the one from {new}?",
@@ -233,7 +241,7 @@ PackagePrompt question_prompt(
             text_of(fill("The version installed is kept, and can be brought back.", {}))
         );
         if (plan.backup)
-            text.push_back(text_of(backup_removed(*plan.backup)));
+            text.push_back(text_of(backup_removed(*plan.backup, !shader)));
         add_button(made, cancel_caption, Answer::cancel);
         add_button(made, replace_caption, Answer::replace, true);
         set_keys(
@@ -422,13 +430,30 @@ std::string refusal_text(const Problem& problem) {
 
 PackagePrompt
 refused_prompt(std::string_view file_name, const Problem& problem, bool change_failed) {
+    return detail::visual_refusal(
+        "GRAPHICS PACK NOT INSTALLED", file_name, problem, refusal_text(problem), change_failed
+    );
+}
+
+} // namespace oa::app::package_install::oagfx
+
+namespace oa::app::package_install::detail {
+
+PackagePrompt visual_refusal(
+    std::string_view title,
+    std::string_view file_name,
+    const Problem& problem,
+    std::string reason,
+    bool change_failed
+) {
     PackagePrompt made{};
-    made.prompt.title = tr("GRAPHICS PACK NOT INSTALLED");
+    constexpr std::size_t shown_diagnostics = 3;
+    made.prompt.title = tr(title);
     auto& text = made.prompt.paragraphs;
     text.push_back(
         text_of(fill("{file} cannot be installed.", {{"file", std::string(file_name)}}))
     );
-    text.push_back(text_of(refusal_text(problem)));
+    text.push_back(text_of(std::move(reason)));
     if (problem.refusal == Refusal::manifest_errors)
         text.push_back(text_of(tr("This pack has problems:")));
     for (std::size_t index = 0; index < problem.lines.size() && index < shown_diagnostics; ++index)
@@ -445,4 +470,4 @@ refused_prompt(std::string_view file_name, const Problem& problem, bool change_f
     return made;
 }
 
-} // namespace oa::app::package_install::oagfx
+} // namespace oa::app::package_install::detail

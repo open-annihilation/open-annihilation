@@ -108,13 +108,13 @@ def controls(command):
 
     check_secondary_move("secondary move", [],
                          preferences={r"InterfaceOptions\UseLeftClickIface": 0})
-    # Open F1 Options with the king selected, scroll down in Controls, turn
+    # Open Settings from the F1 menu with the king selected, scroll down in Controls, turn
     # off Left-click orders and accept. Escape resumes the same battle.
     # The order row stays on the shared Controls page, beside Save and Load.
     with tempfile.TemporaryDirectory() as folder:
         profile = Path(folder) / "preferences.conf"
         scroll = click(412, 290)[:1] + [dict(kind="wheel", dx=0, dy=-9)]
-        change = [key(1073741882, 58), click(88, 204), scroll,
+        change = [key(1073741882, 58), click(76, 278), scroll,
                   click(518, 304), click(518, 377), key(27, 41)]
         check_secondary_move("change order button", change, preferences_file=profile)
         check_secondary_move("reload order button", [], preferences_file=profile)
@@ -220,7 +220,7 @@ def controls(command):
                    "F2Menu closed at tick")
     if "Scrolled view to " in report.split("F2Menu closed at tick")[1]:
         sys.exit(f"Camera kept scrolling after clicking Resume\n{report}")
-    steps = start + [menu, click(88, 204), edge, cancel, cancel, None]
+    steps = start + [menu, click(76, 278), edge, cancel, cancel, None]
     report = check(command, "resume at edge", steps, None, "OA screen oa_settings",
                    "F2Menu closed at tick")
     if "Scrolled view to " not in report.split("F2Menu closed at tick")[1]:
@@ -938,7 +938,7 @@ def custom_key(command):
     bind = key(98, 5)
     # Gear, then Controls, then one tab to Kingdoms key bindings, then Space.
     open_entry = click(135, 121) + tab + space
-    change = [None, click(612, 82), open_entry, move, bind, enter, None]
+    change = [None, click(604, 36), open_entry, move, bind, enter, None]
     with tempfile.TemporaryDirectory() as folder:
         player = Path(folder) / "player"
         player.mkdir()
@@ -991,7 +991,7 @@ def custom_key(command):
         # Enter with nothing written, including a command still waiting, stays quiet.
         # OK then closes the page.
         idle = check(command, "key page without a change",
-                     [None, click(612, 82), open_entry, enter, move, enter, ok, None],
+                     [None, click(604, 36), open_entry, enter, move, enter, ok, None],
                      None, hint, "Press a key for UnitCommand Move", "Options page keybindings",
                      "Options cancelled", without=("Keys saved",), extra=extra, profile_home=folder)
         if idle.count(hint) < 2 or (player / "keys" / "Keys.tdf").exists():
@@ -1003,7 +1003,7 @@ def custom_key(command):
         extra = ("--user-folder", str(player))
         # The player's keys folder does not exist until OK writes it.
         same = check(command, "use the first save in the same battle",
-                     [None, click(612, 82), open_entry, move, bind, ok, None] + fixed_start() +
+                     [None, click(604, 36), open_entry, move, bind, ok, None] + fixed_start() +
                      [click(256, 185), None, None, bind],
                      None, "Keys saved", hint, "Options cancelled", "UnitCommand Move mode ",
                      extra=extra, profile_home=folder, timeout=120)
@@ -1030,7 +1030,7 @@ def custom_key(command):
         extra = ("--user-folder", str(player))
         # Arm each family, clear it, then give b the scorecard, Ctrl+J the scorecard and F6 Move.
         rebound = check(command, "rebind a function key and a control key",
-                        [None, click(612, 82), open_entry] + arms +
+                        [None, click(604, 36), open_entry] + arms +
                         [f4, bind, f4, ctrl_j, move, f6, enter, escape, None],
                         None, "Press a key for MoveToLastReport", "Press a key for NetScorecard",
                         "Press a key for DebugCycleMode", "Press a key for CopyUnitToClipboard",

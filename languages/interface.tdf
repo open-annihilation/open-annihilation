@@ -33010,3 +33010,179 @@
 	es=Elige una instalación de Kingdoms con un data.hpi legible.;
 	it=Scegli un'installazione di Kingdoms con un data.hpi leggibile.;
 	}
+
+[INSTALL SHADER]
+	{
+	de=SHADER INSTALLIEREN;
+	fr=INSTALLER LE SHADER;
+	es=INSTALAR SOMBREADOR;
+	it=INSTALLA SHADER;
+	}
+
+[INSTALLING SHADER]
+	{
+	de=SHADER WIRD INSTALLIERT;
+	fr=INSTALLATION DU SHADER;
+	es=INSTALANDO SOMBREADOR;
+	it=INSTALLAZIONE SHADER;
+	}
+
+[REINSTALL SHADER]
+	{
+	de=SHADER NEU INSTALLIEREN;
+	fr=RÉINSTALLER LE SHADER;
+	es=REINSTALAR SOMBREADOR;
+	it=REINSTALLA SHADER;
+	}
+
+[UPDATE SHADER]
+	{
+	de=SHADER AKTUALISIEREN;
+	fr=METTRE À JOUR LE SHADER;
+	es=ACTUALIZAR SOMBREADOR;
+	it=AGGIORNA SHADER;
+	}
+
+[REPLACE SHADER]
+	{
+	de=SHADER ERSETZEN;
+	fr=REMPLACER LE SHADER;
+	es=REEMPLAZAR SOMBREADOR;
+	it=SOSTITUISCI SHADER;
+	}
+
+[SHADER INSTALLED]
+	{
+	de=SHADER INSTALLIERT;
+	fr=SHADER INSTALLÉ;
+	es=SOMBREADOR INSTALADO;
+	it=SHADER INSTALLATO;
+	}
+
+[SHADER NOT INSTALLED]
+	{
+	de=SHADER NICHT INSTALLIERT;
+	fr=SHADER NON INSTALLÉ;
+	es=SOMBREADOR NO INSTALADO;
+	it=SHADER NON INSTALLATO;
+	}
+
+[SHADER UPDATED]
+	{
+	de=SHADER AKTUALISIERT;
+	fr=SHADER MIS À JOUR;
+	es=SOMBREADOR ACTUALIZADO;
+	it=SHADER AGGIORNATO;
+	}
+
+[Install the shader {name} {version}?]
+	{
+	de=Den Shader {name} {version} installieren?;
+	fr=Installer le shader {name} {version} ?;
+	es=¿Instalar el sombreador {name} {version}?;
+	it=Installare lo shader {name} {version}?;
+	}
+
+[{title} {version} is already installed. Install its files again from {file}?]
+	{
+	de={title} {version} ist bereits installiert. Die Dateien aus {file} neu installieren?;
+	fr={title} {version} est déjà installé. Réinstaller ses fichiers depuis {file} ?;
+	es={title} {version} ya está instalado. ¿Reinstalar sus archivos desde {file}?;
+	it={title} {version} è già installato. Reinstallare i file da {file}?;
+	}
+
+[{name} is installed.]
+	{
+	de={name} ist installiert.;
+	fr={name} est installé.;
+	es=Se ha instalado {name}.;
+	it={name} è installato.;
+	}
+
+[The package needs oashader.yaml at its top or inside one top folder.]
+	{
+	de=Das Paket braucht oashader.yaml direkt im Archiv oder in einem einzigen Hauptordner.;
+	fr=Le fichier oashader.yaml doit être à la racine du paquet ou dans un seul dossier de premier niveau.;
+	es=El paquete debe contener oashader.yaml en la raíz o dentro de una única carpeta de primer nivel.;
+	it=Il pacchetto deve contenere oashader.yaml alla radice o in una sola cartella di primo livello.;
+	}
+
+[The shader manifest is larger than 64 KiB.]
+	{
+	de=Das Shader-Manifest ist größer als 64 KiB.;
+	fr=Le manifeste du shader dépasse 64 KiB.;
+	es=El manifiesto del sombreador supera los 64 KiB.;
+	it=Il manifesto dello shader supera i 64 KiB.;
+	}
+
+[Check oashader.yaml.]
+	{
+	de=Prüfe oashader.yaml.;
+	fr=Vérifie oashader.yaml.;
+	es=Revisa oashader.yaml.;
+	it=Controlla oashader.yaml.;
+	}
+
+[This shader needs the {name} expansion.]
+	{
+	de=Dieser Shader benötigt die Erweiterung {name}.;
+	fr=Ce shader nécessite l’extension {name}.;
+	es=Este sombreador necesita la expansión {name}.;
+	it=Questo shader richiede l'espansione {name}.;
+	}
+
+[Only oashader.yaml and its source file belong in the package. Remove {file}.]
+	{
+	de=Nur oashader.yaml und die zugehörige Quelldatei gehören ins Paket. Entferne {file}.;
+	fr=Le paquet ne doit contenir que oashader.yaml et le fichier source indiqué. Retire {file}.;
+	es=El paquete solo debe contener oashader.yaml y el archivo fuente indicado. Elimina {file}.;
+	it=Il pacchetto deve contenere solo oashader.yaml e il file sorgente indicato. Rimuovi {file}.;
+	}
+
+[The folder {name} does not hold this shader. It is left as it is.]
+	{
+	de=Der Ordner {name} enthält diesen Shader nicht. Er bleibt unverändert.;
+	fr=Le dossier {name} ne contient pas ce shader. Il reste intact.;
+	es=La carpeta {name} no contiene este sombreador. Se deja intacta.;
+	it=La cartella {name} non contiene questo shader. Rimane invariata.;
+	}
+
+[The shader package is too large to unpack.]
+	{
+	de=Das Shader-Paket ist zu groß zum Entpacken.;
+	fr=Le paquet du shader est trop volumineux pour être décompressé.;
+	es=El paquete del sombreador es demasiado grande para descomprimirlo.;
+	it=Il pacchetto dello shader è troppo grande per essere decompresso.;
+	}
+
+[There is too little space on the disk holding your Shaders folder.]
+	{
+	de=Auf dem Laufwerk mit deinem Ordner Shaders ist zu wenig Platz.;
+	fr=Le disque contenant ton dossier Shaders manque d'espace.;
+	es=No hay suficiente espacio en el disco que contiene tu carpeta Shaders.;
+	it=Lo spazio sul disco che contiene la cartella Shaders è insufficiente.;
+	}
+
+[Your Shaders folder has no free folder name for it.]
+	{
+	de=In deinem Ordner Shaders ist kein Ordnername dafür frei.;
+	fr=Aucun nom de dossier n'est disponible dans ton dossier Shaders.;
+	es=No queda ningún nombre de carpeta disponible en tu carpeta Shaders.;
+	it=Nella cartella Shaders non ci sono nomi di cartella disponibili.;
+	}
+
+[Another copy of Open Annihilation is changing your Shaders folder.]
+	{
+	de=Eine andere Instanz von Open Annihilation ändert deinen Ordner Shaders.;
+	fr=Une autre instance d'Open Annihilation modifie ton dossier Shaders.;
+	es=Otra copia de Open Annihilation está modificando tu carpeta Shaders.;
+	it=Un'altra copia di Open Annihilation sta modificando la cartella Shaders.;
+	}
+
+[The shader changed during installation. Open the file again.]
+	{
+	de=Der Shader hat sich während der Installation geändert. Öffne die Datei erneut.;
+	fr=Le shader a changé pendant l'installation. Rouvre le fichier.;
+	es=El sombreador ha cambiado durante la instalación. Vuelve a abrir el archivo.;
+	it=Lo shader è cambiato durante l'installazione. Riapri il file.;
+	}

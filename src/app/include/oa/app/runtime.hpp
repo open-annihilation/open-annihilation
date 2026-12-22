@@ -10046,6 +10046,9 @@ class Runtime final : public menu::Host,
     /// Settings stay open and no prompt shows (--check-language-install).
     void check_language_install();
 
+    /// Installs both example shaders through the main menu's prompts (--check-shader-install).
+    void check_shader_install();
+
     /// Replaces the download queue the check window reads. A null generation
     /// or a null list of items puts the real queue back. --check-challenge
     /// sets this before the window is told of.

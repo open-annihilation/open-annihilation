@@ -217,7 +217,7 @@ bool opens_file(const fs::path& file) {
         if (extension == type.extension &&
             type.opening == oa::platform::file_types::Opening::install)
             return true;
-    return false;
+    return kind_for_file(file) != nullptr;
 }
 
 void post_registry_file(const fs::path& file) {

@@ -426,8 +426,8 @@ std::string picture_report(bool window) {
                "Control Exit: window at 0,0, 1x1, state 0 of 1, no picture: nothing is drawn.\n"
                "Control Credits: window at 0,0, 1x1, state 0 of 1, no picture: the main menu "
                "makes it a movie button, which draws nothing at rest.\n"
-               "OA button oa.library Library / Games 542,60 44x44\n"
-               "OA button oa.settings Open Annihilation settings 590,60 44x44\n"
+               "OA button oa.library Library / Games 520,12 48x48\n"
+               "OA button oa.settings Open Annihilation settings 580,12 48x48\n"
                "The intro is not played.\n"
                "The main menu shows its background picture, its controls and the pointer. Options "
                "and Exit show themselves pressed while held, the help line names the control "
@@ -669,8 +669,8 @@ constexpr std::string_view kControlsLines =
     "is drawn.\n"
     "Control Credits: window at 0,0, 1x1, state 0 of 1, no picture: the main menu makes it a "
     "movie button, which draws nothing at rest.\n"
-    "OA button oa.library Library / Games 542,60 44x44\n"
-    "OA button oa.settings Open Annihilation settings 590,60 44x44\n"
+    "OA button oa.library Library / Games 520,12 48x48\n"
+    "OA button oa.settings Open Annihilation settings 580,12 48x48\n"
     "The intro is not played.\n";
 
 // The controls are drawn over the background as they rest: the Options
@@ -2167,12 +2167,12 @@ void installation_notices() {
                                                    clicks << R"(},{"kind":"button_down"},)"
                                                           << R"({"kind":"button_up"}]})";
                                            }};
-    pointer.click(612, 82);
+    pointer.click(604, 36);
     OA_CHECK(pointer.press("settings.nav.graphics"));
     OA_CHECK(pointer.press("settings.vertical-sync"));
     OA_CHECK(pointer.press("settings.ok"));
     OA_CHECK(layout.display().sync);
-    pointer.click(612, 82);
+    pointer.click(604, 36);
     OA_CHECK(pointer.press("settings.nav.games"));
     OA_CHECK(pointer.press("settings.games.open"));
     clicks << "]}";
@@ -2237,16 +2237,16 @@ void the_menu_switches_only_after_confirmation() {
         input,
         R"({"menu":"mainmenu","steps":[)"
         R"({"frame":2,"events":[{"kind":"key_down","scancode":59,"keycode":1073741883}]},)"
-        R"({"frame":3,"events":[{"kind":"finger_down","x":410,"y":224},)"
-        R"({"kind":"finger_up","x":410,"y":224}]},)"
+        R"({"frame":3,"events":[{"kind":"finger_down","x":94,"y":212},)"
+        R"({"kind":"finger_up","x":94,"y":212}]},)"
         R"({"frame":4,"events":[{"kind":"pad_down","button":"a"},{"kind":"pad_down","button":"b"}]},)"
         R"({"frame":5,"events":[{"kind":"key_down","scancode":41,"keycode":27}]},)"
-        R"({"frame":6,"events":[{"kind":"finger_down","x":585,"y":103}]},)"
+        R"({"frame":6,"events":[{"kind":"finger_down","x":567,"y":59}]},)"
         R"({"frame":7,"events":[{"kind":"pad_down","button":"b"}]},)"
         R"({"frame":8,"events":[{"kind":"key_down","scancode":79,"keycode":1073741903},)"
         R"({"kind":"pad_down","button":"a"}]},)"
         R"({"frame":9,"events":[{"kind":"key_down","scancode":41,"keycode":27}]},)"
-        R"({"frame":10,"events":[{"kind":"finger_down","x":6,"y":384}]},)"
+        R"({"frame":10,"events":[{"kind":"finger_down","x":12,"y":420}]},)"
         R"({"frame":11,"events":[{"kind":"pad_down","button":"b"}]},)"
         R"({"frame":12,"events":[{"kind":"key_down","scancode":44,"keycode":32}]},)"
         R"({"frame":13,"events":[{"kind":"pad_down","button":"right"}]},)"
@@ -2285,15 +2285,16 @@ void the_menu_switches_only_after_confirmation() {
     constexpr std::string_view narrow_header = "P6\n320 480\n255\n";
     const auto bytes = read_all(narrow);
     OA_CHECK(bytes.starts_with(narrow_header));
-    const auto wrapped = narrow_header.size() + (83 * 320 + 292) * 3;
+    const auto wrapped = narrow_header.size() + (37 * 320 + 284) * 3;
     OA_CHECK(bytes.size() >= wrapped + 3 && bytes.compare(wrapped, 3, std::string(3, '\0')) == 0);
     write_bytes(main_menu, panel);
-    OA_CHECK(lit(1, 28, 406));
-    OA_CHECK(lit(1, 564, 82));
-    OA_CHECK(lit(1, 612, 82));
+    OA_CHECK(lit(1, 36, 444));
+    OA_CHECK(lit(1, 544, 36));
+    OA_CHECK(lit(1, 604, 36));
     OA_CHECK(!lit(1, 612, 400));
-    OA_CHECK(!lit(1, 414, 226));
-    OA_CHECK(lit(2, 414, 226));
+    OA_CHECK(!lit(1, 94, 212));
+    OA_CHECK(lit(2, 94, 212));
+    OA_CHECK(!lit(2, 414, 226));
     OA_CHECK(lit(3, 123, 174));
     OA_CHECK(lit(6, 123, 174));
     OA_CHECK(switches == 0);
@@ -2575,7 +2576,7 @@ void settings_reach_the_running_game() {
     send({finger});
     OA_CHECK(run.overlay.devices.touch && !run.overlay.devices.pad);
     send({{Kind::pad, 0, 0, static_cast<int32_t>(oa::app::automation::PadButton::right)}});
-    click(612, 82);
+    click(604, 36);
     show();
     OA_CHECK(run.overlay.devices.touch && run.overlay.devices.pad);
     OA_CHECK(pointer.press("settings.nav.touch"));
@@ -2626,7 +2627,7 @@ void settings_reach_the_running_game() {
     OA_CHECK(run.battle && app::battle_menu_open(*run.battle));
     OA_CHECK(app::window_display(run).framed);
     const auto words = [&](const char* tag) {
-        click(88, 204);
+        click(76, 278);
         choose_language(tag);
         // The help line names the button under the pointer.
         send({{Kind::move, 88, 204}});

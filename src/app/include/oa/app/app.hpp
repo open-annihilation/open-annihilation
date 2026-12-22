@@ -1102,6 +1102,8 @@ struct Options {
     // installing it again, then installs a catalogue revision while Settings
     // stay open and no prompt shows.
     bool check_language_install = false;
+    // Opens the example shader packages and answers the main menu's questions.
+    bool check_shader_install = false;
     // Shows a made-up download check over the main menu, opens its page,
     // retries it and cancels it, and keeps it hidden during a skirmish.
     bool check_challenge = false;

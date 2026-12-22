@@ -257,16 +257,16 @@ def play(renderer, backend, *args):
     layered = renderer in ("legacy-3d", "full-3d")
     if walk.count("Renderer: ") != 1 or walk.count("Mixed shroud cells:") != int(layered):
         sys.exit(f"Unexpected presentation during the walk\n{walk}")
-    # Includes the 24 by 24 Settings mark beside Resume at (386, 280).
+    # Includes the Settings icon at (52, 254), across the panel from Resume.
     check(command, "pause over selection", king + [key(1073741882, 58), None, None],
-          "eb9b04ec90085aee8c8b435ffa1d199353809768b996c2ca574448d1190536e7",
+          "53271ce76ca369667950e05a81b5cc2b340c41a66ecbfaedcecf0fd96115a5c9",
           path, "F2Menu at 13,116 opened at tick 5.")
     if renderer in ("software", "full-3d"):
         # Keep the king selected while changing Graphics, then issue the move without restarting.
         # The battle menu uses the shared settings pages. Save and Load sit in that
         # menu, so the renderer row is pressed directly rather than reached by Tab.
         source, button = ("full-3d", 355) if renderer == "software" else ("software", 516)
-        graphics = [key(1073741882, 58), click(88, 204), click(135, 166), click(button, 202)]
+        graphics = [key(1073741882, 58), click(76, 278), click(135, 166), click(button, 202)]
         resume = [click(518, 377), key(27, 41), click(320, 185)]
         switched = check([*args, "--seed", "7"], "change renderer in play",
                          king + graphics + resume + [None] * 100,

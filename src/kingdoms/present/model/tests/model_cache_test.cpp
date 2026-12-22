@@ -4,6 +4,7 @@
 #include "oa/kingdoms/present/model.hpp"
 
 #include "oa/kingdoms/data/defs_effects/animations.hpp"
+#include "oa/kingdoms/present/scene/render_profile.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/game_data.hpp"
 
@@ -2174,6 +2175,7 @@ void check_registration(const AddTextureCase& c) {
 
 /// Resolves a face without going through the file reader.
 void check_binding(const BindTexturesCase& c) {
+    const present::scene::KingdomsRenderProfile profile;
     auto game = std::make_unique<KingdomsGame>();
     game->texture_count = c.game_count;
     auto expected = std::make_unique<KingdomsGame>(*game);
@@ -2202,7 +2204,7 @@ void check_binding(const BindTexturesCase& c) {
     std::memcpy(&face, packed.data() + sizeof node, sizeof face);
     texture_slots(face, first + page);
     std::memcpy(packed.data() + sizeof node, &face, sizeof face);
-    model::bind_model_textures(*game, cache, files, geometry);
+    model::bind_model_textures(*game, cache, files, profile.rules, geometry);
     OA_CHECK(geometry.bytes == packed);
     OA_CHECK(cache.animations.size() == c.call_count);
     for (const auto& call : std::span{bind_textures_calls}.subspan(c.first_call, c.call_count))
@@ -2242,6 +2244,7 @@ void relocate(Bytes& block, oa_ref32 at, oa_ref32 root) {
 
 /// Runs the complete lookup from an empty cache or an existing name.
 void compare(const UnitGeometryCase& c) {
+    const present::scene::KingdomsRenderProfile profile;
     oa::AssetStore store("empty-model-folder");
     auto raw = file_bytes(c.source_words);
     auto source = raw;
@@ -2303,7 +2306,8 @@ void compare(const UnitGeometryCase& c) {
         }
     }
     const auto name = reinterpret_cast<const char*>(c.key_text);
-    const auto root = model::load_unit_geometry(*game, cache, files, store, name, path);
+    const auto root =
+        model::load_unit_geometry(*game, cache, files, store, profile.rules, name, path);
     OA_CHECK(c.result.buffer == unit_geometry_packed && result == first && root);
     OA_CHECK(cache.names.size() == 1 && cache.names.at(key.data() + 1) == root);
     check_plays(*game, cache, *expected, first + 5 * page, entries, root);
@@ -2334,7 +2338,11 @@ void compare(const UnitGeometryCase& c) {
         );
         OA_CHECK(cursor.sequence == 1);
     }
-    OA_CHECK(model::load_unit_geometry(*game, cache, files, store, "UNIT", "missing.3do") == root);
+    OA_CHECK(
+        model::load_unit_geometry(
+            *game, cache, files, store, profile.rules, "UNIT", "missing.3do"
+        ) == root
+    );
     OA_CHECK(cache.models.size() == 1);
     const auto hooks = model_data.pieces();
     const auto& node = hooks.node(hooks.context, root);
@@ -2355,14 +2363,18 @@ void installed() {
     oa::AssetStore store(oa::test::require_kingdoms_game_directory("unit geometry"));
     store.discover(oa::kingdoms_discovery_plan());
     auto game = std::make_unique<KingdomsGame>();
+    const present::scene::KingdomsRenderProfile profile;
     model::TextureFiles files;
     model::render_load_logo_textures(*game, files, store);
     model::ModelCache cache;
     for (const std::string name : {"araking", "tarnecro"}) {
         const auto file = "objects3d/" + name + ".3do";
-        const auto root = model::load_unit_geometry(*game, cache, files, store, name, file);
+        const auto root =
+            model::load_unit_geometry(*game, cache, files, store, profile.rules, name, file);
         OA_CHECK(root && model::render_max_piece_extent(cache, root) > 0);
-        OA_CHECK(model::load_unit_geometry(*game, cache, files, store, name, file) == root);
+        OA_CHECK(
+            model::load_unit_geometry(*game, cache, files, store, profile.rules, name, file) == root
+        );
     }
     OA_CHECK(cache.models.size() == 2);
     for (auto& [root, geometry] : cache.models) {

@@ -7,13 +7,14 @@
 #include "oa/kingdoms/present/core/picture_records.hpp"
 
 #include <span>
-#include <string_view>
 
 namespace oa::kingdoms::present::palette {
 struct Set;
 }
 
 namespace oa::kingdoms::present::core {
+
+struct PaletteDisplay;
 
 #pragma pack(push, 1)
 
@@ -290,9 +291,36 @@ void render_stroke_dashed_circle(
 [[nodiscard]] int32_t
 render_point_in_polygon(const PicturePoint* points, int32_t count, int32_t x, int32_t y) noexcept;
 
-/// Lines, rectangles, and a point-in-polygon test.
-///
-/// @return the names that have no body yet, in a fixed order
-[[nodiscard]] std::span<const std::string_view> pending_render_core_05() noexcept;
+/// Changes the colours used for the set and clear bits of a glyph.
+/// @param[in,out] display current text settings
+/// @param foreground palette index for set bits, or -1 to keep it
+/// @param background palette index for clear bits, or -1 to keep it
+void render_set_text_colours(
+    PaletteDisplay& display, int32_t foreground, int32_t background
+) noexcept;
+
+/// Measures a line through the last character before a newline.
+/// @param font FNT bytes
+/// @param text zero-terminated character codes
+/// @return width in pixels, zero for a null font or text
+[[nodiscard]] int32_t render_measure_line(const uint8_t* font, const char* text) noexcept;
+
+/// Draws a fitted line only if its whole box lies inside the inclusive clip.
+/// @param access resolves the font, the active surface and its pixels
+/// @param display selected font, colours and draw target
+/// @param[in,out] target destination picture, or null for the active surface
+/// @param text zero-terminated character codes
+/// @param x first column in pixels
+/// @param y baseline row in pixels
+/// @param max_width pixel width limit, or -1 for no limit
+void render_draw_text(
+    const PictureAccess& access,
+    const PaletteDisplay& display,
+    PictureSurface* target,
+    const char* text,
+    int32_t x,
+    int32_t y,
+    int32_t max_width
+) noexcept;
 
 } // namespace oa::kingdoms::present::core

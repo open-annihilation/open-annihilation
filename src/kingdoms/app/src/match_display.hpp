@@ -13,6 +13,7 @@
 
 #include "oa/kingdoms/present/core/render_core_03.hpp"
 #include "oa/kingdoms/present/core/render_core_16.hpp"
+#include "oa/kingdoms/present/scene.hpp"
 #include "oa/kingdoms/present/surface.hpp"
 #include "oa/kingdoms/ui/hud/playfield.hpp"
 #include "oa/kingdoms/ui/hud/selection.hpp"
@@ -68,25 +69,17 @@ struct MatchSoftware {
     /// @param[out] display frame texture and vertical scale
     void bind_health(ui::hud::BattleFrameDisplay& display);
 
-    /// Device state needed by a textured rectangle or an untextured sight cell.
-    struct WorldQuad {
-        present::core::HandlerQuad vertices{};
-        oa_ref32 texture{};
-        uint32_t blend{}, weighted{};
-        uint8_t keyed{}, index_key{};
-        uint16_t sample_key{};
-        /// Standing bodies keep their projected foot and elevation on camera turns.
-        bool sight{}, upright{};
-        int32_t foot{}, elevation{};
-        int32_t primitive{};
-        std::vector<KingdomsDrawVertex> lines{};
-        std::optional<KingdomsPoint> anchor{}; ///< screen art anchored in map pixels
-        std::size_t pose{};                    ///< one-based layer in the current submission
-    };
+    /// The match on the display, whose camera the frame is recorded from. Set
+    /// with the view.
+    const KingdomsGame* game{};
+    /// The game's palettes, for indexed pictures. Outlives the display.
+    const oa::present::GameRenderProfile* profile{};
 
-    /// Terrain runs precede the sorted world and sight operations. References
-    /// borrow the live texture store for the duration of the submission.
-    std::vector<WorldQuad> world{};
+    /// The battlefield as the walk leaves it. Its draws borrow the live
+    /// textures and pictures until the next walk begins.
+    present::scene::KingdomsFrame world{};
+    /// How much of the frame this display has drawn itself.
+    present::scene::ReplayMark replayed{};
 
     /// Material runs and their unpadded face bounds in the classic sight grid.
     struct Body {
@@ -110,13 +103,20 @@ struct MatchSoftware {
     };
 
     std::vector<Body> bodies{};
-    std::size_t terrain_end{};
+    /// The walk is under way, so draws go into `world`.
     bool recording{};
+    /// A picture of the frame is made after the walk (BattlePicture), and this
+    /// display holds only what lies over the battlefield.
+    bool for_card{};
+
+    /// Whether the walk's draws are kept until a picture is made of them.
+    [[nodiscard]] bool deferred() const noexcept { return recording && for_card; }
+
     /// Called once, with the owner, when the frame's world is complete.
     void (*world_drawn)(void* owner){};
 
     /// Freeze the actual visible layer for a live turn before its pose can change.
-    /// @param start first recorded picture command for this layer
+    /// @param start how many rectangles the frame's layers held before this one
     /// @param model current posed geometry and lighting
     /// @param at projected model origin
     /// @param height elevation in map pixels
@@ -137,14 +137,28 @@ struct MatchSoftware {
         int32_t slot
     );
 
-    /// Starts a single world walk with a transparent desktop above it.
-    void begin_picture();
+    /// Starts a walk of the battlefield, whose draws are recorded until the
+    /// view's reset.
+    /// @param card the frame is drawn by a picture afterwards, over a
+    ///     transparent desktop; otherwise this display replays it as it goes
+    void begin_picture(bool card);
 
-    /// Records a world command, or draws immediately outside the playfield pass.
+    /// Draws what the walk has recorded and this display has not drawn yet.
+    /// Called before anything draws to the display itself.
+    void replay();
+
+    /// @return the textures and pictures a recorded frame names
+    [[nodiscard]] present::scene::DevicePictures device_pictures() noexcept;
+
+    /// Records a rectangle, or draws it immediately outside the walk.
     /// @param handle texture to sample, zero for an untextured rectangle
     /// @param quad clockwise screen corners with texture coordinates and weights
-    /// @param sight true for shroud operations that also shade standing pictures
-    void submit(oa_ref32 handle, const present::core::HandlerQuad& quad, bool sight = false);
+    /// @param list which of the frame's lists it belongs to
+    void submit(
+        oa_ref32 handle,
+        const present::core::HandlerQuad& quad,
+        present::scene::QuadList list = present::scene::QuadList::layers
+    );
 
     /// Presents the complete desktop texture or the frozen world with its screen layer.
     /// @param[out] picture selected renderer and output pixels
@@ -164,10 +178,16 @@ struct MatchSoftware {
         /// Direct samples from a decoded indexed frame and its match palette.
         std::vector<uint16_t> samples{};
         std::vector<oa_ref32> children{};
+        /// What a recorded frame draws: the decoded indices, or the file's colours.
+        formats::gaf::RenderedFrame rendered{};
+        oa::present::scene::PackedPicture packed{};
+        present::scene::LeafPicture leaf{};
     };
 
     /// Decoded frames stay at fixed addresses until the match cache is released.
     std::map<const formats::gaf::Frame*, AnimationFrame> animations{};
+    /// The picture each of their textures belongs to.
+    std::map<oa_ref32, const present::scene::LeafPicture*> leaves{};
     std::vector<uint8_t> upload_pixels{};
 
     /// @param width visible frame width
@@ -183,12 +203,12 @@ struct MatchSoftware {
     /// @param argb4444 true for the four-bit alpha archive
     void upload_animation(const formats::gaf::Sequence& sequence, bool argb4444);
 
-    /// Binds decoded GAF layers using the palette retained by the animation cache.
+    /// Binds decoded GAF layers in the profile's colours.
     /// @param cel frame owned by the match
-    /// @param ramp the archive's 256 packed colours
+    /// @param use which palette its indices take, needed the first time it is bound
     /// @return stable picture record for the scene walk
     const present::core::Picture&
-    bind_indexed(const formats::gaf::Frame& cel, const uint16_t* ramp);
+    bind_indexed(const formats::gaf::Frame& cel, std::optional<oa::present::PictureUse> use);
 
     /// Draws the sender emblem using the same transparency key as indexed scene pictures.
     /// @param game side logos for this match
@@ -205,27 +225,19 @@ struct MatchSoftware {
     );
 
     /// Keeps opaque cutouts at the world position of their picture on camera turns.
-    /// @param start first submitted quad
+    /// @param start how many rectangles the frame's layers held before them
     /// @param foot projected vertical anchor in playfield pixels
     /// @param elevation world height in map pixels
     void anchor_picture(std::size_t start, int32_t foot, int32_t elevation);
 
-    /// Draws an uploaded frame at its hotspot.
+    /// Draws an uploaded frame at its hotspot, or records it during the walk.
     /// @param cel selected animation frame
-    /// @param at screen position
-    /// @param shadow nonzero for half blending
-    /// @param fade low byte enables vertex opacity
-    /// @param alpha requested opacity
-    /// @param elevation map height for a standing body, absent for projected art
-    /// @param ramp archive palette for first use of an indexed picture
+    /// @param request where and how it is drawn
+    /// @param use palette for the first use of an indexed picture
     void draw_animation(
         const formats::gaf::Frame& cel,
-        present::core::PicturePoint at,
-        uint8_t shadow,
-        int32_t fade,
-        uint32_t alpha,
-        std::optional<int32_t> elevation = {},
-        const uint16_t* ramp = nullptr
+        const present::scene::SpriteRequest& request,
+        std::optional<oa::present::PictureUse> use = {}
     );
 
     /// Binds a model layer or refreshes its existing texture and palette.

@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <iostream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -175,6 +176,44 @@ WindowIcon area_scaled(const WindowIcon& icon, uint32_t side) {
         }
     }
     return scaled;
+}
+
+const WindowIcon* MenuIcons::icon_for(bool mods, int32_t side) {
+    const char* const name = mods ? "mods" : "settings";
+    if (side > static_cast<int32_t>(window_icon_size)) {
+        Kept& large = mods ? mods_large_ : settings_large_;
+        if (!large.icon && !large.missing) {
+            WindowIcon decoded;
+            std::string error;
+            if (!decode_rgba_icon(
+                    mods ? mods_icon_512_png() : settings_icon_512_png(), decoded, error
+                ) ||
+                decoded.width < menu_icon_large_size || decoded.height < menu_icon_large_size ||
+                decoded.pixels.empty()) {
+                large.missing = true;
+                std::cerr << "open-annihilation: the " << name << " icon at 512 pixels is missing"
+                          << (error.empty() ? std::string{} : ": " + error) << '\n';
+            } else {
+                large.icon = std::move(decoded);
+            }
+        }
+        if (large.icon)
+            return &*large.icon;
+    }
+    Kept& square = mods ? mods_square_ : settings_square_;
+    if (!square.icon && !square.missing) {
+        WindowIcon decoded;
+        std::string error;
+        if (!decode_window_icon(mods ? mods_icon_png() : settings_icon_png(), decoded, error) ||
+            decoded.pixels.empty()) {
+            square.missing = true;
+            std::cerr << "open-annihilation: the " << name << " icon is missing"
+                      << (error.empty() ? std::string{} : ": " + error) << '\n';
+        } else {
+            square.icon = std::move(decoded);
+        }
+    }
+    return square.icon ? &*square.icon : nullptr;
 }
 
 } // namespace oa::app

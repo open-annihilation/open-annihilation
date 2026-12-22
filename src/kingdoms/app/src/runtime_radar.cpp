@@ -8,6 +8,25 @@
 
 namespace oa::kingdoms::app {
 
+namespace {
+
+/// Gives the render profile the match's palettes. A side's is loaded when its first
+/// unit is drawn.
+void bind_picture_colours(Setup& setup) {
+    namespace scene = present::scene;
+    auto& profile = setup.profile;
+    profile.sources.kingdom = &setup.ground.set;
+    profile.sources.features = &setup.scenery_colours.set;
+    profile.sources.effects = &setup.effect_colours.set;
+    profile.sources.logos = &setup.logo_colours.set;
+    profile.sources.cursors = &setup.cursor_colours.set;
+    for (std::size_t side = 0; side < setup.model_colours.size(); ++side)
+        profile.units[side] = &setup.model_colours[side].set;
+    profile.units[scene::feature_colour_set] = &setup.scenery_colours.set;
+}
+
+} // namespace
+
 namespace match_calls {
 
 ui::hud::Radar& battle_radar(Setup& setup, tick::EffectSlot& blink) {
@@ -60,8 +79,10 @@ void pan_battle_radar(Setup& state) {
 }
 
 void bind_radar_textures(Setup& setup, RadarRenderer& renderer) {
+    bind_picture_colours(setup);
     setup.software.emplace(setup.window_width, setup.window_height, setup.radar_images.access());
     setup.software->owner = &setup;
+    setup.software->profile = &setup.profile.rules;
     // The match uses paired fills. Mixed shroud cells scale by the clear fraction.
     setup.software->backend.fast_fill = true;
     setup.software->bind_input(setup.battle);
@@ -79,6 +100,8 @@ void bind_radar_textures(Setup& setup, RadarRenderer& renderer) {
         if (images.resolve(images.context, lock) !=
             reinterpret_cast<uint8_t*>(&state.software->access))
             records::not_implemented("battle text lock");
+        // Text goes straight to the display, over what the walk has drawn so far.
+        state.software->replay();
         state.software->access.lock();
         return state.label_ui;
     };

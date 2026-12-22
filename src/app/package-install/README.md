@@ -4,8 +4,9 @@ This module installs packages into a folder of the player's own folder. One
 table of kinds says what differs; it holds the mod kind, `oamod`, the
 map pack kind, `oamap`, the language pack kind, `oalang`, the expansion
 kind, `expansion`, the mutator kind, `oamut`, the brain kind,
-`oabrain`, the key layout kind, `oakeys`, and the graphics pack kind,
-`oagfx`. A mod package is a zip archive of a mod's folder, the one that
+`oabrain`, the key layout kind, `oakeys`, the graphics pack kind,
+`oagfx`, and the shader kind, `oashader`. A mod package is a zip archive
+of a mod's folder, the one that
 holds its `oamod.yaml`; it installs into `Mods/<id>`, by the id its profile
 gives, whatever the file is called. A map pack installs into `Maps/<id>`.
 A language pack installs into `Languages/<tag>`, by the tag its
@@ -91,7 +92,8 @@ there.
 
 `kKinds` in `src/kinds.cpp` is the table. It holds `oamod`, then `oamap`,
 then `oalang`, then `expansion`, then `oamut`, then `oabrain`, then
-`oakeys`. A mod uses the extension `.oamod`, the manifest `oamod.yaml`
+`oakeys`, `oagfx` and `oashader`. A mod uses the extension `.oamod`,
+the manifest `oamod.yaml`
 (at most 256 KiB), the root folder `Mods` and the prefix `.oamod-` on the
 installer's own folders and on the lock. A map pack uses `.oamap`,
 `oamap.yaml` (the same limit), the root folder `Maps` and the prefix
@@ -436,6 +438,18 @@ drawn. It does not change the game." and offers Open folder and OK. Play
 now is never offered: installing a graphics pack does not change the game,
 and a pack is not part of what network play compares.
 
+### Individual shaders (.oashader)
+
+`src/plan_oashader.cpp` checks the two files of a [shader package](../../../docs/mods/shader-packages.md)
+with the shader reader. The game comes from the menu's profile or defaults
+to Total Annihilation. Before placement, `load_shader_folder` checks the
+staged files again and the installer checks for required expansions in
+the player's folder and the folder of the game in play.
+`src/prompts_oashader.cpp` shows the source check's line on refusal.
+The kind shares the graphics pack's install plan, folder protection and
+backup rules, with `Shaders/<id>` as its target and `.oashader-` as its
+prefix for temporary names.
+
 ## What a package holds
 
 A zip archive (`oa/formats/zip/stream.hpp` says which) whose top holds
@@ -658,10 +672,15 @@ a replace that fails leaves the previous record as it was.
   `discard_pending_change`, leaving the installed version, its record and
   `.backup`, with no staged files, while a waiting roll back is left.
 - `app-package-install-kinds`: the kind table holds `oamod`, `oamap`,
-  `oalang`, `expansion`, `oamut`, `oabrain` and `oakeys`, a file is a package by
-  those extensions, the seven folder names of each, and a made-up kind
+  `oalang`, `expansion`, `oamut`, `oabrain`, `oakeys`, `oagfx` and `oashader`,
+  a file is a package by those extensions, the seven folder names of each, and a made-up kind
   built in the test installs, replaces, rolls back, recovers and discards
   through the generic code, including a staged check that refuses.
+- `app-package-install-oashader` checks the file questions, replacement,
+  reinstall, recovery, refusals and the Kingdoms Library with Iron Plague.
+  `native-shader-install` answers the main menu's questions for both
+  examples and checks the installed files. Damage Flash requires Core
+  Contingency in this check.
 - `app-package-install-oamut`: a mutator installed into a scratch Mutators
   folder, a reinstall question for the same package, an update that keeps
   `.backup` and a roll back that swaps them, a catalogue replace from the

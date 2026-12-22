@@ -336,6 +336,7 @@ void check_game_files_options(Options& options) {
         {options.check_mod_warning, "--check-mod-warning"},
         {options.check_mod_install, "--check-mod-install"},
         {options.check_language_install, "--check-language-install"},
+        {options.check_shader_install, "--check-shader-install"},
         {options.check_challenge, "--check-challenge"},
         {options.check_registries, "--check-registries"},
         {options.check_library, "--check-library"},
@@ -855,6 +856,7 @@ void check_director_options(Options& options) {
         {options.check_mod_warning, "--check-mod-warning"},
         {options.check_mod_install, "--check-mod-install"},
         {options.check_language_install, "--check-language-install"},
+        {options.check_shader_install, "--check-shader-install"},
         {options.check_challenge, "--check-challenge"},
         {options.check_registries, "--check-registries"},
         {options.check_library, "--check-library"},
@@ -1014,6 +1016,7 @@ void refuse_left_out_self_checks([[maybe_unused]] const Options& options) {
             {options.check_mod_warning, "--check-mod-warning"},
             {options.check_mod_install, "--check-mod-install"},
             {options.check_language_install, "--check-language-install"},
+            {options.check_shader_install, "--check-shader-install"},
             {options.check_challenge, "--check-challenge"},
             {options.check_registries, "--check-registries"},
             {options.check_library, "--check-library"},
@@ -1206,6 +1209,7 @@ constexpr FlagOption kFlagOptions[] = {
     {"--check-mod-warning", &Options::check_mod_warning},
     {"--check-mod-install", &Options::check_mod_install},
     {"--check-language-install", &Options::check_language_install},
+    {"--check-shader-install", &Options::check_shader_install},
     {"--check-challenge", &Options::check_challenge},
     {"--check-registries", &Options::check_registries},
     {"--check-library", &Options::check_library},
@@ -2423,8 +2427,8 @@ void write_startup_line(std::string_view text) {
                      "[--check-guest-mutators] "
                      "[--check-enhanced-skirmish] "
                      "[--presence-without-enhanced-mode] [--check-mod-warning] "
-                     "[--check-mod-install] [--check-language-install] [--check-challenge] "
-                     "[--check-registries] "
+                     "[--check-mod-install] [--check-language-install] [--check-shader-install] "
+                     "[--check-challenge] [--check-registries] "
                      "[--check-library] [--check-library-install] "
                      "[--check-library-map-previews] [--check-library-content] "
                      "[--check-library-update-question] "
@@ -3021,7 +3025,8 @@ void write_startup_line(std::string_view text) {
         result.check_mod_map_settings || result.check_map_side || result.check_largest_map ||
         result.check_side_orders || result.check_skirmish_sides || result.check_mod_limits ||
         result.check_click_snap || result.check_build_past_edge || result.check_selection_keys ||
-        result.check_factory_departure || result.check_build_page_fallback;
+        result.check_factory_departure || result.check_build_page_fallback ||
+        result.check_shader_install;
     if (!result.check_render_corpus.empty())
         result.fixed_clock = true;
     // The Library's Replays section, a replay opened into it, a replay that

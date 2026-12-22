@@ -27,7 +27,7 @@ std::vector<pad_menus::Stop> pad_stops(Runtime& runtime) {
         return stops;
     }
     if (runtime.options_dialog) {
-        pad_menus::add_stops(runtime.options_dialog->drawing(), stops);
+        pad_menus::add_stops(shown_options(runtime), stops);
         return stops;
     }
     const bool marks = !setup_visible(runtime) && !runtime.in_setup && !runtime.in_multiplayer &&
@@ -81,7 +81,7 @@ namespace runtime_calls {
 std::optional<bool> take_pad_menu(Runtime& runtime, const MenuEvent& event) {
     using pad_menus::Move;
     if (event.kind != MenuEvent::Kind::pad || runtime.overlay.modal() ||
-        (runtime.showing_battle && !runtime.chooser))
+        (runtime.showing_battle && !runtime.chooser && !runtime.options_dialog))
         return std::nullopt;
     const Move chosen = pad_menus::move_of(event.key);
     if (chosen == Move::none)

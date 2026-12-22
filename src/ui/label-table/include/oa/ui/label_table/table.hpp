@@ -71,26 +71,27 @@ template <typename Record>
 
 namespace detail {
 
-/// Sorts a short range by name with an insertion sort.
+/// Sorts a short range with an insertion sort.
 ///
 /// A record below the first moves to the front at once. The others move down
 /// until an earlier record is not above them.
 ///
 /// @param[in,out] first first record of the range
 /// @param last one past the last record
-template <typename Record>
-void insertion_sort(Record* first, Record* last) noexcept {
+/// @param less whether one record sorts before another
+template <typename Record, typename Less>
+void insertion_sort(Record* first, Record* last, Less less) noexcept {
     if (first == last)
         return;
     for (Record* next = first + 1; next != last; ++next) {
         const Record value = *next;
         Record* hole = next;
-        if (label_less(value, *first)) {
+        if (less(value, *first)) {
             std::memmove(first + 1, first, static_cast<std::size_t>(next - first) * sizeof *first);
             *first = value;
             continue;
         }
-        while (label_less(value, *(hole - 1))) {
+        while (less(value, *(hole - 1))) {
             *hole = *(hole - 1);
             --hole;
         }
@@ -105,12 +106,13 @@ void insertion_sort(Record* first, Record* last) noexcept {
 ///
 /// @param[in,out] first first record to place
 /// @param last one past the last record
-template <typename Record>
-void unguarded_insertion_sort(Record* first, Record* last) noexcept {
+/// @param less whether one record sorts before another
+template <typename Record, typename Less>
+void unguarded_insertion_sort(Record* first, Record* last, Less less) noexcept {
     for (Record* next = first; next != last; ++next) {
         const Record value = *next;
         Record* hole = next;
-        while (label_less(value, *(hole - 1))) {
+        while (less(value, *(hole - 1))) {
             *hole = *(hole - 1);
             --hole;
         }
@@ -118,37 +120,40 @@ void unguarded_insertion_sort(Record* first, Record* last) noexcept {
     }
 }
 
-/// Picks the median of three records by name.
+/// Picks the median of three records.
 ///
 /// @param a first record
 /// @param b middle record
 /// @param c last record
-/// @return the record whose name lies between the other two
-template <typename Record>
-const Record& median_of_three(const Record& a, const Record& b, const Record& c) noexcept {
-    if (label_less(a, b)) {
-        if (label_less(b, c))
+/// @param less whether one record sorts before another
+/// @return the record that lies between the other two
+template <typename Record, typename Less>
+const Record&
+median_of_three(const Record& a, const Record& b, const Record& c, Less less) noexcept {
+    if (less(a, b)) {
+        if (less(b, c))
             return b;
-        return label_less(a, c) ? c : a;
+        return less(a, c) ? c : a;
     }
-    if (label_less(a, c))
+    if (less(a, c))
         return a;
-    return label_less(b, c) ? c : b;
+    return less(b, c) ? c : b;
 }
 
-/// Partitions a range around a pivot name.
+/// Partitions a range around a pivot record.
 ///
 /// @param[in,out] first first record of the range
 /// @param last one past the last record
 /// @param pivot pivot record, a copy, so swaps do not move it
+/// @param less whether one record sorts before another
 /// @return the first record of the upper part
-template <typename Record>
-Record* partition(Record* first, Record* last, const Record& pivot) noexcept {
+template <typename Record, typename Less>
+Record* partition(Record* first, Record* last, const Record& pivot, Less less) noexcept {
     for (;;) {
-        while (label_less(*first, pivot))
+        while (less(*first, pivot))
             ++first;
         --last;
-        while (label_less(pivot, *last))
+        while (less(pivot, *last))
             --last;
         if (!(first < last))
             return first;
@@ -166,16 +171,17 @@ Record* partition(Record* first, Record* last, const Record& pivot) noexcept {
 ///
 /// @param[in,out] first first record of the range
 /// @param last one past the last record
-template <typename Record>
-void quicksort_runs(Record* first, Record* last) noexcept {
+/// @param less whether one record sorts before another
+template <typename Record, typename Less>
+void quicksort_runs(Record* first, Record* last, Less less) noexcept {
     while (last - first > insertion_run) {
-        const Record pivot = median_of_three(*first, first[(last - first) / 2], *(last - 1));
-        Record* middle = partition(first, last, pivot);
+        const Record pivot = median_of_three(*first, first[(last - first) / 2], *(last - 1), less);
+        Record* middle = partition(first, last, pivot, less);
         if (middle - first < last - middle) {
-            quicksort_runs(first, middle);
+            quicksort_runs(first, middle, less);
             first = middle;
         } else {
-            quicksort_runs(middle, last);
+            quicksort_runs(middle, last, less);
             last = middle;
         }
     }
@@ -183,7 +189,7 @@ void quicksort_runs(Record* first, Record* last) noexcept {
 
 } // namespace detail
 
-/// Sorts records by name.
+/// Sorts records by the given order, by name by default.
 ///
 /// A median-of-three quicksort leaves runs of at most 16 records, which a
 /// final insertion sort orders. Ranges of 16 or fewer are insertion-sorted
@@ -191,15 +197,16 @@ void quicksort_runs(Record* first, Record* last) noexcept {
 ///
 /// @param[in,out] first first record of the range
 /// @param last one past the last record
-template <typename Record>
-void labels_sort(Record* first, Record* last) noexcept {
+/// @param less whether one record sorts before another
+template <typename Record, typename Less = decltype(&label_less<Record>)>
+void labels_sort(Record* first, Record* last, Less less = label_less<Record>) noexcept {
     if (last - first <= insertion_run) {
-        detail::insertion_sort(first, last);
+        detail::insertion_sort(first, last, less);
         return;
     }
-    detail::quicksort_runs(first, last);
-    detail::insertion_sort(first, first + insertion_run);
-    detail::unguarded_insertion_sort(first + insertion_run, last);
+    detail::quicksort_runs(first, last, less);
+    detail::insertion_sort(first, first + insertion_run, less);
+    detail::unguarded_insertion_sort(first + insertion_run, last, less);
 }
 
 /// Appends a block of records and re-sorts the live range by name.

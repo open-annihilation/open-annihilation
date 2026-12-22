@@ -6,29 +6,18 @@
 #include "oa/present/display.hpp"
 #include "drawing_access.hpp"
 #include "oa/present/drawing/display.hpp"
+#include "oa/present/drawing/fnt.hpp"
 #include "oa/present/drawing/lines.hpp"
 #include "oa/present/drawing/point.hpp"
 #include "oa/present/surface.hpp"
-#include "oa/base/text.hpp"
-#include "oa/ui/glyph_raster.hpp"
 
-#include <algorithm>
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
-#include <cstring>
-#include <utility>
 
 namespace oa::present {
 
 namespace {
-
-// Both horizontal edges of `inner` within `outer`, then both vertical ones.
-bool rect_inside(const Rect32& inner, const Rect32& outer) noexcept {
-    return outer.x1 <= inner.x1 && inner.x1 <= outer.x2 && outer.x1 <= inner.x2 &&
-           inner.x2 <= outer.x2 && outer.y1 <= inner.y1 && inner.y1 <= outer.y2 &&
-           outer.y1 <= inner.y2 && inner.y2 <= outer.y2;
-}
 
 drawing::Plane<uint8_t> plane_of(const Surface& surface) noexcept {
     return drawing::plane_of(game_drawing, surface);
@@ -38,12 +27,6 @@ drawing::Rows band_of(const Surface& surface) noexcept {
     const SurfaceRows band = surface_band(surface);
     return {band.first, band.end};
 }
-
-// The frame this presenter draws into: the pixels, then the row stride.
-struct PenFrame {
-    uint8_t* pixels{};
-    int32_t pitch{};
-};
 
 } // namespace
 
@@ -294,28 +277,7 @@ void draw_font_text(
     uint8_t bg,
     uint8_t transparent
 ) noexcept {
-    // Height, then a signed baseline, the first code and glyph offsets two
-    // bytes apart. A height of zero draws no rows.
-    PenFrame frame{pixels, pitch};
-    const oa::ui::glyph_raster::FrameFields frame_fields{
-        static_cast<uint16_t>(offsetof(PenFrame, pixels)),
-        static_cast<uint16_t>(offsetof(PenFrame, pitch)),
-    };
-    const oa::ui::glyph_raster::FontFields font_fields{0, 2, 3, 4, 2};
-    oa::ui::glyph_raster::draw(
-        reinterpret_cast<uint8_t*>(&frame),
-        static_cast<uint32_t>(sizeof(frame)),
-        frame_fields,
-        font,
-        font_fields,
-        text,
-        x,
-        y,
-        fg,
-        bg,
-        transparent,
-        0
-    );
+    drawing::draw_font_text({pixels, pitch}, font, text, x, y, fg, bg, transparent);
 }
 
 void draw_text(
@@ -326,52 +288,12 @@ void draw_text(
         return;
     }
     const auto* font = static_cast<const uint8_t*>(display->font);
-    int32_t width = measure_text_width(font, text);
-    char trimmed[text_trim_capacity + 1];
-    if (max_width != text_width_unbounded && max_width < width) {
-        oa::base::text::copy_padded(trimmed, text, text_trim_capacity);
-        trimmed[text_trim_capacity] = 0;
-        text = trimmed;
-        const size_t length = std::strlen(trimmed);
-        char* last = trimmed + (length != 0 ? length - 1 : 0);
-        while (length != 0) {
-            *last = 0;
-            if (last == trimmed) {
-                break;
-            }
-            --last;
-            width = measure_text_width(font, trimmed);
-            if (max_width >= width) {
-                break;
-            }
-        }
-    }
-    const Rect32 box{x, y, x + width, y + font_height(font)};
-    Surface locked{};
-    Surface* surface = target;
-    if (surface == nullptr) {
-        if (lock_display_surface(locked) == 0) {
-            return;
-        }
-        surface = &locked;
-    }
-    assert(!surface_banded(*surface) && "draw_text does not honour a surface's band");
-    if (rect_inside(box, surface->clip)) {
-        draw_font_text(
-            surface->pixels,
-            surface->pitch,
-            font,
-            text,
-            x,
-            y,
-            static_cast<uint8_t>(display->text_color),
-            static_cast<uint8_t>(display->text_background),
-            static_cast<uint8_t>(display->text_transparent)
+    drawing::with_target(game_drawing, display, target, [&](Surface& surface) {
+        assert(!surface_banded(surface) && "draw_text does not honour a surface's band");
+        drawing::draw_text(
+            game_drawing, surface, *display, font, text, x, y, max_width, measure_text_width
         );
-    }
-    if (surface == &locked) {
-        unlock_display_surface();
-    }
+    });
 }
 
 } // namespace oa::present

@@ -199,8 +199,8 @@ struct PackageOptions {
     /// The player's preferences, whose registry section the oamod profile's
     /// registry bindings read; null for none.
     const oa::platform::preferences::Values* preferences{};
-    /// The game folder the oamod kind layers over, whose INI file the
-    /// profile's settings come from when the package holds none; empty for none.
+    /// The folder checked for a shader's expansions, or the folder a mod
+    /// layers over for INI settings the package omits. Empty for none.
     std::filesystem::path game_folder{};
     /// When set, a graphics pack is not refused for naming a game other than
     /// the one being played. The install leaves this false. Packing and

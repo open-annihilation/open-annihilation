@@ -248,8 +248,8 @@ BattleMenu* ui_bind_pause_menu(BattleMenu& menu, const Click& click, Menus& m) {
     } else if (clicked(m, click, "SaveGame")) {
         need(m.hooks.choose_save, "choose save")(m.hooks.context, 0);
     } else if (clicked(m, click, "Options")) {
-        if (m.hooks.open_settings)
-            m.hooks.open_settings(m.hooks.context);
+        if (m.hooks.open_options)
+            m.hooks.open_options(m.hooks.context);
         else if (auto* d = create<frontend::OptionsDialog>(m))
             frontend::ui_open_options(
                 *d,

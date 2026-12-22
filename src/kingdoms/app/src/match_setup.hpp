@@ -613,6 +613,10 @@ struct Setup {
     std::unique_ptr<ui::hud::Radar> battle_map{};
     ui::hud::RadarLoad radar_load{};
     MatchRadar radar_images{};
+    /// What the shared backends ask about this game's pictures, with the match's
+    /// palettes. The display reads it, so it outlives the display.
+    present::scene::KingdomsRenderProfile profile{};
+    ui::hud::RadarMinimapContext minimap_context{};
     std::optional<MatchSoftware> software{};
     std::vector<std::unique_ptr<ShotLayer>> shot_layers{};
     size_t next_layer{};
@@ -1909,13 +1913,7 @@ const uint16_t* match_ramp(const Setup& state, oa_ref32 palette);
 
 /// Draws the original scene layers, retaining the world height when known.
 void draw_world_frame(
-    Setup& active,
-    const formats::gaf::Frame* frame,
-    present::core::PicturePoint at,
-    std::optional<int32_t> elevation,
-    uint8_t shadow = 0,
-    int32_t fade = 0,
-    uint32_t alpha = 0
+    Setup& active, const formats::gaf::Frame* frame, const present::scene::SpriteRequest& request
 );
 
 // Defined in runtime_order_overlays.cpp.

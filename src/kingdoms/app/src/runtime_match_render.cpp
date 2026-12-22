@@ -20,9 +20,9 @@ struct MatchPainter : present::model::IndexedLayers {
     /// posed faces while this unit still owns its cache and side tables.
     void quad(KingdomsModelLayer& layer, present::core::PicturePoint at, uint8_t alpha) const {
         auto& display = *active.software;
-        const auto first = display.world.size();
+        const auto first = display.world.layers.size();
         IndexedLayers::quad(layer, at, alpha);
-        if (!display.recording || !active.picture || !active.picture->presenter.turned)
+        if (!display.deferred() || !active.picture || !active.picture->presenter.turned)
             return;
         const auto& layers = scene.layers;
         const auto& object = layers.object;
@@ -316,7 +316,7 @@ void draw_match_model(void* context, present::model::ModelView view) {
         type.trait_flags,
         team,
         static_cast<uint8_t>(active.texture_key),
-        {},
+        active.profile.rules.model,
         colours.tables.shade,
         context,
         model_texture,
@@ -384,6 +384,22 @@ void draw_match_model(void* context, present::model::ModelView view) {
     }
 }
 
+/// Names the kind of picture a retained palette colours. None for a palette of no picture.
+std::optional<oa::present::PictureUse> picture_use(const Setup& state, oa_ref32 palette) {
+    using oa::present::PictureUse;
+    if (!palette)
+        return std::nullopt;
+    if (palette == state.terrain.tile_set.palette)
+        return PictureUse::terrain;
+    if (palette == state.game.fx_pcx)
+        return PictureUse::effect;
+    if (palette == state.game.feature_palette)
+        return PictureUse::feature;
+    if (palette == state.game.cursors_pcx)
+        return PictureUse::cursor;
+    return std::nullopt;
+}
+
 } // namespace
 
 namespace match_calls {
@@ -405,8 +421,8 @@ present::core::PictureHooks point_picture_hooks(Setup& state, uint32_t& drawn) {
     pictures.fan =
         [](void* owner, int32_t primitive, std::span<const present::core::MarkerVertex> vertices) {
             auto& active = match(owner);
-            display_backend(active, active.software->holder.backend)
-                .draw_batch(primitive, vertices, static_cast<int32_t>(vertices.size()));
+            const auto target = active.software->drawing();
+            target.lines(target.context, active.software->holder.backend, primitive, vertices);
             *active.points_drawn += static_cast<uint32_t>(vertices.size());
         };
     return pictures;
@@ -429,7 +445,7 @@ void draw_shot_model(
     const auto& access = paint.access;
     const auto palette = access.refer(access.context, colours.set.ramp);
     // Recorded pictures borrow their textures until the last camera has consumed them.
-    const auto index = software.recording ? state.next_layer++ : 0u;
+    const auto index = software.deferred() ? state.next_layer++ : 0u;
     if (index == state.shot_layers.size()) {
         auto& layer = *state.shot_layers.emplace_back(std::make_unique<ShotLayer>());
         auto& surface = layer.picture.surface;
@@ -475,7 +491,7 @@ void draw_shot_model(
     };
     sim::core::battle::AxisAngles angles{};
     std::memcpy(&angles, orientation.data(), sizeof(angles));
-    const auto start = software.world.size();
+    const auto start = software.world.layers.size();
     const auto old_key = software.record.index_key;
     present::model::render_project_shot(
         state.game, point, state.geometry.models.at(root), angles, palette, picture, display
@@ -648,31 +664,28 @@ void draw_feature(void* context, sim::map::MapPlot& plot, int32_t x, int32_t z) 
 }
 
 const uint16_t* match_ramp(const Setup& state, oa_ref32 palette) {
-    if (palette && palette == state.terrain.tile_set.palette)
+    using oa::present::PictureUse;
+    const auto use = picture_use(state, palette);
+    if (!use)
+        return nullptr;
+    switch (*use) {
+    case PictureUse::terrain:
         return state.ground.set.ramp;
-    if (palette && palette == state.game.fx_pcx)
+    case PictureUse::effect:
         return state.effect_colours.set.ramp;
-    if (palette && palette == state.game.feature_palette)
+    case PictureUse::feature:
         return state.scenery_colours.set.ramp;
-    if (palette && palette == state.game.cursors_pcx)
+    default:
         return state.cursor_colours.set.ramp;
-    return nullptr;
+    }
 }
 
 void draw_world_frame(
-    Setup& active,
-    const formats::gaf::Frame* frame,
-    present::core::PicturePoint at,
-    std::optional<int32_t> elevation,
-    uint8_t shadow,
-    int32_t fade,
-    uint32_t alpha
+    Setup& active, const formats::gaf::Frame* frame, const present::scene::SpriteRequest& request
 ) {
     if (!frame || !active.software)
         records::not_implemented("world animation frame");
-    active.software->draw_animation(
-        *frame, at, shadow, fade, alpha, elevation, match_ramp(active, frame->palette_handle)
-    );
+    active.software->draw_animation(*frame, request, picture_use(active, frame->palette_handle));
 }
 
 } // namespace match_calls

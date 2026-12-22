@@ -148,7 +148,21 @@ struct PosedLayer {
     }
 };
 
-/// Replays the sorted quads without re-entering the match or advancing effects.
+/// What the picture's passes need to know of one of the frame's draws.
+struct Piece {
+    oa::Rect32 area{}; ///< frame pixels, up to but not including the right and bottom
+    int32_t foot{};
+    int32_t elevation{};
+    uint16_t key{}; ///< the sample its texture leaves out
+    bool keyed{};
+    bool blend{};
+    bool textured{};
+    bool upright{};
+    std::optional<KingdomsPoint> anchor{};
+    std::size_t pose{};
+};
+
+/// Replays the frame's draws without re-entering the match or advancing effects.
 struct BattlePicture {
     MatchSoftware& source;
     const oa::app::GroundWindow& window;
@@ -156,40 +170,85 @@ struct BattlePicture {
     /// expansion discards bit 15 so present can put it back.
     mutable std::vector<uint16_t> words;
 
-    using Quad = MatchSoftware::WorldQuad;
     using Cutouts = std::vector<oa::app::GroundMaterial>;
 
-    void draw(MatchSoftware& target, const Quad& command, bool isolate = false) const {
-        target.record.blend_enabled = isolate ? 0 : command.blend;
-        target.record.weighted_blend = command.weighted;
-        target.record.key_enabled = command.keyed;
-        target.record.index_key = command.index_key;
-        target.record.sample_key = command.sample_key;
-        if (!command.lines.empty())
-            target.backend.draw_batch(
-                command.primitive, command.lines, static_cast<int32_t>(command.lines.size())
-            );
-        else if (command.texture)
-            target.backend.blit_sprite(source.texture(command.texture), command.vertices);
-        else
-            target.backend.fill_span(command.vertices);
+    /// Describes one of the frame's draws. Lines and points are never cut out.
+    Piece piece(std::size_t index) const {
+        using oa::present::scene::DrawKind;
+        const auto& world = source.world;
+        const auto& draw = world.draws[index];
+        Piece piece{};
+        if (draw.kind == DrawKind::commit) {
+            const auto& quad = world.layers[draw.index];
+            const auto& corners = quad.vertices;
+            piece.area = {
+                static_cast<int32_t>(corners[0].x),
+                static_cast<int32_t>(corners[0].y),
+                static_cast<int32_t>(corners[2].x),
+                static_cast<int32_t>(corners[2].y)
+            };
+            piece.foot = quad.foot;
+            piece.elevation = quad.elevation;
+            piece.textured = quad.texture != 0;
+            piece.key = quad.texture && source.texture(quad.texture).indices
+                            ? present::scene::uncovered_sample
+                            : quad.sample_key;
+            piece.keyed = quad.keyed != 0;
+            piece.blend = quad.blend != 0;
+            piece.upright = quad.upright;
+            piece.anchor = quad.anchor;
+            piece.pose = quad.pose;
+        } else if (draw.kind == DrawKind::sprite || draw.kind == DrawKind::blended_sprite) {
+            const auto& sprite = world.sprites[draw.index];
+            const auto& bound = *present::scene::leaf_of(sprite).bound;
+            const auto left = sprite.place.x - bound.origin_x;
+            const auto top = sprite.place.y - bound.origin_y;
+            piece.area = {left, top, left + bound.width, top + bound.height};
+            // The device draws nothing for a picture of alpha samples.
+            const bool drawn = !sprite.packed ||
+                               sprite.packed->format != oa::present::scene::PackedFormat::argb4444;
+            piece.textured = piece.keyed = drawn;
+            piece.key = sprite.frame ? present::scene::uncovered_sample : uint16_t{};
+            piece.blend = draw.kind == DrawKind::blended_sprite || sprite.opacity.has_value();
+            piece.upright = !sprite.terrain_decal;
+            if (piece.upright && sprite.world_position) {
+                const auto& at = *sprite.world_position;
+                piece.foot = sprite.place.y;
+                piece.elevation = at.y >> 16;
+                if (std::ranges::binary_search(world.labels, draw.index))
+                    piece.anchor = KingdomsPoint{at.x >> 16, at.y >> 16, at.z >> 16};
+            }
+        }
+        return piece;
+    }
+
+    /// Draws one of the frame's draws on the picture's own device.
+    void draw(MatchSoftware& target, std::size_t index, bool isolate = false) const {
+        present::scene::replay_draws(
+            source.world, index, index + 1, target.backend, source.device_pictures(), isolate
+        );
+    }
+
+    /// Shades what is under the fog.
+    void shade(MatchSoftware& target) const {
+        present::scene::replay_quads(source.world.shroud, target.backend, source.device_pictures());
     }
 
     /// Decode coverage with the game's own sampler. Borrow just the destination
     /// rectangle as scratch. On the card its previous colours remain underneath.
     oa::app::GroundMaterial material(
         MatchSoftware& target,
-        const Quad& command,
+        std::size_t index,
+        const Piece& command,
         std::span<uint32_t> background,
         std::span<const uint16_t> sight = {}
     ) const {
         auto& frame = target.frame;
         auto* samples = frame.pixels();
-        const auto& v = command.vertices;
-        const auto left = std::max(0, static_cast<int>(v[0].x));
-        const auto top = std::max(0, static_cast<int>(v[0].y));
-        const auto right = std::min(frame.clip_right(), static_cast<int>(v[2].x));
-        const auto bottom = std::min(frame.clip_bottom(), static_cast<int>(v[2].y));
+        const auto left = std::max(0, command.area.x1);
+        const auto top = std::max(0, command.area.y1);
+        const auto right = std::min(frame.clip_right(), command.area.x2);
+        const auto bottom = std::min(frame.clip_bottom(), command.area.y2);
         if (right <= left || bottom <= top)
             return {};
         oa::app::GroundMaterial sprite{
@@ -200,8 +259,7 @@ struct BattlePicture {
             static_cast<uint32_t>(right - left),
             static_cast<uint32_t>(bottom - top)
         };
-        const auto key =
-            source.texture(command.texture).indices ? uint16_t{0x8000} : command.sample_key;
+        const auto key = command.key;
         for (int y = top; y < bottom; ++y) {
             for (int x = left; x < right; ++x) {
                 const auto i = y * frame.stride() + x;
@@ -211,7 +269,7 @@ struct BattlePicture {
             }
         }
         // A standing flame blends against the turned scene, never the scratch key.
-        draw(target, command, !sight.empty());
+        draw(target, index, !sight.empty());
         sprite.pixels.reserve(static_cast<std::size_t>(sprite.width) * sprite.height);
         for (int y = top; y < bottom; ++y)
             for (int x = left; x < right; ++x) {
@@ -241,24 +299,19 @@ struct BattlePicture {
         auto& frame = target.frame;
         auto* samples = frame.pixels();
         const auto count = frame.pixel_count();
-        const auto commands = std::span(source.world).subspan(source.terrain_end);
-        const auto shade = [&] {
-            for (const auto& cell : commands)
-                if (cell.sight)
-                    draw(target, cell);
-        };
         std::fill_n(samples, count, uint16_t{0x7fff});
-        shade();
+        shade(target);
         const std::vector<uint16_t> sight(samples, samples + count);
-        for (const auto& command : commands) {
+        for (std::size_t i = 0; i < source.world.draws.size(); ++i) {
+            const auto command = piece(i);
             if (!command.upright)
                 continue;
-            auto sprite = material(target, command, {}, sight);
+            auto sprite = material(target, i, command, {}, sight);
             if (std::none_of(sprite.pixels.begin(), sprite.pixels.end(), [](auto x) {
                     return x != 0;
                 }))
                 continue;
-            shade();
+            shade(target);
             std::size_t offset = 0;
             for (uint32_t y = 0; y < sprite.height; ++y)
                 for (uint32_t x = 0; x < sprite.width; ++x) {
@@ -311,30 +364,29 @@ struct BattlePicture {
     std::vector<bool> submit_models(Cutouts& out, const oa::app::GroundLayers& layers) const {
         std::vector<bool> visible(source.bodies.size() + 1, true);
         visible[0] = false;
-        const auto commands = std::span(source.world).subspan(source.terrain_end);
+        const auto& shroud = source.world.shroud;
         const float width = static_cast<float>(window.width);
         const float height = static_cast<float>(window.height);
-        for (const auto& q : commands) {
+        for (const auto& q : source.world.layers) {
             if (!visible[q.pose])
                 continue;
             const auto& a = q.vertices[0];
             const auto& b = q.vertices[2];
-            const bool covered =
-                std::any_of(commands.begin(), commands.end(), [&](const Quad& cell) {
-                    if (!cell.sight || cell.vertices[0].x >= b.x || cell.vertices[0].y >= b.y ||
-                        cell.vertices[2].x <= a.x || cell.vertices[2].y <= a.y)
-                        return false;
-                    const oa::Rect32 area{
-                        static_cast<int32_t>(cell.vertices[0].x),
-                        static_cast<int32_t>(cell.vertices[0].y),
-                        static_cast<int32_t>(cell.vertices[2].x) - 1,
-                        static_cast<int32_t>(cell.vertices[2].y) - 1
-                    };
-                    const auto& faces = source.bodies[q.pose - 1].faces;
-                    return std::any_of(faces.begin(), faces.end(), [&](const auto& face) {
-                        return oa::base::geometry::rects_overlap(&face, &area);
-                    });
+            const bool covered = std::any_of(shroud.begin(), shroud.end(), [&](const auto& cell) {
+                if (cell.vertices[0].x >= b.x || cell.vertices[0].y >= b.y ||
+                    cell.vertices[2].x <= a.x || cell.vertices[2].y <= a.y)
+                    return false;
+                const oa::Rect32 area{
+                    static_cast<int32_t>(cell.vertices[0].x),
+                    static_cast<int32_t>(cell.vertices[0].y),
+                    static_cast<int32_t>(cell.vertices[2].x) - 1,
+                    static_cast<int32_t>(cell.vertices[2].y) - 1
+                };
+                const auto& faces = source.bodies[q.pose - 1].faces;
+                return std::any_of(faces.begin(), faces.end(), [&](const auto& face) {
+                    return oa::base::geometry::rects_overlap(&face, &area);
                 });
+            });
             const bool outside = b.x <= 0 || a.x >= width || b.y <= 0 || a.y >= height;
             const bool clipped = a.x < 0 || a.y < 0 || b.x > width || b.y > height;
             if (q.blend || covered)
@@ -372,13 +424,25 @@ struct BattlePicture {
             std::transform(pixels.begin(), pixels.end(), frame.pixels(), packed);
         const auto posed =
             layers.standing ? submit_models(*layers.standing, layers) : std::vector<bool>{};
-        for (const auto& command : std::span(source.world).subspan(card ? source.terrain_end : 0)) {
+        const auto& world = source.world;
+        if (!card)
+            present::scene::replay_quads(world.ground, target.backend, source.device_pictures());
+        const auto fog = std::min(world.fog_start, world.draws.size());
+        for (std::size_t i = 0; i <= world.draws.size(); ++i) {
+            if (i == fog)
+                shade(target);
+            if (i == world.draws.size())
+                break;
+            // The desktop layer over this picture holds the points already.
+            if (world.draws[i].kind == oa::present::scene::DrawKind::pixel_square)
+                continue;
+            const auto command = piece(i);
             if (layers.labels && command.anchor)
                 continue;
             if (layers.standing && (command.upright || posed[command.pose]))
                 continue;
-            if (layers.place && command.texture && command.keyed && !command.blend) {
-                const auto sprite = material(target, command, pixels);
+            if (layers.place && command.textured && command.keyed && !command.blend) {
+                const auto sprite = material(target, i, command, pixels);
                 if (sprite.pixels.empty())
                     continue;
                 layers.place(layers.context, sprite);
@@ -392,7 +456,7 @@ struct BattlePicture {
                     );
                 }
             } else
-                draw(target, command);
+                draw(target, i);
         }
         words.assign(frame.pixels(), frame.pixels() + frame.pixel_count());
         expand_frame(frame, pixels);
@@ -400,10 +464,11 @@ struct BattlePicture {
             standing(target, layers);
         // Decoding a label borrows the target, so finish the terrain readback first.
         if (layers.labels) {
-            for (const auto& command : source.world) {
+            for (std::size_t i = 0; i < world.draws.size(); ++i) {
+                const auto command = piece(i);
                 if (!command.anchor || (layers.standing && command.upright))
                     continue;
-                auto label = material(target, command, {});
+                auto label = material(target, i, command, {});
                 if (!label.pixels.empty())
                     place(*layers.labels, *command.anchor, std::move(label));
             }
@@ -424,7 +489,7 @@ void MatchSoftware::capture_layer(
     bool structure,
     int32_t slot
 ) {
-    if (start == world.size())
+    if (start == world.layers.size())
         return;
     PosedLayer layer{model, at, height, ramp, lit ? model.shades : std::span<const uint8_t>{}};
     present::model::visit_posed_faces(
@@ -468,31 +533,50 @@ void MatchSoftware::capture_layer(
         }
     }
     bodies.push_back(std::move(layer.body));
-    for (auto& quad : std::span(world).subspan(start))
+    for (auto& quad : std::span(world.layers).subspan(start))
         quad.pose = bodies.size();
 }
 
-void MatchSoftware::begin_picture() {
-    world.clear();
+void MatchSoftware::begin_picture(bool card) {
+    present::scene::clear_frame(world);
     bodies.clear();
-    terrain_end = 0;
-    std::fill_n(frame.pixels(), frame.pixel_count(), uint16_t{});
+    replayed = {};
+    for_card = card;
+    if (card)
+        std::fill_n(frame.pixels(), frame.pixel_count(), uint16_t{});
     recording = true;
 }
 
-void MatchSoftware::submit(oa_ref32 handle, const present::core::HandlerQuad& quad, bool sight) {
-    if (recording)
-        world.push_back(
-            {quad,
-             handle,
-             record.blend_enabled,
-             record.weighted_blend,
-             record.key_enabled,
-             record.index_key,
-             record.sample_key,
-             sight}
-        );
-    else if (handle)
+void MatchSoftware::replay() {
+    if (recording && !for_card)
+        present::scene::replay_pending(world, replayed, backend, device_pictures());
+}
+
+present::scene::DevicePictures MatchSoftware::device_pictures() noexcept {
+    present::scene::DevicePictures pictures{};
+    pictures.context = this;
+    pictures.texture = [](void* context, oa_ref32 handle) -> const present::core::SoftwareTexture& {
+        return static_cast<MatchSoftware*>(context)->texture(handle);
+    };
+    pictures.leaf = [](void* context, oa_ref32 handle) -> const present::scene::LeafPicture& {
+        const auto& known = static_cast<MatchSoftware*>(context)->leaves;
+        const auto entry = known.find(handle);
+        if (entry == known.end())
+            ui::hud::not_implemented("recorded picture texture");
+        return *entry->second;
+    };
+    return pictures;
+}
+
+void MatchSoftware::submit(
+    oa_ref32 handle, const present::core::HandlerQuad& quad, present::scene::QuadList list
+) {
+    if (recording) {
+        present::scene::record_quad(world, list, handle, quad, record);
+        // The caller may change the texture's texels as soon as this returns.
+        if (list == present::scene::QuadList::layers)
+            replay();
+    } else if (handle)
         backend.blit_sprite(texture(handle), quad);
     else
         backend.fill_span(quad);
@@ -597,9 +681,8 @@ void MatchSoftware::present(
                << posed.zoom << " unlocked " << (posed.unlocked ? 1 : 0) << " focus "
                << posed.focus_dx << ',' << posed.focus_dz << ".\n";
     }
-    const auto mixed = std::count_if(world.begin(), world.end(), [](const WorldQuad& q) {
-        return q.sight && q.weighted;
-    });
+    const auto mixed =
+        std::ranges::count_if(world.shroud, [](const auto& cell) { return cell.weighted != 0; });
     report << "Mixed shroud cells: " << mixed << ".\n";
     for (const auto& body : bodies) {
         if (!body.footprint.present)

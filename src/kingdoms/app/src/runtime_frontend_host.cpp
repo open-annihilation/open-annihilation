@@ -110,7 +110,7 @@ bool open_main_menu(Runtime& runtime, bool earlier) {
         fail(runtime, std::move(drawn.problem));
         return false;
     }
-    runtime.options_installed = runtime.store->read_if_present("guis/options.gui").has_value();
+    runtime.options_installed = has_installed_options(runtime);
     if (runtime.options_installed)
         runtime.hardware_cursor =
             runtime.options.flag("RendererOptions", "UseHardwareCursor", false);
@@ -358,8 +358,10 @@ bool follow_dialog(Runtime& runtime, std::string_view button) {
     if (runtime.playback_menu) {
         if (button == "Exit")
             return stop_watching(runtime);
-        if (button == "OAButton")
-            return runtime.overlay.handle(settings::Action::open_settings);
+        if (button == "Options" && has_installed_options(runtime)) {
+            open_installed_options(runtime);
+            return true;
+        }
         if (button == "Diplomacy" || button == "Control")
             return false;
     }

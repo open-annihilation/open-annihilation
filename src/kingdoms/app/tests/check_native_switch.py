@@ -59,15 +59,15 @@ def play(game, menu, device, locked):
         if screen:
             expect.append(screen)
 
-    # The touch points include the margins of the 44-point hit areas,
-    # outside the smaller pictures. Settings must return to the same F2 menu.
+    # The touch points are the corners of the icons, and the points just
+    # outside them, which press nothing. Settings must return to the same F2 menu.
     # Start on a pad presses the default button, as on Total Annihilation's
     # menus, so only F2 opens these.
     pauses = (("singleplayer", 320, 300), ("skirmish", 121, 298), ("multiplayer", 518, 300))
     for kind, x, y in pauses if device != "pad" else ():
         pause = "f2menu" + kind
         step([dict(kind="pointer_move", x=x, y=y)] + tap(device, "pause"), pause)
-        step(choose(device, "right", (392, 204) if kind == "skirmish" else (435, 247)), PAUSED)
+        step(choose(device, "right", (70, 188) if kind == "skirmish" else (117, 235)), PAUSED)
         step(tap(device, "cancel", (454, 377)), pause)
         step(tap(device, "cancel", (450, 212)), menu)
 
@@ -80,22 +80,22 @@ def play(game, menu, device, locked):
     elif not locked and device != "touch":
         step(tap(device, "tab" if device == "key" else "right"))
     if device == "touch":
-        for point in [(6, y) for y in range(380, 384)] + [(x, 82) for x in range(586, 590)]:
+        for point in [(12, y) for y in range(416, 420)] + [(x, 36) for x in range(576, 580)]:
             step(tap(device, "accept", point))
     if device != "pad":
-        step(choose(device, "right", (542, 60)), LOCKED if locked else GAMES)
+        step(choose(device, "right", (520, 12)), LOCKED if locked else GAMES)
     if locked:
         step(choose(device, None, (505, 150)))
     step(tap(device, "cancel", (520, 382)), menu)
     # Closing a dialog restores the mark that opened it.
-    step(choose(device, "right", (633, 103)), "oa_settings")
+    step(choose(device, "right", (627, 59)), "oa_settings")
     step(tap(device, "cancel", (454, 377)), menu)
-    step(choose(device, "left", (585, 103)), LOCKED if locked else GAMES)
+    step(choose(device, "left", (567, 59)), LOCKED if locked else GAMES)
     step(tap(device, "cancel", (520, 382)), menu)
     if not locked:
-        step(choose(device, "left", (6, 384)), "oa_confirm_switch")
+        step(choose(device, "left", (12, 420)), "oa_confirm_switch")
         step(tap(device, "cancel", (414, 289)), menu)
-        step(tap(device, "space" if device == "key" else "accept", (49, 427)),
+        step(tap(device, "space" if device == "key" else "accept", (59, 467)),
              "oa_confirm_switch")
         step(choose(device, "right", (478, 289)))
 
@@ -121,9 +121,9 @@ def play(game, menu, device, locked):
         actual = [line.removeprefix("OA screen ") for line in run.stdout.splitlines()
                   if line.startswith("OA screen ")]
         buttons = [line for line in run.stdout.splitlines() if line.startswith("OA button ")]
-        marks = ["OA button oa.game-switch Play Total Annihilation 6,384 44x44",
-                 "OA button oa.library Library / Games 542,60 44x44",
-                 "OA button oa.settings Open Annihilation settings 590,60 44x44"]
+        marks = ["OA button oa.game-switch Play Total Annihilation 12,420 48x48",
+                 "OA button oa.library Library / Games 520,12 48x48",
+                 "OA button oa.settings Open Annihilation settings 580,12 48x48"]
         if buttons != (marks[1:] if locked else marks):
             print(f"{menu} {device}: unexpected menu controls {buttons}")
             return False
@@ -196,7 +196,7 @@ def play_demo(game, archive):
         shutil.copyfile(archive, folder / "demo.hpi")
         script = root / "demo.json"
         script.write_text(json.dumps({"steps": [
-            {"frame": 2, "events": tap("touch", "accept", (564, 82))},
+            {"frame": 2, "events": tap("touch", "accept", (544, 36))},
             {"frame": 3, "events": tap("touch", "accept", (505, 326))},
         ]}), encoding="utf-8")
         prefs = root / "prefs"
@@ -253,7 +253,7 @@ def saved_settings(game):
     from battle_steps import check, click, key
 
     command = [game, "--game", "kingdoms", "--headless-check", "--skip-intro", "--mute"]
-    gear = click(612, 82)
+    gear = click(604, 36)
     controls = click(135, 121)
     graphics = click(135, 166)
     tab = tap("key", "tab")
@@ -311,6 +311,72 @@ def saved_settings(game):
                      r'"MusicOptions\\MusicOn" "0"', r'"SoundOptions\\SpeechFXOn" "0"'):
             if item not in saved:
                 sys.exit(f"Missing {item} after restart in {saved}")
+
+
+def paused_options(command):
+    """The pause menu's Options is the game's own dialog, and its OA icon is Settings."""
+    from battle_steps import check, click, key
+
+    battle = [click(121, 298), click(563, 432)]
+    pause = key(1073741882, 58)
+    options = click(88, 204)
+    music = click(275, 125)
+    lower = click(283, 223)
+    accept = click(500, 368)
+    cancel = tap("key", "cancel")
+    settings = click(76, 278)
+    aside = [dict(kind="pointer_move", x=5, y=5)]
+    # The pictures show the battle behind the page, so every run plays the same one.
+    command = [*command, "--seed", "7"]
+    with tempfile.TemporaryDirectory() as home:
+        prefs = Path(home, "preferences.conf")
+        prefs.write_text(native_offline.preferences_text() +
+                         json.dumps(r"MusicOptions\MusicVolume") + ' "127"\n', encoding="utf-8")
+
+        def volume():
+            name = json.dumps(r"MusicOptions\MusicVolume")
+            for line in prefs.read_text(encoding="utf-8").splitlines():
+                if line.startswith(name):
+                    return int(line.removeprefix(name).strip().strip('"'))
+            sys.exit("No music volume was saved")
+
+        pictures = {}
+
+        def page(name, *before):
+            taken = []
+            check(command, name, [*battle, pause, *before, options, music, aside, []], None,
+                  "Options page musicoptions", snapshot=True, pictures=taken,
+                  preferences_file=prefs)
+            pictures[name] = taken[0]
+
+        page("music page before the change")
+        report = check(command, "options from the pause menu",
+                       [*battle, pause, options, music, lower, lower, cancel,
+                        options, music, lower, lower, accept, settings, cancel, cancel, None],
+                       None, preferences_file=prefs,
+                       ordered=("F2Menu at ", "Options page interfaceoptions",
+                                "Options page musicoptions", "Options cancelled",
+                                "Options page interfaceoptions", "Options page musicoptions",
+                                "Options saved", "OA screen oa_settings", "OA screen f2menuskirmish",
+                                "F2Menu closed at tick 1."))
+        if report.count("OA screen oa_settings") != 1:
+            sys.exit(f"Options opened Settings\n{report}")
+        changed = volume()
+        if not 0 < changed < 127:
+            sys.exit(f"The pause menu's Options saved a music volume of {changed}")
+        page("music page after the change")
+        if pictures["music page before the change"] == pictures["music page after the change"]:
+            sys.exit("The music page does not show the volume chosen in the pause menu")
+        # Shown again in the same battle, the page keeps it.
+        prefs.write_text(prefs.read_text(encoding="utf-8").replace(
+            json.dumps(r"MusicOptions\MusicVolume") + f' "{changed}"',
+            json.dumps(r"MusicOptions\MusicVolume") + ' "127"'), encoding="utf-8")
+        page("music page again in the battle", options, music, lower, lower, accept)
+        if pictures["music page again in the battle"] != pictures["music page after the change"]:
+            sys.exit("The paused battle did not keep the music volume")
+        if volume() != changed:
+            sys.exit("The same two presses saved another volume")
+    print(f"The pause menu's Options changes the music volume to {changed} and keeps it")
 
 
 def skirmish(game):
@@ -393,13 +459,13 @@ def skirmish(game):
     # The dialog owns Escape and the pause menu retains the battle until Resume.
     # Sound and the renderer stay on the shared pages. Save and Load are in the
     # menu, so these presses hit the rows instead of walking them with Tab.
-    options = click(88, 204)
+    settings = click(76, 278)
     # One turn of the wheel brings the effects slider into view.
     over_settings = [dict(kind="pointer_move", x=333, y=242), dict(kind="wheel", dx=0, dy=-1)]
     with tempfile.TemporaryDirectory() as home:
         prefs = Path(home, "preferences.conf")
         check(command, "change sound and renderer from the battle menu",
-              [enter, click(563, 432), pause, options, over_settings, click(400, 327), click(135, 166),
+              [enter, click(563, 432), pause, settings, over_settings, click(400, 327), click(135, 166),
                click(435, 202), click(518, 377), leave, restart],
               None, "OA screen oa_settings", "OA screen f2menuskirmish",
               "F2Menu closed at tick 1.", "Renderer: hardware-2d (", preferences_file=prefs)
@@ -407,13 +473,14 @@ def skirmish(game):
         if r'"SoundOptions\\SoundVolume" "56"' not in saved:
             sys.exit(f"Missing accepted effects volume in {saved}")
         check(command, "cancel settings during a chapter",
-              [*darien_steps(), chapter, pause, options, over_settings, click(260, 327), cancel, cancel,
+              [*darien_steps(), chapter, pause, settings, over_settings, click(260, 327), cancel, cancel,
                pause, leave, main_menu],
               None, "OA screen oa_settings", "OA screen f2menusingleplayer",
               "F2Menu closed at tick 1.", "F2Menu closed at tick 2.", "OA screen mainmenu1",
               preferences_file=prefs)
         if prefs.read_text(encoding="utf-8") != saved:
             sys.exit("Cancelled campaign edits changed the saved settings")
+    paused_options(command)
     # The battle menu's Exit leaves a live battle for the main menu. Open the
     # setup from there and check that network play is still reachable after
     # teardown.
@@ -479,9 +546,9 @@ def dialog_steps():
     from battle_steps import click, key
 
     # Settings lists Controller once a controller has been used.
-    gear = [tap("pad", "right"), click(612, 82)]
+    gear = [tap("pad", "right"), click(604, 36)]
     battle = [tap("pad", "right"), click(121, 298), click(563, 432), key(1073741882, 58),
-              click(88, 204)]
+              click(76, 278)]
     return gear, battle
 
 
@@ -519,7 +586,7 @@ def one_dialog(game):
     for chosen, steps in (("no change", []), ("German", [click(338, 195), click(277, 244)])):
         taken = []
         check(command, f"Settings again after {chosen}",
-              [*gear, language, *steps, accept, click(612, 82), click(135, 121), aside, []],
+              [*gear, language, *steps, accept, click(604, 36), click(135, 121), aside, []],
               None, "OA screen oa_settings", snapshot=True, pictures=taken)
         again[chosen] = taken[0]
     if again["no change"] == again["German"]:
@@ -626,7 +693,7 @@ def shared_choices(game):
     over_battle = [dict(kind="pointer_move", x=121, y=298)]
     steps = [*gear, click(153, 159), wheel, click(537, 154), *choose_language(276), over_battle, [],
              *battle[1:], *choose_language(244), click(256, 204), click(256, 200), over_battle, [],
-             click(6, 384), click(478, 289)]
+             click(12, 420), click(478, 289)]
     expected = ["OA screen oa_settings", "Interface language french", "Help line: Escarmouche",
                 "OA screen f2menuskirmish", "OA screen oa_settings", "Interface language german",
                 "OA screen mainmenu1", "Help line: Gefecht spielen", "OA screen oa_confirm_switch"]
@@ -733,7 +800,7 @@ def first_start(game):
                 wanted["choose"] = back
             else:
                 command += ["--frames", "5"]
-                wanted["steps"] = [dict(frame=2, events=tap("touch", "accept", (564, 82))),
+                wanted["steps"] = [dict(frame=2, events=tap("touch", "accept", (544, 36))),
                                    dict(frame=3, events=back)]
             script.write_text(json.dumps(wanted), encoding="utf-8")
             run = subprocess.run(command, cwd=root, env=env, timeout=90, capture_output=True,
@@ -802,8 +869,8 @@ def install_from_switcher(game):
             stored.write('"open-annihilation.last-game" "kingdoms"\n')
         shot = root / "setup.png"
         script = root / "input.json"
-        steps = [tap("touch", "accept", (564, 82)), tap("touch", "accept", (505, 150)),
-                 tap("key", "cancel"), tap("touch", "accept", (612, 82)), tap("key", "cancel")]
+        steps = [tap("touch", "accept", (544, 36)), tap("touch", "accept", (505, 150)),
+                 tap("key", "cancel"), tap("touch", "accept", (604, 36)), tap("key", "cancel")]
         script.write_text(json.dumps(dict(
             setup=dict(events=tap("key", "cancel"), snapshot=str(shot)),
             steps=[dict(frame=frame, events=events) for frame, events in enumerate(steps, 2)]
@@ -866,7 +933,7 @@ def install_from_switcher(game):
         tab, press = tap("key", "tab"), tap("key", "accept")
         script.write_text(json.dumps(dict(
             setup=dict(events=press + tab * 5 + press, locate=[located]),
-            steps=[dict(frame=2, events=tap("touch", "accept", (564, 82))),
+            steps=[dict(frame=2, events=tap("touch", "accept", (544, 36))),
                    dict(frame=3, events=tap("touch", "accept", (505, 150)))]
         )), encoding="utf-8")
         command = [game, "--game-dir", env["OA_KINGDOMS_GAME_DIR"], "--skip-intro", "--mute",

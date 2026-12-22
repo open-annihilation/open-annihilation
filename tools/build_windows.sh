@@ -291,11 +291,16 @@ else
     fi
 fi
 
+# The 32-bit packages keep the low-memory build, even if the dependency
+# folder or an earlier configure supplied a shader compiler.
+shader_compiler=ON
+if [[ "$triple" == i686-w64-mingw32 ]]; then shader_compiler=OFF; fi
+
 printf 'Configuring %s (%s, %s)...\n' "$build_dir" "$target" "$build_type"
 cmake -S "$source_dir" -B "$build_dir" ${generator_args[@]+"${generator_args[@]}"} -DCMAKE_TOOLCHAIN_FILE="$toolchain" \
     "-DCMAKE_C_COMPILER_LAUNCHER=$compiler_launcher" "-DCMAKE_CXX_COMPILER_LAUNCHER=$compiler_launcher" \
     "-DCMAKE_BUILD_TYPE=$build_type" "-DOA_WINDOWS_DEPS=$deps" "-DOA_WINDOWS_XP=$windows_xp" \
-    "-DOA_WINDOWS_95=$windows_95" \
+    "-DOA_WINDOWS_95=$windows_95" "-DOA_SHADER_COMPILER=$shader_compiler" \
     -DOA_BUILD_PLATFORM=ON -DOA_BUILD_INTRO_PLAYER=ON "-DBUILD_TESTING=$testing" \
     ${page_font_args[@]+"${page_font_args[@]}"} \
     ${host_tool_args[@]+"${host_tool_args[@]}"} \

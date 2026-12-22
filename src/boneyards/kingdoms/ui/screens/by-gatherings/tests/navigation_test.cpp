@@ -1026,6 +1026,13 @@ void check_quick_access(Visit& visit) {
     OA_CHECK(visit.caption("PlayerName") == "wren's Profile");
     visit.key(kEscape);
 
+    OA_CHECK(
+        visit.search(false, "lyra") ==
+        "lyra This person is in the Darien Crusades and is engaged in battle."
+    );
+    OA_CHECK(visit.found_menu("lyra") == Lines{"Darien Crusades"});
+    visit.key(kEscape);
+
     // Nobody has no menu, and neither has a name an earlier search found.
     visit.search(false, "nobody");
     OA_CHECK(visit.found_menu("nobody").empty());

@@ -140,10 +140,11 @@ enabled in Controls. Games can change the installation, or locate the other
 game. Language changes the shared interface. Graphics controls the window,
 scaling, frame limit and vertical sync. Density applies on the next start.
 The main menu's Options button opens the installed Options dialog
-on Interface. The gear opens Settings. On the F1 battle menu, Options opens
-that same Settings dialog. Skirmish setup uses its own installed Options pages.
-OK and Cancel return to the battle menu.
-Solo play stays paused there. A multiplayer game continues while Settings is open.
+on Interface. On the F1 battle menu,
+Options opens that same installed dialog over the battle, and OK applies the
+sound, the order button and the blood to the battle under way. The OA icon
+opens Settings on both menus. OK and Cancel return to the battle menu.
+Solo play stays paused there. A multiplayer game continues while either dialog is open.
 Changing the renderer takes effect on the next battle frame, even while paused.
 In Controls, scroll past Unit speech and turn off
 Left-click orders to give orders with the right button. The change takes
@@ -154,24 +155,26 @@ Play an Opponent opens the installed `selectgame` connection screen. The players
 
 A battle the War Room launches ([launch](../../boneyards/kingdoms/launch/README.md)) meets in the installed online battle room (`bybattlemenumulti`) instead. The joiner looks for its host while the War Room stays in use, and leaving the War Room cancels the search. In the room the players type in the chat field and press Enter to send a line (`src/room_chat.cpp`); the wheel scrolls the list. The guest presses Ready or Play, the host presses Play, and only a run with `--match-ticks` makes ready and starts by itself. Main Menu and Escape, a lost connection and the end of the battle all return to the War Room. The list of people gathering and the whisper field stay empty.
 
-Play the Machine opens the installed `battlemenusingle` screen. The initial game is Aramon against Taros on Abnar's Terrace when that map is installed. Click either side name to cycle through the installed commanders, and a seat's colour or team to change it. The Units slider sets how many units each side may have, up to the unit limit in Settings (`settings_unit_ceiling`). The room shows the selected map's overview. Click a map name or use Up and Down to select an installed map. The list includes maps inside separate packages. Returning from a match keeps the selection. Play places the selected commanders and starts the shared battle clock and desktop. The arrow keys pan the view. Click a local unit or drag a box around a group to select it. Click open ground to move or an enemy to attack. Select a builder and click a building portrait to preview it. A red cross marks a refused site. Click a clear site to begin construction. Right-click cancels placement or clears the selection. Hold an arrow or move to a screen edge to scroll. Right-click or drag on the minimap to centre the view. Left-click there to send selected units to a destination. The right panel shows the selected units’ commands and available spells. Press and release over a button to issue its command, or drag off to cancel. The installed keys include Ctrl+A for the local roster, A for attack, M for move, G for guard, P for patrol, S for stop and Pause to stop or resume the clock. F1, F2 and Start open the battle menu. Resume, F1, F2 and Escape restore the previous pause state. Exit opens a second dialog. Choose Exit Battle to return to the main menu, Restart to reload the selected map or chapter, or Exit Program to confirm surrender and close the application. Cancel returns to the paused menu. Options opens Settings. Game Info needs the briefing service. In a campaign, open Save Game, enter a name and press Enter. Choose Load Game from the book or the pause menu to resume the active player’s saved battle. The game opens the book and chapter named in the save, even when you were browsing a different page. The menu holds the battle clock until Resume. Skirmish and network games require a save session supplied by the launcher. Escape during play returns to setup or the campaign book. Previous or Cancel returns to the main menu. Edit the seats, teams, colours and rules before starting. The headings use the English entries of `translate/gui_text.tdf`.
+Play the Machine opens the installed `battlemenusingle` screen. The initial game is Aramon against Taros on Abnar's Terrace when that map is installed. Click either side name to cycle through the installed commanders, and a seat's colour or team to change it. The Units slider sets how many units each side may have, up to the unit limit in Settings (`settings_unit_ceiling`). The room shows the selected map's overview. Click a map name or use Up and Down to select an installed map. The list includes maps inside separate packages. Returning from a match keeps the selection. Play places the selected commanders and starts the shared battle clock and desktop. The arrow keys pan the view. Click a local unit or drag a box around a group to select it. Click open ground to move or an enemy to attack. Select a builder and click a building portrait to preview it. A red cross marks a refused site. Click a clear site to begin construction. Right-click cancels placement or clears the selection. Hold an arrow or move to a screen edge to scroll. Right-click or drag on the minimap to centre the view. Left-click there to send selected units to a destination. The right panel shows the selected units’ commands and available spells. Press and release over a button to issue its command, or drag off to cancel. The installed keys include Ctrl+A for the local roster, A for attack, M for move, G for guard, P for patrol, S for stop and Pause to stop or resume the clock. F1, F2 and Start open the battle menu. Resume, F1, F2 and Escape restore the previous pause state. Exit opens a second dialog. Choose Exit Battle to return to the main menu, Restart to reload the selected map or chapter, or Exit Program to confirm surrender and close the application. Cancel returns to the paused menu. Options opens the installed Options dialog. Game Info needs the briefing service. In a campaign, open Save Game, enter a name and press Enter. Choose Load Game from the book or the pause menu to resume the active player’s saved battle. The game opens the book and chapter named in the save, even when you were browsing a different page. The menu holds the battle clock until Resume. Skirmish and network games require a save session supplied by the launcher. Escape during play returns to setup or the campaign book. Previous or Cancel returns to the main menu. Edit the seats, teams, colours and rules before starting. The headings use the English entries of `translate/gui_text.tdf`.
 
 Clear **Random Start Locations** to use the map’s fixed positions. Use **Map Revealed** to uncover the terrain and **Line of Sight** to control visibility beyond your units’ sight. Check **Monarch Expendable** to keep playing if your monarch dies while you still have other units. Select **Crusades Balance** to play with the alternate unit set. Changing maps or restarting keeps these choices.
 
-Tab, Right and D-pad Right cycle through arrows, books and gear. Left
-reverses the order. Each gold face is 32 points across and accepts a
-click or tap in a 44-point square. Hover and focus use the original
-`HelpText` line. Enter, Space or A activates the mark. Escape or B
-dismisses the dialog and returns focus to its mark. Ctrl+comma or
+Tab, Right and D-pad Right cycle through the game switch, the Library and
+Settings. Left reverses the order. They are the other game's menu icon
+buttons, 48 points on a side, at the places it uses in its menu's corners;
+the Library and Settings take the top corner, since Options has the bottom
+one. The Library's corner counts the packages the player added. Hover and focus use the original
+`HelpText` line. Enter, Space or A activates the button. Escape or B
+dismisses the dialog and returns focus to its button. Ctrl+comma or
 Command+comma opens Settings from the menu.
 
 The startup report and screen reader use the same controls, in order.
 
 | Report ID | Name | Hit area in menu points |
 | --- | --- | --- |
-| `oa.game-switch` | Play Total Annihilation | 6,384 to 49,427 |
-| `oa.library` | Library / Games | 542,60 to 585,103 |
-| `oa.settings` | Open Annihilation settings | 590,60 to 633,103 |
+| `oa.game-switch` | Play Total Annihilation | 12,420 to 59,467 |
+| `oa.library` | Library / Games | 520,12 to 567,59 |
+| `oa.settings` | Open Annihilation settings | 580,12 to 627,59 |
 
 The window opens at the size the player chose, in the TAK Options' Visual page or in Settings, and at the place it was left. Both games share the size and the place (`open-annihilation.screen-size`, `open-annihilation.window-place`). With nothing stored it is 640x480. A new size applies to the window at once and to the next battle, never to one under way. Desktop leaves the window as it is, and Alt+Enter switches to full screen.
 `--resolution` takes the place of the stored size for one run and stores nothing. The report prints `Battle frame: WxH` when the size a battle is drawn at changes (`src/runtime_screen_size.cpp`).
@@ -187,12 +190,12 @@ pixels (`Window::present`), at the player's interface size and the display's
 density, by the rules of the other game's OA layer
 (`kit::layer_viewport`, `layer_interface_percent`), and draws the cursor
 over them. While one is open the pointer is read in the window's pixels
-(`overlay_point`). The round marks and the OA marks on the menus stay in the
+(`overlay_point`). The OA icons on the menus stay in the
 menu's picture. A run without a window draws the dialog into its snapshot.
 
-F2 or Start at the main menu previews a pause menu. Hover Play the Machine for skirmish or Play an Opponent for multiplayer. Otherwise the single-player menu opens. The OA medallion beside Resume opens Settings with match restrictions. Exit opens the [battle exit dialog](../ui/screens/ingame-menus/README.md). Escape and B dismiss one level.
+F2 or Start at the main menu previews a pause menu. Hover Play the Machine for skirmish or Play an Opponent for multiplayer. Otherwise the single-player menu opens. The OA icon at the bottom left of the panel, across from Resume, opens Settings with match restrictions. Exit opens the [battle exit dialog](../ui/screens/ingame-menus/README.md). Escape and B dismiss one level.
 
-The native battle desktop handles Resume, Exit and Settings. Ctrl+comma or Command+comma opens Settings over either the pause or exit panel. The remaining buttons require the caller's dialog services. `Launch::live_menus` supplies them for the current game, rules and mission. An external match can supply its desktop through `Launch::battle_menus`.
+The native battle desktop handles Resume, Exit, Options and Settings. Ctrl+comma or Command+comma opens Settings over either the pause or exit panel. The remaining buttons require the caller's dialog services. `Launch::live_menus` supplies them for the current game, rules and mission. An external match can supply its desktop through `Launch::battle_menus`.
 
 In a battle every key follows the installed key table. F1 opens the battle menu, and Start runs the same installed command. Escape takes back one thing a press: it closes the diplomacy dialog, else cancels an armed order and keeps the selection, else drops the selection, and with nothing left it opens the battle menu while Escape opens the game menu is on (the shared `escape_step`). A held Escape counts once, and only the menu's Exit leaves a battle. F2 is the briefing key: in a campaign chapter it covers the battle with the chapter's game information, open on the briefing, and closing it returns to the same battle; a skirmish has no briefing, and a network game shows it only while map scripts are off. F4 turns the scorecard on and off: while it is on outside a campaign, the installed leader board (`src/leader_board.cpp`) lists the players by score, 128 pixels in from the right edge, with each side's logo in the player's colour. While a recording plays, F1 or Start opens the playback menu, and so does Escape as in any battle. `--play-demo` and Watch on the Recordings screen start the same battle: the recorded players are on the loading screen at 100%, and their records reach the frame pump at the ticks they were sent on ([session demo](../session/demo/README.md)). The watcher has no units, hears the recorded chat, and can change the speed until the recording changes it. The battle pauses with a notice at the last record. Stop watching, on that menu, returns to the Recordings screen when it started the battle, and otherwise to the main menu. With `--match-ticks`, `--play-demo` plays that many ticks without a window and lists the units. D opens Diplomacy in a network battle (`src/diplomacy.cpp`, over the installed screen in `src/widget_desk.cpp`); other battles have none. Its check boxes change when pressed, and Ok applies the rows: Chat sets the console's recipients, ShareUnits gives the selected units, AutoShareMana sets the share row, and ShareMapAndLOS sets the sight row and, for a remote player, sends the directed team record, which the other engine applies.
 

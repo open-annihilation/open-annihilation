@@ -22,12 +22,6 @@ constexpr uint32_t team_colour = 4;
 
 namespace pipeline = oa::present::model_pipeline;
 
-/// This game's team rule for the shared texture index: ten frames in a
-/// sequence whose name holds logo, in any archive.
-bool team_sequence(void*, std::string_view, std::string_view sequence, std::size_t frames) {
-    return frames == 10 && pipeline::fold_texture_name(sequence).find("logo") != std::string::npos;
-}
-
 /// Converts a packed byte link to one of the records in the validated tree.
 template <class Record>
 Record* resolve(LoadedGeometry& model, oa_ref32 ref, std::size_t count = 1) {
@@ -249,7 +243,11 @@ void register_texture_animation(KingdomsGame& game, ModelCache& cache, oa_ref32 
 }
 
 void bind_model_textures(
-    KingdomsGame& game, ModelCache& cache, const TextureFiles& files, LoadedGeometry& model
+    KingdomsGame& game,
+    ModelCache& cache,
+    const TextureFiles& files,
+    const oa::present::GameRenderProfile& profile,
+    LoadedGeometry& model
 ) {
     if (cache.textures.empty()) {
         std::vector<pipeline::TextureArchiveInput> inputs;
@@ -258,8 +256,6 @@ void bind_model_textures(
             if (link)
                 inputs.push_back({"", &files.archives.at(link - 1)});
         }
-        oa::present::GameRenderProfile profile{};
-        profile.team_sequence = &team_sequence;
         cache.texture_index = pipeline::build_texture_index(inputs, profile);
         for (const pipeline::TextureSequenceRef& entry : cache.texture_index.sequences)
             cache.textures.push_back(entry.sequence);
@@ -272,6 +268,7 @@ oa_ref32 load_unit_geometry(
     ModelCache& cache,
     const TextureFiles& files,
     const AssetStore& store,
+    const oa::present::GameRenderProfile& profile,
     std::string_view name,
     std::string_view path
 ) {
@@ -287,7 +284,7 @@ oa_ref32 load_unit_geometry(
     if (!model.root)
         return 0;
     defs_negate_object3d_xz(model);
-    bind_model_textures(game, cache, files, model);
+    bind_model_textures(game, cache, files, profile, model);
     cache.models.emplace(root, std::move(model));
     cache.names.emplace(std::move(key), root);
     return root;

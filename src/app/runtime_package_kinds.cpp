@@ -239,6 +239,8 @@ Runtime::package_options(const package_install::PackageKind& kind) const {
     // Installing never writes the layout in use.
     if (kind.name == "oakeys")
         return options;
+    if (kind.name == "oashader")
+        options.game_folder = options_.game_dir;
     // A graphics pack's hooks read the package themselves and need no context.
     if (kind.name == "oagfx")
         return options;

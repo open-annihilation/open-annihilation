@@ -1302,8 +1302,8 @@ struct MenuInput::Records {
                 static_cast<Records*>(owner)->battle_action =
                     loading ? BattleAction::load : BattleAction::save;
             };
-            actions.open_settings = [](void* owner) {
-                static_cast<Records*>(owner)->battle_action = BattleAction::settings;
+            actions.open_options = [](void* owner) {
+                static_cast<Records*>(owner)->battle_action = BattleAction::options;
             };
             actions.open_exit = [](void* owner, const char* file) {
                 auto& records = *static_cast<Records*>(owner);

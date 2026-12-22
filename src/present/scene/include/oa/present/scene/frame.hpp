@@ -11,6 +11,7 @@
 
 #include "oa/formats/gaf.hpp"
 #include "oa/formats/objects3d.hpp"
+#include "oa/present/scene/picture_use.hpp"
 #include "oa/sim/sprite_animation.hpp"
 
 #include <algorithm>
@@ -75,7 +76,10 @@ enum class DrawKind : uint8_t {
 /// One draw of the battlefield.
 struct Draw {
     DrawKind kind{};
-    uint32_t index{}; ///< its place in its kind's list; unused for the commits
+    /// Its place in its kind's list. A commit's is the game's own: it may name
+    /// what the game's rasteriser writes back in a list of the game's, and no
+    /// shared backend reads it.
+    uint32_t index{};
 };
 
 /// A particle's square, already clipped to the frame: the rows from `top` up
@@ -101,11 +105,13 @@ struct ParticleDraw {
     bool marked{}; ///< as SquareDraw::marked
 };
 
+struct PackedPicture;
+
 /// A picture drawn at a place on the battlefield.
 struct SpriteDraw {
     /// The rendered picture. Its width, height and origin are the ones it was
     /// rendered with, so a layer that reaches past the file's record is drawn
-    /// whole.
+    /// whole. Null for a picture whose file holds colours (`packed`).
     const oa::formats::gaf::RenderedFrame* frame{};
     /// Where the picture's origin lies, in map pixels from the frame's first,
     /// raised by its height.
@@ -136,6 +142,17 @@ struct SpriteDraw {
     /// same picture from frame to frame, and never the same for two pictures
     /// of one match.
     uint64_t key{};
+    /// The picture of a file that holds colours instead of palette indices;
+    /// null where `frame` is the picture.
+    const PackedPicture* packed{};
+    /// How strongly the picture covers what is under it, 255 the most, for one
+    /// that fades. None copies the picture, which is not the same as 255: a
+    /// game may round a blend at full strength.
+    std::optional<uint8_t> opacity{};
+    /// Which of the game's palettes the picture's indices take their colours
+    /// from.
+    PictureUse use{PictureUse::feature};
+    uint8_t colour_set{}; ///< which of the game's sets of colours for that use
 };
 
 /// How strongly a frame's explosion flashes light what is under them.
@@ -303,6 +320,7 @@ struct MeshDraw {
     uint32_t type{};          ///< the number of the unit's type
     uint8_t owner{};          ///< the player who owns it
     uint8_t team{};           ///< the team colour it wears
+    uint8_t colour_set{};     ///< which of the game's sets of colours a unit's pictures take
     const MeshModel* model{}; ///< null for nothing to draw
     const void* pose{};       ///< whose pose it has: the same from frame to frame
     uint64_t pose_revision{}; ///< changes each time that pose is worked out again
@@ -343,13 +361,15 @@ struct ProjectileDraw {
     FixedPoint position{};     ///< counted from the camera
     FramePoint shadow_place{}; ///< where the shadow's origin lies
     bool shadow{};             ///< the shadow is drawn
+    uint8_t colour_set{};      ///< as MeshDraw::colour_set
 };
 
 /// A piece thrown off a unit.
 struct DebrisDraw {
     ObjectPart body{};
-    FixedPoint origin{}; ///< its place in the world
-    uint8_t team{};      ///< the team colour it wears
+    FixedPoint origin{};  ///< its place in the world
+    uint8_t team{};       ///< the team colour it wears
+    uint8_t colour_set{}; ///< as MeshDraw::colour_set
 };
 
 /// Points of a shatter fragment: a slab of six faces.
@@ -363,6 +383,7 @@ struct FragmentDraw {
     Turn spin{};
     FixedPoint position{}; ///< counted from the camera
     uint8_t team{};        ///< the team colour it wears
+    uint8_t colour_set{};  ///< as MeshDraw::colour_set
 };
 
 /// A rectangle of the frame's pixels: the columns from `left` up to `right`
@@ -484,9 +505,18 @@ struct BoltDraw {
     bool marked{}; ///< as SquareDraw::marked
 };
 
-/// A picture of 4-4-4-4 texels, alpha in the highest nibble, then red, green
-/// and blue. Each nibble is the high nibble of its channel. `additive` adds
-/// the picture to what is under it; otherwise the picture blends by its alpha.
+/// How the texels of a packed picture hold their colours.
+enum class PackedFormat : uint8_t {
+    /// Alpha in the highest nibble, then red, green and blue. Each nibble is
+    /// the high nibble of its channel.
+    argb4444,
+    /// Alpha in the highest bit, then red, green and blue of 5 bits each. A
+    /// texel of 0 is left out.
+    argb1555,
+};
+
+/// A picture of 16-bit texels (`format`). `additive` adds the picture to what
+/// is under it; otherwise the picture blends by its alpha.
 struct PackedPicture {
     const uint16_t* pixels{};
     int32_t width{};
@@ -494,6 +524,7 @@ struct PackedPicture {
     int32_t origin_x{};
     int32_t origin_y{};
     bool additive{};
+    PackedFormat format{};
 };
 
 /// A packed picture stretched along a segment. The picture's height, halved,
@@ -519,6 +550,9 @@ struct Frame {
     /// unit's shadow falls over them. A frame that does not mark it leaves it
     /// at 0: every draw comes after those shadows.
     std::size_t ground_pass_start{};
+    /// How many of the draws, from the first, lie under the fog. The others
+    /// draw over it. A frame that does not mark it has every draw under it.
+    std::size_t fog_start{std::numeric_limits<std::size_t>::max()};
     /// How dark the frame's shadows are drawn, from 0 for none to
     /// shadow_full_level.
     uint32_t shadow_level{shadow_full_level};
@@ -533,7 +567,7 @@ struct Frame {
     /// The picture a shot's shadow is darkened by (ProjectileDraw::shadow);
     /// null where shots cast none.
     const oa::formats::gaf::RenderedFrame* projectile_shadow{};
-    FogDraw fog{}; ///< drawn over the frame's draws
+    FogDraw fog{}; ///< drawn over the frame's draws, or the first of them (fog_start)
     std::vector<SquareDraw> squares;
     std::vector<SpriteDraw> sprites;
     std::vector<LineDraw> lines;

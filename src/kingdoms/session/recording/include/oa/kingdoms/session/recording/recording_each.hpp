@@ -4,6 +4,9 @@
 // The call that keeps each record's bytes alive for the caller's function.
 #pragma once
 
+#include "oa/kingdoms/session/recording.hpp"
+
+#include <filesystem>
 #include <type_traits>
 
 namespace oa::kingdoms::session::recording {

@@ -258,11 +258,11 @@ void the_menu_marks_share_the_help_line() {
         (void)overlay.hover(x, y);
         return overlay.help_text(menu.help_text());
     };
-    OA_CHECK(hover(28, 406) == "Play Total Annihilation");
-    OA_CHECK(hover(49, 383).empty());
-    OA_CHECK(hover(564, 82) == "Library");
-    OA_CHECK(hover(588, 82).empty());
-    OA_CHECK(hover(612, 82) == "Open Annihilation settings");
+    OA_CHECK(hover(36, 444) == "Play Total Annihilation");
+    OA_CHECK(hover(59, 419).empty());
+    OA_CHECK(hover(544, 36) == "Library");
+    OA_CHECK(hover(574, 36).empty());
+    OA_CHECK(hover(604, 36) == "Open Annihilation settings");
     OA_CHECK(hover(87, 432) == "Exit to the system");
     settings::set_switch_hooks({});
 }
@@ -309,7 +309,7 @@ void prompts_return_to_the_menu() {
     OA_CHECK(!overlay.take_folder_request());
     // The switch prompt following a notice must still be centred and
     // must not treat Play as another request to open a folder.
-    OA_CHECK(overlay.touch(28, 406));
+    OA_CHECK(overlay.touch(36, 444));
     OA_CHECK(std::string_view(overlay.screen().id) == "oa_confirm_switch");
     const auto& prompt = overlay.controls();
     OA_CHECK(prompt.controls.size() == 3 && !prompt.items.empty());
@@ -383,7 +383,7 @@ void settings_sections_on_both_menus() {
         overlay.window = {{{640, 480}, {800, 600}}, {{640, 480}}};
         overlay.open_menu(menu);
         OA_CHECK(!overlay.escape_opens_menu());
-        OA_CHECK(overlay.touch(612, 82));
+        OA_CHECK(overlay.touch(604, 36));
         OA_CHECK(!overlay.escape_opens_menu());
         const auto control = [&](const std::string& name) {
             for (const auto& c : overlay.controls().controls)
@@ -509,7 +509,7 @@ void settings_sections_on_both_menus() {
         OA_CHECK(overlay.display().sync);
         OA_CHECK(overlay.display().framed);
         OA_CHECK(overlay.display().scaling == oa::ui::engine_settings::MenuScaling::whole_steps);
-        (void)overlay.hover(612, 82);
+        (void)overlay.hover(604, 36);
         OA_CHECK(overlay.help_text() == "Einstellungen");
         languages::set_interface_language(nullptr, languages::english());
         const auto changed = prefs::load(profile);

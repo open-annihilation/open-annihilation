@@ -6,7 +6,6 @@
 #include "oa/ui/settings/settings.hpp"
 #include "oa/ui/settings/profile.hpp"
 
-#include "oa/base/sha256.hpp"
 #include "oa/formats/fnt.hpp"
 #include "oa/platform/preferences.hpp"
 #include "oa/test/check.hpp"
@@ -83,7 +82,7 @@ void require_screen(const std::string& text, const Screen& screen) {
         OA_CHECK(control.height >= oa::ui::settings::minimum_target);
         require_key(text, control.label_key);
         if (control.drawn_width > 0) {
-            OA_CHECK(control.drawn_width == 32 || control.drawn_width == 24);
+            OA_CHECK(control.drawn_width == 48 || control.drawn_width == 32);
             OA_CHECK(control.drawn_height == control.drawn_width);
         }
     }
@@ -123,26 +122,26 @@ void test_menus(const std::string& text) {
     const Screen menu = oa::ui::settings::open_menu("mainmenu", both);
     require_screen(text, menu);
     OA_CHECK(std::strcmp(menu.exit_caption, "Exit to the system") == 0);
-    require_at(menu, "game-switch", 6, 384, 44, 44);
-    require_at(menu, "library", 542, 60, 44, 44);
-    require_at(menu, "settings", 590, 60, 44, 44);
+    require_at(menu, "game-switch", 12, 420, 48, 48);
+    require_at(menu, "library", 520, 12, 48, 48);
+    require_at(menu, "settings", 580, 12, 48, 48);
     for (const auto& control : menu.controls)
-        OA_CHECK(control.drawn_width == 32 && control.drawn_height == 32);
+        OA_CHECK(control.drawn_width == 48 && control.drawn_height == 48);
     Screen touch = menu;
     using oa::ui::settings::press_touch;
-    for (int y = 380; y < 384; ++y)
-        for (int x = 6; x < 50; ++x)
+    for (int y = 416; y < 420; ++y)
+        for (int x = 12; x < 60; ++x)
             OA_CHECK(press_touch(touch, x, y) == Action::none);
-    for (int y = 60; y < 104; ++y)
-        for (int x = 586; x < 590; ++x)
+    for (int y = 12; y < 60; ++y)
+        for (int x = 568; x < 580; ++x)
             OA_CHECK(press_touch(touch, x, y) == Action::none);
-    OA_CHECK(press_touch(touch, 6, 384) == Action::confirm_switch);
-    OA_CHECK(press_touch(touch, 49, 427) == Action::confirm_switch);
-    OA_CHECK(press_touch(touch, 49, 428) == Action::none);
-    OA_CHECK(press_touch(touch, 542, 60) == Action::open_library);
-    OA_CHECK(press_touch(touch, 585, 103) == Action::open_library);
-    OA_CHECK(press_touch(touch, 590, 60) == Action::open_settings);
-    OA_CHECK(press_touch(touch, 633, 103) == Action::open_settings);
+    OA_CHECK(press_touch(touch, 12, 420) == Action::confirm_switch);
+    OA_CHECK(press_touch(touch, 59, 467) == Action::confirm_switch);
+    OA_CHECK(press_touch(touch, 59, 468) == Action::none);
+    OA_CHECK(press_touch(touch, 520, 12) == Action::open_library);
+    OA_CHECK(press_touch(touch, 567, 59) == Action::open_library);
+    OA_CHECK(press_touch(touch, 580, 12) == Action::open_settings);
+    OA_CHECK(press_touch(touch, 627, 59) == Action::open_settings);
     OA_CHECK(press_touch(touch, 590, 378) == Action::none);
 
     const Screen mirror = oa::ui::settings::open_menu("oa_ta_main_menu", both);
@@ -172,12 +171,15 @@ void test_menus(const std::string& text) {
     require_screen(text, f2);
     const auto* f2_settings = find_control(f2, "settings");
     OA_CHECK(find_control(f2, "game-switch") == nullptr);
-    OA_CHECK(f2_settings != nullptr && f2_settings->drawn_width == 24);
-    OA_CHECK(f2_settings->x == 392 && f2_settings->y == 204 && f2_settings->width == 44);
+    OA_CHECK(f2_settings != nullptr && f2_settings->drawn_width == 48);
+    require_at(f2, "settings", 70, 188, 48, 48);
     Screen f2_touch = f2;
-    OA_CHECK(oa::ui::settings::press_touch(f2_touch, 395, 205) == Action::open_settings);
+    OA_CHECK(oa::ui::settings::press_touch(f2_touch, 71, 189) == Action::open_settings);
+    // Nothing is left beside Resume.
+    OA_CHECK(oa::ui::settings::press_touch(f2_touch, 414, 226) == Action::none);
     require_screen(text, oa::ui::settings::open_menu("f2menuskirmish", match));
     require_screen(text, oa::ui::settings::open_menu("f2menumultiplayer", match));
+    require_screen(text, oa::ui::settings::open_menu("oa_f2menu_replay", match));
     const Screen hidden = oa::ui::settings::open_menu("mainmenu", match);
     OA_CHECK(find_control(hidden, "game-switch") == nullptr);
 }
@@ -185,16 +187,17 @@ void test_menus(const std::string& text) {
 void test_targets() {
     OpenRequest both;
     both.both_installed = true;
-    for (const char* menu : {"f2menusingleplayer", "f2menuskirmish", "f2menumultiplayer"}) {
+    for (const char* menu :
+         {"f2menusingleplayer", "f2menuskirmish", "f2menumultiplayer", "oa_f2menu_replay"}) {
         const Screen f2 = oa::ui::settings::open_menu(menu, both);
         const auto* settings_button = find_control(f2, "settings");
         OA_CHECK(settings_button != nullptr);
         if (settings_button != nullptr) {
-            OA_CHECK(settings_button->x == 392);
-            OA_CHECK(settings_button->y == 204);
-            OA_CHECK(settings_button->drawn_width == 24);
-            OA_CHECK(settings_button->width == 44);
-            OA_CHECK(settings_button->height == 44);
+            OA_CHECK(settings_button->x == 70);
+            OA_CHECK(settings_button->y == 188);
+            OA_CHECK(settings_button->drawn_width == 48);
+            OA_CHECK(settings_button->width == 48);
+            OA_CHECK(settings_button->height == 48);
         }
     }
 
@@ -252,59 +255,176 @@ void test_targets() {
     OA_CHECK(oa::ui::settings::press_pad(pad_step, PadButton::cancel) == Action::cancel);
 }
 
-/// Draw with the same fixed glyphs on every machine, including a machine
-/// without either game's fonts. Keep the entire margin and panel corners.
-void check_picture(const Screen& screen, std::string_view expected) {
-    namespace renderer = oa::ui::frontend_renderer;
+/// A picture that is one colour, clear in its top left corner, as the shipped
+/// icons are clear in theirs.
+struct TestIcons {
+    static constexpr uint32_t side = 48;
+    std::vector<uint8_t> library = one_colour(200, 40, 30);
+    std::vector<uint8_t> settings = one_colour(30, 60, 210);
+
+    static std::vector<uint8_t> one_colour(uint8_t red, uint8_t green, uint8_t blue) {
+        std::vector<uint8_t> pixels;
+        for (uint32_t at = 0; at < side * side; ++at)
+            pixels.insert(pixels.end(), {red, green, blue, uint8_t{255}});
+        for (uint32_t y = 0; y < 8; ++y)
+            for (uint32_t x = 0; x < 8; ++x)
+                pixels[(y * side + x) * 4 + 3] = 0;
+        return pixels;
+    }
+
+    oa::ui::frontend_renderer::RgbaPicture picture(bool of_library) const {
+        return {side, side, of_library ? library : settings};
+    }
+
+    oa::ui::settings::MarkIcons hooks() {
+        return {this, [](void* context, bool of_library, int32_t drawn) {
+                    OA_CHECK(drawn == 48 || drawn == 32);
+                    return static_cast<TestIcons*>(context)->picture(of_library);
+                }};
+    }
+};
+
+/// Every menu draws the shared menu icon button, on both games' main menus
+/// and on the pause menus, with the state and the count it is in.
+void test_pictures() {
     namespace kit = oa::ui::kit;
-    renderer::TextFont font;
+    using namespace oa::ui::settings;
+    TestIcons icons;
+    // The same fixed glyphs on every machine, with or without a game's fonts.
+    oa::ui::frontend_renderer::TextFont font;
     font.font.nominal_height = 8;
-    font.ink[1] = static_cast<uint16_t>(renderer::blend_opaque);
-    for (auto& glyph : font.font.glyphs) {
+    font.ink[1] = static_cast<uint16_t>(oa::ui::frontend_renderer::blend_opaque);
+    for (auto& glyph : font.font.glyphs)
         glyph = oa::formats::fnt::Glyph{
             4, 8, 0, 0, std::vector<uint8_t>(32, 1), std::vector<uint8_t>(32, 1)
         };
-    }
     const kit::Fonts fonts{font, font, {}, {}};
-    renderer::Surface surface;
-    surface.width = 640;
-    // Leave two rows below the canvas to catch any spill from the picker.
-    surface.height = 482;
-    surface.rgb.resize(surface.width * surface.height * 3U);
-    const kit::Canvas canvas{&surface, {0, 0, 1, {}}, &fonts, {}};
-    oa::ui::settings::draw_screen(screen, canvas);
-    const auto hex = oa::base::sha256::to_hex(oa::base::sha256::digest_of(surface.rgb));
-    const std::string digest(hex.begin(), hex.end());
-    if (digest != expected)
-        std::fprintf(stderr, "%s picture %s\n", screen.id, digest.c_str());
-    OA_CHECK(digest == expected);
+    const auto check = [&](const char* name, int focus, bool held) {
+        Screen menu = open_menu(name, {.both_installed = true});
+        menu.focus = focus;
+        menu.mark_held = held;
+        menu.library_mark = {.corner = kit::OaButtonCorner::count, .count = 7};
+        oa::ui::frontend_renderer::Surface drawn;
+        drawn.width = 640;
+        drawn.height = 480;
+        drawn.rgb.resize(640 * 480 * 3, 90);
+        auto expected = drawn;
+        draw_screen(menu, {&drawn, {0, 0, 1, {}}, &fonts, {}}, icons.hooks());
+        for (int index = 0; index < menu.control_count; ++index) {
+            const auto& control = menu.controls[index];
+            const int side = control.drawn_width;
+            const kit::Point at{
+                control.x + (control.width - side) / 2, control.y + (control.height - side) / 2
+            };
+            kit::Canvas canvas =
+                kit::placed_at(kit::Canvas{&expected, {0, 0, 1, {}}, &fonts, {}}, at);
+            const auto state = index != focus ? kit::OaButtonState::idle
+                               : held         ? kit::OaButtonState::pressed
+                                              : kit::OaButtonState::hovered;
+            const std::string_view id(control.id);
+            if (id == "game-switch") {
+                draw_game_switch(
+                    canvas,
+                    {0, 0, side, side},
+                    state,
+                    std::string_view(name) == "oa_ta_main_menu" ? "TA:K" : "TA"
+                );
+                continue;
+            }
+            const bool library = id == "library";
+            canvas.icon = icons.picture(library);
+            kit::draw_menu_icon_button(
+                canvas, side, state, false, library ? menu.library_mark : kit::OaButtonMark{}
+            );
+        }
+        if (drawn.rgb != expected.rgb)
+            std::fprintf(stderr, "%s focus %d held %d is drawn otherwise\n", name, focus, held);
+        OA_CHECK(drawn.rgb == expected.rgb);
+        OA_CHECK(std::ranges::any_of(drawn.rgb, [](uint8_t level) { return level != 90; }));
+    };
+    for (const char* name : {"mainmenu", "mainmenu1", "oa_ta_main_menu"})
+        for (int focus = -1; focus < 3; ++focus)
+            check(name, focus, false);
+    for (const char* name :
+         {"f2menusingleplayer", "f2menuskirmish", "f2menumultiplayer", "oa_f2menu_replay"}) {
+        check(name, -1, false);
+        check(name, 0, false);
+        check(name, 0, true);
+    }
 }
 
-void test_pictures() {
+/// The overlay hands the host each mark's own alpha, so a clear corner leaves
+/// the menu there, and draws a mark a large battle moved past the menus' size.
+void test_overlay_marks() {
     using namespace oa::ui::settings;
-    check_picture(
-        open_menu("mainmenu", {.both_installed = true}),
-        "05424dcf1f0266070ee402f877cde0eb3ec2351b81971aa5f6e854f290872472"
-    );
+
+    struct Seen {
+        int left{10000}, top{10000}, right{}, bottom{};
+        bool corner{}, clear{};
+    };
+
+    const auto look = [](const Overlay& overlay) {
+        Seen seen;
+        overlay.draw(
+            &seen, [](void* context, int x, int y, uint8_t, uint8_t, uint8_t, uint8_t alpha) {
+                auto& in = *static_cast<Seen*>(context);
+                in.clear = in.clear || alpha == 0;
+                in.left = std::min(in.left, x);
+                in.top = std::min(in.top, y);
+                in.right = std::max(in.right, x);
+                in.bottom = std::max(in.bottom, y);
+                in.corner = in.corner || (x == 370 && y == 488);
+            }
+        );
+        return seen;
+    };
+    TestIcons icons;
+    Overlay overlay;
+    overlay.icons = icons.hooks();
+    overlay.open_menu("f2menuskirmish", {1280, 960}, {300, 300});
+    const Seen moved = look(overlay);
+    OA_CHECK(moved.right == 370 + 47 && moved.bottom == 488 + 47);
+    OA_CHECK(!moved.corner && !moved.clear);
 }
 
-// The same mark opens the Library on the Total Annihilation main menu.
-// It keeps its full size and position there, without the inset next to Resume.
-void test_library_mark() {
-    namespace kit = oa::ui::kit;
-    auto menu = oa::ui::settings::open_menu("oa_ta_main_menu", {});
-    menu.focus = -1;
-    oa::ui::frontend_renderer::Surface actual;
-    actual.width = 640;
-    actual.height = 480;
-    actual.rgb.resize(640 * 480 * 3);
-    auto expected = actual;
-    const kit::Fonts fonts{};
-    const kit::Canvas canvas{&actual, {0, 0, 1, {}}, &fonts, {}};
-    const kit::Canvas reference{&expected, {0, 0, 1, {}}, &fonts, {}};
-    oa::ui::settings::draw_screen(menu, canvas);
-    kit::draw_oa_button(kit::placed_at(reference, {596, 384}), 32, kit::OaButtonState::idle);
-    OA_CHECK(actual.rgb == expected.rgb);
+/// The Library button counts the packages the player added, and counts them
+/// again as the Library closes.
+void test_package_count() {
+    using namespace oa::ui::settings;
+
+    struct Shelf {
+        int packages{1};
+    } shelf;
+
+    SwitchHooks hooks;
+    hooks.request.playing = GameShown::kingdoms;
+    hooks.context = &shelf;
+    Overlay overlay;
+    set_switch_hooks(hooks);
+    overlay.open_menu("mainmenu");
+    OA_CHECK(overlay.screen().library_mark.corner == oa::ui::kit::OaButtonCorner::none);
+    hooks.read_packages = [](void* context, oa::ui::library::Inputs& inputs) {
+        inputs.installed.clear();
+        for (int at = 0; at < static_cast<Shelf*>(context)->packages; ++at) {
+            oa::ui::library::Installed mod;
+            mod.kind = oa::ui::library::Kind::mod;
+            mod.key = "mod" + std::to_string(at);
+            mod.supported_games = {"kingdoms"};
+            inputs.installed.push_back(mod);
+        }
+    };
+    set_switch_hooks(hooks);
+    overlay.open_menu("mainmenu");
+    OA_CHECK(overlay.screen().library_mark.corner == oa::ui::kit::OaButtonCorner::count);
+    OA_CHECK(overlay.screen().library_mark.count == 1);
+    shelf.packages = 3;
+    OA_CHECK(overlay.touch(544, 36));
+    OA_CHECK(std::string_view(overlay.screen().id) == "oa_library");
+    OA_CHECK(overlay.key(Key::escape));
+    OA_CHECK(!overlay.modal() && overlay.screen().library_mark.count == 3);
+    overlay.open_menu("f2menuskirmish");
+    OA_CHECK(overlay.screen().library_mark.corner == oa::ui::kit::OaButtonCorner::none);
+    set_switch_hooks({});
 }
 
 void test_refusals() {
@@ -339,19 +459,19 @@ void test_overlay() {
     OA_CHECK(overlay.viewport().x == 640 && overlay.viewport().y == 480);
     OA_CHECK(!overlay.modal());
     int marked = 0;
-    overlay.draw(&marked, [](void* count, int x, int y, uint8_t, uint8_t, uint8_t) {
+    overlay.draw(&marked, [](void* count, int x, int y, uint8_t, uint8_t, uint8_t, uint8_t) {
         OA_CHECK(x >= 0 && x < 640 && y >= 0 && y < 480);
         ++*static_cast<int*>(count);
     });
     OA_CHECK(marked > 0);
     OA_CHECK(overlay.screen().focus == -1);
     OA_CHECK(!overlay.key(Key::enter));
-    OA_CHECK(overlay.hover(6, 384) && overlay.screen().focus == 0);
-    OA_CHECK(!overlay.hover(49, 427));
-    OA_CHECK(overlay.hover(50, 427) && overlay.screen().focus == -1);
-    OA_CHECK(!overlay.touch(50, 427));
-    OA_CHECK(!overlay.touch(6, 383));
-    OA_CHECK(!overlay.touch(5, 384));
+    OA_CHECK(overlay.hover(12, 420) && overlay.screen().focus == 0);
+    OA_CHECK(!overlay.hover(59, 467));
+    OA_CHECK(overlay.hover(60, 467) && overlay.screen().focus == -1);
+    OA_CHECK(!overlay.touch(60, 467));
+    OA_CHECK(!overlay.touch(12, 419));
+    OA_CHECK(!overlay.touch(11, 420));
     for (const auto* name : {"mainmenu", "mainmenu1"}) {
         overlay.open_menu(name);
         oa::ui::kit::Interaction focus;
@@ -380,11 +500,11 @@ void test_overlay() {
         OA_CHECK(overlay.key(Key::right) && overlay.screen().focus == 0);
         OA_CHECK(overlay.pad(PadButton::left) && overlay.screen().focus == 2);
         OA_CHECK(overlay.key(Key::left) && overlay.screen().focus == 1);
-        OA_CHECK(overlay.touch(6, 384));
+        OA_CHECK(overlay.touch(12, 420));
         OA_CHECK(std::string_view(overlay.screen().id) == "oa_confirm_switch");
         OA_CHECK(overlay.key(Key::enter) && !overlay.switching());
         OA_CHECK(!overlay.modal() && overlay.screen().focus == 0);
-        OA_CHECK(overlay.touch(49, 427));
+        OA_CHECK(overlay.touch(59, 467));
         OA_CHECK(overlay.key(Key::escape) && !overlay.switching());
     }
     OA_CHECK(switches == 0);
@@ -394,16 +514,16 @@ void test_overlay() {
     overlay.open_menu("f2menuskirmish", {640, 480}, {-20, 66});
     const auto& shifted = overlay.screen();
     OA_CHECK(shifted.control_count == 1);
-    OA_CHECK(shifted.controls[0].x == 372 && shifted.controls[0].y == 270);
+    OA_CHECK(shifted.controls[0].x == 50 && shifted.controls[0].y == 254);
     OA_CHECK(shifted.controls[1].x == 0 && shifted.controls[1].y == 0);
     overlay.open_menu("f2menuskirmish");
     OA_CHECK(overlay.handle(Action::open_settings));
     OA_CHECK(std::string_view(overlay.screen().id) == "oa_settings");
     OA_CHECK(overlay.key(Key::escape));
     OA_CHECK(std::string_view(overlay.screen().id) == "f2menuskirmish");
-    OA_CHECK(overlay.touch(392, 204));
+    OA_CHECK(overlay.touch(70, 188));
     OA_CHECK(!overlay.modal());
-    OA_CHECK(overlay.release(392, 204));
+    OA_CHECK(overlay.release(70, 188));
     OA_CHECK(std::string_view(overlay.screen().id) == "oa_settings");
     OA_CHECK(overlay.touch(361, 212));
     OA_CHECK(!overlay.switching() && switches == 1);
@@ -414,10 +534,10 @@ void test_overlay() {
     overlay.open_menu("mainmenu");
     OA_CHECK(overlay.screen().control_count == 2);
     OA_CHECK(overlay.pad(PadButton::right) && overlay.help_text() == "Library");
-    OA_CHECK(overlay.touch(633, 103));
+    OA_CHECK(overlay.touch(627, 59));
     OA_CHECK(std::string_view(overlay.screen().id) == "oa_settings");
     OA_CHECK(overlay.key(Key::escape));
-    OA_CHECK(overlay.touch(542, 60));
+    OA_CHECK(overlay.touch(520, 12));
     OA_CHECK(std::string_view(overlay.screen().id) == "oa_library");
     OA_CHECK(overlay.key(Key::tab));
     OA_CHECK(overlay.key(Key::enter));
@@ -579,7 +699,8 @@ void clear_environment(const char* name) {
 #endif
 }
 
-/// Opening the Library reads its packages once. Play now asks the hook and reads again.
+/// The menu reads the packages for its count, and opening the Library reads
+/// them again. Play now asks the hook and reads again.
 /// With no hooks the package tabs stay hidden, and a shipped run prints no Library lines.
 void test_library_hooks() {
     using namespace oa::ui::settings;
@@ -593,7 +714,7 @@ void test_library_hooks() {
     const bool opened = overlay.handle(Action::open_library);
     std::cout.rdbuf(previous);
     OA_CHECK(opened);
-    OA_CHECK(probe.reads == 1);
+    OA_CHECK(probe.reads == 2);
     OA_CHECK(captured.str().find("Library mods") == std::string::npos);
     OA_CHECK(captured.str().find("Library library.tab") == std::string::npos);
     OA_CHECK(named_control(overlay.controls(), "library.tab.mods") != nullptr);
@@ -602,7 +723,7 @@ void test_library_hooks() {
     OA_CHECK(press_named(overlay, "library.action.play-now"));
     OA_CHECK(probe.calls == 1);
     OA_CHECK(probe.action == oa::ui::library::Action::play_now);
-    OA_CHECK(probe.reads == 2);
+    OA_CHECK(probe.reads == 3);
 
     set_switch_hooks({});
     Overlay games_only;
@@ -1388,7 +1509,8 @@ int main(int argc, char** argv) {
     test_menus(text);
     test_targets();
     test_pictures();
-    test_library_mark();
+    test_overlay_marks();
+    test_package_count();
     test_refusals();
     test_overlay();
     test_library_hooks();

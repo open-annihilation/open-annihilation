@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-# The game switch's screens: the Games section and the medallions,
+# The game switch's screens: the Games section and the OA buttons,
 # with no SDL (settings.hpp). Choose a game is the picker.
 add_library(oa-ui-settings src/settings.cpp src/draw.cpp src/settings_dialog.cpp src/profile.cpp)
 add_library(oa::ui::settings ALIAS oa-ui-settings)
@@ -23,7 +23,7 @@ if(BUILD_TESTING)
 
   add_executable(oa-ui-settings-test tests/settings_test.cpp)
   target_link_libraries(oa-ui-settings-test PRIVATE oa-ui-settings oa-ui-settings-pointer
-    oa-test-support oa-ui-kit oa-ui-engine-settings oa-platform-preferences oa-base-sha256)
+    oa-test-support oa-ui-kit oa-ui-engine-settings oa-platform-preferences)
   add_test(NAME ui-settings COMMAND oa-ui-settings-test
     ${CMAKE_SOURCE_DIR}/languages/interface.tdf)
 endif()

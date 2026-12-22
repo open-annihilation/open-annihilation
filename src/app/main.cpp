@@ -2114,7 +2114,10 @@ struct GameLibrary {
         if (self.active_options == nullptr)
             return;
         (void)content::fill_library_packages(
-            inputs, resolved_user_folder(*self.active_options), self.played_mod
+            inputs,
+            resolved_user_folder(*self.active_options),
+            self.played_mod,
+            self.folder(self.playing)
         );
     }
 

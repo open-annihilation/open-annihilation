@@ -1,7 +1,11 @@
 # Choosing a game
 
-The first choice uses the neutral kit tones. Menu medallions use their
-game’s tones and have hit targets at least 44 points on a side.
+The first choice uses the neutral kit tones. The buttons on the
+menus are the shared menu icon buttons (`kit::draw_menu_icon_button`), at the
+places of `engine_settings::menu_places`, and have hit targets at least 44
+points on a side. `draw_game_switch` draws the one that starts the other game.
+The host hands the icons over with `MarkIcons`, since this module cannot reach
+the files embedded in the program.
 
 The Kingdoms overlay hosts the shared [Library](../library/README.md)
 on Games. Both menu hosts read the same four rows and route presses to

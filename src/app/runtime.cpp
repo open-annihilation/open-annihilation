@@ -940,6 +940,10 @@ std::optional<int> Runtime::begin_run() {
             flush_preferences();
             return 0;
         }
+        if (options_.check_shader_install) {
+            check_shader_install();
+            return 0;
+        }
         if (options_.check_challenge) {
             check_challenge();
             flush_preferences();

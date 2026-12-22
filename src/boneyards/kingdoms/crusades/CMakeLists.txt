@@ -3,16 +3,39 @@
 
 # The shared campaign Kingdoms players join together: the Darien territory
 # map, its pictures and painted map, the crests, and the service's answers.
-add_library(oa-boneyards-kingdoms-crusades src/crusades.cpp src/movies.cpp)
+add_library(oa-boneyards-kingdoms-crusades src/crusades.cpp src/markers.cpp src/movies.cpp)
 add_library(oa::boneyards::kingdoms_crusades ALIAS oa-boneyards-kingdoms-crusades)
 target_include_directories(oa-boneyards-kingdoms-crusades PUBLIC include)
 target_link_libraries(oa-boneyards-kingdoms-crusades
   PUBLIC oa-boneyards-screens oa-kingdoms-ui-screens-multiplayer-dialogue
-  PRIVATE oa-formats-fnt oa-formats-gaf oa-formats-hpi oa-formats-png oa-platform-shims
+  PRIVATE oa-base-rand15 oa-ui-label-table oa-formats-fnt oa-formats-gaf oa-formats-hpi oa-formats-png oa-platform-shims
     oa-options oa::boneyards::rover_detail oa-kingdoms-present-palette)
 target_compile_features(oa-boneyards-kingdoms-crusades PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
+  add_executable(oa-boneyards-kingdoms-crusades-markers-test tests/markers_test.cpp)
+  target_link_libraries(oa-boneyards-kingdoms-crusades-markers-test PRIVATE
+    oa-boneyards-kingdoms-ui-screens-by-meta oa-formats-gui oa-test-support oa-options)
+  add_test(NAME boneyards-kingdoms-crusades-markers COMMAND oa-boneyards-kingdoms-crusades-markers-test)
+
+  add_executable(oa-boneyards-kingdoms-crusades-marker-data-test tests/marker_data_test.cpp)
+  target_link_libraries(oa-boneyards-kingdoms-crusades-marker-data-test PRIVATE
+    oa-boneyards-kingdoms-crusades oa-base-rand15 oa-test-support oa-options)
+  add_test(NAME boneyards-kingdoms-crusades-marker-pictures COMMAND oa-boneyards-kingdoms-crusades-marker-data-test)
+
+  if(TARGET oa-game)
+    find_package(Python3 COMPONENTS Interpreter QUIET)
+    if(Python3_Interpreter_FOUND)
+      oa_add_kingdoms_native_check(native-kingdoms-warroom-crusades-markers
+        ${Python3_EXECUTABLE}
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_crusades_markers.py"
+        --game $<TARGET_FILE:oa-game>)
+      if(TEST native-kingdoms-warroom-crusades-markers)
+        set_tests_properties(native-kingdoms-warroom-crusades-markers PROPERTIES TIMEOUT 180)
+      endif()
+    endif()
+  endif()
+
   add_executable(oa-boneyards-kingdoms-crusades-test tests/crusades_test.cpp)
   target_link_libraries(oa-boneyards-kingdoms-crusades-test PRIVATE oa-boneyards-kingdoms-crusades oa-formats-png oa-test-support oa-options)
   add_test(NAME boneyards-kingdoms-crusades COMMAND oa-boneyards-kingdoms-crusades-test)

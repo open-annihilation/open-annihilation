@@ -219,11 +219,14 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
          event.kind == MenuEvent::Kind::release)) {
         runtime.battle_x = event.x;
         runtime.battle_y = event.y;
-        if (battle_menu_open(*runtime.battle))
+        if (battle_menu_open(*runtime.battle) && !runtime.options_dialog)
             track_menu_pointer(*runtime.battle, event.x, event.y, event.focused);
     }
     if (runtime.chooser)
         return !event.right && chooser_event(runtime, event);
+    // The game's own Options covers the battle menu it was opened from.
+    if (runtime.showing_battle && runtime.options_dialog)
+        return !event.right && take_options_dialog(runtime, event);
     const bool pad = event.kind == MenuEvent::Kind::pad && !event.released;
     const bool pause = (key && event.key == menu_keys::f2) ||
                        (pad && event.key == static_cast<int32_t>(Button::start));
@@ -283,8 +286,13 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
                 open_chooser(runtime, action == BattleAction::save ? "SaveGame" : "LoadGame");
                 return true;
             }
-            if (action == BattleAction::settings)
-                return runtime.overlay.handle(settings::Action::open_settings);
+            if (action == BattleAction::options) {
+                // An installation without the dialog still has Settings.
+                if (!has_installed_options(runtime))
+                    return runtime.overlay.handle(settings::Action::open_settings);
+                open_installed_options(runtime);
+                return true;
+            }
             if (action == BattleAction::confirm_exit) {
                 runtime.paused = std::make_unique<PausedBattle>(runtime);
                 return open_panel(
@@ -821,8 +829,8 @@ bool deliver_playback_input(Runtime& runtime) {
             runtime.failed = true;
             return false;
         }
-        // Resume clears the menu inside the key handler. Exit and the OA
-        // square leave a choice for the dialog that follows.
+        // Resume clears the menu inside the key handler. Exit and Options
+        // leave a choice for the dialog that follows.
         if (runtime.menu) {
             const auto choice = runtime.menu->take_choice();
             const auto action = runtime.menu->take_action();

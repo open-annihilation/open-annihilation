@@ -17,6 +17,7 @@ Target `oa-boneyards-kingdoms-crusades`, header `oa/boneyards/kingdoms_crusades.
 
 - `load_crusades_data` loads the definition, the allegiance pictures, the crest pictures, the side shields, the frame of the map window and the capture scale's mask from an installation and paints the map.
 - `apply_answer` takes one answer or event of the Crusades service into the data. New owners repaint the map; the crest numbers of a recon or history answer are painted.
+- `map_markers` in `kingdoms_crusades_markers.hpp` places the fires, capture bars, strategic points, territory names and selection. The small map shows up to five active contests in descending order of activity. Ties keep map order in lists of up to sixteen. Longer lists can move tied territories across fifth place.
 - `opening_territory` chooses the territory the map opens on.
 - `load_darien_definition` reads the definition through the shared record reader; `find_territory` and `territory_id_less` locate and order territories.
 - `paint_territory_map` and `fill_territory` paint the map; `picture_colour16` converts a palette colour to its 16-bit colour. `joined_runs` finds the pixels joined to a point, for the fill and for the console's tint.
@@ -26,6 +27,9 @@ Target `oa-boneyards-kingdoms-crusades`, header `oa/boneyards/kingdoms_crusades.
 
 ## Tests
 
+- `boneyards-kingdoms-crusades-markers` checks the two map scales, partial clips, animation, drawing order and both keys against recorded cases.
+- `boneyards-kingdoms-crusades-marker-pictures` checks the fire speeds, the five busiest contests and clipped sprite colours.
+- `native-kingdoms-warroom-crusades-markers` checks both maps in the running console through three presses of `~` and checks the flash outside the selection picture.
 - `boneyards-kingdoms-crusades`: recorded cases (`tests/crusades_cases.hpp`) of the contest and momentum lines, the map's races, the activity and crest texts, the war's events, the map's fill and a crest's layer; the definition reader and the painted owner colours on a made-up installation; and what each answer leaves in the map.
 - `boneyards-kingdoms-crusades-movies`: recorded cases of the lines, shields, veil and flash drawing and of the fill marks' restore.
 - `boneyards-kingdoms-crusades-movies-files`: the replay files, the playback and the small maps.

@@ -1088,7 +1088,8 @@ void Runtime::check_library() {
         kit::OaButtonMark mark = EngineSettingsMenuHost::library_mark(*this);
         mark.dot = false;
         oa::ui::frontend_renderer::RgbaPicture picture;
-        if (const WindowIcon* square_icon = oa_layer().front_buttons().icon_for(true, square.width))
+        if (const WindowIcon* square_icon =
+                oa_layer().front_buttons().icons.icon_for(true, square.width))
             picture = {square_icon->width, square_icon->height, square_icon->pixels};
         kit::draw_menu_icon_button(
             {&plain, {square.x, square.y, 1}, fonts, picture},

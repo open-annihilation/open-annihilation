@@ -1,0 +1,266 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+#include "oa/kingdoms/present/scene/frame.hpp"
+
+#include "device_state.hpp"
+#include "oa/base/game_math.hpp"
+#include "oa/kingdoms/present/output.hpp"
+#include "oa/kingdoms/present/palette.hpp"
+
+#include <limits>
+
+namespace oa::kingdoms::present::scene {
+namespace {
+
+using base::game_math::truncate_low32;
+using oa::present::scene::Draw;
+using oa::present::scene::DrawKind;
+using oa::present::scene::LineDraw;
+using oa::present::scene::SpriteDraw;
+using oa::present::scene::SquareDraw;
+
+constexpr uint32_t mark_bit = 1u << 31;
+constexpr int32_t fixed_bits = 16;
+
+/// Appends one draw of a list and its place in the frame's order.
+template <class Item>
+void append(KingdomsFrame& frame, DrawKind kind, std::vector<Item>& list, const Item& item) {
+    frame.draws.push_back({kind, static_cast<uint32_t>(list.size())});
+    list.push_back(item);
+}
+
+/// Reduces a vertex's colour to the device's bits, as the player sees them.
+oa::present::scene::Rgb ink(uint32_t colour) noexcept {
+    return widen_sample(
+        palette::pack_sample(
+            static_cast<uint8_t>(colour >> 16),
+            static_cast<uint8_t>(colour >> 8),
+            static_cast<uint8_t>(colour)
+        )
+    );
+}
+
+void record_point(KingdomsFrame& frame, const core::HandlerVertex& vertex) {
+    const auto& clip = frame.view.clip;
+    const double x = vertex.x;
+    const double y = vertex.y;
+    const bool inside = x >= clip.left && x < clip.right && y >= clip.top && y < clip.bottom;
+    if (!inside || !(vertex.colour & mark_bit))
+        return;
+    const auto left = truncate_low32(x);
+    const auto top = truncate_low32(y);
+    append(
+        frame,
+        DrawKind::pixel_square,
+        frame.squares,
+        SquareDraw{left, top, left + 1, top + 1, ink(vertex.colour), true}
+    );
+}
+
+/// A line takes the colour of the end it arrives at.
+void record_line(
+    KingdomsFrame& frame, const core::HandlerVertex& from, const core::HandlerVertex& to
+) {
+    append(
+        frame,
+        DrawKind::line,
+        frame.lines,
+        LineDraw{
+            truncate_low32(from.x),
+            truncate_low32(from.y),
+            truncate_low32(to.x),
+            truncate_low32(to.y),
+            ink(to.colour),
+            (to.colour & mark_bit) != 0
+        }
+    );
+}
+
+/// Turns map pixels into the shared record's 16.16 with 32-bit wrap.
+int32_t fixed(int32_t pixels) noexcept {
+    return static_cast<int32_t>(static_cast<uint32_t>(pixels) << fixed_bits);
+}
+
+/// What the walk of one picture needs at each of its leaves.
+struct SpriteWalk {
+    KingdomsFrame& frame;
+    const SpriteRequest& request;
+    core::SoftwareBackend& backend;
+    const DevicePictures& pictures;
+    KingdomsDrawHolder holder{0, 0, 1};
+    oa_ref32 fan{}; ///< the texture bound for a picture drawn as a fan
+
+    static SpriteWalk& of(void* context) { return *static_cast<SpriteWalk*>(context); }
+
+    /// Records the leaf whose texture is about to be drawn.
+    /// @param texture its texture
+    /// @param colour the corners' colour, whose highest byte is the fade
+    /// @param mixes the device's blend state applies to it
+    void leaf(oa_ref32 texture, uint32_t colour, bool mixes) {
+        const auto& picture = pictures.leaf(pictures.context, texture);
+        const auto& state = backend.record;
+        const bool weighted = mixes && state.weighted_blend;
+        const bool half = mixes && !weighted && state.blend_enabled;
+        const bool stands =
+            mixes && ((request.elevation && !half && !weighted) || (request.attached && half));
+        SpriteDraw draw{};
+        draw.frame = picture.frame;
+        draw.packed = picture.packed;
+        draw.use = picture.use;
+        draw.key = reinterpret_cast<uintptr_t>(&picture);
+        draw.place = {request.at.x, request.at.y};
+        draw.terrain_decal = !stands;
+        if (weighted)
+            draw.opacity = static_cast<uint8_t>(colour >> 24);
+        if (request.elevation) {
+            const auto height = *request.elevation;
+            draw.world_position = oa::present::scene::FixedPoint{
+                fixed(request.at.x + frame.view.camera_x),
+                fixed(height),
+                fixed(request.at.y + frame.view.camera_y + (height >> 1))
+            };
+        }
+        if (stands && request.label)
+            frame.labels.push_back(static_cast<uint32_t>(frame.sprites.size()));
+        append(frame, half ? DrawKind::blended_sprite : DrawKind::sprite, frame.sprites, draw);
+    }
+};
+
+} // namespace
+
+oa::present::scene::Rgb widen_sample(uint16_t sample) noexcept {
+    const auto shown = output::display_rgb565(sample);
+    return {
+        static_cast<uint8_t>(shown >> 16),
+        static_cast<uint8_t>(shown >> 8),
+        static_cast<uint8_t>(shown)
+    };
+}
+
+uint16_t pack_colour(const oa::present::scene::Rgb& colour, bool marked) noexcept {
+    return marked ? palette::pack_opaque(colour[0], colour[1], colour[2])
+                  : palette::pack_sample(colour[0], colour[1], colour[2]);
+}
+
+void clear_frame(KingdomsFrame& frame) noexcept {
+    frame.draws.clear();
+    frame.squares.clear();
+    frame.sprites.clear();
+    frame.lines.clear();
+    frame.ground.clear();
+    frame.layers.clear();
+    frame.shroud.clear();
+    frame.labels.clear();
+    frame.fog_start = std::numeric_limits<std::size_t>::max();
+}
+
+void fill_view(
+    KingdomsFrame& frame,
+    const KingdomsGame& game,
+    int32_t width,
+    int32_t height,
+    const oa::present::scene::FrameArea& clip
+) noexcept {
+    oa::present::scene::View view{};
+    view.camera_x = game.view_x;
+    view.camera_y = game.view_y;
+    view.width = width;
+    view.height = height;
+    view.clip = clip;
+    view.shown_map = {
+        -game.view_x, -game.view_y, game.screen_div_x - game.view_x, game.screen_div_y - game.view_y
+    };
+    view.sea_level = static_cast<int32_t>(game.sea_level);
+    frame.view = view;
+    frame.shown_map_width = game.screen_div_x;
+    frame.shown_map_height = game.screen_div_y;
+}
+
+void record_lines(
+    KingdomsFrame& frame, int32_t primitive, std::span<const core::HandlerVertex> vertices
+) {
+    constexpr int32_t points = 1;
+    constexpr int32_t pairs = 2;
+    constexpr int32_t strip = 3;
+    switch (primitive) {
+    case points:
+        for (const auto& vertex : vertices)
+            record_point(frame, vertex);
+        break;
+    case pairs:
+        for (std::size_t i = 1; i < vertices.size(); i += 2)
+            record_line(frame, vertices[i - 1], vertices[i]);
+        break;
+    case strip:
+        for (std::size_t i = 1; i < vertices.size(); ++i)
+            record_line(frame, vertices[i - 1], vertices[i]);
+        break;
+    default:
+        break;
+    }
+}
+
+void record_quad(
+    KingdomsFrame& frame,
+    QuadList list,
+    oa_ref32 texture,
+    const core::HandlerQuad& quad,
+    const KingdomsSoftwareBackend& record
+) {
+    DeviceQuad entry{};
+    entry.vertices = quad;
+    entry.texture = texture;
+    entry.blend = record.blend_enabled;
+    entry.weighted = record.weighted_blend;
+    entry.keyed = record.key_enabled;
+    entry.index_key = record.index_key;
+    entry.sample_key = record.sample_key;
+    switch (list) {
+    case QuadList::ground:
+        frame.ground.push_back(entry);
+        break;
+    case QuadList::layers:
+        append(frame, DrawKind::commit, frame.layers, entry);
+        break;
+    case QuadList::shroud:
+        if (frame.shroud.empty())
+            frame.fog_start = frame.draws.size();
+        frame.shroud.push_back(entry);
+        break;
+    }
+}
+
+void record_sprite(
+    KingdomsFrame& frame,
+    const core::Picture& picture,
+    const SpriteRequest& request,
+    core::SoftwareBackend& backend,
+    const DevicePictures& pictures
+) {
+    SpriteWalk walk{frame, request, backend, pictures};
+    auto scene = device_scene<SpriteWalk>(walk);
+    scene.draw.bind = [](void* context, oa_ref32, int32_t stage, oa_ref32 value) {
+        constexpr int32_t texture_stage = 1;
+        if (stage == texture_stage)
+            SpriteWalk::of(context).fan = value;
+    };
+    scene.draw.lines =
+        [](void* context, oa_ref32, int32_t, std::span<const core::HandlerVertex> corners) {
+            auto& current = SpriteWalk::of(context);
+            current.leaf(current.fan, corners.front().colour, false);
+        };
+    scene.draw.blit_sprite =
+        [](void* context, oa_ref32, oa_ref32 texture, const core::HandlerQuad& quad) {
+            SpriteWalk::of(context).leaf(texture, quad.front().colour, true);
+        };
+    core::ui_hud_draw_scene_node(
+        scene, picture, request.at, request.shadow, request.fade, request.alpha
+    );
+}
+
+const LeafPicture& leaf_of(const SpriteDraw& sprite) noexcept {
+    return *reinterpret_cast<const LeafPicture*>(static_cast<uintptr_t>(sprite.key));
+}
+
+} // namespace oa::kingdoms::present::scene

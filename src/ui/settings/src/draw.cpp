@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The medallions over a menu.
+// The OA buttons over a menu.
 #include "oa/ui/settings/settings.hpp"
 
 #include "settings_dialog.hpp"
@@ -9,7 +9,10 @@
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/ui/kit/components.hpp"
 
+#include <algorithm>
+#include <cstdint>
 #include <stdexcept>
+#include <string_view>
 
 namespace oa::ui::settings {
 namespace {
@@ -20,95 +23,61 @@ using namespace kit;
 constexpr int width = 640;
 constexpr int height = 480;
 
-void label(const Canvas& canvas, const Rect& area, std::string_view text, Colour colour) {
-    box_text(canvas, FontRole::regular, text, area, Align::centre, colour);
-}
-
-/// Paints the parchment face, chased rim and ink of a menu medallion.
-void medallion(const Canvas& canvas, const Control& control, bool selected) {
-    constexpr int side = 32;
-    constexpr paint::Rgba ink{53, 29, 10, 255};
-    constexpr paint::Rgba gold{205, 145, 47, 255};
-    constexpr paint::Rgba light{255, 234, 147, 255};
-    constexpr paint::Rgba parchment{243, 210, 142, 255};
-    constexpr paint::Spot centre{16, 16};
-    constexpr float pen = 2;
-    const int x = control.x + (control.width - side) / 2;
-    const int y = control.y + (control.height - side) / 2;
-    auto face = paint::make_canvas(side, side);
-    paint::Painter painter(face);
-    painter.fill_circle(centre, 16, ink);
-    painter.fill_circle(centre, 15, gold);
-    painter.fill_circle({15.5F, 15}, 14, light);
-    painter.fill_circle(centre, 13.5F, ink);
-    painter.fill_circle(centre, 12.5F, selected ? light : parchment);
-    const auto stroke = [&](paint::Spot a, paint::Spot b) { painter.stroke_line(a, b, pen, ink); };
-    if (control.action == Action::open_library) {
-        // Two bound volumes and a third leaning against them.
-        painter.outline_rect({8, 10, 5, 13}, 2, ink);
-        painter.outline_rect({12, 8, 5, 15}, 2, ink);
-        stroke({19, 10}, {23, 21});
-        stroke({10, 14}, {11, 14});
-        stroke({14, 18}, {15, 18});
-    } else if (control.action == Action::open_settings) {
-        constexpr std::array<paint::Spot, 8> teeth{
-            {{16, 7},
-             {22.4F, 9.6F},
-             {25, 16},
-             {22.4F, 22.4F},
-             {16, 25},
-             {9.6F, 22.4F},
-             {7, 16},
-             {9.6F, 9.6F}}
-        };
-        for (auto tip : teeth)
-            painter.stroke_line(centre, tip, 3.5F, ink);
-        painter.fill_circle(centre, 7.6F, ink);
-        painter.fill_circle(centre, 5.4F, selected ? light : parchment);
-        painter.outline_circle(centre, 3, pen, ink);
-    } else {
-        stroke({8, 12}, {23, 12});
-        stroke({19, 8}, {23, 12});
-        stroke({19, 16}, {23, 12});
-        stroke({9, 20}, {24, 20});
-        stroke({13, 16}, {9, 20});
-        stroke({13, 24}, {9, 20});
-    }
-    if (selected) {
-        constexpr int rim = 4;
-        const Rect halo{x - rim, y - rim, side + 2 * rim, side + 2 * rim};
-        fill_round_rect(canvas, halo, halo.width / 2, {255, 224, 89});
-        outline_round_rect(canvas, halo, halo.width / 2, colour::text);
-    }
-    draw_picture(canvas, {x, y, side, side}, {side, side, face.rgba});
-}
-
-void mark(const Canvas& canvas, const Control& control, bool selected, bool held) {
+/// Draws one OA button: the Library's or Settings' shipped picture, or the
+/// disc that starts the other game.
+///
+/// @param canvas the menu's canvas
+/// @param control the button
+/// @param state how it looks
+/// @param screen the menu it stands on
+/// @param icons the shipped pictures
+void draw_mark(
+    const Canvas& canvas,
+    const Control& control,
+    OaButtonState state,
+    const Screen& screen,
+    const MarkIcons& icons
+) {
     const int side = control.drawn_width;
-    const bool settings = control.action == Action::open_settings;
-    constexpr int pause_inset = 2;
-    const int x = control.x + (control.width - side) / 2 + (settings ? pause_inset : 0);
-    const int y = control.y + (control.height - side) / 2;
-    if (settings || std::string_view(control.id) == "library")
-        draw_oa_button(
-            placed_at(canvas, {x, y}),
-            side,
-            !selected ? OaButtonState::idle
-            : held    ? OaButtonState::pressed
-                      : OaButtonState::hovered
+    Canvas placed = placed_at(
+        canvas, {control.x + (control.width - side) / 2, control.y + (control.height - side) / 2}
+    );
+    const std::string_view name(control.id);
+    const bool library = name == "library";
+    if (!library && name != "settings") {
+        draw_game_switch(
+            placed, {0, 0, side, side}, state, screen.kingdoms_main_menu ? "TA" : "TA:K"
         );
-    else {
-        fill_round_rect(canvas, {x, y, side, side}, side / 2, colour::accent);
-        label(canvas, {x, y, side, side}, "TA", colour::on_accent);
+        return;
     }
-    if (selected && !settings) {
-        fill_rect(canvas, {100, 434, 440, 32}, colour::band);
-        label(canvas, {100, 434, 440, 32}, interface_text(control.label_key), colour::text);
-    }
+    // The count's badge is 11 points high at every size, and the dialogs' fonts
+    // would not fit it. Without them the smooth canvas draws the count in the
+    // small size, as the other game's enlarged buttons do.
+    if (placed.smooth.painter)
+        placed.fonts = nullptr;
+    if (icons.read)
+        placed.icon = icons.read(icons.context, library, side);
+    draw_menu_icon_button(
+        placed, side, state, false, library ? screen.library_mark : OaButtonMark{}
+    );
 }
 } // namespace
 
-void draw_screen(const Screen& screen, const kit::Canvas& canvas) {
+void draw_game_switch(
+    const kit::Canvas& canvas,
+    const kit::Rect& face,
+    kit::OaButtonState state,
+    std::string_view name
+) {
+    const auto fill = state == OaButtonState::pressed   ? colour::accent_held
+                      : state == OaButtonState::hovered ? colour::accent_light
+                                                        : colour::accent;
+    fill_round_rect(canvas, face, face.width / 2, fill);
+    if (!name.empty())
+        box_text(canvas, FontRole::regular, name, face, Align::centre, colour::on_accent);
+}
+
+void draw_screen(const Screen& screen, const kit::Canvas& canvas, const MarkIcons& icons) {
     if (!screen.id)
         return;
     if (!targets_fit(screen))
@@ -117,22 +86,20 @@ void draw_screen(const Screen& screen, const kit::Canvas& canvas) {
         const auto& control = screen.controls[index];
         const Rect rect{control.x, control.y, control.width, control.height};
         const bool selected = index == screen.focus;
-        if (screen.kingdoms_main_menu) {
-            medallion(canvas, control, selected);
+        if (control.drawn_width) {
+            const auto state = !selected          ? OaButtonState::idle
+                               : screen.mark_held ? OaButtonState::pressed
+                                                  : OaButtonState::hovered;
+            draw_mark(canvas, control, state, screen, icons);
             continue;
         }
-        if (control.drawn_width)
-            mark(canvas, control, selected, screen.mark_held);
-        else {
-            ButtonLook look;
-            look.caption = interface_text(control.label_key);
-            look.style =
-                control.action == Action::cancel ? ButtonStyle::plain : ButtonStyle::accent;
-            look.enabled = control.action != Action::none;
-            look.hovered = selected;
-            draw_button(canvas, rect, look);
-        }
-        if (selected && control.action != Action::open_settings)
+        ButtonLook look;
+        look.caption = interface_text(control.label_key);
+        look.style = control.action == Action::cancel ? ButtonStyle::plain : ButtonStyle::accent;
+        look.enabled = control.action != Action::none;
+        look.hovered = selected;
+        draw_button(canvas, rect, look);
+        if (selected)
             outline_rect(
                 canvas,
                 {control.x - 2, control.y - 2, control.width + 4, control.height + 4},
@@ -163,14 +130,25 @@ paint::Canvas Overlay::draw_dialog() const {
     return pixels;
 }
 
-void Overlay::draw(void* context, void (*pixel)(void*, int, int, uint8_t, uint8_t, uint8_t)) const {
+void Overlay::draw(
+    void* context, void (*pixel)(void*, int, int, uint8_t, uint8_t, uint8_t, uint8_t)
+) const {
     paint::Canvas pixels;
     kit::Point at{};
-    if (dialog_open()) {
+    const bool dialog = dialog_open();
+    if (dialog) {
         pixels = draw_dialog();
         at = {place_.x, place_.y};
     } else {
-        pixels = paint::make_canvas(width, height);
+        // A battle larger than the installed menus moves its panel past their edges.
+        int right = width;
+        int bottom = height;
+        for (int index = 0; index < screen_.control_count; ++index) {
+            const auto& control = screen_.controls[index];
+            right = std::max(right, control.x + control.width);
+            bottom = std::max(bottom, control.y + control.height);
+        }
+        pixels = paint::make_canvas(right, bottom);
         paint::Painter painter(pixels);
         kit::Fonts fonts;
         fonts.modern = fonts_.get();
@@ -179,15 +157,21 @@ void Overlay::draw(void* context, void (*pixel)(void*, int, int, uint8_t, uint8_
         canvas.fonts = &fonts;
         canvas.smooth.painter = &painter;
         canvas.smooth.fonts = fonts.modern;
-        draw_screen(screen_, canvas);
+        draw_screen(screen_, canvas, icons);
     }
     const auto& rgba = pixels.rgba;
     std::size_t offset = 0;
     for (int y = 0; y < pixels.height; ++y)
         for (int x = 0; x < pixels.width; ++x, offset += 4)
-            if (rgba.at(offset + 3))
+            if (const uint8_t alpha = rgba.at(offset + 3))
                 pixel(
-                    context, at.x + x, at.y + y, rgba[offset], rgba[offset + 1], rgba[offset + 2]
+                    context,
+                    at.x + x,
+                    at.y + y,
+                    rgba[offset],
+                    rgba[offset + 1],
+                    rgba[offset + 2],
+                    dialog ? uint8_t{255} : alpha
                 );
 }
 } // namespace oa::ui::settings

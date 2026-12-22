@@ -18,8 +18,8 @@ namespace {
 /// References to the one display holder resolve within this match.
 constexpr oa_ref32 holder_slot = 1;
 constexpr oa_ref32 input_slot = 1;
-/// Palette entries use only the low fifteen bits. A skipped texel must be distinct from black.
-constexpr uint16_t uncovered = 0x8000;
+using present::scene::QuadList;
+using present::scene::uncovered_sample;
 
 MatchSoftware& screen(void* context) {
     return *static_cast<MatchSoftware*>(context);
@@ -32,10 +32,17 @@ MatchSoftware& display(void* context, oa_ref32 device) {
     return active;
 }
 
-void draw_quad(MatchSoftware& active, oa_ref32 texture, const KingdomsDrawVertex* corners) {
+void draw_quad(
+    MatchSoftware& active, oa_ref32 texture, const KingdomsDrawVertex* corners, QuadList list
+) {
     present::core::HandlerQuad quad;
     std::copy_n(corners, quad.size(), quad.begin());
-    active.submit(texture, quad);
+    active.submit(texture, quad, list);
+}
+
+/// Names a texture's picture in a recorded frame.
+void keep_leaf(MatchSoftware& active, const MatchSoftware::AnimationFrame& loaded) {
+    active.leaves.insert_or_assign(loaded.binding.handle, &loaded.leaf);
 }
 
 } // namespace
@@ -165,35 +172,59 @@ void MatchSoftware::upload_animation(const formats::gaf::Sequence& sequence, boo
         loaded.picture = frame_header(cel);
         loaded.picture.encoding = argb4444 ? fan : keyed;
         loaded.picture.after_child_draw_mode = pixels.refer(pixels.context, &binding);
+        constexpr uint8_t copied = 255;
+        loaded.packed = {
+            reinterpret_cast<const uint16_t*>(cel.pixels.data()),
+            cel.width,
+            cel.height,
+            cel.origin_x,
+            cel.origin_y,
+            argb4444 && loaded.picture.child_draw_mode != copied,
+            argb4444 ? oa::present::scene::PackedFormat::argb4444
+                     : oa::present::scene::PackedFormat::argb1555
+        };
+        // These colours are the picture's own, so no palette is read for them.
+        loaded.leaf = {&loaded.picture, nullptr, &loaded.packed, oa::present::PictureUse::effect};
+        keep_leaf(*this, loaded);
     }
     leave();
 }
 
-const present::core::Picture&
-MatchSoftware::bind_indexed(const formats::gaf::Frame& cel, const uint16_t* ramp) {
+const present::core::Picture& MatchSoftware::bind_indexed(
+    const formats::gaf::Frame& cel, std::optional<oa::present::PictureUse> use
+) {
+    if (const auto known = animations.find(&cel); known != animations.end())
+        return known->second.picture;
     const auto& pixels = backend.hooks.pixels;
-    if (!ramp || !pixels.refer || cel.layers.size() != cel.layer_count)
+    const auto colours = use && profile && profile->colours
+                             ? profile->colours(profile->context, *use, 0).palette
+                             : std::span<const uint8_t>{};
+    if (colours.size() != formats::palette_sets::palette_bytes || !pixels.refer ||
+        cel.layers.size() != cel.layer_count)
         ui::hud::not_implemented("indexed animation material");
-    auto [entry, fresh] = animations.try_emplace(&cel);
-    auto& loaded = entry->second;
-    if (!fresh)
-        return loaded.picture;
+    auto& loaded = animations[&cel];
     auto& picture = loaded.picture;
     picture = frame_header(cel);
     if (!cel.layers.empty()) {
         loaded.children.reserve(cel.layers.size());
         for (const auto& child : cel.layers)
-            loaded.children.push_back(pixels.refer(pixels.context, &bind_indexed(child, ramp)));
+            loaded.children.push_back(pixels.refer(pixels.context, &bind_indexed(child, use)));
         picture.data = pixels.refer(pixels.context, loaded.children.data());
         return picture;
     }
     const auto size = static_cast<std::size_t>(cel.width) * cel.height;
     if (!size || cel.pixels.size() != size || cel.coverage.size() != size)
         ui::hud::not_implemented("decoded animation plane");
+    auto rendered = formats::gaf::render_normal(cel);
+    if (!rendered.frame)
+        ui::hud::not_implemented("decoded animation picture");
+    loaded.rendered = std::move(*rendered.frame);
+    present::palette::Ramp ramp;
+    present::palette::pack_ramp(colours.first<formats::palette_sets::palette_bytes>(), ramp);
     // In compressed rows even the key index can occur as a covered literal.
     loaded.samples.resize(size);
     for (std::size_t i = 0; i < size; ++i)
-        loaded.samples[i] = cel.coverage[i] ? ramp[cel.pixels[i]] : uncovered;
+        loaded.samples[i] = cel.coverage[i] ? ramp.samples[cel.pixels[i]] : uncovered_sample;
     auto& binding = loaded.binding;
     binding.width = cel.width;
     binding.height = cel.height;
@@ -205,24 +236,27 @@ MatchSoftware::bind_indexed(const formats::gaf::Frame& cel, const uint16_t* ramp
     constexpr uint8_t bound_picture = 3;
     picture.encoding = bound_picture;
     picture.after_child_draw_mode = pixels.refer(pixels.context, &binding);
+    loaded.leaf = {&picture, &loaded.rendered, nullptr, *use};
+    keep_leaf(*this, loaded);
     return picture;
 }
 
 void MatchSoftware::draw_animation(
     const formats::gaf::Frame& cel,
-    present::core::PicturePoint at,
-    uint8_t shadow,
-    int32_t fade,
-    uint32_t alpha,
-    std::optional<int32_t> elevation,
-    const uint16_t* ramp
+    const present::scene::SpriteRequest& request,
+    std::optional<oa::present::PictureUse> use
 ) {
     // Truecolour frames are uploaded at load time. Bind the decoded indexed
     // plane just once, when it first enters the scene.
     auto entry = animations.find(&cel);
     if (entry == animations.end()) {
-        bind_indexed(cel, ramp);
+        bind_indexed(cel, use);
         entry = animations.find(&cel);
+    }
+    const auto& picture = entry->second.picture;
+    if (recording) {
+        present::scene::record_sprite(world, picture, request, backend, device_pictures());
+        return;
     }
     present::core::ScenePictures scene{};
     scene.draw = drawing();
@@ -233,14 +267,12 @@ void MatchSoftware::draw_animation(
     const auto saved_key = record.sample_key;
     const bool indexed = !entry->second.samples.empty() || !entry->second.children.empty();
     if (indexed)
-        record.sample_key = uncovered;
-    const auto start = world.size();
-    present::core::ui_hud_draw_scene_node(scene, entry->second.picture, at, shadow, fade, alpha);
+        record.sample_key = uncovered_sample;
+    present::core::ui_hud_draw_scene_node(
+        scene, picture, request.at, request.shadow, request.fade, request.alpha
+    );
     if (indexed)
         record.sample_key = saved_key;
-
-    if (elevation)
-        anchor_picture(start, at.y, *elevation);
 }
 
 void MatchSoftware::draw_message_logo(
@@ -252,14 +284,14 @@ void MatchSoftware::draw_message_logo(
 ) {
     hooks.draw = drawing();
     const auto saved_key = record.sample_key;
-    record.sample_key = uncovered;
+    record.sample_key = uncovered_sample;
     ui::hud::ui_hud_draw_message_logo(game, seat, x, y, hooks);
     record.sample_key = saved_key;
 }
 
 void MatchSoftware::anchor_picture(std::size_t start, int32_t foot, int32_t elevation) {
     // Blended layers, including the shadow of a shot, stay on the ground.
-    for (auto& command : std::span(world).subspan(start)) {
+    for (auto& command : std::span(world.layers).subspan(start)) {
         if (command.texture && command.keyed && !command.blend) {
             command.upright = true;
             command.foot = foot;
@@ -345,7 +377,9 @@ present::core::HandlerDrawHooks MatchSoftware::drawing() {
         );
     };
     draw.release_surface = [](void* context, oa_ref32 device, oa_ref32& handle) {
-        display(context, device).backend.release_surface(handle);
+        auto& active = display(context, device);
+        active.replay();
+        active.backend.release_surface(handle);
     };
     draw.blit_sprite = [](void* context,
                           oa_ref32 device,
@@ -364,11 +398,11 @@ present::core::HandlerDrawHooks MatchSoftware::drawing() {
                     int32_t primitive,
                     std::span<const KingdomsDrawVertex> vertices) {
         auto& active = display(context, device);
-        if (active.recording && !vertices.empty()) {
-            auto& batch = active.world.emplace_back();
-            batch.primitive = primitive;
-            batch.lines.assign(vertices.begin(), vertices.end());
-        } else
+        constexpr int32_t points = 1;
+        if (active.recording)
+            present::scene::record_lines(active.world, primitive, vertices);
+        // A card's picture leaves points to the desktop layer over it.
+        if (!active.recording || (active.for_card && primitive == points))
             active.backend.draw_batch(primitive, vertices, static_cast<int32_t>(vertices.size()));
     };
     return draw;
@@ -415,10 +449,11 @@ ui::hud::DragHooks selection_drawing(ui::hud::BattleView& view) {
                     std::span<const present::core::HandlerVertex> vertices) {
         const auto& h = static_cast<ui::hud::BattleView*>(context)->hooks;
         // The pointer band belongs to the desktop. The selection rings stay on the ground.
-        display(h.context, device)
-            .backend.draw_batch(
-                static_cast<int32_t>(kind), vertices, static_cast<int32_t>(vertices.size())
-            );
+        auto& active = display(h.context, device);
+        active.replay();
+        active.backend.draw_batch(
+            static_cast<int32_t>(kind), vertices, static_cast<int32_t>(vertices.size())
+        );
     };
     return draw;
 }
@@ -470,6 +505,7 @@ void MatchSoftware::bind_view(
     std::span<const uint16_t> ids,
     present::core::PictureRect area
 ) {
+    game = &view.game;
     view.display.width = frame.width();
     view.display.height = frame.height();
     view.terrain_x = area.x1;
@@ -508,10 +544,20 @@ void MatchSoftware::bind_view(
         screen(context).leave();
     };
     h.clip = [](void* context, oa_ref32 device, const sim::orders::CommandRect& rect) {
-        display(context, device).frame.set_clip(rect.left, rect.top, rect.right, rect.bottom);
+        auto& active = display(context, device);
+        auto& frame = active.frame;
+        frame.set_clip(rect.left, rect.top, rect.right, rect.bottom);
+        present::scene::fill_view(
+            active.world,
+            *active.game,
+            frame.width(),
+            frame.height(),
+            {frame.clip_left(), frame.clip_top(), frame.clip_right(), frame.clip_bottom()}
+        );
     };
     h.reset = [](void* context, oa_ref32 device) {
         auto& active = display(context, device);
+        active.replay();
         active.recording = false;
         if (const auto drawn = std::exchange(active.world_drawn, nullptr))
             drawn(active.owner);
@@ -529,9 +575,9 @@ void MatchSoftware::bind_view(
                 std::span<const KingdomsDrawVertex, 4> corners,
                 const KingdomsUnit* unit) {
         auto& active = display(context, device);
-        draw_quad(active, texture, corners.data());
+        draw_quad(active, texture, corners.data(), QuadList::layers);
         if (active.recording && unit)
-            active.world.back().anchor =
+            active.world.layers.back().anchor =
                 KingdomsPoint{unit->pos_x >> 16, unit->pos_y >> 16, unit->pos_z >> 16};
     };
     h.lines = draw.lines;
@@ -558,14 +604,13 @@ void MatchSoftware::bind_view(
         return present::core::SoftwareBackend::query_value(query);
     };
     ground.draw_textured = [](void* context, int32_t texture, const KingdomsDrawVertex* corners) {
-        draw_quad(screen(context), static_cast<oa_ref32>(texture), corners);
+        draw_quad(screen(context), static_cast<oa_ref32>(texture), corners, QuadList::ground);
     };
     ground.end_scene = [](void* context) {
         auto& active = screen(context);
         active.leave();
         active.terrain_holder = nullptr;
-        if (active.recording)
-            active.terrain_end = active.world.size();
+        active.replay();
     };
 }
 

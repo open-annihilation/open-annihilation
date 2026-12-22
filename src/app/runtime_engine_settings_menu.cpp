@@ -16,6 +16,7 @@
 #include "oa/app/runtime.hpp"
 #include "oa/ui/settings/settings.hpp"
 #include "oa/ui/engine_settings/dialog.hpp"
+#include "oa/ui/engine_settings/menu_places.hpp"
 #include "oa/ui/frontend_dialogs.hpp"
 #include "oa/ui/frontend_renderer/artless.hpp"
 #include "oa/ui/frontend_renderer/menu_buttons.hpp"
@@ -54,14 +55,14 @@ constexpr int16_t kButtonOverlayZ = -100;
 /// The sound Settings plays as it opens on the main menu.
 constexpr std::string_view kOpenSound = "Options";
 
-/// Returns the corner the pair sits in, as 0.8.14 put it on every menu: the
-/// bottom right, and the top right while an extension's overlay stands over
-/// the main menu's bottom rows. No mod's profile moves it.
+/// Places the buttons as 0.8.14 did on every menu: in the bottom corners,
+/// and in the top ones while an extension's overlay stands over the main
+/// menu's bottom rows. No mod's profile moves them.
 ///
 /// @param overlay_drawn an extension's overlay stands over the main menu
-/// @return the corner
-renderer::MenuCorner pair_corner(bool overlay_drawn) {
-    return renderer::menu_group_corner(renderer::MenuCorner::bottom_right, overlay_drawn);
+/// @return the places
+settings::MenuPlaces places(bool overlay_drawn) {
+    return settings::menu_places(overlay_drawn, overlay_drawn);
 }
 
 } // namespace
@@ -77,19 +78,15 @@ artless::SourceRect Runtime::EngineSettingsMenuHost::switch_rect(const Runtime& 
     const auto request = games::current_request();
     if (request.may_switch(games::GameShown::kingdoms) != games::SwitchRefusal::none)
         return {};
-    const auto left =
-        renderer::menu_group_corner(renderer::MenuCorner::bottom_left, runtime.main_menu_overlay_);
-    return renderer::menu_pair_places(left).library;
+    return places(runtime.main_menu_overlay_).game_switch;
 }
 
 artless::SourceRect Runtime::EngineSettingsMenuHost::button_rect(const Runtime& runtime) {
-    const renderer::MenuCorner corner = pair_corner(runtime.main_menu_overlay_);
-    return renderer::menu_pair_places(corner).library;
+    return places(runtime.main_menu_overlay_).library;
 }
 
 artless::SourceRect Runtime::EngineSettingsMenuHost::settings_button_rect(const Runtime& runtime) {
-    const renderer::MenuCorner corner = pair_corner(runtime.main_menu_overlay_);
-    return renderer::menu_pair_places(corner).settings;
+    return places(runtime.main_menu_overlay_).settings;
 }
 
 artless::RgbaPicture Runtime::EngineSettingsMenuHost::settings_icon(Runtime& runtime) {

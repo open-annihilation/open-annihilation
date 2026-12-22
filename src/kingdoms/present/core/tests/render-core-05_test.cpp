@@ -2,16 +2,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Indexed samples, strict polygon edges and the drawing requests of open paths,
-// table lines, rectangles and circles.
+// table lines, rectangles, circles and fitted text.
 #include "oa/kingdoms/present/core.hpp"
 #include "oa/kingdoms/present/palette.hpp"
+#include "oa/present/drawing/fnt.hpp"
 #include "oa/present/drawing/indexed.hpp"
 #include "oa/present/drawing/rings.hpp"
 #include "oa/test/check.hpp"
+#include "picture_cases.hpp"
 
 #include <algorithm>
 #include <array>
-#include <cstdio>
 #include <iterator>
 #include <vector>
 
@@ -3673,24 +3674,1052 @@ void check_outline_segments() {
     }
 }
 
-constexpr std::string_view k_names[] = {
-    "render_set_text_colours",
-    "render_measure_line",
-    "render_draw_text",
+// Reference cases, generated: set yyjhqqtmzg, 4 cases. Do not edit by hand.
+enum TextInksBuffer : int8_t { text_inks_display };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct TextInksRef {
+    int8_t buffer{};
+    int64_t offset{};
 };
+
+struct TextInksCase {
+    const char* name{};
+    int32_t ink{};
+    int32_t paper{};
+    int32_t display_foreground{};
+    int32_t display_background{};
+    uint32_t display_skip{};
+    /// Index into text_inks_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into text_inks_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr TextInksCase text_inks_cases[] = {
+    {"both", -1234, 402578618, 2018775604, 84281096, 2147549699u, 0, 8, 0, 1},
+    {"keep ink", -1, 0, 2018775604, 84281096, 2147549699u, 8, 4, 1, 1},
+    {"keep paper", 255, -1, 2018775604, 84281096, 2147549699u, 12, 4, 2, 1},
+    {"keep both", -1, -1, 2018775604, 84281096, 2147549699u, 16, 0, 3, 1},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct TextInksChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr TextInksChange text_inks_changes[] = {
+    {text_inks_display, 346, 0x2e},
+    {text_inks_display, 347, 0xfb},
+    {text_inks_display, 348, 0xff},
+    {text_inks_display, 349, 0xff},
+    {text_inks_display, 350, 0xba},
+    {text_inks_display, 351, 0xdc},
+    {text_inks_display, 352, 0xfe},
+    {text_inks_display, 353, 0x17},
+    {text_inks_display, 350, 0x00},
+    {text_inks_display, 351, 0x00},
+    {text_inks_display, 352, 0x00},
+    {text_inks_display, 353, 0x00},
+    {text_inks_display, 346, 0xff},
+    {text_inks_display, 347, 0x00},
+    {text_inks_display, 348, 0x00},
+    {text_inks_display, 349, 0x00},
+};
+
+enum TextInksCalled : uint8_t { text_inks_calls_display };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct TextInksCall {
+    TextInksCalled called{};
+    uint8_t argument_count{};
+    TextInksRef arguments[1]{};
+    TextInksRef result{};
+};
+
+inline constexpr TextInksCall text_inks_calls[] = {
+    {text_inks_calls_display, 0, {}, {text_inks_display, 0}},
+    {text_inks_calls_display, 0, {}, {text_inks_display, 0}},
+    {text_inks_calls_display, 0, {}, {text_inks_display, 0}},
+    {text_inks_calls_display, 0, {}, {text_inks_display, 0}},
+};
+// End of reference cases yyjhqqtmzg.
+
+// Reference cases, generated: set jnshtgnkmn, 11 cases. Do not edit by hand.
+enum LineWidthBuffer : int8_t { line_width_font, line_width_line };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct LineWidthRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct LineWidthCase {
+    const char* name{};
+    LineWidthRef face{};
+    LineWidthRef text{};
+    uint8_t font_bytes_in[16]{};
+    uint8_t line_codes[8]{};
+    int32_t result{};
+};
+
+inline constexpr LineWidthCase line_width_cases[] = {
+    {"no font",
+     {-1, 0},
+     {line_width_line, 0},
+     {2u, 0u, 0u, 65u, 10u, 0u, 12u, 0u, 0u, 0u, 3u, 172u, 2u, 144u, 0u, 0u},
+     {65u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     0},
+    {"no text",
+     {line_width_font, 0},
+     {-1, 0},
+     {2u, 0u, 0u, 65u, 10u, 0u, 12u, 0u, 0u, 0u, 3u, 172u, 2u, 144u, 0u, 0u},
+     {66u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     0},
+    {"empty",
+     {line_width_font, 0},
+     {line_width_line, 0},
+     {2u, 0u, 0u, 65u, 10u, 0u, 12u, 0u, 0u, 0u, 3u, 172u, 2u, 144u, 0u, 0u},
+     {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     0},
+    {"newline",
+     {line_width_font, 0},
+     {line_width_line, 0},
+     {2u, 0u, 0u, 65u, 10u, 0u, 12u, 0u, 0u, 0u, 3u, 172u, 2u, 144u, 0u, 0u},
+     {65u, 66u, 10u, 66u, 0u, 0u, 0u, 0u},
+     5},
+    {"below first",
+     {line_width_font, 0},
+     {line_width_line, 0},
+     {2u, 0u, 0u, 65u, 10u, 0u, 12u, 0u, 0u, 0u, 3u, 172u, 2u, 144u, 0u, 0u},
+     {64u, 66u, 65u, 0u, 0u, 0u, 0u, 0u},
+     5},
+    {"absent",
+     {line_width_font, 0},
+     {line_width_line, 0},
+     {2u, 0u, 0u, 65u, 10u, 0u, 12u, 0u, 0u, 0u, 3u, 172u, 2u, 144u, 0u, 0u},
+     {65u, 67u, 66u, 0u, 0u, 0u, 0u, 0u},
+     5},
+    {"unsigned codes",
+     {line_width_font, 0},
+     {line_width_line, 0},
+     {2u, 0u, 0u, 254u, 10u, 0u, 12u, 0u, 0u, 0u, 3u, 172u, 2u, 144u, 0u, 0u},
+     {254u, 255u, 253u, 0u, 0u, 0u, 0u, 0u},
+     5},
+    {"ends at zero",
+     {line_width_font, 0},
+     {line_width_line, 0},
+     {2u, 0u, 0u, 65u, 10u, 0u, 12u, 0u, 0u, 0u, 3u, 172u, 2u, 144u, 0u, 0u},
+     {66u, 0u, 65u, 65u, 0u, 0u, 0u, 0u},
+     2},
+    {"full label",
+     {line_width_font, 0},
+     {line_width_line, 0},
+     {2u, 0u, 0u, 65u, 10u, 0u, 12u, 0u, 0u, 0u, 3u, 172u, 2u, 144u, 0u, 0u},
+     {65u, 66u, 65u, 0u, 0u, 0u, 0u, 0u},
+     8},
+    {"first cut",
+     {line_width_font, 0},
+     {line_width_line, 0},
+     {2u, 0u, 0u, 65u, 10u, 0u, 12u, 0u, 0u, 0u, 3u, 172u, 2u, 144u, 0u, 0u},
+     {65u, 66u, 0u, 0u, 0u, 0u, 0u, 0u},
+     5},
+    {"second cut",
+     {line_width_font, 0},
+     {line_width_line, 0},
+     {2u, 0u, 0u, 65u, 10u, 0u, 12u, 0u, 0u, 0u, 3u, 172u, 2u, 144u, 0u, 0u},
+     {65u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     3},
+};
+// End of reference cases jnshtgnkmn.
+
+// Reference cases, generated: set hhqpwmpvzp, 17 cases. Do not edit by hand.
+enum PictureTextBuffer : int8_t {
+    picture_text_display,
+    picture_text_surface,
+    picture_text_out,
+    picture_text_font,
+    picture_text_line
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct PictureTextRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct PictureTextCase {
+    const char* name{};
+    PictureTextRef target{};
+    PictureTextRef text{};
+    int32_t x{};
+    int32_t y{};
+    int32_t limit{};
+    PictureTextRef display_active{};
+    int32_t display_use_active{};
+    PictureTextRef display_font_ref{};
+    int32_t display_foreground{};
+    int32_t display_background{};
+    uint32_t display_skip{};
+    int32_t surface_width{};
+    int32_t surface_height{};
+    int32_t surface_pitch{};
+    PictureTextRef surface_pixels{};
+    int32_t surface_clip[4]{};
+    uint8_t font_bytes_in[16]{};
+    uint8_t line_codes[8]{};
+    /// Index into picture_text_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into picture_text_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr PictureTextCase picture_text_cases[] = {
+    {"touches all four sides",
+     {picture_text_surface, 0},
+     {picture_text_line, 0},
+     2,
+     2,
+     -1,
+     {-1, 0},
+     0,
+     {picture_text_font, 0},
+     476,
+     564,
+     254u,
+     10,
+     8,
+     12,
+     {picture_text_out, 0},
+     {2, 2, 7, 4},
+     {2u, 0u, 0u, 65u, 10u, 0u, 12u, 0u, 0u, 0u, 3u, 172u, 2u, 144u, 0u, 0u},
+     {65u, 66u, 0u, 0u, 0u, 0u, 0u, 0u},
+     0,
+     10,
+     0,
+     2},
+    {"one left",
+     {picture_text_surface, 0},
+     {picture_text_line, 0},
+     1,
+     2,
+     -1,
+     {-1, 0},
+     0,
+     {picture_text_font, 0},
+     476,
+     564,
+     254u,
+     10,
+     8,
+     12,
+     {picture_text_out, 0},
+     {2, 2, 7, 4},
+     {2u, 0u, 0u, 65u, 10u, 0u, 12u, 0u, 0u, 0u, 3u, 172u, 2u, 144u, 0u, 0u},
+     {65u, 66u, 0u, 0u, 0u, 0u, 0u, 0u},
+     10,
+     0,
+     2,
+     2},
+    {"one right",
+     {picture_text_surface, 0},
+     {picture_text_line, 0},
+     3,
+     2,
+     -1,
+     {-1, 0},
+     0,
+     {picture_text_font, 0},
+     476,
+     564,
+     254u,
+     10,
+     8,
+     12,
+     {picture_text_out, 0},
+     {2, 2, 7, 4},
+     {2u, 0u, 0u, 65u, 10u, 0u, 12u, 0u, 0u, 0u, 3u, 172u, 2u, 144u, 0u, 0u},
+     {65u, 66u, 0u, 0u, 0u, 0u, 0u, 0u},
+     10,
+     0,
+     4,
+     2},
+    {"one above",
+     {picture_text_surface, 0},
+     {picture_text_line, 0},
+     2,
+     1,
+     -1,
+     {-1, 0},
+     0,
+     {picture_text_font, 0},
+     476,
+     564,
+     254u,
+     10,
+     8,
+     12,
+     {picture_text_out, 0},
+     {2, 2, 7, 4},
+     {2u, 0u, 0u, 65u, 10u, 0u, 12u, 0u, 0u, 0u, 3u, 172u, 2u, 144u, 0u, 0u},
+     {65u, 66u, 0u, 0u, 0u, 0u, 0u, 0u},
+     10,
+     0,
+     6,
+     2},
+    {"one below",
+     {picture_text_surface, 0},
+     {picture_text_line, 0},
+     2,
+     3,
+     -1,
+     {-1, 0},
+     0,
+     {picture_text_font, 0},
+     476,
+     564,
+     254u,
+     10,
+     8,
+     12,
+     {picture_text_out, 0},
+     {2, 2, 7, 4},
+     {2u, 0u, 0u, 65u, 10u, 0u, 12u, 0u, 0u, 0u, 3u, 172u, 2u, 144u, 0u, 0u},
+     {65u, 66u, 0u, 0u, 0u, 0u, 0u, 0u},
+     10,
+     0,
+     8,
+     2},
+    {"drop three trailing letters",
+     {picture_text_surface, 0},
+     {picture_text_line, 0},
+     2,
+     2,
+     5,
+     {-1, 0},
+     0,
+     {picture_text_font, 0},
+     476,
+     564,
+     254u,
+     10,
+     8,
+     12,
+     {picture_text_out, 0},
+     {2, 2, 7, 4},
+     {2u, 0u, 0u, 65u, 10u, 0u, 12u, 0u, 0u, 0u, 3u, 172u, 2u, 144u, 0u, 0u},
+     {65u, 66u, 66u, 65u, 65u, 0u, 0u, 0u},
+     10,
+     10,
+     10,
+     2},
+    {"exact limit",
+     {picture_text_surface, 0},
+     {picture_text_line, 0},
+     2,
+     2,
+     5,
+     {-1, 0},
+     0,
+     {picture_text_font, 0},
+     476,
+     564,
+     254u,
+     10,
+     8,
+     12,
+     {picture_text_out, 0},
+     {2, 2, 7, 4},
+     {2u, 0u, 0u, 65u, 10u, 0u, 12u, 0u, 0u, 0u, 3u, 172u, 2u, 144u, 0u, 0u},
+     {65u, 66u, 0u, 0u, 0u, 0u, 0u, 0u},
+     20,
+     10,
+     12,
+     2},
+    {"only first fits",
+     {picture_text_surface, 0},
+     {picture_text_line, 0},
+     2,
+     2,
+     4,
+     {-1, 0},
+     0,
+     {picture_text_font, 0},
+     476,
+     564,
+     254u,
+     10,
+     8,
+     12,
+     {picture_text_out, 0},
+     {2, 2, 5, 4},
+     {2u, 0u, 0u, 65u, 10u, 0u, 12u, 0u, 0u, 0u, 3u, 172u, 2u, 144u, 0u, 0u},
+     {65u, 66u, 0u, 0u, 0u, 0u, 0u, 0u},
+     30,
+     6,
+     14,
+     2},
+    {"none fit",
+     {picture_text_surface, 0},
+     {picture_text_line, 0},
+     2,
+     2,
+     0,
+     {-1, 0},
+     0,
+     {picture_text_font, 0},
+     476,
+     564,
+     254u,
+     10,
+     8,
+     12,
+     {picture_text_out, 0},
+     {2, 2, 7, 4},
+     {2u, 0u, 0u, 65u, 10u, 0u, 12u, 0u, 0u, 0u, 3u, 172u, 2u, 144u, 0u, 0u},
+     {65u, 66u, 0u, 0u, 0u, 0u, 0u, 0u},
+     36,
+     0,
+     16,
+     2},
+    {"unlimited outside",
+     {picture_text_surface, 0},
+     {picture_text_line, 0},
+     2,
+     2,
+     -1,
+     {-1, 0},
+     0,
+     {picture_text_font, 0},
+     476,
+     564,
+     254u,
+     10,
+     8,
+     12,
+     {picture_text_out, 0},
+     {2, 2, 7, 4},
+     {2u, 0u, 0u, 65u, 10u, 0u, 12u, 0u, 0u, 0u, 3u, 172u, 2u, 144u, 0u, 0u},
+     {65u, 66u, 65u, 0u, 0u, 0u, 0u, 0u},
+     36,
+     0,
+     18,
+     2},
+    {"first line",
+     {picture_text_surface, 0},
+     {picture_text_line, 0},
+     2,
+     2,
+     -1,
+     {-1, 0},
+     0,
+     {picture_text_font, 0},
+     476,
+     564,
+     254u,
+     10,
+     8,
+     12,
+     {picture_text_out, 0},
+     {2, 2, 7, 4},
+     {2u, 0u, 0u, 65u, 10u, 0u, 12u, 0u, 0u, 0u, 3u, 172u, 2u, 144u, 0u, 0u},
+     {65u, 10u, 66u, 0u, 0u, 0u, 0u, 0u},
+     36,
+     6,
+     20,
+     2},
+    {"skip missing",
+     {picture_text_surface, 0},
+     {picture_text_line, 0},
+     2,
+     2,
+     -1,
+     {-1, 0},
+     0,
+     {picture_text_font, 0},
+     476,
+     564,
+     254u,
+     10,
+     8,
+     12,
+     {picture_text_out, 0},
+     {2, 2, 7, 4},
+     {2u, 0u, 0u, 65u, 10u, 0u, 12u, 0u, 0u, 0u, 3u, 172u, 2u, 144u, 0u, 0u},
+     {64u, 65u, 67u, 66u, 0u, 0u, 0u, 0u},
+     42,
+     10,
+     22,
+     2},
+    {"active surface",
+     {-1, 0},
+     {picture_text_line, 0},
+     2,
+     2,
+     -1,
+     {picture_text_surface, 0},
+     -1,
+     {picture_text_font, 0},
+     476,
+     564,
+     308u,
+     10,
+     8,
+     12,
+     {picture_text_out, 0},
+     {2, 2, 7, 4},
+     {2u, 0u, 1u, 65u, 10u, 0u, 12u, 0u, 0u, 0u, 3u, 172u, 2u, 144u, 0u, 0u},
+     {65u, 66u, 0u, 0u, 0u, 0u, 0u, 0u},
+     52,
+     6,
+     24,
+     3},
+    {"active clipped",
+     {-1, 0},
+     {picture_text_line, 0},
+     3,
+     2,
+     -1,
+     {picture_text_surface, 0},
+     -1,
+     {picture_text_font, 0},
+     476,
+     564,
+     254u,
+     10,
+     8,
+     12,
+     {picture_text_out, 0},
+     {2, 2, 7, 4},
+     {2u, 0u, 0u, 65u, 10u, 0u, 12u, 0u, 0u, 0u, 3u, 172u, 2u, 144u, 0u, 0u},
+     {65u, 66u, 0u, 0u, 0u, 0u, 0u, 0u},
+     58,
+     0,
+     27,
+     3},
+    {"skip ink",
+     {picture_text_surface, 0},
+     {picture_text_line, 0},
+     2,
+     2,
+     -1,
+     {-1, 0},
+     0,
+     {picture_text_font, 0},
+     476,
+     564,
+     220u,
+     10,
+     8,
+     12,
+     {picture_text_out, 0},
+     {2, 2, 7, 4},
+     {2u, 0u, 255u, 65u, 10u, 0u, 12u, 0u, 0u, 0u, 3u, 172u, 2u, 144u, 0u, 0u},
+     {65u, 66u, 0u, 0u, 0u, 0u, 0u, 0u},
+     58,
+     4,
+     30,
+     2},
+    {"right wraps",
+     {picture_text_surface, 0},
+     {picture_text_line, 0},
+     2147483646,
+     2,
+     -1,
+     {-1, 0},
+     0,
+     {picture_text_font, 0},
+     476,
+     564,
+     254u,
+     10,
+     8,
+     12,
+     {picture_text_out, 0},
+     {0, 0, 2147483647, 6},
+     {2u, 0u, 0u, 65u, 10u, 0u, 12u, 0u, 0u, 0u, 3u, 172u, 2u, 144u, 0u, 0u},
+     {65u, 66u, 0u, 0u, 0u, 0u, 0u, 0u},
+     62,
+     0,
+     32,
+     2},
+    {"bottom wraps",
+     {picture_text_surface, 0},
+     {picture_text_line, 0},
+     2,
+     2147483647,
+     -1,
+     {-1, 0},
+     0,
+     {picture_text_font, 0},
+     476,
+     564,
+     254u,
+     10,
+     8,
+     12,
+     {picture_text_out, 0},
+     {0, 0, 7, 2147483647},
+     {2u, 0u, 0u, 65u, 10u, 0u, 12u, 0u, 0u, 0u, 3u, 172u, 2u, 144u, 0u, 0u},
+     {65u, 66u, 0u, 0u, 0u, 0u, 0u, 0u},
+     62,
+     0,
+     34,
+     2},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct PictureTextChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr PictureTextChange picture_text_changes[] = {
+    {picture_text_out, 26, 0xdc}, {picture_text_out, 27, 0x34}, {picture_text_out, 28, 0xdc},
+    {picture_text_out, 29, 0xdc}, {picture_text_out, 30, 0x34}, {picture_text_out, 38, 0x34},
+    {picture_text_out, 39, 0xdc}, {picture_text_out, 40, 0xdc}, {picture_text_out, 41, 0x34},
+    {picture_text_out, 42, 0xdc}, {picture_text_out, 26, 0xdc}, {picture_text_out, 27, 0x34},
+    {picture_text_out, 28, 0xdc}, {picture_text_out, 29, 0xdc}, {picture_text_out, 30, 0x34},
+    {picture_text_out, 38, 0x34}, {picture_text_out, 39, 0xdc}, {picture_text_out, 40, 0xdc},
+    {picture_text_out, 41, 0x34}, {picture_text_out, 42, 0xdc}, {picture_text_out, 26, 0xdc},
+    {picture_text_out, 27, 0x34}, {picture_text_out, 28, 0xdc}, {picture_text_out, 29, 0xdc},
+    {picture_text_out, 30, 0x34}, {picture_text_out, 38, 0x34}, {picture_text_out, 39, 0xdc},
+    {picture_text_out, 40, 0xdc}, {picture_text_out, 41, 0x34}, {picture_text_out, 42, 0xdc},
+    {picture_text_out, 26, 0xdc}, {picture_text_out, 27, 0x34}, {picture_text_out, 28, 0xdc},
+    {picture_text_out, 38, 0x34}, {picture_text_out, 39, 0xdc}, {picture_text_out, 40, 0xdc},
+    {picture_text_out, 26, 0xdc}, {picture_text_out, 27, 0x34}, {picture_text_out, 28, 0xdc},
+    {picture_text_out, 38, 0x34}, {picture_text_out, 39, 0xdc}, {picture_text_out, 40, 0xdc},
+    {picture_text_out, 26, 0xdc}, {picture_text_out, 27, 0x34}, {picture_text_out, 28, 0xdc},
+    {picture_text_out, 29, 0xdc}, {picture_text_out, 30, 0x34}, {picture_text_out, 38, 0x34},
+    {picture_text_out, 39, 0xdc}, {picture_text_out, 40, 0xdc}, {picture_text_out, 41, 0x34},
+    {picture_text_out, 42, 0xdc}, {picture_text_out, 14, 0xdc}, {picture_text_out, 16, 0xdc},
+    {picture_text_out, 17, 0xdc}, {picture_text_out, 27, 0xdc}, {picture_text_out, 28, 0xdc},
+    {picture_text_out, 30, 0xdc}, {picture_text_out, 39, 0x34}, {picture_text_out, 42, 0x34},
+    {picture_text_out, 50, 0x34}, {picture_text_out, 53, 0x34},
+};
+
+enum PictureTextCalled : uint8_t { picture_text_calls_display };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct PictureTextCall {
+    PictureTextCalled called{};
+    uint8_t argument_count{};
+    PictureTextRef arguments[1]{};
+    PictureTextRef result{};
+};
+
+inline constexpr PictureTextCall picture_text_calls[] = {
+    {picture_text_calls_display, 0, {}, {picture_text_display, 0}},
+    {picture_text_calls_display, 0, {}, {picture_text_display, 0}},
+    {picture_text_calls_display, 0, {}, {picture_text_display, 0}},
+    {picture_text_calls_display, 0, {}, {picture_text_display, 0}},
+    {picture_text_calls_display, 0, {}, {picture_text_display, 0}},
+    {picture_text_calls_display, 0, {}, {picture_text_display, 0}},
+    {picture_text_calls_display, 0, {}, {picture_text_display, 0}},
+    {picture_text_calls_display, 0, {}, {picture_text_display, 0}},
+    {picture_text_calls_display, 0, {}, {picture_text_display, 0}},
+    {picture_text_calls_display, 0, {}, {picture_text_display, 0}},
+    {picture_text_calls_display, 0, {}, {picture_text_display, 0}},
+    {picture_text_calls_display, 0, {}, {picture_text_display, 0}},
+    {picture_text_calls_display, 0, {}, {picture_text_display, 0}},
+    {picture_text_calls_display, 0, {}, {picture_text_display, 0}},
+    {picture_text_calls_display, 0, {}, {picture_text_display, 0}},
+    {picture_text_calls_display, 0, {}, {picture_text_display, 0}},
+    {picture_text_calls_display, 0, {}, {picture_text_display, 0}},
+    {picture_text_calls_display, 0, {}, {picture_text_display, 0}},
+    {picture_text_calls_display, 0, {}, {picture_text_display, 0}},
+    {picture_text_calls_display, 0, {}, {picture_text_display, 0}},
+    {picture_text_calls_display, 0, {}, {picture_text_display, 0}},
+    {picture_text_calls_display, 0, {}, {picture_text_display, 0}},
+    {picture_text_calls_display, 0, {}, {picture_text_display, 0}},
+    {picture_text_calls_display, 0, {}, {picture_text_display, 0}},
+    {picture_text_calls_display, 0, {}, {picture_text_display, 0}},
+    {picture_text_calls_display, 0, {}, {picture_text_display, 0}},
+    {picture_text_calls_display, 0, {}, {picture_text_display, 0}},
+    {picture_text_calls_display, 0, {}, {picture_text_display, 0}},
+    {picture_text_calls_display, 0, {}, {picture_text_display, 0}},
+    {picture_text_calls_display, 0, {}, {picture_text_display, 0}},
+    {picture_text_calls_display, 0, {}, {picture_text_display, 0}},
+    {picture_text_calls_display, 0, {}, {picture_text_display, 0}},
+    {picture_text_calls_display, 0, {}, {picture_text_display, 0}},
+    {picture_text_calls_display, 0, {}, {picture_text_display, 0}},
+    {picture_text_calls_display, 0, {}, {picture_text_display, 0}},
+    {picture_text_calls_display, 0, {}, {picture_text_display, 0}},
+};
+// End of reference cases hhqpwmpvzp.
+
+// Reference cases, generated: set rxtxzwprjj, 1 case. Do not edit by hand.
+enum LongLabelBuffer : int8_t {
+    long_label_display,
+    long_label_surface,
+    long_label_out,
+    long_label_font,
+    long_label_line
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct LongLabelRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct LongLabelCase {
+    const char* name{};
+    LongLabelRef target{};
+    LongLabelRef text{};
+    int32_t x{};
+    int32_t y{};
+    int32_t limit{};
+    LongLabelRef display_active{};
+    int32_t display_use_active{};
+    LongLabelRef display_font_ref{};
+    int32_t display_foreground{};
+    int32_t display_background{};
+    uint32_t display_skip{};
+    int32_t surface_width{};
+    int32_t surface_height{};
+    int32_t surface_pitch{};
+    LongLabelRef surface_pixels{};
+    int32_t surface_clip[4]{};
+    uint8_t font_bytes_in[16]{};
+    uint8_t line_codes[301]{};
+    /// Index into long_label_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into long_label_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr LongLabelCase long_label_cases[] = {
+    {"trim from the copy limit",
+     {long_label_surface, 0},
+     {long_label_line, 0},
+     2,
+     2,
+     5,
+     {-1, 0},
+     0,
+     {long_label_font, 0},
+     476,
+     564,
+     254u,
+     10,
+     8,
+     12,
+     {long_label_out, 0},
+     {2, 2, 7, 4},
+     {2u, 0u, 0u, 65u, 10u, 0u, 12u, 0u, 0u, 0u, 3u, 172u, 2u, 144u, 0u, 0u},
+     {65u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u,
+      64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u,
+      64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u,
+      64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u,
+      64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u,
+      64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u,
+      64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u,
+      64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u,
+      64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u,
+      64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u,
+      64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u,
+      64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u,
+      64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u,
+      64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u,
+      64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u,
+      64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 66u, 65u, 0u},
+     0,
+     6,
+     0,
+     2},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct LongLabelChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr LongLabelChange long_label_changes[] = {
+    {long_label_out, 26, 0xdc},
+    {long_label_out, 27, 0x34},
+    {long_label_out, 28, 0xdc},
+    {long_label_out, 38, 0x34},
+    {long_label_out, 39, 0xdc},
+    {long_label_out, 40, 0xdc},
+};
+
+enum LongLabelCalled : uint8_t { long_label_calls_display };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct LongLabelCall {
+    LongLabelCalled called{};
+    uint8_t argument_count{};
+    LongLabelRef arguments[1]{};
+    LongLabelRef result{};
+};
+
+inline constexpr LongLabelCall long_label_calls[] = {
+    {long_label_calls_display, 0, {}, {long_label_display, 0}},
+    {long_label_calls_display, 0, {}, {long_label_display, 0}},
+};
+// End of reference cases rxtxzwprjj.
+
+// Reference cases, generated: set hwpkxqpryp, 1 case. Do not edit by hand.
+enum LabelFitBuffer : int8_t {
+    label_fit_display,
+    label_fit_surface,
+    label_fit_out,
+    label_fit_font,
+    label_fit_line
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct LabelFitRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct LabelFitCase {
+    const char* name{};
+    LabelFitRef target{};
+    LabelFitRef text{};
+    int32_t x{};
+    int32_t y{};
+    int32_t limit{};
+    LabelFitRef display_active{};
+    int32_t display_use_active{};
+    LabelFitRef display_font_ref{};
+    int32_t display_foreground{};
+    int32_t display_background{};
+    uint32_t display_skip{};
+    int32_t surface_width{};
+    int32_t surface_height{};
+    int32_t surface_pitch{};
+    LabelFitRef surface_pixels{};
+    int32_t surface_clip[4]{};
+    uint8_t font_bytes_in[16]{};
+    uint8_t line_codes[8]{};
+    /// Index into label_fit_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into label_fit_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr LabelFitCase label_fit_cases[] = {
+    {"measure each shorter line",
+     {label_fit_surface, 0},
+     {label_fit_line, 0},
+     2,
+     2,
+     3,
+     {-1, 0},
+     0,
+     {label_fit_font, 0},
+     476,
+     564,
+     254u,
+     10,
+     8,
+     12,
+     {label_fit_out, 0},
+     {2, 2, 7, 4},
+     {2u, 0u, 0u, 65u, 10u, 0u, 12u, 0u, 0u, 0u, 3u, 172u, 2u, 144u, 0u, 0u},
+     {65u, 66u, 65u, 0u, 0u, 0u, 0u, 0u},
+     0,
+     6,
+     0,
+     5},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct LabelFitChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr LabelFitChange label_fit_changes[] = {
+    {label_fit_out, 26, 0xdc},
+    {label_fit_out, 27, 0x34},
+    {label_fit_out, 28, 0xdc},
+    {label_fit_out, 38, 0x34},
+    {label_fit_out, 39, 0xdc},
+    {label_fit_out, 40, 0xdc},
+};
+
+enum LabelFitCalled : uint8_t { label_fit_calls_display, label_fit_calls_measure };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct LabelFitCall {
+    LabelFitCalled called{};
+    uint8_t argument_count{};
+    LabelFitRef arguments[2]{};
+    LabelFitRef result{};
+};
+
+inline constexpr LabelFitCall label_fit_calls[] = {
+    {label_fit_calls_display, 0, {}, {label_fit_display, 0}},
+    {label_fit_calls_measure, 2, {{label_fit_font, 0}, {label_fit_line, 0}}, {-1, 8}},
+    {label_fit_calls_measure, 2, {{label_fit_font, 0}, {-2, 0}}, {-1, 5}},
+    {label_fit_calls_measure, 2, {{label_fit_font, 0}, {-2, 0}}, {-1, 3}},
+    {label_fit_calls_display, 0, {}, {label_fit_display, 0}},
+};
+// End of reference cases hwpkxqpryp.
+
+using picture_cases::Buffers;
+
+Buffers text_settings(const auto& c) {
+    Buffers memory;
+    memory.add(sizeof(PaletteDisplay), 0);
+    auto& display = memory.record<PaletteDisplay>(text_inks_display);
+    display.text_color = c.display_foreground;
+    display.text_background = c.display_background;
+    display.text_transparent = c.display_skip;
+    return memory;
+}
+
+void check_text_settings() {
+    picture_cases::check_cases(
+        "text colours",
+        text_inks_cases,
+        text_inks_changes,
+        text_settings<TextInksCase>,
+        [](Buffers& memory, const TextInksCase& c) {
+            OA_CHECK(c.call_count == 1);
+            const auto& call = text_inks_calls[c.first_call];
+            OA_CHECK(call.called == text_inks_calls_display && call.argument_count == 0);
+            OA_CHECK(call.result.buffer == text_inks_display && call.result.offset == 0);
+            render_set_text_colours(
+                memory.record<PaletteDisplay>(text_inks_display), c.ink, c.paper
+            );
+        }
+    );
+    for (const auto& c : line_width_cases) {
+        const auto* font = c.face.buffer < 0 ? nullptr : c.font_bytes_in;
+        const auto* text =
+            c.text.buffer < 0 ? nullptr : reinterpret_cast<const char*>(c.line_codes);
+        OA_CHECK(render_measure_line(font, text) == c.result);
+    }
+}
+
+PictureReference text_reference(const auto& ref) {
+    return ref.buffer < 0 ? 0
+                          : Buffers::reference(
+                                static_cast<size_t>(ref.buffer), static_cast<size_t>(ref.offset)
+                            );
+}
+
+Buffers text_picture(const auto& c) {
+    Buffers memory = text_settings(c);
+    memory.add(sizeof(PictureSurface), 0);
+    memory.add(96, 0x37);
+    memory.add(sizeof(c.font_bytes_in), 0);
+    memory.add(sizeof(c.line_codes), 0);
+    std::ranges::copy(c.font_bytes_in, memory.bytes[picture_text_font].begin());
+    std::ranges::copy(c.line_codes, memory.bytes[picture_text_line].begin());
+    auto& display = memory.record<PaletteDisplay>(picture_text_display);
+    display.font = text_reference(c.display_font_ref);
+    display.cursor.active = text_reference(c.display_active);
+    display.cursor.use_active = c.display_use_active;
+    auto& surface = memory.record<PictureSurface>(picture_text_surface);
+    surface.width = c.surface_width;
+    surface.height = c.surface_height;
+    surface.pitch = c.surface_pitch;
+    surface.pixels = text_reference(c.surface_pixels);
+    surface.clip = {c.surface_clip[0], c.surface_clip[1], c.surface_clip[2], c.surface_clip[3]};
+    return memory;
+}
+
+template <typename Case, size_t N, typename Change, typename Call>
+void check_picture_text(const Case (&cases)[N], const Change* changes, const Call* calls) {
+    picture_cases::check_cases(
+        "picture text", cases, changes, text_picture<Case>, [&](Buffers& memory, const Case& c) {
+            const auto access = picture_cases::access_for(memory);
+            auto* target = reinterpret_cast<PictureSurface*>(
+                access.resolve(access.context, text_reference(c.target))
+            );
+            const auto* text = reinterpret_cast<const char*>(
+                access.resolve(access.context, text_reference(c.text))
+            );
+            const auto& display = memory.record<PaletteDisplay>(picture_text_display);
+            // The font, its height and any active surface all use the same display.
+            OA_CHECK(c.call_count == (target ? 2u : 3u));
+            for (uint32_t i = c.first_call; i < c.first_call + c.call_count; ++i) {
+                OA_CHECK(calls[i].argument_count == 0);
+                OA_CHECK(
+                    calls[i].result.buffer == picture_text_display && calls[i].result.offset == 0
+                );
+            }
+            render_draw_text(access, display, target, text, c.x, c.y, c.limit);
+        }
+    );
+}
+
+void check_line_cuts() {
+    picture_cases::check_cases(
+        "line cuts",
+        label_fit_cases,
+        label_fit_changes,
+        text_picture<LabelFitCase>,
+        [](Buffers& memory, const LabelFitCase& c) {
+            const auto access = picture_cases::access_for(memory);
+            const auto& display = memory.record<PaletteDisplay>(label_fit_display);
+            const auto& surface = memory.record<PictureSurface>(label_fit_surface);
+            const auto* font = access.resolve(access.context, display.font);
+            const auto* text = reinterpret_cast<const char*>(memory.bytes[label_fit_line].data());
+            uint32_t next = c.first_call;
+            const uint32_t end = next + c.call_count;
+            OA_CHECK(label_fit_calls[next++].called == label_fit_calls_display);
+            auto measure = [&](const uint8_t* face, const char* line) {
+                if (next >= end) {
+                    OA_CHECK(next < end);
+                    return 0;
+                }
+                const auto& call = label_fit_calls[next++];
+                OA_CHECK(call.called == label_fit_calls_measure && call.argument_count == 2);
+                OA_CHECK(face == access.resolve(access.context, text_reference(call.arguments[0])));
+                OA_CHECK(call.arguments[1].buffer == (line == text ? label_fit_line : -2));
+                const int32_t width = render_measure_line(face, line);
+                OA_CHECK(width == call.result.offset);
+                return width;
+            };
+            oa::present::drawing::draw_text(
+                access, surface, display, font, text, c.x, c.y, c.limit, measure
+            );
+            OA_CHECK(next + 1 == end && label_fit_calls[next].called == label_fit_calls_display);
+        }
+    );
+}
 } // namespace
 
 void check_render_core_05() {
-    const auto names = oa::kingdoms::present::core::pending_render_core_05();
     check_dots();
     check_table_draws();
     check_checker_draws();
     check_circle_draws();
     check_outline_segments();
-    OA_CHECK(std::ranges::equal(names, k_names));
-    for (const auto name : names) {
-        std::printf("%.*s\n", static_cast<int>(name.size()), name.data());
-    }
+    check_text_settings();
+    check_picture_text(picture_text_cases, picture_text_changes, picture_text_calls);
+    check_picture_text(long_label_cases, long_label_changes, long_label_calls);
+    check_line_cuts();
     check_samples();
     check_polygons();
     check_recorded_core05_lines();

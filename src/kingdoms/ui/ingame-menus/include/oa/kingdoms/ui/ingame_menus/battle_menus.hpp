@@ -187,8 +187,9 @@ struct MenuHooks {
     void (*set_name)(void*, KingdomsSingleEdit&, const char* text){};
     /// Opens the child on a desktop that retains its own dialog stack.
     void (*open_exit)(void*, const char* file){};
-    /// Opens the shell's Settings over the menu. Null uses the game's Options dialog.
-    void (*open_settings)(void*){};
+    /// Asks the host to open the game's Options dialog over the menu. Null opens
+    /// it here, on the match's own options.
+    void (*open_options)(void*){};
 };
 
 /// Live battle, screen services, and the flags shared with the closing handlers.

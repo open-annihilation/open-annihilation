@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The game switch as the player meets it: the Library’s Games section and
-// the medallions on the main menu and the F2 menus. Choose a game is the
-// picker. Hit targets are at least 44 points. The drawn medallion stays the
+// the OA buttons over the main menu and the F2 menus. Choose a game is the
+// picker. Hit targets are at least 44 points. A button is drawn at the
 // size the screen gives it. No window is opened.
 #pragma once
 
@@ -128,10 +128,11 @@ struct Screen {
     const char* title{};               ///< the English title, or null
     const char* locked{};              ///< why a switch is refused, or null
     const char* exit_caption{};        ///< the Exit caption, or null
-    std::array<Control, 3> controls{}; ///< the first choice or the menu medallions
-    bool kingdoms_main_menu{};         ///< round marks share the menu's help line
+    std::array<Control, 3> controls{}; ///< the first choice or the menu's OA buttons
+    bool kingdoms_main_menu{};         ///< the marks share the menu's help line
+    kit::OaButtonMark library_mark{};  ///< what the Library button wears
     int control_count{0};
-    bool mark_held{}; ///< the pointer pressed the mark beside Resume
+    bool mark_held{}; ///< the pointer pressed the pause menu's mark
     int focus{0};     ///< the control keys and the pad act on
 };
 
@@ -169,11 +170,13 @@ struct Discovery {
     [[nodiscard]] bool start_kingdoms() const noexcept;
 };
 
-/// Opens the medallions patched onto a menu.
+/// Opens the OA buttons laid over a menu.
 ///
 /// `mainmenu` and `mainmenu1` are Kingdoms' main menu. `oa_ta_main_menu` is
-/// Total Annihilation's. The three F2 menus offer Settings only. The switch
-/// medallion is there when both games are installed, and not during a match.
+/// Total Annihilation's. The three F2 menus and the playback menu
+/// (`oa_f2menu_replay`) offer Settings only, at the panel's bottom left
+/// across from Resume. The game switch is there when both games are
+/// installed, and not during a match.
 ///
 /// @param menu the screen's name
 /// @param request which game is playing, and whether both are installed
@@ -308,8 +311,36 @@ void choose_screen_size(engine_settings::ScreenSize size);
 /// Gives an enabled row to the shell. True ends the current game.
 [[nodiscard]] bool press_game(library::GameSlot game, bool in_match, const library::Games& games);
 
+/// The shipped pictures the Library and Settings buttons draw, which the
+/// host keeps.
+struct MarkIcons {
+    void* context{};
+    /// Returns the Library button's picture, or the Settings button's, for a
+    /// button of a side in pixels. An empty picture, like a null function,
+    /// draws the OA mark.
+    oa::ui::frontend_renderer::RgbaPicture (*read)(void* context, bool library, int32_t side){};
+};
+
+/// Draws the button that starts the other game, as both main menus show it:
+/// a disc in the accent with the game's short name.
+///
+/// @param canvas where it is drawn
+/// @param face the button, in the canvas's points
+/// @param state how it looks
+/// @param name the other game's short name; empty leaves the disc bare
+void draw_game_switch(
+    const kit::Canvas& canvas,
+    const kit::Rect& face,
+    kit::OaButtonState state,
+    std::string_view name
+);
+
 /// Draws the picker or menu in the host's 640 by 480 canvas.
-void draw_screen(const Screen& screen, const kit::Canvas& canvas);
+///
+/// @param screen the picker or the menu's buttons
+/// @param canvas the host's canvas
+/// @param icons the pictures of the Library and Settings buttons
+void draw_screen(const Screen& screen, const kit::Canvas& canvas, const MarkIcons& icons = {});
 
 /// The installed files the running game has found.
 struct GameDetails {
@@ -340,6 +371,9 @@ class Overlay {
     ///
     /// @param window the window's pixels, density and safe insets; its scale is not read
     void place_in(const kit::Viewport& window);
+
+    /// The pictures of the Library and Settings buttons, which the host sets.
+    MarkIcons icons{};
 
     /// Installed game details for the Games page, kept between visits.
     GameDetails details{};
@@ -469,7 +503,13 @@ class Overlay {
 
     /// Composes the open dialog, or the menu's marks, over the game's picture.
     /// The picture has the canvas's size under a dialog, and the menu's under the marks.
-    void draw(void* context, void (*pixel)(void*, int, int, uint8_t, uint8_t, uint8_t)) const;
+    ///
+    /// @param context given back to pixel
+    /// @param pixel takes a column, a row, the colour's red, green and blue,
+    ///        and its alpha, by which a mark's soft edges are blended over the
+    ///        menu. It is 255 in a dialog and never 0.
+    void
+    draw(void* context, void (*pixel)(void*, int, int, uint8_t, uint8_t, uint8_t, uint8_t)) const;
 
     /// Draws the open dialog alone, at the canvas's pixels and the player's
     /// interface size.
@@ -540,6 +580,15 @@ class Overlay {
     bool take_notice(kit::NoticeAction action);
     /// Restores the menu and its accessible controls.
     void show_menu();
+    /// Counts the player's packages on the main menu's Library button, as
+    /// Total Annihilation's button does. Without the packages it wears nothing.
+    ///
+    /// @param inputs the Library's inputs, its packages read
+    void count_packages(const library::Inputs& inputs);
+    /// Reads the games, and the packages when the shell supplies them.
+    ///
+    /// @return the Library's inputs
+    [[nodiscard]] library::Inputs read_library() const;
     /// Takes the answer to the switch prompt.
     ///
     /// @param answer the selected button or focus change

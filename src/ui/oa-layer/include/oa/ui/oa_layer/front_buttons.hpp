@@ -49,19 +49,9 @@ struct FrontButtons {
     std::optional<oa::app::WindowIcon> mods_picture{};
     bool mods_picture_missing{}; ///< decoding it failed; it is not tried again
 
-    /// The full square of an icon, corners included, decoded on first use
-    /// for the window-pixel buttons. The picture above is the visible part
-    /// the 640 by 480 picture draws.
-    std::optional<oa::app::WindowIcon> settings_square{};
-    bool settings_square_missing{};
-    std::optional<oa::app::WindowIcon> mods_square{};
-    bool mods_square_missing{};
-    /// The 512-pixel squares, used when the window's button is larger than
-    /// the 256-pixel one.
-    std::optional<oa::app::WindowIcon> settings_large{};
-    bool settings_large_missing{};
-    std::optional<oa::app::WindowIcon> mods_large{};
-    bool mods_large_missing{};
+    /// The full squares the Library and Settings buttons draw. The picture
+    /// above is the visible part a dialog's header draws.
+    oa::app::MenuIcons icons{};
 
     /// What one button drew into the 640 by 480 picture this frame, and the
     /// pixels that were there before it, so a larger window can put the menu
@@ -120,15 +110,6 @@ struct FrontButtons {
 
     /// Releases the window-pixel button textures.
     ~FrontButtons();
-
-    /// Returns the icon a window-pixel button draws: the smallest shipped
-    /// one at least as large as the button, or the 512-pixel one when
-    /// neither is.
-    ///
-    /// @param mods the Library button's icon; false is the Settings button's
-    /// @param side the button's longer side, in the window's pixels
-    /// @return the icon; null when it cannot be decoded
-    [[nodiscard]] const oa::app::WindowIcon* icon_for(bool mods, int32_t side);
 
     /// Returns the mods icon the Library button and the Library's header
     /// draw: its visible part, decoded on first use.

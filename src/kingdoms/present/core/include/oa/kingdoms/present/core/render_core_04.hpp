@@ -83,7 +83,12 @@ struct PackedNode {
 /// The display prefix through the palette scale.
 struct PaletteDisplay {
     CursorDisplay cursor{};
-    uint8_t before_entries[0xbe]{};
+    uint8_t before_font[0x2e]{};
+    oa_ref32 font{};             ///< selected FNT bytes
+    int32_t text_color{};        ///< set bits
+    int32_t text_background{};   ///< clear bits
+    uint32_t text_transparent{}; ///< palette index to leave untouched
+    uint8_t before_entries[0x80]{};
     ImageColour entries[256]{};
     float scale{};
 };
@@ -117,7 +122,12 @@ OA_ASSERT_OFFSET(PackedNode, sibling, 0x2c);
 OA_ASSERT_OFFSET(PackedNode, child, 0x30);
 OA_ASSERT_SIZE(PaletteDisplay, 0x5ea);
 OA_ASSERT_OFFSET(PaletteDisplay, cursor, 0);
-OA_ASSERT_OFFSET(PaletteDisplay, before_entries, 0x128);
+OA_ASSERT_OFFSET(PaletteDisplay, before_font, 0x128);
+OA_ASSERT_OFFSET(PaletteDisplay, font, 0x156);
+OA_ASSERT_OFFSET(PaletteDisplay, text_color, 0x15a);
+OA_ASSERT_OFFSET(PaletteDisplay, text_background, 0x15e);
+OA_ASSERT_OFFSET(PaletteDisplay, text_transparent, 0x162);
+OA_ASSERT_OFFSET(PaletteDisplay, before_entries, 0x166);
 OA_ASSERT_OFFSET(PaletteDisplay, entries, 0x1e6);
 OA_ASSERT_OFFSET(PaletteDisplay, scale, 0x5e6);
 

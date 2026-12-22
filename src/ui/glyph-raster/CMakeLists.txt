@@ -6,6 +6,7 @@
 add_library(oa-ui-glyph-raster INTERFACE)
 add_library(oa::ui::glyph_raster ALIAS oa-ui-glyph-raster)
 target_include_directories(oa-ui-glyph-raster INTERFACE include)
+target_link_libraries(oa-ui-glyph-raster INTERFACE oa-present-drawing)
 target_compile_features(oa-ui-glyph-raster INTERFACE cxx_std_20)
 
 if(BUILD_TESTING)

@@ -19,6 +19,7 @@
 #include "oa/ui/kit/looks.hpp"
 #include "oa/ui/kit/theme.hpp"
 #include "oa/ui/paint/painter.hpp"
+#include "oa/ui/settings/settings.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -30,26 +31,20 @@
 #include <cstring>
 #include <iostream>
 #include <optional>
-#include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 namespace oa::ui::oa_layer {
 
-using oa::app::decode_rgba_icon;
 using oa::app::decode_window_icon;
 using oa::app::FrontButtonPlaces;
-using oa::app::menu_icon_large_size;
-using oa::app::mods_icon_512_png;
 using oa::app::mods_icon_png;
 using oa::app::RenderState;
 using oa::app::ScreenInput;
 using oa::app::ScreenInputKind;
-using oa::app::settings_icon_512_png;
-using oa::app::settings_icon_png;
 using oa::app::visible_part;
-using oa::app::window_icon_size;
 using oa::app::WindowIcon;
 
 namespace settings = oa::ui::engine_settings;
@@ -255,48 +250,6 @@ FrontButtons::~FrontButtons() {
     release_textures();
 }
 
-const WindowIcon* FrontButtons::icon_for(bool mods, int32_t side) {
-    std::optional<WindowIcon>& large = mods ? mods_large : settings_large;
-    bool& large_missing = mods ? mods_large_missing : settings_large_missing;
-    if (side > static_cast<int32_t>(window_icon_size) && !large_missing) {
-        if (!large) {
-            WindowIcon decoded;
-            std::string error;
-            const std::span<const uint8_t> png =
-                mods ? mods_icon_512_png() : settings_icon_512_png();
-            if (!decode_rgba_icon(png, decoded, error) || decoded.width < menu_icon_large_size ||
-                decoded.height < menu_icon_large_size || decoded.pixels.empty()) {
-                large.reset();
-                large_missing = true;
-                std::cerr << "open-annihilation: the " << (mods ? "mods" : "settings")
-                          << " icon at 512 pixels is missing"
-                          << (error.empty() ? std::string{} : ": " + error) << '\n';
-            } else {
-                large = std::move(decoded);
-            }
-        }
-        if (large)
-            return &*large;
-    }
-    std::optional<WindowIcon>& square = mods ? mods_square : settings_square;
-    bool& square_missing = mods ? mods_square_missing : settings_square_missing;
-    if (!square && !square_missing) {
-        WindowIcon decoded;
-        std::string error;
-        const std::span<const uint8_t> png = mods ? mods_icon_png() : settings_icon_png();
-        if (!decode_window_icon(png, decoded, error) || decoded.pixels.empty()) {
-            square.reset();
-            square_missing = true;
-            std::cerr << "open-annihilation: the " << (mods ? "mods" : "settings")
-                      << " icon is missing" << (error.empty() ? std::string{} : ": " + error)
-                      << '\n';
-        } else {
-            square = std::move(decoded);
-        }
-    }
-    return square ? &*square : nullptr;
-}
-
 bool FrontButtons::shown() const {
     return layer_.game_says(layer_.game_.front_buttons_shown);
 }
@@ -416,7 +369,7 @@ void FrontButtons::draw(artless::Surface* surface) {
                                kit::OaButtonState state,
                                const kit::OaButtonMark& mark) {
         artless::RgbaPicture shape;
-        if (const WindowIcon* icon = icon_for(mods, at.width))
+        if (const WindowIcon* icon = icons.icon_for(mods, at.width))
             shape = {icon->width, icon->height, icon->pixels};
         kit::draw_menu_icon_button(
             {&picture, {at.x, at.y, 1}, layer_.shared_fonts(), shape}, at.width, state, false, mark
@@ -427,22 +380,16 @@ void FrontButtons::draw(artless::Surface* surface) {
     draw_icon(beside, false, settings_state, {});
     const artless::SourceRect& game = places.game_switch;
     if (game.width > 0) {
-        const kit::Canvas canvas{&picture, {game.x, game.y, 1}, layer_.shared_fonts(), {}};
-        const kit::Rect face{0, 0, game.width, game.height};
-        const bool hovered = switch_hovered && !covered;
-        const auto colour =
-            hovered ? (switch_pressed ? kit::colour::accent_held : kit::colour::accent_light)
-                    : kit::colour::accent;
-        kit::fill_round_rect(canvas, face, game.width / 2, colour);
-        if (layer_.engine_.game_switch_label != nullptr)
-            kit::box_text(
-                canvas,
-                kit::FontRole::regular,
-                layer_.engine_.game_switch_label(layer_.engine_.context),
-                face,
-                kit::Align::centre,
-                kit::colour::on_accent
-            );
+        const kit::OaButtonState state =
+            static_cast<kit::OaButtonState>(button_look(switch_hovered, switch_pressed, covered));
+        oa::ui::settings::draw_game_switch(
+            {&picture, {game.x, game.y, 1}, layer_.shared_fonts(), {}},
+            {0, 0, game.width, game.height},
+            state,
+            layer_.engine_.game_switch_label != nullptr
+                ? layer_.engine_.game_switch_label(layer_.engine_.context)
+                : std::string_view{}
+        );
     }
     keep_button_drawn(picture, library_state, library_badge, settings_state);
 }
@@ -515,7 +462,7 @@ bool FrontButtons::prepare_sharp_button(
     if (!frame_holds_button(frame, picture.width, picture.height, kept.at, kept.drawn, passes))
         return false;
     const int32_t longer = std::max(window_width, window_height);
-    const WindowIcon* icon = icon_for(mods, longer);
+    const WindowIcon* icon = icons.icon_for(mods, longer);
     if (icon == nullptr)
         return false;
     const int32_t point_side = settings::menu_button_side;

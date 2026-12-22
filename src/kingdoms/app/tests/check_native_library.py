@@ -50,8 +50,8 @@ maps:
 
 CLICK = (
     '{"steps":['
-    '{"frame":5,"events":[{"kind":"button_down","x":564,"y":82,"button":"left"}]},'
-    '{"frame":6,"events":[{"kind":"button_up","x":564,"y":82,"button":"left"}]}'
+    '{"frame":5,"events":[{"kind":"button_down","x":544,"y":36,"button":"left"}]},'
+    '{"frame":6,"events":[{"kind":"button_up","x":544,"y":36,"button":"left"}]}'
     "]}\n"
 )
 

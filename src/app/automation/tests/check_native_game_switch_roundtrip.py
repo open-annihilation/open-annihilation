@@ -38,7 +38,7 @@ EXIT_TIMEOUT = 60.0 * SCALE
 
 # Coordinates in Kingdoms' 640x480 logical frame: the Library mark on the main
 # menu and Total Annihilation's Play button on the Library's Games page.
-KINGDOMS_LIBRARY = (564, 82)
+KINGDOMS_LIBRARY = (544, 36)
 KINGDOMS_PLAY_TA = (505, 150)
 
 TA_LIBRARY_BUTTON = "oa.button"

@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The kinds of package the game installs, and the names and folder reads
-// each kind shares: oamod, oamap, oalang, expansion, oamut, oabrain, oakeys and oagfx.
+// each kind shares: oamod, oamap, oalang, expansion, oamut, oabrain, oakeys, oagfx and oashader.
 
 #include "files.hpp"
+#include "oashader.hpp"
 
 #include "oa/app/content_copy.hpp"
 #include "oa/app/package_install.hpp"
@@ -25,6 +26,7 @@
 #include "oa/base/threads.hpp"
 #include "oa/formats/graphics_pack.hpp"
 #include "oa/formats/oamod.hpp"
+#include "oa/present/shader_packs.hpp"
 
 #include <list>
 #include <string>
@@ -243,6 +245,20 @@ constexpr PackageKind kKinds[] = {
         .plan = &oagfx::plan_install,
         .check_staged = nullptr,
         .prompts = &kOagfxPrompts,
+    },
+    {
+        .name = "oashader",
+        .extension = ".oashader",
+        .manifest = oa::present::shader_packs::manifest_file,
+        .manifest_most_bytes = oa::present::shader_packs::most_manifest_bytes,
+        .root_folder = "Shaders",
+        .prefix = ".oashader-",
+        .read_manifest = &oashader::read_manifest,
+        .read_installed = &oashader::read_installed,
+        .read_backup = &oashader::read_backup,
+        .plan = &oagfx::plan_install,
+        .check_staged = &oashader::check_staged,
+        .prompts = &oashader::prompts,
     },
 };
 

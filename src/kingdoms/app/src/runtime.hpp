@@ -18,6 +18,7 @@
 
 #include "oa/app/shell/game_hooks.hpp"
 #include "oa/app/shell/web_address_opener.hpp"
+#include "oa/app/shell/window_icon.hpp"
 #include "oa/kingdoms/app/extension.hpp"
 #include "oa/kingdoms/app/start.hpp"
 #include "oa/kingdoms/platform/options.hpp"
@@ -349,6 +350,8 @@ struct Runtime {
     PicturePace pace{};
     /// Highest playable page per player and installed book for this session.
     std::map<std::pair<std::string, std::string>, uint32_t> progress{};
+    /// The Library and Settings icons the overlay's buttons draw.
+    oa::app::MenuIcons menu_icons{};
     oa::ui::settings::Overlay overlay{};
 
     /// The overlay's open dialog as the window draws it over the frame, in

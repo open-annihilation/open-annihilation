@@ -660,7 +660,7 @@ void Runtime::check_engine_settings_in_menu() {
     // above is what the dialog's header and the in-match button still use.
     const auto square_of = [&](bool mods) {
         artless::RgbaPicture picture;
-        if (const WindowIcon* icon = host.icon_for(mods, settings::menu_button_side))
+        if (const WindowIcon* icon = host.icons.icon_for(mods, settings::menu_button_side))
             picture = {icon->width, icon->height, icon->pixels};
         return picture;
     };

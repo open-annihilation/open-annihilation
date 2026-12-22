@@ -7,12 +7,14 @@
 
 #include "oa/boneyards/kingdoms_crusades.hpp"
 
+#include "oa/base/rand15.hpp"
 #include "oa/formats/fnt.hpp"
 #include "oa/formats/gaf.hpp"
 #include "oa/formats/hpi.hpp"
 #include "oa/formats/png.hpp"
 #include "oa/kingdoms/present/palette.hpp"
 #include "oa/platform/files.hpp"
+#include "oa/ui/label_table/table.hpp"
 
 #include "bags.h"
 #include "records.h"
@@ -25,6 +27,7 @@
 #include <exception>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <string_view>
 #include <utility>
 
@@ -86,6 +89,9 @@ void ROVER_CALL on_darien_record(RoverPropertyBag* bag, bool) {
         territory.terr_id = bag_number(bag, "chatareaid");
         territory.fire_x = bag_number(bag, "xfireanchor");
         territory.fire_y = bag_number(bag, "yfireanchor");
+        constexpr int32_t shortest_step = 5, spread = 10;
+        territory.fire_step =
+            shortest_step + spread * oa::base::rand15::rand15() / oa::base::rand15::kRand15Max;
         territory.text_x = bag_number(bag, "xtextanchor");
         territory.text_y = bag_number(bag, "ytextanchor");
         if (territory.text_x == 0)
@@ -169,6 +175,9 @@ std::string metagame_path(const std::string& install_dir, std::string_view file)
     return install_dir + "/boneyards/metagame/" + std::string{file};
 }
 
+/// Compares names without regard to letter case.
+bool same_text(std::string_view first, std::string_view second);
+
 /// Loads one sheet of pictures and its colours: the sequence named, or the
 /// file's first. Left empty when the installation does not hold it.
 CrestSheet load_crest_sheet(
@@ -191,7 +200,7 @@ CrestSheet load_crest_sheet(
         return sheet;
     const auto& sequences = parsed.archive->sequences;
     const auto wanted = std::ranges::find_if(sequences, [&](const auto& held) {
-        return sequence.empty() || held.name == sequence;
+        return sequence.empty() || same_text(held.name, sequence);
     });
     if (wanted == sequences.end())
         return sheet;
@@ -223,10 +232,13 @@ CrestSheet load_crest_sheet(
     return sheet;
 }
 
-/// Loads the pictures crests are made of, the frame that marks the map window
-/// on the small map, and the capture scale's mask; what is missing stays empty.
+/// Loads the crest pictures, map frame, capture scale mask, markers and lettering.
+/// Missing pictures stay empty.
 CrestPictures load_crest_pictures(
-    const std::string& install_dir, CrestSheet* map_frame, IndexedPicture* scale_mask
+    const std::string& install_dir,
+    CrestSheet* map_frame,
+    IndexedPicture* scale_mask,
+    MarkerPictures& markers
 ) {
     CrestPictures pictures{};
     try {
@@ -242,6 +254,23 @@ CrestPictures load_crest_pictures(
         std::string unread;
         if (const auto file = store.read_if_present(mask))
             read_picture(file->bytes, mask, scale_mask, &unread);
+
+        constexpr const char* suffix[] = {"", "_h", "_t"};
+        for (std::size_t i = 0; i < std::size(MarkerPictures::levels); ++i)
+            markers.activity[i] =
+                load_crest_sheet(store, "Anims/activity_fires.GAF", MarkerPictures::levels[i]);
+        const std::string points = "Anims/StrategicPoint.gaf";
+        for (std::size_t i = 0; i < std::size(suffix); ++i) {
+            markers.strategic[i] =
+                load_crest_sheet(store, points, std::string{"StrategicPoint"} + suffix[i]);
+            markers.strategic_jr[i] =
+                load_crest_sheet(store, points, std::string{"StrategicPointJr"} + suffix[i]);
+        }
+        markers.mini_fire = load_crest_sheet(store, "Anims/MiniFire.GAF", "MiniFire");
+        markers.attack = load_crest_sheet(store, "Anims/cursors.gaf", "CursorAttack");
+        auto font = oa::formats::fnt::load_text_font(store, "Fonts/metamap font.gaf");
+        if (font.ok())
+            markers.font = std::make_shared<oa::formats::fnt::Font>(std::move(*font.value));
     } catch (const std::exception&) {
         // Crests without pictures are painted clear.
     }
@@ -506,6 +535,26 @@ bool apply_activity(CrusadesData* data, const TerritoryAnswer& answer) {
         territory.activity_scale = static_cast<float>(second) * (1.0f / 255.0f);
         at += 2;
     }
+
+    auto& fires = data->map.mini_fires;
+    const auto& territories = data->map.territories;
+    fires.clear();
+    for (std::size_t i = 0; i < territories.size(); ++i)
+        if (territories[i].owner == Owner::contested && territories[i].activity_count > 0)
+            fires.push_back(static_cast<int32_t>(i));
+
+    // Equal counts have no tie-breaker. In a long list the partition can move
+    // equal counts across the last place shown on the small map.
+    if (fires.size() > 1)
+        oa::ui::label_table::labels_sort(
+            fires.data(), fires.data() + fires.size(), [&](int32_t a, int32_t b) noexcept {
+                return territories[static_cast<std::size_t>(a)].activity_count >
+                       territories[static_cast<std::size_t>(b)].activity_count;
+            }
+        );
+    constexpr std::size_t small_map_limit = 5;
+    if (fires.size() > small_map_limit)
+        fires.resize(small_map_limit);
     return true;
 }
 
@@ -898,6 +947,37 @@ void draw_crest_layer(
         }
 }
 
+void gui_compose_temp_surface(
+    ColourPicture* picture,
+    const CrestSheet::Frame& frame,
+    const uint8_t (&palette)[256][3],
+    int32_t x,
+    int32_t y,
+    int32_t row,
+    const MarkerClip& clip
+) {
+    constexpr int32_t origin_column = 15;
+    constexpr uint8_t clear = 9;
+    const int32_t left = origin_column - frame.origin_x;
+    const int32_t top = row - frame.origin_y;
+    std::size_t at = 0;
+    for (int32_t v = top; v < top + frame.height; ++v)
+        for (int32_t u = left; u < left + frame.width; ++u) {
+            const uint8_t index = frame.pixels[at++];
+            if (index == clear || u < clip.left || v < clip.top || u > clip.right ||
+                v > clip.bottom)
+                continue;
+            const int64_t column = static_cast<int64_t>(x) + u;
+            const int64_t line = static_cast<int64_t>(y) + v;
+            if (column < 0 || line < 0 || column >= picture->width || line >= picture->height)
+                continue;
+            const uint8_t (&entry)[3] = palette[index];
+            picture->pixels
+                [static_cast<std::size_t>(line) * static_cast<std::size_t>(picture->width) +
+                 static_cast<std::size_t>(column)] = picture_colour16(entry[0], entry[1], entry[2]);
+        }
+}
+
 ColourPicture paint_crest(const CrestPictures& pictures, const Crest& crest) {
     constexpr uint16_t clear = 0x7c1f;
     ColourPicture painted{kCrestWidth, kCrestHeight, {}};
@@ -912,18 +992,16 @@ ColourPicture paint_crest(const CrestPictures& pictures, const Crest& crest) {
         const CrestSheet::Frame* standard = frame_of(pictures.standards, crest.kind - 1);
         if (standard == nullptr || crest.kind > 2)
             return painted;
-        std::size_t at = 0;
-        for (int32_t y = 14 - standard->origin_y; y < 14 - standard->origin_y + standard->height;
-             ++y)
-            for (int32_t x = 15 - standard->origin_x; x < 15 - standard->origin_x + standard->width;
-                 ++x) {
-                const uint8_t index = standard->pixels[at++];
-                if (index == 9 || x < 0 || y < 0 || x >= kCrestWidth || y >= kCrestHeight)
-                    continue;
-                const uint8_t (&entry)[3] = pictures.standards.palette[index];
-                painted.pixels[static_cast<std::size_t>(y * kCrestWidth + x)] =
-                    picture_colour16(entry[0], entry[1], entry[2]);
-            }
+        constexpr int32_t standard_row = 14;
+        gui_compose_temp_surface(
+            &painted,
+            *standard,
+            pictures.standards.palette,
+            0,
+            0,
+            standard_row,
+            {0, 0, kCrestWidth - 1, kCrestHeight - 1}
+        );
         return painted;
     }
 
@@ -997,7 +1075,8 @@ bool load_crusades_data(const std::string& install_dir, CrusadesData* data, std:
     load_picture(
         metagame_path(install_dir, "tarosShield.png"), &loaded.terror_shield, &local_error
     );
-    loaded.crests = load_crest_pictures(install_dir, &loaded.map_frame, &loaded.scale_mask);
+    loaded.crests =
+        load_crest_pictures(install_dir, &loaded.map_frame, &loaded.scale_mask, loaded.markers);
     *data = std::move(loaded);
     return true;
 }

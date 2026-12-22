@@ -16,6 +16,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -117,5 +118,33 @@ decode_window_icon(std::span<const uint8_t> png, WindowIcon& icon, std::string& 
 /// @param side the result's width and height, in pixels
 /// @return the scaled icon
 [[nodiscard]] WindowIcon area_scaled(const WindowIcon& icon, uint32_t side);
+
+/// The settings and mods icons as the menus' buttons draw them: the full
+/// squares, clear corners included. Each is decoded on first use and kept.
+/// One that cannot be decoded is reported once on standard error.
+class MenuIcons {
+  public:
+
+    /// Returns the icon a button of a size draws: the window_icon_size one,
+    /// or the menu_icon_large_size one for a larger button.
+    ///
+    /// @param mods the Library button's icon; false is the Settings button's
+    /// @param side the button's longer side, in the pixels it is drawn at
+    /// @return the icon, which lasts as long as this; null when it cannot be decoded
+    [[nodiscard]] const WindowIcon* icon_for(bool mods, int32_t side);
+
+  private:
+
+    /// One embedded picture and what became of decoding it.
+    struct Kept {
+        std::optional<WindowIcon> icon{};
+        bool missing{}; ///< decoding it failed; it is not tried again
+    };
+
+    Kept settings_square_{};
+    Kept mods_square_{};
+    Kept settings_large_{};
+    Kept mods_large_{};
+};
 
 } // namespace oa::app

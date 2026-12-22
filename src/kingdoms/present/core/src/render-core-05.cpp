@@ -4,6 +4,7 @@
 // Indexed drawing and polygon hit testing.
 
 #include "oa/kingdoms/present/core.hpp"
+#include "oa/present/drawing/fnt.hpp"
 #include "oa/present/drawing/indexed.hpp"
 #include "oa/present/drawing/rings.hpp"
 #include "oa/present/drawing/point.hpp"
@@ -12,16 +13,6 @@
 namespace oa::kingdoms::present::core {
 
 namespace drawing = oa::present::drawing;
-
-namespace {
-
-constexpr std::string_view k_pending[] = {
-    "render_set_text_colours", // display foreground and background
-    "render_measure_line",     // glyph widths through the first line break
-    "render_draw_text",        // width limit and whole-string clip
-};
-
-} // namespace
 
 void render_draw_point(
     const PictureAccess& access, PictureSurface& surface, int32_t x, int32_t y, uint32_t colour
@@ -289,8 +280,41 @@ render_point_in_polygon(const PicturePoint* points, int32_t count, int32_t x, in
     return 1;
 }
 
-std::span<const std::string_view> pending_render_core_05() noexcept {
-    return k_pending;
+void render_set_text_colours(
+    PaletteDisplay& display, int32_t foreground, int32_t background
+) noexcept {
+    drawing::set_text_colors(display, foreground, background);
+}
+
+int32_t render_measure_line(const uint8_t* font, const char* text) noexcept {
+    return drawing::measure_text_width(font, text);
+}
+
+void render_draw_text(
+    const PictureAccess& access,
+    const PaletteDisplay& display,
+    PictureSurface* target,
+    const char* text,
+    int32_t x,
+    int32_t y,
+    int32_t max_width
+) noexcept {
+    if (!display.font || !text)
+        return;
+    if (!access.resolve)
+        not_implemented("picture font address");
+    const auto* font = access.resolve(access.context, display.font);
+    if (!font)
+        not_implemented("picture font");
+    PictureSurface locked{};
+    if (!target) {
+        if (!lock_display_surface(access, display.cursor, locked))
+            return;
+        target = &locked;
+    }
+    drawing::draw_text(access, *target, display, font, text, x, y, max_width, render_measure_line);
+    if (target == &locked)
+        (void)unlock_display_surface();
 }
 
 } // namespace oa::kingdoms::present::core

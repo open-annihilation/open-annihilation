@@ -1398,6 +1398,8 @@ ServiceResult service_fetch_file(void*, const char* url, char* dest_path, std::s
 // Fields of the locator's answer that the game's locator callback reads
 // from its bag before it formats the line.
 constexpr const char* kLocateAreaIdKey = "area_id";
+constexpr const char* kLocateChatAreaIdKey = "chat_area_id";
+constexpr uint32_t kCrusadesArea = 0x2000;
 constexpr const char* kLocateRoomIdKey = "room_id";
 constexpr const char* kLocateGameIdKey = "game_id";
 constexpr const char* kLocatePassRequiredKey = "pass_req";
@@ -1429,6 +1431,15 @@ void ROVER_CALL on_user_located(
     report.user_id = user_id;
     copy_bounded(report.user_name, sizeof report.user_name, name);
     rover_call_get_field_uint(fields, kLocateAreaIdKey, &report.area_id);
+    const auto status = static_cast<LocateStatus>(loc_code);
+    if (g_session.profile.has_attach_with_settings &&
+        (status == LocateStatus::examining_battles || status == LocateStatus::in_battle)) {
+        // A battle can have an ordinary area while its chat is in the Crusades.
+        uint32_t chat_area_id{};
+        if (rover_call_get_field_uint(fields, kLocateChatAreaIdKey, &chat_area_id) &&
+            (chat_area_id & kCrusadesArea) != 0)
+            report.area_id = chat_area_id;
+    }
     rover_call_get_field_uint(fields, kLocateRoomIdKey, &report.room_id);
     read_bag_text(fields, kLocateGameIdKey, report.game_id, sizeof report.game_id);
     int32_t pass_required = 0;

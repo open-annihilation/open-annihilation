@@ -48,7 +48,7 @@ void bind_messages(Setup& setup) {
             if (!sequence || static_cast<size_t>(colour) >= sequence->frames.size())
                 return nullptr;
             return &active.software->bind_indexed(
-                sequence->frames[colour], active.logo_colours.set.ramp
+                sequence->frames[colour], oa::present::PictureUse::logo
             );
         };
         logo.texture = [](void* source, oa_ref32 link) {

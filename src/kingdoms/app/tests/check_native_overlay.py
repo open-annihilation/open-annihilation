@@ -32,9 +32,9 @@ import native_offline
 F1 = key(1073741882, 58)
 ESCAPE = key(27, 41)
 CONTROL = key(1073742048, 224)
-# The main menu's round marks and the way into a skirmish, on its own 640x480 canvas.
-GEAR = click(612, 82)
-BOOKS = click(564, 82)
+# The main menu's OA icons and the way into a skirmish, on its own 640x480 canvas.
+GEAR = click(604, 36)
+BOOKS = click(544, 36)
 SKIRMISH = [click(121, 298), click(563, 432)]
 SHORTCUT = [CONTROL[0], *key(44, 54), CONTROL[1]]
 OK = "settings.ok"

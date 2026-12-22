@@ -62,7 +62,9 @@ sun mask, vertex inputs and sample masks.
 
 `OA_SHADER_COMPILER` is `AUTO` (use glslang and SPIRV-Cross's C interface
 when CMake finds them), `ON` (require them) or `OFF`. On Ubuntu the packages
-are `glslang-dev` and `libspirv-cross-c-shared-dev`.
+are `glslang-dev` and `libspirv-cross-c-shared-dev`. On 64-bit Windows the
+default is `ON`, which downloads the pinned sources when CMake configures
+and builds both with the engine; on 32-bit Windows it is `OFF`.
 
 ## Tests
 

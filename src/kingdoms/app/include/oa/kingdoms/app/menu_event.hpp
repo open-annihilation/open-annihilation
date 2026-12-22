@@ -14,7 +14,7 @@ enum class BattleAction : uint8_t {
     resume,
     save,
     load,
-    settings,
+    options,
     exit_dialog,
     confirm_exit,
     cancel,

@@ -1,0 +1,33 @@
+# Kingdoms' battlefield as a recorded frame
+
+The battlefield's draws of one frame, their drawing on the game's 16-bit device, and the rules of the game's pictures for the shared backends.
+
+Target `oa-kingdoms-present-scene`, umbrella header `oa/kingdoms/present/scene.hpp`:
+
+| Header | What it holds |
+|---|---|
+| `oa/kingdoms/present/scene/frame.hpp` | `KingdomsFrame` and the recorders that fill it |
+| `oa/kingdoms/present/scene/replay.hpp` | the device's drawing of a frame |
+| `oa/kingdoms/present/scene/render_profile.hpp` | `KingdomsRenderProfile`, the game's `oa::present::GameRenderProfile` |
+
+## The frame
+
+`KingdomsFrame` is the shared `oa::present::scene::Frame` (`src/present/scene/README.md`) with what only the 16-bit device draws yet. The walk of the battlefield records into it in the order the game draws, and the replay draws it in that order.
+
+- `ground` holds the terrain's rectangles, which lie under every draw.
+- `draws` holds the pictures, lines and points, and a `commit` for each rectangle of `layers`: a model's picture, a shot's or a health plate.
+- `shroud` holds the fog's rectangles. `fog_start` says how many draws lie under it.
+
+A picture is recorded a leaf at a time, by the same walk that draws it (`core::ui_hud_draw_scene_node`), so the frame holds the blend that walk settled on for each leaf. The match keeps a `LeafPicture` for each at a fixed address, and `SpriteDraw::key` is that address.
+
+A line or a point keeps the mark of its colour's highest bit. The device draws no point without the mark, and tests a point against the clip before it drops the fraction of its place, so the recorder does both.
+
+Colours are widened to 8 bits a channel by the display's own conversion, and `pack_colour` gives back every sample `widen_sample` took.
+
+## The replay
+
+`replay_pending` draws what the device has not drawn yet: the ground, the draws under the fog, the fog, and the draws over it. The match calls it after each rectangle of `layers`, whose texture the next model writes over, and before anything writes to the display itself. `replay_draws` and `replay_quads` draw a part of a frame for the pictures made from it afterwards. All of them put the device's blend and keys back. A picture made for a card skips the points: the match draws those on the desktop layer over it as they are recorded.
+
+## The profile
+
+`KingdomsRenderProfile` is the only place this game's picture rules are stated for the shared backends: its palettes by the kind of picture, a palette for each side's units, the model light, and which textures wear a team's colour. The colours it gives out are the ones the player sees, five bits a channel widened. The match gives it the palettes and, once it has a radar, the minimap source. It has no terrain source yet.

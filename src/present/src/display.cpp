@@ -3,8 +3,6 @@
 
 #include "oa/present/display.hpp"
 
-#include "oa/present/game_text.hpp"
-
 #include "oa/present/blit.hpp"
 #include "oa/present/display_tables.hpp"
 #include "oa/present/palette_tables.hpp"
@@ -12,6 +10,7 @@
 
 #include "drawing_access.hpp"
 #include "oa/present/drawing/display.hpp"
+#include "oa/present/drawing/fnt.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -206,16 +205,8 @@ uint32_t display_reserved_word() noexcept {
 }
 
 void set_text_colors(int32_t color, int32_t background) noexcept {
-    DisplayContext* display = display_context();
-    if (display == nullptr) {
-        return;
-    }
-    if (color != text_color_keep) {
-        display->text_color = color;
-    }
-    if (background != text_color_keep) {
-        display->text_background = background;
-    }
+    if (DisplayContext* display = display_context())
+        drawing::set_text_colors(*display, color, background);
 }
 
 void set_text_transparent(uint32_t value) noexcept {
@@ -253,10 +244,7 @@ uint8_t font_height(const uint8_t* font) noexcept {
 }
 
 int32_t measure_text_width(const uint8_t* font, const char* text) noexcept {
-    if (text == nullptr || font == nullptr) {
-        return 0;
-    }
-    return drawing::measure_caption(FntGlyphSource{font}, text, '\n').width;
+    return drawing::measure_text_width(font, text);
 }
 
 void reset_view_defaults(DisplayContext& display) noexcept {

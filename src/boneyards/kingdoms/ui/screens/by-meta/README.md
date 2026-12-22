@@ -10,6 +10,7 @@ Target `oa-boneyards-kingdoms-ui-screens-by-meta`, header `oa/boneyards/kingdoms
 - The selected territory's name, players in chat, games forming and in progress, map, map type and contest time stand beside the map. The territory selected last is remembered for the next visit.
 - Once the entry is answered, a window shows part of the painted map, in its owners' colours, first over the selected territory. A press on the small map moves the window and its frame. A press on a contested territory chooses it and asks for its status; a territory a side holds is not chosen. The first press on each kind tells, once, what it is.
 - The window also moves while the pointer rests at an edge or in a corner of the screen, faster the longer it stays, and by the arrow keys. It stands still while a box or a menu is in front.
+- Fires show active contests. The small map marks up to five of the busiest. Press `~` or backtick to see capture bars, again for strategic points and territory names, and once more to return to fires. The selection stays marked in all three views.
 - The selected territory flashes when the map opens, when it is chosen and by Territory Details, and then stays unlit. C brings the window back to it and flashes it. S keeps it lit without a flash, or unlit again; the player's settings remember that.
 - Under the labels the capture scale burns: how far Honor (green) or Terror (brown) has come in taking the territory. The first press on the labels or the scale tells, once, what they say.
 - A second quick press on a territory opens its details. The secondary button opens its menu: Details for a territory a side holds; Details and Go to Battles for the selected one; Enter Territory, Details and Go to Battles for another contested one. Enter Territory chooses it. Go to Battles opens its war room on the battles.
@@ -20,13 +21,14 @@ Target `oa-boneyards-kingdoms-ui-screens-by-meta`, header `oa/boneyards/kingdoms
 ## Parts
 
 - `src/meta_console.cpp`: `MetaConsole`, the dialogue the game's multiplayer screens show: the panels, buttons, presses, keys, menus and help boxes.
-- `src/map_view.cpp`: the map window and the small map: which territory a press meets, the window's moves, the flash and the tint.
+- `src/map_view.cpp`: the map window and the small map: which territory a press meets, the window's moves, the flash, the tint and the markers.
 - `src/capture_scale.cpp`: the scale's flames and its picture.
 
 `MetaConsole::pump` runs the map's clock at thirty ticks a second. The War Room session calls it with each frame.
 
 ## Tests
 
+- `native-kingdoms-warroom-crusades-markers` checks the fires, bars, points and names in a recorded war, along with the selection and its flash.
 - `boneyards-kingdoms-meta-dialogue`: the meta console and its leave box driven directly: the territory labels and picture, the requests each button asks for, the leave box and its tick, and the status line before and after the entry is answered. On a made-up map it also checks the clock, the keys, the flash, the presses, the three menus and the capture scale.
 - `boneyards-kingdoms-meta-map-view`: the territory under a press, the window a press on the small map brings, the small map's pixels, and the window's moves, flash and tint, against recorded cases.
 - `boneyards-kingdoms-meta-capture-scale`: the capture scale and its flames, against recorded cases.
@@ -36,4 +38,3 @@ Target `oa-boneyards-kingdoms-ui-screens-by-meta`, header `oa/boneyards/kingdoms
 ## Known limitations
 
 - The house console, the news and help consoles and the Darien History movie are not in this build.
-- The map has no markers for the battles, territories and movements of the war, and the `~` key does not go through them.

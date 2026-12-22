@@ -205,8 +205,9 @@ int started(const Launch& launch, const RunningExtensions* active_extensions = n
 /// opens in: one frame of a sequence in a picture list, each of its layers.
 bool draw_background(Runtime& runtime, const oa::formats::gui::Widget& root);
 
-/// Composes a kit pixel into the game's 1-5-5-5 frame.
-void draw_pixel(void* context, int x, int y, uint8_t r, uint8_t g, uint8_t b);
+/// Composes a kit pixel into the game's 1-5-5-5 frame, blended over what is
+/// there by its alpha.
+void draw_pixel(void* context, int x, int y, uint8_t r, uint8_t g, uint8_t b, uint8_t a = 255);
 
 /// The setup dialog and its caller each occupy the whole menu canvas.
 bool setup_visible(const Runtime& runtime);
@@ -482,8 +483,21 @@ bool chooser_event(Runtime& runtime, const MenuEvent& event);
 /// Opens the saved games for setup, a campaign book, a paused battle or a menu preview.
 void open_chooser(Runtime& runtime, std::string_view button);
 
-/// Opens the installed options dialog on its first page.
+/// Whether this installation has its own options dialog.
+bool has_installed_options(const Runtime& runtime);
+
+/// Opens the installed options dialog on its first page, over the main menu
+/// or over a battle's own menu.
 void open_installed_options(Runtime& runtime);
+
+/// The open options dialog's controls where the screen shows them: as
+/// installed, and in the middle of a battle larger than the menus.
+formats::gui::Widget shown_options(const Runtime& runtime);
+
+/// Darkens a frame and draws the open options dialog over it.
+///
+/// @return false when a control could not be drawn; the run's problem says why
+bool draw_options(Runtime& runtime, Frame& frame);
 
 /// Opens the key bindings page requested from Settings. The read failure, if
 /// any, is reported here because Settings already consumed the click.

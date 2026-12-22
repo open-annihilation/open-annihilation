@@ -38,15 +38,6 @@ normal(const KingdomsPoint& a, const KingdomsPoint& b, const KingdomsPoint& c) {
 
 } // namespace
 
-oa::present::ModelPolicy model_policy(const ModelLight& light) noexcept {
-    return {
-        {light.direction.x, light.direction.y, light.direction.z},
-        static_cast<float>(light.diffuse),
-        oa::present::ModelShading::face_ambient,
-        light.ambient
-    };
-}
-
 namespace {
 
 /// Looks up material overrides before the face's own animation or team picture.
@@ -105,7 +96,7 @@ void walk_faces(
                     points[model.geometry.index(face, 2)]
                 );
                 level = static_cast<uint8_t>(oa::present::model_pipeline::shade_row(
-                    model_policy(model.light), face_normal.x, face_normal.y, face_normal.z
+                    model.policy, face_normal.x, face_normal.y, face_normal.z
                 ));
             }
             if ((face.flags & 1) && (shadow || (!object.is_stone && !object.is_frozen)))

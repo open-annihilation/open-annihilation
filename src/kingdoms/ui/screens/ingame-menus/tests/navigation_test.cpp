@@ -9,20 +9,26 @@
 #include "oa/kingdoms/app/start.hpp"
 #include "oa/kingdoms/core/game.h"
 #include "oa/kingdoms/core/ui.h"
+#include "oa/formats/gui.hpp"
+#include "oa/formats/hpi.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/game_data.hpp"
 #include "oa/test/scratch_directory.hpp"
+#include "oa/ui/engine_settings/menu_places.hpp"
 #include "oa/ui/settings/settings.hpp"
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdlib>
 #include <fstream>
 #include <iostream>
+#include <map>
 #include <memory>
 #include <optional>
 #include <span>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -549,39 +555,40 @@ inline constexpr ExitActionCall exit_action_calls[] = {
 };
 // End of reference cases rgmwswrxgv.
 
-/// Captures the mark alone, in menu coordinates, including its bevel.
-std::vector<uint32_t> mark_pixels(const oa::ui::settings::Overlay& overlay) {
-    std::vector<uint32_t> pixels;
+/// Captures the mark alone, in menu coordinates, with its soft edges.
+std::map<std::pair<int, int>, uint32_t> mark_pixels(const oa::ui::settings::Overlay& overlay) {
+    std::map<std::pair<int, int>, uint32_t> pixels;
     overlay.draw(
-        &pixels, [](void* context, int x, int y, uint8_t red, uint8_t green, uint8_t blue) {
-            auto& out = *static_cast<std::vector<uint32_t>*>(context);
-            OA_CHECK(x == 404 + static_cast<int>(out.size() % 24));
-            OA_CHECK(y == 214 + static_cast<int>(out.size() / 24));
-            out.push_back((uint32_t{red} << 16) | (uint32_t{green} << 8) | blue);
+        &pixels,
+        [](void* context, int x, int y, uint8_t red, uint8_t green, uint8_t blue, uint8_t alpha) {
+            auto& out = *static_cast<std::map<std::pair<int, int>, uint32_t>*>(context);
+            OA_CHECK(x >= 70 && x < 118 && y >= 188 && y < 236);
+            out[{x, y}] =
+                (uint32_t{alpha} << 24) | (uint32_t{red} << 16) | (uint32_t{green} << 8) | blue;
         }
     );
-    OA_CHECK(pixels.size() == 24 * 24);
+    OA_CHECK(!pixels.empty());
     return pixels;
 }
 
-void medallions() {
+void settings_marks() {
     for (auto battle : {SaveMode::campaign, SaveMode::skirmish, SaveMode::multiplayer}) {
         oa::ui::settings::Overlay overlay;
         overlay.open_menu(resource(battle, D::pause), {480, 324});
         OA_CHECK(overlay.help_text("Resume") == "Resume");
         const auto idle = mark_pixels(overlay);
         OA_CHECK(!overlay.touch(436, 220));
-        OA_CHECK(overlay.hover(416, 226));
+        OA_CHECK(overlay.hover(94, 212));
         OA_CHECK(overlay.help_text() == "Open Annihilation settings");
         const auto hover = mark_pixels(overlay);
         OA_CHECK(hover != idle);
-        OA_CHECK(overlay.touch(416, 226));
+        OA_CHECK(overlay.touch(94, 212));
         const auto pressed = mark_pixels(overlay);
         OA_CHECK(pressed != hover && pressed != idle);
         OA_CHECK(overlay.release(450, 212));
         OA_CHECK(!overlay.modal() && mark_pixels(overlay) == idle);
-        OA_CHECK(overlay.touch(416, 226));
-        OA_CHECK(overlay.release(416, 226));
+        OA_CHECK(overlay.touch(94, 212));
+        OA_CHECK(overlay.release(94, 212));
         const auto check_settings = [&](std::string_view panel) {
             OA_CHECK(overlay.modal() && std::string_view(overlay.screen().id) == "oa_settings");
             OA_CHECK(!overlay.settings_shortcut());
@@ -617,7 +624,7 @@ void medallions() {
         check_settings(resource(battle, D::pause));
         overlay.open_menu(resource(battle, D::exit), {480, 324});
         OA_CHECK(!overlay.key(oa::ui::settings::Key::right));
-        OA_CHECK(!overlay.touch(416, 226));
+        OA_CHECK(!overlay.touch(94, 212));
         OA_CHECK(overlay.settings_shortcut());
         check_settings(resource(battle, D::exit));
     }
@@ -1320,9 +1327,10 @@ void live_pause(bool story, bool native) {
         j.live_menus = {};
         j.profile = story ? SaveMode::skirmish : SaveMode::campaign;
         j.step(R"({"kind":"key_down","scancode":58,"keycode":1073741882})", pause);
-        j.click(88, 204, "oa_settings");
-        j.escape(pause);
-        j.click(396, 292, "oa_settings");
+        // Options opens the game's own dialog, which Escape leaves.
+        j.click(88, 204);
+        j.escape("");
+        j.click(76, 278, "oa_settings");
         j.escape(pause);
         j.click(340, 204, "loadgame");
         j.step(R"({"kind":"key_down","scancode":40,"keycode":13})");
@@ -1356,6 +1364,9 @@ void live_pause(bool story, bool native) {
             OA_CHECK(load.loading && load.path.filename() == "one.tak" && load.mode == mission);
             OA_CHECK(!save.loading && save.path.filename() == "f.tak" && save.mode == mission);
         }
+        OA_CHECK(
+            report.find("Options page interfaceoptions\nOptions cancelled\n") != std::string::npos
+        );
         OA_CHECK(report.find("Exit menu at ") != std::string::npos);
         const auto ended = report.find("Exit confirmed: the game ends.");
         OA_CHECK(
@@ -1367,7 +1378,7 @@ void live_pause(bool story, bool native) {
         return;
     }
     j.battle_menu(518, pause);
-    j.click(416, 226, "oa_settings");
+    j.click(94, 212, "oa_settings");
     j.escape(pause);
     j.click(454, 212, previous);
     if (!story) {
@@ -1484,7 +1495,7 @@ void installed(int x, const std::string& pause, bool shared) {
     Journey j;
     j.open(x, pause);
     j.click(255, 225);
-    j.click(416, 226, "oa_settings");
+    j.click(94, 212, "oa_settings");
     j.escape(pause);
     j.shortcuts(pause);
     // From the title's preview these two buttons open the game's Options dialog.
@@ -1533,6 +1544,65 @@ void installed(int x, const std::string& pause, bool shared) {
     OA_CHECK((report.find("Restart requested.") != std::string::npos) == !shared);
 }
 
+using Rect = oa::ui::kit::Rect;
+
+bool overlap(const Rect& a, const Rect& b) {
+    return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height &&
+           b.y < a.y + a.height;
+}
+
+/// The OA icons cover none of the installed buttons, on the main menus and on
+/// the pause menus, where the icon stands across the panel from Resume.
+void icons_clear_the_installed_buttons() {
+    namespace settings = oa::ui::settings;
+    oa::AssetStore store(oa::test::require_kingdoms_game_directory("the OA icons' places"));
+    store.discover(oa::kingdoms_discovery_plan());
+    const auto check = [&](const char* stem, const char* menu) {
+        const auto bytes = store.read(std::string("guis/") + stem + ".gui");
+        const auto decoded =
+            oa::formats::gui::parse(std::string(bytes.bytes.begin(), bytes.bytes.end()));
+        OA_CHECK(decoded.ok() && decoded.value && !decoded.value->roots.empty());
+        if (!decoded.ok() || !decoded.value || decoded.value->roots.empty())
+            return;
+        const auto& root = decoded.value->roots.front();
+        const auto icons = settings::open_menu(menu, {.both_installed = true});
+        const bool main_menu = icons.kingdoms_main_menu;
+        OA_CHECK(icons.control_count == (main_menu ? 3 : 1));
+        int buttons = 0;
+        for (const auto& child : root.children) {
+            const bool help = child.name.text == "HelpText";
+            if (child.kind != oa::formats::gui::Kind::button && !help)
+                continue;
+            ++buttons;
+            const Rect at{child.x, child.y, child.width, child.height};
+            for (int index = 0; index < icons.control_count; ++index) {
+                const auto& icon = icons.controls[index];
+                const bool covers = overlap(at, {icon.x, icon.y, icon.width, icon.height});
+                if (covers)
+                    std::cerr << menu << ": " << icon.id << " covers " << child.name.text << '\n';
+                OA_CHECK(!covers);
+            }
+            // The corner the other game uses is taken here.
+            const auto theirs = oa::ui::engine_settings::menu_places(false, false);
+            if (main_menu && child.name.text == "Options")
+                OA_CHECK(overlap(at, theirs.library) && overlap(at, theirs.settings));
+            if (!main_menu && child.name.text == "Resume") {
+                const auto& icon = icons.controls[0];
+                const int from_left = 2 * icon.x + icon.width - 2 * root.x;
+                const int from_right = 2 * (root.x + root.width) - (2 * child.x + child.width);
+                OA_CHECK(std::abs(from_left - from_right) <= 1);
+                OA_CHECK(2 * icon.y + icon.height == 2 * child.y + child.height);
+            }
+        }
+        OA_CHECK(buttons >= 6);
+    };
+    for (const char* menu :
+         {"mainmenu", "mainmenu1", "f2menusingleplayer", "f2menuskirmish", "f2menumultiplayer"})
+        check(menu, menu);
+    // The playback menu is drawn on the network game's panel.
+    check("f2menumultiplayer", "oa_f2menu_replay");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -1541,6 +1611,7 @@ int main(int argc, char** argv) {
             live_pause(false, native);
             live_pause(true, native);
         }
+        icons_clear_the_installed_buttons();
         return_to_preview();
         no_storage(true);
         missing_target();
@@ -1552,7 +1623,7 @@ int main(int argc, char** argv) {
     } else {
         no_storage(false);
         pause_choices(false);
-        medallions();
+        settings_marks();
     }
     return oa::test::check_exit_status();
 }

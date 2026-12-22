@@ -8,6 +8,7 @@
 #pragma once
 
 #include "oa/present/scene/minimap_source.hpp"
+#include "oa/present/scene/picture_use.hpp"
 #include "oa/present/scene/terrain_source.hpp"
 
 #include <array>
@@ -17,20 +18,6 @@
 #include <string_view>
 
 namespace oa::present {
-
-/// Which picture a set of colours is asked for. A game whose pictures share
-/// one set gives the same tables for several uses, or for all.
-enum class PictureUse : uint8_t {
-    terrain, ///< the map's ground and its minimap
-    unit,    ///< a model, in the colour set its draw names
-    feature, ///< a map sprite
-    effect,  ///< an explosion, a particle or a shadow sprite, which share one set
-    logo,    ///< a player's emblem
-    cursor,  ///< a cursor
-    panel,   ///< an interface picture
-    font,    ///< a glyph: a panel's colours, one entry of them the text's own
-    display, ///< a picture of the game's shared set, belonging to no side, map or panel
-};
 
 /// The colours of one kind of picture. The spans stay valid until the match
 /// ends; their bytes change only between frames. An empty table is one the

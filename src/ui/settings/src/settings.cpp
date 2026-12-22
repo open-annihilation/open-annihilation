@@ -9,6 +9,7 @@
 #include "oa/platform/files.hpp"
 #include "oa/platform/preferences.hpp"
 #include "oa/platform/system.hpp"
+#include "oa/ui/engine_settings/menu_places.hpp"
 #include "oa/ui/kit/input.hpp"
 
 #include <algorithm>
@@ -83,8 +84,25 @@ GameShown other_game(GameShown game) noexcept {
     return game == GameShown::totala ? GameShown::kingdoms : GameShown::totala;
 }
 
+/// Tells whether a menu is one of the pause menus, the playback menu of a
+/// recording among them. All four are drawn on the same installed panel.
 bool f2_menu(std::string_view menu) noexcept {
-    return menu == "f2menusingleplayer" || menu == "f2menuskirmish" || menu == "f2menumultiplayer";
+    return menu == "f2menusingleplayer" || menu == "f2menuskirmish" ||
+           menu == "f2menumultiplayer" || menu == "oa_f2menu_replay";
+}
+
+/// Returns where a pause menu's Settings button sits: as far in from the
+/// installed panel's left edge as Resume is from its right one, and level
+/// with Resume.
+constexpr kit::Point across_from_resume() noexcept {
+    constexpr kit::Rect panel{31, 50, 486, 199};
+    constexpr kit::Rect resume{436, 186, 37, 52};
+    constexpr int side = engine_settings::menu_button_side;
+    constexpr int mirrored = panel.x + (panel.x + panel.width) - (resume.x + resume.width);
+    return {
+        mirrored + (resume.width - side) / 2,
+        resume.y + (resume.height - side) / 2,
+    };
 }
 
 /// Tells whether the native library check asked for the Library's tab lines.
@@ -277,9 +295,15 @@ Screen open_menu(const char* menu, const OpenRequest& request) {
     screen.tone = tone;
     const bool pause_menu = f2_menu(menu);
     if (pause_menu) {
-        // The hit area ends where Resume starts. The mark sits two points right of centre.
+        const kit::Point at = across_from_resume();
         add_mark(
-            screen, "settings", 402, 214, 24, "Open Annihilation settings", Action::open_settings
+            screen,
+            "settings",
+            at.x,
+            at.y,
+            engine_settings::menu_button_side,
+            "Open Annihilation settings",
+            Action::open_settings
         );
         return screen;
     }
@@ -292,8 +316,10 @@ Screen open_menu(const char* menu, const OpenRequest& request) {
     screen.exit_caption = "Exit to the system";
     if (kingdoms_menu) {
         screen.kingdoms_main_menu = true;
-        constexpr int side = 32;
-        constexpr kit::Point books{548, 66}, gear{596, 66}, game{12, 390};
+        // The menu's own Options button stands in the bottom right corner.
+        constexpr auto places = engine_settings::menu_places(true, false);
+        constexpr int side = engine_settings::menu_button_side;
+        constexpr auto game = places.game_switch;
         if (offer_switch)
             add_mark(
                 screen,
@@ -304,8 +330,24 @@ Screen open_menu(const char* menu, const OpenRequest& request) {
                 "Total Annihilation",
                 Action::confirm_switch
             );
-        add_mark(screen, "library", books.x, books.y, side, "Library", Action::open_library);
-        add_mark(screen, "settings", gear.x, gear.y, side, "Settings", Action::open_settings);
+        add_mark(
+            screen,
+            "library",
+            places.library.x,
+            places.library.y,
+            side,
+            "Library",
+            Action::open_library
+        );
+        add_mark(
+            screen,
+            "settings",
+            places.settings.x,
+            places.settings.y,
+            side,
+            "Settings",
+            Action::open_settings
+        );
         return screen;
     }
     if (offer_switch)
@@ -351,6 +393,8 @@ void Overlay::open_menu(const char* name, kit::Point size, kit::Point shift) {
         menu_.controls[i].y += shift.y;
     }
     menu_.focus = -1;
+    if (menu_.kingdoms_main_menu && hooks.read_packages)
+        count_packages(read_library());
     show_menu();
     if (!fonts_)
         fonts_ = oa::platform::text_font::FontStack::open(
@@ -415,7 +459,18 @@ kit::Point Overlay::dialog_point(int x, int y) const noexcept {
     return kit::to_points({x - place_.x, y - place_.y}, canvas_.scale_percent);
 }
 
+void Overlay::count_packages(const library::Inputs& inputs) {
+    menu_.library_mark = {};
+    if (!hooks.read_packages)
+        return;
+    menu_.library_mark.corner = kit::OaButtonCorner::count;
+    menu_.library_mark.count = library::added_package_count(inputs);
+}
+
 void Overlay::show_menu() {
+    // The Library may have installed or removed a package.
+    if (model_)
+        count_packages(model_->inputs);
     model_.reset();
     settings_open_ = false;
     question_.reset();
@@ -780,7 +835,7 @@ bool Overlay::handle(Action action) {
     return true;
 }
 
-void Overlay::load_packages(bool focus_search) {
+library::Inputs Overlay::read_library() const {
     library::Inputs inputs;
     inputs.in_match = request_.during_match;
     inputs.games = current_games();
@@ -790,7 +845,11 @@ void Overlay::load_packages(bool focus_search) {
     } else {
         inputs.games.only_section = true;
     }
-    library::refresh(*model_, std::move(inputs));
+    return inputs;
+}
+
+void Overlay::load_packages(bool focus_search) {
+    library::refresh(*model_, read_library());
     if (focus_search)
         library::focus_tab_search(*model_, state_);
     layout();

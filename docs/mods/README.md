@@ -21,6 +21,8 @@ written, in 3.1c either, each matched by the file's SHA-256.
 - [Writing a graphics pack](graphics-pack-guide.md) walks an author from an
   original unit to a checked `.oagfx` pack with textures, surface maps, a
   high-detail model and unit shaders.
+- [Shader packages](shader-packages.md) shows how to build, install and
+  update an individual unit shader.
 - [The standard hacks](#the-standard-hacks) below explains what a hack is,
   and [every standard hack](#every-standard-hack) lists each behaviour a
   profile can turn on, with a page of its own.

@@ -245,8 +245,19 @@ void bind_services(Setup& setup) {
         (void)effects::render_step_smoke_emitter(active.spray, smoke);
     };
     setup.hooks.effect_slot = [](void* owner) -> tick::EffectSlot* {
-        auto* display = ui::hud::render_effect_singleton(match(owner).battle_map);
-        return display ? &display->blink : nullptr;
+        auto& active = match(owner);
+        auto* display = ui::hud::render_effect_singleton(active.battle_map);
+        if (!display)
+            return nullptr;
+        if (auto& profile = active.profile; !profile.rules.minimap) {
+            const auto& pictures = active.radar_images.setup();
+            active.minimap_context = {
+                &active.game, display, &pictures.display, pictures.picture, pictures.display.context
+            };
+            profile.minimap_source = ui::hud::radar_minimap_source(active.minimap_context);
+            profile.rules.minimap = &profile.minimap_source;
+        }
+        return &display->blink;
     };
     auto& renderer = setup.radar_device;
     bind_radar_textures(setup, renderer);

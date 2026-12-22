@@ -105,7 +105,13 @@ void bind_models(Setup& setup) {
             [&](const char* candidate) { return state.scripts.hooks.exists(owner, candidate); }
         );
         return present::model::load_unit_geometry(
-            state.game, state.geometry, state.textures, *state.catalogue.files, name, path
+            state.game,
+            state.geometry,
+            state.textures,
+            *state.catalogue.files,
+            state.profile.rules,
+            name,
+            path
         );
     };
     hooks.height = [](void* owner, oa_ref32 root) {

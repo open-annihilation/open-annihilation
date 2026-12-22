@@ -122,6 +122,9 @@ struct Manifest {
     Stage stage{Stage::unit};
     Draws draws{Draws::all};
     uint32_t inputs{}; ///< the inputs it reads, one input_bit each
+
+    std::vector<std::string> supported_games{}; ///< defaults to totala
+    std::vector<std::string> required_expansions{};
 };
 
 /// A shader read and checked: its manifest and the source ready for the

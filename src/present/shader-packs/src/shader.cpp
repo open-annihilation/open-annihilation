@@ -7,6 +7,7 @@
 #include "oa/present/shader_packs.hpp"
 #include "oa/present/shader_packs/compile.hpp"
 
+#include "oa/formats/content_needs.hpp"
 #include "oa/formats/oamod.hpp"
 #include "oa/formats/oamut/manifest.hpp"
 #include "oa/formats/oamut/shared.hpp"
@@ -30,7 +31,7 @@ namespace oamut = oa::formats::oamut;
 namespace shared = oa::formats::oamut::shared;
 
 /// The keys a manifest may hold.
-constexpr std::array<std::string_view, 11> manifest_keys{
+constexpr std::array<std::string_view, 13> manifest_keys{
     "oashader",
     "id",
     "name",
@@ -42,6 +43,8 @@ constexpr std::array<std::string_view, 11> manifest_keys{
     "draws",
     "source",
     "inputs",
+    "supportedGames",
+    "requiredExpansions",
 };
 
 /// The keys a manifest must hold.
@@ -250,6 +253,14 @@ bool read_manifest(std::span<const uint8_t> bytes, Manifest& manifest, std::stri
         if (oamod::find_entry(root, key) == nullptr)
             shared::add_problem(problems, root.position, std::string(key), "the key is required");
     Manifest read;
+    namespace needs = oa::formats::content_needs;
+    needs::ContentNeeds content;
+    std::vector<oamod::KeyProblem> issues;
+    needs::read_content_needs(root, nullptr, needs::GamesWhenOmitted::totala, content, issues);
+    for (const auto& issue : issues)
+        shared::add_problem(problems, issue.position, issue.path, issue.message);
+    read.supported_games = std::move(content.supported_games);
+    read.required_expansions = std::move(content.required_expansions);
     if (const oamod::Node* format = oamod::find_entry(root, "oashader")) {
         int64_t value = 0;
         if (format->kind != oamod::NodeKind::number ||

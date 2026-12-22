@@ -600,6 +600,7 @@ Network play's own checks, the last rows, are in every build.
 | `--check-mod-warning` | Checks the warning for a mod whose files are missing. |
 | `--check-mod-install` | Installs, rolls back and replaces made-up mod packages. |
 | `--check-language-install` | Installs a language pack from a dropped file. |
+| `--check-shader-install` | Opens both example shader packages and answers the main menu’s install questions. |
 | `--check-challenge` | Shows a made-up check that you are a person. |
 | `--check-registries` | Adds, switches and removes a registry in Settings › Downloads. |
 | `--check-library` | Opens the Library over made-up packages and carries out its actions. |

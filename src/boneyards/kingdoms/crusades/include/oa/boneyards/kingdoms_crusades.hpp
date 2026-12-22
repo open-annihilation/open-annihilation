@@ -11,13 +11,19 @@
 
 #include "oa/boneyards/service.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
+
+namespace oa::formats::fnt {
+struct Font;
+}
 
 namespace oa::boneyards::kingdoms_crusades {
 
@@ -94,6 +100,7 @@ struct Territory {
     int32_t native_icon{};               ///< native icon index
     int32_t fire_x{};                    ///< fire anchor, x in map pixels
     int32_t fire_y{};                    ///< fire anchor, y in map pixels
+    int32_t fire_step{5};                ///< ticks between frames of a fire, from 5 to 15
     int32_t text_x{};                    ///< text anchor, x in map pixels
     int32_t text_y{};                    ///< text anchor, y in map pixels
     Owner owner{Owner::contested};       ///< side that holds the territory
@@ -152,6 +159,7 @@ struct DarienMap {
     bool war_begun{};                      ///< true once an event began a war
     std::string event_line{};              ///< sentence of the last event that has one
     std::vector<NeededTerritory> needed{}; ///< territories the sides still need
+    std::vector<int32_t> mini_fires{};     ///< indices of up to five busiest contests
 };
 
 /// Result of reading a Darien definition.
@@ -318,6 +326,50 @@ struct CrestSheet {
     uint8_t palette[256][3]{};   ///< red, green, blue per palette entry
 };
 
+/// The map's markers and territory lettering. The strategic points use
+/// Owner order, with contested for a point needed by both sides.
+struct MarkerPictures {
+    /// Sequence names indexed by activity level.
+    static constexpr std::string_view levels[] = {
+        "Activity Mod", "Activity High", "Activity Maximum"
+    };
+
+    std::array<CrestSheet, 3> activity{};                 ///< fires by activity level, lowest first
+    CrestSheet mini_fire{};                               ///< the small map's fires
+    std::array<CrestSheet, 3> strategic{};                ///< points needed to win the war
+    std::array<CrestSheet, 3> strategic_jr{};             ///< the same points on the small map
+    CrestSheet attack{};                                  ///< highlight at the selected territory
+    std::shared_ptr<const oa::formats::fnt::Font> font{}; ///< territory names
+};
+
+/// Inclusive edges in the marker's own coordinates.
+struct MarkerClip {
+    int32_t left{};
+    int32_t top{};
+    int32_t right{32};
+    int32_t bottom{32};
+    friend bool operator==(const MarkerClip&, const MarkerClip&) = default;
+};
+
+/// Draws a map marker or a standard in its own colours. Entry 9 is clear.
+///
+/// @param[in,out] picture picture drawn on
+/// @param frame frame to draw
+/// @param palette colours of the frame's sheet
+/// @param x column of the box's left edge in the picture
+/// @param y row of the box's top edge in the picture
+/// @param row row of the frame origin in the box, at column 15
+/// @param clip part of the box to draw, in pixels
+void gui_compose_temp_surface(
+    ColourPicture* picture,
+    const CrestSheet::Frame& frame,
+    const uint8_t (&palette)[256][3],
+    int32_t x,
+    int32_t y,
+    int32_t row,
+    const MarkerClip& clip
+);
+
 /// The pictures crests are made of.
 struct CrestPictures {
     CrestSheet shadows{};        ///< shadow under each shield shape
@@ -370,6 +422,7 @@ struct CrusadesData {
     AllegiancePictures pictures{};  ///< allegiance pictures
     PaintedMap painted{};           ///< painted map, current for the owners
     CrestPictures crests{};         ///< pictures the house crests are made of
+    MarkerPictures markers{};       ///< fires, strategic points, names and selection
     CrestSheet map_frame{};         ///< frame of the map window on the small map
     IndexedPicture scale_mask{};    ///< picture laid over the capture scale's flames
     IndexedPicture honor_shield{};  ///< shield of the Order of Honor

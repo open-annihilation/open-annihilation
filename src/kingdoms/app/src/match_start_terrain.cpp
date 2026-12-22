@@ -100,7 +100,7 @@ void bind_terrain(Setup& setup) {
         present::core::HandlerQuad quad{};
         for (size_t i = 0; i < quad.size(); ++i)
             quad[i] = std::bit_cast<KingdomsDrawVertex>(corners[i]);
-        match(owner).software->submit(0, quad, true);
+        match(owner).software->submit(0, quad, present::scene::QuadList::shroud);
     };
     shroud.side_index = [](void* owner, oa_ref32 slot) -> uint8_t {
         return player_info(owner, slot)->side;

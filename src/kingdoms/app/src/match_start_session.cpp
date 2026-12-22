@@ -469,11 +469,11 @@ void bind_session(Setup& setup) {
                                            uint8_t shadow,
                                            int32_t fade,
                                            uint32_t alpha) {
-        draw_world_frame(match(owner), frame, {x, y}, {}, shadow, fade, alpha);
+        draw_world_frame(match(owner), frame, {{x, y}, shadow, fade, alpha});
     };
     setup.world_effects.pictures.standing =
         [](void* owner, const formats::gaf::Frame* frame, int32_t x, int32_t y, int32_t elevation) {
-            draw_world_frame(match(owner), frame, {x, y}, elevation);
+            draw_world_frame(match(owner), frame, {.at = {x, y}, .elevation = elevation});
         };
     setup.world_effects.pictures.blended =
         [](void* owner, const formats::gaf::Frame* frame, int32_t x, int32_t y, int32_t elevation) {
@@ -813,10 +813,13 @@ void bind_session(Setup& setup) {
             std::array<KingdomsDrawVertex, ModelWake::capacity> points{};
             for (size_t i = 0; i < vertices.size(); ++i)
                 points.at(i) = std::bit_cast<KingdomsDrawVertex>(vertices[i]);
-            display_backend(display_match(data), device)
-                .draw_batch(
-                    static_cast<int32_t>(primitive), points, static_cast<int32_t>(vertices.size())
-                );
+            const auto target = display_match(data).software->drawing();
+            target.lines(
+                target.context,
+                device,
+                static_cast<int32_t>(primitive),
+                std::span(points).first(vertices.size())
+            );
         };
         effects::render_submit_point_batch(wake.storage, wake.nodes, camera, draw);
     };
@@ -901,8 +904,9 @@ void bind_session(Setup& setup) {
         active.next_layer = 0;
         // A display frame steps twice. The result is latched on its own step,
         // and this draw is the picture of the frame that reached it.
-        if (active.picture && (active.presenting || active.sampled >= active.snapshot_tick))
-            active.software->begin_picture();
+        active.software->begin_picture(
+            active.picture && (active.presenting || active.sampled >= active.snapshot_tick)
+        );
         const auto classic_count = active.game.hot_index;
         std::vector<uint16_t> classic_ids;
         const bool countable =

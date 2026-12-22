@@ -82,9 +82,14 @@ void register_texture_animation(KingdomsGame& game, ModelCache& cache, oa_ref32 
 /// @param[in,out] game playback count and table
 /// @param[in,out] cache texture slots and playback links
 /// @param files match texture archives, kept alive by the caller
+/// @param profile the game's rules, which tell a team's textures from the others
 /// @param[in,out] model oriented model with texture names
 void bind_model_textures(
-    KingdomsGame& game, ModelCache& cache, const TextureFiles& files, LoadedGeometry& model
+    KingdomsGame& game,
+    ModelCache& cache,
+    const TextureFiles& files,
+    const oa::present::GameRenderProfile& profile,
+    LoadedGeometry& model
 );
 
 /// Reuses an existing model or opens and binds its complete tree.
@@ -92,6 +97,7 @@ void bind_model_textures(
 /// @param[in,out] cache match storage
 /// @param files texture archives in directory order
 /// @param store mounted game files
+/// @param profile the game's rules, as bind_model_textures takes them
 /// @param name model name used as the cache key
 /// @param path resolved 3DO path for this variant
 /// @return root byte slot or zero for an unreadable model
@@ -100,6 +106,7 @@ void bind_model_textures(
     ModelCache& cache,
     const TextureFiles& files,
     const AssetStore& store,
+    const oa::present::GameRenderProfile& profile,
     std::string_view name,
     std::string_view path
 );

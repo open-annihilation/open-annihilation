@@ -3,8 +3,7 @@
 
 // The playback menu, and the battle destinations for x_ingame.
 // Destinations are the from/to pairs in
-// kingdoms/flow/specs/navigation.json. The button mark is the
-// layers of oa_f2menu_replay in kingdoms/flow/design/design.json.
+// kingdoms/flow/specs/navigation.json.
 // Triggers and evidence stay in those files. Panel places come from the
 // installed gui files when --data is passed.
 #include "oa/kingdoms/ui/screens_hud.hpp"
@@ -35,16 +34,11 @@ constexpr std::string_view kDestinations = R"([
   {"from":"x_ingame","to":"victoryara"}
 ])";
 
-// kingdoms/flow/design/design.json, oa_f2menu_replay layers and art.
+// kingdoms/flow/design/design.json, the art of oa_f2menu_replay.
 constexpr std::string_view kPlayback = R"({
   "art":"f2menumultiplayer",
   "name":"oa_f2menu_replay",
-  "exit":"Stop watching",
-  "marks":[
-    {"x":404,"y":214,"w":24,"h":24,"rgb":[20,16,10],"filled":true},
-    {"x":404,"y":214,"w":24,"h":24,"rgb":[214,172,66],"filled":false},
-    {"x":406,"y":216,"w":20,"h":20,"rgb":[150,112,40],"filled":false}
-  ]
+  "exit":"Stop watching"
 })";
 
 const Json* member(const Json& object, std::string_view name) {
@@ -60,15 +54,6 @@ std::string text_of(const Json& object, std::string_view name) {
         return {};
     }
     return *value->string();
-}
-
-int whole(const Json& object, std::string_view name) {
-    const Json* value = member(object, name);
-    if (value == nullptr || !value->integer()) {
-        OA_CHECK(value != nullptr && value->integer().has_value());
-        return 0;
-    }
-    return static_cast<int>(*value->integer());
 }
 
 Json parse(std::string_view text) {
@@ -144,34 +129,6 @@ Widget button(const char* name) {
     return widget;
 }
 
-void check_marks(const Json& spec) {
-    const auto* marks = member(spec, "marks");
-    OA_CHECK(marks != nullptr && marks->elements().size() == hud::replay_marks().size());
-    if (marks == nullptr)
-        return;
-    const auto drawn = hud::replay_marks();
-    OA_CHECK(marks->elements().size() == drawn.size());
-    if (marks->elements().size() != drawn.size())
-        return;
-    for (size_t index = 0; index < drawn.size(); ++index) {
-        const Json& mark = marks->elements()[index];
-        const auto& got = drawn[index];
-        OA_CHECK(got.x == whole(mark, "x"));
-        OA_CHECK(got.y == whole(mark, "y"));
-        OA_CHECK(got.width == whole(mark, "w"));
-        OA_CHECK(got.height == whole(mark, "h"));
-        const auto* rgb = member(mark, "rgb");
-        OA_CHECK(rgb != nullptr && rgb->elements().size() == 3);
-        if (rgb == nullptr || rgb->elements().size() != 3)
-            continue;
-        OA_CHECK(rgb->elements()[0].integer() == static_cast<int64_t>(got.red));
-        OA_CHECK(rgb->elements()[1].integer() == static_cast<int64_t>(got.green));
-        OA_CHECK(rgb->elements()[2].integer() == static_cast<int64_t>(got.blue));
-        const auto* filled = member(mark, "filled");
-        OA_CHECK(filled != nullptr && filled->boolean() == got.filled);
-    }
-}
-
 void check_prepared(Widget& panel, const Json& spec) {
     const std::vector<Place> before = [&] {
         std::vector<Place> places;
@@ -181,6 +138,7 @@ void check_prepared(Widget& panel, const Json& spec) {
     OA_CHECK(hud::prepare_replay(panel));
     std::vector<Place> after;
     collect(panel, after);
+    OA_CHECK(after.size() == before.size());
     for (const auto& place : before) {
         const Place* kept = find_place(after, place.name);
         OA_CHECK(kept != nullptr);
@@ -208,26 +166,12 @@ void check_prepared(Widget& panel, const Json& spec) {
             blocked->state == 0
         );
     }
-    const Widget* settings = find_widget(panel, "OAButton");
-    const auto* marks = member(spec, "marks");
-    OA_CHECK(settings != nullptr && marks != nullptr && !marks->elements().empty());
-    if (settings == nullptr || marks == nullptr || marks->elements().empty())
-        return;
-    const Json& spot = marks->elements().front();
-    OA_CHECK(settings->x == whole(spot, "x"));
-    OA_CHECK(settings->y == whole(spot, "y"));
-    OA_CHECK(settings->width == whole(spot, "w"));
-    OA_CHECK(settings->height == whole(spot, "h"));
-    OA_CHECK(settings->enabled == 1 && settings->hittable == 1 && settings->state == 2);
-    for (const auto& caption : settings->texts)
-        OA_CHECK(caption.text.length == static_cast<int32_t>(caption.text.text.size()));
 }
 
 void check_playback() {
     const Json spec = parse(kPlayback);
     OA_CHECK(std::string_view(hud::playback_art()) == text_of(spec, "art"));
     OA_CHECK(std::string_view(hud::playback_name()) == text_of(spec, "name"));
-    check_marks(spec);
     Widget panel;
     panel.name.text = "F2Menu";
     panel.name.length = static_cast<int32_t>(panel.name.text.size());

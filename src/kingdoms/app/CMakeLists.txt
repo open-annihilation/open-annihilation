@@ -54,14 +54,15 @@ target_compile_features(oa-kingdoms-app-headers INTERFACE cxx_std_20)
 target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game oa-kingdoms-sim-brains oa-kingdoms-session-demo
   oa-data-mutators oa-netgame-room-loadout oa-formats-hpi oa-formats-gui
   oa-kingdoms-ui-gui oa-kingdoms-ui-screens-skirmish oa-kingdoms-ui-screens-mainmenu
-  oa-kingdoms-ui-text oa-kingdoms-ui-touch oa-kingdoms-present-model oa-kingdoms-media-video
+  oa-kingdoms-ui-text oa-kingdoms-ui-touch oa-kingdoms-present-model oa-kingdoms-present-scene
+  oa-kingdoms-media-video
   PRIVATE oa-formats-tsf oa-formats-jpeg oa-formats-png oa-platform-text-font oa-formats-flash3 oa-platform-shims oa-platform-preferences
   oa-options oa-ui-key-bindings oa-ui-settings oa-ui-engine-settings oa-kingdoms-ui-shell oa-kingdoms-present-output oa-kingdoms-present-surface
   oa-formats-gaf oa-formats-fnt oa-kingdoms-present-palette oa-present-drawing oa-kingdoms-present-blit
   oa-kingdoms-ui-screens-ingame-menus oa-ui-pad-controls
   oa-app-automation-input oa-formats-json oa-base-threads oa-kingdoms-core-ui
   oa-kingdoms-ui-screens-multiplayer oa-kingdoms-ui-multiplayer oa-app-shell-user-folder
-  oa-app-shell-web-address
+  oa-app-shell-web-address oa-app-shell-window-icon
   oa-kingdoms-ui-frontend oa-kingdoms-netgame-lobby oa-kingdoms-ui-text oa-formats-ota oa-formats-tnt oa::formats::tdf
   oa-kingdoms-ui-screens-loadsave
   oa-kingdoms-platform oa-kingdoms-data-campaign oa-kingdoms-data-languages
@@ -789,8 +790,8 @@ if(BUILD_TESTING)
       "frame 2: its picture is drawn.\n"
       "Control Credits: button at 67,20, 143x156, state 2 of 3, no picture: the main menu makes "
       "it a movie button, which draws nothing at rest.\n"
-      "OA button oa.library Library / Games 542,60 44x44\n"
-      "OA button oa.settings Open Annihilation settings 590,60 44x44\n"
+      "OA button oa.library Library / Games 520,12 48x48\n"
+      "OA button oa.settings Open Annihilation settings 580,12 48x48\n"
       "The intro is not played.\n"
       "The main menu shows its background picture, its controls and the pointer. Options and "
       "Exit show themselves pressed while held, the help line names the control under the "
@@ -810,7 +811,7 @@ if(BUILD_TESTING)
     # cursor with the pointer at 0,0, where it rests until it moves, in the
     # frame's colours, 640x480, written as a binary PPM.
     set(oa_kingdoms_menu_picture
-      --size 640x480 --sha256 0cc1a397ba604b9104643bf4b3207912685610a561cb62017815b48bb3913be7)
+      --size 640x480 --sha256 34d19405b45516378ef55a08dfbd7a713127d635ead55b4b928a52f15fff0e5d)
     set(oa_kingdoms_start_check ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_start.py")
     set(oa_kingdoms_window --set SDL_VIDEO_DRIVER=dummy --set SDL_AUDIO_DRIVER=dummy
@@ -1510,7 +1511,7 @@ Battle view: 640x480 at 256,216 pixels, visible units: 0.
 Mixed shroud cells: 0.
 Ticks run: 200 of 200.
 ]==])
-      # The picture is the drawn menu: grey diplomacy, the crown, and the OA letters.
+      # The picture is the drawn menu: grey diplomacy, the crown, and the Settings icon.
       file(WRITE "${oa_setup_path}-playback-menu.json"
         [=[{"steps":[{"frame":1,"events":[{"kind":"key_down","key":"F1","scancode":58,"keycode":1073741882}]}]}]=])
       file(WRITE "${oa_setup_path}-playback-menu-out.txt" "${oa_playback_battle}"
@@ -1520,13 +1521,13 @@ Ticks run: 200 of 200.
         --status 0 --stdout "${oa_setup_path}-playback-menu-out.txt"
         --home "${oa_setup_path}-playback-menu-home" ${oa_kingdoms_window}
         --picture "${oa_setup_path}-playback-menu.ppm" --size 640x480
-        --sha256 e2a619aed747e0535e435a0bc7d36a9b0e21b3baeecbc898bb5c5264e5e3b9cd
+        --sha256 632809ea98f3c1d12e385de0ad3d543629b16a8c98ae96e8f9066fc3d7a02825
         -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute --headless-check
         --resolution 640x480 --match-ticks 200 --seed 7
         --snapshot "${oa_setup_path}-playback-menu.ppm"
         --play-demo "${oa_playback_recording}"
         --input-events "${oa_setup_path}-playback-menu.json")
-      # The same F1, then Resume, Stop watching, or the OA square.
+      # The same F1, then Resume, Stop watching, or the Settings icon.
       file(WRITE "${oa_setup_path}-playback-resume.json"
         [=[{"steps":[{"frame":1,"events":[{"kind":"key_down","key":"F1","scancode":58,"keycode":1073741882},{"kind":"button_down","x":454,"y":212,"button":"left"},{"kind":"button_up","x":454,"y":212,"button":"left"}]}]}]=])
       file(WRITE "${oa_setup_path}-playback-resume-out.txt" "${oa_playback_battle}"
@@ -1559,7 +1560,7 @@ Ticks run: 200 of 200.
         --play-demo "${oa_playback_recording}"
         --input-events "${oa_setup_path}-playback-stop.json")
       file(WRITE "${oa_setup_path}-playback-oa.json"
-        [=[{"steps":[{"frame":1,"events":[{"kind":"key_down","key":"F1","scancode":58,"keycode":1073741882},{"kind":"button_down","x":416,"y":226,"button":"left"},{"kind":"button_up","x":416,"y":226,"button":"left"}]}]}]=])
+        [=[{"steps":[{"frame":1,"events":[{"kind":"key_down","key":"F1","scancode":58,"keycode":1073741882},{"kind":"button_down","x":94,"y":212,"button":"left"},{"kind":"button_up","x":94,"y":212,"button":"left"}]}]}]=])
       file(WRITE "${oa_setup_path}-playback-oa-out.txt" "${oa_playback_battle}"
         "Playback menu oa_f2menu_replay\n"
         "OA screen oa_f2menu_replay\n"
@@ -2887,16 +2888,16 @@ Ticks run: 1470 of 1470.
     endfunction()
     set(oa_kingdoms_capture_pointer
       "{\"frame\": 2, \"events\": [{\"kind\": \"pointer_move\", \"x\": 1, \"y\": 0}]}")
-    oa_kingdoms_input_check(menu-pointer 2 6de38690accfed1bc1bd706f32f54894abc50ce3d2219b819d933b665997c5e1 STEPS "${oa_kingdoms_capture_pointer}")
-    oa_kingdoms_input_check(menu-pointer-headless 2 6de38690accfed1bc1bd706f32f54894abc50ce3d2219b819d933b665997c5e1
+    oa_kingdoms_input_check(menu-pointer 2 c5bbc47fb5e5ebd6368a98848958c2c5e0cec302e4e6ba83673052fb6762bf44 STEPS "${oa_kingdoms_capture_pointer}")
+    oa_kingdoms_input_check(menu-pointer-headless 2 c5bbc47fb5e5ebd6368a98848958c2c5e0cec302e4e6ba83673052fb6762bf44
       STEPS "${oa_kingdoms_capture_pointer}" HEADLESS)
     foreach(hover IN ITEMS
-        "options:553:434:966ba0e1df673f9bd0ebe3a6e0d0666938de29cf87f75e16599de8168b101604"
-        "exit:87:432:4cc1bd11170cf0e8e3752eeee34b5be33bef100e7265de158eb7de4712f474d6"
-        "play-computer:121:298:cd9084f32f475b613ebad416aca2200ff956ba58d5c9e244535ca79d522e3147"
-        "play-story:320:300:242d4958b99398de2a4d4dbf8b737db8c43eee1b5c85617c2c5459fda4168afa"
-        "play-player:518:300:cddca5b2d6e6c44476d92842a75c9eb08b6fb433f875064f4c545d61567305d9"
-        "credits:159:107:bfa5549a3c4163af19ddc49dbc81ce90b9539bdc6d12753c8049823bbf18c9e8")
+        "options:553:434:1cb47207ca02c1e79080c24f9e5c300515ff6c0a8df24cb033d023c22d28c0b7"
+        "exit:87:432:51cba8c3c4e8ba2186a0188a0c406454d98814ce52001030194e0dfcfe315c7f"
+        "play-computer:121:298:bcc2139e4c45faec5cee1029c81709036a870d500b0abdc9a21599bbff914edb"
+        "play-story:320:300:eca3a11c2b71ca1294fef27bdf1ab84ef30f9559b98d20c66f2c5bed7ae2c87a"
+        "play-player:518:300:28c0ff8b7257ab96222496f7f4bec6b5774c98f25d6d6b9311d94091d3758ff3"
+        "credits:159:107:11cfb54120f17b58e1e4e9db55018c1db585f0ce44446a3507cf9fe9e1aa8be2")
       string(REPLACE ":" ";" hover "${hover}")
       list(GET hover 0 control)
       list(GET hover 1 x)
@@ -2909,9 +2910,9 @@ Ticks run: 1470 of 1470.
       "{\"frame\": 1, \"events\": [{\"kind\": \"pointer_move\", \"x\": 87, \"y\": 432}]}")
     # The press comes before frame 2, so frame 2 already shows it, and the
     # snapshot is of frame 3.
-    oa_kingdoms_input_check(menu-exit-pressed 3 5a2e523eacc7c651cdc1e9b719f64b0692fbb4781dcc44bfffe2bf43b423815c STEPS
+    oa_kingdoms_input_check(menu-exit-pressed 3 75bf4bbcd526c6213b956bb436fd2c03614479fe24d879929c9c22ec7feab038 STEPS
       "${oa_kingdoms_onto_exit}, {\"frame\": 2, \"events\": [{\"kind\": \"button_down\"}]}")
-    oa_kingdoms_input_check(menu-exit-dragged-off 5 6d93cf7f782fc987011e8dcd01994b66fdf522c41f61554a00814a184ea75534 STEPS
+    oa_kingdoms_input_check(menu-exit-dragged-off 5 fa790cd43d51998bad57cfd9a480f6d09e628b4defd25da96e69d83f4cbb9ea0 STEPS
       "${oa_kingdoms_onto_exit}, {\"frame\": 2, \"events\": [{\"kind\": \"button_down\"}]}, "
       "{\"frame\": 3, \"events\": [{\"kind\": \"pointer_move\", \"x\": 300, \"y\": 300}]}, "
       "{\"frame\": 4, \"events\": [{\"kind\": \"button_up\"}]}")
@@ -2920,12 +2921,12 @@ Ticks run: 1470 of 1470.
     file(WRITE "${oa_kingdoms_checks}/menu-escape.conf" "open-annihilation-preferences 1\n"
       "\"open-annihilation.update-check\" \"never\"\n"
       "\"open-annihilation.content-updates\" \"never\"\n")
-    oa_kingdoms_input_check(menu-escape 3 4cc1bd11170cf0e8e3752eeee34b5be33bef100e7265de158eb7de4712f474d6
+    oa_kingdoms_input_check(menu-escape 3 51cba8c3c4e8ba2186a0188a0c406454d98814ce52001030194e0dfcfe315c7f
       ARGS --preferences-file "${oa_kingdoms_checks}/menu-escape.conf" STEPS
       "${oa_kingdoms_onto_exit}, {\"frame\": 2, \"events\": [{\"kind\": \"key_down\", "
       "\"scancode\": 41, \"keycode\": 27}, {\"kind\": \"key_up\", \"scancode\": 41, "
       "\"keycode\": 27}]}")
-    oa_kingdoms_input_check(menu-options-cancel 6 41e864f3bba8be55be43eb9573c223f9851fb94e3dd167c25f6dca724f4b415c
+    oa_kingdoms_input_check(menu-options-cancel 6 4b59fc9f2d6cc8bf4f66166e9c1354627778e99bef4c4302f448d74dc44c497d
       OUTPUT "Options page interfaceoptions\nOptions cancelled\n"
       STEPS "{\"frame\": 2, \"events\": [{\"kind\": \"button_down\", \"x\": 553, \"y\": 434}]}, "
       "{\"frame\": 3, \"events\": [{\"kind\": \"button_up\"}]}, "
@@ -2961,7 +2962,7 @@ Ticks run: 1470 of 1470.
       oa_kingdoms_input_check(menu-open-${scene} ${frames} ${digest}
         HEADLESS OUTPUT "${oa_options_output}" STEPS "${oa_options_steps}")
     endforeach()
-    oa_kingdoms_input_check(menu-options 10 41e864f3bba8be55be43eb9573c223f9851fb94e3dd167c25f6dca724f4b415c
+    oa_kingdoms_input_check(menu-options 10 4b59fc9f2d6cc8bf4f66166e9c1354627778e99bef4c4302f448d74dc44c497d
       HEADLESS OUTPUT "Options page interfaceoptions\nOptions page musicoptions\n"
       "Options page soundoptions\nOptions page visualoptions\nOptions page interfaceoptions\n"
       "Options saved\n"
@@ -2974,7 +2975,7 @@ Ticks run: 1470 of 1470.
       "{\"frame\":7,\"events\":[{\"kind\":\"button_down\",\"x\":210,\"y\":125},{\"kind\":\"button_up\"}]}, "
       "{\"frame\":8,\"events\":[{\"kind\":\"button_down\",\"x\":500,\"y\":368},{\"kind\":\"button_up\"}]}, "
       "{\"frame\":9,\"events\":[{\"kind\":\"pointer_move\",\"x\":320,\"y\":300}]}")
-    oa_kingdoms_input_check(menu-pause-options 10 41e864f3bba8be55be43eb9573c223f9851fb94e3dd167c25f6dca724f4b415c
+    oa_kingdoms_input_check(menu-pause-options 10 4b59fc9f2d6cc8bf4f66166e9c1354627778e99bef4c4302f448d74dc44c497d
       HEADLESS OUTPUT "OA screen f2menusingleplayer\nGame information preview page gamesettings\n"
       "Game information closed\nOptions page interfaceoptions\nOptions cancelled\n"
       "OA screen mainmenu1\n"
@@ -2988,7 +2989,7 @@ Ticks run: 1470 of 1470.
       "{\"frame\":8,\"events\":[{\"kind\":\"button_down\",\"x\":450,\"y\":210},{\"kind\":\"button_up\"}]}, "
       "{\"frame\":9,\"events\":[{\"kind\":\"pointer_move\",\"x\":320,\"y\":300}]}")
     # The installed Options button opens the game dialog. Ctrl+, opens OA Settings.
-    oa_kingdoms_input_check(menu-options-return 6 41e864f3bba8be55be43eb9573c223f9851fb94e3dd167c25f6dca724f4b415c
+    oa_kingdoms_input_check(menu-options-return 6 4b59fc9f2d6cc8bf4f66166e9c1354627778e99bef4c4302f448d74dc44c497d
       OUTPUT "OA screen oa_settings\nOA screen mainmenu1\n"
       STEPS "{\"frame\": 2, \"events\": [{\"kind\": \"key_down\", \"scancode\": 224, \"keycode\": 1073742048}]}, "
       "{\"frame\": 3, \"events\": [{\"kind\": \"key_down\", \"scancode\": 54, \"keycode\": 44}, "
@@ -2998,7 +2999,7 @@ Ticks run: 1470 of 1470.
       "{\"kind\": \"key_up\", \"scancode\": 41, \"keycode\": 27}]}, "
       "{\"frame\": 5, \"events\": [{\"kind\": \"pointer_move\", \"x\": 320, \"y\": 300}]}")
     # Choose a player, unlock the book, turn both ways and read the briefing.
-    oa_kingdoms_input_check(menu-adventure 13 6de38690accfed1bc1bd706f32f54894abc50ce3d2219b819d933b665997c5e1 HEADLESS
+    oa_kingdoms_input_check(menu-adventure 13 c5bbc47fb5e5ebd6368a98848958c2c5e0cec302e4e6ba83673052fb6762bf44 HEADLESS
       OUTPUT
         "Opened campaign choice.\n"
         "Chapter takmission01_mt\n"
@@ -3042,7 +3043,7 @@ Ticks run: 1470 of 1470.
       "The run ended after 2 of 10 frames: no snapshot is written.\n"
       STEPS "${oa_kingdoms_onto_exit}, {\"frame\": 2, \"events\": [{\"kind\": \"button_down\"}]}, "
       "{\"frame\": 3, \"events\": [{\"kind\": \"button_up\"}]}")
-    oa_kingdoms_input_check(menu-exit-click-headless 10 4cc1bd11170cf0e8e3752eeee34b5be33bef100e7265de158eb7de4712f474d6
+    oa_kingdoms_input_check(menu-exit-click-headless 10 51cba8c3c4e8ba2186a0188a0c406454d98814ce52001030194e0dfcfe315c7f
       OUTPUT "Exit was clicked: the game ends.\n"
       STEPS "${oa_kingdoms_onto_exit}, {\"frame\": 2, \"events\": [{\"kind\": \"button_down\"}]}, "
       "{\"frame\": 3, \"events\": [{\"kind\": \"button_up\"}]}" HEADLESS)

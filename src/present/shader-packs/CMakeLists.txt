@@ -7,18 +7,50 @@
 add_library(oa-present-shader-packs src/shader.cpp src/compile.cpp src/unit_shading.cpp)
 add_library(oa::present::shader_packs ALIAS oa-present-shader-packs)
 target_include_directories(oa-present-shader-packs PUBLIC include)
-target_link_libraries(oa-present-shader-packs PRIVATE oa-formats-oamod
+target_link_libraries(oa-present-shader-packs PRIVATE oa-formats-oamod oa-formats-content-needs
   oa-formats-oamut oa-platform-shims oa-options)
 target_compile_features(oa-present-shader-packs PUBLIC cxx_std_20)
 
 # The compiler: glslang for GLSL to SPIR-V and SPIRV-Cross's C interface for
 # SPIR-V to Metal. A build without them refuses every shader, with a line
 # in the log, and draws as if none were installed.
-set(OA_SHADER_COMPILER "AUTO" CACHE STRING
+set(oa_shader_default AUTO)
+if(WIN32)
+  if(CMAKE_SIZEOF_VOID_P EQUAL 8)
+    set(oa_shader_default ON)
+  else()
+    set(oa_shader_default OFF)
+  endif()
+endif()
+set(OA_SHADER_COMPILER "${oa_shader_default}" CACHE STRING
   "Compile graphics packs' shaders: AUTO uses glslang and SPIRV-Cross when found, ON requires them, OFF leaves them out")
 set_property(CACHE OA_SHADER_COMPILER PROPERTY STRINGS AUTO ON OFF)
 set(oa_shader_compiler_found FALSE)
-if(NOT OA_SHADER_COMPILER STREQUAL "OFF")
+if(WIN32 AND OA_SHADER_COMPILER STREQUAL "ON")
+  # Build the static targets in the same configuration as the engine. This
+  # keeps the C++ runtime and the library dependencies correct with both
+  # Visual Studio and MinGW. The bootstrap runs on the build host.
+  find_package(Python3 COMPONENTS Interpreter REQUIRED)
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    "${PROJECT_SOURCE_DIR}/tools/bootstrap_windows_deps.py"
+    "${PROJECT_SOURCE_DIR}/tools/bootstrap_shader_compiler.py")
+  execute_process(COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/bootstrap_windows_deps.py"
+    --shader-sources "${PROJECT_BINARY_DIR}" COMMAND_ERROR_IS_FATAL ANY)
+  add_subdirectory("${PROJECT_BINARY_DIR}/shader-sources" "${PROJECT_BINARY_DIR}/shader-libs" EXCLUDE_FROM_ALL)
+  # With this definition SPIRV-Cross writes the time of the configure and
+  # the engine's commit into the program.
+  get_target_property(oa_spvc_definitions spirv-cross-c COMPILE_DEFINITIONS)
+  list(REMOVE_ITEM oa_spvc_definitions HAVE_SPIRV_CROSS_GIT_VERSION)
+  set_property(TARGET spirv-cross-c PROPERTY COMPILE_DEFINITIONS "${oa_spvc_definitions}")
+  # Give the C headers the same include path as an installed SPIRV-Cross.
+  get_target_property(oa_spvc_source spirv-cross-c SOURCE_DIR)
+  set(OA_SPIRV_CROSS_C_INCLUDE "${CMAKE_CURRENT_BINARY_DIR}/include")
+  foreach(header IN ITEMS spirv_cross_c.h spirv.h)
+    configure_file("${oa_spvc_source}/${header}" "${OA_SPIRV_CROSS_C_INCLUDE}/spirv_cross/${header}" COPYONLY)
+  endforeach()
+  set(oa_spirv_cross_libraries spirv-cross-c)
+  set(oa_shader_compiler_found TRUE)
+elseif(NOT OA_SHADER_COMPILER STREQUAL "OFF")
   # glslang names the SPIR-V optimiser it was built with; its own package
   # brings the library it needs in turn.
   find_package(SPIRV-Tools-opt CONFIG QUIET)

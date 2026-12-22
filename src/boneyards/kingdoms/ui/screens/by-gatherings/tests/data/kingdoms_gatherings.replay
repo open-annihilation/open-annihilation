@@ -71,6 +71,14 @@ located_field area_id uint 1
 profile 87 LOGINNAME string wren
 profile 87 BIOBOX string Reads every page
 
+# The battle reply gives only a chat area. Another server's name supplies
+# the same words independently for the locator's lettering check.
+located lyra 3 88 3
+located_field chat_area_id uint 8193
+located rill 4 90 3
+located fenn 4 89 3
+located_field server_name string This person is in the Darien Crusades and is engaged in battle.
+
 battle 2 lake1 1 1 U Lake Siege
 battle 8194 lake2 5 1 U Lake Crusade
 battle 2 ford1 1 1 U pass Ford Skirmish

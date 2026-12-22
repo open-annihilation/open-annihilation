@@ -80,11 +80,23 @@ bool draw_background(Runtime& runtime, const oa::formats::gui::Widget& root) {
     return true;
 }
 
-void draw_pixel(void* context, int x, int y, uint8_t r, uint8_t g, uint8_t b) {
+void draw_pixel(void* context, int x, int y, uint8_t r, uint8_t g, uint8_t b, uint8_t a) {
     auto& frame = *static_cast<Frame*>(context);
-    if (x >= 0 && x < frame.width() && y >= 0 && y < frame.height())
-        frame.pixels()[static_cast<std::ptrdiff_t>(y) * frame.stride() + x] =
-            present::palette::pack_opaque(r, g, b);
+    if (x < 0 || x >= frame.width() || y < 0 || y >= frame.height())
+        return;
+    auto& pixel = frame.pixels()[static_cast<std::ptrdiff_t>(y) * frame.stride() + x];
+    constexpr int opaque = 255;
+    if (a < opaque) {
+        const auto over = [&](uint8_t colour, int shift) {
+            const int five = (pixel >> shift) & 31;
+            const int under = (five << 3) | (five >> 2);
+            return static_cast<uint8_t>((colour * a + under * (opaque - a) + opaque / 2) / opaque);
+        };
+        r = over(r, 10);
+        g = over(g, 5);
+        b = over(b, 0);
+    }
+    pixel = present::palette::pack_opaque(r, g, b);
 }
 
 bool setup_visible(const Runtime& runtime) {
@@ -112,26 +124,6 @@ void draw_game_selection(Frame& frame, const formats::gui::Widget& box) {
     const auto* colour = box.selected_colour.kind == 3 ? box.selected_colour.component : defaults;
     const int32_t mark[]{colour[0], colour[1], colour[2], colour[3]};
     fill_rectangle(frame, box.x, top, box.width, height, mark);
-}
-
-/// Paints the playback menu's settings mark over the composed battle.
-void paint_playback_marks(Frame& frame) {
-    for (const auto& mark : battle_screens::replay_marks()) {
-        const int left = std::max(0, mark.x);
-        const int top = std::max(0, mark.y);
-        const int right = std::min(frame.width(), mark.x + mark.width);
-        const int bottom = std::min(frame.height(), mark.y + mark.height);
-        const uint16_t colour = present::palette::pack_opaque(mark.red, mark.green, mark.blue);
-        for (int y = top; y < bottom; ++y) {
-            auto* row = frame.pixels() + static_cast<std::ptrdiff_t>(y) * frame.stride();
-            for (int x = left; x < right; ++x) {
-                const bool edge = x == mark.x || y == mark.y || x == mark.x + mark.width - 1 ||
-                                  y == mark.y + mark.height - 1;
-                if (mark.filled || edge)
-                    row[x] = colour;
-            }
-        }
-    }
 }
 
 /// Drains a sample to grey. Diplomacy's disabled frame is the same gold eagle
@@ -229,81 +221,6 @@ bool grey_diplomacy(Runtime& runtime, const oa::formats::gui::Widget& shown) {
         diplomacy->y - drawn.origin_y,
         present::palette::transparent_sample
     );
-    return true;
-}
-
-/// Draws "OA" after the settings mark. The mark is painted over the menu, so
-/// a caption drawn with the buttons would sit under the fill.
-bool paint_playback_caption(Runtime& runtime) {
-    const auto marks = battle_screens::replay_marks();
-    if (marks.empty() || !runtime.composed)
-        return true;
-    const auto& spot = marks.front();
-    // kingdoms/flow/design/design.json places the caption five rows down.
-    constexpr int32_t text_row = 5;
-    constexpr int design_red = 214;
-    constexpr int design_green = 172;
-    constexpr int design_blue = 66;
-    Frame& frame = *runtime.composed;
-    const int count = frame.pixel_count();
-    const std::vector<uint16_t> before(frame.pixels(), frame.pixels() + count);
-    const int32_t slot = runtime.pictures.load_face(*runtime.store, frame, "lombardic (cd).gaf");
-    if (slot < 0) {
-        fail(runtime, "The playback menu has no caption font.");
-        return false;
-    }
-    int32_t run = 0;
-    int32_t pitch = 0;
-    fonts::gui_measure_font_text(
-        runtime.pictures.font_handler(), runtime.pictures.font_store(), run, pitch, slot, "OA"
-    );
-    // Both letters are wider than the square. Centre them on it and keep the
-    // pair: a box exactly as wide as the pair drops the last letter.
-    const int32_t span = run > 0 ? run + 1 : spot.width;
-    const int32_t left = spot.x + spot.width / 2 - run / 2;
-    const int32_t height =
-        pitch > 0 ? pitch : fonts::font_height(runtime.pictures.font_handler(), slot);
-    const auto problem = runtime.pictures.draw_caption(
-        *runtime.store,
-        frame,
-        slot,
-        left,
-        spot.y + text_row,
-        span,
-        height > 0 ? height : spot.height,
-        "OA"
-    );
-    if (!problem.empty()) {
-        fail(runtime, problem);
-        return false;
-    }
-    auto* pixels = frame.pixels();
-    const auto channel = [](uint16_t sample, int shift) {
-        const int five = (sample >> shift) & 31;
-        return (five << 3) | (five >> 2);
-    };
-    int brightest = 1;
-    for (int index = 0; index < count; ++index) {
-        if (pixels[index] == before[static_cast<size_t>(index)])
-            continue;
-        const int red = channel(pixels[index], 10);
-        const int green = channel(pixels[index], 5);
-        const int blue = channel(pixels[index], 0);
-        brightest = std::max(brightest, (red * 30 + green * 59 + blue * 11) / 100);
-    }
-    for (int index = 0; index < count; ++index) {
-        if (pixels[index] == before[static_cast<size_t>(index)])
-            continue;
-        const int red = channel(pixels[index], 10);
-        const int green = channel(pixels[index], 5);
-        const int blue = channel(pixels[index], 0);
-        const int luma = (red * 30 + green * 59 + blue * 11) / 100;
-        const auto ink = [&](int design) {
-            return static_cast<uint8_t>(std::clamp(design * luma / brightest, 0, 255));
-        };
-        pixels[index] =
-            present::palette::pack_opaque(ink(design_red), ink(design_green), ink(design_blue));
-    }
     return true;
 }
 
@@ -520,20 +437,8 @@ bool compose_menu(Runtime& runtime) {
         return false;
     }
     if (runtime.options_dialog) {
-        auto& frame = *runtime.composed;
-        const uint16_t black = present::palette::pack_opaque(0, 0, 0);
-        present::blit::Draw shade{};
-        shade.dest_right = frame.width();
-        shade.dest_bottom = frame.height();
-        shade.blend = present::blit::Blend::average;
-        present::blit::scale_picture(frame, {1, 1, &black}, shade);
-        auto controls = draw_controls(
-            *runtime.store, runtime.options_dialog->drawing(), *runtime.composed, runtime.pictures
-        );
-        if (!controls.problem.empty()) {
-            fail(runtime, std::move(controls.problem));
+        if (!draw_options(runtime, *runtime.composed))
             return false;
-        }
         if (!runtime.overlay.modal())
             return true;
     }
@@ -547,15 +452,11 @@ bool compose_menu(Runtime& runtime) {
     if (!battle_dialog && (setup_visible(runtime) || runtime.in_setup || runtime.in_multiplayer) &&
         !runtime.overlay.modal())
         return true;
+    if (runtime.playback_menu && runtime.dialog == Destination::pause &&
+        !grey_diplomacy(runtime, shown))
+        return false;
     if (!runtime.chooser && runtime.destination == menu::Destination::none)
         draw_overlay(runtime, *runtime.composed);
-    if (runtime.playback_menu && runtime.dialog == Destination::pause) {
-        if (!grey_diplomacy(runtime, shown))
-            return false;
-        paint_playback_marks(*runtime.composed);
-        if (!paint_playback_caption(runtime))
-            return false;
-    }
     return true;
 }
 
@@ -758,6 +659,11 @@ bool step_game(void* context) {
                 runtime.failed = true;
                 return false;
             }
+        } else if (runtime.options_dialog) {
+            if (!draw_options(runtime, *runtime.frame)) {
+                runtime.failed = true;
+                return false;
+            }
         } else if (battle_menu_open(*runtime.battle)) {
             draw_overlay(runtime, *runtime.frame);
         }
@@ -767,16 +673,18 @@ bool step_game(void* context) {
                 runtime.failed = true;
                 return false;
             }
-        } else if (runtime.window)
+        } else if (runtime.window) {
+            const bool dialog = runtime.overlay.modal() || runtime.options_dialog;
             problem = draw_cursor(
                 *runtime.store,
                 *runtime.frame,
                 runtime.battle_x,
                 runtime.battle_y,
                 runtime.pictures,
-                runtime.overlay.modal() ? cursor_sequence : battle_cursor(*runtime.battle),
-                runtime.overlay.modal() ? 0 : battle_cursor_frame(*runtime.battle)
+                dialog ? cursor_sequence : battle_cursor(*runtime.battle),
+                dialog ? 0 : battle_cursor_frame(*runtime.battle)
             );
+        }
     }
     if (!problem.empty()) {
         fail(runtime, std::move(problem));
@@ -785,6 +693,8 @@ bool step_game(void* context) {
     }
     if (!result)
         return true;
+    // A network game goes on under its menu, and may end under Options.
+    runtime.options_dialog.reset();
     if (runtime.in_room) {
         if (!return_from_battle(runtime)) {
             runtime.failed = true;

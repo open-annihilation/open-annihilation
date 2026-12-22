@@ -5,7 +5,7 @@
 // beside it that moves the window.
 #pragma once
 
-#include "oa/boneyards/kingdoms_crusades.hpp"
+#include "oa/boneyards/kingdoms_meta_map.hpp"
 
 #include <cstdint>
 #include <optional>
@@ -13,18 +13,14 @@
 namespace oa::boneyards::kingdoms_ui_screens_by_meta {
 
 /// Columns and rows of the painted map the console shows at once.
-inline constexpr int32_t kMapWindowWidth = 412;
-inline constexpr int32_t kMapWindowHeight = 262;
+inline constexpr int32_t kMapWindowWidth = kingdoms_crusades::marker_window_width;
+inline constexpr int32_t kMapWindowHeight = kingdoms_crusades::marker_window_height;
 /// Columns and rows of the small map.
 inline constexpr int32_t kSmallMapWidth = 160;
 inline constexpr int32_t kSmallMapHeight = 103;
 
-/// A place on a map: a column and a row.
-struct MapPlace {
-    int32_t x{};
-    int32_t y{};
-    friend bool operator==(const MapPlace&, const MapPlace&) = default;
-};
+/// Pixels the small map's frame stands outside it.
+inline constexpr int32_t kFrameEdge = 2;
 
 /// Columns and rows of the console's panel.
 inline constexpr int32_t kPanelWidth = 640;
@@ -135,12 +131,6 @@ void tint_territory(
     const kingdoms_crusades::Territory& territory,
     MapTint tint
 );
-
-/// Returns where a place of the painted map lies on the small map.
-///
-/// @param map the painted map
-/// @param at the place
-[[nodiscard]] MapPlace on_small_map(const kingdoms_crusades::PaintedMap& map, MapPlace at) noexcept;
 
 /// Returns the part of the painted map the window shows.
 ///

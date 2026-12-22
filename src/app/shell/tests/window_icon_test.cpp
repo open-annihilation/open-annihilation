@@ -259,6 +259,26 @@ void test_area_scaled() {
     CHECK(grey.pixels[3] == 255);
 }
 
+/// Checks that a menu button gets its own icon at the size it is drawn at,
+/// and that an icon decoded once is kept.
+void test_menu_icons() {
+    MenuIcons icons;
+    for (const bool mods : {false, true}) {
+        const WindowIcon* const small = icons.icon_for(mods, 48);
+        WindowIcon expected;
+        std::string error;
+        CHECK(decode_window_icon(mods ? mods_icon_png() : settings_icon_png(), expected, error));
+        CHECK(small != nullptr && small->width == window_icon_size);
+        CHECK(small != nullptr && small->pixels == expected.pixels);
+        CHECK(icons.icon_for(mods, static_cast<int32_t>(window_icon_size)) == small);
+        const WindowIcon* const large =
+            icons.icon_for(mods, static_cast<int32_t>(window_icon_size) + 1);
+        CHECK(large != nullptr && large->width == menu_icon_large_size);
+        CHECK(icons.icon_for(mods, 48) == small && icons.icon_for(mods, 400) == large);
+    }
+    CHECK(icons.icon_for(false, 48) != icons.icon_for(true, 48));
+}
+
 int main() {
     test_embedded_icon(window_icon_png());
     test_embedded_icon(settings_icon_png());
@@ -267,6 +287,7 @@ int main() {
     test_visible_part();
     test_settings_icon_part();
     test_area_scaled();
+    test_menu_icons();
     if (failures != 0) {
         std::fprintf(stderr, "window icon: %d check(s) failed\n", failures);
         return 1;

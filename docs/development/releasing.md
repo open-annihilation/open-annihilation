@@ -342,6 +342,27 @@ watches the simulator's console and then stops the app. A Mac does not
 produce the Linux packages: the flake lists `x86_64-linux` and
 `aarch64-linux` only.
 
+### Graphics packs on Windows
+
+The x64 and ARM64 packages require the same static glslang and SPIRV-Cross
+libraries as macOS. `tools/build_windows.sh` sets `OA_SHADER_COMPILER=ON`
+for both. This is also the default in a fresh 64-bit Windows build with
+Visual Studio or MinGW. When reusing an older build tree, pass
+`-DOA_SHADER_COMPILER=ON` to CMake to replace its cached `AUTO`.
+
+At configure time the build host runs `tools/bootstrap_windows_deps.py`
+with `--shader-sources` and the build folder. It checks the downloads
+against the pins in `tools/bootstrap_shader_compiler.py` and unpacks them
+under `shader-sources/` there. The engine builds the libraries in
+`shader-libs/` with its own toolchain and configuration. No shader DLL
+goes in the package. Check for
+`Graphics packs' shaders: compiled with glslang and SPIRV-Cross` in the
+configure log and run `present-shader-packs` in a build with tests.
+
+The 32-bit Windows packages set `OA_SHADER_COMPILER=OFF`. They skip the
+downloads and draw units with their usual shading. So do the flake's
+Windows builds, because a Nix build has no network.
+
 ## The Steam Deck package
 
 The Steam Deck release package is the suite's Linux x86_64 release package
