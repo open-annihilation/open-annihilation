@@ -7,10 +7,12 @@
 #include "renderer_live_picking.hpp"
 #include "renderer_effects.hpp"
 #include "renderer_live_camera.hpp"
+#include "oa/present/card_scene/full_effects.hpp"
 #include "oa/present/card_scene/renderer_water_appearance.hpp"
 #include "root_prefix_geometry.hpp"
 #include "oa/present/gpu_world/face_textures.hpp"
 #include "oa/present/materials.hpp"
+#include "oa/present/materials/picture_effects.hpp"
 #include "oa/present/renderer.hpp"
 #include "oa/test/check.hpp"
 
@@ -6168,6 +6170,86 @@ bool atlas_holds_quadrants(std::span<const uint8_t> atlas, uint32_t stride) {
     return false;
 }
 
+#if SDL_VERSION_ATLEAST(3, 4, 0)
+/// Read the same battlefield before and after Full draws the pack's warm pass.
+void pack_effect_readback(SDL_GPUDevice* card, oa::present::materials::Lookup& lookup) {
+    namespace effects = oa::app::full_effects;
+    namespace materials = oa::present::materials;
+    constexpr int width = 128;
+    constexpr int height = 96;
+    const std::unique_ptr<SDL_Renderer, decltype(&SDL_DestroyRenderer)> renderer(
+        SDL_CreateGPURenderer(card, nullptr), SDL_DestroyRenderer
+    );
+    auto* draw = renderer.get();
+    OA_CHECK(draw != nullptr);
+    if (!draw)
+        return;
+    const std::unique_ptr<SDL_Texture, decltype(&SDL_DestroyTexture)> target(
+        SDL_CreateTexture(draw, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, width, height),
+        SDL_DestroyTexture
+    );
+    const bool ready = target && SDL_SetRenderTarget(draw, target.get());
+    OA_CHECK(ready);
+    if (!ready)
+        return;
+
+    // One half takes the full shift, the other reaches the red ceiling.
+    OA_CHECK(SDL_SetRenderDrawColor(draw, 60, 90, 180, 255));
+    OA_CHECK(SDL_RenderClear(draw));
+    constexpr SDL_FRect half{0, 0, width / 2, height};
+    OA_CHECK(SDL_SetRenderDrawColor(draw, 230, 120, 80, 255));
+    OA_CHECK(SDL_RenderFillRect(draw, &half));
+    using Surface = std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)>;
+    OA_CHECK(!materials::bound_picture_effects());
+    const Surface before(SDL_RenderReadPixels(draw, nullptr), SDL_DestroySurface);
+
+    constexpr materials::PictureEffectChoice warm[]{{materials::PictureEffect::warm, 255}};
+    OA_CHECK(lookup.install_picture_effects(warm).status == materials::InstallStatus::installed);
+    oa::present::gpu_world::bind_drawing_replacements(&lookup);
+    OA_CHECK(materials::bound_picture_effects());
+    effects::Upload upload;
+    const auto failure = effects::compose(
+        draw,
+        upload,
+        {0, 0, width, height},
+        nullptr,
+        1,
+        [](const effects::Pixels& image) {
+            materials::apply_bound_picture_effects(
+                image.bytes, image.width, image.height, image.pitch
+            );
+        },
+        nullptr,
+        {},
+        target.get(),
+        effects::Pass::world
+    );
+    OA_CHECK(failure.empty());
+    if (!failure.empty())
+        std::fprintf(stderr, "pack warm pass: %s\n", failure.c_str());
+    const Surface after(SDL_RenderReadPixels(draw, nullptr), SDL_DestroySurface);
+    OA_CHECK(before && after);
+    if (!before || !after)
+        return;
+
+    // Full warmth moves 40 levels from blue to red, saturating each channel.
+    constexpr int shift = 40;
+    int matched = 0;
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            uint8_t r, g, b, a, red, green, blue, alpha;
+            if (SDL_ReadSurfacePixel(before.get(), x, y, &r, &g, &b, &a) &&
+                SDL_ReadSurfacePixel(after.get(), x, y, &red, &green, &blue, &alpha) &&
+                red == std::min(255, r + shift) && blue == std::max(0, b - shift) && green == g &&
+                alpha == a && red > r && blue < b)
+                ++matched;
+        }
+    }
+    std::printf("pack warm pass: %d of %d pixels matched and changed\n", matched, width * height);
+    OA_CHECK(matched == width * height);
+}
+#endif
+
 /// A Full 3D picture draws an installed replacement on a model's faces.
 ///
 /// Nothing installed leaves the palette frame. Legacy 3D, and a live picture
@@ -6290,6 +6372,7 @@ void replacement_on_the_card() {
             OA_CHECK(result == Result::success);
             if (result != Result::success)
                 std::fprintf(stderr, "replacement card: %s\n", error.c_str());
+            OA_CHECK(pixels.size() == edge * edge * channels);
             return result == Result::success && pixels.size() == edge * edge * channels;
         };
     if (!shown(plain, plain_pixels, 1))
@@ -6357,7 +6440,7 @@ void replacement_on_the_card() {
         {{0.f, 0.f}, {1.f, 0.f}, {1.f, 1.f}, {0.f, 1.f}}
     };
     mesh.source_vertex = {0, 1, 2, 3};
-    for (const auto [u, v] : corners) {
+    for (const auto& [u, v] : corners) {
         gpu::MeshVertex vertex;
         vertex.u = u;
         vertex.v = v;
@@ -6463,6 +6546,73 @@ void replacement_on_the_card() {
     if (!shown(unbound, unbound_pixels, 3))
         return;
     OA_CHECK(unbound_pixels == plain_pixels);
+
+    // A (3,4,0) normal faces the two axis suns by 3/5 and 4/5. A matte
+    // surface keeps 40 levels of ambient light and gains up to 215 more.
+    constexpr std::array<uint8_t, channels> base{180, 120, 90, 255};
+    constexpr std::array<uint8_t, channels> normal{188, 208, 128, 255};
+    materials::Lookup pack;
+    const materials::TextureAsset panel{"panel", {1, 1, base}};
+    using materials::InstallStatus;
+    OA_CHECK(pack.install(panel).status == InstallStatus::installed);
+    materials::DeclaredSurface surface;
+    surface.normal = {1, 1, normal};
+    OA_CHECK(pack.install_declared("panel", surface).status == InstallStatus::installed);
+    OA_CHECK(pack.install_sun("east", 255, 128, 128).status == InstallStatus::installed);
+    OA_CHECK(pack.install_sun("up", 128, 255, 128).status == InstallStatus::installed);
+
+    uint64_t revision = 3;
+    const auto check_face = [&](const char* map_name, std::array<int, 3> factors) {
+        gpu::bind_drawing_replacements(&pack, map_name);
+        if (!build(replaced) || !shown(replaced, card_pixels, ++revision))
+            return;
+        // Leave the face's outline out. Allow one level for rounding to RGBA8.
+        constexpr int tolerance = 1;
+        constexpr uint32_t first = 17;
+        constexpr uint32_t end = 47;
+        std::array<int, 3> expected{};
+        int worst = 0;
+        for (uint32_t c = 0; c < expected.size(); ++c) {
+            expected[c] = base[c] * factors[c] / 255;
+            for (uint32_t y = first; y < end; ++y) {
+                for (uint32_t x = first; x < end; ++x) {
+                    const int sample = picture_channel(card_pixels, edge, x, y, c);
+                    worst = std::max(worst, std::abs(sample - expected[c]));
+                }
+            }
+        }
+        std::printf(
+            "pack face %s: expected (%d, %d, %d), largest error %d\n",
+            map_name,
+            expected[0],
+            expected[1],
+            expected[2],
+            worst
+        );
+        OA_CHECK(worst <= tolerance);
+    };
+    constexpr int east = 40 + 215 * 3 / 5;
+    constexpr int up = 40 + 215 * 4 / 5;
+    check_face("east", {east, east, east});
+    check_face("up", {up, up, up});
+
+    // On a map without a sun, only the declared base colour multiplies the face.
+    surface.base_colour = {85, 170, 51, 255};
+    OA_CHECK(pack.install_declared("panel", surface).status == InstallStatus::replaced);
+    check_face("tinted", {85, 170, 51});
+
+#if SDL_VERSION_ATLEAST(3, 4, 0)
+    // SDL 3.4 can draw Full's effects into a texture without a window.
+    auto* card = opened_device(context);
+    std::printf(
+        "pack readback: %s on %s\n",
+        SDL_GetGPUDeviceDriver(card),
+        SDL_GetStringProperty(
+            SDL_GetGPUDeviceProperties(card), SDL_PROP_GPU_DEVICE_NAME_STRING, "unknown device"
+        )
+    );
+    pack_effect_readback(card, pack);
+#endif
 }
 
 /// The samples a picture keeps. No device is opened: the fit is pure.
@@ -6534,5 +6684,7 @@ int main() {
             return depth;
     }
     SDL_Quit();
-    return result != 0 ? result : oa::test::check_exit_status();
+    if (result != 0)
+        return result;
+    return oa::test::check_exit_status();
 }
