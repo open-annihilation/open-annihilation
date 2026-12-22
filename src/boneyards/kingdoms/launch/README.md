@@ -27,6 +27,12 @@ watching off. `take_launch` makes them the network game's live settings, and
 battle for the fifth race is refused where The Iron Plague is not installed,
 and the War Room tells the player so.
 
+The room holds the players the reply names, two to six, and a battle that
+starts by itself waits for all of them. A reply that names fewer than two
+sets no limit of its own. A player who presses the kingdom's name passes over
+the kingdoms the reply refuses, Creon among them unless the reply allows the
+fifth race.
+
 Target `oa-boneyards-kingdoms-launch`, header
 `oa/boneyards/kingdoms_launch.hpp`, namespace
 `oa::boneyards::kingdoms_launch`.
@@ -41,7 +47,9 @@ Target `oa-boneyards-kingdoms-launch`, header
   with and without each field, in and out of the Crusades, against recorded
   cases.
 - `kingdoms-app-launch-rules`: the battle room's rules, kingdom and team for
-  recorded launches.
+  recorded launches, and the kingdoms a press passes over.
+- `kingdoms-app-lan-room`: among its rooms, a launched one that advertises the
+  places its launch names and waits for as many players.
 - `native-kingdoms-warroom-launch`: two Kingdoms copies, each with an
   online replay whose launch names a relay on 127.0.0.1 and overlay
   addresses 10.66.1.10 and 10.66.1.11, meet in the online battle room,
@@ -55,13 +63,11 @@ Target `oa-boneyards-kingdoms-launch`, header
   password. One launched battle is played until a side wins: that side's
   replay holds one score request per listed seat, and the other side's holds
   none. In another the joiner leaves and the host wins: the host reports both
-  seats, the joiner's under the id it played with. In the last pair both
+  seats, the joiner's under the id it played with. In the last three the
   players enter the Crusades, and the launch names a territory's battle of
-  250 units, a tournament with nobody watching.
-
-## Known limitations
-
-- A battle has two players. A Crusades battle for four can be hosted, but
-  the room does not start it.
-- The races a launch allows are read and kept, and the room does not limit
-  the players' choice to them.
+  250 units, a tournament with nobody watching. One is played over the relay
+  until a side wins, and each of its score requests names the territory. One
+  has a locked room, where the host's presses change neither the map nor the
+  team and pass over two refused kingdoms, and where the battle menu's
+  Control, grey in every battle, does nothing. One has four players, who all
+  play to tick 300 over one relay.

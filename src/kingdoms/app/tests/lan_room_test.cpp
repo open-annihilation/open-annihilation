@@ -23,10 +23,12 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <latch>
 #include <map>
 #include <mutex>
 #include <regex>
 #include <set>
+#include <span>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -39,6 +41,7 @@
 namespace {
 using oa::kingdoms::app::LanRoom;
 using oa::kingdoms::app::LanStage;
+using oa::kingdoms::app::LoadProbe;
 
 /// A player's name leaves room for the mark that tells another Open
 /// Annihilation machine in the session's 16-byte short name: twelve
@@ -421,6 +424,586 @@ void launched_room_reaches_the_start() {
     live = {};
 }
 
+// Reference cases, generated: set vwvsgxjjjz, 16 cases. Do not edit by hand.
+enum HostedRoomBuffer : int8_t { hosted_room_game, hosted_room_info_block };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct HostedRoomRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct HostedRoomCase {
+    const char* name{};
+    uint32_t launched{};
+    uint32_t creon{};
+    uint8_t game_slot{};
+    HostedRoomRef game_info{};
+    uint32_t game_places{};
+    uint8_t info_block_flags_hi{};
+    HostedRoomRef owner{};
+    int32_t player_limit{};
+    bool player_limit_written{};
+    int32_t player_limit_after{};
+    /// Index into hosted_room_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into hosted_room_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr HostedRoomCase hosted_room_cases[] = {
+    {"limit",
+     1u,
+     0u,
+     0u,
+     {hosted_room_info_block, 0},
+     8u,
+     8u,
+     {hosted_room_game, 0},
+     0,
+     false,
+     0,
+     0,
+     3,
+     0,
+     4},
+    {"limit",
+     1u,
+     0u,
+     0u,
+     {hosted_room_info_block, 0},
+     8u,
+     8u,
+     {hosted_room_game, 0},
+     1,
+     false,
+     0,
+     3,
+     3,
+     4,
+     4},
+    {"limit",
+     1u,
+     0u,
+     0u,
+     {hosted_room_info_block, 0},
+     8u,
+     8u,
+     {hosted_room_game, 0},
+     2,
+     false,
+     0,
+     6,
+     4,
+     8,
+     4},
+    {"limit",
+     1u,
+     0u,
+     0u,
+     {hosted_room_info_block, 0},
+     8u,
+     8u,
+     {hosted_room_game, 0},
+     3,
+     false,
+     0,
+     10,
+     4,
+     12,
+     4},
+    {"limit",
+     1u,
+     0u,
+     0u,
+     {hosted_room_info_block, 0},
+     8u,
+     8u,
+     {hosted_room_game, 0},
+     4,
+     false,
+     0,
+     14,
+     4,
+     16,
+     4},
+    {"limit",
+     1u,
+     0u,
+     0u,
+     {hosted_room_info_block, 0},
+     8u,
+     8u,
+     {hosted_room_game, 0},
+     6,
+     false,
+     0,
+     18,
+     4,
+     20,
+     4},
+    {"limit",
+     1u,
+     0u,
+     0u,
+     {hosted_room_info_block, 0},
+     8u,
+     8u,
+     {hosted_room_game, 0},
+     7,
+     false,
+     0,
+     22,
+     4,
+     24,
+     4},
+    {"limit",
+     1u,
+     0u,
+     0u,
+     {hosted_room_info_block, 0},
+     8u,
+     8u,
+     {hosted_room_game, 0},
+     8,
+     false,
+     0,
+     26,
+     4,
+     28,
+     4},
+    {"limit",
+     1u,
+     0u,
+     0u,
+     {hosted_room_info_block, 0},
+     8u,
+     8u,
+     {hosted_room_game, 0},
+     10,
+     false,
+     0,
+     30,
+     4,
+     32,
+     4},
+    {"limit",
+     1u,
+     0u,
+     0u,
+     {hosted_room_info_block, 0},
+     8u,
+     8u,
+     {hosted_room_game, 0},
+     -1,
+     false,
+     0,
+     34,
+     3,
+     36,
+     4},
+    {"not a launched battle",
+     1u,
+     0u,
+     0u,
+     {hosted_room_info_block, 0},
+     8u,
+     8u,
+     {hosted_room_game, 0},
+     3,
+     false,
+     0,
+     37,
+     3,
+     40,
+     4},
+    {"creon allowed",
+     1u,
+     1u,
+     0u,
+     {hosted_room_info_block, 0},
+     8u,
+     0u,
+     {hosted_room_game, 0},
+     2,
+     false,
+     0,
+     40,
+     4,
+     44,
+     4},
+    {"creon allowed again",
+     1u,
+     1u,
+     0u,
+     {hosted_room_info_block, 0},
+     8u,
+     8u,
+     {hosted_room_game, 0},
+     2,
+     false,
+     0,
+     44,
+     3,
+     48,
+     4},
+    {"creon refused",
+     1u,
+     0u,
+     0u,
+     {hosted_room_info_block, 0},
+     8u,
+     0u,
+     {hosted_room_game, 0},
+     2,
+     false,
+     0,
+     47,
+     3,
+     52,
+     4},
+    {"other bits kept",
+     1u,
+     0u,
+     0u,
+     {hosted_room_info_block, 0},
+     8u,
+     31u,
+     {hosted_room_game, 0},
+     2,
+     false,
+     0,
+     50,
+     4,
+     56,
+     4},
+    {"other bits kept",
+     1u,
+     1u,
+     0u,
+     {hosted_room_info_block, 0},
+     8u,
+     20u,
+     {hosted_room_game, 0},
+     2,
+     false,
+     0,
+     54,
+     4,
+     60,
+     4},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct HostedRoomChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr HostedRoomChange hosted_room_changes[] = {
+    {hosted_room_info_block, 135, 0x01}, {hosted_room_info_block, 153, 0x10},
+    {hosted_room_info_block, 155, 0x00}, {hosted_room_info_block, 135, 0x01},
+    {hosted_room_info_block, 153, 0x10}, {hosted_room_info_block, 155, 0x00},
+    {hosted_room_game, 97252, 0x02},     {hosted_room_info_block, 135, 0x01},
+    {hosted_room_info_block, 153, 0x10}, {hosted_room_info_block, 155, 0x00},
+    {hosted_room_game, 97252, 0x03},     {hosted_room_info_block, 135, 0x01},
+    {hosted_room_info_block, 153, 0x10}, {hosted_room_info_block, 155, 0x00},
+    {hosted_room_game, 97252, 0x04},     {hosted_room_info_block, 135, 0x01},
+    {hosted_room_info_block, 153, 0x10}, {hosted_room_info_block, 155, 0x00},
+    {hosted_room_game, 97252, 0x06},     {hosted_room_info_block, 135, 0x01},
+    {hosted_room_info_block, 153, 0x10}, {hosted_room_info_block, 155, 0x00},
+    {hosted_room_game, 97252, 0x06},     {hosted_room_info_block, 135, 0x01},
+    {hosted_room_info_block, 153, 0x10}, {hosted_room_info_block, 155, 0x00},
+    {hosted_room_game, 97252, 0x06},     {hosted_room_info_block, 135, 0x01},
+    {hosted_room_info_block, 153, 0x10}, {hosted_room_info_block, 155, 0x00},
+    {hosted_room_game, 97252, 0x06},     {hosted_room_info_block, 135, 0x01},
+    {hosted_room_info_block, 153, 0x10}, {hosted_room_info_block, 155, 0x00},
+    {hosted_room_info_block, 135, 0x01}, {hosted_room_info_block, 153, 0x10},
+    {hosted_room_info_block, 155, 0x00}, {hosted_room_info_block, 135, 0x01},
+    {hosted_room_info_block, 153, 0x10}, {hosted_room_info_block, 155, 0x00},
+    {hosted_room_game, 97252, 0x02},     {hosted_room_info_block, 135, 0x01},
+    {hosted_room_info_block, 153, 0x10}, {hosted_room_info_block, 155, 0x08},
+    {hosted_room_game, 97252, 0x02},     {hosted_room_info_block, 135, 0x01},
+    {hosted_room_info_block, 153, 0x10}, {hosted_room_game, 97252, 0x02},
+    {hosted_room_info_block, 135, 0x01}, {hosted_room_info_block, 153, 0x10},
+    {hosted_room_game, 97252, 0x02},     {hosted_room_info_block, 135, 0x01},
+    {hosted_room_info_block, 153, 0x10}, {hosted_room_info_block, 155, 0x17},
+    {hosted_room_game, 97252, 0x02},     {hosted_room_info_block, 135, 0x01},
+    {hosted_room_info_block, 153, 0x10}, {hosted_room_info_block, 155, 0x1c},
+};
+
+enum HostedRoomCalled : uint8_t {
+    hosted_room_calls_online,
+    hosted_room_calls_describe,
+    hosted_room_calls_create,
+    hosted_room_calls_start
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct HostedRoomCall {
+    HostedRoomCalled called{};
+    uint8_t argument_count{};
+    HostedRoomRef arguments[7]{};
+    HostedRoomRef result{};
+};
+
+inline constexpr HostedRoomCall hosted_room_calls[] = {
+    {hosted_room_calls_online, 0, {}, {-1, 1}},
+    {hosted_room_calls_describe, 2, {{-2, 0}, {-2, 0}}, {-1, 0}},
+    {hosted_room_calls_create,
+     7,
+     {{hosted_room_game, 95848}, {-2, 0}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}},
+     {-1, 0}},
+    {hosted_room_calls_start, 0, {}, {-1, 0}},
+    {hosted_room_calls_online, 0, {}, {-1, 1}},
+    {hosted_room_calls_describe, 2, {{-2, 0}, {-2, 0}}, {-1, 0}},
+    {hosted_room_calls_create,
+     7,
+     {{hosted_room_game, 95848}, {-2, 0}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}},
+     {-1, 0}},
+    {hosted_room_calls_start, 0, {}, {-1, 0}},
+    {hosted_room_calls_online, 0, {}, {-1, 1}},
+    {hosted_room_calls_describe, 2, {{-2, 0}, {-2, 0}}, {-1, 0}},
+    {hosted_room_calls_create,
+     7,
+     {{hosted_room_game, 95848}, {-2, 0}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}},
+     {-1, 0}},
+    {hosted_room_calls_start, 0, {}, {-1, 0}},
+    {hosted_room_calls_online, 0, {}, {-1, 1}},
+    {hosted_room_calls_describe, 2, {{-2, 0}, {-2, 0}}, {-1, 0}},
+    {hosted_room_calls_create,
+     7,
+     {{hosted_room_game, 95848}, {-2, 0}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}},
+     {-1, 0}},
+    {hosted_room_calls_start, 0, {}, {-1, 0}},
+    {hosted_room_calls_online, 0, {}, {-1, 1}},
+    {hosted_room_calls_describe, 2, {{-2, 0}, {-2, 0}}, {-1, 0}},
+    {hosted_room_calls_create,
+     7,
+     {{hosted_room_game, 95848}, {-2, 0}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}},
+     {-1, 0}},
+    {hosted_room_calls_start, 0, {}, {-1, 0}},
+    {hosted_room_calls_online, 0, {}, {-1, 1}},
+    {hosted_room_calls_describe, 2, {{-2, 0}, {-2, 0}}, {-1, 0}},
+    {hosted_room_calls_create,
+     7,
+     {{hosted_room_game, 95848}, {-2, 0}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}},
+     {-1, 0}},
+    {hosted_room_calls_start, 0, {}, {-1, 0}},
+    {hosted_room_calls_online, 0, {}, {-1, 1}},
+    {hosted_room_calls_describe, 2, {{-2, 0}, {-2, 0}}, {-1, 0}},
+    {hosted_room_calls_create,
+     7,
+     {{hosted_room_game, 95848}, {-2, 0}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}},
+     {-1, 0}},
+    {hosted_room_calls_start, 0, {}, {-1, 0}},
+    {hosted_room_calls_online, 0, {}, {-1, 1}},
+    {hosted_room_calls_describe, 2, {{-2, 0}, {-2, 0}}, {-1, 0}},
+    {hosted_room_calls_create,
+     7,
+     {{hosted_room_game, 95848}, {-2, 0}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}},
+     {-1, 0}},
+    {hosted_room_calls_start, 0, {}, {-1, 0}},
+    {hosted_room_calls_online, 0, {}, {-1, 1}},
+    {hosted_room_calls_describe, 2, {{-2, 0}, {-2, 0}}, {-1, 0}},
+    {hosted_room_calls_create,
+     7,
+     {{hosted_room_game, 95848}, {-2, 0}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}},
+     {-1, 0}},
+    {hosted_room_calls_start, 0, {}, {-1, 0}},
+    {hosted_room_calls_online, 0, {}, {-1, 1}},
+    {hosted_room_calls_describe, 2, {{-2, 0}, {-2, 0}}, {-1, 0}},
+    {hosted_room_calls_create,
+     7,
+     {{hosted_room_game, 95848}, {-2, 0}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}},
+     {-1, 0}},
+    {hosted_room_calls_start, 0, {}, {-1, 0}},
+    {hosted_room_calls_online, 0, {}, {-1, 0}},
+    {hosted_room_calls_describe, 2, {{-2, 0}, {-2, 0}}, {-1, 0}},
+    {hosted_room_calls_create,
+     7,
+     {{hosted_room_game, 95848}, {-2, 0}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}},
+     {-1, 0}},
+    {hosted_room_calls_start, 0, {}, {-1, 0}},
+    {hosted_room_calls_online, 0, {}, {-1, 1}},
+    {hosted_room_calls_describe, 2, {{-2, 0}, {-2, 0}}, {-1, 0}},
+    {hosted_room_calls_create,
+     7,
+     {{hosted_room_game, 95848}, {-2, 0}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}},
+     {-1, 0}},
+    {hosted_room_calls_start, 0, {}, {-1, 0}},
+    {hosted_room_calls_online, 0, {}, {-1, 1}},
+    {hosted_room_calls_describe, 2, {{-2, 0}, {-2, 0}}, {-1, 0}},
+    {hosted_room_calls_create,
+     7,
+     {{hosted_room_game, 95848}, {-2, 0}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}},
+     {-1, 0}},
+    {hosted_room_calls_start, 0, {}, {-1, 0}},
+    {hosted_room_calls_online, 0, {}, {-1, 1}},
+    {hosted_room_calls_describe, 2, {{-2, 0}, {-2, 0}}, {-1, 0}},
+    {hosted_room_calls_create,
+     7,
+     {{hosted_room_game, 95848}, {-2, 0}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}},
+     {-1, 0}},
+    {hosted_room_calls_start, 0, {}, {-1, 0}},
+    {hosted_room_calls_online, 0, {}, {-1, 1}},
+    {hosted_room_calls_describe, 2, {{-2, 0}, {-2, 0}}, {-1, 0}},
+    {hosted_room_calls_create,
+     7,
+     {{hosted_room_game, 95848}, {-2, 0}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}},
+     {-1, 0}},
+    {hosted_room_calls_start, 0, {}, {-1, 0}},
+    {hosted_room_calls_online, 0, {}, {-1, 1}},
+    {hosted_room_calls_describe, 2, {{-2, 0}, {-2, 0}}, {-1, 0}},
+    {hosted_room_calls_create,
+     7,
+     {{hosted_room_game, 95848}, {-2, 0}, {-3, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}},
+     {-1, 0}},
+    {hosted_room_calls_start, 0, {}, {-1, 0}},
+};
+// End of reference cases vwvsgxjjjz.
+
+/// A launched host advertises a place for each player of the launch, and
+/// Creon only when the launch allows the race.
+void launched_room_advertises_its_launch() {
+    constexpr uint32_t places_at = 97252, flags_hi_at = 155;
+    constexpr uint8_t creon = 8;
+    auto& live = *oa::kingdoms::netgame::launch::net_get_online_launch_block();
+    const auto host_address = oa::kingdoms::app::tests::loopback_address(97);
+    const auto guest_address = oa::kingdoms::app::tests::loopback_address(98);
+    for (const HostedRoomCase& c : hosted_room_cases) {
+        uint32_t places = c.game_places;
+        uint8_t flags_hi = c.info_block_flags_hi;
+        for (const auto& change :
+             std::span(hosted_room_changes).subspan(c.first_change, c.change_count)) {
+            if (change.buffer == hosted_room_game && change.offset == places_at)
+                places = change.value;
+            else if (change.buffer == hosted_room_info_block && change.offset == flags_hi_at)
+                flags_hi = change.value;
+        }
+        const bool launched = hosted_room_calls[c.first_call].result.offset != 0;
+        live = {};
+        live.from_service = launched;
+        live.player_limit = c.player_limit;
+        live.race_cr = c.creon == 0;
+        std::ostringstream log;
+        LanRoom host(true, log);
+        LanRoom guest(false, log);
+        LoadProbe::info(host, 0).flags_hi = c.info_block_flags_hi;
+        OA_CHECK(prepare_launched_room(
+                     host, true, "oa_host", "0c0ffee0d15ea5e0", "", "", host_address, "", "", {}
+        )
+                     .empty());
+        OA_CHECK(guest.name("oa_joiner", "0c0ffee0d15ea5e0"));
+        OA_CHECK(guest.addresses(guest_address, host_address));
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+        while (!guest.selection() && std::chrono::steady_clock::now() < deadline) {
+            OA_CHECK(host.poll(true).empty());
+            OA_CHECK(guest.search(false).empty());
+        }
+        OA_CHECK(guest.selection() != nullptr);
+        if (guest.selection() == nullptr)
+            break;
+        // The list keeps the places of a game where its players would be.
+        OA_CHECK(guest.selection()->current_players == places);
+        if (launched)
+            OA_CHECK((guest.selection()->description.flags_hi & creon) == (flags_hi & creon));
+    }
+    live = {};
+}
+
+/// One room of a scripted launch, driven on a thread of its own.
+struct LaunchedMachine {
+    std::ostringstream log;
+    std::string address;
+    std::string error;
+    std::atomic<LanStage> stage{LanStage::idle};
+    std::atomic<int> seated{};
+};
+
+/// Takes one launched room toward its battle until told to stop. The room
+/// closes once every other one has stopped too, so none sees another leave.
+void run_launched_room(
+    LaunchedMachine& machine,
+    const char* name,
+    bool hosting,
+    const std::string& host_address,
+    const std::atomic<bool>& stop,
+    std::latch& stopped
+) {
+    LanRoom room(hosting, machine.log);
+    machine.error = prepare_launched_room(
+        room, hosting, name, "0c0ffee0d15ea5e0", "", "", machine.address, host_address, "", {}
+    );
+    while (machine.error.empty() && !stop) {
+        if (room.stage() == LanStage::idle)
+            machine.error = search_launched_room(room, "", {}, false);
+        else if (machine.error = advance_launched_room(room); machine.error.empty())
+            machine.error = room.poll(true);
+        machine.seated = static_cast<int>(room.game().player_count);
+        machine.stage = room.stage();
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    stopped.arrive_and_wait();
+}
+
+/// A scripted host whose launch is for three players waits for the third,
+/// with its first guest seated and ready.
+void launched_room_waits_for_its_players() {
+    auto& live = *oa::kingdoms::netgame::launch::net_get_online_launch_block();
+    live.from_service = 1;
+    live.player_limit = 3;
+    constexpr std::array<const char*, 3> named{"oa_host", "oa_joiner", "oa_third"};
+    std::array<LaunchedMachine, 3> machines;
+    for (std::size_t i = 0; i < machines.size(); ++i)
+        machines[i].address = oa::kingdoms::app::tests::loopback_address(static_cast<int>(99 + i));
+    LaunchedMachine& host = machines[0];
+    std::atomic<bool> stop{};
+    std::latch stopped(static_cast<std::ptrdiff_t>(machines.size()));
+    std::vector<std::thread> threads;
+    const auto enter = [&](std::size_t i) {
+        threads.emplace_back(
+            run_launched_room,
+            std::ref(machines[i]),
+            named[i],
+            i == 0,
+            i == 0 ? std::string{} : host.address,
+            std::cref(stop),
+            std::ref(stopped)
+        );
+    };
+    const auto until = [&](LanStage stage) {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+        while (host.stage < stage && std::chrono::steady_clock::now() < deadline)
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        return host.stage >= stage;
+    };
+    enter(0);
+    enter(1);
+    OA_CHECK(until(LanStage::ready));
+    // Many times the few steps a ready host takes to start.
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    OA_CHECK(host.stage == LanStage::ready);
+    OA_CHECK(host.seated == 2);
+    enter(2);
+    OA_CHECK(until(LanStage::starting));
+    OA_CHECK(host.seated == 3);
+    stop = true;
+    for (auto& thread : threads)
+        thread.join();
+    for (const auto& machine : machines) {
+        OA_CHECK(machine.error.empty());
+        if (!machine.error.empty())
+            std::fprintf(stderr, "%s\n%s\n", machine.error.c_str(), machine.log.str().c_str());
+    }
+    live = {};
+}
+
 /// Both players of a room seat computer players. Each machine runs its own, and
 /// every machine sees the same four players, in two groups, one for each machine.
 void two_players_seat_computers() {
@@ -643,6 +1226,8 @@ int main() {
     the_recording_line_is_told_once();
 #if defined(__linux__)
     launched_room_reaches_the_start();
+    launched_room_advertises_its_launch();
+    launched_room_waits_for_its_players();
     four_players_settle_the_room();
     two_players_seat_computers();
     guest_announces_the_advertised_address();

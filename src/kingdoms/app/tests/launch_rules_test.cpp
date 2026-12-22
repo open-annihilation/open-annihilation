@@ -10,15 +10,21 @@
 #include "oa/kingdoms/ui/multiplayer.hpp"
 #include "oa/test/check.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <iterator>
 #include <span>
 #include <sstream>
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace {
 
 using oa::kingdoms::app::host_settings;
 using oa::kingdoms::app::LanRoom;
+using oa::kingdoms::app::LoadProbe;
+using oa::kingdoms::app::next_side;
 using oa::kingdoms::netgame::launch::net_get_online_launch_block;
 using oa::kingdoms::ui::frontend::FrontendMissionSetup;
 
@@ -3625,6 +3631,1048 @@ inline constexpr RoomRulesCall room_rules_calls[] = {
 };
 // End of reference cases hnrhzxrjvg.
 
+// Reference cases, generated: set hvjhyzjmxh, 26 cases. Do not edit by hand.
+enum LaunchedSideBuffer : int8_t { launched_side_room, launched_side_game };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct LaunchedSideRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct LaunchedSideCase {
+    const char* name{};
+    LaunchedSideRef panel{};
+    uint32_t slot{};
+    uint32_t game_count{};
+    uint8_t game_name0{};
+    uint8_t game_name1{};
+    uint8_t game_name2{};
+    uint8_t game_name3{};
+    uint8_t game_name4{};
+    uint8_t game_name7{};
+    LaunchedSideRef owner{};
+    uint8_t race_ar{};
+    uint8_t race_ta{};
+    uint8_t race_ve{};
+    uint8_t race_zh{};
+    uint8_t race_cr{};
+    bool race_ar_written{};
+    uint8_t race_ar_after{};
+    bool race_ta_written{};
+    uint8_t race_ta_after{};
+    bool race_ve_written{};
+    uint8_t race_ve_after{};
+    bool race_zh_written{};
+    uint8_t race_zh_after{};
+    bool race_cr_written{};
+    uint8_t race_cr_after{};
+    /// Index into launched_side_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr LaunchedSideCase launched_side_cases[] = {
+    {"all allowed",
+     {launched_side_room, 0},
+     0u,
+     8u,
+     1u,
+     1u,
+     1u,
+     1u,
+     0u,
+     1u,
+     {launched_side_game, 0},
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     0,
+     3},
+    {"all allowed",
+     {launched_side_room, 0},
+     0u,
+     8u,
+     1u,
+     1u,
+     1u,
+     1u,
+     0u,
+     1u,
+     {launched_side_game, 0},
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     3,
+     3},
+    {"all allowed",
+     {launched_side_room, 0},
+     0u,
+     8u,
+     1u,
+     1u,
+     1u,
+     1u,
+     0u,
+     1u,
+     {launched_side_game, 0},
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     6,
+     3},
+    {"all allowed",
+     {launched_side_room, 0},
+     0u,
+     8u,
+     1u,
+     1u,
+     1u,
+     1u,
+     0u,
+     1u,
+     {launched_side_game, 0},
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     9,
+     3},
+    {"all allowed",
+     {launched_side_room, 0},
+     0u,
+     8u,
+     1u,
+     1u,
+     1u,
+     1u,
+     0u,
+     1u,
+     {launched_side_game, 0},
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     12,
+     3},
+    {"aramon and zhon",
+     {launched_side_room, 0},
+     0u,
+     8u,
+     1u,
+     1u,
+     1u,
+     1u,
+     0u,
+     1u,
+     {launched_side_game, 0},
+     0u,
+     1u,
+     1u,
+     0u,
+     1u,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     15,
+     5},
+    {"aramon and zhon",
+     {launched_side_room, 0},
+     0u,
+     8u,
+     1u,
+     1u,
+     1u,
+     1u,
+     0u,
+     1u,
+     {launched_side_game, 0},
+     0u,
+     1u,
+     1u,
+     0u,
+     1u,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     20,
+     4},
+    {"aramon and zhon",
+     {launched_side_room, 0},
+     0u,
+     8u,
+     1u,
+     1u,
+     1u,
+     1u,
+     0u,
+     1u,
+     {launched_side_game, 0},
+     0u,
+     1u,
+     1u,
+     0u,
+     1u,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     24,
+     3},
+    {"aramon and zhon",
+     {launched_side_room, 0},
+     0u,
+     8u,
+     1u,
+     1u,
+     1u,
+     1u,
+     0u,
+     1u,
+     {launched_side_game, 0},
+     0u,
+     1u,
+     1u,
+     0u,
+     1u,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     27,
+     4},
+    {"aramon and zhon",
+     {launched_side_room, 0},
+     0u,
+     8u,
+     1u,
+     1u,
+     1u,
+     1u,
+     0u,
+     1u,
+     {launched_side_game, 0},
+     0u,
+     1u,
+     1u,
+     0u,
+     1u,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     31,
+     3},
+    {"creon refused",
+     {launched_side_room, 0},
+     0u,
+     8u,
+     1u,
+     1u,
+     1u,
+     1u,
+     0u,
+     1u,
+     {launched_side_game, 0},
+     0u,
+     0u,
+     0u,
+     0u,
+     1u,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     34,
+     3},
+    {"creon refused",
+     {launched_side_room, 0},
+     0u,
+     8u,
+     1u,
+     1u,
+     1u,
+     1u,
+     0u,
+     1u,
+     {launched_side_game, 0},
+     0u,
+     0u,
+     0u,
+     0u,
+     1u,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     37,
+     3},
+    {"creon refused",
+     {launched_side_room, 0},
+     0u,
+     8u,
+     1u,
+     1u,
+     1u,
+     1u,
+     0u,
+     1u,
+     {launched_side_game, 0},
+     0u,
+     0u,
+     0u,
+     0u,
+     1u,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     40,
+     3},
+    {"creon refused",
+     {launched_side_room, 0},
+     0u,
+     8u,
+     1u,
+     1u,
+     1u,
+     1u,
+     0u,
+     1u,
+     {launched_side_game, 0},
+     0u,
+     0u,
+     0u,
+     0u,
+     1u,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     43,
+     4},
+    {"creon refused",
+     {launched_side_room, 0},
+     0u,
+     8u,
+     1u,
+     1u,
+     1u,
+     1u,
+     0u,
+     1u,
+     {launched_side_game, 0},
+     0u,
+     0u,
+     0u,
+     0u,
+     1u,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     47,
+     3},
+    {"only creon",
+     {launched_side_room, 0},
+     0u,
+     8u,
+     1u,
+     1u,
+     1u,
+     1u,
+     0u,
+     1u,
+     {launched_side_game, 0},
+     1u,
+     1u,
+     1u,
+     1u,
+     0u,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     50,
+     6},
+    {"only creon",
+     {launched_side_room, 0},
+     0u,
+     8u,
+     1u,
+     1u,
+     1u,
+     1u,
+     0u,
+     1u,
+     {launched_side_game, 0},
+     1u,
+     1u,
+     1u,
+     1u,
+     0u,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     56,
+     3},
+    {"only creon",
+     {launched_side_room, 0},
+     0u,
+     8u,
+     1u,
+     1u,
+     1u,
+     1u,
+     0u,
+     1u,
+     {launched_side_game, 0},
+     1u,
+     1u,
+     1u,
+     1u,
+     0u,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     59,
+     7},
+    {"one allowed",
+     {launched_side_room, 0},
+     0u,
+     8u,
+     1u,
+     1u,
+     1u,
+     1u,
+     0u,
+     1u,
+     {launched_side_game, 0},
+     0u,
+     1u,
+     1u,
+     1u,
+     1u,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     66,
+     7},
+    {"one allowed",
+     {launched_side_room, 0},
+     0u,
+     8u,
+     1u,
+     1u,
+     1u,
+     1u,
+     0u,
+     1u,
+     {launched_side_game, 0},
+     1u,
+     0u,
+     1u,
+     1u,
+     1u,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     73,
+     5},
+    {"one allowed",
+     {launched_side_room, 0},
+     0u,
+     8u,
+     1u,
+     1u,
+     1u,
+     1u,
+     0u,
+     1u,
+     {launched_side_game, 0},
+     1u,
+     1u,
+     0u,
+     1u,
+     1u,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     78,
+     3},
+    {"one allowed",
+     {launched_side_room, 0},
+     0u,
+     8u,
+     1u,
+     1u,
+     1u,
+     1u,
+     0u,
+     1u,
+     {launched_side_game, 0},
+     1u,
+     1u,
+     1u,
+     0u,
+     1u,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     81,
+     6},
+    {"not a launched battle",
+     {launched_side_room, 0},
+     0u,
+     8u,
+     1u,
+     1u,
+     1u,
+     1u,
+     0u,
+     1u,
+     {launched_side_game, 0},
+     1u,
+     1u,
+     1u,
+     1u,
+     1u,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     87,
+     3},
+    {"not a launched battle",
+     {launched_side_room, 0},
+     0u,
+     8u,
+     1u,
+     1u,
+     1u,
+     1u,
+     0u,
+     1u,
+     {launched_side_game, 0},
+     1u,
+     1u,
+     1u,
+     1u,
+     1u,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     90,
+     3},
+    {"no fifth side",
+     {launched_side_room, 0},
+     0u,
+     7u,
+     1u,
+     1u,
+     1u,
+     1u,
+     0u,
+     0u,
+     {launched_side_game, 0},
+     0u,
+     0u,
+     0u,
+     0u,
+     1u,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     93,
+     3},
+    {"a side past the races",
+     {launched_side_room, 0},
+     0u,
+     8u,
+     1u,
+     1u,
+     1u,
+     1u,
+     1u,
+     1u,
+     {launched_side_game, 0},
+     1u,
+     1u,
+     1u,
+     1u,
+     0u,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     96,
+     3},
+};
+
+enum LaunchedSideCalled : uint8_t {
+    launched_side_calls_side,
+    launched_side_calls_online,
+    launched_side_calls_set_side
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct LaunchedSideCall {
+    LaunchedSideCalled called{};
+    uint8_t argument_count{};
+    LaunchedSideRef arguments[3]{};
+    LaunchedSideRef result{};
+};
+
+inline constexpr LaunchedSideCall launched_side_calls[] = {
+    {launched_side_calls_side, 2, {{launched_side_room, 0}, {-1, 0}}, {-1, 0}},
+    {launched_side_calls_online, 1, {{-1, 1}}, {-1, 1}},
+    {launched_side_calls_set_side, 3, {{launched_side_room, 0}, {-1, 0}, {-1, 1}}, {-1, 0}},
+    {launched_side_calls_side, 2, {{launched_side_room, 0}, {-1, 0}}, {-1, 1}},
+    {launched_side_calls_online, 1, {{-1, 1}}, {-1, 1}},
+    {launched_side_calls_set_side, 3, {{launched_side_room, 0}, {-1, 0}, {-1, 2}}, {-1, 0}},
+    {launched_side_calls_side, 2, {{launched_side_room, 0}, {-1, 0}}, {-1, 2}},
+    {launched_side_calls_online, 1, {{-1, 1}}, {-1, 1}},
+    {launched_side_calls_set_side, 3, {{launched_side_room, 0}, {-1, 0}, {-1, 3}}, {-1, 0}},
+    {launched_side_calls_side, 2, {{launched_side_room, 0}, {-1, 0}}, {-1, 3}},
+    {launched_side_calls_online, 1, {{-1, 1}}, {-1, 1}},
+    {launched_side_calls_set_side, 3, {{launched_side_room, 0}, {-1, 0}, {-1, 7}}, {-1, 0}},
+    {launched_side_calls_side, 2, {{launched_side_room, 0}, {-1, 0}}, {-1, 7}},
+    {launched_side_calls_online, 1, {{-1, 1}}, {-1, 1}},
+    {launched_side_calls_set_side, 3, {{launched_side_room, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {launched_side_calls_side, 2, {{launched_side_room, 0}, {-1, 0}}, {-1, 0}},
+    {launched_side_calls_online, 1, {{-1, 1}}, {-1, 1}},
+    {launched_side_calls_online, 1, {{-1, 1}}, {-1, 1}},
+    {launched_side_calls_online, 1, {{-1, 1}}, {-1, 1}},
+    {launched_side_calls_set_side, 3, {{launched_side_room, 0}, {-1, 0}, {-1, 3}}, {-1, 0}},
+    {launched_side_calls_side, 2, {{launched_side_room, 0}, {-1, 0}}, {-1, 1}},
+    {launched_side_calls_online, 1, {{-1, 1}}, {-1, 1}},
+    {launched_side_calls_online, 1, {{-1, 1}}, {-1, 1}},
+    {launched_side_calls_set_side, 3, {{launched_side_room, 0}, {-1, 0}, {-1, 3}}, {-1, 0}},
+    {launched_side_calls_side, 2, {{launched_side_room, 0}, {-1, 0}}, {-1, 2}},
+    {launched_side_calls_online, 1, {{-1, 1}}, {-1, 1}},
+    {launched_side_calls_set_side, 3, {{launched_side_room, 0}, {-1, 0}, {-1, 3}}, {-1, 0}},
+    {launched_side_calls_side, 2, {{launched_side_room, 0}, {-1, 0}}, {-1, 3}},
+    {launched_side_calls_online, 1, {{-1, 1}}, {-1, 1}},
+    {launched_side_calls_online, 1, {{-1, 1}}, {-1, 1}},
+    {launched_side_calls_set_side, 3, {{launched_side_room, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {launched_side_calls_side, 2, {{launched_side_room, 0}, {-1, 0}}, {-1, 7}},
+    {launched_side_calls_online, 1, {{-1, 1}}, {-1, 1}},
+    {launched_side_calls_set_side, 3, {{launched_side_room, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {launched_side_calls_side, 2, {{launched_side_room, 0}, {-1, 0}}, {-1, 0}},
+    {launched_side_calls_online, 1, {{-1, 1}}, {-1, 1}},
+    {launched_side_calls_set_side, 3, {{launched_side_room, 0}, {-1, 0}, {-1, 1}}, {-1, 0}},
+    {launched_side_calls_side, 2, {{launched_side_room, 0}, {-1, 0}}, {-1, 1}},
+    {launched_side_calls_online, 1, {{-1, 1}}, {-1, 1}},
+    {launched_side_calls_set_side, 3, {{launched_side_room, 0}, {-1, 0}, {-1, 2}}, {-1, 0}},
+    {launched_side_calls_side, 2, {{launched_side_room, 0}, {-1, 0}}, {-1, 2}},
+    {launched_side_calls_online, 1, {{-1, 1}}, {-1, 1}},
+    {launched_side_calls_set_side, 3, {{launched_side_room, 0}, {-1, 0}, {-1, 3}}, {-1, 0}},
+    {launched_side_calls_side, 2, {{launched_side_room, 0}, {-1, 0}}, {-1, 3}},
+    {launched_side_calls_online, 1, {{-1, 1}}, {-1, 1}},
+    {launched_side_calls_online, 1, {{-1, 1}}, {-1, 1}},
+    {launched_side_calls_set_side, 3, {{launched_side_room, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {launched_side_calls_side, 2, {{launched_side_room, 0}, {-1, 0}}, {-1, 7}},
+    {launched_side_calls_online, 1, {{-1, 1}}, {-1, 1}},
+    {launched_side_calls_set_side, 3, {{launched_side_room, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {launched_side_calls_side, 2, {{launched_side_room, 0}, {-1, 0}}, {-1, 0}},
+    {launched_side_calls_online, 1, {{-1, 1}}, {-1, 1}},
+    {launched_side_calls_online, 1, {{-1, 1}}, {-1, 1}},
+    {launched_side_calls_online, 1, {{-1, 1}}, {-1, 1}},
+    {launched_side_calls_online, 1, {{-1, 1}}, {-1, 1}},
+    {launched_side_calls_set_side, 3, {{launched_side_room, 0}, {-1, 0}, {-1, 7}}, {-1, 0}},
+    {launched_side_calls_side, 2, {{launched_side_room, 0}, {-1, 0}}, {-1, 3}},
+    {launched_side_calls_online, 1, {{-1, 1}}, {-1, 1}},
+    {launched_side_calls_set_side, 3, {{launched_side_room, 0}, {-1, 0}, {-1, 7}}, {-1, 0}},
+    {launched_side_calls_side, 2, {{launched_side_room, 0}, {-1, 0}}, {-1, 7}},
+    {launched_side_calls_online, 1, {{-1, 1}}, {-1, 1}},
+    {launched_side_calls_online, 1, {{-1, 1}}, {-1, 1}},
+    {launched_side_calls_online, 1, {{-1, 1}}, {-1, 1}},
+    {launched_side_calls_online, 1, {{-1, 1}}, {-1, 1}},
+    {launched_side_calls_online, 1, {{-1, 1}}, {-1, 1}},
+    {launched_side_calls_set_side, 3, {{launched_side_room, 0}, {-1, 0}, {-1, 7}}, {-1, 0}},
+    {launched_side_calls_side, 2, {{launched_side_room, 0}, {-1, 0}}, {-1, 0}},
+    {launched_side_calls_online, 1, {{-1, 1}}, {-1, 1}},
+    {launched_side_calls_online, 1, {{-1, 1}}, {-1, 1}},
+    {launched_side_calls_online, 1, {{-1, 1}}, {-1, 1}},
+    {launched_side_calls_online, 1, {{-1, 1}}, {-1, 1}},
+    {launched_side_calls_online, 1, {{-1, 1}}, {-1, 1}},
+    {launched_side_calls_set_side, 3, {{launched_side_room, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {launched_side_calls_side, 2, {{launched_side_room, 0}, {-1, 0}}, {-1, 3}},
+    {launched_side_calls_online, 1, {{-1, 1}}, {-1, 1}},
+    {launched_side_calls_online, 1, {{-1, 1}}, {-1, 1}},
+    {launched_side_calls_online, 1, {{-1, 1}}, {-1, 1}},
+    {launched_side_calls_set_side, 3, {{launched_side_room, 0}, {-1, 0}, {-1, 1}}, {-1, 0}},
+    {launched_side_calls_side, 2, {{launched_side_room, 0}, {-1, 0}}, {-1, 1}},
+    {launched_side_calls_online, 1, {{-1, 1}}, {-1, 1}},
+    {launched_side_calls_set_side, 3, {{launched_side_room, 0}, {-1, 0}, {-1, 2}}, {-1, 0}},
+    {launched_side_calls_side, 2, {{launched_side_room, 0}, {-1, 0}}, {-1, 7}},
+    {launched_side_calls_online, 1, {{-1, 1}}, {-1, 1}},
+    {launched_side_calls_online, 1, {{-1, 1}}, {-1, 1}},
+    {launched_side_calls_online, 1, {{-1, 1}}, {-1, 1}},
+    {launched_side_calls_online, 1, {{-1, 1}}, {-1, 1}},
+    {launched_side_calls_set_side, 3, {{launched_side_room, 0}, {-1, 0}, {-1, 3}}, {-1, 0}},
+    {launched_side_calls_side, 2, {{launched_side_room, 0}, {-1, 0}}, {-1, 0}},
+    {launched_side_calls_online, 1, {{-1, 1}}, {-1, 0}},
+    {launched_side_calls_set_side, 3, {{launched_side_room, 0}, {-1, 0}, {-1, 1}}, {-1, 0}},
+    {launched_side_calls_side, 2, {{launched_side_room, 0}, {-1, 0}}, {-1, 3}},
+    {launched_side_calls_online, 1, {{-1, 1}}, {-1, 0}},
+    {launched_side_calls_set_side, 3, {{launched_side_room, 0}, {-1, 0}, {-1, 7}}, {-1, 0}},
+    {launched_side_calls_side, 2, {{launched_side_room, 0}, {-1, 0}}, {-1, 3}},
+    {launched_side_calls_online, 1, {{-1, 1}}, {-1, 1}},
+    {launched_side_calls_set_side, 3, {{launched_side_room, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {launched_side_calls_side, 2, {{launched_side_room, 0}, {-1, 0}}, {-1, 3}},
+    {launched_side_calls_online, 1, {{-1, 1}}, {-1, 1}},
+    {launched_side_calls_set_side, 3, {{launched_side_room, 0}, {-1, 0}, {-1, 4}}, {-1, 0}},
+};
+// End of reference cases hvjhyzjmxh.
+
+// Reference cases, generated: set mmpyhmvzyy, 3 cases. Do not edit by hand.
+enum JoinedRoomBuffer : int8_t { joined_room_game, joined_room_info_block };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct JoinedRoomRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct JoinedRoomCase {
+    const char* name{};
+    uint32_t game0{};
+    uint32_t game1{};
+    uint32_t game2{};
+    uint32_t game3{};
+    uint32_t slot{};
+    uint32_t creon{};
+    uint8_t game_slot{};
+    JoinedRoomRef game_info{};
+    uint8_t game_player{};
+    uint8_t info_block_flags_hi{};
+    JoinedRoomRef owner{};
+    /// Index into joined_room_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into joined_room_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr JoinedRoomCase joined_room_cases[] = {
+    {"a launch",
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {joined_room_info_block, 0},
+     65u,
+     8u,
+     {joined_room_game, 0},
+     0,
+     2,
+     0,
+     5},
+    {"a launch",
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {joined_room_info_block, 0},
+     65u,
+     0u,
+     {joined_room_game, 0},
+     2,
+     1,
+     5,
+     5},
+    {"other bits kept",
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {joined_room_info_block, 0},
+     65u,
+     31u,
+     {joined_room_game, 0},
+     3,
+     2,
+     10,
+     5},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct JoinedRoomChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr JoinedRoomChange joined_room_changes[] = {
+    {joined_room_info_block, 134, 0xff},
+    {joined_room_info_block, 155, 0x00},
+    {joined_room_info_block, 134, 0xff},
+    {joined_room_info_block, 134, 0xff},
+    {joined_room_info_block, 155, 0x17},
+};
+
+enum JoinedRoomCalled : uint8_t {
+    joined_room_calls_join,
+    joined_room_calls_add_player,
+    joined_room_calls_list_players,
+    joined_room_calls_send_setup,
+    joined_room_calls_ask_colour
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct JoinedRoomCall {
+    JoinedRoomCalled called{};
+    uint8_t argument_count{};
+    JoinedRoomRef arguments[6]{};
+    JoinedRoomRef result{};
+};
+
+inline constexpr JoinedRoomCall joined_room_calls[] = {
+    {joined_room_calls_join,
+     5,
+     {{joined_room_game, 95848}, {joined_room_game, 95848}, {-1, 0}, {-1, 0}, {-1, 0}},
+     {-1, 1}},
+    {joined_room_calls_add_player, 3, {{-1, 0}, {-1, 1}, {-1, 0}}, {-1, 1}},
+    {joined_room_calls_list_players,
+     6,
+     {{-1, 0}, {joined_room_game, 95848}, {-1, 0}, {-3, 0}, {-1, 0}, {-1, 0}},
+     {-1, 0}},
+    {joined_room_calls_send_setup, 0, {}, {-1, 0}},
+    {joined_room_calls_ask_colour, 2, {{joined_room_game, 9220}, {-1, 0}}, {-1, 0}},
+    {joined_room_calls_join,
+     5,
+     {{joined_room_game, 95848}, {joined_room_game, 95848}, {-1, 0}, {-1, 0}, {-1, 0}},
+     {-1, 1}},
+    {joined_room_calls_add_player, 3, {{-1, 0}, {-1, 1}, {-1, 0}}, {-1, 1}},
+    {joined_room_calls_list_players,
+     6,
+     {{-1, 0}, {joined_room_game, 95848}, {-1, 0}, {-3, 0}, {-1, 0}, {-1, 0}},
+     {-1, 0}},
+    {joined_room_calls_send_setup, 0, {}, {-1, 0}},
+    {joined_room_calls_ask_colour, 2, {{joined_room_game, 9220}, {-1, 0}}, {-1, 0}},
+    {joined_room_calls_join,
+     5,
+     {{joined_room_game, 95848}, {joined_room_game, 95848}, {-1, 0}, {-1, 0}, {-1, 0}},
+     {-1, 1}},
+    {joined_room_calls_add_player, 3, {{-1, 0}, {-1, 1}, {-1, 0}}, {-1, 1}},
+    {joined_room_calls_list_players,
+     6,
+     {{-1, 0}, {joined_room_game, 95848}, {-1, 0}, {-3, 0}, {-1, 0}, {-1, 0}},
+     {-1, 0}},
+    {joined_room_calls_send_setup, 0, {}, {-1, 0}},
+    {joined_room_calls_ask_colour, 2, {{joined_room_game, 9220}, {-1, 0}}, {-1, 0}},
+};
+// End of reference cases mmpyhmvzyy.
+
 /// Returns a byte of the host's settings after a recorded call.
 ///
 /// @param c recorded case
@@ -3666,7 +4714,7 @@ void check_recorded_rooms() {
         } else {
             // A guest's own block keeps its rules; the host sends the room's.
             OA_CHECK(own.unit_modulus_low == before.unit_modulus_low);
-            OA_CHECK(own.flags == before.flags && own.flags_hi == before.flags_hi);
+            OA_CHECK(own.flags == before.flags);
         }
         int64_t side = -1, team = oa::kingdoms::ui::multiplayer::no_team;
         for (const auto& call : std::span(room_rules_calls).subspan(c.first_call, c.call_count)) {
@@ -3677,6 +4725,84 @@ void check_recorded_rooms() {
         }
         OA_CHECK(own.side == side);
         OA_CHECK(room.seat_team(0) == team);
+    }
+}
+
+/// A press on the side button passes over the races the launch refuses.
+void check_the_races() {
+    auto& live = *net_get_online_launch_block();
+    for (const LaunchedSideCase& c : launched_side_cases) {
+        live.race_ar = c.race_ar;
+        live.race_ta = c.race_ta;
+        live.race_ve = c.race_ve;
+        live.race_zh = c.race_zh;
+        live.race_cr = c.race_cr;
+        std::vector<std::pair<uint8_t, std::string>> playable;
+        for (const auto& [side, named] :
+             {std::pair<uint8_t, uint8_t>{uint8_t{0}, c.game_name0},
+              {uint8_t{1}, c.game_name1},
+              {uint8_t{2}, c.game_name2},
+              {uint8_t{3}, c.game_name3},
+              {uint8_t{4}, c.game_name4},
+              {uint8_t{7}, c.game_name7}})
+            if (named && side < c.game_count)
+                playable.emplace_back(side, std::to_string(side));
+        int64_t before = -1, after = -1;
+        bool launched = false;
+        for (const auto& call : std::span(launched_side_calls).subspan(c.first_call, c.call_count))
+            if (call.called == launched_side_calls_side)
+                before = call.result.offset;
+            else if (call.called == launched_side_calls_online)
+                launched = call.result.offset != 0;
+            else
+                after = call.arguments[2].offset;
+        std::size_t at = 0;
+        while (at < playable.size() && playable[at].first != before)
+            ++at;
+        OA_CHECK(at < playable.size());
+        std::ostringstream log;
+        LanRoom room(true, log);
+        if (launched)
+            OA_CHECK(room.launch_rules(live));
+        OA_CHECK(playable[next_side(playable, at, &room)].first == after);
+        // A skirmish passes over none, as a room the player opened does.
+        if (!launched)
+            OA_CHECK(playable[next_side(playable, at, nullptr)].first == after);
+    }
+    live = {};
+}
+
+/// With every race refused there is no next side, and the player keeps the present one.
+void check_every_race_refused() {
+    auto& live = *net_get_online_launch_block();
+    live.race_ar = live.race_ta = live.race_ve = live.race_zh = live.race_cr = 1;
+    std::ostringstream log;
+    LanRoom room(true, log);
+    OA_CHECK(room.launch_rules(live));
+    const std::vector<std::pair<uint8_t, std::string>> playable{{0, ""}, {3, ""}, {7, ""}};
+    OA_CHECK(next_side(playable, 1, &room) == 1);
+    live = {};
+}
+
+/// A guest's own settings never say that the battle allows Creon.
+void check_a_guest_and_creon() {
+    for (const JoinedRoomCase& c : joined_room_cases) {
+        constexpr uint32_t flags_hi_at = 0x9b;
+        // The others learn a guest's settings only when they are sent.
+        const auto calls = std::span(joined_room_calls).subspan(c.first_call, c.call_count);
+        const bool sent =
+            std::ranges::count(calls, joined_room_calls_send_setup, &JoinedRoomCall::called) == 1;
+        uint8_t expected = c.info_block_flags_hi;
+        for (const auto& change :
+             std::span(joined_room_changes).subspan(c.first_change, c.change_count))
+            if (sent && change.offset == flags_hi_at)
+                expected = change.value;
+        FrontendMissionSetup setup{};
+        std::ostringstream log;
+        LanRoom room(false, log);
+        LoadProbe::info(room, 0).flags_hi = c.info_block_flags_hi;
+        OA_CHECK(room.launch_rules(setup));
+        OA_CHECK(room.info(0).flags_hi == expected);
     }
 }
 
@@ -3711,6 +4837,9 @@ void check_the_lock() {
 
 int main() {
     check_recorded_rooms();
+    check_the_races();
+    check_every_race_refused();
+    check_a_guest_and_creon();
     check_the_balance();
     check_the_lock();
     return oa::test::check_exit_status();

@@ -96,8 +96,9 @@ struct LaunchSetup {
 [[nodiscard]] bool launch_pending() noexcept;
 
 /// Ends the launched battle's launch: removes the shared overlay route,
-/// clears the live settings and drops the session-ready mark. A launch stored for a later battle
-/// is kept; drop_launch drops it when the player leaves the War Room.
+/// clears the live settings and drops the session-ready mark. A launch
+/// stored for a later battle is kept; drop_launch drops it when the player
+/// leaves the War Room.
 void finish_launch();
 
 /// Drops any stored launch without touching the overlay route.

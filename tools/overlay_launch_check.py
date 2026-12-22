@@ -21,6 +21,14 @@ HOST_OVERLAY = "10.66.1.10"
 JOIN_OVERLAY = "10.66.1.11"
 HOST_KEY = "aabbccdd"
 JOIN_KEY = "11223344"
+# Every side a relay can carry: its overlay address, its key and the key's id.
+# The host and the joiner come first, then a third and a fourth player.
+SIDES = (
+    (HOST_OVERLAY, HOST_KEY, "1"),
+    (JOIN_OVERLAY, JOIN_KEY, "2"),
+    ("10.66.1.12", "55667788", "3"),
+    ("10.66.1.13", "99aabbcc", "4"),
+)
 
 
 def overlay_fields(port, overlay_ip, key, key_id):
@@ -56,13 +64,16 @@ def rewrite_launch(text, address, fields=None):
 
 
 class Relay:
-    """The checks' relay. It listens on 127.0.0.1 and prints forward counts."""
+    """The checks' relay. It listens on 127.0.0.1 and prints forward counts.
 
-    def __init__(self, executable):
+    It carries the host and the joiner unless it is given other sides.
+    """
+
+    def __init__(self, executable, sides=SIDES[:2]):
         self.forwards = None
         self.port = None
         self.process = subprocess.Popen(
-            [executable, HOST_OVERLAY, "1", HOST_KEY, JOIN_OVERLAY, "2", JOIN_KEY],
+            [executable, *(word for overlay, key, key_id in sides for word in (overlay, key_id, key))],
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
         )
         self.ready = threading.Event()

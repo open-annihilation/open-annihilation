@@ -14,17 +14,17 @@ window moves, and nothing beside them. The window also moves with an arrow key
 and while the pointer rests at the screen's edge, and C brings it back to the
 selected territory, which flashes with the pointer still and stays lit by S.
 A double click on a territory asks for its details, whose last answer here
-brings news that repaints the map. The people of a
-territory's war room show the ranks of the Crusades.
+brings news that repaints the map. The people of a territory's war room show
+the ranks of the Crusades.
 
 Overview, Details and a held territory's menu each open their page over the map.
 Each page reads the service's answers, and the slider moves it. A battle that is
 forming in the Crusades has its name on its page.
 
 Another run hosts a battle from the Crusades' war room: its own dialogue asks
-for a name, a password and two or four players, and the request holds those, the
-battle's type and the fifth race, whose box The Iron Plague adds ticked. The password is drawn as marks, so two of one length
-give one picture.
+for a name, a password and two or four players, and the request holds those,
+the battle's type and the fifth race, whose box The Iron Plague adds ticked.
+The password is drawn as marks, so two of one length give one picture.
 """
 
 import argparse

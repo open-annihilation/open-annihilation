@@ -136,7 +136,11 @@ constexpr int32_t fewest_launched_units = OA_KINGDOMS_UNIT_MODULUS_MIN,
                   most_launched_units = OA_KINGDOMS_RELEASED_UNIT_MODULUS_MAX;
 constexpr uint8_t playing_seat = 1, computer_seat = OA_KINGDOMS_NET_ROLE_NO_LOBBY;
 constexpr uint16_t computer_units = 100;
-constexpr uint8_t initial_high_flags = 8;
+constexpr uint8_t creon_allowed = 8; ///< the room lets its players choose Creon
+constexpr uint8_t initial_high_flags = creon_allowed;
+constexpr uint8_t creon_side = 7;
+// The most places a launched battle's room can have.
+constexpr int32_t most_launched_places = 6;
 constexpr uint8_t host_rule_byte = 1;
 constexpr uint8_t host_options = OA_KINGDOMS_INFO_LOW_OPTION | OA_KINGDOMS_INFO_MAPPING |
                                  OA_KINGDOMS_INFO_LINE_OF_SIGHT | OA_KINGDOMS_INFO_MONARCH_DEATH |
@@ -148,6 +152,13 @@ namespace mut = oa::data::mutators;
 /// a room the player opened.
 const ui::frontend::FrontendMissionSetup& live_settings() {
     return *netgame::launch::net_get_online_launch_block();
+}
+
+/// Returns the players the launched battle is for, 0 when the launch sets no
+/// limit, which a limit below two does not.
+int32_t launched_places() {
+    const int32_t limit = live_settings().player_limit;
+    return limit > 1 ? std::min(limit, most_launched_places) : 0;
 }
 
 /// The name a sentence gives a machine's mod.
@@ -420,6 +431,8 @@ struct LanRoom::Room : MatchState {
                 connection, socket.engine, sock::host_session_backend(&socket)
             ))
             return false;
+        if (hosting && launched && launched_places() != 0)
+            connection.max_players = static_cast<uint32_t>(launched_places());
         session::session_set_guaranteed(&connection, true);
         return true;
     }
@@ -2201,7 +2214,9 @@ struct LanRoom::Room : MatchState {
         if (launched)
             out << "Kingdoms room rules units " << host.unit_modulus_low << " tournament "
                 << live_settings().tournament << " watching "
-                << int((host.flags & OA_KINGDOMS_INFO_LOW_OPTION) != 0) << '\n';
+                << int((host.flags & OA_KINGDOMS_INFO_LOW_OPTION) != 0) << '\n'
+                << "Kingdoms room own team "
+                << int(sim::core::phases::info_alliance_mark(info[local]).mark) << '\n';
         // The host's seat first, then the others in this machine's order.
         const auto report = [&](uint8_t slot) {
             const auto& p = game.players[slot];
@@ -2366,6 +2381,11 @@ bool LanRoom::launch_rules(const ui::frontend::FrontendMissionSetup& setup) {
         own.side = static_cast<uint8_t>(setup.kingdom - 1);
     if (setup.team >= 1 && setup.team <= ui::multiplayer::no_team + 1)
         sim::core::phases::info_alliance_mark(own).mark = static_cast<uint8_t>(setup.team - 1);
+    // Only the host's own block says whether the battle allows Creon.
+    own.flags_hi = static_cast<uint8_t>(
+        r.hosting && setup.race_cr == 0 ? own.flags_hi | creon_allowed
+                                        : own.flags_hi & ~creon_allowed
+    );
     if (!r.hosting)
         return true;
     // Each rule is named 1 or 2, and any other value keeps the room's own.
@@ -2397,6 +2417,27 @@ bool LanRoom::launch_rules(const ui::frontend::FrontendMissionSetup& setup) {
 
 bool LanRoom::options_locked() const {
     return live_settings().lock_options != 0;
+}
+
+bool LanRoom::side_refused(uint8_t side) const {
+    if (!room->launched)
+        return false;
+    const auto& setup = live_settings();
+    if (side == creon_side)
+        return setup.race_cr != 0;
+    const std::array races{setup.race_ar, setup.race_ta, setup.race_ve, setup.race_zh};
+    return side < races.size() && races[side] != 0;
+}
+
+std::size_t next_side(
+    std::span<const std::pair<uint8_t, std::string>> playable, std::size_t at, const LanRoom* room
+) {
+    for (std::size_t step = 1; step < playable.size(); ++step) {
+        const auto next = (at + step) % playable.size();
+        if (room == nullptr || !room->side_refused(playable[next].first))
+            return next;
+    }
+    return at;
 }
 
 bool LanRoom::may_choose_map() const {
@@ -3462,7 +3503,8 @@ std::string advance_launched_room(LanRoom& room) {
     const auto& own = room.info(local);
     if (room.stage() == LanStage::seated && !own.host && !(own.session_flags & ready))
         return room.toggle_guest_ready();
-    if (room.stage() == LanStage::ready && own.host) {
+    if (room.stage() == LanStage::ready && own.host &&
+        room.game().player_count >= launched_places()) {
         if (!room.start_host())
             return "The host could not start the launched battle.";
     }

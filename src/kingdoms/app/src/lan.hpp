@@ -11,6 +11,7 @@
 #include "oa/kingdoms/ui/frontend/messages.hpp"
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <iosfwd>
@@ -18,6 +19,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace oa {
@@ -167,7 +169,9 @@ class LanRoom {
     /// Both machines take their own player's kingdom and team. The host also
     /// takes the battle's rules, which the room then sends its guests. A
     /// rule outside the values it can have keeps the room's own, and the
-    /// unit limit is held between 20 and 500.
+    /// unit limit is held between 20 and 500. A host's room lets players
+    /// choose Creon only when the launch does. Once open, it has a place for
+    /// each player of the launch's limit, at most six.
     ///
     /// @param setup the network game's live settings
     /// @return false once the room is open
@@ -175,6 +179,14 @@ class LanRoom {
     /// Tells whether the launch locks the room's map and teams.
     /// @return true when only sides, colours and readiness may change
     [[nodiscard]] bool options_locked() const;
+    /// Tells whether the launch keeps this machine's player from a race.
+    ///
+    /// A side that is none of the five races is never refused, and neither is
+    /// any side in a room the player opened.
+    ///
+    /// @param side installed side
+    /// @return true when the player may not choose the side in this room
+    [[nodiscard]] bool side_refused(uint8_t side) const;
     /// Tells whether this machine's player may choose the map: a host whose
     /// launch does not lock the options. Every other player views it.
     /// @return true when the room offers Map, false when it offers ViewMap
@@ -455,6 +467,18 @@ class LanRoom {
     friend class LoadProbe;
 };
 
+/// Finds the side a press on a player's side button takes next.
+///
+/// @param playable the sides with a starting commander, by number and name
+/// @param at place in `playable` of the side the player has now
+/// @param room the battle room, whose refused sides are passed over; null for
+///        a skirmish, which refuses none
+/// @return place of the next side, wrapping at the end; `at` when every other
+///         side is refused
+[[nodiscard]] std::size_t next_side(
+    std::span<const std::pair<uint8_t, std::string>> playable, std::size_t at, const LanRoom* room
+);
+
 /// Drives the room's own loading calls from a recording. The match does not use it.
 class LoadProbe {
   public:
@@ -559,8 +583,9 @@ class LoadProbe {
 /// Takes one step of a scripted match's launched room toward the battle. In
 /// a player's room the players press Ready and Play themselves.
 ///
-/// A seated guest marks itself ready; a host whose guests are ready
-/// starts. Every other stage is left to the room's own poll.
+/// A seated guest marks itself ready; a host whose guests are ready starts
+/// once the room holds as many players as the launch is for. Every other
+/// stage is left to the room's own poll.
 ///
 /// @param[in,out] room the launched room
 /// @return empty on success or the reason the step failed

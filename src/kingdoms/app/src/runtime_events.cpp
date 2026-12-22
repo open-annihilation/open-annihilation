@@ -733,20 +733,23 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             auto& side =
                 action == MenuAction::player_side ? runtime.seats.player : runtime.seats.computer;
             const auto& names = runtime.playable_sides;
-            auto selected = std::ranges::find_if(names, [&](const auto& entry) {
+            const auto selected = std::ranges::find_if(names, [&](const auto& entry) {
                 return runtime.in_room ? entry.first == runtime.lan->info(row).side
                                        : entry.second == side;
             });
             if (selected == names.end())
                 break;
-            if (++selected == names.end())
-                selected = names.begin();
+            const auto& next = names[next_side(
+                names,
+                static_cast<std::size_t>(selected - names.begin()),
+                runtime.in_room ? runtime.lan.get() : nullptr
+            )];
             if (runtime.in_room) {
-                if (auto error = runtime.lan->choose_side(selected->first, row); !error.empty())
+                if (auto error = runtime.lan->choose_side(next.first, row); !error.empty())
                     return connection_error(runtime, std::move(error));
                 return open_room(runtime);
             }
-            side = selected->second;
+            side = next.second;
             return open_panel(runtime, kSkirmishScreen);
         }
         break;

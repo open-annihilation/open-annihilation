@@ -30,13 +30,16 @@ SEAT = re.compile(r"^Seat (\d+) \((local|remote|computer), ([A-Z]+)\), slots (\d
 DRIVERS = {"SDL_VIDEO_DRIVER": "dummy", "SDL_AUDIO_DRIVER": "dummy", "SDL_RENDER_DRIVER": "software"}
 
 
-def addresses(pair=0):
-    """The host's and the guest's addresses; each pair of games has its own on Linux."""
+def addresses(pair=0, count=2):
+    """The addresses of a host and its guests; each pair of games has its own on Linux.
+
+    A match of more than two takes the addresses of the pairs after its own.
+    """
     if not sys.platform.startswith("linux"):
-        return "127.0.0.1", "127.0.0.1"
+        return ("127.0.0.1",) * count
     pid, net = os.getpid(), 71 + 2 * pair
     low = f"{(pid >> 8) & 255}.{pid & 255}"
-    return f"127.{net}.{low}", f"127.{net + 1}.{low}"
+    return tuple(f"127.{net + game}.{low}" for game in range(count))
 
 
 def click(x, y):
