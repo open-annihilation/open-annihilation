@@ -37,6 +37,11 @@ reclaim slots and the Kingdoms record lengths to split frames. A fresh frame
 spreads records from the previous frame tick. A busy ring brings its records
 due immediately and leaves the new frame for retry.
 
+A room keeps one ring for each other player. It stamps and takes records on
+the scaled display clock, so before that clock is bound they are due at once.
+`kingdoms-app-lan-control` checks the ticks in which one datagram's updates
+reach a match.
+
 `kingdoms-netgame-transport-03` checks the join word, sends, seat lookup,
 record sizes, tick spacing, wraparound and queue limits. The shared storage
 has no retained send pool or separate allocation and release of receive

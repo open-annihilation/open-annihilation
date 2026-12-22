@@ -242,10 +242,17 @@ enum class UnpackOutcome : uint8_t {
     UnpackOutcome* outcome
 ) noexcept;
 
+/// Tells whether the next record of a peer's ring can be taken now.
+///
+/// @param records The peer's record ring.
+/// @param tick Current game tick; a head stamped 1..30 ticks after it is held, and tick 0 never holds.
+/// @return False for an empty ring or a head that is held.
+[[nodiscard]] bool record_due(const PeerRecords& records, int32_t tick) noexcept;
+
 /// Takes the next record off a peer's ring unless it is not due yet.
 ///
 /// @param[in,out] records The peer's record ring; null reads as empty.
-/// @param tick Current game tick; a head stamped 1..30 ticks after it is held, and tick 0 never holds.
+/// @param tick Current game tick, read as record_due reads it.
 /// @param[out] data Record start inside the ring's frame copy, when not null.
 /// @param[out] length Record length, when not null.
 /// @return True when a record was taken.

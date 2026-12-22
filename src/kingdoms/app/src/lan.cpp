@@ -210,7 +210,7 @@ struct KeptFrame {
     std::vector<uint8_t> bytes;
 };
 
-/// Owns the socket, send channels and the current peer's receive ring until close.
+/// Owns the socket, send channels and every player's receive ring until close.
 struct LanRoom::Room : MatchState {
     friend class LoadProbe;
     bool hosting{};
@@ -251,8 +251,10 @@ struct LanRoom::Room : MatchState {
     // One directed channel for each seat. The local seat's is unused.
     std::array<wire::SendChannel, seat_limit> directed{};
     wire::SendChannel broadcast{};
-    wire::PeerFrameState incoming{};
-    wire::PeerRecords& ring = incoming.records;
+    // Each other player's records, taken off the ring in the ticks they are due.
+    wire::FrameReceiver receiver{};
+    // The last frame read, while an earlier one of its sender still has records to apply.
+    std::optional<KeptFrame> waiting{};
     // Each player's frames of play that overtook its last loading records, in the
     // order they came. Play goes in datagrams, loading on the stream before it.
     std::array<std::vector<KeptFrame>, seat_limit> held{};
@@ -325,13 +327,10 @@ struct LanRoom::Room : MatchState {
     std::vector<LanChatLine> chat_lines;
     std::size_t chat_taken{};
     uint32_t send_time{};
-    size_t consumed{};
     // Settings and colour records received from each seat in the room.
     std::array<bool, seat_limit> setup_from{}, colour_from{};
-    // The id of the player whose record is being judged.
-    uint32_t sender{};
-    // Records a guest takes no action on, kept out of the dispatch count.
-    size_t skipped{};
+    // The ids of the player whose record is being judged and of the player it was sent to.
+    uint32_t sender{}, recipient{};
     // A player was seated or a computer player left after the room opened.
     bool joined{};
     // The host gave one of this machine's computer players another colour.
@@ -1560,7 +1559,7 @@ struct LanRoom::Room : MatchState {
                 (!hosting && (from != host_seat || bytes[1] >= owners.size())))
                 return false;
             colour_from[from] = true;
-            recoloured = recoloured || (!hosting && ring.to_id != local_id);
+            recoloured = recoloured || (!hosting && recipient != local_id);
         } else if (type != (hosting ? group_request : group_reply))
             return false;
         return true;
@@ -1577,6 +1576,7 @@ struct LanRoom::Room : MatchState {
             auto message = std::move(inbox.front());
             inbox.erase(inbox.begin());
             sender = remote_id;
+            recipient = local_id;
             if (message.empty() || message.size() > bytes.size() || !accept(message)) {
                 failed = true;
                 return 0;
@@ -1594,6 +1594,7 @@ struct LanRoom::Room : MatchState {
                 auto message = std::move(kept.front());
                 kept.erase(kept.begin());
                 sender = game.players[slot].directplay_id;
+                recipient = local_id;
                 if (message.size() > bytes.size() || !accept(message)) {
                     failed = true;
                     return 0;
@@ -1609,26 +1610,26 @@ struct LanRoom::Room : MatchState {
         uint16_t length{};
         uint16_t expected{};
         for (;;) {
-            if (failed || !wire::pop_due_record(&ring, 0, &data, &length))
+            if (failed || !take_due(data, length))
                 return 0;
-            if (!length || length > bytes.size() || consumed + length > ring.copy_size ||
+            if (!length || length > bytes.size() ||
                 wire::record_wire_length(data, length, &expected, &layout) != wire::WireError::ok ||
                 length != expected) {
                 failed = true;
                 return 0;
             }
-            sender = ring.from_id;
+            // A player who left the match can still have records waiting. No seat takes them.
+            const auto from = seat_of(sender);
+            if (from == seat_limit && stage == LanStage::placed)
+                continue;
             // A player can append its commander records to its last loaded
             // announcement. They wait until placement is bound, and so does
             // everything that player sends after them; the others' records
             // go on arriving meanwhile.
-            if (const auto from = seat_of(sender);
-                from < seat_limit &&
+            if (from < seat_limit &&
                 (!set_aside[from].empty() ||
                  (stage == LanStage::loading && game.loaded_ack[from] && data[0] == placement))) {
                 set_aside[from].emplace_back(data, data + length);
-                consumed += length;
-                ++skipped;
                 continue;
             }
             if (!ignored({data, length}))
@@ -1638,9 +1639,8 @@ struct LanRoom::Room : MatchState {
             failed = true;
             return 0;
         }
-        net.receive_from = ring.from_id;
-        net.receive_to = ring.to_id;
-        consumed += length;
+        net.receive_from = sender;
+        net.receive_to = recipient;
         received += " " + hex_bytes({data, 1});
         std::memcpy(bytes.data(), data, length);
         return length;
@@ -1659,32 +1659,76 @@ struct LanRoom::Room : MatchState {
 
     /// A guest that has not yet received the host's settings sends its colour
     /// request to every player. Another guest takes no action on it.
-    bool ignored(std::span<const uint8_t> bytes) {
-        if (hosting || bytes.front() != colour_request || seat_of(sender) == host_seat)
-            return false;
-        consumed += bytes.size();
-        ++skipped;
-        return true;
+    bool ignored(std::span<const uint8_t> bytes) const {
+        return !hosting && bytes.front() == colour_request && seat_of(sender) != host_seat;
     }
 
-    /// Dispatch consumes every queued record, including late load retries
-    /// filtered by the match phase. A partial frame stays in the peer ring.
+    /// The tick records are stamped with and taken at. Records are due at once
+    /// while no display clock is bound, as they are at its tick 0.
+    int32_t record_tick() const { return static_cast<int32_t>(scaled_clock()); }
+
+    /// Takes the first due record, looking at the players in the order they were first heard.
+    /// `sender` and `recipient` then name its two players.
+    /// @param[out] data the record, in its player's copy of the frame
+    /// @param[out] length its length in bytes
+    /// @return false when no record is due
+    bool take_due(const uint8_t*& data, uint16_t& length) {
+        const auto tick = record_tick();
+        for (auto& peer : receiver.peers) {
+            if (!wire::pop_due_record(&peer.records, tick, &data, &length))
+                continue;
+            sender = peer.records.from_id;
+            recipient = peer.records.to_id;
+            return true;
+        }
+        return false;
+    }
+
+    /// @return true when a received record can be applied now
+    bool any_due() const {
+        return std::ranges::any_of(receiver.peers, [tick = record_tick()](const auto& peer) {
+            return wire::record_due(peer.records, tick);
+        });
+    }
+
+    /// @return the received records not applied yet, due or not
+    size_t queued_records() const {
+        size_t count = 0;
+        for (const auto& peer : receiver.peers)
+            count += peer.records.count;
+        return count;
+    }
+
+    /// Dispatches the records that are due, including late load retries filtered
+    /// by the match phase. The others stay in their player's ring.
     bool drain() {
-        const auto queued = ring.count;
-        skipped = 0;
-        const auto count = records::net_dispatch_records(match);
-        return !failed && !match.malformed && (count || skipped) &&
-               count + skipped + ring.count == queued && (ring.count || consumed == ring.copy_size);
+        const auto queued = queued_records();
+        records::net_dispatch_records(match);
+        return !failed && !match.malformed && queued_records() < queued;
     }
 
+    /// Splits a frame into its sender's ring, its records spread over the ticks since
+    /// that player's last frame. Every frame is: none is kept back for its sequence.
+    /// While the ring still holds records, they become due instead and the frame waits.
     bool store_frame(std::span<const uint8_t> frame, uint32_t from, uint32_t to) {
-        wire::UnpackOutcome outcome{};
-        if (transport::net_unpack_received_frame(ring, frame, 0, from, to, false, outcome) !=
-                wire::WireError::ok ||
-            outcome != wire::UnpackOutcome::unpacked)
+        auto* peer = transport::net_find_player_frame(receiver, game, from);
+        if (!peer)
             return false;
-        consumed = wire::frame_header_bytes;
-        return ring.copy_size == frame.size();
+        auto& ring = peer->records;
+        wire::UnpackOutcome outcome{};
+        if (transport::net_unpack_received_frame(
+                ring, frame, record_tick(), from, to, true, outcome
+            ) != wire::WireError::ok)
+            return false;
+        if (outcome == wire::UnpackOutcome::requeued) {
+            waiting = KeptFrame{from, to, {frame.begin(), frame.end()}};
+            return true;
+        }
+        if (!ring.count)
+            return true;
+        // The records fill the frame to its last byte.
+        const auto& last = ring.records[ring.write_index];
+        return size_t{last.offset} + last.length == frame.size();
     }
 
     /// @param records a frame's records, without its header
@@ -1727,8 +1771,13 @@ struct LanRoom::Room : MatchState {
     /// @param wait longest wait for a message, in milliseconds
     bool take_frame(uint32_t wait = pump_ms) {
         wire_empty = false;
-        if (ring.count || !inbox.empty() || set_aside_due())
+        if (any_due() || !inbox.empty() || set_aside_due())
             return true;
+        if (waiting) {
+            const auto frame = std::move(*waiting);
+            waiting.reset();
+            return store_frame(frame.bytes, frame.from, frame.to);
+        }
         if (hold_wire) {
             wire_empty = true;
             return true;
@@ -1889,7 +1938,7 @@ struct LanRoom::Room : MatchState {
     bool receive(uint32_t wait = pump_ms) {
         if (!take_frame(wait))
             return false;
-        if (ring.count)
+        if (any_due())
             return drain();
         if (!inbox.empty()) {
             records::net_dispatch_records(match);
@@ -1970,7 +2019,7 @@ struct LanRoom::Room : MatchState {
 
     /// Dispatches records queued ahead of this loading pass.
     bool dispatch_loaded() {
-        if (inbox.empty() && !ring.count)
+        if (inbox.empty() && !any_due())
             return !failed;
         records::net_dispatch_records(match);
         return !failed && !match.malformed && inbox.empty();
@@ -3004,7 +3053,7 @@ bool LanRoom::poll_load(void* owner, uint32_t (*send)(void*)) {
         // Each guest repeats its loaded announcement every pass, so with more
         // than one guest they arrive faster than one a pass. Read all that have
         // come, or the host's own records fall ever further behind them.
-        for (int more = 0; more < load_reads && !r.wire_empty && !r.ring.count; ++more) {
+        for (int more = 0; more < load_reads && !r.wire_empty; ++more) {
             if (!r.take_frame(0)) {
                 r.failed = true;
                 return false;

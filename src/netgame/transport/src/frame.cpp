@@ -408,13 +408,17 @@ WireError unpack_frame_records(
     return WireError::ok;
 }
 
-bool pop_due_record(PeerRecords* r, int32_t tick, const uint8_t** data, uint16_t* length) noexcept {
-    if (r == nullptr || r->count == 0)
+bool record_due(const PeerRecords& r, int32_t tick) noexcept {
+    if (r.count == 0)
         return false;
-    const auto& head = r->records[r->read_index];
+    const auto& head = r.records[r.read_index];
     const auto ahead =
         static_cast<int32_t>(static_cast<uint32_t>(head.tick_stamp) - static_cast<uint32_t>(tick));
-    if (tick != 0 && ahead > 0 && ahead <= record_hold_window_ticks)
+    return tick == 0 || ahead <= 0 || ahead > record_hold_window_ticks;
+}
+
+bool pop_due_record(PeerRecords* r, int32_t tick, const uint8_t** data, uint16_t* length) noexcept {
+    if (r == nullptr || !record_due(*r, tick))
         return false;
     const auto* record = record_queue_pop(r);
     if (data)

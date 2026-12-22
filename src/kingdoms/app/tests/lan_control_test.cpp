@@ -8,6 +8,7 @@
 // - real-socket loopback sessions: 3-room stall countdown and reason-6 drop,
 //   3-room peer socket close via DirectPlay destroy-player and host handover,
 //   2-room 0x2E map download onto disk, and 2-room 0x23 integrity notice
+// - a 2-room session in which one datagram's updates are applied over several ticks
 // - a live 2-room battle of the installed game: the slowing-down line, the Reject window
 //   where the original program draws it, and play under the result.
 
@@ -96,12 +97,308 @@ using oa::kingdoms::KingdomsPlayerInfo;
 using oa::kingdoms::KingdomsUnit;
 using oa::kingdoms::KingdomsUnitDef;
 
+#if defined(__linux__)
+// Reference cases, generated: set sjszkztmsw, 3 cases. Do not edit by hand.
+enum PacedUpdatesBuffer : int8_t {
+    paced_updates_queue,
+    paced_updates_frame,
+    paced_updates_copy,
+    paced_updates_ring
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct PacedUpdatesRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct PacedUpdatesCase {
+    const char* name{};
+    PacedUpdatesRef p_queue{};
+    PacedUpdatesRef p_frame{};
+    uint32_t length{};
+    int32_t tick{};
+    uint32_t source{};
+    uint32_t destination{};
+    uint32_t fresh{};
+    int32_t queue_previous{};
+    uint32_t queue_capacity{};
+    uint32_t queue_retries{};
+    PacedUpdatesRef queue_copy{};
+    PacedUpdatesRef queue_ring{};
+    uint32_t queue_sender{};
+    uint32_t queue_target{};
+    uint8_t frame_data[64]{};
+    uint32_t ring_used{};
+    uint32_t ring_read{};
+    int32_t ring_write{};
+    int32_t ring_stamp0{};
+    PacedUpdatesRef ring_record0{};
+    uint32_t ring_length0{};
+    int32_t ring_stamp1{};
+    PacedUpdatesRef ring_record1{};
+    uint32_t ring_length1{};
+    int32_t ring_stamp2{};
+    PacedUpdatesRef ring_record2{};
+    uint32_t ring_length2{};
+    int32_t ring_stamp3{};
+    PacedUpdatesRef ring_record3{};
+    uint32_t ring_length3{};
+    int32_t ring_stamp4{};
+    PacedUpdatesRef ring_record4{};
+    uint32_t ring_length4{};
+    int32_t ring_stamp5{};
+    PacedUpdatesRef ring_record5{};
+    uint32_t ring_length5{};
+    uint32_t result{};
+    /// Index into paced_updates_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+
+inline constexpr PacedUpdatesCase paced_updates_cases[] = {
+    {"six updates over six ticks",
+     {paced_updates_queue, 0},
+     {paced_updates_frame, 0},
+     64u,
+     60,
+     2u,
+     1u,
+     1u,
+     54,
+     64u,
+     0u,
+     {paced_updates_copy, 0},
+     {paced_updates_ring, 0},
+     2u,
+     1u,
+     {254u, 255u, 255u, 255u, 44u,  10u,  0u,   100u, 0u,  0u,   0u,   255u, 255u, 0u,   44u,  10u,
+      0u,   200u, 0u,   0u,   0u,   255u, 255u, 0u,   44u, 10u,  0u,   44u,  1u,   0u,   0u,   255u,
+      255u, 0u,   44u,  10u,  0u,   144u, 1u,   0u,   0u,  255u, 255u, 0u,   44u,  10u,  0u,   244u,
+      1u,   0u,   0u,   255u, 255u, 0u,   44u,  10u,  0u,  88u,  2u,   0u,   0u,   255u, 255u, 0u},
+     0u,
+     0u,
+     -1,
+     0,
+     {-1, 0},
+     0u,
+     0,
+     {-1, 0},
+     0u,
+     0,
+     {-1, 0},
+     0u,
+     0,
+     {-1, 0},
+     0u,
+     0,
+     {-1, 0},
+     0u,
+     0,
+     {-1, 0},
+     0u,
+     1u,
+     0,
+     74},
+    {"six updates over three ticks",
+     {paced_updates_queue, 0},
+     {paced_updates_frame, 0},
+     64u,
+     60,
+     2u,
+     1u,
+     1u,
+     57,
+     64u,
+     0u,
+     {paced_updates_copy, 0},
+     {paced_updates_ring, 0},
+     2u,
+     1u,
+     {254u, 255u, 255u, 255u, 44u,  10u,  0u,   100u, 0u,  0u,   0u,   255u, 255u, 0u,   44u,  10u,
+      0u,   200u, 0u,   0u,   0u,   255u, 255u, 0u,   44u, 10u,  0u,   44u,  1u,   0u,   0u,   255u,
+      255u, 0u,   44u,  10u,  0u,   144u, 1u,   0u,   0u,  255u, 255u, 0u,   44u,  10u,  0u,   244u,
+      1u,   0u,   0u,   255u, 255u, 0u,   44u,  10u,  0u,  88u,  2u,   0u,   0u,   255u, 255u, 0u},
+     0u,
+     0u,
+     -1,
+     0,
+     {-1, 0},
+     0u,
+     0,
+     {-1, 0},
+     0u,
+     0,
+     {-1, 0},
+     0u,
+     0,
+     {-1, 0},
+     0u,
+     0,
+     {-1, 0},
+     0u,
+     0,
+     {-1, 0},
+     0u,
+     1u,
+     74,
+     74},
+    {"another datagram with four updates waiting",
+     {paced_updates_queue, 0},
+     {paced_updates_frame, 0},
+     64u,
+     61,
+     2u,
+     1u,
+     1u,
+     60,
+     64u,
+     0u,
+     {paced_updates_copy, 0},
+     {paced_updates_ring, 0},
+     2u,
+     1u,
+     {254u, 255u, 255u, 255u, 44u,  10u,  0u,   100u, 0u,  0u,   0u,   255u, 255u, 0u,   44u,  10u,
+      0u,   200u, 0u,   0u,   0u,   255u, 255u, 0u,   44u, 10u,  0u,   44u,  1u,   0u,   0u,   255u,
+      255u, 0u,   44u,  10u,  0u,   144u, 1u,   0u,   0u,  255u, 255u, 0u,   44u,  10u,  0u,   244u,
+      1u,   0u,   0u,   255u, 255u, 0u,   44u,  10u,  0u,  88u,  2u,   0u,   0u,   255u, 255u, 0u},
+     4u,
+     2u,
+     5,
+     60,
+     {paced_updates_copy, 4},
+     10u,
+     61,
+     {paced_updates_copy, 14},
+     10u,
+     62,
+     {paced_updates_copy, 24},
+     10u,
+     63,
+     {paced_updates_copy, 34},
+     10u,
+     64,
+     {paced_updates_copy, 44},
+     10u,
+     65,
+     {paced_updates_copy, 54},
+     10u,
+     0u,
+     148,
+     23},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct PacedUpdatesChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr PacedUpdatesChange paced_updates_changes[] = {
+    {paced_updates_queue, 0, 0x3c},  {paced_updates_copy, 0, 0xfe},
+    {paced_updates_copy, 1, 0xff},   {paced_updates_copy, 2, 0xff},
+    {paced_updates_copy, 3, 0xff},   {paced_updates_copy, 4, 0x2c},
+    {paced_updates_copy, 5, 0x0a},   {paced_updates_copy, 7, 0x64},
+    {paced_updates_copy, 11, 0xff},  {paced_updates_copy, 12, 0xff},
+    {paced_updates_copy, 14, 0x2c},  {paced_updates_copy, 15, 0x0a},
+    {paced_updates_copy, 17, 0xc8},  {paced_updates_copy, 21, 0xff},
+    {paced_updates_copy, 22, 0xff},  {paced_updates_copy, 24, 0x2c},
+    {paced_updates_copy, 25, 0x0a},  {paced_updates_copy, 27, 0x2c},
+    {paced_updates_copy, 28, 0x01},  {paced_updates_copy, 31, 0xff},
+    {paced_updates_copy, 32, 0xff},  {paced_updates_copy, 34, 0x2c},
+    {paced_updates_copy, 35, 0x0a},  {paced_updates_copy, 37, 0x90},
+    {paced_updates_copy, 38, 0x01},  {paced_updates_copy, 41, 0xff},
+    {paced_updates_copy, 42, 0xff},  {paced_updates_copy, 44, 0x2c},
+    {paced_updates_copy, 45, 0x0a},  {paced_updates_copy, 47, 0xf4},
+    {paced_updates_copy, 48, 0x01},  {paced_updates_copy, 51, 0xff},
+    {paced_updates_copy, 52, 0xff},  {paced_updates_copy, 54, 0x2c},
+    {paced_updates_copy, 55, 0x0a},  {paced_updates_copy, 57, 0x58},
+    {paced_updates_copy, 58, 0x02},  {paced_updates_copy, 61, 0xff},
+    {paced_updates_copy, 62, 0xff},  {paced_updates_ring, 0, 0x06},
+    {paced_updates_ring, 8, 0x05},   {paced_updates_ring, 9, 0x00},
+    {paced_updates_ring, 10, 0x00},  {paced_updates_ring, 11, 0x00},
+    {paced_updates_ring, 12, 0x3c},  {paced_updates_ring, 16, 0x04},
+    {paced_updates_ring, 17, 0x12},  {paced_updates_ring, 19, 0x38},
+    {paced_updates_ring, 20, 0x0a},  {paced_updates_ring, 24, 0x3d},
+    {paced_updates_ring, 28, 0x0e},  {paced_updates_ring, 29, 0x12},
+    {paced_updates_ring, 31, 0x38},  {paced_updates_ring, 32, 0x0a},
+    {paced_updates_ring, 36, 0x3e},  {paced_updates_ring, 40, 0x18},
+    {paced_updates_ring, 41, 0x12},  {paced_updates_ring, 43, 0x38},
+    {paced_updates_ring, 44, 0x0a},  {paced_updates_ring, 48, 0x3f},
+    {paced_updates_ring, 52, 0x22},  {paced_updates_ring, 53, 0x12},
+    {paced_updates_ring, 55, 0x38},  {paced_updates_ring, 56, 0x0a},
+    {paced_updates_ring, 60, 0x40},  {paced_updates_ring, 64, 0x2c},
+    {paced_updates_ring, 65, 0x12},  {paced_updates_ring, 67, 0x38},
+    {paced_updates_ring, 68, 0x0a},  {paced_updates_ring, 72, 0x41},
+    {paced_updates_ring, 76, 0x36},  {paced_updates_ring, 77, 0x12},
+    {paced_updates_ring, 79, 0x38},  {paced_updates_ring, 80, 0x0a},
+    {paced_updates_queue, 0, 0x3c},  {paced_updates_copy, 0, 0xfe},
+    {paced_updates_copy, 1, 0xff},   {paced_updates_copy, 2, 0xff},
+    {paced_updates_copy, 3, 0xff},   {paced_updates_copy, 4, 0x2c},
+    {paced_updates_copy, 5, 0x0a},   {paced_updates_copy, 7, 0x64},
+    {paced_updates_copy, 11, 0xff},  {paced_updates_copy, 12, 0xff},
+    {paced_updates_copy, 14, 0x2c},  {paced_updates_copy, 15, 0x0a},
+    {paced_updates_copy, 17, 0xc8},  {paced_updates_copy, 21, 0xff},
+    {paced_updates_copy, 22, 0xff},  {paced_updates_copy, 24, 0x2c},
+    {paced_updates_copy, 25, 0x0a},  {paced_updates_copy, 27, 0x2c},
+    {paced_updates_copy, 28, 0x01},  {paced_updates_copy, 31, 0xff},
+    {paced_updates_copy, 32, 0xff},  {paced_updates_copy, 34, 0x2c},
+    {paced_updates_copy, 35, 0x0a},  {paced_updates_copy, 37, 0x90},
+    {paced_updates_copy, 38, 0x01},  {paced_updates_copy, 41, 0xff},
+    {paced_updates_copy, 42, 0xff},  {paced_updates_copy, 44, 0x2c},
+    {paced_updates_copy, 45, 0x0a},  {paced_updates_copy, 47, 0xf4},
+    {paced_updates_copy, 48, 0x01},  {paced_updates_copy, 51, 0xff},
+    {paced_updates_copy, 52, 0xff},  {paced_updates_copy, 54, 0x2c},
+    {paced_updates_copy, 55, 0x0a},  {paced_updates_copy, 57, 0x58},
+    {paced_updates_copy, 58, 0x02},  {paced_updates_copy, 61, 0xff},
+    {paced_updates_copy, 62, 0xff},  {paced_updates_ring, 0, 0x06},
+    {paced_updates_ring, 8, 0x05},   {paced_updates_ring, 9, 0x00},
+    {paced_updates_ring, 10, 0x00},  {paced_updates_ring, 11, 0x00},
+    {paced_updates_ring, 12, 0x3c},  {paced_updates_ring, 16, 0x04},
+    {paced_updates_ring, 17, 0x12},  {paced_updates_ring, 19, 0x38},
+    {paced_updates_ring, 20, 0x0a},  {paced_updates_ring, 24, 0x3d},
+    {paced_updates_ring, 28, 0x0e},  {paced_updates_ring, 29, 0x12},
+    {paced_updates_ring, 31, 0x38},  {paced_updates_ring, 32, 0x0a},
+    {paced_updates_ring, 36, 0x3e},  {paced_updates_ring, 40, 0x18},
+    {paced_updates_ring, 41, 0x12},  {paced_updates_ring, 43, 0x38},
+    {paced_updates_ring, 44, 0x0a},  {paced_updates_ring, 48, 0x3e},
+    {paced_updates_ring, 52, 0x22},  {paced_updates_ring, 53, 0x12},
+    {paced_updates_ring, 55, 0x38},  {paced_updates_ring, 56, 0x0a},
+    {paced_updates_ring, 60, 0x3f},  {paced_updates_ring, 64, 0x2c},
+    {paced_updates_ring, 65, 0x12},  {paced_updates_ring, 67, 0x38},
+    {paced_updates_ring, 68, 0x0a},  {paced_updates_ring, 72, 0x3f},
+    {paced_updates_ring, 76, 0x36},  {paced_updates_ring, 77, 0x12},
+    {paced_updates_ring, 79, 0x38},  {paced_updates_ring, 80, 0x0a},
+    {paced_updates_queue, 8, 0x01},  {paced_updates_ring, 4, 0x06},
+    {paced_updates_ring, 8, 0x09},   {paced_updates_ring, 84, 0x3d},
+    {paced_updates_ring, 88, 0x18},  {paced_updates_ring, 89, 0x12},
+    {paced_updates_ring, 91, 0x38},  {paced_updates_ring, 92, 0x0a},
+    {paced_updates_ring, 96, 0x3d},  {paced_updates_ring, 100, 0x22},
+    {paced_updates_ring, 101, 0x12}, {paced_updates_ring, 103, 0x38},
+    {paced_updates_ring, 104, 0x0a}, {paced_updates_ring, 108, 0x3d},
+    {paced_updates_ring, 112, 0x2c}, {paced_updates_ring, 113, 0x12},
+    {paced_updates_ring, 115, 0x38}, {paced_updates_ring, 116, 0x0a},
+    {paced_updates_ring, 120, 0x3d}, {paced_updates_ring, 124, 0x36},
+    {paced_updates_ring, 125, 0x12}, {paced_updates_ring, 127, 0x38},
+    {paced_updates_ring, 128, 0x0a},
+};
+// End of reference cases sjszkztmsw.
+#endif
+
 struct ClockBox {
     double seconds{};
 };
 
 double read_clock(void* context) {
     return static_cast<const ClockBox*>(context)->seconds;
+}
+
+/// A display clock that runs, as a program's does. A datagram's later records are due only as it does.
+double running_clock(void*) {
+    const auto now = std::chrono::steady_clock::now().time_since_epoch();
+    return std::chrono::duration<double>(now).count();
 }
 
 struct ChatEntry {
@@ -1253,13 +1550,12 @@ void test_loopback_map_download_over_wire() {
 
     auto& host = *nodes[0]->room;
     auto& guest = *nodes[1]->room;
-    ClockBox hclock{2.0}, gclock{2.0};
     video::DisplayTables hdisp{}, gdisp{};
     video::Countdowns htimers{}, gtimers{};
-    video::video_set_time_scale(hdisp, 30, htimers, {.context = &hclock, .seconds = read_clock});
-    video::video_set_time_scale(gdisp, 30, gtimers, {.context = &gclock, .seconds = read_clock});
-    host.bind_load_clock(hdisp, {.context = &hclock, .seconds = read_clock});
-    guest.bind_load_clock(gdisp, {.context = &gclock, .seconds = read_clock});
+    video::video_set_time_scale(hdisp, 30, htimers, {.seconds = running_clock});
+    video::video_set_time_scale(gdisp, 30, gtimers, {.seconds = running_clock});
+    host.bind_load_clock(hdisp, {.seconds = running_clock});
+    guest.bind_load_clock(gdisp, {.seconds = running_clock});
     host.bind_transfer_store(nullptr, host_dir);
     guest.bind_transfer_store(nullptr, guest_dir);
     app::LoadProbe::prepare_mission(host);
@@ -1410,6 +1706,106 @@ void test_links_and_places_name_any_players_unit(
     OA_CHECK(accepts({2, 0}, {5, 0}));
     OA_CHECK(!accepts({16, 0}, {0, 0}));
     OA_CHECK(!accepts({2, 0}, {2, 1}));
+}
+
+/// The tick each record of the ring falls due at after a recorded call, in the ring's order.
+/// @param first the ring slot the call wrote first
+std::vector<int32_t> recorded_ticks(const PacedUpdatesCase& row, uint32_t first) {
+    std::vector<int32_t> ticks;
+    for (const auto& change :
+         std::span(paced_updates_changes).subspan(row.first_change, row.change_count))
+        if (change.buffer == paced_updates_ring && change.offset >= 12 * (first + 1) &&
+            change.offset % 12 == 0)
+            ticks.push_back(change.value);
+    return ticks;
+}
+
+/// Real 2-room loopback: the updates of one datagram reach the match in the ticks of the display
+/// clock that the original gives them, and the next datagram brings those still waiting at once.
+/// @param row a datagram of six updates and the ticks of its records
+/// @param next the same ring when another datagram comes in, or null to let the clock run on
+void test_a_datagram_is_spread_over_ticks(
+    const PacedUpdatesCase& row,
+    const PacedUpdatesCase* next,
+    int ip_base,
+    const oa::AssetStore* artwork,
+    const languages::TranslationTable* labels
+) {
+    constexpr std::array<const char*, 2> names{"Host", "Join"};
+    std::vector<std::unique_ptr<LoopbackNode>> nodes;
+    OA_CHECK(settle_loopback_rooms(nodes, names, "Spread", ip_base));
+    if (nodes.size() != 2)
+        return;
+    std::vector<std::unique_ptr<RoomServices>> svc;
+    enter_live_play(nodes, svc, artwork, labels);
+    auto& host = *svc[0];
+    auto& game = app::LoadProbe::game(*nodes[0]->room);
+    take_updates(game, host);
+    auto& out = app::LoadProbe::delivery(*nodes[1]->room);
+    const auto owner = nodes[1]->room->game().players[0].directplay_id;
+    uint32_t now = 60;
+    const auto send = [&] { OA_CHECK(nodes[1]->room->flush(now += 30, true)); };
+    const auto set_tick = [&](int32_t tick) { host.clock.seconds = (tick + 0.5) / 30.0; };
+    const auto dispatch_until = [&](auto done) {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+        while (!done() && std::chrono::steady_clock::now() < deadline)
+            OA_CHECK(host.dispatch());
+        OA_CHECK(done());
+    };
+    const auto set_speed = [&](uint8_t value) {
+        const std::array<uint8_t, 3> speed{0x18, 0x01, value};
+        OA_CHECK(records::net_broadcast_record(out, owner, speed) != 0);
+        send();
+    };
+    const auto frames = [&] {
+        const auto text = nodes[0]->log.str();
+        std::size_t count = 0;
+        for (auto at = text.find("Kingdoms received frame"); at != std::string::npos;
+             at = text.find("Kingdoms received frame", at + 1))
+            ++count;
+        return count;
+    };
+
+    // Take in what the room still sent, then one datagram at the tick of the previous one.
+    send();
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    OA_CHECK(host.dispatch());
+    set_tick(row.queue_previous);
+    set_speed(11);
+    dispatch_until([&] { return host.speeds.size() == 1; });
+
+    set_tick(row.tick);
+    const auto before = frames();
+    constexpr std::size_t update_bytes = 10;
+    const auto updates = std::span(row.frame_data).subspan(oa::netgame::frame_header_bytes);
+    for (std::size_t at = 0; at < updates.size(); at += update_bytes)
+        OA_CHECK(records::net_broadcast_record(out, owner, updates.subspan(at, update_bytes)) != 0);
+    send();
+    dispatch_until([&] { return game.players[1].body_tick != 0; });
+    OA_CHECK(frames() == before + 1);
+
+    const auto due = recorded_ticks(row, 0);
+    OA_CHECK(due.size() == 6);
+    // The updates carry the owner's ticks 100, 200 and so on.
+    const auto applied_by = [&](int32_t tick) {
+        return 100u * static_cast<uint32_t>(std::ranges::count_if(due, [&](int32_t at) {
+                   return at <= tick;
+               }));
+    };
+    const auto last = next ? next->tick : row.tick + 7;
+    for (auto tick = row.tick; tick <= last; ++tick) {
+        set_tick(tick);
+        OA_CHECK(host.dispatch());
+        OA_CHECK(game.players[1].body_tick == applied_by(tick));
+    }
+    if (!next)
+        return;
+    const auto brought = recorded_ticks(*next, 6);
+    OA_CHECK(brought == std::vector<int32_t>(next->ring_used, next->tick));
+    OA_CHECK(game.players[1].body_tick == 100 * next->ring_read);
+    set_speed(12);
+    dispatch_until([&] { return host.speeds.size() == 2; });
+    OA_CHECK(game.players[1].body_tick == 600);
 }
 
 /// Two headless matches on fixed steps keep together: one waits for the other's update of the
@@ -2105,6 +2501,10 @@ int main(int argc, char** argv) {
     test_loopback_integrity_record_over_wire(artwork, labels);
     test_loopback_map_changes_over_wire(artwork, labels);
     test_play_that_overtakes_the_loading(artwork, labels);
+    test_a_datagram_is_spread_over_ticks(
+        paced_updates_cases[0], &paced_updates_cases[2], 109, artwork, labels
+    );
+    test_a_datagram_is_spread_over_ticks(paced_updates_cases[1], nullptr, 111, artwork, labels);
 #else
     std::puts("Multi-room loopback tests require Linux 127.0.0.0/8 routing.");
 #endif
