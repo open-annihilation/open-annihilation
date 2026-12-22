@@ -568,7 +568,7 @@ int32_t GameFilesScreen::State::player_wait_ms() const noexcept {
                                          (run_stage_ != game_files::RunStage::checked &&
                                           run_stage_ != game_files::RunStage::stopped &&
                                           run_stage_ != game_files::RunStage::failed));
-    if (kingdoms_.busy() || (demo_ && demo_->busy()))
+    if (kingdoms_.needs_poll() || (demo_ && demo_->busy()))
         return worker_wait_ms;
     if (scan_pending || run_pending || progress_dirty_)
         return worker_wait_ms;
@@ -594,6 +594,9 @@ void GameFilesScreen::State::pass(GameFilesScreen& screen) {
         came_back_ = false;
         take_return();
     }
+    // Give each new Kingdoms pick a frame with Cancel before taking its result.
+    if (kingdoms_.poll())
+        dirty_ = true;
     deliver_picker_answer();
     poll_workers();
     refresh_viewport();
@@ -896,8 +899,6 @@ void GameFilesScreen::State::poll_workers() {
             set_step(view::Step::ready_to_play);
         }
     }
-    if (kingdoms_.poll())
-        dirty_ = true;
     poll_scan();
     poll_run();
 }

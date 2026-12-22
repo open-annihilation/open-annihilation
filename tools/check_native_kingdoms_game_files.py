@@ -81,14 +81,17 @@ def main():
         preferences = native_offline.ensure(home / "preferences.conf")
         common = [*sys.argv[1:], "--preferences-file", str(preferences),
                   "--skip-intro", "--mute"]
+        first = home / "first.dmg"
+        first.write_bytes(b"unfinished download")
         result = subprocess.run(
             [*common, "--check-game-files", "--game-files-route", "folder",
              "--game-files-source", source, "--frames", "3"],
-            cwd=home, env=env, stdout=subprocess.PIPE, text=True)
+            cwd=home, env=dict(env, OA_KINGDOMS_CANCEL_PACKAGE=str(first)),
+            stdout=subprocess.PIPE, text=True, timeout=300)
         print(result.stdout, end="", flush=True)
         result.check_returncode()
-        if "game-files check: kingdoms: passed" not in result.stdout:
-            sys.exit("Game files did not finish")
+        require_in_order(result.stdout, [
+            "Kingdoms cancelling package: first.dmg", "game-files check: kingdoms: passed"])
         if not (home / "Open Annihilation" / "Kingdoms" / "data.hpi").is_file():
             sys.exit("The checked copy is missing")
         picture = home / "menu.ppm"

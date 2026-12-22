@@ -14,6 +14,7 @@
 #include <span>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -363,6 +364,82 @@ void abandon_package(const fs::path& root, const fs::path& disk, const fs::path&
     OA_CHECK(model.step == view::Step::looking);
 }
 
+/// Keeps an opened image on the worker until the next pick has been offered.
+///
+/// @param second the next pick: another package, or first.dmg again
+void replace_held_image(const fs::path& root, const fs::path& second) {
+    static std::atomic<bool> opened{}, resume{}, returned{};
+    opened = resume = returned = false;
+    decltype(open_kingdoms_mac_source)* held_open = [](const fs::path& path,
+                                                       const oa::platform::HashedFile& module,
+                                                       KingdomsReport& report,
+                                                       std::string& error,
+                                                       const KingdomsReleaseMarks& marks) {
+        auto source = open_kingdoms_mac_source(path, module, report, error, marks);
+        opened = source != nullptr;
+        // A joining Cancel must fail the check instead of hanging the test.
+        const auto limit = std::chrono::steady_clock::now() + std::chrono::seconds(15);
+        while (!resume && std::chrono::steady_clock::now() < limit)
+            oa::base::threads::sleep_ms(1);
+        returned = true;
+        return source;
+    };
+    const auto disk = root / "first.dmg";
+    const bool again = second == disk; // This image has no Iron Plague.
+    const auto location = path_to_utf8(second.filename());
+    image(disk, "drive_c", archive, "abc", false);
+    std::vector<std::string> released;
+    GameFilesHooks hooks;
+    hooks.context = &released;
+    hooks.release_source = [](void* context, const char* path) {
+        static_cast<std::vector<std::string>*>(context)->emplace_back(path);
+    };
+    view::Model model;
+    LocatedInstall selected;
+    KingdomsScreen screen(model, &selected, root / "second", hooks, kingdoms_demo, small_module);
+    OA_CHECK(screen.open([] { return std::vector<LocatedInstall>{}; }));
+    OA_CHECK(
+        screen.picked(FolderPick::chosen, disk, {}, PickKind::demo_installer, *held_open).command ==
+        view::Command::none
+    );
+    const auto limit = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (!opened && std::chrono::steady_clock::now() < limit)
+        oa::base::threads::sleep_ms(1);
+    OA_CHECK(opened && screen.busy());
+    OA_CHECK(screen.handle({view::Command::cancel_scan}).command == view::Command::none);
+    OA_CHECK(!returned && !screen.busy() && screen.needs_poll());
+    OA_CHECK(model.step == view::Step::first_run && released.empty());
+    OA_CHECK(screen.picked(FolderPick::chosen, second, {}).command == view::Command::none);
+    OA_CHECK(screen.busy() && model.step == view::Step::looking);
+    wait_screen(screen);
+    OA_CHECK(!returned && released.empty() && screen.held() == 2);
+    OA_CHECK(model.step == view::Step::ready_to_copy && model.source_checked);
+    OA_CHECK(model.location == location);
+    OA_CHECK(model.parts.size() == 7 && model.parts.at(1).on == !again);
+    resume = true;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (screen.needs_poll() && std::chrono::steady_clock::now() < deadline) {
+        OA_CHECK(!screen.poll());
+        oa::base::threads::sleep_ms(1);
+    }
+    OA_CHECK(returned && !screen.needs_poll() && screen.held() == 1);
+    // The same file chosen again shares one access, which the second pick still needs.
+    OA_CHECK(released.empty() == again);
+    OA_CHECK(model.step == view::Step::ready_to_copy && model.location == location);
+    OA_CHECK(model.parts.size() == 7 && model.parts.at(1).on == !again);
+    if (again)
+        OA_CHECK(screen.handle({view::Command::back}).command == view::Command::none);
+    OA_CHECK(released == std::vector<std::string>{path_to_utf8(disk)});
+#if defined(__linux__)
+    // Linux permits unlinking an open file. Check its descriptors too.
+    for (const auto& fd : fs::directory_iterator("/proc/self/fd")) {
+        std::error_code error;
+        OA_CHECK(!fs::equivalent(fd.path(), disk, error));
+    }
+#endif
+    OA_CHECK(fs::remove(disk));
+}
+
 void synthetic(const fs::path& root) {
     const auto disk = root / "game.DMG";
     image(disk);
@@ -391,6 +468,8 @@ void synthetic(const fs::path& root) {
     checked.reset();
     const auto app = root / application;
     const auto folder = wrapper(app);
+    replace_held_image(root, app);
+    replace_held_image(root, root / "first.dmg");
     abandon_package(root, disk, folder);
     change_source(root, disk, folder);
     fs::resize_file(disk, 128);

@@ -7,6 +7,8 @@
 #include "oa/app/game_files_import.hpp"
 #include "oa/ui/game_files.hpp"
 
+#include <list>
+
 namespace oa::app::game_files {
 
 /// Returns the bytes free on the volume of a folder, or of its nearest existing parent.
@@ -39,7 +41,7 @@ class KingdomsScreen {
         const oa::platform::HashedFile& module = kingdoms_mac_module,
         const KingdomsReleaseMarks& marks = {}
     );
-    /// Waits for the worker before releasing the selected folder.
+    /// Waits for all workers before releasing their sources.
     ~KingdomsScreen();
     KingdomsScreen(const KingdomsScreen&) = delete;
     KingdomsScreen& operator=(const KingdomsScreen&) = delete;
@@ -56,13 +58,18 @@ class KingdomsScreen {
         FolderPick result,
         const fs::path& folder,
         const std::string& error,
-        PickKind kind = PickKind::game_folder
+        PickKind kind = PickKind::game_folder,
+        decltype(open_kingdoms_mac_source)& open_package = open_kingdoms_mac_source
     );
     /// Applies a kit command and returns any remaining action for the window.
     [[nodiscard]] Outcome handle(Outcome outcome);
-    /// The window must poll until the worker's result is shown.
+    /// Tells whether the current pick is being checked or copied.
     [[nodiscard]] bool busy() const;
-    /// Takes a completed copy once, returning whether the window needs repainting.
+    /// Includes abandoned checks whose picker access still needs releasing.
+    ///
+    /// @return whether the window must keep polling
+    [[nodiscard]] bool needs_poll() const;
+    /// Takes completed work once, returning whether the window needs repainting.
     [[nodiscard]] bool poll();
     /// Number of picker sources held.
     [[nodiscard]] std::size_t held() const;
@@ -86,7 +93,19 @@ class KingdomsScreen {
     /// Fills Ready to copy from a report, or shows why the folder cannot be used.
     [[nodiscard]] Outcome offer_copy(const fs::path& folder, const KingdomsReport& report);
     /// Hashes and opens a disk image or application on the worker.
-    void start_package_check();
+    ///
+    /// @param open_package the reader for the chosen package
+    void start_package_check(decltype(open_kingdoms_mac_source)& open_package);
+    /// Ends the picker's access to a path once no pick or check holds it.
+    ///
+    /// The same item chosen twice shares one access, so only its last holder ends it.
+    ///
+    /// @param path a pick that was let go
+    void end_access(const fs::path& path);
+    /// Releases abandoned picks on the screen thread after their readers close.
+    ///
+    /// @param wait join even unfinished checks when closing the screen
+    void reap_checks(bool wait);
 
     Model& model;
     LocatedInstall* selection_;
@@ -108,9 +127,9 @@ class KingdomsScreen {
     enum class Worker : uint8_t { idle, checking, copying };
     Worker worker_{Worker::idle};
     KingdomsBuild recognised_{KingdomsBuild::none};
-    std::unique_ptr<ContentSource> pending_source_{};
-    KingdomsReport pending_report_{};
-    std::string pending_error_{};
+    struct PackageCheck;
+    // A live check keeps a stable address. Only the last can be the current pick.
+    std::list<PackageCheck> checks_;
 };
 
 } // namespace oa::app::game_files

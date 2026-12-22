@@ -3,6 +3,7 @@
 
 // The Kingdoms Game files check reads the parts and their labels before copying.
 #include "oa/app/kingdoms_check.hpp"
+#include "oa/platform/system.hpp"
 
 #include <algorithm>
 #include <iostream>
@@ -19,6 +20,7 @@ KingdomsCheck& kingdoms_check() {
 
 GameFilesHooks KingdomsCheck::install(std::string source) {
     *this = {};
+    first_package_ = oa::platform::environment_value("OA_KINGDOMS_CANCEL_PACKAGE").value_or("");
     source_ = std::move(source);
     GameFilesHooks hooks;
     hooks.context = this;
@@ -29,7 +31,12 @@ GameFilesHooks KingdomsCheck::install(std::string source) {
     hooks.show_picker = [](void* context, PickKind kind, PickerDone done, void* data) {
         const auto& check = *static_cast<KingdomsCheck*>(context);
         if (kind == PickKind::game_folder)
-            done(data, {check.source_}, false, nullptr);
+            done(
+                data,
+                {check.first_package_.empty() ? check.source_ : check.first_package_},
+                false,
+                nullptr
+            );
         else
             done(data, {}, false, "expected the game folder picker");
     };
@@ -43,6 +50,16 @@ view::ControlKind KingdomsCheck::next(
     if (model.step == view::Step::problem) {
         failure_ = "Game files reported a problem: " + model.detail;
         return none;
+    }
+    if (expected_ == view::Step::looking) {
+        if (model.step != expected_ || idle || held != 1) {
+            failure_ = "the first package is not being checked";
+            return none;
+        }
+        std::cout << "Kingdoms cancelling package: " << model.location << '\n';
+        first_package_.clear();
+        expected_ = view::Step::first_run;
+        return cancel;
     }
     // The package hash and the copy both run off this thread. Keep polling until they finish.
     if (model.step == view::Step::looking || model.step == view::Step::copying) {
@@ -62,7 +79,7 @@ view::ControlKind KingdomsCheck::next(
             failure_ = "Game files does not offer both games";
             return none;
         }
-        expected_ = view::Step::ready_to_copy;
+        expected_ = first_package_.empty() ? view::Step::ready_to_copy : view::Step::looking;
         return choose_folder;
     }
     if (expected_ == view::Step::ready_to_copy) {

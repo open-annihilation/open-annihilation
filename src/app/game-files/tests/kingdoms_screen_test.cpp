@@ -6,6 +6,7 @@
 #include "oa/test/check.hpp"
 #include "oa/test/scratch_directory.hpp"
 
+#include <algorithm>
 #include <fstream>
 
 namespace {
@@ -96,6 +97,29 @@ void desktop(const fs::path& root, const fs::path& source) {
     OA_CHECK(model.step == Step::first_run);
     OA_CHECK(chooser.picked(FolderPick::chosen, root, {}).command == Command::none);
     OA_CHECK(model.step == Step::problem && model.problem == Problem::cannot_play);
+}
+
+/// Closes the screen with one cancelled check and one still awaiting publication.
+void close_during_check(const fs::path& root) {
+    Device device;
+    view::Model model;
+    model.offers_copy_yourself = true;
+    LocatedInstall selected;
+    const auto first = root / "unfinished.dmg";
+    const auto second = root / "another.dmg";
+    {
+        KingdomsScreen screen(model, &selected, root / "closing-check", device.hooks());
+        OA_CHECK(screen.open(search));
+        OA_CHECK(screen.picked(FolderPick::chosen, first, {}).command == Command::none);
+        OA_CHECK(screen.handle({Command::back}).command == Command::none);
+        OA_CHECK(model.step == Step::first_run && !screen.busy());
+        OA_CHECK(screen.picked(FolderPick::chosen, second, {}).command == Command::none);
+        OA_CHECK(model.step == Step::looking && screen.busy());
+    }
+    OA_CHECK(device.released.size() == 2);
+    OA_CHECK(std::ranges::count(device.released, path_to_utf8(first)) == 1);
+    OA_CHECK(std::ranges::count(device.released, path_to_utf8(second)) == 1);
+    OA_CHECK(selected.folder.empty() && model.step == Step::looking);
 }
 
 void complete(KingdomsScreen& screen, view::Model& model, uint64_t bytes) {
@@ -204,6 +228,7 @@ int main() {
     };
     OA_CHECK(free_space_at(space, source / "sub" / "dir") == 100);
     desktop(root, source);
+    close_during_check(root);
     device_copy(root, source);
     // Closing the window during the copy still waits for the checked folder.
     const auto final = root / "closing" / "Kingdoms";

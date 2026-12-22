@@ -60,6 +60,7 @@ class KingdomsCheck {
         bool idle
     );
 
+    std::string first_package_{}; ///< optional pick to cancel before choosing source_
     std::string source_{};
     ui::game_files::Step expected_{ui::game_files::Step::first_run};
     bool played_{};

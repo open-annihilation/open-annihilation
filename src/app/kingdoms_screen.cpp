@@ -5,6 +5,9 @@
 
 #include "oa/platform/files.hpp"
 
+#include <algorithm>
+#include <utility>
+
 namespace oa::app::game_files {
 namespace view = oa::ui::game_files;
 
@@ -35,6 +38,19 @@ namespace view = oa::ui::game_files;
     return static_cast<uint64_t>(info.available);
 }
 
+struct KingdomsScreen::PackageCheck {
+    enum class State { running, abandoned, finished };
+    fs::path path;
+    oa::platform::HashedFile module;
+    KingdomsReleaseMarks marks;
+    decltype(open_kingdoms_mac_source)& open;
+    oa::base::threads::Thread thread{};
+    std::atomic<State> state{State::running};
+    std::unique_ptr<ContentSource> source{};
+    KingdomsReport report{};
+    std::string error{};
+};
+
 KingdomsScreen::KingdomsScreen(
     Model& screen,
     LocatedInstall* selection,
@@ -50,6 +66,7 @@ KingdomsScreen::KingdomsScreen(
 
 KingdomsScreen::~KingdomsScreen() {
     release();
+    reap_checks(true);
 }
 
 void KingdomsScreen::step(Step next) {
@@ -85,45 +102,79 @@ bool KingdomsScreen::system_picker() const {
 }
 
 bool KingdomsScreen::busy() const {
-    // The window polls only while a worker is running. The step is not that signal.
     return model.kingdoms && worker_ != Worker::idle;
 }
 
+bool KingdomsScreen::needs_poll() const {
+    return busy() || !checks_.empty();
+}
+
 std::size_t KingdomsScreen::held() const {
-    return source_.empty() ? 0 : 1;
+    return checks_.size() + (!source_.empty() && worker_ != Worker::checking ? 1 : 0);
+}
+
+void KingdomsScreen::end_access(const fs::path& path) {
+    const auto holds = [&](const PackageCheck& check) { return check.path == path; };
+    if (hooks_.release_source && path != source_ && std::ranges::none_of(checks_, holds))
+        hooks_.release_source(hooks_.context, path_to_utf8(path).c_str());
+}
+
+void KingdomsScreen::reap_checks(bool wait) {
+    for (auto check = checks_.begin(); check != checks_.end();) {
+        const bool current = worker_ == Worker::checking && &*check == &checks_.back();
+        if (current || (!wait && check->state.load() != PackageCheck::State::finished)) {
+            ++check;
+            continue;
+        }
+        oa::base::threads::join_thread(check->thread);
+        const auto path = check->path;
+        check = checks_.erase(check); // Closes the image before its access ends.
+        end_access(path);
+    }
 }
 
 void KingdomsScreen::release() {
+    if (worker_ == Worker::checking) {
+        using State = PackageCheck::State;
+        auto running = State::running;
+        checks_.back().state.compare_exchange_strong(running, State::abandoned);
+        source_.clear(); // The check keeps the pick until its last read.
+    }
     oa::base::threads::join_thread(thread_);
-    // The worker may have published a result while this joined it. Drop that result: the
-    // caller is abandoning the pick, and a later poll must not treat it as a finished copy.
     finished_.store(false);
     worker_ = Worker::idle;
+    reap_checks(false);
     mac_source_.reset();
-    if (!source_.empty() && hooks_.release_source)
-        hooks_.release_source(hooks_.context, path_to_utf8(source_).c_str());
-    source_.clear();
+    const auto path = std::exchange(source_, {});
+    if (!path.empty())
+        end_access(path);
 }
 
 bool KingdomsScreen::poll() {
-    if (!finished_.exchange(false))
-        return false;
+    reap_checks(false);
     if (worker_ == Worker::checking) {
-        oa::base::threads::join_thread(thread_);
+        auto& check = checks_.back();
+        if (check.state.load() != PackageCheck::State::finished)
+            return false;
+        oa::base::threads::join_thread(check.thread);
+        mac_source_ = std::move(check.source);
+        auto report = std::move(check.report);
+        auto detail = std::move(check.error);
+        checks_.pop_back();
         worker_ = Worker::idle;
-        if (!pending_source_) {
-            std::string detail = std::move(pending_error_);
+        if (!mac_source_) {
             release();
             problem(Problem::cannot_play, std::move(detail));
             return true;
         }
-        mac_source_ = std::move(pending_source_);
-        recognised_ = pending_report_.build;
+        recognised_ = report.build;
         if (selection_ != nullptr)
             selection_->where = std::string(kingdoms_build_name(recognised_));
-        static_cast<void>(offer_copy(source_, pending_report_));
+        static_cast<void>(offer_copy(source_, report));
         return true;
     }
+    if (!finished_.exchange(false))
+        return false;
     release();
     if (!error_.empty())
         problem(Problem::staging_unwritable, error_);
@@ -197,7 +248,11 @@ view::Outcome KingdomsScreen::pick_on_desktop(
 }
 
 view::Outcome KingdomsScreen::picked(
-    FolderPick result, const fs::path& folder, const std::string& error, PickKind kind
+    FolderPick result,
+    const fs::path& folder,
+    const std::string& error,
+    PickKind kind,
+    decltype(open_kingdoms_mac_source)& open_package
 ) {
     if (result == FolderPick::cancelled)
         return {};
@@ -231,7 +286,7 @@ view::Outcome KingdomsScreen::picked(
         model.source_checked = false;
         model.parts.clear();
         step(Step::looking);
-        start_package_check();
+        start_package_check(open_package);
         return {};
     }
     KingdomsReport report;
@@ -291,22 +346,31 @@ view::Outcome KingdomsScreen::offer_copy(const fs::path& folder, const KingdomsR
     return {};
 }
 
-void KingdomsScreen::start_package_check() {
-    // picked() has already released any earlier worker, so this starts from a clear result.
-    worker_ = Worker::checking;
+void KingdomsScreen::start_package_check(decltype(open_kingdoms_mac_source)& open_package) {
+    auto& check = checks_.emplace_back(source_, module_, marks_, open_package);
     const auto work = [](void* context) {
-        auto& state = *static_cast<KingdomsScreen*>(context);
-        std::string detail;
-        KingdomsReport report;
-        auto opened =
-            open_kingdoms_mac_source(state.source_, state.module_, report, detail, state.marks_);
-        state.pending_source_ = std::move(opened);
-        state.pending_report_ = report;
-        state.pending_error_ = std::move(detail);
-        state.finished_.store(true);
+        auto& job = *static_cast<PackageCheck*>(context);
+        using State = PackageCheck::State;
+        try {
+            job.source = job.open(job.path, job.module, job.report, job.error, job.marks);
+        } catch (const std::exception& error) {
+            job.error = error.what();
+        }
+        // Whoever loses the race to publish or abandon closes the image. A cancelled
+        // read drops it even if the window has not polled again yet.
+        auto running = State::running;
+        if (!job.state.compare_exchange_strong(running, State::finished)) {
+            job.source.reset();
+            job.state.store(State::finished);
+        }
     };
-    if (!oa::base::threads::start_thread(thread_, work, this))
+    if (!oa::base::threads::start_thread(check.thread, work, &check)) {
+        checks_.pop_back();
+        release();
         problem(view::Problem::cannot_play, "The package could not be checked.");
+        return;
+    }
+    worker_ = Worker::checking;
 }
 
 void KingdomsScreen::copy() {
@@ -376,8 +440,12 @@ void KingdomsScreen::ready() {
 
 view::Outcome KingdomsScreen::handle(Outcome outcome) {
     using view::Command;
-    if (busy())
-        return {};
+    if (busy()) {
+        if (worker_ != Worker::checking ||
+            (outcome.command != Command::cancel_scan && outcome.command != Command::back))
+            return {};
+        outcome.command = Command::back;
+    }
     if (model.step == Step::ready_to_copy)
         update_space();
     switch (outcome.command) {
