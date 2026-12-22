@@ -5,6 +5,7 @@
 #include "oa/base/game_math.hpp"
 #include "oa/core/unit.h"
 #include "oa/core/unit_def.h"
+#include "oa/sim/occupancy_shared/terrain.hpp"
 #include <algorithm>
 #include <bit>
 #include <cmath>
@@ -12,9 +13,7 @@
 
 namespace oa::sim::unit_movement {
 namespace {
-constexpr unsigned fraction_bits = 16, attribute_shift = 4;
-constexpr int attribute_spacing = 1 << attribute_shift;
-constexpr uint32_t attribute_fraction_mask = attribute_spacing - 1;
+constexpr unsigned fraction_bits = 16;
 // A hovercraft that is live and not about to die bobs on the water.
 constexpr uint32_t hover_type = OA_UNIT_DEF_FLAG_CAN_HOVER;
 constexpr uint32_t bob_decay_ticks = 60, bob_clock_mask = 31;
@@ -90,26 +89,25 @@ int32_t Terrain::height(Fixed x, Fixed z) const noexcept {
         return -1;
     const int world_x = short_bits(uint32_t(x) >> fraction_bits),
               world_z = short_bits(uint32_t(z) >> fraction_bits);
-    const int cell_x = world_x >> attribute_shift, cell_z = world_z >> attribute_shift;
-    if (cell_x < 0 || cell_z < 0 || uint32_t(cell_x) + 1 >= map_->attribute_width ||
-        uint32_t(cell_z) + 1 >= map_->attribute_height)
-        return -1;
-    const auto fx = int(uint32_t(world_x) & attribute_fraction_mask),
-               fz = int(uint32_t(world_z) & attribute_fraction_mask);
-    const auto at = std::size_t(cell_z) * map_->attribute_width + std::size_t(cell_x);
-    const int top_left = map_->attributes[at].height, top_right = map_->attributes[at + 1].height;
-    const int bottom_left = map_->attributes[at + map_->attribute_width].height,
-              bottom_right = map_->attributes[at + map_->attribute_width + 1].height;
-    const int top = top_left + (top_right - top_left) * fx / attribute_spacing;
-    const int bottom = bottom_left + (bottom_right - bottom_left) * fx / attribute_spacing;
-    return top + (bottom - top) * fz / attribute_spacing;
+    return occupancy_shared::ground_height(
+        world_x,
+        world_z,
+        static_cast<int32_t>(map_->attribute_width),
+        static_cast<int32_t>(map_->attribute_height),
+        [&](int32_t column, int32_t row) {
+            return map_
+                ->attributes
+                    [static_cast<std::size_t>(row) * map_->attribute_width +
+                     static_cast<std::size_t>(column)]
+                .height;
+        }
+    );
 }
 
 uint32_t surface_height(const Terrain& terrain, Fixed x, Fixed z) noexcept {
-    const auto sea = uint32_t(terrain.sea_level());
-    if (static_cast<int32_t>(sea) < terrain.height(x, z))
-        return static_cast<uint32_t>(terrain.height(x, z));
-    return sea;
+    return static_cast<uint32_t>(occupancy_shared::surface_height(terrain.sea_level(), [&] {
+        return terrain.height(x, z);
+    }));
 }
 
 std::optional<GroundQuad> ground_quad(const oa::formats::objects3d::Model& model) {

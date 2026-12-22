@@ -12,6 +12,7 @@
 #include "oa/kingdoms/sim/movement/surface_rates.hpp"
 #include "oa/kingdoms/sim/movement/track.hpp"
 #include "oa/kingdoms/sim/visibility/sight.hpp"
+#include "oa/sim/occupancy_shared/terrain.hpp"
 
 #include <algorithm>
 #include <array>
@@ -29,9 +30,6 @@ namespace {
 constexpr int32_t world_cell_shift = 20;
 constexpr int32_t height_shift = 16;
 constexpr int32_t subcell_shift = 4;
-constexpr int32_t frac_mask = 0xf;
-constexpr int32_t frac_divisor = 16;
-constexpr int32_t average_divisor = 16;
 constexpr uint32_t clamp_addend = 0xffffu;
 constexpr int32_t pick_half_cell = 0x80;
 constexpr int32_t pick_step_drop = 0x10;
@@ -505,45 +503,30 @@ map_cell_height_byte(const KingdomsGame& game, std::span<const MapPlot> plots, C
 int32_t sampled_height(
     const KingdomsGame& game, std::span<const MapPlot> plots, const CellPoint& pos, int32_t sea
 ) {
-    int32_t sample = sea;
-    const int32_t height = map_ground_height(game, plots, pos);
-    if (sea < height) {
-        sample = map_ground_height(game, plots, pos);
-    }
-    return sample;
+    return oa::sim::occupancy_shared::surface_height(sea, [&] {
+        return map_ground_height(game, plots, pos);
+    });
 }
 
 int32_t
 map_ground_height(const KingdomsGame& game, std::span<const MapPlot> plots, const CellPoint& pos) {
-    const int32_t high_x = high_half(pos.x);
-    const int32_t high_z = high_half(pos.z);
-    const int32_t cell_x = high_x >> subcell_shift;
-    const int32_t cell_z = high_z >> subcell_shift;
-    const int32_t frac_x = high_x & frac_mask;
-    const int32_t frac_z = high_z & frac_mask;
-    if (cell_x < 0 || cell_z < 0 || cell_x + 1 >= game.map_tiles_x ||
-        cell_z + 1 >= game.map_tiles_y) {
-        return -1;
-    }
-    const int32_t h00 = plot_at(game, plots, cell_x, cell_z)->height;
-    const int32_t h10 = plot_at(game, plots, cell_x + 1, cell_z)->height;
-    const int32_t h01 = plot_at(game, plots, cell_x, cell_z + 1)->height;
-    const int32_t h11 = plot_at(game, plots, cell_x + 1, cell_z + 1)->height;
-    const int32_t north = h00 + (h10 - h00) * frac_x / frac_divisor;
-    const int32_t south = h01 + (h11 - h01) * frac_x / frac_divisor;
-    return north + (south - north) * frac_z / frac_divisor;
+    return oa::sim::occupancy_shared::ground_height(
+        high_half(pos.x),
+        high_half(pos.z),
+        game.map_tiles_x,
+        game.map_tiles_y,
+        [&](int32_t column, int32_t row) { return plot_at(game, plots, column, row)->height; }
+    );
 }
 
 int32_t map_average_cell_bytes(
     const KingdomsGame& game, std::span<const MapPlot> plots, const CellPoint& pos
 ) {
-    const int32_t cell_x = high_half(pos.x) / average_divisor;
-    const int32_t cell_z = high_half(pos.z) / average_divisor;
-    const MapPlot* plot = plot_at(game, plots, cell_x, cell_z);
-    if (plot == nullptr) {
-        return -1;
-    }
-    return (static_cast<int32_t>(plot->high_height) + static_cast<int32_t>(plot->low_height)) >> 1;
+    return oa::sim::occupancy_shared::cell_mean(
+        high_half(pos.x), high_half(pos.z), [&](int32_t column, int32_t row) {
+            return plot_at(game, plots, column, row);
+        }
+    );
 }
 
 void map_write_cell_position(
@@ -638,13 +621,7 @@ void map_set_hover_or_ground_height(
     const auto water = static_cast<int32_t>(
         static_cast<uint32_t>(game.sea_level) - static_cast<uint32_t>(def.waterline)
     );
-    int32_t height = map_ground_height(game, plots, pos);
-    if (water < height) {
-        height = map_ground_height(game, plots, pos);
-        unit.pos_y = shift_up(height);
-        return;
-    }
-    unit.pos_y = static_cast<int32_t>(static_cast<uint32_t>(water) * height_scale);
+    unit.pos_y = shift_up(sampled_height(game, plots, pos, water));
 }
 
 namespace {

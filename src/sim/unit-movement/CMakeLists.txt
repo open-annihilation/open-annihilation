@@ -14,6 +14,7 @@ target_link_libraries(oa-sim-unit-movement PUBLIC oa-base-game-math PRIVATE oa-c
 if(TARGET oa-options)
   target_link_libraries(oa-sim-unit-movement PUBLIC oa-options)
 endif()
+target_link_libraries(oa-sim-unit-movement PRIVATE oa::sim::occupancy_shared)
 if(BUILD_TESTING)
   add_executable(oa-unit-local-flow-test tests/local_flow_test.cpp)
   target_link_libraries(oa-unit-local-flow-test PRIVATE oa-sim-unit-movement oa-test-support)

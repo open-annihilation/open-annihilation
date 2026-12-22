@@ -12,6 +12,50 @@
 
 namespace oa::sim::occupancy_shared {
 
+/// Samples four corners in whole world units, rounding each signed change toward zero.
+/// @param x horizontal position
+/// @param z vertical map position
+/// @param columns number of samples across
+/// @param rows number of samples down
+/// @param height reads a corner by column and row
+/// @return ground height or -1 without a complete cell
+template <class Height>
+int32_t ground_height(int32_t x, int32_t z, int32_t columns, int32_t rows, Height height) {
+    constexpr int32_t spacing = 16;
+    const auto column = x / spacing;
+    const auto row = z / spacing;
+    if (x < 0 || z < 0 || column + 1 >= columns || row + 1 >= rows)
+        return -1;
+    const auto across = [&](int32_t r) {
+        const int32_t left = height(column, r);
+        const int32_t right = height(column + 1, r);
+        return left + (right - left) * (x % spacing) / spacing;
+    };
+    const auto north = across(row);
+    const auto south = across(row + 1);
+    return north + (south - north) * (z % spacing) / spacing;
+}
+
+/// Averages the extrema of the cell selected by division toward zero.
+/// @param x horizontal position in whole units
+/// @param z vertical map position in whole units
+/// @param lookup finds a plot by column and row, or null outside the map
+/// @return midpoint of the height range or -1 for a missing plot
+template <class Lookup>
+int32_t cell_mean(int32_t x, int32_t z, Lookup lookup) {
+    constexpr int32_t spacing = 16;
+    const auto* plot = lookup(x / spacing, z / spacing);
+    return plot ? (int32_t(plot->low_height) + plot->high_height) / 2 : -1;
+}
+
+/// @param sea minimum surface height
+/// @param sample reads the ground again when it rises above the water
+/// @return the higher of ground and water
+template <class Sample>
+int32_t surface_height(int32_t sea, Sample sample) {
+    return sea < sample() ? sample() : sea;
+}
+
 /// Counts 128-unit buckets along one map axis with 32-bit fixed-point arithmetic.
 /// @param plots length in 16-unit plots
 /// @return the rounded-up count, with negative results represented as unsigned words

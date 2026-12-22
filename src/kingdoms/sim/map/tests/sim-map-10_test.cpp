@@ -10,6 +10,8 @@
 #include "oa/data/save_bank/bank.hpp"
 #include "oa/kingdoms/sim/movement/ground.hpp"
 #include "oa/kingdoms/sim/movement/track.hpp"
+#include "oa/sim/feature_runtime.hpp"
+#include "oa/sim/unit_movement/terrain.hpp"
 #include "oa/test/check.hpp"
 
 #include <array>
@@ -3958,7 +3960,28 @@ void check_recorded() {
         std::vector<MapPlot> plots;
         fill_wide_plots(plots, c);
         const CellPoint pos{c.pos_x, c.pos_y, c.pos_z};
-        OA_CHECK(map_ground_height(*game, plots, pos) == c.result);
+        auto world = std::make_unique<oa::World>();
+        world->game.map_width = c.game_tiles_x;
+        world->game.map_height = c.game_tiles_y;
+        std::vector<oa::MapPlot> cells(plots.size());
+        world->plots = cells.data();
+        oa::formats::tnt::Map map;
+        map.attribute_width = static_cast<uint32_t>(c.game_tiles_x);
+        map.attribute_height = static_cast<uint32_t>(c.game_tiles_y);
+        map.attributes.resize(plots.size());
+        for (std::size_t i = 0; i < plots.size(); ++i) {
+            cells[i].height = plots[i].height;
+            map.attributes[i].height = plots[i].height;
+        }
+        const oa::sim::unit_movement::Terrain terrain(map);
+        const auto check = [&](CellPoint point, int32_t expected) {
+            OA_CHECK(map_ground_height(*game, plots, point) == expected);
+            OA_CHECK(terrain.height(point.x, point.z) == expected);
+            OA_CHECK(oa::sim::feature_runtime::sample_height(*world, point.x, point.z) == expected);
+        };
+        check(pos, c.result);
+        if (pos.z < 0)
+            check(CellPoint{pos.z, pos.y, pos.x}, c.result);
     }
 
     for (const auto& c : map_average_cell_bytes_cases) {

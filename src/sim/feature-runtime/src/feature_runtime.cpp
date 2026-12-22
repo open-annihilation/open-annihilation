@@ -5,6 +5,7 @@
 
 #include "oa/base/bytes.hpp"
 #include "oa/sim/feature_lists.hpp"
+#include "oa/sim/occupancy_shared/terrain.hpp"
 
 #include <cstring>
 #include <initializer_list>
@@ -37,12 +38,7 @@ uint16_t plot_ground_unit(const MapPlot& plot) noexcept {
     return plot.ground_unit;
 }
 
-/// Returns the highest map height over the plot and its neighbours in x and z.
-uint8_t plot_high_height(const MapPlot& plot) noexcept {
-    return plot.high_height;
-}
-
-/// Returns the lowest map height over the same cells as plot_high_height().
+/// Returns the lowest map height over the plot and its neighbours.
 uint8_t plot_low_height(const MapPlot& plot) noexcept {
     return plot.low_height;
 }
@@ -315,31 +311,23 @@ uint8_t plot_height(const World& world, int16_t cell_x, int16_t cell_z) noexcept
 int32_t sample_height(const World& world, oa_fixed x, oa_fixed z) noexcept {
     const auto world_x = static_cast<int32_t>(static_cast<int16_t>(static_cast<uint32_t>(x) >> 16));
     const auto world_z = static_cast<int32_t>(static_cast<int16_t>(static_cast<uint32_t>(z) >> 16));
-    const auto cell_x = world_x >> 4;
-    const auto cell_z = world_z >> 4;
-    const auto width = world.game.map_width;
-    if (world.plots == nullptr || cell_x < 0 || cell_x + 1 >= width || cell_z < 0 ||
-        cell_z + 1 >= world.game.map_height)
+    if (!world.plots)
         return -1;
-    const auto fraction_x = world_x & 0xf;
-    const auto fraction_z = world_z & 0xf;
-    const auto* top = &world.plots
-                           [static_cast<std::size_t>(width) * static_cast<std::size_t>(cell_z) +
-                            static_cast<std::size_t>(cell_x)];
-    const auto* bottom = top + width;
-    const int32_t upper = (top[1].height - top[0].height) * fraction_x / 16 + top[0].height;
-    const int32_t lower =
-        (bottom[1].height - bottom[0].height) * fraction_x / 16 + bottom[0].height;
-    return (lower - upper) * fraction_z / 16 + upper;
+    return occupancy_shared::ground_height(
+        world_x,
+        world_z,
+        world.game.map_width,
+        world.game.map_height,
+        [&](int32_t column, int32_t row) { return plot_at(world, column, row)->height; }
+    );
 }
 
 int32_t mean_plot_height(const World& world, oa_fixed x, oa_fixed z) noexcept {
     const auto world_x = static_cast<int32_t>(static_cast<int16_t>(static_cast<uint32_t>(x) >> 16));
     const auto world_z = static_cast<int32_t>(static_cast<int16_t>(static_cast<uint32_t>(z) >> 16));
-    const auto* plot = plot_at(world, world_x / 16, world_z / 16);
-    if (plot == nullptr)
-        return -1;
-    return (static_cast<int32_t>(plot_low_height(*plot)) + plot_high_height(*plot)) >> 1;
+    return occupancy_shared::cell_mean(world_x, world_z, [&](int32_t column, int32_t row) {
+        return plot_at(world, column, row);
+    });
 }
 
 FixedVec3
