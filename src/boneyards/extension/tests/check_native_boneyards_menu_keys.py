@@ -862,7 +862,11 @@ def walk_more_maps(session):
 
 
 def publish_feed(tool, root):
-    """Signs a 0.9.9 feed of one-byte packages and returns its address, key and server."""
+    """Signs a 99.0.0 feed of one-byte packages and returns its address, key and server.
+
+    The feed's release must be newer than any build the check runs on, as
+    check_native_boneyards_entry.py's is: 0.9.9 offered nothing to 0.9.9 itself.
+    """
     serve_root = root / "serve"
     files = serve_root / "files"
     files.mkdir(parents=True)
@@ -876,7 +880,7 @@ def publish_feed(tool, root):
     )
     packages = []
     for platform in PLATFORMS:
-        package = files / f"open-annihilation-0.9.9-{platform}.zip"
+        package = files / f"open-annihilation-99.0.0-{platform}.zip"
         package.write_bytes(b"x")
         packages.append(str(package))
 
@@ -891,7 +895,7 @@ def publish_feed(tool, root):
     feed = serve_root / "feed.json"
     run_tool(
         tool,
-        ["engine-feed", "write", "--version=0.9.9", "--date", "2026-11-06", "--from", "0.0.1",
+        ["engine-feed", "write", "--version=99.0.0", "--date", "2026-11-06", "--from", "0.0.1",
          "--page", base + "/page", "--mirror", base + "/files/", "--out", str(feed), *packages],
     )
     run_tool(
