@@ -446,6 +446,29 @@ std::string read_one(
     return {};
 }
 
+/// Tells whether a name at the top of an installed brain's folder is the
+/// installer's own: its origin record `.oa-origin.yaml`, or the `.backup`
+/// that keeps the version an update replaced, for Roll back. Both are
+/// matched without ASCII case, as the installer matches them.
+///
+/// @param name the entry's name
+/// @return true for one of those two
+bool installer_entry(std::string_view name) noexcept {
+    return oa::base::text::iequals(name, ".oa-origin.yaml") ||
+           oa::base::text::iequals(name, ".backup");
+}
+
+/// Reads every regular file under a folder of a brain's package.
+///
+/// The installer's entries at the package's top (installer_entry) are
+/// passed over, whatever they are: nothing in them is walked, read or
+/// counted toward the size guard.
+///
+/// @param root the package's folder
+/// @param dir the folder being read, `root` or one inside it
+/// @param[in,out] files the files read so far
+/// @param[in,out] total their bytes
+/// @return empty, or the reason the package cannot be read
 std::string read_tree(
     const std::filesystem::path& root,
     const std::filesystem::path& dir,
@@ -457,8 +480,10 @@ std::string read_tree(
     if (code)
         return "the brain folder could not be read";
     const std::filesystem::directory_iterator end;
-    while (cursor != end) {
+    for (; cursor != end; cursor.increment(code)) {
         const std::filesystem::directory_entry entry = *cursor;
+        if (dir == root && installer_entry(oa::platform::path_to_utf8(entry.path().filename())))
+            continue;
         std::error_code status;
         if (entry.is_symlink(status) || status)
             return "a brain package cannot hold a symbolic link";
@@ -466,15 +491,14 @@ std::string read_tree(
             const std::string nested = read_tree(root, entry.path(), files, total);
             if (!nested.empty())
                 return nested;
-        } else if (entry.is_regular_file(status) && entry.path().filename() != ".oa-origin.yaml") {
+        } else if (entry.is_regular_file(status)) {
             const std::string read = read_one(root, entry.path(), files, total);
             if (!read.empty())
                 return read;
         }
-        cursor.increment(code);
-        if (code)
-            return "the brain folder could not be read";
     }
+    if (code)
+        return "the brain folder could not be read";
     return {};
 }
 
