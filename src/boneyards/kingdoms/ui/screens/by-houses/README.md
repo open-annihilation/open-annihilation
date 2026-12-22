@@ -28,12 +28,12 @@ The screens ask the shared service through `house_info_req`, `set_house_member_i
 
 - `boneyards-kingdoms-ui-screens-by-houses`: the member list against recorded answers, and the words of each action.
 - `boneyards-kingdoms-ui-screens-by-houses-crest`: the crest's number and the five shields against recorded cases.
+- `native-kingdoms-crest-arrows`: in the running game the arrows of a crest slider go on from the other end, and a locked slider stays grey and does not move.
 - The screens themselves are tested with [the War Room session](../../../warroom/README.md).
 
 ## Known limitations
 
 - Leaving a house, paging it or a member, the news and the help say that they are not in this build, or do nothing where the installed game does nothing either.
-- An arrow of a crest slider stops at the end of the range. The installed game goes on from the other end, as the shields and the arrows beside them do here.
 - The picture behind the middle shield is always the installed one. The installed game picks one of two at random.
 - A long text in a dialogue stays on one line of its entry.
 - The game's files have no page for the overview and the achievements, so both show the text of a page still to come.

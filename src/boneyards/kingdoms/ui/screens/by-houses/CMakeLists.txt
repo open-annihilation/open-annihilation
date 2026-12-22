@@ -33,4 +33,18 @@ if(BUILD_TESTING)
       oa-test-support oa-options)
   add_test(NAME boneyards-kingdoms-ui-screens-by-houses-crest
     COMMAND oa-boneyards-kingdoms-ui-screens-by-houses-crest-test)
+
+  if(TARGET oa-game)
+    find_package(Python3 COMPONENTS Interpreter QUIET)
+    if(Python3_Interpreter_FOUND)
+      oa_add_kingdoms_native_check(native-kingdoms-crest-arrows
+        ${Python3_EXECUTABLE}
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_crest_arrows.py"
+        --game $<TARGET_FILE:oa-game>
+        --replay "${CMAKE_CURRENT_SOURCE_DIR}/../../../warroom/tests/data/kingdoms_house_create.replay")
+      if(TEST native-kingdoms-crest-arrows)
+        set_tests_properties(native-kingdoms-crest-arrows PROPERTIES TIMEOUT 300)
+      endif()
+    endif()
+  endif()
 endif()

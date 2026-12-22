@@ -249,7 +249,8 @@ struct ScrollBar {
     /// @param i the part pressed
     /// @param x pointer column
     /// @param y pointer row
-    void press(std::size_t i, int x, int y);
+    /// @param wrap_arrows whether an arrow past an end continues from the other end
+    void press(std::size_t i, int x, int y, bool wrap_arrows = false);
 
     /// Forwards captured motion even outside the track.
     ///
@@ -262,6 +263,10 @@ struct ScrollBar {
 
     /// Returns the button or track to its raised face.
     void release();
+
+  private:
+
+    bool wrap_arrows_{};
 };
 
 /// A list box with its slider and rows in the installed panel's flattened order.
@@ -354,6 +359,15 @@ struct RowList final : ScrollBar {
     /// Returns a row's record.
     [[nodiscard]] KingdomsWindow& row(int32_t index);
 };
+
+/// Scrolls the list under the pointer, leaving standalone sliders alone.
+///
+/// @param[in,out] panel the current panel
+/// @param x pointer column
+/// @param y pointer row
+/// @param rows rows to scroll, positive towards the end
+/// @return true when the pointer was over a list
+bool wheel(formats::gui::Widget& panel, int x, int y, int rows);
 
 /// Finds the slider a pressed control belongs to.
 ///

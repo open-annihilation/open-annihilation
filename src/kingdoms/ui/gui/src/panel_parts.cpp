@@ -383,10 +383,20 @@ ScrollBar::ScrollBar(std::span<Widget> items, std::size_t size) : form(size), wi
 }
 
 void ScrollBar::notify(oa_ref32 window, const WindowNotify& note) {
+    auto& target = form.get<KingdomsSlider>(window);
+    const auto a = access();
+    if (wrap_arrows_ && note.code == rules.activated &&
+        target.window.state_index != ops::face::disabled) {
+        auto* source = a.notify_source(&note);
+        if (target.value == 0 && ops::window_is_named(source, "decbutton", a))
+            return ops::slider_arrow(&target, target.maximum, a);
+        if (target.value == target.maximum && ops::window_is_named(source, "incbutton", a))
+            return ops::slider_arrow(&target, -target.maximum, a);
+    }
     auto event = note;
     if (event.code == rules.dragged)
         event.value = static_cast<int32_t>(message);
-    ops::slider_on_notify(&form.get<KingdomsSlider>(window), &event, access());
+    ops::slider_on_notify(&target, &event, a);
 }
 
 void ScrollBar::display() {
@@ -399,7 +409,8 @@ void ScrollBar::display() {
     }
 }
 
-void ScrollBar::press(std::size_t i, int x, int y) {
+void ScrollBar::press(std::size_t i, int x, int y, bool wrap_arrows) {
+    wrap_arrows_ = wrap_arrows;
     const auto a = access();
     if (i == 0) {
         const WindowMessage msg{a.codes().left_down, 0, x, y, rules.buttons};
@@ -646,6 +657,23 @@ void RowList::notify(oa_ref32 window, const WindowNotify& note) {
         ops::list_on_notify(&list, &note, access());
     else
         ScrollBar::notify(window, note);
+}
+
+bool wheel(Widget& panel, int x, int y, int rows) {
+    for (std::size_t i = 0; i < panel.children.size(); ++i) {
+        const auto& w = panel.children[i];
+        if (w.kind != Kind::list_box || x < w.x || y < w.y || x - w.x >= w.width ||
+            y - w.y >= w.height)
+            continue;
+        RowList list(panel, i);
+        // The last row stays at the bottom of the list.
+        const int32_t page = list.list.last_visible - list.list.first_visible + 1;
+        const int32_t last = std::max(0, list.list.item_count - page);
+        list.show_from(std::clamp(list.list.first_visible + rows, 0, last));
+        list.display();
+        return true;
+    }
+    return false;
 }
 
 std::span<Widget> slider_at(Widget& root, std::size_t hit) {

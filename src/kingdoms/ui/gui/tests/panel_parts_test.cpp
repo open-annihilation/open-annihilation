@@ -22,6 +22,7 @@ namespace {
 using namespace oa::kingdoms::ui::gui;
 using oa::formats::gui::Kind;
 using oa::formats::gui::Widget;
+using oa::kingdoms::oa_ref32;
 using panel::ScrollBar;
 
 constexpr int pressed = 1, raised = 2, disabled = 0;
@@ -349,6 +350,149 @@ void check_thumb() {
     OA_CHECK(held.row() == 0);
 }
 
+// Reference cases, generated: set yksszgnxnq, 6 cases. Do not edit by hand.
+enum CrestArrowBuffer : int8_t {
+    crest_arrow_slider,
+    crest_arrow_notice,
+    crest_arrow_decrement,
+    crest_arrow_increment,
+    crest_arrow_dialogue
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct CrestArrowRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct CrestArrowCase {
+    CrestArrowRef track{};
+    CrestArrowRef event{};
+    int32_t slider_state{};
+    int32_t slider_maximum{};
+    int32_t slider_value{};
+    CrestArrowRef notice_button{};
+    /// Index into crest_arrow_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr CrestArrowCase crest_arrow_cases[] = {
+    {{crest_arrow_slider, 0}, {crest_arrow_notice, 0}, 2, 14, 0, {crest_arrow_decrement, 0}, 0, 2},
+    {{crest_arrow_slider, 0}, {crest_arrow_notice, 0}, 2, 14, 14, {crest_arrow_increment, 0}, 2, 2},
+    {{crest_arrow_slider, 0}, {crest_arrow_notice, 0}, 2, 14, 14, {crest_arrow_decrement, 0}, 4, 2},
+    {{crest_arrow_slider, 0}, {crest_arrow_notice, 0}, 2, 14, 0, {crest_arrow_increment, 0}, 6, 2},
+    {{crest_arrow_slider, 0}, {crest_arrow_notice, 0}, 0, 14, 0, {crest_arrow_decrement, 0}, 8, 0},
+    {{crest_arrow_slider, 0}, {crest_arrow_notice, 0}, 0, 14, 14, {crest_arrow_increment, 0}, 8, 0},
+};
+
+enum CrestArrowCalled : uint8_t { crest_arrow_calls_set_value, crest_arrow_calls_slid };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct CrestArrowCall {
+    CrestArrowCalled called{};
+    uint8_t argument_count{};
+    CrestArrowRef arguments[2]{};
+    CrestArrowRef result{};
+};
+
+inline constexpr CrestArrowCall crest_arrow_calls[] = {
+    {crest_arrow_calls_set_value, 2, {{crest_arrow_slider, 0}, {-1, 14}}, {-1, 0}},
+    {crest_arrow_calls_slid, 2, {{crest_arrow_dialogue, 0}, {crest_arrow_notice, 0}}, {-1, 0}},
+    {crest_arrow_calls_set_value, 2, {{crest_arrow_slider, 0}, {-1, 0}}, {-1, 0}},
+    {crest_arrow_calls_slid, 2, {{crest_arrow_dialogue, 0}, {crest_arrow_notice, 0}}, {-1, 0}},
+    {crest_arrow_calls_set_value, 2, {{crest_arrow_slider, 0}, {-1, 13}}, {-1, 0}},
+    {crest_arrow_calls_slid, 2, {{crest_arrow_dialogue, 0}, {crest_arrow_notice, 0}}, {-1, 0}},
+    {crest_arrow_calls_set_value, 2, {{crest_arrow_slider, 0}, {-1, 1}}, {-1, 0}},
+    {crest_arrow_calls_slid, 2, {{crest_arrow_dialogue, 0}, {crest_arrow_notice, 0}}, {-1, 0}},
+};
+// End of reference cases yksszgnxnq.
+
+/// A step changes the value before the parent hears about it. A locked slider stays grey.
+void check_crest_arrows() {
+    struct ObservedBar final : ScrollBar {
+        using ScrollBar::ScrollBar;
+        oa_ref32 parent = form.button("Panel");
+        std::vector<int> reported{};
+
+        /// Records what the panel saw for each step.
+        void notify(oa_ref32 window, const WindowNotify& note) override {
+            if (window != parent)
+                return ScrollBar::notify(window, note);
+            OA_CHECK(note.source == bar && note.code == rules.activated);
+            reported.push_back(int(slider.value));
+        }
+    };
+
+    for (const auto& c : crest_arrow_cases) {
+        Widget root = panel_with_slider();
+        const bool increment = c.notice_button.buffer == crest_arrow_increment;
+        panel::place_slider(
+            root,
+            c.slider_maximum,
+            c.slider_maximum - c.slider_value,
+            "slider",
+            c.slider_state != disabled
+        );
+        ObservedBar held(panel::slider_at(root, 1));
+        held.slider.window.parent = held.parent;
+        held.press(increment ? 1 : 2, 367, increment ? 134 : 356, true);
+        held.release();
+        const auto& track = held.widgets.front();
+        if (c.call_count == 0) {
+            OA_CHECK(held.reported.empty() && track.value == c.slider_value);
+            for (const auto& part : held.widgets)
+                OA_CHECK(part.state == disabled);
+        } else {
+            const auto calls = std::span(crest_arrow_calls).subspan(c.first_call, c.call_count);
+            const int value = static_cast<int>(calls.front().arguments[1].offset);
+            OA_CHECK(track.value == value);
+            OA_CHECK(held.reported == std::vector<int>{value});
+        }
+    }
+}
+
+/// Only arrows can cross an end, including when a held arrow reaches it on the first step.
+void check_slider_ends() {
+    for (bool wrap : {false, true}) {
+        for (bool up : {false, true}) {
+            const int end = up ? 13 : 0;
+            const int other = up ? 0 : 13;
+            const int y = up ? 134 : 356;
+            Held held;
+            auto& bar = held.bar;
+            bar.press(3, 367, 158, wrap);
+            bar.move(367, up ? 422 : 90);
+            OA_CHECK(bar.slider.value == other);
+            bar.move(367, up ? 90 : 422);
+            bar.release();
+            OA_CHECK(bar.widgets.front().value == end);
+            for (int rows : {-1, 1}) {
+                OA_CHECK(!panel::wheel(held.root, 367, y, rows));
+                OA_CHECK(bar.widgets.front().value == end);
+            }
+            bar.press(up ? 1 : 2, 367, y, wrap);
+            bar.release();
+            OA_CHECK(bar.widgets.front().value == (wrap ? other : end));
+
+            // One step short of the end, then hold through the repeat delay.
+            const int near_end = up ? 12 : 1;
+            panel::place_slider(held.root, 13, 13 - near_end);
+            ScrollBar repeat(panel::slider_at(held.root, 1));
+            repeat.press(up ? 1 : 2, 367, y, wrap);
+            OA_CHECK(repeat.slider.value == end);
+            for (int i = 0; i < 30; ++i)
+                repeat.pulse();
+            OA_CHECK(repeat.slider.value == end);
+            repeat.pulse();
+            repeat.release();
+            OA_CHECK(repeat.widgets.front().value == (wrap ? other : end));
+        }
+    }
+}
+
 /// The installed game type list: three 20-pixel rows fit in its 65 pixels.
 Widget panel_with_list() {
     Widget root = panel_with_slider();
@@ -399,6 +543,10 @@ void check_list() {
     OA_CHECK(list.item_count == 5 && list.children[4].width == 204 && list.children[4].x == 131);
     OA_CHECK(root.children[2].state == raised && root.children[2].maximum == 2);
     OA_CHECK(change([](auto& rows) { rows.insert({cell("f", 20)}); }, 1) == "2/4 c@0 d@20 e@40");
+
+    // The wheel over the list moves its first row and stops at either end.
+    OA_CHECK(panel::wheel(root, 140, 260, -4) && list.first_row == 0);
+    OA_CHECK(panel::wheel(root, 140, 260, 4) && list.first_row == 3);
 
     // Keys and clicks move the selection and bring it into view.
     constexpr auto keys = toolkit_rules::keys();
@@ -549,6 +697,8 @@ int main() {
     check_track();
     check_button();
     check_thumb();
+    check_crest_arrows();
+    check_slider_ends();
     check_list();
     return oa::test::check_exit_status();
 }

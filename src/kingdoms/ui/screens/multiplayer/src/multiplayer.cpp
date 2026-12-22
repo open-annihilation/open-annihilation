@@ -1095,7 +1095,8 @@ struct Screens::State {
             scrolling = std::make_unique<ScrollBar>(items);
         scrolling->sound_context = session.context;
         scrolling->sound = session.sound;
-        scrolling->press(hit - first, x, y);
+        const bool wrap_arrows = !rows_held && screen == "byhcrestdialogue";
+        scrolling->press(hit - first, x, y, wrap_arrows);
         scroll(*scrolling);
         return true;
     }
@@ -2524,21 +2525,7 @@ bool Screens::wheel(int x, int y, int rows) {
     auto& s = *state_;
     if (!s.on_dialogue() || s.scrolling || rows == 0)
         return false;
-    auto& panel = s.active();
-    for (std::size_t i = 0; i < panel.children.size(); ++i) {
-        const auto& w = panel.children[i];
-        if (w.kind != Kind::list_box || x < w.x || y < w.y || x - w.x >= w.width ||
-            y - w.y >= w.height)
-            continue;
-        gui::panel::RowList list(panel, i);
-        // The last row stays at the bottom of the list.
-        const int32_t page = list.list.last_visible - list.list.first_visible + 1;
-        const int32_t last = std::max(0, list.list.item_count - page);
-        list.show_from(std::clamp(list.list.first_visible + rows, 0, last));
-        list.display();
-        return true;
-    }
-    return false;
+    return gui::panel::wheel(s.active(), x, y, rows);
 }
 
 bool Screens::takes_text() const {
