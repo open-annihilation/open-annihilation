@@ -424,6 +424,51 @@ void seat_builtin_computers(Setup& setup, std::string_view brain_match) {
     }
 }
 
+void Setup::size_pool(int32_t seat_units) {
+    // A match at one of the original game's limits keeps the storage of its largest, so the
+    // references its saved games and traces hold keep their values.
+    const int32_t units = std::max(seat_units, OA_KINGDOMS_RELEASED_UNIT_MODULUS_MAX);
+    const std::size_t count = pool_slots(units);
+    const auto make = [](auto& storage, std::size_t entries) {
+        std::remove_reference_t<decltype(storage)>(entries).swap(storage);
+    };
+    const auto seat = static_cast<std::size_t>(units);
+    make(slots, count);
+    make(hot, pool::hot_unit_bytes * seat / sizeof(uint16_t));
+    make(radar, pool::hot_radar_bytes * seat / sizeof(sim::orders::PlotMark));
+    make(candidates, count);
+    make(bolt_targets, count);
+    make(ordinary, count);
+    make(gates, count);
+
+    make(script_sounds, count);
+    make(hosts, count);
+    make(machines, count);
+    const std::size_t pictures = count + OA_KINGDOMS_FEATURE_ANIM_COUNT;
+    make(models, pictures);
+    make(build_slots, pictures);
+    make(fires, pictures);
+    make(sprays, pictures + static_cast<std::size_t>(sim::script::calls::flying_capacity));
+
+    const std::size_t movers = count + 1;
+    make(motions, movers);
+    make(free_motions, movers);
+    make(paths, movers);
+    make(remote_paths, movers);
+    make(local_flyers, movers);
+    make(remote_flyers, movers);
+    member_capacity = std::bit_ceil(seat);
+    make(member_slots, OA_KINGDOMS_PLAYER_COUNT * sim::orders::seat_squad_slots * member_capacity);
+
+    const std::size_t pieces_kept = count + 3;
+    make(nodes, pieces_kept);
+    make(used, pieces_kept);
+    make(goal_bytes, pieces_kept * sim::orders::goal_slot_bytes);
+    make(goal_used, pieces_kept);
+    orders = {nodes.data(), used.data(), static_cast<uint32_t>(nodes.size())};
+    goal_store = {goal_bytes.data(), goal_used.data(), static_cast<uint32_t>(goal_used.size())};
+}
+
 void open_pool(
     Setup& setup,
     units::UnitEnv& env,
@@ -431,6 +476,7 @@ void open_pool(
     bool chapter,
     std::optional<uint32_t> match_seed
 ) {
+    setup.size_pool(setup.rules.unit_modulus);
     setup.picture_seed = match_seed.value_or(setup.runtime_seed);
     shuffle_menu_playlist(setup.artwork, setup.picture_seed);
     if (fixed_seats || chapter) {
@@ -469,13 +515,14 @@ void open_pool(
     env.def_count = setup.game.unit_def_count;
     env.settings = &setup.rules;
     env.mission = &setup.selected.header;
+    const auto hot_units = 1 + setup.slots.size() * sizeof(KingdomsUnit);
     setup.load.storage = {
         .units = setup.slots,
         .units_ref = 1,
         .hot_units = std::as_writable_bytes(std::span{setup.hot}),
-        .hot_units_ref = 1 + sizeof(setup.slots),
+        .hot_units_ref = static_cast<oa_ref32>(hot_units),
         .hot_radar = std::as_writable_bytes(std::span{setup.radar}),
-        .hot_radar_ref = 1 + sizeof(setup.slots) + sizeof(setup.hot),
+        .hot_radar_ref = static_cast<oa_ref32>(hot_units + setup.hot.size() * sizeof(uint16_t)),
     };
     setup.load.order = {
         .context = &setup.selected.header,

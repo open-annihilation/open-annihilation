@@ -9,7 +9,8 @@
 #     [WORDS <word>...]             # more words --game takes for it
 #     [LIBRARY <target>             # the library that holds the start
 #      START <function>             # int <function>(const oa::app::GameStartFacts&)
-#      HEADER <header>])            # the header that declares <function>
+#      HEADER <header>              # the header that declares <function>
+#      [UNIT_LIMITS <constant>]])   # its oa::data::limits::UnitsPerPlayer, from <header>
 #
 # <id> is the game's id and the first word --game takes for it. A game with
 # no LIBRARY is the one the program starts itself when --game names no other
@@ -21,7 +22,7 @@
 include_guard(GLOBAL)
 
 function(oa_add_game_start id)
-  cmake_parse_arguments(PARSE_ARGV 1 arg "" "LIBRARY;START;HEADER" "WORDS")
+  cmake_parse_arguments(PARSE_ARGV 1 arg "" "LIBRARY;START;HEADER;UNIT_LIMITS" "WORDS")
   if(arg_UNPARSED_ARGUMENTS)
     message(FATAL_ERROR "oa_add_game_start(${id}): unknown arguments ${arg_UNPARSED_ARGUMENTS}")
   endif()
@@ -56,6 +57,8 @@ function(oa_add_game_start id)
     if(NOT arg_START MATCHES "^[A-Za-z_][A-Za-z0-9_]*(::[A-Za-z_][A-Za-z0-9_]*)*$")
       message(FATAL_ERROR "oa_add_game_start(${id}): START must name a C++ function, not \"${arg_START}\"")
     endif()
+  elseif(arg_UNIT_LIMITS)
+    message(FATAL_ERROR "oa_add_game_start(${id}): UNIT_LIMITS needs the HEADER that declares it")
   else()
     foreach(other IN LISTS registered)
       get_property(other_library GLOBAL PROPERTY "OA_GAME_START_LIBRARY_${other}")
@@ -70,6 +73,7 @@ function(oa_add_game_start id)
   set_property(GLOBAL PROPERTY "OA_GAME_START_LIBRARY_${id}" "${arg_LIBRARY}")
   set_property(GLOBAL PROPERTY "OA_GAME_START_FUNCTION_${id}" "${arg_START}")
   set_property(GLOBAL PROPERTY "OA_GAME_START_HEADER_${id}" "${arg_HEADER}")
+  set_property(GLOBAL PROPERTY "OA_GAME_START_UNIT_LIMITS_${id}" "${arg_UNIT_LIMITS}")
 endfunction()
 
 # Writes the table of registered starts to <output> and sets <libraries> in
@@ -86,6 +90,7 @@ function(oa_write_game_starts output libraries)
     get_property(library GLOBAL PROPERTY "OA_GAME_START_LIBRARY_${id}")
     get_property(start GLOBAL PROPERTY "OA_GAME_START_FUNCTION_${id}")
     get_property(header GLOBAL PROPERTY "OA_GAME_START_HEADER_${id}")
+    get_property(units GLOBAL PROPERTY "OA_GAME_START_UNIT_LIMITS_${id}")
     set(quoted "")
     foreach(word IN LISTS words)
       list(APPEND quoted "\"${word}\"")
@@ -96,7 +101,7 @@ function(oa_write_game_starts output libraries)
       "constexpr std::array<std::string_view, ${count}> kWords${index}{${quoted}};\n")
     if(library)
       string(APPEND includes "#include \"${header}\"\n")
-      string(APPEND entries "    {\"${id}\", kWords${index}, &${start}},\n")
+      string(APPEND entries "    {\"${id}\", kWords${index}, &${start}, {${units}}},\n")
       list(APPEND needed "${library}")
     else()
       string(APPEND entries "    {\"${id}\", kWords${index}, nullptr},\n")

@@ -2020,9 +2020,11 @@ struct GameLibrary {
         namespace graphics = oa::ui::engine_settings;
         active_options = &options;
         settings_file = use_profile ? preference_file(options.preferences_file) : fs::path{};
+        auto inputs = start_inputs(options, graphics::desktop_screen_size);
+        if (const auto* game = find_game_start(registered_game_starts(), "kingdoms"))
+            inputs.units_per_player = game->units_per_player;
         stored = oa::ui::settings::read_kingdoms_settings(
-            use_profile ? prefs::load(settings_file) : prefs::Values{},
-            start_inputs(options, graphics::desktop_screen_size)
+            use_profile ? prefs::load(settings_file) : prefs::Values{}, inputs
         );
         if (!options.renderer)
             options.renderer = oa::ui::settings::starting_renderer(

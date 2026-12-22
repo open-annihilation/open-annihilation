@@ -90,7 +90,7 @@ else()
   find_package(Threads REQUIRED)
   target_link_libraries(oa-boneyards-rover PUBLIC Threads::Threads)
 endif()
-target_link_libraries(oa-boneyards-rover PUBLIC oa-base-md5)
+target_link_libraries(oa-boneyards-rover PUBLIC oa-base-md5 PRIVATE oa-base-rand15)
 
 # Record and queue headers the client reads. They stay beside the sources.
 add_library(oa-boneyards-rover-detail INTERFACE)
@@ -99,6 +99,11 @@ target_include_directories(oa-boneyards-rover-detail INTERFACE "${CMAKE_CURRENT_
 target_link_libraries(oa-boneyards-rover-detail INTERFACE oa-boneyards-rover)
 
 if(BUILD_TESTING)
+  add_executable(oa-boneyards-rover-random-test tests/rover_random_test.cpp)
+  target_link_libraries(oa-boneyards-rover-random-test PRIVATE
+    oa-boneyards-rover-detail oa-test-support oa-options)
+  add_test(NAME rover-random COMMAND oa-boneyards-rover-random-test)
+
   add_executable(oa-boneyards-rover-platform-test tests/rover_platform_test.cpp)
   target_link_libraries(oa-boneyards-rover-platform-test PRIVATE oa-boneyards-rover)
   add_test(NAME rover-platform

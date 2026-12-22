@@ -81,12 +81,15 @@ OA_KINGDOMS_END
 #define OA_KINGDOMS_MONARCH_DEATH_OFF 0
 #define OA_KINGDOMS_MONARCH_DEATH_ON 1
 
-/* Unit modulus and favorite units share a ceiling and a floor. The timeout
+/* Unit modulus and favorite units share a ceiling and a floor. The ceiling is
+ * the highest unit limit Settings offers. The original game holds every unit
+ * limit, one a network host sends included, to its own maximum. The timeout
  * is in seconds. */
 #define OA_KINGDOMS_UNIT_MODULUS_MIN 20
-#define OA_KINGDOMS_UNIT_MODULUS_MAX 500
+#define OA_KINGDOMS_UNIT_MODULUS_MAX 1500
+#define OA_KINGDOMS_RELEASED_UNIT_MODULUS_MAX 500
 #define OA_KINGDOMS_FAVORITE_UNITS_MIN 20
-#define OA_KINGDOMS_FAVORITE_UNITS_MAX 500
+#define OA_KINGDOMS_FAVORITE_UNITS_MAX OA_KINGDOMS_UNIT_MODULUS_MAX
 #define OA_KINGDOMS_TIMEOUT_SECS_MIN 30
 #define OA_KINGDOMS_TIMEOUT_SECS_MAX 150
 

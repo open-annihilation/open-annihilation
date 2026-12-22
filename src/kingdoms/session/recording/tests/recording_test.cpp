@@ -5,15 +5,20 @@
 // digest is the recording's own. The datagram and record totals are the
 // counts the transport corpus already pins. Chat's records come from one
 // IPv4 source; the other captures yield both. A damaged file is a real
-// capture cut short, or one checksummed byte flipped inside a real frame.
+// capture cut short, or one checksummed byte flipped inside a real frame. A
+// changed state is a relay log's own state, altered and sealed again.
 
 #include "oa/kingdoms/session/recording.hpp"
+#include "oa/kingdoms/session/recording/game_file.hpp"
+#include "oa/kingdoms/session/recording/recording_walk.hpp"
 
 #include "oa/base/sha256.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/game_data.hpp"
 #include "oa/test/scratch_directory.hpp"
+#include "relay_datagrams.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -42,7 +47,22 @@ constexpr int kRelayIdentical = 2539;
 constexpr int kRelayClearTail = 525;
 constexpr int kRelayRecords = 37724;
 
+/// A datagram's sequence number comes before its records.
+constexpr std::size_t kFrameHeader = 4;
+/// Where a plain state's type number starts, in bytes.
+constexpr std::size_t kTypeAt = 9;
+/// Bits of the relay game's type numbers.
+constexpr std::size_t kTypeBits = 7;
+/// Bytes of a carried unit's state in the relay game. No other state is as long.
+constexpr std::size_t kCarriedState = 44;
+/// The carrier's slot, in bits: after the type number, the dying bit, the position, the angles,
+/// the speed, the layer and the carried bit.
+constexpr std::size_t kCarrierSlotAt = kTypeAt * 8 + kTypeBits + 1 + 3 * 16 + 3 * 8 + 8 + 2 + 1;
+constexpr std::size_t kCarrierSlotBits = 15;
+
 constexpr uint8_t kShaped[] = {0x0c, 0x0e, 0x12, 0x16, 0x17, 0x19, 0x1a, 0x1f};
+
+constexpr uint8_t kNewTypes[] = {0x07, 0x08, 0x09, 0x0b, 0x0d, 0x0f, 0x10, 0x11, 0x18, 0x25, 0x2c};
 
 struct Pin {
     const char* path{};
@@ -124,6 +144,11 @@ struct Totals {
     int clear_tails{};
     int records{};
     int files{};
+    int checked[recording::type_slots]{};
+    int deltas{};
+    std::size_t bytes{};
+    std::size_t checked_bytes{};
+    std::size_t shaped_bytes{};
 };
 
 bool digest_matches(std::span<const uint8_t> bytes, const char* digest) {
@@ -155,6 +180,15 @@ void add_totals(Totals& totals, const recording::Read& read) {
     ++totals.files;
 }
 
+/// Compares the real writer output against a damaged copy of its captured input.
+void check_offset(recording::Record record) {
+    std::vector<uint8_t> changed(record.bytes.begin(), record.bytes.end());
+    const auto offset = changed.size() - 1;
+    changed[offset] ^= 1;
+    record.bytes = changed;
+    OA_CHECK(record.rewrite_problem().ends_with("byte offset " + std::to_string(offset) + "."));
+}
+
 void check_one(
     const std::filesystem::path& path,
     const Pin& pin,
@@ -171,14 +205,40 @@ void check_one(
     bool direction_one = false;
     bool seated = false;
     bool open_seat = false;
+    auto& totals = pin.relay ? relay : capture;
+    int expected[recording::type_slots]{};
     const auto read = recording::each_record(path, [&](const recording::Record& record) {
         direction_zero = direction_zero || record.direction == 0;
         direction_one = direction_one || record.direction == 1;
         seated = seated || (record.seat >= 0 && record.seat < 10);
         open_seat = open_seat || record.seat == -1;
         OA_CHECK(!record.bytes.empty());
+        const auto body = record.bytes;
+        const auto type = body.front();
+        totals.bytes += body.size();
+        const bool shaped = shaped_type(type);
+        if (shaped)
+            totals.shaped_bytes += body.size();
+        if (!shaped && std::ranges::find(kNewTypes, type) == std::end(kNewTypes)) {
+            OA_CHECK(record.rewritten.empty());
+            return true;
+        }
+        // The first index of a plain state is the end of the movement list.
+        if (type == 0x2c && (body.size() < 9 || body[7] != 0xff || body[8] != 0xff)) {
+            OA_CHECK(record.rewritten.empty());
+            ++totals.deltas;
+            return true;
+        }
+        ++expected[type];
+        OA_CHECK(std::ranges::equal(record.rewritten, body));
+        if (!shaped && totals.checked[type] == 0)
+            check_offset(record);
+        ++totals.checked[type];
+        totals.checked_bytes += record.rewritten.size();
         return true;
     });
+    if (!read.problem.empty())
+        std::fprintf(stderr, "%s: %s\n", pin.path, read.problem.c_str());
     std::string owed_counts;
     for (std::size_t type = 0; type < recording::type_slots; ++type) {
         if (read.owed_type[type] == 0)
@@ -222,10 +282,8 @@ void check_one(
     OA_CHECK(read.rewritten + read.owed == read.records);
     OA_CHECK(read.identical + read.clear_tails == read.compressed);
     for (std::size_t type = 0; type < recording::type_slots; ++type) {
-        if (shaped_type(static_cast<uint8_t>(type)))
-            OA_CHECK(read.rewritten_type[type] == read.by_type[type]);
-        else
-            OA_CHECK(read.owed_type[type] == read.by_type[type]);
+        OA_CHECK(read.rewritten_type[type] == expected[type]);
+        OA_CHECK(read.owed_type[type] == read.by_type[type] - expected[type]);
     }
     if (pin.relay) {
         OA_CHECK(!read.player.empty());
@@ -326,10 +384,91 @@ void check_damaged(const std::filesystem::path& capture) {
     std::filesystem::remove_all(scratch);
 }
 
+/// Records a relay log again as the engine's own file and reads it. `edit` is given each
+/// opened datagram that starts with a plain state until it returns true.
+template <class Edit>
+recording::Read
+read_changed(const std::filesystem::path& log, const char* mod, uint32_t& sequence, Edit edit) {
+    namespace game_file = recording::game_file;
+    std::vector<uint8_t> file;
+    game_file::Header header;
+    header.mod = mod;
+    game_file::put_header(header, file);
+    recording::Frames frames;
+    std::vector<uint8_t> clear;
+    bool changed = false;
+    for (auto& datagram : oa::test::relay::datagrams(log)) {
+        if (!changed && frames.open(datagram.sealed, clear)) {
+            const auto state = std::span(clear).subspan(kFrameHeader);
+            if (state.size() > kTypeAt && state[0] == 0x2c && state[7] == 0xff && state[8] == 0xff)
+                changed = edit(state.first(state[1] + state[2] * 256u));
+            if (changed) {
+                std::memcpy(&sequence, clear.data(), sizeof sequence);
+                const auto sealed = datagram.sealed;
+                OA_CHECK(frames.send_again(sealed, clear, datagram.sealed));
+            }
+        }
+        const auto payload =
+            game_file::datagram_payload(datagram.from, datagram.to, datagram.sealed);
+        game_file::put_chunk({.kind = game_file::ChunkKind::sent, .payload = payload}, file);
+    }
+    OA_CHECK(changed);
+    const auto scratch = oa::test::make_scratch_directory("kingdoms-recording-state");
+    const auto path = scratch / "changed.tkd";
+    {
+        std::ofstream out(path, std::ios::binary);
+        out.write(
+            reinterpret_cast<const char*>(file.data()), static_cast<std::streamsize>(file.size())
+        );
+    }
+    auto read = recording::read_file(path);
+    std::filesystem::remove_all(scratch);
+    return read;
+}
+
+void check_changed_states(const std::filesystem::path& log) {
+    uint32_t sequence = 0;
+    // An empty slot's state is its type number, zero, and an unused bit the sender leaves clear.
+    const auto unused_bit = [](std::span<uint8_t> state) {
+        if (state.size() != kTypeAt + 1 || state[kTypeAt] != 0)
+            return false;
+        state[kTypeAt] = 1u << kTypeBits;
+        return true;
+    };
+    const auto refused = read_changed(log, "", sequence, unused_bit);
+    OA_CHECK(refused.mismatches == 1);
+    OA_CHECK(
+        refused.problem == "Record 0x2c in frame " + std::to_string(sequence) +
+                               " differs at byte offset " + std::to_string(kTypeAt) + "."
+    );
+    OA_CHECK(recording::play_choice(refused).stop);
+
+    // The game sends slot zero for a carrier that has died, and plays such a state.
+    const auto lost_carrier = [](std::span<uint8_t> state) {
+        if (state.size() != kCarriedState)
+            return false;
+        for (std::size_t at = kCarrierSlotAt; at < kCarrierSlotAt + kCarrierSlotBits; ++at)
+            state[at / 8] &= static_cast<uint8_t>(~(1u << (at % 8)));
+        return true;
+    };
+    const auto carried = read_changed(log, "", sequence, lost_carrier);
+    if (!carried.problem.empty())
+        std::fprintf(stderr, "lost carrier: %s\n", carried.problem.c_str());
+    OA_CHECK(carried.acceptable());
+    OA_CHECK(carried.rewritten_type[0x2c] > 0);
+
+    // The installed definitions are not a mod's, so its states are not judged by them.
+    const auto modded = read_changed(log, "a-mod", sequence, unused_bit);
+    OA_CHECK(modded.acceptable());
+    OA_CHECK(modded.rewritten_type[0x2c] == 0);
+    OA_CHECK(modded.owed_type[0x2c] == modded.by_type[0x2c]);
+}
+
 } // namespace
 
 int main() {
     const auto corpus = oa::test::require_kingdoms_corpus_directory("kingdoms recording corpus");
+    (void)oa::test::require_kingdoms_game_directory("recorded unit definitions");
     Totals capture;
     Totals relay;
     bool seen[recording::type_slots]{};
@@ -345,10 +484,31 @@ int main() {
         if (!seen[type])
             continue;
         const auto* reason = recording::owed_reason(static_cast<uint8_t>(type));
+        OA_CHECK(reason != nullptr);
         std::printf(
             "REASON %02x %s\n", static_cast<unsigned>(type), reason == nullptr ? "" : reason
         );
     }
+    for (const auto type : kNewTypes) {
+        OA_CHECK(relay.checked[type] > 0);
+        std::printf(
+            "CHECKED %02x captures %d relay %d\n", type, capture.checked[type], relay.checked[type]
+        );
+    }
+    for (const auto* group : {&capture, &relay})
+        std::printf(
+            "BYTES %s shaped %zu checked %zu total %zu deltas %d\n",
+            group == &capture ? "captures" : "relay",
+            group->shaped_bytes,
+            group->checked_bytes,
+            group->bytes,
+            group->deltas
+        );
+    OA_CHECK(capture.checked_bytes == 414649);
+    OA_CHECK(relay.checked_bytes == 349828);
+    OA_CHECK(capture.deltas == 20);
+    OA_CHECK(relay.deltas == 3974);
+    OA_CHECK(relay.checked[0x2c] == 29983);
     OA_CHECK(capture.files == 10);
     OA_CHECK(relay.files == 2);
     OA_CHECK(capture.datagrams == kCaptureDatagrams);
@@ -364,5 +524,7 @@ int main() {
     OA_CHECK(relay.clear_tails == kRelayClearTail);
     OA_CHECK(relay.records == kRelayRecords);
     check_damaged(corpus / kStreams[0].path);
+    const auto log = std::ranges::find_if(kStreams, &Pin::relay);
+    check_changed_states(corpus / log->path);
     return oa::test::check_exit_status();
 }

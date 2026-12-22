@@ -46,7 +46,7 @@ struct Placed {
     uint8_t anchor_byte = 1;
 
     void resize(uint32_t count) {
-        state.units_begin = builder.state * 32768;
+        state.units_begin = builder.state * 65536;
         state.units_end = state.units_begin + count * 4;
     }
 };
@@ -126,8 +126,8 @@ void bind(World& world) {
         return pos / 4;
     };
     links.unit_at = [](void*, oa_ref32 entry) -> KingdomsUnit* {
-        const auto slot = entry / 8192;
-        const auto index = active->overflow ? 0 : entry % 8192;
+        const auto slot = entry / 16384;
+        const auto index = active->overflow ? 0 : entry % 16384;
         if (slot >= 99 || index >= 16)
             return nullptr;
         return active->placed[slot].storage[index];
@@ -3254,7 +3254,7 @@ void overflow_take() {
     KingdomsUnit unit = living();
     auto& self = active->placed[1];
     self.storage[0] = &unit;
-    self.resize(5001);
+    self.resize(15001);
     uint32_t seed = 1;
     sim_take_squad_units(self.builder, 1, 1, 0, 0, seed, active->hooks);
 }

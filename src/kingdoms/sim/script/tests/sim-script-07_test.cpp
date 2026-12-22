@@ -186,18 +186,18 @@ inline constexpr CobChainHasIdCase cob_chain_has_id_cases[] = {
 };
 // End of reference cases svrrrgkkqn.
 
-/// Maps each unit buffer to its one-based pool reference.
-oa_ref32 unit_ref(CobChainHasIdRef ref) {
+constexpr oa_ref32 unit_array_begin = 1;
+
+/// Maps the recorded child buffers to places in the match's unit array.
+oa_ref32 carry_link(CobChainHasIdRef ref) {
     OA_CHECK(ref.offset == 0);
     switch (ref.buffer) {
     case -1:
         return 0;
-    case cob_chain_has_id_carrier:
-        return 1;
     case cob_chain_has_id_front:
-        return 2;
+        return unit_array_begin + 2 * sizeof(KingdomsUnit);
     case cob_chain_has_id_back:
-        return 3;
+        return unit_array_begin + 3 * sizeof(KingdomsUnit);
     default:
         OA_CHECK(false);
         return 0;
@@ -209,32 +209,33 @@ void check_chain_queries() {
     for (const auto& row : cob_chain_has_id_cases) {
         OA_CHECK(row.machine.buffer == cob_chain_has_id_vm && row.machine.offset == 0);
         OA_CHECK(row.vm_object.buffer == cob_chain_has_id_table && row.vm_object.offset == 0);
+        OA_CHECK(row.table_unit.buffer == cob_chain_has_id_carrier && row.table_unit.offset == 0);
         PieceMachine table{};
-        table.unit = unit_ref(row.table_unit);
-        std::array<KingdomsUnit, 3> units{};
-        units[0].slot_index = row.carrier_slot;
-        units[0].chain = unit_ref(row.carrier_head);
-        units[1].slot_index = row.front_slot;
-        units[1].chain_next = unit_ref(row.front_next);
-        units[2].slot_index = row.back_slot;
-        units[2].chain_next = unit_ref(row.back_next);
-        OA_CHECK(cob_chain_has_id(table, units, row.query) == row.result);
+        table.unit = 2;
+        std::array<KingdomsUnit, 4> units{};
+        units[1].slot_index = row.carrier_slot;
+        units[1].chain = carry_link(row.carrier_head);
+        units[2].slot_index = row.front_slot;
+        units[2].chain_next = carry_link(row.front_next);
+        units[3].slot_index = row.back_slot;
+        units[3].chain_next = carry_link(row.back_next);
+        OA_CHECK(cob_chain_has_id(table, units, unit_array_begin, row.query) == row.result);
     }
 }
 
 /// Checks that a cycle or a link outside the active pool ends the search.
 void check_chain_bounds() {
     PieceMachine table{};
-    table.unit = 1;
-    KingdomsUnit units[3]{};
-    units[0].chain = 2;
-    units[1].chain_next = 2;
-    units[2].slot_index = 17;
-    OA_CHECK(cob_chain_has_id(table, units, 17) == 0);
-    units[1].chain_next = 3;
-    OA_CHECK(cob_chain_has_id(table, std::span(units).first(2), 17) == 0);
+    table.unit = 2;
+    KingdomsUnit units[4]{};
+    units[1].chain = unit_array_begin + 2 * sizeof(KingdomsUnit);
+    units[2].chain_next = units[1].chain;
+    units[3].slot_index = 17;
+    OA_CHECK(cob_chain_has_id(table, units, unit_array_begin, 17) == 0);
+    units[2].chain_next = unit_array_begin + 3 * sizeof(KingdomsUnit);
+    OA_CHECK(cob_chain_has_id(table, std::span(units).first(3), unit_array_begin, 17) == 0);
     table.unit = 0;
-    OA_CHECK(cob_chain_has_id(table, units, 17) == 0);
+    OA_CHECK(cob_chain_has_id(table, units, unit_array_begin, 17) == 0);
 }
 
 } // namespace

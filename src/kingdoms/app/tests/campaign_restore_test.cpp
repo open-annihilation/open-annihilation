@@ -5,6 +5,7 @@
 #include "oa/kingdoms/platform/mission_settings.hpp"
 #include "oa/test/check.hpp"
 
+#include <algorithm>
 #include <array>
 #include <bit>
 #include <memory>
@@ -167,8 +168,15 @@ void check_limits() {
                                  .subspan(sample.first_change, sample.change_count);
         for (const auto& change : changes)
             expected.at(change.offset) = change.value;
+        // The original game holds a limit to 500. A match here can go up to the highest
+        // limit in Settings, so only that end of the range differs.
+        auto kept = std::bit_cast<KingdomsMatchSettings>(expected);
+        if (sample.value > OA_KINGDOMS_RELEASED_UNIT_MODULUS_MAX) {
+            OA_CHECK(kept.unit_modulus == OA_KINGDOMS_RELEASED_UNIT_MODULUS_MAX);
+            kept.unit_modulus = std::min(sample.value, OA_KINGDOMS_UNIT_MODULUS_MAX);
+        }
         platform::platform_favoriteunitsperplayer_near(settings, sample.value);
-        OA_CHECK(std::bit_cast<Bytes>(settings) == expected);
+        OA_CHECK(std::bit_cast<Bytes>(settings) == std::bit_cast<Bytes>(kept));
     }
 }
 
@@ -340,10 +348,28 @@ struct Load {
         sb::bank_destroy(&bank);
     }
 };
+
+/// The pool of a saved match opens with the limit it was saved with, whatever the room holds.
+void check_saved_limit() {
+    sb::Bank bank{};
+    OA_CHECK(sb::bank_reset(&bank));
+    KingdomsMatchSettings settings{};
+    settings.unit_modulus = 150;
+    app::take_saved_unit_limit(bank, settings);
+    OA_CHECK(settings.unit_modulus == 150);
+    sb::bank_open_account(&bank, "Summary");
+    for (const int32_t saved : {OA_KINGDOMS_UNIT_MODULUS_MAX, 501, 500, 20}) {
+        sb::bank_set_int(&bank, "maxunits", saved);
+        app::take_saved_unit_limit(bank, settings);
+        OA_CHECK(settings.unit_modulus == saved);
+    }
+    sb::bank_destroy(&bank);
+}
 } // namespace
 
 int main() {
     check_limits();
+    check_saved_limit();
     for (const auto& sample : restore_cases)
         for (bool with_terrain : {false, true})
             std::make_unique<Load>()->run(sample, with_terrain);

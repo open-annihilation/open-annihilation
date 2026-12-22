@@ -231,7 +231,9 @@ void UnitHost::drop_unit(int32_t slot) {
 
 uint32_t UnitHost::is_carrying_unit(uint32_t slot) {
     auto live = require(services_.model, "unit model")(services_.context, unit_.script_machine);
-    return pieces::cob_chain_has_id(live.object, unit_pool(world().grid), slot);
+    const auto& grid = world().grid;
+    const oa_ref32 begin = require(grid.game, "script match")->unit_array_begin;
+    return pieces::cob_chain_has_id(live.object, unit_pool(grid), begin, slot);
 }
 
 uint32_t UnitHost::carrier_unit_id() {

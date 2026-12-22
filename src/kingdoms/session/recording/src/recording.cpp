@@ -9,24 +9,36 @@
 #include "oa/kingdoms/session/recording/game_file.hpp"
 #include "oa/kingdoms/session/recording/recording_walk.hpp"
 
+#include "oa/formats/hpi.hpp"
+#include "oa/formats/tdf.hpp"
+#include "oa/kingdoms/data/defs_units.hpp"
 #include "oa/kingdoms/netgame/records.hpp"
 #include "oa/kingdoms/netgame/transport/condenser.hpp"
 #include "oa/kingdoms/netgame/transport/receive.hpp"
+#include "oa/kingdoms/sim/core/remote.hpp"
+#include "oa/kingdoms/sim/core/session.hpp"
+#include "oa/kingdoms/sim/map/footprint.hpp"
 #include "oa/netgame/match_records/shaped.hpp"
 #include "oa/netgame/transport/dplay/engine.hpp"
 #include "oa/netgame/transport/frame.hpp"
 #include "oa/netgame/transport/presence.hpp"
 #include "oa/netgame/transport/session.hpp"
+#include "oa/platform/files.hpp"
+#include "oa/platform/system.hpp"
 
 #include <algorithm>
+#include <bit>
+#include <cstdio>
 #include <cstdint>
 #include <cstring>
 #include <fstream>
 #include <iterator>
 #include <memory>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -44,7 +56,6 @@ constexpr char kClosed[] = "The recording has a message that does not open.";
 constexpr char kUnknown[] = "The recording has a record this game does not accept.";
 constexpr char kTail[] = "The recording has bytes after its last record.";
 constexpr char kDatagram[] = "The recording does not send back to the same bytes.";
-constexpr char kRecord[] = "A record does not write back to the same bytes.";
 constexpr int kSenders = 16;
 constexpr int kRosterSeats = 10;
 constexpr uint8_t kUnitState = 0x2c;
@@ -52,7 +63,255 @@ constexpr uint8_t kRoster = 0x1c;
 /// The most a recorded game may hold: many hours of the largest battles.
 constexpr std::size_t kGameFileLimit = std::size_t{512} << 20;
 
+namespace records = oa::kingdoms::netgame::records;
+namespace wire = records::wire;
+namespace defs = oa::kingdoms::data::defs_units;
+namespace state = sim::core::session;
+
+constexpr uint8_t kNames = 0x2d;
+constexpr uint8_t kSetup = 0x1e;
+constexpr uint8_t kCatalogueSeat = 1;
+constexpr unsigned kLevelBits = 4;
+constexpr unsigned kCarrierBits = 15;
+constexpr auto kFullStart = net::unit_state_header_bytes + sizeof(uint16_t);
+
+/// Holds the catalogue from the loading messages and one off-map unit for the codec.
+/// The catalogue and the writer share a local seat. No message leaves the reader.
+struct Rewrite {
+    KingdomsGame game{};
+    records::RecordSession delivery{game};
+    sim::core::units::MissionHeader mission{};
+    KingdomsNetPlayerSetup seats[OA_KINGDOMS_PLAYER_COUNT]{};
+    records::UnitNameExchange catalogue{delivery, mission, seats};
+    std::vector<records::UnitName> names;
+    defs::UnitSet balance{defs::UnitSet::standard};
+    std::vector<KingdomsUnitDef> definitions;
+    std::vector<KingdomsUnit> carriers;
+    sim::core::units::UnitEnv world{};
+    std::vector<uint8_t> bytes;
+    bool started{};
+    bool complete{true};
+
+    /// Collects broadcasts in memory and discards catalogue acknowledgements.
+    Rewrite() {
+        game.players[0].occupied = 1;
+        game.players[0].status = 1;
+        game.players[0].directplay_id = 1;
+        game.send_enable = OA_KINGDOMS_SEND_ENABLE;
+        delivery.queued = true;
+        delivery.hooks.context = this;
+        delivery.hooks.enqueue = [](void* ctx, uint32_t, std::span<const uint8_t> sent) {
+            static_cast<Rewrite*>(ctx)->bytes.assign(sent.begin(), sent.end());
+            return 1u;
+        };
+        delivery.hooks.directed = [](void*, uint32_t, uint32_t, std::span<const uint8_t>) {
+            return 0u;
+        };
+        catalogue.hooks.filter = [](void*, records::UnitNameList) {};
+        world.game = &game;
+        // An empty map keeps the unit off the grid. There is no motion clock or footprint.
+        world.map.game = &game;
+        world.footprint.stamp_class_grids = [](void*, KingdomsUnit&) {};
+        world.footprint.retarget_grid_link = [](void*, KingdomsUnit&, uint32_t) {};
+        world.footprint.note_motion_tick = [](void*, oa_ref32, uint32_t) {};
+    }
+};
+
+/// Collects the distinct names in the recording before the first full state.
+void note_catalogue(Rewrite& check, std::span<const uint8_t> record) {
+    if (check.started || !check.complete)
+        return;
+    if (record.front() == kSetup && record.size() == sizeof(wire::PlayerSetup)) {
+        wire::PlayerSetup setup{};
+        std::memcpy(&setup, record.data(), sizeof setup);
+        if (setup.info.host)
+            check.balance = (setup.info.flags_hi & OA_KINGDOMS_INFO_HI_CRUSADES)
+                                ? defs::UnitSet::crusades
+                                : defs::UnitSet::standard;
+    }
+    if (record.front() != kNames)
+        return;
+    // The checksum has a 16-bit count. Even a one-letter key needs a separator
+    // or a terminator. Reserve enough for the entire batch before appending it.
+    if (check.names.empty()) {
+        check.names.resize(UINT16_MAX);
+        check.catalogue.storage[kCatalogueSeat] = check.names;
+    }
+    const auto end = check.catalogue.list.names[kCatalogueSeat].names_end;
+    if (end + record.size() / 2 > check.names.size() ||
+        !records::net_accept_unit_name_list(check.catalogue, record, kCatalogueSeat))
+        check.complete = false;
+}
+
+/// Resolves the recorded type numbers in match order. Only the movement list
+/// needs map coordinates. Full states use the catalogue width and absolute positions.
+bool resolve_types(Rewrite& check) {
+    const auto& slots = check.catalogue.list.names[kCatalogueSeat];
+    const auto folder = oa::platform::environment_value("OA_KINGDOMS_GAME_DIR");
+    if (!check.complete || !slots.names_begin || !folder || folder->empty())
+        return false;
+    // Several recordings can share the installed tables, but never their type numbers.
+    static thread_local std::string loaded_folder;
+    static thread_local defs::UnitSet loaded_balance{};
+    static thread_local defs::UnitTable installed;
+    if (loaded_folder != *folder || loaded_balance != check.balance) {
+        loaded_folder.clear();
+        try {
+            oa::AssetStore store(oa::platform::path_from_utf8(*folder));
+            store.discover(oa::kingdoms_discovery_plan());
+            if (!defs::load_installed(store, check.balance, &installed, nullptr, nullptr))
+                return false;
+        } catch (const std::runtime_error&) {
+            return false;
+        }
+        loaded_folder = *folder;
+        loaded_balance = check.balance;
+    }
+    // Type zero is the empty slot.
+    check.definitions.emplace_back();
+    for (const auto& key : std::span(check.names).first(slots.names_end - slots.names_begin)) {
+        const auto* row = defs::find_by_unitname(&installed, key.text);
+        if (!row)
+            row = defs::find_by_stem(&installed, key.text);
+        if (!row)
+            return false;
+        check.definitions.push_back(row->def);
+    }
+    std::sort(
+        check.definitions.begin() + 1, check.definitions.end(), [](const auto& a, const auto& b) {
+            return oa::formats::tdf::compare_nocase(a.unitname, b.unitname) < 0;
+        }
+    );
+    check.game.type_id_bits = std::bit_width(static_cast<uint32_t>(check.definitions.size()));
+    check.world.defs = check.definitions.data();
+    check.world.def_count = static_cast<int32_t>(check.definitions.size());
+    return true;
+}
+
+/// Keeps fields that applying a state to a running match would consume.
+struct FullState {
+    Rewrite& check;
+    net::BitReader reader{};
+    KingdomsUnit unit{};
+    sim::movement::Motion motion{};
+    int32_t level{};
+    bool invalid{};
+    bool lost_carrier{};
+};
+
+/// Places the named type in the rotating slot before the codec updates it.
+/// A carried unit needs a live addressable carrier even in a sent-only file.
+uint32_t take_field(void* context, sim::core::remote::BitCursor&, int32_t width) {
+    auto& full = *static_cast<FullState*>(context);
+    auto& check = full.check;
+    const bool first = net::bit_reader_bits_consumed(&full.reader) == 0;
+    const auto value = net::bit_reader_read(&full.reader, static_cast<unsigned>(width));
+    if (first) {
+        if (value >= check.definitions.size()) {
+            full.invalid = true;
+            return 0;
+        }
+        if (value) {
+            full.unit.type_index = static_cast<uint16_t>(value);
+            full.unit.def = value;
+            full.unit.flags = OA_KINGDOMS_UNIT_ALIVE;
+            full.unit.motion = check.definitions[value].bmcode == 1;
+        }
+    } else if (width == kLevelBits) {
+        full.level = static_cast<int32_t>(value);
+    } else if (width == kCarrierBits) {
+        // A sender names slot zero for a carrier that has died, and the codec stops
+        // there. A stand-in carries the unit until the state is sent again.
+        full.lost_carrier = value == 0;
+        const auto slot = std::max(value, 1u);
+        if (check.carriers.size() <= slot) {
+            check.carriers.resize(slot + 1);
+            check.world.units = check.carriers.data();
+            check.world.unit_count = static_cast<int32_t>(check.carriers.size());
+        }
+        auto& carrier = check.carriers[slot];
+        carrier.flags = OA_KINGDOMS_UNIT_ALIVE;
+        carrier.slot_index = static_cast<uint16_t>(slot);
+        return slot;
+    }
+    return value;
+}
+
+/// Applies a plain state and sends the one-slot rotation through the match writer.
+void rewrite_state(Rewrite& check, const Record& record) {
+    FullState full{check};
+    const auto body = record.bytes.subspan(kFullStart);
+    net::bit_reader_init(&full.reader, body.data(), body.size());
+    sim::core::remote::BitCursor cursor{};
+    cursor.stream = &full;
+    cursor.single_bit = [](void* ctx) -> uint32_t {
+        auto& state = *static_cast<FullState*>(ctx);
+        const bool dying =
+            net::bit_reader_bits_consumed(&state.reader) == state.check.game.type_id_bits;
+        const bool bit = net::bit_reader_read_bit(&state.reader);
+        if (dying && bit)
+            state.unit.flags |= OA_KINGDOMS_UNIT_DYING;
+        return bit;
+    };
+    state::ApplyHooks apply{};
+    apply.context = &full;
+    apply.read_bits = take_field;
+    apply.read_signed_bits = [](void* ctx, sim::core::remote::BitCursor&, int32_t width) {
+        return static_cast<int32_t>(net::bit_reader_read_signed(
+            &static_cast<FullState*>(ctx)->reader, static_cast<unsigned>(width)
+        ));
+    };
+    apply.reparent = [](void* ctx, const state::CarryLink* link, uint32_t) {
+        auto& unit = static_cast<FullState*>(ctx)->unit;
+        unit.carrier = link->other;
+        unit.attach_piece = link->piece;
+    };
+    apply.motion_record = [](void* ctx, KingdomsUnit&) {
+        return &static_cast<FullState*>(ctx)->motion;
+    };
+    // The recording has no live scripts, callbacks or seat to notify.
+    apply.clear_script_word = [](void*, KingdomsUnit&) {};
+    apply.activity.context = &check.game;
+    apply.activity.player_from_ref = [](void* ctx, oa_ref32) {
+        return &static_cast<KingdomsGame*>(ctx)->players[kCatalogueSeat];
+    };
+    apply.activity.start_script = [](void*, uint32_t, const char*, int32_t, int32_t) {};
+    apply.activity.walk_callbacks = [](void*, KingdomsUnit&, int32_t) {};
+    auto& world = check.world;
+    state::sim_apply_full_unit_state(
+        world, cursor, full.unit, kLevelBits, world.map, world.footprint, apply
+    );
+    if (full.invalid || net::bit_reader_overrun(&full.reader))
+        return;
+    sim::movement::UnitLinks links{};
+    links.definition = &check.definitions[full.unit.type_index];
+    links.motion = &full.motion;
+    if (full.unit.carrier) {
+        auto& carrier = check.carriers[full.unit.carrier];
+        if (full.lost_carrier)
+            carrier.flags = 0;
+        links.carrier = &carrier;
+    }
+    records::UnitStateHooks hooks{};
+    hooks.context = &full;
+    hooks.veteran_level = [](void* ctx, const KingdomsUnit&) {
+        return static_cast<FullState*>(ctx)->level;
+    };
+    records::UnitStateCursors cursors{};
+    check.game.sim_tick = record.tick;
+    records::net_send_unit_state(
+        check.delivery,
+        cursors,
+        check.game.players[0],
+        {},
+        {&full.unit, &full.unit},
+        {&links, 1},
+        hooks
+    );
+}
+
 struct Walk {
+    std::unique_ptr<Rewrite> check = std::make_unique<Rewrite>();
     Read* read{};
     Frames* frames{};
     bool (*on_record)(void*, const Record&){};
@@ -145,44 +404,137 @@ void note_roster(Walk& walk, std::span<const uint8_t> record) {
     }
 }
 
-template <class Body>
-bool rewrite_body(std::span<const uint8_t> record) {
-    if (record.empty() || record[0] != Body::type || record.size() > 0xffffu)
-        return false;
-    const auto length = static_cast<uint16_t>(record.size());
-    Body body{};
-    const auto visit = [](auto& visitor, auto& fields) { shared::visit_fields(visitor, fields); };
-    if (shared::decode_shaped(record.data(), record.size(), Body::type, length, &body, visit) !=
-        net::WireError::ok)
-        return false;
-    std::vector<uint8_t> out(record.size());
-    std::size_t written = 0;
-    if (shared::encode_shaped(body, Body::type, length, out.data(), out.size(), &written, visit) !=
-        net::WireError::ok)
-        return false;
-    return written == record.size() && std::memcmp(out.data(), record.data(), record.size()) == 0;
+/// Visits a packed number through an aligned local in both directions.
+template <class Visitor, class T>
+T number(Visitor& visitor, T value) {
+    if constexpr (std::is_same_v<T, uint16_t>)
+        visitor.u16(value);
+    else if constexpr (std::is_same_v<T, int16_t>)
+        visitor.i16(value);
+    else {
+        static_assert(std::is_same_v<T, uint32_t>);
+        visitor.u32(value);
+    }
+    return value;
 }
 
-bool field_rewrite(std::span<const uint8_t> record) {
-    switch (record[0]) {
+/// Reads and writes a fixed body with the same field visitor and the match's length.
+template <class Body, class Visit>
+void rewrite_body(Rewrite& check, std::span<const uint8_t> record, Visit visit) {
+    const auto type = record.front();
+    constexpr auto layout = records::kingdoms_record_layout();
+    const auto length = layout.length[type];
+    Body body{};
+    if (shared::decode_shaped(record.data(), record.size(), type, length, &body, visit) !=
+        net::WireError::ok)
+        return;
+    check.bytes.resize(length);
+    if (shared::encode_shaped(body, type, length, check.bytes.data(), length, nullptr, visit) !=
+        net::WireError::ok)
+        check.bytes.clear();
+}
+
+/// Recreates the firing unit for the two records that the session sends directly.
+void rewrite_weapon(Rewrite& check, std::span<const uint8_t> record) {
+    KingdomsNetSession network{};
+    KingdomsPlayerInfo players[OA_KINGDOMS_PLAYER_RECORD_COUNT]{};
+    records::Session session{check.game, network, check.world, players, {}};
+    session.hooks.context = &check;
+    session.hooks.broadcast =
+        [](void* ctx, uint32_t id, std::span<const uint8_t> bytes, records::Delivery) {
+            return records::net_broadcast_record(static_cast<Rewrite*>(ctx)->delivery, id, bytes);
+        };
+    KingdomsUnit unit{};
+    unit.flags = OA_KINGDOMS_UNIT_ALIVE;
+    unit.seat = 1;
+    if (record.size() == sizeof(wire::AimMessage)) {
+        wire::AimMessage aim{};
+        std::memcpy(&aim, record.data(), sizeof aim);
+        unit.slot_index = net::load_u16(aim.unit);
+        records::net_send_aim(session, unit, aim.heading << 8, aim.pitch << 8, aim.slot);
+    } else if (record.size() == sizeof(wire::FireMessage)) {
+        wire::FireMessage fire{};
+        std::memcpy(&fire, record.data(), sizeof fire);
+        unit.slot_index = net::load_u16(fire.unit);
+        records::net_send_fire(session, unit, fire.slot);
+    }
+}
+
+/// Writes fixed messages using the pinned fields of the Kingdoms session.
+void field_rewrite(Rewrite& check, std::span<const uint8_t> record) {
+    const auto visit = [](auto& visitor, auto& fields) { shared::visit_fields(visitor, fields); };
+    switch (record.front()) {
+    case 0x07:
+        return rewrite_body<KingdomsCarryRecord>(check, record, [](auto& v, auto& r) {
+            v.bytes(r.child);
+            v.bytes(r.parent);
+            v.i8(r.piece);
+            v.u8(r.mode);
+        });
+    case 0x08:
+        return rewrite_body<sim::combat::HitRecord>(check, record, [](auto& v, auto& r) {
+            r.target = number(v, r.target);
+            r.source = number(v, r.source);
+            r.amount = number(v, r.amount);
+            v.u8(r.direction);
+            v.u8(r.kind);
+        });
+    case 0x09:
+        return rewrite_body<sim::core::pool::KillRecord>(check, record, [](auto& v, auto& r) {
+            r.slot = number(v, r.slot);
+            r.credit_word = number(v, r.credit_word);
+            r.killer_slot = number(v, r.killer_slot);
+            v.i8(r.severity);
+            v.u8(r.wreck);
+        });
+    case 0x0b:
+        return rewrite_body<sim::combat::ProjectileNotice>(check, record, [](auto& v, auto& r) {
+            r.x = number(v, r.x);
+            r.y = number(v, r.y);
+            r.z = number(v, r.z);
+            v.u8(r.aim_a);
+            v.u8(r.aim_b);
+            r.shooter = number(v, r.shooter);
+            r.target = number(v, r.target);
+            v.u8(r.weapon_index);
+        });
     case 0x0c:
-        return rewrite_body<shared::FeatureEvent<0x0c>>(record);
+        return rewrite_body<shared::FeatureEvent<0x0c>>(check, record, visit);
+    case 0x0d:
+        return rewrite_body<wire::TileDamage>(check, record, [](auto& v, auto& r) {
+            v.bytes(r.x);
+            v.bytes(r.z);
+            v.bytes(r.amount);
+            v.u8(r.kind);
+        });
     case 0x0e:
-        return rewrite_body<shared::CobStart<0x0e>>(record);
+        return rewrite_body<shared::CobStart<0x0e>>(check, record, visit);
+    case 0x0f:
+    case 0x10:
+        return rewrite_weapon(check, record);
+    case 0x11:
+        return rewrite_body<sim::orders::ActivityNotice>(check, record, [](auto& v, auto& r) {
+            r.slot = number(v, r.slot);
+            v.u8(r.activity);
+        });
     case 0x12:
-        return rewrite_body<shared::BuilderLink<0x12>>(record);
+        return rewrite_body<shared::BuilderLink<0x12>>(check, record, visit);
     case 0x16:
-        return rewrite_body<shared::PlayerValueRequest<0x16>>(record);
+        return rewrite_body<shared::PlayerValueRequest<0x16>>(check, record, visit);
     case 0x17:
-        return rewrite_body<shared::PlayerValueReply<0x17>>(record);
+        return rewrite_body<shared::PlayerValueReply<0x17>>(check, record, visit);
+    case 0x18:
+    case 0x25:
+        return rewrite_body<wire::PairMessage>(check, record, [](auto& v, auto& r) {
+            v.u8(r.first);
+            v.u8(r.second);
+        });
     case 0x19:
-        return rewrite_body<shared::Reject<0x19>>(record);
+        return rewrite_body<shared::Reject<0x19>>(check, record, visit);
     case 0x1a:
-        return rewrite_body<shared::DisconnectNotice<0x1a>>(record);
+        return rewrite_body<shared::DisconnectNotice<0x1a>>(check, record, visit);
     case 0x1f:
-        return rewrite_body<shared::MachineGroupRequest<0x1f>>(record);
-    default:
-        return false;
+        return rewrite_body<shared::MachineGroupRequest<0x1f>>(check, record, visit);
     }
 }
 
@@ -224,17 +576,36 @@ void note_record(Walk& walk, std::span<const uint8_t> record, uint32_t sequence)
     } else {
         yielded.tick = remembered_tick(walk, yielded.sender);
     }
-    if (owed_reason(type) == nullptr) {
-        if (field_rewrite(record)) {
-            ++read.rewritten;
-            ++read.rewritten_type[type];
-        } else {
-            ++read.mismatches;
-            fail(read, kRecord);
+    auto& check = *walk.check;
+    note_catalogue(check, record);
+    check.bytes.clear();
+    bool owed = owed_reason(type) != nullptr;
+    if (type == kUnitState) {
+        if (record.size() < kFullStart) {
+            owed = false;
+        } else if (net::load_u16(record.data() + net::unit_state_header_bytes) == UINT16_MAX) {
+            if (!check.started) {
+                check.started = true;
+                // The installed definitions are the base game's, not a mod's.
+                check.complete = read.mod.empty() && resolve_types(check);
+            }
+            owed = !check.complete;
+            if (!owed)
+                rewrite_state(check, yielded);
         }
-    } else {
+    } else if (!owed) {
+        field_rewrite(check, record);
+    }
+    yielded.rewritten = check.bytes;
+    if (owed) {
         ++read.owed;
         ++read.owed_type[type];
+    } else if (const auto problem = yielded.rewrite_problem(); !problem.empty()) {
+        ++read.mismatches;
+        fail(read, problem.c_str());
+    } else {
+        ++read.rewritten;
+        ++read.rewritten_type[type];
     }
     if (walk.on_record != nullptr && !walk.stop && !walk.on_record(walk.hook, yielded))
         walk.stop = true;
@@ -440,16 +811,43 @@ struct Frames::Pipe {
     }
 };
 
+std::string Record::rewrite_problem() const {
+    const auto [left, right] =
+        std::mismatch(bytes.begin(), bytes.end(), rewritten.begin(), rewritten.end());
+    if (left == bytes.end() && right == rewritten.end())
+        return {};
+    char message[128];
+    std::snprintf(
+        message,
+        sizeof message,
+        "Record 0x%02x in frame %u differs at byte offset %zu.",
+        static_cast<unsigned>(bytes.empty() ? rewritten.front() : bytes.front()),
+        static_cast<unsigned>(sequence),
+        static_cast<std::size_t>(left - bytes.begin())
+    );
+    return message;
+}
+
 const char* owed_reason(uint8_t type) noexcept {
     switch (type) {
+    case 0x07:
+    case 0x08:
+    case 0x09:
+    case 0x0b:
     case 0x0c:
+    case 0x0d:
     case 0x0e:
+    case 0x0f:
+    case 0x10:
+    case 0x11:
     case 0x12:
     case 0x16:
     case 0x17:
+    case 0x18:
     case 0x19:
     case 0x1a:
     case 0x1f:
+    case 0x25:
         return nullptr;
     case 0x02:
         return "the clock message is built from the tick and the clock, which the reader does not "
@@ -465,7 +863,7 @@ const char* owed_reason(uint8_t type) noexcept {
     case 0x1d:
         return "the reader stores the ack and drops the id, and nothing emits that ack";
     case 0x1e:
-        return "the setup writer emits a machine-group exchange, not this captured body";
+        return "the setup writer sends the current seat block only when its checksum changes";
     case 0x20:
         return "the group reply is built from a request the reader does not keep";
     case 0x24:
@@ -474,8 +872,8 @@ const char* owed_reason(uint8_t type) noexcept {
     case 0x26:
         return "the load writer uses progress and ready hooks, not the stored load state";
     case 0x2c:
-        return "a unit-state delta has no coordinate width, and a plain body does not write the "
-               "captured speed and build bytes";
+        return "movement deltas need navigator state, and plain states need the recorded catalogue "
+               "and the definitions of the game without a mod";
     case 0x2d:
         return "the name writer sends the next local batch, and the reader only appends names";
     default:

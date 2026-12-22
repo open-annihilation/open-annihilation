@@ -44,6 +44,14 @@ struct Sections {
 };
 } // namespace
 
+void take_saved_unit_limit(Bank& bank, KingdomsMatchSettings& settings) {
+    using namespace oa::data::save_bank;
+    if (bank_open_account(&bank, "Summary") && bank_has_field(&bank, "maxunits"))
+        platform::platform_favoriteunitsperplayer_near(
+            settings, bank_get_int(&bank, "maxunits", 0)
+        );
+}
+
 uint32_t campaign_load_session_state(Bank& bank, SessionRestore& match) {
     Sections sections{match, match.events.objects.game};
     oa::data::saves::restore_session(bank, sections);

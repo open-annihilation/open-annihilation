@@ -36,6 +36,20 @@ Target `oa-present-shader-packs`, namespace `oa::present::shader_packs`.
   draws with; `drawn_by_pack_shader` tells the planners to keep such a unit
   on its full path, as they keep a cloaked one.
 
+## Checking the interface
+
+Every build refuses token pasting (`##`) outside comments and names the
+source line. When the compiler is available, `load_shader_folder` also
+calls `check_unit_interface` before installing the shader. SPIRV-Cross
+reads the compiled declarations, including unused ones. Only the unit
+block, the scene sampler, the colour output and the two permitted fragment
+built-ins belong to this stage. A refusal names the unexpected resource.
+
+Full 3D checks the interface again when compiling for the device. It also
+checks the finished stage before producing Metal text or handing SPIR-V
+to the renderer. Only this stage may use the renderer's camera, atlas,
+sun mask, vertex inputs and sample masks.
+
 ## Who calls it
 
 - `oa-present-materials` reads a pack's shader folders into its lookup

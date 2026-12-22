@@ -61,6 +61,13 @@ struct Compiled {
 /// @return the text
 [[nodiscard]] std::string stage_text(const Shader& shader, std::string_view standard_stage);
 
+/// Checks the compiled fragment against the unit interface before installation.
+///
+/// @param shader the source checked against its manifest
+/// @param[out] error the source file and the compiler or resource error
+/// @return true when compilation succeeded and every resource belongs to the interface
+[[nodiscard]] bool check_unit_interface(const Shader& shader, std::string& error);
+
 /// Compiles a checked shader for both graphics interfaces: against the
 /// interface first, then inside the standard stage.
 ///

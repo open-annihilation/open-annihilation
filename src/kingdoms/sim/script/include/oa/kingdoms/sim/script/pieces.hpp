@@ -17,15 +17,20 @@ inline constexpr uint32_t shadow_bit = 3;
 
 /// Tests whether the unit bound to a piece table carries a given unit.
 ///
-/// Unit references are one plus the array index. Zero ends a chain. The
-/// shared walk stops after one visit per available slot even on a cycle.
+/// The machine holds a one-based slot. Carry links are relative to the
+/// start of the packed unit array. Zero ends a chain. The pool size limits
+/// the number of steps even if the links form a cycle.
 ///
 /// @param machine piece table bound to the script
 /// @param units match unit pool
+/// @param begin reference to slot zero in the unit array
 /// @param unit_id full script value to compare with each carried unit's slot index
 /// @return 1 for a match, 0 for a miss or a missing unit
 [[nodiscard]] uint32_t cob_chain_has_id(
-    const calls::PieceMachine& machine, std::span<const KingdomsUnit> units, uint32_t unit_id
+    const calls::PieceMachine& machine,
+    std::span<const KingdomsUnit> units,
+    oa_ref32 begin,
+    uint32_t unit_id
 ) noexcept;
 
 /// Lists the piece operations still missing from the shared script host.

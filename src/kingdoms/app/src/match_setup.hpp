@@ -89,6 +89,7 @@
 #include "oa/kingdoms/present/model/textures.hpp"
 #include "oa/kingdoms/ui/console/dialog.hpp"
 #include "oa/ui/engine_settings/escape.hpp"
+#include "oa/ui/engine_settings.hpp"
 #include "oa/kingdoms/ui/console/labels.hpp"
 #include "oa/kingdoms/ui/console/message_ring.hpp"
 #include "oa/kingdoms/ui/console/startup.hpp"
@@ -291,9 +292,18 @@ constexpr std::size_t occupied_seats = 2;
 constexpr int32_t scale = formats::tnt::layout::attribute_cell_pixels;
 
 constexpr uint32_t normal_clock_scale = 30;
-// Match storage covers the full range of the room's unit slider.
+// A match can be asked for every unit limit Settings offers.
 constexpr int32_t max_seat_units = OA_KINGDOMS_UNIT_MODULUS_MAX;
-constexpr std::size_t slot_count = pool::seat_windows * max_seat_units + 1;
+static_assert(max_seat_units == oa::ui::engine_settings::highest_unit_limit);
+
+/// The slots of a pool with this many units for each seat, the spare one included.
+constexpr std::size_t pool_slots(int32_t seat_units) {
+    return static_cast<std::size_t>(pool::seat_windows) * static_cast<std::size_t>(seat_units) + 1;
+}
+
+// The slots of the largest pool. The references a match gives its previews, models and
+// effects start past them, whatever the match's own limit is.
+constexpr std::size_t slot_count = pool_slots(max_seat_units);
 
 namespace palettes = formats::palette_sets;
 
@@ -525,11 +535,17 @@ struct Setup {
     scenario::mission_state::Mission& selected;
     scenario::ScriptSchema schema{.header = {skirmish_kind}};
     KingdomsMatchSettings rules{settings};
-    std::array<KingdomsUnit, slot_count> slots{};
-    std::array<uint16_t, pool::hot_unit_bytes * max_seat_units / sizeof(uint16_t)> hot{};
-    static constexpr auto plot_slots =
-        pool::hot_radar_bytes * max_seat_units / sizeof(sim::orders::PlotMark);
-    std::array<sim::orders::PlotMark, plot_slots> radar{};
+
+    /// Makes the storage that holds one entry for each unit slot, once the match's
+    /// unit limit is known and before anything takes a pointer into it.
+    ///
+    /// @param seat_units the units each seat may have
+    void size_pool(int32_t seat_units);
+
+    // Sized by size_pool, like every array below that is said to follow the pool.
+    std::vector<KingdomsUnit> slots{};
+    std::vector<uint16_t> hot{};
+    std::vector<sim::orders::PlotMark> radar{};
     data::defs_sides::SideTable sides{};
     data::defs_movement::MovementTable movement{};
     sim::movement::ClassPassability passability{};
@@ -631,9 +647,10 @@ struct Setup {
     present::model::ModelCache geometry{};
     // One model per live unit and animated feature. Unit slot zero is unused,
     // leaving one model available for the building under the pointer.
+    // The storage follows the pool; the count is the largest pool's.
     static constexpr auto model_count = slot_count + OA_KINGDOMS_FEATURE_ANIM_COUNT;
-    std::array<present::model::BuildSlot, model_count> build_slots{};
-    std::array<effects::EmitterSlot<effects::ParticleChain>, model_count> fires{};
+    std::vector<present::model::BuildSlot> build_slots{};
+    std::vector<effects::EmitterSlot<effects::ParticleChain>> fires{};
     std::vector<effects::ParticleNode<effects::DamageFlame>> fire_nodes{};
     effects::ParticleStore<effects::DamageFlame> fire_store{};
     std::array<sim::orders::BuildSquadTable, OA_KINGDOMS_PLAYER_COUNT> order_tables{};
@@ -666,24 +683,25 @@ struct Setup {
     sim::orders::IssueOrderHooks activity{};
     sim::movement::PathHooks goals{};
     ui::console::StatusTable labels{};
-    std::array<KingdomsUnit*, slot_count> candidates{};
+    std::vector<KingdomsUnit*> candidates{}; ///< follows the pool
     // One patrol scan at a time, at most one reference per unit in the ten seat windows.
     sim::orders::RepairTargetList repairs{};
     std::array<oa_ref32, sim::orders::k_repair_target_limit> repair_units{};
     sim::orders::OrderQueueEnv order_queue{};
     sim::orders::OrderPieceEnv pieces{&order_queue};
     std::array<KingdomsPlayerPool, OA_KINGDOMS_PLAYER_COUNT> pools{};
-    std::array<units::UnitMotion, slot_count + 1> motions{};
-    std::array<int32_t, slot_count + 1> free_motions{};
+    // The motions and their free list follow the pool.
+    std::vector<units::UnitMotion> motions{};
+    std::vector<int32_t> free_motions{};
     std::array<squads::SquadTable, OA_KINGDOMS_PLAYER_COUNT> squads{};
     std::array<squads::SquadLists, OA_KINGDOMS_PLAYER_COUNT> members{};
-    static constexpr size_t member_capacity = std::bit_ceil(static_cast<size_t>(max_seat_units));
-    std::array<oa_ref32, OA_KINGDOMS_PLAYER_COUNT * sim::orders::seat_squad_slots * member_capacity>
-        member_slots{};
-    std::array<sim::movement::Navigator, slot_count + 1> paths{};
-    std::array<sim::movement::RemotePath, slot_count + 1> remote_paths{};
-    std::array<sim::movement::LocalFlyer, slot_count + 1> local_flyers{};
-    std::array<sim::movement::RemoteFlyer, slot_count + 1> remote_flyers{};
+    // Each squad's room for a whole seat, and the four kinds of navigator, follow the pool.
+    size_t member_capacity{};
+    std::vector<oa_ref32> member_slots{};
+    std::vector<sim::movement::Navigator> paths{};
+    std::vector<sim::movement::RemotePath> remote_paths{};
+    std::vector<sim::movement::LocalFlyer> local_flyers{};
+    std::vector<sim::movement::RemoteFlyer> remote_flyers{};
 
     /// The flyer moved by another machine that a path reference names, or null.
     sim::movement::RemoteFlyer* remote_flight(oa_ref32 ref) {
@@ -697,15 +715,14 @@ struct Setup {
         sim::orders::goal_store_release(goal_store, token);
     }
 
-    // A single active order per unit, two temporary entries and reserved slot zero.
-    std::array<sim::orders::KingdomsOrder, slot_count + 3> nodes{};
-    std::array<uint8_t, slot_count + 3> used{};
-    sim::orders::OrderStore orders{nodes.data(), used.data(), static_cast<uint32_t>(nodes.size())};
-    std::array<uint8_t, (slot_count + 3) * sim::orders::goal_slot_bytes> goal_bytes{};
-    std::array<uint8_t, slot_count + 3> goal_used{};
-    sim::orders::GoalStore goal_store{
-        goal_bytes.data(), goal_used.data(), static_cast<uint32_t>(goal_used.size())
-    };
+    // A single active order per unit, two temporary entries and reserved slot zero, so
+    // the orders and their goals follow the pool. The two stores are views of them.
+    std::vector<sim::orders::KingdomsOrder> nodes{};
+    std::vector<uint8_t> used{};
+    sim::orders::OrderStore orders{};
+    std::vector<uint8_t> goal_bytes{};
+    std::vector<uint8_t> goal_used{};
+    sim::orders::GoalStore goal_store{};
 
     /// The bytes of a goal's slot.
     uint8_t* goal_slot(oa_ref32 token) { return goal_store.slot(token); }
@@ -830,8 +847,8 @@ struct Setup {
     effects::WorldSprites world_sprites{{1, sprite_nodes}, 1};
     effects::WorldEffects world_effects{game, explosions, runtime_seed};
     std::vector<present::core::PicturePoint> bolt_points{};
-    // A single map visit can return every occupied slot once.
-    std::array<const KingdomsUnit*, slot_count> bolt_targets{};
+    // A single map visit can return every occupied slot once, so this follows the pool.
+    std::vector<const KingdomsUnit*> bolt_targets{};
     tick::MatchClock clock{.runtime_seed = &runtime_seed, .command_line = ""};
     tick::TickHooks hooks{};
     sim::core::walk::WalkHooks walk{};
@@ -894,13 +911,11 @@ struct Setup {
     std::vector<formats::cob::CobProgram> images{};
     present::model::ModelScene scene{display};
     KingdomsSide feature_colours{};
-    std::array<MatchModel, model_count> models{};
+    std::vector<MatchModel> models{}; ///< follows the pool, as the build slots do
     std::array<std::optional<ModelSmoke>, OA_KINGDOMS_FEATURE_ANIM_COUNT> feature_smoke{};
     // A model keeps one spray for its life and a flying piece one for its
     // flight, so the sprays never outnumber the models and pieces together.
-    static constexpr auto spray_count =
-        model_count + static_cast<size_t>(sim::script::calls::flying_capacity);
-    std::array<std::unique_ptr<ModelSpray>, spray_count> sprays{};
+    std::vector<std::unique_ptr<ModelSpray>> sprays{};
     // Every spray's drawn points. Sprays are drawn one at a time.
     std::array<effects::ParticleVertex, ModelSpray::piece_capacity> spray_vertices{};
     std::array<sim::map::TerrainVertex, ModelSpray::piece_capacity> spray_points{};
@@ -918,9 +933,10 @@ struct Setup {
         KingdomsUnit* unit{};
     };
 
-    std::array<ScriptSound, slot_count> script_sounds{};
-    std::array<std::optional<sim::script::UnitHost>, slot_count> hosts{};
-    std::array<sim::script::UnitScriptSlot, slot_count> machines{};
+    // One script machine for each slot of the pool.
+    std::vector<ScriptSound> script_sounds{};
+    std::vector<std::optional<sim::script::UnitHost>> hosts{};
+    std::vector<sim::script::UnitScriptSlot> machines{};
     std::array<const char*, formats::cob::ParseLimits{}.max_scripts> names{};
     sim::script::UnitScripts scripts{};
     UnitSession unit_session{env, order_queue, squads, scripts};
@@ -938,8 +954,9 @@ struct Setup {
     ui::console::MatchCommands commands{delivery};
     ui::frontend::messages::ConsoleSettings console_settings{};
     ui::frontend::messages::ExtraGameSettings extra_settings{};
-    std::array<uint16_t, slot_count> ordinary{};
-    std::array<uint16_t, slot_count> gates{};
+    // Every unit a search can stand on; they follow the pool.
+    std::vector<uint16_t> ordinary{};
+    std::vector<uint16_t> gates{};
     ui::frontend::messages::InterfaceSettings options{};
     ui::frontend::messages::VisualSettings visual{
         .anti_alias = 1, .draw_shadows = 1, .shading = 1, .unit_redraw_pct = 101
@@ -1046,13 +1063,12 @@ struct MapPixel {
 /// fixed model slots, in the same byte order as the flying blocks.
 constexpr oa_ref32 flying_picture_base = 1 + Setup::model_count * sizeof(KingdomsModelObject);
 
-/// The flying pieces' pool starts at reference 1. A flying piece's model names the pool's
-/// preview unit as its owner, and its model reference lies in the pool's cache, which follows
-/// the pool. Every live unit, the building under the pointer and every live model stay below
-/// both, so a unit or model is never taken for a flying piece.
-constexpr oa_ref32 effect_pool_base = 1;
-static_assert(slot_count + 1 < effect_pool_base + offsetof(effects::EffectPool, preview));
-static_assert(Setup::model_count < effect_pool_base + sizeof(effects::EffectPool));
+/// The flying pieces' pool starts past every model reference. A flying piece's model names the
+/// pool's preview unit as its owner, and its model reference lies in the pool's cache, which
+/// follows the pool. Every live unit, the building under the pointer and every live model stay
+/// below both, so a unit or model is never taken for a flying piece.
+constexpr oa_ref32 effect_pool_base = 1 + Setup::model_count;
+static_assert(slot_count + 2 < effect_pool_base);
 
 enum class ConstructionKind { mobile, flying, flying_help, flying_repair, help, building, repair };
 
@@ -2424,7 +2440,7 @@ struct BattleGesture {
     orders::IssueOrderHooks issue{state.activity};
     orders::OrderSoundHooks sound{&state, play_map_sound};
     orders::DispatchHooks actions{};
-    std::array<KingdomsUnit*, slot_count> visible{};
+    std::vector<KingdomsUnit*> visible{std::vector<KingdomsUnit*>(state.slots.size())};
     std::array<KingdomsUnit*, max_seat_units> local{};
     orders::UnitList collected{visible.data(), 0, static_cast<int32_t>(visible.size())};
     orders::UnitList selected{local.data(), 0, max_seat_units};

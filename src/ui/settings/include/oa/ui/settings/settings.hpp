@@ -272,6 +272,14 @@ void bind_game_options(GameOptions options);
 /// The current game's settings and folder availability.
 [[nodiscard]] OpenRequest current_request() noexcept;
 
+/// Returns the settings in effect: the shell's, or the profile's without one.
+///
+/// @param inputs what a missing setting falls back to, the game's unit limits
+///     among them. The shell's settings were read with the same.
+/// @return the settings
+[[nodiscard]] engine_settings::EngineSettings
+current_settings(const engine_settings::Inputs& inputs);
+
 /// What the shell asks of the game's window.
 struct WindowChoice {
     /// The size --resolution names for this run; zero for none.

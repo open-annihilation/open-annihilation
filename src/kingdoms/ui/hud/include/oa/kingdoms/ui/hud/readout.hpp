@@ -20,11 +20,11 @@
 #include "oa/kingdoms/sim/orders/order_queue.hpp"
 #include "oa/kingdoms/ui/gui/text_handler.hpp"
 #include "oa/kingdoms/ui/hud/playfield.hpp"
+#include "oa/netgame/transport/condenser.hpp"
 
 #include <array>
 #include <cstdint>
 #include <span>
-#include <string_view>
 
 namespace oa::kingdoms::ui::hud {
 
@@ -86,10 +86,21 @@ void ui_hud_draw_percent_bar(const ReadoutRect& rect, int32_t percent, const Rea
 /// @return combined left, right, top and bottom mask for edges outside the screen
 [[nodiscard]] uint32_t ui_hud_clip_mask(int32_t x, int32_t y, int32_t max_x, int32_t max_y);
 
-/// Lists the readouts still waiting for implementation.
+/// Samples network traffic and draws the send and receive labels and bars.
 ///
-/// @return names of the pending readouts
-[[nodiscard]] std::span<const std::string_view> not_implemented_readout() noexcept;
+/// @param[in,out] stats match counters and the last sample in bytes per second
+/// @param view_height height of the battle view in pixels
+/// @param display time scale of the display clock
+/// @param clock current display time source
+/// @param hooks text and rectangle drawing services
+/// @quirk A half tenth of a kilobyte per second rounds up on both labels.
+void ui_hud_format_bandwidth(
+    oa::netgame::TrafficStats& stats,
+    int32_t view_height,
+    const media::video::DisplayTables& display,
+    const media::video::ClockHooks& clock,
+    const ReadoutHooks& hooks
+);
 
 /// Resolves the records the two probes follow. A missing service or record
 /// ends the program the first time the probe needs it.

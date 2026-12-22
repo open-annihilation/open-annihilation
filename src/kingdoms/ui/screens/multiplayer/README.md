@@ -45,7 +45,8 @@ name for the recording writer.
 
 The host can choose a map. Guests can inspect it. The room controls and
 Game Information use the same settings, from the match when available.
-The host's changes include line of sight, map rules and the unit limit.
+The host's changes include line of sight, map rules and the unit limit, which
+goes up to `Session::unit_ceiling`.
 A restricted seat cannot change them. The cheat switch stores the host's
 choice. The check mark and the match's apply and clear calls follow the
 mission's permission to use cheats. Game Information switches between

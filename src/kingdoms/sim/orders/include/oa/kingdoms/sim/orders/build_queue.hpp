@@ -31,10 +31,11 @@ inline constexpr int32_t strike_state = 5;
 
 /// Units gathered while a squad tick decides who is too hurt to keep building.
 ///
-/// A seat holds at most ten times the 500-unit modulus, which is the bound the
-/// builder squads already use for a list of units. An append past this ends
+/// The match holds at most the highest unit modulus for each of ten seats, which is
+/// the bound the builder squads already use for a list of units. An append past this ends
 /// the program and names `dropped_units`.
-inline constexpr int32_t k_dropped_unit_limit = 10 * 500;
+inline constexpr int32_t k_dropped_unit_limit =
+    OA_KINGDOMS_PLAYER_COUNT * OA_KINGDOMS_UNIT_MODULUS_MAX;
 
 /// Match records, reference lookups and calls into the computer player's seat
 /// and combat systems. A required binding that is missing ends the program.

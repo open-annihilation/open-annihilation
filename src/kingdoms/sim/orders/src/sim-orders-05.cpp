@@ -439,9 +439,11 @@ int32_t indexed_site(const MotionSiteLists& lists, int32_t site_id) {
     return entries[index].centre;
 }
 
+/// Units gathered into a routine's own array of `k_builder_unit_limit` pointers, of
+/// which only the first `count` are set.
 struct UnitStore {
-    KingdomsUnit* units[k_builder_unit_limit]{};
-    int32_t count = 0;
+    KingdomsUnit** units{};
+    int32_t count{};
 };
 
 void collect_ready(
@@ -734,7 +736,8 @@ void sim_take_squad_units(
     uint32_t& random_state,
     const BuilderTickHooks& hooks
 ) {
-    UnitStore store{};
+    KingdomsUnit* held[k_builder_unit_limit];
+    UnitStore store{held};
     collect_ready(store, state_of(self, hooks), category, false, hooks);
     while (store.count > 0 && count > 0) {
         const int32_t picked = draw(random_state, store.count);
@@ -767,7 +770,8 @@ void sim_stage_squad_units(
     if (other_id == 0) {
         return;
     }
-    UnitStore store{};
+    KingdomsUnit* held[k_builder_unit_limit];
+    UnitStore store{held};
     collect_ready(store, state, category, false, hooks);
     while (store.count > 0 && count > 0) {
         const int32_t picked = draw(random_state, store.count);
@@ -808,7 +812,8 @@ uint8_t sim_gather_build_candidates(
     const BuilderTickHooks& hooks
 ) {
     SquadState& state = state_of(self, hooks);
-    UnitStore store{};
+    KingdomsUnit* held[k_builder_unit_limit];
+    UnitStore store{held};
     collect_ready(store, state, 3, true, hooks);
     if (store.count == 0) {
         collect_ready(store, state, 2, true, hooks);

@@ -19,9 +19,11 @@ and Common Tweaks (`src/settings_dialog.cpp`). The Mods row is the only
 choice they hold. Everything else is the dialog's.
 
 `oa/ui/settings/profile.hpp` reads and writes the settings in the profile
-both games share. Each has one key. The engine limits and Developer's
-settings are each game's own, and Kingdoms keeps them under
-`open-annihilation.kingdoms.`, beside the folder of its mod.
+both games share. Each has one key, the unit limit among them. The path
+search limit, Enhanced Mode and Developer's settings are each game's own, and
+Kingdoms keeps them under `open-annihilation.kingdoms.`, beside the folder of
+its mod. `current_settings` returns the settings in effect to the running
+game. Its rooms read the unit limit from it.
 `move_old_kingdoms_settings` moves what earlier versions kept apart, and the
 shell calls it once as it starts. It also moves the size Kingdoms' own
 options page used to keep to the key both games share,

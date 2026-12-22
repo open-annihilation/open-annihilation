@@ -38,7 +38,10 @@ DIALOG_OVERVIEW = (378, 97, 128, 127)
 NETWORK_OVERVIEW = (378, 98, 128, 127)
 BAR = 224
 LEFT_ARROW, RIGHT_ARROW = click(421, BAR), click(566, BAR)
-THUMB = 466  # At 150 units.
+# The slider's thumb at 150 units, by the limit in Settings. None is the default, 1500.
+THUMBS = {None: 443, 800: 453, 500: 465}
+# The limit in Settings, which both games' rooms read.
+UNIT_LIMIT = "open-annihilation.unit-limit"
 
 
 def drag(start, *stops):
@@ -65,10 +68,10 @@ def room(command, name, *steps, **options):
     return pictures[0]
 
 
-def match(command, name, *steps):
+def match(command, name, *steps, **options):
     """Colours and teams by seat, units a side and the report of the match Play starts."""
     report = check(command, name, [None, PLAY_THE_MACHINE, *steps, PLAY], None,
-                   "Opened battlemenusingle.", "Skirmish battle at tick 1,")
+                   "Opened battlemenusingle.", "Skirmish battle at tick 1,", **options)
     seats = re.findall(r"^Player (\d+): .*, colour (\d+), team (\d+)", report, re.MULTILINE)
     units = re.search(r"^Unit pool: \d+ slots, (\d+) per seat", report, re.MULTILINE)
     require(seats and units, f"{name}: the match did not report its seats and unit pool\n{report}")
@@ -134,22 +137,26 @@ def pointer_over_sides(command, opened):
 
 def unit_limit(command):
     """Both ends by the thumb, single units by the arrows, and the match plays each."""
-    low, high = drag(THUMB, 440, 415), drag(THUMB, 500, 571)
+    low, high = drag(THUMBS[None], 430, 415), drag(THUMBS[None], 500, 571)
+    # Settings holds no limit in the first runs, so the slider ends at 1500.
     cases = {
-        "default": ([], 150),
-        "thumb to the left end": ([low], 20),
-        "left arrow at the end": ([low, LEFT_ARROW], 20),
-        "right arrow from the left end": ([low, RIGHT_ARROW], 21),
-        "thumb to the right end": ([high], 500),
-        "right arrow at the end": ([high, RIGHT_ARROW], 500),
-        "arrows there and back": ([RIGHT_ARROW, LEFT_ARROW], 150),
-        "left arrow from the right end": ([high, LEFT_ARROW], 499),
+        "default": ([], 150, None),
+        "thumb to the left end": ([low], 20, None),
+        "left arrow at the end": ([low, LEFT_ARROW], 20, None),
+        "right arrow from the left end": ([low, RIGHT_ARROW], 21, None),
+        "thumb to the right end": ([high], 1500, None),
+        "right arrow at the end": ([high, RIGHT_ARROW], 1500, None),
+        "arrows there and back": ([RIGHT_ARROW, LEFT_ARROW], 150, None),
+        "left arrow from the right end": ([high, LEFT_ARROW], 1499, None),
+        "right end at 800 in Settings": ([drag(THUMBS[800], 500, 571)], 800, 800),
+        "right end at 500 in Settings": ([drag(THUMBS[500], 500, 571)], 500, 500),
     }
     captions = {}
-    for name, (steps, limit) in cases.items():
-        _, units, report = match(command, name, *steps)
+    for name, (steps, limit, setting) in cases.items():
+        stored = {"preferences": {UNIT_LIMIT: setting}} if setting else {}
+        _, units, report = match(command, name, *steps, **stored)
         require(units == limit, f"{name}: the match allows {units} units, not {limit}\n{report}")
-        shown = box(room(command, f"{name} caption", *steps), UNITS_CAPTION)
+        shown = box(room(command, f"{name} caption", *steps, **stored), UNITS_CAPTION)
         require(captions.setdefault(limit, shown) == shown, f"{name}: {limit} is drawn two ways")
     require(len({tuple(shown) for shown in captions.values()}) == len(captions),
             "Two unit limits have the same caption")

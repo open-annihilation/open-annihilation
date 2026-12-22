@@ -18,9 +18,13 @@ namespace oa::ui::settings {
 ///
 /// @param hooks the shell's settings, if it supplies them
 /// @param profile the player's preferences; null for none
+/// @param inputs what a setting the profile does not hold falls back to
 /// @return the settings
-[[nodiscard]] engine_settings::EngineSettings
-active_settings(const SwitchHooks& hooks, const std::filesystem::path* profile);
+[[nodiscard]] engine_settings::EngineSettings active_settings(
+    const SwitchHooks& hooks,
+    const std::filesystem::path* profile,
+    const engine_settings::Inputs& inputs = {}
+);
 
 /// Returns what the window applies of the settings.
 ///

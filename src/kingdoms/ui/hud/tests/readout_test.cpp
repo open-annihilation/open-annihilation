@@ -6,7 +6,6 @@
 #include "oa/kingdoms/ui/hud/readout.hpp"
 
 #include "oa/test/check.hpp"
-#include "oa/ui/traffic_readout.hpp"
 
 #include <algorithm>
 #include <array>
@@ -931,7 +930,7 @@ void check_paths() {
     OA_CHECK(label == std::size(path_labels));
 }
 
-// Reference cases, generated: set njvhjjrnvj, 5 cases. Do not edit by hand.
+// Reference cases, generated: set mrhwwgkyyz, 10 cases. Do not edit by hand.
 enum TrafficBuffer : int8_t { traffic_view_data, traffic_screen };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -1102,6 +1101,136 @@ inline constexpr TrafficCase traffic_cases[] = {
      160u,
      46,
      12},
+    {{traffic_screen, 0},
+     480,
+     {traffic_view_data, 0},
+     23u,
+     34u,
+     23u,
+     34u,
+     500u,
+     1234u,
+     100u,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     true,
+     0u,
+     true,
+     0u,
+     true,
+     160u,
+     58,
+     10},
+    {{traffic_screen, 0},
+     480,
+     {traffic_view_data, 0},
+     521u,
+     536u,
+     23u,
+     34u,
+     0u,
+     0u,
+     100u,
+     false,
+     0,
+     false,
+     0,
+     true,
+     521u,
+     true,
+     536u,
+     true,
+     249u,
+     true,
+     251u,
+     true,
+     160u,
+     68,
+     12},
+    {{traffic_screen, 0},
+     480,
+     {traffic_view_data, 0},
+     2525u,
+     2532u,
+     23u,
+     34u,
+     0u,
+     0u,
+     100u,
+     false,
+     0,
+     false,
+     0,
+     true,
+     2525u,
+     true,
+     2532u,
+     true,
+     1251u,
+     true,
+     1249u,
+     true,
+     160u,
+     80,
+     12},
+    {{traffic_screen, 0},
+     480,
+     {traffic_view_data, 0},
+     5000u,
+     8000u,
+     23u,
+     34u,
+     4294967295u,
+     4294967250u,
+     100u,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     92,
+     12},
+    {{traffic_screen, 0},
+     480,
+     {traffic_view_data, 0},
+     1923u,
+     3934u,
+     23u,
+     34u,
+     0u,
+     0u,
+     100u,
+     false,
+     0,
+     false,
+     0,
+     true,
+     1923u,
+     true,
+     3934u,
+     true,
+     950u,
+     true,
+     1950u,
+     true,
+     160u,
+     104,
+     12},
 };
 
 enum TrafficCalled : uint8_t {
@@ -1183,94 +1312,157 @@ inline constexpr TrafficCall traffic_calls[] = {
     {traffic_calls_fill, 2, {{-2, 0}, {-1, 4294967295}}, {-1, 0}},
     {traffic_calls_manager, 0, {}, {-1, 65}},
     {traffic_calls_unlock, 1, {{-1, 65}}, {-1, 0}},
+    {traffic_calls_manager, 0, {}, {-1, 65}},
+    {traffic_calls_lock, 1, {{-1, 65}}, {-1, 17}},
+    {traffic_calls_measure, 4, {{-1, 4294967295}, {-2, 0}, {-2, 0}, {-3, 0}}, {-1, 0}},
+    {traffic_calls_tick, 0, {}, {-1, 160}},
+    {traffic_calls_text, 5, {{-1, 3}, {-1, 385}, {-2, 0}, {-1, 4294967295}, {-1, 512}}, {-1, 0}},
+    {traffic_calls_outline, 2, {{-2, 0}, {-1, 4294967295}}, {-1, 0}},
+    {traffic_calls_text, 5, {{-1, 3}, {-1, 407}, {-2, 0}, {-1, 4294967295}, {-1, 512}}, {-1, 0}},
+    {traffic_calls_outline, 2, {{-2, 0}, {-1, 4294967295}}, {-1, 0}},
+    {traffic_calls_manager, 0, {}, {-1, 65}},
+    {traffic_calls_unlock, 1, {{-1, 65}}, {-1, 0}},
+    {traffic_calls_manager, 0, {}, {-1, 65}},
+    {traffic_calls_lock, 1, {{-1, 65}}, {-1, 17}},
+    {traffic_calls_measure, 4, {{-1, 4294967295}, {-2, 0}, {-2, 0}, {-3, 0}}, {-1, 0}},
+    {traffic_calls_tick, 0, {}, {-1, 160}},
+    {traffic_calls_text, 5, {{-1, 3}, {-1, 385}, {-2, 0}, {-1, 4294967295}, {-1, 512}}, {-1, 0}},
+    {traffic_calls_outline, 2, {{-2, 0}, {-1, 4294967295}}, {-1, 0}},
+    {traffic_calls_fill, 2, {{-2, 0}, {-1, 4294967295}}, {-1, 0}},
+    {traffic_calls_text, 5, {{-1, 3}, {-1, 407}, {-2, 0}, {-1, 4294967295}, {-1, 512}}, {-1, 0}},
+    {traffic_calls_outline, 2, {{-2, 0}, {-1, 4294967295}}, {-1, 0}},
+    {traffic_calls_fill, 2, {{-2, 0}, {-1, 4294967295}}, {-1, 0}},
+    {traffic_calls_manager, 0, {}, {-1, 65}},
+    {traffic_calls_unlock, 1, {{-1, 65}}, {-1, 0}},
+    {traffic_calls_manager, 0, {}, {-1, 65}},
+    {traffic_calls_lock, 1, {{-1, 65}}, {-1, 17}},
+    {traffic_calls_measure, 4, {{-1, 4294967295}, {-2, 0}, {-2, 0}, {-3, 0}}, {-1, 0}},
+    {traffic_calls_tick, 0, {}, {-1, 160}},
+    {traffic_calls_text, 5, {{-1, 3}, {-1, 385}, {-2, 0}, {-1, 4294967295}, {-1, 512}}, {-1, 0}},
+    {traffic_calls_outline, 2, {{-2, 0}, {-1, 4294967295}}, {-1, 0}},
+    {traffic_calls_fill, 2, {{-2, 0}, {-1, 4294967295}}, {-1, 0}},
+    {traffic_calls_text, 5, {{-1, 3}, {-1, 407}, {-2, 0}, {-1, 4294967295}, {-1, 512}}, {-1, 0}},
+    {traffic_calls_outline, 2, {{-2, 0}, {-1, 4294967295}}, {-1, 0}},
+    {traffic_calls_fill, 2, {{-2, 0}, {-1, 4294967295}}, {-1, 0}},
+    {traffic_calls_manager, 0, {}, {-1, 65}},
+    {traffic_calls_unlock, 1, {{-1, 65}}, {-1, 0}},
+    {traffic_calls_manager, 0, {}, {-1, 65}},
+    {traffic_calls_lock, 1, {{-1, 65}}, {-1, 17}},
+    {traffic_calls_measure, 4, {{-1, 4294967295}, {-2, 0}, {-2, 0}, {-3, 0}}, {-1, 0}},
+    {traffic_calls_tick, 0, {}, {-1, 100}},
+    {traffic_calls_text, 5, {{-1, 3}, {-1, 385}, {-2, 0}, {-1, 4294967295}, {-1, 512}}, {-1, 0}},
+    {traffic_calls_outline, 2, {{-2, 0}, {-1, 4294967295}}, {-1, 0}},
+    {traffic_calls_fill, 2, {{-2, 0}, {-1, 4294967295}}, {-1, 0}},
+    {traffic_calls_text, 5, {{-1, 3}, {-1, 407}, {-2, 0}, {-1, 4294967295}, {-1, 512}}, {-1, 0}},
+    {traffic_calls_outline, 2, {{-2, 0}, {-1, 4294967295}}, {-1, 0}},
+    {traffic_calls_fill, 2, {{-2, 0}, {-1, 4294967295}}, {-1, 0}},
+    {traffic_calls_manager, 0, {}, {-1, 65}},
+    {traffic_calls_unlock, 1, {{-1, 65}}, {-1, 0}},
+    {traffic_calls_manager, 0, {}, {-1, 65}},
+    {traffic_calls_lock, 1, {{-1, 65}}, {-1, 17}},
+    {traffic_calls_measure, 4, {{-1, 4294967295}, {-2, 0}, {-2, 0}, {-3, 0}}, {-1, 0}},
+    {traffic_calls_tick, 0, {}, {-1, 160}},
+    {traffic_calls_text, 5, {{-1, 3}, {-1, 385}, {-2, 0}, {-1, 4294967295}, {-1, 512}}, {-1, 0}},
+    {traffic_calls_outline, 2, {{-2, 0}, {-1, 4294967295}}, {-1, 0}},
+    {traffic_calls_fill, 2, {{-2, 0}, {-1, 4294967295}}, {-1, 0}},
+    {traffic_calls_text, 5, {{-1, 3}, {-1, 407}, {-2, 0}, {-1, 4294967295}, {-1, 512}}, {-1, 0}},
+    {traffic_calls_outline, 2, {{-2, 0}, {-1, 4294967295}}, {-1, 0}},
+    {traffic_calls_fill, 2, {{-2, 0}, {-1, 4294967295}}, {-1, 0}},
+    {traffic_calls_manager, 0, {}, {-1, 65}},
+    {traffic_calls_unlock, 1, {{-1, 65}}, {-1, 0}},
 };
-// End of reference cases njvhjjrnvj.
+// End of reference cases mrhwwgkyyz.
 
 constexpr std::string_view traffic_labels[] = {
-    "Send - 0.1 K/s",
-    "Receive - 2.8 K/s",
-    "Send - 6.1 K/s",
-    "Receive - 0.8 K/s",
-    "Send - 0.1 K/s",
-    "Receive - 71582.8 K/s",
-    "Send - 2.8 K/s",
-    "Receive - 5.6 K/s",
-    "Send - 0.3 K/s",
-    "Receive - 1.3 K/s",
+    "Send - 0.1 K/s",       "Receive - 2.8 K/s",       "Send - 6.1 K/s", "Receive - 0.8 K/s",
+    "Send - 0.1 K/s",       "Receive - 71582.8 K/s",   "Send - 2.8 K/s", "Receive - 5.6 K/s",
+    "Send - 0.3 K/s",       "Receive - 1.3 K/s",       "Send - 0.0 K/s", "Receive - 0.0 K/s",
+    "Send - 0.2 K/s",       "Receive - 0.3 K/s",       "Send - 1.3 K/s", "Receive - 1.2 K/s",
+    "Send - 4294967.3 K/s", "Receive - 4294967.3 K/s", "Send - 1.0 K/s", "Receive - 2.0 K/s",
 };
 constexpr ReadoutRect traffic_boxes[] = {
-    {3, 398, 67, 406},
-    {3, 420, 67, 428},
-    {3, 420, 35, 428},
-    {3, 518, 67, 526},
-    {3, 518, 67, 526},
-    {3, 540, 67, 548},
-    {3, 540, 11, 548},
-    {3, 910, 67, 918},
-    {3, 932, 67, 940},
-    {3, 932, 67, 940},
-    {3, 374, 67, 382},
-    {3, 374, 35, 382},
-    {3, 396, 67, 404},
-    {3, 396, 67, 404},
-    {3, 398, 67, 406},
-    {3, 398, 5, 406},
-    {3, 420, 67, 428},
-    {3, 420, 17, 428},
+    {3, 398, 67, 406}, {3, 420, 67, 428}, {3, 420, 35, 428}, {3, 518, 67, 526}, {3, 518, 67, 526},
+    {3, 540, 67, 548}, {3, 540, 11, 548}, {3, 910, 67, 918}, {3, 932, 67, 940}, {3, 932, 67, 940},
+    {3, 374, 67, 382}, {3, 374, 35, 382}, {3, 396, 67, 404}, {3, 396, 67, 404}, {3, 398, 67, 406},
+    {3, 398, 5, 406},  {3, 420, 67, 428}, {3, 420, 17, 428}, {3, 398, 67, 406}, {3, 420, 67, 428},
+    {3, 398, 67, 406}, {3, 398, 5, 406},  {3, 420, 67, 428}, {3, 420, 5, 428},  {3, 398, 67, 406},
+    {3, 398, 17, 406}, {3, 420, 67, 428}, {3, 420, 17, 428}, {3, 398, 67, 406}, {3, 398, 67, 406},
+    {3, 420, 67, 428}, {3, 420, 67, 428}, {3, 398, 67, 406}, {3, 398, 13, 406}, {3, 420, 67, 428},
+    {3, 420, 24, 428},
 };
 
 struct TrafficCanvas {
+    PanelFonts service{};
     std::vector<std::string> labels{};
     std::vector<std::pair<int, int>> points{};
+    std::vector<size_t> boxes_before_label{};
     std::vector<ReadoutRect> boxes{};
+    uint32_t tick{};
     size_t measurements{};
+    size_t samples{};
+
+    static TrafficCanvas& get(void* ctx) { return *static_cast<TrafficCanvas*>(ctx); }
+
+    int32_t measure(int32_t) {
+        OA_CHECK(samples == 0);
+        ++measurements;
+        return 13;
+    }
 };
 
 void check_traffic() {
-    namespace traffic = oa::ui::traffic_readout;
-    constexpr traffic::Counters fields = {{0}, {4}, {8}, {12}, {16}, {20}, {24}};
     size_t label = 0, box = 0;
     for (const auto& c : traffic_cases) {
-        TrafficCanvas canvas{};
-        traffic::Canvas painter{};
-        painter.user = &canvas;
-        painter.font_height = [](void* ctx) {
-            ++static_cast<TrafficCanvas*>(ctx)->measurements;
-            return 13;
-        };
-        painter.text = [](void* ctx, int x, int y, const char* s, uint32_t colour) {
-            auto& p = *static_cast<TrafficCanvas*>(ctx);
-            OA_CHECK(colour == 0xffffffff);
-            p.labels.emplace_back(s);
-            p.points.emplace_back(x, y);
-        };
-        painter.fill = [](void* ctx, int x, int y, int w, int h, uint32_t colour) {
-            OA_CHECK(colour == 0xffffffff);
-            static_cast<TrafficCanvas*>(ctx)->boxes.push_back({x, y, x + w - 1, y + h - 1});
-        };
-        uint32_t sample[] = {
-            c.sent,
-            c.received,
-            c.sent_sample,
-            c.received_sample,
-            c.send_rate,
-            c.receive_rate,
-            c.last_tick
-        };
         const auto calls = std::span{traffic_calls}.subspan(c.first_call, c.call_count);
-        const auto tick = static_cast<uint32_t>(calls[3].result.offset);
-        const traffic::Place place{0, c.screen_height, 3, 95, 1};
-        traffic::draw_rates(
-            reinterpret_cast<uint8_t*>(sample),
-            sizeof sample,
-            fields,
-            tick,
-            place,
-            painter,
-            0xffffffff,
-            0xffffffff
-        );
-        OA_CHECK(canvas.measurements == 1);
+        TrafficCanvas canvas{};
+        canvas.service.installed = true;
+        canvas.tick = static_cast<uint32_t>(calls[3].result.offset);
+        media::video::DisplayTables display{};
+        display.time_scale = 1000;
+        media::video::ClockHooks clock{};
+        clock.context = &canvas;
+        clock.seconds = [](void* ctx) {
+            auto& p = TrafficCanvas::get(ctx);
+            OA_CHECK(p.service.locked && p.measurements == 1);
+            ++p.samples;
+            return static_cast<double>(p.tick) / 1000.0;
+        };
+        ReadoutHooks painter{};
+        painter.context = &canvas;
+        painter.lock = [](void* ctx) {
+            auto& p = TrafficCanvas::get(ctx);
+            return p.service.acquire(p);
+        };
+        painter.unlock = [](void* ctx) { TrafficCanvas::get(ctx).service.release(); };
+        painter.text =
+            [](void* ctx, int32_t x, int32_t y, const char* s, uint32_t colour, uint32_t flags) {
+                auto& p = TrafficCanvas::get(ctx);
+                OA_CHECK(p.service.locked && p.samples == 1);
+                OA_CHECK(colour == 0xffffffff && flags == 512);
+                p.labels.emplace_back(s);
+                p.points.emplace_back(x, y);
+                p.boxes_before_label.push_back(p.boxes.size());
+            };
+        painter.fill = [](void* ctx, const ReadoutRect& rect, uint32_t colour) {
+            auto& p = TrafficCanvas::get(ctx);
+            OA_CHECK(p.service.locked && colour == 0xffffffff);
+            p.boxes.push_back(rect);
+        };
+        oa::netgame::TrafficStats stats{};
+        stats.sent_bytes = c.sent;
+        stats.received_bytes = c.received;
+        stats.rates = {c.last_tick, c.sent_sample, c.received_sample, c.send_rate, c.receive_rate};
+        ui_hud_format_bandwidth(stats, c.screen_height, display, clock, painter);
+        OA_CHECK(!canvas.service.locked && canvas.measurements == 1 && canvas.samples == 1);
+        const uint32_t sample[] = {
+            stats.sent_bytes,
+            stats.received_bytes,
+            stats.rates.sampled_sent_bytes,
+            stats.rates.sampled_received_bytes,
+            stats.rates.send_rate,
+            stats.rates.receive_rate,
+            stats.rates.sample_time
+        };
         const uint32_t expected[] = {
             c.sent,
             c.received,
@@ -1288,16 +1480,8 @@ void check_traffic() {
                 if (row < canvas.labels.size()) {
                     OA_CHECK(canvas.points[row].first == call.arguments[0].offset);
                     OA_CHECK(canvas.points[row].second == call.arguments[1].offset);
-                    const auto& actual = canvas.labels[row];
-                    const auto wanted = traffic_labels[label];
-                    // At an exact half tenth the shared labels can round to even.
-                    // Kingdoms always rounds these two ties up.
-                    if (wanted == "Send - 0.3 K/s")
-                        OA_CHECK(actual == "Send - 0.2 K/s" || actual == wanted);
-                    else if (wanted == "Receive - 1.3 K/s")
-                        OA_CHECK(actual == "Receive - 1.2 K/s" || actual == wanted);
-                    else
-                        OA_CHECK(actual == wanted);
+                    OA_CHECK(canvas.boxes_before_label[row] == rectangle);
+                    OA_CHECK(canvas.labels[row] == traffic_labels[label]);
                 }
                 ++label;
                 ++row;
@@ -1322,6 +1506,7 @@ void check_traffic() {
         }
         OA_CHECK(row == canvas.labels.size() && rectangle == canvas.boxes.size());
     }
+    OA_CHECK(label == std::size(traffic_labels) && box == std::size(traffic_boxes));
 }
 
 // Reference cases, generated: set sjrxktjvgn, 17 cases. Do not edit by hand.
@@ -3927,8 +4112,6 @@ void check_drag() {
 } // namespace
 
 int main() {
-    OA_CHECK(not_implemented_readout().size() == 1);
-    OA_CHECK(not_implemented_readout().front() == "ui_hud_format_bandwidth");
     check_clip();
     check_meter();
     check_paths();

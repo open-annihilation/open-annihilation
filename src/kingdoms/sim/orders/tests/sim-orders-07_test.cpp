@@ -4855,8 +4855,8 @@ void fill_list(uint32_t count) {
     };
     uint32_t seed = 1;
     sim_tick_vtol_squad(x.slots[22], game, seed, x.hooks);
-    OA_CHECK(x.own_reads == 5000);
-    OA_CHECK(x.assignments == 5000);
+    OA_CHECK(x.own_reads == 15000);
+    OA_CHECK(x.assignments == 15000);
     OA_CHECK(x.changes == 1);
 }
 
@@ -4895,9 +4895,9 @@ void check_exit(Action action, const char* message) {
 
 void run() {
 #ifdef _WIN32
-    fill_list(5000);
+    fill_list(15000);
 #else
-    check_exit([] { fill_list(5000); }, nullptr);
+    check_exit([] { fill_list(15000); }, nullptr);
     // A partial unit window or pool cannot resolve the cursor or saved unit.
     check_exit(
         [] {
@@ -4985,7 +4985,7 @@ void run() {
         },
         "not implemented: unit_owner\n"
     );
-    check_exit([] { fill_list(5001); }, "list full: dropped_units\n");
+    check_exit([] { fill_list(15001); }, "list full: dropped_units\n");
 #endif
 }
 } // namespace limits

@@ -29,9 +29,10 @@ inline constexpr int32_t k_seat_count = 10;
 /// Most unit pointers one gather holds.
 ///
 /// The pool is `units_per_player` slots for each of the ten seats, plus the spare slot.
-/// `units_per_player` is at most the 500-unit modulus, so a list stops at 5001. A full list
-/// ends the program and names the list.
-inline constexpr int32_t k_nearby_unit_limit = 10 * 500 + 1;
+/// `units_per_player` is at most `OA_KINGDOMS_UNIT_MODULUS_MAX`, so a list never needs more
+/// than that pool. A full list ends the program and names the list.
+inline constexpr int32_t k_nearby_unit_limit =
+    OA_KINGDOMS_PLAYER_COUNT * OA_KINGDOMS_UNIT_MODULUS_MAX + 1;
 
 /// World position. x, then height, then z, each in 16.16.
 using WorldPoint = oa::kingdoms::sim::map::CellPoint;

@@ -19,6 +19,7 @@
 #include <glslang/Public/resource_limits_c.h>
 #include <spirv_cross/spirv_cross_c.h>
 
+#include <array>
 #include <memory>
 #include <mutex>
 #endif
@@ -188,17 +189,137 @@ bool to_spirv(
     return true;
 }
 
-/// Writes SPIR-V as Metal shading language 2.1, each resource at its
-/// binding's index.
-bool to_msl(
+/// Matches a resource to the declarations ahead of the pack source. The
+/// renderer adds its own inputs only in the second compilation.
+bool stage_resource(
+    spvc_compiler compiler,
+    spvc_resource_type kind,
+    const spvc_reflected_resource& resource,
+    bool renderer
+) {
+    const std::string_view name = resource.name;
+    const auto matches = [&](SpvDecoration decoration, unsigned value) {
+        return spvc_compiler_has_decoration(compiler, resource.id, decoration) &&
+               spvc_compiler_get_decoration(compiler, resource.id, decoration) == value;
+    };
+    constexpr unsigned sampler_set = 2;
+    constexpr unsigned uniform_set = 3;
+    constexpr std::array<std::string_view, 9> inputs{
+        "in_uv",
+        "in_attenuation",
+        "in_emission",
+        "in_terrain",
+        "in_terrain_fog",
+        "in_world",
+        "in_modulation",
+        "in_model_flags",
+        "in_water_art"
+    };
+    constexpr std::array<std::string_view, scene_sampler_binding> samplers{
+        "atlas_nearest", "atlas_linear", "sun_mask"
+    };
+    switch (kind) {
+    case SPVC_RESOURCE_TYPE_STAGE_OUTPUT:
+        return name == (renderer ? "out_colour" : "oa_checked_colour") &&
+               matches(SpvDecorationLocation, 0);
+    case SPVC_RESOURCE_TYPE_STAGE_INPUT:
+        if (renderer)
+            for (unsigned i = 0; i < inputs.size(); ++i)
+                if (name == inputs[i] && matches(SpvDecorationLocation, i))
+                    return true;
+        return false;
+    case SPVC_RESOURCE_TYPE_UNIFORM_BUFFER:
+        return matches(SpvDecorationDescriptorSet, uniform_set) &&
+               ((name == "OaUnit" && matches(SpvDecorationBinding, unit_block_binding)) ||
+                (renderer && name == "Camera" && matches(SpvDecorationBinding, 0)));
+    case SPVC_RESOURCE_TYPE_SAMPLED_IMAGE:
+        if (!matches(SpvDecorationDescriptorSet, sampler_set))
+            return false;
+        if (renderer)
+            for (unsigned i = 0; i < samplers.size(); ++i)
+                if (name == samplers[i] && matches(SpvDecorationBinding, i))
+                    return true;
+        return name == "oa_scene" && matches(SpvDecorationBinding, scene_sampler_binding);
+    default:
+        return false;
+    }
+}
+
+/// Checks all declarations, even those the shader does not use.
+bool check_resources(
+    spvc_compiler compiler, bool renderer, std::string_view source, std::string& error
+) {
+    spvc_resources resources = nullptr;
+    const auto failed = [&] {
+        error = std::string(source) + ": cannot read the shader's resources";
+        return false;
+    };
+    const auto refuse = [&](const char* name) {
+        error =
+            std::string(source) + ": resource '" + name + "' is outside the unit shader interface";
+        return false;
+    };
+    if (spvc_compiler_create_shader_resources(compiler, &resources) != SPVC_SUCCESS)
+        return failed();
+    for (auto kind :
+         {SPVC_RESOURCE_TYPE_UNIFORM_BUFFER,
+          SPVC_RESOURCE_TYPE_STORAGE_BUFFER,
+          SPVC_RESOURCE_TYPE_STAGE_INPUT,
+          SPVC_RESOURCE_TYPE_STAGE_OUTPUT,
+          SPVC_RESOURCE_TYPE_SUBPASS_INPUT,
+          SPVC_RESOURCE_TYPE_STORAGE_IMAGE,
+          SPVC_RESOURCE_TYPE_SAMPLED_IMAGE,
+          SPVC_RESOURCE_TYPE_ATOMIC_COUNTER,
+          SPVC_RESOURCE_TYPE_PUSH_CONSTANT,
+          SPVC_RESOURCE_TYPE_SEPARATE_IMAGE,
+          SPVC_RESOURCE_TYPE_SEPARATE_SAMPLERS,
+          SPVC_RESOURCE_TYPE_ACCELERATION_STRUCTURE}) {
+        const spvc_reflected_resource* list = nullptr;
+        std::size_t count = 0;
+        if (spvc_resources_get_resource_list_for_type(resources, kind, &list, &count) !=
+            SPVC_SUCCESS)
+            return failed();
+        for (std::size_t i = 0; i < count; ++i)
+            if (!stage_resource(compiler, kind, list[i], renderer))
+                return refuse(list[i].name);
+    }
+    for (auto kind :
+         {SPVC_BUILTIN_RESOURCE_TYPE_STAGE_INPUT, SPVC_BUILTIN_RESOURCE_TYPE_STAGE_OUTPUT}) {
+        const spvc_reflected_builtin_resource* list = nullptr;
+        std::size_t count = 0;
+        if (spvc_resources_get_builtin_resource_list_for_type(resources, kind, &list, &count) !=
+            SPVC_SUCCESS)
+            return failed();
+        for (std::size_t i = 0; i < count; ++i) {
+            const auto builtin = list[i].builtin;
+            if (kind == SPVC_BUILTIN_RESOURCE_TYPE_STAGE_INPUT &&
+                (builtin == SpvBuiltInFragCoord || builtin == SpvBuiltInFrontFacing))
+                continue;
+            if (renderer && builtin == SpvBuiltInSampleMask)
+                continue;
+            return refuse(list[i].resource.name);
+        }
+    }
+    const spvc_specialization_constant* constants = nullptr;
+    std::size_t count = 0;
+    if (spvc_compiler_get_specialization_constants(compiler, &constants, &count) != SPVC_SUCCESS)
+        return failed();
+    if (count != 0)
+        return refuse(spvc_compiler_get_name(compiler, constants[0].id));
+    return true;
+}
+
+/// Reflects the isolated interface or the renderer stage. Only the latter
+/// needs Metal text, made with the same compiler that checked its bindings.
+bool inspect_spirv(
     const std::vector<uint32_t>& words,
     std::string_view source,
-    std::string& msl,
+    std::string* msl,
     std::string& error
 ) {
     spvc_context context = nullptr;
     if (spvc_context_create(&context) != SPVC_SUCCESS) {
-        error = std::string(source) + ": the Metal writer could not start";
+        error = std::string(source) + ": SPIRV-Cross could not start";
         return false;
     }
     const std::unique_ptr<spvc_context_s, void (*)(spvc_context)> held(
@@ -206,32 +327,41 @@ bool to_msl(
     );
     spvc_parsed_ir parsed = nullptr;
     spvc_compiler compiler = nullptr;
+    const auto backend = msl ? SPVC_BACKEND_MSL : SPVC_BACKEND_NONE;
+    if (spvc_context_parse_spirv(context, words.data(), words.size(), &parsed) != SPVC_SUCCESS ||
+        spvc_context_create_compiler(
+            context, backend, parsed, SPVC_CAPTURE_MODE_TAKE_OWNERSHIP, &compiler
+        ) != SPVC_SUCCESS) {
+        error = std::string(source) +
+                ": cannot read SPIR-V: " + spvc_context_get_last_error_string(context);
+        return false;
+    }
+    if (!check_resources(compiler, msl != nullptr, source, error))
+        return false;
+    if (!msl)
+        return true;
     spvc_compiler_options options = nullptr;
     const char* written = nullptr;
     constexpr unsigned msl_major = 2;
     constexpr unsigned msl_minor = 1;
-    const bool made =
-        spvc_context_parse_spirv(context, words.data(), words.size(), &parsed) == SPVC_SUCCESS &&
-        spvc_context_create_compiler(
-            context, SPVC_BACKEND_MSL, parsed, SPVC_CAPTURE_MODE_TAKE_OWNERSHIP, &compiler
-        ) == SPVC_SUCCESS &&
-        spvc_compiler_create_compiler_options(compiler, &options) == SPVC_SUCCESS &&
-        spvc_compiler_options_set_uint(
-            options,
-            SPVC_COMPILER_OPTION_MSL_VERSION,
-            SPVC_MAKE_MSL_VERSION(msl_major, msl_minor, 0)
-        ) == SPVC_SUCCESS &&
-        spvc_compiler_options_set_bool(
-            options, SPVC_COMPILER_OPTION_MSL_ENABLE_DECORATION_BINDING, SPVC_TRUE
-        ) == SPVC_SUCCESS &&
-        spvc_compiler_install_compiler_options(compiler, options) == SPVC_SUCCESS &&
-        spvc_compiler_compile(compiler, &written) == SPVC_SUCCESS && written != nullptr;
+    const bool made = spvc_compiler_create_compiler_options(compiler, &options) == SPVC_SUCCESS &&
+                      spvc_compiler_options_set_uint(
+                          options,
+                          SPVC_COMPILER_OPTION_MSL_VERSION,
+                          SPVC_MAKE_MSL_VERSION(msl_major, msl_minor, 0)
+                      ) == SPVC_SUCCESS &&
+                      spvc_compiler_options_set_bool(
+                          options, SPVC_COMPILER_OPTION_MSL_ENABLE_DECORATION_BINDING, SPVC_TRUE
+                      ) == SPVC_SUCCESS &&
+                      spvc_compiler_install_compiler_options(compiler, options) == SPVC_SUCCESS &&
+                      spvc_compiler_compile(compiler, &written) == SPVC_SUCCESS &&
+                      written != nullptr;
     if (!made) {
         error = std::string(source) +
                 ": the Metal writer refused it: " + spvc_context_get_last_error_string(context);
         return false;
     }
-    msl = written;
+    *msl = written;
     return true;
 }
 
@@ -287,25 +417,35 @@ std::string stage_text(const Shader& shader, std::string_view standard_stage) {
     return text;
 }
 
+bool check_unit_interface(const Shader& shader, std::string& error) {
+#if defined(OA_SHADER_COMPILER)
+    std::vector<uint32_t> checked;
+    const std::string& source = shader.manifest.source;
+    return to_spirv(interface_text(shader), source, checked, error) &&
+           inspect_spirv(checked, source, nullptr, error);
+#else
+    error = shader.manifest.source + ": this build of the engine cannot compile shaders";
+    return false;
+#endif
+}
+
 bool compile_unit_shader(
     const Shader& shader, std::string_view standard_stage, Compiled& compiled, std::string& error
 ) {
     compiled = {};
-    const std::string& source = shader.manifest.source;
 #if defined(OA_SHADER_COMPILER)
-    std::vector<uint32_t> checked;
-    if (!to_spirv(interface_text(shader), source, checked, error))
+    if (!check_unit_interface(shader, error))
         return false;
+    const std::string& source = shader.manifest.source;
     Compiled made;
     if (!to_spirv(stage_text(shader, standard_stage), source, made.spirv, error) ||
-        !to_msl(made.spirv, source, made.msl, error))
+        !inspect_spirv(made.spirv, source, &made.msl, error))
         return false;
     compiled = std::move(made);
     return true;
 #else
     static_cast<void>(standard_stage);
-    error = source + ": this build of the engine cannot compile shaders";
-    return false;
+    return check_unit_interface(shader, error);
 #endif
 }
 

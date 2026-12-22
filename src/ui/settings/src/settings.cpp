@@ -220,6 +220,10 @@ OpenRequest current_request() noexcept {
     return hooks.request;
 }
 
+engine_settings::EngineSettings current_settings(const engine_settings::Inputs& inputs) {
+    return active_settings(hooks, hooks.request.profile, inputs);
+}
+
 SwitchRefusal OpenRequest::may_switch(GameShown target) const noexcept {
     if (during_match)
         return SwitchRefusal::during_match;

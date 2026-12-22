@@ -115,6 +115,9 @@ struct Session {
     std::filesystem::path folder;
     std::string language{};
     KingdomsMatchSettings settings{};
+    /// The unit limit in Settings, which is the most the room's slider offers.
+    /// Zero keeps the original game's room.
+    int32_t unit_ceiling{};
     std::string map_name{};
     std::string briefing_text{};
     bool restrict_control{};

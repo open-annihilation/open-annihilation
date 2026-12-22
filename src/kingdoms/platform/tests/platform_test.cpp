@@ -281,7 +281,7 @@ void check_ranges_text_and_keys() {
         {"GameOptions", "EnemySide", OptionKind::side, 0, 7, false, 0},
         {"GameOptions", "MonarchDeath", OptionKind::ranged, 0, 1, false, 0},
         {"GameOptions", "MultiTimeOutSecs", OptionKind::ranged, 30, 150, false, 0},
-        {"GameOptions", "FavoriteUnitsPerPlayer", OptionKind::ranged, 20, 500, false, 0},
+        {"GameOptions", "FavoriteUnitsPerPlayer", OptionKind::ranged, 20, 1500, false, 0},
         {"VisualOptions", "InGameScreenWidth", OptionKind::exact, 0, 0, false, 0},
         {"VisualOptions", "InGameScreenHeight", OptionKind::exact, 0, 0, false, 0},
         {"VisualOptions", "DisplayDamageBars", OptionKind::flag, 0, 1, false, 0},

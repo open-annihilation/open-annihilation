@@ -509,6 +509,10 @@ struct MapChoiceHooks {
 /// control is a slider.
 struct MatchOptionHooks {
     void* context = nullptr;
+    /// The highest unit limit the slider offers, which is the unit limit in
+    /// Settings. Zero draws the original game's own span, which grows with
+    /// Slow Game.
+    int32_t unit_ceiling{};
     messages::OptionStore store{};
     void (*set_state)(void* context, KingdomsWindow& widget, int32_t state) = nullptr;
     uint8_t (*cheat_picture)(
@@ -757,6 +761,31 @@ void choose_map_menu_destroy(profiles::MapChooser& menu, const ScreenHooks& hook
 void choose_map_menu_handle_map_choice(
     profiles::MapChooser& menu, const messages::ControlClick& event, const MapChoiceHooks& hooks
 );
+
+/// Returns the highest unit limit a room lets a match have.
+///
+/// @param unit_ceiling the unit limit in Settings, or zero for the original game's room
+/// @return the limit at the slider's far end
+[[nodiscard]] constexpr int32_t room_unit_ceiling(int32_t unit_ceiling) noexcept {
+    if (unit_ceiling <= 0)
+        return OA_KINGDOMS_RELEASED_UNIT_MODULUS_MAX;
+    if (unit_ceiling < OA_KINGDOMS_UNIT_MODULUS_MIN)
+        return OA_KINGDOMS_UNIT_MODULUS_MIN;
+    return unit_ceiling < OA_KINGDOMS_UNIT_MODULUS_MAX ? unit_ceiling
+                                                       : OA_KINGDOMS_UNIT_MODULUS_MAX;
+}
+
+/// Holds a unit limit to what a room offers.
+///
+/// @param units the limit asked for
+/// @param unit_ceiling the unit limit in Settings, or zero for the original game's room
+/// @return the limit the room keeps
+[[nodiscard]] constexpr int32_t room_units(int32_t units, int32_t unit_ceiling) noexcept {
+    const int32_t highest = room_unit_ceiling(unit_ceiling);
+    if (units < OA_KINGDOMS_UNIT_MODULUS_MIN)
+        return OA_KINGDOMS_UNIT_MODULUS_MIN;
+    return units < highest ? units : highest;
+}
 
 /// Paints the match-option pictures, the unit slider and its caption.
 ///

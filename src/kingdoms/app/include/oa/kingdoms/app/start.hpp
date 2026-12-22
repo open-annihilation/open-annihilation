@@ -11,7 +11,9 @@
 #pragma once
 
 #include "oa/app/shell/game_starts.hpp"
+#include "oa/data/limits.hpp"
 #include "oa/data/mutators/choice.hpp"
+#include "oa/kingdoms/core/game.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -49,6 +51,18 @@ struct SaveSession;
 }
 
 namespace oa::kingdoms::app {
+
+/// What Kingdoms gives the shared unit limit setting: the limit it starts at, and the
+/// lowest one it keeps.
+///
+/// The battle room counts from 20 units one at a time: its slider stands at the limit less
+/// 20, and the game raises a lower limit to 20. Without a stored choice the room offers
+/// every limit a match can have.
+inline constexpr oa::data::limits::UnitsPerPlayer unit_limits{
+    .default_limit = OA_KINGDOMS_UNIT_MODULUS_MAX,
+    .minimum = OA_KINGDOMS_UNIT_MODULUS_MIN,
+    .maximum = OA_KINGDOMS_UNIT_MODULUS_MAX
+};
 
 /// The active screen can issue one question between frames. The app copies
 /// the request. Its answer destination must remain alive until dismissal.

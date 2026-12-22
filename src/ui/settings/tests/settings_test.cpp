@@ -708,7 +708,6 @@ void test_old_settings_move_once() {
         {name(stored::screen_size), "desktop"},
         {name(stored::vertical_sync), "1"},
         {"open-annihilation.kingdoms.mod-directory", "/mods/lion"},
-        {"open-annihilation.kingdoms.unit-limit", "500"},
         {name(stored::keys_show_on_buttons), "1"},
         {name(stored::renderer), "hardware-2d"},
         {name(stored::touch_left_handed), "1"},
@@ -725,7 +724,7 @@ void test_old_settings_move_once() {
     OA_CHECK(!oa::ui::settings::move_old_kingdoms_settings(profile));
     OA_CHECK(profile == moved);
 
-    // Both games read the same values, and each its own unit limit.
+    // Both games read the same values, the unit limit among them.
     const auto kingdoms = oa::ui::settings::read_kingdoms_settings(profile, {}).current;
     const auto totala = engine::read_settings(profile, {}, false);
     for (const auto& settings : {kingdoms, totala}) {
@@ -735,7 +734,18 @@ void test_old_settings_move_once() {
         OA_CHECK(settings.menu_scaling == engine::MenuScaling::whole_steps);
         OA_CHECK(settings.renderer == totala.renderer);
     }
-    OA_CHECK(kingdoms.unit_limit == 500 && totala.unit_limit == 1000);
+    OA_CHECK(kingdoms.unit_limit == 1000 && totala.unit_limit == 1000);
+
+    // The limit Kingdoms kept for itself becomes the shared one only while there is none.
+    Values own{{"open-annihilation.kingdoms.unit-limit", "700"}};
+    OA_CHECK(oa::ui::settings::move_old_kingdoms_settings(own));
+    OA_CHECK((own == Values{{name(stored::unit_limit), "700"}}));
+    OA_CHECK(!oa::ui::settings::move_old_kingdoms_settings(own));
+    Values both{
+        {name(stored::unit_limit), "300"}, {"open-annihilation.kingdoms.unit-limit", "700"}
+    };
+    OA_CHECK(oa::ui::settings::move_old_kingdoms_settings(both));
+    OA_CHECK((both == Values{{name(stored::unit_limit), "300"}}));
 
     // A choice the games already share stays. The renderer is one choice
     // stored under either of two keys.
@@ -757,8 +767,8 @@ void test_old_settings_move_once() {
     );
 }
 
-/// What Kingdoms writes is what Total Annihilation reads, and the engine
-/// limits stay apart.
+/// What Kingdoms writes is what Total Annihilation reads, the unit limit
+/// among it, and each keeps its own search limit.
 void test_kingdoms_writes_the_shared_keys() {
     namespace engine = oa::ui::engine_settings;
     using oa::platform::preferences::Values;
@@ -774,6 +784,7 @@ void test_kingdoms_writes_the_shared_keys() {
     chosen.touch_left_handed = true;
     chosen.pad_left_handed = true;
     chosen.unit_limit = 500;
+    chosen.path_search_nodes = 4000;
     oa::ui::settings::write_kingdoms_settings(profile, opened, chosen, false);
     OA_CHECK(
         (profile == Values{
@@ -782,22 +793,23 @@ void test_kingdoms_writes_the_shared_keys() {
                         {std::string(engine::key::pad_left_handed), "1"},
                         {std::string(engine::key::picked_mod_directory), "/mods/core"},
                         {std::string(engine::key::touch_left_handed), "1"},
-                        {std::string(engine::key::unit_limit), "1000"},
-                        {"open-annihilation.kingdoms.unit-limit", "500"},
+                        {std::string(engine::key::unit_limit), "500"},
+                        {"open-annihilation.kingdoms.path-search-nodes", "4000"},
                         {"untouched", "kept"},
                     })
     );
     const auto totala = engine::read_settings(profile, {}, false);
     OA_CHECK(totala.language == "fr" && totala.touch_left_handed && totala.pad_left_handed);
-    OA_CHECK(totala.unit_limit == 1000);
+    OA_CHECK(totala.unit_limit == 500);
+    OA_CHECK(totala.path_search_nodes != 4000);
 
-    // Restore defaults takes Kingdoms' own limit away and leaves the other game's.
+    // Restore defaults takes the shared limit and Kingdoms' own search limit away.
     const auto again = oa::ui::settings::read_kingdoms_settings(profile, {});
     OA_CHECK(again.current.mod_folder.empty() && again.current.picked_mod_folder.empty());
     OA_CHECK(again.defaults == engine::default_settings({}));
     oa::ui::settings::write_kingdoms_settings(profile, again, again.defaults, true);
-    OA_CHECK(!profile.contains("open-annihilation.kingdoms.unit-limit"));
-    OA_CHECK(profile.at(std::string(engine::key::unit_limit)) == "1000");
+    OA_CHECK(!profile.contains("open-annihilation.kingdoms.path-search-nodes"));
+    OA_CHECK(!profile.contains(std::string(engine::key::unit_limit)));
     OA_CHECK(profile.at(std::string(engine::key::mod_directory)) == "/mods/arm");
     OA_CHECK(profile.at(std::string(engine::key::picked_mod_directory)) == "/mods/core");
 
@@ -813,6 +825,42 @@ void test_kingdoms_writes_the_shared_keys() {
         renderer({{std::string(engine::key::hardware_acceleration), "0"}}) ==
         engine::Renderer::software
     );
+}
+
+/// The running game reads the shared unit limit with the limits it gives itself.
+void test_the_game_reads_the_unit_limit() {
+    namespace engine = oa::ui::engine_settings;
+    namespace prefs = oa::platform::preferences;
+    using oa::ui::settings::current_settings;
+    const engine::Inputs game{
+        .units_per_player = {.default_limit = 900, .minimum = 30, .maximum = 900}
+    };
+    oa::ui::settings::set_switch_hooks({});
+    OA_CHECK(current_settings(game).unit_limit == 900);
+    OA_CHECK(current_settings({}).unit_limit == engine::default_unit_limit);
+
+    // The player's file, in a run without the shell's settings.
+    const auto file = oa::test::make_scratch_directory("settings-units") / "preferences.conf";
+    oa::ui::settings::SwitchHooks hooks;
+    hooks.request.profile = &file;
+    const auto stored = [&](const char* text) {
+        prefs::save(file, {{std::string(engine::key::unit_limit), text}});
+        oa::ui::settings::set_switch_hooks(hooks);
+        return current_settings(game).unit_limit;
+    };
+    OA_CHECK(stored("500") == 500);
+    OA_CHECK(stored("31") == 31);
+    OA_CHECK(stored("5") == 30);
+    OA_CHECK(stored("1500") == 1500);
+    OA_CHECK(stored("9000") == engine::highest_unit_limit);
+
+    // The shell's settings come before the file.
+    auto shell = oa::ui::settings::read_kingdoms_settings({}, game);
+    shell.current.unit_limit = 800;
+    hooks.settings = &shell;
+    oa::ui::settings::set_switch_hooks(hooks);
+    OA_CHECK(current_settings(game).unit_limit == 800);
+    oa::ui::settings::set_switch_hooks({});
 }
 
 /// OK keeps what another writer stored since, writes the game's own options
@@ -1347,6 +1395,7 @@ int main(int argc, char** argv) {
     test_library_uninstall();
     test_old_settings_move_once();
     test_kingdoms_writes_the_shared_keys();
+    test_the_game_reads_the_unit_limit();
     test_accepted_settings_are_saved();
     test_every_menu_opens_one_dialog();
     test_screen_size_is_a_choice();

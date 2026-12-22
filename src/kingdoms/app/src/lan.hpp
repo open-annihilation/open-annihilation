@@ -260,6 +260,16 @@ class LanRoom {
     /// @param seat this machine's player, or a computer player it seated; any other is left alone
     /// @return empty on success or the reason the change failed
     [[nodiscard]] std::string choose_team(uint8_t team, uint8_t seat = 0);
+    /// Tells whether this machine's player sets the unit limit: a host whose launch does
+    /// not lock the options.
+    [[nodiscard]] bool may_choose_units() const;
+    /// Returns the highest unit limit the room offers: the unit limit in Settings, or the
+    /// original game's highest while one of its players is seated.
+    [[nodiscard]] int32_t unit_ceiling() const;
+    /// Publishes the host's unit limit, held to what the room offers.
+    /// @param units units per player
+    /// @return empty on success or the reason the change failed
+    [[nodiscard]] std::string choose_units(int32_t units);
     /// @param seat playing seat index
     /// @return true for this machine's player and the computer players it runs
     [[nodiscard]] bool own_seat(uint8_t seat) const;
@@ -491,7 +501,8 @@ class LoadProbe {
     /// Sends this machine's current settings the way a change in the room does.
     static void publish_setup(LanRoom& room);
     /// Records whether the other machine has announced itself as this engine.
-    /// The room reads the flag when it sends, so set it before the seats are armed.
+    /// The room reads the flag when it sends, so set it before the seats are armed. A
+    /// host's unit limit is held to what the seated players can play, as when one sits down.
     static void note_engine_peer(LanRoom& room, bool announced);
     /// Binds the match services a running match would bind, for admission checks.
     static void bind_events(LanRoom& room, const netgame::records::Session& events);

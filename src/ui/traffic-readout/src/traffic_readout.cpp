@@ -153,7 +153,8 @@ void draw_rates(
     const Place& place,
     const Canvas& canvas,
     uint32_t label_color,
-    uint32_t bar_color
+    uint32_t bar_color,
+    double (*round_label)(double)
 ) {
     if (canvas.font_height == nullptr || canvas.text == nullptr || canvas.fill == nullptr)
         return;
@@ -165,11 +166,9 @@ void draw_rates(
     int y = -place.label_rise;
     for (int channel = 0; channel < kChannels; ++channel) {
         char label[kLabelBytes];
+        const double kilobytes = static_cast<double>(rates[channel]) * kBytesToKilobytes;
         std::snprintf(
-            label,
-            sizeof label,
-            formats[channel],
-            static_cast<double>(rates[channel]) * kBytesToKilobytes
+            label, sizeof label, formats[channel], round_label ? round_label(kilobytes) : kilobytes
         );
         canvas.text(
             canvas.user,

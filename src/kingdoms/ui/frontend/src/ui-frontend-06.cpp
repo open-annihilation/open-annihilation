@@ -71,7 +71,6 @@ constexpr int k_game_kind_seven = 7;
 constexpr int k_race_count = 5;
 constexpr int k_slider_base = 300;
 constexpr int k_slider_span = 500;
-constexpr int k_slider_lift = 480;
 constexpr int k_slider_inset = 20;
 constexpr int k_tint_red = 190;
 constexpr int k_tint_green = 175;
@@ -979,10 +978,11 @@ void ui_apply_match_option_widgets(
     paint(hooks, row.picture[9], on_or_alt(settings.crusades_balance));
     if (row.picture[10] != 0) {
         const int32_t base = settings.option_high != 0 ? k_slider_base : 0;
-        const int32_t cap = base + k_slider_span;
+        const int32_t cap =
+            hooks.unit_ceiling > 0 ? room_unit_ceiling(hooks.unit_ceiling) : base + k_slider_span;
         const int32_t limit = std::min(settings.unit_modulus, cap);
         KingdomsWindow& slider = picture_of(hooks, row.picture[10]);
-        need(hooks.set_range, "set range")(hooks.context, slider, base + k_slider_lift);
+        need(hooks.set_range, "set range")(hooks.context, slider, cap - k_slider_inset);
         need(hooks.set_position, "set position")(hooks.context, slider, limit - k_slider_inset);
     }
     if (row.picture[11] != 0) {

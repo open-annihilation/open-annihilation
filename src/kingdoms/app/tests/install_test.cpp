@@ -174,7 +174,7 @@ void check_pool_inputs(const std::filesystem::path& folder) {
             battle.get()
         );
     };
-    for (auto limit : {19, 501}) {
+    for (auto limit : {19, 1501}) {
         battle->rules.unit_modulus = limit;
         OA_CHECK(start() == "Invalid unit limit.");
         OA_CHECK(report.str().empty());
@@ -937,14 +937,14 @@ void options_profile(const std::filesystem::path& folder) {
     restored["GameOptions\\FavoriteUnitsPerPlayer"] = "1";
     prefs::save(file, restored);
     OA_CHECK(picture(preview) == minimum);
-    restored["GameOptions\\FavoriteUnitsPerPlayer"] = "499";
+    restored["GameOptions\\FavoriteUnitsPerPlayer"] = "1499";
     prefs::save(file, restored);
     const auto below_maximum = picture(preview);
-    restored["GameOptions\\FavoriteUnitsPerPlayer"] = "500";
+    restored["GameOptions\\FavoriteUnitsPerPlayer"] = "1500";
     prefs::save(file, restored);
     const auto maximum = picture(preview);
     OA_CHECK(maximum != below_maximum);
-    restored["GameOptions\\FavoriteUnitsPerPlayer"] = "501";
+    restored["GameOptions\\FavoriteUnitsPerPlayer"] = "1501";
     prefs::save(file, restored);
     OA_CHECK(picture(preview) == maximum);
     restored["GameOptions\\FavoriteUnitsPerPlayer"] = "20";

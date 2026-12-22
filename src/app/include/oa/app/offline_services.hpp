@@ -5,6 +5,7 @@
 #pragma once
 
 #include "oa/audio/unit_announcements.hpp"
+#include "oa/base/rand15.hpp"
 #include "oa/core/game_state.h"
 #include "oa/sim/unit_effects/effects_offline.hpp"
 #include <array>
@@ -28,10 +29,6 @@ namespace oa::app {
 /// from the match's streams, so that how often frames present these choices,
 /// and what the camera shows, never changes the game.
 struct PresentationRandom {
-    static constexpr uint32_t multiplier = 214013;
-    static constexpr uint32_t increment = 2531011;
-    static constexpr uint32_t shift = 16;
-    static constexpr uint32_t mask = 0x7fff;
     static constexpr uint32_t first_state = 1;
 
     uint32_t state{first_state}; ///< the generator's state
@@ -40,8 +37,7 @@ struct PresentationRandom {
     ///
     /// @return 0 to 32767
     [[nodiscard]] uint16_t next() noexcept {
-        state = state * multiplier + increment;
-        return static_cast<uint16_t>((state >> shift) & mask);
+        return static_cast<uint16_t>(base::rand15::draw15(state));
     }
 };
 

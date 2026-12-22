@@ -3125,6 +3125,35 @@ void rules(const oa::AssetStore& store) {
     }
 }
 
+/// The slider ends at the unit limit in Settings, the original game's 500 among the limits a
+/// player can choose there. Slow Game does not lengthen it, and a preference above it starts at it.
+void unit_ceiling(const oa::AssetStore& store) {
+    for (const int32_t ceiling : {200, 500, 800, 1500}) {
+        Room room;
+        Widget root;
+        auto battle = std::make_unique<Battle>();
+        battle->unit_ceiling = ceiling;
+        battle->rules.favorite_units = 1500;
+        open_room(room, root, store, *battle);
+        auto& slider = named(root, "MaxUnits");
+        const auto shown = [&] { return named(root, "NumberOfUnits").texts.at(1).text.text; };
+        OA_CHECK(slider.maximum == ceiling - 20 && slider.value == ceiling - 20);
+        OA_CHECK(battle->rules.unit_modulus == ceiling && shown() == std::to_string(ceiling));
+
+        auto& slow = named(root, "SlowGame");
+        slow.enabled = 1;
+        OA_CHECK(room.click(slow, 0, 0) == Action::changed);
+        OA_CHECK(battle->rules.option_high == 1 && slider.maximum == ceiling - 20);
+
+        drag(room, slider, 100);
+        OA_CHECK(battle->rules.unit_modulus == 20 && slider.value == 0);
+        drag(room, slider, 630);
+        OA_CHECK(battle->rules.unit_modulus == ceiling && shown() == std::to_string(ceiling));
+        OA_CHECK(press(room, slider, "decbutton") == Action::changed);
+        OA_CHECK(battle->rules.unit_modulus == ceiling - 1);
+    }
+}
+
 void play(const oa::AssetStore& store) {
     for (const auto& c : room_play_cases) {
         Room room;
@@ -3356,6 +3385,7 @@ int main(int argc, char** argv) {
         recorded_roster(store);
         expansion_sides(store);
         rules(store);
+        unit_ceiling(store);
         play(store);
         capacity(store);
         resets(store);

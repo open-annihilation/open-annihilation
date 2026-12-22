@@ -5,6 +5,7 @@
 // interface, line by line, before any compiler sees it.
 
 #include "oa/present/shader_packs.hpp"
+#include "oa/present/shader_packs/compile.hpp"
 
 #include "oa/formats/oamod.hpp"
 #include "oa/formats/oamut/manifest.hpp"
@@ -463,6 +464,8 @@ bool check_source(
             ++at;
             continue;
         }
+        if (c == '#' && byte(at + 1) == '#')
+            return refuse(line, "## cannot join words in a shader");
         if (c == '#' && line_start) {
             std::size_t word = at + 1;
             while (byte(word) == ' ' || byte(word) == '\t')
@@ -618,7 +621,12 @@ bool load_shader_folder(const std::filesystem::path& folder, Shader& shader, std
             error
         ))
         return false;
-    return check_source(manifest, bytes, shader, error);
+    Shader checked;
+    if (!check_source(manifest, bytes, checked, error) ||
+        (compiler_built() && !check_unit_interface(checked, error)))
+        return false;
+    shader = std::move(checked);
+    return true;
 }
 
 } // namespace oa::present::shader_packs

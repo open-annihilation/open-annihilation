@@ -506,6 +506,11 @@ void two_players_seat_computers() {
             return false;
         OA_CHECK(on_host([&] { return host.own_seat(2); }));
         OA_CHECK(!guest.own_seat(2));
+        // The host's unit limit reaches the guest. No computer player lowers it, whoever
+        // runs it: both games are this engine.
+        OA_CHECK(on_host([&] { return host.choose_units(1500); }).empty());
+        if (!until("the host's unit limit", [&] { return guest.settings().unit_modulus == 1500; }))
+            return false;
         // The guest cannot remove or change a computer player of the host.
         OA_CHECK(guest.click_name(2, guest_names) == RowClick::none);
         const auto before = guest.info(2).side;
@@ -521,6 +526,8 @@ void two_players_seat_computers() {
             return false;
         OA_CHECK(guest.own_seat(3));
         OA_CHECK(!on_host([&] { return host.own_seat(3); }));
+        OA_CHECK(on_host([&] { return host.unit_ceiling(); }) == 1500);
+        OA_CHECK(on_host([&] { return host.settings().unit_modulus; }) == 1500);
 
         // Its side and team belong to the guest, and the host sees them change.
         OA_CHECK(guest.choose_side(2, 3).empty());

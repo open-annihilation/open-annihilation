@@ -2,7 +2,7 @@
 
 Target `oa-kingdoms-ui-hud`, header `oa/kingdoms/ui/hud.hpp`, namespace `oa::kingdoms::ui::hud`.
 
-1 routine is named and has no body yet. Each of the ten parts registers its named routines that still need bodies. The table counts pending names.
+All named battle display routines have bodies. The table counts pending names.
 
 `ui_hud_project_ground` and `ui_hud_project_path_point` place points relative to the camera and the interpolated terrain. `ui_hud_draw_footprint_cells` draws movement, occupancy or sight markings before contours. The owner supplies the palette, view limits, resolved grids and surface operations. When a fill uses an intermediate surface, later strokes use its shifted corners. `ui_hud_pick_end_banner` checks the desktop under the interface lock before scrolling. These routines read the match without updating it.
 
@@ -15,7 +15,7 @@ Target `oa-kingdoms-ui-hud`, header `oa/kingdoms/ui/hud.hpp`, namespace `oa::kin
 | Bottom bar, unit card and the selection display. | `unit_card.hpp` | `src/ui-hud-03.cpp` | 0 |
 | Radar layers, frames, projection and profile meters. | `plates.hpp` | `src/plates.cpp`, `src/ui-hud-06.cpp` | 0 |
 | The battle view, health bars and selection rings. | `selection.hpp` | `src/ui-hud-07.cpp` | 0 |
-| Path, unit and builder probes, percentage bars, selection bands and build previews. | `readout.hpp` | `src/readout.cpp` | 1 |
+| Path, unit and builder probes, traffic rates, percentage bars, selection bands and build previews. | `readout.hpp` | `src/readout.cpp` | 0 |
 | Unit selection, carry changes, pointer commands, loading progress, view dimensions and shot cleanup. | `desktop.hpp` | `src/desktop.cpp` | 0 |
 | Build-button actions, the cursor holder and the radar picture widget. | `battle_widgets.hpp` | `src/battle_widgets.cpp` | 0 |
 | The message list and the death line. | `messages.hpp` | `src/messages.cpp` | 0 |
@@ -78,10 +78,12 @@ The selection band uses the desktop drag threshold and clips each edge
 independently. A build preview checks the playfield instead and keeps the
 model instance between frames.
 
-`kingdoms-ui-hud-readout` checks the labels, rectangle edges, model and
-drawing calls. The bandwidth display is still pending. At 250 and 1,250
-bytes per second Kingdoms rounds up to 0.3 and 1.3 K/s. The shared traffic
-labels can round to even, displaying 0.2 and 1.2 K/s.
+`ui_hud_format_bandwidth` draws the shared traffic readout three pixels
+from the left and 95 pixels above the bottom of the view. Kingdoms rounds
+half tenths up, so 250 and 1,250 bytes per second read 0.3 and 1.3 K/s.
+The bars use the unrounded rates. The match still needs to bind the traffic
+hook. `kingdoms-ui-hud-readout` checks the labels, sample updates, rectangle
+edges, model and drawing calls.
 
 `kingdoms-ui-hud-desktop` checks the inclusive local unit range, screen ids, type masks, squad recall, clicks, cursor changes and release order. The desktop takes the full unit pool and the visible id list from the match. A Shift click toggles one unit. An ordinary click clears the previous selection and plays the selection cue. A drag starts at 25 ticks or 32 whole map units along either axis. The loading percentage counts terrain three times and units twice.
 

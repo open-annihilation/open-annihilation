@@ -6,6 +6,7 @@
 #include "oa/kingdoms/app/menu_input.hpp"
 #include "lan.hpp"
 #include "runtime.hpp"
+#include "unit_ceiling.hpp"
 #include "oa/kingdoms/app/start.hpp"
 #include "oa/kingdoms/ui/screens_dialogs.hpp"
 #include "oa/kingdoms/ui/screens_skirmish.hpp"
@@ -13,6 +14,8 @@
 #include "oa/test/game_data.hpp"
 #include "oa/test/kingdoms_frame.hpp"
 #include "oa/test/scratch_directory.hpp"
+#include "oa/ui/settings/profile.hpp"
+#include "oa/ui/settings/settings.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -692,8 +695,37 @@ uint64_t panel_rgb(const std::string& frame) {
     return hash;
 }
 
+/// Gives the running game a unit limit in Settings, as the program's shell does.
+class SettingsUnits {
+  public:
+
+    /// @param units the limit; zero for a player who has chosen none
+    explicit SettingsUnits(uint16_t units) {
+        shell_ = oa::ui::settings::read_kingdoms_settings({}, {.units_per_player = unit_limits});
+        if (units != 0)
+            shell_.current.unit_limit = units;
+        oa::ui::settings::SwitchHooks hooks;
+        hooks.settings = &shell_;
+        oa::ui::settings::set_switch_hooks(hooks);
+    }
+
+    ~SettingsUnits() { oa::ui::settings::set_switch_hooks({}); }
+
+    SettingsUnits(const SettingsUnits&) = delete;
+    SettingsUnits& operator=(const SettingsUnits&) = delete;
+
+  private:
+
+    oa::ui::settings::ProfileSettings shell_{};
+};
+
 /// Enters by Play the Machine and works the room's cells and slider with the pointer.
-void room_controls(const fs::path& folder) {
+///
+/// @param folder the installation
+/// @param stored the unit limit in Settings; zero for none stored
+/// @param ceiling the limit at the slider's far end
+void room_controls(const fs::path& folder, uint16_t stored, int32_t ceiling) {
+    const SettingsUnits settings(stored);
     Runtime game;
     game.folder = folder;
     game.headless = game.skip_intro = game.cinema.muted = true;
@@ -781,12 +813,149 @@ void room_controls(const fs::path& folder) {
     click(right_arrow, bar_y);
     OA_CHECK(units() == "21");
     drag(thumb(), 571);
-    OA_CHECK(units() == "500");
+    OA_CHECK(units() == std::to_string(ceiling));
     click(right_arrow, bar_y);
-    OA_CHECK(units() == "500");
+    OA_CHECK(units() == std::to_string(ceiling));
     click(left_arrow, bar_y);
-    OA_CHECK(units() == "499");
-    OA_CHECK(battle.rules.unit_modulus == 499);
+    OA_CHECK(units() == std::to_string(ceiling - 1));
+    OA_CHECK(battle.rules.unit_modulus == ceiling - 1);
+}
+
+/// The host's unit slider in the network room ends at the unit limit in Settings while every
+/// other player runs Open Annihilation, and at the original game's 500 otherwise. The other
+/// players hear of the limit when the slider is let go, and a guest has no slider.
+void network_units(const fs::path& folder, bool hosting, uint16_t stored, bool peer, int32_t end) {
+    const SettingsUnits settings(stored);
+    std::ostringstream log;
+    Runtime game;
+    game.folder = folder;
+    game.headless = game.skip_intro = game.cinema.muted = true;
+    game.match_ticks = 1;
+    auto hooks = game.game_hooks();
+    if (!hooks.create(hooks.context) || !game.frame) {
+        OA_CHECK(false);
+        return;
+    }
+    // The network screens come first, as they do for a player.
+    for (const auto kind : {Kind::move, Kind::press, Kind::release}) {
+        game.cinema.input.push_back({kind, 518, 300});
+        OA_CHECK(hooks.receive_input(hooks.context));
+    }
+    game.lan = std::make_unique<LanRoom>(hosting, log);
+    auto& room = *game.lan;
+    LoadProbe::arm(room, hosting ? 1 : 2, hosting ? 2 : 1);
+    LoadProbe::note_engine_peer(room, peer);
+    LoadProbe::info(room, 0).host = hosting;
+    LoadProbe::info(room, 1).host = !hosting;
+    LoadProbe::info(room, hosting ? 0 : 1).unit_modulus_low = 150;
+    game.in_room = true;
+    game.lan_background = game.composed;
+    game.cinema.input.push_back({Kind::key, 0, 0, 27});
+    OA_CHECK(hooks.receive_input(hooks.context));
+    OA_CHECK(std::string_view(game.overlay.screen().id) == "battlemenumulti");
+    const auto field = [&](std::string_view name, std::size_t after = 0) {
+        const auto& all = game.panel_root.children;
+        const auto found = std::ranges::find_if(all, [&](const auto& control) {
+            return control.name.text == name;
+        });
+        return found == all.end() ? nullptr : &found[static_cast<std::ptrdiff_t>(after)];
+    };
+    const auto shown = [&] {
+        const auto* label = field("NumberOfUnits");
+        return label ? label->texts.at(static_cast<std::size_t>(label->state)).text.text : "";
+    };
+    OA_CHECK(shown() == "150");
+    if (!hosting) {
+        OA_CHECK(field("MaxUnits") == nullptr);
+        return;
+    }
+    const auto* track = field("MaxUnits");
+    OA_CHECK(track != nullptr);
+    if (track == nullptr)
+        return;
+    OA_CHECK(track->maximum == end - 20 && track->value == 130);
+
+    const auto send = [&](Kind kind, int32_t x, int32_t y) {
+        game.cinema.input.push_back({kind, x, y});
+        OA_CHECK(hooks.receive_input(hooks.context));
+    };
+    // The room's stage is set for the release alone, since this room has no socket to poll.
+    const auto let_go = [&](int32_t x, int32_t y) {
+        static_cast<void>(LoadProbe::take_sent(room));
+        LoadProbe::reach(room, LanStage::seated);
+        OA_CHECK(take_units_slider(game, {Kind::release, x, y}) == true);
+        LoadProbe::reach(room, LanStage::idle);
+        OA_CHECK(LoadProbe::take_sent(room).size() == 1);
+        OA_CHECK(!game.units_held);
+    };
+    const auto middle = [](const oa::formats::gui::Widget& part) {
+        return std::pair{part.x + part.width / 2, part.y + part.height / 2};
+    };
+    const auto part = [&](std::string_view name) {
+        for (std::size_t at = 1; at < 4; ++at)
+            if (const auto* found = field("MaxUnits", at); found && found->name.text == name)
+                return middle(*found);
+        OA_CHECK(false);
+        return std::pair{0, 0};
+    };
+    const auto [grip, row] = part("sbutton");
+    send(Kind::move, grip, row);
+    send(Kind::press, grip, row);
+    OA_CHECK(game.units_held != nullptr);
+    send(Kind::move, 639, row);
+    OA_CHECK(shown() == std::to_string(end));
+    OA_CHECK(room.host_info().unit_modulus_low == 150);
+    let_go(639, row);
+    OA_CHECK(room.host_info().unit_modulus_low == end && room.settings().unit_modulus == end);
+    OA_CHECK(shown() == std::to_string(end));
+    track = field("MaxUnits");
+    OA_CHECK(track && track->maximum == end - 20 && track->value == end - 20);
+
+    const auto [arrow, line] = part("decbutton");
+    send(Kind::press, arrow, line);
+    let_go(arrow, line);
+    OA_CHECK(room.host_info().unit_modulus_low == end - 1);
+    OA_CHECK(shown() == std::to_string(end - 1));
+
+    // Held down, the arrow moves once at the press and again on every pass after thirty.
+    send(Kind::press, arrow, line);
+    OA_CHECK(shown() == std::to_string(end - 2));
+    for (int pass = 0; pass < 40; ++pass)
+        OA_CHECK(hooks.receive_input(hooks.context));
+    OA_CHECK(shown() == std::to_string(end - 13));
+    let_go(arrow, line);
+    OA_CHECK(room.host_info().unit_modulus_low == end - 13);
+
+    // A limit chosen another way is held to the same range.
+    LoadProbe::reach(room, LanStage::seated);
+    OA_CHECK(room.choose_units(20000).empty() && room.settings().unit_modulus == end);
+    // A player of the original game who sits down lowers the limit to what it can play.
+    LoadProbe::note_engine_peer(room, false);
+    OA_CHECK(room.settings().unit_modulus == std::min(end, 500));
+    LoadProbe::note_engine_peer(room, peer);
+    OA_CHECK(room.choose_units(0).empty() && room.settings().unit_modulus == 20);
+    LoadProbe::reach(room, LanStage::loading);
+    OA_CHECK(!room.choose_units(100).empty() && room.settings().unit_modulus == 20);
+    LoadProbe::reach(room, LanStage::idle);
+}
+
+/// The connection screens a player opens from the main menu. Without a choice in Settings, a
+/// game hosted from them offers every limit.
+void connection_screens(const fs::path& folder) {
+    Runtime game;
+    game.folder = folder;
+    game.headless = game.skip_intro = game.cinema.muted = true;
+    auto hooks = game.game_hooks();
+    if (!hooks.create(hooks.context) || !game.frame) {
+        OA_CHECK(false);
+        return;
+    }
+    for (const auto kind : {Kind::move, Kind::press, Kind::release}) {
+        game.cinema.input.push_back({kind, 518, 300});
+        OA_CHECK(hooks.receive_input(hooks.context));
+    }
+    OA_CHECK(game.opponents != nullptr);
+    OA_CHECK(game.session.unit_ceiling == 1500);
 }
 
 /// The network room's two rows and its map dialog, for a host and for a guest.
@@ -1173,7 +1342,16 @@ int main(int argc, char** argv) {
     navigation(store);
     focus(store);
     const auto scratch = oa::test::make_scratch_directory("kingdoms-dialog-input");
-    room_controls(folder);
+    room_controls(folder, 0, 1500);
+    room_controls(folder, 800, 800);
+    room_controls(folder, 500, 500);
+    network_units(folder, true, 0, true, 1500);
+    network_units(folder, true, 800, true, 800);
+    network_units(folder, true, 500, true, 500);
+    network_units(folder, true, 0, false, 500);
+    network_units(folder, true, 200, false, 200);
+    network_units(folder, false, 0, true, 0);
+    connection_screens(folder);
     network_room(folder, true);
     network_room(folder, false);
     room(folder, argc == 3 && std::string_view(argv[1]) == "--capture" ? argv[2] : "");

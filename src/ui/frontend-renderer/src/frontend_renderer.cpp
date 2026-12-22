@@ -3,6 +3,7 @@
 
 #include "oa/ui/frontend_renderer.hpp"
 #include "oa/present/colour_vision/colour_vision.hpp"
+#include "oa/base/rand15.hpp"
 #include "oa/base/text/line_break.hpp"
 #include "oa/ui/frontend_renderer/game_text.hpp"
 #include "oa/ui/decoded.hpp"
@@ -2196,11 +2197,6 @@ namespace {
 
 constexpr int32_t spark_stride = menu_spark_width;
 
-int lcg_rand(uint32_t& seed) {
-    seed = seed * 0x343fdu + 0x269ec3u;
-    return static_cast<int>((seed >> 16) & 0x7fffu);
-}
-
 bool contour_pixel(uint8_t index) {
     return (index & 0x0fu) >= 0x0du;
 }
@@ -2235,6 +2231,7 @@ void reset_menu_sparks(MenuSparks& state, const Image& background) {
 }
 
 void step_menu_sparks(MenuSparks& state, Surface& surface, const Image& background) {
+    using base::rand15::draw15;
     const auto count =
         static_cast<std::size_t>(menu_spark_width) * static_cast<std::size_t>(menu_spark_height);
     if (state.dest.size() != count)
@@ -2246,17 +2243,16 @@ void step_menu_sparks(MenuSparks& state, Surface& surface, const Image& backgrou
     auto* dest = state.dest.data();
     for (auto& spark : state.sparks) {
         if (spark.active == 0) {
-            const auto x = static_cast<int16_t>(lcg_rand(state.rand_seed) % menu_spark_width);
-            const auto y =
-                static_cast<int16_t>(lcg_rand(state.rand_seed) % menu_spark_spawn_height);
+            const auto x = static_cast<int16_t>(draw15(state.rand_seed) % menu_spark_width);
+            const auto y = static_cast<int16_t>(draw15(state.rand_seed) % menu_spark_spawn_height);
             spark.x = x;
             spark.y = y;
             spark.offset = static_cast<int32_t>(y) * spark_stride + x;
             if (!contour_pixel(dest[static_cast<std::size_t>(spark.offset)]))
                 continue;
             spark.active = 1;
-            spark.life = static_cast<uint8_t>(static_cast<uint8_t>(lcg_rand(state.rand_seed)) + 1u);
-            spark.turn = static_cast<uint8_t>((lcg_rand(state.rand_seed) & 0x1f) + 1);
+            spark.life = static_cast<uint8_t>(static_cast<uint8_t>(draw15(state.rand_seed)) + 1u);
+            spark.turn = static_cast<uint8_t>((draw15(state.rand_seed) & 0x1f) + 1);
             if ((spark.life & 1) != 0) {
                 spark.dy = spawn_vertical_delta(spark.y);
                 spark.dx = 0;
@@ -2294,7 +2290,7 @@ void step_menu_sparks(MenuSparks& state, Surface& surface, const Image& backgrou
                 spark.dy = vertical_delta(spark.y);
                 spark.dx = 0;
             }
-            spark.turn = static_cast<uint8_t>((lcg_rand(state.rand_seed) & 0x0f) + 1);
+            spark.turn = static_cast<uint8_t>((draw15(state.rand_seed) & 0x0f) + 1);
         } else {
             --spark.turn;
         }

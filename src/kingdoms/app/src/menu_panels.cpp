@@ -7,6 +7,7 @@
 #include "window.hpp"
 
 #include "game_sound.hpp"
+#include "unit_ceiling.hpp"
 #include "oa/kingdoms/netgame/lobby/battle_room.hpp"
 
 #include "oa/kingdoms/platform/options.hpp"
@@ -361,15 +362,10 @@ struct Panel {
             preferences.flag(section_name, "DisableMapScript", rules.disable_map_script != 0);
         rules.crusades_balance =
             preferences.flag(section_name, "CrusadesBalance", rules.crusades_balance != 0);
-        rules.unit_modulus = static_cast<int32_t>(preferences.clamped_dword(
-            section_name,
-            "FavoriteUnitsPerPlayer",
-            OA_KINGDOMS_UNIT_MODULUS_MIN,
-            OA_KINGDOMS_UNIT_MODULUS_MAX,
-            static_cast<uint32_t>(rules.favorite_units)
-        ));
+        rules.unit_modulus = favorite_units(preferences, section_name);
         front::MatchOptionHooks paint{};
         paint.context = this;
+        paint.unit_ceiling = settings_unit_ceiling();
         paint.store = store();
         paint.set_state = [](void*, KingdomsWindow& control, int32_t index) {
             control.state_index = index;

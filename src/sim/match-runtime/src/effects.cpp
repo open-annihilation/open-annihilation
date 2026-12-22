@@ -111,9 +111,7 @@ Match::water_effect_sequence(const sim::combat_state::WeaponDefinition& weapon) 
 }
 
 int32_t Match::effect_lcg_rand(void* match) {
-    auto& seed = static_cast<Match*>(match)->lcg_seed_;
-    seed = seed * 214013U + 2531011U;
-    return static_cast<int32_t>((seed >> 16) & 0x7fffU);
+    return static_cast<Match*>(match)->lcg_rand();
 }
 
 uint32_t Match::effect_synced_rand(void* match, uint32_t bound) {

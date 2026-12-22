@@ -1239,6 +1239,7 @@ struct Screens::State {
 
         frontend::MatchOptionHooks h{};
         h.context = &controls;
+        h.unit_ceiling = session.unit_ceiling;
         h.store = form.blocks;
         h.cheat_picture = [](void* p, const KingdomsMatchSettings* rules, const int32_t*) {
             return static_cast<Controls*>(p)->room.effective_cheats(*rules);
@@ -1269,7 +1270,7 @@ struct Screens::State {
         if (!may_change_rules())
             return;
         session.rules().unit_modulus =
-            std::min(OA_KINGDOMS_UNIT_MODULUS_MIN + position, OA_KINGDOMS_UNIT_MODULUS_MAX);
+            frontend::room_units(OA_KINGDOMS_UNIT_MODULUS_MIN + position, session.unit_ceiling);
         show_rules(active());
     }
 
@@ -1313,7 +1314,8 @@ struct Screens::State {
         } else if (name == "SlowGame") {
             constexpr int32_t normal_limit = 200;
             rules.option_high = selected;
-            const int32_t limit = selected ? OA_KINGDOMS_UNIT_MODULUS_MAX : normal_limit;
+            const int32_t limit =
+                selected ? frontend::room_unit_ceiling(session.unit_ceiling) : normal_limit;
             if (rules.unit_modulus > limit)
                 rules.unit_modulus = limit;
         }
@@ -1684,9 +1686,7 @@ bool Screens::open(std::string_view id) {
         auto& rules = s.session.rules();
         const int32_t limit = rules.unit_modulus;
         rules.unit_modulus =
-            limit < 1
-                ? default_units
-                : std::clamp(limit, OA_KINGDOMS_UNIT_MODULUS_MIN, OA_KINGDOMS_UNIT_MODULUS_MAX);
+            frontend::room_units(limit < 1 ? default_units : limit, s.session.unit_ceiling);
         s.show_rules(root);
         static_cast<void>(s.show_seats(root));
         if (auto* hidden = find(root, s.hosting ? "ViewMap" : "Map")) {

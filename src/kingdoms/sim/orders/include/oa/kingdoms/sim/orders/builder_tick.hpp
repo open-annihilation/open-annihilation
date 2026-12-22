@@ -22,8 +22,9 @@ namespace oa::kingdoms::sim::orders {
 /// Routines of this unit that have no body yet.
 inline constexpr std::array<std::string_view, 0> builder_tick_not_implemented = {};
 
-/// Units one squad list can hold. Ten seats times the 500-unit modulus.
-inline constexpr int32_t k_builder_unit_limit = 10 * 500;
+/// Units one squad list can hold. Ten seats times the highest unit modulus.
+inline constexpr int32_t k_builder_unit_limit =
+    OA_KINGDOMS_PLAYER_COUNT * OA_KINGDOMS_UNIT_MODULUS_MAX;
 
 /// Builder sites are the live starts and sacred sites used by the path grids.
 using BuildSite = movement::PathShoreSample;

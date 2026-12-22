@@ -19,6 +19,7 @@
 // full observation supplies the earlier endpoint needed for interpolation.
 #pragma once
 
+#include "oa/base/rand15.hpp"
 #include "oa/core/projectile.h"
 #include "oa/core/unit.h"
 #include "oa/formats/objects3d.hpp"
@@ -528,12 +529,6 @@ void observe_debris(
 /// turn by every later draw of the tick, so that a tick drawn more than once
 /// shows one grid.
 struct DebugGridRandom {
-    /// The generator: each step multiplies by `multiplier` and adds
-    /// `increment`; a number is the state's bits from `shift` up, under `mask`.
-    static constexpr uint32_t multiplier = 214013;
-    static constexpr uint32_t increment = 2531011;
-    static constexpr uint32_t shift = 16;
-    static constexpr uint32_t mask = 0x7fff;
     static constexpr uint32_t first_state = 1;
 
     uint32_t tick{};
@@ -546,10 +541,7 @@ struct DebugGridRandom {
     /// Steps the grid's own generator.
     ///
     /// @return 0 to 32767
-    [[nodiscard]] int32_t generate() noexcept {
-        state = state * multiplier + increment;
-        return static_cast<int32_t>((state >> shift) & mask);
-    }
+    [[nodiscard]] int32_t generate() noexcept { return base::rand15::draw15(state); }
 };
 
 /// Starts a draw of the debug grid at a tick: the tick's first draw forgets

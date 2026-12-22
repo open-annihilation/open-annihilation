@@ -8,6 +8,7 @@
 #include "oa/base/game_math.hpp"
 #include "oa/kingdoms/ui/hud.hpp"
 #include "oa/kingdoms/ui/hud/desktop.hpp"
+#include "oa/ui/traffic_readout.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -77,10 +78,57 @@ int32_t rounded_rate(double seconds, double divisor, double scale) {
 
 } // namespace
 
-std::span<const std::string_view> not_implemented_readout() noexcept {
-    // Half-tenth rates differ from the shared bandwidth labels.
-    static constexpr std::string_view pending[] = {"ui_hud_format_bandwidth"};
-    return pending;
+void ui_hud_format_bandwidth(
+    oa::netgame::TrafficStats& stats,
+    int32_t view_height,
+    const media::video::DisplayTables& display,
+    const media::video::ClockHooks& clock,
+    const ReadoutHooks& hooks
+) {
+    namespace traffic = oa::ui::traffic_readout;
+    using oa::netgame::TrafficStats;
+    constexpr traffic::Counters counters{
+        .sent_bytes = {offsetof(TrafficStats, sent_bytes)},
+        .received_bytes = {offsetof(TrafficStats, received_bytes)},
+        .sampled_sent_bytes = {offsetof(TrafficStats, rates.sampled_sent_bytes)},
+        .sampled_received_bytes = {offsetof(TrafficStats, rates.sampled_received_bytes)},
+        .send_rate = {offsetof(TrafficStats, rates.send_rate)},
+        .receive_rate = {offsetof(TrafficStats, rates.receive_rate)},
+        .sample_time = {offsetof(TrafficStats, rates.sample_time)}
+    };
+    const traffic::Place place{.origin_y = view_height, .label_x = 3, .label_rise = 95};
+
+    struct Panel {
+        const ReadoutHooks& draw;
+        int32_t height{};
+    } panel{hooks, begin_text(hooks)};
+
+    traffic::Canvas canvas{};
+    canvas.user = &panel;
+    canvas.font_height = [](void* context) { return static_cast<Panel*>(context)->height; };
+    canvas.text = [](void* context, int x, int y, const char* text, uint32_t colour) {
+        const auto& draw = static_cast<Panel*>(context)->draw;
+        required(draw.text, "text")(draw.context, x, y, text, colour, readout_style);
+    };
+    canvas.fill = [](void* context, int x, int y, int width, int height, uint32_t colour) {
+        const auto& draw = static_cast<Panel*>(context)->draw;
+        required(draw.fill, "fill")(draw.context, {x, y, x + width - 1, y + height - 1}, colour);
+    };
+    traffic::draw_rates(
+        reinterpret_cast<uint8_t*>(&stats),
+        sizeof stats,
+        counters,
+        media::video::video_scale_display_clock(display, clock),
+        place,
+        canvas,
+        readout_white,
+        readout_white,
+        [](double kilobytes) {
+            constexpr double tenths = 10.0;
+            return rounded_rate(kilobytes, 1.0, tenths) / tenths;
+        }
+    );
+    end_text(hooks);
 }
 
 uint32_t ui_hud_clip_mask(int32_t x, int32_t y, int32_t max_x, int32_t max_y) {

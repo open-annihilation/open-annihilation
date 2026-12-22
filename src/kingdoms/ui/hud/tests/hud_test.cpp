@@ -50,12 +50,6 @@ void check_registered_names() {
             {},
         },
         {
-            oa::kingdoms::ui::hud::not_implemented_readout,
-            {
-                "ui_hud_format_bandwidth",
-            },
-        },
-        {
             oa::kingdoms::ui::hud::not_implemented_desktop,
             {},
         },
@@ -84,7 +78,7 @@ void check_registered_names() {
         }
         total += names.size();
     }
-    OA_CHECK(total == 1);
+    OA_CHECK(total == 0);
 }
 
 #ifndef _WIN32

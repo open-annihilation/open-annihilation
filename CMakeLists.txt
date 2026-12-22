@@ -405,7 +405,7 @@ target_compile_definitions(oa-app-headers INTERFACE "OA_SELF_CHECKS=$<BOOL:${OA_
 # the paths' UTF-8 spellings and the content choice, and extension.hpp the UI
 # kit's headers and the registrations of Settings pages, kit screens, notices
 # and prompts.
-target_link_libraries(oa-app-headers INTERFACE oa-base-sha256 oa-data-languages oa-data-limits
+target_link_libraries(oa-app-headers INTERFACE oa-base-rand15 oa-base-sha256 oa-data-languages oa-data-limits
   oa-data-mod-profile oa-data-enhanced-mode oa-data-brain-library oa-ui-engine-settings oa-ui-pad-controls
   oa-platform-game-installs oa-platform-shims oa-ui-kit oa-ui-screen-registry
   oa-data-content-bundles)

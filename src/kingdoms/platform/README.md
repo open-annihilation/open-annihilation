@@ -18,7 +18,7 @@ dword plays as the caller's own value, and that value is not clamped.
 
 `option_rules` names the game flags, the two side choices (0 to 7, then 7 when
 the result is above 3), `MonarchDeath` (0 to 1), `MultiTimeOutSecs` (30 to 150),
-`FavoriteUnitsPerPlayer` (20 to 500), the visual options, `ConsoleOptions\NoShake`,
+`FavoriteUnitsPerPlayer` (20 to 1500), the visual options, `ConsoleOptions\NoShake`,
 the interface flags and ranges (`TextScrollTime` and `MaxTextLines` 0 to 20,
 `ScrollSpeed` 1 to 64, `GameSpeed` 0 to 20), `MusicOn`, `MusicVolume` (0 to 127),
 `SoundVolume` (0 to 64), `SoundMode` and `SpeechFXOn`. Compares are signed, so a

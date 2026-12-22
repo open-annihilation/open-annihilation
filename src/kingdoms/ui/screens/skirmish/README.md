@@ -32,8 +32,9 @@ width and height.
 
 A click on a seat's colour takes the next colour no other seat has. A
 click on its team or side takes the next one. The pointer stays where it
-was pressed. The Units slider runs from 20 to 500, and its arrows move it
-by one. The match allows the number it shows.
+was pressed. The Units slider runs from 20 to `Battle::unit_ceiling`, which
+the application sets to the unit limit in Settings, 1500 by default. Its
+arrows move it by one. The match allows the number it shows.
 
 `Preview` reads the selected map's description, starting places and
 overview, and draws the overview in the kingdom's colours. The room draws

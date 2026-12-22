@@ -958,7 +958,7 @@ void panel_constructors_and_movie_pauses() {
                 const auto& controls = panels.root->children;
                 OA_CHECK(controls[reverse ? 0 : 2].state == 4);
                 OA_CHECK(controls[3].state == 3);
-                OA_CHECK(controls[1].maximum == 480 && controls[1].value == 298);
+                OA_CHECK(controls[1].maximum == 1480 && controls[1].value == 298);
                 OA_CHECK(!controls[4].enabled && controls[5].enabled);
                 OA_CHECK(controls[6].texts.at(1).text.text == "318");
             }

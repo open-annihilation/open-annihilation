@@ -10,6 +10,12 @@ target_link_libraries(oa-app-ta-render-profile PUBLIC oa-present-scene oa-format
   oa-present-gpu-world
   PRIVATE oa-present oa-present-model oa-options)
 if(BUILD_TESTING)
+  add_executable(oa-app-random-streams-test random_streams_test.cpp)
+  target_link_libraries(oa-app-random-streams-test PRIVATE
+    oa-app-headers oa-audio oa-sim-unit-effects oa-present-model
+    oa-ui-frontend-renderer oa-ui-frontend-state oa-app-command-line oa-test-support oa-options)
+  add_test(NAME app-random-streams COMMAND oa-app-random-streams-test)
+
   # Every picture's tables, and the gray table against the one the fog on the
   # processor is drawn by, over made-up palettes; with --data, over the
   # installed game's.

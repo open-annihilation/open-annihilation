@@ -801,13 +801,41 @@ inline constexpr HostControlsChange host_controls_changes[] = {
     {host_controls_model, 27, 0x3f},
 };
 // End of reference cases rjtzyvqyvq.
+// Reference cases, generated: set wykstxtxpz, 3 cases. Do not edit by hand.
+enum CobChainHasIdBuffer : int8_t { cob_chain_has_id_vm, cob_chain_has_id_table, cob_chain_has_id_units };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct CobChainHasIdRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct CobChainHasIdCase {
+    const char* name{};
+    CobChainHasIdRef machine{};
+    uint32_t query{};
+    CobChainHasIdRef vm_object{};
+    CobChainHasIdRef table_unit{};
+    uint16_t units_carrier{};
+    CobChainHasIdRef units_head{};
+    uint16_t units_first{};
+    CobChainHasIdRef units_next{};
+    uint16_t units_last{};
+    uint16_t units_other{};
+    uint32_t result{};
+};
+inline constexpr CobChainHasIdCase cob_chain_has_id_cases[] = {
+    {"first", {cob_chain_has_id_vm, 0}, 2u, {cob_chain_has_id_table, 0}, {cob_chain_has_id_units, 312}, 1u, {cob_chain_has_id_units, 624}, 2u, {cob_chain_has_id_units, 936}, 3u, 4u, 1u},
+    {"last", {cob_chain_has_id_vm, 0}, 3u, {cob_chain_has_id_table, 0}, {cob_chain_has_id_units, 312}, 1u, {cob_chain_has_id_units, 624}, 2u, {cob_chain_has_id_units, 936}, 3u, 4u, 1u},
+    {"other", {cob_chain_has_id_vm, 0}, 4u, {cob_chain_has_id_table, 0}, {cob_chain_has_id_units, 312}, 1u, {cob_chain_has_id_units, 624}, 2u, {cob_chain_has_id_units, 936}, 3u, 4u, 0u},
+};
+// End of reference cases wykstxtxpz.
 // clang-format on
 
 /// A script bound before its model is installed. The two links deliberately differ.
 struct Match {
-    KingdomsUnit storage[4]{};
+    static constexpr uint32_t unit_slot_count = 5;
+    KingdomsUnit storage[unit_slot_count]{};
     KingdomsUnit* units{storage};
-    uint32_t unit_slot_count{4};
     uint32_t seed{};
     /// The unit array starts at this place, so a carrier link names a place.
     KingdomsGame game{};
@@ -818,7 +846,7 @@ struct Match {
     /// Creates one stable host and then installs the model.
     explicit Match(std::size_t count = 2) : pieces(count), host(storage[1], {this, model, world}) {
         game.unit_array_begin = 4096;
-        game.unit_array_end = 4096 + 3 * sizeof(KingdomsUnit);
+        game.unit_array_end = game.unit_array_begin + (unit_slot_count - 1) * sizeof(KingdomsUnit);
         storage[1].slot_index = 1;
         storage[1].script = 2;
         storage[1].script_machine = 7;
@@ -837,7 +865,7 @@ struct Match {
         OA_CHECK(&unit == &match.storage[1]);
         script::values::ValueWorld result{};
         result.grid.units = match.units;
-        result.grid.units_end = match.units + 3;
+        result.grid.units_end = match.units + match.unit_slot_count - 1;
         result.grid.random_state = &match.seed;
         result.grid.game = &match.game;
         return result;
@@ -919,6 +947,29 @@ void clear_threads(vm::Vm& machine) {
     OA_CHECK(!machine.import_state(initial));
 }
 
+/// Checks both passengers and a bystander in the same unit array.
+void carrying() {
+    for (const auto& row : cob_chain_has_id_cases) {
+        Match match;
+        OA_CHECK(row.machine.buffer == cob_chain_has_id_vm && row.machine.offset == 0);
+        OA_CHECK(row.vm_object.buffer == cob_chain_has_id_table && row.vm_object.offset == 0);
+        OA_CHECK(row.table_unit.buffer == cob_chain_has_id_units);
+        OA_CHECK(row.table_unit.offset == sizeof(KingdomsUnit));
+        OA_CHECK(row.units_head.buffer == cob_chain_has_id_units);
+        OA_CHECK(row.units_next.buffer == cob_chain_has_id_units);
+        match.object.unit = 2;
+        match.storage[1].slot_index = row.units_carrier;
+        match.storage[1].chain =
+            match.game.unit_array_begin + static_cast<oa_ref32>(row.units_head.offset);
+        match.storage[2].slot_index = row.units_first;
+        match.storage[2].chain_next =
+            match.game.unit_array_begin + static_cast<oa_ref32>(row.units_next.offset);
+        match.storage[3].slot_index = row.units_last;
+        match.storage[4].slot_index = row.units_other;
+        OA_CHECK(match.host.is_carrying_unit(row.query) == row.result);
+    }
+}
+
 /// Exercises carry queries, the pre-motion selectors, a live model write and the match generator.
 void controls() {
     constexpr uint32_t code[]{0x10045000, 0x10021001, 91,         0x10044000, 0x10021001,
@@ -945,7 +996,9 @@ void controls() {
         unit.carrier = row.unit_carrier.buffer == host_controls_rider
                            ? match.game.unit_array_begin + 2 * sizeof(KingdomsUnit)
                            : 0;
-        unit.chain = row.unit_child.buffer == host_controls_child ? 4 : 0;
+        unit.chain = row.unit_child.buffer == host_controls_child
+                         ? match.game.unit_array_begin + 3 * sizeof(KingdomsUnit)
+                         : 0;
         match.storage[2].slot_index = row.rider_slot;
         match.storage[3].slot_index = row.child_slot;
 
@@ -1129,6 +1182,7 @@ int main(int argc, char** argv) {
         reads(host_shown_cases, &script::UnitHost::piece_visible);
         reads(host_cache_cases, &script::UnitHost::piece_cached);
         reads(host_shade_cases, &script::UnitHost::piece_shaded);
+        carrying();
         controls();
         starts(host_start_cases, host_start_changes);
         starts(host_invoke_cases, host_invoke_changes);

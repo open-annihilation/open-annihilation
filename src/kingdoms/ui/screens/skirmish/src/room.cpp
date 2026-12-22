@@ -367,6 +367,7 @@ struct Room::State {
         h.cheat_picture = [](void*, const KingdomsMatchSettings* settings, const int32_t*) {
             return settings->allow_cheating;
         };
+        h.unit_ceiling = battle.unit_ceiling;
         h.set_range = [](void* p, KingdomsWindow&, int32_t maximum) {
             get(p).slider.range(maximum);
         };
@@ -415,11 +416,12 @@ struct Room::State {
                 !table->sides[settings.enemy_side].commander[0])
                 settings.enemy_side = initial_opponent;
             settings.option_high = 0;
-            settings.unit_modulus = settings.favorite_units;
+            settings.unit_modulus =
+                frontend::room_units(settings.favorite_units, battle.unit_ceiling);
         } else {
             settings.monarch_death = OA_KINGDOMS_MONARCH_DEATH_ON;
-            settings.unit_modulus = initial_limit;
-            settings.favorite_units = initial_limit;
+            settings.unit_modulus = frontend::room_units(initial_limit, battle.unit_ceiling);
+            settings.favorite_units = settings.unit_modulus;
             settings.los_on = 1;
             settings.mapping_on = 1;
             settings.random_start_locations = 1;
@@ -566,8 +568,7 @@ struct Room::State {
             break;
         case limit:
             rules.unit_modulus =
-                std::clamp(value, 0, OA_KINGDOMS_UNIT_MODULUS_MAX - OA_KINGDOMS_UNIT_MODULUS_MIN) +
-                OA_KINGDOMS_UNIT_MODULUS_MIN;
+                frontend::room_units(value + OA_KINGDOMS_UNIT_MODULUS_MIN, battle.unit_ceiling);
             break;
         default:
             return Action::none;

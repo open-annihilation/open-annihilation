@@ -47,6 +47,12 @@ struct Record {
     /// relay log after decompression).
     uint64_t frame_at{};
     uint32_t frame_size{};
+    /// Bytes emitted by the record writer, empty for an owed record or a failed write.
+    std::span<const uint8_t> rewritten{};
+
+    /// Compares a checked record with the bytes its writer emitted.
+    /// @return the first differing byte offset from the type byte, or an empty message on equality
+    [[nodiscard]] std::string rewrite_problem() const;
 };
 
 /// One slot per type byte.
@@ -98,11 +104,11 @@ struct Read {
     int identical{};
     int clear_tails{};
     int datagram_failures{};
-    /// Field-bodied records whose rewritten bytes matched the capture.
+    /// Records whose rewritten bytes matched the capture.
     int rewritten{};
     /// Records whose writer does not exist yet, or cannot emit the captured bytes.
     int owed{};
-    /// Field-bodied records that did not write back to the captured bytes.
+    /// Records that did not write back to the captured bytes.
     int mismatches{};
     int by_type[type_slots]{};
     int rewritten_type[type_slots]{};
@@ -186,7 +192,9 @@ inline void describe_recording(
         refusal = read.problem;
 }
 
-/// Why a record of this type is not written again, or null when the field visitor writes it.
+/// Explains any records of a type still owed, including movement in unit states.
+/// @param type record type byte
+/// @return the reason, or null when every body of this type has a writer
 [[nodiscard]] const char* owed_reason(uint8_t type) noexcept;
 
 /// Reads a recorded game, a relay log or a packet capture, and calls `fn` with each record in order.

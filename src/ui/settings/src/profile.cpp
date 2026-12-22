@@ -18,10 +18,10 @@ using oa::platform::preferences::Values;
 constexpr std::string_view shared_prefix = "open-annihilation.";
 constexpr std::string_view kingdoms_prefix = "open-annihilation.kingdoms.";
 constexpr std::string_view old_prefix = "open-annihilation.kingdoms.settings.";
+constexpr const char* own_unit_limit = "open-annihilation.kingdoms.unit-limit";
 
-/// The engine limits and Developer's settings, which each game keeps for itself.
+/// The search limit, Enhanced Mode and Developer's settings, which each game keeps for itself.
 constexpr std::array own_settings{
-    key::unit_limit,
     key::path_search_nodes,
     key::enhanced_mode,
     key::developer_mode,
@@ -32,7 +32,7 @@ constexpr std::array own_settings{
 /// The key Kingdoms keeps a setting under.
 ///
 /// @param name the setting's key
-/// @return its own key for an engine limit or a Developer setting, else the shared key
+/// @return its own key for a setting Kingdoms keeps apart, else the shared key
 std::string kept_under(std::string_view name) {
     if (std::ranges::find(own_settings, name) == own_settings.end())
         return std::string(name);
@@ -140,6 +140,11 @@ bool move_old_kingdoms_settings(Values& profile) {
         if (has_renderer && (name == key::renderer || name == key::hardware_acceleration))
             continue;
         profile.try_emplace(kept_under(name), old.mapped());
+    }
+    // Kingdoms kept a unit limit of its own before the games shared one.
+    if (const auto own = profile.extract(own_unit_limit)) {
+        moved = true;
+        profile.try_emplace(std::string(key::unit_limit), own.mapped());
     }
     return move_old_screen_size(profile) || moved;
 }

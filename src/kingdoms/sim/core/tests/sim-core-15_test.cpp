@@ -119,7 +119,7 @@ void check_aims() {
 }
 
 void check_foreign_units() {
-    OA_CHECK(foreign_unit_limit == 5001);
+    OA_CHECK(foreign_unit_limit == 15001);
     KingdomsGame game{};
     game.periodic_seat = 4;
     KingdomsUnit home{};

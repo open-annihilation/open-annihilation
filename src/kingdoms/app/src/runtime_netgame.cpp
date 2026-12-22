@@ -561,6 +561,75 @@ std::string room_rows(const LanRoom& lan) {
 
 } // namespace
 
+namespace {
+
+/// Shows the limit the held slider stands at.
+///
+/// @param[in,out] runtime the run
+/// @param before the slider's place before the event
+/// @return whether it moved
+bool show_units(Runtime& runtime, int32_t before) {
+    runtime.units_held->display();
+    const int32_t place = runtime.units_held->slider.value;
+    if (place == before)
+        return false;
+    (void)ui::gui::panel::recaption(
+        runtime.panel_root, "NumberOfUnits", std::to_string(OA_KINGDOMS_UNIT_MODULUS_MIN + place)
+    );
+    return true;
+}
+
+} // namespace
+
+std::optional<bool> take_units_slider(Runtime& runtime, const MenuEvent& event) {
+    namespace panel = ui::gui::panel;
+    if (event.right || event.middle || !runtime.in_room || runtime.lan_background)
+        return {};
+    auto& held = runtime.units_held;
+    if (event.kind == MenuEvent::Kind::press) {
+        auto& root = runtime.panel_root;
+        const auto* hit = panel::control_at(root, event.x, event.y);
+        if (hit == nullptr)
+            return {};
+        const auto place = static_cast<std::size_t>(hit - root.children.data());
+        const auto parts = panel::slider_at(root, place);
+        if (parts.empty() || !same_name(parts.front().name.text, units_slider_name))
+            return {};
+        (void)runtime.menu->handle({MenuEvent::Kind::move, event.x, event.y});
+        held = std::make_unique<panel::ScrollBar>(parts);
+        const int32_t before = held->slider.value;
+        const auto track = static_cast<std::size_t>(parts.data() - root.children.data());
+        held->press(place - track, event.x, event.y);
+        (void)show_units(runtime, before);
+        return true;
+    }
+    if (!held)
+        return {};
+    const int32_t before = held->slider.value;
+    if (event.kind == MenuEvent::Kind::move) {
+        (void)runtime.menu->handle(event);
+        held->move(event.x, event.y);
+        return show_units(runtime, before);
+    }
+    if (event.kind != MenuEvent::Kind::release)
+        return {};
+    held->release();
+    const int32_t units = OA_KINGDOMS_UNIT_MODULUS_MIN + held->slider.value;
+    held.reset();
+    if (auto error = runtime.lan->choose_units(units); !error.empty())
+        return connection_error(runtime, std::move(error));
+    runtime.pending.push_back("Unit limit " + std::to_string(units));
+    return open_room(runtime);
+}
+
+bool repeat_units_slider(Runtime& runtime) {
+    if (!runtime.units_held)
+        return false;
+    const int32_t before = runtime.units_held->slider.value;
+    runtime.units_held->pulse();
+    return show_units(runtime, before);
+}
+
 namespace runtime_calls {
 
 bool click_room_name(Runtime& runtime, uint8_t row) {
@@ -591,6 +660,7 @@ bool poll_room(Runtime& runtime) {
     auto& lan = *runtime.lan;
     const auto before = lan.stage();
     const std::string before_map = lan.host_info().map_name;
+    const auto before_units = lan.settings().unit_modulus;
     const bool host = lan.info(lan.game().local_seat).host != 0;
     if (before != LanStage::starting) {
         do {
@@ -707,11 +777,12 @@ bool poll_room(Runtime& runtime) {
         return false;
     if (before < LanStage::seated)
         runtime.room_map.clear();
-    runtime.room_stale = runtime.room_stale || before != lan.stage() ||
-                         runtime.room_rows != room_rows(lan) ||
-                         before_map != lan.host_info().map_name;
+    runtime.room_stale =
+        runtime.room_stale || before != lan.stage() || runtime.room_rows != room_rows(lan) ||
+        before_map != lan.host_info().map_name || before_units != lan.settings().unit_modulus;
     // A message over the room stays until it is answered; the room under it is then drawn anew.
-    if (!runtime.room_stale || (runtime.requester && runtime.behind_dialog))
+    // So does the unit slider while the host holds it.
+    if (!runtime.room_stale || (runtime.requester && runtime.behind_dialog) || runtime.units_held)
         return false;
     runtime.room_stale = false;
     runtime.room_rows = room_rows(lan);

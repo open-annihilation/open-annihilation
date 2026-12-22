@@ -1905,7 +1905,7 @@ void abort_pull_back() {
     WalkFixture world(walk_cases[0]);
     auto& r = world.records;
     r.states[1].units_end = r.states[1].units_begin + 4;
-    r.states[2].units_end = r.states[2].units_begin + 5001 * 4;
+    r.states[2].units_end = r.states[2].units_begin + 15001 * 4;
     world.hooks.links.list_entry = [](void* context, oa_ref32) {
         return static_cast<WalkFixture*>(context)->first_unit;
     };

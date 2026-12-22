@@ -2467,14 +2467,14 @@ void check_gestures() {
 void check_store_ownership() {
     {
         World w;
-        auto slots = std::make_unique<KingdomsOrder[]>(40003);
-        auto used = std::make_unique<uint8_t[]>(40003);
-        w.store = {slots.get(), used.get(), 40003, 40001};
+        auto slots = std::make_unique<KingdomsOrder[]>(120003);
+        auto used = std::make_unique<uint8_t[]>(120003);
+        w.store = {slots.get(), used.get(), 120003, 120001};
         orders::sim_queue_typed_piece(w.unit, 0x1204, w.env);
-        OA_CHECK(w.unit.node_list == 40002 && used[40002] == 1 && used[0] == 0);
+        OA_CHECK(w.unit.node_list == 120002 && used[120002] == 1 && used[0] == 0);
         OA_CHECK(orders::sim_current_piece_flags(&w.unit, w.store) == 0x2000);
         orders::sim_drop_order_pieces(w.unit, 1, w.env);
-        OA_CHECK(used[40002] == 0 && w.unit.node_list == 0);
+        OA_CHECK(used[120002] == 0 && w.unit.node_list == 0);
         orders::sim_queue_typed_piece(w.unit, 0x1204, w.env);
         OA_CHECK(w.unit.node_list == 1 && used[1] == 1 && used[0] == 0);
     }
@@ -2900,14 +2900,14 @@ void check_pickup_timer() {
 }
 
 void check_layout() {
-    OA_CHECK(orders::order_piece_slots == 40003u);
-    OA_CHECK(orders::selected_unit_slots == 500u);
+    OA_CHECK(orders::order_piece_slots == 120003u);
+    OA_CHECK(orders::selected_unit_slots == 1500u);
     KingdomsUnit unit{};
-    KingdomsUnit* slots[500]{};
-    SelectedUnits all{slots, 500, 0};
-    for (unsigned i = 0; i < 500; ++i)
+    KingdomsUnit* slots[1500]{};
+    SelectedUnits all{slots, 1500, 0};
+    for (unsigned i = 0; i < 1500; ++i)
         orders::selection_push(all, &unit);
-    OA_CHECK(all.count == 500 && slots[499] == &unit);
+    OA_CHECK(all.count == 1500 && slots[1499] == &unit);
     OA_CHECK(sizeof(KingdomsOrder) == 0x72u);
     OA_CHECK(offsetof(KingdomsOrder, kind) == 0x4u);
     OA_CHECK(offsetof(KingdomsOrder, state) == 0x5u);
@@ -3714,10 +3714,10 @@ void check_ends() {
         orders::sim_queue_typed_piece(w.unit, 4, w.env);
     });
     expect_program_end("list full: order pieces\n", [](World& w) {
-        auto pieces = std::make_unique<KingdomsOrder[]>(40004);
-        auto used = std::make_unique<uint8_t[]>(40004);
-        std::memset(used.get(), 1, 40003);
-        w.store = {pieces.get(), used.get(), 40004};
+        auto pieces = std::make_unique<KingdomsOrder[]>(120004);
+        auto used = std::make_unique<uint8_t[]>(120004);
+        std::memset(used.get(), 1, 120003);
+        w.store = {pieces.get(), used.get(), 120004};
         orders::sim_queue_typed_piece(w.unit, 4, w.env);
     });
     expect_program_end("order piece reference outside store\n", [](World& w) {
@@ -3725,10 +3725,10 @@ void check_ends() {
         (void)orders::sim_current_piece_flags(&w.unit, w.store);
     });
     expect_program_end("order piece reference outside store\n", [](World& w) {
-        auto slots = std::make_unique<KingdomsOrder[]>(40004);
+        auto slots = std::make_unique<KingdomsOrder[]>(120004);
         w.store.orders = slots.get();
-        w.store.capacity = 40004;
-        w.unit.node_list = 40003;
+        w.store.capacity = 120004;
+        w.unit.node_list = 120003;
         (void)orders::sim_current_piece_flags(&w.unit, w.store);
     });
     expect_program_end("missing order piece arrays\n", [](World& w) {
@@ -3758,18 +3758,18 @@ void check_ends() {
         orders::selection_push(list, &w.unit);
     });
     expect_program_end("list full: selected units\n", [](World& w) {
-        KingdomsUnit* slots[501]{};
-        SelectedUnits list{slots, 501, 500};
+        KingdomsUnit* slots[1501]{};
+        SelectedUnits list{slots, 1501, 1500};
         orders::selection_push(list, &w.unit);
     });
     expect_program_end("list full: selected units\n", [](World& w) {
         w.env.hooks.fill_selected =
             [](void* c, void* output, orders::OrderPieceHooks::AppendSelected append) {
-                for (int i = 0; i < 501; ++i)
+                for (int i = 0; i < 1501; ++i)
                     append(output, &World::self(c)->unit);
             };
-        KingdomsUnit* slots[501]{};
-        SelectedUnits list{slots, 501, 0};
+        KingdomsUnit* slots[1501]{};
+        SelectedUnits list{slots, 1501, 0};
         orders::sim_order_self_destruct(0, list, w.env);
     });
     expect_program_end("missing selected unit array\n", [](World& w) {

@@ -8,6 +8,7 @@
 #pragma once
 
 #include "oa/app/shell/ground_picture.hpp"
+#include "oa/data/limits.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -106,6 +107,8 @@ struct GameStart {
     /// Starts the game and returns the program's exit status. Null for the
     /// game the program starts itself when no other game is named.
     int (*start)(const GameStartFacts& facts){};
+    /// What the shared unit limit setting falls back to and keeps to in this game.
+    oa::data::limits::UnitsPerPlayer units_per_player{};
 };
 
 /// The games this build holds, in the order they were registered.

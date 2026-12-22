@@ -264,8 +264,8 @@ def saved_settings(game):
     # Pass the key layout's one button, show shortcuts, adjust both volumes,
     # and silence the music and spoken acknowledgements.
     sound = controls + tab * 2 + right + tab + right + tab + left + tab + left + tab + left
-    # The renderer is the choice both games share, and the unit limit is
-    # Total Annihilation's own.
+    # The renderer and the unit limit are choices both games share, so neither may
+    # change here.
     other = '"open-annihilation.unit-limit" "1000"'
     shared = '"open-annihilation.renderer" "software"'
     # An earlier version kept this choice for Kingdoms alone. The first start moves it.

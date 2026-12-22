@@ -426,10 +426,11 @@ void write_marks(KingdomsOrder& piece, const KingdomsUnit& unit) noexcept {
     piece.mark_z = static_cast<int16_t>(static_cast<uint32_t>(unit.pos_z) >> 16);
 }
 
-/// A visit can name any unit of the pool. Unit 08 states that pool.
+/// Units a visit named, in the routine's own array of `k_nearby_unit_limit` references:
+/// a visit can name any unit of the pool. Only the first `count` are set.
 struct VisitList {
-    uint32_t refs[k_nearby_unit_limit]{};
-    int count = 0;
+    uint32_t* refs{};
+    int count{};
 };
 
 void keep_visit(void* context, uint32_t unit_ref) {
@@ -601,7 +602,8 @@ int32_t sim_order_vtol_follow(
     if (builder) {
         KingdomsPlayer& seat = player_of(unit.seat, env);
         const int32_t sight = shifted(def.sight_distance, 16);
-        VisitList visited{};
+        uint32_t named[k_nearby_unit_limit];
+        VisitList visited{named};
         need(hooks.visit_area, "visit_area")(
             hooks.context, unit_point(unit), sight, unit, seat, keep_visit, &visited
         );
@@ -730,7 +732,7 @@ int32_t sim_order_vtol_landing(
                 need(hooks.motion_word, "motion_word")(hooks.context, cargo.motion) == 0)
                 return 8;
             // The seat owns a window of slots. Passenger links are packed unit addresses.
-            uint32_t candidates[k_nearby_unit_limit]{};
+            uint32_t candidates[k_nearby_unit_limit];
             int count = 0;
             KingdomsPlayer& seat = player_of(unit.seat, env);
             if (seat.units_begin <= seat.units_end) {

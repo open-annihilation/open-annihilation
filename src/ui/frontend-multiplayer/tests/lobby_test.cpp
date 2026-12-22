@@ -656,6 +656,24 @@ void test_options_and_sliders(const oa::ui::gui_layout::Layout& lounge) {
     expect(mp::panel_text(f.panel, "MAXUNITSTEXT") == "250", "MAXUNITSTEXT follows");
 }
 
+/// The host's MAXUNITS slider ends at the unit limit in Settings.
+void test_max_units_follow_the_setting(const oa::ui::gui_layout::Layout& lounge) {
+    for (const uint16_t setting : {uint16_t{500}, uint16_t{800}, uint16_t{1500}}) {
+        Fixture f(lounge);
+        mp::lobby_max_units_default(*f.game) = setting;
+        mp::lobby_enter_battleroom(f.lobby, f.panel);
+        const auto& info = mp::local_info(f.lobby);
+        auto* units = mp::panel_control(f.panel, "MAXUNITS");
+        expect(units != nullptr && units->scroll.maximum == setting - 20, "MAXUNITS maximum");
+        if (units == nullptr)
+            continue;
+        oa::ui::gui_input::scroll_set_value(units->scroll, 5000);
+        mp::lobby_on_max_units(f.panel, &f.lobby);
+        expect(info.max_units == setting, "MAXUNITS top is the setting");
+        expect(mp::panel_text(f.panel, "MAXUNITSTEXT") == std::to_string(setting), "its text");
+    }
+}
+
 /// Returns SLIDERS frame sizes laid out as COMMONGUI.GAF's: a vertical
 /// bar's art from frame 0 and a horizontal bar's from frame 10, each a
 /// 16-pixel track, a 10-pixel knob and two 9-pixel arrows with held faces.
@@ -7885,6 +7903,7 @@ int main(int argc, char** argv) {
             test_computer_player_sides(*lounge.layout);
             test_teams_and_alliances(*lounge.layout);
             test_options_and_sliders(*lounge.layout);
+            test_max_units_follow_the_setting(*lounge.layout);
             test_lounge_sliders(*lounge.layout);
             test_ready_and_start(*lounge.layout);
             test_resolution_shown(*lounge.layout);

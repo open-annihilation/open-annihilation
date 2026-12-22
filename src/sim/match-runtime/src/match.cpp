@@ -147,17 +147,13 @@ struct Activation final : sim::unit_activation::Host {
 };
 
 struct MatchWindRandom final : sim::world_environment::WindRandomHost {
-    SharedRandom& shared;
-    uint32_t& lcg;
+    Match& match;
 
-    MatchWindRandom(SharedRandom& s, uint32_t& c) : shared(s), lcg(c) {}
+    explicit MatchWindRandom(Match& owner) : match(owner) {}
 
-    uint32_t lcg_rand_15() override {
-        lcg = lcg * 214013u + 2531011u;
-        return (lcg >> 16) & 0x7fffu;
-    }
+    uint32_t lcg_rand_15() override { return static_cast<uint32_t>(match.lcg_rand()); }
 
-    uint32_t shared_random(uint32_t bound) override { return shared.bounded(bound); }
+    uint32_t shared_random(uint32_t bound) override { return match.random_bounded(bound); }
 };
 
 struct SpeedScript final : sim::visibility_state::SpeedHost {
@@ -776,7 +772,7 @@ Match::Match(const OfflineInputs& input, OfflineServices& services)
     // count when the wind is scheduled; a match here always starts at tick 0
     // and draws nothing.
     keep_wind_generator(input.rules.economy.deterministic_wind);
-    MatchWindRandom wind_random{random_, lcg_seed_};
+    MatchWindRandom wind_random{*this};
     if (wind_generator_)
         note_wind(
             sim::world_environment::initialize_shared_wind(
@@ -1096,7 +1092,7 @@ uint32_t Match::shared_wind_seed() const {
 
 void Match::refresh_wind() {
     environment_wind_.current_tick = simulation_.tick;
-    MatchWindRandom wind_random{random_, lcg_seed_};
+    MatchWindRandom wind_random{*this};
     if (wind_generator_)
         note_wind(
             sim::world_environment::refresh_shared_wind(

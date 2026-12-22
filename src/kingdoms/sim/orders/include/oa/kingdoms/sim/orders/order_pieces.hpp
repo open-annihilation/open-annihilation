@@ -96,8 +96,8 @@ inline constexpr int32_t k_result_clear = 7;
 inline constexpr int32_t k_result_remove = 8;
 inline constexpr int32_t k_result_follow = 9;
 
-/// Budget 40,003 slots for the match. Ten seats of up to 500 units share
-/// the pool. Use the match runtime's reserve of four orders per unit, allowing two
+/// Budget 120,003 slots for the match. Ten seats at the highest unit modulus
+/// share the pool. Use the match runtime's reserve of four orders per unit, allowing two
 /// pieces per command (move then help), two under construction and slot
 /// zero for null. A unit can use more than its share. The game allocates
 /// each piece on the heap without a queue limit and can keep going when
@@ -109,7 +109,7 @@ inline constexpr uint32_t order_piece_slots =
 /// zero. A smaller store can be supplied for a smaller match.
 using OrderPieceStore = OrderStore;
 
-/// One seat can select at most its 500 units. The game's selection grows
+/// One seat can select at most its own units. The game's selection grows
 /// on the heap. At capacity the engine ends where that list could grow.
 inline constexpr uint32_t selected_unit_slots = OA_KINGDOMS_UNIT_MODULUS_MAX;
 

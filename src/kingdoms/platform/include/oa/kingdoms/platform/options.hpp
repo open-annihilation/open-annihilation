@@ -7,6 +7,8 @@
 // names into the engine's preferences file. A missing value plays as the
 // caller's own, except GameSpeed (10), AllowCreon (1) and the language.
 
+#include "oa/kingdoms/core/game.h"
+
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -103,7 +105,11 @@ inline constexpr OptionSpec option_rules[] = {
     {"GameOptions", "EnemySide", OptionKind::side, 0, 7},
     {"GameOptions", "MonarchDeath", OptionKind::ranged, 0, 1},
     {"GameOptions", "MultiTimeOutSecs", OptionKind::ranged, 30, 150},
-    {"GameOptions", "FavoriteUnitsPerPlayer", OptionKind::ranged, 20, 500},
+    {"GameOptions",
+     "FavoriteUnitsPerPlayer",
+     OptionKind::ranged,
+     OA_KINGDOMS_UNIT_MODULUS_MIN,
+     OA_KINGDOMS_UNIT_MODULUS_MAX},
     {"VisualOptions", "InGameScreenWidth", OptionKind::exact, 0, 0},
     {"VisualOptions", "InGameScreenHeight", OptionKind::exact, 0, 0},
     {"VisualOptions", "DisplayDamageBars", OptionKind::flag, 0, 1},

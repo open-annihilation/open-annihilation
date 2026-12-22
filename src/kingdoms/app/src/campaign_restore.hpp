@@ -27,6 +27,15 @@ struct SessionRestore {
     KingdomsMatchSettings& settings;
 };
 
+/// Takes the unit limit of a saved match, held to the limits a match can have.
+///
+/// The accounts name units by their slot, so the pool that receives them needs
+/// the saved limit before it is opened.
+///
+/// @param[in,out] bank open saved game
+/// @param[in,out] settings the match's settings, unchanged when the save names no limit
+void take_saved_unit_limit(oa::data::save_bank::Bank& bank, KingdomsMatchSettings& settings);
+
 /// Restores a saved match up to and including its mission conditions.
 ///
 /// @param[in,out] bank open saved game

@@ -21,6 +21,7 @@
 #include "oa/kingdoms/app/extension.hpp"
 #include "oa/kingdoms/app/start.hpp"
 #include "oa/kingdoms/platform/options.hpp"
+#include "oa/kingdoms/ui/gui/panel_parts.hpp"
 #include "oa/kingdoms/ui/screens_ingame_menus.hpp"
 #include "oa/kingdoms/ui/screens_multiplayer.hpp"
 #include "oa/kingdoms/ui/screens_loadsave/save_chooser.hpp"
@@ -330,6 +331,9 @@ struct Runtime {
 
     Extension online_table{};
     std::unique_ptr<LanRoom> lan{};
+    /// The network room's unit slider while the host holds it. Its controls are the
+    /// panel's own, so a panel that opens lets go of it first.
+    std::unique_ptr<ui::gui::panel::ScrollBar> units_held{};
     /// The campaign panels use the same game and clock until the player returns to the menu.
     std::unique_ptr<KingdomsGame> game{};
     std::filesystem::path profiles{};

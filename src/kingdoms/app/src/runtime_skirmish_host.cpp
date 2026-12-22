@@ -78,6 +78,7 @@ bool open_setup(Runtime& runtime, std::string_view name) {
         ))
         return false;
     runtime.last_list.reset();
+    runtime.setup_battle->unit_ceiling = settings_unit_ceiling();
     runtime.skirmish = std::make_unique<setup::Setup>(
         *runtime.store,
         *runtime.setup_battle,
@@ -434,7 +435,15 @@ bool prepare_setup(Runtime& runtime) {
                 child.state = ui::multiplayer::team_stage_base + static_cast<int32_t>(clamped);
             } else if (same_name(child.name.text, "NumberOfUnits"))
                 caption(child, std::to_string(rules.unit_modulus));
-            else if (child.kind == oa::formats::gui::Kind::check_box) {
+            else if (same_name(child.name.text, "MaxUnits")) {
+                // The host's slider: its track, then the two arrows and the thumb.
+                if (!room->may_choose_units())
+                    continue;
+                auto parts = std::exchange(child.children, {});
+                fields.push_back(std::move(child));
+                std::ranges::move(parts, std::back_inserter(fields));
+                continue;
+            } else if (child.kind == oa::formats::gui::Kind::check_box) {
                 const auto value = setup_rule(child.name.text, rules);
                 if (!value)
                     continue;
@@ -446,6 +455,13 @@ bool prepare_setup(Runtime& runtime) {
         }
     }
     controls = std::move(fields);
+    if (room && room->may_choose_units())
+        ui::gui::panel::place_slider(
+            runtime.panel_root,
+            room->unit_ceiling() - OA_KINGDOMS_UNIT_MODULUS_MIN,
+            rules.unit_modulus - OA_KINGDOMS_UNIT_MODULUS_MIN,
+            units_slider_name
+        );
     return true;
 }
 

@@ -115,7 +115,8 @@ if(TARGET oa-app-engine-build)
   target_include_directories(oa-kingdoms-app PRIVATE "${oa_engine_build_dir}")
 endif()
 oa_add_game_start(kingdoms LIBRARY oa-kingdoms-app
-  START oa::kingdoms::app::start_program HEADER oa/kingdoms/app/start.hpp)
+  START oa::kingdoms::app::start_program HEADER oa/kingdoms/app/start.hpp
+  UNIT_LIMITS oa::kingdoms::app::unit_limits)
 
 if(BUILD_TESTING)
   add_executable(oa-kingdoms-app-map-side-test tests/map_side_test.cpp)
@@ -1298,6 +1299,19 @@ Ticks run: 3000 of 3000.
       $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute --seed 7)
     if(TEST native-kingdoms-battle-room)
       set_tests_properties(native-kingdoms-battle-room PROPERTIES TIMEOUT 600)
+    endif()
+    # Eight seats of 1500 units, from the room. The memory ceiling is the peak measured on
+    # a 64-bit Linux build plus 8 MiB (KiB), under the 256 MiB of the smallest machine.
+    set(oa_unit_limit_ceiling 0)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND NOT OA_SANITIZERS)
+      set(oa_unit_limit_ceiling 144024)
+    endif()
+    oa_add_kingdoms_native_check(native-kingdoms-unit-limit ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_unit_limit.py"
+      46a93a14242ee3bf7d6d7a7d5ca2aa10b83a418d932073db7a831f1cf2a676c9 ${oa_unit_limit_ceiling}
+      $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute)
+    if(TEST native-kingdoms-unit-limit)
+      set_tests_properties(native-kingdoms-unit-limit PROPERTIES TIMEOUT 600)
     endif()
     # Main menu to a started skirmish, and back out of the setup, with pad buttons alone.
     oa_add_kingdoms_native_check(native-kingdoms-pad-menus ${Python3_EXECUTABLE}

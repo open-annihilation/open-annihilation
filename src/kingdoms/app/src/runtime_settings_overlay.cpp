@@ -8,6 +8,8 @@
 #include "runtime_calls.hpp"
 #include "runtime_camera.hpp"
 
+#include "oa/kingdoms/ui/frontend/lobby.hpp"
+
 namespace oa::kingdoms::app {
 
 namespace runtime_calls {
@@ -200,6 +202,21 @@ bool settings_event(Runtime& runtime, const MenuEvent& event) {
 
 } // namespace
 
+int32_t settings_unit_ceiling() {
+    const auto stored = oa::ui::settings::current_settings({.units_per_player = unit_limits});
+    return ui::frontend::room_unit_ceiling(stored.unit_limit);
+}
+
+int32_t favorite_units(const platform::Options& options, std::string_view section) {
+    return static_cast<int32_t>(options.clamped_dword(
+        section,
+        "FavoriteUnitsPerPlayer",
+        OA_KINGDOMS_UNIT_MODULUS_MIN,
+        static_cast<uint32_t>(settings_unit_ceiling()),
+        static_cast<uint32_t>(skirmish_settings().favorite_units)
+    ));
+}
+
 namespace runtime_calls {
 
 std::vector<options::Row> preview_settings(const Runtime& runtime) {
@@ -209,9 +226,7 @@ std::vector<options::Row> preview_settings(const Runtime& runtime) {
     match.mapping_on = profile.flag("GameOptions", "MappingOn", true);
     match.random_start_locations = profile.flag("GameOptions", "RandomStartLocations", false);
     match.monarch_death = profile.flag("GameOptions", "MonarchDeath", true);
-    match.unit_modulus = static_cast<int32_t>(
-        profile.clamped_dword("GameOptions", "FavoriteUnitsPerPlayer", 20, 500, 150)
-    );
+    match.unit_modulus = favorite_units(profile, "GameOptions");
     std::vector<options::Row> rows;
     ui::ingame_menus::settings_rows(
         match,

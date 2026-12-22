@@ -154,7 +154,7 @@ struct GroundOrderHooks {
         int32_t second
     ){};
     /// Fills `out` with the units the park walk keeps. The caller owns `out`.
-    /// The walk stops at 5001 units, the nearby gather's limit; a full list
+    /// The walk stops at the nearby gather's limit, the whole pool; a full list
     /// ends the program and names that list.
     void (*visit_area)(
         void* context,
@@ -189,7 +189,7 @@ struct OrderEnv {
     /// Ten seat pictures. The selectable gather reads the unit's seat.
     SeatPicture* const* seats{};
     /// Caller-owned storage for the selectable gather and the park walk.
-    /// The nearby gather stops at 5001 units; a full list ends the program.
+    /// The nearby gather stops at the whole pool; a full list ends the program.
     /// A missing array ends the program and names `gathered`.
     KingdomsUnit** gathered{};
     int32_t gathered_capacity{};
@@ -558,7 +558,7 @@ int32_t sim_order_move_ground(
 /// Parks a unit, and from the last state may visit nearby units.
 ///
 /// The area walk writes into the caller's gathered array. The bound is that
-/// array's capacity, and the nearby gather stops at 5001 units. The routine
+/// array's capacity, and the nearby gather stops at the whole pool. The routine
 /// reads the count and the one element the draw selects.
 ///
 /// @param env calls and the generator

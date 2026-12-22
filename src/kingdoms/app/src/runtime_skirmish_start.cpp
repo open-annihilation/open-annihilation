@@ -511,6 +511,10 @@ std::string check_match(
     auto& env = setup->env;
     // No campaign, room or recording has chosen the players of such a battle.
     const bool own_players = !story && !battle && !lan && !watch;
+    // Each saved unit returns to its own slot, so the pool needs the seat windows of the
+    // match that was saved, whatever limit the room holds now.
+    if (live && live->resume)
+        take_saved_unit_limit(**live->resume, setup->rules);
     open_pool(*setup, env, own_players, story != nullptr, seed);
     if (own_players)
         seat_builtin_computers(*setup, brain_match);

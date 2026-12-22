@@ -13,6 +13,8 @@
 // header.
 #pragma once
 
+#include "unit_ceiling.hpp"
+
 #include "oa/kingdoms/app/start.hpp"
 #include "oa/kingdoms/present/terrain_cache.hpp"
 #include "oa/kingdoms/ui/screens_hud.hpp"

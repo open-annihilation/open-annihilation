@@ -39,13 +39,6 @@ class DirectorCardUnavailable : public std::runtime_error {
 };
 
 struct Runtime::DirectorState {
-    /// The linear congruential sequence of the director's random stream,
-    /// x = x * random_multiplier + random_increment, drawing bits 16..30.
-    static constexpr uint32_t random_multiplier = 214013;
-    static constexpr uint32_t random_increment = 2531011;
-    static constexpr uint32_t random_shift = 16;
-    static constexpr uint32_t random_mask = 0x7fff;
-
     /// What reached the sound hooks and the announcement listener.
     struct Tally {
         uint64_t point_sounds{};         ///< the match's point sounds
@@ -100,7 +93,7 @@ struct Runtime::DirectorState {
     /// Each player's announcements, queued as the game queues the viewing
     /// player's; index is the speaking unit's player.
     std::array<oa::audio::game_audio::AnnouncementQueue, OA_PLAYER_COUNT> announcements{};
-    uint32_t random_state{kFixedRandomSeed};
+    PresentationRandom random{kFixedRandomSeed};
     /// The frame's channel values after the default display gamma.
     std::array<uint8_t, 256> gamma_table{};
     bool gamma_identity{true}; ///< gamma_table leaves every value as it is
@@ -109,10 +102,7 @@ struct Runtime::DirectorState {
     /// Draws the next number of the director's random stream.
     ///
     /// @return 0 to 32767
-    [[nodiscard]] uint16_t next_random() noexcept {
-        random_state = random_state * random_multiplier + random_increment;
-        return static_cast<uint16_t>((random_state >> random_shift) & random_mask);
-    }
+    [[nodiscard]] uint16_t next_random() noexcept { return random.next(); }
 
     /// Sends a sound to the sound hooks.
     ///

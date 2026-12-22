@@ -67,9 +67,9 @@ void bind_session(Setup& setup) {
         reactions.notify_unit = state.activity.walk_callbacks;
         auto& lists = state.members.at(seat);
         for (size_t i = 0; i < lists.size(); ++i) {
-            const size_t start = (seat * lists.size() + i) * Setup::member_capacity;
+            const size_t start = (seat * lists.size() + i) * state.member_capacity;
             lists[i].base = static_cast<oa_ref32>(1 + start * sizeof(oa_ref32));
-            lists[i].units = std::span(state.member_slots).subspan(start, Setup::member_capacity);
+            lists[i].units = std::span(state.member_slots).subspan(start, state.member_capacity);
         }
         sim::ai::knowledge::sim_alloc_squads(
             player,

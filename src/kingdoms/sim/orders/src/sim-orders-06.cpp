@@ -635,7 +635,7 @@ void issue_scattered_build(
     if (!any_legal)
         return;
 
-    // Bounded by the gather's own limit: ten seats of 500 units.
+    // Bounded by the gather's own limit: every unit of ten seats.
     KingdomsUnit* gathered[k_nearby_unit_limit];
     NearbyUnitList near{gathered, 0, k_nearby_unit_limit};
     gather_near(hooks, table_of(hooks.links, squad), origin, radius, near);
@@ -747,7 +747,7 @@ void sim_seek_build_site(
             radius = k_radius_floor;
     }
 
-    // Both stores are bounded by the gather's own limit: ten seats of 500 units.
+    // Both stores are bounded by the gather's own limit: every unit of ten seats.
     KingdomsUnit* gathered[k_nearby_unit_limit];
     NearbyUnitList near{gathered, 0, k_nearby_unit_limit};
     KingdomsUnit* selected[k_nearby_unit_limit];

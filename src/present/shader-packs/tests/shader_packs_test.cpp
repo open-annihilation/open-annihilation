@@ -11,6 +11,7 @@
 #include "oa/present/shader_packs/compile.hpp"
 #include "oa/present/shader_packs/unit_shading.hpp"
 #include "oa/test/check.hpp"
+#include "oa/test/scratch_directory.hpp"
 
 #include <bit>
 #include <cstring>
@@ -124,6 +125,61 @@ void check_reference_shaders(const fs::path& validated) {
         );
     }
 
+    if (shaders::compiler_built()) {
+        // The folder reader must check what GLSL sees after line continuation.
+        const fs::path folder = oa::test::make_scratch_directory("oa-shader-");
+        fs::copy_file(
+            fs::path(OA_EXAMPLE_SHADERS) / "damage-flash" / "oashader.yaml",
+            folder / "oashader.yaml"
+        );
+        const std::string entry = "vec4 oa_unit_colour(vec4 standard) { return standard; }\n";
+        std::ofstream(folder / "damage-flash.glsl", std::ios::binary)
+            << "la\\\nyout(set=2,binding=4) uni\\\nform sampler2D extra_picture;\n"
+            << entry;
+        shaders::Shader refused;
+        OA_CHECK(!shaders::load_shader_folder(folder, refused, error));
+        OA_CHECK(error.find("extra_picture") != std::string::npos);
+        OA_CHECK(refused.source.empty());
+        fs::remove_all(folder);
+
+        // Exercise the compiler independently of the source reader, including
+        // an extra sampler at the very same binding as the scene.
+        shaders::Compiled compiled;
+        refused.manifest = open_manifest();
+        for (const char* declaration : {
+                 "layout(set=2,binding=3) uniform sampler2D extra;",
+                 "layout(location=10) in vec2 extra;",
+                 "layout(location=1) out vec4 extra;",
+                 "layout(set=3,binding=4) uniform extra { float f; } data;",
+                 "layout(set=3,binding=4) buffer extra { float f; } data;",
+                 "layout(set=2,binding=4,rgba32f) uniform image2D extra;",
+                 "layout(push_constant) uniform Parameters { float f; } extra;",
+                 "layout(constant_id=1) const int extra = 1;",
+             }) {
+            error.clear();
+            refused.source = std::string(declaration) + "\n" + entry;
+            OA_CHECK(!shaders::compile_unit_shader(refused, standard, compiled, error));
+            if (error.find("extra") == std::string::npos)
+                std::fprintf(stderr, "%s gave %s\n", declaration, error.c_str());
+            OA_CHECK(error.starts_with("probe.glsl:") && error.find("extra") != std::string::npos);
+            OA_CHECK(compiled.spirv.empty() && compiled.msl.empty());
+        }
+        refused.source = "vec4 oa_unit_colour(vec4 c) { gl_FragDepth = 0.5; return c; }";
+        OA_CHECK(!shaders::compile_unit_shader(refused, standard, compiled, error));
+        OA_CHECK(error.find("gl_FragDepth") != std::string::npos);
+
+        // Check the actual renderer stage too, even when the isolated
+        // interface was clean.
+        refused.source = entry;
+        OA_CHECK(!shaders::compile_unit_shader(
+            refused,
+            standard + "\nlayout(set=2,binding=4) uniform sampler2D unexpected;\n",
+            compiled,
+            error
+        ));
+        OA_CHECK(error.find("unexpected") != std::string::npos);
+    }
+
     // A shader that names what the interface does not hold is refused at
     // its own line by the compiler, and so is one whose name collides with
     // the engine's stage.
@@ -207,6 +263,20 @@ void check_source_refusals() {
         source_error("\n\nout vec4 extra;\n" + entry) ==
         "probe.glsl:3: 'out' declares an input or output of the stage, which the engine "
         "declares"
+    );
+    OA_CHECK(
+        source_error("// ## in a comment\n#define QUALIFIER lay ## out\n" + entry) ==
+        "probe.glsl:2: ## cannot join words in a shader"
+    );
+    OA_CHECK(
+        source_error("\n/* ## */\n#define STORAGE uni##form\n" + entry) ==
+        "probe.glsl:3: ## cannot join words in a shader"
+    );
+    shaders::Manifest no_inputs;
+    no_inputs.source = "probe.glsl";
+    OA_CHECK(
+        source_error("#define INPUT o ## a_health\n" + entry, no_inputs) ==
+        "probe.glsl:1: ## cannot join words in a shader"
     );
     // A function's own parameter qualifiers are its business.
     OA_CHECK(source_error("float twice(in float value) { return value * 2.0; }\n" + entry).empty());

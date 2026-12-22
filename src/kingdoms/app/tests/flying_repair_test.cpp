@@ -30,6 +30,7 @@ struct Yard {
 
     Yard() {
         auto& m = *match;
+        m.size_pool(m.rules.unit_modulus); // As the match does before it seats anyone.
         m.labels.register_orders();
         m.definitions.resize(3);
         m.scripts.definitions = m.definitions;

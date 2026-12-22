@@ -103,11 +103,9 @@ bool create_game(void* context) {
         // one caller that asks for the heavy pool, through its preferences file.
         const auto castle = oa::platform::environment_value("OA_CASTLE_CHECK");
         if (castle && *castle == "1") {
-            const auto units = runtime.options.clamped_dword(
-                "GameOptions", "FavoriteUnitsPerPlayer", 20, 500, 150
-            );
-            runtime.skirmish_rules.unit_modulus = static_cast<int32_t>(units);
-            runtime.skirmish_rules.favorite_units = static_cast<int32_t>(units);
+            const int32_t units = favorite_units(runtime.options, "GameOptions");
+            runtime.skirmish_rules.unit_modulus = units;
+            runtime.skirmish_rules.favorite_units = units;
         }
         if (runtime.script.random_start_locations)
             runtime.skirmish_rules.random_start_locations = *runtime.script.random_start_locations;

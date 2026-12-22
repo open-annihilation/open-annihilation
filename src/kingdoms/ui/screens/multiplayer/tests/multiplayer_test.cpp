@@ -3173,6 +3173,34 @@ void room_settings(oa::AssetStore& store) {
     }
 }
 
+/// The room offers what Settings allows, whether or not Slow Game is on, and holds the
+/// match's limit to it.
+void room_unit_ceiling(oa::AssetStore& store) {
+    auto live = std::make_unique<Visit>();
+    live->connect();
+    auto session = settings();
+    session.match = &live->match;
+    KingdomsMatchSettings rules{};
+    live->world.settings = &rules;
+    for (const int32_t ceiling : {200, 500, 800, 1500})
+        for (const int32_t slow : {0, 1}) {
+            session.unit_ceiling = ceiling;
+            rules.option_high = static_cast<uint8_t>(slow);
+            rules.unit_modulus = 1500;
+            Screens s(store, session);
+            OA_CHECK(s.open("battlemenumulti"));
+            const auto& bar = s.controls()[index_of(s, "MaxUnits")];
+            OA_CHECK(rules.unit_modulus == ceiling);
+            OA_CHECK(bar.maximum == ceiling - 20 && bar.value == ceiling - 20);
+            OA_CHECK(displays(s.controls()[index_of(s, "NumberOfUnits")], std::to_string(ceiling)));
+            // The arrow at the far end moves no further, and the other one moves back.
+            OA_CHECK(tap(s, 537, 224) == Action::none);
+            OA_CHECK(rules.unit_modulus == ceiling);
+            OA_CHECK(tap(s, 458, 224) == Action::none);
+            OA_CHECK(rules.unit_modulus == ceiling - 1 && bar.value == ceiling - 21);
+        }
+}
+
 void battle_controls(oa::AssetStore& store) {
     auto live = std::make_unique<Visit>();
     live->connect();
@@ -4397,6 +4425,7 @@ int main(int argc, char** argv) {
         room_choices(store);
         cheat_choices(store);
         room_settings(store);
+        room_unit_ceiling(store);
         room_chat(store);
         room_chat_names(store);
         battle_controls(store);

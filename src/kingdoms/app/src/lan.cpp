@@ -13,6 +13,7 @@
 #include "oa/kingdoms/app/menu_input.hpp"
 #include "load_clock.hpp"
 #include "skirmish.hpp"
+#include "unit_ceiling.hpp"
 #include "widget_desk.hpp"
 #include "oa/kingdoms/ui/hud/desktop.hpp"
 #include "prepare_seat.hpp"
@@ -46,6 +47,7 @@
 #include "oa/kingdoms/netgame/records.hpp"
 #include "oa/kingdoms/netgame/transport/receive.hpp"
 #include "oa/kingdoms/sim/orders/construction_orders.hpp"
+#include "oa/kingdoms/ui/frontend/lobby.hpp"
 #include "oa/kingdoms/ui/frontend/messages.hpp"
 #include "oa/kingdoms/ui/multiplayer.hpp"
 #include "oa/kingdoms/ui/screens_skirmish.hpp"
@@ -129,8 +131,9 @@ constexpr char game_name[] = "Capture";
 // A battle room over a local network seats at most eight players.
 constexpr uint8_t seat_limit = 8;
 constexpr uint16_t host_units = 150, guest_units = 100;
-// The unit limits a launch may ask for.
-constexpr int32_t fewest_launched_units = 20, most_launched_units = 500;
+// The unit limits a launch may ask for. The service that writes it keeps the original game's.
+constexpr int32_t fewest_launched_units = OA_KINGDOMS_UNIT_MODULUS_MIN,
+                  most_launched_units = OA_KINGDOMS_RELEASED_UNIT_MODULUS_MAX;
 constexpr uint8_t playing_seat = 1, computer_seat = OA_KINGDOMS_NET_ROLE_NO_LOBBY;
 constexpr uint16_t computer_units = 100;
 constexpr uint8_t initial_high_flags = 8;
@@ -590,6 +593,24 @@ struct LanRoom::Room : MatchState {
         return true;
     }
 
+    /// Returns the highest unit limit this room can play. The original game holds the
+    /// host's limit to its own maximum and numbers every unit by it, so a room that seats
+    /// a player of it keeps to that maximum. A computer player plays on the machine that
+    /// seated it, whose own player is asked.
+    int32_t unit_ceiling() const {
+        const int32_t offered = settings_unit_ceiling();
+        for (uint8_t slot = 0; slot < seat_limit; ++slot)
+            if (other_person(slot) && !engine_seat[slot])
+                return std::min(offered, OA_KINGDOMS_RELEASED_UNIT_MODULUS_MAX);
+        return offered;
+    }
+
+    /// Lowers the host's unit limit to what everyone seated can play.
+    void hold_units() {
+        const int32_t units = info[local].unit_modulus_low;
+        info[local].unit_modulus_low = static_cast<uint16_t>(std::min(units, unit_ceiling()));
+    }
+
     /// Admits each real player with the same join data, ignoring system players.
     /// The first arrival seats this machine's player too.
     /// @param pump wait for network input before listing the players
@@ -630,6 +651,8 @@ struct LanRoom::Room : MatchState {
             if (!seat_player(slot, id, mirrored))
                 return false;
             remote_computer[slot] = computer;
+            if (hosting)
+                hold_units();
             // The host's player belongs to the machine that serves the session.
             if (!hosting && !computer && player->info.system_id == socket.engine.name_server_id)
                 host_seat = slot;
@@ -2440,6 +2463,26 @@ std::string LanRoom::choose_side(uint8_t side, uint8_t seat) {
     return {};
 }
 
+bool LanRoom::may_choose_units() const {
+    return may_choose_map();
+}
+
+int32_t LanRoom::unit_ceiling() const {
+    return room->unit_ceiling();
+}
+
+std::string LanRoom::choose_units(int32_t units) {
+    auto& r = *room;
+    if (!may_choose_units() || (stage() != LanStage::seated && stage() != LanStage::ready))
+        return "Only the host can set the unit limit before play.";
+    r.info[r.local].unit_modulus_low =
+        static_cast<uint16_t>(ui::frontend::room_units(units, r.unit_ceiling()));
+    records::net_send_player_setup(r.match);
+    if (!r.flush())
+        return "Could not send the unit limit.";
+    return {};
+}
+
 std::string LanRoom::choose_team(uint8_t team, uint8_t seat) {
     if (team > ui::multiplayer::no_team)
         return "Invalid team selection.";
@@ -3524,6 +3567,8 @@ void LoadProbe::publish_setup(LanRoom& room) {
 
 void LoadProbe::note_engine_peer(LanRoom& room, bool announced) {
     room.room->engine_seat[LanRoom::Room::remote] = announced;
+    if (room.room->hosting)
+        room.room->hold_units();
 }
 
 void LoadProbe::bind_events(LanRoom& room, const netgame::records::Session& events) {

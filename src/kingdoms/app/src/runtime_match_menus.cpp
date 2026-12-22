@@ -16,6 +16,7 @@ bool open_panel(
     Runtime& runtime, const char* name, Destination next, oa::formats::gui::Widget* prepared
 ) {
     drop_message(runtime);
+    runtime.units_held.reset();
     if (runtime.room && same_name(name, kSkirmishScreen))
         runtime.panel_root = runtime.room->panel;
     else if (prepared) {

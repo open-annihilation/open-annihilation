@@ -538,6 +538,9 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
                        runtime.overlay.screen().focus < 0 && runtime.overlay.escape_opens_menu())))
             return open_pause(runtime);
     }
+    if (!runtime.overlay.modal())
+        if (const auto taken = take_units_slider(runtime, event))
+            return *taken;
     if (event.kind == MenuEvent::Kind::move) {
         const auto at = overlay_point(runtime, event);
         const bool highlight =
@@ -620,6 +623,7 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
                     saved("GamePassword")
                 );
             }
+            runtime.session.unit_ceiling = settings_unit_ceiling();
             runtime.opponents =
                 std::make_unique<multiplayer::Screens>(*runtime.store, runtime.session);
             if (runtime.opponents->current().empty()) {
@@ -1074,6 +1078,7 @@ bool receive_input(void* context) {
         changed = true;
     }
     changed = drive_war_room_launch(runtime) || changed;
+    changed = repeat_units_slider(runtime) || changed;
     changed = poll_room(runtime) || changed;
     changed = take_room_chat(runtime) || changed;
     if (!runtime.problem.empty()) {

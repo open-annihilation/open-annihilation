@@ -172,8 +172,8 @@ void abort_full_list() {
     KingdomsUnit unit = living();
     KingdomsUnit* src[1] = {&unit};
     SeatPicture picture = picture_with(src, 1, &SeatPicture::primary);
-    auto storage = std::make_unique<KingdomsUnit*[]>(6000);
-    NearbyUnitList out{storage.get(), 5001, 6000};
+    auto storage = std::make_unique<KingdomsUnit*[]>(16000);
+    NearbyUnitList out{storage.get(), 15001, 16000};
     SeatPicture* seats[11] = {&picture};
     WorldPoint point{};
     orders::sim_insert_sorted(0, point, 1, 99, out, seats);
@@ -4215,13 +4215,13 @@ void check_limit_room() {
     KingdomsUnit unit = living();
     KingdomsUnit* src[1] = {&unit};
     SeatPicture picture = picture_with(src, 1, &SeatPicture::primary);
-    auto storage = std::make_unique<KingdomsUnit*[]>(6000);
-    NearbyUnitList out{storage.get(), 5000, 6000};
+    auto storage = std::make_unique<KingdomsUnit*[]>(16000);
+    NearbyUnitList out{storage.get(), 15000, 16000};
     SeatPicture* seats[11] = {&picture};
     WorldPoint origin{};
     orders::sim_insert_sorted(0, origin, 1, 0, out, seats);
-    OA_CHECK(out.count == 5001);
-    OA_CHECK(storage[5000] == &unit);
+    OA_CHECK(out.count == 15001);
+    OA_CHECK(storage[15000] == &unit);
 }
 
 } // namespace

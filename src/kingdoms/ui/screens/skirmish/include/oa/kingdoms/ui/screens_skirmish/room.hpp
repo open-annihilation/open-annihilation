@@ -29,6 +29,9 @@ struct Battle {
     std::array<KingdomsPlayerInfo, OA_KINGDOMS_PLAYER_RECORD_COUNT> info{};
     KingdomsMatchSettings rules{};
     std::string map{};
+    /// The unit limit in Settings, which is the most the room's slider offers.
+    /// Zero keeps the original game's room.
+    int32_t unit_ceiling{};
     int32_t capacity{};
     uint32_t seed{1};
     bool suppress_expansion{};

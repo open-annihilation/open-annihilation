@@ -35,6 +35,7 @@
 #include "oa/sim/ground_orders/search_worker.hpp"
 #include "oa/sim/detection.hpp"
 #include "oa/sim/world_environment/wind.hpp"
+#include "oa/base/rand15.hpp"
 #include "oa/base/sha256.hpp"
 #include "oa/data/enhanced_mode.hpp"
 #include "oa/data/limits.hpp"
@@ -3039,10 +3040,7 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     /// effect scatter draw from too.
     ///
     /// @return A value in 0..0x7fff.
-    int32_t lcg_rand() noexcept {
-        lcg_seed_ = lcg_seed_ * 214013u + 2531011u;
-        return static_cast<int32_t>((lcg_seed_ >> 16) & 0x7fffu);
-    }
+    int32_t lcg_rand() noexcept { return base::rand15::draw15(lcg_seed_); }
 
     /// Returns a player's sight coverage grid.
     ///

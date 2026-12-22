@@ -72,14 +72,17 @@ std::string_view mod_folder(std::string_view id) {
 
 } // namespace
 
-engine_settings::EngineSettings
-active_settings(const SwitchHooks& hooks, const std::filesystem::path* profile) {
+engine_settings::EngineSettings active_settings(
+    const SwitchHooks& hooks,
+    const std::filesystem::path* profile,
+    const engine_settings::Inputs& inputs
+) {
     if (hooks.settings != nullptr)
         return hooks.settings->current;
     oa::platform::preferences::Values saved;
     if (profile != nullptr)
         saved = oa::platform::preferences::load(*profile);
-    return read_kingdoms_settings(saved, {}).current;
+    return read_kingdoms_settings(saved, inputs).current;
 }
 
 MenuDisplay display_choices(const engine_settings::EngineSettings& active) {

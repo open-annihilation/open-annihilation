@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The settings Kingdoms plays with, in the profile both games share. Each
-// setting has one key, which both games read and write. The engine limits
-// and Developer's settings are each game's own, and Kingdoms keeps them
-// under open-annihilation.kingdoms. The folder of its mod is kept there too,
-// and is written by its Mods page.
+// setting has one key, which both games read and write, the unit limit among
+// them. The path search limit, Enhanced Mode and Developer's settings are each
+// game's own, and Kingdoms keeps them under open-annihilation.kingdoms. The
+// folder of its mod is kept there too, and is written by its Mods page.
 #pragma once
 
 #include "oa/platform/preferences.hpp"
@@ -62,7 +62,7 @@ inline constexpr std::array<engine_settings::Renderer, 3> kingdoms_renderers{
 /// game then opens at its own size.
 ///
 /// @param profile the player's preferences
-/// @param inputs what the defaults depend on, the same for both games
+/// @param inputs what the defaults depend on: the machine, and the unit limits the game gives
 /// @return the settings
 [[nodiscard]] ProfileSettings read_kingdoms_settings(
     const oa::platform::preferences::Values& profile, const engine_settings::Inputs& inputs

@@ -99,6 +99,8 @@ void sample_rates(
 ///        draws nothing and does not sample
 /// @param label_color colour passed to the text callback
 /// @param bar_color colour passed to the fill callback
+/// @param round_label optional rounding of kilobytes per second before printing
+///        one decimal place, leaving the sampled rates and bars unchanged
 /// @quirk With no record both rates read 0.0 and the bars stay empty outlines.
 /// @quirk The share of a bar is the low 32 bits of the rate times 100, divided
 ///        by 5600. A share above 99 fills the bar. A share of zero leaves the
@@ -112,7 +114,8 @@ void draw_rates(
     const Place& place,
     const Canvas& canvas,
     uint32_t label_color,
-    uint32_t bar_color
+    uint32_t bar_color,
+    double (*round_label)(double) = nullptr
 );
 
 } // namespace oa::ui::traffic_readout

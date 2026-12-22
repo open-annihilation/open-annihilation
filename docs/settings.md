@@ -108,8 +108,8 @@ Ctrl+F2 in a match opens them in a dialog of their own
 To switch games, locate a full game or install a demo, open
 [Games in the Library](library.md#games) from the main menu. The gears
 still open Settings. Each game remembers its own folder. Both read
-the same settings. Each keeps its own mod, its own unit limit, pathfinding
-and enhanced mode under [Engine Limits](#engine-limits), its own
+the same settings, the [unit limit](#engine-limits) among them. Each keeps
+its own mod, its own pathfinding and enhanced mode under Engine Limits, its own
 [Developer](#developer) settings, and its own sound levels. Kingdoms keeps its files in the **Kingdoms**
 subfolder of **Open Annihilation**.
 
@@ -419,6 +419,10 @@ Each of these takes effect at once.
   of its own. It applies from the next game: a saved game keeps the limit
   it was saved with, and a multiplayer game plays the host's. Raise it for
   bigger battles; lower it if a slow computer struggles late in a game.
+  In Kingdoms it is the highest number the battle rooms' Units slider
+  offers, 1500 until you choose one. The slider goes down to 20. While a
+  player in a network room runs the original game, the host's slider ends
+  at that game's own 500.
 - **Pathfinding cycles**, 1x to 8x, 1x by default, the game's own amount.
   It multiplies how much route-finding work the game does each tick, shared
   by every player. More cycles find routes faster, so units of a large

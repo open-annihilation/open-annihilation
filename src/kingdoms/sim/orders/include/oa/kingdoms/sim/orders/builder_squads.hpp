@@ -32,15 +32,17 @@ inline constexpr int32_t k_squad_slot_first = 2;
 /// Last slot searched for an empty squad.
 inline constexpr int32_t k_squad_slot_last = 20;
 
-/// Repair targets one collector will hold: ten seats times the 500-unit modulus.
-inline constexpr int32_t k_repair_target_limit = 10 * 500;
+/// Repair targets one collector will hold: ten seats times the highest unit modulus.
+inline constexpr int32_t k_repair_target_limit =
+    OA_KINGDOMS_PLAYER_COUNT * OA_KINGDOMS_UNIT_MODULUS_MAX;
 
 /// Units remembered while a squad walk pulls builders back. Same bound as a squad list.
-inline constexpr int32_t k_pull_back_limit = 10 * 500;
+inline constexpr int32_t k_pull_back_limit =
+    OA_KINGDOMS_PLAYER_COUNT * OA_KINGDOMS_UNIT_MODULUS_MAX;
 
 #pragma pack(push, 1)
 
-/// Repair list. The caller provides space for up to ten seats of 500 units.
+/// Repair list. The caller provides space for every unit of its ten seats.
 /// Positions count bytes and each entry holds one unit reference.
 struct RepairTargetList {
     oa_ref32 storage{};

@@ -451,6 +451,11 @@ bool compose_menu(Runtime& runtime) {
                                                             : runtime.root;
     for (std::size_t index = 0; index < shown.children.size(); ++index)
         shown.children[index].state = runtime.menu->state(index);
+    // The held slider keeps its own faces.
+    if (runtime.units_held)
+        for (const auto& part : runtime.units_held->widgets)
+            shown.children.at(static_cast<std::size_t>(&part - runtime.panel_root.children.data()))
+                .state = part.state;
     const auto help = !battle_dialog && setup_visible(runtime)
                           ? runtime.menu->help_text()
                           : runtime.overlay.help_text(runtime.menu->help_text());

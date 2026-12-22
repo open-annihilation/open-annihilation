@@ -3,7 +3,8 @@
 The table of the games `open-annihilation` can start. Each game's app
 module registers its start with `oa_add_game_start`
 ([cmake/OaGameStarts.cmake](../../../cmake/OaGameStarts.cmake)): its id, the
-words `--game` takes for it, and the function that starts it. This module
+words `--game` takes for it, the function that starts it, and the unit limits
+it gives the setting both games share. This module
 writes `oa::app::registered_game_starts()` from those registrations and links
 the library that holds each start. The program asks the table, through
 [game_starts.hpp](../shell/include/oa/app/shell/game_starts.hpp), for the game
