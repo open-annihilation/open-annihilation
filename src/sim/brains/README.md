@@ -749,10 +749,13 @@ A seat is Classic only when its files are the files of this build's
 name, the manifest and the install path prove nothing. The test compares
 fingerprints. One line per file, in byte order of the path, is the SHA-256
 of that file in lower-case hex, a space, the path and a newline. The
-installer's record `.oa-origin.yaml` is left out. The fingerprint is the
-SHA-256 of that text, written the same way. The build computes it from
-`brains/classic/` and writes a generated header. A missing folder, or one
-with no other file, has an empty fingerprint, and then no package is Classic.
+installer's record `.oa-origin.yaml` is left out. An installed folder's
+`.backup`, the version an update replaced, never reaches a seat's files
+(`read_installed_brain` passes over it), so it is not counted either. The
+fingerprint is the SHA-256 of that text, written the same way. The build
+computes it from `brains/classic/` and writes a generated header. A missing
+folder, or one with no other file, has an empty fingerprint, and then no
+package is Classic.
 An installed brain whose id is `classic`, and whose files are not that
 fingerprint, is seated from the `classic.oabrain` that travels with the game
 when that package matches, in a setup and in a brain match. A folder named
