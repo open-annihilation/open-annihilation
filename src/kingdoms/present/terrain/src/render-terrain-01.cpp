@@ -14,6 +14,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <tuple>
+#include <utility>
 
 namespace oa::kingdoms::present::terrain {
 namespace {
@@ -26,6 +28,7 @@ constexpr int32_t square_to_section_shift = 3; // eight squares per section
 constexpr uint16_t double_period = 512;
 constexpr int32_t cells_per_square = 2;
 constexpr uint32_t full_percent = 100;
+constexpr size_t section_limit = size_t{1} << 16; // a texel names its section in 16 bits
 
 /// Stops when the caller has not supplied the operation this picture needs.
 template <class F>
@@ -100,33 +103,42 @@ oa_ref32 indexed_picture(
 }
 
 /// Tries the indexed PCX when the JPEG is absent or cannot be drawn.
-oa_ref32 load_picture(
-    const AssetStore& assets,
-    const char* stem,
-    const GroundPalette& palette,
-    core::ImageBuffers& images,
-    const core::PictureAccess& access
+///
+/// @param[out] sheet the picture, whose name is left alone
+/// @return false when the game has no such picture
+bool read_picture(
+    const AssetStore& assets, const char* stem, const GroundPalette& palette, GroundSheet& sheet
 ) {
     if (auto file = assets.read_if_present(std::string(stem) + ".jpg")) {
-        const auto decoded = formats::jpeg::decode(file->bytes, palette);
-        file.reset();
+        auto decoded = formats::jpeg::decode(file->bytes, palette);
         if (decoded.error == formats::jpeg::Error::none) {
-            const auto& picture = decoded.picture;
-            return indexed_picture(picture.width, picture.height, picture.pixels, images, access);
+            sheet.width = decoded.picture.width;
+            sheet.height = decoded.picture.height;
+            sheet.indices = std::move(decoded.picture.pixels);
+            return true;
         }
     }
     if (const auto file = assets.read_if_present(std::string(stem) + ".pcx")) {
         // Ground pictures need the version-five header and colour map.
         // The general image reader also accepts earlier versions.
         if (!formats::palette_sets::palette_from_picture(file->bytes).ok())
-            return 0;
-        const auto picture = decode_pcx(file->bytes);
-        if (picture.ok() && !picture.value->indices.empty())
-            return indexed_picture(
-                picture.value->width, picture.value->height, picture.value->indices, images, access
-            );
+            return false;
+        auto picture = decode_pcx(file->bytes);
+        if (picture.ok() && !picture.value->indices.empty()) {
+            sheet.width = picture.value->width;
+            sheet.height = picture.value->height;
+            sheet.indices = std::move(picture.value->indices);
+            return true;
+        }
     }
-    return 0;
+    return false;
+}
+
+/// Names a ground picture's file, without its extension.
+std::array<char, sizeof("terrain/00000000")> picture_stem(uint32_t name) {
+    std::array<char, sizeof("terrain/00000000")> stem{};
+    std::snprintf(stem.data(), stem.size(), "terrain/%08x", static_cast<unsigned>(name));
+    return stem;
 }
 
 /// Appends one section in the space reserved by the map owner.
@@ -310,22 +322,23 @@ void render_load_terrain_section(
             const auto device = lock.device;
             const auto dds =
                 require(draw.query_value, "query renderer")(draw.context, device, dds_capability);
-            char stem[sizeof("terrain/00000000")];
-            std::snprintf(
-                stem, sizeof stem, "terrain/%08x", static_cast<unsigned>(cell.texture_name)
-            );
-            const auto file =
-                dds ? assets.read_if_present(std::string(stem) + ".dds", LoosePolicy::prefer_loose)
-                    : std::nullopt;
+            const auto stem = picture_stem(cell.texture_name);
+            const auto file = dds ? assets.read_if_present(
+                                        std::string(stem.data()) + ".dds", LoosePolicy::prefer_loose
+                                    )
+                                  : std::nullopt;
             if (file && !file->bytes.empty()) {
                 const auto texture = require(hooks.dds, "upload terrain DDS")(
                     hooks.context, device, file->bytes, u_period, v_period
                 );
                 append(storage, {cell.texture_name, 0, 0, u_period, v_period, texture});
             } else {
-                const auto surface = load_picture(assets, stem, palette, images, access);
-                if (!surface)
+                GroundSheet sheet;
+                if (!read_picture(assets, stem.data(), palette, sheet))
                     continue;
+                const auto surface =
+                    indexed_picture(sheet.width, sheet.height, sheet.indices, images, access);
+                sheet = {};
                 require(hooks.state, "set terrain state")(hooks.context, device, terrain_state, 0);
                 const auto block = render_note_terrain_gap(surface, images, access);
                 split(storage, cell.texture_name, header(images, block), access, device, hooks);
@@ -338,53 +351,100 @@ void render_load_terrain_section(
     }
 }
 
-KingdomsTerrainTexel
-terrain_texel(std::span<const KingdomsTerrainTile> tiles, KingdomsGraphicCell cell) {
-    return lookup(tiles, cell);
+std::vector<KingdomsGraphicCell> graphic_cells(const formats::tnt::KingdomsMap& map) {
+    std::vector<KingdomsGraphicCell> cells(map.texture_names.size());
+    for (size_t i = 0; i < cells.size(); ++i)
+        cells[i] = {map.texture_names[i], map.texture_columns[i], map.texture_rows[i], 0};
+    return cells;
+}
+
+std::vector<KingdomsTerrainTile>
+place_sections(std::span<const KingdomsGraphicCell> cells, std::span<KingdomsTerrainTexel> texels) {
+    if (cells.size() > texels.size())
+        fail("incomplete terrain grids");
+    const auto section_of = [](KingdomsGraphicCell cell) {
+        return std::tuple<uint32_t, uint32_t, uint32_t>{
+            cell.texture_name,
+            cell.row >> square_to_section_shift,
+            cell.column >> square_to_section_shift
+        };
+    };
+    std::vector<std::tuple<uint32_t, uint32_t, uint32_t>> used;
+    used.reserve(cells.size());
+    for (const auto& cell : cells)
+        used.push_back(section_of(cell));
+    std::sort(used.begin(), used.end());
+    used.erase(std::unique(used.begin(), used.end()), used.end());
+    if (used.size() > section_limit)
+        fail("section array full");
+    std::vector<KingdomsTerrainTile> sections;
+    sections.reserve(used.size());
+    for (const auto& [name, row, column] : used)
+        sections.push_back(
+            {name,
+             static_cast<uint16_t>(row),
+             static_cast<uint16_t>(column),
+             section_pixels,
+             section_pixels,
+             0}
+        );
+    constexpr uint8_t square_in_section = (1 << square_to_section_shift) - 1;
+    for (size_t i = 0; i < cells.size(); ++i) {
+        const auto at = std::lower_bound(used.begin(), used.end(), section_of(cells[i]));
+        texels[i] = {
+            static_cast<uint16_t>(at - used.begin()),
+            static_cast<uint8_t>(cells[i].column & square_in_section),
+            static_cast<uint8_t>(cells[i].row & square_in_section)
+        };
+    }
+    return sections;
+}
+
+bool read_section(
+    const AssetStore& assets,
+    const KingdomsTerrainTile& section,
+    const GroundPalette& palette,
+    GroundSheet& held,
+    std::span<uint8_t, section_bytes> indices
+) {
+    if (held.indices.empty() || held.name != section.texture_name) {
+        held = {};
+        if (!read_picture(assets, picture_stem(section.texture_name).data(), palette, held))
+            return false;
+        held.name = section.texture_name;
+    }
+    const auto left = static_cast<uint32_t>(section.section_column) * section_pixels;
+    const auto top = static_cast<uint32_t>(section.section_row) * section_pixels;
+    if (left >= held.width || top >= held.height)
+        return false;
+    // The ground past a picture's edge takes the first palette entry.
+    std::ranges::fill(indices, uint8_t{});
+    const auto width = std::min<uint32_t>(section_pixels, held.width - left);
+    const auto height = std::min<uint32_t>(section_pixels, held.height - top);
+    for (uint32_t y = 0; y < height; ++y)
+        std::memcpy(
+            indices.data() + y * section_pixels,
+            held.indices.data() + static_cast<size_t>(top + y) * held.width + left,
+            width
+        );
+    return true;
 }
 
 oa_ref32 upload_ground_section(
     const AssetStore& assets,
-    uint32_t texture_name,
+    const KingdomsTerrainTile& section,
     const GroundPalette& palette,
-    uint16_t section_row,
-    uint16_t section_column,
-    core::ImageBuffers& images,
     GroundSheet& held,
-    const core::PictureAccess& access,
     const core::HandlerDrawHooks& draw,
     const TerrainHooks& hooks,
     oa_ref32 palette_handle
 ) {
-    if (!held.open || held.name != texture_name) {
-        if (held.block) {
-            images.release(held.block);
-            held.block = 0;
-        }
-        held.open = false;
-        char stem[sizeof("terrain/00000000")];
-        std::snprintf(stem, sizeof stem, "terrain/%08x", static_cast<unsigned>(texture_name));
-        const auto surface = load_picture(assets, stem, palette, images, access);
-        if (!surface)
-            return 0;
-        held.block = render_note_terrain_gap(surface, images, access);
-        held.name = texture_name;
-        held.open = true;
-    }
+    std::array<uint8_t, section_bytes> block;
+    if (!read_section(assets, section, palette, held, block))
+        return 0;
     const RendererLock lock(draw);
     const auto device = lock.device;
     require(hooks.state, "set terrain state")(hooks.context, device, terrain_state, 0);
-    const auto picture = header(images, held.block);
-    const auto* pixels = require(access.resolve, "picture pixels")(access.context, picture.pixels);
-    std::array<uint8_t, section_pixels * section_pixels> block{};
-    if (!copy_section(
-            picture,
-            pixels,
-            static_cast<int32_t>(section_row),
-            static_cast<int32_t>(section_column),
-            block
-        ))
-        return 0;
     return require(hooks.upload, "upload indexed terrain")(
         hooks.context,
         device,

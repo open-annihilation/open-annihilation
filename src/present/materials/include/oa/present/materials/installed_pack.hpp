@@ -45,6 +45,13 @@ namespace oa::present::materials {
     std::size_t installed_byte_cap = max_installed_bytes
 );
 
+/// Lists the installed packs of a Graphics folder.
+///
+/// @param graphics the player's Graphics folder; one that is not there has none
+/// @return the folders that hold an `oagfx.yaml` file, in path order
+[[nodiscard]] std::vector<std::filesystem::path>
+installed_pack_folders(const std::filesystem::path& graphics);
+
 /// Reads several installed pack folders into one lookup.
 ///
 /// A folder whose supportedGames do not share a title with `playing_id` is

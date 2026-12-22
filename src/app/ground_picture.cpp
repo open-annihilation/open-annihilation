@@ -11,10 +11,9 @@
 #include "screen_size.hpp"
 #include "sun_shadow_check.hpp"
 #include "oa/formats/graphics_pack/names.hpp"
-#include "oa/platform/preferences/identity.hpp"
 #include "oa/present/gpu_world/sun_shadows.hpp"
-#include "oa/present/materials/installed_pack.hpp"
 #include "oa/present/materials/lighting.hpp"
+#include "oa/present/scene/terrain_source.hpp"
 #include "oa/app/app.hpp"
 #include "oa/app/card/executor.hpp"
 #include "oa/app/shell/posed_materials.hpp"
@@ -383,17 +382,15 @@ void live(void* context, const seam::Scene& scene) {
     auto& picture = *static_cast<Picture*>(context);
     const auto& ground = *static_cast<const GroundView*>(scene.prepared);
     constexpr uint32_t cell = edge / oa::formats::tnt::layout::attribute_cells_per_tile_edge;
-    if (!ground.columns || ground.heights.empty() || ground.heights.size() % ground.columns)
+    if (!ground.terrain)
         throw std::runtime_error("Missing terrain heights.");
-    const auto rows = static_cast<uint32_t>(ground.heights.size() / ground.columns);
+    const auto& terrain = *ground.terrain;
     // Painted row y shows the world row whose height still reaches it.
     const auto sample_crop = [&](float sx, float sy) {
         const auto px = ground.left + static_cast<uint32_t>(std::max(0.F, sx));
         const auto py = ground.top + static_cast<uint32_t>(std::max(0.F, sy));
-        const auto column = std::min(px / cell, ground.columns - 1);
-        const auto row = std::min(py / cell, rows - 1);
         return static_cast<float>(
-            ground.heights[static_cast<std::size_t>(row) * ground.columns + column]
+            terrain.height(terrain.context, static_cast<int32_t>(px), static_cast<int32_t>(py))
         );
     };
     const auto terrain_at = [&](uint32_t x, uint32_t y) {
@@ -543,47 +540,9 @@ void live(void* context, const seam::Scene& scene) {
     gpu::SunShadowLaid laid;
     const bool checking_shadows = sun_shadow_check_on();
     const Options* options = sun_shadow_options;
-    std::string map_key;
-    const bool named =
-        options != nullptr &&
-        oa::formats::graphics_pack::canonical_archive_name(options->terrain_map, map_key);
-    if (checking_shadows && named && options->user_folder)
-        sun_shadow_write_pack(sun_shadow_pack_folder(*options->user_folder), map_key);
-    std::unique_ptr<materials_pack::Lookup> lookup;
-    if (options != nullptr && options->user_folder) {
-        const auto graphics =
-            *options->user_folder /
-            std::filesystem::path(std::string(package_install::oagfx::graphics_folder_name));
-        std::vector<std::filesystem::path> folders;
-        std::error_code failed;
-        auto cursor = std::filesystem::directory_iterator(graphics, failed);
-        const std::filesystem::directory_iterator end;
-        for (; !failed && cursor != end; cursor.increment(failed)) {
-            std::error_code kind;
-            const auto manifest = cursor->path() / "oagfx.yaml";
-            if (!std::filesystem::is_regular_file(manifest, kind) || kind)
-                continue;
-            folders.push_back(cursor->path());
-        }
-        std::sort(folders.begin(), folders.end());
-        if (!folders.empty()) {
-            std::string error;
-            lookup = materials_pack::lookup_from_installed_folders(
-                folders, true, oa::platform::game_in_play().id, error
-            );
-        }
-    }
-    materials_pack::MapLight light{};
+    const materials_pack::MapLight light =
+        terrain.light ? *terrain.light : materials_pack::MapLight{};
     bool asked = false;
-    if (lookup != nullptr && named) {
-        const auto sun = lookup->sun(map_key);
-        if (sun.present) {
-            light.enabled = true;
-            light.sun_x = sun.x;
-            light.sun_y = sun.y;
-            light.sun_z = sun.z;
-        }
-    }
     if (!light.enabled) {
         materials_pack::clear_draw_light();
         gpu::release_sun_shadow_card();
@@ -634,9 +593,24 @@ void live(void* context, const seam::Scene& scene) {
         field.cell = static_cast<int32_t>(cell);
         field.height_origin_x = -static_cast<int32_t>(ground.left);
         field.height_origin_z = -static_cast<int32_t>(ground.top);
-        field.height_columns = static_cast<int32_t>(ground.columns);
-        field.height_rows = static_cast<int32_t>(rows);
-        field.heights = ground.heights;
+        constexpr int32_t cells = oa::formats::tnt::layout::attribute_cells_per_tile_edge;
+        field.height_columns = terrain.cells_x * cells;
+        field.height_rows = terrain.cells_y * cells;
+        std::vector<uint8_t> heights;
+        if (enabled) {
+            heights.reserve(
+                static_cast<std::size_t>(field.height_columns) *
+                static_cast<std::size_t>(field.height_rows)
+            );
+            for (int32_t row = 0; row < field.height_rows; ++row)
+                for (int32_t column = 0; column < field.height_columns; ++column)
+                    heights.push_back(
+                        static_cast<uint8_t>(
+                            terrain.height(terrain.context, column * field.cell, row * field.cell)
+                        )
+                    );
+        }
+        field.heights = heights;
         field.casters = casters;
         if (enabled)
             laid = gpu::lay_sun_shadows(field, true);
@@ -979,6 +953,12 @@ void present_ground(
 } // namespace
 
 GroundPresenter ground_presenter(Options& options) {
+    // The game reads the map's sun as the match starts, so the check's pack
+    // is there first.
+    std::string checked_map;
+    if (sun_shadow_check_on() && options.user_folder &&
+        oa::formats::graphics_pack::canonical_archive_name(options.terrain_map, checked_map))
+        sun_shadow_write_pack(sun_shadow_pack_folder(*options.user_folder), checked_map);
     const bool chapter = options.match_ticks && !options.input_events.empty();
     const bool playing =
         !options.match_ticks && !options.check_live_renderer && !options.check_renderer_ladder;

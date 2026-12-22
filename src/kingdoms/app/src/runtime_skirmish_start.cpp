@@ -15,21 +15,6 @@
 
 namespace oa::kingdoms::app {
 
-namespace {
-
-std::string map_stem(std::string_view path) {
-    const auto slash = path.find_last_of("/\\");
-    auto name = slash == std::string_view::npos ? path : path.substr(slash + 1);
-    if (name.size() > 4) {
-        const auto ext = name.substr(name.size() - 4);
-        if (ext == ".tnt" || ext == ".TNT" || ext == ".ota" || ext == ".OTA")
-            name.remove_suffix(4);
-    }
-    return std::string(name);
-}
-
-} // namespace
-
 namespace runtime_calls {
 
 bool resume_skirmish(Runtime& runtime, const char* path) {
@@ -263,12 +248,6 @@ std::string check_match(
     const bool castle_check = castle_flag && *castle_flag == "1";
     const auto whole_flag = oa::platform::environment_value("OA_CASTLE_WHOLE");
     const bool castle_whole = castle_check && whole_flag && *whole_flag == "1";
-    if (castle_whole)
-        present::terrain_cache::upload_whole_map_for_test();
-    else if (castle_check)
-        present::terrain_cache::force_host_platform_for_test(
-            present::terrain_cache::Platform::windows_xp
-        );
     if (battle && (battle->rules.unit_modulus < OA_KINGDOMS_UNIT_MODULUS_MIN ||
                    battle->rules.unit_modulus > max_seat_units))
         return "Invalid unit limit.";
@@ -1143,7 +1122,7 @@ std::string check_match(
             out << "Blood drawn: " << setup->drops_drawn << " drops, " << setup->spots_drawn
                 << " ground spots.\n";
         if (setup->picture)
-            setup->software->present(*setup->picture, setup->battle, map, out);
+            setup->software->present(*setup->picture, setup->battle, out);
         snapshot->emplace(std::move(frame));
     }
     write_brain_match_report(setup->brain_match.get(), out);
@@ -1192,10 +1171,11 @@ std::string check_match(
         for (const auto& unit : setup->slots)
             if ((unit.flags & OA_KINGDOMS_UNIT_ALIVE) != 0)
                 ++live_units;
+        const auto& kept = setup->ground_cache;
         std::ostringstream line;
         line << "Castle budget: peak " << peak << " slowest " << setup->slowest_tick_us << " units "
-             << live_units << " cache " << setup->ground_units_live << '/'
-             << setup->ground_unit_budget << " evict " << setup->ground_evictions << " pool "
+             << live_units << " cache " << kept.kept_bytes() / cache::square_bytes << '/'
+             << kept.budget() / cache::square_bytes << " evict " << kept.drops() << " pool "
              << setup->game.units_per_player << " cold " << setup->slowest_cold_us;
         out << line.str() << '\n';
         std::cout << line.str() << std::endl;
@@ -1228,8 +1208,7 @@ std::string check_match(
             !setup->castle_whole &&
             (!sampled || peak > peak_limit || setup->cached_pumps == 0 ||
              setup->slowest_tick_us > frame_limit || setup->slowest_cold_us > view_limit ||
-             setup->ground_units_live == 0 ||
-             setup->ground_units_live > setup->ground_unit_budget || setup->ground_evictions == 0 ||
+             kept.kept_bytes() == 0 || kept.kept_bytes() > kept.budget() || kept.drops() == 0 ||
              !pictures);
         if (over_budget) {
             std::cout << "Castle budget exceeded" << std::endl;
@@ -1239,9 +1218,6 @@ std::string check_match(
     if (live && completed && !(story && story->victory)) {
         setup->report = &live->report;
         live->ground = picture;
-        // Only a turned camera reads map elevations. Classic frames use the match tiles.
-        if (picture && picture->presenter.turned)
-            live->terrain = map;
         live->state = std::move(setup);
         layers.keep = true;
     }

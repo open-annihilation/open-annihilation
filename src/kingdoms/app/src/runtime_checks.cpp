@@ -291,7 +291,7 @@ std::size_t advance_match(Setup& state, std::size_t count, tick::ReplayOutput ou
         // One startup frame is two steps. The sight pass runs after the frame.
         const auto room = count - done;
         const auto batch = room < 2 ? room : static_cast<std::size_t>(2);
-        const auto uploads = state.ground_uploads;
+        const auto uploads = state.ground_cache.loads();
         const bool time_frame = state.castle_check && output == tick::ReplayOutput::desktop;
         const auto began_cpu = time_frame ? process_cpu_microseconds() : std::nullopt;
         const auto began_wall = std::chrono::steady_clock::now();
@@ -327,7 +327,7 @@ std::size_t advance_match(Setup& state, std::size_t count, tick::ReplayOutput ou
                 );
                 us = static_cast<uint64_t>(elapsed.count());
             }
-            if (state.ground_uploads == uploads) {
+            if (state.ground_cache.loads() == uploads) {
                 ++state.cached_pumps;
                 if (us > state.slowest_tick_us)
                     state.slowest_tick_us = us;

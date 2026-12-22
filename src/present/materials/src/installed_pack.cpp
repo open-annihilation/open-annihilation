@@ -447,6 +447,24 @@ std::unique_ptr<Lookup> lookup_from_installed_folder(
     return load_folder(folder, error, installed_byte_cap);
 }
 
+std::vector<fs::path> installed_pack_folders(const fs::path& graphics) {
+    std::vector<fs::path> installed;
+    std::error_code failed;
+    fs::directory_iterator cursor(graphics, failed);
+    const fs::directory_iterator end;
+    for (; !failed && cursor != end; cursor.increment(failed)) {
+        std::error_code kind;
+        const fs::path manifest = cursor->path() / "oagfx.yaml";
+        // A plain file beside a pack has no manifest. A directory named as
+        // the manifest is not a file either, so both are left out here.
+        if (!fs::is_regular_file(manifest, kind) || kind)
+            continue;
+        installed.push_back(cursor->path());
+    }
+    std::sort(installed.begin(), installed.end());
+    return installed;
+}
+
 std::unique_ptr<Lookup> lookup_from_installed_folders(
     std::span<const fs::path> folders,
     bool programmable_materials,

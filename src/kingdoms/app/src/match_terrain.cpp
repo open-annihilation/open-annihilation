@@ -7,6 +7,7 @@
 #include "oa/data/limits.hpp"
 #include "oa/kingdoms/netgame/records/map_tiles.hpp"
 #include "oa/kingdoms/present/core/render_core_01.hpp"
+#include "oa/kingdoms/present/terrain.hpp"
 #include "oa/kingdoms/sim/features.hpp"
 #include "oa/kingdoms/sim/scenario/mission_files.hpp"
 #include "oa/kingdoms/sim/scenario/mission_units.hpp"
@@ -48,9 +49,7 @@ KingdomsTerrainLoad join_grids(
     load.feature_index_limit = tnt::value::kingdoms_feature_index_limit;
     load.minimap = map.minimap ? first_slot : 0;
     load.full_screen_radar = map.full_screen_radar ? first_slot : 0;
-    tiles.resize(map.texture_names.size());
-    for (std::size_t i = 0; i < tiles.size(); ++i)
-        tiles[i] = {map.texture_names[i], map.texture_columns[i], map.texture_rows[i], 0};
+    tiles = present::terrain::graphic_cells(map);
     load.graphic_cells = first_slot;
     cells.resize(map.heights.size());
     for (std::size_t i = 0; i < cells.size(); ++i)

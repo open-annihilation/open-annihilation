@@ -136,6 +136,8 @@ void bind_terrain(Setup& setup) {
             ) &&
             active.load_failure.empty())
             active.load_failure = "read_match_terrain";
+        if (active.load_failure.empty())
+            bind_terrain_picture(active);
         active.sites.count = static_cast<int32_t>(active.feature_objects.site_count);
         // The terrain load can resize the plot, sight and definition arrays.
         active.env.map.features = active.shot_env.features = active.features.definitions.data();

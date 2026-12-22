@@ -89,8 +89,6 @@ Setup::~Setup() {
         (battle_map->picture_surface || battle_map->mapped_surface || battle_map->final_surface ||
          battle_map->mapped_texture || battle_map->final_texture))
         ui::hud::release_radar_pictures(*battle_map, radar_images.setup());
-    if (held_sheet.block)
-        ground_sheets.release(held_sheet.block);
     for (int32_t i = 0; i < terrain.tile_set.count; ++i) {
         auto handle = sections[static_cast<std::size_t>(i)].texture;
         software->backend.release_surface(handle);

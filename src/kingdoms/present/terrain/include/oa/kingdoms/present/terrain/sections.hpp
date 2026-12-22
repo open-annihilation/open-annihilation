@@ -4,15 +4,19 @@
 // Indexed pictures for the ground and their texture sections.
 #pragma once
 
+#include "oa/formats/tnt.hpp"
 #include "oa/kingdoms/core/game/terrain.h"
 #include "oa/kingdoms/present/core/picture_records.hpp"
 #include "oa/kingdoms/present/core/render_core_07.hpp"
 #include "oa/kingdoms/present/core/render_core_19.hpp"
 
 #include <array>
+#include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <span>
 #include <string_view>
+#include <vector>
 
 namespace oa {
 class AssetStore;
@@ -26,6 +30,8 @@ namespace oa::kingdoms::present::terrain {
 
 /// Width and height in pixels of one indexed ground section.
 inline constexpr int32_t section_pixels = 256;
+/// Palette indices of one ground section.
+inline constexpr std::size_t section_bytes = std::size_t{section_pixels} * section_pixels;
 
 /// The kingdom's 256 RGB triples for indexed JPEG pictures.
 using GroundPalette = std::array<uint8_t, 768>;
@@ -105,50 +111,59 @@ void render_load_terrain_section(
     oa_ref32 surface, core::ImageBuffers& images, const core::PictureAccess& access
 );
 
-/// One decoded ground picture kept while its sections are uploaded.
+/// One decoded ground picture, kept while its sections are read.
 struct GroundSheet {
-    uint32_t name{};  ///< texture name of the open picture, meaningful when open
-    oa_ref32 block{}; ///< indexed surface in the caller's image store, or zero
-    bool open{};      ///< a picture is held
+    uint32_t name{};                ///< the picture's name, once `indices` holds it
+    uint32_t width{};               ///< pixels across
+    uint32_t height{};              ///< pixels down
+    std::vector<uint8_t> indices{}; ///< palette indices, row by row; empty for no picture
 };
 
-/// Finds the section and the square inside it for one graphic cell.
+/// Joins the three grids that name a map's ground, a cell for each 32-pixel square.
 ///
-/// Walks the sections from the newest to the oldest. A section whose period is 512 halves the
-/// opposite coordinate before the name is compared.
-///
-/// @param tiles sections already recorded, newest last
-/// @param cell graphic square to find
-/// @return the section index and the square inside it, or an empty texel when none matches
-[[nodiscard]] KingdomsTerrainTexel
-terrain_texel(std::span<const KingdomsTerrainTile> tiles, KingdomsGraphicCell cell);
+/// @param map a map file's Kingdoms part
+/// @return the cells, row by row
+[[nodiscard]] std::vector<KingdomsGraphicCell> graphic_cells(const formats::tnt::KingdomsMap& map);
 
-/// Uploads one 256-pixel section of a ground picture.
+/// Lists the sections a map's squares lie in, without reading a picture.
 ///
-/// Decodes the picture named by the texture when `held` does not already have it, then uploads
-/// that one section and leaves the decoded picture in `held`.
+/// @param cells the map's 32-pixel squares
+/// @param[out] texels each square's section and its place there, one per cell
+/// @return the sections in order of picture, row and column, with no texture
+[[nodiscard]] std::vector<KingdomsTerrainTile>
+place_sections(std::span<const KingdomsGraphicCell> cells, std::span<KingdomsTerrainTexel> texels);
+
+/// Reads one section's palette indices.
 ///
 /// @param assets mounted game files
-/// @param texture_name picture stem `terrain/%08x`
-/// @param palette kingdom colours for an indexed JPEG
-/// @param section_row section row inside the picture
-/// @param section_column section column inside the picture
-/// @param[in,out] images temporary indexed surface storage
-/// @param[in,out] held the picture kept between sections of the same texture
-/// @param access pixel references for those surfaces
+/// @param section its picture, row and column
+/// @param palette the kingdom's colours, which a JPEG is dithered to
+/// @param[in,out] held the last picture read, which the next section may share
+/// @param[out] indices 256 rows of 256; the part past the picture's edge is 0
+/// @return false when the picture or the section is missing
+[[nodiscard]] bool read_section(
+    const AssetStore& assets,
+    const KingdomsTerrainTile& section,
+    const GroundPalette& palette,
+    GroundSheet& held,
+    std::span<uint8_t, section_bytes> indices
+);
+
+/// Uploads one section of a ground picture.
+///
+/// @param assets mounted game files
+/// @param section its picture, row and column
+/// @param palette the kingdom's colours, which a JPEG is dithered to
+/// @param[in,out] held the last picture read, which the next section may share
 /// @param draw renderer holder, acquire, query and leave operations
 /// @param hooks device operations for the indexed picture
 /// @param palette_handle device palette stored with the texture
 /// @return the texture handle, or zero when the picture or the section is missing
 [[nodiscard]] oa_ref32 upload_ground_section(
     const AssetStore& assets,
-    uint32_t texture_name,
+    const KingdomsTerrainTile& section,
     const GroundPalette& palette,
-    uint16_t section_row,
-    uint16_t section_column,
-    core::ImageBuffers& images,
     GroundSheet& held,
-    const core::PictureAccess& access,
     const core::HandlerDrawHooks& draw,
     const TerrainHooks& hooks,
     oa_ref32 palette_handle

@@ -289,11 +289,12 @@ int start_from_command_line(const oa::app::GameStartFacts& facts) {
 }
 
 int start_program(const oa::app::GameStartFacts& facts) {
-    // The machine's row of budgets, so a run shows which one it took.
-    const auto& budget =
-        present::terrain_cache::budget_for(present::terrain_cache::host_platform());
-    std::cerr << "open-annihilation: device budget: " << budget.name << " (terrain cache "
-              << budget.cache_units << " units)\n";
+    // The machine's row of budgets, so a run shows which one it took, and how
+    // much of a map's ground it keeps.
+    namespace cache = present::terrain_cache;
+    std::cerr << "open-annihilation: device budget: "
+              << cache::budget_for(cache::host_platform()).name << " (terrain cache "
+              << cache::machine_terrain_budget() / cache::square_bytes << " units)\n";
     return start_from_command_line(facts);
 }
 

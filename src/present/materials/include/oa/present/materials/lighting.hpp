@@ -36,6 +36,13 @@ struct MapLight {
     uint8_t emissive_strength{0};
 };
 
+/// The sun a map's installed pack gives it.
+///
+/// @param lookup the installed pictures; null has no sun
+/// @param map the map's name, as the pack stores it
+/// @return the map's light, off when no pack gives it a sun
+[[nodiscard]] MapLight map_light(const Lookup* lookup, std::string_view map);
+
 /// The extra pictures of one surface. An empty picture is an absent map.
 ///
 /// `tiling_256` of 256 and `two_sided` false leave a texel as the shade

@@ -115,14 +115,8 @@ struct MatchSoftware {
     /// Presents the complete desktop texture or the frozen world with its screen layer.
     /// @param[out] picture selected renderer and output pixels
     /// @param view active camera, sections and plot grid
-    /// @param map loaded map elevations
     /// @param[out] report renderer diagnostics
-    void present(
-        GroundPicture& picture,
-        const ui::hud::BattleView& view,
-        const formats::tnt::KingdomsMap& map,
-        std::ostream& report
-    );
+    void present(GroundPicture& picture, const ui::hud::BattleView& view, std::ostream& report);
 
     struct AnimationFrame {
         present::core::Picture picture{};
@@ -231,14 +225,6 @@ struct MatchSoftware {
         present::core::PictureRect area
     );
 };
-
-/// Uploads a ground section the camera is about to sample.
-///
-/// Drops the least recently used section when the machine's cache is full.
-///
-/// @param owner the match that owns the section list
-/// @param[in,out] tile section whose texture is zero until this call uploads it
-void retain_ground_section(void* owner, KingdomsTerrainTile& tile);
 
 /// Uploads every section the coming terrain pass will bind.
 ///

@@ -20,6 +20,7 @@ struct GameRenderProfile;
 
 namespace scene {
 struct Frame;
+struct TerrainSource;
 } // namespace scene
 } // namespace oa::present
 
@@ -116,9 +117,8 @@ struct GroundView {
     uint32_t height{}; ///< crop height in pixels
     uint32_t left{};   ///< first map pixel across
     uint32_t top{};    ///< first map pixel down
-    /// Map elevations, one per 16 by 16 cell.
-    std::span<const uint8_t> heights{};
-    uint32_t columns{}; ///< cells in a map row
+    /// The map's heights and sun, which a turned picture reads.
+    const oa::present::scene::TerrainSource* terrain{};
     /// Null presents the whole picture without a separate overlay.
     const GroundWindow* window{};
     /// Apply frozen world operations to card readback before the desktop. Null for bare ground.

@@ -8,6 +8,7 @@ Target `oa-kingdoms-present-scene`, umbrella header `oa/kingdoms/present/scene.h
 |---|---|
 | `oa/kingdoms/present/scene/frame.hpp` | `KingdomsFrame` and the recorders that fill it |
 | `oa/kingdoms/present/scene/replay.hpp` | the device's drawing of a frame |
+| `oa/kingdoms/present/scene/terrain_source.hpp` | `TerrainBinding` and `bind_terrain_source`, a map as the shared `oa::present::scene::TerrainSource` |
 | `oa/kingdoms/present/scene/render_profile.hpp` | `KingdomsRenderProfile`, the game's `oa::present::GameRenderProfile` |
 
 ## The frame
@@ -36,4 +37,8 @@ A rectangle that the mesh can stand in for names it (`DeviceQuad::mesh`). The ma
 
 ## The profile
 
-`KingdomsRenderProfile` is the only place this game's picture rules are stated for the shared backends: its palettes by the kind of picture, a palette for each side's units, the model light, and which textures wear a team's colour. The colours it gives out are the ones the player sees, five bits a channel widened. The match gives it the palettes and, once it has a radar, the minimap source. It has no terrain source yet.
+`KingdomsRenderProfile` is the only place this game's picture rules are stated for the shared backends: its palettes by the kind of picture, a palette for each side's units, the model light, and which textures wear a team's colour. The colours it gives out are the ones the player sees, five bits a channel widened. The match gives it the palettes, the terrain source once the map is loaded, and the minimap source once it has a radar.
+
+## The terrain source
+
+A map names a 256-pixel ground section and a place in it for each 32-pixel square. `bind_terrain_source` makes the sections the source's pictures and gives each square its section and place, so the shared terrain atlas and the game's own display draw from the same palette indices. Heights are the map's 16-pixel cells. The light is the sun an installed graphics pack gives the map. The owner supplies the sections: the match lends the ones its display holds, and the bare map view reads them from the files.

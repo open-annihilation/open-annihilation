@@ -336,7 +336,7 @@ std::string step_battle(
     if (!state.leader_board.news.empty())
         messages.push_back(std::exchange(state.leader_board.news, {}));
     if (output) {
-        state.software->present(*output, state.battle, battle.terrain, battle.report);
+        state.software->present(*output, state.battle, battle.report);
         // Live snapshots use the final window frame, including its colour expansion.
         output->pixels.clear();
     }

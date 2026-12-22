@@ -852,8 +852,8 @@ void bind_session(Setup& setup) {
         auto& active = match(owner);
         if (!active.software || !active.battle_map)
             records::not_implemented("battle display");
-        // The previous pass has finished with its handles. The next begin_scene pins anew.
-        active.ground_pin = 0;
+        // The previous pass has finished with its sections.
+        active.ground_cache.begin_view();
         active.drops_drawn = 0;
         active.spots_drawn = 0;
         auto& view = active.battle;

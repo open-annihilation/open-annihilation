@@ -8,6 +8,7 @@
 #include "oa/base/geometry.hpp"
 #include "oa/kingdoms/core/game.h"
 #include "oa/kingdoms/present/palette.hpp"
+#include "oa/kingdoms/present/scene/terrain_source.hpp"
 #include "oa/present/scene/render_profile.hpp"
 
 #include <array>
@@ -47,9 +48,13 @@ struct KingdomsRenderProfile {
     /// The game's minimap source. The match fills it and points `rules.minimap`
     /// to it once it has a radar.
     oa::present::scene::MinimapSource minimap_source{};
+    /// The match's map. The match fills it, binds `terrain_source` to it and
+    /// points `rules.terrain` to that once the map is loaded.
+    TerrainBinding terrain{};
+    oa::present::scene::TerrainSource terrain_source{};
 
     /// Fills the rules. The palettes stay empty until the match sets them.
-    /// There is no terrain source yet, and no minimap until the match has one.
+    /// There is no terrain and no minimap until the match has them.
     KingdomsRenderProfile() noexcept;
     KingdomsRenderProfile(const KingdomsRenderProfile&) = delete;
     KingdomsRenderProfile& operator=(const KingdomsRenderProfile&) = delete;

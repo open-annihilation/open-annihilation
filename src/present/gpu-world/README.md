@@ -121,8 +121,12 @@ applies, and those bytes are the card's, not today's.
   tier builds beside this one (`present::write_gray_palette`, called from
   `src/app/runtime_full.cpp`), sharing its slots and grid, and uploads as
   its greyed pages.
-- **No eviction and no budget.** The atlas is the whole map, and
-  `terrain_atlas_footprint` is what a tier's memory figure costs it with.
+- **One budget, and no eviction here.** `terrain_budget`
+  (`terrain_pictures.hpp`) is the most bytes of terrain pictures a map keeps
+  on a machine: `terrain_picture_budget`, or a sixty-fourth of a small
+  machine's memory. Kingdoms keeps the sections it reads from files within
+  it. The atlas is the whole map, and `terrain_atlas_footprint` is what a
+  tier's memory figure costs it with.
   There is no smaller form: dropping the chain beyond the tile levels saves
   under two per cent, so a machine that cannot afford a map's atlas within
   the card's page edge is a tier choice, not this module's.

@@ -10,7 +10,7 @@ follow --.
 
 The first run uploads every ground section and stops at tick 400. The second
 run is the registered match: every tick draws, the camera scrolls, and the
-cache row is Windows XP's 2,048 units. The drawn pictures at the two ticks the
+ground keeps to the budget of a machine of 256 MiB, 4,096 units. The drawn pictures at the two ticks the
 game names must match. Both runs' output is shown.
 """
 

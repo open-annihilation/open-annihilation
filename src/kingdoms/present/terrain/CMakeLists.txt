@@ -8,7 +8,7 @@ add_library(oa-kingdoms-present-terrain
 add_library(oa::kingdoms::present::terrain ALIAS oa-kingdoms-present-terrain)
 target_include_directories(oa-kingdoms-present-terrain PUBLIC include)
 target_link_libraries(oa-kingdoms-present-terrain
-  PUBLIC oa-kingdoms-present-core oa-kingdoms-core-game
+  PUBLIC oa-kingdoms-present-core oa-kingdoms-core-game oa-formats-tnt
   PRIVATE oa-kingdoms-sim-scenario oa-formats-hpi oa-formats-jpeg oa-formats-palette-sets
           oa-options)
 target_compile_features(oa-kingdoms-present-terrain PUBLIC cxx_std_20)

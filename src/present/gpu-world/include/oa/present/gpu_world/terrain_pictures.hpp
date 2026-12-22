@@ -42,6 +42,24 @@ inline constexpr uint32_t max_texels_per_map_pixel = 4;
 /// keeps no whole-ground picture at any allowed scale.
 inline constexpr uint64_t terrain_picture_budget = 192ull * 1024ull * 1024ull;
 
+/// One part in this many of a machine's memory is its map's terrain.
+inline constexpr uint64_t terrain_budget_share = 64;
+
+/// Most bytes of terrain pictures one map keeps on a machine, for a game
+/// that reads its ground from files as the view needs it.
+///
+/// terrain_picture_budget, and less where that is more than one part in
+/// terrain_budget_share of the memory: 4 MiB of 256 MiB.
+///
+/// @param physical_memory installed memory in bytes; 0 when not known
+/// @return bytes
+[[nodiscard]] constexpr uint64_t terrain_budget(uint64_t physical_memory) noexcept {
+    const uint64_t share = physical_memory / terrain_budget_share;
+    return physical_memory == 0 || share > terrain_picture_budget ? terrain_picture_budget : share;
+}
+
+static_assert(terrain_budget(0) == terrain_picture_budget);
+
 /// Most slots a shipped map's terrain atlas holds: Crystal Maze.
 inline constexpr uint32_t most_shipped_atlas_slots = 11444;
 

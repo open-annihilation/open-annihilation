@@ -267,6 +267,20 @@ bool light_rgba(
     return true;
 }
 
+MapLight map_light(const Lookup* lookup, std::string_view map) {
+    MapLight light{};
+    if (lookup == nullptr)
+        return light;
+    const SunRecord sun = lookup->sun(map);
+    if (sun.present) {
+        light.enabled = true;
+        light.sun_x = sun.x;
+        light.sun_y = sun.y;
+        light.sun_z = sun.z;
+    }
+    return light;
+}
+
 MapLight draw_light() noexcept {
     return g_draw;
 }

@@ -266,8 +266,8 @@ more windows set Interface size. `--keep FOLDER` keeps the pictures.
 ticks with software drawing of the last frame. It fills the local seat to
 500 units from an installation mobile unit, then times the ticks. It
 prints `Castle budget:` with the source commit, the peak resident bytes,
-the slowest tick pump and the decoded ground units, and fails against the
-Windows XP and Raspberry Pi 4 rows of the Kingdoms budgets.
+the slowest tick pump and the ground kept, in 32-pixel squares, and fails
+against the Windows XP and Raspberry Pi 4 rows of the Kingdoms budgets.
 
 Every native check names its preferences file with `--preferences-file`, so
 that it never reads or writes the player's own, nor the renderer records

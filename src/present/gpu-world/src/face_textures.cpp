@@ -391,17 +391,7 @@ void bind_drawing_replacements(
     if (!holds_draw || !replacements_apply(renderer::engine_session().claims(renderer::Path::live)))
         bound = nullptr;
     bound_replacements = bound;
-    materials::MapLight light{};
-    if (lookup) {
-        const materials::SunRecord sun = lookup->sun(played_map);
-        if (sun.present) {
-            light.enabled = true;
-            light.sun_x = sun.x;
-            light.sun_y = sun.y;
-            light.sun_z = sun.z;
-        }
-    }
-    materials::bind_draw_light(light);
+    materials::bind_draw_light(materials::map_light(lookup, played_map));
     materials::bind_card_lookup(bound);
 }
 
@@ -452,20 +442,8 @@ std::unique_ptr<materials::Lookup> load_installed_replacements(
     const renderer::Capabilities claims = renderer::engine_session().claims(renderer::Path::live);
     if (!sun_shadow_reads_pack(replacements_apply(claims), claims.uses_card))
         return nullptr;
-    std::error_code failed;
-    std::vector<std::filesystem::path> installed;
-    std::filesystem::directory_iterator cursor(graphics, failed);
-    const std::filesystem::directory_iterator end;
-    for (; !failed && cursor != end; cursor.increment(failed)) {
-        std::error_code kind;
-        const std::filesystem::path manifest = cursor->path() / "oagfx.yaml";
-        // A plain file beside a pack has no manifest. A directory named as
-        // the manifest is not a file either, so both are left out here.
-        if (!std::filesystem::is_regular_file(manifest, kind) || kind)
-            continue;
-        installed.push_back(cursor->path());
-    }
-    std::sort(installed.begin(), installed.end());
+    const std::vector<std::filesystem::path> installed =
+        materials::installed_pack_folders(graphics);
     // The mod's packs go first, so at equal priority the player's own win.
     // A carried folder is passed even without a manifest, so its line is
     // written.

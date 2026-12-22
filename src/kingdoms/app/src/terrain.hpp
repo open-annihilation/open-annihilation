@@ -7,6 +7,7 @@
 #include "oa/kingdoms/app/menu_event.hpp"
 #include "oa/app/shell/ground_picture.hpp"
 #include "oa/kingdoms/present/surface.hpp"
+#include "oa/present/materials/lighting.hpp"
 #include "oa/kingdoms/session/demo.hpp"
 
 #include <cstddef>
@@ -74,6 +75,8 @@ struct MatchMove;
 struct GroundPicture {
     oa::app::GroundPresenter presenter{};
     std::vector<uint32_t> pixels{};
+    /// The player's installed graphics packs, which can give a map a sun.
+    std::filesystem::path graphics{};
     /// Battle dimensions chosen by the shell, independent of the menu canvas.
     std::optional<std::pair<int32_t, int32_t>> viewport{};
     /// Resting pointer on the battle desktop, absent until a move arrives.
@@ -106,6 +109,20 @@ struct GroundPicture {
 /// @return the side, or null
 [[nodiscard]] const oa::data::limits::MapSide*
 played_side_of(const oa::data::mod_profile::ModProfile* profile);
+
+/// The name a map goes by: its file's, without folder or extension.
+///
+/// @param path a map file's path, with either slash
+/// @return the name
+[[nodiscard]] std::string map_stem(std::string_view path);
+
+/// The sun the player's installed graphics packs give a map.
+///
+/// @param graphics the player's Graphics folder; one that is not there has no packs
+/// @param map the map file's path
+/// @return the light, off when no pack gives the map a sun
+[[nodiscard]] oa::present::materials::MapLight
+installed_sun(const std::filesystem::path& graphics, std::string_view map);
 
 struct WarRoomScoreRead;
 

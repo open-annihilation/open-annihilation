@@ -15,9 +15,13 @@ holder and device operations.
 
 Each new name tries DDS on capable devices, then JPEG and finally PCX.
 `ground_palette` reads the kingdom's PCX palette and packs 256 RGB triples
-for the shared JPEG decoder. The [skirmish view](../../app/src/terrain.cpp)
-passes the same triples through [Cache::fill](../terrain-cache/src/terrain_cache.cpp)
-for just the visible squares. The device palette and grey table are separate.
+for the shared JPEG decoder. The device palette and grey table are separate.
+
+`graphic_cells` joins the three grids. `place_sections` lists a map's sections and places its squares in them without
+reading a picture, and `read_section` reads one section. The match uses them
+for a map too large to load whole, through `upload_ground_section`, and the
+[bare map view](../../app/src/terrain.cpp) for every map. The
+[terrain cache](../terrain-cache/README.md) decides which sections stay.
 
 `render_note_terrain_gap` keeps an aligned `PictureSurface` in its
 `ImageBuffers` block. Otherwise it replaces the block and draws the picture

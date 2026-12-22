@@ -10,8 +10,8 @@
 
 #include "oa/kingdoms/present/output.hpp"
 #include "oa/kingdoms/present/palette.hpp"
-#include "oa/kingdoms/present/terrain_cache.hpp"
 #include "oa/kingdoms/ui/hud.hpp"
+#include "oa/present/scene/render_profile.hpp"
 
 #include <algorithm>
 #include <array>
@@ -22,36 +22,39 @@
 namespace oa::kingdoms::app {
 namespace {
 
-constexpr auto edge = present::terrain_cache::graphic_unit_pixels;
-using Tile = std::array<uint16_t, present::terrain_cache::samples_per_unit>;
+constexpr auto edge = static_cast<uint32_t>(oa::present::scene::terrain_cell_edge);
+using Tile = std::array<uint16_t, std::size_t{edge} * edge>;
 
-/// Reads one aligned tile from the match's palette-bound texture section.
-void read_tile(
-    MatchSoftware& display, const ui::hud::BattleView& view, uint32_t x, uint32_t y, Tile& tile
-) {
-    const auto index = static_cast<std::size_t>(y) * (view.game.map_tiles_x / 2) + x;
-    if (index >= view.texels.size() || view.texels[index].tile >= view.tiles.size())
-        ui::hud::not_implemented("battle tile outside the map");
-    const auto cell = view.texels[index];
-    auto& ground = const_cast<KingdomsTerrainTile&>(view.tiles[cell.tile]);
-    if (ground.texture == 0 && display.owner)
-        retain_ground_section(display.owner, ground);
-    const auto& texture = display.texture(ground.texture);
-    const auto left = cell.u * edge, top = cell.v * edge;
-    if (!texture.indices || !texture.palette || left + edge > texture.width ||
-        top + edge > texture.height)
-        ui::hud::not_implemented("battle tile section");
-    const auto& access = display.backend.hooks.pixels;
-    const auto* indices = access.resolve(access.context, texture.indices);
-    const auto* ramp =
-        reinterpret_cast<const uint16_t*>(access.resolve(access.context, texture.palette));
-    for (uint32_t row = 0; row < edge; ++row) {
-        const auto* source = indices + (top + row) * texture.width + left;
-        std::transform(source, source + edge, tile.data() + row * edge, [ramp](uint8_t index) {
-            return ramp[index];
-        });
+/// The map's ground in the display's samples.
+struct Ground {
+    const oa::present::scene::TerrainSource& source;
+    std::array<uint16_t, 256> samples{};
+
+    explicit Ground(const oa::present::GameRenderProfile& profile) : source(*profile.terrain) {
+        const auto shown = profile.colours(profile.context, oa::present::PictureUse::terrain, 0);
+        for (std::size_t i = 0; i < samples.size(); ++i) {
+            const auto* entry = shown.palette.data() + i * 4;
+            samples[i] = present::scene::pack_colour({entry[0], entry[1], entry[2]}, false);
+        }
     }
-}
+
+    /// Copies one square of the map.
+    void read(uint32_t x, uint32_t y, Tile& tile) const {
+        const auto cell =
+            source.cell(source.context, static_cast<int32_t>(x), static_cast<int32_t>(y));
+        const auto* indices =
+            cell.picture < source.pictures ? source.indices(source.context, cell.picture) : nullptr;
+        if (!indices)
+            ui::hud::not_implemented("battle tile section");
+        const auto side = static_cast<std::size_t>(source.picture_side);
+        for (std::size_t row = 0; row < edge; ++row) {
+            const auto* from = indices + (cell.v + row) * side + cell.u;
+            std::transform(from, from + edge, tile.data() + row * edge, [this](uint8_t index) {
+                return samples[index];
+            });
+        }
+    }
+};
 
 /// Returns a display sample to the packed plane for destination-dependent blends.
 uint16_t packed(uint32_t colour) {
@@ -485,10 +488,7 @@ void MatchSoftware::submit(
 }
 
 void MatchSoftware::present(
-    GroundPicture& picture,
-    const ui::hud::BattleView& view,
-    const formats::tnt::KingdomsMap& map,
-    std::ostream& report
+    GroundPicture& picture, const ui::hud::BattleView& view, std::ostream& report
 ) {
     const auto send = [&](oa::app::GroundView& ground) {
         ground.drawn = &picture.presenter.drawn;
@@ -540,13 +540,16 @@ void MatchSoftware::present(
     }
     const auto columns = (window.x + window.width + edge - 1) / edge;
     const auto rows = (window.y + window.height + edge - 1) / edge;
+    if (!profile || !profile->terrain)
+        ui::hud::not_implemented("battle terrain");
+    const Ground land(*profile);
     std::vector<Tile> tiles(columns * rows);
     std::vector<const uint16_t*> samples;
     samples.reserve(tiles.size());
     for (uint32_t row = 0; row < rows; ++row) {
         for (uint32_t column = 0; column < columns; ++column) {
             auto& tile = tiles[row * columns + column];
-            read_tile(*this, view, x / edge + column, y / edge + row, tile);
+            land.read(x / edge + column, y / edge + row, tile);
             samples.push_back(tile.data());
         }
     }
@@ -565,8 +568,7 @@ void MatchSoftware::present(
     ground.height = rows * edge;
     ground.left = x - window.x;
     ground.top = y - window.y;
-    ground.heights = map.heights;
-    ground.columns = map.width;
+    ground.terrain = profile->terrain;
     ground.window = &window;
     ground.world = &world;
     ground.profile = profile;
@@ -588,13 +590,11 @@ void MatchSoftware::present(
     const auto mixed =
         std::ranges::count_if(world.shroud, [](const auto& cell) { return cell.weighted != 0; });
     report << "Mixed shroud cells: " << mixed << ".\n";
-    if (profile) {
-        for (const auto& mark : marked_layers(world)) {
-            // The slot is the same on every host. The depth is not: its printed
-            // digits follow the C library, so the battle log names the slot only.
-            if (oa::app::posed_footprint(world, *profile, mark.layer))
-                report << "Structure base slot " << world.meshes[mark.layer.mesh].id << ".\n";
-        }
+    for (const auto& mark : marked_layers(world)) {
+        // The slot is the same on every host. The depth is not: its printed
+        // digits follow the C library, so the battle log names the slot only.
+        if (oa::app::posed_footprint(world, *profile, mark.layer))
+            report << "Structure base slot " << world.meshes[mark.layer.mesh].id << ".\n";
     }
     // Keep the words the panel and desktop draws left in the frame: the
     // completed pass below only covers the playfield, and the panel's own

@@ -8,3 +8,4 @@
 #include "oa/kingdoms/present/scene/frame.hpp"
 #include "oa/kingdoms/present/scene/render_profile.hpp"
 #include "oa/kingdoms/present/scene/replay.hpp"
+#include "oa/kingdoms/present/scene/terrain_source.hpp"

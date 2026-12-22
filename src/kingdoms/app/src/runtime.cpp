@@ -17,6 +17,8 @@
 
 #include "runtime_calls.hpp"
 
+#include "oa/app/package_install/oagfx.hpp"
+
 namespace oa::kingdoms::app {
 
 namespace runtime_calls {
@@ -255,6 +257,7 @@ int started(const Launch& launch, const RunningExtensions* active_extensions) {
         write_problem(command_mutators.refused);
     runtime.mutators = std::move(command_mutators.chosen);
     runtime.user_folder = folder;
+    runtime.ground.graphics = folder / oa::app::package_install::oagfx::graphics_folder_name;
     runtime.mutators_folder = folder / std::string(oa::data::mutator_library::mutators_folder_name);
     if (launch.no_mutators)
         runtime.no_mutators = true;

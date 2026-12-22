@@ -7560,6 +7560,39 @@ struct TestColours {
     TestColours& operator=(const TestColours&) = delete;
 };
 
+/// The view's one square as a terrain source over the display's own texture.
+struct TestGround {
+    oa::kingdoms::app::MatchSoftware& display;
+    const oa::kingdoms::ui::hud::BattleView& view;
+    oa::kingdoms::present::scene::TerrainBinding binding{};
+    oa::present::scene::TerrainSource source{};
+
+    TestGround(
+        oa::kingdoms::app::MatchSoftware& screen,
+        const oa::kingdoms::ui::hud::BattleView& shown,
+        oa::present::GameRenderProfile& rules
+    )
+        : display(screen), view(shown) {
+        binding.squares = view.texels;
+        binding.columns = binding.rows = 1;
+        binding.sections = 1;
+        binding.context = this;
+        binding.section = [](void* context, uint32_t section) -> const uint8_t* {
+            const auto& self = *static_cast<const TestGround*>(context);
+            const auto& access = self.display.backend.hooks.pixels;
+            return access.resolve(
+                access.context, self.display.texture(self.view.tiles[section].texture).indices
+            );
+        };
+        oa::kingdoms::present::scene::bind_terrain_source(source, binding);
+        source.picture_side = 32;
+        rules.terrain = &source;
+    }
+
+    TestGround(const TestGround&) = delete;
+    TestGround& operator=(const TestGround&) = delete;
+};
+
 /// Check the recorded scene submission and the coverage of its decoded material.
 void check_indexed_scene() {
     using namespace oa::kingdoms;
@@ -7680,7 +7713,8 @@ void check_standing(
     const auto& c = indexed_scene_cases[0];
     oa::formats::gaf::Sequence sequence{};
     sequence.frames.push_back(indexed_frame(c));
-    const TestColours colours;
+    TestColours colours;
+    const TestGround land(display, view, colours.rules);
     display.profile = &colours.rules;
     display.backend.fast_fill = true;
     display.begin_picture(true);
@@ -7781,12 +7815,11 @@ void check_standing(
             }
     };
     std::ostringstream report;
-    oa::formats::tnt::KingdomsMap map{};
-    display.present(picture, view, map, report);
+    display.present(picture, view, report);
     hidden = true;
     display.backend.set_state(4);
     display.submit(0, cell, present::scene::QuadList::shroud);
-    display.present(picture, view, map, report);
+    display.present(picture, view, report);
     display.recording = false;
     display.profile = nullptr;
 }
@@ -8286,9 +8319,8 @@ void refuse_open_camera() {
     view.game.view_x = -1;
     view.game.view_y = 0;
     app::GroundPicture picture{};
-    oa::formats::tnt::KingdomsMap map{};
     std::ostringstream ignored;
-    display.present(picture, view, map, ignored);
+    display.present(picture, view, ignored);
 }
 
 /// Runs this test again and keeps the refused camera's error text.
@@ -8453,7 +8485,9 @@ void check_open_camera(
         auto& found = *static_cast<Seen*>(context);
         ground.software(ground.context, pixels);
         const auto* window = ground.window;
+        // The square's indices, 1 and then 2, in the profile's colours.
         found.tiles = !ground.tiles.empty() && ground.colour && ground.tiles[0] &&
+                      ground.tiles[0][0] == 0x4210 && ground.tiles[0][1] == 0x7fff &&
                       (ground.colour(ground.tiles[0][0]) >> 24) == 0xff;
         if (!window)
             return;
@@ -8465,8 +8499,10 @@ void check_open_camera(
         }
     };
     std::ostringstream report;
-    oa::formats::tnt::KingdomsMap map{};
-    display.present(picture, view, map, report);
+    TestColours colours;
+    const TestGround land(display, view, colours.rules);
+    display.profile = &colours.rules;
+    display.present(picture, view, report);
     OA_CHECK(report.str().find("Mixed shroud cells: 0.\n") != std::string::npos);
     OA_CHECK(seen.tiles && seen.desktop);
 
@@ -8482,7 +8518,7 @@ void check_open_camera(
             close(pipe_fds[1]);
             view.game.view_x = -1;
             std::ostringstream ignored;
-            display.present(picture, view, map, ignored);
+            display.present(picture, view, ignored);
         }
         std::_Exit(2);
     }
@@ -8517,6 +8553,7 @@ void check_open_camera(
     }
     OA_CHECK(line == "not implemented: battle camera\n");
 #endif
+    display.profile = nullptr;
 }
 } // namespace
 

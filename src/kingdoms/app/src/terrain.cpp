@@ -9,6 +9,7 @@
 #include "menu_controls.hpp"
 #include "skirmish.hpp"
 #include "oa/data/limits.hpp"
+#include "oa/formats/graphics_pack/names.hpp"
 #include "oa/formats/hpi.hpp"
 #include "oa/formats/ota.hpp"
 #include "oa/formats/palette_sets.hpp"
@@ -17,15 +18,20 @@
 #include "oa/kingdoms/present/output.hpp"
 #include "oa/kingdoms/present/palette.hpp"
 #include "oa/kingdoms/ui/screens_skirmish.hpp"
+#include "oa/kingdoms/present/scene/terrain_source.hpp"
 #include "oa/kingdoms/present/terrain.hpp"
 #include "oa/kingdoms/present/terrain_cache.hpp"
 #include "oa/app/brain_match.hpp"
+#include "oa/platform/preferences/identity.hpp"
+#include "oa/present/materials/installed_pack.hpp"
 
 #include <algorithm>
+#include <array>
 #include <iostream>
 #include <cstddef>
 #include <cstdint>
-#include <cstdio>
+#include <map>
+#include <memory>
 #include <sstream>
 #include <utility>
 #include <vector>
@@ -38,19 +44,76 @@ namespace tnt = oa::formats::tnt;
 namespace ota = oa::formats::ota;
 using present::surface::Frame;
 
-// Limit the cache and the output to one view, even on the largest maps.
-constexpr int32_t tile_pixels = cache::graphic_unit_pixels;
+constexpr int32_t tile_pixels = oa::present::scene::terrain_cell_edge;
 
-/// Reads one of the JPEGs the terrain grid names.
-bool read_texture(void* context, uint32_t name, std::vector<uint8_t>& bytes) {
-    char path[sizeof("terrain/00000000.jpg")];
-    std::snprintf(path, sizeof path, "terrain/%08x.jpg", static_cast<unsigned>(name));
-    auto file = static_cast<AssetStore*>(context)->read_if_present(path);
-    if (!file)
-        return false;
-    bytes = std::move(file->bytes);
-    return true;
-}
+/// A map's ground without a match: its sections are read from the files as
+/// they are asked for, within the machine's terrain budget.
+class BareGround {
+  public:
+
+    BareGround(
+        const AssetStore& store,
+        const tnt::KingdomsMap& map,
+        const present::terrain::GroundPalette& palette,
+        const oa::present::materials::MapLight& light
+    )
+        : store_(store), palette_(palette) {
+        const auto cells = present::terrain::graphic_cells(map);
+        squares_.resize(cells.size());
+        sections_ = present::terrain::place_sections(cells, squares_);
+        cache_.open(sections_, cache::machine_terrain_budget(), {this, load, release});
+        binding_.squares = squares_;
+        binding_.columns = static_cast<int32_t>(map.width) / 2;
+        binding_.rows = static_cast<int32_t>(map.height) / 2;
+        binding_.sections = static_cast<uint32_t>(sections_.size());
+        binding_.context = this;
+        binding_.section = section;
+        binding_.heights = map.heights.data();
+        binding_.light = light;
+        present::scene::bind_terrain_source(source_, binding_);
+    }
+
+    BareGround(const BareGround&) = delete;
+    BareGround& operator=(const BareGround&) = delete;
+
+    [[nodiscard]] const oa::present::scene::TerrainSource& source() const { return source_; }
+
+  private:
+
+    using Plane = std::array<uint8_t, present::terrain::section_bytes>;
+
+    static oa_ref32 load(void* context, const KingdomsTerrainTile& section) {
+        auto& self = *static_cast<BareGround*>(context);
+        auto plane = std::make_unique<Plane>();
+        if (!present::terrain::read_section(
+                self.store_, section, self.palette_, self.sheet_, *plane
+            ))
+            return 0;
+        self.planes_.emplace(++self.last_, std::move(plane));
+        return self.last_;
+    }
+
+    static void release(void* context, oa_ref32 texture) {
+        static_cast<BareGround*>(context)->planes_.erase(texture);
+    }
+
+    static const uint8_t* section(void* context, uint32_t index) {
+        auto& self = *static_cast<BareGround*>(context);
+        const auto texture = self.cache_.borrow(index);
+        return texture ? self.planes_.at(texture)->data() : nullptr;
+    }
+
+    const AssetStore& store_;
+    present::terrain::GroundPalette palette_;
+    present::terrain::GroundSheet sheet_{};
+    std::vector<KingdomsTerrainTexel> squares_{};
+    std::vector<KingdomsTerrainTile> sections_{};
+    std::map<oa_ref32, std::unique_ptr<Plane>> planes_{};
+    oa_ref32 last_{};
+    cache::SectionCache cache_{};
+    present::scene::TerrainBinding binding_{};
+    oa::present::scene::TerrainSource source_{};
+};
 
 /// Keeps the selected description and terrain from the same installed map package.
 struct MapFiles {
@@ -151,6 +214,33 @@ const oa::data::limits::MapSide* played_side_of(const oa::data::mod_profile::Mod
     if (profile && profile->kingdoms)
         return &profile->kingdoms->limits.map_side;
     return nullptr;
+}
+
+std::string map_stem(std::string_view path) {
+    const auto slash = path.find_last_of("/\\");
+    auto name = slash == std::string_view::npos ? path : path.substr(slash + 1);
+    if (name.size() > 4) {
+        const auto ext = name.substr(name.size() - 4);
+        if (ext == ".tnt" || ext == ".TNT" || ext == ".ota" || ext == ".OTA")
+            name.remove_suffix(4);
+    }
+    return std::string(name);
+}
+
+oa::present::materials::MapLight
+installed_sun(const std::filesystem::path& graphics, std::string_view map) {
+    namespace materials = oa::present::materials;
+    std::string name;
+    if (!formats::graphics_pack::canonical_archive_name(map_stem(map), name))
+        return {};
+    const auto folders = materials::installed_pack_folders(graphics);
+    if (folders.empty())
+        return {};
+    std::string error;
+    const auto lookup = materials::lookup_from_installed_folders(
+        folders, true, oa::platform::game_in_play().id, error
+    );
+    return materials::map_light(lookup.get(), name);
 }
 
 std::string check_terrain(
@@ -305,16 +395,6 @@ std::string check_terrain(
 
     const int32_t left = terrain_view_origin(start->x, width, columns);
     const int32_t top = terrain_view_origin(start->z, height, rows);
-    std::vector<cache::GraphicCell> cells;
-    cells.reserve(static_cast<std::size_t>(columns * rows));
-    for (int32_t y = top; y < top + rows; ++y) {
-        for (int32_t x = left; x < left + columns; ++x) {
-            const auto at = static_cast<std::size_t>(y * width + x);
-            cells.push_back(
-                {map.texture_names[at], map.texture_columns[at], map.texture_rows[at], 0}
-            );
-        }
-    }
     // The game draws a map's ground in the 256 colours of the map's kingdom.
     const std::string colours = "palettes/" + parsed.metadata->kingdom + ".pcx";
     const auto colour_file = store.read_if_present(colours);
@@ -323,27 +403,47 @@ std::string check_terrain(
     const auto palette = present::terrain::ground_palette(colour_file->bytes);
     if (!palette)
         return "No colours in " + colours + ".";
-    cache::Cache tiles(static_cast<uint32_t>(cells.size()));
-    const auto filled = tiles.fill(cells, read_texture, &store, *palette);
-    if (filled.units_refused != 0)
-        return "Could not load all terrain textures for " + name + ".";
+    const BareGround bare(
+        store,
+        map,
+        *palette,
+        picture ? installed_sun(picture->graphics, ground) : oa::present::materials::MapLight{}
+    );
+    const auto& source = bare.source();
+    std::array<uint16_t, 256> colour_samples{};
+    for (std::size_t i = 0; i < colour_samples.size(); ++i)
+        colour_samples[i] = present::palette::pack_opaque(
+            palette->at(i * 3), palette->at(i * 3 + 1), palette->at(i * 3 + 2)
+        );
 
     frame.emplace(columns * tile_pixels, rows * tile_pixels);
+    std::vector<std::array<uint16_t, std::size_t{tile_pixels} * tile_pixels>> tiles(
+        static_cast<std::size_t>(columns * rows)
+    );
     std::vector<const uint16_t*> samples;
-    samples.reserve(cells.size());
-    for (const auto& cell : cells) {
-        const auto* source = tiles.find(cell);
-        // The cache stores opaque samples and zero outside a texture.
-        if (!source || source[cache::samples_per_unit - 1] == 0)
-            return "Incomplete terrain tile in " + ground + ".";
-        samples.push_back(source);
+    samples.reserve(tiles.size());
+    for (int32_t y = 0; y < rows; ++y) {
+        for (int32_t x = 0; x < columns; ++x) {
+            const auto cell = source.cell(source.context, left + x, top + y);
+            const auto* indices = source.indices(source.context, cell.picture);
+            if (!indices)
+                return "Could not load all terrain textures for " + name + ".";
+            auto& tile = tiles[samples.size()];
+            for (int32_t row = 0; row < tile_pixels; ++row) {
+                const auto* from = indices + (cell.v + row) * source.picture_side + cell.u;
+                for (int32_t column = 0; column < tile_pixels; ++column)
+                    tile[static_cast<std::size_t>(row * tile_pixels + column)] =
+                        colour_samples[from[column]];
+            }
+            samples.push_back(tile.data());
+        }
     }
     auto paint = [&](std::span<uint32_t> pixels) {
         Frame tile(tile_pixels, tile_pixels);
-        auto source = samples.begin();
+        auto next = samples.begin();
         for (int32_t y = 0; y < frame->height(); y += tile_pixels) {
             for (int32_t x = 0; x < frame->width(); x += tile_pixels) {
-                std::copy_n(*source++, cache::samples_per_unit, tile.pixels());
+                std::copy_n(*next++, tile_pixels * tile_pixels, tile.pixels());
                 present::output::draw_picture(*frame, tile, x, y);
             }
         }
@@ -370,8 +470,7 @@ std::string check_terrain(
         view.height = static_cast<uint32_t>(frame->height());
         view.left = static_cast<uint32_t>(left * tile_pixels);
         view.top = static_cast<uint32_t>(top * tile_pixels);
-        view.heights = map.heights;
-        view.columns = map.width;
+        view.terrain = &source;
         picture->pixels.resize(static_cast<std::size_t>(frame->pixel_count()));
         picture->presenter.draw(picture->presenter.context, view, picture->pixels, out);
     } else {

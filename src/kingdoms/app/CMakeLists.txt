@@ -79,7 +79,8 @@ target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game oa-kingdoms-sim-b
   oa-kingdoms-ui-screens-campaign
   oa-kingdoms-ui-screens-options oa-kingdoms-ui-ingame-menus
   oa-kingdoms-data-defs-ai oa-kingdoms-data-defs-canbuild oa-kingdoms-data-defs-movement
-  oa-kingdoms-present-terrain oa-kingdoms-present-terrain-cache
+  oa-kingdoms-present-terrain oa-kingdoms-present-terrain-cache oa-present-gpu-world
+  oa-present-materials oa-app-package-install oa-formats-graphics-pack
   oa-formats-palette-sets oa-kingdoms-data-defs-sides
   oa-kingdoms-data-defs-units oa-kingdoms-data-content-digest oa-kingdoms-data-defs-features oa-kingdoms-sim-core
   oa-kingdoms-ui-hud oa-kingdoms-ui-screens-hud
@@ -2597,7 +2598,7 @@ Ticks run: 1470 of 1470.
       e7613ea08ed1549881e135a86446ea9f929bca907c509ee3a006267e874cd8b7)
 
     # Thirty minutes of Castle. Every desktop pump draws. The view scrolls, and the
-    # cache row is Windows XP's 2,048 graphic units. The commit is the engine
+    # ground keeps to the budget of a machine of 256 MiB. The commit is the engine
     # build stamp, printed for the log and not part of the pass line.
     set(oa_castle_budget "${oa_kingdoms_checks}/castle-budget")
     file(WRITE "${oa_castle_budget}.conf"
@@ -2620,7 +2621,7 @@ Ticks run: 1470 of 1470.
       set_tests_properties(native-kingdoms-castle-budget PROPERTIES
         TIMEOUT 1800
         PASS_REGULAR_EXPRESSION
-          "Castle budget: peak [0-9]+ slowest [0-9]+ units [0-9]+ cache [0-9]+/2048 evict [1-9][0-9]* pool 500"
+          "Castle budget: peak [0-9]+ slowest [0-9]+ units [0-9]+ cache [0-9]+/4096 evict [1-9][0-9]* pool 500"
         FAIL_REGULAR_EXPRESSION "Castle budget exceeded;Castle picture mismatch")
     endif()
     oa_kingdoms_terrain_check(iapur "Iapur Narrows" 512x128 11,68 0,608 zhon

@@ -770,22 +770,9 @@ struct Setup {
     RendererQuery renderer_query{present::core::SoftwareBackend::query_value};
     MatchTerrain terrain{plots, sight_words};
     std::vector<KingdomsTerrainTile> sections{};
-    /// One stamp per section. Zero means the section's texture is not uploaded.
-    std::vector<uint32_t> section_used{};
-    uint32_t section_clock{1};
-    /// Sections stamped at or above this belong to the desktop pass being drawn.
-    /// Zero means that pass has not pinned any handle yet.
-    uint32_t ground_pin{};
-    /// Graphic units the machine's terrain row allows, and how many are uploaded.
-    uint32_t ground_unit_budget{};
-    uint32_t ground_units_live{};
-    /// Sections released to stay inside the row, and sections uploaded this match.
-    uint32_t ground_evictions{};
-    uint32_t ground_uploads{};
-    /// Sections are uploaded when the camera draws them, not all at load.
-    bool ground_on_demand{};
+    /// Uploads a map's sections as they are drawn, where they do not all fit.
+    present::terrain_cache::SectionCache ground_cache{};
     std::optional<present::terrain::GroundPalette> indexed_ground{};
-    present::core::ImageBuffers ground_sheets{};
     present::terrain::GroundSheet held_sheet{};
     /// Longest desktop pump whose terrain was already uploaded, in microseconds
     /// of this process's own processor time. frame_microseconds is that kind of
@@ -1433,6 +1420,10 @@ void load_sections(
     KingdomsTerrainTileSet& tiles,
     std::span<KingdomsTerrainTexel> texels
 );
+
+/// Points the match's render profile at the loaded map: its sections, its
+/// heights and the sun an installed graphics pack gives it.
+void bind_terrain_picture(Setup& state);
 
 /// Height byte at a map pixel, or zero off the map.
 int battle_height(const Setup& state, MapPixel pixel);
@@ -2788,7 +2779,6 @@ struct LiveBattle {
     oa::app::GroundPath path{}; ///< path used for the previous frame
     uint32_t display_frames{};
     std::ostringstream report{};
-    formats::tnt::KingdomsMap terrain{};
     std::unique_ptr<Setup> state{};
 };
 

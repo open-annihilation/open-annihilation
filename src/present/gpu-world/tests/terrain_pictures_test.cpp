@@ -209,6 +209,11 @@ void test_budget() {
     OA_CHECK(!gw::terrain_picture_within_budget(whole));
     OA_CHECK(gw::fit_terrain_picture_scale(1) == gw::max_texels_per_map_pixel);
     OA_CHECK(gw::fit_terrain_picture_scale(gw::slot_limit) == 0);
+    // A small machine keeps a sixty-fourth of its memory, and a large one no
+    // more than the whole budget.
+    OA_CHECK(gw::terrain_budget(268435456) == 4194304);
+    OA_CHECK(gw::terrain_budget(1073741824) == 16777216);
+    OA_CHECK(gw::terrain_budget(68719476736) == 201326592);
     OA_CHECK(
         gw::fit_terrain_picture_scale(gw::terrain_picture_budget_tiles) ==
         gw::max_texels_per_map_pixel
