@@ -43,6 +43,9 @@ library `oa-present-materials`.
   (`src/present/shader-packs`). A shader folder that cannot be read or
   checked is passed over alone with a `graphics pack PACK: PART: WHY` note;
   the pack's pictures, models and other shaders still install.
+- `shader_generation` identifies a lookup's shader set across the run.
+  Full 3D keeps its own copy until a new lookup or a change to the installed
+  shaders gives it a different generation.
 - `make_lookup(false)` returns null and allocates nothing. `make_lookup(true)`
   returns an empty lookup. With nothing installed, resolving a name of any
   length allocates nothing.
@@ -133,6 +136,9 @@ catalogue, and a map the lookup cannot supply. `present-materials-lighting`
 covers a sun off, a side sun, and each extra picture.
 `present-materials-declared` covers each other material parameter and each
 whole-picture effect, as stored bytes.
+`app-live-unit-shading` checks that Full 3D reuses unchanged shaders and
+refreshes them after replacement, removal, clearing or construction of
+another lookup in the same storage.
 
 ## Known limitations
 

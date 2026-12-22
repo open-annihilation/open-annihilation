@@ -372,6 +372,10 @@ class Lookup {
     /// @param installed_byte_cap the most bytes of pictures and models
     explicit Lookup(std::size_t installed_byte_cap = max_installed_bytes) noexcept;
 
+    /// Keeps the shader generation unique to this lookup.
+    Lookup(const Lookup&) = delete;
+    Lookup& operator=(const Lookup&) = delete;
+
     /// Installs one enhanced texture under its name.
     ///
     /// A later install from the same pack at the same frame and team replaces
@@ -613,6 +617,11 @@ class Lookup {
     [[nodiscard]] InstallResult
     install_shaders(std::vector<shader_packs::Shader> shaders, AssetSource source = {});
 
+    /// Identifies this lookup's current set of shaders across all lookups.
+    ///
+    /// @return a new nonzero number on construction and each shader change
+    [[nodiscard]] uint64_t shader_generation() const noexcept;
+
     /// Every installed shader with its pack's priority and install order:
     /// a pack installed later has a larger order, and within a pack the
     /// shader listed first has the larger order, so that it comes first
@@ -801,6 +810,7 @@ class Lookup {
         surfaces_{};
     std::unordered_map<std::string, std::vector<SunSource>, ArchiveHash, ArchiveEqual> suns_{};
     std::vector<EffectSource> effects_{};
+    uint64_t shader_generation_{};
     /// Each pack's shaders, with their order (installed_shaders).
     std::vector<shader_packs::InstalledShader> shaders_{};
 };

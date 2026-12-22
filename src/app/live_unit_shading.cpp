@@ -20,7 +20,7 @@ namespace shaders = present::shader_packs;
 /// The set and what it was made from.
 struct Held {
     shaders::UnitShading shading{};
-    const present::materials::Lookup* lookup{};
+    uint64_t shader_generation{};
     const UnitDef* unit_defs{};
     uint32_t unit_def_count{};
     /// The match's rules as the veterancy hook reads them.
@@ -85,9 +85,10 @@ shaders::UnitShading* bind_live_unit_shading(
         return nullptr;
     }
     held.rules = rules;
-    if (held.lookup != lookup) {
+    const uint64_t generation = lookup->shader_generation();
+    if (held.shader_generation != generation) {
         held.shading.set_shaders(lookup->installed_shaders());
-        held.lookup = lookup;
+        held.shader_generation = generation;
         held.unit_defs = nullptr;
     }
     if (held.shading.shaders().empty()) {

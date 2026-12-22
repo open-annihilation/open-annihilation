@@ -20,6 +20,14 @@ if(BUILD_TESTING)
   add_test(NAME app-ta-render-profile COMMAND oa-app-ta-render-profile-test)
   add_test(NAME app-ta-render-profile-data COMMAND oa-app-ta-render-profile-test --data)
   oa_game_data_tests(app-ta-render-profile-data)
+
+  # Bind the example shaders through Full 3D without opening a graphics device.
+  add_executable(oa-app-live-unit-shading-test live_unit_shading_test.cpp live_unit_shading.cpp)
+  target_link_libraries(oa-app-live-unit-shading-test PRIVATE oa-present-materials
+    oa-present-shader-packs oa-data-defs oa-sim-unit-health oa-test-support oa-options)
+  target_compile_definitions(oa-app-live-unit-shading-test PRIVATE
+    "OA_EXAMPLE_SHADERS=\"${PROJECT_SOURCE_DIR}/src/formats/graphics-pack/examples/example-units/shaders\"")
+  add_test(NAME app-live-unit-shading COMMAND oa-app-live-unit-shading-test)
 endif()
 
 # The running game, with one face in a scratch Graphics folder. Full 3D

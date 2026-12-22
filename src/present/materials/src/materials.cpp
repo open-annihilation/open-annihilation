@@ -10,12 +10,20 @@
 #include "oa/formats/graphics_pack.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <utility>
 
 namespace oa::present::materials {
 namespace {
 
 static_assert(max_name_bytes == oa::formats::graphics_pack::max_archive_name_bytes);
+
+/// Gives each shader set a fresh number, even across lookup lifetimes.
+/// Zero means the renderer has yet to read a set.
+uint64_t next_shader_generation() noexcept {
+    static std::atomic<uint64_t> next{1};
+    return next.fetch_add(1, std::memory_order_relaxed);
+}
 
 /// Reports whether a picture is one the lookup can store.
 ///
@@ -115,7 +123,8 @@ constexpr std::size_t max_pack_id_bytes = 64;
 
 } // namespace
 
-Lookup::Lookup(std::size_t installed_byte_cap) noexcept : byte_cap_(installed_byte_cap) {
+Lookup::Lookup(std::size_t installed_byte_cap) noexcept
+    : byte_cap_(installed_byte_cap), shader_generation_(next_shader_generation()) {
 }
 
 bool Lookup::catalogue_full() const noexcept {
@@ -355,6 +364,7 @@ bool Lookup::remove_pack(std::string_view pack_id) {
     );
     if (first_shader != shaders_.end()) {
         shaders_.erase(first_shader, shaders_.end());
+        shader_generation_ = next_shader_generation();
         removed = true;
     }
     return removed;
@@ -371,6 +381,8 @@ Lookup::install_shaders(std::vector<shader_packs::Shader> shaders, AssetSource s
     );
     const bool replaced = first_shader != shaders_.end();
     shaders_.erase(first_shader, shaders_.end());
+    if (replaced || !shaders.empty())
+        shader_generation_ = next_shader_generation();
     // A pack's place among packs, then its list's order within the pack,
     // first listed highest.
     const uint64_t pack_order = next_order_++;
@@ -385,6 +397,10 @@ Lookup::install_shaders(std::vector<shader_packs::Shader> shaders, AssetSource s
         shaders_.push_back(std::move(installed));
     }
     return accepted(replaced ? InstallStatus::replaced : InstallStatus::installed);
+}
+
+uint64_t Lookup::shader_generation() const noexcept {
+    return shader_generation_;
 }
 
 std::vector<shader_packs::InstalledShader> Lookup::installed_shaders() const {
@@ -411,7 +427,10 @@ void Lookup::clear() noexcept {
     surfaces_.clear();
     suns_.clear();
     effects_.clear();
-    shaders_.clear();
+    if (!shaders_.empty()) {
+        shaders_.clear();
+        shader_generation_ = next_shader_generation();
+    }
     installed_bytes_ = 0;
 }
 
