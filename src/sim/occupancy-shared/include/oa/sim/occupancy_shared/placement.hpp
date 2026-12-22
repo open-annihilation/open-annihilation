@@ -214,4 +214,32 @@ std::optional<bool> can_occupy(
         }
     return true;
 }
+
+/// Limits on the ground under a unit that lands.
+struct LandingLimits {
+    uint8_t max_slope{};
+    int16_t max_water_depth{}, min_water_depth{};
+};
+
+/// Tests whether a unit can set down on a footprint.
+///
+/// Every cell is tested as for a moving footprint, with one slope limit for
+/// dry and submerged ground.
+///
+/// @param world terrain and sea level
+/// @param area footprint on the map
+/// @param limits water depths and slope limit
+/// @param avoids_water whether the unit sets down on dry ground only
+/// @param blocked tests the feature, mark and occupants of a plot by its row-major index
+/// @return whether every cell is free, or false off the map
+template <class World, class Blocked>
+bool can_land(
+    const World& world, Footprint area, LandingLimits limits, bool avoids_water, Blocked blocked
+) {
+    constexpr int16_t dry = 0;
+    if (avoids_water)
+        limits.max_water_depth = std::min(limits.max_water_depth, dry);
+    const auto slope = [](const LandingLimits& type, bool) { return type.max_slope; };
+    return can_occupy(world, area, limits, true, 1, blocked, slope).value_or(false);
+}
 } // namespace oa::sim::occupancy_shared

@@ -10,6 +10,7 @@
 
 #include "oa/present/colour_vision/colour_vision.hpp"
 #include "oa/present/display.hpp"
+#include "oa/present/drawing/contours.hpp"
 #include "oa/present/polygon.hpp"
 #include "oa/present/raster.hpp"
 
@@ -103,13 +104,7 @@ int32_t sub32(int32_t a, int32_t b) noexcept {
     return static_cast<int32_t>(static_cast<uint32_t>(a) - static_cast<uint32_t>(b));
 }
 
-// Point at `t` of `span` along p->q (integer lerp with C truncation).
-int32_t lerp(int32_t p, int32_t q, int32_t t, int32_t span) noexcept {
-    return add32(mul32(span - t, p), mul32(t, q)) / span;
-}
-
-uint8_t contour_color(int32_t level, uint8_t sea_level) noexcept {
-    auto index = ((level >> 8) - static_cast<int32_t>(sea_level) + 0x100) >> 4;
+uint8_t contour_color(int32_t index) noexcept {
     // Heights stay within one byte, so the index is always in range for
     // valid input; clamp instead of reading past the table.
     if (index < 0)
@@ -311,59 +306,18 @@ void overlay_contour_triangle(
 ) {
     if (style.spacing <= 0)
         return;
-    if (c.height < b.height) {
-        const auto t = b;
-        b = c;
-        c = t;
-    }
-    if (b.height < a.height) {
-        const auto t = a;
-        a = b;
-        b = t;
-    }
-    if (c.height < b.height) {
-        const auto t = b;
-        b = c;
-        c = t;
-    }
-    auto level = (c.height / style.spacing) * style.spacing + style.phase;
-    while (c.height < level)
-        level -= style.spacing;
-    if (b.height < level) {
-        const auto span_ac = c.height - a.height;
-        const auto span_bc = c.height - b.height;
-        do {
-            const auto t_bc = level - b.height;
-            const auto t_ac = level - a.height;
-            draw_line(
-                raster,
-                surface,
-                lerp(a.x, c.x, t_ac, span_ac),
-                lerp(a.y, c.y, t_ac, span_ac),
-                lerp(b.x, c.x, t_bc, span_bc),
-                lerp(b.y, c.y, t_bc, span_bc),
-                contour_color(level, style.sea_level)
-            );
-            level -= style.spacing;
-        } while (b.height < level);
-    }
-    if (a.height < level) {
-        const auto span_ac = c.height - a.height;
-        const auto span_ab = b.height - a.height;
-        do {
-            const auto t = level - a.height;
-            draw_line(
-                raster,
-                surface,
-                lerp(a.x, c.x, t, span_ac),
-                lerp(a.y, c.y, t, span_ac),
-                lerp(a.x, b.x, t, span_ab),
-                lerp(a.y, b.y, t, span_ab),
-                contour_color(level, style.sea_level)
-            );
-            level -= style.spacing;
-        } while (a.height < level);
-    }
+    drawing::contour_triangle(
+        a,
+        b,
+        c,
+        style.spacing,
+        style.phase,
+        style.sea_level,
+        [](ContourVertex v) { return v; },
+        [&](ContourVertex from, ContourVertex to, int32_t band) {
+            draw_line(raster, surface, from.x, from.y, to.x, to.y, contour_color(band));
+        }
+    );
 }
 
 void overlay_contour_quad(
@@ -373,16 +327,16 @@ void overlay_contour_quad(
     const int32_t (&points)[8],
     const uint8_t (&heights)[4]
 ) {
-    const ContourVertex centre{
-        add32(add32(add32(add32(points[2], points[4]), points[0]), 2), points[6]) / 4,
-        add32(add32(add32(add32(points[7], points[5]), points[3]), 2), points[1]) / 4,
-        (static_cast<int32_t>(heights[2]) + heights[0] + heights[3] + heights[1]) * 0x40,
-    };
-    ContourVertex corner[4];
-    for (int i = 0; i < 4; ++i)
-        corner[i] = {points[i * 2], points[i * 2 + 1], static_cast<int32_t>(heights[i]) << 8};
-    for (int i = 0; i < 4; ++i)
-        overlay_contour_triangle(raster, surface, style, corner[i], corner[(i + 1) & 3], centre);
+    drawing::contour_quad(
+        [&](std::size_t i) { return ContourVertex{points[2 * i], points[2 * i + 1], 0}; },
+        heights,
+        [&](ContourVertex a, int32_t ah, ContourVertex b, int32_t bh, ContourVertex c, int32_t ch) {
+            a.height = ah;
+            b.height = bh;
+            c.height = ch;
+            overlay_contour_triangle(raster, surface, style, a, b, c);
+        }
+    );
 }
 
 namespace {

@@ -345,51 +345,14 @@ void play_list_sound(ContentsConsole* console) {
 
 // ---- .def contents files ----------------------------------------------------
 
-// Platform replacement for the Rover interface's contents reader: each
-// "{[Name<T:key=value>...]}" record becomes one contents field for the
-// console's record handler.
+// Platform replacement for the Rover interface's contents reader.
 void read_contents(ContentsConsole* console, const char* path) {
     std::vector<uint8_t> bytes;
     if (!read_game_file(console->owner, path, &bytes))
         return;
-    std::string text(bytes.begin(), bytes.end());
-    std::size_t at = 0;
-    while ((at = text.find("{[", at)) != std::string::npos) {
-        const std::size_t end = text.find("]}", at);
-        if (end == std::string::npos)
-            break;
-        std::vector<std::pair<std::string, std::string>> values;
-        std::size_t field = text.find('<', at);
-        while (field != std::string::npos && field < end) {
-            const std::size_t colon = text.find(':', field);
-            const std::size_t equals = text.find('=', field);
-            const std::size_t close = text.find('>', field);
-            if (colon == std::string::npos || equals == std::string::npos ||
-                close == std::string::npos || close > end || equals > close)
-                break;
-            values.emplace_back(
-                text.substr(colon + 1, equals - colon - 1),
-                text.substr(equals + 1, close - equals - 1)
-            );
-            field = text.find('<', close);
-        }
-        auto value = [&](const char* key) -> const char* {
-            for (const auto& [name, v] : values)
-                if (name == key)
-                    return v.c_str();
-            return nullptr;
-        };
-        screens::ContentsField record{};
-        record.kind = value("command");
-        record.id = value("id");
-        record.name = value("name");
-        record.order = value("sort");
-        record.parent = value("category");
-        record.title = value("headline");
-        record.locator = value("file");
-        screens::contents_apply_field(&console->contents, &record);
-        at = end + 2;
-    }
+    screens::contents_read_records(
+        {reinterpret_cast<const char*>(bytes.data()), bytes.size()}, &console->contents
+    );
 }
 
 // ---- ContentsList -----------------------------------------------------------

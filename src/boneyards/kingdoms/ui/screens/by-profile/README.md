@@ -20,7 +20,7 @@ Target `oa-boneyards-kingdoms-ui-screens-by-profile`, header `oa/boneyards/kingd
 - The page is drawn by the shared Boneyards markup (`oa-boneyards-html`) with its fields put in first. The page and its pictures are installed as loose files.
 - Rank pictures come from `anims/bymetaplayer/BYMetaPlayer.tsf` (Crusades ranks, ten a side) and `anims/png ranks/BYPlayerRankIcons.tsf`.
 
-- `profile_page.hpp` gives the markup Kingdoms' rules for pictures: a GIF is read by the game's own reader, a picture of an unknown kind is named on the error output and drawn as a pattern, and rank pictures are drawn only on pages that ask for them. It draws a page or a listed picture of the installation for the War Room's other dialogues too.
+- `profile_page.hpp` gives the markup Kingdoms' rules for pictures: a GIF is read by the game's own reader, a picture of an unknown kind is named on the error output and drawn as a pattern, and a page draws rank pictures unless the request that opened it names another supplier. It draws a page or a listed picture of the installation for the War Room's other dialogues too.
 
 ## Tests
 
@@ -30,4 +30,4 @@ Target `oa-boneyards-kingdoms-ui-screens-by-profile`, header `oa/boneyards/kingd
 
 ## Known limitations
 
-- The [War Room console](../by-war/README.md) opens a person's profile with `view`. The console that calls `edit` is not here yet.
+- The [War Room console](../by-war/README.md) opens a person's profile with `view`. The [news console](../by-nni/README.md) opens the player's own with `edit`.

@@ -9,6 +9,7 @@
 #include "oa/boneyards/kingdoms_ui_screens_by_gatherings.hpp"
 #include "oa/boneyards/kingdoms_ui_screens_by_houses.hpp"
 #include "oa/boneyards/kingdoms_ui_screens_by_battles.hpp"
+#include "oa/boneyards/kingdoms_ui_screens_by_nni.hpp"
 #include "oa/boneyards/kingdoms_ui_screens_by_profile.hpp"
 #include "oa/boneyards/service.hpp"
 #include "oa/kingdoms/ui/screens_multiplayer/war_room_dialogue.hpp"
@@ -16,6 +17,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string_view>
 
@@ -241,6 +243,10 @@ class WarConsole final : public oa::kingdoms::ui::screens_multiplayer::WarRoomDi
     /// Tells, once, that the player pressed the Crusades button.
     /// @return true once for each press since the last call
     [[nodiscard]] bool takes_crusades();
+
+    /// Returns, once, the console of pages the player asked for: the news or the
+    /// online help.
+    [[nodiscard]] std::optional<kingdoms_ui_screens_by_nni::ContentsKind> takes_contents();
 
   private:
 

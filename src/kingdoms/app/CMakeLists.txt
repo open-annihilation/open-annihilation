@@ -71,7 +71,7 @@ target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game oa-kingdoms-sim-b
   oa-data-languages
   oa-kingdoms-data-campaign-runtime oa-data-campaign-file oa-kingdoms-data-persist oa-data-saves
   oa-data-mutator-library oa-data-key-library
-  oa-app-shell-battle-camera oa-app-shell-frame
+  oa-app-shell-battle-camera oa-app-shell-frame oa-app-shell-posed-materials
   oa-app-shell-script-save
   oa-kingdoms-ui-screens-endgame
   oa-kingdoms-ui-screens-movies oa-audio-output
@@ -411,6 +411,8 @@ if(BUILD_TESTING)
   add_executable(oa-kingdoms-app-battle-picture-test tests/battle_picture_test.cpp)
   target_include_directories(oa-kingdoms-app-battle-picture-test PRIVATE src)
   target_link_libraries(oa-kingdoms-app-battle-picture-test PRIVATE oa-kingdoms-app oa-app-automation-input
+    oa-app-shell-posed-materials oa-present-model-pipeline oa-kingdoms-present-scene oa-kingdoms-sim-core
+    oa-kingdoms-ui-screens-campaign oa-kingdoms-ui-frontend oa-kingdoms-data-campaign oa-formats-gui
     oa-base-sha256 oa-kingdoms-data-defs-effects oa-kingdoms-present-surface oa-ui-key-bindings
     oa-formats-ota oa-formats-tnt oa-kingdoms-core-game oa-kingdoms-core-unit oa-kingdoms-platform
     oa-kingdoms-sim-scenario oa-formats-hpi oa-test-support oa-test-game-data oa-options)

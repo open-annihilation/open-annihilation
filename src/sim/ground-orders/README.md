@@ -83,7 +83,8 @@ minus one.
    timers, conditional auto-attack and the randomized delay.
 
 `goals.cpp` holds the three ground goal classes: circle, ring and build-site
-outline. Only the listed goal cells are marked for the search: a circle
+outline. Their arithmetic is in `oa/sim/ai_shared/ground_goals.hpp`, which
+TA: Kingdoms uses too. Only the listed goal cells are marked for the search: a circle
 marks its centre, a ring one cell at the mean range, an outline its border;
 the search reaches tolerance through its threshold. `steering_points`
 repeats the last point for requested missing trailing points and outputs Y

@@ -7,11 +7,15 @@
 
 #include "oa/test/check.hpp"
 
+#include "landing_cases.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
+#include <iterator>
 #include <memory>
 #include <span>
 #include <string>
@@ -20,7 +24,6 @@
 
 #ifndef _WIN32
 #include <csignal>
-#include <cstdio>
 #include <sys/wait.h>
 #include <unistd.h>
 #endif
@@ -2907,6 +2910,59 @@ void check_open_edges() {
     OA_CHECK(map_footprint_is_open(unit, position, world.map()) == 1);
 }
 
+void check_landing() {
+    for (const LandingCase& c : landing_cases) {
+        World world(c.game_width, c.game_depth);
+        world.game->sea_level = c.game_sea;
+        world.game->feature_def_count = c.game_count;
+        world.plots[7] = MapPlot{
+            .ground_unit = c.terrain_ground0,
+            .air_unit = c.terrain_air0,
+            .high_height = c.terrain_high0,
+            .low_height = c.terrain_low0,
+            .feature = c.terrain_feature0,
+            .back_z = c.terrain_backz0,
+            .back_x = c.terrain_backx0,
+            .marks = c.terrain_marks0
+        };
+        world.plots[8] = MapPlot{
+            .ground_unit = c.terrain_ground1,
+            .air_unit = c.terrain_air1,
+            .high_height = c.terrain_high1,
+            .low_height = c.terrain_low1,
+            .feature = c.terrain_feature1,
+            .back_z = c.terrain_backz1,
+            .back_x = c.terrain_backx1,
+            .marks = c.terrain_marks1
+        };
+        world.features[0].flags = c.features_bits0;
+        world.features[1].flags = c.features_bits1;
+        world.units[1].flags = c.units_flags1;
+        world.units[2].flags = c.units_flags2;
+        world.units[3].flags = c.units_flags3;
+        KingdomsUnit& unit = world.units[1];
+        unit.footprint_x = c.units_columns;
+        unit.footprint_z = c.units_rows;
+        unit.seat_byte = c.units_seat;
+        unit.def = 1;
+        KingdomsUnitDef& def = world.defs[1];
+        def.max_water_depth = c.kind_deep;
+        def.min_water_depth = c.kind_shallow;
+        def.max_slope = c.kind_slope;
+        def.max_water_slope = c.kind_wet_slope;
+        def.trait_flags = c.kind_traits;
+        std::copy(std::begin(c.sight_word), std::end(c.sight_word), world.sight.begin());
+        NavigatorSample position{};
+        position.x = c.point_x;
+        position.y = c.point_y;
+        position.z = c.point_z;
+        const int32_t open = map_footprint_is_open(unit, position, world.map());
+        if (open != c.result)
+            std::fprintf(stderr, "%s: %d\n", c.name, open);
+        OA_CHECK(open == c.result);
+    }
+}
+
 void check_lists_and_overlap() {
     World world(2, 2);
     UnitWindow units = world.window();
@@ -3431,6 +3487,7 @@ int main() {
     check_grade_edges();
     check_edge_corners();
     check_open_edges();
+    check_landing();
     check_lists_and_overlap();
     check_names();
 #ifndef _WIN32

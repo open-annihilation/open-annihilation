@@ -10,15 +10,41 @@ namespace oa::kingdoms::app {
 
 namespace {
 
+/// Readies a model the first time a frame names it. It stays so for the match.
+void ready_mesh(Setup& state, present::model::LoadedGeometry& geometry) {
+    if (geometry.mesh.model.model)
+        return;
+    present::model::load_source_model(*state.catalogue.files, geometry);
+    present::model::prepare_mesh_model(state.geometry, geometry.root);
+}
+
 /// Draw operations for a unit and its attached pictures. A second presentation
 /// consumes the captured commands without touching these simulation owners.
 struct MatchPainter : present::model::IndexedLayers {
     Setup& active;
-    const uint16_t* ramp{};
+    present::scene::MeshRequest request{};
+    /// The model's place among the frame's meshes, from 1; 0 until it is recorded.
+    uint32_t recorded{};
 
-    /// Keep the original ordered picture for reset. A live view also needs the
-    /// posed faces while this unit still owns its cache and side tables.
-    void quad(KingdomsModelLayer& layer, present::core::PicturePoint at, uint8_t alpha) const {
+    /// Records the model's pose at this place among the draws, once.
+    void record() {
+        auto& display = *active.software;
+        if (recorded || !display.recording)
+            return;
+        auto& world = display.world;
+        const auto first = world.mesh_pieces.size();
+        ready_mesh(active, pose.geometry);
+        present::model::pose_mesh(
+            pose.state, pose.geometry, world.mesh_pieces, world.points.emplace_back()
+        );
+        recorded = present::scene::record_mesh(world, request, first) + 1;
+    }
+
+    /// Records the mesh just before the first rectangle of its body, and names
+    /// it on the rectangles it can stand in for when the view turns.
+    void quad(KingdomsModelLayer& layer, present::core::PicturePoint at, uint8_t alpha) {
+        if (&layer != &scene.layers.object.shadow)
+            record();
         auto& display = *active.software;
         const auto first = display.world.layers.size();
         IndexedLayers::quad(layer, at, alpha);
@@ -31,17 +57,10 @@ struct MatchPainter : present::model::IndexedLayers {
             layers.unit.build_remaining != 0 || (layers.unit.pos_y >> 16) < layers.sea ||
             (layers.traits & OA_KINGDOMS_TRAIT_DIGGER))
             return;
-        display.capture_layer(
-            first,
-            pose,
-            at,
-            layers.unit.pos_y >> 16,
-            ramp,
-            layers.lit(),
-            cached,
-            (layers.unit.flags & OA_KINGDOMS_UNIT_STRUCTURE) != 0,
-            layers.unit.slot_index
-        );
+        for (auto& rectangle : std::span(display.world.layers).subspan(first)) {
+            rectangle.mesh = recorded;
+            rectangle.cached = cached;
+        }
     }
 
     /// Rolls the redraw decision on the picture's own stream. How many models
@@ -286,9 +305,9 @@ void draw_match_model(void* context, present::model::ModelView view) {
     const auto owner_link = live ? live->state->cache_owner
                                  : flying_picture_base + (unit.script_machine - storage.cache_base);
     const auto& side = active.scene.side(context, object.palette_slot);
-    auto& colours = &side == &active.feature_colours
-                        ? active.scenery_colours
-                        : model_palette(active, static_cast<size_t>(&side - game.sides));
+    const bool scenery_colours = &side == &active.feature_colours;
+    const auto side_index = static_cast<size_t>(&side - game.sides);
+    auto& colours = scenery_colours ? active.scenery_colours : model_palette(active, side_index);
     const auto& options = active.visual;
     auto& software = *active.software;
     const auto pixels = active.radar_images.access();
@@ -356,8 +375,35 @@ void draw_match_model(void* context, present::model::ModelView view) {
             records::not_implemented("model texture palette");
         setup.software->bind_model_layer(layer, access.refer(access.context, ramp.ramp), packed);
     };
-    MatchPainter painter{indexed, active, colours.set.ramp};
+    const auto cover = object.is_frozen && object.frozen ? object.frozen
+                       : object.is_stone                 ? object.stone
+                                                         : oa_ref32{};
+    const present::scene::MeshRequest request{
+        .model = &geometry.mesh.model,
+        .pose = &object,
+        .id = unit.slot_index,
+        .type = unit.type_index,
+        .owner = unit.seat_byte,
+        .team = team,
+        .colour_set =
+            scenery_colours ? present::scene::feature_colour_set : static_cast<uint8_t>(side_index),
+        .position = {unit.pos_x, unit.pos_y, unit.pos_z},
+        .turn =
+            {static_cast<int16_t>(unit.bank),
+             static_cast<int16_t>(unit.heading),
+             static_cast<int16_t>(unit.pitch)},
+        .traits = type.trait_flags,
+        .lit = scene.layers.lit(),
+        .structure = (unit.flags & OA_KINGDOMS_UNIT_STRUCTURE) != 0,
+        .own = unit.seat_byte == game.local_seat,
+        .translucent = model::overlay::mixes_half(scene),
+        .scenery = placed || preview || flying,
+        .cover = cover ? model::face_pictures(active.geometry, cover).data() : nullptr
+    };
+    MatchPainter painter{indexed, active, request};
     model::ui_hud_draw_overlay_scene(painter, scene, active.pace->refresh);
+    // A model with nothing of its body to show is in the frame too.
+    painter.record();
     if (active.sampled == active.snapshot_tick) {
         auto& out = *active.report;
         if (placed)
@@ -491,10 +537,21 @@ void draw_shot_model(
     };
     sim::core::battle::AxisAngles angles{};
     std::memcpy(&angles, orientation.data(), sizeof(angles));
+    auto& geometry = state.geometry.models.at(root);
+    if (software.recording) {
+        ready_mesh(state, geometry);
+        present::scene::record_shot(
+            software.world,
+            geometry.mesh.model,
+            point,
+            {angles.xy, angles.xz, angles.yz},
+            static_cast<uint8_t>(side)
+        );
+    }
     const auto start = software.world.layers.size();
     const auto old_key = software.record.index_key;
     present::model::render_project_shot(
-        state.game, point, state.geometry.models.at(root), angles, palette, picture, display
+        state.game, point, geometry, angles, palette, picture, display
     );
     software.backend.set_color8(old_key);
     const auto at = present::view::project_world_point(state.game, point);

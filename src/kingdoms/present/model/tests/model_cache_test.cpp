@@ -3,14 +3,17 @@
 
 #include "oa/kingdoms/present/model.hpp"
 
+#include "oa/formats/objects3d.hpp"
 #include "oa/kingdoms/data/defs_effects/animations.hpp"
 #include "oa/kingdoms/present/scene/render_profile.hpp"
+#include "oa/present/gpu_world/model_meshes.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/game_data.hpp"
 
 #include <array>
 #include <cstdint>
 #include <cstring>
+#include <iostream>
 #include <memory>
 #include <span>
 #include <string>
@@ -2389,6 +2392,115 @@ void installed() {
     }
 }
 
+/// Counts the outlines the shared mesh leaves out of the installed models.
+struct LeftOut {
+    uint32_t triangles{};       ///< on three corners, with a texture's name
+    uint32_t triangle_models{}; ///< models with one
+    uint32_t plain{};           ///< of them, those the game ships no texture for: not left out
+    uint32_t edges{};           ///< of one colour, on two corners
+    uint32_t edge_models{};     ///< models with one
+};
+
+/// Holds a prepared model against the packed tree the software painter reads.
+void compare_prepared(model::LoadedGeometry& geometry, LeftOut& left_out) {
+    namespace scene = oa::present::scene;
+    const auto& source = *geometry.source.model;
+    const auto hooks = geometry.pieces();
+    OA_CHECK(geometry.mesh.object_of.size() == source.objects.size());
+    uint32_t triangles = 0, plain = 0, edges = 0;
+    for (const auto& [link, index] : geometry.mesh.object_of) {
+        const auto& node = hooks.node(hooks.context, link);
+        const auto& object = source.objects.at(index);
+        const auto& prepared = geometry.mesh.objects.at(index);
+        OA_CHECK(object.name == hooks.name(hooks.context, node.name));
+        OA_CHECK(object.vertices.size() == static_cast<size_t>(node.vertex_count));
+        const auto* points = hooks.vertices(hooks.context, node.vertices);
+        for (size_t i = 0; i < object.vertices.size(); ++i) {
+            const auto& at = object.vertices[i];
+            OA_CHECK(points[i].x == -at.x && points[i].y == at.y && points[i].z == -at.z);
+        }
+        const auto packed = geometry.faces(node);
+        OA_CHECK(packed.size() == prepared.faces.size());
+        OA_CHECK(packed.size() == object.primitives.size());
+        OA_CHECK(prepared.skips_first == (node.selection_face != -1 && !packed.empty()));
+        std::vector<bool> named(packed.size());
+        for (size_t i = 0; i < packed.size() && i < prepared.faces.size(); ++i) {
+            const auto& face = prepared.faces[i];
+            OA_CHECK(!named.at(face.primitive));
+            named.at(face.primitive) = true;
+            const auto& corners = object.primitives.at(face.primitive).vertex_indices;
+            OA_CHECK(corners.size() == static_cast<size_t>(packed[i].index_count));
+            for (size_t corner = 0; corner < corners.size(); ++corner)
+                OA_CHECK(corners[corner] == geometry.index(packed[i], corner));
+            const bool coloured = (packed[i].flags & scene::face_colored) != 0;
+            OA_CHECK(((face.flags & scene::face_colored) != 0) == coloured);
+            if (i == 0 && prepared.skips_first)
+                continue;
+            if (corners.size() == 3 && !object.primitives.at(face.primitive).texture_name.empty())
+                ++(coloured ? plain : triangles);
+            edges += coloured && corners.size() < 3;
+        }
+    }
+    left_out.triangles += triangles + plain;
+    left_out.triangle_models += triangles + plain != 0;
+    left_out.plain += plain;
+    left_out.edges += edges;
+    left_out.edge_models += edges != 0;
+
+    namespace gpu = oa::present::gpu_world;
+    gpu::ModelMesh built;
+    const auto error = gpu::build_model_mesh(source, geometry.mesh.model, oa::Palette{}, 1, built);
+    if (error.message)
+        std::cerr << error.message << '\n';
+    OA_CHECK(!error.message);
+    OA_CHECK(built.dropped_invisible_primitives == 0);
+    OA_CHECK(built.dropped_short_primitives == edges);
+    OA_CHECK(built.dropped_textured_primitives == triangles);
+}
+
+/// Every model of the game can be recorded: the decoded model and its
+/// prepared faces say what the packed tree says, and a running texture's
+/// frame follows the match's.
+void every_model() {
+    oa::AssetStore store(oa::test::require_kingdoms_game_directory("installed models"));
+    store.discover(oa::kingdoms_discovery_plan());
+    auto game = std::make_unique<KingdomsGame>();
+    const present::scene::KingdomsRenderProfile profile;
+    model::TextureFiles files;
+    model::render_load_logo_textures(*game, files, store);
+    model::ModelCache cache;
+    LeftOut left_out;
+    size_t running = 0;
+    for (const auto& entry : store.find("objects3d/*.3do")) {
+        const auto file = "objects3d/" + entry.name;
+        const auto root =
+            model::load_unit_geometry(*game, cache, files, store, profile.rules, entry.name, file);
+        OA_CHECK(root);
+        if (!root)
+            continue;
+        auto& geometry = cache.models.at(root);
+        model::load_source_model(store, geometry);
+        model::prepare_mesh_model(cache, root);
+        compare_prepared(geometry, left_out);
+        for (const auto& texture : geometry.mesh.running) {
+            auto& live = cache.cursor(texture.link);
+            OA_CHECK(texture.cursor.frame_index == live.frame);
+            ++live.frame;
+            OA_CHECK(texture.cursor.frame_index != live.frame);
+            model::sync_mesh_cursors(cache);
+            OA_CHECK(texture.cursor.frame_index == live.frame);
+            ++running;
+        }
+    }
+    OA_CHECK(cache.models.size() == 447);
+    OA_CHECK(running != 0);
+    // Software fills a textured triangle, which the shared mesh does not have
+    // yet. Neither draws a model's two-corner faces.
+    OA_CHECK(left_out.triangles == 3913 && left_out.triangle_models == 342);
+    OA_CHECK(left_out.plain == 47);
+    OA_CHECK(left_out.edges == 1342 && left_out.edge_models == 229);
+}
+
 /// Face indices need not follow vertex order or start on a word boundary.
 void selection_checks() {
     model::LoadedGeometry geometry{};
@@ -2424,9 +2536,10 @@ void selection_checks() {
 } // namespace
 
 int main(int argc, char** argv) {
-    if (oa::test::game_data_requested(argc, argv))
+    if (oa::test::game_data_requested(argc, argv)) {
         installed();
-    else {
+        every_model();
+    } else {
         selection_checks();
         geometry_checks();
         for (const auto& c : texture_name_cases) {

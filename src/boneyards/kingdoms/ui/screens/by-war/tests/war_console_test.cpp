@@ -432,12 +432,12 @@ void check_every_control(Yard& yard) {
     struct Control {
         const char* name;
         const char* help;
-        const char* message;
+        const char* screen;
     };
 
     constexpr Control controls[] = {
-        {"News", "News and Information", "The news is not in this build."},
-        {"Help", "Help", "The online help is not in this build."},
+        {"News", "News and Information", "bynniconsole"},
+        {"Help", "Help", "byhelpconsole"},
     };
     const auto help = [&](std::string_view control) {
         yard.screens.hover(yard.centre(control).x, yard.centre(control).y);
@@ -448,7 +448,11 @@ void check_every_control(Yard& yard) {
         yard.sounds.clear();
         yard.click(control.name);
         OA_CHECK(yard.sounds == Rows{"menubutton.wav"});
-        OA_CHECK(yard.on(kMessage) && yard.text("Message") == control.message);
+        OA_CHECK(yard.on(control.screen) && !yard.session.console().is_open());
+        // The way back enters the first gathering again, whose recording pages again.
+        yard.click("WarRoom");
+        yard.step(4);
+        OA_CHECK(yard.text("Message") == "Page from Kirenna: will you join us?");
         yard.sounds.clear();
         yard.click("Cancel");
         OA_CHECK(yard.sounds == Rows{"cancel.wav"});

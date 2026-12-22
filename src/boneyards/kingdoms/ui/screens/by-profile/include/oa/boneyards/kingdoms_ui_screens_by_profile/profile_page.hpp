@@ -14,6 +14,7 @@
 #include <array>
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -117,19 +118,34 @@ void draw_rank(
     int32_t height
 );
 
+/// Draws the game pictures a page names. A null one draws players' ranks.
+using GamePictureDraw = void (*)(
+    const oa::AssetStore& files,
+    const char* kind,
+    const char* param,
+    uint16_t* samples,
+    int32_t width,
+    int32_t height
+);
+
+/// The files and the supplier a document's game pictures are drawn from.
+/// Kept for as long as that document: the drawer may ask again after loading.
+struct GamePictureSource {
+    const oa::AssetStore* files{};
+    GamePictureDraw draw{};
+};
+
 /// Returns what the markup drawer needs to draw a War Room page.
 ///
 /// Pictures are read by their file's extension, up to 4096 pixels a side, and
 /// drawn in 16-bit colour; a GIF shows its first picture. A picture of a kind
 /// no reader exists for is named on the error stream and stays a placeholder.
+/// A game picture is a player's rank unless `source` names another supplier.
 ///
-/// @param files the installed game files, kept by reference
+/// @param source the files and the supplier, kept by reference for the document
 /// @param fonts the page's open fonts, kept by reference; null for a page without words
-/// @param draws_ranks whether the page's game pictures are players' ranks;
-///        false leaves each one its placeholder
-[[nodiscard]] oa::boneyards::html::Environment page_environment(
-    const oa::AssetStore& files, oa::boneyards::html::ServiceFonts* fonts, bool draws_ranks
-);
+[[nodiscard]] oa::boneyards::html::Environment
+page_environment(GamePictureSource& source, oa::boneyards::html::ServiceFonts* fonts);
 
 /// The installed page of a player's profile.
 inline constexpr std::string_view kProfilePage = "boneyards/Profile/Personal_NoName.htm";
@@ -163,17 +179,43 @@ class ProfilePage {
 
     /// Names another installed page, shown from the next load on.
     /// @param file the page
-    void set_file(std::string_view file) { file_ = file; }
+    void set_file(std::string_view file) {
+        file_ = file;
+        text_.reset();
+    }
 
-    /// Tells whether the page's game pictures are players' ranks, from the
-    /// next load on. A page starts with ranks.
-    /// @param draws false to leave each game picture its placeholder
-    void set_draws_ranks(bool draws) { draws_ranks_ = draws; }
+    /// Gives the page markup that is not installed, shown from the next load
+    /// on until set_file() names a page.
+    /// @param markup the page's text, fields and all
+    void set_text(std::string markup) { text_ = std::move(markup); }
+
+    /// Names what draws the page's game pictures, from the next load on.
+    /// A null one draws players' ranks. A page starts with ranks.
+    /// @param draw the supplier, or null
+    void set_pictures(GamePictureDraw draw) { picture_draw_ = draw; }
 
     /// Reads the installed page, puts the fields in it and shows its top.
     /// @param files the installed game files
     /// @param fields the page's fields
     void load(const oa::AssetStore& files, const PageFields& fields);
+
+    /// Returns the address of the link under a point of the view.
+    /// @param x columns from the left control's edge; the right control goes on from its last
+    /// @param y rows from the view's top
+    /// @return the address as the page gives it; empty where there is no link
+    [[nodiscard]] std::string link_at(int32_t x, int32_t y);
+
+    /// Returns the pictures the page names and does not show, by their names there.
+    [[nodiscard]] std::vector<std::string> missing_pictures() const;
+
+    /// Shows a picture that was fetched for the page, which stays where it is.
+    ///
+    /// The picture's own name tells its kind.
+    ///
+    /// @param name a name missing_pictures() returned
+    /// @param path UTF-8 path of the file it was saved to
+    void take_picture(const std::string& name, const std::string& path);
+
     /// Moves the page.
     /// @param position steps below the top, cut to the page's range
     void scroll_to(int32_t position);
@@ -193,13 +235,20 @@ class ProfilePage {
 
     /// Opens the page's fonts from the named folder, once.
     void open_fonts();
+    /// Lays the page out, draws it and finds how much of it is out of view.
+    /// @return false when it could not be drawn
+    bool draw();
     /// Copies the rows in view into the two pictures.
     void copy_visible();
+    /// Returns the rows between the page's bottom and the view's.
+    [[nodiscard]] int32_t rows_below() const noexcept;
 
     std::string file_;
+    std::optional<std::string> text_{}; ///< markup in place of the file's
     PageView view_;
     std::string font_folder_{};
-    bool draws_ranks_{true};
+    GamePictureDraw picture_draw_{};
+    GamePictureSource source_{};
     bool fonts_tried_{};
     oa::platform::FontLibrary* library_{};
     oa::boneyards::html::ServiceFonts fonts_{};

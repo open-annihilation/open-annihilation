@@ -6,7 +6,10 @@
 
 #include "oa/boneyards/kingdoms_ui_screens_by_misc.hpp"
 
+#include "oa/base/text.hpp"
+#include "oa/boneyards/kingdoms_ui_screens_by_profile/profile_page.hpp"
 #include "oa/kingdoms/ui/screens_skirmish.hpp"
+#include "oa/kingdoms/ui/screens_skirmish/preview.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -213,6 +216,10 @@ bool add_made_texts(const CrusadesData& data, const TerritoryAnswer& answer, Pag
     return true;
 }
 
+bool same_kind(const char* kind, std::string_view name) {
+    return kind != nullptr && oa::base::text::iequals(kind, name);
+}
+
 /// Reads the words that come with a map; empty when there are none.
 std::string map_words(const oa::AssetStore& files, const std::string& map) {
     std::string base;
@@ -236,6 +243,26 @@ std::string map_words(const oa::AssetStore& files, const std::string& map) {
 
 } // namespace
 
+void fill_page_picture(
+    const oa::AssetStore& files,
+    const char* kind,
+    const char* param,
+    uint16_t* samples,
+    int32_t width,
+    int32_t height
+) {
+    if (same_kind(kind, "rank") || same_kind(kind, "metarank")) {
+        kingdoms_ui_screens_by_profile::draw_rank(files, kind, param, samples, width, height);
+        return;
+    }
+    if (!same_kind(kind, "minimap") || samples == nullptr)
+        return;
+    oa::kingdoms::ui::screens_skirmish::Preview preview;
+    const std::string name = param == nullptr ? std::string{} : param;
+    preview.read(files, name, nullptr);
+    preview.place(samples, width, height);
+}
+
 PageFields territory_fields(const Territory& territory) {
     return {
         {"territoryname", territory.name},
@@ -256,6 +283,7 @@ territory_page(TerritoryPage page, const Territory& territory) {
         request.file = kHeldPage;
     request.fields = territory_fields(territory);
     request.complete = add_map_briefing;
+    request.pictures = fill_page_picture;
     return request;
 }
 

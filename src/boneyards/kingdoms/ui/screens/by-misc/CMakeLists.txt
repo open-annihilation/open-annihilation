@@ -10,7 +10,7 @@ target_include_directories(oa-boneyards-kingdoms-ui-screens-by-misc PUBLIC inclu
 target_link_libraries(oa-boneyards-kingdoms-ui-screens-by-misc
   PUBLIC oa-boneyards-kingdoms-crusades oa-boneyards-kingdoms-ui-screens-by-meta
     oa-boneyards-kingdoms-ui-screens-by-profile oa-formats-hpi
-  PRIVATE oa-kingdoms-ui-screens-skirmish oa-options)
+  PRIVATE oa-base-text oa-kingdoms-ui-screens-skirmish oa-options)
 target_compile_features(oa-boneyards-kingdoms-ui-screens-by-misc PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
@@ -22,7 +22,8 @@ if(BUILD_TESTING)
   add_executable(oa-boneyards-kingdoms-ui-screens-by-misc-pages-test tests/installed_pages_test.cpp)
   target_link_libraries(oa-boneyards-kingdoms-ui-screens-by-misc-pages-test
     PRIVATE oa-boneyards-kingdoms-ui-screens-by-misc oa-boneyards-html oa-boneyards-html-host-fonts
-      oa-boneyards-platform-fonts oa-test-support oa-test-game-data oa-options)
+      oa-boneyards-platform-fonts oa-kingdoms-ui-screens-skirmish oa-kingdoms-present-palette
+      oa-test-support oa-test-game-data oa-options)
   target_compile_definitions(oa-boneyards-kingdoms-ui-screens-by-misc-pages-test PRIVATE
     "OA_FONTS_DIR=\"${OA_FONTS_DIR}\"")
   add_test(NAME kingdoms-ui-screens-by-misc-data

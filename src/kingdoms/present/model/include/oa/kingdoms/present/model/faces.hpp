@@ -34,10 +34,12 @@ inline constexpr int32_t first_sorted_face = 1;
 /// @param[in,out] node loaded piece whose selection moves with its face
 /// @param[in,out] faces complete loaded records, initially in file order
 /// @param source decoded piece with the corresponding vertices and corner lists
+/// @param[in,out] order numbers that travel with the records, one for each; empty for none
 void render_sort_piece_faces(
     KingdomsModelNode& node,
     std::span<KingdomsModelFace> faces,
-    const formats::objects3d::Object& source
+    const formats::objects3d::Object& source,
+    std::span<uint32_t> order = {}
 );
 
 /// Resolves a unit's definition and the validated geometry that it owns.

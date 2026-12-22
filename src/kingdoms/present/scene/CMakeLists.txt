@@ -10,6 +10,7 @@ add_library(oa-kingdoms-present-scene
   include/oa/kingdoms/present/scene/replay.hpp
   src/device_state.hpp
   src/frame.cpp
+  src/mesh_draws.cpp
   src/render_profile.cpp
   src/replay.cpp)
 add_library(oa::kingdoms::present::scene ALIAS oa-kingdoms-present-scene)
@@ -17,7 +18,8 @@ target_include_directories(oa-kingdoms-present-scene PUBLIC include)
 target_link_libraries(oa-kingdoms-present-scene
   PUBLIC oa-present-scene oa-kingdoms-present-core oa-kingdoms-present-palette
          oa-kingdoms-core-game oa-kingdoms-core-combat oa-formats-palette-sets oa-base-geometry
-  PRIVATE oa-kingdoms-present-output oa-present-model-pipeline oa-base-game-math oa-options)
+  PRIVATE oa-kingdoms-present-output oa-kingdoms-core-unit oa-present-model-pipeline
+          oa-base-game-math oa-options)
 target_compile_features(oa-kingdoms-present-scene PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)

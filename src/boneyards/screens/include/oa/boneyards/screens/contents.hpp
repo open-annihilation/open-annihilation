@@ -9,6 +9,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string_view>
 
 namespace oa::boneyards::screens {
 
@@ -22,6 +23,7 @@ struct ContentsHeadline {
     int32_t order; // sort key
     char title[kContentsTextCapacity];
     char locator[kContentsTextCapacity];
+    char keywords[kContentsTextCapacity]{}; // words a search finds it by, in lower case
 };
 
 // One category of a contents list, with its headlines.
@@ -48,6 +50,7 @@ struct ContentsField {
     const char* parent; // headline: owning category id
     const char* title;
     const char* locator;
+    const char* keywords{}; // headline: words a search finds it by; may be null
 };
 
 /// Fills a category record from its decimal id and order strings and its name.
@@ -83,6 +86,15 @@ bool contents_insert_headline(ContentsCategory* category, const ContentsHeadline
 /// @param field the record's fields
 void contents_apply_field(Contents* contents, const ContentsField* field);
 
+/// Applies every record of a contents file, in the file's order.
+///
+/// A record is "{[Name<T:key=value>...]}"; other text is passed over, and a
+/// record that is not closed ends the list.
+///
+/// @param text the file's text
+/// @param[in,out] contents table of contents
+void contents_read_records(std::string_view text, Contents* contents);
+
 // One row of the contents list.
 struct ContentsRow {
     bool is_category;
@@ -106,6 +118,20 @@ std::size_t contents_build_rows(
     std::size_t capacity,
     char* first_locator,
     std::size_t locator_capacity
+);
+
+/// Finds a headline by its keywords, in the list's order whether shown or not.
+///
+/// A headline matches when the word, in any case, stands anywhere in its
+/// keywords. Past the last match the count goes on from the first.
+///
+/// @param contents table of contents
+/// @param word the word looked for
+/// @param nth how many matches to pass over; 0 finds the first
+/// @param[out] found the headline's place; unchanged when nothing matches
+/// @return false when no headline matches
+bool contents_find_keyword(
+    const Contents* contents, const char* word, std::size_t nth, ContentsRow* found
 );
 
 // Outcome of resolving a document locator.

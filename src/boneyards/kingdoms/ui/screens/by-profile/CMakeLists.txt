@@ -13,7 +13,7 @@ target_include_directories(oa-boneyards-kingdoms-ui-screens-by-profile PUBLIC in
 target_link_libraries(oa-boneyards-kingdoms-ui-screens-by-profile
   PUBLIC oa-boneyards-html oa-boneyards-screens oa-kingdoms-ui-screens-multiplayer-dialogue
   PRIVATE oa-base-text oa-boneyards-html-host-fonts oa-boneyards-platform-fonts
-    oa-formats-tsf oa-kingdoms-present-core oa-kingdoms-ui-gui oa-options)
+    oa-formats-tsf oa-kingdoms-present-core oa-kingdoms-ui-gui oa-platform-shims oa-options)
 target_compile_features(oa-boneyards-kingdoms-ui-screens-by-profile PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)

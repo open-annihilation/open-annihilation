@@ -97,11 +97,6 @@ constexpr int32_t kRaised = 2;
 constexpr int32_t kClear = 3;
 constexpr int32_t kTicked = 4;
 
-/// The way out turns while the player waits for an answer: its first and last pictures.
-constexpr int32_t kFirstTurn = 3;
-constexpr int32_t kLastTurn = 0x15;
-constexpr uint32_t kTurnMs = 33;
-
 /// Captions: at the left, centred between top and bottom.
 constexpr int32_t kLeft = 1;
 
@@ -249,8 +244,10 @@ struct WarConsole::State {
     bool open{};
     bool crusades{};        ///< the Crusades' panels stand on the console
     bool crusades_wanted{}; ///< the Crusades button was pressed
-    bool stands{};          ///< the console's panel has been loaded
-    bool leaving{};         ///< the player leaves the War Room
+    /// The console of pages whose button was pressed.
+    std::optional<kingdoms_ui_screens_by_nni::ContentsKind> contents_wanted{};
+    bool stands{};  ///< the console's panel has been loaded
+    bool leaving{}; ///< the player leaves the War Room
     bool dirty{true};
     uint32_t clock_ms{};
 
@@ -293,8 +290,8 @@ struct WarConsole::State {
     std::string invite_question{}; ///< to be asked; empty once it is
     std::deque<MessageBox> messages{};
 
-    int32_t rest{}; ///< the way out's picture while nothing is awaited
-    Widget reply{}; ///< the message box's tick as installed
+    panels::WayOut way_out{}; ///< turns while an answer is awaited
+    Widget reply{};           ///< the message box's tick as installed
 
     // ---- What the console keeps ----
 
@@ -844,8 +841,7 @@ struct WarConsole::State {
     void open_console(Widget& panel) {
         stands = true;
         prepare_entry(panel, kChatEntry);
-        if (Widget* back = panels::find(panel, "Back"); back && back->frames.size() > kRaised)
-            rest = back->frames[kRaised].frame;
+        way_out.opened(panel);
         Widget* quick = panels::find(panel, "Quickplay");
         if (crusades) {
             if (Widget* map = panels::find(panel, "Metagame"); map != nullptr)
@@ -864,17 +860,6 @@ struct WarConsole::State {
         }
     }
 
-    /// Turns the way out while an answer is awaited.
-    bool turn_way_out(Widget& panel) const {
-        Widget* back = panels::find(panel, "Back");
-        if (back == nullptr || back->frames.size() <= kRaised)
-            return false;
-        constexpr uint32_t turns = kLastTurn - kFirstTurn + 1;
-        const int32_t frame =
-            waiting() ? kFirstTurn + static_cast<int32_t>(clock_ms / kTurnMs % turns) : rest;
-        return std::exchange(back->frames[kRaised].frame, frame) != frame;
-    }
-
     bool show_console(Widget& panel) const {
         bool differs =
             !title.empty() && panels::recaption(panel, "GatheringName", gathering_title(title));
@@ -888,7 +873,7 @@ struct WarConsole::State {
             differs |= panels::set_face(panel, "GatherAction", kDisabled);
         if (tab == Tab::battles)
             differs |= battles->show_window(panel);
-        return turn_way_out(panel) || differs;
+        return way_out.show(panel, waiting(), clock_ms) || differs;
     }
 
     static void prepare_page(Widget& panel) {
@@ -974,10 +959,6 @@ struct WarConsole::State {
     }
 
     void press_console(Widget& panel, std::string_view name) {
-        static constexpr std::pair<std::string_view, std::string_view> left_out[] = {
-            {"News", "The news is"},
-            {"Help", "The online help is"},
-        };
         if (name == "Back")
             leaving = true;
         else if (name == "Metagame")
@@ -1002,10 +983,10 @@ struct WarConsole::State {
             (void)houses->enter();
         else if (name == "Quickplay")
             gatherings->quick_play();
-        else
-            for (const auto& [button, what] : left_out)
-                if (name == button)
-                    not_here(what);
+        else if (name == "News")
+            contents_wanted = kingdoms_ui_screens_by_nni::ContentsKind::news;
+        else if (name == "Help")
+            contents_wanted = kingdoms_ui_screens_by_nni::ContentsKind::help;
     }
 };
 
@@ -1406,6 +1387,10 @@ void WarConsole::set_crusades(bool crusades) {
 
 bool WarConsole::takes_crusades() {
     return std::exchange(state_->crusades_wanted, false);
+}
+
+std::optional<kingdoms_ui_screens_by_nni::ContentsKind> WarConsole::takes_contents() {
+    return std::exchange(state_->contents_wanted, std::nullopt);
 }
 
 } // namespace oa::boneyards::kingdoms_ui_screens_by_war

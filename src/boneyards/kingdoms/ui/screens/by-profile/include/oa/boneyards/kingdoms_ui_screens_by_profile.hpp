@@ -44,6 +44,8 @@ struct PageRequest {
     /// Adds the fields that are read from the game's files, each time the page
     /// is about to be drawn with new ones. May be null.
     void (*complete)(const oa::AssetStore& files, PageFields& fields){};
+    /// Draws the page's game pictures. Null draws players' ranks.
+    GamePictureDraw pictures{};
 };
 
 /// The profile dialogues of one War Room session, in the order they opened.
@@ -91,7 +93,8 @@ class ProfileDialogues final : public oa::kingdoms::ui::screens_multiplayer::War
     /// Opens an installed page in the dialogue of a viewed profile.
     ///
     /// The page shows its own words for every field the request lacks, until
-    /// add_page_fields() is called. Its game pictures stay placeholders.
+    /// add_page_fields() is called. Its game pictures are players' ranks,
+    /// unless the request names what draws them.
     ///
     /// @param request the page
     /// @return false when no service is bound or nobody is logged in

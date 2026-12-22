@@ -4,11 +4,14 @@
 #pragma once
 
 #include "oa/kingdoms/present/model/faces.hpp"
+#include "oa/kingdoms/present/model/geometry.hpp"
 #include "oa/kingdoms/present/model/pieces.hpp"
 #include "oa/kingdoms/present/model/textures.hpp"
 #include "oa/present/model_pipeline.hpp"
+#include "oa/present/scene/frame.hpp"
 
 #include <array>
+#include <deque>
 #include <map>
 #include <optional>
 #include <span>
@@ -18,11 +21,33 @@
 
 namespace oa::kingdoms::present::model {
 
+/// A texture that runs over a face, at the frame it has reached.
+struct RunningTexture {
+    oa_ref32 link{}; ///< the stepped cursor in the packed face
+    oa::sim::sprite_animation::Cursor cursor{};
+};
+
+/// A model as a recorded frame names it (prepare_mesh_model). `model` and the
+/// lists point into each other, so a copy still names the original's.
+struct PreparedMesh {
+    /// Out of line: gcc warns that the empty `owner` of an inlined one is uninitialised.
+    PreparedMesh();
+
+    oa::present::scene::MeshModel model{}; ///< names no model until it is prepared
+    std::vector<oa::present::scene::MeshObject> objects{};
+    std::vector<oa::present::scene::MeshFace> faces{}; ///< each object's in turn, as they draw
+    std::deque<RunningTexture> running{};
+    std::map<oa_ref32, uint32_t> object_of{}; ///< which object a packed node is
+};
+
 /// A packed tree. All geometry links are byte slots starting at root.
 struct LoadedGeometry {
     oa_ref32 root{};
     int32_t height{};
     std::vector<uint8_t> bytes;
+    std::string path{};   ///< the file it was packed from
+    SourceModel source{}; ///< the decoded model, once a frame has to name it
+    PreparedMesh mesh{};
 
     /// Returns the packed faces of a node in drawing order.
     [[nodiscard]] std::span<const KingdomsModelFace> faces(const KingdomsModelNode& node);
@@ -53,6 +78,8 @@ struct ModelCache {
     /// The one texture index over the match's archives, built at the first
     /// binding; `textures` holds its sequences in link order for its readers.
     oa::present::model_pipeline::TextureIndex texture_index;
+    /// The frames of each texture a recorded face shows, by its link.
+    std::map<oa_ref32, std::vector<oa::present::scene::FacePicture>> pictures;
 
     /// Resolves a link from the playback list to the cursor stored in its face.
     /// @param link one of the active animation links
@@ -67,6 +94,13 @@ struct ModelCache {
 /// @return packed model or an empty model on a read or decode failure
 [[nodiscard]] LoadedGeometry
 defs_load_object3d(const AssetStore& store, std::string_view path, oa_ref32 root);
+
+/// Decodes a packed model's file again for the frames that will name it. A
+/// match loads every type it could build and draws few of them, so the
+/// decoded model is not kept from the first reading.
+/// @param store mounted game files
+/// @param[in,out] model packed model whose source is filled
+void load_source_model(const AssetStore& store, LoadedGeometry& model);
 
 /// Reverses the X and Z axes of each vertex and each piece origin.
 /// @param[in,out] model packed tree in file orientation
@@ -110,6 +144,17 @@ void bind_model_textures(
     std::string_view name,
     std::string_view path
 );
+
+/// Returns a texture's frames as a recorded frame names them.
+/// @param[in,out] cache match storage, which keeps them at one address
+/// @param link texture slot, from one
+/// @return its frames in order; one in layers has no indices
+[[nodiscard]] std::span<const oa::present::scene::FacePicture>
+face_pictures(ModelCache& cache, oa_ref32 link);
+
+/// Brings the recorded faces' textures to the frames their packed cursors have reached.
+/// @param[in,out] cache match storage with its prepared models
+void sync_mesh_cursors(ModelCache& cache);
 
 /// Reads the maximum height computed while opening the tree.
 /// @param cache match storage

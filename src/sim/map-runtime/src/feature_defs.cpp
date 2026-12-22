@@ -3,6 +3,7 @@
 
 #include "oa/sim/map_runtime/feature_defs.hpp"
 #include "oa/base/game_math.hpp"
+#include "oa/data/defs_shared/flag_keys.hpp"
 
 #include "oa/formats/tdf.hpp"
 
@@ -20,6 +21,20 @@ constexpr std::size_t animation_file_capacity = sizeof(FeatureDef::animation_fil
 constexpr uint16_t flag_forced_no_draw_under_gray = OA_FEATURE_FLAG_NO_DRAW_UNDER_GRAY;
 // Simulation ticks in each second of a TDF sparktime.
 constexpr double spark_ticks_per_second = 30.0;
+
+constexpr data::defs_shared::FlagKey feature_flag_keys[] = {
+    {"animating", OA_FEATURE_FLAG_ANIMATING},
+    {"animtrans", OA_FEATURE_FLAG_ANIM_TRANS},
+    {"shadtrans", OA_FEATURE_FLAG_SHAD_TRANS},
+    {"flamable", OA_FEATURE_FLAG_FLAMABLE},
+    {"geothermal", OA_FEATURE_FLAG_GEOTHERMAL},
+    {"blocking", OA_FEATURE_FLAG_BLOCKING},
+    {"reclaimable", OA_FEATURE_FLAG_RECLAIMABLE},
+    {"autoreclaimable", OA_FEATURE_FLAG_AUTO_RECLAIMABLE, 1},
+    {"indestructible", OA_FEATURE_FLAG_INDESTRUCTIBLE},
+    {"nodisplayinfo", OA_FEATURE_FLAG_NO_DISPLAY_INFO},
+    {"nodrawundergray", OA_FEATURE_FLAG_NO_DRAW_UNDER_GRAY},
+};
 
 // Names whose features are always drawn over the mapped-but-unseen layer.
 constexpr std::string_view forced_gray_names[] = {
@@ -130,10 +145,6 @@ void start_cursor(FeatureDefCursor& cursor, oa_ref32 sequence, const FeatureDefH
     cursor.remaining = duration;
     cursor.repeat = repeat;
     cursor.sequence = sequence;
-}
-
-uint16_t flag_bit(int32_t value, unsigned bit) {
-    return static_cast<uint16_t>((static_cast<uint32_t>(value) & 1u) << bit);
 }
 
 Error missing_feature(std::string_view name) {
@@ -247,17 +258,8 @@ FeatureIndexResult load_feature_def(
         static_cast<uint32_t>(formats::tdf::get_int(section, "energy", 0)) & 0xffffu
     );
     def.damage = static_cast<int16_t>(formats::tdf::get_int(section, "damage", 0));
-    def.flags |= flag_bit(formats::tdf::get_int(section, "animating", 0), 1);
-    def.flags |= flag_bit(formats::tdf::get_int(section, "animtrans", 0), 2);
-    def.flags |= flag_bit(formats::tdf::get_int(section, "shadtrans", 0), 3);
-    def.flags |= flag_bit(formats::tdf::get_int(section, "flamable", 0), 4);
-    def.flags |= flag_bit(formats::tdf::get_int(section, "geothermal", 0), 5);
-    def.flags |= flag_bit(formats::tdf::get_int(section, "blocking", 0), 6);
-    def.flags |= flag_bit(formats::tdf::get_int(section, "reclaimable", 0), 7);
-    def.flags |= flag_bit(formats::tdf::get_int(section, "autoreclaimable", 1), 8);
-    def.flags |= flag_bit(formats::tdf::get_int(section, "indestructible", 0), 9);
-    def.flags |= flag_bit(formats::tdf::get_int(section, "nodisplayinfo", 0), 10);
-    def.flags |= flag_bit(formats::tdf::get_int(section, "nodrawundergray", 0), 11);
+    def.flags =
+        static_cast<uint16_t>(data::defs_shared::read_flags(section, feature_flag_keys, def.flags));
     for (const auto forced : forced_gray_names)
         if (equal_nocase(name, forced))
             def.flags |= flag_forced_no_draw_under_gray;

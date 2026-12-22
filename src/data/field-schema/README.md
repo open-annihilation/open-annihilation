@@ -32,7 +32,7 @@ keys, that one included.
 
 `FieldType` is how the text is read. `integer` is `get_int`. `fixed` is
 `get_fixed` (16.16). `decimal` is `get_double`. `flag` is an integer whose
-low bit is kept (`with_bit`, `unit_def_loader.cpp:26`). `text` is kept as
+low bit is kept (`with_flag`, `defs_shared/flag_keys.hpp`). `text` is kept as
 written. `name_ref` names another record (weapons, corpse, object, model,
 sounds, explosion art, movement class, sound category). `token_list` is
 category words. `yard_map` is yard-map cells.

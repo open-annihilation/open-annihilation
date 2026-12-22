@@ -19,7 +19,9 @@ target_link_libraries(oa-kingdoms-sim-movement
   PRIVATE
     oa::base::bytes
     oa::sim::movement_grid
+    oa::sim::occupancy_shared
     oa::sim::unit_events
+    oa::sim::ai_shared
     oa::sim::air_flight_shared
     oa::base::game_math
     oa::kingdoms::sim::script
@@ -60,7 +62,7 @@ if(BUILD_TESTING)
 
   add_executable(oa-kingdoms-sim-move-grade-test tests/sim-move-06_test.cpp)
   target_link_libraries(oa-kingdoms-sim-move-grade-test
-    PRIVATE oa-kingdoms-sim-movement oa-test-support oa-options)
+    PRIVATE oa-kingdoms-sim-movement oa-sim-occupancy-shared-test-cases oa-test-support oa-options)
   add_test(NAME kingdoms-sim-move-grade COMMAND oa-kingdoms-sim-move-grade-test)
 
   add_executable(oa-kingdoms-sim-move-03-test tests/sim-move-03_test.cpp)

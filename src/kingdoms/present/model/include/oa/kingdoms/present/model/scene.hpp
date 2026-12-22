@@ -4,7 +4,9 @@
 #pragma once
 
 #include "oa/kingdoms/media/video/show.hpp"
+#include "oa/kingdoms/present/model/model_cache.hpp"
 #include "oa/kingdoms/present/model/pieces.hpp"
+#include "oa/present/scene/frame.hpp"
 
 namespace oa::kingdoms::present::model {
 
@@ -42,6 +44,24 @@ class ModelView {
 /// Rebuilds the live object's rotation and transformed points in their original storage.
 void render_build_object_rotation(
     ModelView state, const KingdomsUnit& unit, const PieceHooks& hooks
+);
+
+/// Readies a loaded model for the frames that will name it: its faces in the
+/// packed order, each with the primitive it was made from and what covers it.
+/// @param[in,out] cache match storage, which keeps the model at one address
+/// @param root its root byte slot, loaded with its textures bound and its source
+void prepare_mesh_model(ModelCache& cache, oa_ref32 root);
+
+/// Copies a model's pose into a recorded frame.
+/// @param state live pieces and transformed points
+/// @param geometry the model, prepared
+/// @param[in,out] pieces the frame's pieces, to which the model's are added in storage order
+/// @param[out] points an empty buffer the frame keeps for this model alone
+void pose_mesh(
+    const ModelView& state,
+    const LoadedGeometry& geometry,
+    std::vector<oa::present::scene::MeshPiece>& pieces,
+    std::vector<oa::present::scene::FixedPoint>& points
 );
 
 /// A model and the geometry owner for its pieces.

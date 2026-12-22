@@ -204,14 +204,18 @@ bool refresh_body(
     return paint;
 }
 
+/// Whether the body shows half and half with what is under it.
+[[nodiscard]] inline bool mixes_half(const ModelOverlay& scene) noexcept {
+    return scene.layers.object.preview || (scene.layers.unit.activity & 4) ||
+           scene.alternate_blend || (scene.special & 1);
+}
+
 /// Submits the cached layers and any construction shimmer in display order.
 template <class Painter>
 void body(Painter& painter, const ModelOverlay& scene, oa_ref32 device) {
     auto& object = scene.layers.object;
     const auto& unit = scene.layers.unit;
-    const bool solid =
-        object.preview || (unit.activity & 4) || scene.alternate_blend || (scene.special & 1);
-    painter.state(device, solid ? 5 : object.use_opacity ? 6 : 4);
+    painter.state(device, mixes_half(scene) ? 5 : object.use_opacity ? 6 : 4);
     painter.state(device, scene.filtered ? 7 : 8);
     const uint8_t opacity = object.use_opacity ? alpha(double(object.opacity) * 255) : 255;
     if (unit.build_remaining < 0.5f && object.first_surface.picture)

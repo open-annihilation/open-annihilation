@@ -7,6 +7,7 @@
 
 #include "oa/data/defs/locale.hpp"
 #include "oa/base/text.hpp"
+#include "oa/data/defs_shared/flag_keys.hpp"
 
 #include <cmath>
 #include <cstdint>
@@ -54,9 +55,10 @@ void collect_name(void* user, const char* name) {
     ++list->count;
 }
 
-uint32_t with_bit(uint32_t word, uint32_t bit, int32_t value) noexcept {
-    return (word & ~bit) | ((static_cast<uint32_t>(value) & 1u) != 0 ? bit : 0u);
-}
+constexpr defs_shared::FlagKey header_ability_keys[] = {
+    {"norestrict", OA_UNIT_DEF_ABILITY_NO_RESTRICT},
+    {"wacky", OA_UNIT_DEF_ABILITY_WACKY},
+};
 
 // Low 32 bits of floor(value) truncated toward zero to 64 bits.
 int32_t floor_whole(double value) noexcept {
@@ -174,14 +176,7 @@ bool load_unit_header(
         std::memcpy(unit.object_name, unit.unit_name, sizeof unit.object_name);
     unit.build_cost_energy = static_cast<float>(formats::tdf::get_int(block, "buildcostenergy", 0));
     unit.build_cost_metal = static_cast<float>(formats::tdf::get_int(block, "buildcostmetal", 0));
-    unit.abilities = with_bit(
-        unit.abilities,
-        OA_UNIT_DEF_ABILITY_NO_RESTRICT,
-        formats::tdf::get_int(block, "norestrict", 0)
-    );
-    unit.abilities = with_bit(
-        unit.abilities, OA_UNIT_DEF_ABILITY_WACKY, formats::tdf::get_int(block, "wacky", 0)
-    );
+    unit.abilities = defs_shared::read_flags(block, header_ability_keys, unit.abilities);
     for (const char* key : weapon_keys)
         unit.weapon_checksum ^=
             weapon_tdf_hash(sources.weapons, formats::tdf::find_value(block, key));
@@ -191,7 +186,7 @@ bool load_unit_header(
     const int32_t minor = floor_whole((version - static_cast<double>(major)) * version_minor_scale);
     const bool current = major < sources.build_major ||
                          (major == sources.build_major && minor <= sources.build_minor);
-    unit.flags = with_bit(unit.flags, OA_UNIT_DEF_FLAG_AVAILABLE, current ? 1 : 0);
+    unit.flags = defs_shared::with_flag(unit.flags, OA_UNIT_DEF_FLAG_AVAILABLE, current ? 1 : 0);
     if ((!from_archive && sources.archive_only) || sources.disc_mismatch) {
         unit.flags &= ~OA_UNIT_DEF_FLAG_AVAILABLE;
         *refused = true;

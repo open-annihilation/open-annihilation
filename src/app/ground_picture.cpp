@@ -17,6 +17,7 @@
 #include "oa/present/materials/lighting.hpp"
 #include "oa/app/app.hpp"
 #include "oa/app/card/executor.hpp"
+#include "oa/app/shell/posed_materials.hpp"
 #include "oa/app/shell/renderer_picture.hpp"
 #include "oa/app/shell/scaled_world.hpp"
 #include "oa/app/shell/structure_ground.hpp"
@@ -28,10 +29,12 @@
 #include <cstring>
 #include <filesystem>
 #include <iostream>
+#include <iterator>
 #include <memory>
 #include <numeric>
 #include <ostream>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 namespace oa::app {
@@ -328,7 +331,7 @@ void shade_playfield(
     std::vector<uint8_t>& atlas,
     std::vector<GroundMaterial>& cutouts,
     std::vector<GroundLabel>& labels,
-    std::vector<GroundPlot>& foundations,
+    std::vector<PosedLayer>& posed,
     const camera::Matrix* turned
 ) {
     const auto& w = *ground.window;
@@ -355,7 +358,7 @@ void shade_playfield(
         {
             .standing = &cutouts,
             .labels = &labels,
-            .foundations = &foundations,
+            .posed = &posed,
             .turned = turned,
             .turned_origin_x = static_cast<float>(w.x),
             .turned_origin_y = static_cast<float>(w.y),
@@ -402,6 +405,7 @@ void live(void* context, const seam::Scene& scene) {
     const auto* window = ground.window;
     std::vector<GroundMaterial> cutouts;
     std::vector<GroundLabel> labels;
+    std::vector<PosedLayer> posed;
     std::vector<GroundPlot> foundations;
     camera::Matrix cull_matrix{};
     const camera::Matrix* cull = nullptr;
@@ -431,7 +435,16 @@ void live(void* context, const seam::Scene& scene) {
         cull = &cull_matrix;
     }
     if (window)
-        shade_playfield(ground, atlas, cutouts, labels, foundations, cull);
+        shade_playfield(ground, atlas, cutouts, labels, posed, cull);
+    if (ground.world && ground.profile) {
+        auto models = posed_materials(*ground.world, *ground.profile, posed);
+        foundations = std::move(models.foundations);
+        cutouts.insert(
+            cutouts.begin(),
+            std::make_move_iterator(models.materials.begin()),
+            std::make_move_iterator(models.materials.end())
+        );
+    }
     if (window) {
         const float origin_x = static_cast<float>(window->x);
         const float origin_y = static_cast<float>(window->y);

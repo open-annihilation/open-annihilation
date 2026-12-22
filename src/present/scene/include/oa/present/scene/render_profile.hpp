@@ -64,6 +64,7 @@ struct ModelPolicy {
     float light_scale{};          ///< shade rows to a dot product of one with a face's normal
     ModelShading shading{};       ///< which normal and row the shade takes
     int32_t ambient{};            ///< first shade row of a face lit by its own normal
+    uint8_t texture_key{1};       ///< the index a model texture leaves out
 };
 
 /// The look of the fog of war.

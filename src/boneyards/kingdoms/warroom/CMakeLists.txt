@@ -13,7 +13,7 @@ target_link_libraries(oa-boneyards-kingdoms-warroom
   PUBLIC oa-boneyards-screens oa-boneyards-kingdoms-crusades
     oa-boneyards-kingdoms-ui-screens-by-battles oa-boneyards-kingdoms-ui-screens-by-gatherings
     oa-boneyards-kingdoms-ui-screens-by-houses oa-boneyards-kingdoms-ui-screens-by-misc
-    oa-boneyards-kingdoms-ui-screens-by-profile
+    oa-boneyards-kingdoms-ui-screens-by-nni oa-boneyards-kingdoms-ui-screens-by-profile
     oa-boneyards-kingdoms-ui-screens-by-shell
     oa-boneyards-kingdoms-ui-screens-by-war oa-boneyards-kingdoms-ui-screens-by-meta
     oa-kingdoms-app-extension oa-app-shell-includes
@@ -99,8 +99,23 @@ if(BUILD_TESTING)
     add_test(NAME kingdoms-warroom-houses-data
       COMMAND oa-boneyards-kingdoms-warroom-houses-data-test)
 
+    add_executable(oa-boneyards-kingdoms-warroom-news-data-test tests/warroom_news_test.cpp)
+    oa_warroom_in_game_program(oa-boneyards-kingdoms-warroom-news-data-test news)
+    target_link_libraries(oa-boneyards-kingdoms-warroom-news-data-test
+      PRIVATE oa-boneyards-kingdoms-ui-screens-by-war-stage oa-platform-text-font)
+    target_compile_definitions(oa-boneyards-kingdoms-warroom-news-data-test PRIVATE
+      "OA_NEWS_TEST_DATA=\"${CMAKE_CURRENT_SOURCE_DIR}/../ui/screens/by-nni/tests/data\"")
+    if(OA_BUILD_PLATFORM)
+      # In the order the houses' program links them.
+      target_link_libraries(oa-boneyards-kingdoms-warroom-news-data-test PRIVATE
+        oa-kingdoms-app-multiplayer-fixture oa-kingdoms-app oa-app-shell-render-host
+        oa-app-render-pattern)
+    endif()
+    add_test(NAME kingdoms-warroom-news-data
+      COMMAND oa-boneyards-kingdoms-warroom-news-data-test)
+
     foreach(test IN ITEMS kingdoms-warroom-profiles-data kingdoms-warroom-movies-data
-        kingdoms-warroom-houses-data
+        kingdoms-warroom-houses-data kingdoms-warroom-news-data
         kingdoms-warroom-battles-data
         kingdoms-warroom-battles-marks-data kingdoms-warroom-battles-lists-data)
       oa_kingdoms_game_data_tests(${test})

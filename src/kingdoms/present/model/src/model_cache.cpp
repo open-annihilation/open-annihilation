@@ -121,6 +121,8 @@ KingdomsFeatureCursor& ModelCache::cursor(oa_ref32 link) {
     return *resolve<KingdomsFeatureCursor>((--after)->second, link);
 }
 
+PreparedMesh::PreparedMesh() = default;
+
 std::span<const KingdomsModelFace> LoadedGeometry::faces(const KingdomsModelNode& node) {
     if (node.face_count <= 0)
         return {};
@@ -224,9 +226,18 @@ LoadedGeometry defs_load_object3d(const AssetStore& store, std::string_view path
         return {};
     model.bytes.resize(size);
     model.root = root;
+    model.path = path;
     if (core::render_relocate_packed_node(model.bytes, root, node, access) != root + size)
         not_implemented("model block size");
     return model;
+}
+
+void load_source_model(const AssetStore& store, LoadedGeometry& model) {
+    auto data = store.read_if_present(model.path);
+    if (!data ||
+        fs_relocate_object3d_tree(first_block, data->bytes, {}, nullptr, &model.source).code !=
+            base::bytes::DecodeCode::none)
+        not_implemented("model file no longer readable");
 }
 
 void defs_negate_object3d_xz(LoadedGeometry& model) {
@@ -288,6 +299,28 @@ oa_ref32 load_unit_geometry(
     cache.models.emplace(root, std::move(model));
     cache.names.emplace(std::move(key), root);
     return root;
+}
+
+std::span<const oa::present::scene::FacePicture> face_pictures(ModelCache& cache, oa_ref32 link) {
+    if (const auto found = cache.pictures.find(link); found != cache.pictures.end())
+        return found->second;
+    std::vector<oa::present::scene::FacePicture> pictures;
+    for (const auto& cel : cache.textures.at(link - 1)->frames) {
+        const bool plain =
+            cel.layers.empty() && cel.pixels.size() == std::size_t(cel.width) * cel.height;
+        pictures.push_back({plain ? cel.pixels.data() : nullptr, cel.width, cel.height});
+    }
+    return cache.pictures.emplace(link, std::move(pictures)).first->second;
+}
+
+void sync_mesh_cursors(ModelCache& cache) {
+    for (auto& [root, geometry] : cache.models) {
+        for (auto& texture : geometry.mesh.running) {
+            const auto play = *resolve<KingdomsFeatureCursor>(geometry, texture.link);
+            const auto* sequence = play.sequence ? cache.textures.at(play.sequence - 1) : nullptr;
+            texture.cursor = {play.frame, play.remaining, play.repeat, sequence};
+        }
+    }
 }
 
 int32_t render_max_piece_extent(const ModelCache& cache, oa_ref32 root) {

@@ -123,7 +123,7 @@ struct ProfileDialogues::State {
         const bool profile = request.file.empty();
         viewed = std::move(request);
         page.set_file(profile ? kProfilePage : viewed.file);
-        page.set_draws_ranks(profile);
+        page.set_pictures(profile ? nullptr : viewed.pictures);
         view_arrived = false;
         show(kViewScreen);
         return true;

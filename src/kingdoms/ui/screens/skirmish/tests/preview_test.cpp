@@ -189,6 +189,65 @@ void check_map(const oa::AssetStore& store, const Installed& map) {
     OA_CHECK(wrong == 0);
 }
 
+/// The page's element: the file's stored indices through its kingdom's colours,
+/// one sample for one from the top left. Index 9 and the uncovered edge stay clear.
+void check_place(
+    const oa::AssetStore& store, const char* name, bool packaged, bool has_open_index
+) {
+    const Installed map{name, packaged, "", "", 0, 0, 0, 0, 0, 0, 0, 0, 0};
+    const Files files(store, map);
+    if (!files.description || !files.ground)
+        return;
+    const std::span<const uint8_t> ground = files.ground->bytes;
+    constexpr size_t picture_at = 44;
+    const auto picture = word(ground, picture_at);
+    const auto across = word(ground, picture);
+    const auto down = word(ground, picture + 4);
+    OA_CHECK(across > 0 && down > 0 && picture + 8 + size_t{across} * down <= ground.size());
+    if (across == 0 || down == 0 || picture + 8 + size_t{across} * down > ground.size())
+        return;
+    const auto indices = ground.subspan(picture + 8, size_t{across} * down);
+    const auto colours = kingdom_colours(store, files.kingdom());
+    constexpr int32_t side = 128;
+    constexpr uint16_t clear = 0x7c1f;
+    OA_CHECK(across < static_cast<uint32_t>(side) && down < static_cast<uint32_t>(side));
+    std::vector<uint16_t> expected(static_cast<size_t>(side) * side, clear);
+    int open = 0;
+    for (uint32_t y = 0; y < down && y < static_cast<uint32_t>(side); ++y) {
+        for (uint32_t x = 0; x < across && x < static_cast<uint32_t>(side); ++x) {
+            const auto index = indices[size_t{y} * across + x];
+            if (index == 9) {
+                ++open;
+                continue;
+            }
+            const auto* rgb = &colours[size_t{index} * 3];
+            expected[size_t{y} * side + x] =
+                oa::kingdoms::present::palette::pack_opaque(rgb[0], rgb[1], rgb[2]);
+        }
+    }
+    OA_CHECK((open > 0) == has_open_index);
+
+    Preview preview;
+    preview.read(store, name, nullptr);
+    std::vector<uint16_t> samples(expected.size(), untouched);
+    preview.place(samples.data(), side, side);
+    OA_CHECK(samples == expected);
+    if (!has_open_index) {
+        std::vector<uint16_t> distinct = samples;
+        std::ranges::sort(distinct);
+        OA_CHECK(std::ranges::unique(distinct).begin() - distinct.begin() > 8);
+    }
+}
+
+/// A map that cannot be read leaves the page's element clear.
+void check_place_missing(const oa::AssetStore& store) {
+    Preview preview;
+    preview.read(store, "no such map", nullptr);
+    std::vector<uint16_t> samples(4, untouched);
+    preview.place(samples.data(), 2, 2);
+    OA_CHECK((samples == std::vector<uint16_t>{0x7c1f, 0x7c1f, 0x7c1f, 0x7c1f}));
+}
+
 /// A control is drawn whole or not at all.
 void check_bounds(const oa::AssetStore& store) {
     Preview preview;
@@ -320,6 +379,10 @@ int main() {
     store.discover(oa::kingdoms_discovery_plan());
     check_map(store, wide);
     check_map(store, tall);
+    check_place(store, wide.name, wide.packaged, false);
+    check_place(store, tall.name, tall.packaged, false);
+    check_place(store, "Waterworks", true, true);
+    check_place_missing(store);
     check_bounds(store);
     check_unreadable(game, store);
     return oa::test::check_exit_status();

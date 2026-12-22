@@ -102,6 +102,16 @@ textures from the others are the caller's, from the game's render profile
 `model_image_key` (9). This module keeps the selection-quad pick, the cached
 and moving layers and double-size pictures.
 
+A recorded frame names a model by the shared reader's own copy of it. The
+first time a match draws a model, `load_source_model` reads that copy into
+`LoadedGeometry::source`, with the order the packed faces took, and it stays
+for the match. The types a match loads but never draws keep only their packed
+tree. `prepare_mesh_model` describes each packed face once per model: the
+primitive it came from, its colour, and the picture or sequence that covers
+it. `sync_mesh_cursors` follows the packed cursors after the match has
+stepped them. `pose_mesh` copies a posed model's pieces and points into
+the frame.
+
 Automatic shadow detail repeats every ten slots, across the range from
 five up to fifteen. The redraw threshold can change independently of
 the unit pool size.

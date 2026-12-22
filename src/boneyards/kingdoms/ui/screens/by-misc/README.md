@@ -20,9 +20,7 @@ A page opens at once with the territory's name, description and map type, which 
 ## Tests
 
 - `boneyards-kingdoms-ui-screens-by-misc`: the fields of each answer against recorded cases.
-- `kingdoms-ui-screens-by-misc-data`: the installed pages with the game's fonts: the words the fields put on them, and the kind, setting and size of every picture they name.
+- `kingdoms-ui-screens-by-misc-data`: the installed pages with the game's fonts: the words the fields put on them, the kind, setting and size of every picture they name, and the rank badges and map pictures those pages draw.
 - `native-kingdoms-warroom-crusades` opens the pages in the running game.
 
-## Known limitations
-
-- The maps and rank pictures on these pages are a pattern of the picture's size.
+A map the installation does not hold stays the page's clear colour.

@@ -135,7 +135,9 @@ RANKS = (432, 144, 14, 85)
 # The words at the left of a page, and the map beside the page's dialogue.
 PAGE = (173, 145, 130, 170)
 BESIDE = (28, 114, 50, 262)
-REGIONS = (MAP, SMALL, LABELS, BUTTONS, RANKS, PAGE, BESIDE)
+# The map picture on a territory's details page, clear of the line that names it.
+MAP_PICTURE = (315, 150, 128, 128)
+REGIONS = (MAP, SMALL, LABELS, BUTTONS, RANKS, PAGE, BESIDE, MAP_PICTURE)
 # Frames at the player's pace, about a hundred a second: enough for the flash
 # to end, and for the window to come far.
 FLASH_ENDS = 480
@@ -325,6 +327,11 @@ def main():
             replay = Path(folder) / f"other {page}.replay"
             replay.write_text(change(text, old, new), encoding="utf-8")
             runs[f"other {page}"] = (*runs[page], replay)
+        passage = Path(folder) / "passage.replay"
+        passage.write_text(
+            change(text, "map_name=Sutek", "map_name=Varro Passage"), encoding="utf-8"
+        )
+        runs["passage"] = (*runs["details"], passage)
         news = Path(folder) / "news.replay"
         news.write_text(tell_news(text), encoding="utf-8")
         for name, column in (("double click", 244), ("two presses", 254)):
@@ -365,6 +372,8 @@ def main():
             sys.exit(f"{NAME}: the {name} page does not show what the service answers")
     if seen["overview"][6] != seen["middle"][6]:
         sys.exit(f"{NAME}: the page is drawn over the map beside it")
+    if seen["details"][7] == seen["passage"][7]:
+        sys.exit(f"{NAME}: the page does not draw the territory's map")
     check_pages(command, extra, enter)
     check_host(command, extra, enter)
     print(f"{NAME}: ok")

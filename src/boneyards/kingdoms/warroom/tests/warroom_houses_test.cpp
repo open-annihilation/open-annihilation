@@ -40,6 +40,7 @@ namespace profiles = oa::boneyards::kingdoms_ui_screens_by_profile;
 using oa::boneyards::BoneyardsService;
 using oa::boneyards::HouseReply;
 using oa::boneyards::kingdoms_ui_screens_by_houses::HouseDialogues;
+using oa::boneyards::kingdoms_ui_screens_by_nni::ContentsKind;
 
 constexpr const char* kLeader = OA_KINGDOMS_WARROOM_TEST_DATA "/house_leader.replay";
 constexpr const char* kMember = OA_KINGDOMS_WARROOM_TEST_DATA "/house_terror.replay";
@@ -217,13 +218,6 @@ void check_pages(Yard& yard) {
     OA_CHECK(yard.typed("Creed") == "For honour");
     yard.click("Cancel");
     OA_CHECK(yard.on(kHonour));
-    for (const auto& [control, told] :
-         {std::pair{"News", "The news is not in this build."},
-          {"Help", "The online help is not in this build."}}) {
-        yard.click(control);
-        yard.check_told(told);
-        OA_CHECK(yard.on(kHonour));
-    }
     yard.check_sent({});
 }
 
@@ -357,6 +351,23 @@ void check_ways_out(Yard& yard) {
         OA_CHECK(yard.on(kHonour));
     };
     yard.click("WarRoom");
+    enter();
+    // The news and the help open in the house's place, still in the Crusades,
+    // and lead to their war room and to their map.
+    yard.click("News");
+    yard.step(4);
+    OA_CHECK(yard.on("bynniconsole"));
+    yard.click("WarRoom");
+    yard.step(4);
+    enter();
+    yard.click("Help");
+    yard.step(4);
+    OA_CHECK(yard.on("byhelpconsole"));
+    yard.click("Metagame");
+    yard.step(4);
+    OA_CHECK(yard.on("bymetaconsole"));
+    yard.click("MetaWarConsole");
+    yard.step(4);
     enter();
     yard.click("Metagame");
     yard.step(2);
@@ -993,9 +1004,17 @@ void check_outside(oa::AssetStore& files) {
         OA_CHECK((stage.at("CreateH").width != 0) == player.creates);
         stage.click("Help");
         stage.click("Ok");
-        OA_CHECK(stage.text("Message") == "The online help is not in this build.");
-        stage.click("Ok");
         OA_CHECK(stage.on("byupdateconsole") && lone.dialogues.screen().empty());
+        OA_CHECK(lone.dialogues.takes_contents() == ContentsKind::help);
+        OA_CHECK(!lone.dialogues.takes_contents());
+        // The list of houses is the news console's.
+        OA_CHECK(lone.dialogues.enter());
+        lone.answer(1, {{"TEAM_ID", player.team}, {"CRUSADES_RANK", player.rank}});
+        OA_CHECK(stage.on(kOutside));
+        stage.click("NewsNInfo");
+        stage.click("Ok");
+        OA_CHECK(stage.on("byupdateconsole"));
+        OA_CHECK(lone.dialogues.takes_contents() == ContentsKind::news);
     }
 
     // A profile that says nothing of houses opens nothing.

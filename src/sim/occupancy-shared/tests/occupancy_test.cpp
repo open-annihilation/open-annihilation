@@ -5,6 +5,10 @@
 #include "oa/sim/occupancy_shared.hpp"
 #include "oa/test/check.hpp"
 
+#include "landing_cases.hpp"
+
+#include <cstdio>
+
 namespace {
 namespace shared = oa::sim::occupancy_shared;
 using shared::Cell;
@@ -1332,6 +1336,72 @@ void mobile_and_hidden() {
     p.high_height = 21;
     OA_CHECK(move(1, true, true) == false);
 }
+
+/// The heights of a recorded map. Only the two plots of the footprint are set.
+struct LandingGround {
+    const LandingCase& c;
+    uint32_t terrain_width, terrain_height;
+    int32_t sea_level;
+
+    explicit LandingGround(const LandingCase& landing)
+        : c(landing), terrain_width(static_cast<uint32_t>(landing.game_width)),
+          terrain_height(static_cast<uint32_t>(landing.game_depth)), sea_level(landing.game_sea) {}
+
+    Tile terrain(std::size_t index) const {
+        if (index == 7)
+            return {0, c.terrain_low0, c.terrain_high0};
+        if (index == 8)
+            return {0, c.terrain_low1, c.terrain_high1};
+        return {};
+    }
+
+    bool holds_other(uint16_t slot) const {
+        constexpr uint32_t live = 0x1000000;
+        return (slot == 2 && (c.units_flags2 & live) != 0) ||
+               (slot == 3 && (c.units_flags3 & live) != 0);
+    }
+
+    bool blocked(std::size_t index) const {
+        if (index != 7 && index != 8)
+            return false;
+        const bool first = index == 7;
+        const uint16_t feature = first ? c.terrain_feature0 : c.terrain_feature1;
+        const uint16_t marks = first ? c.terrain_marks0 : c.terrain_marks1;
+        const uint32_t bits = feature == 0 ? c.features_bits0 : c.features_bits1;
+        return (feature < 2 && (bits & 32) != 0) || (marks & 0x1000) != 0 ||
+               holds_other(first ? c.terrain_ground0 : c.terrain_ground1) ||
+               holds_other(first ? c.terrain_air0 : c.terrain_air1);
+    }
+};
+
+void landings() {
+    for (const auto& c : landing_cases) {
+        // The caller answers for unseen ground before the landing test.
+        if ((c.sight_word[0] & (1u << c.units_seat)) == 0)
+            continue;
+        const LandingGround ground(c);
+        const auto cell = [](int32_t position, int32_t size) {
+            return (position - size * 0x80000 + 0x80000) >> 20;
+        };
+        const shared::Footprint area{
+            cell(c.point_x, c.units_columns),
+            cell(c.point_z, c.units_rows),
+            c.units_columns,
+            c.units_rows
+        };
+        const bool avoids_water = (c.kind_traits & 0x200800) == 0x800;
+        const bool open = shared::can_land(
+            ground,
+            area,
+            {c.kind_slope, c.kind_deep, c.kind_shallow},
+            avoids_water,
+            [&](std::size_t index) { return ground.blocked(index); }
+        );
+        if (open != (c.result != 0))
+            std::fprintf(stderr, "%s: %d\n", c.name, open);
+        OA_CHECK(open == (c.result != 0));
+    }
+}
 } // namespace
 
 int main() {
@@ -1341,5 +1411,6 @@ int main() {
     foundation_heights();
     sites();
     mobile_and_hidden();
+    landings();
     return oa::test::check_exit_status();
 }

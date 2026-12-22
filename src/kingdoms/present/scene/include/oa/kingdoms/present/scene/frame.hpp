@@ -4,10 +4,10 @@
 // The battlefield's draws of one Kingdoms frame, recorded in painter's order.
 //
 // Pictures, lines and points go into the shared record
-// (oa/present/scene/frame.hpp). What only the game's 16-bit device draws yet
-// (the terrain, the models, the shots, the health plates and the shroud) is
-// kept beside it as textured rectangles with the device state each was drawn
-// in.
+// (oa/present/scene/frame.hpp), and so do the posed models and the shots.
+// What the game's 16-bit device draws of them, and of the terrain, the health
+// plates and the shroud, is kept beside it as textured rectangles with the
+// device state each was drawn in.
 #pragma once
 
 #include "oa/kingdoms/core/combat/point.h"
@@ -43,7 +43,9 @@ struct DeviceQuad {
     int32_t foot{};                        ///< the row it stands on, frame pixels
     int32_t elevation{};                   ///< its height above the map, map pixels
     std::optional<KingdomsPoint> anchor{}; ///< the map pixel a screen picture goes with
-    std::size_t pose{}; ///< which posed body it is a picture of, from 1; 0 for none
+    /// Which of the frame's `meshes` can stand in for it, from 1; 0 for none.
+    uint32_t mesh{};
+    bool cached{}; ///< it holds that mesh's pieces marked piece_cached, or else the others
 };
 
 /// Which of the frame's lists a rectangle belongs to.
@@ -54,8 +56,10 @@ enum class QuadList : uint8_t {
 };
 
 /// The battlefield's draws of one frame, and what the 16-bit device draws
-/// besides. Each `commit` of `draws` names its rectangle in `layers`. The
-/// address in SpriteDraw::key is the picture's LeafPicture.
+/// besides. Each `commit` of `draws` names its rectangle in `layers`. A model
+/// or a shot has an entry of its own too, just before its rectangles: a
+/// backend draws either the one or the others. The address in SpriteDraw::key
+/// is the picture's LeafPicture.
 struct KingdomsFrame : oa::present::scene::Frame {
     std::vector<DeviceQuad> ground{}; ///< drawn before the first of `draws`
     std::vector<DeviceQuad> layers{};
@@ -63,6 +67,10 @@ struct KingdomsFrame : oa::present::scene::Frame {
     /// The standing sprites that stay level over their world position as the
     /// view turns: indices into `sprites`, ascending.
     std::vector<uint32_t> labels{};
+    /// The points of `mesh_pieces`, a buffer for each mesh. A buffer keeps its
+    /// place as the list grows.
+    std::vector<std::vector<oa::present::scene::FixedPoint>> points{};
+    uint64_t revision{}; ///< changes each time the frame is emptied
 };
 
 /// A picture without layers, as the match keeps it. It stays at one address,
@@ -93,6 +101,26 @@ struct SpriteRequest {
     std::optional<int32_t> elevation{};
     bool attached{}; ///< its half mixed layers stand too, as a flame on a body does
     bool label{};    ///< its standing layers go into KingdomsFrame::labels
+};
+
+/// What the match knows of a posed unit, feature or thrown piece.
+struct MeshRequest {
+    const oa::present::scene::MeshModel* model{};
+    const void* pose{}; ///< as MeshDraw::pose
+    uint32_t id{};      ///< the unit's slot
+    uint32_t type{};
+    uint8_t owner{};
+    uint8_t team{};
+    uint8_t colour_set{}; ///< the side's palette, or feature_colour_set
+    KingdomsPoint position{};
+    oa::present::scene::Turn turn{};
+    uint32_t traits{}; ///< OA_KINGDOMS_TRAIT_* bits of its type
+    bool lit{};
+    bool structure{};
+    bool own{};
+    bool translucent{};
+    bool scenery{};
+    const oa::present::scene::FacePicture* cover{}; ///< as MeshDraw::cover
 };
 
 /// Widens a sample to 8 bits a channel, as the player sees it.
@@ -170,6 +198,30 @@ void record_sprite(
     const SpriteRequest& request,
     core::SoftwareBackend& backend,
     const DevicePictures& pictures
+);
+
+/// Records a posed model at its place among the draws.
+///
+/// @param[in,out] frame the frame, whose last pieces are the model's
+/// @param request what the match knows of it
+/// @param first_piece the first of those pieces in Frame::mesh_pieces
+/// @return its place in Frame::meshes
+uint32_t record_mesh(KingdomsFrame& frame, const MeshRequest& request, std::size_t first_piece);
+
+/// Records a shot's model at its place among the draws. Only the root object
+/// of a shot is drawn.
+///
+/// @param[in,out] frame the frame, whose camera gives the shot its place
+/// @param model the shot's model
+/// @param point where it is in the world
+/// @param turn how it is turned
+/// @param colour_set the side's palette
+void record_shot(
+    KingdomsFrame& frame,
+    const oa::present::scene::MeshModel& model,
+    const KingdomsPoint& point,
+    const oa::present::scene::Turn& turn,
+    uint8_t colour_set
 );
 
 /// Returns the picture a recorded sprite draws.

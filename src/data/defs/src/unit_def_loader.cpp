@@ -5,6 +5,7 @@
 #include "oa/base/game_math.hpp"
 
 #include "oa/data/defs/locale.hpp"
+#include "oa/data/defs_shared/flag_keys.hpp"
 #include "oa/data/defs_shared/yard_map.hpp"
 #include "oa/data/mission_types.hpp"
 
@@ -23,10 +24,52 @@ constexpr uint32_t standing_order_mask = 3u;
 constexpr uint32_t self_destruct_countdown_mask = 7u;
 constexpr uint32_t no_weapon_ref = 1; // Game.weapon_defs[0]
 
-// Replaces one bit with bit 0 of value.
-uint32_t with_bit(uint32_t word, uint32_t bit, int32_t value) noexcept {
-    return (word & ~bit) | ((static_cast<uint32_t>(value) & 1u) != 0 ? bit : 0u);
-}
+constexpr defs_shared::FlagKey unit_flag_keys[] = {
+    {"init_cloaked", OA_UNIT_DEF_FLAG_INIT_CLOAKED},
+    {"downloadable", OA_UNIT_DEF_FLAG_DOWNLOADABLE},
+    {"builder", OA_UNIT_DEF_FLAG_BUILDER},
+    {"stealth", OA_UNIT_DEF_FLAG_STEALTH},
+    {"zbuffer", OA_UNIT_DEF_FLAG_Z_BUFFER},
+    {"isairbase", OA_UNIT_DEF_FLAG_IS_AIRBASE},
+    {"istargetingupgrade", OA_UNIT_DEF_FLAG_TARGETING_UPGRADE},
+    {"teleporter", OA_UNIT_DEF_FLAG_TELEPORTER},
+    {"hidedamage", OA_UNIT_DEF_FLAG_HIDE_DAMAGE},
+    {"shootme", OA_UNIT_DEF_FLAG_SHOOT_ME},
+    {"armoredstate", OA_UNIT_DEF_FLAG_ARMORED_STATE},
+    {"activatewhenbuilt", OA_UNIT_DEF_FLAG_ACTIVATE_WHEN_BUILT},
+    {"canfly", OA_UNIT_DEF_FLAG_CAN_FLY},
+    {"canhover", OA_UNIT_DEF_FLAG_CAN_HOVER},
+    {"upright", OA_UNIT_DEF_FLAG_UPRIGHT},
+    {"floater", OA_UNIT_DEF_FLAG_FLOATER},
+    {"amphibious", OA_UNIT_DEF_FLAG_AMPHIBIOUS},
+    {"isfeature", OA_UNIT_DEF_FLAG_IS_FEATURE},
+    {"noshadow", OA_UNIT_DEF_FLAG_NO_SHADOW},
+    {"immunetoparalyzer", OA_UNIT_DEF_FLAG_IMMUNE_TO_PARALYZER},
+    {"hoverattack", OA_UNIT_DEF_FLAG_HOVER_ATTACK},
+    {"antiweapons", OA_UNIT_DEF_FLAG_ANTI_WEAPONS},
+    {"digger", OA_UNIT_DEF_FLAG_DIGGER},
+    {"kamikaze", OA_UNIT_DEF_FLAG_KAMIKAZE},
+};
+
+constexpr defs_shared::FlagKey unit_ability_keys[] = {
+    {"onoffable", OA_UNIT_DEF_ABILITY_ON_OFFABLE},
+    {"mobilestandorders", OA_UNIT_DEF_ABILITY_MOBILE_STAND_ORDERS},
+    {"firestandorders", OA_UNIT_DEF_ABILITY_FIRE_STAND_ORDERS},
+    {"canstop", OA_UNIT_DEF_ABILITY_CAN_STOP},
+    {"canattack", OA_UNIT_DEF_ABILITY_CAN_ATTACK},
+    {"canguard", OA_UNIT_DEF_ABILITY_CAN_GUARD},
+    {"canpatrol", OA_UNIT_DEF_ABILITY_CAN_PATROL},
+    {"canmove", OA_UNIT_DEF_ABILITY_CAN_MOVE},
+    {"canload", OA_UNIT_DEF_ABILITY_CAN_LOAD},
+    {"canreclamate", OA_UNIT_DEF_ABILITY_CAN_RECLAMATE},
+    {"canresurrect", OA_UNIT_DEF_ABILITY_CAN_RESURRECT},
+    {"cancapture", OA_UNIT_DEF_ABILITY_CAN_CAPTURE},
+    {"candgun", OA_UNIT_DEF_ABILITY_CAN_DGUN},
+    {"norestrict", OA_UNIT_DEF_ABILITY_NO_RESTRICT},
+    {"showplayername", OA_UNIT_DEF_ABILITY_SHOW_PLAYER_NAME},
+    {"commander", OA_UNIT_DEF_ABILITY_COMMANDER},
+    {"cantbetransported", OA_UNIT_DEF_ABILITY_CANT_BE_TRANSPORTED},
+};
 
 oa_ref32 weapon_ref(
     const formats::tdf::Block* block, const char* key, std::span<const WeaponDef> weapon_defs
@@ -226,14 +269,7 @@ bool load_unit_def(
     ));
     flags = (flags & ~OA_UNIT_DEF_FLAG_FIRE_ORDER_MASK) |
             ((fire_order & standing_order_mask) << OA_UNIT_DEF_FLAG_FIRE_ORDER_SHIFT);
-    flags = with_bit(
-        flags, OA_UNIT_DEF_FLAG_INIT_CLOAKED, formats::tdf::get_int(block, "init_cloaked", 0)
-    );
-    flags = with_bit(
-        flags, OA_UNIT_DEF_FLAG_DOWNLOADABLE, formats::tdf::get_int(block, "downloadable", 0)
-    );
-    flags = with_bit(flags, OA_UNIT_DEF_FLAG_BUILDER, formats::tdf::get_int(block, "builder", 0));
-    flags = with_bit(flags, OA_UNIT_DEF_FLAG_STEALTH, formats::tdf::get_int(block, "stealth", 0));
+    flags = defs_shared::read_flags(block, unit_flag_keys, flags);
     unit.cloak_cost = static_cast<float>(formats::tdf::get_int(block, "cloakcost", 0));
     const auto cloak_cost_whole = static_cast<int32_t>(static_cast<uint64_t>(
         base::game_math::truncate_to_int64(static_cast<double>(unit.cloak_cost))
@@ -246,129 +282,23 @@ bool load_unit_def(
     unit.build_distance = static_cast<int16_t>(formats::tdf::get_int(block, "builddistance", 0));
     unit.sort_bias = static_cast<int16_t>(formats::tdf::get_int(block, "sortbias", 0));
     unit.cruise_alt = static_cast<int16_t>(formats::tdf::get_int(block, "cruisealt", 0));
-    flags = with_bit(flags, OA_UNIT_DEF_FLAG_Z_BUFFER, formats::tdf::get_int(block, "zbuffer", 0));
-    flags =
-        with_bit(flags, OA_UNIT_DEF_FLAG_IS_AIRBASE, formats::tdf::get_int(block, "isairbase", 0));
-    flags = with_bit(
-        flags,
-        OA_UNIT_DEF_FLAG_TARGETING_UPGRADE,
-        formats::tdf::get_int(block, "istargetingupgrade", 0)
-    );
-    flags =
-        with_bit(flags, OA_UNIT_DEF_FLAG_TELEPORTER, formats::tdf::get_int(block, "teleporter", 0));
-    flags = with_bit(
-        flags, OA_UNIT_DEF_FLAG_HIDE_DAMAGE, formats::tdf::get_int(block, "hidedamage", 0)
-    );
-    flags = with_bit(flags, OA_UNIT_DEF_FLAG_SHOOT_ME, formats::tdf::get_int(block, "shootme", 0));
-    flags = with_bit(
-        flags, OA_UNIT_DEF_FLAG_ARMORED_STATE, formats::tdf::get_int(block, "armoredstate", 0)
-    );
-    flags = with_bit(
-        flags,
-        OA_UNIT_DEF_FLAG_ACTIVATE_WHEN_BUILT,
-        formats::tdf::get_int(block, "activatewhenbuilt", 0)
-    );
-    flags = with_bit(flags, OA_UNIT_DEF_FLAG_CAN_FLY, formats::tdf::get_int(block, "canfly", 0));
-    flags =
-        with_bit(flags, OA_UNIT_DEF_FLAG_CAN_HOVER, formats::tdf::get_int(block, "canhover", 0));
-    flags = with_bit(flags, OA_UNIT_DEF_FLAG_UPRIGHT, formats::tdf::get_int(block, "upright", 0));
-    flags = with_bit(flags, OA_UNIT_DEF_FLAG_FLOATER, formats::tdf::get_int(block, "floater", 0));
-    flags =
-        with_bit(flags, OA_UNIT_DEF_FLAG_AMPHIBIOUS, formats::tdf::get_int(block, "amphibious", 0));
-    flags =
-        with_bit(flags, OA_UNIT_DEF_FLAG_IS_FEATURE, formats::tdf::get_int(block, "isfeature", 0));
-    flags =
-        with_bit(flags, OA_UNIT_DEF_FLAG_NO_SHADOW, formats::tdf::get_int(block, "noshadow", 0));
-    flags = with_bit(
-        flags,
-        OA_UNIT_DEF_FLAG_IMMUNE_TO_PARALYZER,
-        formats::tdf::get_int(block, "immunetoparalyzer", 0)
-    );
-    flags = with_bit(
-        flags, OA_UNIT_DEF_FLAG_HOVER_ATTACK, formats::tdf::get_int(block, "hoverattack", 0)
-    );
-    flags = with_bit(
-        flags, OA_UNIT_DEF_FLAG_ANTI_WEAPONS, formats::tdf::get_int(block, "antiweapons", 0)
-    );
-    flags = with_bit(flags, OA_UNIT_DEF_FLAG_DIGGER, formats::tdf::get_int(block, "digger", 0));
 
     uint32_t abilities = unit.abilities;
-    abilities = with_bit(
-        abilities, OA_UNIT_DEF_ABILITY_ON_OFFABLE, formats::tdf::get_int(block, "onoffable", 0)
-    );
-    abilities = with_bit(
-        abilities,
-        OA_UNIT_DEF_ABILITY_MOBILE_STAND_ORDERS,
-        formats::tdf::get_int(block, "mobilestandorders", 0)
-    );
-    abilities = with_bit(
-        abilities,
-        OA_UNIT_DEF_ABILITY_FIRE_STAND_ORDERS,
-        formats::tdf::get_int(block, "firestandorders", 0)
-    );
-    abilities = with_bit(
-        abilities, OA_UNIT_DEF_ABILITY_CAN_STOP, formats::tdf::get_int(block, "canstop", 0)
-    );
-    abilities = with_bit(
-        abilities, OA_UNIT_DEF_ABILITY_CAN_ATTACK, formats::tdf::get_int(block, "canattack", 0)
-    );
-    abilities = with_bit(
-        abilities, OA_UNIT_DEF_ABILITY_CAN_GUARD, formats::tdf::get_int(block, "canguard", 0)
-    );
-    abilities = with_bit(
-        abilities, OA_UNIT_DEF_ABILITY_CAN_PATROL, formats::tdf::get_int(block, "canpatrol", 0)
-    );
-    abilities = with_bit(
-        abilities, OA_UNIT_DEF_ABILITY_CAN_MOVE, formats::tdf::get_int(block, "canmove", 0)
-    );
-    abilities = with_bit(
-        abilities, OA_UNIT_DEF_ABILITY_CAN_LOAD, formats::tdf::get_int(block, "canload", 0)
-    );
-    abilities = with_bit(
-        abilities,
-        OA_UNIT_DEF_ABILITY_CAN_RECLAMATE,
-        formats::tdf::get_int(block, "canreclamate", 0)
-    );
-    abilities = with_bit(
-        abilities,
-        OA_UNIT_DEF_ABILITY_CAN_RESURRECT,
-        formats::tdf::get_int(block, "canresurrect", 0)
-    );
-    abilities = with_bit(
+    abilities = defs_shared::read_flags(block, unit_ability_keys, abilities);
+    abilities = defs_shared::with_flag(
         abilities,
         OA_UNIT_DEF_ABILITY_CAN_REPAIR,
         (abilities & OA_UNIT_DEF_ABILITY_CAN_RECLAMATE) != 0 ? 1 : 0
     );
-    abilities = with_bit(
-        abilities, OA_UNIT_DEF_ABILITY_CAN_CAPTURE, formats::tdf::get_int(block, "cancapture", 0)
-    );
-    abilities = with_bit(abilities, OA_UNIT_DEF_ABILITY_CAN_CLOAK, unit.cloak_cost > 0.0F ? 1 : 0);
-    abilities = with_bit(
-        abilities, OA_UNIT_DEF_ABILITY_CAN_DGUN, formats::tdf::get_int(block, "candgun", 0)
+    abilities = defs_shared::with_flag(
+        abilities, OA_UNIT_DEF_ABILITY_CAN_CLOAK, unit.cloak_cost > 0.0F ? 1 : 0
     );
     unit.maneuver_leash_length =
         static_cast<int16_t>(formats::tdf::get_int(block, "maneuverleashlength", 0));
     unit.attack_run_length =
         static_cast<int16_t>(formats::tdf::get_int(block, "attackrunlength", 0));
-    flags = with_bit(flags, OA_UNIT_DEF_FLAG_KAMIKAZE, formats::tdf::get_int(block, "kamikaze", 0));
     unit.kamikaze_distance =
         static_cast<int16_t>(formats::tdf::get_int(block, "kamikazedistance", 0));
-    abilities = with_bit(
-        abilities, OA_UNIT_DEF_ABILITY_NO_RESTRICT, formats::tdf::get_int(block, "norestrict", 0)
-    );
-    abilities = with_bit(
-        abilities,
-        OA_UNIT_DEF_ABILITY_SHOW_PLAYER_NAME,
-        formats::tdf::get_int(block, "showplayername", 0)
-    );
-    abilities = with_bit(
-        abilities, OA_UNIT_DEF_ABILITY_COMMANDER, formats::tdf::get_int(block, "commander", 0)
-    );
-    abilities = with_bit(
-        abilities,
-        OA_UNIT_DEF_ABILITY_CANT_BE_TRANSPORTED,
-        formats::tdf::get_int(block, "cantbetransported", 0)
-    );
     const char* countdown = formats::tdf::find_value(block, "selfdestructcountdown");
     const uint32_t countdown_value =
         countdown == nullptr ? self_destruct_countdown_default
@@ -418,7 +348,7 @@ bool load_unit_def(
     unit.self_destruct_as = weapon_ref(block, "selfdestructas", sources.weapon_defs);
     const bool armed = unit.weapon1 != no_weapon_ref || unit.weapon2 != no_weapon_ref ||
                        unit.weapon3 != no_weapon_ref;
-    unit.flags = with_bit(unit.flags, OA_UNIT_DEF_FLAG_HAS_WEAPONS, armed ? 1 : 0);
+    unit.flags = defs_shared::with_flag(unit.flags, OA_UNIT_DEF_FLAG_HAS_WEAPONS, armed ? 1 : 0);
 
     load_yard_map(block, unit, sources.blocks, sources.yard_maps);
     unit.bounds_min_x = defs_shared::footprint_min(unit.footprint_x);

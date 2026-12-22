@@ -15,7 +15,7 @@ Target `oa-kingdoms-present-scene`, umbrella header `oa/kingdoms/present/scene.h
 `KingdomsFrame` is the shared `oa::present::scene::Frame` (`src/present/scene/README.md`) with what only the 16-bit device draws yet. The walk of the battlefield records into it in the order the game draws, and the replay draws it in that order.
 
 - `ground` holds the terrain's rectangles, which lie under every draw.
-- `draws` holds the pictures, lines and points, and a `commit` for each rectangle of `layers`: a model's picture, a shot's or a health plate.
+- `draws` holds the pictures, lines and points, the models and shots, and a `commit` for each rectangle of `layers`: a model's picture, a shot's or a health plate.
 - `shroud` holds the fog's rectangles. `fog_start` says how many draws lie under it.
 
 A picture is recorded a leaf at a time, by the same walk that draws it (`core::ui_hud_draw_scene_node`), so the frame holds the blend that walk settled on for each leaf. The match keeps a `LeafPicture` for each at a fixed address, and `SpriteDraw::key` is that address.
@@ -23,6 +23,12 @@ A picture is recorded a leaf at a time, by the same walk that draws it (`core::u
 A line or a point keeps the mark of its colour's highest bit. The device draws no point without the mark, and tests a point against the clip before it drops the fraction of its place, so the recorder does both.
 
 Colours are widened to 8 bits a channel by the display's own conversion, and `pack_colour` gives back every sample `widen_sample` took.
+
+A model is recorded twice. `record_mesh` adds a `model` entry where its body draws: its pieces, whose points are copied into `points`, and the faces of its type. Its rectangles follow as `commit` entries. The device draws the rectangles, because the redraw budget lets one show an older pose than the mesh has. A backend that draws meshes passes the rectangles over. `record_shot` adds a `projectile` entry the same way. A passenger has an entry of its own, at the place the game draws it, so `carried` stays empty.
+
+The mesh does not say yet what shadow it casts, how it shows while it is built, how strongly it covers or that it is a silhouette. Its rectangles hold all of that.
+
+A rectangle that the mesh can stand in for names it (`DeviceQuad::mesh`). The match leaves out a body under construction, below the sea, dug into the ground or drawn as a silhouette.
 
 ## The replay
 

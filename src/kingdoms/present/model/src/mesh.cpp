@@ -56,7 +56,7 @@ core::Picture material(const ModelMesh& model, const KingdomsModelFace& face, bo
     return model.texture(model.context, cursor.sequence, frame);
 }
 
-/// Both cameras use the same piece walk, material overrides and side lighting.
+/// The body and its shadow use the same piece walk, material overrides and side lighting.
 template <class Piece, class Accept, class Draw>
 void walk_faces(
     const ModelMesh& model,
@@ -159,37 +159,6 @@ void draw_faces(
     );
 }
 } // namespace
-
-void visit_posed_faces(
-    const ModelMesh& model, bool lighting, bool cached, const PosedFaces& destination
-) {
-    std::span<const KingdomsPoint> points;
-    std::vector<KingdomsPoint> outline;
-    const auto begin = [&](const KingdomsPoint* vertices, size_t count) {
-        points = {vertices, count};
-    };
-    const auto accept = [&](const KingdomsModelFace& face) {
-        outline.resize(static_cast<size_t>(face.index_count));
-        for (size_t j = 0; j < outline.size(); ++j) {
-            const auto index = model.geometry.index(face, j);
-            if (index >= points.size())
-                not_implemented("posed face index");
-            outline[j] = points[index];
-        }
-        return true;
-    };
-    walk_faces(
-        model,
-        lighting,
-        cached,
-        false,
-        begin,
-        accept,
-        [&](const core::Picture* image, uint8_t colour, uint8_t level) {
-            destination.face(destination.context, outline, image, colour, level);
-        }
-    );
-}
 
 void render_copy_sparse_depth(
     const core::Picture& source, const core::Picture& target, const core::PictureAccess& access

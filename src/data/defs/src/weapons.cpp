@@ -5,6 +5,7 @@
 #include "oa/data/defs/layout.hpp"
 #include "oa/base/game_math.hpp"
 #include "oa/base/text.hpp"
+#include "oa/data/defs_shared/flag_keys.hpp"
 #include "oa/data/limits.hpp"
 
 #include <cstdint>
@@ -18,13 +19,8 @@ constexpr std::size_t model_name_capacity = sizeof(WeaponDef::model_name);
 constexpr uint32_t max_damage_entries = 4096;
 constexpr std::size_t asset_name_capacity = 0x100;
 
-struct BoolKey {
-    const char* key{};
-    uint32_t flag{};
-};
-
 // The game's read order; noautorange is read earlier, next to weapontimer.
-constexpr BoolKey flag_keys[] = {
+constexpr defs_shared::FlagKey flag_keys[] = {
     {"soundtrigger", weapon_flag_sound_trigger},
     {"guidance", weapon_flag_guidance},
     {"tracks", weapon_flag_tracks},
@@ -71,13 +67,8 @@ uint32_t flags_of(const WeaponDef* weapon) noexcept {
     return load_u32(weapon, offsetof(WeaponDef, flags));
 }
 
-void set_flag(WeaponDef* weapon, uint32_t flag, int32_t value) noexcept {
-    const uint32_t flags = flags_of(weapon);
-    store_u32(
-        weapon,
-        offsetof(WeaponDef, flags),
-        (flags & ~flag) | ((static_cast<uint32_t>(value) & 1u) != 0 ? flag : 0u)
-    );
+void store_flags(WeaponDef* weapon, uint32_t flags) noexcept {
+    store_u32(weapon, offsetof(WeaponDef, flags), flags);
 }
 
 // A scaled TDF double truncated toward zero to 64 bits; callers keep the low
@@ -386,7 +377,14 @@ bool weapon_load(
         static_cast<float>(formats::tdf::get_double(section, "edgeeffectiveness", 0.0));
     weapon->weapon_timer =
         static_cast<int16_t>(scaled(section, "weapontimer", weapon_ticks_per_second));
-    set_flag(weapon, weapon_flag_no_auto_range, formats::tdf::get_int(section, "noautorange", 0));
+    store_flags(
+        weapon,
+        defs_shared::with_flag(
+            flags_of(weapon),
+            weapon_flag_no_auto_range,
+            formats::tdf::get_int(section, "noautorange", 0)
+        )
+    );
     weapon->turn_rate = static_cast<int16_t>(scaled(section, "turnrate", weapon_turn_rate_scale));
     weapon->burst = static_cast<int16_t>(formats::tdf::get_int(section, "burst", 0));
     weapon->burst_rate =
@@ -408,8 +406,7 @@ bool weapon_load(
     weapon->render_type = static_cast<int8_t>(formats::tdf::get_int(section, "rendertype", 0));
     weapon->color = static_cast<int8_t>(formats::tdf::get_int(section, "color", 0));
     weapon->color2 = static_cast<int8_t>(formats::tdf::get_int(section, "color2", 0));
-    for (const BoolKey& flag : flag_keys)
-        set_flag(weapon, flag.flag, formats::tdf::get_int(section, flag.key, 0));
+    store_flags(weapon, defs_shared::read_flags(section, flag_keys, flags_of(weapon)));
     weapon->accuracy = static_cast<int16_t>(formats::tdf::get_int(section, "accuracy", 0));
     weapon->tolerance = static_cast<int16_t>(formats::tdf::get_int(section, "tolerance", 0));
     weapon->pitch_tolerance =

@@ -7,10 +7,10 @@
 #include "oa/kingdoms/sim/movement/grades.hpp"
 
 #include "oa/kingdoms/sim/movement/not_implemented.hpp"
-#include "oa/kingdoms/sim/movement/track.hpp"
 
 #include "oa/base/game_math.hpp"
 #include "oa/base/game_math/extended.hpp"
+#include "oa/sim/ai_shared/ground_goals.hpp"
 
 #include <cstdint>
 #include <cstdio>
@@ -22,6 +22,11 @@ namespace {
 
 namespace gm = oa::base::game_math;
 namespace bank = oa::data::save_bank;
+namespace shared = oa::sim::ai_shared::ground_goals;
+using shared::absolute;
+using shared::wrap_add;
+using shared::wrap_mul;
+using shared::wrap_sub;
 
 constexpr int32_t k_radius_wide = 30000;
 constexpr int32_t k_square_bias = 0x80;
@@ -29,12 +34,7 @@ constexpr int32_t k_square_mask = 0xff;
 constexpr int32_t k_square_shift = 8;
 constexpr int32_t k_wide_mask = 0x0f;
 constexpr int32_t k_wide_shift = 4;
-constexpr int32_t k_footprint_shift = 19;
 constexpr int32_t k_ring_pad = 100;
-constexpr int32_t k_axis_long = 18;
-constexpr int32_t k_axis_short = 7;
-constexpr int32_t k_rect_long = 16;
-constexpr int32_t k_rect_short = 6;
 constexpr int32_t k_ring_shift = 4;
 constexpr int32_t k_circle_cells = 1;
 constexpr int32_t k_flag_unit = 5;
@@ -94,28 +94,6 @@ const KingdomsUnit& require_navigator_unit(const KingdomsUnit* unit, const char*
     return *unit;
 }
 
-int32_t neg32(int32_t value) {
-    return static_cast<int32_t>(static_cast<uint32_t>(0) - static_cast<uint32_t>(value));
-}
-
-int32_t wrap_add(int32_t left, int32_t right) {
-    return static_cast<int32_t>(static_cast<uint32_t>(left) + static_cast<uint32_t>(right));
-}
-
-int32_t wrap_sub(int32_t left, int32_t right) {
-    return wrap_add(left, neg32(right));
-}
-
-int32_t wrap_mul(int32_t left, int32_t right) {
-    return static_cast<int32_t>(static_cast<uint32_t>(left) * static_cast<uint32_t>(right));
-}
-
-int32_t abs32(int32_t value) {
-    const uint32_t bits = static_cast<uint32_t>(value);
-    const uint32_t sign = static_cast<uint32_t>(value >> 31);
-    return static_cast<int32_t>((bits ^ sign) - sign);
-}
-
 int32_t scaled_square(int32_t radius) {
     if (radius > k_radius_wide) {
         const int32_t narrowed = (radius + ((radius >> 31) & k_wide_mask)) >> k_wide_shift;
@@ -125,10 +103,21 @@ int32_t scaled_square(int32_t radius) {
     return (lifted + ((lifted >> 31) & k_square_mask)) >> k_square_shift;
 }
 
-int32_t cell_to_world(int16_t cell, int16_t footprint) {
-    const uint32_t mixed = static_cast<uint32_t>(static_cast<int32_t>(footprint)) +
-                           (static_cast<uint32_t>(static_cast<int32_t>(cell)) << 1);
-    return static_cast<int32_t>(mixed << static_cast<uint32_t>(k_footprint_shift));
+shared::Centre centre_of(GoalCell cell) {
+    return {cell.x, cell.z};
+}
+
+shared::Border border_of(const RectGoal& goal) {
+    return {goal.left, goal.right, goal.bottom, goal.top};
+}
+
+shared::Footprint footprint_of(const KingdomsUnit& unit) {
+    return {unit.footprint_x, unit.footprint_z};
+}
+
+void put_spot(WorldPoint& out, shared::Spot spot) {
+    out.x = spot.x;
+    out.z = spot.z;
 }
 
 GoalCell cell_of(int32_t world_x, int32_t world_z, int16_t footprint_x, int16_t footprint_z) {
@@ -144,28 +133,11 @@ GoalCell cell_from_unit(int32_t world_x, int32_t world_z, const KingdomsUnit& un
     return cell_of(world_x, world_z, unit.footprint_x, unit.footprint_z);
 }
 
-int32_t average_shifted(int32_t inner, int32_t outer) {
-    const int32_t sum = wrap_add(inner, outer);
-    const int32_t half = (sum - (sum >> 31)) >> 1;
-    return static_cast<int32_t>(static_cast<uint32_t>(half) << 16);
-}
-
-int32_t wrapping_gap_sum(int32_t dx, int32_t dz) {
-    return wrap_add(wrap_mul(dx, dx), wrap_mul(dz, dz));
-}
-
-int32_t weighted(int32_t adx, int32_t adz) {
-    if (adx > adz) {
-        return wrap_add(wrap_mul(adz, k_axis_short), wrap_mul(adx, k_axis_long));
-    }
-    return wrap_add(wrap_mul(adx, k_axis_short), wrap_mul(adz, k_axis_long));
-}
-
 int32_t shift_then_abs(int32_t value) {
     const int32_t shifted = static_cast<int32_t>(
-        static_cast<uint32_t>(abs32(value)) << static_cast<uint32_t>(k_ring_shift)
+        static_cast<uint32_t>(absolute(value)) << static_cast<uint32_t>(k_ring_shift)
     );
-    return abs32(shifted);
+    return absolute(shifted);
 }
 
 /// Squares, sum and root of two shifted gaps, each step rounded to 53 bits.
@@ -374,15 +346,12 @@ void path_push_circle_cell(const CircleGoal& goal, GoalCellList& cells) {
 }
 
 int32_t path_cell_in_circle(const CircleGoal& goal, int32_t x, int32_t z) {
-    const int32_t dx = wrap_sub(x, goal.cell.x);
-    const int32_t dz = wrap_sub(z, goal.cell.z);
-    return wrapping_gap_sum(dx, dz) <= goal.radius_squared ? 1 : 0;
+    return shared::circle_contains(centre_of(goal.cell), goal.radius_squared, x, z) ? 1 : 0;
 }
 
 int32_t path_circle_world_point(const CircleGoal& goal, const KingdomsUnit* unit, WorldPoint& out) {
     const KingdomsUnit& steered = require_navigator_unit(unit, "path_circle_world_point");
-    out.x = cell_to_world(goal.cell.x, steered.footprint_x);
-    out.z = cell_to_world(goal.cell.z, steered.footprint_z);
+    put_spot(out, shared::standing_spot(centre_of(goal.cell), footprint_of(steered)));
     return 1;
 }
 
@@ -391,13 +360,7 @@ int32_t path_unit_in_circle(const CircleGoal& goal, const KingdomsUnit& unit) {
 }
 
 int32_t path_circle_distance(const CircleGoal& goal, int32_t x, int32_t z) {
-    const int32_t adx = abs32(wrap_sub(x, goal.cell.x));
-    const int32_t adz = abs32(wrap_sub(z, goal.cell.z));
-    const int32_t weight = weighted(adx, adz);
-    if (weight < goal.radius) {
-        return 0;
-    }
-    return wrap_sub(weight, goal.radius);
+    return shared::circle_cost(centre_of(goal.cell), goal.radius, x, z);
 }
 
 RingGoal& path_init_ring_goal(
@@ -450,9 +413,9 @@ int32_t path_save_ring_goal(const RingGoal& goal, bank::Bank* saved, const char*
 void path_push_ring_samples(const RingGoal& goal, const KingdomsUnit* unit, GoalCellList& cells) {
     clear_cells(cells);
     const KingdomsUnit& steered = require_navigator_unit(unit, "path_push_ring_samples");
-    const int32_t centre_x = cell_to_world(goal.cell.x, steered.footprint_x);
-    const int32_t centre_z = cell_to_world(goal.cell.z, steered.footprint_z);
-    const int32_t radius = average_shifted(goal.inner, goal.outer);
+    const auto [centre_x, centre_z] =
+        shared::standing_spot(centre_of(goal.cell), footprint_of(steered));
+    const int32_t radius = shared::mean_range(goal.inner, goal.outer);
     const int32_t axis_x[] = {
         centre_x, centre_x, wrap_add(centre_x, radius), wrap_sub(centre_x, radius)
     };
@@ -464,8 +427,8 @@ void path_push_ring_samples(const RingGoal& goal, const KingdomsUnit* unit, Goal
         append_cell(cells, cell, "ring_samples");
     }
     for (uint16_t heading : k_ring_headings) {
-        const int32_t step_x = neg32(oa::base::game_math::sine_scaled(heading, radius));
-        const int32_t step_z = neg32(oa::base::game_math::cosine_scaled(heading, radius));
+        const int32_t step_x = wrap_sub(0, oa::base::game_math::sine_scaled(heading, radius));
+        const int32_t step_z = wrap_sub(0, oa::base::game_math::cosine_scaled(heading, radius));
         const GoalCell cell =
             cell_from_unit(wrap_add(centre_x, step_x), wrap_add(centre_z, step_z), steered);
         append_cell(cells, cell, "ring_samples");
@@ -474,33 +437,18 @@ void path_push_ring_samples(const RingGoal& goal, const KingdomsUnit* unit, Goal
 
 int32_t path_ring_world_point(const RingGoal& goal, const KingdomsUnit* unit, WorldPoint& out) {
     const KingdomsUnit& steered = require_navigator_unit(unit, "path_ring_world_point");
-    out.x = cell_to_world(goal.cell.x, steered.footprint_x);
-    out.z = cell_to_world(goal.cell.z, steered.footprint_z);
-    WorldPoint source{};
-    source.x = steered.pos_x;
-    source.y = steered.pos_y;
-    source.z = steered.pos_z;
-    WorldPoint cell_point{};
-    cell_point.x = out.x;
-    cell_point.y = out.y;
-    cell_point.z = out.z;
-    const auto angle = static_cast<uint16_t>(sim_heading_between_points(source, cell_point));
-    const int32_t scale = average_shifted(goal.inner, goal.outer);
-    int32_t sine = oa::base::game_math::sine_scaled(angle, scale);
-    int32_t cosine = oa::base::game_math::cosine_scaled(angle, scale);
-    sine = neg32(sine);
-    cosine = neg32(cosine);
-    const int32_t height = out.y;
-    out.x = wrap_sub(out.x, sine);
-    out.z = wrap_sub(out.z, cosine);
-    out.y = height;
+    const shared::Spot from{steered.pos_x, steered.pos_z};
+    put_spot(
+        out,
+        shared::ring_spot(centre_of(goal.cell), footprint_of(steered), from, goal.inner, goal.outer)
+    );
     return 1;
 }
 
 int32_t path_cell_in_ring(const RingGoal& goal, int32_t x, int32_t z) {
     const int32_t dx = wrap_sub(x, goal.cell.x);
     const int32_t dz = wrap_sub(z, goal.cell.z);
-    if (wrapping_gap_sum(dx, dz) > goal.outer_squared) {
+    if (shared::squared_gap(centre_of(goal.cell), x, z) > goal.outer_squared) {
         return 0;
     }
     const int32_t shifted_x =
@@ -516,19 +464,14 @@ int32_t path_unit_in_ring(const RingGoal& goal, const KingdomsUnit& unit) {
 }
 
 int32_t path_ring_distance(const RingGoal& goal, int32_t x, int32_t z) {
-    const int32_t dx = wrap_sub(x, goal.cell.x);
-    const int32_t dz = wrap_sub(z, goal.cell.z);
-    const int32_t adx = abs32(dx);
-    const int32_t adz = abs32(dz);
-    const int32_t weight = weighted(adx, adz);
-    if (weight > goal.outer) {
-        return wrap_sub(weight, goal.outer);
-    }
-    const int32_t root = truncate_root(ring_root(shift_then_abs(dx), shift_then_abs(dz)));
-    if (root < goal.inner) {
-        return wrap_sub(goal.inner, root);
-    }
-    return 0;
+    const shared::Centre centre = centre_of(goal.cell);
+    // The inner range is measured by the true distance, the outer by the weighted one.
+    return shared::ring_cost(centre, goal.outer, x, z, [&](int32_t) {
+        const int32_t root = truncate_root(
+            ring_root(shift_then_abs(wrap_sub(x, centre.x)), shift_then_abs(wrap_sub(z, centre.z)))
+        );
+        return root < goal.inner ? wrap_sub(goal.inner, root) : 0;
+    });
 }
 
 RectGoal&
@@ -620,21 +563,12 @@ int32_t path_rect_world_point(const RectGoal& goal, const KingdomsUnit* unit, Wo
             snapped_z = static_cast<int16_t>(goal.top);
         }
     }
-    out.x = cell_to_world(snapped_x, steered.footprint_x);
-    out.z = cell_to_world(snapped_z, steered.footprint_z);
+    put_spot(out, shared::standing_spot({snapped_x, snapped_z}, footprint_of(steered)));
     return 1;
 }
 
 int32_t path_cell_on_rect(const RectGoal& goal, int32_t x, int32_t z) {
-    const bool on_column = x == goal.left || x == goal.right;
-    if (on_column && z >= goal.bottom && z <= goal.top) {
-        return 1;
-    }
-    const bool on_row = z == goal.bottom || z == goal.top;
-    if (on_row && x >= goal.left && x <= goal.right) {
-        return 1;
-    }
-    return 0;
+    return shared::border_contains(border_of(goal), x, z) ? 1 : 0;
 }
 
 int32_t path_unit_on_rect(const RectGoal& goal, const KingdomsUnit& unit) {
@@ -647,43 +581,7 @@ int32_t path_keep_fixed_goal() noexcept {
 }
 
 int32_t path_rect_distance(const RectGoal& goal, int32_t x, int32_t z) {
-    int32_t x_gap = 0;
-    const bool outside_x = x < goal.left || x > goal.right;
-    if (x < goal.left) {
-        x_gap = wrap_sub(goal.left, x);
-    } else if (x > goal.right) {
-        x_gap = wrap_sub(x, goal.right);
-    }
-    if (outside_x) {
-        int32_t z_gap = 0;
-        if (z < goal.bottom) {
-            z_gap = wrap_sub(goal.bottom, z);
-        } else if (z > goal.top) {
-            z_gap = wrap_sub(z, goal.top);
-        } else {
-            return static_cast<int32_t>(static_cast<uint32_t>(x_gap) << 4);
-        }
-        if (x_gap > z_gap) {
-            return wrap_add(wrap_mul(x_gap, k_rect_long), wrap_mul(z_gap, k_rect_short));
-        }
-        return wrap_add(wrap_mul(z_gap, k_rect_long), wrap_mul(x_gap, k_rect_short));
-    }
-    if (z < goal.bottom) {
-        return static_cast<int32_t>(static_cast<uint32_t>(wrap_sub(goal.bottom, z)) << 4);
-    }
-    if (z > goal.top) {
-        return static_cast<int32_t>(static_cast<uint32_t>(wrap_sub(z, goal.top)) << 4);
-    }
-    const int32_t left_gap = wrap_sub(x, goal.left);
-    const int32_t right_gap = wrap_sub(goal.right, x);
-    int32_t across = left_gap < right_gap ? left_gap : right_gap;
-    const int32_t bottom_gap = wrap_sub(z, goal.bottom);
-    const int32_t top_gap = wrap_sub(goal.top, z);
-    const int32_t along = bottom_gap < top_gap ? bottom_gap : top_gap;
-    if (across < along) {
-        return static_cast<int32_t>(static_cast<uint32_t>(across) << 4);
-    }
-    return static_cast<int32_t>(static_cast<uint32_t>(along) << 4);
+    return shared::border_cost(border_of(goal), x, z);
 }
 
 void path_write_vtol_goal(

@@ -11,6 +11,12 @@ target_link_libraries(oa-present-drawing INTERFACE oa-base-geometry oa-base-text
 target_compile_features(oa-present-drawing INTERFACE cxx_std_20)
 
 if(BUILD_TESTING)
+  add_executable(oa-present-contours-test tests/contours_test.cpp)
+  target_link_libraries(oa-present-contours-test
+    PRIVATE oa-present-world-renderer oa-kingdoms-ui-hud oa-kingdoms-ui-hud-contour-cases
+    oa-test-support oa-options)
+  add_test(NAME present-contours COMMAND oa-present-contours-test)
+
   add_executable(oa-present-drawing-test tests/drawing_test.cpp)
   target_link_libraries(oa-present-drawing-test
     PRIVATE oa-present-drawing oa-present oa-test-support oa-options)

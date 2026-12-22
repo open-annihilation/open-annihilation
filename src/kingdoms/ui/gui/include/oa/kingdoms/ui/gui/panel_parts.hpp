@@ -135,6 +135,28 @@ void choose_radio(formats::gui::Widget& root, std::size_t place);
 /// @param name the button's name in the screen file; nothing happens when the panel has none
 void choose_radio(formats::gui::Widget& root, std::string_view name);
 
+/// A console's way out, whose picture turns while the player waits for an answer.
+class WayOut {
+  public:
+
+    /// Notes the picture the button of a newly loaded console rests on.
+    ///
+    /// @param root the console's panel; nothing is noted when it has no such button
+    void opened(formats::gui::Widget& root);
+
+    /// Turns the button, or lays it to rest.
+    ///
+    /// @param[in,out] root the console's panel
+    /// @param waiting whether an answer is awaited
+    /// @param clock_ms a running clock, in milliseconds
+    /// @return true when the button shows another picture
+    bool show(formats::gui::Widget& root, bool waiting, uint32_t clock_ms) const;
+
+  private:
+
+    int32_t rest_{}; ///< the picture while nothing is awaited
+};
+
 /// Finds the control under a point as the toolkit does: the last one of the
 /// panel that is shown and holds it, its far edges included.
 ///

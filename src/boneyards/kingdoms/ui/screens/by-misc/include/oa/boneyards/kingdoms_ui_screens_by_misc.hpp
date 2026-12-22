@@ -57,4 +57,28 @@ answer_fields(const kingdoms_crusades::CrusadesData& data, const TerritoryAnswer
 /// @param[in,out] fields the page's fields
 void add_map_briefing(const oa::AssetStore& files, PageFields& fields);
 
+/// Draws a game picture a territory's page names.
+///
+/// A rank or a metarank is the picture the profile page draws. A minimap is
+/// the map's stored picture in the kingdom's colours, from the top left, one
+/// sample for one. Colour index 9, and every sample the picture does not
+/// cover, stays the page's clear sample, as does a map that cannot be read
+/// and a picture asked for before a map is named. Any other kind is left as
+/// it was.
+///
+/// @param files the installed game files
+/// @param kind the page's picture kind
+/// @param param the page's numbers, or the map's name
+/// @param[in,out] samples `width` by `height` samples, top row first
+/// @param width columns
+/// @param height rows
+void fill_page_picture(
+    const oa::AssetStore& files,
+    const char* kind,
+    const char* param,
+    uint16_t* samples,
+    int32_t width,
+    int32_t height
+);
+
 } // namespace oa::boneyards::kingdoms_ui_screens_by_misc

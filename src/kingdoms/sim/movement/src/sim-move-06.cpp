@@ -9,7 +9,9 @@
 
 #include "oa/base/game_math.hpp"
 #include "oa/base/game_math/extended.hpp"
+#include "oa/sim/occupancy_shared/placement.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -22,6 +24,7 @@ namespace {
 using MoveClass = data::defs_movement::MovementClass;
 using Plot = map::MapPlot;
 namespace game_math = oa::base::game_math;
+namespace spatial = oa::sim::occupancy_shared;
 
 enum class FaultSite : uint8_t { score, footprint, init_nav, link_head };
 
@@ -391,6 +394,24 @@ definition_of(const KingdomsUnit& unit, const MoveMap& map, FaultSite site) noex
     return blocking_bit(feature_flags(map, index_word, FaultSite::footprint));
 }
 
+/// The plots, map size and sea level as the shared landing test reads them.
+struct LandingView {
+    const MoveMap& map;
+    uint32_t terrain_width{}, terrain_height{};
+    int32_t sea_level{};
+
+    LandingView(const MoveMap& moves, const KingdomsGame& game) noexcept : map(moves) {
+        const int32_t tiles_x = game.map_tiles_x, tiles_y = game.map_tiles_y;
+        terrain_width = static_cast<uint32_t>(std::max(tiles_x, 0));
+        terrain_height = static_cast<uint32_t>(std::max(tiles_y, 0));
+        sea_level = game.sea_level;
+    }
+
+    [[nodiscard]] const Plot& terrain(std::size_t index) const noexcept {
+        return plot_at(map, static_cast<int32_t>(index), FaultSite::footprint);
+    }
+};
+
 } // namespace
 
 uint32_t path_cell_from_world(
@@ -736,8 +757,9 @@ int32_t map_footprint_is_open(
     const int32_t cell_z = raw_z;
     const int32_t footprint_x = unit.footprint_x;
     const int32_t footprint_z = unit.footprint_z;
-    if (wrap_add(cell_x, footprint_x) >= game.map_tiles_x ||
-        wrap_add(cell_z, footprint_z) >= game.map_tiles_y) {
+    const LandingView view{map, game};
+    const spatial::Footprint area{cell_x, cell_z, footprint_x, footprint_z};
+    if (!area.fits(view, 0)) {
         return 0;
     }
     const int32_t fp_part = footprint_x >> 2;
@@ -751,54 +773,26 @@ int32_t map_footprint_is_open(
         return 1;
     }
     const KingdomsUnitDef& def = definition_of(unit, map, FaultSite::footprint);
-    const int32_t sea = game.sea_level;
-    int32_t floor_limit = sea - static_cast<int32_t>(def.max_water_depth);
-    const int32_t ceil_limit = sea - static_cast<int32_t>(def.min_water_depth);
-    const int32_t max_slope = def.max_slope;
-    if (floor_limit < sea && (def.trait_flags & OA_KINGDOMS_TRAIT_CAN_FLY) != 0 &&
-        (def.trait_flags & OA_KINGDOMS_TRAIT_AMPHIBIOUS) == 0) {
-        floor_limit = sea;
-    }
-    if (footprint_z <= 0) {
-        return 1;
-    }
-    const int32_t tiles_x = game.map_tiles_x;
-    int32_t plot_index = cell_z * tiles_x + cell_x;
-    for (int32_t row = 0; row < footprint_z; ++row) {
-        if (footprint_x > 0) {
-            for (int32_t column = 0; column < footprint_x; ++column) {
-                const Plot& plot = plot_at(map, plot_index, FaultSite::footprint);
-                if (feature_blocks_footprint(plot, plot_index, map, tiles_x)) {
-                    return 0;
-                }
-                if ((plot.marks & plot_mark_blocked) != 0) {
-                    return 0;
-                }
-                if (other_alive(unit_at(map.units, plot.ground_unit), unit)) {
-                    return 0;
-                }
-                const uint16_t air = plot.air_unit;
-                if (air != 0 && air != map::feature_none &&
-                    other_alive(unit_at(map.units, air), unit)) {
-                    return 0;
-                }
-                const int32_t low = plot.low_height;
-                if (low < floor_limit) {
-                    return 0;
-                }
-                const int32_t high = plot.high_height;
-                if (high > ceil_limit) {
-                    return 0;
-                }
-                if (high - low > max_slope) {
-                    return 0;
-                }
-                ++plot_index;
-            }
+    const bool avoids_water = (def.trait_flags & OA_KINGDOMS_TRAIT_CAN_FLY) != 0 &&
+                              (def.trait_flags & OA_KINGDOMS_TRAIT_AMPHIBIOUS) == 0;
+    const auto holds_other = [&](uint16_t slot) {
+        return other_alive(unit_at(map.units, slot), unit);
+    };
+    const bool open = spatial::can_land(
+        view,
+        area,
+        {def.max_slope, def.max_water_depth, def.min_water_depth},
+        avoids_water,
+        [&](std::size_t cell) {
+            const Plot& plot = view.terrain(cell);
+            return feature_blocks_footprint(
+                       plot, static_cast<int32_t>(cell), map, game.map_tiles_x
+                   ) ||
+                   (plot.marks & plot_mark_blocked) != 0 || holds_other(plot.ground_unit) ||
+                   (plot.air_unit != map::feature_none && holds_other(plot.air_unit));
         }
-        plot_index += tiles_x - footprint_x;
-    }
-    return 1;
+    );
+    return open ? 1 : 0;
 }
 
 namespace {

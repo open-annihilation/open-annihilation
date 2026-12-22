@@ -20,6 +20,7 @@ Target `oa-present-drawing` (header only), namespace
 | `copy.hpp` | `Plane`, `copy_surface_clipped`, `copy_surface_keyed`, `copy_rect`, `copy_rect_keyed`, `blit_rect`, `copy_tile`. These move whole pixels of any width. |
 | `lines.hpp` | `clip_line_to_extent`, `clip_segment_to_extent`, `clip_line_to_rect`, `clip_rect`, `clip_outcode`, `clip_segment_outcode`, `fill_line`, `remap_line` (through a table policy such as `TableRow`), `xor_line`, `fill_rect`, `xor_rect`, `outline_rect`, `xor_rect_outline`, `remap_rows`, `draw_line_outcode`, `draw_polyline`. Templated on the plane's pixel type. |
 | `indexed.hpp` | Clipped table lines, rectangle edges, gray and signed shade or light remaps, and phased checker clears over byte planes. |
+| `contours.hpp` | `contour_triangle`, `contour_quad`: the height contours both games trace over the ground. The caller supplies the line draw and the ink for a band, and checks the step first. |
 | `rings.hpp` | Solid and dashed circle chords passed to the caller's line draw. |
 | `rle.hpp` | The row-command decoders (plain, blended, shaded, remapped), the encoder (`emit_literal_runs`, `emit_repeat_runs`, `encode_rle_row`, `encode_rle_sprite`) and the keyed table copies (`copy_rect_blended`, `remap_under_mask`, `copy_rect_shaded`). 8-bit pixels. |
 | `sprite.hpp` | `place_sprite`, `draw_sprite`, `draw_sprite_blended`, `draw_sprite_lit`, `draw_sprite_shadow`, `draw_sprite_opaque`, `draw_sprite_gray`, `erase_sprite_dithered`. |
@@ -60,6 +61,9 @@ the surface, in 8-bit and 16-bit pixels. Each draw runs on the presenter's
 records through the presenter's own functions and on the made-up records
 through the shared code from the same pixels; the results must agree, and
 16-bit pixels keep their high byte.
+
+`present-contours` sends the same recorded triangles through both games'
+contour draws and checks every line and ink.
 
 ## Polygon edges
 

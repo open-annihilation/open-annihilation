@@ -38,6 +38,6 @@ primitives from its first drawn one and draw each of them, lighting by
 the mean of the face normals at a corner; Kingdoms' `walk_faces` walks
 pieces last to first, keeps only the layer it draws (cached, moving or
 shadow), drops the selection face, and its picture path culls faces that
-face away while `visit_posed_faces` reports every face. What the visits
+face away while a recorded frame keeps every face. What the visits
 share — projection, the face normal, the shade row, the face order and
 the bounds — is this module.

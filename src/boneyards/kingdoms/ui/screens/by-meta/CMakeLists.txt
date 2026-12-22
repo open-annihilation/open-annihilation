@@ -10,7 +10,7 @@ add_library(oa::boneyards::kingdoms_ui_screens_by_meta ALIAS oa-boneyards-kingdo
 target_include_directories(oa-boneyards-kingdoms-ui-screens-by-meta PUBLIC include)
 target_link_libraries(oa-boneyards-kingdoms-ui-screens-by-meta
   PUBLIC oa-boneyards-screens oa-boneyards-kingdoms-crusades
-    oa-kingdoms-ui-screens-multiplayer-dialogue
+    oa-boneyards-kingdoms-ui-screens-by-nni oa-kingdoms-ui-screens-multiplayer-dialogue
   PRIVATE oa-base-game-loop oa-base-rand15 oa-kingdoms-ui-gui oa-formats-gui oa-formats-fnt oa-options)
 target_compile_features(oa-boneyards-kingdoms-ui-screens-by-meta PUBLIC cxx_std_20)
 

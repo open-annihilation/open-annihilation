@@ -56,6 +56,16 @@ struct Preview {
     /// @param[in,out] frame menu canvas
     /// @param box the control, in canvas coordinates
     void draw(present::surface::Frame& frame, const formats::gui::Widget& box) const;
+
+    /// Copies the stored picture into a page element, one sample for one from
+    /// the top left, in the kingdom's colours. Colour index 9, and every sample
+    /// the picture does not cover, stays the page's clear sample. An overview
+    /// that could not be read leaves the whole element clear.
+    ///
+    /// @param[out] samples `width` by `height` samples, top row first
+    /// @param width columns of the element
+    /// @param height rows of the element
+    void place(uint16_t* samples, int32_t width, int32_t height) const;
 };
 
 } // namespace oa::kingdoms::ui::screens_skirmish

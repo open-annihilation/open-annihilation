@@ -233,40 +233,23 @@ bool can_unload_at(
     const auto cell_z = static_cast<int32_t>(
         static_cast<uint32_t>(world_z + footprint_z * -0x80000 + 0x80000) >> 20
     );
-    if (cell_x < 0 || cell_z < 0)
-        return false;
-    const auto width = static_cast<int32_t>(world.terrain_width);
-    const auto height = static_cast<int32_t>(world.terrain_height);
-    if (cell_x + footprint_x >= width || cell_z + footprint_z >= height)
+    const shared::Footprint area{cell_x, cell_z, footprint_x, footprint_z};
+    if (!area.fits(world, 0))
         return false;
     if (!player_sees_cell)
         return true;
-    auto floor = static_cast<int32_t>(world.sea_level) - static_cast<int32_t>(unit.max_water_depth);
-    if (flies_not_amphibious && floor < static_cast<int32_t>(world.sea_level))
-        floor = static_cast<int32_t>(world.sea_level);
-    const auto ceiling =
-        static_cast<int32_t>(world.sea_level) - static_cast<int32_t>(unit.min_water_depth);
-    for (int32_t row = 0; row < footprint_z; ++row)
-        for (int32_t column = 0; column < footprint_x; ++column) {
-            const auto index = static_cast<std::size_t>(cell_z + row) * world.terrain_width +
-                               static_cast<std::size_t>(cell_x + column);
+    const auto holds_other = [&unit](UnitId slot) { return slot != no_unit && slot != unit.id; };
+    return shared::can_land(
+        world,
+        area,
+        {unit.max_slope, unit.max_water_depth, unit.min_water_depth},
+        flies_not_amphibious,
+        [&](std::size_t index) {
             const auto& plot = world.plots[index];
-            if (plot_feature_blocks(world, index) || plot_claimed_by_yard(world, index))
-                return false;
-            if (plot.ground != no_unit && plot.ground != unit.id)
-                return false;
-            if (plot.air != no_unit && plot.air != unit.id)
-                return false;
-            const auto low = static_cast<int32_t>(plot_low_height(world, index));
-            const auto high = static_cast<int32_t>(plot_high_height(world, index));
-            if (low < floor)
-                return false;
-            if (ceiling < high)
-                return false;
-            if (static_cast<int32_t>(unit.max_slope) < high - low)
-                return false;
+            return plot_feature_blocks(world, index) || plot_claimed_by_yard(world, index) ||
+                   holds_other(plot.ground) || holds_other(plot.air);
         }
-    return true;
+    );
 }
 
 std::optional<bool> can_occupy(

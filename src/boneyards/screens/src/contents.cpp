@@ -8,6 +8,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace oa::boneyards::screens {
 namespace {
@@ -26,7 +29,7 @@ constexpr std::size_t kHttpPrefixLength = 7;
 void contents_init_category(
     ContentsCategory* c, const char* id, const char* order, const char* name
 ) {
-    std::memset(c, 0, sizeof *c);
+    *c = ContentsCategory{};
     c->id = decode_int(id);
     c->order = decode_int(order);
     copy_bounded(c->name, sizeof c->name, name);
@@ -71,16 +74,60 @@ void contents_apply_field(Contents* contents, const ContentsField* f) {
         return;
     const std::int32_t parent = decode_int(f->parent);
     for (std::size_t i = 0; i < contents->category_count; ++i) {
-        ContentsCategory* c = &contents->categories[i];
-        if (c->id != parent)
+        ContentsCategory* category = &contents->categories[i];
+        if (category->id != parent)
             continue;
         ContentsHeadline h{};
         h.id = decode_int(f->id);
         h.order = decode_int(f->order);
         copy_bounded(h.title, sizeof h.title, f->title);
         copy_bounded(h.locator, sizeof h.locator, f->locator);
-        contents_insert_headline(c, &h);
+        copy_bounded(h.keywords, sizeof h.keywords, f->keywords);
+        for (char& c : h.keywords)
+            c = ascii_lower(c);
+        contents_insert_headline(category, &h);
         return;
+    }
+}
+
+void contents_read_records(std::string_view text, Contents* contents) {
+    std::size_t at = 0;
+    while ((at = text.find("{[", at)) != std::string_view::npos) {
+        const std::size_t end = text.find("]}", at);
+        if (end == std::string_view::npos)
+            break;
+        std::vector<std::pair<std::string, std::string>> values;
+        std::size_t field = text.find('<', at);
+        while (field != std::string_view::npos && field < end) {
+            const std::size_t colon = text.find(':', field);
+            const std::size_t equals = text.find('=', field);
+            const std::size_t close = text.find('>', field);
+            if (colon == std::string_view::npos || equals == std::string_view::npos ||
+                close == std::string_view::npos || close > end || equals > close)
+                break;
+            values.emplace_back(
+                text.substr(colon + 1, equals - colon - 1),
+                text.substr(equals + 1, close - equals - 1)
+            );
+            field = text.find('<', close);
+        }
+        const auto value = [&](const char* key) -> const char* {
+            for (const auto& [name, v] : values)
+                if (name == key)
+                    return v.c_str();
+            return nullptr;
+        };
+        ContentsField record{};
+        record.kind = value("command");
+        record.id = value("id");
+        record.name = value("name");
+        record.order = value("sort");
+        record.parent = value("category");
+        record.title = value("headline");
+        record.locator = value("file");
+        record.keywords = value("keywords");
+        contents_apply_field(contents, &record);
+        at = end + 2;
     }
 }
 
@@ -111,6 +158,24 @@ std::size_t contents_build_rows(
         }
     }
     return n;
+}
+
+bool contents_find_keyword(
+    const Contents* contents, const char* word, std::size_t nth, ContentsRow* found
+) {
+    std::string wanted(word);
+    for (char& c : wanted)
+        c = ascii_lower(c);
+    std::vector<ContentsRow> matches;
+    for (std::size_t ci = 0; ci < contents->category_count; ++ci)
+        for (std::size_t hi = 0; hi < contents->categories[ci].headline_count; ++hi)
+            if (std::strstr(contents->categories[ci].headlines[hi].keywords, wanted.c_str()) !=
+                nullptr)
+                matches.push_back({false, ci, hi});
+    if (matches.empty())
+        return false;
+    *found = matches[nth % matches.size()];
+    return true;
 }
 
 LocatorKind resolve_document_locator(

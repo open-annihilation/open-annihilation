@@ -37,9 +37,11 @@ the application sets to the unit limit in Settings, 1500 by default. Its
 arrows move it by one. The match allows the number it shows.
 
 `Preview` reads the selected map's description, starting places and
-overview, and draws the overview in the kingdom's colours. The room draws
-it in `SelectedMapView`. The application draws the same overview in the
-`MapView` of the network room's two map dialogs.
+overview, and draws the overview in the kingdom's colours. A page copies
+that stored picture from the top left, one sample for one, and leaves colour
+index 9 and whatever the picture does not cover as the page's clear sample.
+The room draws it in `SelectedMapView`. The application draws the same overview
+in the `MapView` of the network room's two map dialogs.
 
 * Options opens a copy of the running application's settings. OK applies
   the checked values to the mixer and to the settings used by Play and

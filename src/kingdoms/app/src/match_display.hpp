@@ -26,10 +26,6 @@
 #include <optional>
 #include <vector>
 
-namespace oa::kingdoms::present::model {
-struct ModelMesh;
-}
-
 namespace oa::kingdoms::app {
 
 struct GroundPicture;
@@ -81,28 +77,6 @@ struct MatchSoftware {
     /// How much of the frame this display has drawn itself.
     present::scene::ReplayMark replayed{};
 
-    /// Material runs and their unpadded face bounds in the classic sight grid.
-    struct Body {
-        std::vector<oa::app::GroundMaterial> materials{};
-        std::vector<oa::Rect32> faces{};
-
-        /// Window-relative footprint of a structure's base. Empty when unset.
-        struct Footprint {
-            float left{};
-            float right{};
-            float top{};
-            float bottom{};
-            float height{};
-            float depth{};
-            float below{};
-            int32_t slot{-1};
-            bool present{};
-        };
-
-        Footprint footprint{};
-    };
-
-    std::vector<Body> bodies{};
     /// The walk is under way, so draws go into `world`.
     bool recording{};
     /// A picture of the frame is made after the walk (BattlePicture), and this
@@ -114,28 +88,6 @@ struct MatchSoftware {
 
     /// Called once, with the owner, when the frame's world is complete.
     void (*world_drawn)(void* owner){};
-
-    /// Freeze the actual visible layer for a live turn before its pose can change.
-    /// @param start how many rectangles the frame's layers held before this one
-    /// @param model current posed geometry and lighting
-    /// @param at projected model origin
-    /// @param height elevation in map pixels
-    /// @param ramp side colours
-    /// @param lit apply the light table
-    /// @param cached select the stationary pieces
-    /// @param structure measure the base so the turned ground can drop under it
-    /// @param slot unit slot, recorded with that base
-    void capture_layer(
-        std::size_t start,
-        const present::model::ModelMesh& model,
-        present::core::PicturePoint at,
-        int32_t height,
-        const uint16_t* ramp,
-        bool lit,
-        bool cached,
-        bool structure,
-        int32_t slot
-    );
 
     /// Starts a walk of the battlefield, whose draws are recorded until the
     /// view's reset.

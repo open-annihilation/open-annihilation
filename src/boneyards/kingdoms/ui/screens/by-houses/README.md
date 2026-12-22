@@ -33,7 +33,7 @@ The screens ask the shared service through `house_info_req`, `set_house_member_i
 
 ## Known limitations
 
-- Leaving a house, paging it or a member, the news and the help say that they are not in this build, or do nothing where the installed game does nothing either.
+- Leaving a house and paging it or a member say that they are not in this build, or do nothing where the installed game does nothing either.
 - The picture behind the middle shield is always the installed one. The installed game picks one of two at random.
 - A long text in a dialogue stays on one line of its entry.
 - The game's files have no page for the overview and the achievements, so both show the text of a page still to come.

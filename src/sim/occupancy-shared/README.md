@@ -23,13 +23,20 @@ spans over the game's records.
   A special cell contributes the required area of the feature under
   it, or no value when absent. One matching cell suffices for an area
   of one. Larger sites need as many matches as the last feature's area.
+- `can_land` tests the footprint under a landing unit through
+  `can_occupy`, with one slope limit for dry and submerged ground. A unit
+  that avoids water needs ground at or above sea level. The caller tests
+  the map border and sight first, and says which occupants block.
 
 The Total Annihilation bindings live in
 [spatial-state](../spatial-state/README.md) and the match's building-site
-test. The `sim-occupancy-shared` test exercises a second record layout
-with a single layer, slot-plus-one grid links, live and inactive units,
-yard gates and multi-cell sites. It also checks the height and placement
-results on a rectangular map.
+test. Kingdoms' map footprints and its landing test call the same
+placement rules over their own plots. The `sim-occupancy-shared` test
+exercises a second record layout with a single layer, slot-plus-one grid
+links, live and inactive units, yard gates and multi-cell sites. It also
+checks the height and placement results on a rectangular map, and the
+recorded landings in `tests/landing_cases.hpp`, which Kingdoms' landing
+test runs too.
 
 `oa/sim/occupancy_shared/terrain.hpp` prepares the grid from the caller's
 plot records. Total Annihilation updates the last row and column with

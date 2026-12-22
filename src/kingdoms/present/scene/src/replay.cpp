@@ -155,7 +155,7 @@ void replay_draws(
             device.point(frame.squares[draw.index]);
             break;
         default:
-            // No recorder of this game makes another kind.
+            // A model or a shot: the device draws its rectangles instead.
             break;
         }
     }

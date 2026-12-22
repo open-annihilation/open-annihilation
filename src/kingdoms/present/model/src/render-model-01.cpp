@@ -8,6 +8,8 @@
 
 #include <array>
 #include <bit>
+#include <numeric>
+#include <utility>
 #include <vector>
 
 namespace oa::kingdoms::present::model {
@@ -26,11 +28,15 @@ void store_record(uint8_t* destination, const Record& record) {
 } // namespace
 
 base::bytes::DecodeError fs_relocate_object3d_tree(
-    oa_ref32 base, std::span<uint8_t> file, const GeometryHooks& hooks, int32_t* height
+    oa_ref32 base,
+    std::span<uint8_t> file,
+    const GeometryHooks& hooks,
+    int32_t* height,
+    SourceModel* source_model
 ) {
     namespace model_file = formats::objects3d;
     std::vector<model_file::ObjectOffsets> offsets;
-    const auto tree = model_file::load_3do(std::as_bytes(file), &offsets);
+    auto tree = model_file::load_3do(std::as_bytes(file), &offsets);
     if (!tree.ok())
         return tree.error;
 
@@ -49,6 +55,7 @@ base::bytes::DecodeError fs_relocate_object3d_tree(
     // The reader numbers a piece, its child tree and its sibling tree.
     // Reversing that order finishes the sibling tree first at every level.
     std::vector<KingdomsModelFace> faces;
+    std::vector<std::vector<uint32_t>> order(source_model ? tree.value->objects.size() : 0);
     const auto& objects = tree.value->objects;
     for (auto index = objects.size(); index > 0;) {
         --index;
@@ -85,16 +92,26 @@ base::bytes::DecodeError fs_relocate_object3d_tree(
             face.flags = static_cast<uint32_t>(source.is_colored);
             faces.push_back(face);
         }
+        std::span<uint32_t> places;
+        if (source_model) {
+            order[index].resize(faces.size());
+            std::iota(order[index].begin(), order[index].end(), 0u);
+            places = order[index];
+        }
         if (hooks.render_sort_piece_faces)
             hooks.render_sort_piece_faces(hooks.context, base + at.header, node, faces);
         else
-            render_sort_piece_faces(node, faces, piece);
+            render_sort_piece_faces(node, faces, piece, places);
         store_record(file.data() + at.header, node);
         auto* target = file.data() + at.primitives;
         for (const auto& face : faces) {
             store_record(target, face);
             target += sizeof(face);
         }
+    }
+    if (source_model) {
+        source_model->model = std::make_shared<const model_file::Model>(std::move(*tree.value));
+        source_model->order = std::move(order);
     }
     return {};
 }

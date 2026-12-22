@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Shared TranslationTable, YardMap compiler and footprint helpers.
+// Shared TranslationTable, flag keys, YardMap compiler and footprint helpers.
+#include "oa/data/defs_shared/flag_keys.hpp"
 #include "oa/data/defs_shared/translation_table.hpp"
 #include "oa/data/defs_shared/yard_map.hpp"
 
@@ -14,6 +15,7 @@
 
 namespace {
 
+using oa::data::defs_shared::FlagKey;
 using oa::data::defs_shared::TranslationRules;
 using oa::data::defs_shared::TranslationTable;
 using oa::data::defs_shared::YardCode;
@@ -21,6 +23,7 @@ using oa::data::defs_shared::YardCodes;
 using oa::data::defs_shared::compile_yard_map;
 using oa::data::defs_shared::footprint_max;
 using oa::data::defs_shared::footprint_min;
+using oa::data::defs_shared::read_flags;
 using oa::data::defs_shared::translation_table_adopt_language;
 using oa::data::defs_shared::translation_table_find_source;
 using oa::data::defs_shared::translation_table_free;
@@ -151,9 +154,30 @@ void footprint_and_wrapping_match_32bit_rules() {
     OA_CHECK(wrapping_sub(static_cast<int32_t>(0x80000000u), 1) == 0x7fffffff);
 }
 
+// A flag key keeps the lowest bit of its integer, so 2 is off, and 3 and -1 are on.
+void flag_keys_keep_the_lowest_bit() {
+    oa::formats::tdf::OwnedDocument document;
+    OA_CHECK(document.parse("[UNIT]{two=2;three=3;minus=-1;off=0;}", nullptr));
+    const oa::formats::tdf::Block* block = oa::formats::tdf::find_child(document.root(), "UNIT");
+    OA_CHECK(block != nullptr);
+    constexpr FlagKey keys[] = {
+        {"two", 0x01},
+        {"three", 0x02},
+        {"minus", 0x04},
+        {"off", 0x08, 1},
+        {"absent", 0x10},
+        {"absent", 0x20, 1},
+    };
+    OA_CHECK(read_flags(block, keys, 0) == 0x26u);
+    // A bit that is on goes off, and a bit no key names stays.
+    OA_CHECK(read_flags(block, keys, 0x8000003fu) == 0x80000026u);
+    OA_CHECK(read_flags(block, {}, 0x15u) == 0x15u);
+}
+
 } // namespace
 
 int main() {
+    flag_keys_keep_the_lowest_bit();
     translation_table_respects_rules();
     yard_map_compiles_with_game_code_tables();
     footprint_and_wrapping_match_32bit_rules();

@@ -34,24 +34,6 @@ struct ModelMesh {
     std::span<const uint8_t> alpha{};
 };
 
-/// Receives posed corners in face order, including faces away from the classic camera.
-/// A null texture denotes a solid colour. References last until the callback returns.
-struct PosedFaces {
-    void* context{};
-    void (*face)(
-        void*, std::span<const KingdomsPoint>, const core::Picture*, uint8_t colour, uint8_t level
-    ){};
-};
-
-/// Visits one layer with the same piece selection, shading and frame lookup as its picture.
-/// @param model live posed geometry and side tables
-/// @param lighting enables the model light
-/// @param cached first layer if true, moving layer otherwise
-/// @param destination consumes the visible pieces before camera culling
-void visit_posed_faces(
-    const ModelMesh& model, bool lighting, bool cached, const PosedFaces& destination
-);
-
 /// Projects a posed vertex relative to the picture origin for both sizing and drawing.
 /// Depth stays in whole model units regardless of picture resolution.
 [[nodiscard]] core::DepthVertex project_model_vertex(

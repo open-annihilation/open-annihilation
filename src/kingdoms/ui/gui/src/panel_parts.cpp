@@ -242,6 +242,40 @@ void choose_radio(Widget& root, std::string_view name) {
         choose_radio(root, static_cast<std::size_t>(button - root.children.data()));
 }
 
+namespace {
+
+/// A console's way out, its face that turns, the first and last pictures of
+/// the turn, and how long each stands.
+constexpr std::string_view way_out_name = "Back";
+constexpr std::size_t way_out_face = 2;
+constexpr int32_t first_turn = 3;
+constexpr int32_t last_turn = 0x15;
+constexpr uint32_t turn_ms = 33;
+
+/// Returns the picture of a console's way out, or null when it has none that turns.
+int32_t* way_out_picture(Widget& root) {
+    Widget* back = find(root, way_out_name);
+    return back != nullptr && back->frames.size() > way_out_face ? &back->frames[way_out_face].frame
+                                                                 : nullptr;
+}
+
+} // namespace
+
+void WayOut::opened(Widget& root) {
+    if (const int32_t* picture = way_out_picture(root))
+        rest_ = *picture;
+}
+
+bool WayOut::show(Widget& root, bool waiting, uint32_t clock_ms) const {
+    int32_t* picture = way_out_picture(root);
+    if (picture == nullptr)
+        return false;
+    constexpr uint32_t turns = last_turn - first_turn + 1;
+    const int32_t frame =
+        waiting ? first_turn + static_cast<int32_t>(clock_ms / turn_ms % turns) : rest_;
+    return std::exchange(*picture, frame) != frame;
+}
+
 Widget* control_at(Widget& root, int32_t x, int32_t y) {
     Records form((root.children.size() + 1) * (sizeof(KingdomsWindow) + sizeof(oa_ref32)) + 1);
     const auto add = [&](const Widget& w, oa_ref32 parent) {

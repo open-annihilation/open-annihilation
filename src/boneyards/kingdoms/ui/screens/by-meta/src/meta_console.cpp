@@ -123,6 +123,7 @@ struct MetaConsole::State {
     View view{View::meta};
     bool war_room_wanted{};
     std::optional<WarRoomAsked> war_console_wanted{};
+    std::optional<kingdoms_ui_screens_by_nni::ContentsKind> contents_wanted{};
     bool leaving{}; ///< Back was pressed: the player leaves the Boneyards
     const kingdoms_crusades::CrusadesData* data{};
     MetaActions actions{};
@@ -548,6 +549,10 @@ bool MetaConsole::war_room_wanted() {
     return std::exchange(state_->war_room_wanted, false);
 }
 
+std::optional<kingdoms_ui_screens_by_nni::ContentsKind> MetaConsole::takes_contents() {
+    return std::exchange(state_->contents_wanted, std::nullopt);
+}
+
 std::optional<WarRoomAsked> MetaConsole::war_console_wanted() {
     return std::exchange(state_->war_console_wanted, std::nullopt);
 }
@@ -632,9 +637,9 @@ void MetaConsole::press(Widget& panel, std::string_view control) {
     } else if (control == "Movie")
         s.tell("The Darien History download is not in this build.");
     else if (control == "News")
-        s.tell("The news is not in this build.");
+        s.contents_wanted = kingdoms_ui_screens_by_nni::ContentsKind::news;
     else if (control == "Help")
-        s.tell("The online help is not in this build.");
+        s.contents_wanted = kingdoms_ui_screens_by_nni::ContentsKind::help;
     else if (control == "House")
         s.tell("House information is not in this build.");
 }

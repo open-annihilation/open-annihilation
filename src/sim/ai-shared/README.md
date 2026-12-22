@@ -66,6 +66,22 @@ These stay in each game, because the routines differ:
   a fixed credit. Kingdoms shares its budget among the seats with active
   paths, and a seat with units gets five times the share of one without.
 
+`oa/sim/ai_shared/ground_goals.hpp` holds the goals ground units are sent
+to: a circle, a ring and a rectangle's border. Each game keeps its own goal
+records and passes the values. Rows are named `low_row` and `high_row`,
+because one game calls the lower-numbered row the top and the other the
+bottom.
+
+| Goal step | Shared | What each game supplies |
+|---|---|---|
+| Cell to world position | `standing_spot` | the unit's footprint |
+| Distance of 18 and 7 a cell | `weighted_gap` | nothing |
+| Circle | `circle_contains`, `circle_cost` | the squared radius: Total Annihilation squares whole cells, Kingdoms squares the radius and then rounds |
+| Ring, where to head | `mean_range`, `ring_spot` | the unit's position |
+| Ring, cell test | `squared_gap` for the outer range | the inner range: a squared count of whole cells in Total Annihilation, the true distance in Kingdoms |
+| Ring, search cost | `ring_cost` | the cost inside the inner range: from the weighted distance in Total Annihilation, from the true distance in Kingdoms |
+| Rectangle | `border_contains`, `border_cost` | where to head: the middle of the bottom row in Total Annihilation, the border cell nearest the unit in Kingdoms |
+
 `oa/sim/ai_shared/open_list.hpp` keeps the path heap in signed score order.
 The owner supplies the storage and payload access. A pending pop lets the
 next insertion reuse the root, while a decrease that displaces the root

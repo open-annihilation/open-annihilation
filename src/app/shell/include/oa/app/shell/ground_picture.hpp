@@ -15,6 +15,14 @@ namespace oa::ui::engine_settings {
 enum class Renderer : uint8_t;
 } // namespace oa::ui::engine_settings
 
+namespace oa::present {
+struct GameRenderProfile;
+
+namespace scene {
+struct Frame;
+} // namespace scene
+} // namespace oa::present
+
 namespace oa::app {
 
 /// A pixel viewport inside the submitted tiles, at the top left of a desktop.
@@ -57,6 +65,13 @@ struct GroundPlot {
     float height{};
 };
 
+/// One layer of a posed model: the pieces its game keeps in a picture, or
+/// the ones it draws again each time.
+struct PosedLayer {
+    uint32_t mesh{}; ///< which of the frame's meshes
+    bool cached{};   ///< the pieces marked piece_cached
+};
+
 /// Ordered, keyed draws on the classic card or a separate list for live depth.
 struct GroundLayers {
     std::vector<GroundMaterial>* standing{};
@@ -64,8 +79,9 @@ struct GroundLayers {
     void* context{};
     /// Composite one clipped cutout over the current display and finish its writes.
     void (*place)(void*, const GroundMaterial&){};
-    /// Structure footprints the turned ground lowers itself under.
-    std::vector<GroundPlot>* foundations{};
+    /// Models of GroundView::world that this list replaces in the picture,
+    /// for the caller to draw posed.
+    std::vector<PosedLayer>* posed{};
     /// Turned camera in crop space. Null keeps the classic window cull.
     const std::array<float, 12>* turned{};
     float turned_origin_x{}; ///< crop origin added before that camera projects
@@ -108,6 +124,10 @@ struct GroundView {
     /// Apply frozen world operations to card readback before the desktop. Null for bare ground.
     /// On a turn, return standing pictures separately for depth testing.
     void (*finish)(void*, std::span<uint32_t>, GroundLayers){};
+    /// The recorded frame `finish` draws, and the rules of its pictures. Null
+    /// for a game that hands no models over (GroundLayers::posed).
+    const oa::present::scene::Frame* world{};
+    const oa::present::GameRenderProfile* profile{};
     /// The battle's live camera. Null keeps this picture's own turn.
     const GroundLiveCamera* live_camera{};
     /// Set when this draw refused a turned picture and used the classic view.

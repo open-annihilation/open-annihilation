@@ -9046,6 +9046,338 @@ void check_sacred() {
     );
 }
 
+// clang-format off
+// Reference cases, generated: set grrvqtmkqk, 35 cases. Do not edit by hand.
+enum YardPlaceBuffer : int8_t { yard_place_game, yard_place_terrain, yard_place_units, yard_place_features, yard_place_kind, yard_place_yard };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct YardPlaceRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct YardPlaceCase {
+    const char* name{};
+    YardPlaceRef definition{};
+    uint32_t origin{};
+    uint32_t ignore{};
+    uint32_t seat{};
+    int32_t moving{};
+    int32_t game_width{};
+    int32_t game_depth{};
+    uint8_t game_sea{};
+    YardPlaceRef game_plots{};
+    int32_t game_count{};
+    YardPlaceRef game_features{};
+    YardPlaceRef game_first{};
+    YardPlaceRef game_last{};
+    uint16_t terrain_ground0{};
+    uint16_t terrain_air0{};
+    uint8_t terrain_high0{};
+    uint8_t terrain_low0{};
+    uint16_t terrain_feature0{};
+    uint8_t terrain_backz0{};
+    uint8_t terrain_backx0{};
+    uint16_t terrain_marks0{};
+    uint16_t terrain_ground1{};
+    uint16_t terrain_air1{};
+    uint8_t terrain_high1{};
+    uint8_t terrain_low1{};
+    uint16_t terrain_feature1{};
+    uint8_t terrain_backz1{};
+    uint8_t terrain_backx1{};
+    uint16_t terrain_marks1{};
+    uint16_t units_slot1{};
+    uint32_t units_motion1{};
+    uint32_t units_flags1{};
+    uint16_t units_slot2{};
+    uint32_t units_motion2{};
+    uint32_t units_flags2{};
+    uint16_t units_slot3{};
+    uint32_t units_motion3{};
+    uint32_t units_flags3{};
+    int16_t features_wide0{};
+    int16_t features_tall0{};
+    /// Bit pattern.
+    uint32_t features_sacred0{};
+    uint32_t features_bits0{};
+    int16_t features_wide1{};
+    int16_t features_tall1{};
+    /// Bit pattern.
+    uint32_t features_sacred1{};
+    uint32_t features_bits1{};
+    int16_t kind_columns{};
+    int16_t kind_rows{};
+    YardPlaceRef kind_mask{};
+    int16_t kind_deep{};
+    int16_t kind_shallow{};
+    uint8_t kind_slope{};
+    uint8_t kind_wet_slope{};
+    uint8_t kind_line{};
+    uint8_t kind_mobile{};
+    uint32_t kind_traits{};
+    uint32_t yard_cells{};
+    YardPlaceRef game_ptr{};
+    int32_t accepted{};
+    int32_t result{};
+    bool accepted_written{};
+    int32_t accepted_after{};
+};
+inline constexpr YardPlaceCase yard_place_cases[] = {
+    {"level ground", {yard_place_kind, 0}, 65537u, 0u, 0u, 0, 6, 5, 20u, {yard_place_terrain, 0}, 2, {yard_place_features, 0}, {yard_place_units, 0}, {yard_place_units, 936}, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {yard_place_yard, 0}, 3, -10, 4u, 2u, 3u, 0u, 0u, 2056u, {yard_place_game, 0}, 999, 1, true, 20},
+    {"allowed slot", {yard_place_kind, 0}, 65537u, 1u, 0u, 0, 6, 5, 20u, {yard_place_terrain, 0}, 2, {yard_place_features, 0}, {yard_place_units, 0}, {yard_place_units, 936}, 1u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {yard_place_yard, 0}, 3, -10, 4u, 2u, 3u, 0u, 0u, 514u, {yard_place_game, 0}, 999, 1, true, 17},
+    {"another slot", {yard_place_kind, 0}, 65537u, 2u, 0u, 0, 6, 5, 20u, {yard_place_terrain, 0}, 2, {yard_place_features, 0}, {yard_place_units, 0}, {yard_place_units, 936}, 1u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {yard_place_yard, 0}, 3, -10, 4u, 2u, 3u, 0u, 0u, 514u, {yard_place_game, 0}, 999, 0, true, 0},
+    {"closed cell", {yard_place_kind, 0}, 65537u, 0u, 0u, 0, 6, 5, 20u, {yard_place_terrain, 0}, 2, {yard_place_features, 0}, {yard_place_units, 0}, {yard_place_units, 936}, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {yard_place_yard, 0}, 3, -10, 4u, 2u, 3u, 0u, 0u, 1028u, {yard_place_game, 0}, 999, 0, true, 0},
+    {"occupant on a cell the yard leaves open", {yard_place_kind, 0}, 65537u, 0u, 0u, 0, 6, 5, 20u, {yard_place_terrain, 0}, 2, {yard_place_features, 0}, {yard_place_units, 0}, {yard_place_units, 936}, 1u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {yard_place_yard, 0}, 3, -10, 4u, 2u, 3u, 0u, 0u, 2056u, {yard_place_game, 0}, 999, 1, true, 20},
+    {"moving occupant may move", {yard_place_kind, 0}, 65537u, 0u, 0u, 1, 6, 5, 20u, {yard_place_terrain, 0}, 2, {yard_place_features, 0}, {yard_place_units, 0}, {yard_place_units, 936}, 2u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {yard_place_yard, 0}, 3, -10, 4u, 2u, 3u, 0u, 0u, 514u, {yard_place_game, 0}, 999, 1, true, 17},
+    {"moving occupant may not move", {yard_place_kind, 0}, 65537u, 0u, 0u, 0, 6, 5, 20u, {yard_place_terrain, 0}, 2, {yard_place_features, 0}, {yard_place_units, 0}, {yard_place_units, 936}, 2u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {yard_place_yard, 0}, 3, -10, 4u, 2u, 3u, 0u, 0u, 514u, {yard_place_game, 0}, 999, 0, true, 0},
+    {"still occupant asked to move", {yard_place_kind, 0}, 65537u, 0u, 0u, 1, 6, 5, 20u, {yard_place_terrain, 0}, 2, {yard_place_features, 0}, {yard_place_units, 0}, {yard_place_units, 936}, 1u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {yard_place_yard, 0}, 3, -10, 4u, 2u, 3u, 0u, 0u, 514u, {yard_place_game, 0}, 999, 0, true, 0},
+    {"dead occupant", {yard_place_kind, 0}, 65537u, 0u, 0u, 0, 6, 5, 20u, {yard_place_terrain, 0}, 2, {yard_place_features, 0}, {yard_place_units, 0}, {yard_place_units, 936}, 3u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {yard_place_yard, 0}, 3, -10, 4u, 2u, 3u, 0u, 0u, 514u, {yard_place_game, 0}, 999, 1, true, 17},
+    {"slot past the units", {yard_place_kind, 0}, 65537u, 0u, 0u, 0, 6, 5, 20u, {yard_place_terrain, 0}, 2, {yard_place_features, 0}, {yard_place_units, 0}, {yard_place_units, 936}, 4u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {yard_place_yard, 0}, 3, -10, 4u, 2u, 3u, 0u, 0u, 514u, {yard_place_game, 0}, 999, 1, true, 17},
+    {"claimed plot", {yard_place_kind, 0}, 65537u, 0u, 0u, 0, 6, 5, 20u, {yard_place_terrain, 0}, 2, {yard_place_features, 0}, {yard_place_units, 0}, {yard_place_units, 936}, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 4096u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {yard_place_yard, 0}, 3, -10, 4u, 2u, 3u, 0u, 0u, 257u, {yard_place_game, 0}, 999, 0, true, 0},
+    {"gate mark only", {yard_place_kind, 0}, 65537u, 0u, 0u, 0, 6, 5, 20u, {yard_place_terrain, 0}, 2, {yard_place_features, 0}, {yard_place_units, 0}, {yard_place_units, 936}, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 8192u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {yard_place_yard, 0}, 3, -10, 4u, 2u, 3u, 0u, 0u, 257u, {yard_place_game, 0}, 999, 1, true, 17},
+    {"blocking feature", {yard_place_kind, 0}, 65537u, 0u, 0u, 0, 6, 5, 20u, {yard_place_terrain, 0}, 2, {yard_place_features, 0}, {yard_place_units, 0}, {yard_place_units, 936}, 0u, 0u, 21u, 20u, 0u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {yard_place_yard, 0}, 3, -10, 4u, 2u, 3u, 0u, 0u, 8224u, {yard_place_game, 0}, 999, 0, true, 0},
+    {"feature that does not block", {yard_place_kind, 0}, 65537u, 0u, 0u, 0, 6, 5, 20u, {yard_place_terrain, 0}, 2, {yard_place_features, 0}, {yard_place_units, 0}, {yard_place_units, 936}, 0u, 0u, 21u, 20u, 1u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {yard_place_yard, 0}, 3, -10, 4u, 2u, 3u, 0u, 0u, 8224u, {yard_place_game, 0}, 999, 1, true, 17},
+    {"feature past the table", {yard_place_kind, 0}, 65537u, 0u, 0u, 0, 6, 5, 20u, {yard_place_terrain, 0}, 2, {yard_place_features, 0}, {yard_place_units, 0}, {yard_place_units, 936}, 0u, 0u, 21u, 20u, 2u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {yard_place_yard, 0}, 3, -10, 4u, 2u, 3u, 0u, 0u, 8224u, {yard_place_game, 0}, 999, 0, true, 0},
+    {"special feature word", {yard_place_kind, 0}, 65537u, 0u, 0u, 0, 6, 5, 20u, {yard_place_terrain, 0}, 2, {yard_place_features, 0}, {yard_place_units, 0}, {yard_place_units, 936}, 0u, 0u, 21u, 20u, 65532u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {yard_place_yard, 0}, 3, -10, 4u, 2u, 3u, 0u, 0u, 8224u, {yard_place_game, 0}, 999, 0, true, 0},
+    {"continuation of a blocking feature", {yard_place_kind, 0}, 65537u, 0u, 0u, 0, 6, 5, 20u, {yard_place_terrain, 0}, 2, {yard_place_features, 0}, {yard_place_units, 0}, {yard_place_units, 936}, 0u, 0u, 21u, 20u, 0u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 65534u, 0u, 1u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {yard_place_yard, 0}, 3, -10, 4u, 2u, 3u, 0u, 0u, 8192u, {yard_place_game, 0}, 999, 0, true, 0},
+    {"indestructible feature", {yard_place_kind, 0}, 65537u, 0u, 0u, 0, 6, 5, 20u, {yard_place_terrain, 0}, 2, {yard_place_features, 0}, {yard_place_units, 0}, {yard_place_units, 936}, 0u, 0u, 21u, 20u, 0u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 256u, 2, 1, 0x3f800000u, 0u, 2, 1, {yard_place_yard, 0}, 3, -10, 4u, 2u, 3u, 0u, 0u, 16448u, {yard_place_game, 0}, 999, 0, true, 0},
+    {"destructible feature", {yard_place_kind, 0}, 65537u, 0u, 0u, 0, 6, 5, 20u, {yard_place_terrain, 0}, 2, {yard_place_features, 0}, {yard_place_units, 0}, {yard_place_units, 936}, 0u, 0u, 21u, 20u, 0u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {yard_place_yard, 0}, 3, -10, 4u, 2u, 3u, 0u, 0u, 16448u, {yard_place_game, 0}, 999, 1, true, 17},
+    {"sacred site covered", {yard_place_kind, 0}, 65537u, 0u, 0u, 0, 6, 5, 20u, {yard_place_terrain, 0}, 2, {yard_place_features, 0}, {yard_place_units, 0}, {yard_place_units, 936}, 0u, 0u, 21u, 20u, 1u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 65534u, 0u, 1u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {yard_place_yard, 0}, 3, -10, 4u, 2u, 3u, 0u, 0u, 32896u, {yard_place_game, 0}, 999, 1, true, 17},
+    {"half of a sacred site", {yard_place_kind, 0}, 65537u, 0u, 0u, 0, 6, 5, 20u, {yard_place_terrain, 0}, 2, {yard_place_features, 0}, {yard_place_units, 0}, {yard_place_units, 936}, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 1u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {yard_place_yard, 0}, 3, -10, 4u, 2u, 3u, 0u, 0u, 32896u, {yard_place_game, 0}, 999, 0, true, 0},
+    {"sacred yard on plain ground", {yard_place_kind, 0}, 65537u, 0u, 0u, 0, 6, 5, 20u, {yard_place_terrain, 0}, 2, {yard_place_features, 0}, {yard_place_units, 0}, {yard_place_units, 936}, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {yard_place_yard, 0}, 3, -10, 4u, 2u, 3u, 0u, 0u, 32896u, {yard_place_game, 0}, 999, 0, true, 0},
+    {"one sacred cell of a larger site", {yard_place_kind, 0}, 65537u, 0u, 0u, 0, 6, 5, 20u, {yard_place_terrain, 0}, 2, {yard_place_features, 0}, {yard_place_units, 0}, {yard_place_units, 936}, 0u, 0u, 21u, 20u, 1u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {yard_place_yard, 0}, 3, -10, 4u, 2u, 3u, 0u, 0u, 128u, {yard_place_game, 0}, 999, 0, true, 0},
+    {"last site decides the area", {yard_place_kind, 0}, 65537u, 0u, 0u, 0, 6, 5, 20u, {yard_place_terrain, 0}, 2, {yard_place_features, 0}, {yard_place_units, 0}, {yard_place_units, 936}, 0u, 0u, 21u, 20u, 1u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 0u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x40000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {yard_place_yard, 0}, 3, -10, 4u, 2u, 3u, 0u, 0u, 32896u, {yard_place_game, 0}, 999, 1, true, 17},
+    {"slope at the limit", {yard_place_kind, 0}, 65537u, 0u, 0u, 0, 6, 5, 20u, {yard_place_terrain, 0}, 2, {yard_place_features, 0}, {yard_place_units, 0}, {yard_place_units, 936}, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 0u, 0u, 24u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {yard_place_yard, 0}, 3, -10, 4u, 2u, 3u, 0u, 0u, 2056u, {yard_place_game, 0}, 999, 1, true, 20},
+    {"slope past the limit", {yard_place_kind, 0}, 65537u, 0u, 0u, 0, 6, 5, 20u, {yard_place_terrain, 0}, 2, {yard_place_features, 0}, {yard_place_units, 0}, {yard_place_units, 936}, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 0u, 0u, 25u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {yard_place_yard, 0}, 3, -10, 4u, 2u, 3u, 0u, 0u, 2056u, {yard_place_game, 0}, 999, 0, true, 0},
+    {"depth at the limit", {yard_place_kind, 0}, 65537u, 0u, 0u, 0, 6, 5, 20u, {yard_place_terrain, 0}, 2, {yard_place_features, 0}, {yard_place_units, 0}, {yard_place_units, 936}, 0u, 0u, 18u, 17u, 65535u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {yard_place_yard, 0}, 3, -10, 4u, 2u, 3u, 0u, 0u, 2056u, {yard_place_game, 0}, 999, 1, true, 17},
+    {"depth past the limit", {yard_place_kind, 0}, 65537u, 0u, 0u, 0, 6, 5, 20u, {yard_place_terrain, 0}, 2, {yard_place_features, 0}, {yard_place_units, 0}, {yard_place_units, 936}, 0u, 0u, 18u, 16u, 65535u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {yard_place_yard, 0}, 3, -10, 4u, 2u, 3u, 0u, 0u, 2056u, {yard_place_game, 0}, 999, 0, true, 0},
+    {"waterline of a floating yard", {yard_place_kind, 0}, 65537u, 0u, 0u, 0, 6, 5, 20u, {yard_place_terrain, 0}, 2, {yard_place_features, 0}, {yard_place_units, 0}, {yard_place_units, 936}, 0u, 0u, 10u, 5u, 65535u, 0u, 0u, 0u, 0u, 0u, 17u, 5u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {yard_place_yard, 0}, 3, -10, 4u, 2u, 3u, 0u, 0u, 4112u, {yard_place_game, 0}, 999, 1, true, 17},
+    {"submerged cell above the waterline", {yard_place_kind, 0}, 65537u, 0u, 0u, 0, 6, 5, 20u, {yard_place_terrain, 0}, 2, {yard_place_features, 0}, {yard_place_units, 0}, {yard_place_units, 936}, 0u, 0u, 10u, 5u, 65535u, 0u, 0u, 0u, 0u, 0u, 18u, 5u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {yard_place_yard, 0}, 3, -10, 4u, 2u, 3u, 0u, 0u, 4112u, {yard_place_game, 0}, 999, 0, true, 0},
+    {"too shallow", {yard_place_kind, 0}, 65537u, 0u, 0u, 0, 6, 5, 20u, {yard_place_terrain, 0}, 2, {yard_place_features, 0}, {yard_place_units, 0}, {yard_place_units, 936}, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {yard_place_yard, 0}, 3, 0, 4u, 2u, 3u, 0u, 0u, 2056u, {yard_place_game, 0}, 999, 0, true, 0},
+    {"west border", {yard_place_kind, 0}, 65536u, 0u, 0u, 0, 6, 5, 20u, {yard_place_terrain, 0}, 2, {yard_place_features, 0}, {yard_place_units, 0}, {yard_place_units, 936}, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {yard_place_yard, 0}, 30, -10, 4u, 2u, 3u, 0u, 0u, 2056u, {yard_place_game, 0}, 999, 0, true, 0},
+    {"north border", {yard_place_kind, 0}, 1u, 0u, 0u, 0, 6, 5, 20u, {yard_place_terrain, 0}, 2, {yard_place_features, 0}, {yard_place_units, 0}, {yard_place_units, 936}, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {yard_place_yard, 0}, 30, -10, 4u, 2u, 3u, 0u, 0u, 2056u, {yard_place_game, 0}, 999, 0, true, 0},
+    {"east border", {yard_place_kind, 0}, 65540u, 0u, 0u, 0, 6, 5, 20u, {yard_place_terrain, 0}, 2, {yard_place_features, 0}, {yard_place_units, 0}, {yard_place_units, 936}, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {yard_place_yard, 0}, 30, -10, 4u, 2u, 3u, 0u, 0u, 2056u, {yard_place_game, 0}, 999, 0, true, 0},
+    {"south border", {yard_place_kind, 0}, 262145u, 0u, 0u, 0, 6, 5, 20u, {yard_place_terrain, 0}, 2, {yard_place_features, 0}, {yard_place_units, 0}, {yard_place_units, 936}, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {yard_place_yard, 0}, 30, -10, 4u, 2u, 3u, 0u, 0u, 2056u, {yard_place_game, 0}, 999, 0, true, 0},
+};
+// End of reference cases grrvqtmkqk.
+// clang-format on
+
+// clang-format off
+// Reference cases, generated: set rtsjrntjrs, 28 cases. Do not edit by hand.
+enum MovePlaceBuffer : int8_t { move_place_game, move_place_terrain, move_place_units, move_place_features, move_place_kind, move_place_yard };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct MovePlaceRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct MovePlaceCase {
+    const char* name{};
+    MovePlaceRef definition{};
+    uint32_t ignore{};
+    uint32_t origin{};
+    int32_t mode{};
+    int32_t moving{};
+    int32_t game_width{};
+    int32_t game_depth{};
+    uint8_t game_sea{};
+    MovePlaceRef game_plots{};
+    int32_t game_count{};
+    MovePlaceRef game_features{};
+    MovePlaceRef game_first{};
+    MovePlaceRef game_last{};
+    uint16_t terrain_ground0{};
+    uint16_t terrain_air0{};
+    uint8_t terrain_high0{};
+    uint8_t terrain_low0{};
+    uint16_t terrain_feature0{};
+    uint8_t terrain_backz0{};
+    uint8_t terrain_backx0{};
+    uint16_t terrain_marks0{};
+    uint16_t terrain_ground1{};
+    uint16_t terrain_air1{};
+    uint8_t terrain_high1{};
+    uint8_t terrain_low1{};
+    uint16_t terrain_feature1{};
+    uint8_t terrain_backz1{};
+    uint8_t terrain_backx1{};
+    uint16_t terrain_marks1{};
+    uint16_t units_slot1{};
+    uint32_t units_motion1{};
+    uint32_t units_flags1{};
+    uint16_t units_slot2{};
+    uint32_t units_motion2{};
+    uint32_t units_flags2{};
+    uint16_t units_slot3{};
+    uint32_t units_motion3{};
+    uint32_t units_flags3{};
+    int16_t features_wide0{};
+    int16_t features_tall0{};
+    /// Bit pattern.
+    uint32_t features_sacred0{};
+    uint32_t features_bits0{};
+    int16_t features_wide1{};
+    int16_t features_tall1{};
+    /// Bit pattern.
+    uint32_t features_sacred1{};
+    uint32_t features_bits1{};
+    int16_t kind_columns{};
+    int16_t kind_rows{};
+    MovePlaceRef kind_mask{};
+    int16_t kind_deep{};
+    int16_t kind_shallow{};
+    uint8_t kind_slope{};
+    uint8_t kind_wet_slope{};
+    uint8_t kind_line{};
+    uint8_t kind_mobile{};
+    uint32_t kind_traits{};
+    uint32_t yard_cells{};
+    MovePlaceRef game_ptr{};
+    int32_t accepted{};
+    int32_t result{};
+    bool accepted_written{};
+    int32_t accepted_after{};
+};
+inline constexpr MovePlaceCase move_place_cases[] = {
+    {"mobile on open ground", {move_place_kind, 0}, 0u, 65537u, 1, 0, 6, 5, 20u, {move_place_terrain, 0}, 2, {move_place_features, 0}, {move_place_units, 0}, {move_place_units, 936}, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {move_place_yard, 0}, 3, -10, 4u, 2u, 3u, 1u, 0u, 2056u, {move_place_game, 0}, 999, 1, false, 0},
+    {"mode 0 skips the cells", {move_place_kind, 0}, 0u, 65537u, 0, 0, 6, 5, 20u, {move_place_terrain, 0}, 2, {move_place_features, 0}, {move_place_units, 0}, {move_place_units, 936}, 0u, 0u, 21u, 20u, 0u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {move_place_yard, 0}, 3, -10, 4u, 2u, 3u, 1u, 0u, 2056u, {move_place_game, 0}, 999, 1, false, 0},
+    {"mode 2 on the map", {move_place_kind, 0}, 0u, 65537u, 2, 0, 6, 5, 20u, {move_place_terrain, 0}, 2, {move_place_features, 0}, {move_place_units, 0}, {move_place_units, 936}, 0u, 0u, 21u, 20u, 0u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {move_place_yard, 0}, 3, -10, 4u, 2u, 3u, 1u, 0u, 2056u, {move_place_game, 0}, 999, 1, false, 0},
+    {"mode 2 off the map", {move_place_kind, 0}, 0u, 131071u, 2, 0, 6, 5, 20u, {move_place_terrain, 0}, 2, {move_place_features, 0}, {move_place_units, 0}, {move_place_units, 936}, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {move_place_yard, 0}, 3, -10, 4u, 2u, 3u, 1u, 0u, 2056u, {move_place_game, 0}, 999, 1, false, 0},
+    {"mode 1 off the map", {move_place_kind, 0}, 0u, 131071u, 1, 0, 6, 5, 20u, {move_place_terrain, 0}, 2, {move_place_features, 0}, {move_place_units, 0}, {move_place_units, 936}, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 0u, 2, 1, 0x3f800000u, 0u, 2, 1, {move_place_yard, 0}, 30, -10, 4u, 2u, 3u, 1u, 0u, 2056u, {move_place_game, 0}, 999, 0, false, 0},
+    {"first column and row", {move_place_kind, 0}, 0u, 0u, 1, 0, 6, 5, 20u, {move_place_terrain, 0}, 2, {move_place_features, 0}, {move_place_units, 0}, {move_place_units, 936}, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 0u, 2, 1, 0x3f800000u, 0u, 2, 1, {move_place_yard, 0}, 30, -10, 4u, 2u, 3u, 1u, 0u, 2056u, {move_place_game, 0}, 999, 1, false, 0},
+    {"east border", {move_place_kind, 0}, 0u, 65540u, 1, 0, 6, 5, 20u, {move_place_terrain, 0}, 2, {move_place_features, 0}, {move_place_units, 0}, {move_place_units, 936}, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 0u, 2, 1, 0x3f800000u, 0u, 2, 1, {move_place_yard, 0}, 30, -10, 4u, 2u, 3u, 1u, 0u, 2056u, {move_place_game, 0}, 999, 0, false, 0},
+    {"south border", {move_place_kind, 0}, 0u, 262145u, 1, 0, 6, 5, 20u, {move_place_terrain, 0}, 2, {move_place_features, 0}, {move_place_units, 0}, {move_place_units, 936}, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 0u, 2, 1, 0x3f800000u, 0u, 2, 1, {move_place_yard, 0}, 30, -10, 4u, 2u, 3u, 1u, 0u, 2056u, {move_place_game, 0}, 999, 0, false, 0},
+    {"blocking feature", {move_place_kind, 0}, 0u, 65537u, 1, 0, 6, 5, 20u, {move_place_terrain, 0}, 2, {move_place_features, 0}, {move_place_units, 0}, {move_place_units, 936}, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 0u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {move_place_yard, 0}, 3, -10, 4u, 2u, 3u, 1u, 0u, 2056u, {move_place_game, 0}, 999, 0, false, 0},
+    {"allowed slot", {move_place_kind, 0}, 1u, 65537u, 1, 0, 6, 5, 20u, {move_place_terrain, 0}, 2, {move_place_features, 0}, {move_place_units, 0}, {move_place_units, 936}, 1u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {move_place_yard, 0}, 3, -10, 4u, 2u, 3u, 1u, 0u, 2056u, {move_place_game, 0}, 999, 1, false, 0},
+    {"another slot", {move_place_kind, 0}, 2u, 65537u, 1, 0, 6, 5, 20u, {move_place_terrain, 0}, 2, {move_place_features, 0}, {move_place_units, 0}, {move_place_units, 936}, 1u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {move_place_yard, 0}, 3, -10, 4u, 2u, 3u, 1u, 0u, 2056u, {move_place_game, 0}, 999, 0, false, 0},
+    {"moving occupant may move", {move_place_kind, 0}, 0u, 65537u, 1, 1, 6, 5, 20u, {move_place_terrain, 0}, 2, {move_place_features, 0}, {move_place_units, 0}, {move_place_units, 936}, 2u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {move_place_yard, 0}, 3, -10, 4u, 2u, 3u, 1u, 0u, 2056u, {move_place_game, 0}, 999, 1, false, 0},
+    {"moving occupant may not move", {move_place_kind, 0}, 0u, 65537u, 1, 0, 6, 5, 20u, {move_place_terrain, 0}, 2, {move_place_features, 0}, {move_place_units, 0}, {move_place_units, 936}, 2u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {move_place_yard, 0}, 3, -10, 4u, 2u, 3u, 1u, 0u, 2056u, {move_place_game, 0}, 999, 0, false, 0},
+    {"still occupant asked to move", {move_place_kind, 0}, 0u, 65537u, 1, 1, 6, 5, 20u, {move_place_terrain, 0}, 2, {move_place_features, 0}, {move_place_units, 0}, {move_place_units, 936}, 1u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {move_place_yard, 0}, 3, -10, 4u, 2u, 3u, 1u, 0u, 2056u, {move_place_game, 0}, 999, 0, false, 0},
+    {"dead occupant", {move_place_kind, 0}, 0u, 65537u, 1, 0, 6, 5, 20u, {move_place_terrain, 0}, 2, {move_place_features, 0}, {move_place_units, 0}, {move_place_units, 936}, 3u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {move_place_yard, 0}, 3, -10, 4u, 2u, 3u, 1u, 0u, 2056u, {move_place_game, 0}, 999, 1, false, 0},
+    {"dry slope at the limit", {move_place_kind, 0}, 0u, 65537u, 1, 0, 6, 5, 20u, {move_place_terrain, 0}, 2, {move_place_features, 0}, {move_place_units, 0}, {move_place_units, 936}, 0u, 0u, 24u, 20u, 65535u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {move_place_yard, 0}, 3, -10, 4u, 2u, 3u, 1u, 0u, 2056u, {move_place_game, 0}, 999, 1, false, 0},
+    {"dry slope past the limit", {move_place_kind, 0}, 0u, 65537u, 1, 0, 6, 5, 20u, {move_place_terrain, 0}, 2, {move_place_features, 0}, {move_place_units, 0}, {move_place_units, 936}, 0u, 0u, 25u, 20u, 65535u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {move_place_yard, 0}, 3, -10, 4u, 2u, 3u, 1u, 0u, 2056u, {move_place_game, 0}, 999, 0, false, 0},
+    {"wet slope at the limit", {move_place_kind, 0}, 0u, 65537u, 1, 0, 6, 5, 20u, {move_place_terrain, 0}, 2, {move_place_features, 0}, {move_place_units, 0}, {move_place_units, 936}, 0u, 0u, 21u, 19u, 65535u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {move_place_yard, 0}, 3, -10, 4u, 2u, 3u, 1u, 0u, 2056u, {move_place_game, 0}, 999, 1, false, 0},
+    {"wet slope past the limit", {move_place_kind, 0}, 0u, 65537u, 1, 0, 6, 5, 20u, {move_place_terrain, 0}, 2, {move_place_features, 0}, {move_place_units, 0}, {move_place_units, 936}, 0u, 0u, 22u, 19u, 65535u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {move_place_yard, 0}, 3, -10, 4u, 2u, 3u, 1u, 0u, 2056u, {move_place_game, 0}, 999, 0, false, 0},
+    {"wet slope larger than the dry one", {move_place_kind, 0}, 0u, 65537u, 1, 0, 6, 5, 20u, {move_place_terrain, 0}, 2, {move_place_features, 0}, {move_place_units, 0}, {move_place_units, 936}, 0u, 0u, 24u, 19u, 65535u, 0u, 0u, 0u, 0u, 0u, 20u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {move_place_yard, 0}, 3, -10, 1u, 5u, 3u, 1u, 0u, 2056u, {move_place_game, 0}, 999, 1, false, 0},
+    {"depth past the limit", {move_place_kind, 0}, 0u, 65537u, 1, 0, 6, 5, 20u, {move_place_terrain, 0}, 2, {move_place_features, 0}, {move_place_units, 0}, {move_place_units, 936}, 0u, 0u, 17u, 16u, 65535u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {move_place_yard, 0}, 3, -10, 4u, 2u, 3u, 1u, 0u, 2056u, {move_place_game, 0}, 999, 0, false, 0},
+    {"too shallow", {move_place_kind, 0}, 0u, 65537u, 1, 0, 6, 5, 20u, {move_place_terrain, 0}, 2, {move_place_features, 0}, {move_place_units, 0}, {move_place_units, 936}, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {move_place_yard, 0}, 3, 0, 4u, 2u, 3u, 1u, 0u, 2056u, {move_place_game, 0}, 999, 0, false, 0},
+    {"building accepted", {move_place_kind, 0}, 0u, 65537u, 1, 0, 6, 5, 20u, {move_place_terrain, 0}, 2, {move_place_features, 0}, {move_place_units, 0}, {move_place_units, 936}, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {move_place_yard, 0}, 3, -10, 4u, 2u, 3u, 0u, 0u, 2056u, {move_place_game, 0}, 999, 1, true, 20},
+    {"building ignores the allowed slot", {move_place_kind, 0}, 1u, 65537u, 1, 0, 6, 5, 20u, {move_place_terrain, 0}, 2, {move_place_features, 0}, {move_place_units, 0}, {move_place_units, 936}, 1u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {move_place_yard, 0}, 3, -10, 4u, 2u, 3u, 0u, 0u, 514u, {move_place_game, 0}, 999, 0, true, 0},
+    {"building over a unit that may move", {move_place_kind, 0}, 0u, 65537u, 1, 1, 6, 5, 20u, {move_place_terrain, 0}, 2, {move_place_features, 0}, {move_place_units, 0}, {move_place_units, 936}, 2u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {move_place_yard, 0}, 3, -10, 4u, 2u, 3u, 0u, 0u, 514u, {move_place_game, 0}, 999, 1, true, 17},
+    {"building refused", {move_place_kind, 0}, 0u, 65537u, 1, 0, 6, 5, 20u, {move_place_terrain, 0}, 2, {move_place_features, 0}, {move_place_units, 0}, {move_place_units, 936}, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 0u, 0u, 25u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {move_place_yard, 0}, 3, -10, 4u, 2u, 3u, 0u, 0u, 2056u, {move_place_game, 0}, 999, 0, true, 0},
+    {"building at the first column", {move_place_kind, 0}, 0u, 65536u, 1, 0, 6, 5, 20u, {move_place_terrain, 0}, 2, {move_place_features, 0}, {move_place_units, 0}, {move_place_units, 936}, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {move_place_yard, 0}, 30, -10, 4u, 2u, 3u, 0u, 0u, 2056u, {move_place_game, 0}, 999, 0, true, 0},
+    {"building off the map in mode 2", {move_place_kind, 0}, 0u, 131071u, 2, 0, 6, 5, 20u, {move_place_terrain, 0}, 2, {move_place_features, 0}, {move_place_units, 0}, {move_place_units, 936}, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 0u, 0u, 21u, 20u, 65535u, 0u, 0u, 0u, 1u, 0u, 16777216u, 2u, 1u, 16777216u, 3u, 0u, 0u, 1, 1, 0x00000000u, 32u, 2, 1, 0x3f800000u, 0u, 2, 1, {move_place_yard, 0}, 3, -10, 4u, 2u, 3u, 0u, 0u, 2056u, {move_place_game, 0}, 999, 1, false, 0},
+};
+// End of reference cases rtsjrntjrs.
+// clang-format on
+
+/// Lays out the map, units, features and definition of a recorded placement.
+template <class Case>
+void place(TestWorld& test, const Case& c) {
+    test.resize_map(c.game_width, c.game_depth);
+    test.game->sea_level = c.game_sea;
+    test.game->feature_def_count = c.game_count;
+    test.at(1, 1) = MapPlot{
+        .ground_unit = c.terrain_ground0,
+        .air_unit = c.terrain_air0,
+        .high_height = c.terrain_high0,
+        .low_height = c.terrain_low0,
+        .feature = c.terrain_feature0,
+        .back_z = c.terrain_backz0,
+        .back_x = c.terrain_backx0,
+        .marks = c.terrain_marks0
+    };
+    test.at(2, 1) = MapPlot{
+        .ground_unit = c.terrain_ground1,
+        .air_unit = c.terrain_air1,
+        .high_height = c.terrain_high1,
+        .low_height = c.terrain_low1,
+        .feature = c.terrain_feature1,
+        .back_z = c.terrain_backz1,
+        .back_x = c.terrain_backx1,
+        .marks = c.terrain_marks1
+    };
+    test.units.resize(4);
+    const auto unit = [&](std::size_t index, uint16_t slot, uint32_t motion, uint32_t flags) {
+        test.units[index].slot_index = slot;
+        test.units[index].motion = motion;
+        test.units[index].flags = flags;
+    };
+    unit(1, c.units_slot1, c.units_motion1, c.units_flags1);
+    unit(2, c.units_slot2, c.units_motion2, c.units_flags2);
+    unit(3, c.units_slot3, c.units_motion3, c.units_flags3);
+    test.features.resize(2);
+    test.features[0].footprint_x = c.features_wide0;
+    test.features[0].footprint_z = c.features_tall0;
+    test.features[0].sacred_site = std::bit_cast<float>(c.features_sacred0);
+    test.features[0].flags = c.features_bits0;
+    test.features[1].footprint_x = c.features_wide1;
+    test.features[1].footprint_z = c.features_tall1;
+    test.features[1].sacred_site = std::bit_cast<float>(c.features_sacred1);
+    test.features[1].flags = c.features_bits1;
+    test.defs.resize(1);
+    KingdomsUnitDef& def = test.defs[0];
+    def.footprint_x = c.kind_columns;
+    def.footprint_z = c.kind_rows;
+    def.max_water_depth = c.kind_deep;
+    def.min_water_depth = c.kind_shallow;
+    def.max_slope = c.kind_slope;
+    def.max_water_slope = c.kind_wet_slope;
+    def.waterline = c.kind_line;
+    def.bmcode = c.kind_mobile;
+    def.trait_flags = c.kind_traits;
+    test.yard = {static_cast<uint8_t>(c.yard_cells), static_cast<uint8_t>(c.yard_cells >> 8)};
+    test.bind();
+}
+
+template <class Case>
+void expect_place(const Case& c, int32_t result, int32_t height) {
+    const int32_t expected = c.accepted_written ? c.accepted_after : c.accepted;
+    if (result != c.result || height != expected)
+        std::fprintf(stderr, "%s: result %d height %d\n", c.name, result, height);
+    OA_CHECK(result == c.result);
+    OA_CHECK(height == expected);
+}
+
+void check_recorded_places() {
+    for (const YardPlaceCase& c : yard_place_cases) {
+        TestWorld test;
+        place(test, c);
+        int32_t height = c.accepted;
+        const int32_t result = map_test_yard_cells(
+            test.defs[0],
+            test.yard.data(),
+            c.origin,
+            static_cast<uint16_t>(c.ignore),
+            nullptr,
+            nullptr,
+            false,
+            c.moving,
+            height,
+            test.world,
+            test.hooks
+        );
+        expect_place(c, result, height);
+    }
+    for (const MovePlaceCase& c : move_place_cases) {
+        TestWorld test;
+        place(test, c);
+        int32_t height = c.accepted;
+        const int32_t result = map_test_move_cells(
+            test.defs[0],
+            test.yard.data(),
+            static_cast<uint16_t>(c.ignore),
+            c.origin,
+            c.mode,
+            c.moving,
+            height,
+            test.world,
+            test.hooks
+        );
+        expect_place(c, result, height);
+    }
+}
+
 void check_footprint_visit() {
     TestWorld buckets;
     buckets.resize_map(16, 4);
@@ -9265,11 +9597,87 @@ void check_missing_tables() {
     );
 }
 
+/// The records a placement needs, in the order it asks for them.
+void check_placement_stops() {
+    TestWorld test;
+    test.resize_map(16, 16);
+    test.defs.resize(1);
+    KingdomsUnitDef& def = test.defs[0];
+    def.footprint_x = 1;
+    def.footprint_z = 1;
+    def.max_slope = 255;
+    test.yard.assign(1, 0x20);
+    test.sight.assign(64, 0);
+    test.bind();
+    KingdomsPlayer seat{};
+    seat.los_pitch = 8;
+    seat.los_rows = 8;
+    const uint8_t* yard = nullptr;
+    const KingdomsPlayer* viewer = &seat;
+    bool uses_bytes = false;
+    uint32_t cell = 0x00080008u;
+    int32_t height = 9;
+    const auto yard_test = [&] {
+        return map_test_yard_cells(
+            def, yard, cell, 0, viewer, nullptr, uses_bytes, 0, height, test.world, test.hooks
+        );
+    };
+    const auto stop = [&] { static_cast<void>(yard_test()); };
+    const auto base = [&] {
+        static_cast<void>(map_footprint_base_height(def, yard, cell, test.world));
+    };
+    const auto move = [&] {
+        static_cast<void>(
+            map_test_move_cells(def, yard, 0, cell, 1, 0, height, test.world, test.hooks)
+        );
+    };
+    // Unseen ground is refused before the yard is read.
+    OA_CHECK(yard_test() == 0 && height == 0);
+    test.world.sight_words = nullptr;
+    expect_abort(stop, "not implemented: sight_words\n");
+    test.sight.assign(64, 1);
+    test.bind();
+    expect_abort(stop, "not implemented: yard\n");
+    uses_bytes = true;
+    expect_abort(stop, "not implemented: los_bytes\n");
+    viewer = nullptr;
+    test.world.plots = nullptr;
+    expect_abort(stop, "not implemented: yard\n");
+    expect_abort(base, "not implemented: yard\n");
+    expect_abort(move, "not implemented: yard\n");
+    yard = test.yard.data();
+    expect_abort(stop, "not implemented: plots\n");
+    expect_abort(base, "not implemented: plots\n");
+    def.bmcode = 1;
+    expect_abort(move, "not implemented: plots\n");
+    // Off the map nothing is read.
+    cell = 0;
+    yard = nullptr;
+    OA_CHECK(yard_test() == 0);
+    OA_CHECK(map_footprint_base_height(def, yard, cell, test.world) == 0);
+    cell = 0x00080008u;
+    yard = test.yard.data();
+    test.bind();
+    test.game->feature_def_count = 1;
+    test.at(8, 8).feature = 0;
+    expect_abort(stop, "not implemented: feature_defs\n");
+    expect_abort(move, "not implemented: feature_defs\n");
+    test.at(8, 8).feature = 0xfffe;
+    test.at(8, 8).back_z = 9;
+    expect_abort(stop, "not implemented: feature_anchor\n");
+    expect_abort(move, "not implemented: feature_anchor\n");
+    test.world.game = nullptr;
+    expect_abort(stop, "not implemented: match\n");
+    expect_abort(base, "not implemented: match\n");
+    expect_abort(move, "not implemented: match\n");
+}
+
 #endif
 
 void check_limits() {
     OA_CHECK(footprint_not_implemented().empty());
 #ifndef _WIN32
+    check_placement_stops();
     check_missing_tables();
     expect_abort(abort_window, "not implemented: cell_window\n");
     expect_abort(abort_phase, "not implemented: spray phase -1\n");
@@ -9296,6 +9704,7 @@ int main() {
     check_build_search();
     check_move_and_yard();
     check_sacred();
+    check_recorded_places();
     check_footprint_visit();
     check_plot_heights();
     check_refresh();

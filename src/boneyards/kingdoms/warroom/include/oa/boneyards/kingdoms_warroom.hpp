@@ -13,6 +13,7 @@
 #include "oa/boneyards/kingdoms_ui_screens_by_battles.hpp"
 #include "oa/boneyards/kingdoms_ui_screens_by_gatherings.hpp"
 #include "oa/boneyards/kingdoms_ui_screens_by_houses.hpp"
+#include "oa/boneyards/kingdoms_ui_screens_by_nni.hpp"
 #include "oa/boneyards/kingdoms_ui_screens_by_profile.hpp"
 #include "oa/boneyards/kingdoms_ui_screens_by_meta.hpp"
 #include "oa/boneyards/kingdoms_ui_screens_by_shell.hpp"
@@ -178,6 +179,7 @@ class WarRoomSession {
     /// until the dossier comes, then the War Room console, under the battles,
     /// the gathering dialogues, the houses and the profiles that open over it.
     /// In the Crusades it is their map, under the pages about its territories.
+    /// The news and the online help stand in place of either.
     ///
     /// @return the one dialogue of the session
     [[nodiscard]] oa::kingdoms::ui::screens_multiplayer::WarRoomDialogue& dialogue() noexcept;
@@ -266,6 +268,20 @@ class WarRoomSession {
     ///     the territory selected
     /// @param on_battles true to open it on the battles
     void reopen_console(bool crusades, bool on_battles = false);
+    /// Opens the news or the online help in place of the War Room console, or
+    /// over the map of Darien, which stays underneath.
+    ///
+    /// @param kind which one
+    void open_contents(kingdoms_ui_screens_by_nni::ContentsKind kind);
+    /// Opens the console of pages a button led to, does what the one open asks
+    /// and prints the list and the page it shows.
+    ///
+    /// @return true when the player asked for the map of Darien
+    bool pump_contents();
+    /// Shows a system alert over the console showing.
+    ///
+    /// @param alert the alert
+    void on_alert(const oa::boneyards::AlertReport& alert);
     /// Tells of the Crusades in the console's message box, once for a player
     /// whose settings can remember it.
     void tell_of_crusades();
@@ -306,7 +322,7 @@ class WarRoomSession {
     ///
     /// @param answer territory answer; ignored when null or not loaded
     void on_territory_answer(const oa::boneyards::TerritoryAnswer* answer);
-    /// Hands a finished replay download to the movie viewer.
+    /// Hands a finished download to the movie viewer and the console of pages.
     ///
     /// @param url address fetched
     /// @param path file it was saved to
@@ -361,6 +377,12 @@ class WarRoomSession {
     /// The house screens over those, which the Crusades' war room opens.
     FrontDialogue house_front_{houses_, gathering_front_};
     FrontDialogue front_{profiles_, house_front_};
+    kingdoms_ui_screens_by_nni::ContentsConsole contents_{};
+    /// The profile being edited over the news, whose page stays drawn.
+    FrontDialogue contents_front_{profiles_, contents_, FrontDialogue::Pictures::both};
+    bool editing_profile_{};      ///< it was opened from there
+    std::string contents_list_{}; ///< the list of headlines last printed
+    std::string contents_page_{}; ///< the page last printed
     /// The update and login consoles, before any of the others.
     kingdoms_ui_screens_by_shell::ShellDialogue shell_{};
     FrontDialogue shell_front_{shell_, front_};

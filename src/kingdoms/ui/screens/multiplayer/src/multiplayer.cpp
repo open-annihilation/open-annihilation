@@ -122,6 +122,9 @@ constexpr OnlineScreen session_screens[] = {
     {"bymetawargatheringwindow", "bymetawargatheringwindow"},
     {"bymetawarbattleswindow", "bymetawarbattleswindow"},
     {"bymetawarfinderwindow", "bymetawarfinderwindow"},
+    {"bynniconsole", "bynniconsole"},
+    {"byhelpconsole", "byhelpconsole"},
+    {"byladdersearchdialogue", "byladdersearchdialogue"},
     {"byhouseconsole_honor", "byhouseconsole_honor"},
     {"byhouseconsole_terror", "byhouseconsole_terror"},
     {"byhousenonmember", "byhousenonmember"},
@@ -2265,7 +2268,8 @@ Action Screens::pointer(int x, int y, bool down, bool secondary) {
     }
     auto* shown = s.on_dialogue() ? s.dialogue() : nullptr;
     if (down) {
-        if (shown && hit == absent) {
+        // A plain window is no button either; a page drawn over one has its links there.
+        if (shown && (hit == absent || controls()[hit].kind == Kind::panel)) {
             if (secondary)
                 s.last_off.reset();
             if (!secondary && s.pressed_off_again(x, y))

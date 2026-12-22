@@ -3,6 +3,7 @@
 
 # Shared interface translation table and YardMap/footprint helpers used by both games.
 add_library(oa-data-defs-shared
+  src/flag_keys.cpp
   src/translation_table.cpp
   src/yard_map.cpp)
 add_library(oa::data::defs_shared ALIAS oa-data-defs-shared)

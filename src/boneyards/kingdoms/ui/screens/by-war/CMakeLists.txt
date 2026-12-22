@@ -11,7 +11,7 @@ target_include_directories(oa-boneyards-kingdoms-ui-screens-by-war PUBLIC includ
 target_link_libraries(oa-boneyards-kingdoms-ui-screens-by-war
   PUBLIC oa-boneyards-screens oa-boneyards-kingdoms-ui-screens-by-battles
     oa-boneyards-kingdoms-ui-screens-by-gatherings oa-boneyards-kingdoms-ui-screens-by-houses
-    oa-boneyards-kingdoms-ui-screens-by-profile oa-kingdoms-ui-screens-multiplayer-dialogue
+    oa-boneyards-kingdoms-ui-screens-by-nni oa-boneyards-kingdoms-ui-screens-by-profile oa-kingdoms-ui-screens-multiplayer-dialogue
   PRIVATE oa-kingdoms-ui-gui oa-formats-gui oa-options)
 target_compile_features(oa-boneyards-kingdoms-ui-screens-by-war PUBLIC cxx_std_20)
 

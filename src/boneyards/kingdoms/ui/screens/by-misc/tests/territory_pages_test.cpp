@@ -161,6 +161,7 @@ void check_pages() {
         OA_CHECK(request.file == known.file && request.heading == known.heading);
         OA_CHECK(same(request.fields, territory_fields(territory)));
         OA_CHECK(request.complete == add_map_briefing);
+        OA_CHECK(request.pictures == fill_page_picture);
     }
 }
 

@@ -69,7 +69,7 @@ then {[Rover<S:command=battle_info><U:area_id=2123><S:game_id=0c0ffee0d15ea511><
 # The Crusades service answers each request in turn: the entry, the
 # overview it asks for, Overview, Details (history, status, map and
 # reconnaissance), two territories chosen on the map, every control once (Details and Overview
-# again, and a territory chosen by four of the map's panels), the
+# again, and a territory chosen by five of the map's panels), the
 # leave, a second entry and its overview, the leave, a third entry and its
 # overview, and the last leave. Each entry names the war "second". The first
 # gives Estoril to Honor: one letter for each territory, X for no news.
@@ -92,6 +92,7 @@ crusades_reply {[Rover<S:command=terr_status>]}
 crusades_reply {[Rover<S:command=metagame_mapinfo>]}
 crusades_reply {[Rover<S:command=terr_recon>]}
 crusades_reply {[Rover<S:command=metagame_overview>]}
+crusades_reply {[Rover<S:command=terr_status>]}
 crusades_reply {[Rover<S:command=terr_status>]}
 crusades_reply {[Rover<S:command=terr_status>]}
 crusades_reply {[Rover<S:command=terr_status>]}

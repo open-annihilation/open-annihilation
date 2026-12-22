@@ -9,13 +9,16 @@
 #include "oa/formats/tsf.hpp"
 #include "oa/kingdoms/present/core/render_core_06.hpp"
 #include "oa/kingdoms/present/core/render_core_19.hpp"
+#include "oa/platform/files.hpp"
 #include "oa/platform/fonts.hpp"
 
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <iostream>
+#include <iterator>
 #include <sstream>
 #include <string_view>
 #include <utility>
@@ -183,6 +186,8 @@ constexpr std::size_t kFieldCapacity = 0x400;
 /// The fields of a profile the pages name.
 constexpr const char* kPageFields[] = {
     "LOGINNAME",
+    "LOGIN_NAME",
+    "TITLE",
     "VISITCOUNT",
     "BONETIME",
     "PAGEIGNORE",
@@ -325,32 +330,32 @@ void draw_listed_picture(
         draw_file(files, pictures[static_cast<std::size_t>(index)], samples, width, height);
 }
 
-html::Environment
-page_environment(const oa::AssetStore& files, html::ServiceFonts* fonts, bool draws_ranks) {
+html::Environment page_environment(GamePictureSource& source, html::ServiceFonts* fonts) {
     html::Environment env{};
     if (fonts != nullptr)
         env.text = html::service_text_backend(fonts);
-    env.files = {context_of(files), read_file};
+    env.files = {context_of(*source.files), read_file};
     env.default_face = kPageFace;
     env.pictures = {.max_side = kLongestSide, .by_extension = true, .game_render = true};
     env.gif.read = read_gif;
     env.missing.fail = [](void*, const char* extension) {
         std::cerr << "error: a page names a picture of an unknown kind: " << extension << '\n';
     };
-    if (draws_ranks)
-        env.game_images = {
-            context_of(files),
-            [](void* user,
-               const char* kind,
-               uint16_t* samples,
-               int32_t width,
-               int32_t height,
-               const char* param) {
-                draw_rank(
-                    *static_cast<const oa::AssetStore*>(user), kind, param, samples, width, height
-                );
-            }
-        };
+    env.game_images = {
+        &source,
+        [](void* user,
+           const char* kind,
+           uint16_t* samples,
+           int32_t width,
+           int32_t height,
+           const char* param) {
+            const auto& pictures = *static_cast<const GamePictureSource*>(user);
+            if (pictures.draw != nullptr)
+                pictures.draw(*pictures.files, kind, param, samples, width, height);
+            else
+                draw_rank(*pictures.files, kind, param, samples, width, height);
+        }
+    };
     return env;
 }
 
@@ -373,8 +378,8 @@ void ProfilePage::open_fonts() {
 
 void ProfilePage::load(const oa::AssetStore& files, const PageFields& fields) {
     open_fonts();
-    std::string markup = kWaitingPage;
-    if (std::vector<uint8_t> bytes; read_file(context_of(files), file_.c_str(), &bytes))
+    std::string markup = text_.value_or(kWaitingPage);
+    if (std::vector<uint8_t> bytes; !text_ && read_file(context_of(files), file_.c_str(), &bytes))
         markup.assign(bytes.begin(), bytes.end());
     void* lookup = context_of(fields);
     std::size_t size = 0;
@@ -387,12 +392,53 @@ void ProfilePage::load(const oa::AssetStore& files, const PageFields& fields) {
 
     position_ = hidden_rows_ = 0;
     document_ = {};
+    source_.files = &files;
+    source_.draw = picture_draw_;
     if (library_ != nullptr) {
-        html::document_init(document_, page_environment(files, &fonts_, draws_ranks_));
+        html::document_init(document_, page_environment(source_, &fonts_));
         html::document_set_width(document_, view_.columns);
-        if (html::document_load(document_, page) && html::document_paint(document_))
-            hidden_rows_ = std::max(0, html::document_height(document_) - view_.rows);
+        if (html::document_load(document_, page))
+            (void)draw();
     }
+    copy_visible();
+}
+
+bool ProfilePage::draw() {
+    if (!html::document_paint(document_))
+        return false;
+    hidden_rows_ = std::max(0, html::document_height(document_) - view_.rows);
+    return true;
+}
+
+std::string ProfilePage::link_at(int32_t x, int32_t y) {
+    const char* address = html::document_link_at(document_, x, y + hidden_rows_ - rows_below());
+    return address != nullptr ? address : "";
+}
+
+std::vector<std::string> ProfilePage::missing_pictures() const {
+    std::vector<const char*> names;
+    (void)html::document_pending_images(document_, &names);
+    return {names.begin(), names.end()};
+}
+
+void ProfilePage::take_picture(const std::string& name, const std::string& path) {
+    // The page's reader finds installed files alone. This one gives the file
+    // that was fetched, whatever it is asked for, while the picture is read.
+    const auto installed = document_.env.files;
+    document_.env.files = {
+        context_of(path), [](void* user, const char*, std::vector<uint8_t>* out) {
+            const auto& file = *static_cast<const std::string*>(user);
+            std::ifstream in(oa::platform::path_from_utf8(file), std::ios::binary);
+            if (!in)
+                return false;
+            out->assign(std::istreambuf_iterator<char>(in), {});
+            return true;
+        }
+    };
+    html::document_reload_image(document_, name.c_str(), name.c_str());
+    document_.env.files = installed;
+    if (draw())
+        position_ = std::min(position_, last());
     copy_visible();
 }
 
@@ -408,6 +454,12 @@ void ProfilePage::scroll_to(int32_t position) {
     copy_visible();
 }
 
+int32_t ProfilePage::rows_below() const noexcept {
+    // The slider counts up from the bottom, and a page just loaded is at
+    // its very top even when its range is not a whole number of steps.
+    return position_ == 0 ? hidden_rows_ : (last() - position_) * kRowsPerStep;
+}
+
 void ProfilePage::copy_visible() {
     const auto samples = [](int32_t columns) {
         return static_cast<std::size_t>(columns) * html::k_keyed_page_rows;
@@ -415,14 +467,10 @@ void ProfilePage::copy_visible() {
     left_.assign(samples(kLeftColumns), html::k_canvas_clear_16);
     right_.assign(samples(kRightColumns), html::k_canvas_clear_16);
     if (const auto* surface = html::document_surface_16(document_)) {
-        // The slider counts up from the bottom, and a page just loaded is at
-        // its very top even when its range is not a whole number of steps.
-        const int32_t from_bottom =
-            position_ == 0 ? hidden_rows_ : (last() - position_) * kRowsPerStep;
         html::html_copy_keyed_picture_pages(
             *surface,
             hidden_rows_,
-            from_bottom,
+            rows_below(),
             view_.rows,
             left_.data(),
             kLeftColumns,

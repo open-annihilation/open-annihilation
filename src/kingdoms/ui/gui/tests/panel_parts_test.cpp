@@ -217,6 +217,34 @@ void check_faces() {
     OA_CHECK(!panel::set_face(root, "Okay", 0) && !panel::set_face(root, "Absent", 1));
 }
 
+/// The Back button turns through its frames 3 to 21, one every 33 ms, while an
+/// answer is awaited, and then shows the picture it was loaded with again.
+void check_way_out() {
+    constexpr int resting = 1, first = 3, last = 21, frame_ms = 33;
+    Widget root;
+    root.children.push_back(control(Kind::button, "Back", 0, 57));
+    root.children[0].frames.resize(3);
+    int& picture = root.children[0].frames[raised].frame;
+    picture = resting;
+    panel::WayOut way_out;
+    way_out.opened(root);
+    OA_CHECK(!way_out.show(root, false, 0) && picture == resting);
+    for (int frame = first; frame <= last; ++frame) {
+        const auto clock = static_cast<unsigned>((frame - first) * frame_ms);
+        OA_CHECK(way_out.show(root, true, clock) && picture == frame);
+        OA_CHECK(!way_out.show(root, true, clock + frame_ms - 1));
+    }
+    OA_CHECK(way_out.show(root, true, (last - first + 1) * frame_ms) && picture == first);
+    OA_CHECK(way_out.show(root, false, 700) && picture == resting);
+
+    // A panel without the button, or without its picture, is left alone.
+    root.children[0].frames.clear();
+    way_out.opened(root);
+    OA_CHECK(!way_out.show(root, true, 0));
+    Widget other = panel_with_slider();
+    OA_CHECK(!way_out.show(other, true, 0));
+}
+
 /// Reference 0 names nothing, a text has a byte before it and a zero after it, and every byte
 /// can be used.
 void check_records() {
@@ -691,6 +719,7 @@ int main() {
     check_radio();
     check_point();
     check_faces();
+    check_way_out();
     check_records();
     check_slider_lookup();
     check_placing();

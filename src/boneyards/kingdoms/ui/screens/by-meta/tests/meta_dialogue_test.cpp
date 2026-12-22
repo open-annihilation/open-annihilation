@@ -230,10 +230,17 @@ void check_buttons(const oa::AssetStore& files) {
     OA_CHECK(actions.kinds == contested);
     OA_CHECK((std::exchange(actions.pages, {}) == Pages{{0, by::TerritoryPage::contested, 0}}));
 
-    // News, Help, House and the Darien History say they are not here.
+    // News and Help ask the owner for their consoles, once.
+    using oa::boneyards::kingdoms_ui_screens_by_nni::ContentsKind;
+    OA_CHECK(!meta.takes_contents());
+    meta.press(panel, "News");
+    OA_CHECK(meta.takes_contents() == ContentsKind::news && !meta.takes_contents());
+    meta.press(panel, "Help");
+    OA_CHECK(meta.takes_contents() == ContentsKind::help && !meta.takes_contents());
+    OA_CHECK(meta.screen() == "bymetaconsole");
+
+    // House and the Darien History say they are not here.
     const std::pair<const char*, const char*> absent[] = {
-        {"News", "The news is not in this build."},
-        {"Help", "The online help is not in this build."},
         {"House", "House information is not in this build."},
         {"Movie", "The Darien History download is not in this build."},
     };

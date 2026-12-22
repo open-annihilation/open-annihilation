@@ -11,6 +11,7 @@
 #include "oa/kingdoms/sim/movement/flyers.hpp"
 
 #include "oa/sim/occupancy_shared/grid.hpp"
+#include "oa/sim/occupancy_shared/placement.hpp"
 #include "oa/sim/occupancy_shared/terrain.hpp"
 #include "oa/sim/sight.hpp"
 
@@ -18,6 +19,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <optional>
 #include <span>
 
 namespace oa::kingdoms::sim::map {
@@ -35,12 +37,10 @@ constexpr int32_t shore_height_bias = 10;
 constexpr uint32_t shore_heading_scale = 0xaaa;
 constexpr uint32_t shore_step = OA_KINGDOMS_CELL;
 constexpr int32_t aim_height_limit = 0x1ff0000;
-constexpr int32_t sacred_area_seed = 10000;
 constexpr int32_t passable_ring_limit = 0x40;
 namespace spatial = oa::sim::occupancy_shared;
 constexpr int32_t world_bucket_shift = spatial::position_shift;
 constexpr int32_t sight_world_shift = 19;
-constexpr int32_t los_cell_on = 1;
 
 [[noreturn]] void missing(const char* name) noexcept {
     std::fprintf(stderr, "not implemented: %s\n", name);
@@ -312,6 +312,83 @@ struct SacredHit {
     hit.area =
         static_cast<int32_t>(feature->footprint_z) * static_cast<int32_t>(feature->footprint_x);
     return hit;
+}
+
+/// The map size, sea level and plots as the shared placement tests read them.
+struct PlacementView {
+    uint32_t terrain_width{}, terrain_height{};
+    int32_t sea_level{};
+    std::span<const MapPlot> plots{};
+
+    explicit PlacementView(const MapWorld& world) {
+        const KingdomsGame& game = match_of(world);
+        const int32_t tiles_x = game.map_tiles_x, tiles_y = game.map_tiles_y;
+        terrain_width = static_cast<uint32_t>(std::max(tiles_x, 0));
+        terrain_height = static_cast<uint32_t>(std::max(tiles_y, 0));
+        sea_level = game.sea_level;
+        if (world.plots != nullptr)
+            plots = {world.plots, static_cast<std::size_t>(terrain_width) * terrain_height};
+    }
+
+    /// Ends the program when the match has no plots.
+    void require_plots() const {
+        if (plots.empty())
+            missing("plots");
+    }
+
+    [[nodiscard]] const MapPlot& terrain(std::size_t index) const {
+        require_plots();
+        return plots[index];
+    }
+};
+
+[[nodiscard]] spatial::Footprint
+footprint_at(const KingdomsUnitDef& def, uint32_t packed_cell) noexcept {
+    return {low_half(packed_cell), high_half(packed_cell), def.footprint_x, def.footprint_z};
+}
+
+/// The yard bytes of a footprint. A footprint with cells and no yard ends the program.
+[[nodiscard]] std::span<const uint8_t> yard_span(const KingdomsUnitDef& def, const uint8_t* yard) {
+    if (def.footprint_x <= 0 || def.footprint_z <= 0)
+        return {};
+    if (yard == nullptr)
+        missing("yard");
+    return {
+        yard, static_cast<std::size_t>(def.footprint_x) * static_cast<std::size_t>(def.footprint_z)
+    };
+}
+
+/// Reads the features and the claim mark of a plot for the yard test.
+struct YardFeatures {
+    const MapWorld& world;
+    const PlacementView& view;
+
+    [[nodiscard]] bool claimed(std::size_t index) const {
+        return (view.terrain(index).marks & plot_mark_solid) != 0;
+    }
+
+    [[nodiscard]] bool blocking(std::size_t index) const {
+        return feature_blocks(world, view.terrain(index));
+    }
+
+    [[nodiscard]] bool indestructible(std::size_t index) const {
+        return feature_indestructible(world, view.terrain(index));
+    }
+
+    [[nodiscard]] std::optional<int32_t> site_area(std::size_t index) const {
+        const SacredHit hit = sacred_hit(world, view.terrain(index));
+        return hit.present ? std::optional{hit.area} : std::nullopt;
+    }
+};
+
+/// Whether a live unit holds the plot against a placement.
+/// The allowed slot never does, nor a unit that can move off when that is allowed.
+[[nodiscard]] bool occupant_blocks(
+    const MapWorld& world, const MapPlot& plot, uint16_t allowed_slot, int32_t allow_moving
+) noexcept {
+    const KingdomsUnit* other = occupant_alive(world, plot.ground_unit);
+    return other != nullptr && other->slot_index != allowed_slot &&
+           (allow_moving == 0 || other->motion == 0);
 }
 
 void claim_ground(MapPlot& plot, KingdomsUnit& self, const MapWorld& world) {
@@ -976,43 +1053,13 @@ void map_refresh_footprint(KingdomsUnit& unit, const MapWorld& world, const Foot
 uint8_t map_footprint_base_height(
     const KingdomsUnitDef& def, const uint8_t* yard, uint32_t packed_cell, const MapWorld& world
 ) {
-    const int32_t cell_x = low_half(packed_cell);
-    const int32_t cell_z = high_half(packed_cell);
-    const KingdomsGame& game = match_of(world);
-    if (cell_x <= 0 || cell_z <= 0)
+    const PlacementView view(world);
+    const spatial::Footprint area = footprint_at(def, packed_cell);
+    if (!area.fits(view, 1))
         return 0;
-    const int32_t span_x = def.footprint_x;
-    const int32_t span_z = def.footprint_z;
-    if (cell_x + span_x >= game.map_tiles_x || cell_z + span_z >= game.map_tiles_y)
-        return 0;
-    uint8_t min_low = 0xff;
-    uint8_t max_high = 0;
-    if (yard == nullptr && span_x > 0 && span_z > 0)
-        missing("yard");
-    int32_t index = 0;
-    MapPlot* row = &plot_on_map(world, cell_x, cell_z);
-    if (span_z > 0) {
-        for (int32_t z = 0; z < span_z; ++z) {
-            MapPlot* plot = row;
-            for (int32_t x = 0; x < span_x; ++x, ++plot, ++index) {
-                const uint8_t cell = yard[index];
-                if ((cell & yard_sample_height) != 0) {
-                    if (plot->low_height < min_low)
-                        min_low = plot->low_height;
-                    if (max_high < plot->high_height)
-                        max_high = plot->high_height;
-                }
-                if ((cell & yard_extra_height) != 0 && max_high < plot->high_height) {
-                    // The extra corner is tracked and then unused.
-                    static_cast<void>(plot->high_height);
-                }
-            }
-            row += game.map_tiles_x;
-        }
-        if (min_low <= max_high)
-            return min_low;
-    }
-    return static_cast<uint8_t>(game.sea_level - def.waterline);
+    const auto cells = yard_span(def, yard);
+    view.require_plots();
+    return spatial::footprint_build_height(area, cells, static_cast<int8_t>(def.waterline), view);
 }
 
 int32_t map_footprint_clear_of_units(
@@ -1062,23 +1109,19 @@ int32_t map_test_yard_cells(
     const FootprintHooks& hooks
 ) {
     accepted_height = 0;
-    const int32_t cell_x = low_half(packed_cell);
-    const int32_t cell_z = high_half(packed_cell);
     const KingdomsGame& game = match_of(world);
-    if (cell_x < 1 || cell_z < 1)
-        return 0;
-    const int32_t span_x = def.footprint_x;
-    const int32_t span_z = def.footprint_z;
-    if (cell_x + span_x >= game.map_tiles_x || cell_z + span_z >= game.map_tiles_y)
+    const PlacementView view(world);
+    const spatial::Footprint area = footprint_at(def, packed_cell);
+    if (!area.fits(view, 1))
         return 0;
     bool los_cell = true;
     if (seat != nullptr) {
-        const int32_t x_steps = span_x + cell_x * 2;
-        const int32_t z_steps = span_z + cell_z * 2;
+        const int32_t x_steps = area.width + area.x * 2;
+        const int32_t z_steps = area.depth + area.z * 2;
         const uint32_t x_world = static_cast<uint32_t>(x_steps) << sight_world_shift;
         const uint32_t z_world = static_cast<uint32_t>(z_steps) << sight_world_shift;
         const uint8_t height =
-            read_cell_height(hooks, static_cast<int16_t>(cell_x), static_cast<int16_t>(cell_z));
+            read_cell_height(hooks, static_cast<int16_t>(area.x), static_cast<int16_t>(area.z));
         const auto sight_cell = oa::sim::sight::index_at(
             static_cast<int16_t>(x_world >> height_shift),
             static_cast<int16_t>(height),
@@ -1107,74 +1150,24 @@ int32_t map_test_yard_cells(
             }
         );
     }
-    uint8_t min_low = 0xff;
-    uint8_t max_high = 0;
-    uint8_t extra_high = 0;
-    int32_t sacred_seen = 0;
-    int32_t sacred_count = 0;
-    int32_t sacred_area = sacred_area_seed;
-    if (span_z > 0) {
-        if (yard == nullptr && span_x > 0)
-            missing("yard");
-        int32_t index = 0;
-        MapPlot* row = &plot_on_map(world, cell_x, cell_z);
-        for (int32_t z = 0; z < span_z; ++z) {
-            MapPlot* plot = row;
-            for (int32_t x = 0; x < span_x; ++x, ++plot, ++index) {
-                const uint8_t cell = yard[index];
-                if ((cell & yard_sample_height) != 0) {
-                    if (plot->low_height < min_low)
-                        min_low = plot->low_height;
-                    if (max_high < plot->high_height)
-                        max_high = plot->high_height;
-                }
-                if ((cell & yard_extra_height) != 0 && extra_high < plot->high_height)
-                    extra_high = plot->high_height;
-                if ((cell & yard_solid) != 0 && (plot->marks & plot_mark_solid) != 0 && los_cell)
-                    return 0;
-                if ((cell & yard_occupy) != 0 && plot->ground_unit != 0) {
-                    KingdomsUnit* other = occupant_alive(world, plot->ground_unit);
-                    if (other != nullptr && other->slot_index != allowed_slot && los_cell) {
-                        if (allow_moving == 0 || other->motion == 0)
-                            return 0;
-                    }
-                }
-                if ((cell & yard_blocking_feature) != 0 && feature_blocks(world, *plot))
-                    return 0;
-                if ((cell & yard_indestructible_feature) != 0 &&
-                    feature_indestructible(world, *plot))
-                    return 0;
-                if ((cell & yard_sacred_site) != 0) {
-                    sacred_seen = los_cell_on;
-                    const SacredHit hit = sacred_hit(world, *plot);
-                    if (hit.present) {
-                        sacred_area = hit.area;
-                        sacred_count += 1;
-                    }
-                }
-            }
-            row += game.map_tiles_x;
+    const spatial::SiteLimits limits{
+        def.max_slope, def.max_water_depth, def.min_water_depth, static_cast<int8_t>(def.waterline)
+    };
+    const auto height = spatial::building_site(
+        view,
+        area,
+        yard_span(def, yard),
+        limits,
+        los_cell,
+        YardFeatures{world, view},
+        [&](std::size_t index, bool in_sight) {
+            return in_sight &&
+                   occupant_blocks(world, view.terrain(index), allowed_slot, allow_moving);
         }
-        if (sacred_seen != 0 && sacred_count < sacred_area)
-            return 0;
-    }
-    uint8_t base = 0;
-    if (max_high >= min_low) {
-        const int32_t rise = static_cast<int32_t>(max_high) - static_cast<int32_t>(min_low);
-        if (rise > static_cast<int32_t>(def.max_slope))
-            return 0;
-        base = min_low;
-    } else
-        base = static_cast<uint8_t>(game.sea_level - def.waterline);
-    if (extra_high > base)
+    );
+    if (!height)
         return 0;
-    const int32_t sea = game.sea_level;
-    if (static_cast<int32_t>(min_low) < sea - static_cast<int32_t>(def.max_water_depth))
-        return 0;
-    const uint8_t top = max_high > extra_high ? max_high : extra_high;
-    if (static_cast<int32_t>(top) > sea - static_cast<int32_t>(def.min_water_depth))
-        return 0;
-    accepted_height = base;
+    accepted_height = *height;
     return 1;
 }
 
@@ -1189,61 +1182,37 @@ int32_t map_test_move_cells(
     const MapWorld& world,
     const FootprintHooks& hooks
 ) {
-    const int16_t cell_x = low_half(packed_cell);
-    const int16_t cell_z = high_half(packed_cell);
-    const KingdomsGame& game = match_of(world);
-    const bool placed = cell_x >= 0 && static_cast<int32_t>(packed_cell) >= 0 &&
-                        static_cast<int32_t>(def.footprint_x) + cell_x < game.map_tiles_x &&
-                        static_cast<int32_t>(def.footprint_z) + cell_z < game.map_tiles_y;
-    if (!placed)
-        return mode == 2 ? 1 : 0;
-    if (def.bmcode == 0)
-        return map_test_yard_cells(
-            def,
-            yard,
-            packed_cell,
-            0,
-            nullptr,
-            nullptr,
-            false,
-            allow_moving,
-            accepted_height,
-            world,
-            hooks
-        );
-    if (mode != 1)
-        return 1;
-    const int32_t span_x = def.footprint_x;
-    const int32_t span_z = def.footprint_z;
-    MapPlot* row = &plot_on_map(world, cell_x, cell_z);
-    for (int32_t z = 0; z < span_z; ++z) {
-        MapPlot* plot = row;
-        for (int32_t x = 0; x < span_x; ++x, ++plot) {
-            if (feature_blocks(world, *plot))
-                return 0;
-            if (plot->ground_unit != 0) {
-                KingdomsUnit* other = occupant_alive(world, plot->ground_unit);
-                if (other != nullptr && other->slot_index != allowed_slot) {
-                    if (allow_moving == 0 || other->motion == 0)
-                        return 0;
-                }
-            }
-            const int32_t sea = game.sea_level;
-            const int32_t low = plot->low_height;
-            const int32_t high = plot->high_height;
-            if (low < sea - static_cast<int32_t>(def.max_water_depth) ||
-                high > sea - static_cast<int32_t>(def.min_water_depth))
-                return 0;
-            const uint32_t difference = static_cast<uint32_t>(high) - static_cast<uint32_t>(low);
-            if (plot->low_height < game.sea_level) {
-                if (static_cast<int32_t>(def.max_water_slope) < static_cast<int32_t>(difference))
-                    return 0;
-            } else if (static_cast<int32_t>(def.max_slope) < static_cast<int32_t>(difference))
-                return 0;
+    const PlacementView view(world);
+    const auto allowed = spatial::can_occupy(
+        view,
+        footprint_at(def, packed_cell),
+        def,
+        def.bmcode != 0,
+        mode,
+        [&](std::size_t index) {
+            const MapPlot& plot = view.terrain(index);
+            return feature_blocks(world, plot) ||
+                   occupant_blocks(world, plot, allowed_slot, allow_moving);
+        },
+        [](const KingdomsUnitDef& type, bool underwater) {
+            return underwater ? type.max_water_slope : type.max_slope;
         }
-        row += game.map_tiles_x;
-    }
-    return 1;
+    );
+    if (allowed)
+        return *allowed ? 1 : 0;
+    return map_test_yard_cells(
+        def,
+        yard,
+        packed_cell,
+        0,
+        nullptr,
+        nullptr,
+        false,
+        allow_moving,
+        accepted_height,
+        world,
+        hooks
+    );
 }
 
 int32_t map_grade_rect(

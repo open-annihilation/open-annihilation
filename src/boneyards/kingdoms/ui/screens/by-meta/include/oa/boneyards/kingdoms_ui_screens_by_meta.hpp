@@ -9,6 +9,7 @@
 #pragma once
 
 #include "oa/boneyards/kingdoms_crusades.hpp"
+#include "oa/boneyards/kingdoms_ui_screens_by_nni.hpp"
 #include "oa/boneyards/service.hpp"
 #include "oa/kingdoms/ui/screens_multiplayer/war_room_dialogue.hpp"
 
@@ -124,6 +125,10 @@ class MetaConsole final : public oa::kingdoms::ui::screens_multiplayer::WarRoomD
     /// Tells, once, that the player asked for the Crusades' war room, which
     /// the owner then shows over the console.
     [[nodiscard]] std::optional<WarRoomAsked> war_console_wanted();
+
+    /// Returns, once, the console of pages the player asked for: the news or the
+    /// online help.
+    [[nodiscard]] std::optional<kingdoms_ui_screens_by_nni::ContentsKind> takes_contents();
 
     /// Returns the screen in front: the leave box, a territory's menu or the meta console.
     [[nodiscard]] std::string_view screen() const override;

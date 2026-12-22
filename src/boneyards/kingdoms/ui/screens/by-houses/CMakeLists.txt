@@ -11,7 +11,8 @@ add_library(oa-boneyards-kingdoms-ui-screens-by-houses STATIC
 add_library(oa::boneyards::kingdoms_ui_screens_by_houses ALIAS oa-boneyards-kingdoms-ui-screens-by-houses)
 target_include_directories(oa-boneyards-kingdoms-ui-screens-by-houses PUBLIC include)
 target_link_libraries(oa-boneyards-kingdoms-ui-screens-by-houses
-  PUBLIC oa-boneyards-screens oa-kingdoms-ui-screens-multiplayer-dialogue
+  PUBLIC oa-boneyards-screens oa-boneyards-kingdoms-ui-screens-by-nni
+    oa-kingdoms-ui-screens-multiplayer-dialogue
   PRIVATE oa-boneyards-kingdoms-crusades oa-boneyards-kingdoms-ui-screens-by-profile
     oa-kingdoms-ui-gui oa-options)
 target_compile_features(oa-boneyards-kingdoms-ui-screens-by-houses PUBLIC cxx_std_20)

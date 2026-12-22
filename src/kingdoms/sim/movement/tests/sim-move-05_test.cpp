@@ -1814,9 +1814,473 @@ void check_rectangle_arrival() {
     }
 }
 
+// clang-format off
+// Reference cases, generated: set vxvtgmznxt, 49 cases. Do not edit by hand.
+enum CircleGridHoldsBuffer : int8_t { circle_grid_holds_goal };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct CircleGridHoldsRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct CircleGridHoldsCase {
+    CircleGridHoldsRef goal_arg{};
+    int32_t x{};
+    int32_t z{};
+    int16_t goal_cell_x{};
+    int16_t goal_cell_z{};
+    int32_t goal_radius{};
+    int32_t goal_radius_squared{};
+    int32_t result{};
+};
+inline constexpr CircleGridHoldsCase circle_grid_holds_cases[] = {
+    {{circle_grid_holds_goal, 0}, -4, -9, 3, -2, 40, 6, 0},
+    {{circle_grid_holds_goal, 0}, 1, -9, 3, -2, 40, 6, 0},
+    {{circle_grid_holds_goal, 0}, 2, -9, 3, -2, 40, 6, 0},
+    {{circle_grid_holds_goal, 0}, 3, -9, 3, -2, 40, 6, 0},
+    {{circle_grid_holds_goal, 0}, 4, -9, 3, -2, 40, 6, 0},
+    {{circle_grid_holds_goal, 0}, 5, -9, 3, -2, 40, 6, 0},
+    {{circle_grid_holds_goal, 0}, 9, -9, 3, -2, 40, 6, 0},
+    {{circle_grid_holds_goal, 0}, -4, -4, 3, -2, 40, 6, 0},
+    {{circle_grid_holds_goal, 0}, 1, -4, 3, -2, 40, 6, 0},
+    {{circle_grid_holds_goal, 0}, 2, -4, 3, -2, 40, 6, 1},
+    {{circle_grid_holds_goal, 0}, 3, -4, 3, -2, 40, 6, 1},
+    {{circle_grid_holds_goal, 0}, 4, -4, 3, -2, 40, 6, 1},
+    {{circle_grid_holds_goal, 0}, 5, -4, 3, -2, 40, 6, 0},
+    {{circle_grid_holds_goal, 0}, 9, -4, 3, -2, 40, 6, 0},
+    {{circle_grid_holds_goal, 0}, -4, -3, 3, -2, 40, 6, 0},
+    {{circle_grid_holds_goal, 0}, 1, -3, 3, -2, 40, 6, 1},
+    {{circle_grid_holds_goal, 0}, 2, -3, 3, -2, 40, 6, 1},
+    {{circle_grid_holds_goal, 0}, 3, -3, 3, -2, 40, 6, 1},
+    {{circle_grid_holds_goal, 0}, 4, -3, 3, -2, 40, 6, 1},
+    {{circle_grid_holds_goal, 0}, 5, -3, 3, -2, 40, 6, 1},
+    {{circle_grid_holds_goal, 0}, 9, -3, 3, -2, 40, 6, 0},
+    {{circle_grid_holds_goal, 0}, -4, -2, 3, -2, 40, 6, 0},
+    {{circle_grid_holds_goal, 0}, 1, -2, 3, -2, 40, 6, 1},
+    {{circle_grid_holds_goal, 0}, 2, -2, 3, -2, 40, 6, 1},
+    {{circle_grid_holds_goal, 0}, 3, -2, 3, -2, 40, 6, 1},
+    {{circle_grid_holds_goal, 0}, 4, -2, 3, -2, 40, 6, 1},
+    {{circle_grid_holds_goal, 0}, 5, -2, 3, -2, 40, 6, 1},
+    {{circle_grid_holds_goal, 0}, 9, -2, 3, -2, 40, 6, 0},
+    {{circle_grid_holds_goal, 0}, -4, -1, 3, -2, 40, 6, 0},
+    {{circle_grid_holds_goal, 0}, 1, -1, 3, -2, 40, 6, 1},
+    {{circle_grid_holds_goal, 0}, 2, -1, 3, -2, 40, 6, 1},
+    {{circle_grid_holds_goal, 0}, 3, -1, 3, -2, 40, 6, 1},
+    {{circle_grid_holds_goal, 0}, 4, -1, 3, -2, 40, 6, 1},
+    {{circle_grid_holds_goal, 0}, 5, -1, 3, -2, 40, 6, 1},
+    {{circle_grid_holds_goal, 0}, 9, -1, 3, -2, 40, 6, 0},
+    {{circle_grid_holds_goal, 0}, -4, 0, 3, -2, 40, 6, 0},
+    {{circle_grid_holds_goal, 0}, 1, 0, 3, -2, 40, 6, 0},
+    {{circle_grid_holds_goal, 0}, 2, 0, 3, -2, 40, 6, 1},
+    {{circle_grid_holds_goal, 0}, 3, 0, 3, -2, 40, 6, 1},
+    {{circle_grid_holds_goal, 0}, 4, 0, 3, -2, 40, 6, 1},
+    {{circle_grid_holds_goal, 0}, 5, 0, 3, -2, 40, 6, 0},
+    {{circle_grid_holds_goal, 0}, 9, 0, 3, -2, 40, 6, 0},
+    {{circle_grid_holds_goal, 0}, -4, 4, 3, -2, 40, 6, 0},
+    {{circle_grid_holds_goal, 0}, 1, 4, 3, -2, 40, 6, 0},
+    {{circle_grid_holds_goal, 0}, 2, 4, 3, -2, 40, 6, 0},
+    {{circle_grid_holds_goal, 0}, 3, 4, 3, -2, 40, 6, 0},
+    {{circle_grid_holds_goal, 0}, 4, 4, 3, -2, 40, 6, 0},
+    {{circle_grid_holds_goal, 0}, 5, 4, 3, -2, 40, 6, 0},
+    {{circle_grid_holds_goal, 0}, 9, 4, 3, -2, 40, 6, 0},
+};
+// End of reference cases vxvtgmznxt.
+
+// Reference cases, generated: set ztkmhtjrqt, 49 cases. Do not edit by hand.
+enum CircleGridCostBuffer : int8_t { circle_grid_cost_goal };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct CircleGridCostRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct CircleGridCostCase {
+    CircleGridCostRef goal_arg{};
+    int32_t x{};
+    int32_t z{};
+    int16_t goal_cell_x{};
+    int16_t goal_cell_z{};
+    int32_t goal_radius{};
+    int32_t goal_radius_squared{};
+    int32_t result{};
+};
+inline constexpr CircleGridCostCase circle_grid_cost_cases[] = {
+    {{circle_grid_cost_goal, 0}, -4, -9, 3, -2, 40, 6, 135},
+    {{circle_grid_cost_goal, 0}, 1, -9, 3, -2, 40, 6, 100},
+    {{circle_grid_cost_goal, 0}, 2, -9, 3, -2, 40, 6, 93},
+    {{circle_grid_cost_goal, 0}, 3, -9, 3, -2, 40, 6, 86},
+    {{circle_grid_cost_goal, 0}, 4, -9, 3, -2, 40, 6, 93},
+    {{circle_grid_cost_goal, 0}, 5, -9, 3, -2, 40, 6, 100},
+    {{circle_grid_cost_goal, 0}, 9, -9, 3, -2, 40, 6, 128},
+    {{circle_grid_cost_goal, 0}, -4, -4, 3, -2, 40, 6, 100},
+    {{circle_grid_cost_goal, 0}, 1, -4, 3, -2, 40, 6, 10},
+    {{circle_grid_cost_goal, 0}, 2, -4, 3, -2, 40, 6, 3},
+    {{circle_grid_cost_goal, 0}, 3, -4, 3, -2, 40, 6, 0},
+    {{circle_grid_cost_goal, 0}, 4, -4, 3, -2, 40, 6, 3},
+    {{circle_grid_cost_goal, 0}, 5, -4, 3, -2, 40, 6, 10},
+    {{circle_grid_cost_goal, 0}, 9, -4, 3, -2, 40, 6, 82},
+    {{circle_grid_cost_goal, 0}, -4, -3, 3, -2, 40, 6, 93},
+    {{circle_grid_cost_goal, 0}, 1, -3, 3, -2, 40, 6, 3},
+    {{circle_grid_cost_goal, 0}, 2, -3, 3, -2, 40, 6, 0},
+    {{circle_grid_cost_goal, 0}, 3, -3, 3, -2, 40, 6, 0},
+    {{circle_grid_cost_goal, 0}, 4, -3, 3, -2, 40, 6, 0},
+    {{circle_grid_cost_goal, 0}, 5, -3, 3, -2, 40, 6, 3},
+    {{circle_grid_cost_goal, 0}, 9, -3, 3, -2, 40, 6, 75},
+    {{circle_grid_cost_goal, 0}, -4, -2, 3, -2, 40, 6, 86},
+    {{circle_grid_cost_goal, 0}, 1, -2, 3, -2, 40, 6, 0},
+    {{circle_grid_cost_goal, 0}, 2, -2, 3, -2, 40, 6, 0},
+    {{circle_grid_cost_goal, 0}, 3, -2, 3, -2, 40, 6, 0},
+    {{circle_grid_cost_goal, 0}, 4, -2, 3, -2, 40, 6, 0},
+    {{circle_grid_cost_goal, 0}, 5, -2, 3, -2, 40, 6, 0},
+    {{circle_grid_cost_goal, 0}, 9, -2, 3, -2, 40, 6, 68},
+    {{circle_grid_cost_goal, 0}, -4, -1, 3, -2, 40, 6, 93},
+    {{circle_grid_cost_goal, 0}, 1, -1, 3, -2, 40, 6, 3},
+    {{circle_grid_cost_goal, 0}, 2, -1, 3, -2, 40, 6, 0},
+    {{circle_grid_cost_goal, 0}, 3, -1, 3, -2, 40, 6, 0},
+    {{circle_grid_cost_goal, 0}, 4, -1, 3, -2, 40, 6, 0},
+    {{circle_grid_cost_goal, 0}, 5, -1, 3, -2, 40, 6, 3},
+    {{circle_grid_cost_goal, 0}, 9, -1, 3, -2, 40, 6, 75},
+    {{circle_grid_cost_goal, 0}, -4, 0, 3, -2, 40, 6, 100},
+    {{circle_grid_cost_goal, 0}, 1, 0, 3, -2, 40, 6, 10},
+    {{circle_grid_cost_goal, 0}, 2, 0, 3, -2, 40, 6, 3},
+    {{circle_grid_cost_goal, 0}, 3, 0, 3, -2, 40, 6, 0},
+    {{circle_grid_cost_goal, 0}, 4, 0, 3, -2, 40, 6, 3},
+    {{circle_grid_cost_goal, 0}, 5, 0, 3, -2, 40, 6, 10},
+    {{circle_grid_cost_goal, 0}, 9, 0, 3, -2, 40, 6, 82},
+    {{circle_grid_cost_goal, 0}, -4, 4, 3, -2, 40, 6, 128},
+    {{circle_grid_cost_goal, 0}, 1, 4, 3, -2, 40, 6, 82},
+    {{circle_grid_cost_goal, 0}, 2, 4, 3, -2, 40, 6, 75},
+    {{circle_grid_cost_goal, 0}, 3, 4, 3, -2, 40, 6, 68},
+    {{circle_grid_cost_goal, 0}, 4, 4, 3, -2, 40, 6, 75},
+    {{circle_grid_cost_goal, 0}, 5, 4, 3, -2, 40, 6, 82},
+    {{circle_grid_cost_goal, 0}, 9, 4, 3, -2, 40, 6, 110},
+};
+// End of reference cases ztkmhtjrqt.
+
+// Reference cases, generated: set gmjxkwthgh, 49 cases. Do not edit by hand.
+enum RingGridHoldsBuffer : int8_t { ring_grid_holds_goal };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct RingGridHoldsRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct RingGridHoldsCase {
+    RingGridHoldsRef goal_arg{};
+    int32_t x{};
+    int32_t z{};
+    int16_t goal_cell_x{};
+    int16_t goal_cell_z{};
+    int32_t goal_inner{};
+    int32_t goal_outer{};
+    int32_t goal_outer_squared{};
+    int32_t result{};
+};
+inline constexpr RingGridHoldsCase ring_grid_holds_cases[] = {
+    {{ring_grid_holds_goal, 0}, -4, -9, 3, -2, 40, 96, 36, 0},
+    {{ring_grid_holds_goal, 0}, 1, -9, 3, -2, 40, 96, 36, 0},
+    {{ring_grid_holds_goal, 0}, 2, -9, 3, -2, 40, 96, 36, 0},
+    {{ring_grid_holds_goal, 0}, 3, -9, 3, -2, 40, 96, 36, 0},
+    {{ring_grid_holds_goal, 0}, 4, -9, 3, -2, 40, 96, 36, 0},
+    {{ring_grid_holds_goal, 0}, 5, -9, 3, -2, 40, 96, 36, 0},
+    {{ring_grid_holds_goal, 0}, 9, -9, 3, -2, 40, 96, 36, 0},
+    {{ring_grid_holds_goal, 0}, -4, -4, 3, -2, 40, 96, 36, 0},
+    {{ring_grid_holds_goal, 0}, 1, -4, 3, -2, 40, 96, 36, 1},
+    {{ring_grid_holds_goal, 0}, 2, -4, 3, -2, 40, 96, 36, 0},
+    {{ring_grid_holds_goal, 0}, 3, -4, 3, -2, 40, 96, 36, 0},
+    {{ring_grid_holds_goal, 0}, 4, -4, 3, -2, 40, 96, 36, 0},
+    {{ring_grid_holds_goal, 0}, 5, -4, 3, -2, 40, 96, 36, 1},
+    {{ring_grid_holds_goal, 0}, 9, -4, 3, -2, 40, 96, 36, 0},
+    {{ring_grid_holds_goal, 0}, -4, -3, 3, -2, 40, 96, 36, 0},
+    {{ring_grid_holds_goal, 0}, 1, -3, 3, -2, 40, 96, 36, 0},
+    {{ring_grid_holds_goal, 0}, 2, -3, 3, -2, 40, 96, 36, 0},
+    {{ring_grid_holds_goal, 0}, 3, -3, 3, -2, 40, 96, 36, 0},
+    {{ring_grid_holds_goal, 0}, 4, -3, 3, -2, 40, 96, 36, 0},
+    {{ring_grid_holds_goal, 0}, 5, -3, 3, -2, 40, 96, 36, 0},
+    {{ring_grid_holds_goal, 0}, 9, -3, 3, -2, 40, 96, 36, 0},
+    {{ring_grid_holds_goal, 0}, -4, -2, 3, -2, 40, 96, 36, 0},
+    {{ring_grid_holds_goal, 0}, 1, -2, 3, -2, 40, 96, 36, 0},
+    {{ring_grid_holds_goal, 0}, 2, -2, 3, -2, 40, 96, 36, 0},
+    {{ring_grid_holds_goal, 0}, 3, -2, 3, -2, 40, 96, 36, 0},
+    {{ring_grid_holds_goal, 0}, 4, -2, 3, -2, 40, 96, 36, 0},
+    {{ring_grid_holds_goal, 0}, 5, -2, 3, -2, 40, 96, 36, 0},
+    {{ring_grid_holds_goal, 0}, 9, -2, 3, -2, 40, 96, 36, 1},
+    {{ring_grid_holds_goal, 0}, -4, -1, 3, -2, 40, 96, 36, 0},
+    {{ring_grid_holds_goal, 0}, 1, -1, 3, -2, 40, 96, 36, 0},
+    {{ring_grid_holds_goal, 0}, 2, -1, 3, -2, 40, 96, 36, 0},
+    {{ring_grid_holds_goal, 0}, 3, -1, 3, -2, 40, 96, 36, 0},
+    {{ring_grid_holds_goal, 0}, 4, -1, 3, -2, 40, 96, 36, 0},
+    {{ring_grid_holds_goal, 0}, 5, -1, 3, -2, 40, 96, 36, 0},
+    {{ring_grid_holds_goal, 0}, 9, -1, 3, -2, 40, 96, 36, 0},
+    {{ring_grid_holds_goal, 0}, -4, 0, 3, -2, 40, 96, 36, 0},
+    {{ring_grid_holds_goal, 0}, 1, 0, 3, -2, 40, 96, 36, 1},
+    {{ring_grid_holds_goal, 0}, 2, 0, 3, -2, 40, 96, 36, 0},
+    {{ring_grid_holds_goal, 0}, 3, 0, 3, -2, 40, 96, 36, 0},
+    {{ring_grid_holds_goal, 0}, 4, 0, 3, -2, 40, 96, 36, 0},
+    {{ring_grid_holds_goal, 0}, 5, 0, 3, -2, 40, 96, 36, 1},
+    {{ring_grid_holds_goal, 0}, 9, 0, 3, -2, 40, 96, 36, 0},
+    {{ring_grid_holds_goal, 0}, -4, 4, 3, -2, 40, 96, 36, 0},
+    {{ring_grid_holds_goal, 0}, 1, 4, 3, -2, 40, 96, 36, 0},
+    {{ring_grid_holds_goal, 0}, 2, 4, 3, -2, 40, 96, 36, 0},
+    {{ring_grid_holds_goal, 0}, 3, 4, 3, -2, 40, 96, 36, 1},
+    {{ring_grid_holds_goal, 0}, 4, 4, 3, -2, 40, 96, 36, 0},
+    {{ring_grid_holds_goal, 0}, 5, 4, 3, -2, 40, 96, 36, 0},
+    {{ring_grid_holds_goal, 0}, 9, 4, 3, -2, 40, 96, 36, 0},
+};
+// End of reference cases gmjxkwthgh.
+
+// Reference cases, generated: set xrpkxgtpgr, 49 cases. Do not edit by hand.
+enum RingGridCostBuffer : int8_t { ring_grid_cost_goal };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct RingGridCostRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct RingGridCostCase {
+    RingGridCostRef goal_arg{};
+    int32_t x{};
+    int32_t z{};
+    int16_t goal_cell_x{};
+    int16_t goal_cell_z{};
+    int32_t goal_inner{};
+    int32_t goal_outer{};
+    int32_t goal_outer_squared{};
+    int32_t result{};
+};
+inline constexpr RingGridCostCase ring_grid_cost_cases[] = {
+    {{ring_grid_cost_goal, 0}, -4, -9, 3, -2, 40, 96, 36, 79},
+    {{ring_grid_cost_goal, 0}, 1, -9, 3, -2, 40, 96, 36, 44},
+    {{ring_grid_cost_goal, 0}, 2, -9, 3, -2, 40, 96, 36, 37},
+    {{ring_grid_cost_goal, 0}, 3, -9, 3, -2, 40, 96, 36, 30},
+    {{ring_grid_cost_goal, 0}, 4, -9, 3, -2, 40, 96, 36, 37},
+    {{ring_grid_cost_goal, 0}, 5, -9, 3, -2, 40, 96, 36, 44},
+    {{ring_grid_cost_goal, 0}, 9, -9, 3, -2, 40, 96, 36, 72},
+    {{ring_grid_cost_goal, 0}, -4, -4, 3, -2, 40, 96, 36, 44},
+    {{ring_grid_cost_goal, 0}, 1, -4, 3, -2, 40, 96, 36, 0},
+    {{ring_grid_cost_goal, 0}, 2, -4, 3, -2, 40, 96, 36, 5},
+    {{ring_grid_cost_goal, 0}, 3, -4, 3, -2, 40, 96, 36, 8},
+    {{ring_grid_cost_goal, 0}, 4, -4, 3, -2, 40, 96, 36, 5},
+    {{ring_grid_cost_goal, 0}, 5, -4, 3, -2, 40, 96, 36, 0},
+    {{ring_grid_cost_goal, 0}, 9, -4, 3, -2, 40, 96, 36, 26},
+    {{ring_grid_cost_goal, 0}, -4, -3, 3, -2, 40, 96, 36, 37},
+    {{ring_grid_cost_goal, 0}, 1, -3, 3, -2, 40, 96, 36, 5},
+    {{ring_grid_cost_goal, 0}, 2, -3, 3, -2, 40, 96, 36, 18},
+    {{ring_grid_cost_goal, 0}, 3, -3, 3, -2, 40, 96, 36, 24},
+    {{ring_grid_cost_goal, 0}, 4, -3, 3, -2, 40, 96, 36, 18},
+    {{ring_grid_cost_goal, 0}, 5, -3, 3, -2, 40, 96, 36, 5},
+    {{ring_grid_cost_goal, 0}, 9, -3, 3, -2, 40, 96, 36, 19},
+    {{ring_grid_cost_goal, 0}, -4, -2, 3, -2, 40, 96, 36, 30},
+    {{ring_grid_cost_goal, 0}, 1, -2, 3, -2, 40, 96, 36, 8},
+    {{ring_grid_cost_goal, 0}, 2, -2, 3, -2, 40, 96, 36, 24},
+    {{ring_grid_cost_goal, 0}, 3, -2, 3, -2, 40, 96, 36, 40},
+    {{ring_grid_cost_goal, 0}, 4, -2, 3, -2, 40, 96, 36, 24},
+    {{ring_grid_cost_goal, 0}, 5, -2, 3, -2, 40, 96, 36, 8},
+    {{ring_grid_cost_goal, 0}, 9, -2, 3, -2, 40, 96, 36, 12},
+    {{ring_grid_cost_goal, 0}, -4, -1, 3, -2, 40, 96, 36, 37},
+    {{ring_grid_cost_goal, 0}, 1, -1, 3, -2, 40, 96, 36, 5},
+    {{ring_grid_cost_goal, 0}, 2, -1, 3, -2, 40, 96, 36, 18},
+    {{ring_grid_cost_goal, 0}, 3, -1, 3, -2, 40, 96, 36, 24},
+    {{ring_grid_cost_goal, 0}, 4, -1, 3, -2, 40, 96, 36, 18},
+    {{ring_grid_cost_goal, 0}, 5, -1, 3, -2, 40, 96, 36, 5},
+    {{ring_grid_cost_goal, 0}, 9, -1, 3, -2, 40, 96, 36, 19},
+    {{ring_grid_cost_goal, 0}, -4, 0, 3, -2, 40, 96, 36, 44},
+    {{ring_grid_cost_goal, 0}, 1, 0, 3, -2, 40, 96, 36, 0},
+    {{ring_grid_cost_goal, 0}, 2, 0, 3, -2, 40, 96, 36, 5},
+    {{ring_grid_cost_goal, 0}, 3, 0, 3, -2, 40, 96, 36, 8},
+    {{ring_grid_cost_goal, 0}, 4, 0, 3, -2, 40, 96, 36, 5},
+    {{ring_grid_cost_goal, 0}, 5, 0, 3, -2, 40, 96, 36, 0},
+    {{ring_grid_cost_goal, 0}, 9, 0, 3, -2, 40, 96, 36, 26},
+    {{ring_grid_cost_goal, 0}, -4, 4, 3, -2, 40, 96, 36, 72},
+    {{ring_grid_cost_goal, 0}, 1, 4, 3, -2, 40, 96, 36, 26},
+    {{ring_grid_cost_goal, 0}, 2, 4, 3, -2, 40, 96, 36, 19},
+    {{ring_grid_cost_goal, 0}, 3, 4, 3, -2, 40, 96, 36, 12},
+    {{ring_grid_cost_goal, 0}, 4, 4, 3, -2, 40, 96, 36, 19},
+    {{ring_grid_cost_goal, 0}, 5, 4, 3, -2, 40, 96, 36, 26},
+    {{ring_grid_cost_goal, 0}, 9, 4, 3, -2, 40, 96, 36, 54},
+};
+// End of reference cases xrpkxgtpgr.
+
+// Reference cases, generated: set shrrwzxwgh, 49 cases. Do not edit by hand.
+enum BorderGridHoldsBuffer : int8_t { border_grid_holds_goal };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct BorderGridHoldsRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct BorderGridHoldsCase {
+    BorderGridHoldsRef goal_arg{};
+    int32_t x{};
+    int32_t z{};
+    int32_t goal_left{};
+    int32_t goal_right{};
+    int32_t goal_bottom{};
+    int32_t goal_top{};
+    int32_t result{};
+};
+inline constexpr BorderGridHoldsCase border_grid_holds_cases[] = {
+    {{border_grid_holds_goal, 0}, -4, -9, 1, 6, -4, 1, 0},
+    {{border_grid_holds_goal, 0}, 1, -9, 1, 6, -4, 1, 0},
+    {{border_grid_holds_goal, 0}, 2, -9, 1, 6, -4, 1, 0},
+    {{border_grid_holds_goal, 0}, 3, -9, 1, 6, -4, 1, 0},
+    {{border_grid_holds_goal, 0}, 4, -9, 1, 6, -4, 1, 0},
+    {{border_grid_holds_goal, 0}, 5, -9, 1, 6, -4, 1, 0},
+    {{border_grid_holds_goal, 0}, 9, -9, 1, 6, -4, 1, 0},
+    {{border_grid_holds_goal, 0}, -4, -4, 1, 6, -4, 1, 0},
+    {{border_grid_holds_goal, 0}, 1, -4, 1, 6, -4, 1, 1},
+    {{border_grid_holds_goal, 0}, 2, -4, 1, 6, -4, 1, 1},
+    {{border_grid_holds_goal, 0}, 3, -4, 1, 6, -4, 1, 1},
+    {{border_grid_holds_goal, 0}, 4, -4, 1, 6, -4, 1, 1},
+    {{border_grid_holds_goal, 0}, 5, -4, 1, 6, -4, 1, 1},
+    {{border_grid_holds_goal, 0}, 9, -4, 1, 6, -4, 1, 0},
+    {{border_grid_holds_goal, 0}, -4, -3, 1, 6, -4, 1, 0},
+    {{border_grid_holds_goal, 0}, 1, -3, 1, 6, -4, 1, 1},
+    {{border_grid_holds_goal, 0}, 2, -3, 1, 6, -4, 1, 0},
+    {{border_grid_holds_goal, 0}, 3, -3, 1, 6, -4, 1, 0},
+    {{border_grid_holds_goal, 0}, 4, -3, 1, 6, -4, 1, 0},
+    {{border_grid_holds_goal, 0}, 5, -3, 1, 6, -4, 1, 0},
+    {{border_grid_holds_goal, 0}, 9, -3, 1, 6, -4, 1, 0},
+    {{border_grid_holds_goal, 0}, -4, -2, 1, 6, -4, 1, 0},
+    {{border_grid_holds_goal, 0}, 1, -2, 1, 6, -4, 1, 1},
+    {{border_grid_holds_goal, 0}, 2, -2, 1, 6, -4, 1, 0},
+    {{border_grid_holds_goal, 0}, 3, -2, 1, 6, -4, 1, 0},
+    {{border_grid_holds_goal, 0}, 4, -2, 1, 6, -4, 1, 0},
+    {{border_grid_holds_goal, 0}, 5, -2, 1, 6, -4, 1, 0},
+    {{border_grid_holds_goal, 0}, 9, -2, 1, 6, -4, 1, 0},
+    {{border_grid_holds_goal, 0}, -4, -1, 1, 6, -4, 1, 0},
+    {{border_grid_holds_goal, 0}, 1, -1, 1, 6, -4, 1, 1},
+    {{border_grid_holds_goal, 0}, 2, -1, 1, 6, -4, 1, 0},
+    {{border_grid_holds_goal, 0}, 3, -1, 1, 6, -4, 1, 0},
+    {{border_grid_holds_goal, 0}, 4, -1, 1, 6, -4, 1, 0},
+    {{border_grid_holds_goal, 0}, 5, -1, 1, 6, -4, 1, 0},
+    {{border_grid_holds_goal, 0}, 9, -1, 1, 6, -4, 1, 0},
+    {{border_grid_holds_goal, 0}, -4, 0, 1, 6, -4, 1, 0},
+    {{border_grid_holds_goal, 0}, 1, 0, 1, 6, -4, 1, 1},
+    {{border_grid_holds_goal, 0}, 2, 0, 1, 6, -4, 1, 0},
+    {{border_grid_holds_goal, 0}, 3, 0, 1, 6, -4, 1, 0},
+    {{border_grid_holds_goal, 0}, 4, 0, 1, 6, -4, 1, 0},
+    {{border_grid_holds_goal, 0}, 5, 0, 1, 6, -4, 1, 0},
+    {{border_grid_holds_goal, 0}, 9, 0, 1, 6, -4, 1, 0},
+    {{border_grid_holds_goal, 0}, -4, 4, 1, 6, -4, 1, 0},
+    {{border_grid_holds_goal, 0}, 1, 4, 1, 6, -4, 1, 0},
+    {{border_grid_holds_goal, 0}, 2, 4, 1, 6, -4, 1, 0},
+    {{border_grid_holds_goal, 0}, 3, 4, 1, 6, -4, 1, 0},
+    {{border_grid_holds_goal, 0}, 4, 4, 1, 6, -4, 1, 0},
+    {{border_grid_holds_goal, 0}, 5, 4, 1, 6, -4, 1, 0},
+    {{border_grid_holds_goal, 0}, 9, 4, 1, 6, -4, 1, 0},
+};
+// End of reference cases shrrwzxwgh.
+
+// Reference cases, generated: set qwzmhmrtvt, 49 cases. Do not edit by hand.
+enum BorderGridCostBuffer : int8_t { border_grid_cost_goal };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct BorderGridCostRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct BorderGridCostCase {
+    BorderGridCostRef goal_arg{};
+    int32_t x{};
+    int32_t z{};
+    int32_t goal_left{};
+    int32_t goal_right{};
+    int32_t goal_bottom{};
+    int32_t goal_top{};
+    int32_t result{};
+};
+inline constexpr BorderGridCostCase border_grid_cost_cases[] = {
+    {{border_grid_cost_goal, 0}, -4, -9, 1, 6, -4, 1, 110},
+    {{border_grid_cost_goal, 0}, 1, -9, 1, 6, -4, 1, 80},
+    {{border_grid_cost_goal, 0}, 2, -9, 1, 6, -4, 1, 80},
+    {{border_grid_cost_goal, 0}, 3, -9, 1, 6, -4, 1, 80},
+    {{border_grid_cost_goal, 0}, 4, -9, 1, 6, -4, 1, 80},
+    {{border_grid_cost_goal, 0}, 5, -9, 1, 6, -4, 1, 80},
+    {{border_grid_cost_goal, 0}, 9, -9, 1, 6, -4, 1, 98},
+    {{border_grid_cost_goal, 0}, -4, -4, 1, 6, -4, 1, 80},
+    {{border_grid_cost_goal, 0}, 1, -4, 1, 6, -4, 1, 0},
+    {{border_grid_cost_goal, 0}, 2, -4, 1, 6, -4, 1, 0},
+    {{border_grid_cost_goal, 0}, 3, -4, 1, 6, -4, 1, 0},
+    {{border_grid_cost_goal, 0}, 4, -4, 1, 6, -4, 1, 0},
+    {{border_grid_cost_goal, 0}, 5, -4, 1, 6, -4, 1, 0},
+    {{border_grid_cost_goal, 0}, 9, -4, 1, 6, -4, 1, 48},
+    {{border_grid_cost_goal, 0}, -4, -3, 1, 6, -4, 1, 80},
+    {{border_grid_cost_goal, 0}, 1, -3, 1, 6, -4, 1, 0},
+    {{border_grid_cost_goal, 0}, 2, -3, 1, 6, -4, 1, 16},
+    {{border_grid_cost_goal, 0}, 3, -3, 1, 6, -4, 1, 16},
+    {{border_grid_cost_goal, 0}, 4, -3, 1, 6, -4, 1, 16},
+    {{border_grid_cost_goal, 0}, 5, -3, 1, 6, -4, 1, 16},
+    {{border_grid_cost_goal, 0}, 9, -3, 1, 6, -4, 1, 48},
+    {{border_grid_cost_goal, 0}, -4, -2, 1, 6, -4, 1, 80},
+    {{border_grid_cost_goal, 0}, 1, -2, 1, 6, -4, 1, 0},
+    {{border_grid_cost_goal, 0}, 2, -2, 1, 6, -4, 1, 16},
+    {{border_grid_cost_goal, 0}, 3, -2, 1, 6, -4, 1, 32},
+    {{border_grid_cost_goal, 0}, 4, -2, 1, 6, -4, 1, 32},
+    {{border_grid_cost_goal, 0}, 5, -2, 1, 6, -4, 1, 16},
+    {{border_grid_cost_goal, 0}, 9, -2, 1, 6, -4, 1, 48},
+    {{border_grid_cost_goal, 0}, -4, -1, 1, 6, -4, 1, 80},
+    {{border_grid_cost_goal, 0}, 1, -1, 1, 6, -4, 1, 0},
+    {{border_grid_cost_goal, 0}, 2, -1, 1, 6, -4, 1, 16},
+    {{border_grid_cost_goal, 0}, 3, -1, 1, 6, -4, 1, 32},
+    {{border_grid_cost_goal, 0}, 4, -1, 1, 6, -4, 1, 32},
+    {{border_grid_cost_goal, 0}, 5, -1, 1, 6, -4, 1, 16},
+    {{border_grid_cost_goal, 0}, 9, -1, 1, 6, -4, 1, 48},
+    {{border_grid_cost_goal, 0}, -4, 0, 1, 6, -4, 1, 80},
+    {{border_grid_cost_goal, 0}, 1, 0, 1, 6, -4, 1, 0},
+    {{border_grid_cost_goal, 0}, 2, 0, 1, 6, -4, 1, 16},
+    {{border_grid_cost_goal, 0}, 3, 0, 1, 6, -4, 1, 16},
+    {{border_grid_cost_goal, 0}, 4, 0, 1, 6, -4, 1, 16},
+    {{border_grid_cost_goal, 0}, 5, 0, 1, 6, -4, 1, 16},
+    {{border_grid_cost_goal, 0}, 9, 0, 1, 6, -4, 1, 48},
+    {{border_grid_cost_goal, 0}, -4, 4, 1, 6, -4, 1, 98},
+    {{border_grid_cost_goal, 0}, 1, 4, 1, 6, -4, 1, 48},
+    {{border_grid_cost_goal, 0}, 2, 4, 1, 6, -4, 1, 48},
+    {{border_grid_cost_goal, 0}, 3, 4, 1, 6, -4, 1, 48},
+    {{border_grid_cost_goal, 0}, 4, 4, 1, 6, -4, 1, 48},
+    {{border_grid_cost_goal, 0}, 5, 4, 1, 6, -4, 1, 48},
+    {{border_grid_cost_goal, 0}, 9, 4, 1, 6, -4, 1, 66},
+};
+// End of reference cases qwzmhmrtvt.
+
+// clang-format on
+
+template <class Case>
+CircleGoal circle_of(const Case& c) {
+    return {{}, {c.goal_cell_x, c.goal_cell_z}, c.goal_radius, c.goal_radius_squared};
+}
+
+template <class Case>
+RingGoal ring_of(const Case& c) {
+    return {{}, {c.goal_cell_x, c.goal_cell_z}, c.goal_inner, c.goal_outer, c.goal_outer_squared};
+}
+
+template <class Case>
+RectGoal border_of(const Case& c) {
+    return {{}, c.goal_left, c.goal_right, c.goal_bottom, c.goal_top};
+}
+
+/// The three goals over one grid of cells, seven columns by seven rows. The
+/// Total Annihilation test of its ground goals uses the same goals and cells.
+void check_goal_grid() {
+    for (const auto& c : circle_grid_holds_cases)
+        OA_CHECK(path_cell_in_circle(circle_of(c), c.x, c.z) == c.result);
+    for (const auto& c : circle_grid_cost_cases)
+        OA_CHECK(path_circle_distance(circle_of(c), c.x, c.z) == c.result);
+    for (const auto& c : ring_grid_holds_cases)
+        OA_CHECK(path_cell_in_ring(ring_of(c), c.x, c.z) == c.result);
+    for (const auto& c : ring_grid_cost_cases)
+        OA_CHECK(path_ring_distance(ring_of(c), c.x, c.z) == c.result);
+    for (const auto& c : border_grid_holds_cases)
+        OA_CHECK(path_cell_on_rect(border_of(c), c.x, c.z) == c.result);
+    for (const auto& c : border_grid_cost_cases)
+        OA_CHECK(path_rect_distance(border_of(c), c.x, c.z) == c.result);
+}
+
 } // namespace
 
 int main() {
+    check_goal_grid();
     check_rectangle_arrival();
     check_circle();
     check_ring();

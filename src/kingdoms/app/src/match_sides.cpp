@@ -416,6 +416,7 @@ bool select_types(
         return std::string(path);
     };
     present::core::render_read_renderinfo(*setup.catalogue.files, setup.texture_key, files);
+    setup.profile.rules.model.texture_key = static_cast<uint8_t>(setup.texture_key);
     bind_feature_assets(setup);
     scripts.hooks.unlock = [](void* owner) { defs::discard_unit_snapshot(match(owner).snapshot); };
     scripts.hooks.object_name = [](void* owner, const KingdomsUnitDef& def) -> std::string_view {

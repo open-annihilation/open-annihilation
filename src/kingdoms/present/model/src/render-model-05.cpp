@@ -38,10 +38,12 @@ int32_t render_average_face_vertex(
 void render_sort_piece_faces(
     KingdomsModelNode& node,
     std::span<KingdomsModelFace> faces,
-    const formats::objects3d::Object& source
+    const formats::objects3d::Object& source,
+    std::span<uint32_t> order
 ) {
     if (faces.size() != source.primitives.size() ||
-        faces.size() != static_cast<uint32_t>(node.face_count))
+        faces.size() != static_cast<uint32_t>(node.face_count) ||
+        (!order.empty() && order.size() != faces.size()))
         not_implemented("piece face count");
 
     // Heights depend only on the source vertices. Keep them with the loaded
@@ -52,7 +54,11 @@ void render_sort_piece_faces(
         heights.push_back(render_average_face_vertex(source, face));
 
     const bool selected = oa::present::model_pipeline::sort_piece_faces(
-        heights, node.selection_face, [&](uint32_t a, uint32_t b) { std::swap(faces[a], faces[b]); }
+        heights, node.selection_face, [&](uint32_t a, uint32_t b) {
+            std::swap(faces[a], faces[b]);
+            if (!order.empty())
+                std::swap(order[a], order[b]);
+        }
     );
     if (selected)
         node.selection_face = selection_slot;

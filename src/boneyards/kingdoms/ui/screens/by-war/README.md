@@ -35,6 +35,6 @@ The console says what each screen holds and what its controls do. The multiplaye
 
 ## Known limitations
 
-- The news and the help say that they are not in this build. So does Go to Server, on the menu of a person who is on another server.
+- Go to Server, on the menu of a person who is on another server, says that it is not in this build.
 - In the Crusades' war room the names the locator finds have no menu.
 - News ticker lines are not shown, and there is no filter for bad language.

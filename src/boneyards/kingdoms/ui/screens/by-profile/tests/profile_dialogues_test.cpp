@@ -1696,16 +1696,27 @@ void check_empty_rank_lists(const fs::path& scratch) {
     }
 }
 
+/// Returns a GIF of three pixels in a row.
+std::string green_gif() {
+    // Three pixels in a row of a red and green table: green, red, green.
+    return std::string("GIF89a\x03\x00\x01\x00\x80\x00\x00", 13) +
+           std::string("\xff\x00\x00\x00\xff\x00", 6) +
+           std::string(",\x00\x00\x00\x00\x03\x00\x01\x00\x00", 10) +
+           std::string("\x02\x03\x0c\x52\x00\x00;", 7);
+}
+
+/// Tells whether that picture is among a page's samples.
+bool has_green_gif(const Samples& page) {
+    const Samples pixels{0x83e0, 0xfc00, 0x83e0};
+    return !std::ranges::search(page, pixels).empty();
+}
+
 /// A GIF is drawn from its own colours, and a picture no reader exists for is
 /// a pattern of the size the page gives it.
 void check_page_pictures(const fs::path& scratch) {
     const fs::path root = scratch / "pictures";
     fs::create_directories(root);
-    // Three pixels in a row of a red and green table: green, red, green.
-    const std::string gif = std::string("GIF89a\x03\x00\x01\x00\x80\x00\x00", 13) +
-                            std::string("\xff\x00\x00\x00\xff\x00", 6) +
-                            std::string(",\x00\x00\x00\x00\x03\x00\x01\x00\x00", 10) +
-                            std::string("\x02\x03\x0c\x52\x00\x00;", 7);
+    const std::string gif = green_gif();
     std::ofstream(root / "green.gif", std::ios::binary) << gif;
     std::ofstream(root / "old.tga", std::ios::binary) << "none";
     // A picture's last row stands below its line, so another line follows.
@@ -1721,15 +1732,62 @@ void check_page_pictures(const fs::path& scratch) {
         return page_samples(page.pictures()).first;
     };
     const Samples shown = drawn("gif.htm");
-    const Samples wanted{0x83e0, 0xfc00, 0x83e0};
-    const auto place = std::ranges::search(shown, wanted);
-    OA_CHECK(place.size() == wanted.size());
+    OA_CHECK(has_green_gif(shown));
     const Samples pattern = drawn("tga.htm");
     OA_CHECK(std::ranges::count(pattern, 0x7c1f) == std::ssize(pattern) - 20 * 10);
     const auto top = std::ranges::find_if(pattern, [](uint16_t at) { return at != 0x7c1f; });
     for (std::ptrdiff_t row = 0; row < 10 && std::ranges::distance(top, pattern.end()) > 10 * 256;
          ++row)
         OA_CHECK(std::ranges::count(top + row * 256, top + row * 256 + 20, 0x7c1f) == 0);
+}
+
+/// A page given as text: its links are found where they are drawn, moved with
+/// the page, and a picture that is not installed is named and taken later.
+void check_given_page(const fs::path& scratch) {
+    const fs::path root = scratch / "given";
+    fs::create_directories(root);
+    std::ofstream(root / "fetched.tmp", std::ios::binary) << green_gif();
+    std::ofstream(root / "plain.htm", std::ios::binary) << "<BODY>plain</BODY>";
+    const oa::AssetStore files(root);
+    std::string text = "<BODY><A HREF=\"one.htm\">ONE ONE ONE</A><BR>"
+                       "<IMG SRC=\"#Remote#/far.gif\"><BR>";
+    for (int line = 0; line < 30; ++line)
+        text += "line<BR>";
+    text += "<A HREF=\"two.htm\">TWO TWO TWO</A></BODY>";
+
+    by::ProfilePage page("plain.htm");
+    page.set_font_folder(OA_FONTS_DIR);
+    page.load(files, {});
+    const Samples plain = page_samples(page.pictures()).first;
+    OA_CHECK(page.missing_pictures().empty() && page.link_at(20, 5).empty());
+
+    page.set_text(text);
+    page.load(files, {});
+    // The links under a column of the view, each once, from its top.
+    const auto links = [&] {
+        std::vector<std::string> found;
+        for (int32_t y = 0; y < 170; ++y)
+            if (const auto link = page.link_at(20, y);
+                !link.empty() && (found.empty() || found.back() != link))
+                found.push_back(link);
+        return found;
+    };
+    OA_CHECK(links() == std::vector<std::string>{"one.htm"});
+    const std::string picture = "#Remote#/far.gif";
+    OA_CHECK(page.missing_pictures() == std::vector<std::string>{picture});
+    OA_CHECK(!has_green_gif(page_samples(page.pictures()).first));
+    page.take_picture(picture, oa::platform::path_to_utf8(root / "fetched.tmp"));
+    OA_CHECK(has_green_gif(page_samples(page.pictures()).first));
+    OA_CHECK(page.missing_pictures().empty() && fs::exists(root / "fetched.tmp"));
+
+    OA_CHECK(page.last() > 0);
+    page.scroll_to(page.last());
+    OA_CHECK(links() == std::vector<std::string>{"two.htm"});
+
+    // Another file takes the text's place.
+    page.set_file("plain.htm");
+    page.load(files, {});
+    OA_CHECK(page_samples(page.pictures()).first == plain);
 }
 
 /// The page the dialogue shows for other screens, and a viewed profile, each
@@ -1750,15 +1808,16 @@ void check_other_pages(const fs::path& scratch) {
     // one stays open, and has all it needs before the dialogue opens its own.
     by::ProfilePage expected;
     expected.set_font_folder(OA_FONTS_DIR);
-    const auto looks = [&](const char* file, const by::PageFields& fields, bool ranks) {
+    const auto looks = [&](const char* file, const by::PageFields& fields) {
         expected.set_file(file);
-        expected.set_draws_ranks(ranks);
         expected.load(files, fields);
         return page_samples(expected.pictures());
     };
-    (void)looks(kPagePath, {}, true);
-    // Its first pictures are a pattern, where a profile leaves the rank clear.
-    OA_CHECK(looks(page_file, {}, false) != looks(page_file, {}, true));
+    // A page that names no supplier draws the rank, which the compares expect.
+    // Both pages are drawn here. A later load would open a new face on the
+    // dialogue's library, which is already closed when this page is destroyed.
+    (void)looks(kPagePath, {});
+    (void)looks(page_file, {});
 
     ProfileDialogues closed;
     OA_CHECK(!closed.view_page({.file = page_file}) && closed.screen().empty());
@@ -1783,7 +1842,7 @@ void check_other_pages(const fs::path& scratch) {
     OA_CHECK(dialogues.screen() == "byviewprofiledialogue");
     dialogues.opened(panel, files);
     OA_CHECK(title() == "Overview");
-    OA_CHECK(shown() == looks(page_file, {{"LAND", "Altus"}, {"READ", "first"}}, false));
+    OA_CHECK(shown() == looks(page_file, {{"LAND", "Altus"}, {"READ", "first"}}));
     OA_CHECK(!dialogues.refresh(panel, files));
     dialogues.add_page_fields({});
     OA_CHECK(!dialogues.refresh(panel, files));
@@ -1793,20 +1852,19 @@ void check_other_pages(const fs::path& scratch) {
     OA_CHECK(dialogues.refresh(panel, files) && !dialogues.refresh(panel, files));
     OA_CHECK(title() == "Overview");
     OA_CHECK(
-        shown() ==
-        looks(page_file, {{"LAND", "Estoril"}, {"NEWS", "won"}, {"READ", "again"}}, false)
+        shown() == looks(page_file, {{"LAND", "Estoril"}, {"NEWS", "won"}, {"READ", "again"}})
     );
 
     // A profile opened in its place takes nothing from it or for it.
     OA_CHECK(dialogues.view(7));
     dialogues.opened(panel, files);
-    OA_CHECK(shown() == looks(kPagePath, {}, true));
+    OA_CHECK(shown() == looks(kPagePath, {}));
     dialogues.add_page_fields({{"LAND", "Kandra"}});
     OA_CHECK(!dialogues.refresh(panel, files));
     session.pump(3);
     OA_CHECK(dialogues.refresh(panel, files));
     OA_CHECK(title() == "Ghost_Commander's Profile");
-    OA_CHECK(shown() == looks(kPagePath, {{"LOGINNAME", "Ghost_Commander"}}, true));
+    OA_CHECK(shown() == looks(kPagePath, {{"LOGINNAME", "Ghost_Commander"}}));
 
     // The answer about a player does not reach a page opened meanwhile.
     OA_CHECK(dialogues.view(1));
@@ -1815,7 +1873,7 @@ void check_other_pages(const fs::path& scratch) {
     dialogues.opened(panel, files);
     session.pump(3);
     OA_CHECK(!dialogues.refresh(panel, files));
-    OA_CHECK(title() == "Territory Details" && shown() == looks(page_file, {}, false));
+    OA_CHECK(title() == "Territory Details" && shown() == looks(page_file, {}));
 
     // A closed page takes no news.
     dialogues.press(panel, "Okay");
@@ -1823,7 +1881,7 @@ void check_other_pages(const fs::path& scratch) {
     dialogues.add_page_fields({{"NEWS", "lost"}});
     OA_CHECK(dialogues.view_page({.file = page_file}));
     dialogues.opened(panel, files);
-    OA_CHECK(shown() == looks(page_file, {}, false) && !dialogues.refresh(panel, files));
+    OA_CHECK(shown() == looks(page_file, {}) && !dialogues.refresh(panel, files));
 }
 
 /// Counts a picture's places on the page in view, whose halves stand side by side.
@@ -2417,6 +2475,7 @@ int main(int argc, char** argv) {
         check_side_answers(files);
         check_empty_rank_lists(scratch);
         check_page_pictures(scratch);
+        check_given_page(scratch);
         check_other_pages(scratch);
         check_unbound();
     }

@@ -8,6 +8,7 @@
 
 #include "oa/base/game_math.hpp"
 #include "oa/base/text.hpp"
+#include "oa/data/defs_shared/flag_keys.hpp"
 #include "oa/formats/hpi.hpp"
 
 #include <cstring>
@@ -19,6 +20,8 @@
 namespace oa::kingdoms::data::defs_features {
 namespace {
 
+namespace defs_shared = oa::data::defs_shared;
+
 using formats::tdf::Block;
 using formats::tdf::Document;
 using formats::tdf::OwnedDocument;
@@ -27,12 +30,28 @@ constexpr uint16_t kNone = OA_KINGDOMS_NO_FEATURE;
 constexpr std::size_t kNameBytes = OA_KINGDOMS_FEATURE_NAME_BYTES;
 constexpr std::size_t kFilenameBytes = OA_KINGDOMS_FEATURE_FILENAME_BYTES;
 
-void write_bit(uint32_t* flags, uint32_t mask, int32_t value) noexcept {
-    if ((value & 1) != 0)
-        *flags |= mask;
-    else
-        *flags &= ~mask;
-}
+// The keys before and after indestructible, which also decides whether a feature decays.
+constexpr defs_shared::FlagKey flag_keys[] = {
+    {"animating", OA_KINGDOMS_FEATURE_ANIMATING},
+    {"animtrans", OA_KINGDOMS_FEATURE_ANIM_TRANS},
+    {"shadtrans", OA_KINGDOMS_FEATURE_SHAD_TRANS},
+    {"flamable", OA_KINGDOMS_FEATURE_FLAMABLE},
+    {"blocking", OA_KINGDOMS_FEATURE_BLOCKING},
+    {"reclaimable", OA_KINGDOMS_FEATURE_RECLAIMABLE},
+    {"autoreclaimable", OA_KINGDOMS_FEATURE_AUTO_RECLAIMABLE, 1},
+};
+
+constexpr defs_shared::FlagKey later_flag_keys[] = {
+    {"nodisplayinfo", OA_KINGDOMS_FEATURE_NO_DISPLAY_INFO},
+    {"nodrawundergray", OA_KINGDOMS_FEATURE_NO_DRAW_UNDER_GRAY},
+    {"resurrectable", OA_KINGDOMS_FEATURE_RESURRECTABLE},
+    {"animatable", OA_KINGDOMS_FEATURE_ANIMATABLE},
+    {"noshadow", OA_KINGDOMS_FEATURE_NO_SHADOW},
+    {"isbuilding", OA_KINGDOMS_FEATURE_BUILDING},
+    {"isstone", OA_KINGDOMS_FEATURE_STONE},
+    {"isfrozen", OA_KINGDOMS_FEATURE_FROZEN},
+    {"RandomOrientation", OA_KINGDOMS_FEATURE_RANDOM_ORIENTATION},
+};
 
 void copy_text(char* field, const char* text) noexcept {
     oa::base::text::copy_padded(field, text != nullptr ? text : "", feature_text_capacity);
@@ -304,37 +323,7 @@ void read_numbers(
     feature->damage = static_cast<uint16_t>(formats::tdf::get_int(section, "damage", 0));
     feature->sacred_site = static_cast<float>(formats::tdf::get_double(section, "sacredsite", 0.0));
 
-    write_bit(
-        &feature->flags,
-        OA_KINGDOMS_FEATURE_ANIMATING,
-        formats::tdf::get_int(section, "animating", 0)
-    );
-    write_bit(
-        &feature->flags,
-        OA_KINGDOMS_FEATURE_ANIM_TRANS,
-        formats::tdf::get_int(section, "animtrans", 0)
-    );
-    write_bit(
-        &feature->flags,
-        OA_KINGDOMS_FEATURE_SHAD_TRANS,
-        formats::tdf::get_int(section, "shadtrans", 0)
-    );
-    write_bit(
-        &feature->flags, OA_KINGDOMS_FEATURE_FLAMABLE, formats::tdf::get_int(section, "flamable", 0)
-    );
-    write_bit(
-        &feature->flags, OA_KINGDOMS_FEATURE_BLOCKING, formats::tdf::get_int(section, "blocking", 0)
-    );
-    write_bit(
-        &feature->flags,
-        OA_KINGDOMS_FEATURE_RECLAIMABLE,
-        formats::tdf::get_int(section, "reclaimable", 0)
-    );
-    write_bit(
-        &feature->flags,
-        OA_KINGDOMS_FEATURE_AUTO_RECLAIMABLE,
-        formats::tdf::get_int(section, "autoreclaimable", 1)
-    );
+    feature->flags = defs_shared::read_flags(section, flag_keys, feature->flags);
     const int32_t indestructible = formats::tdf::get_int(section, "indestructible", 0);
     if ((indestructible & 1) == 0) {
         feature->flags &= ~OA_KINGDOMS_FEATURE_INDESTRUCTIBLE;
@@ -343,47 +332,7 @@ void read_numbers(
         feature->flags |= OA_KINGDOMS_FEATURE_INDESTRUCTIBLE;
         feature->flags &= ~OA_KINGDOMS_FEATURE_DECAYS;
     }
-    write_bit(
-        &feature->flags,
-        OA_KINGDOMS_FEATURE_NO_DISPLAY_INFO,
-        formats::tdf::get_int(section, "nodisplayinfo", 0)
-    );
-    write_bit(
-        &feature->flags,
-        OA_KINGDOMS_FEATURE_NO_DRAW_UNDER_GRAY,
-        formats::tdf::get_int(section, "nodrawundergray", 0)
-    );
-    write_bit(
-        &feature->flags,
-        OA_KINGDOMS_FEATURE_RESURRECTABLE,
-        formats::tdf::get_int(section, "resurrectable", 0)
-    );
-    write_bit(
-        &feature->flags,
-        OA_KINGDOMS_FEATURE_ANIMATABLE,
-        formats::tdf::get_int(section, "animatable", 0)
-    );
-    write_bit(
-        &feature->flags,
-        OA_KINGDOMS_FEATURE_NO_SHADOW,
-        formats::tdf::get_int(section, "noshadow", 0)
-    );
-    write_bit(
-        &feature->flags,
-        OA_KINGDOMS_FEATURE_BUILDING,
-        formats::tdf::get_int(section, "isbuilding", 0)
-    );
-    write_bit(
-        &feature->flags, OA_KINGDOMS_FEATURE_STONE, formats::tdf::get_int(section, "isstone", 0)
-    );
-    write_bit(
-        &feature->flags, OA_KINGDOMS_FEATURE_FROZEN, formats::tdf::get_int(section, "isfrozen", 0)
-    );
-    write_bit(
-        &feature->flags,
-        OA_KINGDOMS_FEATURE_RANDOM_ORIENTATION,
-        formats::tdf::get_int(section, "RandomOrientation", 0)
-    );
+    feature->flags = defs_shared::read_flags(section, later_flag_keys, feature->flags);
 
     feature->spark_time =
         static_cast<uint16_t>(ticks_of(formats::tdf::get_double(section, "sparktime", 0.0)));

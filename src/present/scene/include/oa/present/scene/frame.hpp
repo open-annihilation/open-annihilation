@@ -345,6 +345,10 @@ struct MeshDraw {
     bool plain{};                      ///< drawn from its own faces, never from a stand-in for them
     bool on_map{};                     ///< as SpriteDraw::on_map
     bool scenery{}; ///< not a unit of the match: a feature, or a building being placed
+    /// The one picture every face shows, coloured ones too: a unit turned to
+    /// stone or ice. Null where each face shows its own.
+    const FacePicture* cover{};
+    bool piece_still{}; ///< a piece marked piece_cached shows a running texture's first picture
 };
 
 /// An object of a model drawn by itself, turned.

@@ -1,0 +1,5 @@
+{[News<S:command=category><I:id=1><S:name=The Realm><I:sort=0>]}
+{[News<S:command=category><I:id=2><S:name=The Arena><I:sort=1>]}
+{[News<S:command=headline><I:id=11><I:category=1><S:headline=Siege Lifted><I:sort=1><S:file=#Remote#/boneyards/tak/news/siege.htm><S:keywords=siege kandra>]}
+{[News<S:command=headline><I:id=10><I:category=1><S:headline=Harvest Home><I:sort=0><S:file=#Remote#/boneyards/tak/news/harvest.htm><S:keywords=harvest feast>]}
+{[News<S:command=headline><I:id=20><I:category=2><S:headline=Champions Meet><I:sort=0><S:file=#Remote#/boneyards/tak/news/arena.htm><S:keywords=champions feast>]}

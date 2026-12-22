@@ -299,6 +299,7 @@ bool WarRoomSession::open(std::string* error) {
     battles_.set_crusades(false);
     gatherings_.set_font_folder(fonts);
     houses_.set_font_folder(fonts);
+    contents_.set_font_folder(fonts);
     houses_.set_crests(&territories_.crests);
     profiles_.bind(&service_);
     houses_.bind(&service_);
@@ -475,8 +476,10 @@ void WarRoomSession::pump(uint32_t clock_ms) {
     shell_.step();
     pump_houses();
     // The Crusades button of the War Room console opens the meta console;
-    // the same button of the Crusades' war room and of a house goes back to it.
-    const bool map_pressed = houses_.takes_map();
+    // the same button of the Crusades' war room, of a house and of the news
+    // goes back to it.
+    const bool house_map = houses_.takes_map();
+    const bool map_pressed = pump_contents() || house_map;
     const bool crusades_pressed = status_.open && (console_.takes_crusades() || map_pressed);
     if (crusades_pressed && in_meta_) {
         crusades_war_ = false;
@@ -536,7 +539,7 @@ void WarRoomSession::pump(uint32_t clock_ms) {
         meta_.open(territories_, actions);
         in_meta_ = true;
     }
-    if (in_meta_ && !crusades_war_)
+    if (in_meta_ && !crusades_war_ && !contents_.is_open())
         meta_.pump(clock_ms);
     if (const auto asked = in_meta_ ? meta_.war_console_wanted() : std::nullopt) {
         // The war room is that of the territory's own chat area.
@@ -657,6 +660,7 @@ void WarRoomSession::leave() {
     console_.close();
     if (in_meta_)
         close_meta();
+    contents_.close();
     battles_.close();
     status_.open = false;
     status_.closing = true;
@@ -696,6 +700,68 @@ void WarRoomSession::close_meta() {
     meta_.close();
     in_meta_ = false;
     crusades_war_ = false;
+}
+
+void WarRoomSession::open_contents(kingdoms_ui_screens_by_nni::ContentsKind kind) {
+    console_.close();
+    crusades_war_ = false;
+    contents_list_.clear();
+    contents_page_.clear();
+    contents_.open(service_, status_.record, kind, in_meta_);
+}
+
+bool WarRoomSession::pump_contents() {
+    using kingdoms_ui_screens_by_nni::ContentsRequest;
+    // Each is asked, so that none answers later for a press made now.
+    const auto from_house = houses_.takes_contents();
+    const auto from_console = console_.takes_contents();
+    const auto from_map = meta_.takes_contents();
+    const auto asked = from_house ? from_house : from_console ? from_console : from_map;
+    if (asked && status_.open)
+        open_contents(*asked);
+    if (!contents_.is_open())
+        return false;
+    contents_.pump(clock_ms_);
+    const auto print = [](const char* what, std::string_view showing, std::string& printed) {
+        if (showing == printed)
+            return;
+        printed = showing;
+        if (!printed.empty())
+            std::cout << "War Room: " << what << ' ' << printed << '\n' << std::flush;
+    };
+    print("contents", contents_.list_shown(), contents_list_);
+    print("page", contents_.page_shown(), contents_page_);
+    if (editing_profile_ && profiles_.screen().empty()) {
+        editing_profile_ = false;
+        contents_.profile_edited();
+    }
+    const ContentsRequest request = contents_.take_request();
+    switch (request) {
+    case ContentsRequest::none:
+        break;
+    case ContentsRequest::edit_profile:
+        editing_profile_ = profiles_.edit();
+        break;
+    case ContentsRequest::map:
+        contents_.close();
+        break;
+    case ContentsRequest::war_room:
+    case ContentsRequest::quick_play:
+        contents_.close();
+        reopen_console(in_meta_);
+        crusades_war_ = in_meta_;
+        if (request == ContentsRequest::quick_play)
+            gatherings_.quick_play();
+        break;
+    }
+    return request == ContentsRequest::map;
+}
+
+void WarRoomSession::on_alert(const AlertReport& alert) {
+    if (!contents_.is_open())
+        console_.alert(alert);
+    else if (alert.kind == static_cast<int32_t>(AlertKind::message_box) && alert.text != nullptr)
+        contents_.tell(alert.text);
 }
 
 void WarRoomSession::reopen_console(bool crusades, bool on_battles) {
@@ -767,6 +833,8 @@ bool WarRoomSession::store_boneyards_value(std::string_view name, std::string_vi
 }
 
 oa::kingdoms::ui::screens_multiplayer::WarRoomDialogue& WarRoomSession::dialogue() noexcept {
+    if (contents_.is_open())
+        return contents_front_;
     if (in_meta_ && !crusades_war_)
         return meta_front_;
     return shell_front_;
@@ -798,6 +866,7 @@ oa::boneyards::kingdoms_crusades_movies::MovieDialogues& WarRoomSession::movies(
 
 void WarRoomSession::on_file_arrived(const char* url, const char* path, int32_t status) {
     movies_.on_file_arrived(url, path, status);
+    contents_.on_file_arrived(url, path, status);
 }
 
 const SessionStatus& WarRoomSession::status() const noexcept {
@@ -888,7 +957,7 @@ void WarRoomSession::bind_console() {
     };
     events_.system_alert = [](void* user, const AlertReport* alert) {
         if (alert != nullptr)
-            static_cast<WarRoomSession*>(user)->console_.alert(*alert);
+            static_cast<WarRoomSession*>(user)->on_alert(*alert);
     };
 }
 

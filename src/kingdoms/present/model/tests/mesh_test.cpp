@@ -2,14 +2,19 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/kingdoms/present/model/mesh.hpp"
+#include "oa/app/shell/posed_materials.hpp"
+#include "oa/formats/objects3d.hpp"
+#include "oa/kingdoms/present/scene/frame.hpp"
 #include "oa/kingdoms/present/scene/render_profile.hpp"
 #include "oa/test/check.hpp"
 
 #include <array>
 #include <bit>
 #include <cstring>
+#include <memory>
 #include <string_view>
 #include <type_traits>
+#include <vector>
 
 namespace {
 using namespace oa::kingdoms;
@@ -1627,61 +1632,170 @@ struct Planes {
     }
 };
 
+/// Gives a palette whose red names the index, so a shown colour tells which one it was.
+struct NamedColours {
+    std::array<uint8_t, 1024> palette{};
+    oa::present::ColourTables tables{};
+    oa::present::GameRenderProfile rules{};
+
+    /// @param shades the shade rows of a lit model
+    /// @param policy its light and the texture key
+    NamedColours(std::span<const uint8_t> shades, const oa::present::ModelPolicy& policy) {
+        for (size_t i = 0; i < 256; ++i)
+            palette[i * 4] = static_cast<uint8_t>(i);
+        tables.palette = palette;
+        tables.shade = shades;
+        rules.context = this;
+        rules.colours = [](void* context, oa::present::PictureUse use, uint8_t) {
+            OA_CHECK(use == oa::present::PictureUse::unit);
+            return static_cast<NamedColours*>(context)->tables;
+        };
+        rules.model = policy;
+    }
+
+    NamedColours(const NamedColours&) = delete;
+    NamedColours& operator=(const NamedColours&) = delete;
+    ~NamedColours() = default;
+};
+
+/// Reads which palette index a sample of NamedColours shows.
+uint8_t shown_index(uint32_t sample) {
+    OA_CHECK((sample & 0xff00ffffu) == 0xff000000u);
+    return static_cast<uint8_t>(sample >> 16);
+}
+
 /// The orbiting camera receives original posed points, even for the face
 /// culled from behind by the classic projection in the reverse winding case.
 void check_pose(const BodyMeshCase& c, const ModelMesh& model) {
-    struct Probe {
-        const BodyMeshCase& input;
-        bool seen{};
-        bool textured{};
-        uint8_t index{}, level{};
-    } probe{c};
-
-    visit_posed_faces(
-        model,
-        c.lighting != 0,
-        c.layer != 0,
-        {&probe,
-         [](void* context,
-            std::span<const KingdomsPoint> points,
-            const core::Picture* image,
-            uint8_t colour,
-            uint8_t shade) {
-             auto& result = *static_cast<Probe*>(context);
-             const auto& input = result.input;
-             OA_CHECK(!result.seen);
-             result.seen = true;
-             result.textured = image != nullptr;
-             result.index = colour;
-             result.level = shade;
-             if (image) {
-                 OA_CHECK(image->width == input.source_width);
-                 OA_CHECK(image->height == input.source_height);
-                 OA_CHECK(image->data == 3);
-             }
-             OA_CHECK(points.size() == static_cast<size_t>(input.face_corners));
-             for (size_t i = 0; i < points.size() && i < std::size(input.indices_order); ++i) {
-                 const auto* xyz = input.points_xyz + 3 * input.indices_order[i];
-                 OA_CHECK(points[i].x == xyz[0]);
-                 OA_CHECK(points[i].y == xyz[1]);
-                 OA_CHECK(points[i].z == xyz[2]);
-             }
-         }}
+    namespace objects3d = oa::formats::objects3d;
+    // The decoded model the packed one stands for: only the counts and the
+    // corners' numbers are read from it.
+    objects3d::Model decoded;
+    auto& object = decoded.objects.emplace_back();
+    object.vertices.resize(static_cast<size_t>(c.node_vertices));
+    object.primitives.emplace_back().vertex_indices.assign(
+        c.indices_order, c.indices_order + c.face_corners
     );
-    const auto name = std::string_view(c.name);
-    OA_CHECK(probe.seen == (c.change_count != 0 || name == "reverse"));
-    if (!probe.seen)
-        return;
-    OA_CHECK(probe.textured == (name == "texture"));
-    if (!probe.textured)
-        OA_CHECK(probe.index == c.face_colour);
-    if (c.lighting) {
-        for (uint32_t i = 0; i < c.change_count; ++i) {
-            const auto& change = body_mesh_changes[c.first_change + i];
-            if (change.buffer == body_mesh_colour)
-                OA_CHECK(core::face_shade(model.shades, probe.level, probe.index) == change.value);
-        }
+    oa::formats::gaf::Sequence film{};
+    auto& cel = film.frames.emplace_back();
+    cel.width = c.source_width;
+    cel.height = c.source_height;
+    cel.pixels.assign(c.samples_texels, c.samples_texels + c.source_width * c.source_height);
+    ModelCache cache;
+    cache.textures.push_back(&film);
+    auto& tree = cache.models.emplace(model.geometry.root, model.geometry).first->second;
+    tree.source = {std::make_shared<const objects3d::Model>(decoded), {{0}}};
+    prepare_mesh_model(cache, tree.root);
+
+    scene::KingdomsFrame frame;
+    pose_mesh(model.state, tree, frame.mesh_pieces, frame.points.emplace_back());
+    scene::MeshRequest request{};
+    request.model = &tree.mesh.model;
+    request.lit = c.lighting != 0;
+    OA_CHECK(scene::record_mesh(frame, request, 0) == 0);
+    OA_CHECK(frame.mesh_pieces.size() == 1);
+    OA_CHECK(frame.mesh_pieces.front().points.size() == 4);
+    const auto points = frame.mesh_pieces.front().points;
+    for (size_t i = 0; i < points.size(); ++i) {
+        const auto* xyz = c.points_xyz + 3 * i;
+        OA_CHECK(points[i].x == xyz[0] && points[i].y == xyz[1] && points[i].z == xyz[2]);
     }
+
+    const NamedColours colours(model.shades, [&] {
+        auto policy = model.policy;
+        policy.texture_key = model.key;
+        return policy;
+    }());
+    const oa::app::PosedLayer layer{0, c.layer != 0};
+    const auto posed = oa::app::posed_materials(frame, colours.rules, {&layer, 1});
+    OA_CHECK(posed.foundations.empty());
+    const auto name = std::string_view(c.name);
+    const bool seen = c.change_count != 0 || name == "reverse";
+    OA_CHECK(posed.materials.size() == (seen ? 1u : 0u));
+    if (posed.materials.size() != 1)
+        return;
+    const auto& material = posed.materials.front();
+    OA_CHECK(material.triangles.size() == 6);
+    if (material.triangles.size() != 6)
+        return;
+    // Two triangles from the first corner name the outline in order.
+    constexpr size_t outline[]{0, 1, 2, 5};
+    for (size_t i = 0; i < std::size(outline); ++i) {
+        const auto& corner = material.triangles[outline[i]];
+        const auto* xyz = c.points_xyz + 3 * c.indices_order[i];
+        OA_CHECK(corner.x * 65536 == static_cast<float>(xyz[0]));
+        OA_CHECK(corner.elevation * 65536 == static_cast<float>(xyz[1]));
+        OA_CHECK(corner.z * -65536 == static_cast<float>(xyz[2]));
+    }
+    if (name == "texture") {
+        OA_CHECK(material.width == c.source_width && material.height == c.source_height);
+        OA_CHECK(material.pixels.size() == cel.pixels.size());
+        for (size_t i = 0; i < material.pixels.size() && i < cel.pixels.size(); ++i)
+            if (cel.pixels[i] == c.display_key)
+                OA_CHECK(material.pixels[i] == 0);
+            else
+                OA_CHECK(shown_index(material.pixels[i]) == cel.pixels[i]);
+        return;
+    }
+    OA_CHECK(material.width == 1 && material.height == 1 && material.pixels.size() == 1);
+    const auto index = shown_index(material.pixels.front());
+    if (!c.lighting) {
+        OA_CHECK(index == c.face_colour);
+        return;
+    }
+    for (uint32_t i = 0; i < c.change_count; ++i) {
+        const auto& change = body_mesh_changes[c.first_change + i];
+        if (change.buffer == body_mesh_colour)
+            OA_CHECK(index == change.value);
+    }
+}
+
+/// A running texture stands still on a kept piece and runs on a moving one,
+/// a team's shows the team, and stone or ice covers all of them.
+void check_shown_pictures() {
+    namespace shared = oa::present::scene;
+    oa::formats::objects3d::Model decoded;
+    auto& object = decoded.objects.emplace_back();
+    object.vertices.resize(3);
+    for (int i = 0; i < 3; ++i)
+        object.primitives.emplace_back().vertex_indices = {0, 1, 2};
+    constexpr uint8_t samples[]{20, 21, 22, 23};
+    shared::FacePicture pictures[4]{};
+    for (size_t i = 0; i < std::size(pictures); ++i)
+        pictures[i] = {&samples[i], 1, 1};
+    const oa::sim::sprite_animation::Cursor cursor{1};
+    const shared::MeshFace faces[]{
+        {0, shared::face_animated, 0, nullptr, std::span(pictures).first(3), &cursor},
+        {1, shared::face_animated | shared::face_team, 0, nullptr, std::span(pictures).first(3)},
+        {2, shared::face_colored, 30}
+    };
+    const shared::MeshObject objects[]{{faces, false}};
+    const shared::MeshModel model{&decoded, {}, objects};
+    const NamedColours colours({}, {});
+    const auto shown = [&](bool cached, const shared::FacePicture* cover) {
+        scene::KingdomsFrame frame;
+        auto& points = frame.points.emplace_back(3);
+        frame.mesh_pieces.push_back(
+            {0,
+             static_cast<uint8_t>(shared::piece_visible | (cached ? shared::piece_cached : 0)),
+             points}
+        );
+        scene::MeshRequest request{};
+        request.model = &model;
+        request.team = 2;
+        request.cover = cover;
+        scene::record_mesh(frame, request, 0);
+        const oa::app::PosedLayer layer{0, cached};
+        std::vector<int> indices;
+        for (const auto& material :
+             oa::app::posed_materials(frame, colours.rules, {&layer, 1}).materials)
+            indices.push_back(shown_index(material.pixels.at(0)));
+        return indices;
+    };
+    OA_CHECK((shown(true, nullptr) == std::vector<int>{20, 22, 30}));
+    OA_CHECK((shown(false, nullptr) == std::vector<int>{21, 22, 30}));
+    OA_CHECK((shown(true, &pictures[3]) == std::vector<int>{23}));
+    OA_CHECK((shown(false, &pictures[3]) == std::vector<int>{23}));
 }
 
 /// Checks the complete picture and depth planes, including all untouched pixels.
@@ -1691,7 +1805,8 @@ void check_mesh(const Case& c, const Change* changes, int colour, int depth) {
     state.object.piece_count = c.model_pieces;
     state.object.first_surface.detail_divisor = c.model_body_scale;
     state.object.shadow.detail_divisor = c.model_shadow_scale;
-    LoadedGeometry tree{};
+    const auto loaded = std::make_unique<LoadedGeometry>();
+    auto& tree = *loaded;
     tree.root = 4;
     KingdomsModelNode node{};
     node.vertex_count = c.node_vertices;
@@ -2012,6 +2127,7 @@ void check_sparse_depth() {
 
 int main() {
     check_sparse_depth();
+    check_shown_pictures();
     for (const auto& c : composite_mesh_cases)
         check_mesh(c, composite_mesh_changes, composite_mesh_colour, composite_mesh_depth);
     for (const auto& c : body_mesh_cases)

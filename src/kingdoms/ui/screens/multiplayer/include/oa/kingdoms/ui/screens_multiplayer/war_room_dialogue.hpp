@@ -109,7 +109,7 @@ struct DialogueList {
     /// A number that changes with the rows.
     uint32_t revision{};
     /// The selected row of a list of lines, with or without pictures. In a list
-    /// of people it is the row the keys move from; -1 for none.
+    /// of people it is the row the keys move from. -1 for none, which shades no row.
     int32_t selected{};
     /// Whether the list shows its newest row, unless the player has scrolled back.
     bool follows{};
@@ -121,6 +121,8 @@ struct DialogueList {
     /// which it reports by WarRoomDialogue::press_row(). The primary button
     /// and the keys still choose nothing there.
     bool menus{};
+    /// Columns before the words of a line with a picture, and rows over the picture.
+    int32_t words_from{14}, picture_from{2};
 };
 
 /// An installed window that stands on a dialogue's panel as part of it.
@@ -228,7 +230,8 @@ class WarRoomDialogue {
             choose(panel, list, pressed.row);
     }
 
-    /// Takes a press that landed on none of the panel's controls.
+    /// Takes a press that landed on none of the panel's controls, or on a plain
+    /// window of it, which a page or a picture is shown over.
     /// @param[in,out] panel the panel showing
     /// @param x the pointer's column on the screen
     /// @param y the pointer's row on the screen

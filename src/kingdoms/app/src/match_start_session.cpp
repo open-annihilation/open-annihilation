@@ -1005,6 +1005,7 @@ void bind_session(Setup& setup) {
         effects::render_tick_anim_plays(
             state.game, {state.game.anim_play_list, cache.animations}, cursors, pictures
         );
+        present::model::sync_mesh_cursors(cache);
     };
     hooks.counter = [](void*, tick::CounterParts& parts) {
         const auto count =

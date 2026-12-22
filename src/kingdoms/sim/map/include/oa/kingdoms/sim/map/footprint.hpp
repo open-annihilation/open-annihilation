@@ -270,10 +270,9 @@ struct FootprintHooks {
 
     /// Whether a definition can occupy a packed cell.
     ///
-    /// This is map_test_move_cells, which waits on K3.L29 with
-    /// spatial_state::can_occupy. An unset function ends the program and names
-    /// map_test_move_cells. The finder passes an allowed slot of 0, mode 1 and
-    /// allow_moving 0.
+    /// This is map_test_move_cells. An unset function ends the program and
+    /// names map_test_move_cells. The finder passes an allowed slot of 0, mode 1
+    /// and allow_moving 0.
     int32_t (*test_move_cells)(
         void* context,
         const KingdomsUnitDef& def,
@@ -696,8 +695,8 @@ void sim_visit_area(
 /// sign-extended 16-bit value compared with the full sum of the cell and the
 /// radius. When none is accepted the original cell is returned.
 ///
-/// The move test is the hook. It names map_test_move_cells until K3.L29 binds
-/// spatial_state::can_occupy.
+/// The move test is the hook, map_test_move_cells. An unset hook ends the
+/// program and names it.
 ///
 /// @param def definition passed to the move test
 /// @param yard yard bytes passed to the move test

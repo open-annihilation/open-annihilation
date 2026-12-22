@@ -31,7 +31,7 @@ target_link_libraries(oa-kingdoms-ui-hud
     oa-kingdoms-ui-ingame-menus oa-kingdoms-ui-frontend oa-kingdoms-sim-core oa-data-save-bank
     oa-kingdoms-present-view oa-netgame-transport
   PRIVATE oa-ui-order-marks oa-ui-range-rings oa-kingdoms-sim-construction oa-options oa-sim-selection-shared oa-base-game-math oa-base-text oa-base-bytes oa-base-rand15
-    oa-kingdoms-sim-economy oa-ui-traffic-readout)
+    oa-kingdoms-sim-economy oa-ui-traffic-readout oa-present-drawing)
 target_compile_features(oa-kingdoms-ui-hud PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
@@ -61,9 +61,13 @@ if(BUILD_TESTING)
     PRIVATE oa-kingdoms-ui-hud oa-test-support oa-options)
   add_test(NAME kingdoms-ui-hud COMMAND oa-kingdoms-ui-hud-test)
 
+  add_library(oa-kingdoms-ui-hud-contour-cases INTERFACE)
+  add_library(oa::kingdoms::ui::hud_contour_cases ALIAS oa-kingdoms-ui-hud-contour-cases)
+  target_include_directories(oa-kingdoms-ui-hud-contour-cases INTERFACE tests)
+
   add_executable(oa-kingdoms-ui-hud-footprints-test tests/footprints_test.cpp)
   target_link_libraries(oa-kingdoms-ui-hud-footprints-test
-    PRIVATE oa-kingdoms-ui-hud oa-test-support oa-options)
+    PRIVATE oa-kingdoms-ui-hud oa-kingdoms-ui-hud-contour-cases oa-test-support oa-options)
   add_test(NAME kingdoms-ui-hud-footprints COMMAND oa-kingdoms-ui-hud-footprints-test)
   add_executable(oa-kingdoms-ui-hud-commands-test tests/commands_test.cpp)
   target_link_libraries(oa-kingdoms-ui-hud-commands-test

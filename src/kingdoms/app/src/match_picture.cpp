@@ -6,8 +6,7 @@
 #include "terrain.hpp"
 #include "runtime_camera.hpp"
 #include "oa/kingdoms/present/live.hpp"
-#include "oa/kingdoms/present/model/mesh.hpp"
-#include "oa/app/shell/structure_ground.hpp"
+#include "oa/app/shell/posed_materials.hpp"
 
 #include "oa/kingdoms/present/output.hpp"
 #include "oa/kingdoms/present/palette.hpp"
@@ -17,7 +16,8 @@
 #include <algorithm>
 #include <array>
 #include <bit>
-#include <tuple>
+#include <span>
+#include <vector>
 
 namespace oa::kingdoms::app {
 namespace {
@@ -76,77 +76,30 @@ void expand_frame(const present::surface::Frame& frame, std::span<uint32_t> pixe
     );
 }
 
-/// Collect one layer while the match still owns its piece and animation data.
-struct PosedLayer {
-    const present::model::ModelMesh& model;
-    present::core::PicturePoint at;
-    int32_t height{};
-    const uint16_t* ramp{};
-    std::span<const uint8_t> shades{};
-    MatchSoftware::Body body{};
-    std::vector<present::core::DepthVertex> projected{};
-    std::map<std::tuple<oa_ref32, uint8_t, uint8_t>, std::size_t> bindings{};
-
-    void append(
-        std::span<const KingdomsPoint> points,
-        const present::core::Picture* image,
-        uint8_t colour,
-        uint8_t level
-    ) {
-        // Test the posed faces against sight, excluding the layer's unused corners.
-        projected.clear();
-        for (const auto& point : points)
-            projected.push_back(present::model::project_model_vertex(point, 1, false, false));
-        const auto first = projected.front();
-        const auto box = oa::present::drawing::polygon_bounds(
-            projected.data(),
-            static_cast<int32_t>(projected.size()),
-            {first.x, first.x, first.y, first.y}
-        );
-        body.faces.push_back(
-            {at.x + box.min_x, at.y + box.min_y, at.x + box.max_x, at.y + box.max_y}
-        );
-        auto& materials = body.materials;
-        const auto key = std::tuple{image ? image->data : oa_ref32{}, colour, level};
-        const auto [entry, fresh] = bindings.try_emplace(key, materials.size());
-        if (fresh) {
-            auto& material = materials.emplace_back();
-            material.width = image ? image->width : 1;
-            material.height = image ? image->height : 1;
-            const auto* samples = image ? model.pixels.pixels(*image) : &colour;
-            const auto count = static_cast<std::size_t>(material.width) * material.height;
-            material.pixels.reserve(count);
-            for (std::size_t i = 0; i < count; ++i) {
-                const auto value = samples[i];
-                const auto index = present::core::face_shade(shades, level, value);
-                material.pixels.push_back(
-                    image && value == model.key ? 0 : present::output::display_rgb565(ramp[index])
-                );
-            }
-        }
-        auto& triangles = materials[entry->second].triangles;
-        const auto uv =
-            image ? present::core::face_corners(*image) : std::array<present::core::FaceUV, 4>{};
-        if (image && points.size() > uv.size())
-            ui::hud::not_implemented("posed texture coordinates");
-        const auto emit = [&](std::size_t i) {
-            constexpr float fixed = 65536.0F;
-            const auto& point = points[i];
-            triangles.push_back(
-                {static_cast<float>(at.x) + static_cast<float>(point.x) / fixed,
-                 static_cast<float>(height) + static_cast<float>(point.y) / fixed,
-                 static_cast<float>(at.y + (height >> 1)) - static_cast<float>(point.z) / fixed,
-                 image ? static_cast<float>(uv[i].u) / fixed : 0.5F,
-                 image ? static_cast<float>(uv[i].v) / fixed : 0.5F}
-            );
-        };
-        for (std::size_t i = 2; i < points.size(); ++i) {
-            emit(0);
-            emit(i - 1);
-            emit(i);
-        }
-    }
+/// The rectangles of one body layer, which can give way to its posed faces.
+struct MarkedLayer {
+    oa::app::PosedLayer layer{};
+    std::size_t first{}; ///< in the frame's `layers`
+    std::size_t last{};  ///< one past them
 };
+
+/// Finds the frame's marked rectangles, a layer's together.
+std::vector<MarkedLayer> marked_layers(const present::scene::KingdomsFrame& world) {
+    std::vector<MarkedLayer> marked;
+    const auto& quads = world.layers;
+    for (std::size_t i = 0; i < quads.size(); ++i) {
+        const auto& quad = quads[i];
+        if (!quad.mesh)
+            continue;
+        const oa::app::PosedLayer layer{quad.mesh - 1, quad.cached};
+        if (!marked.empty() && marked.back().last == i && marked.back().layer.mesh == layer.mesh &&
+            marked.back().layer.cached == layer.cached)
+            marked.back().last = i + 1;
+        else
+            marked.push_back({layer, i, i + 1});
+    }
+    return marked;
+}
 
 /// What the picture's passes need to know of one of the frame's draws.
 struct Piece {
@@ -159,7 +112,6 @@ struct Piece {
     bool textured{};
     bool upright{};
     std::optional<KingdomsPoint> anchor{};
-    std::size_t pose{};
 };
 
 /// Replays the frame's draws without re-entering the match or advancing effects.
@@ -169,8 +121,6 @@ struct BattlePicture {
     /// Packed words of the last completed pass, kept before the display
     /// expansion discards bit 15 so present can put it back.
     mutable std::vector<uint16_t> words;
-
-    using Cutouts = std::vector<oa::app::GroundMaterial>;
 
     /// Describes one of the frame's draws. Lines and points are never cut out.
     Piece piece(std::size_t index) const {
@@ -197,7 +147,6 @@ struct BattlePicture {
             piece.blend = quad.blend != 0;
             piece.upright = quad.upright;
             piece.anchor = quad.anchor;
-            piece.pose = quad.pose;
         } else if (draw.kind == DrawKind::sprite || draw.kind == DrawKind::blended_sprite) {
             const auto& sprite = world.sprites[draw.index];
             const auto& bound = *present::scene::leaf_of(sprite).bound;
@@ -331,28 +280,43 @@ struct BattlePicture {
         }
     }
 
-    /// True when any posed corner of the body lands inside the turned window.
+    /// True when a posed corner lands inside the turned window.
     /// The classic quad ignores height and tilt, so a tall body just above
     /// that window can still face the camera.
-    bool seen_by_turn(const MatchSoftware::Body& body, const oa::app::GroundLayers& layers) const {
-        const auto* matrix = layers.turned;
-        if (matrix == nullptr)
+    bool
+    seen_by_turn(const oa::app::GroundVertex& corner, const oa::app::GroundLayers& layers) const {
+        if (layers.turned == nullptr)
             return false;
-        const auto width = static_cast<int32_t>(window.width);
-        const auto height = static_cast<int32_t>(window.height);
-        for (const auto& material : body.materials) {
-            for (const auto& point : material.triangles) {
-                const auto at = oa::app::renderer_live_camera::screen_point(
-                    *matrix,
-                    point.x + layers.turned_origin_x,
-                    point.elevation,
-                    point.z + layers.turned_origin_y
-                );
-                if (at[0] >= 0 && at[0] < width && at[1] >= 0 && at[1] < height)
-                    return true;
-            }
-        }
-        return false;
+        const auto at = oa::app::renderer_live_camera::screen_point(
+            *layers.turned,
+            corner.x + layers.turned_origin_x,
+            corner.elevation,
+            corner.z + layers.turned_origin_y
+        );
+        return at[0] >= 0 && at[0] < static_cast<int32_t>(window.width) && at[1] >= 0 &&
+               at[1] < static_cast<int32_t>(window.height);
+    }
+
+    /// Whether any face of a layer lies under a cell of the shroud that its
+    /// rectangle reaches.
+    bool shrouded(const present::scene::DeviceQuad& quad, std::span<const oa::Rect32> faces) const {
+        const auto& a = quad.vertices[0];
+        const auto& b = quad.vertices[2];
+        return std::ranges::any_of(source.world.shroud, [&](const auto& cell) {
+            const auto& from = cell.vertices[0];
+            const auto& to = cell.vertices[2];
+            if (from.x >= b.x || from.y >= b.y || to.x <= a.x || to.y <= a.y)
+                return false;
+            const oa::Rect32 area{
+                static_cast<int32_t>(from.x),
+                static_cast<int32_t>(from.y),
+                static_cast<int32_t>(to.x) - 1,
+                static_cast<int32_t>(to.y) - 1
+            };
+            return std::ranges::any_of(faces, [&](const auto& face) {
+                return oa::base::geometry::rects_overlap(&face, &area);
+            });
+        });
     }
 
     /// Keep partially shaded, clipped or blended bodies in the game's original
@@ -361,53 +325,48 @@ struct BattlePicture {
     /// turned camera still sees one of its corners. That crop ignores object
     /// height and camera tilt, so a tall top just past the window is kept
     /// only by the turned test.
-    std::vector<bool> submit_models(Cutouts& out, const oa::app::GroundLayers& layers) const {
-        std::vector<bool> visible(source.bodies.size() + 1, true);
-        visible[0] = false;
-        const auto& shroud = source.world.shroud;
+    /// @param[out] posed the layers the caller draws posed
+    /// @return for each of the frame's `layers`, whether one of them replaces it
+    std::vector<bool> submit_models(
+        std::vector<oa::app::PosedLayer>& posed, const oa::app::GroundLayers& layers
+    ) const {
+        const auto& quads = source.world.layers;
+        std::vector<bool> replaced(quads.size());
+        if (!source.profile)
+            return replaced;
         const float width = static_cast<float>(window.width);
         const float height = static_cast<float>(window.height);
-        for (const auto& q : source.world.layers) {
-            if (!visible[q.pose])
+        std::vector<oa::Rect32> faces;
+        for (const auto& mark : marked_layers(source.world)) {
+            faces.clear();
+            bool seen = false;
+            oa::app::visit_posed_layer(
+                source.world, *source.profile, mark.layer, [&](const oa::app::PosedFace& face) {
+                    faces.push_back(face.box);
+                    seen = seen || std::ranges::any_of(face.corners, [&](const auto& corner) {
+                               return seen_by_turn(corner, layers);
+                           });
+                }
+            );
+            const auto whole = [&](const present::scene::DeviceQuad& quad) {
+                const auto& a = quad.vertices[0];
+                const auto& b = quad.vertices[2];
+                const bool cut = a.x < 0 || a.y < 0 || b.x > width || b.y > height;
+                return !quad.blend && !shrouded(quad, faces) && (!cut || seen);
+            };
+            if (faces.empty() ||
+                !std::ranges::all_of(
+                    std::span(quads).subspan(mark.first, mark.last - mark.first), whole
+                ))
                 continue;
-            const auto& a = q.vertices[0];
-            const auto& b = q.vertices[2];
-            const bool covered = std::any_of(shroud.begin(), shroud.end(), [&](const auto& cell) {
-                if (cell.vertices[0].x >= b.x || cell.vertices[0].y >= b.y ||
-                    cell.vertices[2].x <= a.x || cell.vertices[2].y <= a.y)
-                    return false;
-                const oa::Rect32 area{
-                    static_cast<int32_t>(cell.vertices[0].x),
-                    static_cast<int32_t>(cell.vertices[0].y),
-                    static_cast<int32_t>(cell.vertices[2].x) - 1,
-                    static_cast<int32_t>(cell.vertices[2].y) - 1
-                };
-                const auto& faces = source.bodies[q.pose - 1].faces;
-                return std::any_of(faces.begin(), faces.end(), [&](const auto& face) {
-                    return oa::base::geometry::rects_overlap(&face, &area);
-                });
-            });
-            const bool outside = b.x <= 0 || a.x >= width || b.y <= 0 || a.y >= height;
-            const bool clipped = a.x < 0 || a.y < 0 || b.x > width || b.y > height;
-            if (q.blend || covered)
-                visible[q.pose] = false;
-            else if (outside || clipped)
-                visible[q.pose] = seen_by_turn(source.bodies[q.pose - 1], layers);
+            posed.push_back(mark.layer);
+            std::fill(
+                replaced.begin() + static_cast<std::ptrdiff_t>(mark.first),
+                replaced.begin() + static_cast<std::ptrdiff_t>(mark.last),
+                true
+            );
         }
-        for (std::size_t i = 0; i < source.bodies.size(); ++i)
-            if (visible[i + 1]) {
-                const auto& body = source.bodies[i];
-                out.insert(out.end(), body.materials.begin(), body.materials.end());
-                if (layers.foundations != nullptr && body.footprint.present)
-                    layers.foundations->push_back(
-                        {body.footprint.left,
-                         body.footprint.right,
-                         body.footprint.top,
-                         body.footprint.bottom,
-                         body.footprint.height}
-                    );
-            }
-        return visible;
+        return replaced;
     }
 
     /// Uses the card's ground when available. The other paths draw the original texture runs.
@@ -423,7 +382,7 @@ struct BattlePicture {
         if (card)
             std::transform(pixels.begin(), pixels.end(), frame.pixels(), packed);
         const auto posed =
-            layers.standing ? submit_models(*layers.standing, layers) : std::vector<bool>{};
+            layers.posed ? submit_models(*layers.posed, layers) : std::vector<bool>{};
         const auto& world = source.world;
         if (!card)
             present::scene::replay_quads(world.ground, target.backend, source.device_pictures());
@@ -439,7 +398,10 @@ struct BattlePicture {
             const auto command = piece(i);
             if (layers.labels && command.anchor)
                 continue;
-            if (layers.standing && (command.upright || posed[command.pose]))
+            if (layers.standing && command.upright)
+                continue;
+            if (!posed.empty() && world.draws[i].kind == oa::present::scene::DrawKind::commit &&
+                posed[world.draws[i].index])
                 continue;
             if (layers.place && command.textured && command.keyed && !command.blend) {
                 const auto sprite = material(target, i, command, pixels);
@@ -478,68 +440,8 @@ struct BattlePicture {
 
 } // namespace
 
-void MatchSoftware::capture_layer(
-    std::size_t start,
-    const present::model::ModelMesh& model,
-    present::core::PicturePoint at,
-    int32_t height,
-    const uint16_t* ramp,
-    bool lit,
-    bool cached,
-    bool structure,
-    int32_t slot
-) {
-    if (start == world.layers.size())
-        return;
-    PosedLayer layer{model, at, height, ramp, lit ? model.shades : std::span<const uint8_t>{}};
-    present::model::visit_posed_faces(
-        model,
-        lit,
-        cached,
-        {&layer,
-         [](void* context,
-            std::span<const KingdomsPoint> points,
-            const present::core::Picture* image,
-            uint8_t colour,
-            uint8_t level) {
-             static_cast<PosedLayer*>(context)->append(points, image, colour, level);
-         }}
-    );
-    if (layer.body.materials.empty())
-        return;
-    if (structure) {
-        oa::app::structure_ground::BasePiece piece;
-        const float standing = static_cast<float>(height);
-        float raw_lowest = 0.F;
-        for (const auto& material : layer.body.materials) {
-            for (const auto& corner : material.triangles) {
-                const float below = standing - corner.elevation;
-                raw_lowest = std::max(raw_lowest, below);
-                oa::app::structure_ground::note_base_corner(piece, below, corner.x, corner.z);
-            }
-        }
-        if (piece.left <= piece.right && piece.top <= piece.bottom) {
-            layer.body.footprint = {
-                piece.left,
-                piece.right,
-                piece.top,
-                piece.bottom,
-                standing - piece.depth,
-                piece.depth,
-                raw_lowest,
-                slot,
-                true
-            };
-        }
-    }
-    bodies.push_back(std::move(layer.body));
-    for (auto& quad : std::span(world.layers).subspan(start))
-        quad.pose = bodies.size();
-}
-
 void MatchSoftware::begin_picture(bool card) {
     present::scene::clear_frame(world);
-    bodies.clear();
     replayed = {};
     for_card = card;
     if (card)
@@ -666,6 +568,8 @@ void MatchSoftware::present(
     ground.heights = map.heights;
     ground.columns = map.width;
     ground.window = &window;
+    ground.world = &world;
+    ground.profile = profile;
     // The map origin stays the match's. A turn changes only this picture.
     if (owner)
         match_calls::fill_picture_camera(
@@ -684,12 +588,13 @@ void MatchSoftware::present(
     const auto mixed =
         std::ranges::count_if(world.shroud, [](const auto& cell) { return cell.weighted != 0; });
     report << "Mixed shroud cells: " << mixed << ".\n";
-    for (const auto& body : bodies) {
-        if (!body.footprint.present)
-            continue;
-        // The slot is the same on every host. The depth is not: its printed
-        // digits follow the C library, so the battle log names the slot only.
-        report << "Structure base slot " << body.footprint.slot << ".\n";
+    if (profile) {
+        for (const auto& mark : marked_layers(world)) {
+            // The slot is the same on every host. The depth is not: its printed
+            // digits follow the C library, so the battle log names the slot only.
+            if (oa::app::posed_footprint(world, *profile, mark.layer))
+                report << "Structure base slot " << world.meshes[mark.layer.mesh].id << ".\n";
+        }
     }
     // Keep the words the panel and desktop draws left in the frame: the
     // completed pass below only covers the playfield, and the panel's own

@@ -48,9 +48,6 @@ constexpr int32_t count_width = 22;
 /// one from the end of the name's room.
 constexpr int32_t icon_inset = 3;
 constexpr int32_t icon_back = 5;
-/// Where a line's picture stands from the row's top, and the columns it takes.
-constexpr int32_t picture_top = 2;
-constexpr int32_t picture_columns = 14;
 /// A person's shades end this far before the row does.
 constexpr int32_t shade_margin = 8;
 
@@ -185,11 +182,11 @@ struct Cells {
                 break;
             }
             case DialogueRows::pictured: {
-                const int32_t space = width - picture_columns;
+                const int32_t space = width - list.words_from;
                 auto picture = icon(box.x, row.before);
-                picture.y = picture_top;
+                picture.y = list.picture_from;
                 made.push_back(
-                    {words(box.x + picture_columns, space, cut(text, space, row), left, row),
+                    {words(box.x + list.words_from, space, cut(text, space, row), left, row),
                      std::move(picture)}
                 );
                 break;
@@ -246,7 +243,7 @@ void fill_list(
     for (auto& row : rows)
         shown.insert(std::move(row));
     shown.show_from(list.follows && at_end ? shown.list.item_count : first);
-    if (selects)
+    if (selects && list.selected >= 0)
         shown.select(list.selected);
     else
         shown.list.selection = -1;

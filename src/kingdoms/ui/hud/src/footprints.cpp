@@ -7,10 +7,10 @@
 #include "oa/kingdoms/sim/map/terrain.hpp"
 #include "oa/kingdoms/ui/gui/toolkit_access.hpp"
 #include "oa/kingdoms/ui/hud.hpp"
+#include "oa/present/drawing/contours.hpp"
 #include "oa/sim/selection_shared.hpp"
 
 #include <algorithm>
-#include <utility>
 
 namespace oa::kingdoms::ui::hud {
 namespace {
@@ -18,8 +18,6 @@ namespace {
 constexpr int32_t cell_size = 16;
 constexpr int32_t half_cell = cell_size / 2;
 constexpr int32_t world_shift = 16;
-constexpr int32_t height_scale = 256;
-constexpr int32_t contour_band = 16;
 constexpr uint32_t white = 0xffffffffu;
 constexpr uint32_t black = 0xff000000u;
 constexpr uint32_t water = 0xffff00ffu;
@@ -66,19 +64,6 @@ uint32_t color(const CellDisplay& display, uint32_t index) {
 /// Strokes a directed segment.
 void line(const CellDisplay& display, ScreenPoint a, ScreenPoint b, uint32_t ink) {
     require(display.draw.line, "draw line")(display.draw.context, a, b, ink);
-}
-
-/// Interpolates one edge, wrapping the weighted sum before signed division.
-ScreenPoint crossing(ContourPoint a, ContourPoint b, int32_t level) {
-    const auto left = static_cast<uint32_t>(b.height - level);
-    const auto right = static_cast<uint32_t>(level - a.height);
-    auto coordinate = [&](int32_t x, int32_t y) {
-        return static_cast<int32_t>(
-                   left * static_cast<uint32_t>(x) + right * static_cast<uint32_t>(y)
-               ) /
-               (b.height - a.height);
-    };
-    return {coordinate(a.pixel.x, b.pixel.x), coordinate(a.pixel.y, b.pixel.y)};
 }
 
 /// Strokes a closed shape in the supplied corner order.
@@ -308,56 +293,32 @@ ScreenPoint ui_hud_project_path_point(
 void ui_hud_trace_cell_span(
     const CellDisplay& display, ContourPoint a, ContourPoint b, ContourPoint c
 ) {
-    if (c.height < b.height)
-        std::swap(b, c);
-    if (b.height < a.height)
-        std::swap(a, b);
-    if (c.height < b.height)
-        std::swap(b, c);
-    const auto step = display.step;
-    if (step <= 0)
+    if (display.step <= 0)
         not_implemented("positive contour step");
-    int32_t level = static_cast<int32_t>(
-        static_cast<uint32_t>(c.height / step * step) + static_cast<uint32_t>(display.phase)
+    oa::present::drawing::contour_triangle(
+        a,
+        b,
+        c,
+        display.step,
+        display.phase,
+        display.game.sea_level,
+        [](ContourPoint v) { return v.pixel; },
+        [&](ScreenPoint from, ScreenPoint to, int32_t band) {
+            line(display, from, to, color(display, static_cast<uint32_t>(band)));
+        }
     );
-    while (level > c.height)
-        level -= step;
-    while (level > a.height) {
-        const auto band =
-            ((level / height_scale) - display.game.sea_level + height_scale) / contour_band;
-        const auto first = crossing(a, c, level);
-        const auto second = level > b.height ? crossing(b, c, level) : crossing(a, b, level);
-        line(display, first, second, color(display, static_cast<uint32_t>(band)));
-        level -= step;
-    }
 }
 
 void ui_hud_walk_cell_row(
     const CellDisplay& display, const CellQuad& quad, const CellHeights& heights
 ) {
-    constexpr int32_t corners = 4;
-    constexpr uint32_t rounding = 2;
-    auto center = [](int32_t a, int32_t b, int32_t c, int32_t d) {
-        return static_cast<int32_t>(
-                   static_cast<uint32_t>(a) + static_cast<uint32_t>(b) + static_cast<uint32_t>(c) +
-                   static_cast<uint32_t>(d) + rounding
-               ) /
-               corners;
-    };
-    const ContourPoint middle{
-        {center(quad[0].x, quad[1].x, quad[2].x, quad[3].x),
-         center(quad[0].y, quad[1].y, quad[2].y, quad[3].y)},
-        (heights[0] + heights[1] + heights[2] + heights[3]) * (height_scale / corners)
-    };
-    for (std::size_t i = 0; i < quad.size(); ++i) {
-        const auto next = (i + 1) % quad.size();
-        ui_hud_trace_cell_span(
-            display,
-            {quad[i], heights[i] * height_scale},
-            {quad[next], heights[next] * height_scale},
-            middle
-        );
-    }
+    oa::present::drawing::contour_quad(
+        [&](std::size_t i) { return quad[i]; },
+        heights,
+        [&](ScreenPoint a, int32_t ah, ScreenPoint b, int32_t bh, ScreenPoint c, int32_t ch) {
+            ui_hud_trace_cell_span(display, {a, ah}, {b, bh}, {c, ch});
+        }
+    );
 }
 
 void ui_hud_draw_footprint_cells(const CellDisplay& display, const CellOverlay& overlay) {

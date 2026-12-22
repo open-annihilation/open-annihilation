@@ -148,6 +148,11 @@ void clear_frame(KingdomsFrame& frame) noexcept {
     frame.squares.clear();
     frame.sprites.clear();
     frame.lines.clear();
+    frame.meshes.clear();
+    frame.mesh_pieces.clear();
+    frame.projectiles.clear();
+    frame.points.clear();
+    ++frame.revision;
     frame.ground.clear();
     frame.layers.clear();
     frame.shroud.clear();

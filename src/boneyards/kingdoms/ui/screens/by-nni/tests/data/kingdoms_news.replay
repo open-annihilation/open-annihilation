@@ -1,0 +1,45 @@
+# SYNTHETIC: made-up Rover replies for the checks of the War Room's news,
+# ladders and help. The content servers and every file under news/ and
+# ladders/ were made up too; they stand in for the servers' own.
+
+delay 1
+progress 4 0 0 0
+progress 7 0 0 0
+progress 8 0 1 0
+
+# Altus, a contested territory, has a chat area of its own.
+area 1 3 Halls of Darien
+area 8483 1 Altus
+room 1 11 1 1 0 Great Hall
+room 8483 31 1 1 0 The Pillars
+entered 1 11 0
+member 1 11 1 1 5 2 A oa_check
+entered 8483 31 0
+member 8483 31 1 1 5 6 2 oa_check
+
+# The player's profile, which also answers the login, and their standing on two
+# ladders. It names no side in the Crusades. User status 4 is an
+# administrator's, which opens Quick Play.
+profile 1 USER_STATUS int 4
+profile 1 LOGINNAME string oa_check
+profile 1 ALLEGIANCE string A
+profile 1 VISITCOUNT int 12
+ladder_profile 1 2 0 GC int 31
+ladder_profile 1 4 1 GC int 17
+
+file_server news news.example 80
+file_server ladder ladders.example 8080
+http http://news.example:80/boneyards/tak/news/news.def news/news.def
+http http://news.example:80/boneyards/tak/news/harvest.htm news/harvest.htm
+http http://news.example:80/boneyards/tak/news/siege.htm news/siege.htm
+http http://news.example:80/boneyards/tak/news/arena.htm news/arena.htm
+http http://ladders.example:8080/Boneyards/TAK/Ladders/TAK_DUEL1.htm ladders/duel1.htm
+http http://ladders.example:8080/Boneyards/TAK/Ladders/TAK_DUEL2.htm ladders/duel2.htm
+http http://ladders.example:8080/Boneyards/TAK/Ladders/TAK_DUELk.byi ladders/duelk.byi
+
+# The Crusades' answers to one entry, the overview it asks for, and more news
+# of the war for each time the map is asked again.
+crusades_reply {[Rover<S:command=metagame_enter_conf><I:result=0><S:darien_id=second>]}
+crusades_reply {[Rover<S:command=metagame_overview>]}
+crusades_reply {[Rover<S:command=metagame_overview>]}
+crusades_reply {[Rover<S:command=metagame_overview>]}

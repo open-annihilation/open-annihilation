@@ -330,8 +330,8 @@ void check_visits(Yard& yard, bool returning) {
     const Way meta_ways[] = {
         {"WarRoom", "bymetaleave"},
         {"MetaWarConsole", "bymetawarconsole"},
-        {"News", "ok", "The news is not in this build."},
-        {"Help", "ok", "The online help is not in this build."},
+        {"News", "bynniconsole"},
+        {"Help", "byhelpconsole"},
         {"House", "ok", "House information is not in this build."},
         {"Movie", "ok", "The Darien History download is not in this build."},
         {"Overview", "byviewprofiledialogue"},
@@ -349,6 +349,8 @@ void check_visits(Yard& yard, bool returning) {
                 click_on(yard, "DontShow", "Cancel");
             else if (name == "MetaWarConsole")
                 click_on(yard, "GatheringName", "Metagame");
+            else if (name == "News" || name == "Help")
+                click_on(yard, "HTML_LEFT", "Metagame");
             else if (yard.screens.current() == "byviewprofiledialogue")
                 yard.click("Okay");
             else
@@ -356,7 +358,21 @@ void check_visits(Yard& yard, bool returning) {
             yard.step(2);
         }
     );
-    (void)yard.sent();
+    // A press on the map, Details, Overview, and four more presses on the map:
+    // the replay answers each in turn.
+    OA_CHECK(sent_in_order(
+        yard.sent(),
+        {{"type=status"},
+         {"type=history"},
+         {"type=status"},
+         {"type=mapinfo"},
+         {"type=recon"},
+         {"type=overview"},
+         {"type=status"},
+         {"type=status"},
+         {"type=status"},
+         {"type=status"}}
+    ));
 
     // Every control of the leave box. Cancel stays; the tick only ticks.
     click_on(yard, "TName", "WarRoom");
@@ -416,14 +432,14 @@ void check_visits(Yard& yard, bool returning) {
     // Every control of its war room and of its people, gathering and battles windows.
     const Way war_ways[] = {
         {"Metagame", "bymetaconsole"},
-        {"News", "bypagemessagedialogue", "The news is not in this build."},
-        {"Help", "bypagemessagedialogue", "The online help is not in this build."},
+        {"News", "bynniconsole"},
+        {"Help", "byhelpconsole"},
     };
     const auto war_back = [&](std::string_view name) {
         if (name == "Metagame")
             click_on(yard, "TName", "MetaWarConsole");
-        else if (yard.screens.current() == "bypagemessagedialogue")
-            yard.click("Cancel");
+        else if (name == "News" || name == "Help")
+            click_on(yard, "HTML_LEFT", "WarRoom");
         else
             yard.key(kEscape);
         yard.step(2);

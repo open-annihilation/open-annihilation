@@ -7,12 +7,14 @@
 // and the multiplayer screens show them.
 #pragma once
 
+#include "oa/boneyards/kingdoms_ui_screens_by_nni.hpp"
 #include "oa/boneyards/service.hpp"
 #include "oa/kingdoms/ui/screens_multiplayer/war_room_dialogue.hpp"
 
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -94,6 +96,10 @@ class HouseDialogues final : public oa::kingdoms::ui::screens_multiplayer::WarRo
 
     /// Tells, once, that the player pressed the console's way to the map of Darien.
     [[nodiscard]] bool takes_map();
+
+    /// Returns, once, the console of pages the player asked for: the news or the
+    /// online help.
+    [[nodiscard]] std::optional<kingdoms_ui_screens_by_nni::ContentsKind> takes_contents();
 
     /// Returns the screen in front, by its panel's name; empty when none is open.
     [[nodiscard]] std::string_view screen() const override;

@@ -158,6 +158,14 @@ target_compile_features(oa-app-shell-battle-camera PUBLIC cxx_std_20)
 target_link_libraries(oa-app-shell-battle-camera PUBLIC oa-ui-engine-settings oa-ui-key-bindings
   oa-present-live-camera PRIVATE oa-options)
 
+# The posed faces of a recorded frame's models, for the turned ground picture.
+add_library(oa-app-shell-posed-materials src/posed_materials.cpp)
+add_library(oa::app::shell_posed_materials ALIAS oa-app-shell-posed-materials)
+target_include_directories(oa-app-shell-posed-materials PUBLIC include)
+target_compile_features(oa-app-shell-posed-materials PUBLIC cxx_std_20)
+target_link_libraries(oa-app-shell-posed-materials PUBLIC oa-present-scene oa-base-geometry
+  PRIVATE oa-present-model-pipeline oa-present-drawing oa-options)
+
 # The match connects the open saved-game bank to live script machines.
 add_library(oa-app-shell-script-save src/script_save.cpp)
 add_library(oa::app::shell_script_save ALIAS oa-app-shell-script-save)

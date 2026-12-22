@@ -1708,7 +1708,8 @@ set(oa_game_libraries oa-formats-hpi oa-formats-json oa-app-game-options oa-app-
   oa-ui-frontend-multiplayer oa-ui-library oa-ui-replay-viewer oa-ui-map-browser oa-ui-mutator-picker
   oa-ui-brain-picker
   oa-ui-first-run
-  oa-data-saves oa-app-shell-script-save)
+  oa-data-saves oa-app-shell-script-save
+  oa-app-shell-posed-materials)
 # The table that combines the extensions' tables of oa-game
 # (extension_list.hpp); the extensions themselves are registered with
 # oa_add_extension (cmake/OaExtensions.cmake).

@@ -169,7 +169,105 @@ void test_steering_results() {
     }
 }
 
+// The three goals over one grid of cells, with the results 3.1c gives. The
+// TA: Kingdoms test of its goals uses the same goals and cells.
+void test_goal_grid() {
+    constexpr std::array<int32_t, 7> columns{-4, 1, 2, 3, 4, 5, 9};
+    constexpr std::array<int32_t, 7> rows{-9, -4, -3, -2, -1, 0, 4};
+    using Grid = std::array<std::array<int32_t, 7>, 7>;
+    // clang-format off
+    constexpr Grid circle_holds{{
+        {0, 0, 0, 0, 0, 0, 0},
+        {0, 0, 0, 1, 0, 0, 0},
+        {0, 0, 1, 1, 1, 0, 0},
+        {0, 1, 1, 1, 1, 1, 0},
+        {0, 0, 1, 1, 1, 0, 0},
+        {0, 0, 0, 1, 0, 0, 0},
+        {0, 0, 0, 0, 0, 0, 0},
+    }};
+    constexpr Grid circle_cost{{
+        {135, 100, 93, 86, 93, 100, 128},
+        {100, 10, 3, 0, 3, 10, 82},
+        {93, 3, 0, 0, 0, 3, 75},
+        {86, 0, 0, 0, 0, 0, 68},
+        {93, 3, 0, 0, 0, 3, 75},
+        {100, 10, 3, 0, 3, 10, 82},
+        {128, 82, 75, 68, 75, 82, 110},
+    }};
+    constexpr Grid ring_holds{{
+        {0, 0, 0, 0, 0, 0, 0},
+        {0, 1, 1, 1, 1, 1, 0},
+        {0, 1, 0, 0, 0, 1, 0},
+        {0, 1, 0, 0, 0, 1, 1},
+        {0, 1, 0, 0, 0, 1, 0},
+        {0, 1, 1, 1, 1, 1, 0},
+        {0, 0, 0, 1, 0, 0, 0},
+    }};
+    constexpr Grid ring_cost{{
+        {79, 44, 37, 30, 37, 44, 72},
+        {44, 0, 0, 4, 0, 0, 26},
+        {37, 0, 15, 22, 15, 0, 19},
+        {30, 4, 22, 40, 22, 4, 12},
+        {37, 0, 15, 22, 15, 0, 19},
+        {44, 0, 0, 4, 0, 0, 26},
+        {72, 26, 19, 12, 19, 26, 54},
+    }};
+    constexpr Grid border_holds{{
+        {0, 0, 0, 0, 0, 0, 0},
+        {0, 1, 1, 1, 1, 1, 0},
+        {0, 1, 0, 0, 0, 0, 0},
+        {0, 1, 0, 0, 0, 0, 0},
+        {0, 1, 0, 0, 0, 0, 0},
+        {0, 1, 0, 0, 0, 0, 0},
+        {0, 0, 0, 0, 0, 0, 0},
+    }};
+    constexpr Grid border_cost{{
+        {110, 80, 80, 80, 80, 80, 98},
+        {80, 0, 0, 0, 0, 0, 48},
+        {80, 0, 16, 16, 16, 16, 48},
+        {80, 0, 16, 32, 32, 16, 48},
+        {80, 0, 16, 32, 32, 16, 48},
+        {80, 0, 16, 16, 16, 16, 48},
+        {98, 48, 48, 48, 48, 48, 66},
+    }};
+    // clang-format on
+    const auto check = [&](const Goal& goal, const Grid& holds, const Grid& cost) {
+        for (std::size_t row = 0; row < rows.size(); ++row) {
+            for (std::size_t column = 0; column < columns.size(); ++column) {
+                const auto x = columns[column];
+                const auto z = rows[row];
+                CHECK(goal_contains(goal, x, z) == (holds[row][column] != 0));
+                CHECK(goal_cost(goal, x, z) == cost[row][column]);
+            }
+        }
+    };
+    oa::sim::simulation_state::Order order;
+    oa::sim::unit_movement::Unit unit;
+    unit.footprint = {2, 3};
+    const Point centre{4194304, 0, -524288};
+    const auto circle = make_goal(order, unit, centre, 40);
+    const auto ring = make_ring_goal(order, unit, centre, 96, 40);
+    const auto border = make_outline_goal(order, unit, {3, -1}, {3, 2});
+    check(circle, circle_holds, circle_cost);
+    check(ring, ring_holds, ring_cost);
+    check(border, border_holds, border_cost);
+
+    CHECK((goal_position(circle, unit) == centre));
+    CHECK((goal_position(border, unit) == Point{4194304, 0, 2621440}));
+    constexpr std::array<std::array<Point, 2>, 4> ring_spots{{
+        {{{20971520, 0, 5242880}, {8408128, 0, 925472}}},
+        {{{-19660800, 0, 1114112}, {-253984, 0, -251200}}},
+        {{{4194304, 0, -524288}, {4194304, 0, 3932160}}},
+        {{{3932160, 0, -58982400}, {4194304, 0, -4980736}}},
+    }};
+    for (const auto& [from, spot] : ring_spots) {
+        unit.position = from;
+        CHECK(goal_position(ring, unit) == spot);
+    }
+}
+
 int main() {
+    test_goal_grid();
     test_steering_target_contract();
     test_steering_results();
     oa::sim::unit_spawn::LegacyWorld world(2);

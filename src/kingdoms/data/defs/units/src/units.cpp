@@ -5,6 +5,7 @@
 #include "oa/kingdoms/data/defs_units/unit_filter.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/data/defs_shared/flag_keys.hpp"
 #include "oa/data/defs_shared/yard_map.hpp"
 #include "oa/data/move_classes/read.hpp"
 
@@ -22,6 +23,8 @@
 
 namespace oa::kingdoms::data::defs_units {
 namespace {
+
+namespace defs_shared = oa::data::defs_shared;
 
 using formats::tdf::Block;
 using formats::tdf::Document;
@@ -75,12 +78,96 @@ uint16_t low16(int32_t value) noexcept {
     return static_cast<uint16_t>(value);
 }
 
-void put_bit(uint32_t& word, uint32_t mask, int32_t value) noexcept {
-    if ((value & 1) != 0)
-        word |= mask;
-    else
-        word &= ~mask;
-}
+constexpr defs_shared::FlagKey weapon_flag_keys[] = {
+    {"firestarter", OA_KINGDOMS_WEAPON_FIRE_STARTER},
+    {"soundtrigger", OA_KINGDOMS_WEAPON_SOUND_TRIGGER},
+    {"tracks", OA_KINGDOMS_WEAPON_TRACKS},
+    {"unitsonly", OA_KINGDOMS_WEAPON_UNITS_ONLY},
+    {"groundbounce", OA_KINGDOMS_WEAPON_GROUND_BOUNCE},
+    {"waterweapon", OA_KINGDOMS_WEAPON_WATER},
+    {"toairweapon", OA_KINGDOMS_WEAPON_TO_AIR},
+    {"noairweapon", OA_KINGDOMS_WEAPON_NO_AIR},
+    {"smoketrail", OA_KINGDOMS_WEAPON_SMOKE_TRAIL},
+    {"commandfire", OA_KINGDOMS_WEAPON_COMMAND_FIRE},
+    {"nimbus", OA_KINGDOMS_WEAPON_NIMBUS},
+    {"dontleadtargets", OA_KINGDOMS_WEAPON_DONT_LEAD},
+    {"dropped", OA_KINGDOMS_WEAPON_DROPPED},
+    {"noradar", OA_KINGDOMS_WEAPON_NO_RADAR},
+    {"startsmoke", OA_KINGDOMS_WEAPON_START_SMOKE},
+    {"endsmoke", OA_KINGDOMS_WEAPON_END_SMOKE},
+};
+
+constexpr defs_shared::FlagKey header_capability_keys[] = {
+    {"norestrict", OA_KINGDOMS_CAP_NO_RESTRICT},
+    {"wacky", OA_KINGDOMS_CAP_WACKY},
+};
+
+// The trait keys around builder and canfly, whose values later keys use.
+constexpr defs_shared::FlagKey trait_keys_before_builder[] = {
+    {"init_cloaked", OA_KINGDOMS_TRAIT_INIT_CLOAKED},
+    {"downloadable", OA_KINGDOMS_TRAIT_DOWNLOADABLE},
+};
+
+constexpr defs_shared::FlagKey trait_keys_before_flight[] = {
+    {"isairbase", OA_KINGDOMS_TRAIT_AIRBASE},
+    {"istargetingupgrade", OA_KINGDOMS_TRAIT_TARGETING_UPGRADE},
+    {"teleporter", OA_KINGDOMS_TRAIT_TELEPORTER},
+    {"hidedamage", OA_KINGDOMS_TRAIT_HIDE_DAMAGE},
+    {"shootme", OA_KINGDOMS_TRAIT_SHOOT_ME},
+    {"armoredstate", OA_KINGDOMS_TRAIT_ARMORED},
+    {"activatewhenbuilt", OA_KINGDOMS_TRAIT_ACTIVATE_WHEN_BUILT},
+};
+
+constexpr defs_shared::FlagKey trait_keys_after_flight[] = {
+    {"canhover", OA_KINGDOMS_TRAIT_CAN_HOVER},
+    {"upright", OA_KINGDOMS_TRAIT_UPRIGHT},
+    {"floater", OA_KINGDOMS_TRAIT_FLOATER},
+    {"amphibious", OA_KINGDOMS_TRAIT_AMPHIBIOUS},
+    {"isfeature", OA_KINGDOMS_TRAIT_FEATURE},
+    {"noshadow", OA_KINGDOMS_TRAIT_NO_SHADOW},
+    {"immunetoparalyzer", OA_KINGDOMS_TRAIT_IMMUNE_PARALYZER},
+    {"hoverattack", OA_KINGDOMS_TRAIT_HOVER_ATTACK},
+    {"antiweapons", OA_KINGDOMS_TRAIT_ANTI_WEAPONS},
+    {"digger", OA_KINGDOMS_TRAIT_DIGGER},
+    {"kamikaze", OA_KINGDOMS_TRAIT_KAMIKAZE},
+};
+
+// The capability keys around the builder bit, which follows the builder trait.
+constexpr defs_shared::FlagKey capability_keys_before_builder[] = {
+    {"cantbetransported", OA_KINGDOMS_CAP_CANT_TRANSPORT},
+    {"cantbecaptured", OA_KINGDOMS_CAP_CANT_CAPTURE},
+    {"onoffable", OA_KINGDOMS_CAP_ON_OFF},
+    {"unitstandorders", OA_KINGDOMS_CAP_UNIT_STAND, 1},
+    {"mobilestandorders", OA_KINGDOMS_CAP_MOBILE_STAND, 1},
+    {"firestandorders", OA_KINGDOMS_CAP_FIRE_STAND, 1},
+    {"canstop", OA_KINGDOMS_CAP_CAN_STOP},
+    {"canguard", OA_KINGDOMS_CAP_CAN_GUARD},
+    {"canpatrol", OA_KINGDOMS_CAP_CAN_PATROL},
+    {"canmove", OA_KINGDOMS_CAP_CAN_MOVE},
+    {"cantransport", OA_KINGDOMS_CAP_CAN_TRANSPORT},
+    {"canreclaim", OA_KINGDOMS_CAP_CAN_RECLAIM},
+    {"canresurrect", OA_KINGDOMS_CAP_CAN_RESURRECT},
+};
+
+constexpr defs_shared::FlagKey capability_keys_after_builder[] = {
+    {"cancapture", OA_KINGDOMS_CAP_CAN_CAPTURE},
+    {"candgun", OA_KINGDOMS_CAP_CAN_DGUN},
+    {"norestrict", OA_KINGDOMS_CAP_NO_RESTRICT},
+    {"showplayername", OA_KINGDOMS_CAP_SHOW_PLAYER_NAME},
+    {"commander", OA_KINGDOMS_CAP_COMMANDER},
+    {"fireatwillrandom", OA_KINGDOMS_CAP_FIRE_AT_WILL_RANDOM},
+    {"builderlimited", OA_KINGDOMS_CAP_BUILDER_LIMITED},
+    {"weaponswitching", OA_KINGDOMS_CAP_WEAPON_SWITCHING},
+    {"gate", OA_KINGDOMS_CAP_GATE},
+};
+
+constexpr defs_shared::FlagKey special_keys[] = {
+    {"ghost", OA_KINGDOMS_SPECIAL_GHOST},
+    {"attractsgods", OA_KINGDOMS_SPECIAL_ATTRACTS_GODS},
+    {"noveteran", OA_KINGDOMS_SPECIAL_NO_VETERAN},
+    {"optimizeme", OA_KINGDOMS_SPECIAL_OPTIMIZE},
+    {"cantbestoned", OA_KINGDOMS_SPECIAL_CANT_STONE},
+};
 
 bool same_name(const char* left, const char* right) noexcept {
     if (left == nullptr || right == nullptr)
@@ -489,65 +576,8 @@ void load_weapon(
     weapon->hover_attack_distance = low16(formats::tdf::get_int(section, "hoverattackdistance", 0));
     weapon->hover_attack_altitude = low16(formats::tdf::get_int(section, "hoverattackaltitude", 0));
     weapon->air_to_air_distance = low16(formats::tdf::get_int(section, "airtoairdistance", 0));
-    put_bit(
-        weapon->flags,
-        OA_KINGDOMS_WEAPON_FIRE_STARTER,
-        formats::tdf::get_int(section, "firestarter", 0)
-    );
-    put_bit(
-        weapon->flags,
-        OA_KINGDOMS_WEAPON_SOUND_TRIGGER,
-        formats::tdf::get_int(section, "soundtrigger", 0)
-    );
-    put_bit(weapon->flags, OA_KINGDOMS_WEAPON_TRACKS, formats::tdf::get_int(section, "tracks", 0));
-    put_bit(
-        weapon->flags, OA_KINGDOMS_WEAPON_UNITS_ONLY, formats::tdf::get_int(section, "unitsonly", 0)
-    );
-    put_bit(
-        weapon->flags,
-        OA_KINGDOMS_WEAPON_GROUND_BOUNCE,
-        formats::tdf::get_int(section, "groundbounce", 0)
-    );
-    put_bit(
-        weapon->flags, OA_KINGDOMS_WEAPON_WATER, formats::tdf::get_int(section, "waterweapon", 0)
-    );
-    put_bit(
-        weapon->flags, OA_KINGDOMS_WEAPON_TO_AIR, formats::tdf::get_int(section, "toairweapon", 0)
-    );
-    put_bit(
-        weapon->flags, OA_KINGDOMS_WEAPON_NO_AIR, formats::tdf::get_int(section, "noairweapon", 0)
-    );
-    put_bit(
-        weapon->flags,
-        OA_KINGDOMS_WEAPON_SMOKE_TRAIL,
-        formats::tdf::get_int(section, "smoketrail", 0)
-    );
-    put_bit(
-        weapon->flags,
-        OA_KINGDOMS_WEAPON_COMMAND_FIRE,
-        formats::tdf::get_int(section, "commandfire", 0)
-    );
-    put_bit(weapon->flags, OA_KINGDOMS_WEAPON_NIMBUS, formats::tdf::get_int(section, "nimbus", 0));
-    put_bit(
-        weapon->flags,
-        OA_KINGDOMS_WEAPON_DONT_LEAD,
-        formats::tdf::get_int(section, "dontleadtargets", 0)
-    );
+    weapon->flags = defs_shared::read_flags(section, weapon_flag_keys, weapon->flags);
     weapon->coverage = formats::tdf::get_int(section, "coverage", 0);
-    put_bit(
-        weapon->flags, OA_KINGDOMS_WEAPON_DROPPED, formats::tdf::get_int(section, "dropped", 0)
-    );
-    put_bit(
-        weapon->flags, OA_KINGDOMS_WEAPON_NO_RADAR, formats::tdf::get_int(section, "noradar", 0)
-    );
-    put_bit(
-        weapon->flags,
-        OA_KINGDOMS_WEAPON_START_SMOKE,
-        formats::tdf::get_int(section, "startsmoke", 0)
-    );
-    put_bit(
-        weapon->flags, OA_KINGDOMS_WEAPON_END_SMOKE, formats::tdf::get_int(section, "endsmoke", 0)
-    );
     weapon->rock_unit = low16(formats::tdf::get_int(section, "RockUnit", 0));
     weapon->aim_tolerance = low16(formats::tdf::get_int(section, "AimTolerance", 0));
     weapon->shake_magnitude = formats::tdf::get_int(section, "shakemagnitude", 0);
@@ -658,12 +688,8 @@ void apply_header(const Block* info, LoadedUnit* loaded, const LoadContext* cont
     formats::tdf::get_string(info, "ai_limit", def.ai_limit, sizeof def.ai_limit, "");
     loaded->assets.side = read_text(info, "side", text_cap, "");
     def.side = resolve_side(context, loaded->assets.side);
-    put_bit(
-        def.capability_flags,
-        OA_KINGDOMS_CAP_NO_RESTRICT,
-        formats::tdf::get_int(info, "norestrict", 0)
-    );
-    put_bit(def.capability_flags, OA_KINGDOMS_CAP_WACKY, formats::tdf::get_int(info, "wacky", 0));
+    def.capability_flags =
+        defs_shared::read_flags(info, header_capability_keys, def.capability_flags);
     const int32_t version = formats::tdf::get_int(info, "Version", 0);
     if (version < 2)
         def.trait_flags |= OA_KINGDOMS_TRAIT_ACCEPTED;
@@ -788,7 +814,9 @@ void apply_weapons(
         def.trait_flags |= OA_KINGDOMS_TRAIT_HAS_WEAPONS;
     if (armed && raw_bmcode == 0 && loaded->assets.mission.empty())
         loaded->assets.mission = "Guard_NoMove";
-    put_bit(def.capability_flags, OA_KINGDOMS_CAP_WEAPON1, def.weapon_1 != 0 ? 1 : 0);
+    def.capability_flags = defs_shared::with_flag(
+        def.capability_flags, OA_KINGDOMS_CAP_WEAPON1, def.weapon_1 != 0 ? 1 : 0
+    );
     const char* extras[2] = {"EXPLODEAS", "SELFDESTRUCTAS"};
     uint32_t extra_slots[2] = {};
     for (int index = 0; index < 2; ++index) {
@@ -841,16 +869,12 @@ void fill_unit(
     def.transport_size = low16(formats::tdf::get_int(info, "transportsize", 0));
     def.transport_capacity = low16(formats::tdf::get_int(info, "transportcapacity", 0));
     def.transport_size_capacity = low16(formats::tdf::get_int(info, "transportsizecapacity", 0));
-    put_bit(
-        def.capability_flags,
-        OA_KINGDOMS_CAP_CANT_TRANSPORT,
-        formats::tdf::get_int(info, "cantbetransported", 0)
-    );
     def.transported_size = low16(formats::tdf::get_int(info, "transportedsize", 0));
     const int32_t wind_generator = formats::tdf::get_int(info, "windgenerator", 0);
     const int32_t wind =
         wind_generator != 0 ? wind_generator : formats::tdf::get_int(info, "wind", 0);
-    put_bit(def.trait_flags, OA_KINGDOMS_TRAIT_WIND, wind != 0 ? 1 : 0);
+    def.trait_flags =
+        defs_shared::with_flag(def.trait_flags, OA_KINGDOMS_TRAIT_WIND, wind != 0 ? 1 : 0);
 
     def.build_cost = static_cast<float>(formats::tdf::get_double(info, "buildcost", 0.0));
     def.build_time = static_cast<float>(formats::tdf::get_double(info, "buildtime", 0.0));
@@ -893,19 +917,12 @@ void fill_unit(
         def.trait_flags = old_traits & 0xffffffc0u;
     }
 
-    put_bit(
-        def.trait_flags,
-        OA_KINGDOMS_TRAIT_INIT_CLOAKED,
-        formats::tdf::get_int(info, "init_cloaked", 0)
-    );
+    def.trait_flags = defs_shared::read_flags(info, trait_keys_before_builder, def.trait_flags);
     def.orientation = low16(formats::tdf::get_int(info, "orientation", 0));
     def.build_angle = low16(formats::tdf::get_int(info, "buildangle", 0));
-    put_bit(
-        def.trait_flags,
-        OA_KINGDOMS_TRAIT_DOWNLOADABLE,
-        formats::tdf::get_int(info, "downloadable", 0)
+    def.trait_flags = defs_shared::with_flag(
+        def.trait_flags, OA_KINGDOMS_TRAIT_BUILDER, formats::tdf::get_int(info, "builder", 0)
     );
-    put_bit(def.trait_flags, OA_KINGDOMS_TRAIT_BUILDER, formats::tdf::get_int(info, "builder", 0));
     const double cloak = formats::tdf::get_double(info, "cloakcost", 0.0) * seconds_per_tick;
     def.cloak_cost = static_cast<float>(cloak);
     const double moving = key_present(info, "cloakcostmoving")
@@ -918,56 +935,13 @@ void fill_unit(
     def.transport_distance = low16(formats::tdf::get_int(info, "transportdistance", 0));
     def.sort_bias = low16(formats::tdf::get_int(info, "sortbias", 0));
     def.cruise_alt = static_cast<int16_t>(formats::tdf::get_int(info, "cruisealt", 0));
-    put_bit(
-        def.trait_flags, OA_KINGDOMS_TRAIT_AIRBASE, formats::tdf::get_int(info, "isairbase", 0)
+    def.trait_flags = defs_shared::read_flags(info, trait_keys_before_flight, def.trait_flags);
+    def.trait_flags = defs_shared::with_flag(
+        def.trait_flags, OA_KINGDOMS_TRAIT_CAN_FLY, formats::tdf::get_int(info, "canfly", 0)
     );
-    put_bit(
-        def.trait_flags,
-        OA_KINGDOMS_TRAIT_TARGETING_UPGRADE,
-        formats::tdf::get_int(info, "istargetingupgrade", 0)
-    );
-    put_bit(
-        def.trait_flags, OA_KINGDOMS_TRAIT_TELEPORTER, formats::tdf::get_int(info, "teleporter", 0)
-    );
-    put_bit(
-        def.trait_flags, OA_KINGDOMS_TRAIT_HIDE_DAMAGE, formats::tdf::get_int(info, "hidedamage", 0)
-    );
-    put_bit(def.trait_flags, OA_KINGDOMS_TRAIT_SHOOT_ME, formats::tdf::get_int(info, "shootme", 0));
-    put_bit(
-        def.trait_flags, OA_KINGDOMS_TRAIT_ARMORED, formats::tdf::get_int(info, "armoredstate", 0)
-    );
-    put_bit(
-        def.trait_flags,
-        OA_KINGDOMS_TRAIT_ACTIVATE_WHEN_BUILT,
-        formats::tdf::get_int(info, "activatewhenbuilt", 0)
-    );
-    put_bit(def.trait_flags, OA_KINGDOMS_TRAIT_CAN_FLY, formats::tdf::get_int(info, "canfly", 0));
     if ((def.trait_flags & OA_KINGDOMS_TRAIT_CAN_FLY) != 0)
         def.speed_byte = 0xff;
-    put_bit(
-        def.trait_flags, OA_KINGDOMS_TRAIT_CAN_HOVER, formats::tdf::get_int(info, "canhover", 0)
-    );
-    put_bit(def.trait_flags, OA_KINGDOMS_TRAIT_UPRIGHT, formats::tdf::get_int(info, "upright", 0));
-    put_bit(def.trait_flags, OA_KINGDOMS_TRAIT_FLOATER, formats::tdf::get_int(info, "floater", 0));
-    put_bit(
-        def.trait_flags, OA_KINGDOMS_TRAIT_AMPHIBIOUS, formats::tdf::get_int(info, "amphibious", 0)
-    );
-    put_bit(
-        def.trait_flags, OA_KINGDOMS_TRAIT_FEATURE, formats::tdf::get_int(info, "isfeature", 0)
-    );
-    put_bit(
-        def.trait_flags, OA_KINGDOMS_TRAIT_NO_SHADOW, formats::tdf::get_int(info, "noshadow", 0)
-    );
-    put_bit(
-        def.trait_flags,
-        OA_KINGDOMS_TRAIT_IMMUNE_PARALYZER,
-        formats::tdf::get_int(info, "immunetoparalyzer", 0)
-    );
-    put_bit(
-        def.trait_flags,
-        OA_KINGDOMS_TRAIT_HOVER_ATTACK,
-        formats::tdf::get_int(info, "hoverattack", 0)
-    );
+    def.trait_flags = defs_shared::read_flags(info, trait_keys_after_flight, def.trait_flags);
     def.hover_attack_distance = low16(formats::tdf::get_int(info, "hoverattackdistance", 0));
     def.hover_attack_altitude =
         static_cast<int16_t>(formats::tdf::get_int(info, "hoverattackaltitude", def.cruise_alt));
@@ -979,64 +953,8 @@ void fill_unit(
             static_cast<int32_t>(std::trunc(std::sqrt(altitude * altitude + distance * distance)));
     }
     def.air_to_air_distance = low16(formats::tdf::get_int(info, "airtoairdistance", air_default));
-    put_bit(
-        def.trait_flags,
-        OA_KINGDOMS_TRAIT_ANTI_WEAPONS,
-        formats::tdf::get_int(info, "antiweapons", 0)
-    );
-    put_bit(def.trait_flags, OA_KINGDOMS_TRAIT_DIGGER, formats::tdf::get_int(info, "digger", 0));
-    put_bit(
-        def.capability_flags,
-        OA_KINGDOMS_CAP_CANT_CAPTURE,
-        formats::tdf::get_int(info, "cantbecaptured", 0)
-    );
-    put_bit(
-        def.capability_flags, OA_KINGDOMS_CAP_ON_OFF, formats::tdf::get_int(info, "onoffable", 0)
-    );
-    put_bit(
-        def.capability_flags,
-        OA_KINGDOMS_CAP_UNIT_STAND,
-        formats::tdf::get_int(info, "unitstandorders", 1)
-    );
-    {
-        const auto mobile =
-            static_cast<uint32_t>(formats::tdf::get_int(info, "mobilestandorders", 1));
-        def.capability_flags = ((def.capability_flags ^ mobile) & 1u) ^ def.capability_flags;
-    }
-    put_bit(
-        def.capability_flags,
-        OA_KINGDOMS_CAP_FIRE_STAND,
-        formats::tdf::get_int(info, "firestandorders", 1)
-    );
-    put_bit(
-        def.capability_flags, OA_KINGDOMS_CAP_CAN_STOP, formats::tdf::get_int(info, "canstop", 0)
-    );
-    put_bit(
-        def.capability_flags, OA_KINGDOMS_CAP_CAN_GUARD, formats::tdf::get_int(info, "canguard", 0)
-    );
-    put_bit(
-        def.capability_flags,
-        OA_KINGDOMS_CAP_CAN_PATROL,
-        formats::tdf::get_int(info, "canpatrol", 0)
-    );
-    put_bit(
-        def.capability_flags, OA_KINGDOMS_CAP_CAN_MOVE, formats::tdf::get_int(info, "canmove", 0)
-    );
-    put_bit(
-        def.capability_flags,
-        OA_KINGDOMS_CAP_CAN_TRANSPORT,
-        formats::tdf::get_int(info, "cantransport", 0)
-    );
-    put_bit(
-        def.capability_flags,
-        OA_KINGDOMS_CAP_CAN_RECLAIM,
-        formats::tdf::get_int(info, "canreclaim", 0)
-    );
-    put_bit(
-        def.capability_flags,
-        OA_KINGDOMS_CAP_CAN_RESURRECT,
-        formats::tdf::get_int(info, "canresurrect", 0)
-    );
+    def.capability_flags =
+        defs_shared::read_flags(info, capability_keys_before_builder, def.capability_flags);
     const int32_t can_animate = formats::tdf::get_int(info, "cananimate", 0);
     const uint32_t caps_before = def.capability_flags;
     const uint32_t animate_bit = (static_cast<uint32_t>(can_animate) & 1u) << 29;
@@ -1045,53 +963,13 @@ void fill_unit(
     else
         def.capability_flags = ((def.trait_flags & OA_KINGDOMS_TRAIT_BUILDER) << 2) | animate_bit |
                                (caps_before & 0xdffffbffu);
-    put_bit(
-        def.capability_flags,
-        OA_KINGDOMS_CAP_CAN_CAPTURE,
-        formats::tdf::get_int(info, "cancapture", 0)
-    );
-    put_bit(
-        def.capability_flags, OA_KINGDOMS_CAP_CAN_DGUN, formats::tdf::get_int(info, "candgun", 0)
-    );
+    def.capability_flags =
+        defs_shared::read_flags(info, capability_keys_after_builder, def.capability_flags);
     def.maneuver_leash = low16(formats::tdf::get_int(info, "maneuverleashlength", 0));
     def.attack_run_length = low16(formats::tdf::get_int(info, "attackrunlength", 0));
-    put_bit(
-        def.trait_flags, OA_KINGDOMS_TRAIT_KAMIKAZE, formats::tdf::get_int(info, "kamikaze", 0)
-    );
     def.kamikaze_distance = low16(formats::tdf::get_int(info, "kamikazedistance", 0));
-    put_bit(
-        def.capability_flags,
-        OA_KINGDOMS_CAP_NO_RESTRICT,
-        formats::tdf::get_int(info, "norestrict", 0)
-    );
     def.total_allowed = static_cast<uint32_t>(formats::tdf::get_int(info, "totalallowed", -1));
-    put_bit(
-        def.capability_flags,
-        OA_KINGDOMS_CAP_SHOW_PLAYER_NAME,
-        formats::tdf::get_int(info, "showplayername", 0)
-    );
-    put_bit(
-        def.capability_flags, OA_KINGDOMS_CAP_COMMANDER, formats::tdf::get_int(info, "commander", 0)
-    );
-    {
-        const auto ghost = static_cast<uint32_t>(formats::tdf::get_int(info, "ghost", 0));
-        def.special_flags = ((def.special_flags ^ ghost) & 1u) ^ def.special_flags;
-    }
-    put_bit(
-        def.special_flags,
-        OA_KINGDOMS_SPECIAL_ATTRACTS_GODS,
-        formats::tdf::get_int(info, "attractsgods", 0)
-    );
-    put_bit(
-        def.special_flags,
-        OA_KINGDOMS_SPECIAL_NO_VETERAN,
-        formats::tdf::get_int(info, "noveteran", 0)
-    );
-    put_bit(
-        def.special_flags,
-        OA_KINGDOMS_SPECIAL_OPTIMIZE,
-        formats::tdf::get_int(info, "optimizeme", 0)
-    );
+    def.special_flags = defs_shared::read_flags(info, special_keys, def.special_flags);
     def.bank_scale = formats::tdf::get_fixed(info, "bankscale", 0x8000);
     const int32_t pitch_default =
         static_cast<int32_t>((~def.trait_flags & OA_KINGDOMS_TRAIT_CAN_FLY) << 4);
@@ -1105,28 +983,12 @@ void fill_unit(
         def.capability_flags =
             ((countdown & 7u) << 21) | (def.capability_flags & ~OA_KINGDOMS_CAP_SELF_DESTRUCT);
     }
-    put_bit(
-        def.capability_flags,
-        OA_KINGDOMS_CAP_FIRE_AT_WILL_RANDOM,
-        formats::tdf::get_int(info, "fireatwillrandom", 0)
-    );
-    put_bit(
-        def.capability_flags,
-        OA_KINGDOMS_CAP_BUILDER_LIMITED,
-        formats::tdf::get_int(info, "builderlimited", 0)
-    );
-    put_bit(
-        def.capability_flags,
-        OA_KINGDOMS_CAP_WEAPON_SWITCHING,
-        formats::tdf::get_int(info, "weaponswitching", 0)
-    );
     {
         const uint32_t choice =
             (static_cast<uint32_t>(formats::tdf::get_int(info, "defaultweapon", 0)) & 3u) << 27;
         const uint32_t cleared = def.capability_flags & ~OA_KINGDOMS_CAP_DEFAULT_WEAPON;
         def.capability_flags = choice > 0x17ffffffu ? cleared : choice | cleared;
     }
-    put_bit(def.capability_flags, OA_KINGDOMS_CAP_GATE, formats::tdf::get_int(info, "gate", 0));
     def.blood_1 = read_color(info, "bloodcolor1", blood_default);
     def.blood_2 = read_color(info, "bloodcolor2", blood_default);
     def.blood_3 = read_color(info, "bloodcolor3", blood_default);
@@ -1142,16 +1004,12 @@ void fill_unit(
         def.corpse_adjust_x = static_cast<int16_t>(formats::tdf::get_int(info, "CorpseAdjustX", 0));
         def.corpse_adjust_z = static_cast<int16_t>(formats::tdf::get_int(info, "CorpseAdjustZ", 0));
     }
-    put_bit(
-        def.special_flags,
-        OA_KINGDOMS_SPECIAL_CANT_STONE,
-        formats::tdf::get_int(info, "cantbestoned", 0)
-    );
     def.stone = OA_KINGDOMS_NO_FEATURE;
     if (key_present(info, "stone"))
         assets.stone = read_text(info, "stone", text_cap, "");
     const int32_t cant_freeze = formats::tdf::get_int(info, "cantbefrozen", 0);
-    put_bit(def.special_flags, OA_KINGDOMS_SPECIAL_CANT_FREEZE, cant_freeze);
+    def.special_flags =
+        defs_shared::with_flag(def.special_flags, OA_KINGDOMS_SPECIAL_CANT_FREEZE, cant_freeze);
     def.frozen = OA_KINGDOMS_NO_FEATURE;
     if ((cant_freeze & 1) == 0 && key_present(info, "frozen"))
         assets.frozen = read_text(info, "frozen", text_cap, "");

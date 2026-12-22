@@ -1,0 +1,362 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The news, the ladders, the player's profile and the help on the game's
+// multiplayer screens, driven by a Rover replay through the War Room session:
+// every control of the three panels, from the War Room and from the Crusades,
+// and every page the installed lists name. Everything is done with the
+// pointer and the keys.
+
+#include "oa/boneyards/kingdoms_ui_screens_by_profile/profile_page.hpp"
+#include "oa/boneyards/screens/contents.hpp"
+#include "oa/boneyards/war_room_stage.hpp"
+#include "oa/formats/gui.hpp"
+#include "oa/formats/hpi.hpp"
+#include "oa/platform/files.hpp"
+#include "oa/platform/text_font.hpp"
+#include "oa/test/check.hpp"
+#include "oa/test/game_data.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace {
+
+using namespace oa::boneyards::war_room_stage;
+namespace contents = oa::boneyards::screens;
+namespace profiles = oa::boneyards::kingdoms_ui_screens_by_profile;
+using Samples = std::vector<uint16_t>;
+
+constexpr const char* kReplay = OA_NEWS_TEST_DATA "/kingdoms_news.replay";
+constexpr std::string_view kWarRoom = "bywarconsole";
+constexpr std::string_view kCrusadesRoom = "bymetawarconsole";
+constexpr std::string_view kMap = "bymetaconsole";
+constexpr std::string_view kNews = "bynniconsole";
+constexpr std::string_view kHelp = "byhelpconsole";
+constexpr std::string_view kSearch = "byladdersearchdialogue";
+constexpr std::string_view kProfile = "byprofileeditdialogue";
+constexpr std::string_view kQuickPlay = "oa_by_quickplay";
+
+/// A stage on a replayed session, in the War Room.
+struct Yard : public Replayed, public Stage {
+    Yard(oa::AssetStore& files, const char* install)
+        : Replayed(kReplay, install), Stage(
+                                          files,
+                                          session.dialogue(),
+                                          [this](uint32_t now) { session.pump(now); },
+                                          [this] { return &session.dialogue(); }
+                                      ) {
+        step(20);
+        OA_CHECK(on(kWarRoom));
+    }
+
+    /// Presses a control and lets what it asked for come.
+    void go(std::string_view control) {
+        click(control);
+        step(8);
+    }
+
+    /// Presses a row of the list of headlines.
+    void go_row(int32_t index) {
+        const Widget& list = at("List");
+        click(Point{list.x + 40, list.y + 17 * index + 8});
+        step(8);
+    }
+
+    /// The words of the notice in front, which is closed.
+    std::string told() {
+        std::string words;
+        for (const char* label : {"Message", "HelpText"})
+            if (words.empty() && find(label) != nullptr)
+                words = text(label);
+        click("Ok");
+        step(2);
+        return words;
+    }
+
+    /// Searches for some words.
+    void look_for(std::string_view words) {
+        go("ActionButton");
+        OA_CHECK(on(kSearch));
+        screens.type(words);
+        key(kEnter);
+        step(8);
+    }
+
+    [[nodiscard]] Samples page() {
+        Samples samples;
+        for (const auto& picture : session.dialogue().pictures())
+            samples.insert(samples.end(), picture.samples.begin(), picture.samples.end());
+        return samples;
+    }
+
+    /// The help shown while the pointer rests on a control.
+    [[nodiscard]] std::string help(std::string_view control) {
+        (void)screens.hover(centre(control).x, centre(control).y);
+        return text("HelpText");
+    }
+};
+
+/// The news: its headlines, its pages by row and by link, the page's slider,
+/// and its search.
+void check_news(Yard& yard) {
+    yard.go("News");
+    OA_CHECK(yard.on(kNews));
+    OA_CHECK(yard.rows("List") == (Rows{"The Realm", "Harvest Home", "Siege Lifted", "The Arena"}));
+    OA_CHECK(yard.at("News&Info").state == 1 && yard.at("Ladders").state == 2);
+    // No row is shaded until the player chooses a headline.
+    OA_CHECK(yard.at("List").selection == -1);
+    // Words begin after the arrow, which stands at the row's corner.
+    const Widget& list = yard.at("List");
+    const auto arrow = std::ranges::find_if(list.children, [](const Widget& w) {
+        return w.enabled != 0 && !w.frames.empty() &&
+               w.frames.front().sequence.text == "Icon_Arrow_Down";
+    });
+    OA_CHECK(arrow != list.children.end() && arrow->x == list.x && arrow->y == list.y);
+    const auto words = std::ranges::find_if(list.children, [](const Widget& w) {
+        return !w.texts.empty() && w.texts.front().text.text == "The Realm";
+    });
+    OA_CHECK(words != list.children.end() && words->x == list.x + 17);
+
+    const Samples harvest = yard.page();
+    yard.go_row(2);
+    const Samples siege = yard.page();
+    OA_CHECK(!siege.empty() && siege != harvest);
+    OA_CHECK(yard.at("List").selection == 2);
+    yard.go_row(1);
+    OA_CHECK(yard.page() == harvest);
+    // The link of that page, found by pressing down its left column.
+    const Widget left = yard.at("HTML_LEFT");
+    for (int32_t y = 0; y < 100 && yard.page() == harvest; y += 4) {
+        yard.click(Point{left.x + 20, left.y + y});
+        yard.step(4);
+    }
+    OA_CHECK(yard.page() == siege);
+
+    yard.go_row(3);
+    OA_CHECK(yard.rows("List").size() == 5);
+    const Samples arena = yard.page();
+    OA_CHECK(yard.at("HTMLSlider").width > 0);
+    // The slider's lower button moves the page.
+    const Widget& track = yard.at("HTMLSlider");
+    yard.click(Point{track.x + track.width / 2, track.y + track.height - 10});
+    yard.step(2);
+    OA_CHECK(yard.page() != arena && yard.session.dialogue().scroll().position > 0);
+
+    // Twice the same words go from one article to the next.
+    yard.look_for("feast");
+    OA_CHECK(yard.on(kNews) && yard.page() == harvest);
+    yard.look_for("feast");
+    OA_CHECK(yard.page() == arena);
+    yard.look_for("dragons");
+    OA_CHECK(yard.told() == "Could not find keyword: dragons");
+    OA_CHECK(yard.on(kNews) && yard.page() == arena);
+    yard.go("ActionButton");
+    OA_CHECK(yard.on(kSearch));
+    yard.key(kEscape);
+    OA_CHECK(yard.on(kNews));
+    // The entry takes fifteen characters.
+    yard.go("ActionButton");
+    yard.screens.type("a word far too long");
+    OA_CHECK(yard.typed("Name") == "a word far too ");
+    yard.go("Cancel");
+    OA_CHECK(yard.on(kNews) && yard.page() == arena);
+}
+
+/// The ladders, and a player found and not found on one.
+void check_ladders(Yard& yard) {
+    yard.go("Ladders");
+    OA_CHECK(yard.on(kNews) && yard.at("Ladders").state == 1);
+    OA_CHECK((yard.rows("List") == Rows{"Two Player", "Duel", "Three Player", "Clash of Nations"}));
+    OA_CHECK(yard.help("ActionButton") == "Search Ladders");
+    const Samples first = yard.page();
+    yard.look_for("kirenna");
+    const Samples second = yard.page();
+    OA_CHECK(yard.on(kNews) && second != first);
+    yard.look_for("kelda");
+    OA_CHECK(yard.told() == "User \u201ckelda\u201d is not listed in this ladder.");
+    OA_CHECK(yard.on(kNews) && yard.page() == second);
+}
+
+/// The player's own pages, and the profile dialogue over them.
+void check_profile(Yard& yard) {
+    yard.go("Profile");
+    OA_CHECK(yard.on(kNews) && yard.at("Profile").state == 1);
+    OA_CHECK(
+        (yard.rows("List") ==
+         Rows{"About You ...", "Your Profile", "Darien Crusades", "Ladder Standings"})
+    );
+    OA_CHECK(yard.help("ActionButton") == "Edit Profile");
+    const Samples own = yard.page();
+    yard.go("ActionButton");
+    OA_CHECK(yard.on(kProfile));
+    yard.key(kEscape);
+    yard.step(8);
+    OA_CHECK(yard.on(kNews) && yard.page() == own);
+}
+
+/// The help, and its search on the installed pages.
+void check_help(Yard& yard) {
+    yard.go("Help");
+    OA_CHECK(yard.on(kHelp));
+    OA_CHECK(yard.rows("List").at(0) == "Getting Started");
+    OA_CHECK(yard.rows("List").at(1) == "Where Do I Begin?");
+    const Samples first = yard.page();
+    yard.look_for("locator");
+    OA_CHECK(yard.on(kHelp) && yard.page() != first);
+    const auto rows = yard.rows("List");
+    OA_CHECK(std::ranges::find(rows, "Locator") != rows.end());
+}
+
+/// Every control of a console: what each leads to, and nothing for the rest.
+void check_controls(Yard& yard, std::string_view screen, bool crusades) {
+    const std::string_view room = crusades ? kCrusadesRoom : kWarRoom;
+    const std::string_view other = screen == kNews ? kHelp : kNews;
+    const auto return_here = [&] {
+        if (yard.screens.current() == room || yard.screens.current() == kMap)
+            yard.go(screen == kNews ? "News" : "Help");
+        else if (yard.screens.current() == other)
+            yard.go("Help");
+        else if (yard.screens.current() != screen)
+            yard.key(kEscape);
+        yard.step(4);
+        OA_CHECK(yard.on(screen));
+    };
+    std::vector<std::string> controls;
+    for (const Widget& control : yard.screens.controls())
+        controls.push_back(control.name.text);
+    OA_CHECK(controls.size() > 8);
+    for (const std::string& control : controls) {
+        if (control.empty() || control == "Back" || yard.find(control) == nullptr)
+            continue;
+        std::string_view wanted = screen;
+        if (control == "WarRoom")
+            wanted = room;
+        else if (control == "Metagame")
+            wanted = kMap;
+        else if (control == "Help")
+            wanted = other;
+        else if (control == "Quickplay" && !crusades)
+            wanted = kQuickPlay;
+        else if (control == "ActionButton")
+            wanted = yard.at("ActionButton").help.text.text == "Edit Profile" ? kProfile : kSearch;
+        yard.go(control);
+        if (!yard.on(wanted)) {
+            const Widget* pressed = yard.find(control);
+            std::fprintf(
+                stderr,
+                "control %s, state %d, help %s\n",
+                control.c_str(),
+                pressed != nullptr ? pressed->state : -1,
+                pressed != nullptr ? pressed->help.text.text.c_str() : ""
+            );
+            OA_CHECK(false);
+        }
+        // Quick Play stands over the War Room, and the map opens by itself.
+        if (wanted == kQuickPlay) {
+            yard.key(kEscape);
+            yard.step(4);
+            OA_CHECK(yard.on(kWarRoom));
+        }
+        if (wanted == kMap && !crusades) {
+            yard.go("WarRoom");
+            yard.go("Ok");
+            OA_CHECK(yard.on(kWarRoom));
+        }
+        return_here();
+    }
+}
+
+/// Finds every page a list names among the installed files and lays it out.
+/// @return how many there were
+int check_pages(const oa::AssetStore& files, std::string_view list) {
+    const auto read = files.read_if_present(list, oa::LoosePolicy::prefer_loose);
+    OA_CHECK(read.has_value());
+    if (!read)
+        return 0;
+    const auto all = std::make_unique<contents::Contents>();
+    contents::contents_read_records(
+        {reinterpret_cast<const char*>(read->bytes.data()), read->bytes.size()}, all.get()
+    );
+    int pages = 0;
+    for (std::size_t at = 0; at < all->category_count; ++at) {
+        const auto& category = all->categories[at];
+        for (std::size_t line = 0; line < category.headline_count; ++line) {
+            const std::string file = category.headlines[line].locator;
+            if (file.starts_with('#'))
+                continue;
+            ++pages;
+            const std::string fonts =
+                oa::platform::path_to_utf8(oa::platform::text_font::bundled_font_directory());
+            const bool installed =
+                files.read_if_present(file, oa::LoosePolicy::prefer_loose).has_value();
+            profiles::ProfilePage page(file, {"HTML_LEFT", "HTML_RIGHT", 301, 239});
+            page.set_font_folder(fonts);
+            page.load(files, {});
+            const auto& samples = page.pictures().front().samples;
+            const bool drawn =
+                std::ranges::any_of(samples, [](uint16_t sample) { return sample != 0x7c1f; });
+            // Many of the pages name a rule, FOG.PNG, that the game does not
+            // install. Every picture that is installed is shown.
+            const auto missing = page.missing_pictures();
+            const bool shown = std::ranges::none_of(missing, [&](std::string name) {
+                std::ranges::replace(name, '\\', '/');
+                return files.read_if_present(name, oa::LoosePolicy::prefer_loose).has_value();
+            });
+            if (!installed || !drawn || !shown)
+                std::fprintf(stderr, "page %s\n", file.c_str());
+            OA_CHECK(installed && drawn && shown);
+        }
+    }
+    return pages;
+}
+
+} // namespace
+
+int main() {
+    const auto folder = oa::test::require_kingdoms_game_directory("the War Room's news and help");
+    const std::string install = oa::platform::path_to_utf8(folder);
+    oa::AssetStore files(folder);
+    files.discover(oa::kingdoms_discovery_plan());
+    {
+        Yard yard(files, install.c_str());
+        check_news(yard);
+        check_ladders(yard);
+        check_profile(yard);
+        check_controls(yard, kNews, false);
+        check_help(yard);
+        check_controls(yard, kHelp, false);
+        // The way out leaves the Boneyards.
+        yard.go("Back");
+        OA_CHECK(yard.on("selectgame") && !yard.screens.in_war_room());
+        yard.session.leave();
+        OA_CHECK(yard.dialogue.screen().empty());
+    }
+    {
+        Yard yard(files, install.c_str());
+        yard.go("Metagame");
+        OA_CHECK(yard.on(kMap));
+        yard.go("News");
+        OA_CHECK(yard.on(kNews) && yard.help("WarRoom") == "Crusades War Room");
+        OA_CHECK(yard.help("Metagame") == "Map of Darien" && yard.at("Quickplay").state == 0);
+        check_controls(yard, kNews, true);
+        yard.go("WarRoom");
+        OA_CHECK(yard.on(kCrusadesRoom));
+        yard.go("Help");
+        OA_CHECK(yard.on(kHelp) && yard.help("WarRoom") == "Crusades War Room");
+        check_controls(yard, kHelp, true);
+    }
+    // The lists have as many pages as they name: the ladders' are all remote.
+    OA_CHECK(check_pages(files, "boneyards/Help/Help.def") == 35);
+    OA_CHECK(check_pages(files, "boneyards/Profile/Profile.def") == 8);
+    OA_CHECK(check_pages(files, "boneyards/Profile/MGProfile.def") == 8);
+    OA_CHECK(check_pages(files, "boneyards/Ladders/Ladders.def") == 0);
+    return oa::test::check_exit_status();
+}

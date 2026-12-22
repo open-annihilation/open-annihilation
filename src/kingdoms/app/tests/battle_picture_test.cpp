@@ -1,19 +1,26 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
+#include "campaign.hpp"
 #include "input_script.hpp"
 #include "match_keys.hpp"
 #include "skirmish.hpp"
 #include "terrain.hpp"
+#include "oa/app/shell/posed_materials.hpp"
 #include "oa/base/bytes.hpp"
 #include "oa/base/sha256.hpp"
 #include "oa/formats/hpi.hpp"
 #include "oa/kingdoms/data/defs_effects/animations.hpp"
+#include "oa/kingdoms/present/scene/frame.hpp"
+#include "oa/kingdoms/sim/core/battle.hpp"
+#include "oa/present/model_pipeline.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/game_data.hpp"
+#include "oa/test/scratch_directory.hpp"
 
 #include <algorithm>
 #include <iostream>
+#include <iterator>
 #include <optional>
 #include <sstream>
 #include <string_view>
@@ -100,7 +107,15 @@ void inspect_battle(
     view.software(view.context, pixels);
     std::vector<uint32_t> page(pixels.size());
     std::vector<oa::app::GroundMaterial> materials;
-    view.finish(view.context, page, {.standing = &materials});
+    std::vector<oa::app::PosedLayer> posed;
+    view.finish(view.context, page, {.standing = &materials, .posed = &posed});
+    OA_CHECK(view.world && view.profile);
+    if (!view.world || !view.profile)
+        return;
+    std::ranges::move(
+        oa::app::posed_materials(*view.world, *view.profile, posed).materials,
+        std::back_inserter(materials)
+    );
     size_t corners = 0, standing = 0;
     bool textured = false;
     for (const auto& m : materials) {
@@ -131,6 +146,102 @@ void inspect_battle(
     }));
 }
 
+/// Holds each shot of the recorded frame against the picture the software
+/// painter made of it, which is submitted straight after it.
+void inspect_shots(
+    void* context, const oa::app::GroundView& view, std::span<uint32_t> pixels, std::ostream&
+) {
+    namespace battle = oa::kingdoms::sim::core::battle;
+    namespace scene = oa::present::scene;
+    *static_cast<bool*>(context) = true;
+    view.software(view.context, pixels);
+    OA_CHECK(view.world);
+    if (!view.world)
+        return;
+    const auto& frame =
+        static_cast<const oa::kingdoms::present::scene::KingdomsFrame&>(*view.world);
+    size_t shots = 0;
+    for (size_t i = 0; i < frame.draws.size(); ++i) {
+        if (frame.draws[i].kind != scene::DrawKind::projectile)
+            continue;
+        ++shots;
+        const auto& shot = frame.projectiles.at(frame.draws[i].index);
+        const bool painted =
+            i + 1 < frame.draws.size() && frame.draws[i + 1].kind == scene::DrawKind::commit;
+        OA_CHECK(painted && shot.body.object && !shot.body.faces.faces.empty());
+        if (!painted || !shot.body.object)
+            continue;
+        const auto& turn = shot.body.turn;
+        oa::present::model_pipeline::Bounds bounds(true);
+        for (const auto& vertex : shot.body.object->vertices) {
+            battle::AxisVector at{};
+            battle::sim_rotate_vector_three_axes(
+                {-vertex.x, vertex.y, -vertex.z}, at, {turn.xy, turn.xz, turn.yz}
+            );
+            const auto shown = oa::present::model_pipeline::project_fixed(
+                shot.position.x + at.x,
+                shot.position.y + at.y,
+                at.z - shot.position.z,
+                1,
+                false,
+                false
+            );
+            bounds.extend(shown.x, shown.y);
+        }
+        const auto& quad = frame.layers.at(frame.draws[i + 1].index);
+        OA_CHECK(quad.vertices[0].x == static_cast<float>(bounds.min_x));
+        OA_CHECK(quad.vertices[0].y == static_cast<float>(bounds.min_y));
+        OA_CHECK(quad.vertices[2].x == static_cast<float>(bounds.max_x));
+        OA_CHECK(quad.vertices[2].y == static_cast<float>(bounds.max_y));
+    }
+    OA_CHECK(shots == 4);
+}
+
+/// Four shots cross the first chapter's field as Emen meets the zombie.
+void chapter_shots(oa::AssetStore& store) {
+    using namespace oa::kingdoms;
+    auto game = std::make_unique<KingdomsGame>();
+    app::Campaign story(store, *game);
+    ui::screens_campaign::Progress progress;
+    std::vector<std::string> reports;
+    const auto home = oa::test::make_scratch_directory("battle-picture-chapter");
+    OA_CHECK(story.open(store, reports, home, {.progress = &progress}).empty());
+    for (const char letter : {'W', 'a', 'l', 'k'})
+        story.journal.key(letter);
+    story.journal.click("OK");
+    story.journal.click("ChangeUser");
+    story.journal.click("BookOfDarien", true);
+    story.journal.resume_page("book of darien.tdf", 1);
+    OA_CHECK(story.read_orders(store).empty());
+    const app::MatchMove moves[]{{1, 72, 81, 116}};
+    bool inspected = false, completed = false;
+    app::GroundPicture picture{{&inspected, inspect_shots, true}};
+    story.moves = moves;
+    picture.view_unit = 72;
+    app::BattleKeyboard keyboard{};
+    std::optional<present::surface::Frame> frame{std::in_place, 640, 480};
+    std::string report;
+    const auto problem = app::check_terrain(
+        keyboard,
+        store,
+        "chapter",
+        true,
+        205,
+        frame,
+        report,
+        completed,
+        7,
+        {},
+        &story,
+        false,
+        &picture
+    );
+    if (!problem.empty())
+        std::cerr << problem << '\n';
+    OA_CHECK(problem.empty() && completed && inspected);
+    OA_CHECK(report.find("Linked shot pictures: 4.") != std::string::npos);
+}
+
 /// Hash the displayed samples in BGRA order on every host.
 void check_colours(std::span<const uint32_t> pixels, std::string_view expected) {
     std::vector<uint8_t> samples(pixels.size_bytes());
@@ -151,7 +262,8 @@ void inspect_effects(
     std::vector<uint32_t> page(pixels.size());
     std::vector<oa::app::GroundMaterial> materials;
     std::vector<oa::app::GroundLabel> labels;
-    view.finish(view.context, page, {.standing = &materials, .labels = &labels});
+    std::vector<oa::app::PosedLayer> posed;
+    view.finish(view.context, page, {.standing = &materials, .labels = &labels, .posed = &posed});
     if constexpr (scene == Encounter::yard) {
         // The shot at the coast is outside the shipyard camera.
         OA_CHECK(labels.empty());
@@ -523,6 +635,7 @@ int main() {
     check_build_grid(store);
     check_taros_gauges(store);
     monarch_loss(store);
+    chapter_shots(store);
     app::BattleKeyboard keyboard{};
     bool inspected = false, completed = false;
     app::GroundPicture picture{{&inspected, inspect_battle, true}};

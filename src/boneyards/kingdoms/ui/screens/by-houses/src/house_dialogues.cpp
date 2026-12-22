@@ -203,6 +203,8 @@ struct HouseDialogues::State {
     Notice answered{}; ///< the notice taken last
     bool leaving{};
     bool map_wanted{};
+    /// The console of pages the player asked for.
+    std::optional<kingdoms_ui_screens_by_nni::ContentsKind> contents_wanted{};
 
     /// The player, as their own profile says.
     bool entering{};
@@ -574,10 +576,11 @@ struct HouseDialogues::State {
             open.clear();
             leaving = name == "Back";
             map_wanted = name == "Metagame";
-        } else if (name == "News")
-            not_here("The news is");
-        else if (name == "Help")
-            not_here("The online help is");
+        } else if (name == "News" || name == "Help") {
+            open.clear();
+            contents_wanted = name == "News" ? kingdoms_ui_screens_by_nni::ContentsKind::news
+                                             : kingdoms_ui_screens_by_nni::ContentsKind::help;
+        }
     }
 
     // ---- The dialogues of one choice ----
@@ -605,9 +608,9 @@ struct HouseDialogues::State {
         if (is_chosen(panel, "CreateH"))
             open_crest();
         else if (is_chosen(panel, "NewsNInfo"))
-            not_here("The list of houses is");
+            contents_wanted = kingdoms_ui_screens_by_nni::ContentsKind::news;
         else if (is_chosen(panel, "Help"))
-            not_here("The online help is");
+            contents_wanted = kingdoms_ui_screens_by_nni::ContentsKind::help;
     }
 
     // ---- The crest of a new house ----
@@ -995,6 +998,7 @@ void HouseDialogues::bind(const BoneyardsService* service) {
     s.answered = {};
     s.house = {};
     s.entering = s.leaving = s.map_wanted = false;
+    s.contents_wanted.reset();
     s.viewing = 0;
     s.player.reset();
     s.service.reset();
@@ -1060,6 +1064,10 @@ std::string HouseDialogues::leader_name() const {
 
 bool HouseDialogues::takes_map() {
     return std::exchange(state_->map_wanted, false);
+}
+
+std::optional<kingdoms_ui_screens_by_nni::ContentsKind> HouseDialogues::takes_contents() {
+    return std::exchange(state_->contents_wanted, std::nullopt);
 }
 
 std::string_view HouseDialogues::screen() const {
