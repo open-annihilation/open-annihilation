@@ -247,6 +247,12 @@ void fill_picture_camera(const Setup& state, oa::app::GroundLiveCamera& camera);
 /// Refuses the shared camera's turn for a picture that could not draw it.
 void refuse_picture_camera(Setup& state);
 
+/// The size of a desktop picture whose playfield shows a whole area at map scale.
+///
+/// @param area the playfield, in map pixels
+/// @return width and height, with the panels beside and below it
+[[nodiscard]] present::core::PicturePoint world_frame_size(const present::core::PictureRect& area);
+
 /// The playfield's rectangle on the screen.
 [[nodiscard]] const present::core::PictureRect& battle_screen_area(const Setup& state);
 

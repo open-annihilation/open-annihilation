@@ -86,6 +86,13 @@ struct MatchSoftware {
     /// Whether the walk's draws are kept until a picture is made of them.
     [[nodiscard]] bool deferred() const noexcept { return recording && for_card; }
 
+    /// The desktop drawn so far is dimmed, and the recorded world still has to be.
+    bool world_dims{};
+
+    /// Dims the desktop behind a dialog. A recorded world is dimmed when it joins the desktop.
+    /// @param recorded the world is drawn after the desktop
+    void dim(bool recorded);
+
     /// Called once, with the owner, when the frame's world is complete.
     void (*world_drawn)(void* owner){};
 

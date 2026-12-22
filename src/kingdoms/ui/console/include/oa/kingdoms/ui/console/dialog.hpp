@@ -203,6 +203,16 @@ int32_t console_create_dialog(const gui::ToolkitStore& store, const DialogHooks&
 /// @param hooks game slot, detach and teardown operations
 void console_destroy_dialog(const gui::ToolkitStore& store, const DialogHooks& hooks);
 
+/// Screen row of a dialog whose bottom sits 8 pixels above the desktop bottom.
+/// @param desktop desktop height in pixels
+/// @param height dialog height in pixels
+/// @return the top row
+[[nodiscard]] inline int32_t console_dialog_bottom_y(int32_t desktop, int32_t height) {
+    return static_cast<int32_t>(
+        static_cast<uint32_t>(desktop) - 8u - static_cast<uint32_t>(height)
+    );
+}
+
 /// Moves the dialog to x = 0 and y = desktop height - 8 - the dialog height.
 /// The toolkit clamps the position and carries children by the applied delta.
 ///

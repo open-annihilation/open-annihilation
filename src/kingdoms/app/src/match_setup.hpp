@@ -103,6 +103,7 @@
 #include "oa/kingdoms/ui/hud/commands.hpp"
 #include "oa/kingdoms/ui/hud/unit_card.hpp"
 #include "oa/kingdoms/ui/hud/playfield.hpp"
+#include "oa/kingdoms/ui/hud/plates.hpp"
 #include "oa/kingdoms/present/view/projection.hpp"
 #include "oa/kingdoms/ui/hud/radar.hpp"
 #include "oa/kingdoms/session/recorder.hpp"
@@ -531,6 +532,7 @@ struct Setup {
     KingdomsPlayerInfo (&info)[OA_KINGDOMS_PLAYER_RECORD_COUNT];
     KingdomsNetPlayerSetup seat_setup{};
     KingdomsGame& game;
+    sim::core::phases::CycleSnapshots& snapshots;
     scenario::mission_state::Mission& selected;
     scenario::ScriptSchema schema{.header = {skirmish_kind}};
     KingdomsMatchSettings rules{settings};
@@ -870,7 +872,9 @@ struct Setup {
     records::UnitStateCursors state_cursors{};
     records::RecordSession& delivery;
     KingdomsNetSession network{};
-    records::Session session{game, network, env, info, {}};
+    /// Outgoing records, including chat, are written here. The longest fixed record is 299 bytes.
+    std::array<uint8_t, 512> session_packet{};
+    records::Session session{game, network, env, info, session_packet};
     sim::map::PathSearch search{};
     sim::movement::SearchStores searches{};
     netgame::match_status::ReportTables& reports;
@@ -943,6 +947,14 @@ struct Setup {
     sim::core::commands::GameSpeed speed{};
     ui::console::MatchCommands commands{delivery};
     ui::frontend::messages::ConsoleSettings console_settings{};
+    /// One given name for each unit slot of the pool.
+    std::vector<records::GivenName> given_names{};
+    /// Nanoseconds the profile clock was moved on instead of waiting.
+    uint64_t profile_ahead{};
+    /// Nonzero while a poster is drawn, which shows no selection rings.
+    int32_t capturing{};
+    /// Where posters go while no film folder is chosen.
+    std::filesystem::path screenshots{};
     ui::frontend::messages::ExtraGameSettings extra_settings{};
     // Every unit a search can stand on; they follow the pool.
     std::vector<uint16_t> ordinary{};
@@ -974,6 +986,17 @@ struct Setup {
     /// The console's chat recipients, which the diplomacy dialog shows and sets.
     ui::console::ConsoleDialog console{};
     bool console_recipients{};
+
+    /// The open console line: its edit, the display keys and the frame-rate meter.
+    struct ConsoleLine {
+        formats::gui::Widget root{};
+        std::unique_ptr<MenuInput> menu{};
+        ui::console::DisplayKeys keys{};
+        ui::hud::ProfileMeters meters{};
+        std::string typed{};
+    };
+
+    ConsoleLine console_line{};
     /// The release of the press that closed the dialog still belongs to it.
     bool diplomacy_release{};
     tick::MissionSetup load{
@@ -1838,6 +1861,9 @@ ui::hud::Radar& battle_radar(Setup& setup, tick::EffectSlot& blink);
 /// Shares the pool's plot records with the HUD and the order picker.
 void plot_radar(void* owner, tick::EffectSlot& blink);
 
+/// Redraws the battle's radar from what the viewing seat sees now.
+void refresh_radar_picture(Setup& setup);
+
 /// Provides the fitted, half-open bounds used for radar clicks and pointer picking.
 sim::orders::CommandArea battle_radar_area(const ui::hud::RadarPanel& panel);
 
@@ -1917,6 +1943,12 @@ ui::hud::DragHooks placement_drawing(ui::hud::BattleView& view);
 void bind_order_marks(Setup& active);
 
 // Defined in runtime_hud.cpp.
+
+/// The clock of the profile bars. It counts nanoseconds.
+[[nodiscard]] sim::core::phases::PhaseClockHooks profile_clock(Setup& setup);
+
+/// Adds the time since the last mark to one profile bar.
+void mark_phase(void* owner, KingdomsPhaseTimer& timer, int32_t slot);
 
 /// Loads the viewing side's installed panels at startup and when changing seats.
 std::string load_battle_panels(Setup& setup);
@@ -2763,6 +2795,21 @@ struct BattleGesture {
         tables.command_rect = nullptr;
     }
 };
+
+/// The battle's console line is open and taking text.
+[[nodiscard]] bool console_line_open(const Setup& state);
+
+/// Loads the console dialog, places it on the bottom edge and focuses its edit.
+void open_console_line(Setup& state);
+
+/// Inserts typed characters into the open line and matches the display keys.
+void type_console_line(Setup& state, std::string_view text);
+
+/// Submits the open line, then closes it.
+void submit_console_line(Setup& state);
+
+/// Closes the open line without opening the battle menu.
+void close_console_line(Setup& state);
 
 } // namespace match_calls
 

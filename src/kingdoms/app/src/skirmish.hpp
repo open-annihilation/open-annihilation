@@ -198,6 +198,11 @@ ui::ingame_menus::Menus& live_battle_menus(LiveBattle& battle, const Launch& lau
 [[nodiscard]] oa::ui::engine_settings::EscapeStep
 battle_escape_step(const LiveBattle& battle, bool opens_menu);
 
+/// The battle's console line is taking keys.
+/// @param battle active match
+/// @return true while its edit line is open
+[[nodiscard]] bool battle_console_open(const LiveBattle& battle);
+
 /// Carries the pointer through a dialog or a chapter load without issuing commands.
 /// @param[in,out] battle match to resume at the new position
 /// @param x cursor column
@@ -369,6 +374,11 @@ void set_battle_language(LiveBattle& battle, AssetStore& store, const char* lang
 /// @param[in,out] battle match receiving the choice
 /// @param show one to spray and draw blood, zero for none
 void set_battle_blood(LiveBattle& battle, uint8_t show) noexcept;
+
+/// Chooses the folder a running match writes its posters to.
+/// @param[in,out] battle match that takes the console's poster command
+/// @param folder the player's screenshots folder, made when the first poster is written
+void set_battle_screenshots(LiveBattle& battle, const std::filesystem::path& folder);
 
 /// Lists the live units of a recording when the player stops watching it.
 /// @param battle battle that plays the recording

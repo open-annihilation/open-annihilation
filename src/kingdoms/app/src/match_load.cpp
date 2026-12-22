@@ -450,6 +450,9 @@ void Setup::size_pool(int32_t seat_units) {
     make(fires, pictures);
     make(sprays, pictures + static_cast<std::size_t>(sim::script::calls::flying_capacity));
 
+    make(given_names, count);
+    commands.state.names = given_names;
+
     const std::size_t movers = count + 1;
     make(motions, movers);
     make(free_motions, movers);

@@ -23,6 +23,7 @@ uint32_t command_feature(void* owner, const sim::map::MapPlot* plot) {
 }
 
 void bind_builder_orders(Setup& setup, sim::orders::BuildSiteHooks& sites) {
+    sites.phase_mark = mark_phase;
     sites.motion_probe = [](void* owner, oa_ref32 ref) -> void* {
         auto& state = match(owner);
         const auto name = state.motions.at(ref - 1).movement_class;
@@ -335,6 +336,7 @@ oa_ref32 start_orders(void* context, KingdomsPlayer& player) {
         if (state.brain_match)
             brain_match_play(state.brain_match.get(), playing);
     };
+    ai.clock = profile_clock(setup);
     ai.enabled = player.status == tick::seat_mode_remote;
     ai.units_per_player = setup.rules.unit_modulus;
     ai.mission_kind = mission::campaign_kind(&setup.selected.header);
@@ -712,6 +714,9 @@ oa_ref32 start_orders(void* context, KingdomsPlayer& player) {
         return match(owner).formations.order(ref);
     };
     ai.orders.set_slot_changed = set_squad_formation;
+    ai.orders.phase_sample = [](void* owner, KingdomsGame& game, int32_t mark) {
+        mark_phase(owner, game.phase_timer, mark);
+    };
     sites.note_empty_slot = [](void* owner, oa_ref32 ref, int32_t number, int32_t value) {
         auto& orders = match(owner).ai_hooks.at(ref - 1).orders;
         const auto& lookup = orders.sites.links;

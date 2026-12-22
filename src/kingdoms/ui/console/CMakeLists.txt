@@ -53,4 +53,9 @@ if(BUILD_TESTING)
     PRIVATE oa-kingdoms-ui-console oa-ui-services oa-test-support oa-options
     oa::kingdoms::sim::combat)
   add_test(NAME kingdoms-ui-console-commands COMMAND oa-kingdoms-ui-console-commands-check)
+
+  add_executable(oa-kingdoms-ui-console-atm-check tests/console-atm_test.cpp)
+  target_link_libraries(oa-kingdoms-ui-console-atm-check
+    PRIVATE oa-kingdoms-ui-console oa-test-support oa-options)
+  add_test(NAME kingdoms-ui-console-atm COMMAND oa-kingdoms-ui-console-atm-check)
 endif()

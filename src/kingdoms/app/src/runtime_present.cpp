@@ -6,7 +6,6 @@
 // drawn last, and the step and present the shell calls each frame.
 
 #include "runtime_calls.hpp"
-#include "runtime_camera.hpp"
 
 namespace oa::kingdoms::app {
 
@@ -618,10 +617,7 @@ bool step_game(void* context) {
     }
     std::optional<bool> skirmish_result;
     auto& result = runtime.story ? runtime.story->victory : skirmish_result;
-    if (!battle_camera_ready(*runtime.battle))
-        set_battle_camera(
-            *runtime.battle, read_camera_choices(runtime.preferences_file, runtime.user_folder)
-        );
+    ready_battle_input(runtime);
     auto problem = step_battle(
         *runtime.battle, result, *runtime.store, *runtime.frame, runtime.headless, runtime.pending
     );

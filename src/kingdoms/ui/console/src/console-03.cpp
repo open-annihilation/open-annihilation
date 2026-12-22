@@ -68,7 +68,6 @@ constexpr int32_t enter_key = 0x0d;
 constexpr int32_t escape_key = 0x1b;
 constexpr int32_t space_char = 0x20;
 constexpr int32_t plus_char = 0x2b;
-constexpr int32_t bottom_margin = 8;
 constexpr int32_t window_move_margin = 5;
 constexpr int32_t send_kind = 4;
 constexpr int32_t send_extra = 0;
@@ -115,9 +114,7 @@ void console_destroy_dialog(const gui::ToolkitStore& store, const DialogHooks& h
 int32_t console_place_dialog_bottom(ConsoleDialog& dialog, const gui::ToolkitAccess& access) {
     const int32_t height = dialog.window.height;
     const int32_t desktop = access.desktop_height();
-    const int32_t y = static_cast<int32_t>(
-        static_cast<uint32_t>(desktop) - bottom_margin - static_cast<uint32_t>(height)
-    );
+    const int32_t y = console_dialog_bottom_y(desktop, height);
     boneyards::ops::window_move_to(&dialog.window, 0, y, window_move_margin, access);
     // The shared move returns void. Preserve the position left by its child walk.
     const oa_ref32 position = access.child_count(&dialog.window) == 0 ? dialog.window.children_begin

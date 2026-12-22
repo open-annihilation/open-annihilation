@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "match_display.hpp"
+#include "menu_controls.hpp"
 #include "oa/base/geometry.hpp"
 #include "terrain.hpp"
 #include "runtime_camera.hpp"
@@ -17,6 +18,7 @@
 #include <array>
 #include <bit>
 #include <span>
+#include <utility>
 #include <vector>
 
 namespace oa::kingdoms::app {
@@ -452,6 +454,21 @@ void MatchSoftware::begin_picture(bool card) {
     recording = true;
 }
 
+void MatchSoftware::dim(bool recorded) {
+    if (!recorded) {
+        dim_frame(frame);
+        return;
+    }
+    world_dims = true;
+    // A zero word lets the world through, so a dimmed panel word stays marked as drawn.
+    constexpr uint16_t opaque = 0x8000;
+    const std::vector<uint16_t> before(frame.pixels(), frame.pixels() + frame.pixel_count());
+    dim_frame(frame);
+    for (std::size_t i = 0; i < before.size(); ++i)
+        if (before[i])
+            frame.pixels()[i] = static_cast<uint16_t>(frame.pixels()[i] | opaque);
+}
+
 void MatchSoftware::replay() {
     if (recording && !for_card)
         present::scene::replay_pending(world, replayed, backend, device_pictures());
@@ -615,6 +632,13 @@ void MatchSoftware::present(
             frame.pixels()[i] =
                 static_cast<uint16_t>((frame.pixels()[i] & 0x7fffu) | (bit & 0x8000u));
         }
+    }
+    if (std::exchange(world_dims, false)) {
+        auto dimmed = frame;
+        dim_frame(dimmed);
+        for (std::size_t i = 0; i < overlay.size(); ++i)
+            if ((overlay[i] >> 24) == 0)
+                frame.pixels()[i] = dimmed.pixels()[i];
     }
     if (refused) {
         if (!picture.told_refusal) {

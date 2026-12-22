@@ -15,7 +15,7 @@ namespace services = ::oa::ui::services;
 using namespace services::command_class;
 
 /// The name and native handler live outside the packed binding. An empty
-/// handler needs its owner before dispatch, which stops if it is still absent.
+/// handler is skipped when the line is typed, so the match keeps running.
 struct NamedCommand {
     const char* name{};
     uint32_t mask{};
@@ -76,16 +76,16 @@ constexpr NamedCommand options[]{
 };
 
 constexpr NamedCommand cheats[]{
-    {"ATM", cheat},
-    {"Radar", cheat},
+    {"ATM", cheat, console_fill_local_pool},
+    {"Radar", cheat, console_set_radar},
     {"View", cheat, console_set_view_seat},
-    {"LOS", cheat},
-    {"Mapping", cheat},
-    {"DoubleShot", cheat},
-    {"HalfShot", cheat},
-    {"NowISee", cheat},
-    {"MakePoster", cheat},
-    {"ManaMe", cheat},
+    {"LOS", cheat, console_set_line_of_sight},
+    {"Mapping", cheat, console_set_mapping},
+    {"DoubleShot", cheat, console_set_double_shot},
+    {"HalfShot", cheat, console_set_half_shot},
+    {"NowISee", cheat, console_set_now_i_see},
+    {"MakePoster", cheat, console_make_poster},
+    {"ManaMe", cheat, console_fill_selected_mana},
 };
 
 constexpr NamedCommand developers[]{

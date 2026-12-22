@@ -5,6 +5,26 @@
 // diplomacy, cycling through units, and the player's command profile.
 
 #include "match_setup.hpp"
+#include "widget_shift.hpp"
+
+#include "oa/kingdoms/netgame/records/directed_records.hpp"
+#include "oa/kingdoms/present/view/camera.hpp"
+#include "oa/kingdoms/present/view/projection.hpp"
+#include "oa/kingdoms/sim/core/commands.hpp"
+#include "oa/kingdoms/sim/spells/mana.hpp"
+#include "oa/kingdoms/sim/visibility/sight.hpp"
+#include "oa/kingdoms/ui/console/dialog.hpp"
+#include "oa/ui/services/numbered_file.hpp"
+
+#include "oa/base/text.hpp"
+#include "oa/platform/files.hpp"
+
+#include <algorithm>
+#include <array>
+#include <filesystem>
+#include <memory>
+#include <system_error>
+#include <utility>
 
 namespace oa::kingdoms::app {
 
@@ -208,31 +228,36 @@ void battle_share_map(Setup& state, uint8_t seat, bool enabled) {
                   << " at tick " << game.sim_tick << ".\n";
 }
 
+/// Fills the console's command and chat recipients the way the dialog does.
+void choose_battle_recipients(Setup& state) {
+    if (state.console_recipients)
+        return;
+
+    struct SetupLookup {
+        /// The match whose seats are read.
+        Setup* state{};
+        /// The setup of the seat last asked for.
+        KingdomsNetPlayerSetup setup{};
+    } lookup{&state};
+
+    ui::console::ConsoleOpenHooks open{};
+    open.context = &lookup;
+    open.setup = [](void* context, oa_ref32 ref) -> const KingdomsNetPlayerSetup& {
+        auto& found = *static_cast<SetupLookup*>(context);
+        found.setup = std::bit_cast<KingdomsNetPlayerSetup>(*player_info(found.state, ref));
+        return found.setup;
+    };
+    ui::console::console_choose_recipients(state.console, state.game, open);
+    state.console_recipients = true;
+}
+
 /// Opens the diplomacy dialog in a network battle; any other battle has none.
 void battle_open_diplomacy(ui::console::CommandContext& command) {
     constexpr int32_t network = 3;
     auto& state = match(command.hooks.context);
     if (state.hooks.session_kind(&state, state.game.mission) != network || state.diplomacy)
         return;
-    if (!state.console_recipients) {
-        // The recipients start as building the console chooses them.
-        struct SetupLookup {
-            /// The match whose seats are read.
-            Setup* state{};
-            /// The setup of the seat last asked for.
-            KingdomsNetPlayerSetup setup{};
-        } lookup{&state};
-
-        ui::console::ConsoleOpenHooks open{};
-        open.context = &lookup;
-        open.setup = [](void* context, oa_ref32 ref) -> const KingdomsNetPlayerSetup& {
-            auto& found = *static_cast<SetupLookup*>(context);
-            found.setup = std::bit_cast<KingdomsNetPlayerSetup>(*player_info(found.state, ref));
-            return found.setup;
-        };
-        ui::console::console_choose_recipients(state.console, state.game, open);
-        state.console_recipients = true;
-    }
+    choose_battle_recipients(state);
     DiplomacyServices services{};
     services.context = &state;
     services.info = [](void* owner, oa_ref32 ref) -> KingdomsPlayerInfo& {
@@ -331,6 +356,363 @@ void move_to_last_report(ui::console::CommandContext& command) {
                           << ".\n";
 }
 
+/// Refills sight for every unit currently in the match.
+void refill_match_sight(Setup& active) {
+    KingdomsUnit* begin = nullptr;
+    KingdomsUnit* end = nullptr;
+    if (active.env.unit_count > 0 && active.env.units) {
+        begin = active.env.units;
+        end = active.env.units + active.env.unit_count - 1;
+    }
+    sim::visibility::refill_sight(
+        active.game, active.rules, begin, end, active.sight.buffers, active.queue, active.sight
+    );
+}
+
+/// Toggles line of sight, or stores Off or On, then refills the map.
+void apply_console_los(void* owner, const ui::console::CommandLine* line) {
+    static const ui::console::CommandLine* words = nullptr;
+    words = line;
+    auto& active = match(owner);
+    auto sight = active.sight;
+    sight.refresh_settings = [](void*, int32_t, int32_t) {};
+    sight.command_word = [](void*, int32_t index, const char* fallback) {
+        return words ? ui::console::console_get_token(*words, index, fallback) : fallback;
+    };
+    KingdomsUnit* begin = nullptr;
+    KingdomsUnit* end = nullptr;
+    if (active.env.unit_count > 0 && active.env.units) {
+        begin = active.env.units;
+        end = active.env.units + active.env.unit_count - 1;
+    }
+    const int32_t selector = !line || line->tokens.count <= 1 ? 1 : 0;
+    sim::visibility::apply_los_setting(
+        selector, active.game, active.rules, begin, end, active.sight.buffers, active.queue, sight
+    );
+}
+
+/// Toggles the mapped view and refills sight.
+void apply_console_mapping(void* owner) {
+    auto& active = match(owner);
+    active.rules.mapping_on =
+        active.rules.mapping_on == 0 ? static_cast<uint8_t>(1) : static_cast<uint8_t>(0);
+    refill_match_sight(active);
+}
+
+/// Clears line of sight and the mapped view, then refills sight.
+void apply_console_reveal(void* owner) {
+    auto& active = match(owner);
+    active.rules.los_on = 0;
+    active.rules.mapping_on = 0;
+    refill_match_sight(active);
+}
+
+/// Shows every living unit on the radar while the byte is set.
+void reveal_console_radar(void* owner, uint8_t shown) {
+    auto& active = match(owner);
+    active.radar_device.reveal = shown != 0;
+    refresh_radar_picture(active);
+}
+
+/// Draws the match's world into a picture of its own, without the zoom and turn of the
+/// player's view. The desktop, the camera and the ground picture come back at the end.
+class PosterPicture {
+  public:
+
+    PosterPicture(Setup& state, present::core::PicturePoint size)
+        : state_(state), camera_(std::move(state.camera)),
+          ground_(std::exchange(state.picture, nullptr)), frame_(size.x, size.y) {
+        std::swap(state_.software->frame, frame_);
+    }
+
+    ~PosterPicture() {
+        std::swap(state_.software->frame, frame_);
+        state_.picture = ground_;
+        state_.camera = std::move(camera_);
+        state_.capturing = 0;
+    }
+
+    PosterPicture(const PosterPicture&) = delete;
+    PosterPicture& operator=(const PosterPicture&) = delete;
+
+  private:
+
+    Setup& state_;
+    std::unique_ptr<MatchCamera> camera_;
+    GroundPicture* ground_;
+    present::surface::Frame frame_;
+};
+
+/// Copies a rectangle of the drawn picture. A poster takes the desktop's own samples.
+void read_poster_pixels(
+    void* owner, int32_t left, int32_t top, int32_t width, int32_t height, std::span<uint16_t> out
+) {
+    const auto& frame = match(owner).software->frame;
+    auto target = out.begin();
+    for (int32_t row = 0; row < height; ++row) {
+        const auto* line = frame.pixels() + static_cast<ptrdiff_t>(top + row) * frame.stride();
+        target = std::copy_n(line + left, width, target);
+    }
+}
+
+/// The path of the next poster in a folder.
+std::filesystem::path
+next_poster(void* owner, std::string_view folder, std::string_view stem, std::string_view ext) {
+    ::oa::ui::services::NumberedFiles files{stem.size()};
+    const auto parent = oa::platform::path_from_utf8(folder);
+    std::error_code error;
+    for (const auto& entry : std::filesystem::directory_iterator(parent, error)) {
+        const auto name = oa::platform::path_to_utf8(entry.path().filename());
+        const auto type = oa::platform::path_to_utf8(entry.path().extension());
+        if (::oa::base::text::iequals(type, "." + std::string(ext)) &&
+            ::oa::base::text::iequals(std::string_view(name).substr(0, stem.size()), stem))
+            files.keep(name.c_str());
+    }
+    const auto path = parent / files.next(stem, ext);
+    *match(owner).report << "Poster " << oa::platform::path_to_utf8(path) << '\n';
+    return path;
+}
+
+/// Writes one rectangle of the map through the tiled picture writer.
+void write_poster_tiles(
+    Setup& active,
+    std::string_view folder,
+    std::string_view prefix,
+    present::view::CaptureRegion region
+) {
+    KingdomsUnit* begin = nullptr;
+    KingdomsUnit* end = nullptr;
+    if (active.env.unit_count > 0 && active.env.units) {
+        begin = active.env.units;
+        end = active.env.units + active.env.unit_count - 1;
+    }
+    const auto& area = active.play_area;
+    const present::view::CaptureState captured{
+        active.game,
+        active.rules,
+        active.queue,
+        active.sight,
+        active.capturing,
+        {begin, end},
+        {area.x1, area.y1, area.x2, area.y2},
+        active.game.view_columns,
+        active.game.view_rows
+    };
+    present::view::CaptureHooks hooks{};
+    hooks.context = &active;
+    hooks.numbered = next_poster;
+    // The match draws in software, with no display to take or give back.
+    hooks.acquire = hooks.begin = hooks.lock = [](void*) {};
+    hooks.unlock = hooks.end = hooks.release = [](void*) {};
+    hooks.select_pass = [](void*, int32_t) {};
+    hooks.move = [](void* context, KingdomsGame& game, int32_t at_x, int32_t at_y, int32_t glide) {
+        present::view::render_set_view_or_target(
+            game, at_x, at_y, glide, match(context).view_radar
+        );
+    };
+    hooks.list_units = active.hooks.list_units;
+    hooks.draw = active.hooks.refresh_desktop;
+    hooks.read = read_poster_pixels;
+    {
+        const PosterPicture picture(active, world_frame_size(active.play_area));
+        present::view::render_write_tiled_bmp(
+            folder, prefix, region, captured, active.options, hooks
+        );
+    }
+    active.hooks.list_units(&active);
+    active.view_radar.refresh(active.view_radar.context, active.game);
+}
+
+/// A typed poster request while it is carried out.
+struct PosterRequest {
+    Setup& state;
+    const ui::console::CommandLine& line;
+    std::string folder{};
+};
+
+/// The request a poster callback serves.
+PosterRequest& poster_request(void* context) {
+    return *static_cast<PosterRequest*>(context);
+}
+
+/// Writes the poster named by the typed width and height.
+void write_console_poster(void* owner, const ui::console::CommandLine* line) {
+    auto& active = match(owner);
+    if (!line || !active.software || !active.battle_map)
+        return;
+    PosterRequest request{active, *line};
+    present::view::ScreenshotHooks hooks{};
+    hooks.context = &request;
+    hooks.integer = [](void* context,
+                       const sim::ai::profile::ProfileTokens&,
+                       int32_t index,
+                       int32_t fallback) {
+        return ui::console::console_get_token_int(poster_request(context).line, index, fallback);
+    };
+    hooks.word = [](void* context,
+                    const sim::ai::profile::ProfileTokens&,
+                    int32_t index,
+                    const char* fallback) {
+        return ui::console::console_get_token(poster_request(context).line, index, fallback);
+    };
+    // Posters go with the player's other screenshots until a film folder is chosen.
+    hooks.create_directories = [](void* context, const char* path) {
+        auto& asked = poster_request(context);
+        auto& folder = asked.folder;
+        folder = asked.state.game.base_dir[0]
+                     ? path
+                     : oa::platform::path_to_generic_utf8(asked.state.screenshots);
+        std::replace(folder.begin(), folder.end(), '\\', '/');
+        std::error_code error;
+        std::filesystem::create_directories(oa::platform::path_from_utf8(folder), error);
+    };
+    hooks.write_tiled_bmp = [](void* context,
+                               const char*,
+                               const char* prefix,
+                               int32_t x,
+                               int32_t z,
+                               int32_t width,
+                               int32_t height) {
+        const auto& asked = poster_request(context);
+        write_poster_tiles(asked.state, asked.folder, prefix, {x, z, width, height});
+    };
+    const auto& tokens = reinterpret_cast<const sim::ai::profile::ProfileTokens&>(line->tokens);
+    present::view::render_write_screenshot(
+        active.game,
+        tokens,
+        active.game.view_columns,
+        active.game.view_rows,
+        active.display,
+        {.seconds = elapsed},
+        hooks
+    );
+}
+
+/// Adds mana to each selected unit, up to that unit's own maximum.
+void fill_console_mana(void* owner) {
+    auto& active = match(owner);
+    std::array<KingdomsUnit*, 256> store{};
+    sim::spells::SelectedList selected{store.data(), static_cast<uint32_t>(store.size()), 0};
+    sim::spells::ManaHooks hooks{};
+    hooks.context = &active;
+    hooks.collect = [](void* context, sim::spells::SelectedList& list) {
+        visit_selected(match(context), [&](KingdomsUnit& unit) {
+            sim::spells::append_selected_unit(list, &unit);
+        });
+    };
+    hooks.add_mana = [](void* context, KingdomsUnit& unit, float amount) {
+        sim::core::commands::util_add_clamped_to_cap(unit, amount);
+        const float current = unit.mana_current;
+        const float most = unit.mana_max;
+        *match(context).report << "Unit slot " << unit.slot_index << " mana " << current << '/'
+                               << most << '\n';
+    };
+    sim::spells::fill_selected_mana(selected, hooks);
+}
+
+/// Focuses the console edit so its caret and text are drawn.
+void focus_console_edit(Setup& state) {
+    auto* menu = state.console_line.menu.get();
+    if (!menu)
+        return;
+    for (std::size_t index = 0; index < state.console_line.root.children.size(); ++index) {
+        auto* edit = menu->single_edit(index);
+        if (!edit)
+            continue;
+        edit->window.active = 1;
+        edit->repeat_on = 1;
+        edit->scrolls = 1;
+        edit->repeat_gated = 0;
+        return;
+    }
+}
+
+/// The dialog operations the console key routine reaches.
+ui::console::DialogHooks console_dialog_hooks(Setup& state) {
+    ui::console::DialogHooks hooks{};
+    hooks.context = &state;
+    hooks.edit_text = [](void* context, oa_ref32) -> const char* {
+        auto& active = match(context);
+        if (!active.console_line.menu)
+            return nullptr;
+        active.console_line.typed = active.console_line.menu->edit_text();
+        return active.console_line.typed.c_str();
+    };
+    hooks.close_edit = [](void* context, ui::console::ConsoleDialog* dialog) -> int32_t {
+        auto& active = match(context);
+        if (dialog) {
+            dialog->editing = 0;
+            dialog->edit = 0;
+        }
+        active.console_line.menu.reset();
+        active.console_line.typed.clear();
+        *active.report << "Console line closed at tick " << active.game.sim_tick << ".\n";
+        return 1;
+    };
+    hooks.dispatch_command = [](void* context, const char* text, int32_t) -> int32_t {
+        auto& active = match(context);
+        const auto mask = ui::console::console_exec_typed_line(active.commands.state, text, 0);
+        float level = 0;
+        float cap = 0;
+        const auto seat = active.game.local_seat;
+        if (seat < OA_KINGDOMS_PLAYER_RECORD_COUNT) {
+            const auto ref = active.game.players[seat].float_object;
+            if (ref > 0 && ref <= active.pools.size()) {
+                level = active.pools[ref - 1].level;
+                cap = active.pools[ref - 1].cap;
+            }
+        }
+        char written[160];
+        std::snprintf(
+            written,
+            sizeof written,
+            "Console command %s mask %u pool %.9g/%.9g",
+            text ? text : "",
+            static_cast<unsigned>(mask),
+            static_cast<double>(level),
+            static_cast<double>(cap)
+        );
+        *active.report << written << '\n';
+        return static_cast<int32_t>(mask);
+    };
+    hooks.send_line = [](void* context,
+                         KingdomsPlayer* player,
+                         std::span<const uint8_t, 10> recipients,
+                         const char* text,
+                         int32_t kind,
+                         int32_t) {
+        auto& active = match(context);
+        uint8_t seat = active.game.local_seat;
+        if (player) {
+            const auto index = player - active.game.players;
+            if (index >= 0 && index < OA_KINGDOMS_PLAYER_COUNT)
+                seat = static_cast<uint8_t>(index);
+        }
+        records::DirectedHooks directed{};
+        directed.context = &active;
+        directed.report = [](void* owner, std::string_view line) {
+            auto& state = match(owner);
+            return netgame::match_status::net_submit_chat_report(
+                state.game, state.reports, line, {}
+            );
+        };
+        records::net_send_selected_chat(
+            active.session,
+            seat,
+            recipients,
+            text ? text : "",
+            static_cast<uint8_t>(kind),
+            nullptr,
+            directed
+        );
+    };
+    hooks.focus_edit = [](void* context, oa_ref32) { focus_console_edit(match(context)); };
+    hooks.other_key = [](void*,
+                         ui::console::ConsoleDialog*,
+                         const ui::console::ConsoleKeyEvent*) -> int32_t { return 0; };
+    return hooks;
+}
+
 } // namespace
 
 namespace match_calls {
@@ -356,13 +738,114 @@ records::SpeedHooks speed_hooks(Setup& state) {
     return hooks;
 }
 
+bool console_line_open(const Setup& state) {
+    return state.console.editing != 0 && state.console_line.menu != nullptr;
+}
+
+void open_console_line(Setup& state) {
+    if (state.diplomacy || state.pause_menu)
+        return;
+    if (console_line_open(state)) {
+        focus_console_edit(state);
+        return;
+    }
+    if (!state.software || !state.catalogue.files)
+        throw std::runtime_error("The console line has no battle picture.");
+    choose_battle_recipients(state);
+    auto& line = state.console_line;
+    line.typed.clear();
+    if (auto problem = read_panel(*state.catalogue.files, "console", line.root); !problem.empty())
+        throw std::runtime_error(problem);
+    const int32_t desktop = state.software->frame.height();
+    const int32_t y = ui::console::console_dialog_bottom_y(desktop, line.root.height);
+    shift_widget(line.root, -line.root.x, y - line.root.y);
+    line.menu = std::make_unique<MenuInput>(line.root);
+    focus_console_edit(state);
+    if (!line.menu->single_edit(0) && line.root.children.size() == 1)
+        throw std::runtime_error("Console.gui has no ConsoleString edit.");
+    bool found = false;
+    for (std::size_t index = 0; index < line.root.children.size(); ++index)
+        found = found || line.menu->single_edit(index) != nullptr;
+    if (!found)
+        throw std::runtime_error("Console.gui has no ConsoleString edit.");
+    state.console.edit = 1;
+    state.console.editing = 1;
+    state.console.window.left = line.root.x;
+    state.console.window.top = line.root.y;
+    state.console.window.width = line.root.width;
+    state.console.window.height = line.root.height;
+    *state.report << "Console line at " << line.root.x << ',' << line.root.y << " size "
+                  << line.root.width << 'x' << line.root.height << '\n';
+}
+
+void type_console_line(Setup& state, std::string_view text) {
+    if (!console_line_open(state))
+        return;
+    for (const char byte : text) {
+        const auto ch = static_cast<unsigned char>(byte);
+        const auto before = state.console_line.keys.frame_rate;
+        const auto profile = state.game.phase_timer.phase_marks;
+        (void)ui::console::console_handle_display_key(
+            state.console_line.keys, state.game.phase_timer, ch
+        );
+        if (!before && state.console_line.keys.frame_rate)
+            *state.report << "Frame rate meter on\n";
+        if (!profile && state.game.phase_timer.phase_marks)
+            *state.report << "Profile meters on\n";
+        if (ch < ' ' || ch > '~')
+            continue;
+        MenuEvent typed;
+        typed.kind = MenuEvent::Kind::key;
+        typed.key = ch;
+        state.console_line.menu->handle(typed);
+    }
+}
+
+void submit_console_line(Setup& state) {
+    if (!console_line_open(state))
+        return;
+    ui::console::ConsoleKeyEvent event{};
+    event.code = menu_keys::enter;
+    (void)ui::console::console_handle_dialog_keys(
+        state.console, event, state.game, console_dialog_hooks(state)
+    );
+}
+
+void close_console_line(Setup& state) {
+    if (!console_line_open(state))
+        return;
+    ui::console::ConsoleKeyEvent event{};
+    event.code = menu_keys::escape;
+    (void)ui::console::console_handle_dialog_keys(
+        state.console, event, state.game, console_dialog_hooks(state)
+    );
+}
+
 void bind_profile(Setup& setup) {
     namespace profile = sim::ai::profile;
     namespace console = ui::console;
     setup.labels.register_orders();
     console::register_profile_commands(setup.commands);
     auto& commands = setup.commands.state.hooks;
+    // One clock serves every owner that adds to the profile bars.
+    setup.env.phase = setup.hooks.phase = setup.status.clock = profile_clock(setup);
     commands.context = &setup;
+    commands.line_of_sight = apply_console_los;
+    commands.mapping = apply_console_mapping;
+    commands.reveal = apply_console_reveal;
+    commands.refresh_radar = reveal_console_radar;
+    commands.poster = write_console_poster;
+    commands.fill_mana = fill_console_mana;
+    commands.apply = [](void*, ui::frontend::messages::InterfaceSettings&, int32_t, int32_t) {};
+    commands.selected = [](void* owner) -> std::span<KingdomsUnit* const> {
+        static std::array<KingdomsUnit*, 256> store{};
+        std::size_t count = 0;
+        visit_selected(match(owner), [&](KingdomsUnit& unit) {
+            if (count < store.size())
+                store[count++] = &unit;
+        });
+        return {store.data(), count};
+    };
     commands.run_binding = [](void* owner, int32_t code) {
         auto& active = match(owner);
         console::console_exec_key_binding(active.commands.state, active.keys, code);
@@ -372,6 +855,13 @@ void bind_profile(Setup& setup) {
         return console::console_effective_cheats(active.game, rules, active.selected.header);
     };
     commands.pop_key = [](void* owner) { return std::exchange(match(owner).pending_key, 0); };
+    commands.show_dialog = [](void* owner, KingdomsGame&) {
+        auto& active = match(owner);
+        if (console_line_open(active))
+            focus_console_edit(active);
+        else
+            open_console_line(active);
+    };
     constexpr size_t unit_command = 0, toggle_pause = 1, select_all = 8;
     setup.commands.handlers[unit_command] = battle_unit_command;
     namespace knowledge = sim::ai::knowledge;
@@ -586,5 +1076,9 @@ void bind_profile(Setup& setup) {
 }
 
 } // namespace match_calls
+
+bool battle_console_open(const LiveBattle& battle) {
+    return battle.state && console_line_open(*battle.state);
+}
 
 } // namespace oa::kingdoms::app

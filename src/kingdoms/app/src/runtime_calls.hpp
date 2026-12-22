@@ -246,6 +246,10 @@ bool headless_event(
     Runtime& runtime, const oa::app::automation::InputEvent& event, MenuEvent& made
 );
 
+/// Gives a battle the player's camera settings, key layout and screenshots folder before its
+/// first step or event.
+void ready_battle_input(Runtime& runtime);
+
 /// Takes one event on the main menu, a panel, a dialog or the setup.
 bool take_menu_input(Runtime& runtime, const MenuEvent& event);
 

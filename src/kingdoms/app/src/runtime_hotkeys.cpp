@@ -16,7 +16,8 @@ oa::ui::engine_settings::EscapeState escape_state(Setup& state) {
     bool selected = false;
     visit_selected(state, [&](const KingdomsUnit&) { selected = true; });
     return {
-        .panel_open = state.diplomacy != nullptr,
+        // An open console line is a panel Escape closes before it opens the menu.
+        .panel_open = state.diplomacy != nullptr || console_line_open(state),
         .order_armed = state.game.order_mode != normal_order,
         .selected = selected
     };
@@ -59,7 +60,10 @@ void apply_battle_escape(Setup& state) {
     const auto tick = state.game.sim_tick;
     switch (oa::ui::engine_settings::escape_step(escape_state(state), false)) {
     case Step::close_panel:
-        (void)finish_diplomacy_press(state, state.diplomacy->escape(state.game, state.console));
+        if (state.diplomacy)
+            (void)finish_diplomacy_press(state, state.diplomacy->escape(state.game, state.console));
+        else
+            close_console_line(state);
         break;
     case Step::cancel_order:
         run_battle_key(state, menu_keys::escape);
@@ -133,6 +137,11 @@ void record_input(const Setup& state, const MenuEvent& event) {
 
 void apply_battle_input(Setup& state, const MenuEvent& event, BattleAction& chosen) {
     auto& game = state.game;
+    // Text arrives on the frame after Enter, once the window is accepting it.
+    if (console_line_open(state) && event.kind == MenuEvent::Kind::text) {
+        type_console_line(state, event.text);
+        return;
+    }
     if (take_camera_input(state, event))
         return;
     if (state.diplomacy_release && event.kind == MenuEvent::Kind::release) {
@@ -158,6 +167,22 @@ void apply_battle_input(Setup& state, const MenuEvent& event, BattleAction& chos
     if (event.kind == MenuEvent::Kind::battle_menu) {
         if (state.battle_controls)
             run_battle_key(state, 0, "F2Menu");
+        return;
+    }
+    if (console_line_open(state) &&
+        (event.kind == MenuEvent::Kind::key || event.kind == MenuEvent::Kind::key_up)) {
+        const bool down = event.kind == MenuEvent::Kind::key;
+        if (down && !event.repeat && event.key == menu_keys::enter)
+            submit_console_line(state);
+        else if (
+            down && (event.key == '\b' || event.key == menu_keys::del ||
+                     event.key == menu_keys::left || event.key == menu_keys::right)
+        )
+            state.console_line.menu->handle(event);
+        return;
+    }
+    if (event.kind == MenuEvent::Kind::key && event.key == menu_keys::enter && !event.repeat) {
+        open_console_line(state);
         return;
     }
     if (event.kind == MenuEvent::Kind::key) {

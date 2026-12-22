@@ -6,9 +6,176 @@
 
 #include "match_setup.hpp"
 
+#include "oa/kingdoms/ui/text/fonts.hpp"
+
+#include <chrono>
+#include <cstdio>
+
 namespace oa::kingdoms::app {
 
+namespace {
+
+/// The match whose font the meter measures. The measure call has no context of its own.
+Setup* meter_setup = nullptr;
+
+/// Selects the battle font before measuring, so a width of zero cannot push the line off screen.
+void measure_meter_text(int32_t font, const char* text, int32_t* width, int32_t* height) {
+    int32_t measured_width = 0;
+    int32_t measured_height = 0;
+    if (meter_setup && meter_setup->software) {
+        auto& fonts = meter_setup->battle_fonts;
+        if (font < 0) {
+            const auto face = fonts.load_face(
+                meter_setup->artwork,
+                meter_setup->software->frame,
+                ui::text::fonts::default_font_file.data()
+            );
+            if (face >= 0)
+                ui::text::fonts::text_set_active_font(fonts.font_handler(), face);
+        }
+        ui::text::fonts::gui_measure_font_text(
+            fonts.font_handler(), fonts.font_store(), measured_width, measured_height, font, text
+        );
+    }
+    if (width)
+        *width = measured_width;
+    if (height)
+        *height = measured_height;
+}
+
+/// Holds a frame to at least 0.0001 s and stores that interval and its reciprocal.
+void sample_frame_rate(ui::hud::ProfileMeters& meters) {
+    using clock = std::chrono::steady_clock;
+    static clock::time_point previous{};
+    static bool seen = false;
+    const auto now = clock::now();
+    double seconds = 0.0001;
+    if (seen) {
+        seconds = std::chrono::duration<double>(now - previous).count();
+        if (seconds < 0.0001)
+            seconds = 0.0001;
+    }
+    seen = true;
+    previous = now;
+    meters.seconds = seconds;
+    meters.fps = 1.0 / seconds;
+}
+
+/// Fills part of the battle's picture with a meter colour.
+void paint_meter(
+    void* context, int32_t left, int32_t top, int32_t width, int32_t height, uint32_t colour
+) {
+    const int32_t rgba[4]{
+        static_cast<int32_t>((colour >> 16) & 0xffu),
+        static_cast<int32_t>((colour >> 8) & 0xffu),
+        static_cast<int32_t>(colour & 0xffu),
+        255
+    };
+    fill_rectangle(display_match(context).software->frame, left, top, width, height, rgba);
+}
+
+/// Fills one profile bar up to its right and lower edges. A phase that took no time has no bar.
+void fill_meter(void* context, const present::core::PictureRect& rect, uint32_t colour) {
+    if (rect.x1 < rect.x2 && rect.y1 < rect.y2)
+        paint_meter(context, rect.x1, rect.y1, rect.x2 - rect.x1, rect.y2 - rect.y1, colour);
+}
+
+/// Draws the one-pixel edge of the profile panel, all four of its sides included.
+void stroke_meter(void* context, const present::core::PictureRect& rect, uint32_t colour) {
+    const int32_t width = rect.x2 - rect.x1 + 1;
+    const int32_t height = rect.y2 - rect.y1 + 1;
+    paint_meter(context, rect.x1, rect.y1, width, 1, colour);
+    paint_meter(context, rect.x1, rect.y2, width, 1, colour);
+    paint_meter(context, rect.x1, rect.y1, 1, height, colour);
+    paint_meter(context, rect.x2, rect.y1, 1, height, colour);
+}
+
+/// Draws the frame-rate line and the profile bars while either display key is on.
+void draw_frame_rate_meter(Setup& setup) {
+    sample_frame_rate(setup.console_line.meters);
+    const bool show =
+        setup.console_line.keys.frame_rate != 0 || setup.game.phase_timer.phase_marks != 0;
+    if (!show || !setup.software)
+        return;
+    if (setup.console_line.meters.fps > 0) {
+        static bool reported = false;
+        if (!reported) {
+            reported = true;
+            // The battle report is emptied at the end of the frame.
+            std::printf("Frame rate %.6g\n", setup.console_line.meters.fps);
+            std::fflush(stdout);
+        }
+    }
+    ui::hud::ProfileHooks hooks{};
+    hooks.context = &*setup.software;
+    hooks.holder = [](void* context) {
+        return display_match(context).battle.hooks.text_lock(context);
+    };
+    hooks.enter = [](void* context, oa_ref32 lock) -> const KingdomsUi& {
+        return display_match(context).battle.hooks.enter(context, lock);
+    };
+    hooks.leave = [](void* context, oa_ref32 lock) {
+        display_match(context).battle.hooks.leave(context, lock);
+    };
+    hooks.measure_string = measure_meter_text;
+    hooks.outline = stroke_meter;
+    hooks.bar = fill_meter;
+    hooks.clock = setup.env.phase;
+    hooks.text = setup.battle.text;
+
+    struct Owner {
+        explicit Owner(Setup& state) { meter_setup = &state; }
+
+        ~Owner() { meter_setup = nullptr; }
+    } owner{setup};
+
+    ui::hud::ui_hud_draw_profile_meters(setup.game, setup.console_line.meters, hooks);
+}
+
+/// Dims the battle and draws the open console edit over it, on the placed dialog.
+std::string draw_open_console(Setup& setup, AssetStore& store) {
+    if (!console_line_open(setup) || !setup.software)
+        return {};
+    setup.software->dim(setup.picture != nullptr);
+    return draw_controls(
+               store,
+               setup.console_line.root,
+               setup.software->frame,
+               setup.panel_pictures,
+               version_text,
+               setup.console_line.menu.get()
+    )
+        .problem;
+}
+
+} // namespace
+
 namespace match_calls {
+
+sim::core::phases::PhaseClockHooks profile_clock(Setup& setup) {
+    sim::core::phases::PhaseClockHooks clock{};
+    clock.context = &setup;
+    clock.cycles_available = [](void*) -> uint8_t { return 1; };
+    clock.current_thread = [](void*) -> uintptr_t { return 0; };
+    clock.thread_priority = [](void*, uintptr_t) -> int32_t { return 0; };
+    clock.set_thread_priority = [](void*, uintptr_t, int32_t) {};
+    clock.read_cycles = [](void* owner) {
+        const auto now = std::chrono::steady_clock::now().time_since_epoch();
+        const auto nanoseconds = std::chrono::duration_cast<std::chrono::nanoseconds>(now).count();
+        return static_cast<uint64_t>(nanoseconds) + match(owner).profile_ahead;
+    };
+    // The rate of this clock is known. The timed wait that measures it moves the clock on
+    // by the same time, so the battle does not stop for a second.
+    clock.wait_milliseconds = [](void* owner, uint32_t milliseconds) {
+        constexpr uint64_t nanoseconds = 1000000;
+        match(owner).profile_ahead += milliseconds * nanoseconds;
+    };
+    return clock;
+}
+
+void mark_phase(void* owner, KingdomsPhaseTimer& timer, int32_t slot) {
+    sim::core::phases::sim_accumulate_phase_cycles(timer, slot, match(owner).env.phase);
+}
 
 std::string load_battle_panels(Setup& setup) {
     const auto& game = setup.game;
@@ -77,6 +244,9 @@ void refresh_battle_controls(Setup& setup, formats::gui::Widget& root) {
     info.card.game_mode = static_cast<uint32_t>(mission::campaign_kind(&setup.selected.header));
     info.card.type = [](void* owner, uint16_t index) -> const KingdomsUnitDef* {
         return &match(owner).definitions.at(index);
+    };
+    info.card.suffix = [](void* owner, oa_ref32 ref) {
+        return static_cast<const char*>(match(owner).given_names.at(ref - 1).text);
     };
     info.card.owner = [](void* owner, oa_ref32 ref) -> const KingdomsPlayer* {
         return match(owner).activity.player_from_ref(owner, ref);
@@ -340,6 +510,9 @@ std::string draw_battle_panels(Setup& setup, AssetStore& store, const GroundPict
         if (auto drawn = draw_controls(store, menu, frame, cache); !drawn.problem.empty())
             return drawn.problem;
     }
+    if (auto problem = draw_open_console(setup, store); !problem.empty())
+        return problem;
+    draw_frame_rate_meter(setup);
     if (picture && picture->pointer) {
         const auto [x, y] = *picture->pointer;
         return draw_cursor(store, frame, x, y, cache);

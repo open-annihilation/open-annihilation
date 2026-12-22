@@ -11,6 +11,7 @@
 #include "oa/platform/files.hpp"
 
 #include <algorithm>
+#include <cstdio>
 #include <cstring>
 #include <type_traits>
 #include <fstream>
@@ -47,6 +48,18 @@ KingdomsPlayer* player(KingdomsGame& game, int32_t index) {
 /// Posts a local console notice as the system sender.
 void notice(CommandContext& state, const char* text) {
     net_handle_chat(state, text, chat_channel, 0, system_sender);
+}
+
+/// Stores 1 when the byte is 0 and 0 otherwise.
+uint8_t toggle_flag(uint8_t& byte) {
+    byte = byte == 0 ? static_cast<uint8_t>(1) : static_cast<uint8_t>(0);
+    return byte;
+}
+
+/// Writes one cheat result where the battle log can read it.
+void report_cheat(const char* name, unsigned value) {
+    std::printf("Cheat %s %u\n", name, value);
+    std::fflush(stdout);
 }
 
 /// Applies the same On, Off and toggle vocabulary to both display switches.
@@ -201,7 +214,10 @@ uint32_t console_dispatch_command(CommandContext& state, const CommandLine& line
         return 0;
     if (!handler || handler > table.handlers.size())
         not_implemented("command handler");
-    need(table.handlers[handler - 1], "command handler")(state, line);
+    const auto call = table.handlers[handler - 1];
+    if (!call)
+        return 0;
+    call(state, line);
     return classes;
 }
 
@@ -359,10 +375,89 @@ void console_move_point(CommandContext& state, const CommandLine& line) {
     g.point_y = static_cast<int32_t>(g.point_y + tile * console_get_token_int(line, 2, 0));
 }
 
+void console_fill_local_pool(CommandContext& state, const CommandLine&) {
+    const auto seat = state.game.local_seat;
+    if (seat >= OA_KINGDOMS_PLAYER_RECORD_COUNT)
+        return;
+    const oa_ref32 ref = state.game.players[seat].float_object;
+    if (ref == 0 || ref > state.pools.size())
+        return;
+    auto& pool = state.pools[ref - 1];
+    const float gap = pool.cap - pool.level;
+    pool.level = gap + pool.level;
+    pool.total += static_cast<double>(gap);
+}
+
 void console_set_view_seat(CommandContext& state, const CommandLine& line) {
     const auto index = console_get_token_int(line, 1, 0);
     if (player(state.game, index))
         state.game.periodic_seat = static_cast<uint8_t>(index);
+}
+
+void console_set_radar(CommandContext& state, const CommandLine&) {
+    uint8_t value = 0;
+    if (state.console_settings) {
+        value = toggle_flag(state.console_settings->before_no_shake[2]);
+        if (state.hooks.refresh_radar)
+            state.hooks.refresh_radar(state.hooks.context, value);
+    }
+    report_cheat("radar", value);
+}
+
+void console_set_line_of_sight(CommandContext& state, const CommandLine& line) {
+    if (state.hooks.line_of_sight)
+        state.hooks.line_of_sight(state.hooks.context, &line);
+    else if (state.match)
+        state.match->los_on = toggle_flag(state.match->los_on);
+    report_cheat("los", state.match ? state.match->los_on : 0u);
+}
+
+void console_set_mapping(CommandContext& state, const CommandLine&) {
+    if (state.hooks.mapping)
+        state.hooks.mapping(state.hooks.context);
+    else if (state.match)
+        state.match->mapping_on = toggle_flag(state.match->mapping_on);
+    report_cheat("mapping", state.match ? state.match->mapping_on : 0u);
+}
+
+void console_set_double_shot(CommandContext& state, const CommandLine&) {
+    uint8_t value = 0;
+    if (state.console_settings) {
+        value = toggle_flag(state.console_settings->before_no_shake[0]);
+        if (value)
+            state.console_settings->before_no_shake[1] = 0;
+    }
+    report_cheat("double", value);
+}
+
+void console_set_half_shot(CommandContext& state, const CommandLine&) {
+    uint8_t value = 0;
+    if (state.console_settings) {
+        value = toggle_flag(state.console_settings->before_no_shake[1]);
+        if (value)
+            state.console_settings->before_no_shake[0] = 0;
+    }
+    report_cheat("half", value);
+}
+
+void console_set_now_i_see(CommandContext& state, const CommandLine&) {
+    if (state.hooks.reveal)
+        state.hooks.reveal(state.hooks.context);
+    else if (state.match) {
+        state.match->los_on = 0;
+        state.match->mapping_on = 0;
+    }
+    report_cheat("nowisee", state.match ? state.match->los_on + state.match->mapping_on : 0u);
+}
+
+void console_make_poster(CommandContext& state, const CommandLine& line) {
+    if (state.hooks.poster)
+        state.hooks.poster(state.hooks.context, &line);
+}
+
+void console_fill_selected_mana(CommandContext& state, const CommandLine&) {
+    if (state.hooks.fill_mana)
+        state.hooks.fill_mana(state.hooks.context);
 }
 
 void console_set_scroll_speed(CommandContext& state, const CommandLine& line) {

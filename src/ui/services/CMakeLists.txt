@@ -3,9 +3,10 @@
 
 # Engine services: clock and interval timers, typed per-user preferences,
 # token lines and named commands, input queues, the software cursor,
-# outlined labels and the SQSH chunk writer, over base/geometry.
+# outlined labels, numbered file names and the SQSH chunk writer, over
+# base/geometry.
 add_library(oa-ui-services src/commands.cpp src/cursor.cpp src/input.cpp src/label.cpp
-  src/prefs.cpp src/sqsh_writer.cpp src/timers.cpp)
+  src/numbered_file.cpp src/prefs.cpp src/sqsh_writer.cpp src/timers.cpp)
 add_library(oa::ui::services ALIAS oa-ui-services)
 target_include_directories(oa-ui-services PUBLIC include)
 target_compile_features(oa-ui-services PUBLIC cxx_std_20)

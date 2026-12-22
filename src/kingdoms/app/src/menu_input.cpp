@@ -1002,18 +1002,21 @@ struct MenuInput::Records {
                               widget.kind == formats::gui::Kind::single_edit &&
                               same_name(widget.name.text, "Chat");
             chatting = chatting || chat;
+            const bool console_line = same_name(widget.name.text, "ConsoleString");
             if (widget.kind == formats::gui::Kind::single_edit &&
                 (same_name(widget.name.text, "PlayerEditName") ||
                  same_name(widget.name.text, "TCPIPAddress") ||
-                 same_name(widget.name.text, "Chat"))) {
+                 same_name(widget.name.text, "Chat") || console_line)) {
                 line_edit = window;
                 if (entering_address)
                     record<netgame::lobby::AddressDialog>(panel).edit = window;
                 constexpr uint32_t address_limit = 253;
                 constexpr uint32_t chat_limit = 256;
-                const auto limit = entering_address                      ? address_limit
-                                   : same_name(widget.name.text, "Chat") ? chat_limit
-                                                                         : player_limit;
+                uint32_t limit = player_limit;
+                if (entering_address)
+                    limit = address_limit;
+                else if (console_line || same_name(widget.name.text, "Chat"))
+                    limit = chat_limit;
                 auto& edit = record<KingdomsSingleEdit>(window);
                 edit.text.characters = allocate(limit + 1);
                 edit.text.capacity = limit;
@@ -1035,6 +1038,8 @@ struct MenuInput::Records {
                 edit.inset = widget.inset;
                 edit.length_limit = limit;
                 gui::set_edit_line(edit, widget.edit_text.text, store);
+                if (console_line)
+                    edit.scrolls = 1;
                 if (adventure) {
                     edit.caret = widget.caret;
                     edit.selection_start = widget.selection_start;
@@ -3002,6 +3007,10 @@ void MenuInput::update_unit_menu(
             card.type = [](void* owner, uint16_t id) {
                 const auto& source = static_cast<Controls*>(owner)->source;
                 return source.type(source.context, id);
+            };
+            card.suffix = [](void* owner, oa_ref32 name) {
+                const auto& source = static_cast<Controls*>(owner)->source;
+                return source.suffix(source.context, name);
             };
             card.level = [](void* owner, const KingdomsUnit& unit) {
                 const auto& source = static_cast<Controls*>(owner)->source;

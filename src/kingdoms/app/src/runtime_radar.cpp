@@ -57,6 +57,14 @@ void plot_radar(void* owner, tick::EffectSlot& blink) {
     );
 }
 
+void refresh_radar_picture(Setup& setup) {
+    if (!setup.battle_map)
+        return;
+    auto& blink = setup.battle_map->blink;
+    blink.mark = 1;
+    setup.sight.arm_object(&setup, blink);
+}
+
 sim::orders::CommandArea battle_radar_area(const ui::hud::RadarPanel& panel) {
     sim::orders::CommandArea area{};
     area.origin_x = panel.x;

@@ -7087,6 +7087,12 @@ if(BUILD_TESTING AND IS_DIRECTORY "${OA_KINGDOMS_GAME_DIR}" AND TARGET oa-game A
     if(TEST native-kingdoms-diplomacy)
       set_tests_properties(native-kingdoms-diplomacy PROPERTIES TIMEOUT 900 RUN_SERIAL TRUE)
     endif()
+    oa_add_kingdoms_native_check(native-kingdoms-console-chat ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/src/kingdoms/app/tests/check_native_console_chat.py"
+      $<TARGET_FILE:oa-game>)
+    if(TEST native-kingdoms-console-chat)
+      set_tests_properties(native-kingdoms-console-chat PROPERTIES TIMEOUT 600 RUN_SERIAL TRUE)
+    endif()
   endif()
 endif()
 add_subdirectory(src/kingdoms/app/extension)

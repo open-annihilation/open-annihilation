@@ -775,10 +775,9 @@ void MatchCamera::begin_world() {
         return;
     auto& software = *state_.software;
     const auto& area = state_.play_area;
-    const int32_t width = (area.x2 - area.x1 + 1) + panel_columns;
-    const int32_t height = (area.y2 - area.y1 + 1) + panel_rows;
-    if (!world_ || world_->width() != width || world_->height() != height)
-        world_.emplace(width, height);
+    const auto size = world_frame_size(area);
+    if (!world_ || world_->width() != size.x || world_->height() != size.y)
+        world_.emplace(size.x, size.y);
     std::swap(software.frame, *world_);
     software.world_drawn = [](void* owner) { setup_of(owner).camera->finish_world(); };
     std::ignore = map_pointer();
@@ -837,6 +836,10 @@ bool take_camera_input(Setup& state, const MenuEvent& event) {
     }
     // Only the left and right buttons select and command.
     return event.kind == MenuEvent::Kind::wheel || event.middle;
+}
+
+present::core::PicturePoint world_frame_size(const present::core::PictureRect& area) {
+    return {(area.x2 - area.x1 + 1) + panel_columns, (area.y2 - area.y1 + 1) + panel_rows};
 }
 
 const present::core::PictureRect& battle_screen_area(const Setup& state) {

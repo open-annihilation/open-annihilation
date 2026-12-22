@@ -65,6 +65,7 @@ void bind_session(Setup& setup) {
         reactions.unit_owner = unit_owner;
         reactions.pieces = &state.pieces;
         reactions.notify_unit = state.activity.walk_callbacks;
+        reactions.phase_mark = mark_phase;
         auto& lists = state.members.at(seat);
         for (size_t i = 0; i < lists.size(); ++i) {
             const size_t start = (seat * lists.size() + i) * state.member_capacity;
@@ -175,8 +176,10 @@ void bind_session(Setup& setup) {
         [](void* owner, std::string_view text, uint8_t channel, uint16_t flags, uint8_t seat) {
             char line[OA_KINGDOMS_MESSAGE_TEXT_BYTES];
             base::text::copy_terminated(line, text);
-            const auto& pieces = match(owner).pieces.hooks;
+            auto& state = match(owner);
+            const auto& pieces = state.pieces.hooks;
             pieces.post_text(pieces.context, line, channel, flags, seat);
+            *state.report << "Chat " << line << '\n';
         };
     setup.session.hooks.team =
         [](void* owner, KingdomsPlayer& receiver, uint8_t sender, uint8_t value) {
@@ -389,6 +392,14 @@ void bind_session(Setup& setup) {
     hooks.context = &setup;
     hooks.seconds = elapsed;
     if (setup.room) {
+        // Chat and the other directed records share the room's channels.
+        setup.session.hooks.direct = [](void* owner,
+                                        uint32_t from,
+                                        uint32_t to,
+                                        std::span<const uint8_t> bytes,
+                                        records::Delivery mode) {
+            return match(owner).room->send_directed(from, to, bytes, mode);
+        };
         hooks.send_ping = [](void* owner) { match(owner).room->send_ping(); };
         hooks.sync_object = [](void* owner, int32_t force) {
             auto& active = match(owner);
@@ -894,6 +905,7 @@ void bind_session(Setup& setup) {
         fill_battle_issue_tables(active);
         view.shots = active.shot_env;
         view.phases = env.phase;
+        view.display.hide_ring = static_cast<uint32_t>(active.capturing);
         if (active.pace == &active.fixed_pace.pace)
             active.fixed_pace.step();
         auto& pace = *active.pace;

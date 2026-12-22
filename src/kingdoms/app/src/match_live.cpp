@@ -176,6 +176,11 @@ void set_battle_blood(LiveBattle& battle, uint8_t show) noexcept {
     battle.state->shot_env.spread_extra = show;
 }
 
+void set_battle_screenshots(LiveBattle& battle, const std::filesystem::path& folder) {
+    if (battle.state)
+        battle.state->screenshots = folder;
+}
+
 ui::ingame_menus::Menus& live_battle_menus(LiveBattle& battle, const Launch& launch) {
     auto& state = *battle.state;
     const auto kind = state.hooks.session_kind(&state, state.game.mission);

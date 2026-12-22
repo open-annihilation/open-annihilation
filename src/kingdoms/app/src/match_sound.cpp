@@ -174,6 +174,14 @@ void bind_feature_events(Setup& state) {
         calls.directed(calls.context, from, to, bytes);
     };
     auto& received = state.session.hooks;
+    received.rename = [](void* context, KingdomsUnit& unit, std::string_view text, int32_t send) {
+        auto& active = match(context);
+        const std::string name(text);
+        records::net_send_unit_name(
+            active.delivery, unit, active.given_names, name.c_str(), static_cast<uint8_t>(send)
+        );
+        *active.report << "Unit slot " << unit.slot_index << " is named " << name << ".\n";
+    };
     received.tile = [](void* context, uint16_t x, uint16_t z, int32_t reclaim) {
         sim::features::net_apply_map_tile_action(match(context).feature_events, x, z, reclaim);
     };

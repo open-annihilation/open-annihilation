@@ -15,6 +15,7 @@
 #include "skirmish.hpp"
 #include "unit_ceiling.hpp"
 #include "widget_desk.hpp"
+#include "widget_shift.hpp"
 #include "oa/kingdoms/ui/hud/desktop.hpp"
 #include "prepare_seat.hpp"
 #include "oa/base/bytes.hpp"
@@ -102,7 +103,7 @@ constexpr uint8_t reject = 0x19, disconnect = 0x1a, integrity_mismatch = 0x23;
 constexpr uint8_t seat_status = 0x24, seat_status_reply = 0x25, match_finish = 0x2a,
                   file_transfer = 0x2e;
 constexpr uint8_t unit_position = 0x29, owner_state = 0x2c;
-constexpr uint8_t placement = 0x06, hit = 0x08, death = 0x09, projectile = 0x0b;
+constexpr uint8_t placement = 0x06, hit = 0x08, death = 0x09, given_name = 0x0a, projectile = 0x0b;
 constexpr uint8_t feature_change = 0x0c, feature_damage = 0x0d, conversion = 0x13;
 constexpr uint8_t script_call = 0x0e, aim = 0x0f, fire = 0x10, activity = 0x11, completion = 0x12;
 constexpr uint8_t loaded = 0x14, team = 0x15, positions = 0x1c, positions_ack = 0x1d;
@@ -175,14 +176,6 @@ std::string hex_bytes(std::span<const uint8_t> bytes) {
         line += digits[byte & 15];
     }
     return line;
-}
-
-/// Shifts a parsed GUI widget tree by `(dx, dy)`.
-void shift_widget(formats::gui::Widget& w, int32_t dx, int32_t dy) {
-    w.x += dx;
-    w.y += dy;
-    for (auto& child : w.children)
-        shift_widget(child, dx, dy);
 }
 
 /// Finds a named child widget anywhere inside a parsed GUI tree.
@@ -827,6 +820,14 @@ struct LanRoom::Room : MatchState {
         return computer ? " computer " + std::to_string(from) : std::string{};
     }
 
+    /// Queues a normal record, or sends an unguaranteed one at once.
+    uint32_t
+    deliver(uint32_t from, uint32_t to, std::span<const uint8_t> bytes, records::Delivery mode) {
+        if (mode == records::Delivery::unguaranteed)
+            return records::net_send_directed_unguaranteed(delivery, from, to, bytes);
+        return queue(from, to, bytes);
+    }
+
     /// Queues a directed or broadcast record on the channel for its recipient.
     uint32_t queue(uint32_t from, uint32_t to, std::span<const uint8_t> bytes) {
         // A record addressed to this machine is already local. It is not put on the wire.
@@ -1054,10 +1055,7 @@ struct LanRoom::Room : MatchState {
                                 uint32_t to,
                                 std::span<const uint8_t> bytes,
                                 records::Delivery mode) {
-            auto& peer = *static_cast<Room*>(context);
-            if (mode == records::Delivery::unguaranteed)
-                return records::net_send_directed_unguaranteed(peer.delivery, from, to, bytes);
-            return peer.queue(from, to, bytes);
+            return static_cast<Room*>(context)->deliver(from, to, bytes, mode);
         };
         auto& hooks = match.hooks;
         hooks.broadcast =
@@ -1540,6 +1538,12 @@ struct LanRoom::Room : MatchState {
             records::UnitConvertRecord given{};
             std::memcpy(&given, bytes.data(), sizeof given);
             return remote_slot(base::bytes::load_le16(given.slot));
+        } else if (type == given_name) {
+            if (!events || bytes.size() != sizeof(records::wire::UnitNameMessage))
+                return false;
+            records::wire::UnitNameMessage named{};
+            std::memcpy(&named, bytes.data(), sizeof named);
+            return remote_slot(base::bytes::load_le16(named.unit));
         } else if (type == team) {
             return events && bytes.size() == sizeof(records::wire::DirectedMessage);
         } else if (type == completion) {
@@ -1747,7 +1751,7 @@ struct LanRoom::Room : MatchState {
     /// @param records a frame's records, without its header
     /// @return true when one of them can only be sent by a player whose match has begun
     static bool of_play(std::span<const uint8_t> records) {
-        constexpr std::array<uint8_t, 18> begun{
+        constexpr std::array<uint8_t, 19> begun{
             owner_state,
             seat_status,
             seat_status_reply,
@@ -1760,6 +1764,7 @@ struct LanRoom::Room : MatchState {
             activity,
             hit,
             death,
+            given_name,
             projectile,
             feature_change,
             feature_damage,
@@ -2648,6 +2653,12 @@ std::string LanRoom::toggle_guest_ready() {
     return {};
 }
 
+uint32_t LanRoom::send_directed(
+    uint32_t from, uint32_t to, std::span<const uint8_t> bytes, records::Delivery mode
+) {
+    return room->deliver(from, to, bytes, mode);
+}
+
 std::string LanRoom::send_chat(std::string_view text) {
     auto& r = *room;
     if (text.empty())
@@ -3290,6 +3301,11 @@ bool LanRoom::dispatch(
         const auto& calls = static_cast<Room*>(owner)->events->hooks;
         calls.team(calls.context, receiver, sender, value);
     };
+    r.match.hooks.rename =
+        [](void* owner, KingdomsUnit& unit, std::string_view text, int32_t send) {
+            const auto& calls = static_cast<Room*>(owner)->events->hooks;
+            calls.rename(calls.context, unit, text, send);
+        };
     r.result = &victory;
     r.match.hooks.placement =
         [](void* context, std::span<const uint8_t> bytes, KingdomsPlayer& sender) {

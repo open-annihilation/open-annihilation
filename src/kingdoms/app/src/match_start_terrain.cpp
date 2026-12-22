@@ -178,6 +178,7 @@ void bind_terrain(Setup& setup) {
         auto& state = active.commands.state;
         state.units = &active.env;
         state.match = &active.rules;
+        state.console_settings = &active.console_settings;
         state.pools = active.pools;
         ui::console::core_register_startup_hooks(active.commands);
     };

@@ -113,7 +113,8 @@ bool select_types(
     shots.draw_state = env.draw_state;
     shots.random_state = env.slot_seed;
     shots.damage_scatter = 1;
-    shots.damage_scale = &setup.damage_scale;
+    // Doubled and halved damage are the console bytes combat already reads.
+    shots.damage_scale = reinterpret_cast<sim::combat::DamageScale*>(&setup.console_settings);
     shots.effects.shake_visible = [](void* owner, const sim::map::CellPoint& pos) -> int32_t {
         return present::view::console_test_point_in_view(impact_match(owner).game, pos);
     };

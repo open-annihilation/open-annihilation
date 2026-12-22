@@ -96,19 +96,22 @@ bool headless_event(
     return true;
 }
 
-namespace {
-
-/// Gives a battle's camera the player's settings and key layout before its first event.
-void ready_battle_camera(Runtime& runtime) {
-    if (!battle_camera_ready(*runtime.battle))
-        set_battle_camera(
-            *runtime.battle, read_camera_choices(runtime.preferences_file, runtime.user_folder)
-        );
+void ready_battle_input(Runtime& runtime) {
+    if (battle_camera_ready(*runtime.battle))
+        return;
+    set_battle_camera(
+        *runtime.battle, read_camera_choices(runtime.preferences_file, runtime.user_folder)
+    );
+    set_battle_screenshots(
+        *runtime.battle, oa::app::screenshots_folder(runtime.user_folder, played_mod(runtime))
+    );
 }
+
+namespace {
 
 /// Takes the wheel or the middle button, which only the battle's view answers.
 bool take_battle_mouse(Runtime& runtime, const MenuEvent& event) {
-    ready_battle_camera(runtime);
+    ready_battle_input(runtime);
     (void)battle_input(*runtime.battle, event, runtime.pending);
     return true;
 }
@@ -140,8 +143,13 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         return runtime.showing_battle && runtime.battle && !runtime.chooser &&
                !runtime.overlay.modal() && !battle_menu_open(*runtime.battle) &&
                take_battle_mouse(runtime, event);
-    if (event.kind == MenuEvent::Kind::text || (event.right && !runtime.showing_battle))
-        return take_war_room_input(runtime, event);
+    if (event.kind == MenuEvent::Kind::text || (event.right && !runtime.showing_battle)) {
+        // An open battle line takes the characters. Every other text stays with the war room.
+        const bool battle_text = event.kind == MenuEvent::Kind::text && runtime.showing_battle &&
+                                 runtime.battle && battle_console_open(*runtime.battle);
+        if (!battle_text)
+            return take_war_room_input(runtime, event);
+    }
     if (const auto taken = take_pad_menu(runtime, event))
         return *taken;
     if (runtime.requester && runtime.behind_dialog) {
@@ -278,7 +286,7 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             } else if (start) {
                 (void)issue_command(runtime, routed, "F2Menu");
             }
-            ready_battle_camera(runtime);
+            ready_battle_input(runtime);
             const auto action = battle_input(*runtime.battle, routed, runtime.pending);
             if (action == BattleAction::information)
                 return open_battle_briefing(runtime);
@@ -888,6 +896,10 @@ bool receive_input(void* context) {
         }
     }
     std::vector<MenuEvent> events;
+    // The line opened on an earlier frame, so this frame's text is delivered.
+    if (runtime.window && runtime.showing_battle && runtime.battle &&
+        battle_console_open(*runtime.battle))
+        runtime.window->accept_text(true);
     // The input file's step for the frame about to be drawn.
     if (runtime.next_step < runtime.script.steps.size() &&
         runtime.script.steps[runtime.next_step].frame == runtime.frames_drawn + 1) {
@@ -951,11 +963,14 @@ bool receive_input(void* context) {
                 runtime.pending.emplace_back(runtime.opponents->notice());
         }
     }
-    if (runtime.window)
+    if (runtime.window) {
+        const bool console_line =
+            runtime.showing_battle && runtime.battle && battle_console_open(*runtime.battle);
         runtime.window->accept_text(
-            runtime.in_war_room && runtime.opponents && !runtime.match &&
-            !runtime.overlay.modal() && runtime.opponents->takes_text()
+            console_line || (runtime.in_war_room && runtime.opponents && !runtime.match &&
+                             !runtime.overlay.modal() && runtime.opponents->takes_text())
         );
+    }
     pump_war_room(runtime.online_table, runtime.now);
     // One live battle leaves after its score report. The closed line is
     // printed by the pump above, on the frame logout finishes, and the

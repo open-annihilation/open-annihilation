@@ -43,6 +43,7 @@ struct Digests;
 }
 
 namespace oa::kingdoms::netgame::records {
+enum class Delivery;
 struct RecordSession;
 struct Session;
 struct StartRoster;
@@ -303,6 +304,15 @@ class LanRoom {
     /// @param text the line as typed, without a terminator
     /// @return empty on success or the reason the line could not be sent
     [[nodiscard]] std::string send_chat(std::string_view text);
+    /// Puts one record on the channel for its recipient, as the room's match does.
+    /// @param from sending player id
+    /// @param to receiving player id
+    /// @param bytes the record
+    /// @param mode normal delivery is queued; unguaranteed delivery goes out at once
+    /// @return the transport result
+    [[nodiscard]] uint32_t send_directed(
+        uint32_t from, uint32_t to, std::span<const uint8_t> bytes, netgame::records::Delivery mode
+    );
     /// @return every battle-room chat line received so far, in arrival order
     [[nodiscard]] std::span<const LanChatLine> chat_lines() const;
     /// Takes the oldest received line that `take_chat` has not returned yet.

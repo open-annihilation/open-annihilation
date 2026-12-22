@@ -1,0 +1,463 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""Enter opens the battle console. Chat, meters, cheats and every typed name run.
+
+Without a word: the line, chat, the frame rate and +atm. With one: --commands types every name,
+--names names a selected unit, --radar and --poster read the two pictures those cheats change,
+and --profile plays on under the profile bars.
+"""
+
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+import re
+import shutil
+import sys
+import tempfile
+
+from battle_steps import check, click, key, without_seed
+from check_native_skirmish import fixed_start
+
+# guis/console.gui: the dialog is 512 by 32. It is placed at x = 0 and
+# y = picture height - 8 - that height.
+CONSOLE_W = 512
+CONSOLE_H = 32
+CONSOLE_MARGIN = 8
+
+
+def typed(text):
+    """Characters typed into the open line."""
+    return [{"kind": "text", "text": text}]
+
+
+def windowed(command):
+    """The same run in a window, which is what receives typed text."""
+    return [word for word in without_seed(command) if word != "--headless-check"]
+
+
+def power_start():
+    """Turn Power Codes on before Play. The box is centred at (564, 159)."""
+    steps = fixed_start()
+    steps.insert(3, click(564, 159))
+    return steps
+
+
+def picture_size(data):
+    """Width and height of a binary PPM."""
+    parts = data.split(b"\n", 3)
+    if len(parts) < 4 or parts[0] != b"P6":
+        raise SystemExit("snapshot is not a binary PPM")
+    return tuple(int(word) for word in parts[1].split())
+
+
+def region_bytes(data, x, y, width, height):
+    """The RGB bytes of one rectangle."""
+    parts = data.split(b"\n", 3)
+    columns, rows = picture_size(data)
+    if x < 0 or y < 0 or x + width > columns or y + height > rows:
+        raise SystemExit(f"region {x},{y} {width}x{height} is outside {columns}x{rows}")
+    body = parts[3]
+    stride = columns * 3
+    return b"".join(
+        body[row * stride + x * 3:row * stride + (x + width) * 3] for row in range(y, y + height)
+    )
+
+
+def require_different(name, left, right):
+    """The two pictures must not match in this rectangle."""
+    if left == right:
+        sys.exit(f"{name} did not change")
+
+
+def require_same(name, left, right):
+    """The two pictures must match in this rectangle."""
+    if left != right:
+        changed = sum(a != b for a, b in zip(left, right))
+        sys.exit(f"{name} changed {changed} bytes")
+
+
+def line_rect(report, height):
+    """The console dialog rectangle from console.gui and the picture height."""
+    y = height - CONSOLE_MARGIN - CONSOLE_H
+    fact = f"Console line at 0,{y} size {CONSOLE_W}x{CONSOLE_H}"
+    if fact not in report:
+        sys.exit(f"missing {fact!r}\n{report}")
+    return 0, y, CONSOLE_W, CONSOLE_H
+
+
+def command_pool(report, name):
+    """The mask and the printed pool of one submitted command."""
+    found = re.search(
+        rf"^Console command {re.escape(name)} mask (\d+) pool (\S+)/(\S+)$", report, re.M
+    )
+    if not found:
+        sys.exit(f"missing the +{name} report\n{report}")
+    return found[1], found[2], found[3]
+
+
+def require_frame_rate(report):
+    """The meter must publish a positive rate. A zero or missing rate fails."""
+    if "-1.#J" in report:
+        sys.exit(f"the frame-rate meter has no samples\n{report}")
+    found = re.search(r"^Frame rate (\S+)$", report, re.M)
+    if not found:
+        sys.exit(f"missing the frame rate\n{report}")
+    if float(found[1]) == 0 or found[1] in {"0.00", "0.0", "0"}:
+        sys.exit(f"the frame rate is zero\n{report}")
+
+
+def require_spent_atm(report, powered):
+    """Mana is spent first. Power Codes refill it; without them the pool is not refilled."""
+    _, spent, cap = command_pool(report, "contour")
+    mask, level, filled = command_pool(report, "atm")
+    spent_level = float(spent)
+    level_now = float(level)
+    if not spent_level < float(cap):
+        sys.exit(f"mana was not spent before +atm ({spent}/{cap})\n{report}")
+    if powered:
+        if mask != "2" or level != filled:
+            sys.exit(f"+atm with Power Codes was mask {mask} pool {level}/{filled}\n{report}")
+    elif mask != "0" or level_now > spent_level or level == filled:
+        sys.exit(f"+atm without Power Codes was mask {mask} pool {level}/{spent}\n{report}")
+
+
+# Every option and cheat a player can type with Power Codes on, plus the three
+# option names registered beside the developer commands, each with the words it takes.
+COMMANDS = {
+    "NoShake": "On", "Contour": "2 5", "ScrollSpeed": "10", "LeftClick": "On",
+    "RightClick": "On", "Music": "Off", "MusicPlay": "1", "MusicStop": "", "Shading": "Off",
+    "AntiAlias": "Off", "Shadow": "Off", "SwitchAlt": "On", "RCache": "8", "Selectable": "On",
+    "Logo": "2", "Clock": "On", "NetStats": "On", "BigBrother": "On", "Kingdoms": "On",
+    "Drop": "1", "ShootAll": "On", "GiveMana": "1 50", "ShareManaLimit": "500",
+    "ShareManaPct": "50", "ShowRanges": "On", "Compression": "On", "BPS": "28800", "SFX": "Off",
+    "Light": "Off", "LightRange": "10", "fsr": "On", "nameunit": "Old Tom",
+    "WackyWater": "Freq 2", "WavyFog": "On", "RollingFog": "On", "FogColor": "10 20 30",
+    "vidmode": "800 600", "showblood": "Off", "quit": "now", "sing": "1", "kenny": "On",
+    "showsrs": "On", "dynamic": "On", "rendertarget": "30", "rendermin": "10", "mcache": "8",
+    "fixcursor": "On", "page": "1", "p": "1", "ATM": "", "Radar": "", "LOS": "Off",
+    "Mapping": "", "DoubleShot": "", "HalfShot": "", "NowISee": "", "MakePoster": "64 64",
+    "ManaMe": "", "refx": "all", "reexp": "all", "resoundclass": "all", "View": "1",
+}
+
+ENTER = key(13, 40)
+ESCAPE = key(27, 41)
+MONARCH = click(256, 185)
+
+
+def say(text):
+    """Open the line, type one line of text and send it."""
+    return [ENTER, typed(text), ENTER, None]
+
+
+def spend_steps(start):
+    """Build a tower, read the spent pool, then run +atm."""
+    tower = click(224, 405)
+    steps = start + [MONARCH, None, None]
+    steps += [tower, MONARCH, click(160, 185)[:1], click(160, 185)]
+    return steps + [None] * 100 + say("+contour") + say("+atm")
+
+
+def run(command, name, steps, *facts, without=(), timeout=180, picture=True, **options):
+    """One battle: its report and its last frame."""
+    pictures = [] if picture else None
+    report = check(
+        command, name, steps, None, *facts, without=("not implemented", *without),
+        snapshot=picture, pictures=pictures, timeout=timeout, **options,
+    )
+    return report, pictures[0] if picture else None
+
+
+def together(*battles):
+    """Run battles that do not depend on each other at once, and return them in order."""
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        return [started.result() for started in [pool.submit(battle) for battle in battles]]
+
+
+def changed_box(left, right):
+    """The rectangle that holds every pixel that differs, and how many do."""
+    size = picture_size(left)
+    if size != picture_size(right):
+        sys.exit(f"the pictures are {size} and {picture_size(right)}")
+    a, b = (data.split(b"\n", 3)[3] for data in (left, right))
+    spots = [
+        (at // 3 % size[0], at // 3 // size[0])
+        for at in range(0, len(a), 3) if a[at:at + 3] != b[at:at + 3]
+    ]
+    if not spots:
+        return None, 0
+    across, down = zip(*spots)
+    return (min(across), min(down), max(across), max(down)), len(spots)
+
+
+def check_line(command):
+    """The line, chat, the frame-rate meter, +atm and Escape, with and without a window."""
+    start = fixed_start()
+    # Text is one frame after Enter, so the window is already accepting it.
+    opened = start + [ENTER, typed("hello"), None]
+    closed = start + [ENTER, typed("hello"), ESCAPE]
+    chat = start + say("hello")
+    rate = start + say("+showframerate")
+    shown = windowed(command)
+    (
+        (opened_report, open_line), (_, idle_line), (closed_report, closed_line), (_, sent),
+        (_, idle_sent), (rate_report, rated), _, _, _, (plain_rate, _), (refused, _), (filled, _),
+    ) = together(
+        lambda: run(shown, "console line", opened,
+                    without=("Console line closed", "Chat Player:", "F2Menu")),
+        lambda: run(shown, "console idle", start + [None] * 3),
+        lambda: run(shown, "console escape", closed, "Console line closed at tick ",
+                    without=("F2Menu",)),
+        lambda: run(shown, "console chat", chat, "Chat Player: hello"),
+        lambda: run(shown, "console chat idle", start + [None] * 4),
+        lambda: run(shown, "console frame rate", rate, "Frame rate meter on"),
+        # The same lines without a window: text is delivered directly. The desktop is 480 rows.
+        lambda: run(command, "console line without a window", opened,
+                    "Console line at 0,440 size 512x32",
+                    without=("Console line closed", "F2Menu")),
+        lambda: run(command, "console escape without a window", closed,
+                    "Console line closed at tick ", without=("F2Menu",)),
+        lambda: run(command, "console chat without a window", chat, "Chat Player: hello"),
+        lambda: run(command, "console frame rate without a window", rate, "Frame rate meter on"),
+        # Mana is read here, one tick per frame. A window follows the wall clock, so a fast
+        # machine can sample the pool before the tower has spent any.
+        lambda: run(command, "console +atm refused without a window", spend_steps(start),
+                    timeout=240),
+        lambda: run(command, "console +atm without a window", spend_steps(power_start()),
+                    timeout=240),
+    )
+    width, height = picture_size(open_line)
+    if (width, height) != picture_size(idle_line) or (width, height) != picture_size(closed_line):
+        sys.exit(f"console pictures are not all {width}x{height}")
+    left, top, box_w, box_h = line_rect(opened_report, height)
+    line_rect(closed_report, height)
+    band = lambda data: region_bytes(data, left, top, box_w, box_h)
+    require_different("open console line", band(open_line), band(idle_line))
+    require_same("Escape closed the console line", band(closed_line), band(idle_line))
+    # The open line dims the battle behind it to half, on the map and on the side panel.
+    for name, area in (("map", (150, 60, 200, 150)), ("panel", (520, 140, 110, 240))):
+        light = [sum(region_bytes(data, *area)) for data in (open_line, idle_line)]
+        if not 0.4 < light[0] / light[1] < 0.55:
+            sys.exit(f"the open line leaves the {name} at {light[0] / light[1]:.2f} of its light")
+    message = lambda data: region_bytes(data, 0, 20, 220, 18)
+    require_different("chat hello", message(sent), message(idle_sent))
+    require_frame_rate(rate_report)
+    require_different("frame rate meter", meter(rated), meter(idle_sent))
+    require_frame_rate(plain_rate)
+    require_spent_atm(refused, False)
+    require_spent_atm(filled, True)
+
+
+def meter(data):
+    """The band the frame-rate line is written in."""
+    return region_bytes(data, 0, 0, picture_size(data)[0], 16)
+
+
+def check_commands(command):
+    """Every name, bare with nothing selected and with its words over a selected unit."""
+    bare = power_start()
+    worded = power_start() + [MONARCH, None]
+    for name, words in COMMANDS.items():
+        bare += say(f"+{name}")
+        worded += say(f"+{name} {words}".rstrip())
+    facts = ("Cheat radar 1", "Cheat los 0", "Cheat mapping 0", "Cheat double 1", "Cheat half 1")
+    (bare_report, _), (worded_report, _) = together(
+        lambda: run(command, "console every bare command", bare + [None] * 40, *facts,
+                    without=("Unit slot",), timeout=300, picture=False),
+        lambda: run(command, "console every command with its words", worded + [None] * 40, *facts,
+                    timeout=300, picture=False),
+    )
+    filled = re.search(r"^Unit slot 54 mana (\S+)/(\S+)$", worded_report, re.M)
+    if not filled or filled[1] != filled[2] or float(filled[2]) <= 0:
+        sys.exit(f"+maname did not fill the monarch's mana\n{worded_report}")
+    for name, words in COMMANDS.items():
+        for report, line in ((bare_report, name), (worded_report, f"{name} {words}".rstrip())):
+            if f"Console command {line} " not in report:
+                sys.exit(f"missing +{line}\n{report}")
+
+
+def check_names(command):
+    """A selected unit takes a name, gives it up again, and the battle plays on."""
+    start = fixed_start() + [MONARCH, None]
+    after = [None] * 40
+    (_, named), (_, cleared), (_, plain) = together(
+        lambda: run(command, "console named unit", start + say("+nameunit Old Tom") + after),
+        lambda: run(command, "console unnamed unit",
+                    start + say("+nameunit Old Tom") + say("+nameunit") + after[4:]),
+        lambda: run(command, "console unit without a name", start + say("+contour") + after),
+    )
+    # The caption of the unit card, on the bottom bar: the type, then the given name.
+    card = lambda data: region_bytes(data, 113, 444, 110, 13)
+    require_different("the named unit's card", card(named), card(plain))
+    require_different("the unnamed unit's card", card(cleared), card(named))
+
+
+def unit_mark(report, name):
+    """Where the radar marks a unit: 36 map pixels to one of its own, from its corner."""
+    found = re.search(rf"^LIVE slot \d+ {name} #\d+ XYZ (\d+),(\d+),(\d+) ", report, re.M)
+    if not found:
+        sys.exit(f"missing {name}\n{report}")
+    x, y, z = (int(part) >> 16 for part in found.groups())
+    return 512 + x // 36, 15 + (z - y // 2) // 36
+
+
+def check_radar(command):
+    """+radar marks an enemy nobody can see, and leaves the panel and the map as they were."""
+    start = power_start()
+    after = [None] * 40
+    (report, shown), (_, hidden), (_, plain) = together(
+        lambda: run(command, "console radar", start + say("+radar") + say("+contour") + after,
+                    "Cheat radar 1"),
+        lambda: run(command, "console radar twice", start + say("+radar") + say("+radar") + after,
+                    "Cheat radar 0"),
+        lambda: run(command, "console radar idle",
+                    start + say("+contour") + say("+contour") + after),
+    )
+    across, down = unit_mark(report, "TARNECRO")
+    mark = lambda data: region_bytes(data, across - 3, down - 3, 7, 7)
+    red = sum(
+        body[at] > 128 and body[at + 1] < 96 and body[at + 2] < 96
+        for body in [mark(shown)] for at in range(0, len(body), 3)
+    )
+    if red < 4:
+        sys.exit(f"+radar shows {red} red pixels where the enemy stands, {across},{down}")
+    if any(mark(plain)) or any(mark(hidden)):
+        sys.exit("the enemy is marked on the radar without +radar")
+    # The radar keeps its place, so nothing else on the side panel or the map moves.
+    own = unit_mark(report, "ARAKING")
+    require_same("the player's own part of the radar",
+                 region_bytes(shown, own[0] - 12, own[1] - 9, 25, 19),
+                 region_bytes(plain, own[0] - 12, own[1] - 9, 25, 19))
+    require_same("the map under +radar", region_bytes(shown, 0, 60, 512, 372),
+                 region_bytes(plain, 0, 60, 512, 372))
+    require_same("the side panel under +radar", region_bytes(shown, 512, 111, 128, 320),
+                 region_bytes(plain, 512, 111, 128, 320))
+
+
+def read_poster(path):
+    """Width, height and the rows of a 24-bit bitmap from the top, as RGB triples of five bits."""
+    data = path.read_bytes()
+    number = lambda at: int.from_bytes(data[at:at + 4], "little")
+    if data[:2] != b"BM" or int.from_bytes(data[28:30], "little") != 24:
+        sys.exit(f"{path.name} is not a 24-bit bitmap")
+    first, width, height = number(10), number(18), number(22)
+    stride = (width * 3 + 3) // 4 * 4
+    rows = []
+    for row in range(height - 1, -1, -1):
+        line = data[first + row * stride:first + row * stride + width * 3]
+        rows.append([(line[at + 2] >> 3, line[at + 1] >> 3, line[at] >> 3)
+                     for at in range(0, len(line), 3)])
+    return width, height, rows
+
+
+def same_share(rows, others, across=0, down=0):
+    """The share of the second picture's pixels that the first repeats at an offset."""
+    same = sum(
+        a == b
+        for row, line in enumerate(others)
+        for a, b in zip(rows[down + row][across:across + len(line)], line)
+    )
+    return same / (len(others) * len(others[0]))
+
+
+def check_poster(command):
+    """Two posters: one of the view and one of four views, beside the player's screenshots."""
+    home = tempfile.mkdtemp()
+    try:
+        steps = power_start() + say("+nowisee") + say("+makeposter 512 432")
+        report, screen = run(command, "console posters", steps + say("+makeposter 1024 864"),
+                             profile_home=home)
+        paths = [Path(line) for line in re.findall(r"^Poster (.+)$", report, re.M)]
+        names = [path.name for path in paths]
+        if names != ["BIGSHOT0001.bmp", "BIGSHOT0002.bmp"]:
+            sys.exit(f"the posters are {names}\n{report}")
+        for path in paths:
+            if path.parts[-3:-1] != ("Screenshots", "default") or Path(home) not in path.parents:
+                sys.exit(f"{path} is not in the player's screenshots folder")
+        small, large = (read_poster(path) for path in paths)
+    finally:
+        shutil.rmtree(home, ignore_errors=True)
+    if small[:2] != (512, 432) or large[:2] != (1024, 864):
+        sys.exit(f"the posters are {small[:2]} and {large[:2]}")
+    for width, height, rows in (small, large):
+        black = sum(pixel == (0, 0, 0) for row in rows for pixel in row)
+        if black > width * height // 20:
+            sys.exit(f"{black} pixels of the {width}x{height} poster are black")
+    # The first shows the view on screen. Only the units, water and message lines have moved on.
+    view = region_bytes(screen, 0, 0, 512, 432)
+    seen = [[tuple(part >> 3 for part in view[at:at + 3])
+             for at in range(row * 1536, (row + 1) * 1536, 3)] for row in range(432)]
+    share = same_share(seen, small[2])
+    if share < 0.9:
+        sys.exit(f"the poster repeats {share:.3f} of the view on screen")
+    # The second holds the same ground, across the seams of its four views.
+    probe = small[2][216]
+    found = [
+        (across, down)
+        for down in range(864 - 432 + 1) for across in range(1024 - 512 + 1)
+        if large[2][down + 216][across] == probe[0]
+        and large[2][down + 216][across:across + 64] == probe[:64]
+    ]
+    share = max((same_share(large[2], small[2], *at) for at in found), default=0)
+    if share < 0.9:
+        sys.exit(f"the larger poster repeats {share:.3f} of the first")
+
+
+def total_bar(data):
+    """How many pixels the bar of the whole frame and its longest-frame marker cover.
+
+    It is row 40 of the meters, ten pixels to a row from 32, in half-bright green, and ends at
+    column 381. A pixel is a quarter of a millisecond. One quick frame can be shorter than that,
+    so the marker, which keeps the longest of the last frames, is read with the bar.
+    """
+    row = region_bytes(data, 0, 438, 382, 1)
+    return sum(
+        not row[at] and row[at + 1] >> 3 == 0x80 >> 3 and not row[at + 2]
+        for at in range(0, len(row), 3)
+    )
+
+
+def check_profile(command):
+    """The bars grow with the work of a battle that builds and moves for 300 ticks under them."""
+    shown = windowed(command)
+    start = fixed_start()
+    work = [MONARCH, None, None, click(224, 405), MONARCH, click(160, 185)[:1], click(160, 185)]
+    work += [None] * 180 + [click(300, 260)] + [None] * 140
+    lines = say("+showprofile") + say("+showframerate")
+    # The line that is closed at each end reports the tick.
+    (report, bars), (_, both), (_, idle) = together(
+        lambda: run(command, "console profile", start + lines[:4] + work + [ENTER, ESCAPE, None],
+                    "Profile meters on", "Construction slot 131 ARAAT",
+                    "MOVE slot 54 Move_Ground target", "MOVE slot 54 final", timeout=300),
+        lambda: run(shown, "console profile and frame rate", start + lines + [None] * 60,
+                    "Profile meters on", "Frame rate meter on"),
+        lambda: run(shown, "console profile idle", start + [None] * (len(lines) + 60)),
+    )
+    ticks = [int(tick) for tick in re.findall(r"^Console line closed at tick (\d+)", report, re.M)]
+    if len(ticks) != 2 or ticks[1] - ticks[0] < 300:
+        sys.exit(f"the battle under the bars ran between ticks {ticks}\n{report}")
+    require_frame_rate(report)
+    for name, picture in (("a building battle", bars), ("an idle battle", both)):
+        if total_bar(picture) < 1:
+            sys.exit(f"the bar of the whole frame is empty in {name}")
+    if total_bar(idle):
+        sys.exit("a battle without the meters shows a profile bar")
+    require_different("frame rate with the profile bars", meter(both), meter(idle))
+
+
+CHECKS = {
+    "--commands": check_commands, "--names": check_names, "--radar": check_radar,
+    "--poster": check_poster, "--profile": check_profile,
+}
+
+
+def main(words):
+    """Runs the check the first word names, or the line itself."""
+    if words[0] in CHECKS:
+        CHECKS[words[0]](words[1:])
+    else:
+        check_line(words)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

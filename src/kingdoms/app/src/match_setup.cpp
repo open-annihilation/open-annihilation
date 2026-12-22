@@ -46,8 +46,9 @@ double elapsed(void*) {
 }
 
 Setup::Setup(AssetStore& store, MatchState& state)
-    : artwork(store), info(state.info), game(state.game), selected(state.selected), env(state.env),
-      roster(state.roster), delivery(state.delivery), reports(state.reports) {
+    : artwork(store), info(state.info), game(state.game), snapshots(state.snapshots),
+      selected(state.selected), env(state.env), roster(state.roster), delivery(state.delivery),
+      reports(state.reports) {
     end.lists.enabled = 1;
     reset_skirmish_interface(options);
     commands.state.interface_options = &options;

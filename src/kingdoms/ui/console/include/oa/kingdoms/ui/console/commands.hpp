@@ -95,6 +95,18 @@ struct CommandHooks {
     void (*show_dialog)(void*, KingdomsGame&){};
     /// Runs the command bound to a key, preserving the entire key code.
     void (*run_binding)(void*, int32_t){};
+    /// Toggles line of sight from the typed words and refills the map.
+    void (*line_of_sight)(void*, const CommandLine*){};
+    /// Toggles the mapped view and refills the map.
+    void (*mapping)(void*){};
+    /// Clears line of sight and the mapped view, then refills the map.
+    void (*reveal)(void*){};
+    /// Applies the radar byte after the command has stored it. Nonzero marks every living unit.
+    void (*refresh_radar)(void*, uint8_t){};
+    /// Writes the poster described by the typed line.
+    void (*poster)(void*, const CommandLine*){};
+    /// Fills mana on the units the local player has selected.
+    void (*fill_mana)(void*){};
 };
 
 /// Match services and globals used by the registered commands. The settings and
@@ -105,6 +117,7 @@ struct CommandContext {
     CommandHooks hooks{};
     frontend::messages::VisualSettings* visual{};
     frontend::messages::InterfaceSettings* interface_options{};
+    frontend::messages::ConsoleSettings* console_settings{};
     frontend::messages::ExtraGameSettings* extra{};
     KingdomsMatchSettings* match{};
     sim::core::units::UnitEnv* units{};
@@ -283,6 +296,11 @@ void console_set_edge(CommandContext& state, const CommandLine& line);
 /// @param line parsed command and arguments
 void console_move_point(CommandContext& state, const CommandLine& line);
 
+/// Fills the local seat's pool up to its cap and adds that gap to the total.
+/// @param[in,out] state active match and command services
+/// @param line parsed command and arguments
+void console_fill_local_pool(CommandContext& state, const CommandLine& line);
+
 /// Selects the periodic view of an occupied playable seat.
 /// @param[in,out] state active match and command services
 /// @param line parsed command and arguments
@@ -397,5 +415,45 @@ void console_set_no_unit_color_key(CommandContext& state, const CommandLine& lin
 /// @param[in,out] state active match and command services
 /// @param line parsed command and arguments
 void console_set_stats(CommandContext& state, const CommandLine& line);
+
+/// Toggles the radar byte. A bound refresh applies that byte to the live radar.
+/// @param[in,out] state active match and command services
+/// @param line parsed command and arguments
+void console_set_radar(CommandContext& state, const CommandLine& line);
+
+/// Toggles line of sight, or sets it from Off or On. A bound hook refills sight.
+/// @param[in,out] state active match and command services
+/// @param line parsed command and arguments
+void console_set_line_of_sight(CommandContext& state, const CommandLine& line);
+
+/// Toggles the mapped view. A bound hook refills sight.
+/// @param[in,out] state active match and command services
+/// @param line parsed command and arguments
+void console_set_mapping(CommandContext& state, const CommandLine& line);
+
+/// Toggles doubled damage and clears halved damage when doubling turns on.
+/// @param[in,out] state active match and command services
+/// @param line parsed command and arguments
+void console_set_double_shot(CommandContext& state, const CommandLine& line);
+
+/// Toggles halved damage and clears doubled damage when halving turns on.
+/// @param[in,out] state active match and command services
+/// @param line parsed command and arguments
+void console_set_half_shot(CommandContext& state, const CommandLine& line);
+
+/// Turns line of sight and the mapped view off. A bound hook refills sight.
+/// @param[in,out] state active match and command services
+/// @param line parsed command and arguments
+void console_set_now_i_see(CommandContext& state, const CommandLine& line);
+
+/// Writes a poster of the current view. A bound hook performs the write.
+/// @param[in,out] state active match and command services
+/// @param line parsed command and arguments
+void console_make_poster(CommandContext& state, const CommandLine& line);
+
+/// Fills mana on the selected units when that service is bound.
+/// @param[in,out] state active match and command services
+/// @param line parsed command and arguments
+void console_fill_selected_mana(CommandContext& state, const CommandLine& line);
 
 } // namespace oa::kingdoms::ui::console

@@ -34,7 +34,7 @@ effect reload commands belong to the developer list but use the option mask.
 
 The console supplies its 29 command handlers and the fallback. The host can
 fill the other slots in `handlers` in registration order. A command whose
-handler is missing stops at dispatch. The `kingdoms-ui-console-startup` test
+handler is missing does nothing, and the match plays on. The `kingdoms-ui-console-startup` test
 checks traffic, all 158 bindings, handler sharing and fallback dispatch.
 
 `console/registration.hpp` holds the sorted command table. Registration inserts before names that match without regard to case and updates an exact first match. The caller owns the name, handler and row storage. A zero name ends a registration list.

@@ -98,6 +98,7 @@ target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game oa-kingdoms-sim-b
   oa-kingdoms-core-net oa-kingdoms-sim-ai
   oa::data::mission_bind oa-base-sha256 oa-base-bytes oa-sim-trace-stream
   oa-kingdoms-sim-features-placement oa-kingdoms-present-core oa-sim-occupancy-shared oa-sim-sight oa-sim-feature-lists oa-kingdoms-sim-visibility
+  oa-kingdoms-sim-spells
   oa-data-limits
   oa-app-brain-match oa-sim-brains oa-data-brain-library oa-formats-oabrain
   oa-formats-oamut oa-formats-oamod)
@@ -1282,6 +1283,22 @@ Ticks run: 3000 of 3000.
     oa_add_kingdoms_native_check(native-kingdoms-skirmish-escape ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_key_families.py" --escape
       $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute --seed 7)
+    oa_add_kingdoms_native_check(native-kingdoms-skirmish-console ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_console.py"
+      $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute --seed 7)
+    # Each of these runs its battles together, up to four at once.
+    set(console_checks native-kingdoms-skirmish-console)
+    foreach(part commands names radar poster profile)
+      oa_add_kingdoms_native_check(native-kingdoms-skirmish-console-${part} ${Python3_EXECUTABLE}
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_console.py" --${part}
+        $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute --seed 7)
+      list(APPEND console_checks native-kingdoms-skirmish-console-${part})
+    endforeach()
+    foreach(check IN LISTS console_checks)
+      if(TEST ${check})
+        set_tests_properties(${check} PROPERTIES TIMEOUT 600 PROCESSORS 3)
+      endif()
+    endforeach()
     oa_add_kingdoms_native_check(native-kingdoms-skirmish-order-marks ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_order_marks.py"
       $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute --seed 7)

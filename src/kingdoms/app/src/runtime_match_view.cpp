@@ -36,11 +36,7 @@ void focus_snapshot(Setup& active) {
         if (auto problem = load_battle_panels(active); !problem.empty())
             throw std::runtime_error(problem);
     }
-    if (active.battle_map) {
-        auto& blink = active.battle_map->blink;
-        blink.mark = 1;
-        active.sight.arm_object(&active, blink);
-    }
+    refresh_radar_picture(active);
     if (active.camera) {
         active.camera->centre_on(
             oa::base::geometry::view_pixel(unit.pos_x) << 16,
@@ -265,6 +261,9 @@ std::string step_battle(
         if (closed || !plays_on)
             return {};
     }
+    sim::core::phases::sim_calibrate_and_roll_phases(
+        game.phase_timer, state.snapshots, state.env.phase
+    );
     if (state.battle_controls)
         state.battle_controls->pulse_cards(
             fixed ? battle.display_frames : display_clock(state), battle_cursor(battle)

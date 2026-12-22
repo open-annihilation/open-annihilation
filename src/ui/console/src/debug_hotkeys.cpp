@@ -6,6 +6,7 @@
 #include "oa/ui/console/game_fields.hpp"
 
 #include "oa/sim/simulation_state.hpp"
+#include "oa/ui/services/numbered_file.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -19,8 +20,7 @@ namespace {
 constexpr uint8_t kDebugOverlayModes = 5;
 constexpr uint8_t kNoAttackerOwner = OA_PLAYER_COUNT;
 constexpr size_t kMovieNumberAt = 5; // digits follow "MOVIE"
-// Room for the number of a MOVIEnnn folder or a numbered file: up to ten
-// digits and a sign.
+// Room for the number of a MOVIEnnn folder: up to ten digits and a sign.
 constexpr size_t kNumberTextBytes = 12;
 
 const HotkeyHost kNoHost{};
@@ -101,38 +101,25 @@ void toggle_damage_bars(Console* console) noexcept {
         host->save_game_options(host->context);
 }
 
-struct HighestNumber {
-    size_t skip{};
-    int32_t highest{};
-};
-
-/// Keeps the highest number a listed file name carries after its prefix (list_files visitor).
-///
-/// @param user The HighestNumber being gathered.
-/// @param name Listed file name; names shorter than the prefix are skipped.
-void keep_highest(void* user, const char* name) {
-    auto* state = static_cast<HighestNumber*>(user);
-    if (std::strlen(name) < state->skip)
-        return;
-    const int32_t number = std::atoi(name + state->skip);
-    if (number > state->highest)
-        state->highest = number;
-}
-
-/// Finds the highest number the files matching a pattern carry after their prefix.
+/// Reads the numbers the files matching a pattern carry after their prefix.
 ///
 /// @param host Key host that lists the files.
 /// @param pattern Wildcard path to list.
 /// @param skip Characters of each name before its number.
-/// @param start Result when no file carries a higher number.
-/// @return The highest number found, or `start`.
-int32_t highest_listed_number(
-    const HotkeyHost& host, const char* pattern, size_t skip, int32_t start
-) noexcept {
-    HighestNumber state{skip, start};
+/// @return The numbers seen; the highest is 0 when no file carries one.
+services::NumberedFiles
+list_numbers(const HotkeyHost& host, const char* pattern, size_t skip) noexcept {
+    services::NumberedFiles files{skip};
     if (host.list_files != nullptr)
-        host.list_files(host.context, pattern, keep_highest, &state);
-    return state.highest;
+        host.list_files(
+            host.context,
+            pattern,
+            [](void* user, const char* name) {
+                static_cast<services::NumberedFiles*>(user)->keep(name);
+            },
+            &files
+        );
+    return files;
 }
 
 /// Stops a running movie capture, or starts one in the next MOVIEnnn folder (Ctrl+F10).
@@ -159,7 +146,7 @@ void toggle_movie_capture(Console* console, const HotkeyHost& host) noexcept {
     try {
         const std::string output = output_directory(game, console->host);
         const std::string pattern = output + "\\MOVIE*";
-        game.capture_enabled = highest_listed_number(host, pattern.c_str(), kMovieNumberAt, 0) + 1;
+        game.capture_enabled = list_numbers(host, pattern.c_str(), kMovieNumberAt).highest + 1;
         char number[kNumberTextBytes];
         std::snprintf(number, sizeof number, "%03i", game.capture_enabled);
         folder = output + "\\MOVIE" + number;
@@ -486,11 +473,8 @@ std::string next_indexed_file_name(
     const std::string stem = std::string(directory) +
                              (length != 0 && directory[length - 1] != '\\' ? "\\" : "") + prefix;
     const std::string pattern = stem + "*." + extension;
-    const int32_t highest =
-        host != nullptr ? highest_listed_number(*host, pattern.c_str(), std::strlen(prefix), 0) : 0;
-    char number[kNumberTextBytes];
-    std::snprintf(number, sizeof number, "%04i", highest + 1);
-    return stem + number + "." + extension;
+    return list_numbers(host != nullptr ? *host : kNoHost, pattern.c_str(), std::strlen(prefix))
+        .next(stem, extension);
 }
 
 } // namespace oa::ui::console
