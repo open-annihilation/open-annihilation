@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Reads one installed brain and turns a seat's choice into the spec the
-// simulation seats. The origin record is the installer's, and is skipped.
+// simulation seats. The origin record and the .backup folder at the folder's
+// top are the installer's, and are skipped.
 
 #include "oa/app/brain_seats.hpp"
 
@@ -41,6 +42,41 @@ namespace oamut = oa::formats::oamut;
 
 constexpr std::string_view origin_file_name = ".oa-origin.yaml";
 
+/// The folder in which the installer keeps the version an update replaced,
+/// for Roll back (oa::backup_folder_name). The game never reads it.
+constexpr std::string_view backup_folder_name = ".backup";
+
+/// Tells whether two names are the same, ASCII letters compared without case.
+///
+/// @param left one name
+/// @param right the other
+/// @return true when every byte matches, A-Z read as a-z
+bool same_without_case(std::string_view left, std::string_view right) noexcept {
+    if (left.size() != right.size())
+        return false;
+    for (std::size_t index = 0; index < left.size(); ++index) {
+        char first = left[index];
+        char second = right[index];
+        if (first >= 'A' && first <= 'Z')
+            first = static_cast<char>(first - 'A' + 'a');
+        if (second >= 'A' && second <= 'Z')
+            second = static_cast<char>(second - 'A' + 'a');
+        if (first != second)
+            return false;
+    }
+    return true;
+}
+
+/// Tells whether a name at the top of an installed brain's folder is the
+/// installer's own: its origin record or its `.backup`, matched without case
+/// as the installer matches them.
+///
+/// @param name the entry's name
+/// @return true for one of those two
+bool installer_entry(std::string_view name) noexcept {
+    return same_without_case(name, origin_file_name) || same_without_case(name, backup_folder_name);
+}
+
 bool folder_name(std::string_view id) {
     if (id.empty() || id == "." || id == "..")
         return false;
@@ -73,6 +109,17 @@ bool read_exact(const fs::path& path, std::vector<uint8_t>& bytes, std::string& 
     return true;
 }
 
+/// Lists the files of an installed brain's folder, sorted byte by byte.
+///
+/// The installer's entries at the top (installer_entry) are passed over
+/// whatever they are, and nothing inside them is walked, opened or counted.
+///
+/// @param folder the brain's folder
+/// @param[out] paths each file's path inside it, '/' between parts
+/// @param[out] error a sentence when false is returned
+/// @return false for a link, a file that is not regular, a path outside the
+///     folder, more than installed_package_bytes, or a folder that cannot
+///     be read
 bool listed_paths(const fs::path& folder, std::vector<std::string>& paths, std::string& error) {
     paths.clear();
     std::error_code exists;
@@ -86,6 +133,11 @@ bool listed_paths(const fs::path& folder, std::vector<std::string>& paths, std::
         fs::recursive_directory_iterator cursor{folder};
         for (; cursor != end; ++cursor) {
             const fs::directory_entry& entry = *cursor;
+            if (cursor.depth() == 0 &&
+                installer_entry(oa::platform::path_to_utf8(entry.path().filename()))) {
+                cursor.disable_recursion_pending();
+                continue;
+            }
             std::error_code status_error;
             const fs::file_status status = entry.symlink_status(status_error);
             if (status_error) {
@@ -466,8 +518,6 @@ read_installed_brain(const fs::path& brains_folder, std::string_view id, std::st
     installed.manifest = std::move(manifest);
     installed.files.reserve(paths.size());
     for (const std::string& path : paths) {
-        if (path == origin_file_name)
-            continue;
         if (oabrain::file_role(path, installed.manifest) == oabrain::FileRole::outside) {
             error = path + " is not a file a brain may hold";
             return std::nullopt;

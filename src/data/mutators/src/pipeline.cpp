@@ -574,8 +574,27 @@ std::vector<LoadoutOption> resolve_options(const PipelineMutator& mutator) {
     return values;
 }
 
+/// The installer's record of where an installed package came from, at the
+/// top of its folder.
+constexpr std::string_view k_origin_file_name = ".oa-origin.yaml";
+
+/// Tells whether a name at the top of an installed package's folder is the
+/// installer's own: its origin record, or the `.backup` that keeps the
+/// version an update replaced (oa::backup_folder_name). Both are matched
+/// without ASCII case, as the installer matches them, and folder_digest
+/// leaves both out.
+///
+/// @param name the entry's name
+/// @return true for one of those two
+bool installer_entry(std::string_view name) {
+    return same_text(name, k_origin_file_name) || same_text(name, oa::backup_folder_name);
+}
+
 /// Lists every regular file under `root`, as '/' separated paths sorted
 /// byte by byte. A link, or a file that is not regular, refuses the listing.
+/// The installer's entries at the top (installer_entry) are passed over,
+/// whatever they hold, so a mutator never reads the version an update
+/// replaced.
 Listing list_package(const std::filesystem::path& root) {
     Listing listing;
     listing.root = root;
@@ -589,6 +608,11 @@ Listing list_package(const std::filesystem::path& root) {
         std::filesystem::recursive_directory_iterator cursor{root};
         for (; cursor != end; ++cursor) {
             const std::filesystem::directory_entry& entry = *cursor;
+            if (cursor.depth() == 0 &&
+                installer_entry(oa::platform::path_to_utf8(entry.path().filename()))) {
+                cursor.disable_recursion_pending();
+                continue;
+            }
             if (entry.is_symlink()) {
                 listing.error = "the package holds a link";
                 listing.paths.clear();
