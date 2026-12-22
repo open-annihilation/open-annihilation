@@ -518,7 +518,10 @@ never turns into a building is stopped, and the next offset is tried. A
 finished yard keeps replacing that soldier as they die. A fighter walks
 toward a monarch in `me.seen`, or else the nearest other enemy there, and
 fires on that ground inside its own weapon range. With nothing in sight
-it walks toward the point opposite this monarch.
+the fighters scout a three-by-three grid around the point opposite
+their monarch. Each fighter's slot picks a post. Every 600 ticks the
+spacing switches between one and two times the distance the fighters
+keep from a target. The posts stay inside the map.
 
 `game.build_menu` is the menu. `metalmake`, `buildcostmetal` and `range`
 are the fields the choice uses. `game.map.world_width` and
@@ -528,9 +531,9 @@ enemies in this seat's sight. `unit:build`, `unit:queue`, `unit:move`,
 `unit:attack`, `unit:attack_ground` and `unit:stop` are the orders.
 
 The package is a starting point for those calls. On Alkhest Quadrille,
-seeds 1 to 4, it does not beat the built-in player: four losses with the
-example on seat 1, side 0, and on seat 2, side 2, two losses and two
-matches that reach the tick limit. The two pairings below are seed 1.
+seeds 1 to 4, it does not beat the built-in player. On each seat it loses
+three matches and reaches the tick limit once (seed 2 on seat 1, seed 1
+on seat 2). The two pairings below are seed 1.
 Each was run twice, and the digest was the same both times.
 
 This match puts the example on seat 1, side 0, against the built-in
@@ -550,10 +553,10 @@ It exits 0. The built-in player is last standing:
 brain match: map Alkhest Quadrille seed 1 ticks 54000
 brain match: seat 1 home-levy 1.0 level levy side 0
 brain match: seat 2 built-in level hard side 1
-brain match: end tick 53156 winner seat 2 reason last-standing
-brain match: seat 1 units 0 built 0 lost 0 kills 0 metal 1 energy 0 metal-produced 0 energy-produced 0 instructions 3114946 status playing
-brain match: seat 2 units 55 built 0 lost 0 kills 0 metal 0 energy 0 metal-produced 0 energy-produced 0 instructions - status built-in
-brain match: digest 702c8f8b58b74beb
+brain match: end tick 51942 winner seat 2 reason last-standing
+brain match: seat 1 units 0 built 0 lost 0 kills 0 metal 1 energy 0 metal-produced 0 energy-produced 0 instructions 4857167 status playing
+brain match: seat 2 units 47 built 0 lost 0 kills 0 metal 0 energy 0 metal-produced 0 energy-produced 0 instructions - status built-in
+brain match: digest cad7ce21d57cb719
 ```
 
 The same folder on seat 2, side 2, against the built-in player on side
@@ -574,9 +577,9 @@ brain match: map Alkhest Quadrille seed 1 ticks 54000
 brain match: seat 1 built-in level hard side 1
 brain match: seat 2 home-levy 1.0 level levy side 2
 brain match: end tick 54000 winner none reason time
-brain match: seat 1 units 52 built 0 lost 0 kills 0 metal 0 energy 0 metal-produced 0 energy-produced 0 instructions - status built-in
-brain match: seat 2 units 1 built 0 lost 0 kills 0 metal 1118 energy 0 metal-produced 0 energy-produced 0 instructions 3807758 status playing
-brain match: digest 65f1806d1c79736b
+brain match: seat 1 units 37 built 0 lost 0 kills 0 metal 0 energy 0 metal-produced 0 energy-produced 0 instructions - status built-in
+brain match: seat 2 units 10 built 0 lost 0 kills 0 metal 0 energy 0 metal-produced 0 energy-produced 0 instructions 4070665 status playing
+brain match: digest 2672f8530d2056a8
 ```
 
 `status playing` means the script stayed inside its budget

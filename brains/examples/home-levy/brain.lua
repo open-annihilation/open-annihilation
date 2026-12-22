@@ -8,9 +8,9 @@
 -- two of those yards, then the income building. Each finished yard keeps
 -- replacing that fighter as soldiers die. A fighter walks toward a seen
 -- monarch, or else the nearest enemy this seat can see, and fires on that
--- ground inside its own weapon range. With nothing in sight it walks toward
--- the point opposite this monarch. Nothing here is a stored start or a
--- side's unit name.
+-- ground inside its own weapon range. With nothing in sight the fighters
+-- scout around the point opposite their monarch. Nothing here is a stored
+-- start or a side's unit name.
 
 local hooks = {}
 local barracks, soldier, income
@@ -407,7 +407,7 @@ local function order_move(unit, x, z)
     return unit:move({x = x, y = unit.y, z = z}) == true
 end
 
-local function bombard(unit, tick, target, tx, tz, hold)
+local function bombard(unit, tick, target, tx, tz, hold, spacing)
     local id = unit.slot
     if sent[id] ~= nil and tick - sent[id] < 60 then
         return
@@ -421,7 +421,15 @@ local function bombard(unit, tick, target, tx, tz, hold)
     local dz = tz - uz
     local dist = math.sqrt(dx * dx + dz * dz)
     local given = false
-    if dist <= hold and target ~= nil then
+    if target == nil then
+        -- The opposite point is a guess. Spread out over a three-by-three
+        -- grid and walk to each post so the far side comes into sight.
+        local x = tx + (id % 3 - 1) * spacing
+        local z = tz + (math.floor(id / 3) % 3 - 1) * spacing
+        x = math.max(64, math.min(game.map.world_width - 64, x))
+        z = math.max(64, math.min(game.map.world_height - 64, z))
+        given = order_move(unit, x, z)
+    elseif dist <= hold then
         -- Fire at the seen unit's ground so the soldier stays at weapon
         -- range. A chase order is only the fallback when that shot is refused.
         given = unit:attack_ground({x = tx, y = unit.y, z = tz}) == true
@@ -431,8 +439,6 @@ local function bombard(unit, tick, target, tx, tz, hold)
             end)
             given = attacked and result == true
         end
-    elseif dist <= hold then
-        given = unit:attack_ground({x = tx, y = unit.y, z = tz}) == true
     else
         local scale = (dist - hold) / dist
         local step_x = math.floor(ux + dx * scale)
@@ -492,6 +498,8 @@ function hooks.onTick(tick)
         aim_x, aim_z = far_corner(king)
     end
     local hold = hold_distance()
+    -- Alternate between a close search and a wider sweep every 600 ticks.
+    local spacing = hold * (1 + math.floor(tick / 600) % 2)
     local units = me:units()
     for index = 1, #units do
         local unit = units[index]
@@ -502,7 +510,7 @@ function hooks.onTick(tick)
                 tx = whole(target.x)
                 tz = whole(target.z)
             end
-            bombard(unit, tick, target, tx, tz, hold)
+            bombard(unit, tick, target, tx, tz, hold, spacing)
         end
     end
 end
