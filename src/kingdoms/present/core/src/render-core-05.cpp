@@ -4,7 +4,8 @@
 // Indexed drawing and polygon hit testing.
 
 #include "oa/kingdoms/present/core.hpp"
-#include "oa/present/drawing/lines.hpp"
+#include "oa/present/drawing/indexed.hpp"
+#include "oa/present/drawing/rings.hpp"
 #include "oa/present/drawing/point.hpp"
 #include "oa/kingdoms/present/palette.hpp"
 
@@ -15,21 +16,10 @@ namespace drawing = oa::present::drawing;
 namespace {
 
 constexpr std::string_view k_pending[] = {
-    "render_draw_lut_line",        // light table line
-    "render_remap_rect_lut",       // shade and light rows spaced by surface width
-    "render_stroke_rect",          // light table outline
-    "render_mask_clipped_rect",    // gray table remap
-    "render_checker_rect",         // phased checker clear
-    "render_stroke_circle",        // solid ring on a picture surface
-    "render_stroke_dashed_circle", // alternating ring segments
-    "render_set_text_colours",     // display foreground and background
-    "render_measure_line",         // glyph widths through the first line break
-    "render_draw_text",            // width limit and whole-string clip
+    "render_set_text_colours", // display foreground and background
+    "render_measure_line",     // glyph widths through the first line break
+    "render_draw_text",        // width limit and whole-string clip
 };
-
-drawing::Plane<uint8_t> plane_of(const PictureAccess& access, const PictureSurface& surface) {
-    return {access.pixels(surface), surface.pitch, surface.width, surface.height};
-}
 
 } // namespace
 
@@ -63,7 +53,7 @@ int32_t render_draw_clipped_line(
         return 0;
     }
     drawing::fill_line(
-        plane_of(access, surface),
+        drawing::plane_of(access, surface),
         drawing::every_row(),
         clipped.x1,
         clipped.y1,
@@ -85,18 +75,121 @@ int32_t render_fill_clipped_rect(
     if (!render_clip_rect(surface, clipped)) {
         return 0;
     }
-    drawing::fill_rect(plane_of(access, surface), clipped, static_cast<uint8_t>(colour));
+    drawing::fill_rect(drawing::plane_of(access, surface), clipped, static_cast<uint8_t>(colour));
     return 1;
 }
 
 int32_t render_stroke_rect_edges(
     const PictureAccess& access, PictureSurface& surface, const PictureRect& rect, uint32_t colour
 ) noexcept {
-    (void)render_draw_clipped_line(access, surface, {rect.x1, rect.y1, rect.x2, rect.y1}, colour);
-    (void)render_draw_clipped_line(access, surface, {rect.x2, rect.y1, rect.x2, rect.y2}, colour);
-    (void)render_draw_clipped_line(access, surface, {rect.x1, rect.y2, rect.x2, rect.y2}, colour);
-    (void)render_draw_clipped_line(access, surface, {rect.x1, rect.y1, rect.x1, rect.y2}, colour);
+    drawing::for_each_edge(rect, [&](int32_t x, int32_t y, int32_t u, int32_t v) {
+        (void)render_draw_clipped_line(access, surface, {x, y, u, v}, colour);
+    });
     return 1;
+}
+
+int32_t render_draw_lut_line(
+    const PictureAccess& access,
+    PictureSurface& surface,
+    PictureRect segment,
+    int32_t level,
+    const palette::Set& tables
+) noexcept {
+    return drawing::remap_clipped_line(surface.clip, segment, {tables.light, level}, [&] {
+        return drawing::plane_of(access, surface);
+    });
+}
+
+int32_t render_remap_rect_lut(
+    const PictureAccess& access,
+    PictureSurface& surface,
+    const PictureRect* rect,
+    int32_t level,
+    const palette::Set& tables,
+    PicturePoint display_extent,
+    std::span<const uint8_t, signed_index_prefix> prefix
+) noexcept {
+    PictureRect area = rect ? *rect : PictureRect{0, 0, display_extent.x, display_extent.y};
+    if (!render_clip_rect(surface, area))
+        return 1;
+    auto plane = drawing::plane_of(access, surface);
+    plane.pitch = plane.width;
+    return drawing::shade_rect(plane, area, level, tables.shade, tables.light, prefix);
+}
+
+int32_t render_stroke_rect(
+    const PictureAccess& access,
+    PictureSurface& surface,
+    const PictureRect& rect,
+    int32_t level,
+    const palette::Set& tables
+) noexcept {
+    drawing::for_each_edge(rect, [&](int32_t x, int32_t y, int32_t u, int32_t v) {
+        (void)render_draw_lut_line(access, surface, {x, y, u, v}, level, tables);
+    });
+    return 1;
+}
+
+int32_t render_mask_clipped_rect(
+    const PictureAccess& access,
+    PictureSurface& surface,
+    PictureRect rect,
+    const palette::Set& tables
+) noexcept {
+    if (!render_clip_rect(surface, rect))
+        return 0;
+    drawing::remap_rect(drawing::plane_of(access, surface), rect, tables.gray);
+    return 1;
+}
+
+int32_t render_checker_rect(
+    const PictureAccess& access,
+    PictureSurface& surface,
+    PictureRect rect,
+    int32_t phase,
+    size_t plane_bytes
+) noexcept {
+    if (!render_clip_rect(surface, rect))
+        return 0;
+    drawing::clear_checker(
+        drawing::plane_of(access, surface), rect, phase, static_cast<int64_t>(plane_bytes)
+    );
+    return 1;
+}
+
+void render_stroke_circle(
+    const PictureAccess& access,
+    PictureSurface& surface,
+    PicturePoint centre,
+    int32_t radius,
+    uint32_t colour
+) noexcept {
+    drawing::ring_chords(
+        centre.x, centre.y, radius, [&](int32_t x, int32_t y, int32_t u, int32_t v) {
+            (void)render_draw_clipped_line(access, surface, {x, y, u, v}, colour);
+        }
+    );
+}
+
+void render_stroke_dashed_circle(
+    const PictureAccess& access,
+    PictureSurface& surface,
+    PicturePoint centre,
+    int32_t radius,
+    uint32_t colour,
+    int32_t segments,
+    int32_t phase
+) noexcept {
+    drawing::dashed_ring_chords(
+        centre.x,
+        centre.y,
+        radius,
+        segments,
+        phase,
+        [&](int32_t x, int32_t y, int32_t u, int32_t v) {
+            (void)render_draw_clipped_line(access, surface, {x, y, u, v}, colour);
+        }
+    );
 }
 
 int32_t render_draw_other_lut_line(
@@ -107,19 +200,11 @@ int32_t render_draw_other_lut_line(
     const palette::Set& tables,
     const PictureAccess& access
 ) noexcept {
-    PictureRect segment{first.x, first.y, last.x, last.y};
-    if (!render_clip_line(surface, segment)) {
-        return 0;
-    }
-    drawing::remap_line(
-        plane_of(access, surface),
-        segment.x1,
-        segment.y1,
-        segment.x2,
-        segment.y2,
-        drawing::TableRow{tables.alpha, level}
+    return drawing::remap_clipped_line(
+        surface.clip, PictureRect{first.x, first.y, last.x, last.y}, {tables.alpha, level}, [&] {
+            return drawing::plane_of(access, surface);
+        }
     );
-    return 1;
 }
 
 uint32_t render_read_surface_pixel(

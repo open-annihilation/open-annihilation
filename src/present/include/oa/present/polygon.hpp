@@ -11,6 +11,7 @@
 // written when the stored depth is <= the interpolated depth's integer byte.
 
 #include "oa/present/surface.h"
+#include "oa/present/drawing/rings.hpp"
 #include "oa/present/drawing/polygon.hpp"
 
 #include <cstdint>
@@ -21,8 +22,8 @@ namespace oa::present {
 inline constexpr int32_t polygon_span_rows = 2048;
 
 // Angular step between range-ring vertices (1/32 turn in 16-bit angle units).
-inline constexpr int32_t range_ring_step = 0x800;
-inline constexpr int32_t full_turn = 0x10000;
+using drawing::range_ring_step;
+using drawing::full_turn;
 
 struct PolygonVertex {
     int32_t x{};

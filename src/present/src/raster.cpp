@@ -4,6 +4,8 @@
 #include "oa/present/raster.hpp"
 
 #include "oa/present/display.hpp"
+#include "drawing_access.hpp"
+#include "oa/present/drawing/display.hpp"
 #include "oa/present/drawing/lines.hpp"
 #include "oa/present/drawing/point.hpp"
 #include "oa/present/surface.hpp"
@@ -21,10 +23,6 @@ namespace oa::present {
 
 namespace {
 
-uint8_t* pixel_at(uint8_t* base, int32_t pitch, int32_t x, int32_t y) noexcept {
-    return base + static_cast<std::ptrdiff_t>(y) * pitch + x;
-}
-
 // Both horizontal edges of `inner` within `outer`, then both vertical ones.
 bool rect_inside(const Rect32& inner, const Rect32& outer) noexcept {
     return outer.x1 <= inner.x1 && inner.x1 <= outer.x2 && outer.x1 <= inner.x2 &&
@@ -33,7 +31,7 @@ bool rect_inside(const Rect32& inner, const Rect32& outer) noexcept {
 }
 
 drawing::Plane<uint8_t> plane_of(const Surface& surface) noexcept {
-    return {surface.pixels, surface.pitch, surface.width, surface.height};
+    return drawing::plane_of(game_drawing, surface);
 }
 
 drawing::Rows band_of(const Surface& surface) noexcept {
@@ -46,15 +44,6 @@ struct PenFrame {
     uint8_t* pixels{};
     int32_t pitch{};
 };
-
-// Rectangle edges in the game's draw order: top, right, bottom, left.
-template <typename Draw>
-void for_each_edge(const Rect32& r, Draw draw) {
-    draw(r.x1, r.y1, r.x2, r.y1);
-    draw(r.x2, r.y1, r.x2, r.y2);
-    draw(r.x1, r.y2, r.x2, r.y2);
-    draw(r.x1, r.y1, r.x1, r.y2);
-}
 
 } // namespace
 
@@ -162,22 +151,15 @@ int32_t light_clipped_line(
     if (display == nullptr || display->light_table == nullptr) {
         return 0;
     }
-    const uint8_t* table = display->light_table;
-    if (target != nullptr) {
-        if (clip_line_to_rect(*target, x0, y0, x1, y1) != 0) {
-            remap_line(*target, x0, y0, x1, y1, level, table);
-        }
-        return 1;
-    }
-    Surface locked{};
-    const int32_t ok = lock_display_surface(locked);
-    if (ok != 0) {
-        if (clip_line_to_rect(locked, x0, y0, x1, y1) != 0) {
-            remap_line(locked, x0, y0, x1, y1, level, table);
-        }
-        unlock_display_surface();
-    }
-    return ok;
+    drawing::with_target(game_drawing, display, target, [&](Surface& surface) {
+        drawing::remap_clipped_line(
+            surface.clip, Rect32{x0, y0, x1, y1}, {display->light_table, level}, [&] {
+                assert(!surface_banded(surface) && "remap_line does not honour a surface's band");
+                return plane_of(surface);
+            }
+        );
+    });
+    return 1;
 }
 
 int32_t draw_point(Surface* target, int32_t x, int32_t y, uint8_t color) noexcept {
@@ -227,21 +209,14 @@ bool fill_clipped_rect(Surface* target, const Rect32& rect, uint8_t color) noexc
 }
 
 int32_t light_rect_edges(Surface* target, const Rect32& rect, int32_t level) noexcept {
-    if (target != nullptr) {
-        for_each_edge(rect, [&](int32_t ax, int32_t ay, int32_t bx, int32_t by) {
-            light_clipped_line(target, ax, ay, bx, by, level);
+    int32_t result = 0;
+    drawing::with_target(game_drawing, display_context(), target, [&](Surface& surface) {
+        drawing::for_each_edge(rect, [&](int32_t ax, int32_t ay, int32_t bx, int32_t by) {
+            light_clipped_line(&surface, ax, ay, bx, by, level);
         });
-        return 0;
-    }
-    Surface locked{};
-    const int32_t ok = lock_display_surface(locked);
-    if (ok != 0) {
-        for_each_edge(rect, [&](int32_t ax, int32_t ay, int32_t bx, int32_t by) {
-            light_clipped_line(&locked, ax, ay, bx, by, level);
-        });
-        unlock_display_surface();
-    }
-    return ok;
+        result = target == nullptr ? 1 : 0;
+    });
+    return result;
 }
 
 int32_t shade_rect_level(Surface* target, Rect32* rect, int32_t level) noexcept {
@@ -249,48 +224,16 @@ int32_t shade_rect_level(Surface* target, Rect32* rect, int32_t level) noexcept 
     if (display == nullptr) {
         return 0;
     }
-    Surface locked{};
-    Surface* surface = target;
-    if (surface == nullptr) {
-        if (lock_display_surface(locked) == 0) {
-            return 0;
-        }
-        surface = &locked;
-    }
-    assert(!surface_banded(*surface) && "shade_rect_level does not honour a surface's band");
     Rect32 whole{0, 0, display->width, display->height};
-    if (rect == nullptr) {
-        rect = &whole;
-    }
+    Rect32& area = rect ? *rect : whole;
     int32_t result = 1;
-    if (clip_rect(*surface, *rect)) {
-        const uint8_t* table = nullptr;
-        int32_t row = level;
-        if (level < 0) {
-            row = std::max(level, shade_level_darkest) - shade_level_darkest;
-            table = display->shade_table;
-        } else {
-            row = std::min(level, light_level_brightest);
-            table = display->light_table;
-        }
-        if (table == nullptr) {
-            result = 0;
-        } else {
-            const uint8_t* lut = table + static_cast<ptrdiff_t>(row) * 0x100;
-            for (int32_t y = rect->y1; y <= rect->y2; ++y) {
-                uint8_t* p = pixel_at(surface->pixels, surface->pitch, rect->x1, y);
-                for (int32_t x = rect->x1; x <= rect->x2; ++x, ++p) {
-                    const int32_t index = static_cast<int8_t>(*p);
-                    if (row != 0 || index >= 0) {
-                        *p = lut[index];
-                    }
-                }
-            }
-        }
-    }
-    if (surface == &locked) {
-        unlock_display_surface();
-    }
+    drawing::with_target(game_drawing, display, target, [&](Surface& surface) {
+        assert(!surface_banded(surface) && "shade_rect_level does not honour a surface's band");
+        if (clip_rect(surface, area))
+            result = drawing::shade_rect(
+                plane_of(surface), area, level, display->shade_table, display->light_table, {}
+            );
+    });
     return result;
 }
 
@@ -303,7 +246,7 @@ int32_t draw_rect_outline(Surface* target, const Rect32& rect, uint8_t color) no
         }
         surface = &locked;
     }
-    for_each_edge(rect, [&](int32_t ax, int32_t ay, int32_t bx, int32_t by) {
+    drawing::for_each_edge(rect, [&](int32_t ax, int32_t ay, int32_t bx, int32_t by) {
         draw_clipped_line(surface, ax, ay, bx, by, color);
     });
     if (surface == &locked) {
@@ -317,70 +260,27 @@ int32_t gray_rect(Surface* target, const Rect32& rect) noexcept {
     if (display == nullptr || (display->flags & display_flag_gray_table) == 0) {
         return 0;
     }
-    Rect32 clipped = rect;
-    Surface locked{};
-    Surface* surface = target;
-    if (surface == nullptr) {
-        if (lock_display_surface(locked) == 0) {
-            return 0;
-        }
-        surface = &locked;
-    }
-    assert(!surface_banded(*surface) && "gray_rect does not honour a surface's band");
-    if (clip_rect(*surface, clipped)) {
-        remap_rows(
-            pixel_at(surface->pixels, surface->pitch, clipped.x1, clipped.y1),
-            surface->pitch,
-            clipped.x2 - clipped.x1 + 1,
-            clipped.y2 - clipped.y1 + 1,
-            display->gray_table
-        );
-    }
-    if (surface == &locked) {
-        unlock_display_surface();
-    }
+    drawing::with_target(game_drawing, display, target, [&](Surface& surface) {
+        assert(!surface_banded(surface) && "gray_rect does not honour a surface's band");
+        Rect32 clipped = rect;
+        if (clip_rect(surface, clipped))
+            drawing::remap_rect(plane_of(surface), clipped, display->gray_table);
+    });
     return 1;
 }
 
 int32_t clear_dithered_rect(Surface* target, const Rect32& rect, int32_t phase) noexcept {
-    Surface locked{};
-    Surface* surface = target;
-    if (surface == nullptr) {
-        if (lock_display_surface(locked) == 0) {
-            return 0;
-        }
-        surface = &locked;
-    }
-    assert(!surface_banded(*surface) && "clear_dithered_rect does not honour a surface's band");
-    Rect32 r = rect;
-    if (clip_rect(*surface, r)) {
-        const int32_t first_aligned = (r.x1 + 3) & ~3;
-        const int32_t end_aligned = (r.x2 + 3) & ~3;
-        const std::ptrdiff_t limit = static_cast<std::ptrdiff_t>(surface->pitch) * surface->height;
-        for (int32_t y = r.y1; y <= r.y2; ++y) {
-            const std::ptrdiff_t row = static_cast<std::ptrdiff_t>(surface->pitch) * y;
-            auto clear = [&](int32_t x) {
-                const std::ptrdiff_t at = row + x;
-                if (at >= 0 && at < limit) {
-                    surface->pixels[at] = 0;
-                }
-            };
-            for (int32_t x = r.x1 + ((r.x1 + y + phase) & 1); x < first_aligned; x += 2) {
-                clear(x);
-            }
-            const bool even_row = ((phase + y) & 1) == 0;
-            for (int32_t x = first_aligned; x < end_aligned; x += 2) {
-                clear(even_row ? x : x + 1);
-            }
-            for (int32_t x = even_row ? end_aligned : end_aligned + 1; x <= r.x2; x += 2) {
-                clear(x);
-            }
-        }
-    }
-    if (surface == &locked) {
-        unlock_display_surface();
-    }
-    return 1;
+    int32_t result = 0;
+    drawing::with_target(game_drawing, display_context(), target, [&](Surface& surface) {
+        assert(!surface_banded(surface) && "clear_dithered_rect does not honour a surface's band");
+        Rect32 clipped = rect;
+        if (clip_rect(surface, clipped))
+            drawing::clear_checker(
+                plane_of(surface), clipped, phase, int64_t(surface.pitch) * surface.height
+            );
+        result = 1;
+    });
+    return result;
 }
 
 void draw_font_text(

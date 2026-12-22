@@ -3,7 +3,6 @@
 
 #include "oa/present/polygon.hpp"
 
-#include "oa/base/game_math.hpp"
 #include "oa/present/display.hpp"
 #include "oa/present/raster.hpp"
 #include "oa/present/surface.hpp"
@@ -23,18 +22,7 @@ constexpr int32_t bound_high = -999999;
 constexpr unsigned fixed_shift = 16;
 constexpr int32_t shade_row_bytes = 256;
 
-// Table sine and cosine of a heading, scaled by a magnitude.
-int32_t scaled_sine(uint16_t angle, int32_t magnitude) noexcept {
-    return oa::base::game_math::sine_scaled(angle, magnitude);
-}
-
-int32_t scaled_cosine(uint16_t angle, int32_t magnitude) noexcept {
-    return oa::base::game_math::cosine_scaled(angle, magnitude);
-}
-
-int32_t wrap_add(int32_t a, int32_t b) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) + static_cast<uint32_t>(b));
-}
+using drawing::wrap_add;
 
 int32_t wrap_sub(int32_t a, int32_t b) noexcept {
     return static_cast<int32_t>(static_cast<uint32_t>(a) - static_cast<uint32_t>(b));
@@ -150,15 +138,9 @@ void plot_span_end(Sprite& target, int32_t x, int32_t y, int32_t depth, uint8_t 
 void draw_range_ring(
     Surface* target, int32_t cx, int32_t cy, int32_t radius, uint8_t color
 ) noexcept {
-    int32_t px = wrap_add(cx, radius);
-    int32_t py = cy;
-    for (int32_t angle = range_ring_step; angle <= full_turn; angle += range_ring_step) {
-        const int32_t x = wrap_add(scaled_cosine(static_cast<uint16_t>(angle), radius), cx);
-        const int32_t y = wrap_add(scaled_sine(static_cast<uint16_t>(angle), radius), cy);
-        draw_clipped_line(target, px, py, x, y, color);
-        px = x;
-        py = y;
-    }
+    drawing::ring_chords(cx, cy, radius, [&](int32_t x, int32_t y, int32_t u, int32_t v) {
+        draw_clipped_line(target, x, y, u, v, color);
+    });
 }
 
 void draw_dashed_range_ring(
@@ -172,18 +154,11 @@ void draw_dashed_range_ring(
 ) noexcept {
     if (segments <= 0)
         return;
-    const int32_t step = full_turn / segments;
-    int32_t px = wrap_add(cx, radius);
-    int32_t py = cy;
-    for (int32_t angle = step; angle <= full_turn; angle += step) {
-        const int32_t x = wrap_add(scaled_cosine(static_cast<uint16_t>(angle), radius), cx);
-        const int32_t y = wrap_add(scaled_sine(static_cast<uint16_t>(angle), radius), cy);
-        if ((phase & 1) != 0)
-            draw_clipped_line(target, px, py, x, y, color);
-        phase = wrap_add(phase, 1);
-        px = x;
-        py = y;
-    }
+    drawing::dashed_ring_chords(
+        cx, cy, radius, segments, phase, [&](int32_t x, int32_t y, int32_t u, int32_t v) {
+            draw_clipped_line(target, x, y, u, v, color);
+        }
+    );
 }
 
 int32_t fill_polygon(

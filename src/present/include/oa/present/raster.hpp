@@ -8,6 +8,7 @@
 // given a null target, draw on the locked display surface.
 
 #include "oa/present/surface.h"
+#include "oa/present/drawing/indexed.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -231,8 +232,8 @@ int32_t light_rect_edges(Surface* target, const Rect32& rect, int32_t level) noe
 
 // shade_rect_level levels: negative levels select display shade table rows,
 // the others display light table rows.
-inline constexpr int32_t shade_level_darkest = -0x20;
-inline constexpr int32_t light_level_brightest = 0x1F;
+using drawing::shade_level_darkest;
+using drawing::light_level_brightest;
 
 /// Remaps a clipped rectangle through one row of the display shade or light table.
 ///

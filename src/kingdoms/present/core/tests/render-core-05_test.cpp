@@ -2,9 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Indexed samples, strict polygon edges and the drawing requests of open paths,
-// blend lines and XOR rectangles.
+// table lines, rectangles and circles.
 #include "oa/kingdoms/present/core.hpp"
 #include "oa/kingdoms/present/palette.hpp"
+#include "oa/present/drawing/indexed.hpp"
+#include "oa/present/drawing/rings.hpp"
 #include "oa/test/check.hpp"
 
 #include <algorithm>
@@ -1751,14 +1753,1927 @@ void check_dots() {
     }
 }
 
+// Reference cases, generated: set ttwqjpzkzq, 7 cases. Do not edit by hand.
+enum LightPathBuffer : int8_t {
+    light_path_surface,
+    light_path_out,
+    light_path_display,
+    light_path_light
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct LightPathRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct LightPathCase {
+    const char* name{};
+    LightPathRef surface_arg{};
+    int32_t x{};
+    int32_t y{};
+    int32_t end_x{};
+    int32_t end_y{};
+    int32_t level{};
+    int32_t surface_width{};
+    int32_t surface_height{};
+    int32_t surface_pitch{};
+    LightPathRef surface_pixels{};
+    int32_t surface_clip_x1{};
+    int32_t surface_clip_y1{};
+    int32_t surface_clip_x2{};
+    int32_t surface_clip_y2{};
+    LightPathRef display_light{};
+    int32_t result{};
+    /// Index into light_path_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into light_path_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr LightPathCase light_path_cases[] = {
+    {"across", {light_path_surface, 0}, 9, 2, -2, 2, 3, 8, 6, 12, {light_path_out, 0}, 1, 1, 6,
+     4,        {light_path_light, 128}, 1, 0, 6,  0, 1},
+    {"vertical", {light_path_surface, 0}, 2, 5, 2, 0, 1, 8, 6, 12, {light_path_out, 0}, 1, 1, 6,
+     4,          {light_path_light, 128}, 1, 6, 4, 1, 1},
+    {"shallow", {light_path_surface, 0}, 1, 1,  6, 3, 2, 8, 6, 12, {light_path_out, 0}, 1, 1, 6,
+     4,         {light_path_light, 128}, 1, 10, 3, 2, 1},
+    {"steep", {light_path_surface, 0}, 5, 1,  4, 4, 2, 8, 6, 12, {light_path_out, 0}, 1, 1, 6,
+     4,       {light_path_light, 128}, 1, 13, 4, 3, 1},
+    {"up", {light_path_surface, 0}, 1, 4,  4, 1, 0, 8, 6, 12, {light_path_out, 0}, 1, 1, 6,
+     4,    {light_path_light, 128}, 1, 17, 4, 4, 1},
+    {"point", {light_path_surface, 0}, 3, 2,  3, 2, 31, 8, 6, 12, {light_path_out, 0}, 1, 1, 6,
+     4,       {light_path_light, 128}, 1, 21, 1, 5, 1},
+    {"away", {light_path_surface, 0}, 0, 5,  0, 0, 2, 8, 6, 12, {light_path_out, 0}, 1, 1, 6,
+     4,      {light_path_light, 128}, 0, 22, 0, 6, 1},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct LightPathChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr LightPathChange light_path_changes[] = {
+    {light_path_out, 25, 0x5f}, {light_path_out, 26, 0x3c}, {light_path_out, 27, 0x19},
+    {light_path_out, 28, 0xf6}, {light_path_out, 29, 0xc0}, {light_path_out, 30, 0x9d},
+    {light_path_out, 10, 0x46}, {light_path_out, 22, 0xa2}, {light_path_out, 34, 0xeb},
+    {light_path_out, 46, 0x47}, {light_path_out, 13, 0x3a}, {light_path_out, 25, 0xd3},
+    {light_path_out, 37, 0x92}, {light_path_out, 14, 0xba}, {light_path_out, 27, 0x06},
+    {light_path_out, 39, 0x62}, {light_path_out, 52, 0x9b}, {light_path_out, 13, 0xca},
+    {light_path_out, 25, 0x26}, {light_path_out, 37, 0x82}, {light_path_out, 49, 0xcb},
+    {light_path_out, 19, 0x32},
+};
+
+enum LightPathCalled : uint8_t { light_path_calls_palette };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct LightPathCall {
+    LightPathCalled called{};
+    uint8_t argument_count{};
+    LightPathRef arguments[1]{};
+    LightPathRef result{};
+};
+
+inline constexpr LightPathCall light_path_calls[] = {
+    {light_path_calls_palette, 0, {}, {light_path_display, 0}},
+    {light_path_calls_palette, 0, {}, {light_path_display, 0}},
+    {light_path_calls_palette, 0, {}, {light_path_display, 0}},
+    {light_path_calls_palette, 0, {}, {light_path_display, 0}},
+    {light_path_calls_palette, 0, {}, {light_path_display, 0}},
+    {light_path_calls_palette, 0, {}, {light_path_display, 0}},
+    {light_path_calls_palette, 0, {}, {light_path_display, 0}},
+};
+// End of reference cases ttwqjpzkzq.
+
+// Reference cases, generated: set qwktmmyvxv, 10 cases. Do not edit by hand.
+enum ToneBuffer : int8_t {
+    tone_surface,
+    tone_out,
+    tone_area,
+    tone_display,
+    tone_shade,
+    tone_light
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct ToneRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct ToneCase {
+    const char* name{};
+    ToneRef surface_arg{};
+    ToneRef area_arg{};
+    int32_t level{};
+    int32_t surface_width{};
+    int32_t surface_height{};
+    int32_t surface_pitch{};
+    ToneRef surface_pixels{};
+    int32_t surface_clip_x1{};
+    int32_t surface_clip_y1{};
+    int32_t surface_clip_x2{};
+    int32_t surface_clip_y2{};
+    int32_t area_x1{};
+    int32_t area_y1{};
+    int32_t area_x2{};
+    int32_t area_y2{};
+    ToneRef display_shade{};
+    ToneRef display_light{};
+    int32_t display_width{};
+    int32_t display_height{};
+    int32_t result{};
+    /// Index into tone_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into tone_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr ToneCase tone_cases[] = {
+    {"all sides",
+     {tone_surface, 0},
+     {tone_area, 0},
+     -33,
+     8,
+     6,
+     12,
+     {tone_out, 0},
+     1,
+     1,
+     6,
+     4,
+     -4,
+     -3,
+     9,
+     8,
+     {tone_shade, 128},
+     {tone_light, 128},
+     4,
+     3,
+     1,
+     0,
+     24,
+     0,
+     1},
+    {"darkest",
+     {tone_surface, 0},
+     {tone_area, 0},
+     -32,
+     8,
+     6,
+     12,
+     {tone_out, 0},
+     1,
+     1,
+     6,
+     4,
+     2,
+     1,
+     5,
+     4,
+     {tone_shade, 128},
+     {tone_light, 128},
+     4,
+     3,
+     1,
+     24,
+     16,
+     1,
+     1},
+    {"shade",
+     {tone_surface, 0},
+     {tone_area, 0},
+     -31,
+     8,
+     6,
+     12,
+     {tone_out, 0},
+     1,
+     1,
+     6,
+     4,
+     2,
+     1,
+     5,
+     4,
+     {tone_shade, 128},
+     {tone_light, 128},
+     4,
+     3,
+     1,
+     40,
+     16,
+     2,
+     1},
+    {"last shade",
+     {tone_surface, 0},
+     {tone_area, 0},
+     -1,
+     8,
+     6,
+     12,
+     {tone_out, 0},
+     1,
+     1,
+     6,
+     4,
+     2,
+     1,
+     5,
+     4,
+     {tone_shade, 128},
+     {tone_light, 128},
+     4,
+     3,
+     1,
+     56,
+     16,
+     3,
+     1},
+    {"light",
+     {tone_surface, 0},
+     {tone_area, 0},
+     0,
+     8,
+     6,
+     12,
+     {tone_out, 0},
+     1,
+     1,
+     6,
+     4,
+     2,
+     1,
+     5,
+     4,
+     {tone_shade, 128},
+     {tone_light, 128},
+     4,
+     3,
+     1,
+     72,
+     16,
+     4,
+     1},
+    {"brightest",
+     {tone_surface, 0},
+     {tone_area, 0},
+     31,
+     8,
+     6,
+     12,
+     {tone_out, 0},
+     1,
+     1,
+     6,
+     4,
+     2,
+     1,
+     5,
+     4,
+     {tone_shade, 128},
+     {tone_light, 128},
+     4,
+     3,
+     1,
+     88,
+     16,
+     5,
+     1},
+    {"above",
+     {tone_surface, 0},
+     {tone_area, 0},
+     32,
+     8,
+     6,
+     12,
+     {tone_out, 0},
+     1,
+     1,
+     6,
+     4,
+     2,
+     1,
+     5,
+     4,
+     {tone_shade, 128},
+     {tone_light, 128},
+     4,
+     3,
+     1,
+     104,
+     16,
+     6,
+     1},
+    {"display",
+     {tone_surface, 0},
+     {-1, 0},
+     2,
+     8,
+     6,
+     12,
+     {tone_out, 0},
+     1,
+     1,
+     6,
+     4,
+     0,
+     0,
+     0,
+     0,
+     {tone_shade, 128},
+     {tone_light, 128},
+     4,
+     3,
+     1,
+     120,
+     12,
+     7,
+     1},
+    {"outside missing",
+     {tone_surface, 0},
+     {tone_area, 0},
+     0,
+     8,
+     6,
+     12,
+     {tone_out, 0},
+     1,
+     1,
+     6,
+     4,
+     8,
+     1,
+     10,
+     3,
+     {tone_shade, 128},
+     {-1, 0},
+     4,
+     3,
+     1,
+     132,
+     0,
+     8,
+     1},
+    {"missing",
+     {tone_surface, 0},
+     {tone_area, 0},
+     0,
+     8,
+     6,
+     12,
+     {tone_out, 0},
+     1,
+     1,
+     6,
+     4,
+     2,
+     1,
+     5,
+     4,
+     {tone_shade, 128},
+     {-1, 0},
+     4,
+     3,
+     0,
+     132,
+     0,
+     9,
+     1},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct ToneChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr ToneChange tone_changes[] = {
+    {tone_out, 9, 0xf9},  {tone_out, 10, 0xd6}, {tone_out, 11, 0xb3}, {tone_out, 12, 0x90},
+    {tone_out, 13, 0x6d}, {tone_out, 14, 0x4a}, {tone_out, 17, 0xe1}, {tone_out, 18, 0xbe},
+    {tone_out, 19, 0x9b}, {tone_out, 20, 0x78}, {tone_out, 21, 0x55}, {tone_out, 22, 0x32},
+    {tone_out, 25, 0xc9}, {tone_out, 26, 0xa6}, {tone_out, 27, 0x83}, {tone_out, 28, 0x60},
+    {tone_out, 29, 0x3d}, {tone_out, 30, 0x1a}, {tone_out, 33, 0xb1}, {tone_out, 34, 0x8e},
+    {tone_out, 35, 0x6b}, {tone_out, 36, 0x48}, {tone_out, 37, 0x25}, {tone_out, 38, 0x02},
+    {tone_out, 10, 0xd6}, {tone_out, 11, 0xb3}, {tone_out, 12, 0x90}, {tone_out, 13, 0x6d},
+    {tone_out, 18, 0xbe}, {tone_out, 19, 0x9b}, {tone_out, 20, 0x78}, {tone_out, 21, 0x55},
+    {tone_out, 26, 0xa6}, {tone_out, 27, 0x83}, {tone_out, 28, 0x60}, {tone_out, 29, 0x3d},
+    {tone_out, 34, 0x8e}, {tone_out, 35, 0x6b}, {tone_out, 36, 0x48}, {tone_out, 37, 0x25},
+    {tone_out, 10, 0xe9}, {tone_out, 11, 0xc6}, {tone_out, 12, 0xa3}, {tone_out, 13, 0x80},
+    {tone_out, 18, 0xd1}, {tone_out, 19, 0xae}, {tone_out, 20, 0x8b}, {tone_out, 21, 0x68},
+    {tone_out, 26, 0xb9}, {tone_out, 27, 0x96}, {tone_out, 28, 0x73}, {tone_out, 29, 0x50},
+    {tone_out, 34, 0xa1}, {tone_out, 35, 0x7e}, {tone_out, 36, 0x5b}, {tone_out, 37, 0x38},
+    {tone_out, 10, 0x23}, {tone_out, 11, 0x00}, {tone_out, 12, 0xdd}, {tone_out, 13, 0xba},
+    {tone_out, 18, 0x0b}, {tone_out, 19, 0xe8}, {tone_out, 20, 0xc5}, {tone_out, 21, 0xa2},
+    {tone_out, 26, 0xf3}, {tone_out, 27, 0xd0}, {tone_out, 28, 0xad}, {tone_out, 29, 0x8a},
+    {tone_out, 34, 0xdb}, {tone_out, 35, 0xb8}, {tone_out, 36, 0x95}, {tone_out, 37, 0x72},
+    {tone_out, 10, 0x20}, {tone_out, 11, 0xfd}, {tone_out, 12, 0xda}, {tone_out, 13, 0xb7},
+    {tone_out, 18, 0x08}, {tone_out, 19, 0xe5}, {tone_out, 20, 0xc2}, {tone_out, 21, 0x9f},
+    {tone_out, 26, 0xf0}, {tone_out, 27, 0xcd}, {tone_out, 28, 0xaa}, {tone_out, 29, 0x87},
+    {tone_out, 34, 0xd8}, {tone_out, 35, 0xb5}, {tone_out, 36, 0x92}, {tone_out, 37, 0x6f},
+    {tone_out, 10, 0x6d}, {tone_out, 11, 0x4a}, {tone_out, 12, 0x27}, {tone_out, 13, 0x04},
+    {tone_out, 18, 0x55}, {tone_out, 19, 0x32}, {tone_out, 20, 0x0f}, {tone_out, 21, 0xec},
+    {tone_out, 26, 0x3d}, {tone_out, 27, 0x1a}, {tone_out, 28, 0xf7}, {tone_out, 29, 0xd4},
+    {tone_out, 34, 0x25}, {tone_out, 35, 0x02}, {tone_out, 36, 0xdf}, {tone_out, 37, 0xbc},
+    {tone_out, 10, 0x6d}, {tone_out, 11, 0x4a}, {tone_out, 12, 0x27}, {tone_out, 13, 0x04},
+    {tone_out, 18, 0x55}, {tone_out, 19, 0x32}, {tone_out, 20, 0x0f}, {tone_out, 21, 0xec},
+    {tone_out, 26, 0x3d}, {tone_out, 27, 0x1a}, {tone_out, 28, 0xf7}, {tone_out, 29, 0xd4},
+    {tone_out, 34, 0x25}, {tone_out, 35, 0x02}, {tone_out, 36, 0xdf}, {tone_out, 37, 0xbc},
+    {tone_out, 9, 0x69},  {tone_out, 10, 0x46}, {tone_out, 11, 0x23}, {tone_out, 12, 0x00},
+    {tone_out, 17, 0x51}, {tone_out, 18, 0x2e}, {tone_out, 19, 0x0b}, {tone_out, 20, 0xe8},
+    {tone_out, 25, 0x39}, {tone_out, 26, 0x16}, {tone_out, 27, 0xf3}, {tone_out, 28, 0xd0},
+};
+
+enum ToneCalled : uint8_t { tone_calls_palette };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct ToneCall {
+    ToneCalled called{};
+    uint8_t argument_count{};
+    ToneRef arguments[1]{};
+    ToneRef result{};
+};
+
+inline constexpr ToneCall tone_calls[] = {
+    {tone_calls_palette, 0, {}, {tone_display, 0}},
+    {tone_calls_palette, 0, {}, {tone_display, 0}},
+    {tone_calls_palette, 0, {}, {tone_display, 0}},
+    {tone_calls_palette, 0, {}, {tone_display, 0}},
+    {tone_calls_palette, 0, {}, {tone_display, 0}},
+    {tone_calls_palette, 0, {}, {tone_display, 0}},
+    {tone_calls_palette, 0, {}, {tone_display, 0}},
+    {tone_calls_palette, 0, {}, {tone_display, 0}},
+    {tone_calls_palette, 0, {}, {tone_display, 0}},
+    {tone_calls_palette, 0, {}, {tone_display, 0}},
+};
+// End of reference cases qwktmmyvxv.
+
+// Reference cases, generated: set tmjkvwmmrx, 4 cases. Do not edit by hand.
+enum LightBoxBuffer : int8_t {
+    light_box_surface,
+    light_box_out,
+    light_box_area,
+    light_box_display,
+    light_box_light
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct LightBoxRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct LightBoxCase {
+    const char* name{};
+    LightBoxRef surface_arg{};
+    LightBoxRef area_arg{};
+    int32_t level{};
+    int32_t surface_width{};
+    int32_t surface_height{};
+    int32_t surface_pitch{};
+    LightBoxRef surface_pixels{};
+    int32_t surface_clip_x1{};
+    int32_t surface_clip_y1{};
+    int32_t surface_clip_x2{};
+    int32_t surface_clip_y2{};
+    int32_t area_x1{};
+    int32_t area_y1{};
+    int32_t area_x2{};
+    int32_t area_y2{};
+    LightBoxRef display_light{};
+    LightBoxRef active{};
+    int32_t result{};
+    /// Index into light_box_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+
+inline constexpr LightBoxCase light_box_cases[] = {
+    {"corners",
+     {light_box_surface, 0},
+     {light_box_area, 0},
+     1,
+     8,
+     6,
+     12,
+     {light_box_out, 0},
+     1,
+     1,
+     6,
+     4,
+     2,
+     1,
+     5,
+     4,
+     {light_box_light, 128},
+     {light_box_display, 0},
+     1,
+     0,
+     16},
+    {"clipped",
+     {light_box_surface, 0},
+     {light_box_area, 0},
+     3,
+     8,
+     6,
+     12,
+     {light_box_out, 0},
+     1,
+     1,
+     6,
+     4,
+     0,
+     2,
+     5,
+     6,
+     {light_box_light, 128},
+     {light_box_display, 0},
+     1,
+     16,
+     8},
+    {"away",
+     {light_box_surface, 0},
+     {light_box_area, 0},
+     2,
+     8,
+     6,
+     12,
+     {light_box_out, 0},
+     1,
+     1,
+     6,
+     4,
+     8,
+     1,
+     10,
+     3,
+     {light_box_light, 128},
+     {light_box_display, 0},
+     1,
+     24,
+     0},
+    {"point",
+     {light_box_surface, 0},
+     {light_box_area, 0},
+     0,
+     8,
+     6,
+     12,
+     {light_box_out, 0},
+     1,
+     1,
+     6,
+     4,
+     3,
+     2,
+     3,
+     2,
+     {light_box_light, 128},
+     {light_box_display, 0},
+     1,
+     24,
+     1},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct LightBoxChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr LightBoxChange light_box_changes[] = {
+    {light_box_out, 10, 0x46}, {light_box_out, 13, 0xdd}, {light_box_out, 14, 0xa7},
+    {light_box_out, 15, 0x84}, {light_box_out, 16, 0x61}, {light_box_out, 17, 0x3e},
+    {light_box_out, 22, 0xa2}, {light_box_out, 25, 0x39}, {light_box_out, 34, 0xeb},
+    {light_box_out, 37, 0x95}, {light_box_out, 46, 0x47}, {light_box_out, 49, 0xde},
+    {light_box_out, 50, 0xbb}, {light_box_out, 51, 0xab}, {light_box_out, 52, 0x88},
+    {light_box_out, 53, 0x65}, {light_box_out, 21, 0xeb}, {light_box_out, 25, 0x5f},
+    {light_box_out, 26, 0x3c}, {light_box_out, 27, 0x19}, {light_box_out, 28, 0xf6},
+    {light_box_out, 29, 0xc0}, {light_box_out, 33, 0x34}, {light_box_out, 45, 0x90},
+    {light_box_out, 19, 0x45},
+};
+// End of reference cases tmjkvwmmrx.
+
+// Reference cases, generated: set yrghmmmwkt, 3 cases. Do not edit by hand.
+enum GrayBoxBuffer : int8_t {
+    gray_box_surface,
+    gray_box_out,
+    gray_box_area,
+    gray_box_display,
+    gray_box_gray
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct GrayBoxRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct GrayBoxCase {
+    const char* name{};
+    GrayBoxRef surface_arg{};
+    GrayBoxRef area_arg{};
+    int32_t surface_width{};
+    int32_t surface_height{};
+    int32_t surface_pitch{};
+    GrayBoxRef surface_pixels{};
+    int32_t surface_clip_x1{};
+    int32_t surface_clip_y1{};
+    int32_t surface_clip_x2{};
+    int32_t surface_clip_y2{};
+    int32_t area_x1{};
+    int32_t area_y1{};
+    int32_t area_x2{};
+    int32_t area_y2{};
+    GrayBoxRef display_gray{};
+    int32_t result{};
+    /// Index into gray_box_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into gray_box_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr GrayBoxCase gray_box_cases[] = {
+    {"all sides",
+     {gray_box_surface, 0},
+     {gray_box_area, 0},
+     8,
+     6,
+     12,
+     {gray_box_out, 0},
+     1,
+     1,
+     6,
+     4,
+     -4,
+     -3,
+     9,
+     8,
+     {gray_box_gray, 0},
+     1,
+     0,
+     24,
+     0,
+     1},
+    {"aligned gray",
+     {gray_box_surface, 0},
+     {gray_box_area, 0},
+     8,
+     6,
+     12,
+     {gray_box_out, 0},
+     0,
+     1,
+     7,
+     4,
+     0,
+     1,
+     7,
+     3,
+     {gray_box_gray, 0},
+     1,
+     24,
+     24,
+     1,
+     1},
+    {"away",
+     {gray_box_surface, 0},
+     {gray_box_area, 0},
+     8,
+     6,
+     12,
+     {gray_box_out, 0},
+     1,
+     1,
+     6,
+     4,
+     8,
+     1,
+     10,
+     3,
+     {gray_box_gray, 0},
+     0,
+     48,
+     0,
+     2,
+     1},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct GrayBoxChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr GrayBoxChange gray_box_changes[] = {
+    {gray_box_out, 13, 0x8d}, {gray_box_out, 14, 0x6a}, {gray_box_out, 15, 0x47},
+    {gray_box_out, 16, 0x24}, {gray_box_out, 17, 0x01}, {gray_box_out, 18, 0xde},
+    {gray_box_out, 25, 0xe9}, {gray_box_out, 26, 0xc6}, {gray_box_out, 27, 0xa3},
+    {gray_box_out, 28, 0x80}, {gray_box_out, 29, 0x5d}, {gray_box_out, 30, 0x3a},
+    {gray_box_out, 37, 0x45}, {gray_box_out, 38, 0x22}, {gray_box_out, 39, 0xff},
+    {gray_box_out, 40, 0xdc}, {gray_box_out, 41, 0xb9}, {gray_box_out, 42, 0x96},
+    {gray_box_out, 49, 0xa1}, {gray_box_out, 50, 0x7e}, {gray_box_out, 51, 0x5b},
+    {gray_box_out, 52, 0x38}, {gray_box_out, 53, 0x15}, {gray_box_out, 54, 0xf2},
+    {gray_box_out, 12, 0xb0}, {gray_box_out, 13, 0x8d}, {gray_box_out, 14, 0x6a},
+    {gray_box_out, 15, 0x47}, {gray_box_out, 16, 0x24}, {gray_box_out, 17, 0x01},
+    {gray_box_out, 18, 0xde}, {gray_box_out, 19, 0xbb}, {gray_box_out, 24, 0x0c},
+    {gray_box_out, 25, 0xe9}, {gray_box_out, 26, 0xc6}, {gray_box_out, 27, 0xa3},
+    {gray_box_out, 28, 0x80}, {gray_box_out, 29, 0x5d}, {gray_box_out, 30, 0x3a},
+    {gray_box_out, 31, 0x17}, {gray_box_out, 36, 0x68}, {gray_box_out, 37, 0x45},
+    {gray_box_out, 38, 0x22}, {gray_box_out, 39, 0xff}, {gray_box_out, 40, 0xdc},
+    {gray_box_out, 41, 0xb9}, {gray_box_out, 42, 0x96}, {gray_box_out, 43, 0x73},
+};
+
+enum GrayBoxCalled : uint8_t { gray_box_calls_palette };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct GrayBoxCall {
+    GrayBoxCalled called{};
+    uint8_t argument_count{};
+    GrayBoxRef arguments[1]{};
+    GrayBoxRef result{};
+};
+
+inline constexpr GrayBoxCall gray_box_calls[] = {
+    {gray_box_calls_palette, 0, {}, {gray_box_display, 0}},
+    {gray_box_calls_palette, 0, {}, {gray_box_display, 0}},
+    {gray_box_calls_palette, 0, {}, {gray_box_display, 0}},
+};
+// End of reference cases yrghmmmwkt.
+
+// Reference cases, generated: set pgwzyqxjwr, 6 cases. Do not edit by hand.
+enum CheckerBuffer : int8_t { checker_surface, checker_out, checker_area };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct CheckerRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct CheckerCase {
+    const char* name{};
+    CheckerRef surface_arg{};
+    CheckerRef area_arg{};
+    int32_t phase{};
+    int32_t surface_width{};
+    int32_t surface_height{};
+    int32_t surface_pitch{};
+    CheckerRef surface_pixels{};
+    int32_t surface_clip_x1{};
+    int32_t surface_clip_y1{};
+    int32_t surface_clip_x2{};
+    int32_t surface_clip_y2{};
+    int32_t area_x1{};
+    int32_t area_y1{};
+    int32_t area_x2{};
+    int32_t area_y2{};
+    int32_t result{};
+    /// Index into checker_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+
+inline constexpr CheckerCase checker_cases[] = {
+    {"all sides",
+     {checker_surface, 0},
+     {checker_area, 0},
+     0,
+     8,
+     6,
+     12,
+     {checker_out, 0},
+     1,
+     1,
+     6,
+     4,
+     -4,
+     -3,
+     9,
+     8,
+     1,
+     0,
+     14},
+    {"odd",
+     {checker_surface, 0},
+     {checker_area, 0},
+     1,
+     8,
+     6,
+     12,
+     {checker_out, 0},
+     1,
+     1,
+     6,
+     4,
+     2,
+     1,
+     5,
+     4,
+     1,
+     14,
+     12},
+    {"narrow",
+     {checker_surface, 0},
+     {checker_area, 0},
+     0,
+     8,
+     6,
+     12,
+     {checker_out, 0},
+     1,
+     1,
+     6,
+     4,
+     1,
+     1,
+     1,
+     1,
+     1,
+     26,
+     2},
+    {"end aligned",
+     {checker_surface, 0},
+     {checker_area, 0},
+     2147483647,
+     8,
+     6,
+     12,
+     {checker_out, 0},
+     1,
+     1,
+     6,
+     4,
+     3,
+     1,
+     4,
+     2,
+     1,
+     28,
+     2},
+    {"away",
+     {checker_surface, 0},
+     {checker_area, 0},
+     0,
+     8,
+     6,
+     12,
+     {checker_out, 0},
+     1,
+     1,
+     6,
+     4,
+     8,
+     1,
+     10,
+     3,
+     0,
+     30,
+     0},
+    {"last row padded",
+     {checker_surface, 0},
+     {checker_area, 0},
+     1,
+     6,
+     6,
+     6,
+     {checker_out, 0},
+     1,
+     1,
+     5,
+     5,
+     1,
+     5,
+     5,
+     5,
+     1,
+     30,
+     3},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct CheckerChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr CheckerChange checker_changes[] = {
+    {checker_out, 13, 0x00}, {checker_out, 15, 0x00}, {checker_out, 17, 0x00},
+    {checker_out, 19, 0x00}, {checker_out, 26, 0x00}, {checker_out, 28, 0x00},
+    {checker_out, 30, 0x00}, {checker_out, 37, 0x00}, {checker_out, 39, 0x00},
+    {checker_out, 41, 0x00}, {checker_out, 43, 0x00}, {checker_out, 50, 0x00},
+    {checker_out, 52, 0x00}, {checker_out, 54, 0x00}, {checker_out, 14, 0x00},
+    {checker_out, 16, 0x00}, {checker_out, 18, 0x00}, {checker_out, 27, 0x00},
+    {checker_out, 29, 0x00}, {checker_out, 31, 0x00}, {checker_out, 38, 0x00},
+    {checker_out, 40, 0x00}, {checker_out, 42, 0x00}, {checker_out, 51, 0x00},
+    {checker_out, 53, 0x00}, {checker_out, 55, 0x00}, {checker_out, 13, 0x00},
+    {checker_out, 15, 0x00}, {checker_out, 16, 0x00}, {checker_out, 27, 0x00},
+    {checker_out, 32, 0x00}, {checker_out, 34, 0x00}, {checker_out, 36, 0x00},
+};
+// End of reference cases pgwzyqxjwr.
+
+// Reference cases, generated: set vzrxzpnmjq, 1 case. Do not edit by hand.
+enum CheckerClipBuffer : int8_t { checker_clip_surface, checker_clip_out, checker_clip_area };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct CheckerClipRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct CheckerClipCase {
+    const char* name{};
+    CheckerClipRef surface_arg{};
+    CheckerClipRef area_arg{};
+    int32_t phase{};
+    int32_t surface_width{};
+    int32_t surface_height{};
+    int32_t surface_pitch{};
+    CheckerClipRef surface_pixels{};
+    int32_t surface_clip_x1{};
+    int32_t surface_clip_y1{};
+    int32_t surface_clip_x2{};
+    int32_t surface_clip_y2{};
+    int32_t area_x1{};
+    int32_t area_y1{};
+    int32_t area_x2{};
+    int32_t area_y2{};
+    int32_t result{};
+    /// Index into checker_clip_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into checker_clip_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr CheckerClipCase checker_clip_cases[] = {
+    {"narrow",
+     {checker_clip_surface, 0},
+     {checker_clip_area, 0},
+     0,
+     8,
+     6,
+     12,
+     {checker_clip_out, 0},
+     1,
+     1,
+     6,
+     4,
+     1,
+     1,
+     1,
+     1,
+     1,
+     0,
+     2,
+     0,
+     1},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct CheckerClipChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr CheckerClipChange checker_clip_changes[] = {
+    {checker_clip_out, 13, 0x00},
+    {checker_clip_out, 15, 0x00},
+};
+
+enum CheckerClipCalled : uint8_t { checker_clip_calls_clip };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct CheckerClipCall {
+    CheckerClipCalled called{};
+    uint8_t argument_count{};
+    CheckerClipRef arguments[2]{};
+    CheckerClipRef result{};
+};
+
+inline constexpr CheckerClipCall checker_clip_calls[] = {
+    {checker_clip_calls_clip, 2, {{checker_clip_surface, 0}, {-2, 0}}, {-1, 1}},
+};
+// End of reference cases vzrxzpnmjq.
+
+// Reference cases, generated: set zkmvmkrzws, 4 cases. Do not edit by hand.
+enum SolidRingBuffer : int8_t { solid_ring_surface, solid_ring_out };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SolidRingRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct SolidRingCase {
+    const char* name{};
+    SolidRingRef surface_arg{};
+    int32_t x{};
+    int32_t y{};
+    int32_t radius{};
+    uint32_t ink{};
+    int32_t surface_width{};
+    int32_t surface_height{};
+    int32_t surface_pitch{};
+    SolidRingRef surface_pixels{};
+    int32_t surface_clip_x1{};
+    int32_t surface_clip_y1{};
+    int32_t surface_clip_x2{};
+    int32_t surface_clip_y2{};
+    /// Index into solid_ring_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+
+inline constexpr SolidRingCase solid_ring_cases[] = {
+    {"round",
+     {solid_ring_surface, 0},
+     4,
+     3,
+     2,
+     370u,
+     8,
+     6,
+     12,
+     {solid_ring_out, 0},
+     1,
+     1,
+     6,
+     4,
+     0,
+     13},
+    {"clipped",
+     {solid_ring_surface, 0},
+     2,
+     1,
+     3,
+     81u,
+     8,
+     6,
+     12,
+     {solid_ring_out, 0},
+     1,
+     1,
+     6,
+     4,
+     13,
+     6},
+    {"point",
+     {solid_ring_surface, 0},
+     3,
+     3,
+     0,
+     15u,
+     8,
+     6,
+     12,
+     {solid_ring_out, 0},
+     1,
+     1,
+     6,
+     4,
+     19,
+     1},
+    {"away",
+     {solid_ring_surface, 0},
+     15,
+     2,
+     1,
+     81u,
+     8,
+     6,
+     12,
+     {solid_ring_out, 0},
+     1,
+     1,
+     6,
+     4,
+     20,
+     0},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct SolidRingChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr SolidRingChange solid_ring_changes[] = {
+    {solid_ring_out, 15, 0x72}, {solid_ring_out, 16, 0x72}, {solid_ring_out, 17, 0x72},
+    {solid_ring_out, 26, 0x72}, {solid_ring_out, 27, 0x72}, {solid_ring_out, 29, 0x72},
+    {solid_ring_out, 30, 0x72}, {solid_ring_out, 38, 0x72}, {solid_ring_out, 42, 0x72},
+    {solid_ring_out, 50, 0x72}, {solid_ring_out, 51, 0x72}, {solid_ring_out, 53, 0x72},
+    {solid_ring_out, 54, 0x72}, {solid_ring_out, 17, 0x51}, {solid_ring_out, 29, 0x51},
+    {solid_ring_out, 40, 0x51}, {solid_ring_out, 49, 0x51}, {solid_ring_out, 50, 0x51},
+    {solid_ring_out, 51, 0x51}, {solid_ring_out, 39, 0x0f},
+};
+// End of reference cases zkmvmkrzws.
+
+// Reference cases, generated: set xgwqvjwvtr, 4 cases. Do not edit by hand.
+enum BrokenRingBuffer : int8_t { broken_ring_surface, broken_ring_out };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct BrokenRingRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct BrokenRingCase {
+    const char* name{};
+    BrokenRingRef surface_arg{};
+    int32_t x{};
+    int32_t y{};
+    int32_t radius{};
+    uint32_t ink{};
+    int32_t segments{};
+    int32_t phase{};
+    int32_t surface_width{};
+    int32_t surface_height{};
+    int32_t surface_pitch{};
+    BrokenRingRef surface_pixels{};
+    int32_t surface_clip_x1{};
+    int32_t surface_clip_y1{};
+    int32_t surface_clip_x2{};
+    int32_t surface_clip_y2{};
+    /// Index into broken_ring_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+
+inline constexpr BrokenRingCase broken_ring_cases[] = {
+    {"odd",
+     {broken_ring_surface, 0},
+     4,
+     3,
+     2,
+     370u,
+     8,
+     1,
+     8,
+     6,
+     12,
+     {broken_ring_out, 0},
+     1,
+     1,
+     6,
+     4,
+     0,
+     7},
+    {"even",
+     {broken_ring_surface, 0},
+     4,
+     3,
+     2,
+     370u,
+     8,
+     0,
+     8,
+     6,
+     12,
+     {broken_ring_out, 0},
+     1,
+     1,
+     6,
+     4,
+     7,
+     7},
+    {"partial",
+     {broken_ring_surface, 0},
+     2,
+     1,
+     3,
+     81u,
+     7,
+     2147483647,
+     8,
+     6,
+     12,
+     {broken_ring_out, 0},
+     1,
+     1,
+     6,
+     4,
+     14,
+     4},
+    {"one",
+     {broken_ring_surface, 0},
+     3,
+     2,
+     2,
+     42u,
+     1,
+     0,
+     8,
+     6,
+     12,
+     {broken_ring_out, 0},
+     1,
+     1,
+     6,
+     4,
+     18,
+     0},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct BrokenRingChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr BrokenRingChange broken_ring_changes[] = {
+    {broken_ring_out, 16, 0x72},
+    {broken_ring_out, 27, 0x72},
+    {broken_ring_out, 29, 0x72},
+    {broken_ring_out, 38, 0x72},
+    {broken_ring_out, 42, 0x72},
+    {broken_ring_out, 51, 0x72},
+    {broken_ring_out, 53, 0x72},
+    {broken_ring_out, 16, 0x72},
+    {broken_ring_out, 27, 0x72},
+    {broken_ring_out, 29, 0x72},
+    {broken_ring_out, 38, 0x72},
+    {broken_ring_out, 42, 0x72},
+    {broken_ring_out, 51, 0x72},
+    {broken_ring_out, 53, 0x72},
+    {broken_ring_out, 17, 0x51},
+    {broken_ring_out, 29, 0x51},
+    {broken_ring_out, 40, 0x51},
+    {broken_ring_out, 49, 0x51},
+};
+// End of reference cases xgwqvjwvtr.
+
+// Reference cases, generated: set kqzsshnvqp, 1 case. Do not edit by hand.
+enum ReverseRingBuffer : int8_t { reverse_ring_surface, reverse_ring_out };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct ReverseRingRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct ReverseRingCase {
+    const char* name{};
+    ReverseRingRef surface_arg{};
+    int32_t x{};
+    int32_t y{};
+    int32_t radius{};
+    uint32_t ink{};
+    int32_t segments{};
+    int32_t phase{};
+    int32_t surface_width{};
+    int32_t surface_height{};
+    int32_t surface_pitch{};
+    ReverseRingRef surface_pixels{};
+    int32_t surface_clip_x1{};
+    int32_t surface_clip_y1{};
+    int32_t surface_clip_x2{};
+    int32_t surface_clip_y2{};
+    /// Index into reverse_ring_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+
+inline constexpr ReverseRingCase reverse_ring_cases[] = {
+    {"negative",
+     {reverse_ring_surface, 0},
+     3,
+     2,
+     2,
+     42u,
+     -1,
+     1,
+     8,
+     6,
+     12,
+     {reverse_ring_out, 0},
+     1,
+     1,
+     6,
+     4,
+     0,
+     1},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct ReverseRingChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr ReverseRingChange reverse_ring_changes[] = {
+    {reverse_ring_out, 29, 0x2a},
+};
+// End of reference cases kqzsshnvqp.
+
+// Reference cases, generated: set mmhgqnrprq, 1 case. Do not edit by hand.
+enum BoxEdgesBuffer : int8_t { box_edges_surface, box_edges_area };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct BoxEdgesRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct BoxEdgesCase {
+    const char* name{};
+    BoxEdgesRef surface_arg{};
+    BoxEdgesRef area_arg{};
+    int32_t level{};
+    int32_t area_x1{};
+    int32_t area_y1{};
+    int32_t area_x2{};
+    int32_t area_y2{};
+    int32_t result{};
+    /// Index into box_edges_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr BoxEdgesCase box_edges_cases[] = {
+    {"order", {box_edges_surface, 0}, {box_edges_area, 0}, 3, 2, 1, 5, 4, 1, 0, 4},
+};
+
+enum BoxEdgesCalled : uint8_t { box_edges_calls_line };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct BoxEdgesCall {
+    BoxEdgesCalled called{};
+    uint8_t argument_count{};
+    BoxEdgesRef arguments[6]{};
+    BoxEdgesRef result{};
+};
+
+inline constexpr BoxEdgesCall box_edges_calls[] = {
+    {box_edges_calls_line,
+     6,
+     {{box_edges_surface, 0}, {-1, 2}, {-1, 1}, {-1, 5}, {-1, 1}, {-1, 3}},
+     {-1, 1}},
+    {box_edges_calls_line,
+     6,
+     {{box_edges_surface, 0}, {-1, 5}, {-1, 1}, {-1, 5}, {-1, 4}, {-1, 3}},
+     {-1, 1}},
+    {box_edges_calls_line,
+     6,
+     {{box_edges_surface, 0}, {-1, 2}, {-1, 4}, {-1, 5}, {-1, 4}, {-1, 3}},
+     {-1, 1}},
+    {box_edges_calls_line,
+     6,
+     {{box_edges_surface, 0}, {-1, 2}, {-1, 1}, {-1, 2}, {-1, 4}, {-1, 3}},
+     {-1, 1}},
+};
+// End of reference cases mmhgqnrprq.
+
+// Reference cases, generated: set xytxysxzys, 1 case. Do not edit by hand.
+enum SolidChordsBuffer : int8_t { solid_chords_surface };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SolidChordsRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct SolidChordsCase {
+    const char* name{};
+    SolidChordsRef surface_arg{};
+    int32_t x{};
+    int32_t y{};
+    int32_t radius{};
+    uint32_t ink{};
+    /// Index into solid_chords_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr SolidChordsCase solid_chords_cases[] = {
+    {"wrapped centre", {solid_chords_surface, 0}, 2147483640, 3, 20, 267u, 0, 32},
+};
+
+enum SolidChordsCalled : uint8_t { solid_chords_calls_line };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct SolidChordsCall {
+    SolidChordsCalled called{};
+    uint8_t argument_count{};
+    SolidChordsRef arguments[6]{};
+    SolidChordsRef result{};
+};
+
+inline constexpr SolidChordsCall solid_chords_calls[] = {
+    {solid_chords_calls_line,
+     6,
+     {{solid_chords_surface, 0}, {-1, 2147483660}, {-1, 3}, {-1, 2147483660}, {-1, 7}, {-1, 267}},
+     {-1, 1}},
+    {solid_chords_calls_line,
+     6,
+     {{solid_chords_surface, 0}, {-1, 2147483660}, {-1, 7}, {-1, 2147483658}, {-1, 11}, {-1, 267}},
+     {-1, 1}},
+    {solid_chords_calls_line,
+     6,
+     {{solid_chords_surface, 0}, {-1, 2147483658}, {-1, 11}, {-1, 2147483657}, {-1, 14}, {-1, 267}},
+     {-1, 1}},
+    {solid_chords_calls_line,
+     6,
+     {{solid_chords_surface, 0}, {-1, 2147483657}, {-1, 14}, {-1, 2147483654}, {-1, 17}, {-1, 267}},
+     {-1, 1}},
+    {solid_chords_calls_line,
+     6,
+     {{solid_chords_surface, 0}, {-1, 2147483654}, {-1, 17}, {-1, 2147483651}, {-1, 20}, {-1, 267}},
+     {-1, 1}},
+    {solid_chords_calls_line,
+     6,
+     {{solid_chords_surface, 0}, {-1, 2147483651}, {-1, 20}, {-1, 2147483648}, {-1, 21}, {-1, 267}},
+     {-1, 1}},
+    {solid_chords_calls_line,
+     6,
+     {{solid_chords_surface, 0}, {-1, 2147483648}, {-1, 21}, {-1, 2147483644}, {-1, 23}, {-1, 267}},
+     {-1, 1}},
+    {solid_chords_calls_line,
+     6,
+     {{solid_chords_surface, 0}, {-1, 2147483644}, {-1, 23}, {-1, 2147483640}, {-1, 23}, {-1, 267}},
+     {-1, 1}},
+    {solid_chords_calls_line,
+     6,
+     {{solid_chords_surface, 0}, {-1, 2147483640}, {-1, 23}, {-1, 2147483636}, {-1, 23}, {-1, 267}},
+     {-1, 1}},
+    {solid_chords_calls_line,
+     6,
+     {{solid_chords_surface, 0}, {-1, 2147483636}, {-1, 23}, {-1, 2147483632}, {-1, 21}, {-1, 267}},
+     {-1, 1}},
+    {solid_chords_calls_line,
+     6,
+     {{solid_chords_surface, 0}, {-1, 2147483632}, {-1, 21}, {-1, 2147483629}, {-1, 20}, {-1, 267}},
+     {-1, 1}},
+    {solid_chords_calls_line,
+     6,
+     {{solid_chords_surface, 0}, {-1, 2147483629}, {-1, 20}, {-1, 2147483626}, {-1, 17}, {-1, 267}},
+     {-1, 1}},
+    {solid_chords_calls_line,
+     6,
+     {{solid_chords_surface, 0}, {-1, 2147483626}, {-1, 17}, {-1, 2147483623}, {-1, 14}, {-1, 267}},
+     {-1, 1}},
+    {solid_chords_calls_line,
+     6,
+     {{solid_chords_surface, 0}, {-1, 2147483623}, {-1, 14}, {-1, 2147483622}, {-1, 11}, {-1, 267}},
+     {-1, 1}},
+    {solid_chords_calls_line,
+     6,
+     {{solid_chords_surface, 0}, {-1, 2147483622}, {-1, 11}, {-1, 2147483620}, {-1, 7}, {-1, 267}},
+     {-1, 1}},
+    {solid_chords_calls_line,
+     6,
+     {{solid_chords_surface, 0}, {-1, 2147483620}, {-1, 7}, {-1, 2147483620}, {-1, 3}, {-1, 267}},
+     {-1, 1}},
+    {solid_chords_calls_line,
+     6,
+     {{solid_chords_surface, 0},
+      {-1, 2147483620},
+      {-1, 3},
+      {-1, 2147483620},
+      {-1, 4294967295},
+      {-1, 267}},
+     {-1, 1}},
+    {solid_chords_calls_line,
+     6,
+     {{solid_chords_surface, 0},
+      {-1, 2147483620},
+      {-1, 4294967295},
+      {-1, 2147483622},
+      {-1, 4294967291},
+      {-1, 267}},
+     {-1, 1}},
+    {solid_chords_calls_line,
+     6,
+     {{solid_chords_surface, 0},
+      {-1, 2147483622},
+      {-1, 4294967291},
+      {-1, 2147483623},
+      {-1, 4294967288},
+      {-1, 267}},
+     {-1, 1}},
+    {solid_chords_calls_line,
+     6,
+     {{solid_chords_surface, 0},
+      {-1, 2147483623},
+      {-1, 4294967288},
+      {-1, 2147483626},
+      {-1, 4294967285},
+      {-1, 267}},
+     {-1, 1}},
+    {solid_chords_calls_line,
+     6,
+     {{solid_chords_surface, 0},
+      {-1, 2147483626},
+      {-1, 4294967285},
+      {-1, 2147483629},
+      {-1, 4294967282},
+      {-1, 267}},
+     {-1, 1}},
+    {solid_chords_calls_line,
+     6,
+     {{solid_chords_surface, 0},
+      {-1, 2147483629},
+      {-1, 4294967282},
+      {-1, 2147483632},
+      {-1, 4294967281},
+      {-1, 267}},
+     {-1, 1}},
+    {solid_chords_calls_line,
+     6,
+     {{solid_chords_surface, 0},
+      {-1, 2147483632},
+      {-1, 4294967281},
+      {-1, 2147483636},
+      {-1, 4294967279},
+      {-1, 267}},
+     {-1, 1}},
+    {solid_chords_calls_line,
+     6,
+     {{solid_chords_surface, 0},
+      {-1, 2147483636},
+      {-1, 4294967279},
+      {-1, 2147483640},
+      {-1, 4294967279},
+      {-1, 267}},
+     {-1, 1}},
+    {solid_chords_calls_line,
+     6,
+     {{solid_chords_surface, 0},
+      {-1, 2147483640},
+      {-1, 4294967279},
+      {-1, 2147483644},
+      {-1, 4294967279},
+      {-1, 267}},
+     {-1, 1}},
+    {solid_chords_calls_line,
+     6,
+     {{solid_chords_surface, 0},
+      {-1, 2147483644},
+      {-1, 4294967279},
+      {-1, 2147483648},
+      {-1, 4294967281},
+      {-1, 267}},
+     {-1, 1}},
+    {solid_chords_calls_line,
+     6,
+     {{solid_chords_surface, 0},
+      {-1, 2147483648},
+      {-1, 4294967281},
+      {-1, 2147483651},
+      {-1, 4294967282},
+      {-1, 267}},
+     {-1, 1}},
+    {solid_chords_calls_line,
+     6,
+     {{solid_chords_surface, 0},
+      {-1, 2147483651},
+      {-1, 4294967282},
+      {-1, 2147483654},
+      {-1, 4294967285},
+      {-1, 267}},
+     {-1, 1}},
+    {solid_chords_calls_line,
+     6,
+     {{solid_chords_surface, 0},
+      {-1, 2147483654},
+      {-1, 4294967285},
+      {-1, 2147483657},
+      {-1, 4294967288},
+      {-1, 267}},
+     {-1, 1}},
+    {solid_chords_calls_line,
+     6,
+     {{solid_chords_surface, 0},
+      {-1, 2147483657},
+      {-1, 4294967288},
+      {-1, 2147483658},
+      {-1, 4294967291},
+      {-1, 267}},
+     {-1, 1}},
+    {solid_chords_calls_line,
+     6,
+     {{solid_chords_surface, 0},
+      {-1, 2147483658},
+      {-1, 4294967291},
+      {-1, 2147483660},
+      {-1, 4294967295},
+      {-1, 267}},
+     {-1, 1}},
+    {solid_chords_calls_line,
+     6,
+     {{solid_chords_surface, 0},
+      {-1, 2147483660},
+      {-1, 4294967295},
+      {-1, 2147483660},
+      {-1, 3},
+      {-1, 267}},
+     {-1, 1}},
+};
+// End of reference cases xytxysxzys.
+
+// Reference cases, generated: set wjrmzytmkv, 2 cases. Do not edit by hand.
+enum BrokenChordsBuffer : int8_t { broken_chords_surface };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct BrokenChordsRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct BrokenChordsCase {
+    const char* name{};
+    BrokenChordsRef surface_arg{};
+    int32_t x{};
+    int32_t y{};
+    int32_t radius{};
+    uint32_t ink{};
+    int32_t segments{};
+    int32_t phase{};
+    /// Index into broken_chords_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr BrokenChordsCase broken_chords_cases[] = {
+    {"uneven step", {broken_chords_surface, 0}, 4, 3, 93, 370u, 7, 2147483647, 0, 4},
+    {"even", {broken_chords_surface, 0}, 0, 0, 93, 260u, 6, 0, 4, 3},
+};
+
+enum BrokenChordsCalled : uint8_t { broken_chords_calls_line };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct BrokenChordsCall {
+    BrokenChordsCalled called{};
+    uint8_t argument_count{};
+    BrokenChordsRef arguments[6]{};
+    BrokenChordsRef result{};
+};
+
+inline constexpr BrokenChordsCall broken_chords_calls[] = {
+    {broken_chords_calls_line,
+     6,
+     {{broken_chords_surface, 0}, {-1, 97}, {-1, 3}, {-1, 62}, {-1, 76}, {-1, 370}},
+     {-1, 1}},
+    {broken_chords_calls_line,
+     6,
+     {{broken_chords_surface, 0},
+      {-1, 4294967280},
+      {-1, 94},
+      {-1, 4294967216},
+      {-1, 44},
+      {-1, 370}},
+     {-1, 1}},
+    {broken_chords_calls_line,
+     6,
+     {{broken_chords_surface, 0},
+      {-1, 4294967216},
+      {-1, 4294967259},
+      {-1, 4294967279},
+      {-1, 4294967209},
+      {-1, 370}},
+     {-1, 1}},
+    {broken_chords_calls_line,
+     6,
+     {{broken_chords_surface, 0}, {-1, 62}, {-1, 4294967226}, {-1, 97}, {-1, 3}, {-1, 370}},
+     {-1, 1}},
+    {broken_chords_calls_line,
+     6,
+     {{broken_chords_surface, 0}, {-1, 47}, {-1, 80}, {-1, 4294967250}, {-1, 81}, {-1, 260}},
+     {-1, 1}},
+    {broken_chords_calls_line,
+     6,
+     {{broken_chords_surface, 0},
+      {-1, 4294967203},
+      {-1, 0},
+      {-1, 4294967249},
+      {-1, 4294967216},
+      {-1, 260}},
+     {-1, 1}},
+    {broken_chords_calls_line,
+     6,
+     {{broken_chords_surface, 0}, {-1, 46}, {-1, 4294967215}, {-1, 93}, {-1, 0}, {-1, 260}},
+     {-1, 1}},
+};
+// End of reference cases wjrmzytmkv.
+
+/// Builds distinct input rows, including the half row before each ramp.
+template <size_t N>
+std::array<uint8_t, N> table_pattern(unsigned bias) {
+    std::array<uint8_t, N> bytes{};
+    for (size_t i = 0; i < N; ++i)
+        bytes[i] = static_cast<uint8_t>(i * 13 + (i / 256) * 19 + bias);
+    return bytes;
+}
+
+/// Resolves an input table on the display returned to a draw.
+template <class Case, class Call, class Ref, size_t N>
+const uint8_t* draw_table(
+    const Case& c, const Call* calls, int8_t display, Ref table, const std::array<uint8_t, N>& bytes
+) {
+    const auto& call = calls[c.first_call];
+    if (c.call_count != 1 || call.argument_count != 0 || call.result.buffer != display ||
+        call.result.offset != 0 || table.buffer < 0)
+        return nullptr;
+    return bytes.data() + table.offset;
+}
+
+/// Checks all 96 bytes after a picture draw, including the padding.
+template <class Cases, class Change, class Draw>
+void check_picture_draws(const Cases& cases, const Change* changes, Draw draw) {
+    for (const auto& c : cases) {
+        std::array<uint8_t, 96> frame{};
+        fill_frame_pattern(frame);
+        const auto before = frame;
+        auto surface = case_surface(c, frame);
+        draw(c, frame_access(frame), surface);
+        check_frame(before, frame, changes, c.first_change, c.change_count);
+    }
+}
+
+/// Reads the inclusive input rectangle.
+PictureRect case_area(const auto& c) {
+    return {c.area_x1, c.area_y1, c.area_x2, c.area_y2};
+}
+
+/// Checks table choices, clipping, pitch and signed indexing.
+void check_table_draws() {
+    const auto shade = table_pattern<8320>(7);
+    const auto light = table_pattern<8320>(81);
+    const auto gray = table_pattern<256>(167);
+    check_picture_draws(
+        light_path_cases,
+        light_path_changes,
+        [&](const auto& c, const auto& access, auto& surface) {
+            palette::Set tables{};
+            tables.light =
+                draw_table(c, light_path_calls, light_path_display, c.display_light, light);
+            OA_CHECK(
+                render_draw_lut_line(
+                    access, surface, {c.x, c.y, c.end_x, c.end_y}, c.level, tables
+                ) == c.result
+            );
+        }
+    );
+    check_picture_draws(
+        light_box_cases, light_box_changes, [&](const auto& c, const auto& access, auto& surface) {
+            palette::Set tables{};
+            tables.light = light.data() + c.display_light.offset;
+            OA_CHECK(
+                render_stroke_rect(access, surface, case_area(c), c.level, tables) == c.result
+            );
+        }
+    );
+    check_picture_draws(
+        tone_cases, tone_changes, [&](const auto& c, const auto& access, auto& surface) {
+            palette::Set tables{};
+            tables.shade = draw_table(c, tone_calls, tone_display, c.display_shade, shade);
+            tables.light = draw_table(c, tone_calls, tone_display, c.display_light, light);
+            const auto area = case_area(c);
+            const auto* rect = c.area_arg.buffer == tone_area ? &area : nullptr;
+            const auto prefix = std::span{c.level < 0 ? shade : light}.template first<128>();
+            OA_CHECK(
+                render_remap_rect_lut(
+                    access,
+                    surface,
+                    rect,
+                    c.level,
+                    tables,
+                    {c.display_width, c.display_height},
+                    prefix
+                ) == c.result
+            );
+        }
+    );
+    check_picture_draws(
+        gray_box_cases, gray_box_changes, [&](const auto& c, const auto& access, auto& surface) {
+            palette::Set tables{};
+            tables.gray = draw_table(c, gray_box_calls, gray_box_display, c.display_gray, gray);
+            OA_CHECK(render_mask_clipped_rect(access, surface, case_area(c), tables) == c.result);
+        }
+    );
+}
+
+/// Checks the checker phase, the aligned right edge and the clip result.
+void check_checker_draws() {
+    const auto clear = [](const auto& c, const auto& access, auto& surface) {
+        OA_CHECK(render_checker_rect(access, surface, case_area(c), c.phase, 96) == c.result);
+    };
+    check_picture_draws(checker_cases, checker_changes, clear);
+    check_picture_draws(
+        checker_clip_cases,
+        checker_clip_changes,
+        [&](const auto& c, const auto& access, auto& surface) {
+            OA_CHECK(c.call_count == 1);
+            const auto& call = checker_clip_calls[c.first_call];
+            OA_CHECK(call.arguments[0].buffer == c.surface_arg.buffer);
+            auto rect = case_area(c);
+            OA_CHECK(render_clip_rect(surface, rect) == call.result.offset);
+            clear(c, access, surface);
+        }
+    );
+}
+
+/// Checks the pixels of clipped solid and alternating circles.
+void check_circle_draws() {
+    check_picture_draws(
+        solid_ring_cases, solid_ring_changes, [](const auto& c, const auto& access, auto& surface) {
+            render_stroke_circle(access, surface, {c.x, c.y}, c.radius, c.ink);
+        }
+    );
+    const auto dashed = [](const auto& c, const auto& access, auto& surface) {
+        render_stroke_dashed_circle(
+            access, surface, {c.x, c.y}, c.radius, c.ink, c.segments, c.phase
+        );
+    };
+    check_picture_draws(broken_ring_cases, broken_ring_changes, dashed);
+    check_picture_draws(reverse_ring_cases, reverse_ring_changes, dashed);
+}
+
+/// Checks the order and direction of every line before clipping.
+template <class Case, class Call, class Walk>
+void check_segments(const Case& c, const Call* calls, uint32_t ink, Walk walk) {
+    uint32_t count = 0;
+    walk([&](int32_t x, int32_t y, int32_t u, int32_t v) {
+        if (count++ >= c.call_count)
+            return;
+        const auto& call = calls[c.first_call + count - 1];
+        OA_CHECK(call.argument_count == 6);
+        const auto& args = call.arguments;
+        OA_CHECK(args[0].buffer == c.surface_arg.buffer);
+        OA_CHECK(args[1].offset == static_cast<uint32_t>(x));
+        OA_CHECK(args[2].offset == static_cast<uint32_t>(y));
+        OA_CHECK(args[3].offset == static_cast<uint32_t>(u));
+        OA_CHECK(args[4].offset == static_cast<uint32_t>(v));
+        OA_CHECK(args[5].offset == ink);
+    });
+    OA_CHECK(count == c.call_count);
+}
+
+/// Checks the outline and circle walks with all their lines visible to the check.
+void check_outline_segments() {
+    namespace drawing = oa::present::drawing;
+    for (const auto& c : box_edges_cases) {
+        std::array<uint8_t, 96> frame{};
+        auto surface = case_surface(light_box_cases[0], frame);
+        const auto light = table_pattern<8320>(81);
+        palette::Set tables{};
+        tables.light = light.data() + light_box_cases[0].display_light.offset;
+        OA_CHECK(
+            render_stroke_rect(frame_access(frame), surface, case_area(c), c.level, tables) ==
+            c.result
+        );
+        check_segments(c, box_edges_calls, static_cast<uint32_t>(c.level), [&](auto draw) {
+            drawing::for_each_edge(case_area(c), draw);
+        });
+    }
+    for (const auto& c : solid_chords_cases) {
+        check_segments(c, solid_chords_calls, c.ink, [&](auto draw) {
+            drawing::ring_chords(c.x, c.y, c.radius, draw);
+        });
+    }
+    for (const auto& c : broken_chords_cases) {
+        check_segments(c, broken_chords_calls, c.ink, [&](auto draw) {
+            drawing::dashed_ring_chords(c.x, c.y, c.radius, c.segments, c.phase, draw);
+        });
+    }
+}
+
 constexpr std::string_view k_names[] = {
-    "render_draw_lut_line",
-    "render_remap_rect_lut",
-    "render_stroke_rect",
-    "render_mask_clipped_rect",
-    "render_checker_rect",
-    "render_stroke_circle",
-    "render_stroke_dashed_circle",
     "render_set_text_colours",
     "render_measure_line",
     "render_draw_text",
@@ -1768,6 +3683,10 @@ constexpr std::string_view k_names[] = {
 void check_render_core_05() {
     const auto names = oa::kingdoms::present::core::pending_render_core_05();
     check_dots();
+    check_table_draws();
+    check_checker_draws();
+    check_circle_draws();
+    check_outline_segments();
     OA_CHECK(std::ranges::equal(names, k_names));
     for (const auto name : names) {
         std::printf("%.*s\n", static_cast<int>(name.size()), name.data());

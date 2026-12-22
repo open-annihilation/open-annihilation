@@ -2,7 +2,7 @@
 
 Target `oa-kingdoms-present-core`, header `oa/kingdoms/present/core.hpp`, namespace `oa::kingdoms::present::core`.
 
-19 routines are named and have no body yet. `pending_name_count` returns that number. Sixteen units each have a header, a source and a test. Each source that has names registers them. Routines that are not named yet are absent from these lists. Many of the subsystem's picture draws, surface records, clip helpers and picture-row encoders are drawn by engine code this library does not link yet, so they are not registered here. The software backend's frame fill and its 16-bit picture copies are drawn by the Kingdoms surface and blit modules, so they are not registered here either.
+12 routines are named and have no body yet. `pending_name_count` returns that number. Sixteen units each have a header, a source and a test. Each source that has names registers them. Routines that are not named yet are absent from these lists. Many of the subsystem's picture draws, surface records, clip helpers and picture-row encoders are drawn by engine code this library does not link yet, so they are not registered here. The software backend's frame fill and its 16-bit picture copies are drawn by the Kingdoms surface and blit modules, so they are not registered here either.
 
 | What it holds | Header | Source | Names |
 | --- | --- | --- | --- |
@@ -10,7 +10,7 @@ Target `oa-kingdoms-present-core`, header `oa/kingdoms/present/core.hpp`, namesp
 | 8-bit picture copies, row commands and the shared line, clip and XOR rectangle draws. The text skip colour awaits shared access. | `render_core_02.hpp` | `src/render-core-02.cpp` | 1 |
 | Cached pictures, team colours, palette ramps, markers and frame statistics. | `render_core_03.hpp` | `src/render-core-03.cpp` | 0 |
 | Draw targets, saved surfaces, model packing and bounds, and display palette updates. | `render_core_04.hpp` | `src/render-core-04.cpp` | 1 |
-| Pixel sampling, clipped points, polylines, alpha lines, XOR rectangles and polygon tests. | `render_core_05.hpp` | `src/render-core-05.cpp` | 10 |
+| Pixel sampling, clipped points, polylines, table lines and rectangles, checker clears, rings, XOR rectangles and polygon tests. | `render_core_05.hpp` | `src/render-core-05.cpp` | 3 |
 | GIF frame playback. The file reader is `oa/formats/gif`. | `render_core_06.hpp` | `src/render-core-06.cpp` | 0 |
 | The graphics handler, the cursor, and the brush. | `render_core_07.hpp` | `src/render-core-07.cpp` | 0 |
 | Image slots and the fire surface. | `render_core_08.hpp` | `src/render-core-08.cpp` | 0 |
@@ -106,8 +106,10 @@ display palette's alpha table. The XOR draw clips a copy and uses the
 target's bitmap prefix: the low width word as its stride and the height
 word as its pixel reference.
 `kingdoms-present-core` checks the sample, winding, wrapped products,
-clipping and table selection. Ten drawing operations still need shared
-circle and text routines for these records.
+clipping, table selection, checker padding and circle chords. Shade and light
+rectangles step by width and read signed indices. The caller supplies the
+bytes before the selected table for row zero. Gray rectangles step by pitch.
+Three text operations still need bodies.
 
 ## GIF animation
 

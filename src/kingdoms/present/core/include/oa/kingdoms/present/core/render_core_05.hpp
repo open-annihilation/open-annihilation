@@ -91,6 +91,118 @@ render_clip_line(const PictureSurface& surface, PictureRect& segment) noexcept;
     const PictureAccess& access, PictureSurface& surface, const PictureRect& rect, uint32_t colour
 ) noexcept;
 
+/// Number of bytes reached by negative signed palette indices.
+inline constexpr size_t signed_index_prefix = 128;
+
+/// Remaps the visible part of a segment through a light row.
+/// @param access resolves the pixel plane
+/// @param[in,out] surface destination picture
+/// @param segment first and last pixels
+/// @param level row of the light table
+/// @param tables display palette with a light table
+/// @return 1 if visible, 0 otherwise
+[[nodiscard]] int32_t render_draw_lut_line(
+    const PictureAccess& access,
+    PictureSurface& surface,
+    PictureRect segment,
+    int32_t level,
+    const palette::Set& tables
+) noexcept;
+
+/// Shades or lights a rectangle with one surface width between rows.
+/// @param access resolves the pixel plane
+/// @param[in,out] surface destination picture
+/// @param rect inclusive pixel bounds, or null for the display extent
+/// @param level shade for negative levels, light otherwise
+/// @param tables display palette
+/// @param display_extent display width and height in pixels
+/// @param prefix last 128 bytes before the selected table for negative indices in row zero
+/// @return 0 for a missing table on a visible area, 1 otherwise
+[[nodiscard]] int32_t render_remap_rect_lut(
+    const PictureAccess& access,
+    PictureSurface& surface,
+    const PictureRect* rect,
+    int32_t level,
+    const palette::Set& tables,
+    PicturePoint display_extent,
+    std::span<const uint8_t, signed_index_prefix> prefix
+) noexcept;
+
+/// Remaps four clipped edges through the light table, visiting corners twice.
+/// @param access resolves the pixel plane
+/// @param[in,out] surface destination picture
+/// @param rect inclusive pixel rectangle
+/// @param level row of the light table
+/// @param tables display palette with a light table
+/// @return 1 even if no edge is visible
+[[nodiscard]] int32_t render_stroke_rect(
+    const PictureAccess& access,
+    PictureSurface& surface,
+    const PictureRect& rect,
+    int32_t level,
+    const palette::Set& tables
+) noexcept;
+
+/// Remaps a clipped rectangle through the gray table.
+/// @param access resolves the pixel plane
+/// @param[in,out] surface destination picture
+/// @param rect inclusive pixel rectangle
+/// @param tables display palette with a gray table
+/// @return 1 if visible, 0 otherwise
+[[nodiscard]] int32_t render_mask_clipped_rect(
+    const PictureAccess& access,
+    PictureSurface& surface,
+    PictureRect rect,
+    const palette::Set& tables
+) noexcept;
+
+/// Clears alternate pixels through the final four-byte group.
+/// @param access resolves the pixel plane
+/// @param[in,out] surface destination picture
+/// @param rect inclusive pixel rectangle
+/// @param phase even clears even sums of column and row
+/// @param plane_bytes writable bytes including any padding after the last row
+/// @return 1 if visible, 0 otherwise
+[[nodiscard]] int32_t render_checker_rect(
+    const PictureAccess& access,
+    PictureSurface& surface,
+    PictureRect rect,
+    int32_t phase,
+    size_t plane_bytes
+) noexcept;
+
+/// Draws a circle in 32 clipped chords.
+/// @param access resolves the pixel plane
+/// @param[in,out] surface destination picture
+/// @param centre centre in pixels
+/// @param radius radius in pixels
+/// @param colour low byte is the palette index
+void render_stroke_circle(
+    const PictureAccess& access,
+    PictureSurface& surface,
+    PicturePoint centre,
+    int32_t radius,
+    uint32_t colour
+) noexcept;
+
+/// Draws the odd chords of a circle, counting from the given phase.
+/// @param access resolves the pixel plane
+/// @param[in,out] surface destination picture
+/// @param centre centre in pixels
+/// @param radius radius in pixels
+/// @param colour low byte is the palette index
+/// @param segments signed divisor of a turn, with a nonzero whole step
+/// @param phase number of the first chord
+void render_stroke_dashed_circle(
+    const PictureAccess& access,
+    PictureSurface& surface,
+    PicturePoint centre,
+    int32_t radius,
+    uint32_t colour,
+    int32_t segments,
+    int32_t phase
+) noexcept;
+
 /// Remaps a clipped line through the display's alpha table.
 ///
 /// @param[in,out] surface indexed drawing target
