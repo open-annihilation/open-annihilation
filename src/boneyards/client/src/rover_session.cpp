@@ -32,7 +32,9 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <deque>
 #include <filesystem>
+#include <iostream>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -97,27 +99,16 @@ void clear_quick_notices() {
     g_quick_notice_count = 0;
 }
 
-// House replies copied out of the pump. Sixteen holds a full round of house answers; a
-// further reply drops the oldest.
-constexpr int32_t kHouseReplyCapacity = 16;
-HouseReply g_house_replies[kHouseReplyCapacity]{};
-int32_t g_house_reply_count;
+// A pump can deliver a whole house history and many pages of members. Keep up to
+// 512 unread replies (about 6.4 MiB), allocating space as they arrive.
+constexpr std::size_t house_reply_limit = 512;
+std::deque<HouseReply> g_house_replies;
+bool g_house_overflow_reported = false;
 
+/// Discards unread replies when the session changes.
 void clear_house_replies() {
-    g_house_reply_count = 0;
-}
-
-void push_house_reply(const HouseReply& reply) {
-    if (g_house_reply_count >= kHouseReplyCapacity) {
-        std::memmove(
-            g_house_replies,
-            g_house_replies + 1,
-            sizeof(HouseReply) * static_cast<std::size_t>(kHouseReplyCapacity - 1)
-        );
-        g_house_reply_count = kHouseReplyCapacity - 1;
-    }
-    g_house_replies[g_house_reply_count] = reply;
-    ++g_house_reply_count;
+    g_house_replies.clear();
+    g_house_overflow_reported = false;
 }
 
 void push_quick_notice(const QuickPlayNotice& notice) {
@@ -299,6 +290,7 @@ void read_dossier(RoverSession* s, RoverPropertyBag* properties) {
 /// Rover restarts its session. Also the logout callback of an aborted login.
 void ROVER_CALL reset_login() {
     rover_sector_fetch_cancel();
+    clear_house_replies();
     RoverSession* s = &g_session;
     if (s->events.login_reset != nullptr)
         s->events.login_reset(s->events.user);
@@ -1790,14 +1782,22 @@ ServiceResult service_matchmaking_answer(void*, const char* offer_id, int32_t ac
     return accepted(rover_matchmaking_answer(offer_id, accept));
 }
 
+/// Copies a house reply before the pump releases it. Warns once while the queue stays full.
 void on_house_reply(const RoverHouseReply* reply) {
     if (reply == nullptr)
         return;
-    HouseReply out{};
+    if (g_house_replies.size() >= house_reply_limit) {
+        if (!g_house_overflow_reported) {
+            std::cerr << "War Room: " << house_reply_limit
+                      << " house replies pending, refusing further replies.\n";
+            g_house_overflow_reported = true;
+        }
+        return;
+    }
+    HouseReply& out = g_house_replies.emplace_back();
     copy_match_id(out.command, sizeof out.command, reply->command);
     std::memcpy(out.fields, reply->fields, sizeof out.fields);
     out.field_count = std::min(static_cast<std::size_t>(reply->field_count), kHouseFieldCapacity);
-    push_house_reply(out);
 }
 
 ServiceResult service_house_info_req(void*, const char* type, uint32_t house_id) {
@@ -1832,16 +1832,13 @@ ServiceResult service_set_affiliation(void*, int32_t side) {
     return accepted(rover_set_affiliation(side));
 }
 
+/// Takes the oldest unread house reply, making room for another.
 bool service_house_take(void*, HouseReply* out) {
-    if (out == nullptr || g_house_reply_count == 0)
+    if (out == nullptr || g_house_replies.empty())
         return false;
-    *out = g_house_replies[0];
-    std::memmove(
-        g_house_replies,
-        g_house_replies + 1,
-        sizeof(HouseReply) * static_cast<std::size_t>(g_house_reply_count - 1)
-    );
-    --g_house_reply_count;
+    *out = g_house_replies.front();
+    g_house_replies.pop_front();
+    g_house_overflow_reported = false;
     return true;
 }
 

@@ -31,8 +31,10 @@
 #include <filesystem>
 #include <fstream>
 #include <initializer_list>
+#include <iostream>
 #include <iterator>
 #include <map>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -1942,6 +1944,17 @@ struct Reply {
     }
 };
 
+/// Queues one inbound record for the next pump.
+void queue_inbound(const char* text, int32_t length) {
+    RoverRecord* pending = nullptr;
+    RoverRecord* received = nullptr;
+    int32_t consumed = 0;
+    CHECK(
+        rover_record_receive(&pending, text, length, &consumed, &received) == RoverRecordStatus::Ok
+    );
+    rover_queue_push(g_rover_state->inbound, received);
+}
+
 // Formats the reply, reads it back as the link does and pumps it through the
 // session.
 void deliver(Reply& reply) {
@@ -1952,14 +1965,67 @@ void deliver(Reply& reply) {
         rover_record_format(*reply.record, text, sizeof text - 1, &length) == RoverRecordStatus::Ok
     );
     rover_record_destroy(&reply.record);
-    RoverRecord* pending = nullptr;
-    RoverRecord* received = nullptr;
-    int32_t consumed = 0;
-    CHECK(
-        rover_record_receive(&pending, text, length, &consumed, &received) == RoverRecordStatus::Ok
-    );
-    rover_queue_push(g_rover_state->inbound, received);
+    queue_inbound(text, length);
     g_service.pump(g_service.user);
+}
+
+/// Checks a burst of house history, refusal at the limit and logout with unread replies.
+void test_house_replies() {
+    reset_all();
+    const RoverInterface* real = nullptr;
+    rover_get_interface(&real);
+    g_table.attach = real->attach;
+    g_table.detach = real->detach;
+    g_table.pump_events = real->pump_events;
+    g_service = rover_session_service(oa::rover::kingdoms_profile());
+    CHECK(g_service.activate(g_service.user) == ActivationResult::ok);
+    CHECK(g_rover_state != nullptr);
+    if (g_rover_state == nullptr)
+        return;
+    login("kestrel", "secret");
+    confirm_contact();
+
+    const auto history = [](int count) {
+        for (int i = 0; i < count; ++i) {
+            const std::string record =
+                "{[Rover<S:command=house_history><S:description=Win " + std::to_string(i) + ">]}";
+            queue_inbound(record.data(), static_cast<int32_t>(record.size()));
+        }
+        g_service.pump(g_service.user);
+    };
+    HouseReply reply{};
+    const auto read_history = [&reply](int count) {
+        int taken = 0;
+        while (taken < count && g_service.house_take(g_service.user, &reply)) {
+            CHECK(std::strcmp(reply.command, "house_history") == 0);
+            const char* text = reply_text(reply, "description");
+            CHECK(text != nullptr && "Win " + std::to_string(taken) == text);
+            ++taken;
+        }
+        CHECK(taken == count);
+        CHECK(!g_service.house_take(g_service.user, &reply));
+    };
+
+    history(40);
+    read_history(40);
+
+    std::ostringstream errors;
+    auto* previous = std::cerr.rdbuf(errors.rdbuf());
+    history(512);
+    CHECK(errors.str().empty());
+    history(2);
+    std::cerr.rdbuf(previous);
+    CHECK(errors.str() == "War Room: 512 house replies pending, refusing further replies.\n");
+    read_history(512);
+
+    history(2);
+    CHECK(g_service.house_take(g_service.user, &reply));
+    g_service.logout(g_service.user);
+    CHECK(g_fake.logouts == 1);
+    g_fake.logged_out();
+    CHECK(level() == SessionLevel::client_active);
+    CHECK(!g_service.house_take(g_service.user, &reply));
+    g_service.close(g_service.user);
 }
 
 constexpr const char* kGame = "9bfaa0d0f7b93f12";
@@ -2453,6 +2519,7 @@ int main() {
     test_profile_requests();
     test_chat_room_entries();
     test_content_fetches();
+    test_house_replies();
     test_battle_entries();
     test_profile_submission();
     test_login_through_screens();

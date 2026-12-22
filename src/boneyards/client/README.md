@@ -42,6 +42,14 @@ player's language from `languages/boneyards.tdf`. Any other result shows
 "Unable to login to Boneyards, try again later.", which 3.1c also shows for
 result 9.
 
+## War Room houses
+
+The session copies house replies as they arrive. `house_take` returns them
+in arrival order, even when a single pump delivers many pages of members
+and history. The queue grows to 512 unread replies. While full it refuses
+new replies and logs one warning until a read makes room. Signing out,
+closing the client or installing the service clears the queue.
+
 ## War map
 
 When the dossier arrives the client asks for the current sector and returns.
