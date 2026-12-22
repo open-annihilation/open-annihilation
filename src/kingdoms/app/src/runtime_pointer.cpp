@@ -8,20 +8,6 @@
 
 namespace oa::kingdoms::app {
 
-namespace {
-
-static_assert(static_cast<int>(MenuEvent::Kind::move) == present::live::kind_move);
-static_assert(static_cast<int>(MenuEvent::Kind::press) == present::live::kind_press);
-static_assert(static_cast<int>(MenuEvent::Kind::release) == present::live::kind_release);
-static_assert(static_cast<int>(MenuEvent::Kind::key) == present::live::kind_key);
-static_assert(static_cast<int>(MenuEvent::Kind::key_up) == present::live::kind_key_up);
-static_assert(static_cast<int>(MenuEvent::Kind::pad) == present::live::kind_pad);
-static_assert(static_cast<int>(MenuEvent::Kind::wheel) == present::live::kind_wheel);
-static_assert(OA_KINGDOMS_UNIT_ALIVE == present::live::unit_alive);
-static_assert(sim::map::feature_none == present::live::feature_none_value);
-
-} // namespace
-
 namespace match_calls {
 
 bool battle_unit_input(BattleGesture& input, MenuInput::UnitInput event) {

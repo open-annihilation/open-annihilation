@@ -417,6 +417,15 @@ void render_store_camera_preset(KingdomsGame& game, int32_t slot) noexcept {
     write_bookmarks(game, slots);
 }
 
+std::optional<std::array<int32_t, 2>> render_camera_preset(const KingdomsGame& game, int32_t slot) {
+    if (slot < 0 || slot >= 4)
+        return std::nullopt;
+    const auto slots = bookmarks(game);
+    if (!slots.camera_slot_valid[slot])
+        return std::nullopt;
+    return std::array<int32_t, 2>{slots.camera_slot_x[slot], slots.camera_slot_y[slot]};
+}
+
 void render_restore_saved_view(KingdomsGame& game, int32_t slot, const ViewRadarHooks& hooks) {
     const auto slots = bookmarks(game);
     if (!slots.camera_slot_valid[slot])
@@ -445,6 +454,19 @@ void sim_command_add_group(
 ) {
     bookmark_command(command, hooks, [&](int32_t slot) {
         render_restore_saved_view(game, slot, radar);
+    });
+}
+
+void sim_command_recall_saved_view(
+    void* command,
+    KingdomsGame& game,
+    const sim::ai::knowledge::SquadCommandHooks& hooks,
+    const SavedViewPlace& place
+) {
+    bookmark_command(command, hooks, [&](int32_t slot) {
+        const auto preset = render_camera_preset(game, slot);
+        if (preset && place.place)
+            place.place(place.context, (*preset)[0], (*preset)[1]);
     });
 }
 

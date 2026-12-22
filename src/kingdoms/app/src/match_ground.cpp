@@ -173,18 +173,18 @@ void load_sections(
 }
 
 int battle_height(const Setup& state, MapPixel pixel) {
-    return present::live::height_at_pixel(
-        [&](present::live::Cell cell) {
-            return sim::map::map_plot_cell(state.game, state.env.plots, cell.x, cell.z);
-        },
-        pixel.x,
-        pixel.z
-    );
+    if (pixel.x < 0 || pixel.z < 0)
+        return 0;
+    const auto* cell =
+        sim::map::map_plot_cell(state.game, state.env.plots, pixel.x >> 4, pixel.z >> 4);
+    if (cell == nullptr)
+        return 0;
+    return cell->height;
 }
 
 uint16_t battle_feature(const Setup& state, present::live::Cell cell) {
     const auto* plot = sim::map::map_plot_cell(state.game, state.env.plots, cell.x, cell.z);
-    if (present::live::absent(plot))
+    if (plot == nullptr)
         return sim::map::feature_none;
     return sim::map::feature_index(state.game, *plot);
 }

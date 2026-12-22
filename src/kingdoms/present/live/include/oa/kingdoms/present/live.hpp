@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The live picture of a Kingdoms battle. The angles, the zoom and the reset
-// are the shared live camera. This header names the actions and the refusal.
-// The camera is not part of the match.
+// The live picture of a Kingdoms battle. The battle's view is held by the
+// shared battle camera; this header names the refusal and the turned
+// picture's unit tests over its projection.
 #pragma once
 
 #include "oa/present/live_camera.hpp"
@@ -68,77 +68,87 @@ struct Difference {
     return !frame_allowance().empty();
 }
 
-/// Presentation camera the battle stores. The match does not.
-struct Pose {
-    float yaw_degrees{};   ///< turn from the classic view, positive to the right
-    float pitch_degrees{}; ///< elevation from the classic view
-    float zoom{1};         ///< 1 is the classic scale
-    bool unlocked{};       ///< the wider range, after the shared camera
-    float focus_dx{};      ///< horizontal focus shift, in map pixels
-    float focus_dz{};      ///< vertical focus shift, in map pixels
+/// A map cell.
+struct Cell {
+    int32_t x{};
+    int32_t z{};
 };
 
-/// Applies one shared camera action to the pose.
-///
-/// `pointer.camera-orbit` adds the deltas in degrees. `camera.zoom-in` and
-/// `camera.zoom-out` scale about the pointer by `notches` of the shared wheel
-/// factor. `camera.classic-view` restores the classic projection, including
-/// the zoom and the focus. `camera.unlocked` switches the wider range.
-/// Any other id leaves the pose unchanged.
-///
-/// @param[in,out] pose the battle camera
-/// @param action one shared camera action id
-/// @param yaw_delta degrees added to the turn
-/// @param pitch_delta degrees added to the pitch
-/// @param notches wheel steps, positive
-/// @param centre_x view-local horizontal centre, before the focus shift
-/// @param centre_z view-local vertical centre, before the focus shift
-/// @param height elevation at the centre, in map pixels
-/// @param screen_x viewport centre column
-/// @param screen_y viewport centre row
-/// @param pointer_x pointer column in the viewport
-/// @param pointer_y pointer row in the viewport
-/// @param world_height terrain height under the pointer
-/// @param report where a reset is announced; null writes nothing
-/// @return true when the action was applied
-[[nodiscard]] bool take_picture_input(
-    Pose& pose,
-    std::string_view action,
-    float yaw_delta,
-    float pitch_delta,
-    float notches,
-    float centre_x,
-    float centre_z,
-    float height,
-    float screen_x,
-    float screen_y,
-    float pointer_x,
-    float pointer_y,
-    float world_height,
-    std::ostream* report
+/// One corner of a unit footprint in model space.
+struct Corner {
+    int32_t x{};
+    int32_t y{};
+    int32_t z{};
+};
+
+/// One local unit the turned picture can name.
+struct ScreenUnit {
+    int slot{};
+    int32_t pos_x{};
+    int32_t pos_y{};
+    int32_t pos_z{};
+    bool alive{};
+};
+
+/// A local unit as the screen report names it.
+[[nodiscard]] ScreenUnit screen_unit(
+    int slot, int32_t pos_x, int32_t pos_y, int32_t pos_z, uint32_t flags, int32_t health
+) noexcept;
+
+/// True when the viewport point lies in the unit's turned footprint.
+/// The projection counts map pixels from the map's corner. The mouse is in
+/// viewport pixels.
+[[nodiscard]] bool footprint_hit(
+    const oa::app::renderer_live_camera::Matrix& matrix,
+    int32_t pos_x,
+    int32_t pos_y,
+    int32_t pos_z,
+    int16_t bank,
+    int16_t heading,
+    int16_t pitch,
+    Corner low,
+    Corner high,
+    int32_t mouse_x,
+    int32_t mouse_y,
+    bool has_plot,
+    uint16_t marks,
+    uint32_t script_bits
 );
 
-/// Builds the shared projection for a battle picture.
-///
-/// The focus is the view-local centre plus the pose's focus shift. Classic
-/// orientation keeps the centre's x and its z minus half the height.
-///
-/// @param pose the battle camera
-/// @param centre_x view-local horizontal centre, before the focus shift
-/// @param centre_z view-local vertical centre, before the focus shift
-/// @param height elevation at the centre, in map pixels
-/// @param screen_x viewport centre column
-/// @param screen_y viewport centre row
-/// @param[out] matrix the shared projection, unchanged on failure
-/// @return false when the shared camera rejects the pose
-[[nodiscard]] bool battle_matrix(
-    const Pose& pose,
-    float centre_x,
-    float centre_z,
-    float height,
-    float screen_x,
-    float screen_y,
-    oa::app::renderer_live_camera::Matrix& matrix
-);
+/// Prints the screen point and cell of each local unit over the projection.
+/// `at` returns the unit at a slot. `begin` and `end` are inclusive.
+template <class At>
+int report_unit_screens(
+    const oa::app::renderer_live_camera::Matrix& matrix,
+    int32_t play_x,
+    int32_t play_y,
+    std::ostream* report,
+    int begin,
+    int end,
+    At at
+) {
+    if (report == nullptr || begin > end)
+        return 0;
+    int printed = 0;
+    for (int slot = begin; slot <= end; ++slot) {
+        const ScreenUnit unit = at(slot);
+        if (!unit.alive)
+            continue;
+        const float wx = static_cast<float>(unit.pos_x >> 16);
+        const float wy = static_cast<float>(unit.pos_y >> 16);
+        const float wz = static_cast<float>(unit.pos_z >> 16);
+        const auto at_screen = oa::app::renderer_live_camera::screen_point(matrix, wx, wy, wz);
+        *report << "Slot " << unit.slot << " screen " << (at_screen[0] + play_x) << ','
+                << (at_screen[1] + play_y) << " cell " << (unit.pos_x >> 20) << ','
+                << (unit.pos_z >> 20) << '\n';
+        ++printed;
+        if (printed == 12)
+            break;
+    }
+    return printed;
+}
+
+/// The order's target cell from the horizontal 16.16 words. point_y is the map z.
+void write_order_cell(int32_t pos_x, int32_t pos_z, std::ostream* report);
 
 } // namespace oa::kingdoms::present::live

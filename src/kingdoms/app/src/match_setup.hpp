@@ -47,7 +47,6 @@
 #include "runtime_camera.hpp"
 #include "match_terrain.hpp"
 #include "terrain.hpp"
-#include "oa/kingdoms/present/live/battle_camera.hpp"
 #include "oa/kingdoms/present/live.hpp"
 #include "oa/app/shell/structure_ground.hpp"
 #include "oa/platform/files.hpp"
@@ -2711,11 +2710,7 @@ struct BattleGesture {
                 *state.report << " target slot "
                               << state.pieces.hooks.unit_for_ref(&state, order->target)->slot_index;
             *state.report << '\n';
-            if (present::live::camera_turned(
-                    present::live::camera_or_classic(
-                        state.picture ? &state.picture->live_camera : nullptr
-                    )
-                ))
+            if (state.camera && state.camera->turned())
                 present::live::write_order_cell(order->pos_x, order->pos_z, state.report);
             int queued = 0;
             for (uint32_t ref = unit.node_list; ref != 0 && queued < 8;) {

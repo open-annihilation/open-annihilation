@@ -1,14 +1,15 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-# The live picture of a Kingdoms battle: the shared camera, reset to the
-# classic projection, and a refusal when the machine cannot draw that picture.
+# The live picture of a Kingdoms battle: a refusal when the machine cannot
+# draw that picture, and the turned picture's unit tests over the shared
+# battle camera's projection.
 add_library(oa-kingdoms-present-live src/live.cpp)
 add_library(oa::kingdoms::present::live ALIAS oa-kingdoms-present-live)
 target_include_directories(oa-kingdoms-present-live PUBLIC include)
 target_link_libraries(oa-kingdoms-present-live
-  PUBLIC oa-present-live-camera oa-data-input-actions
-  PRIVATE oa-options)
+  PUBLIC oa-present-live-camera
+  PRIVATE oa-kingdoms-present-core oa-kingdoms-sim-core oa-options)
 target_compile_features(oa-kingdoms-present-live PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
@@ -55,6 +56,10 @@ if(BUILD_TESTING)
       COMMAND ${Python3_EXECUTABLE}
               ${CMAKE_CURRENT_SOURCE_DIR}/tests/check_turned_picture.py
               pick $<TARGET_FILE:oa-game>)
+    add_test(NAME kingdoms-present-live-picture-tap
+      COMMAND ${Python3_EXECUTABLE}
+              ${CMAKE_CURRENT_SOURCE_DIR}/tests/check_turned_picture.py
+              tap $<TARGET_FILE:oa-game>)
     set_tests_properties(
       kingdoms-present-live-camera-pose
       kingdoms-present-live-camera-pick
@@ -66,6 +71,7 @@ if(BUILD_TESTING)
       kingdoms-present-live-picture-ground
       kingdoms-present-live-picture-tall
       kingdoms-present-live-picture-pick
+      kingdoms-present-live-picture-tap
       PROPERTIES TIMEOUT 300)
     set_property(TEST
       kingdoms-present-live-camera-pose
@@ -76,6 +82,7 @@ if(BUILD_TESTING)
       kingdoms-present-live-picture-ground
       kingdoms-present-live-picture-tall
       kingdoms-present-live-picture-pick
+      kingdoms-present-live-picture-tap
       APPEND PROPERTY ENVIRONMENT "OA_KINGDOMS_GAME_DIR=${OA_KINGDOMS_GAME_DIR}")
   endif()
 endif()

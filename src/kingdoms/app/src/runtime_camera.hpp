@@ -6,8 +6,8 @@
 #pragma once
 
 #include "oa/app/shell/battle_camera.hpp"
+#include "oa/app/shell/ground_picture.hpp"
 #include "oa/kingdoms/present/core/render_core_04.hpp"
-#include "oa/kingdoms/present/live/battle_camera.hpp"
 #include "oa/kingdoms/present/surface.hpp"
 #include "oa/ui/engine_settings.hpp"
 #include "oa/ui/key_bindings/layout.hpp"
@@ -71,23 +71,75 @@ class MatchCamera {
     /// Takes the player's settings and layout.
     void choose(const CameraChoices& choices);
 
-    /// Offers a device event to the pan and the zoom.
+    /// Starts the battle's view, once, where this camera is made.
+    void start_battle();
+
+    /// Offers a device event to the shared camera.
     ///
     /// @param event the device event
-    /// @param io the same event as the battle's camera chords read it
     /// @return true when the event must not reach the battle
-    bool take(const MenuEvent& event, const present::live::BattleIo& io);
+    bool take(const MenuEvent& event);
 
     /// Pans and eases the zoom by one display frame.
     void step();
 
     /// @return true while the playfield does not show one pixel for each map pixel
-    [[nodiscard]] bool zoomed() const noexcept { return shown_zoom_ != 1.0F; }
+    [[nodiscard]] bool zoomed() const;
 
-    /// @return the camera chords of the active layout
-    [[nodiscard]] const std::vector<present::live::ResolvedChord>& chords() const noexcept {
-        return chords_;
-    }
+    /// @return the current zoom, screen pixels a map pixel covers
+    [[nodiscard]] float zoom() const;
+
+    /// @return the view's turn and tilt
+    [[nodiscard]] const oa::app::renderer_live_camera::State& pose() const;
+
+    /// @return true while the view is turned or tilted off the classic view
+    [[nodiscard]] bool turned() const;
+
+    /// @return the turned view's transform, counted from the map's corner
+    [[nodiscard]] std::optional<oa::app::renderer_live_camera::Matrix> projection() const;
+
+    /// Finds the ground under a frame point of the turned view.
+    [[nodiscard]] std::optional<oa::app::GroundPoint> pick(float x, float y) const;
+
+    /// How far the shown ground's corner lies inside the match's view, in map pixels.
+    ///
+    /// A turned view keeps the whole playfield's corner in the match, while the
+    /// shared camera places the corner of the ground its zoom shows.
+    /// @return the distance on each axis, zero in the classic view
+    [[nodiscard]] std::array<int32_t, 2> shown_corner_inset() const;
+
+    /// Places the match's view, its top-left corner at a whole map pixel.
+    void set_position(int32_t x, int32_t z);
+
+    /// Moves the view from the ground it shows, by whole map pixels.
+    ///
+    /// At the map's edge the match's view stops before a turned and zoomed
+    /// picture does, so a step counts from the picture.
+    void move_by(int32_t x, int32_t z);
+
+    /// Centres the view on a map point, in 16.16 units.
+    void centre_on(int32_t x, int32_t z);
+
+    /// Tells the shared camera whether a turned view can be drawn.
+    void set_turned_drawable(bool drawable);
+
+    /// Puts the classic view back where a turned frame could not be drawn.
+    void refuse_turn();
+
+    /// Notes the view from before a chase tick, keeping its glide and shake.
+    void note_chase(int32_t before_x, int32_t before_z);
+
+    /// Drops the chase state, when a scroll ends the follow.
+    void clear_chase() noexcept;
+
+    /// The point the view follows from the last chase tick, or nothing.
+    [[nodiscard]] std::optional<oa::app::GroundPoint> followed_point() const;
+
+    /// The shake from the last chase tick, in map pixels.
+    [[nodiscard]] std::array<int32_t, 2> shake_offset() const;
+
+    /// The view's centre in map pixels, for a picture's focus.
+    [[nodiscard]] std::array<int32_t, 2> camera_view_for_picture() const;
 
     /// @return which physical key Primary means
     [[nodiscard]] const oa::ui::key_bindings::Platform& platform() const noexcept {
@@ -101,9 +153,6 @@ class MatchCamera {
     ///
     /// @param notches the wheel's travel, positive away from the player
     [[nodiscard]] float wheel(float notches) const noexcept;
-
-    /// Hands a zoomed view to the live picture, which can also turn it.
-    void hand_to_live();
 
     /// Puts the pointer at the map scale the playfield is drawn at.
     ///
@@ -136,20 +185,14 @@ class MatchCamera {
     /// @return true while a middle-button pan runs
     [[nodiscard]] bool panning() const;
 
-    /// Takes a view the battle moved itself, by a key, an edge or the radar.
-    void follow_battle();
-
     /// Matches the playfield's map spans to the zoom.
     void fit();
 
-    /// Moves the battle's view where the camera placed it.
-    void place(int32_t x, int32_t z);
+    /// Prints the shared camera's pose line to the match report.
+    void report_pose();
 
-    /// The pointer as the middle-button pan reads it, along the ground of a turned view.
-    [[nodiscard]] std::pair<float, float> pan_pointer() const;
-
-    /// @return true when the live picture is turned, tilted or zoomed
-    [[nodiscard]] bool live_view() const;
+    /// The camera action this event matches in the layout in use, or empty.
+    [[nodiscard]] std::string_view matched_action(const MenuEvent& event) const;
 
     /// @return the current frame's time in nanoseconds
     [[nodiscard]] uint64_t frame_time();
@@ -157,17 +200,21 @@ class MatchCamera {
     Setup& state_;
     present::core::PictureRect screen_{};
     oa::app::BattleCamera camera_;
-    std::vector<present::live::ResolvedChord> chords_{};
+    oa::ui::key_bindings::Resolved layout_{};
     oa::ui::key_bindings::Platform platform_{};
     oa::ui::engine_settings::EngineSettings settings_{};
     std::optional<present::surface::Frame> world_{};
     std::optional<std::pair<int32_t, int32_t>> native_pointer_{};
-    int32_t placed_x_{};
-    int32_t placed_z_{};
+    int32_t chase_glided_x_{};
+    int32_t chase_glided_z_{};
+    int32_t chase_shake_x_{};
+    int32_t chase_shake_z_{};
+    bool chase_active_{};
     float pointer_x_{};
     float pointer_y_{};
     float shown_zoom_{1.0F};
     float told_zoom_{1.0F}; ///< the scale the report last named
+    bool was_turned_{};
     uint64_t frames_{};
     bool focused_{true};
 };
@@ -193,6 +240,12 @@ class MapPointer {
 ///
 /// @return true when the event must not reach the battle
 bool take_camera_input(Setup& state, const MenuEvent& event);
+
+/// Fills a picture's live camera from the shared camera for one draw.
+void fill_picture_camera(const Setup& state, oa::app::GroundLiveCamera& camera);
+
+/// Refuses the shared camera's turn for a picture that could not draw it.
+void refuse_picture_camera(Setup& state);
 
 /// The playfield's rectangle on the screen.
 [[nodiscard]] const present::core::PictureRect& battle_screen_area(const Setup& state);

@@ -654,6 +654,10 @@ class BattleCamera {
     /// @param pointer where the pointer is and how far the wheel turned
     void zoom_turned(const ui::key_bindings::InputEvent& event, const CameraPointer& pointer);
 
+    /// The view made from the place, the zoom, the pose and the ground's
+    /// height at the view's centre, where no frame has been drawn.
+    [[nodiscard]] renderer_live_camera::View undrawn_view() const;
+
     /// Returns the chords a role answers: the player's, or the scheme's stock
     /// chords where the layout gave none.
     ///

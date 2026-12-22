@@ -9,10 +9,7 @@ preferences file gains no open-annihilation.brains. key. Run B remembers
 Steady Commander at firm on place 1. Run C names that brain as the default
 and seats it at firm, the level hard takes. Run D remembers Ridge Raider
 with no mod played, so the built-in player stays and the log names Ridge.
-Run E remembers tide-keeper, which is not installed. Steady Commander is
-installed as the Library leaves a brain it has updated: an origin record at
-its top, and a .backup that keeps version 1.1 with that version's own origin
-record, so runs B and C also show that an updated brain still seats.
+Run E remembers tide-keeper, which is not installed.
 
 Every run is a headless skirmish of 60 ticks, with --skip-intro --mute, its
 own preferences file and SkirmishDifficulty 2. Content updates are never, so
@@ -92,9 +89,6 @@ levels:
 
 BRAIN_SCRIPT = "local hooks = {}\nreturn hooks\n"
 
-# The record the installer writes beside a package it installed from a file.
-ORIGIN_RECORD = "oa-origin: 1\norigin: file\nsha256: " + "0" * 64 + "\ninstalled: 2026-12-20\n"
-
 
 class ScriptFailure(Exception):
     """A behaviour that differs from the expected one."""
@@ -106,11 +100,7 @@ def quote_preference(text):
 
 
 def install_brains(user):
-    """Writes the two scratch brains, each a manifest and an empty hook table.
-
-    Steady Commander also holds what an update leaves: its origin record, and
-    a .backup of version 1.1 with that version's origin record.
-    """
+    """Writes the two scratch brains, each a manifest and an empty hook table."""
     packages = {
         "steady-commander": STEADY_MANIFEST,
         "ridge-raider": RIDGE_MANIFEST,
@@ -120,14 +110,6 @@ def install_brains(user):
         folder.mkdir(parents=True)
         (folder / "oabrain.yaml").write_text(manifest, encoding="utf-8")
         (folder / "brain.lua").write_text(BRAIN_SCRIPT, encoding="utf-8")
-    steady = user / "Brains" / "steady-commander"
-    (steady / ".oa-origin.yaml").write_text(ORIGIN_RECORD, encoding="utf-8")
-    kept = steady / ".backup"
-    kept.mkdir()
-    older = STEADY_MANIFEST.replace('version: "1.2"', 'version: "1.1"')
-    (kept / "oabrain.yaml").write_text(older, encoding="utf-8")
-    (kept / "brain.lua").write_text(BRAIN_SCRIPT, encoding="utf-8")
-    (kept / ".oa-origin.yaml").write_text(ORIGIN_RECORD, encoding="utf-8")
 
 
 def write_preferences(path, extra):

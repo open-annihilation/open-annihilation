@@ -227,44 +227,64 @@ void bind_session(Setup& setup) {
     };
     script.set_view = [](void* owner, int32_t x, int32_t y, int32_t glide) {
         auto& state = match(owner);
+        if (glide) {
+            present::view::render_set_view_or_target(state.game, x, y, glide, state.view_radar);
+            return;
+        }
+        if (state.camera) {
+            state.camera->set_position(x, y);
+            return;
+        }
         present::view::render_set_view_or_target(state.game, x, y, glide, state.view_radar);
     };
-    setup.view_radar = {&setup, [](void* context, const KingdomsGame& current) {
-                            auto* widget =
-                                ui::hud::render_effect_singleton(match(context).battle_map);
-                            if (!widget)
-                                records::not_implemented("battle map");
-                            ui::hud::render_project_view_to_widget(current, *widget);
-                            auto& state = match(context);
-                            auto& panel = widget->blink.panel;
-                            const auto& radar_camera = present::live::camera_or_classic(
-                                state.picture ? &state.picture->live_camera : nullptr
-                            );
-                            const auto& radar_area = state.play_area;
-                            if (present::live::turn_radar(
-                                    radar_camera,
-                                    current.view_x,
-                                    current.view_y,
-                                    present::live::edge_span(radar_area.x1, radar_area.x2),
-                                    present::live::edge_span(radar_area.y1, radar_area.y2),
-                                    panel.map_width,
-                                    panel.map_height,
-                                    static_cast<int32_t>(current.screen_div_x),
-                                    static_cast<int32_t>(current.screen_div_y),
-                                    panel.x,
-                                    panel.y,
-                                    panel.inset_x,
-                                    panel.inset_y,
-                                    &panel.camera_x,
-                                    &panel.camera_y,
-                                    &panel.camera_width,
-                                    &panel.camera_height,
-                                    [&](int32_t pixel_x, int32_t pixel_z) {
-                                        return battle_height(state, MapPixel{pixel_x, pixel_z});
-                                    }
-                                )) {
-                            }
-                        }};
+    setup.view_radar = {
+        &setup, [](void* context, const KingdomsGame& current) {
+            auto* widget = ui::hud::render_effect_singleton(match(context).battle_map);
+            if (!widget)
+                records::not_implemented("battle map");
+            ui::hud::render_project_view_to_widget(current, *widget);
+            auto& state = match(context);
+            auto& panel = widget->blink.panel;
+            if (!state.camera || !state.camera->turned())
+                return;
+            const auto matrix = state.camera->projection();
+            if (!matrix)
+                return;
+            const auto& radar_area = state.play_area;
+            const int32_t width = radar_area.x2 - radar_area.x1 + 1;
+            const int32_t height = radar_area.y2 - radar_area.y1 + 1;
+            oa::app::renderer_live_camera::TerrainBounds bounds{};
+            if (!oa::app::renderer_live_camera::visible_terrain_bounds(
+                    *matrix, static_cast<float>(width), static_cast<float>(height), 0.0F, bounds
+                ))
+                return;
+            using oa::base::geometry::project_view_axis;
+            const auto min_x = static_cast<int32_t>(std::lround(bounds.min_x));
+            const auto min_y = static_cast<int32_t>(std::lround(bounds.min_y));
+            const auto span_x = static_cast<int32_t>(std::lround(bounds.max_x - bounds.min_x));
+            const auto span_y = static_cast<int32_t>(std::lround(bounds.max_y - bounds.min_y));
+            panel.camera_x = project_view_axis(
+                min_x,
+                panel.map_width,
+                static_cast<int32_t>(current.screen_div_x),
+                panel.x,
+                panel.inset_x
+            );
+            panel.camera_y = project_view_axis(
+                min_y,
+                panel.map_height,
+                static_cast<int32_t>(current.screen_div_y),
+                panel.y,
+                panel.inset_y
+            );
+            panel.camera_width = project_view_axis(
+                span_x, panel.map_width, static_cast<int32_t>(current.screen_div_x), 0
+            );
+            panel.camera_height = project_view_axis(
+                span_y, panel.map_height, static_cast<int32_t>(current.screen_div_y), 0
+            );
+        }
+    };
     setup.hooks.chase_focus = [](void* owner) {
         auto& state = match(owner);
         const int32_t x = state.game.view_x;
@@ -273,6 +293,8 @@ void bind_session(Setup& setup) {
         present::view::render_chase_focus(
             state.game, state.slots, state.shots.shots, state.runtime_seed, state.view_radar
         );
+        if (state.camera)
+            state.camera->note_chase(x, y);
         if (tracking && (x != state.game.view_x || y != state.game.view_y))
             *state.report << "Followed view to " << state.game.view_x << ',' << state.game.view_y
                           << " at tick " << state.game.sim_tick << ".\n";
@@ -903,85 +925,15 @@ void bind_session(Setup& setup) {
     };
     hooks.edge_scroll = [](void* owner) {
         auto& state = match(owner);
-        if (state.camera)
-            state.camera->step();
-        if (!state.battle_controls || state.pause_menu)
+        if (!state.camera)
             return;
-        auto& game = state.game;
         if (!state.pointer_seen)
             present::core::restore_cursor_sample(
                 state.pointer, {state.window_width / 2, state.window_height / 2}
             );
-        present::view::ViewScrollHooks scroll{};
-        scroll.context = owner;
-        scroll.display = [](void* context) -> const present::core::CursorDisplay& {
-            return match(context).pointer;
-        };
-        scroll.position = [](void* context, int32_t& x, int32_t& y) {
-            const auto& point = match(context).pointer.sample;
-            x = point.x;
-            y = point.y;
-        };
-        scroll.focus = [](void* context) {
-            auto& current = match(context);
-            return current.pointer_focused ? current.game.window : oa_ref32{};
-        };
-        scroll.key = [](void* context, int32_t key) {
-            return match(context).walk_state.keyboard->held(key);
-        };
-        scroll.allowed = [](void* context) {
-            ui::hud::ScrollHooks access{};
-            access.context = context;
-            access.mutex = [](void* p) {
-                auto& h = match(p).battle.hooks;
-                return h.text_lock(h.context);
-            };
-            access.acquire = [](void* p, oa_ref32 lock) {
-                auto& current = match(p);
-                auto& h = current.battle.hooks;
-                const auto& ui = h.enter(h.context, lock);
-                const auto& pixels = current.software->backend.hooks.pixels;
-                return pixels.refer(pixels.context, &ui);
-            };
-            access.release = [](void* p, oa_ref32 lock) {
-                auto& h = match(p).battle.hooks;
-                h.leave(h.context, lock);
-            };
-            access.root = [](void* p) { return match(p).battle_controls->desktop_records(); };
-            return ui::hud::ui_hud_pick_end_banner(access);
-        };
+        auto& game = state.game;
         const int32_t x = game.view_x, y = game.view_y;
-        const auto options = std::bit_cast<ui::frontend::messages::InterfaceSettings>(state.speed);
-        present::view::render_edge_scroll_view(
-            game,
-            options.scroll_speed,
-            state.window_width,
-            state.window_height,
-            scroll,
-            state.view_radar
-        );
-        const auto& edge_camera =
-            present::live::camera_or_classic(state.picture ? &state.picture->live_camera : nullptr);
-        int32_t turned_x = x;
-        int32_t turned_y = y;
-        const auto& edge_area = state.play_area;
-        if (present::live::turned_edge(
-                edge_camera,
-                x,
-                y,
-                game.view_x,
-                game.view_y,
-                present::live::edge_span(edge_area.x1, edge_area.x2),
-                present::live::edge_span(edge_area.y1, edge_area.y2),
-                turned_x,
-                turned_y,
-                [&](int32_t pixel_x, int32_t pixel_z) {
-                    return battle_height(state, MapPixel{pixel_x, pixel_z});
-                }
-            ))
-            present::view::render_set_view_or_target(
-                game, turned_x, turned_y, present::live::no_glide, state.view_radar
-            );
+        state.camera->step();
         if (x != game.view_x || y != game.view_y)
             *state.report << "Scrolled view to " << game.view_x << ',' << game.view_y << " at tick "
                           << game.sim_tick << ".\n";
@@ -1000,31 +952,24 @@ void bind_session(Setup& setup) {
             active.hot
         );
         fill_battle_issue_tables(active);
-        const auto& listed = present::live::camera_or_classic(
-            active.picture ? &active.picture->live_camera : nullptr
-        );
         const auto& local = active.game.players[active.game.local_seat];
-        if (present::live::report_unit_screens(
-                listed,
-                active.game.view_x,
-                active.game.view_y,
-                present::live::edge_span(box.x1, box.x2),
-                present::live::edge_span(box.y1, box.y2),
-                box.x1,
-                box.y1,
-                active.report,
-                static_cast<int>(local.units_begin),
-                static_cast<int>(local.units_end),
-                [&](int slot) {
-                    const auto& unit = active.slots[static_cast<std::size_t>(slot)];
-                    return present::live::screen_unit(
-                        slot, unit.pos_x, unit.pos_y, unit.pos_z, unit.flags, unit.health
-                    );
-                },
-                [&](int32_t pixel_x, int32_t pixel_z) {
-                    return battle_height(active, MapPixel{pixel_x, pixel_z});
-                }
-            )) {
+        if (active.camera && active.camera->turned()) {
+            if (const auto matrix = active.camera->projection()) {
+                present::live::report_unit_screens(
+                    *matrix,
+                    box.x1,
+                    box.y1,
+                    active.report,
+                    static_cast<int>(local.units_begin),
+                    static_cast<int>(local.units_end),
+                    [&](int slot) {
+                        const auto& unit = active.slots[static_cast<std::size_t>(slot)];
+                        return present::live::screen_unit(
+                            slot, unit.pos_x, unit.pos_y, unit.pos_z, unit.flags, unit.health
+                        );
+                    }
+                );
+            }
         }
         if (active.sampled == active.snapshot_tick && active.picture) {
             if (active.picture->select_visible) {

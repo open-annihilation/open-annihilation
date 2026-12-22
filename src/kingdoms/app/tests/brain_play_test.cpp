@@ -681,84 +681,6 @@ void null_calls_do_nothing() {
     OA_CHECK(out.str().empty());
 }
 
-/// Writes what the installer keeps after an update: the version it replaced,
-/// with that version's own origin record, in a `.backup` at the folder's
-/// top. The older version also holds a file no brain may hold and, where the
-/// system makes one, a link, so that reading it would refuse the brain.
-///
-/// @param folder the brain's folder
-/// @param backup the backup folder's name, `.backup` in any case
-void plant_backup(const std::filesystem::path& folder, const char* backup) {
-    const auto kept = folder / backup;
-    std::string older = manifest_text();
-    const std::string version_line = "version: \"1.0\"";
-    older.replace(older.find(version_line), version_line.size(), "version: \"0.9\"");
-    write_file(kept / "oabrain.yaml", older);
-    write_file(kept / "brain.lua", boom_script());
-    write_file(kept / "notes.txt", "not a file a brain may hold\n");
-    write_file(kept / ".oa-origin.yaml", "origin: older\n");
-    std::error_code link_error;
-    std::filesystem::create_symlink(kept / "brain.lua", kept / "linked.lua", link_error);
-}
-
-/// An installed brain the Library updated still seats: its `.backup`, in any
-/// case, and its origin record are passed over, and the seat plays the
-/// installed version.
-void an_updated_brain_passes_over_its_backup(const TempTree& tree) {
-    const char* spellings[] = {".backup", ".Backup"};
-    int index = 0;
-    for (const char* backup : spellings) {
-        const auto user = tree.path / ("updated-" + std::to_string(index++));
-        const auto folder = user / "Brains" / "kingdoms-patrol";
-        write_file(folder / "oabrain.yaml", manifest_text());
-        write_file(folder / "brain.lua", boom_script());
-        write_file(folder / ".OA-Origin.yaml", "origin: kept\n");
-        plant_backup(folder, backup);
-        app::BrainMatchSources sources;
-        sources.ticks = 10;
-        sources.user_folder = user;
-        sources.brain_match = "kingdoms-patrol,builtin";
-        std::string error;
-        std::string report;
-        auto match = open_of(sources, error, report);
-        OA_CHECK(match != nullptr);
-        OA_CHECK(error.empty());
-        if (match == nullptr) {
-            std::cerr << "brain play: " << backup << ": " << error << '\n';
-            continue;
-        }
-        std::ostringstream out;
-        app::write_brain_match_report(match.get(), out);
-        OA_CHECK(out.str().find("seat 1 kingdoms-patrol 1.0 level patrol") != std::string::npos);
-    }
-}
-
-/// Only the top's `.backup` and origin record are the installer's: the same
-/// names deeper in the folder, and any other stray file, still refuse it.
-void a_stray_file_beside_a_backup_refuses(const TempTree& tree) {
-    const char* strays[] = {
-        "notes.txt", "lua/.backup/old.lua", "lua/.oa-origin.yaml", ".backups/brain.lua"
-    };
-    int index = 0;
-    for (const char* stray : strays) {
-        const auto folder = tree.path / ("stray-" + std::to_string(index++));
-        write_file(folder / "oabrain.yaml", manifest_text());
-        write_file(folder / "brain.lua", boom_script());
-        plant_backup(folder, ".backup");
-        write_file(folder / stray, "return {}\n");
-        const std::string spec = folder.string() + ",builtin";
-        app::BrainMatchSources sources;
-        sources.brain_match = spec;
-        std::string error;
-        std::string report;
-        auto match = open_of(sources, error, report);
-        OA_CHECK(match == nullptr);
-        OA_CHECK(error == std::string(stray) + " is not a file a brain may hold");
-        if (error != std::string(stray) + " is not a file a brain may hold")
-            std::cerr << "brain play: " << stray << ": " << error << '\n';
-    }
-}
-
 } // namespace
 
 int main() {
@@ -781,8 +703,6 @@ int main() {
     a_missing_level_unseats(tree);
     a_brain_builds_the_named_type(tree);
     a_stockpile_is_refused(tree);
-    an_updated_brain_passes_over_its_backup(tree);
-    a_stray_file_beside_a_backup_refuses(tree);
     monarch_match(tree);
     return oa::test::check_exit_status();
 }

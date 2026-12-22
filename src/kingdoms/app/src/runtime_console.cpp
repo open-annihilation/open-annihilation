@@ -11,13 +11,10 @@ namespace oa::kingdoms::app {
 namespace {
 
 /// Supplies the live command, seat and desktop to numbered squad and bookmark actions.
-template <auto Action>
-void battle_numbered_command(
-    ui::console::CommandContext& command, const ui::console::CommandLine& line
-) {
+[[nodiscard]] sim::ai::knowledge::SquadCommandHooks
+numbered_command_hooks(ui::console::CommandContext& command) {
     namespace knowledge = sim::ai::knowledge;
     namespace console = ui::console;
-    auto& state = match(command.hooks.context);
     knowledge::SquadCommandHooks hooks{};
     hooks.context = &command;
     hooks.token_int = [](void*, void* text, int32_t index, int32_t fallback) {
@@ -48,8 +45,19 @@ void battle_numbered_command(
         [](void* context, const char* name, int32_t priority, int32_t repeat, int32_t volume) {
             auto& active = *static_cast<console::CommandContext*>(context);
             auto& sounds = match(active.hooks.context).named_build;
-            sounds.play_build_sound(sounds.context, name, priority, repeat, volume);
+            if (sounds.play_build_sound)
+                sounds.play_build_sound(sounds.context, name, priority, repeat, volume);
         };
+    return hooks;
+}
+
+/// Runs one numbered squad or bookmark action on the live match.
+template <auto Action>
+void battle_numbered_command(
+    ui::console::CommandContext& command, const ui::console::CommandLine& line
+) {
+    auto& state = match(command.hooks.context);
+    const auto hooks = numbered_command_hooks(command);
     auto tokens = line;
     if constexpr (requires { Action(&tokens, state.game, hooks, state.view_radar); })
         Action(&tokens, state.game, hooks, state.view_radar);
@@ -376,8 +384,23 @@ void bind_profile(Setup& setup) {
     constexpr size_t store_view = 15, recall_view = 16;
     setup.commands.handlers[store_view] =
         battle_numbered_command<present::view::sim_command_select_group>;
-    setup.commands.handlers[recall_view] =
-        battle_numbered_command<present::view::sim_command_add_group>;
+    setup.commands.handlers[recall_view] = [](console::CommandContext& command,
+                                              const console::CommandLine& line) {
+        auto& active = match(command.hooks.context);
+        const auto hooks = numbered_command_hooks(command);
+        const present::view::SavedViewPlace place{
+            &active, [](void* context, int32_t x, int32_t z) {
+                auto& state = *static_cast<Setup*>(context);
+                present::view::render_clear_view_focus(state.game);
+                if (state.camera)
+                    state.camera->set_position(x, z);
+                else
+                    present::view::render_set_view_or_target(state.game, x, z, 0, state.view_radar);
+            }
+        };
+        auto tokens = line;
+        present::view::sim_command_recall_saved_view(&tokens, active.game, hooks, place);
+    };
     constexpr size_t toggle_damage_bars = 19, f2_menu = 21, clear_chat = 27;
     setup.commands.handlers[toggle_damage_bars] = console::console_toggle_damage_bars;
     setup.commands.handlers[clear_chat] = console::console_clear_chat;

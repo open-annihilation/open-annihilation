@@ -217,9 +217,9 @@ def require_pose(report):
     for yaw, pitch, zoom, unlocked, focus_x, focus_z in lines:
         if near(yaw, 10) and near(pitch, 4) and near(zoom, 1, 0.02) and unlocked == "0":
             saw_drag = True
-        if near(zoom, 1.15, 0.02) and not (near(focus_x, 0) and near(focus_z, 0)):
+        if near(zoom, 1.15, 0.02) and near(focus_x, 0) and near(focus_z, 0):
             saw_zoom = True
-        if near(yaw, 0) and near(pitch, 0) and near(zoom, 1, 0.02) and unlocked == "0":
+        if near(yaw, 0) and near(pitch, 0) and near(zoom, 1.15, 0.02) and unlocked == "0":
             if saw_zoom:
                 saw_reset = True
         if (
@@ -276,6 +276,26 @@ def require_pick(sample, acted):
         )
 
 
+def radar_rectangle(snapshot):
+    """The yellow radar outline's bounds in the right panel of a snapshot."""
+    data = snapshot.read_bytes()
+    header, _, pixels = data.partition(b"255\n")
+    size = header.split()
+    width = int(size[1])
+    points = []
+    for index in range(0, len(pixels) - 2, 3):
+        if pixels[index:index + 3] == b"\xff\xfb\x00":
+            offset = index // 3
+            x, y = offset % width, offset // width
+            if x >= 512:
+                points.append((x, y))
+    if not points:
+        sys.exit("no radar rectangle in the snapshot")
+    xs = [point[0] for point in points]
+    ys = [point[1] for point in points]
+    return min(xs), max(xs), min(ys), max(ys)
+
+
 def tick_lines(report):
     """The match digest lines."""
     return [line for line in report.splitlines() if TICK.match(line)]
@@ -300,6 +320,17 @@ def main(mode, game):
             skip_without_device(result)
             require_pose(result.stdout)
             print("turned, zoomed, reset and unlocked the battle camera")
+            # The turned radar rectangle, recorded from the build before the
+            # shared camera: at zoom 1 its yellow outline spans x 519-543,
+            # y 100-121 of the 640x480 snapshot.
+            radar_home = home / "radar"
+            radar_home.mkdir()
+            turned_result = launch(game, radar_home, turn_steps(), 20, "full-3d", False)
+            skip_without_device(turned_result)
+            rectangle = radar_rectangle(radar_home / "frame.ppm")
+            if rectangle != (519, 543, 100, 121):
+                sys.exit(f"turned radar rectangle {rectangle}, expected (519, 543, 100, 121)")
+            print("turned radar rectangle at 519-543,100-121")
             return
         if mode == "pick":
             sample = launch(game, home, turn_steps(), 12, "full-3d", False)
@@ -326,6 +357,32 @@ def main(mode, game):
             skip_without_device(acted)
             require_pick(sample.stdout, acted.stdout)
             print(f"selected slot {slot} and ordered its cell")
+            # Turn, wheel-zoom, then select a unit at its reported screen point.
+            zoom_steps = turn_steps() + [(7, [wheel(200, 200, 1)])]
+            zoom_home = home / "zoomed"
+            zoom_home.mkdir()
+            zoom_sample = launch(game, zoom_home, zoom_steps, 12, "full-3d", False)
+            skip_without_device(zoom_sample)
+            zslot, zx, zy, _cx, _cz = pick_target(zoom_sample.stdout)
+            zoom_act_home = home / "zoomed-acted"
+            zoom_act_home.mkdir()
+            zoom_acted = launch(
+                game,
+                zoom_act_home,
+                zoom_steps
+                + [
+                    (8, [move(zx, zy)]),
+                    (9, [button("button_down", "left", zx, zy)]),
+                    (10, [button("button_up", "left", zx, zy)]),
+                ],
+                16,
+                "full-3d",
+                False,
+            )
+            skip_without_device(zoom_acted)
+            if f"Selected slot {zslot}" not in zoom_acted.stdout:
+                sys.exit(f"zoomed click missed slot {zslot} at {zx},{zy}\n{zoom_acted.stdout}")
+            print(f"selected slot {zslot} while turned and zoomed")
             return
         if mode == "digest":
             probe = launch(game, home, turn_steps(), 8, "full-3d", False)

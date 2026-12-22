@@ -41,9 +41,16 @@ void focus_snapshot(Setup& active) {
         blink.mark = 1;
         active.sight.arm_object(&active, blink);
     }
-    present::view::render_center_view_on_point(
-        active.game, {unit.pos_x, unit.pos_y, unit.pos_z}, 0, active.view_radar
-    );
+    if (active.camera) {
+        active.camera->centre_on(
+            oa::base::geometry::view_pixel(unit.pos_x) << 16,
+            oa::base::geometry::view_row(unit.pos_y, unit.pos_z) << 16
+        );
+    } else {
+        present::view::render_center_view_on_point(
+            active.game, {unit.pos_x, unit.pos_y, unit.pos_z}, 0, active.view_radar
+        );
+    }
     *active.report << "Viewing seat " << +active.game.periodic_seat << ", slot " << slot
                    << ", build remaining " << unit.build_remaining << ".\n";
     active.focused = true;
@@ -269,7 +276,14 @@ std::string step_battle(
     battle.path = path;
     state.live_ground = path == oa::app::GroundPath::layered ? battle.ground : nullptr;
     // A zoomed classic view is drawn whole, as the other renderers draw it.
-    state.picture = state.camera && state.camera->zoomed() ? nullptr : state.live_ground;
+    state.picture = state.camera && state.camera->turned()
+                        ? state.live_ground
+                        : (state.camera && state.camera->zoomed() ? nullptr : state.live_ground);
+    if (state.camera)
+        state.camera->set_turned_drawable(
+            state.live_ground != nullptr && state.live_ground->presenter.graphics &&
+            !state.live_ground->told_refusal
+        );
     const bool first = !state.presenting;
     const bool had_arrived = state.arrived.has_value();
     if (first) {

@@ -4,7 +4,7 @@
 #include "match_display.hpp"
 #include "oa/base/geometry.hpp"
 #include "terrain.hpp"
-#include "oa/kingdoms/present/live/battle_camera.hpp"
+#include "runtime_camera.hpp"
 #include "oa/kingdoms/present/live.hpp"
 #include "oa/kingdoms/present/model/mesh.hpp"
 #include "oa/app/shell/structure_ground.hpp"
@@ -583,11 +583,19 @@ void MatchSoftware::present(
     ground.columns = map.width;
     ground.window = &window;
     // The map origin stays the match's. A turn changes only this picture.
+    if (owner)
+        match_calls::fill_picture_camera(
+            *static_cast<const match_calls::Setup*>(owner), picture.live_camera
+        );
     oa::app::GroundLiveCamera posed = picture.live_camera;
     bool refused = false;
-    if (oa::app::arm_live(ground, &posed, present::live::camera_turned(posed), &refused)) {
+    const bool turned = oa::app::live_turn(false, &posed);
+    if (oa::app::arm_live(ground, &posed, turned, &refused)) {
     }
-    if (present::live::write_turned_pose(posed, report)) {
+    if (turned) {
+        report << "Camera yaw " << posed.yaw_degrees << " pitch " << posed.pitch_degrees << " zoom "
+               << posed.zoom << " unlocked " << (posed.unlocked ? 1 : 0) << " focus "
+               << posed.focus_dx << ',' << posed.focus_dz << ".\n";
     }
     const auto mixed = std::count_if(world.begin(), world.end(), [](const WorldQuad& q) {
         return q.sight && q.weighted;
@@ -620,10 +628,17 @@ void MatchSoftware::present(
                 static_cast<uint16_t>((frame.pixels()[i] & 0x7fffu) | (bit & 0x8000u));
         }
     }
-    if (refused)
-        present::live::note_refusal(
-            picture.live_camera, picture.presenter, picture.told_refusal, &report
-        );
+    if (refused) {
+        if (!picture.told_refusal) {
+            picture.told_refusal = true;
+            picture.presenter.graphics = false;
+            report << present::live::refused_message << '\n';
+            report << "Camera yaw 0 pitch 0 zoom 1 unlocked 0 focus 0,0.\n";
+        }
+        if (owner)
+            match_calls::refuse_picture_camera(*static_cast<match_calls::Setup*>(owner));
+        picture.live_camera = {};
+    }
     if (present::live::allowance_pending())
         report << "Classic allowance: " << present::live::frame_allowance().size() << ".\n";
 }

@@ -1062,24 +1062,23 @@ void BattleCamera::restore_turn(const live::State& pose) {
         restore_place();
 }
 
-std::optional<live::Matrix> BattleCamera::projection() const {
-    if (state_->drawn)
-        return state_->projection;
+live::View BattleCamera::undrawn_view() const {
     const Viewport shown = viewport();
-    if (!shown.loaded())
-        return std::nullopt;
     const auto from = view_place();
     const double centre_x = from[0] + shown.visible_x / 2.0;
     const double centre_z = from[1] + shown.visible_z / 2.0;
     const auto on_map = [](double place, int32_t map) {
         return static_cast<int32_t>(
-            std::clamp(std::floor(place), 0.0, static_cast<double>(map - 1))
+            std::clamp(std::floor(place), 0.0, static_cast<double>(std::max(map - 1, 0)))
         );
     };
-    const float height = adapter_.height_at(
-        adapter_.context, on_map(centre_x, shown.map[0]), on_map(centre_z, shown.map[1])
-    );
-    const live::View view{
+    const float height =
+        shown.loaded()
+            ? adapter_.height_at(
+                  adapter_.context, on_map(centre_x, shown.map[0]), on_map(centre_z, shown.map[1])
+              )
+            : 0.0F;
+    return live::View{
         static_cast<float>(centre_x),
         height,
         static_cast<float>(centre_z) + height * kHeightLift,
@@ -1087,8 +1086,16 @@ std::optional<live::Matrix> BattleCamera::projection() const {
         static_cast<float>(shown.area.height) * 0.5F,
         static_cast<float>(shown.zoom)
     };
+}
+
+std::optional<live::Matrix> BattleCamera::projection() const {
+    if (state_->drawn)
+        return state_->projection;
+    const Viewport shown = viewport();
+    if (!shown.loaded())
+        return std::nullopt;
     live::Matrix matrix{};
-    if (!live::projection(state_->pose, view, matrix))
+    if (!live::projection(state_->pose, undrawn_view(), matrix))
         return std::nullopt;
     return matrix;
 }
@@ -1228,7 +1235,8 @@ void BattleCamera::zoom_turned(const keys::InputEvent& event, const CameraPointe
     const float anchor_height =
         anchor ? static_cast<float>(anchor->y) / kPointScale : now.view.focus_y;
     const CameraArea area = adapter_.play_area(adapter_.context);
-    live::View view = now.view;
+    const bool was_drawn = now.drawn;
+    live::View view = was_drawn ? now.view : undrawn_view();
     const float zoom = step_target(steps);
     if (!live::zoom_about(
             now.pose,
@@ -1254,8 +1262,10 @@ void BattleCamera::zoom_turned(const keys::InputEvent& event, const CameraPointe
     put_exact(to[0], to[1]);
     const auto placed = view_place();
     remember_view(placed[0], placed[1]);
-    now.view = view;
-    now.drawn = live::projection(now.pose, now.view, now.projection);
+    if (was_drawn) {
+        now.view = view;
+        now.drawn = live::projection(now.pose, now.view, now.projection);
+    }
 }
 
 // The actions a key fires.

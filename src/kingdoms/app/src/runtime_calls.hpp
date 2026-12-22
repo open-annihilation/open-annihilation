@@ -51,7 +51,6 @@
 #include "runtime.hpp"
 #include "skirmish.hpp"
 #include "terrain.hpp"
-#include "oa/kingdoms/present/live/battle_camera.hpp"
 #include "window.hpp"
 
 #include "oa/app/shell/game_hooks.hpp"

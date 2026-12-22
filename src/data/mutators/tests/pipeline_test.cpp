@@ -16,9 +16,7 @@
 #include "oa/test/check.hpp"
 #include "oa/test/scratch_directory.hpp"
 
-#include <array>
 #include <cctype>
-#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
@@ -3834,92 +3832,6 @@ void test_declared_incompatible() {
     fs::remove_all(scratch);
 }
 
-/// Writes what the installer keeps after an update into a mutator's folder:
-/// the version it replaced, with that version's own origin record and a
-/// faster rules file, in a `.backup` at the top, and an origin record at the
-/// top. Where the system makes one, the older version also holds a link,
-/// which would refuse the mutator if it were read.
-///
-/// @param package the mutator's folder
-/// @param backup the backup folder's name, `.backup` in any case
-void plant_mutator_backup(const fs::path& package, std::string_view backup) {
-    const fs::path kept = package / std::string(backup);
-    fs::copy(k_data / "packages" / "ridge-swift-sm", kept, fs::copy_options::recursive);
-    write_bytes(
-        kept / "rules" / "swift.sm",
-        "[*group*]\n{\n[Needs]\n{\nMaxVelocity=0.01,100;\n}\n[Changes]\n{\n"
-        "MaxVelocity=*9;\n}\n}\n"
-    );
-    write_bytes(kept / ".oa-origin.yaml", "origin: older\n");
-    write_bytes(package / ".OA-Origin.yaml", "origin: kept\n");
-    std::error_code link_error;
-    fs::create_symlink(kept / "mutator.lua", kept / "linked.lua", link_error);
-}
-
-/// A mutator the Library updated plays as the same folder without the
-/// installer's entries: its `.backup`, in any case, and its origin record are
-/// never listed, so a link in the older version refuses nothing and its
-/// rules are not read. A plan that names a file in the `.backup` cannot read
-/// it.
-void test_installer_backup_is_never_read() {
-    const fs::path scratch = oa::test::make_scratch_directory("V15-backup");
-    oa::AssetStore plain_store = open_ridge();
-    const mutators::PipelineResult plain =
-        mutators::run_pipeline(plain_store, input_of({"ridge-swift-sm"}));
-    OA_CHECK(plain.playable());
-    const std::array<std::string_view, 2> spellings = {".backup", ".BackUp"};
-    for (std::size_t index = 0; index < spellings.size(); ++index) {
-        const std::string_view backup = spellings[index];
-        const fs::path package = scratch / ("kept-" + std::to_string(index)) / "ridge-swift-sm";
-        fs::create_directories(package.parent_path());
-        fs::copy(k_data / "packages" / "ridge-swift-sm", package, fs::copy_options::recursive);
-        plant_mutator_backup(package, backup);
-        std::vector<mutators::PipelineMutator> list;
-        list.push_back(load_mutator(package));
-        oa::AssetStore kept_store = open_ridge();
-        const mutators::PipelineResult kept =
-            mutators::run_pipeline(kept_store, make_input(std::move(list)));
-        OA_CHECK(kept.playable());
-        OA_CHECK(
-            kept.mutators.size() == 1 && kept.mutators[0].outcome == mutators::Outcome::applied
-        );
-        if (!kept.playable())
-            note_failures(kept);
-        OA_CHECK(payloads_match(plain.layer, kept.layer));
-        OA_CHECK(journals_match(plain, kept));
-        release(kept_store);
-    }
-    release(plain_store);
-
-    const fs::path reader = scratch / "reader" / "ridge-swift-sm";
-    fs::create_directories(reader.parent_path());
-    fs::copy(k_data / "packages" / "ridge-swift-sm", reader, fs::copy_options::recursive);
-    plant_mutator_backup(reader, ".backup");
-    write_bytes(
-        reader / "mutator.lua",
-        "function mutate(ctx)\n"
-        "  return {\n"
-        "    rules = { sm \".backup/rules/swift.sm\" }\n"
-        "  }\n"
-        "end\n"
-    );
-    std::vector<mutators::PipelineMutator> list;
-    list.push_back(load_mutator(reader));
-    oa::AssetStore reader_store = open_ridge();
-    const mutators::PipelineResult refused =
-        mutators::run_pipeline(reader_store, make_input(std::move(list)));
-    OA_CHECK(refused.mutators.size() == 1);
-    if (refused.mutators.size() == 1) {
-        OA_CHECK(refused.mutators[0].outcome == mutators::Outcome::failed);
-        OA_CHECK(refused.mutators[0].phase == mutators::Phase::plan);
-        OA_CHECK(refused.mutators[0].message.find(".backup/rules/swift.sm") != std::string::npos);
-        if (refused.mutators[0].outcome != mutators::Outcome::failed)
-            note_failures(refused);
-    }
-    release(reader_store);
-    fs::remove_all(scratch);
-}
-
 } // namespace
 
 int main() {
@@ -3993,6 +3905,5 @@ int main() {
     test_private_unit_takes_the_script_of_its_turn();
     test_replacement_notes_name_the_owner();
     test_declared_incompatible();
-    test_installer_backup_is_never_read();
     return oa::test::check_exit_status();
 }

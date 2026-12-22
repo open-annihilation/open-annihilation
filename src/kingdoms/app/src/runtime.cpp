@@ -382,11 +382,8 @@ int started(const Launch& launch, const RunningExtensions* active_extensions) {
             for (const auto& event : step.events) {
                 if (step.frame > 1) {
                     const bool accepted = headless_event(runtime, event, point);
-                    const bool taken = oa::kingdoms::present::live::battle_frame_takes(
-                        static_cast<int>(point.kind)
-                    );
-                    const bool rejected =
-                        oa::kingdoms::present::live::frame_rejected(accepted, taken);
+                    const bool taken = point.kind != MenuEvent::Kind::pad;
+                    const bool rejected = !accepted || !taken;
                     if (rejected)
                         write_problem(
                             "A battle frame takes a mouse, keyboard or wheel event in game space."

@@ -819,6 +819,20 @@ std::string check_match(
         if (auto problem = load_battle_panels(*setup); !problem.empty())
             return problem;
     }
+    if (!live && pending.empty() && setup->battle_map && setup->software && !setup->camera) {
+        setup->camera = std::make_unique<match_calls::MatchCamera>(*setup);
+        setup->camera->choose(read_camera_choices(std::nullopt, user_folder));
+        setup->camera->start_battle();
+        if (picture && picture->presenter.path() == oa::app::GroundPath::layered)
+            setup->live_ground = picture;
+        setup->picture = setup->camera->turned()
+                             ? setup->live_ground
+                             : (setup->camera->zoomed() ? nullptr : setup->live_ground);
+        setup->camera->set_turned_drawable(
+            setup->live_ground != nullptr && setup->live_ground->presenter.graphics &&
+            !setup->live_ground->told_refusal
+        );
+    }
     const auto missing = ticks || snapshot || live ? pending_tick(*setup, output) : std::string{};
     if (snapshot && !ticks && pending.empty() && missing.empty()) {
         focus_snapshot(*setup);

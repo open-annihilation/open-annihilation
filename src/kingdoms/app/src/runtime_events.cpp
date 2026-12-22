@@ -10,130 +10,90 @@
 
 namespace oa::kingdoms::app {
 
-namespace {
-
-static_assert(
-    static_cast<int>(oa::app::automation::InputKind::key_down) ==
-    oa::kingdoms::present::live::input_key_down
-);
-
-static_assert(
-    static_cast<int>(oa::app::automation::InputKind::key_up) ==
-    oa::kingdoms::present::live::input_key_up
-);
-
-static_assert(
-    static_cast<int>(oa::app::automation::InputKind::text) ==
-    oa::kingdoms::present::live::input_text
-);
-
-static_assert(
-    static_cast<int>(oa::app::automation::InputKind::pointer_move) ==
-    oa::kingdoms::present::live::input_pointer_move
-);
-
-static_assert(
-    static_cast<int>(oa::app::automation::InputKind::button_down) ==
-    oa::kingdoms::present::live::input_button_down
-);
-
-static_assert(
-    static_cast<int>(oa::app::automation::InputKind::button_up) ==
-    oa::kingdoms::present::live::input_button_up
-);
-
-static_assert(
-    static_cast<int>(oa::app::automation::InputKind::wheel) ==
-    oa::kingdoms::present::live::input_wheel
-);
-
-static_assert(
-    static_cast<int>(oa::app::automation::InputKind::pad_down) ==
-    oa::kingdoms::present::live::input_pad_down
-);
-
-static_assert(
-    static_cast<int>(oa::app::automation::InputKind::pad_up) ==
-    oa::kingdoms::present::live::input_pad_up
-);
-
-static_assert(
-    static_cast<int>(oa::app::automation::InputKind::finger_down) ==
-    oa::kingdoms::present::live::input_finger_down
-);
-
-static_assert(
-    static_cast<int>(oa::app::automation::InputKind::finger_move) ==
-    oa::kingdoms::present::live::input_finger_move
-);
-
-static_assert(
-    static_cast<int>(oa::app::automation::InputKind::finger_up) ==
-    oa::kingdoms::present::live::input_finger_up
-);
-
-static_assert(
-    static_cast<int>(oa::app::automation::PointerButton::left) ==
-    oa::kingdoms::present::live::button_left
-);
-
-static_assert(
-    static_cast<int>(oa::app::automation::PointerButton::middle) ==
-    oa::kingdoms::present::live::button_middle
-);
-
-static_assert(
-    static_cast<int>(oa::app::automation::PointerButton::right) ==
-    oa::kingdoms::present::live::button_right
-);
-
-static_assert(oa::app::automation::scancode_limit == oa::kingdoms::present::live::scancode_limit);
-
-} // namespace
-
 namespace runtime_calls {
 
 bool headless_event(
     Runtime& runtime, const oa::app::automation::InputEvent& event, MenuEvent& made
 ) {
     namespace automation = oa::app::automation;
-    namespace live = oa::kingdoms::present::live;
     if (event.kind == automation::InputKind::text) {
         made.kind = MenuEvent::Kind::text;
         made.text = event.text;
         return true;
     }
-    const bool rejected = live::headless_point_rejected(
-        event.has_point,
-        static_cast<int>(event.space),
-        static_cast<int>(automation::PointSpace::game)
-    );
+    const bool rejected = event.has_point && event.space != automation::PointSpace::game;
     if (rejected)
         fail(runtime, "A run without a window takes points in the game's space only.");
     if (rejected)
         return false;
-    const auto filled = live::map_headless(
-        live::HeadlessIn{
-            .kind = static_cast<int>(event.kind),
-            .scancode = event.scancode,
-            .keycode = live::headless_code(
-                static_cast<int>(event.kind),
-                live::input_pad_down,
-                event.keycode,
-                static_cast<uint32_t>(event.pad)
-            ),
-            .has_point = event.has_point,
-            .x = event.x,
-            .y = event.y,
-            .button = static_cast<int>(event.button),
-            .clicks = static_cast<int>(event.clicks),
-            .wheel_y = event.wheel_y,
-        },
-        runtime.held_keys
-    );
-    if (filled.failed)
-        fail(runtime, filled.problem);
-    return live::store_headless(filled, made);
+    auto& held = runtime.held_keys;
+    const auto held_at = [&](uint32_t scancode) {
+        return scancode < held.size() && held[scancode];
+    };
+    bool accepted = false;
+    if (event.kind == automation::InputKind::key_down ||
+        event.kind == automation::InputKind::key_up) {
+        const uint32_t keycode = event.keycode;
+        if (keycode == 0) {
+            fail(runtime, "A key of a run without a window needs its keycode.");
+            return false;
+        }
+        made.kind = event.kind == automation::InputKind::key_down ? MenuEvent::Kind::key
+                                                                  : MenuEvent::Kind::key_up;
+        made.key = static_cast<int32_t>(keycode);
+        made.scancode = static_cast<uint16_t>(event.scancode);
+        made.repeat = made.kind == MenuEvent::Kind::key && held_at(event.scancode);
+        if (event.scancode < held.size())
+            held[event.scancode] = made.kind == MenuEvent::Kind::key;
+        accepted = true;
+    } else if (event.kind == automation::InputKind::wheel) {
+        made.kind = MenuEvent::Kind::wheel;
+        made.notches = static_cast<float>(event.wheel_y);
+        accepted = true;
+    } else if (
+        event.kind == automation::InputKind::pad_down || event.kind == automation::InputKind::pad_up
+    ) {
+        made.kind = MenuEvent::Kind::pad;
+        made.key = static_cast<int32_t>(event.pad);
+        made.released = event.kind == automation::InputKind::pad_up;
+        accepted = true;
+    } else if (event.kind == automation::InputKind::finger_down) {
+        made.kind = MenuEvent::Kind::press;
+        made.finger = true;
+        accepted = true;
+    } else if (event.kind == automation::InputKind::finger_up) {
+        made.kind = MenuEvent::Kind::release;
+        made.finger = true;
+        accepted = true;
+    } else if (
+        event.kind == automation::InputKind::finger_move ||
+        event.kind == automation::InputKind::pointer_move
+    ) {
+        made.kind = MenuEvent::Kind::move;
+        made.finger = event.kind == automation::InputKind::finger_move;
+        accepted = true;
+    } else if (
+        event.kind == automation::InputKind::button_down ||
+        event.kind == automation::InputKind::button_up
+    ) {
+        made.kind = event.kind == automation::InputKind::button_down ? MenuEvent::Kind::press
+                                                                     : MenuEvent::Kind::release;
+        made.double_click = event.clicks == 2;
+        made.right = event.button == automation::PointerButton::right;
+        made.middle = event.button == automation::PointerButton::middle;
+        accepted = made.right || made.middle || event.button == automation::PointerButton::left;
+    }
+    if (!accepted)
+        return false;
+    if (event.has_point) {
+        made.x = event.x;
+        made.y = event.y;
+    }
+    // Alt, Shift and the primary keys are read from the keys held so far.
+    made.system = held_at(226) || held_at(230);
+    made.shift = held_at(225) || held_at(229);
+    made.primary = held_at(224) || held_at(228) || held_at(227) || held_at(231);
+    return true;
 }
 
 namespace {

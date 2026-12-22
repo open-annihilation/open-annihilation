@@ -15,8 +15,9 @@
 #include "oa/kingdoms/sim/map/minimap.hpp"
 #include "oa/kingdoms/sim/orders/order_queue.hpp"
 
+#include <array>
 #include <cstdint>
-
+#include <optional>
 #include <span>
 #include <string_view>
 
@@ -241,6 +242,13 @@ void render_zero_camera_block(KingdomsGame& game) noexcept;
 /// @param slot zero-based index in the range 0 to 3
 void render_store_camera_preset(KingdomsGame& game, int32_t slot) noexcept;
 
+/// Reads one saved origin, or nothing for an empty or out-of-range slot.
+/// @param game current camera and its four saved origins
+/// @param slot zero-based index in the range 0 to 3
+/// @return the saved origin's column and row
+[[nodiscard]] std::optional<std::array<int32_t, 2>>
+render_camera_preset(const KingdomsGame& game, int32_t slot);
+
 /// Returns to an occupied bookmark. An unused slot leaves tracking intact.
 /// @param[in,out] game current camera, focus and saved origins
 /// @param slot zero-based index in the range 0 to 3
@@ -265,6 +273,26 @@ void sim_command_add_group(
     KingdomsGame& game,
     const sim::ai::knowledge::SquadCommandHooks& hooks,
     const ViewRadarHooks& radar
+);
+
+/// Where a recalled bookmark is placed, supplied by the caller.
+struct SavedViewPlace {
+    void* context{};
+    /// Places the view's top-left corner at a whole map pixel.
+    void (*place)(void* context, int32_t x, int32_t z){};
+};
+
+/// Handles MapBookmarkRetrieve through the caller's placement. A valid number
+/// sounds the cue even for an empty slot, which places nothing.
+/// @param command tokenised command
+/// @param[in,out] game match holding the camera
+/// @param hooks integer token reader and selection cue
+/// @param place where an occupied slot is placed
+void sim_command_recall_saved_view(
+    void* command,
+    KingdomsGame& game,
+    const sim::ai::knowledge::SquadCommandHooks& hooks,
+    const SavedViewPlace& place
 );
 
 /// Places the saved camera immediately, then restores its occupied bookmarks.

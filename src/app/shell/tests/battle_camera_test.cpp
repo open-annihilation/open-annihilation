@@ -213,6 +213,26 @@ void check_turn() {
     OA_CHECK(!camera.pick(400.0F, 300.0F).has_value());
 }
 
+void check_turned_zoom_without_drawn() {
+    SmallGame game;
+    BattleCamera camera(game.adapter());
+    camera.start_battle();
+    camera.use_renderer({.turned_drawable = true, .furthest_zoom = 0.5F});
+    OA_CHECK(camera.turn_to(10.0F, 4.0F));
+    const auto before = camera.pick(520.0F, 210.0F);
+    OA_CHECK(before.has_value());
+    ui::key_bindings::InputEvent wheel;
+    wheel.kind = ui::key_bindings::InputKind::wheel;
+    OA_CHECK(camera.take_drag(&wheel, {.x = 520.0F, .y = 210.0F, .wheel = 1.0F}));
+    OA_CHECK(!camera.state().drawn);
+    const auto after = camera.pick(520.0F, 210.0F);
+    OA_CHECK(after.has_value());
+    if (before && after) {
+        OA_CHECK(std::abs(after->x - before->x) < 65536);
+        OA_CHECK(std::abs(after->z - before->z) < 65536);
+    }
+}
+
 void check_stock_chords() {
     SmallGame game;
     BattleCamera camera(game.adapter());
@@ -240,6 +260,7 @@ int main() {
     oa::app::check_adapter_members();
     oa::app::check_places();
     oa::app::check_turn();
+    oa::app::check_turned_zoom_without_drawn();
     oa::app::check_stock_chords();
     return oa::test::check_exit_status();
 }

@@ -106,15 +106,6 @@ steady-commander/
   LICENSE
 ```
 
-An installed brain's folder, `Brains/<id>`, also holds two entries that are
-the installer's: its record `.oa-origin.yaml`, and, after an update, a
-`.backup` folder that keeps the version it replaced, for Roll back. Both
-sit at the folder's top and are matched without regard to ASCII case. A
-seat, Brain Lab, a playback's brain and the Library's check pass over them:
-nothing in them is read, checked against the list above, or counted toward
-the 128 MiB a seat reads. The same names anywhere else in the folder are
-outside.
-
 ### 2.2 Sizes that are the brain's own
 
 The shared zip rules, the unpacked-size cap and the folder cap stay in
@@ -2060,10 +2051,8 @@ A seat is Classic only when its files are the files of this build's
 name, the manifest and the install path prove nothing. The test compares
 fingerprints. One line per file, in byte order of the path, is the SHA-256
 of that file in lower-case hex, a space, the path and a newline. The
-installer's record `.oa-origin.yaml` is left out, and an installed
-folder's `.backup` is not among a seat's files
-([2.1 Folder layout](#21-folder-layout)). The fingerprint is the SHA-256 of
-that text. A missing folder, or one with no other file, has an
+installer's record `.oa-origin.yaml` is left out. The fingerprint is the
+SHA-256 of that text. A missing folder, or one with no other file, has an
 empty fingerprint, and then no package is Classic.
 
 An installed brain whose id is `classic`, and whose files are not that

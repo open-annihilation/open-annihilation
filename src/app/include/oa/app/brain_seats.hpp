@@ -62,7 +62,7 @@ struct BrainSeatChoice {
 };
 
 /// One brain read from disk. `files` holds every package file except the
-/// installer's origin record and its `.backup`, in byte order of the path.
+/// installer's origin record, in byte order of the path.
 struct InstalledBrain {
     /// The package folder.
     std::filesystem::path folder;
@@ -208,11 +208,7 @@ void log_classic_substitution(uint8_t player, bool swapped, std::string_view arc
 /// Regular files only. A link, a path outside the folder, a file the
 /// package may not hold, a manifest whose id is not `id`, or a folder
 /// whose files total more than `installed_package_bytes` refuses the
-/// package. Two entries at the folder's top are the installer's and are
-/// passed over, whatever they hold: its origin record `.oa-origin.yaml`, and
-/// the `.backup` folder that keeps the version an update replaced, both
-/// matched without ASCII case. Nothing in them is read, stored, checked or
-/// counted toward that total.
+/// package. `.oa-origin.yaml` counts toward that total and is not stored.
 ///
 /// @param brains_folder the folder that holds one folder per brain
 /// @param id the brain's id, a single folder name

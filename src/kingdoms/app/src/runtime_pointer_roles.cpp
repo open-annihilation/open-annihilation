@@ -11,43 +11,27 @@ namespace oa::kingdoms::app {
 namespace match_calls {
 
 bool widen_turned_list(Setup& active, ui::hud::BattleView& view) {
-    if (active.picture == nullptr || !present::live::camera_turned(active.picture->live_camera))
+    if (!active.camera || !active.camera->turned())
+        return false;
+    const auto matrix = active.camera->projection();
+    if (!matrix)
         return false;
     const auto& box = active.play_area;
-    const int width = present::live::edge_span(box.x1, box.x2);
-    const int height = present::live::edge_span(box.y1, box.y2);
+    const int width = box.x2 - box.x1 + 1;
+    const int height = box.y2 - box.y1 + 1;
     if (width <= 0 || height <= 0)
-        return false;
-    constexpr float height_cell = 16.F;
-    const auto height_at = [&](int32_t pixel_x, int32_t pixel_z) {
-        return oa::app::structure_ground::painted_row_height(
-            static_cast<float>(pixel_x),
-            static_cast<float>(pixel_z),
-            height_cell,
-            [&](float x, float z) {
-                return static_cast<float>(battle_height(
-                    active, MapPixel{static_cast<int32_t>(x), static_cast<int32_t>(z)}
-                ));
-            }
-        );
-    };
-    oa::app::renderer_live_camera::Matrix matrix{};
-    if (!present::live::battle_view_matrix(
-            active.picture->live_camera,
-            active.game.view_x,
-            active.game.view_y,
-            width,
-            height,
-            height_at,
-            matrix
-        ))
         return false;
     constexpr float tall_margin = 256.F;
     oa::app::renderer_live_camera::TerrainBounds bounds{};
     if (!oa::app::renderer_live_camera::visible_terrain_bounds(
-            matrix, static_cast<float>(width), static_cast<float>(height), tall_margin, bounds
+            *matrix, static_cast<float>(width), static_cast<float>(height), tall_margin, bounds
         ))
         return false;
+    // The bounds count from the map's corner; the list below counts from the view.
+    bounds.min_x -= static_cast<float>(active.game.view_x);
+    bounds.max_x -= static_cast<float>(active.game.view_x);
+    bounds.min_y -= static_cast<float>(active.game.view_y);
+    bounds.max_y -= static_cast<float>(active.game.view_y);
     constexpr int32_t force_top = 96;
     constexpr int32_t cell = 16;
     constexpr int32_t row_margin = 32 * cell;
@@ -97,31 +81,26 @@ int32_t cursor_hits(void* owner, KingdomsUnit* unit, const int32_t*) {
                        sim::core::battle::AxisVector& high,
                        int32_t recurse) { model_bounds(match(target), root, low, high, recurse); };
     const present::core::PicturePoint cursor{state.game.mouse_x, state.game.mouse_y};
-    const auto& camera =
-        present::live::camera_or_classic(state.picture ? &state.picture->live_camera : nullptr);
-    if (present::live::camera_turned(camera)) {
+    if (state.camera && state.camera->turned()) {
+        const auto matrix = state.camera->projection();
+        if (!matrix)
+            return present::view::render_project_unit_quad(
+                state.game, state.env.plots, *unit, cursor, models
+            );
         auto& loaded = models.definition(owner, unit->def);
         sim::core::battle::AxisVector low{};
         sim::core::battle::AxisVector high{};
-        // clang-format off
-        models.bounds(
-            owner, loaded.def.model, low, high, present::live::no_recurse);
-        // clang-format on
+        models.bounds(owner, loaded.def.model, low, high, 0);
         const auto* plot = sim::map::map_plot_cell_at_world(
             state.game,
             state.env.plots,
             {state.game.point_x, state.game.point_z, state.game.point_y}
         );
-        const bool plotted = !present::live::absent(plot);
-        const auto marks =
-            present::live::marks_or_zero(plotted, plot ? plot->marks : present::live::empty_marks);
+        const bool plotted = plot != nullptr;
+        const uint16_t marks = plotted ? plot->marks : uint16_t{0};
         const auto& area = state.play_area;
-        if (present::live::footprint_hit_battle(
-                camera,
-                state.game.view_x,
-                state.game.view_y,
-                present::live::edge_span(area.x1, area.x2),
-                present::live::edge_span(area.y1, area.y2),
+        if (present::live::footprint_hit(
+                *matrix,
                 unit->pos_x,
                 unit->pos_y,
                 unit->pos_z,
@@ -130,15 +109,14 @@ int32_t cursor_hits(void* owner, KingdomsUnit* unit, const int32_t*) {
                 static_cast<int16_t>(unit->pitch),
                 present::live::Corner{low.x, low.y, low.z},
                 present::live::Corner{high.x, high.y, high.z},
-                present::live::view_offset(state.game.mouse_x, area.x1),
-                present::live::view_offset(state.game.mouse_y, area.y1),
+                state.game.mouse_x - area.x1,
+                state.game.mouse_y - area.y1,
                 plotted,
                 marks,
-                static_cast<uint32_t>(unit->script_bits),
-                [&](int32_t x, int32_t z) { return battle_height(state, MapPixel{x, z}); }
+                static_cast<uint32_t>(unit->script_bits)
             ))
-            return present::live::hit_yes;
-        return present::live::hit_no;
+            return 1;
+        return 0;
     }
     return present::view::render_project_unit_quad(
         state.game, state.env.plots, *unit, cursor, models
@@ -162,7 +140,16 @@ sim::map::ViewShiftHooks battle_view(Setup& state) {
         y = point.y;
     };
     hooks.place_view = [](void* owner, KingdomsGame& game, int32_t x, int32_t y, int32_t glide) {
-        present::view::render_set_view_or_target(game, x, y, glide, match(owner).view_radar);
+        auto& state = match(owner);
+        if (glide) {
+            present::view::render_set_view_or_target(game, x, y, glide, state.view_radar);
+            return;
+        }
+        if (state.camera) {
+            state.camera->set_position(x, y);
+            return;
+        }
+        present::view::render_set_view_or_target(game, x, y, glide, state.view_radar);
     };
     hooks.clear_focus = [](void*, KingdomsGame& game) {
         present::view::render_clear_view_focus(game);
@@ -202,46 +189,26 @@ void pick_battle_point(Setup& state) {
         };
     sim::map::CellIndex cell{};
     uint16_t hover_feature = game.hover_feature;
-    uint32_t command_flags = game.command_flags;
-    const auto& camera =
-        present::live::camera_or_classic(state.picture ? &state.picture->live_camera : nullptr);
-    if (present::live::pick_turned(
-            camera,
-            present::live::PickWrite{
-                .point_x = &game.point_x,
-                .point_y = &game.point_y,
-                .point_z = &game.point_z,
-                .cell_x = &cell.x,
-                .cell_z = &cell.z,
-                .hover_feature = &hover_feature,
-                .command_flags = &command_flags,
-                .mouse_x = game.mouse_x,
-                .mouse_y = game.mouse_y,
-                .view_x = game.view_x,
-                .view_y = game.view_y,
-                .play_x1 = area.x1,
-                .play_y1 = area.y1,
-                .play_x2 = area.x2,
-                .play_y2 = area.y2,
-                .inside = present::live::inside_span(
-                    game.mouse_x, game.mouse_y, area.x1, area.y1, area.x2, area.y2
-                ),
-                .radar = present::live::either(
-                    map.expanded,
-                    present::live::flag_set(
-                        // clang-format off
-                        on_battle_radar(
-                            nullptr, map, game.mouse_x, game.mouse_y)
-                        // clang-format on
-                    )
-                ),
-            },
-            [&](int32_t x, int32_t z) { return battle_height(state, MapPixel{x, z}); },
-            [&](present::live::Cell picked) { return battle_feature(state, picked); }
-        )) {
-        game.hover_feature = hover_feature;
-        game.command_flags = command_flags;
-        return;
+    const bool inside = game.mouse_x >= area.x1 && game.mouse_x <= area.x2 &&
+                        game.mouse_y >= area.y1 && game.mouse_y <= area.y2;
+    const bool on_radar =
+        map.expanded || on_battle_radar(nullptr, map, game.mouse_x, game.mouse_y) != 0;
+    if (state.camera && inside && !on_radar) {
+        if (const auto point = state.camera->pick(
+                static_cast<float>(game.mouse_x), static_cast<float>(game.mouse_y)
+            )) {
+            game.point_x = point->x;
+            game.point_z = point->y;
+            game.point_y = point->z;
+            cell.x =
+                static_cast<int16_t>(static_cast<int32_t>(static_cast<uint32_t>(point->x) >> 20));
+            cell.z =
+                static_cast<int16_t>(static_cast<int32_t>(static_cast<uint32_t>(point->z) >> 20));
+            hover_feature = battle_feature(state, present::live::Cell{cell.x, cell.z});
+            game.hover_feature = hover_feature;
+            game.command_flags = (game.command_flags & ~1u) | 2u | 4u;
+            return;
+        }
     }
     present::view::render_pick_hovered_feature(
         game,

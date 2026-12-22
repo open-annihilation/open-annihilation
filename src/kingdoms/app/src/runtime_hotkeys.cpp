@@ -218,10 +218,14 @@ void apply_battle_input(Setup& state, const MenuEvent& event, BattleAction& chos
         }
         const int32_t dx = (event.key == menu_keys::right) - (event.key == menu_keys::left);
         const int32_t dy = (event.key == menu_keys::down) - (event.key == menu_keys::up);
-        if (dx || dy)
-            present::view::render_set_view_or_target(
-                game, game.view_x + dx * scale, game.view_y + dy * scale, 0, state.view_radar
-            );
+        if (dx || dy) {
+            if (state.camera)
+                state.camera->move_by(dx * scale, dy * scale);
+            else
+                present::view::render_set_view_or_target(
+                    game, game.view_x + dx * scale, game.view_y + dy * scale, 0, state.view_radar
+                );
+        }
         return;
     }
     using Kind = MenuEvent::Kind;

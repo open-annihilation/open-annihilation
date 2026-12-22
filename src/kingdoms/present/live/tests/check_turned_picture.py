@@ -2,12 +2,14 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Pin three rectangles of a turned Kingdoms battle.
+"""Pin three rectangles of a turned Kingdoms battle, and how an arrow key moves it.
 
 base: the tower's base on the slope stays whole.
 ground: the hill beside that tower meets the ground the units stand on.
 tall: a tower whose classic anchor is just above the window is still drawn
 when the camera tilts.
+tap: three taps of an arrow key move a tilted and zoomed view three cells, and
+one tap moves it one cell where it lies against the map's edge.
 
 The dummy video driver is set and left set, so the picture is the CPU depth
 fallback on a machine with no graphics device. The check does not skip.
@@ -31,8 +33,8 @@ from check_native_start import ppm_size, region_digest
 # Alt-drag from (200, 200) to (240, 270) is yaw 10, pitch 17.5.
 BASE = (244, 184, 24, 24, "c04137896ef2f7096e0934612b15c3e2e3e22a8081ceb6b746ab386467697d43")
 GROUND = (280, 248, 16, 16, "2ad2f947b8650f1295fba94ff9d7623eecd1c689fd5ef557d4c76ac01dcff2ea")
-# The roof in the top rows. The classic anchor of that tower is at y -16.
-TALL = (276, 0, 24, 16, "04740675feedc9d13b8d1620737394fad6ec130f2c0d4224e7c8fc91627dcbfd")
+# The roof in the top rows. The classic anchor of that tower is at y -14.
+TALL = (276, 0, 24, 16, "94866cd806ad1aecff0f39f3c3857f2e28f9be6a3fdb80030e4c5e73eb450166")
 
 CAMERA = "Camera yaw 10 pitch 17.5 zoom 1 unlocked 0 focus 0,0."
 STABLE = "Turned terrain: stable at the same focus."
@@ -80,6 +82,20 @@ def pick_steps():
     ]
 
 
+def tap_steps(taps, at_edge=False):
+    """Tilt, zoom in three notches, then tap the right arrow once the zoom has settled.
+
+    At the edge, the pointer first scrolls the view to the map's left end.
+    """
+    notch = {"kind": "wheel", "x": 200, "y": 200, "dx": 0, "dy": 1, "space": "game"}
+    right = {"keycode": 1073741903, "scancode": 79}
+    tap = [{"kind": "key_down", **right}, {"kind": "key_up", **right}]
+    steps = tilt_steps() + [(7, [notch] * 3)]
+    if at_edge:
+        steps += [(frame, [move(0, 200)]) for frame in range(20, 58)] + [(58, [move(256, 200)])]
+    return steps + [(60 + 2 * index, tap) for index in range(taps)]
+
+
 def script(home, steps, follow):
     """Write the battle input. The tower is ordered on the first tick."""
     path = home / "events.json"
@@ -106,7 +122,7 @@ def preferences(home):
     return path
 
 
-def launch(game, home, steps, follow):
+def launch(game, home, steps, follow, ticks=1100):
     """Run the battle on the dummy driver and return the report and the picture."""
     picture = home / "frame.ppm"
     env = dict(os.environ)
@@ -130,7 +146,7 @@ def launch(game, home, steps, follow):
             "--seed",
             "7",
             "--match-ticks",
-            "1100",
+            str(ticks),
             "--game-dir",
             os.environ["OA_KINGDOMS_GAME_DIR"],
             "--snapshot",
@@ -177,6 +193,22 @@ def pin(name, data, box):
         sys.exit(f"{name} region {x},{y} {width}x{height} digest {actual}, expected {expected}")
 
 
+def view(report):
+    """The battle view's corner in map pixels."""
+    found = re.search(r"^Battle view: 640x480 at (-?\d+),(-?\d+) pixels", report, re.M)
+    if not found:
+        sys.exit(f"no battle view\n{report}")
+    return int(found[1]), int(found[2])
+
+
+def king_column(report):
+    """The screen column of the king, who stands still through these steps."""
+    found = re.findall(r"^Slot 127 screen (-?\d+),", report, re.M)
+    if not found:
+        sys.exit(f"no king on the picture\n{report}")
+    return int(found[-1])
+
+
 def main(mode, game):
     """Draw one turned picture and pin its rectangle."""
     if "OA_KINGDOMS_GAME_DIR" not in os.environ:
@@ -210,8 +242,8 @@ def main(mode, game):
             require(
                 report,
                 CAMERA,
-                "Model slot 131 at 303,-16 layers 277,-85..329,10 287,-88..319,-36 ",
-                "Battle view: 640x480 at 361,2969 pixels, visible units: 2.",
+                "Model slot 131 at 303,-14 layers 277,-83..329,12 287,-86..319,-34 ",
+                "Battle view: 640x480 at 361,2967 pixels, visible units: 2.",
                 "Posed triangles: 317.",
                 STABLE,
             )
@@ -225,6 +257,21 @@ def main(mode, game):
                 "Slot 131 screen 342,135 cell 41,186",
                 "Selected slot 131",
             )
+        elif mode == "tap":
+            still, _ = launch(game, home, tap_steps(0), False, 100)
+            report, data = launch(game, home, tap_steps(3), False, 100)
+            require(report, "Camera yaw 10 pitch 17.5 zoom 1.52")
+            start, end = view(still), view(report)
+            if (end[0] - start[0], end[1] - start[1]) != (48, 0):
+                sys.exit(f"three taps moved the view from {start} to {end}\n{report}")
+            # Sixteen map pixels are 24 on the screen at this zoom and turn.
+            still, _ = launch(game, home, tap_steps(0, True), False, 100)
+            report, _ = launch(game, home, tap_steps(1, True), False, 100)
+            if view(still)[0] != 0:
+                sys.exit(f"the view did not reach the map's edge\n{still}")
+            moved = king_column(still) - king_column(report)
+            if moved != 24:
+                sys.exit(f"one tap at the map's edge moved the picture {moved} pixels\n{report}")
         else:
             sys.exit(f"unknown mode {mode}")
     digest = hashlib.sha256(data).hexdigest()
@@ -232,6 +279,6 @@ def main(mode, game):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3 or sys.argv[1] not in ("base", "ground", "tall", "pick"):
-        sys.exit("usage: check_turned_picture.py base|ground|tall|pick GAME")
+    if len(sys.argv) != 3 or sys.argv[1] not in ("base", "ground", "tall", "pick", "tap"):
+        sys.exit("usage: check_turned_picture.py base|ground|tall|pick|tap GAME")
     main(sys.argv[1], sys.argv[2])
