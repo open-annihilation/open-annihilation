@@ -320,11 +320,24 @@ struct MetaConsole::State {
             select(index);
     }
 
-    /// Asks for a territory's history, status and map.
+    /// Opens a page about a territory.
+    void show_page(std::size_t index, TerritoryPage page) const {
+        if (actions.show_page != nullptr)
+            actions.show_page(actions.user, static_cast<int>(index), page);
+    }
+
+    /// Returns the page of a territory's details.
+    [[nodiscard]] TerritoryPage details_of(std::size_t index) const {
+        return contested(index) ? TerritoryPage::contested : TerritoryPage::held;
+    }
+
+    /// Opens a territory's details, then asks for its history, status and map.
     ///
     /// @param index the territory's place in the map
+    /// @param page the page to open
     /// @param recon whether its reconnaissance is asked for too
-    void ask_details(std::size_t index, bool recon) const {
+    void show_details(std::size_t index, TerritoryPage page, bool recon) const {
+        show_page(index, page);
         if (actions.request == nullptr)
             return;
         const int32_t terr_id = data->map.territories[index].terr_id;
@@ -370,7 +383,7 @@ struct MetaConsole::State {
             select(menu.territory);
             break;
         case MenuLine::details:
-            ask_details(index, contested(index));
+            show_details(index, details_of(index), contested(index));
             break;
         case MenuLine::battles:
             war_console_wanted = WarRoomAsked{menu.territory, true};
@@ -563,14 +576,18 @@ void MetaConsole::press(Widget& panel, std::string_view control) {
         else
             s.view = View::leave;
     } else if (control == "Overview") {
+        if (t != nullptr)
+            s.show_page(s.selected(), TerritoryPage::overview);
         if (t != nullptr && s.actions.request != nullptr)
             (void)s.actions.request(s.actions.user, t->terr_id, "overview");
     } else if (control == "Details") {
         s.start_flash();
         s.flash.lit = true;
         s.centre();
+        // @quirk The button opens the page of a contested territory for one a
+        // side holds too.
         if (t != nullptr)
-            s.ask_details(s.selected(), s.contested(s.selected()));
+            s.show_details(s.selected(), TerritoryPage::contested, s.contested(s.selected()));
     } else if (control == "Movie")
         s.tell("The Darien History download is not in this build.");
     else if (control == "News")
@@ -609,7 +626,8 @@ void MetaConsole::pressed_twice(Widget& panel, int32_t x, int32_t y) {
     }
     // @quirk The reconnaissance goes by who holds the selected territory, and
     // not the one pressed.
-    s.ask_details(static_cast<std::size_t>(*index), s.contested(s.selected()));
+    const auto pressed = static_cast<std::size_t>(*index);
+    s.show_details(pressed, s.details_of(pressed), s.contested(s.selected()));
 }
 
 void MetaConsole::moved(Widget& /*panel*/, int32_t x, int32_t y) {

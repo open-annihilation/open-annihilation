@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <span>
 #include <string_view>
+#include <vector>
 
 namespace oa::boneyards::kingdoms_warroom {
 
@@ -22,9 +23,17 @@ class FrontDialogue final : public oa::kingdoms::ui::screens_multiplayer::WarRoo
 
     using Dialogue = oa::kingdoms::ui::screens_multiplayer::WarRoomDialogue;
 
+    /// Which pictures are drawn while a dialogue is open over the screens.
+    enum class Pictures : uint8_t {
+        front, ///< those of the dialogue in front
+        both   ///< those of the screens too, whose controls have other names
+    };
+
     /// @param over the dialogue in front while it has a screen
     /// @param under the screens it opens over
-    FrontDialogue(Dialogue& over, Dialogue& under) : over_(over), under_(under) {}
+    /// @param pictures whose pictures are drawn while it is open
+    FrontDialogue(Dialogue& over, Dialogue& under, Pictures pictures = Pictures::front)
+        : over_(over), under_(under), drawn_(pictures) {}
 
     /// Returns the installed screen in front; empty when none is open.
     [[nodiscard]] std::string_view screen() const override { return front().screen(); }
@@ -85,10 +94,17 @@ class FrontDialogue final : public oa::kingdoms::ui::screens_multiplayer::WarRoo
         return front().masked(control);
     }
 
-    /// Returns the pictures over the panel.
+    /// Returns the pictures over the panels, until the next call.
     [[nodiscard]] std::span<const oa::kingdoms::ui::screens_multiplayer::DialoguePicture>
     pictures() const override {
-        return front().pictures();
+        if (drawn_ == Pictures::front || over_.screen().empty())
+            return front().pictures();
+        together_.clear();
+        for (const Dialogue* from : {&under_, &over_}) {
+            const auto shown = from->pictures();
+            together_.insert(together_.end(), shown.begin(), shown.end());
+        }
+        return together_;
     }
 
     /// Returns the range and place of the page in front.
@@ -227,6 +243,9 @@ class FrontDialogue final : public oa::kingdoms::ui::screens_multiplayer::WarRoo
 
     Dialogue& over_;
     Dialogue& under_;
+    Pictures drawn_{};
+    /// The pictures of both, as the last call of pictures() gave them.
+    mutable std::vector<oa::kingdoms::ui::screens_multiplayer::DialoguePicture> together_{};
 };
 
 } // namespace oa::boneyards::kingdoms_warroom

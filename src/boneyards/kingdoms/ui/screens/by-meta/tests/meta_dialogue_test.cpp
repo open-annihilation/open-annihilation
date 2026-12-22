@@ -52,6 +52,16 @@ struct FakeActions {
     std::vector<bool> kept{};  ///< what was remembered of that
     std::vector<int> chosen{}; ///< the territories selected, in order
 
+    /// A page asked for.
+    struct Page {
+        int territory{};
+        by::TerritoryPage page{};
+        std::size_t asked{}; ///< how much news was asked for before it
+        bool operator==(const Page&) const = default;
+    };
+
+    std::vector<Page> pages{};
+
     [[nodiscard]] MetaActions table() {
         using oa::boneyards::ServiceResult;
         MetaActions a{};
@@ -76,6 +86,10 @@ struct FakeActions {
             self->terr = terr;
             self->kinds.emplace_back(kind != nullptr ? kind : "");
             return ServiceResult::pending;
+        };
+        a.show_page = [](void* user, int index, by::TerritoryPage page) {
+            auto* self = static_cast<FakeActions*>(user);
+            self->pages.push_back({index, page, self->kinds.size()});
         };
         a.selected = [](void* user) { return static_cast<FakeActions*>(user)->selected; };
         a.dont_show = [](void* user) { return static_cast<FakeActions*>(user)->dont_show; };
@@ -203,13 +217,18 @@ void check_buttons(const oa::AssetStore& files) {
     OA_CHECK(pictures.size() == 2 && pictures.front().width == 2 && pictures.front().height == 2);
 
     // Overview asks for the overview; Details for the history, status, map
-    // and, while no side holds the territory, its reconnaissance.
+    // and, while no side holds the territory, its reconnaissance. Each opens
+    // its page first. Nothing opened with the console.
+    using Pages = std::vector<FakeActions::Page>;
+    OA_CHECK(actions.pages.empty());
     meta.press(panel, "Overview");
     OA_CHECK(actions.terr == 2007 && actions.kinds == std::vector<std::string>{"overview"});
+    OA_CHECK((std::exchange(actions.pages, {}) == Pages{{0, by::TerritoryPage::overview, 0}}));
     actions.kinds.clear();
     meta.press(panel, "Details");
     const std::vector<std::string> contested{"history", "status", "mapinfo", "recon"};
     OA_CHECK(actions.kinds == contested);
+    OA_CHECK((std::exchange(actions.pages, {}) == Pages{{0, by::TerritoryPage::contested, 0}}));
 
     // News, Help, House and the Darien History say they are not here.
     const std::pair<const char*, const char*> absent[] = {
@@ -508,6 +527,12 @@ struct MapStage {
     }
 
     [[nodiscard]] std::vector<std::string> asked() { return std::exchange(actions.kinds, {}); }
+
+    /// Whether one page was opened, before any news was asked for.
+    [[nodiscard]] bool opened_page(int territory, by::TerritoryPage page) {
+        const std::vector<FakeActions::Page> wanted{{territory, page, 0}};
+        return std::exchange(actions.pages, {}) == wanted;
+    }
 };
 
 /// Where the window opens on a territory's fire.
@@ -662,6 +687,7 @@ void check_presses(const oa::AssetStore& files) {
     stage.meta.press(stage.panel, "1");
     OA_CHECK(stage.meta.screen() == "bymetaconsole" && !stage.meta.holds("rc1line"));
     OA_CHECK(stage.asked() == held && stage.actions.terr == 8194);
+    OA_CHECK(stage.opened_page(1, by::TerritoryPage::held));
 
     // The selected territory's menu. A press beside it closes it.
     stage.press(own, true);
@@ -672,6 +698,7 @@ void check_presses(const oa::AssetStore& files) {
     stage.press(own, true);
     stage.meta.press(stage.panel, "1");
     OA_CHECK(stage.asked() == fought && stage.actions.terr == 8193);
+    OA_CHECK(stage.opened_page(0, by::TerritoryPage::contested));
 
     // Another contested territory can be entered, which selects it.
     stage.press(other, true);
@@ -684,19 +711,23 @@ void check_presses(const oa::AssetStore& files) {
     stage.press(other, true);
     stage.meta.press(stage.panel, "2");
     OA_CHECK(stage.asked() == fought && stage.actions.terr == 8195);
+    OA_CHECK(stage.opened_page(2, by::TerritoryPage::contested));
     OA_CHECK(stage.actions.chosen.empty());
     stage.press(other, true);
     stage.meta.press(stage.panel, "1");
     OA_CHECK(stage.actions.chosen == std::vector<int>{2} && stage.asked().empty());
     OA_CHECK(!stage.meta.war_console_wanted());
+    OA_CHECK(stage.actions.pages.empty());
 
     // A double press asks for the pressed territory's details. Whether the
     // reconnaissance is among them goes by the territory selected.
     stage.meta.pressed_twice(stage.panel, side.x, side.y);
     OA_CHECK(stage.asked() == fought && stage.actions.terr == 8194);
+    OA_CHECK(stage.opened_page(1, by::TerritoryPage::held));
     stage.actions.selected = 1;
     stage.meta.pressed_twice(stage.panel, own.x, own.y);
     OA_CHECK(stage.asked() == held && stage.actions.terr == 8193);
+    OA_CHECK(stage.opened_page(0, by::TerritoryPage::contested));
     OA_CHECK(stage.actions.chosen.size() == 1);
     stage.frame();
     OA_CHECK(stage.shows(view));
@@ -724,6 +755,13 @@ void check_presses(const oa::AssetStore& files) {
     stage.meta.press(stage.panel, "Details");
     stage.frame();
     OA_CHECK(stage.asked() == fought && stage.shows(view) && stage.lit());
+
+    // The Details button has one page, also for a territory a side holds.
+    stage.actions.selected = 1;
+    stage.actions.pages.clear();
+    stage.meta.press(stage.panel, "Details");
+    OA_CHECK(stage.asked() == held && stage.actions.terr == 8194);
+    OA_CHECK(stage.opened_page(1, by::TerritoryPage::contested));
 }
 
 /// The capture scale burns from tick to tick beside a map that stands still.

@@ -17,6 +17,10 @@ A double click on a territory asks for its details, whose last answer here
 brings news that repaints the map. The people of a
 territory's war room show the ranks of the Crusades.
 
+Overview, Details and a held territory's menu each open their page over the map.
+Each page reads the service's answers, and the slider moves it. A battle that is
+forming in the Crusades has its name on its page.
+
 Another run hosts a battle from the Crusades' war room: its own dialogue asks
 for a name, a password and two or four players, and the request holds those, the
 battle's type and the fifth race, whose box The Iron Plague adds ticked. The password is drawn as marks, so two of one length
@@ -68,6 +72,13 @@ REQUEST = re.compile(
 )
 
 LABEL = click(500, 300)
+OVERVIEW = click(343, 417)
+DETAILS = click(297, 417)
+# A page's Okay, and its slider's lower button.
+OKAY = click(503, 376)
+SCROLL = click(465, 300)
+# The first battle listed, pressed twice.
+FIRST_BATTLE = click(460, 149) * 2
 # A territory that Honor holds.
 HELD = (328, 331)
 CONTESTED = (234, 245)
@@ -110,6 +121,9 @@ def line(menu, place):
     return click(menu[0] + place[0], menu[1] + place[1])
 
 
+# The battles of the contested territory's war room.
+ALTUS_BATTLES = [SMALL_MAP, secondary(*CONTESTED), None, line(CONTESTED, THIRD_LINE), *WAIT]
+
 PICTURE_WIDTH = 640
 MAP = (28, 114, 412, 262)
 SMALL = (452, 114, 158, 101)
@@ -118,10 +132,56 @@ LABELS = (452, 226, 160, 134)
 BUTTONS = (28, 400, 570, 60)
 # The first of the pictures before the people's names, five rows of them.
 RANKS = (432, 144, 14, 85)
+# The words at the left of a page, and the map beside the page's dialogue.
+PAGE = (173, 145, 130, 170)
+BESIDE = (28, 114, 50, 262)
+REGIONS = (MAP, SMALL, LABELS, BUTTONS, RANKS, PAGE, BESIDE)
 # Frames at the player's pace, about a hundred a second: enough for the flash
 # to end, and for the window to come far.
 FLASH_ENDS = 480
 RESTS = 120
+
+
+def change(text, old, new):
+    """Return the replay with one of its texts changed wherever it stands."""
+    if old not in text:
+        sys.exit(f"{NAME}: the replay has no {old!r}")
+    return text.replace(old, new)
+
+
+def opened(page):
+    """Return what the log says when a page opens."""
+    return f"War Room: page boneyards/Profile/{page}.htm opened for territory "
+
+
+def check_pages(command, extra, enter):
+    """Each way to a page opens the page meant, and Okay goes back to the map."""
+    check(
+        command, NAME,
+        [*enter, OVERVIEW, *WAIT, OKAY, None, DETAILS, *WAIT, *[SCROLL] * 3, OKAY, None,
+         SMALL_MAP, secondary(*HELD), None, line(HELD, FIRST_LINE), *WAIT, OKAY, None],
+        None,
+        extra=extra,
+        ordered=[
+            "Multiplayer screen bymetaconsole",
+            opened("TAK_overview"),
+            "Multiplayer screen byviewprofiledialogue",
+            "Multiplayer screen bymetaconsole",
+            opened("TAK_reconhistory"),
+            "Multiplayer screen byviewprofiledialogue",
+            "Multiplayer screen bymetaconsole",
+            "Multiplayer screen rc1line",
+            opened("TAK_history"),
+            "Multiplayer screen byviewprofiledialogue",
+            "Multiplayer screen bymetaconsole",
+        ],
+        timeout=90,
+    )
+    check(command, NAME, [*enter, *ALTUS_BATTLES, FIRST_BATTLE, *WAIT, OKAY, None], None,
+          extra=extra, timeout=90,
+          ordered=["Multiplayer screen bymetawarconsole",
+                   "Multiplayer screen bybattleformingdialogue",
+                   "Multiplayer screen bymetawarconsole"])
 
 
 def check_host(command, extra, enter):
@@ -189,9 +249,9 @@ def main():
     check(
         command, NAME,
         [*enter, SMALL_MAP, LABEL, None, NOTICE_OK, None,
-         secondary(*HELD), None, line(HELD, FIRST_LINE), None,
+         secondary(*HELD), None, line(HELD, FIRST_LINE), None, OKAY, None,
          TERRITORY, None, NOTICE_OK, *WAIT,
-         secondary(*CONTESTED), None, line(CONTESTED, FIRST_LINE), None,
+         secondary(*CONTESTED), None, line(CONTESTED, FIRST_LINE), None, OKAY, None,
          secondary(150, 200), None, line((150, 200), THIRD_LINE), *WAIT],
         None,
         extra=extra,
@@ -200,10 +260,12 @@ def main():
             "Multiplayer screen ok",
             "Multiplayer screen bymetaconsole",
             "Multiplayer screen rc1line",
+            "Multiplayer screen byviewprofiledialogue",
             "Multiplayer screen bymetaconsole",
             "Multiplayer screen ok",
             "Multiplayer screen bymetaconsole",
             "Multiplayer screen rc2line",
+            "Multiplayer screen byviewprofiledialogue",
             "Multiplayer screen bymetaconsole",
             "Multiplayer screen rc3line",
             "Multiplayer screen bymetawarconsole",
@@ -218,11 +280,10 @@ def main():
               extra=["--boneyards-replay", replay], snapshot=True,
               pictures=pictures, timeout=90)
         return [region_digest(pictures[0], PICTURE_WIDTH, *box)
-                for box in (MAP, SMALL, LABELS, BUTTONS, RANKS)]
+                for box in REGIONS]
 
     away = rest(300, 100)
-    crusade = [SMALL_MAP, secondary(*CONTESTED), None, line(CONTESTED, THIRD_LINE), *WAIT, PEOPLE,
-               away, None]
+    crusade = [*ALTUS_BATTLES, PEOPLE, away, None]
     # The first press tells of contested territories. The next two are far
     # enough from it, and from each other or not, to be a double click or not.
     told = [SMALL_MAP, KEEP_LIT, TERRITORY, None, NOTICE_OK, None, click(244, 245)]
@@ -242,6 +303,11 @@ def main():
         "opened": ([away], paced),
         "flashed": ([away, *[None] * FLASH_ENDS], paced),
         "people": (crusade, command),
+        "overview": ([SMALL_MAP, KEEP_LIT, None, OVERVIEW, *WAIT, away], command),
+        "details": ([DETAILS, *WAIT, away], command),
+        "scrolled": ([DETAILS, *WAIT, *[SCROLL] * 3, away], command),
+        "held": ([SMALL_MAP, secondary(*HELD), None, line(HELD, FIRST_LINE), *WAIT, away], command),
+        "forming": ([*ALTUS_BATTLES, FIRST_BATTLE, *WAIT, away], command),
     }
     text = Path(args.replay).read_text(encoding="utf-8")
     if MEMBER not in text:
@@ -251,10 +317,19 @@ def main():
             replay = Path(folder) / f"{name}.replay"
             replay.write_text(text.replace(MEMBER, member), encoding="utf-8")
             runs[name] = (crusade, command, replay)
+        # What a page reads, changed in the service's answers.
+        for page, old, new in (("overview", "The war for Darien", "A quiet year"),
+                               ("details", "<U:conq_cnt=4>", "<U:conq_cnt=11>"),
+                               ("held", "<U:conq_cnt=4>", "<U:conq_cnt=11>"),
+                               ("forming", "<S:name=Siege of Altus>", "<S:name=Fall of Altus>")):
+            replay = Path(folder) / f"other {page}.replay"
+            replay.write_text(change(text, old, new), encoding="utf-8")
+            runs[f"other {page}"] = (*runs[page], replay)
         news = Path(folder) / "news.replay"
         news.write_text(tell_news(text), encoding="utf-8")
         for name, column in (("double click", 244), ("two presses", 254)):
-            runs[name] = ([*told, click(column, 245), *WAIT, away, *WAIT], command, news)
+            # Okay closes the page of the details; the map has nothing there.
+            runs[name] = ([*told, click(column, 245), *WAIT, OKAY, away, *WAIT], command, news)
         started = {name: pool.submit(look, *run) for name, run in runs.items()}
         seen = {name: run.result() for name, run in started.items()}
 
@@ -282,6 +357,15 @@ def main():
     people, icon, side = (seen[name][4] for name in ("people", "other icon", "other side"))
     if people != icon or people == side:
         sys.exit(f"{NAME}: the people show the War Room's ranks: {people} {icon} {side}")
+    pages = {name: seen[name][5] for name in ("overview", "details", "scrolled", "held", "forming")}
+    if len(set(pages.values())) != len(pages):
+        sys.exit(f"{NAME}: two pages look the same: {pages}")
+    for name in ("overview", "details", "held", "forming"):
+        if seen[f"other {name}"][5] == pages[name]:
+            sys.exit(f"{NAME}: the {name} page does not show what the service answers")
+    if seen["overview"][6] != seen["middle"][6]:
+        sys.exit(f"{NAME}: the page is drawn over the map beside it")
+    check_pages(command, extra, enter)
     check_host(command, extra, enter)
     print(f"{NAME}: ok")
 

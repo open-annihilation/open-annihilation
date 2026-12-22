@@ -177,6 +177,7 @@ class WarRoomSession {
     /// Returns what the game's screens show: the update and login consoles
     /// until the dossier comes, then the War Room console, under the battles,
     /// the gathering dialogues, the houses and the profiles that open over it.
+    /// In the Crusades it is their map, under the pages about its territories.
     ///
     /// @return the one dialogue of the session
     [[nodiscard]] oa::kingdoms::ui::screens_multiplayer::WarRoomDialogue& dialogue() noexcept;
@@ -294,8 +295,14 @@ class WarRoomSession {
     void store_login_preferences(const oa::boneyards::SessionRecord& record);
     /// Passes the console the client's reports of gatherings, members, chat and alerts.
     void bind_console();
-    /// Applies one Crusades answer to the held territory map, and goes on
-    /// with the entry once it is confirmed.
+    /// Opens a page about a territory over the meta console.
+    ///
+    /// @param index place of the territory in the map
+    /// @param page which page
+    void show_territory_page(int index, kingdoms_ui_screens_by_meta::TerritoryPage page);
+    /// Applies one Crusades answer to the held territory map, gives it to the
+    /// page open about a territory, and goes on with the entry once it is
+    /// confirmed.
     ///
     /// @param answer territory answer; ignored when null or not loaded
     void on_territory_answer(const oa::boneyards::TerritoryAnswer* answer);
@@ -344,6 +351,8 @@ class WarRoomSession {
     kingdoms_ui_screens_by_gatherings::Gatherings gatherings_{};
     kingdoms_ui_screens_by_houses::HouseDialogues houses_{};
     kingdoms_ui_screens_by_meta::MetaConsole meta_{};
+    /// The pages about the territories over the meta console, whose map stays drawn.
+    FrontDialogue meta_front_{profiles_, meta_, FrontDialogue::Pictures::both};
     bool in_meta_{};      ///< the player is in the Crusades
     bool crusades_war_{}; ///< the Crusades' war room stands over the meta console
     FrontDialogue over_console_{battles_, console_}; ///< a battle's dialogues over the console

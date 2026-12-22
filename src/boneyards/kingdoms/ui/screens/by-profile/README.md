@@ -16,10 +16,11 @@ Target `oa-boneyards-kingdoms-ui-screens-by-profile`, header `oa/boneyards/kingd
 
 - `ProfileDialogues` asks and changes profiles through the shared Boneyards service, `request_profile` and `submit_profile`, the calls Total Annihilation's profile console makes. A side is asked for with `set_affiliation`, and the War Room session gives `take` the server's answer.
 - It is a `WarRoomDialogue` ([`war_room_dialogue.hpp`](../../../../../kingdoms/ui/screens/multiplayer/include/oa/kingdoms/ui/screens_multiplayer/war_room_dialogue.hpp)). Kingdoms' multiplayer screens load its panels, pass it input and draw its pictures. The [War Room session](../../../warroom/README.md) owns it and hands it to the game through the extension table's `online_dialogue`.
+- `view_page` opens another installed page in the profile's dialogue, with a title and fields of its own, and `add_page_fields` fills it in as answers come. The War Room session opens [the pages about Darien's territories](../by-misc/README.md) so.
 - The page is drawn by the shared Boneyards markup (`oa-boneyards-html`) with its fields put in first. The page and its pictures are installed as loose files.
 - Rank pictures come from `anims/bymetaplayer/BYMetaPlayer.tsf` (Crusades ranks, ten a side) and `anims/png ranks/BYPlayerRankIcons.tsf`.
 
-- `profile_page.hpp` draws a page or a listed picture of the installation for the War Room's other dialogues too.
+- `profile_page.hpp` gives the markup Kingdoms' rules for pictures: a GIF is read by the game's own reader, a picture of an unknown kind is named on the error output and drawn as a pattern, and rank pictures are drawn only on pages that ask for them. It draws a page or a listed picture of the installation for the War Room's other dialogues too.
 
 ## Tests
 

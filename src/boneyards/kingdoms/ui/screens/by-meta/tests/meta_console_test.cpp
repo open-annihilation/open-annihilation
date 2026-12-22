@@ -304,9 +304,15 @@ void check_visits(Yard& yard, bool returning) {
     OA_CHECK(yard.kept("BYLastDarien") == "second");
     OA_CHECK(!yard.text("TName").empty());
 
-    // Overview and Details ask for the territory's news.
+    // Overview and Details open a page and ask for its news.
+    const auto close_page = [&](std::string_view title) {
+        OA_CHECK(yard.on("byviewprofiledialogue") && yard.text("PlayerName") == title);
+        click_on(yard, "HTML_Left", "Okay");
+        OA_CHECK(yard.on("bymetaconsole"));
+    };
     click_on(yard, "TName", "Overview");
     OA_CHECK(sent_in_order(yard.sent(), {{"command=terr_info_req", "type=overview"}}));
+    close_page("Overview");
     click_on(yard, "TName", "Details");
     OA_CHECK(sent_in_order(
         yard.sent(),
@@ -316,6 +322,7 @@ void check_visits(Yard& yard, bool returning) {
          {"command=terr_info_req", "type=recon"}}
     ));
     yard.step(8);
+    close_page("Territory Details");
     (void)yard.sent();
     check_map(yard);
 
@@ -327,6 +334,8 @@ void check_visits(Yard& yard, bool returning) {
         {"Help", "ok", "The online help is not in this build."},
         {"House", "ok", "House information is not in this build."},
         {"Movie", "ok", "The Darien History download is not in this build."},
+        {"Overview", "byviewprofiledialogue"},
+        {"Details", "byviewprofiledialogue"},
         // The first of the labels pressed tells what they say.
         {"TName", "ok", kStandingHelp},
     };
@@ -340,6 +349,8 @@ void check_visits(Yard& yard, bool returning) {
                 click_on(yard, "DontShow", "Cancel");
             else if (name == "MetaWarConsole")
                 click_on(yard, "GatheringName", "Metagame");
+            else if (yard.screens.current() == "byviewprofiledialogue")
+                yard.click("Okay");
             else
                 yard.click("Ok");
             yard.step(2);
@@ -589,7 +600,13 @@ void check_war_room(Yard& yard) {
     yard.click("1");
     yard.step(1);
     const Rows details{"history", "status", "mapinfo", "recon"};
-    OA_CHECK(yard.on("bymetaconsole") && asked(yard.sent(), altus) == details);
+    const auto close_page = [&] {
+        OA_CHECK(yard.on("byviewprofiledialogue"));
+        yard.click("Okay");
+        OA_CHECK(yard.on("bymetaconsole"));
+    };
+    OA_CHECK(asked(yard.sent(), altus) == details);
+    close_page();
 
     // A territory that a side holds has its details alone.
     yard.click(Point{328, 331}, true);
@@ -597,6 +614,7 @@ void check_war_room(Yard& yard) {
     yard.click("1");
     yard.step(1);
     OA_CHECK(asked(yard.sent(), 8424) == (Rows{"history", "status", "mapinfo"}));
+    close_page();
 
     // Two presses on a territory select it and then ask for its details.
     yard.step(20);
@@ -609,9 +627,9 @@ void check_war_room(Yard& yard) {
     yard.click(fire);
     yard.step(1);
     OA_CHECK(
-        yard.on("bymetaconsole") &&
         asked(yard.sent(), altus) == (Rows{"status", "history", "status", "mapinfo", "recon"})
     );
+    close_page();
 
     // Entering another by its menu selects it. Its area has no gathering.
     yard.click(other, true);

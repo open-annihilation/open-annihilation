@@ -117,6 +117,20 @@ void draw_rank(
     int32_t height
 );
 
+/// Returns what the markup drawer needs to draw a War Room page.
+///
+/// Pictures are read by their file's extension, up to 4096 pixels a side, and
+/// drawn in 16-bit colour; a GIF shows its first picture. A picture of a kind
+/// no reader exists for is named on the error stream and stays a placeholder.
+///
+/// @param files the installed game files, kept by reference
+/// @param fonts the page's open fonts, kept by reference; null for a page without words
+/// @param draws_ranks whether the page's game pictures are players' ranks;
+///        false leaves each one its placeholder
+[[nodiscard]] oa::boneyards::html::Environment page_environment(
+    const oa::AssetStore& files, oa::boneyards::html::ServiceFonts* fonts, bool draws_ranks
+);
+
 /// The installed page of a player's profile.
 inline constexpr std::string_view kProfilePage = "boneyards/Profile/Personal_NoName.htm";
 
@@ -151,6 +165,11 @@ class ProfilePage {
     /// @param file the page
     void set_file(std::string_view file) { file_ = file; }
 
+    /// Tells whether the page's game pictures are players' ranks, from the
+    /// next load on. A page starts with ranks.
+    /// @param draws false to leave each game picture its placeholder
+    void set_draws_ranks(bool draws) { draws_ranks_ = draws; }
+
     /// Reads the installed page, puts the fields in it and shows its top.
     /// @param files the installed game files
     /// @param fields the page's fields
@@ -180,6 +199,7 @@ class ProfilePage {
     std::string file_;
     PageView view_;
     std::string font_folder_{};
+    bool draws_ranks_{true};
     bool fonts_tried_{};
     oa::platform::FontLibrary* library_{};
     oa::boneyards::html::ServiceFonts fonts_{};

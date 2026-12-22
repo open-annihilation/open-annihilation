@@ -4,9 +4,11 @@
 // The War Room's profile dialogues: viewing a player's profile, editing one's
 // own, changing the registration's password and e-mail address, and choosing a
 // side in the Crusades. They ask and change profiles through the shared
-// Boneyards service, and the multiplayer screens show them.
+// Boneyards service, and the multiplayer screens show them. The dialogue of a
+// viewed profile also shows the installed pages other screens ask for.
 #pragma once
 
+#include "oa/boneyards/kingdoms_ui_screens_by_profile/profile_page.hpp"
 #include "oa/boneyards/screens/profile.hpp"
 #include "oa/boneyards/service.hpp"
 #include "oa/kingdoms/ui/screens_multiplayer/war_room_dialogue.hpp"
@@ -33,6 +35,16 @@ struct Standing {
 
 /// Told the side a player has changed to: 1 honour, 2 terror.
 using SideChanged = void (*)(void* context, int32_t side);
+
+/// An installed page to show in the dialogue a profile is viewed in.
+struct PageRequest {
+    std::string_view file{};    ///< the installed page, a constant's text
+    std::string_view heading{}; ///< the dialogue's title, a constant's text
+    PageFields fields{};        ///< the fields known now
+    /// Adds the fields that are read from the game's files, each time the page
+    /// is about to be drawn with new ones. May be null.
+    void (*complete)(const oa::AssetStore& files, PageFields& fields){};
+};
 
 /// The profile dialogues of one War Room session, in the order they opened.
 ///
@@ -75,6 +87,21 @@ class ProfileDialogues final : public oa::kingdoms::ui::screens_multiplayer::War
     /// @param user_id the player to view
     /// @return false when no service is bound or nobody is logged in
     [[nodiscard]] bool view(uint32_t user_id);
+
+    /// Opens an installed page in the dialogue of a viewed profile.
+    ///
+    /// The page shows its own words for every field the request lacks, until
+    /// add_page_fields() is called. Its game pictures stay placeholders.
+    ///
+    /// @param request the page
+    /// @return false when no service is bound or nobody is logged in
+    [[nodiscard]] bool view_page(PageRequest request);
+
+    /// Adds fields to the page view_page() opened, and shows it again from its
+    /// top. A closed page and an open profile take nothing.
+    ///
+    /// @param fields the fields; a field the page has already takes the new text
+    void add_page_fields(const PageFields& fields);
 
     /// Opens the player's own profile for editing and asks the server for it.
     ///

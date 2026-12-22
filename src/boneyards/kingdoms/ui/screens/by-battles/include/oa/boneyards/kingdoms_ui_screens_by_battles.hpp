@@ -231,8 +231,8 @@ class BattleDialogues final : public oa::kingdoms::ui::screens_multiplayer::WarR
     void close();
 
     /// Tells the dialogues whether the player is in the Darien Crusades,
-    /// which colour the rows and have ranks, refusals and a host dialogue of
-    /// their own.
+    /// which colour the rows and have ranks, refusals, a host dialogue and a
+    /// forming battle's page of their own.
     ///
     /// @param crusades true while the player is
     void set_crusades(bool crusades);

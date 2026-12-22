@@ -96,8 +96,9 @@ struct ProfileDialogues::State {
     const char* asked{};
     SideChoice side{};
 
-    PageFields fields{};
-    /// The viewed profile's answer has come and is not shown yet.
+    /// The page in the view dialogue; a profile's while its file is empty.
+    PageRequest viewed{};
+    /// Fields for the viewed page have come and are not shown yet.
     bool view_arrived{};
     ProfilePage page{};
 
@@ -112,6 +113,39 @@ struct ProfileDialogues::State {
     }
 
     void close(std::string_view screen) { std::erase(open, screen); }
+
+    [[nodiscard]] bool views_profile() const { return is_open(kViewScreen) && viewed.file.empty(); }
+
+    /// Opens the view dialogue on a profile, or on the page asked for.
+    bool open_view(PageRequest request) {
+        if (!service || !player)
+            return false;
+        const bool profile = request.file.empty();
+        viewed = std::move(request);
+        page.set_file(profile ? kProfilePage : viewed.file);
+        page.set_draws_ranks(profile);
+        view_arrived = false;
+        show(kViewScreen);
+        return true;
+    }
+
+    /// Shows the page asked for, from its top, with the fields it has now.
+    void load_page(const oa::AssetStore& files) {
+        if (viewed.complete != nullptr)
+            viewed.complete(files, viewed.fields);
+        page.load(files, viewed.fields);
+    }
+
+    /// Writes the view dialogue's title.
+    static void write_heading(Widget& panel, std::string_view title) {
+        Widget* name = find(panel, "PlayerName");
+        if (name == nullptr || name->state < 0)
+            return;
+        const auto face = static_cast<std::size_t>(name->state);
+        if (name->texts.size() <= face)
+            name->texts.resize(face + 1);
+        name->texts[face].text = {static_cast<int32_t>(title.size()), std::string(title)};
+    }
 
     /// Puts a dialogue over the others, or starts it again.
     void show(std::string_view screen) {
@@ -293,19 +327,16 @@ void ProfileDialogues::set_player(uint32_t user_id) {
 
 bool ProfileDialogues::view(uint32_t user_id) {
     State& s = *state_;
-    if (!s.service || !s.player)
+    if (!s.open_view({}))
         return false;
-    s.fields.clear();
-    s.view_arrived = false;
-    s.show(kViewScreen);
     s.service->request_profile(
         s.service->user,
         user_id,
         [](void* context, bool, const screens::ProfileFields* reply) {
             State& owner = State::self(context);
-            if (!owner.is_open(kViewScreen))
+            if (!owner.views_profile())
                 return;
-            add_profile_fields(*reply, owner.fields);
+            add_profile_fields(*reply, owner.viewed.fields);
             owner.view_arrived = true;
         },
         [](void* context,
@@ -313,18 +344,31 @@ bool ProfileDialogues::view(uint32_t user_id) {
            int32_t ladder_subid,
            const screens::ProfileFields* reply) {
             State& owner = State::self(context);
-            if (owner.is_open(kViewScreen))
+            if (owner.views_profile())
                 add_ladder_fields(
                     ladder_id,
                     ladder_subid,
                     read_profile_field,
                     const_cast<screens::ProfileFields*>(reply),
-                    owner.fields
+                    owner.viewed.fields
                 );
         },
         &s
     );
     return true;
+}
+
+bool ProfileDialogues::view_page(PageRequest request) {
+    return !request.file.empty() && state_->open_view(std::move(request));
+}
+
+void ProfileDialogues::add_page_fields(const PageFields& fields) {
+    State& s = *state_;
+    if (fields.empty() || !s.is_open(kViewScreen) || s.views_profile())
+        return;
+    for (const auto& [key, text] : fields)
+        s.viewed.fields[key] = text;
+    s.view_arrived = true;
 }
 
 bool ProfileDialogues::edit() {
@@ -378,7 +422,9 @@ std::string_view ProfileDialogues::screen() const {
 
 void ProfileDialogues::opened(Widget& panel, const oa::AssetStore& files) {
     if (screen() == kViewScreen) {
-        state_->page.load(files, {});
+        if (!state_->views_profile())
+            State::write_heading(panel, state_->viewed.heading);
+        state_->load_page(files);
         return;
     }
     if (screen() == kSideScreen)
@@ -396,17 +442,14 @@ bool ProfileDialogues::refresh(Widget& panel, const oa::AssetStore& files) {
     if (screen() == kViewScreen) {
         if (!std::exchange(s.view_arrived, false))
             return false;
-        Widget* name = find(panel, "PlayerName");
-        if (name != nullptr && name->state >= 0) {
-            const auto face = static_cast<std::size_t>(name->state);
-            if (name->texts.size() <= face)
-                name->texts.resize(face + 1);
-            const auto login = s.fields.find("LOGINNAME");
-            const std::string title =
-                (login != s.fields.end() ? login->second : std::string{}) + "'s Profile";
-            name->texts[face].text = {static_cast<int32_t>(title.size()), title};
+        if (s.views_profile()) {
+            const PageFields& fields = s.viewed.fields;
+            const auto login = fields.find("LOGINNAME");
+            State::write_heading(
+                panel, (login != fields.end() ? login->second : std::string{}) + "'s Profile"
+            );
         }
-        s.page.load(files, s.fields);
+        s.load_page(files);
         return true;
     }
     if (screen() == kEditScreen && std::exchange(s.edit_arrived, false)) {

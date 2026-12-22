@@ -7,8 +7,10 @@
 
 #include "oa/boneyards/kingdoms_ui_screens_by_battles.hpp"
 
+#include "oa/boneyards/kingdoms_ui_screens_by_profile/profile_page.hpp"
 #include "oa/formats/hpi.hpp"
 #include "oa/test/check.hpp"
+#include "oa/test/scratch_directory.hpp"
 
 #include <algorithm>
 #include <array>
@@ -16,8 +18,10 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <iterator>
 #include <string>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -3962,6 +3966,53 @@ void check_meta_players() {
     }
 }
 
+/// A forming battle has a page of its own in the Darien Crusades.
+void check_forming_pages() {
+    namespace profile = oa::boneyards::kingdoms_ui_screens_by_profile;
+    const std::filesystem::path root = oa::test::make_scratch_directory("oa-by-battles-pages");
+    const auto templates = root / "Boneyards" / "Templates";
+    std::filesystem::create_directories(templates);
+    std::ofstream(templates / "gameform.htm") << "<BODY>Battle <$NUM_PLAYERS|2$></BODY>";
+    std::ofstream(templates / "MGgameform.htm") << "<BODY><$GAME_FORMING_NAME|none$></BODY>";
+    const oa::AssetStore files(root);
+    const auto samples = [](const auto& page) {
+        const auto pictures = page.pictures();
+        OA_CHECK(pictures.size() == 2);
+        return pictures.empty()
+                   ? std::vector<uint16_t>{}
+                   : std::vector<uint16_t>(pictures[0].samples.begin(), pictures[0].samples.end());
+    };
+    const auto looks = [&](const char* file) {
+        profile::ProfilePage page(file);
+        page.set_font_folder(OA_FONTS_DIR);
+        page.load(files, {{"GAME_FORMING_NAME", "Ford Skirmish"}});
+        return samples(page);
+    };
+    const auto plain = looks("Boneyards/Templates/gameform.htm");
+    const auto crusade = looks("Boneyards/Templates/MGgameform.htm");
+    OA_CHECK(plain != crusade);
+
+    FakeService fake;
+    BattleDialogues dialogues;
+    dialogues.set_font_folder(OA_FONTS_DIR);
+    dialogues.open(fake.service, 7);
+    GameLocateReport found{};
+    found.area_id = 7;
+    copy_text(found.game_id, sizeof found.game_id, "F-1");
+    copy_text(found.name, sizeof found.name, "Ford Skirmish");
+    found.forming = true;
+    for (const bool crusades : {false, true, false}) {
+        dialogues.set_crusades(crusades);
+        dialogues.view(found, false);
+        Widget panel;
+        dialogues.opened(panel, files);
+        OA_CHECK(samples(dialogues) == (crusades ? crusade : plain));
+        dialogues.dismiss();
+    }
+    std::error_code ignored;
+    std::filesystem::remove_all(root, ignored);
+}
+
 void check_words() {
     OA_CHECK(launch_refusal_text(0, false) == nullptr);
     OA_CHECK(std::string(launch_refusal_text(-1, false)) == "INTERNAL:  Unknown failure");
@@ -4006,6 +4057,7 @@ int main() {
     check_meta_players();
     check_dialogues();
     check_found_battle();
+    check_forming_pages();
     check_words();
     return oa::test::check_exit_status();
 }

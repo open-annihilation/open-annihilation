@@ -36,6 +36,13 @@ struct WarRoomAsked {
     bool battles{};  ///< it opens on its battles
 };
 
+/// A page the console shows about the Crusades or one of their territories.
+enum class TerritoryPage : uint8_t {
+    overview, ///< what each side still needs to win
+    held,     ///< a territory a side holds
+    contested ///< a territory battles are fought over
+};
+
 /// What the meta console asks its owner to do about the Crusades.
 struct MetaActions {
     void* user{}; ///< the owner the calls below are made on
@@ -48,6 +55,9 @@ struct MetaActions {
     /// Asks for one kind of territory news: overview, status, history,
     /// mapinfo or recon.
     ServiceResult (*request)(void* user, int32_t terr_id, const char* kind){};
+    /// Opens a page about a territory, by its place in the map. Called before
+    /// the page's news is asked for.
+    void (*show_page)(void* user, int index, TerritoryPage page){};
     /// Returns the place in the map of the territory selected.
     int (*selected)(void* user){};
     /// Tells whether the player's settings say the leave box is not to be
@@ -131,7 +141,7 @@ class MetaConsole final : public oa::kingdoms::ui::screens_multiplayer::WarRoomD
     /// they say. Beside a menu it closes the menu.
     void
     pressed_away(oa::formats::gui::Widget& panel, int32_t x, int32_t y, bool secondary) override;
-    /// Asks for the details of the territory pressed twice.
+    /// Opens the details of the territory pressed twice.
     void pressed_twice(oa::formats::gui::Widget& panel, int32_t x, int32_t y) override;
     /// Notes where the pointer is; pump() moves the map window by it.
     void moved(oa::formats::gui::Widget& panel, int32_t x, int32_t y) override;

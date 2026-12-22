@@ -73,15 +73,17 @@ then {[Rover<S:command=battle_info><U:area_id=2123><S:game_id=0c0ffee0d15ea511><
 # leave, a second entry and its overview, the leave, a third entry and its
 # overview, and the last leave. Each entry names the war "second". The first
 # gives Estoril to Honor: one letter for each territory, X for no news.
+# The first answer of each kind has made-up fields about Altus for the pages of
+# the war and of a territory. A page takes them for any territory it is open on.
 delay 1
 crusades_reply {[Rover<S:command=metagame_enter_conf><I:result=0><S:darien_id=second>]}
 then {[Rover<S:command=terr_allegiance><S:allegiances=XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXH>]}
 crusades_reply {[Rover<S:command=metagame_overview>]}
-crusades_reply {[Rover<S:command=metagame_overview>]}
-crusades_reply {[Rover<S:command=terr_hist>]}
-crusades_reply {[Rover<S:command=terr_status>]}
-crusades_reply {[Rover<S:command=metagame_mapinfo>]}
-crusades_reply {[Rover<S:command=terr_recon>]}
+crusades_reply {[Rover<S:command=metagame_overview><S:crusadebox=The war for Darien.><I:req_honor_pct=60><I:req_terror_pct=55><S:req_honor=2123>]}
+crusades_reply {[Rover<S:command=terr_hist><U:terr_id=2123><I:house1_alleg=1><S:house1_name=House Lern><U:conq_cnt=4>]}
+crusades_reply {[Rover<S:command=terr_status><U:terr_id=2123><U:games_form=1><U:players_chat=3><U:time_cont=5dd><S:map_name=Sutek><S:map_type=Coastal>]}
+crusades_reply {[Rover<S:command=metagame_mapinfo><U:terr_id=2123><U:map_revealed=1><S:map_name=Sutek><S:map_races_allowed=HATZ>]}
+crusades_reply {[Rover<S:command=terr_recon><U:terr_id=2123><S:hhouse1_name=House Lern><U:influence=9><S:momentum=HHT>]}
 crusades_reply {[Rover<S:command=terr_status>]}
 crusades_reply {[Rover<S:command=terr_status>]}
 crusades_reply {[Rover<S:command=terr_status>]}

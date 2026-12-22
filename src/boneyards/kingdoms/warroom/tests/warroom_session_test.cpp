@@ -938,9 +938,11 @@ struct Spoken final : oa::kingdoms::ui::screens_multiplayer::WarRoomDialogue {
 
     bool masked(std::string_view) const override { return false; }
 
+    std::vector<oa::kingdoms::ui::screens_multiplayer::DialoguePicture> drawn{};
+
     std::span<const oa::kingdoms::ui::screens_multiplayer::DialoguePicture>
     pictures() const override {
-        return {};
+        return drawn;
     }
 
     oa::kingdoms::ui::screens_multiplayer::DialogueScroll scroll() const override { return {}; }
@@ -962,6 +964,28 @@ void check_front_dialogue() {
     OA_CHECK(front.screen() == "bywarconsole");
     front.agree();
     OA_CHECK(over.agreed == 1 && under.agreed == 1);
+}
+
+/// The pictures of the screens below stay drawn only where that is asked for.
+void check_front_pictures() {
+    using oa::boneyards::kingdoms_warroom::FrontDialogue;
+    Spoken over("byviewprofiledialogue"), under("bymetaconsole");
+    over.drawn = {{"HTML_Left", 1, 1, {}}, {"HTML_Right", 1, 1, {}}};
+    under.drawn = {{"LargeMap0", 1, 1, {}}};
+    const auto shown = [](const FrontDialogue& front) {
+        std::string names;
+        for (const auto& picture : front.pictures())
+            names += std::string(picture.control) + ' ';
+        return names;
+    };
+    FrontDialogue covering(over, under);
+    FrontDialogue beside(over, under, FrontDialogue::Pictures::both);
+    OA_CHECK(shown(covering) == "HTML_Left HTML_Right ");
+    OA_CHECK(shown(beside) == "LargeMap0 HTML_Left HTML_Right ");
+    // Asked again, they are the same ones.
+    OA_CHECK(shown(beside) == "LargeMap0 HTML_Left HTML_Right ");
+    beside.dismiss();
+    OA_CHECK(shown(beside) == "LargeMap0 " && shown(covering) == "LargeMap0 ");
 }
 
 /// Writes one made-up indexed picture of a territory install.
@@ -1150,6 +1174,69 @@ void check_territory_replay() {
     OA_CHECK(crusades_records().back().find("command=leave_metagame") != std::string::npos);
     session.shutdown();
     std::filesystem::remove_all(config.install_dir);
+}
+
+/// The map's buttons open a territory's page over it, which the answers fill.
+void check_territory_page() {
+    const std::filesystem::path install = make_territory_install();
+    const std::filesystem::path pages = install / "Boneyards" / "Profile";
+    std::filesystem::create_directories(pages);
+    std::ofstream(pages / "TAK_reconhistory.htm")
+        << "<BODY><$territoryname|none$> <$house1_name|nobody$></BODY>";
+    const oa::AssetStore files(install);
+    WarRoomSession session;
+    SessionConfig config{};
+    config.install_dir = install.string();
+    config.replay_file = kTerritoryReplay;
+    OA_CHECK(session.configure(config));
+    OA_CHECK(session.open());
+    login_via_console(session);
+    pump_frames(session);
+    oa::formats::gui::Widget panel;
+    session.dialogue().press(panel, "Metagame");
+    pump_frames(session);
+    OA_CHECK(session.dialogue().screen() == "bymetaconsole");
+    session.dialogue().opened(panel, files);
+    (void)session.dialogue().refresh(panel, files);
+    const std::size_t map_pictures = session.dialogue().pictures().size();
+    OA_CHECK(map_pictures > 0);
+
+    const std::size_t asked = crusades_records().size();
+    const std::string chosen =
+        std::to_string(session.territories()
+                           .map.territories[static_cast<std::size_t>(session.selected_territory())]
+                           .terr_id);
+    {
+        CaptureStdout capture;
+        session.dialogue().press(panel, "Details");
+        OA_CHECK(
+            capture.buffer.str() ==
+            "War Room: page boneyards/Profile/TAK_reconhistory.htm opened for territory " + chosen +
+                ".\n"
+        );
+    }
+    OA_CHECK(session.dialogue().screen() == "byviewprofiledialogue");
+    session.dialogue().opened(panel, files);
+    // The page has its two pictures, and the map keeps its own.
+    OA_CHECK(session.dialogue().pictures().size() == map_pictures + 2);
+    const auto page = [&] {
+        const auto shown = session.dialogue().pictures().back().samples;
+        const auto left = session.dialogue().pictures()[map_pictures].samples;
+        std::vector<uint16_t> samples(left.begin(), left.end());
+        samples.insert(samples.end(), shown.begin(), shown.end());
+        return samples;
+    };
+    const auto before = page();
+    pump_frames(session);
+    // A held territory has no reconnaissance to ask for.
+    OA_CHECK(crusades_records().size() == asked + 3);
+    OA_CHECK(session.dialogue().refresh(panel, files));
+    OA_CHECK(page() != before);
+    session.dialogue().press(panel, "Okay");
+    OA_CHECK(session.dialogue().screen() == "bymetaconsole");
+    OA_CHECK(session.dialogue().pictures().size() == map_pictures);
+    session.shutdown();
+    std::filesystem::remove_all(install);
 }
 
 /// Hosts a battle the service refuses, and returns what the player is told.
@@ -1381,8 +1468,10 @@ void check_movies_replay() {
 
 int main() {
     check_front_dialogue();
+    check_front_pictures();
     check_session_replay_lifecycle();
     check_territory_replay();
+    check_territory_page();
     check_crusades_entry();
     check_missing_territory_install();
     check_empty_territory_install();

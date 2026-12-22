@@ -9,6 +9,7 @@
 #include "oa/app/shell/web_address.hpp"
 #include "oa/base/game_loop.hpp"
 #include "oa/boneyards/kingdoms_launch.hpp"
+#include "oa/boneyards/kingdoms_ui_screens_by_misc.hpp"
 #include "oa/boneyards/overlay_launch.hpp"
 #include "oa/boneyards/release.hpp"
 #include "oa/boneyards/rover_replay.hpp"
@@ -397,6 +398,7 @@ void WarRoomSession::on_territory_answer(const oa::boneyards::TerritoryAnswer* a
         return;
     const bool war_was_over = territories_.map.war_over;
     kingdoms_crusades::apply_answer(&territories_, *answer);
+    profiles_.add_page_fields(kingdoms_ui_screens_by_misc::answer_fields(territories_, *answer));
     if (!war_was_over)
         (void)movies_.open_end_of_war(territories_);
     battles_.set_crusades(territories_.map.entered);
@@ -412,6 +414,18 @@ void WarRoomSession::on_territory_answer(const oa::boneyards::TerritoryAnswer* a
         meta_.set_notice(status_.crusades_notice, status_.crusades_anew);
     else if (in_meta_ && answer->command == "metagame_leave_conf")
         meta_.set_notice(status_.crusades_notice, false);
+}
+
+void WarRoomSession::show_territory_page(
+    int index, kingdoms_ui_screens_by_meta::TerritoryPage page
+) {
+    const auto& territory = territories_.map.territories[static_cast<std::size_t>(index)];
+    auto request = kingdoms_ui_screens_by_misc::territory_page(page, territory);
+    const std::string_view file = request.file;
+    if (profiles_.view_page(std::move(request)))
+        std::cout << "War Room: page " << file << " opened for territory " << territory.terr_id
+                  << ".\n"
+                  << std::flush;
 }
 
 void WarRoomSession::on_crusades_entry(std::string_view result) {
@@ -486,6 +500,10 @@ void WarRoomSession::pump(uint32_t clock_ms) {
         actions.request = [](void* user, int32_t terr_id, const char* kind) {
             return static_cast<WarRoomSession*>(user)->request_territory(terr_id, kind);
         };
+        actions.show_page =
+            [](void* user, int index, kingdoms_ui_screens_by_meta::TerritoryPage page) {
+                static_cast<WarRoomSession*>(user)->show_territory_page(index, page);
+            };
         actions.selected = [](void* user) {
             return static_cast<WarRoomSession*>(user)->selected_territory();
         };
@@ -750,7 +768,7 @@ bool WarRoomSession::store_boneyards_value(std::string_view name, std::string_vi
 
 oa::kingdoms::ui::screens_multiplayer::WarRoomDialogue& WarRoomSession::dialogue() noexcept {
     if (in_meta_ && !crusades_war_)
-        return meta_;
+        return meta_front_;
     return shell_front_;
 }
 

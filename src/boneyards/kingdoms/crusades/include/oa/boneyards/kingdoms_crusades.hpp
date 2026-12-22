@@ -178,6 +178,17 @@ struct DarienParse {
 /// @return index of the territory, or -1 when the map holds none
 [[nodiscard]] int find_territory(const DarienMap& map, int32_t terr_id) noexcept;
 
+/// Reads the next territory id of a list the overview's answer holds:
+/// hexadecimal numbers, one space between two.
+///
+/// @quirk The walk goes past one space after each number, so the number after
+/// a space too many is read twice.
+///
+/// @param[in,out] list text read from, moved to the next number
+/// @param[out] terr_id the id read
+/// @return false at the list's end, or at a word that is no number
+[[nodiscard]] bool next_listed_id(const char** list, int32_t* terr_id);
+
 /// Orders territories by territory id, as unsigned values.
 ///
 /// @param first first territory

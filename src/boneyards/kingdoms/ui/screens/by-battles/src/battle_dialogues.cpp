@@ -45,6 +45,7 @@ constexpr std::string_view kCreonBox = "Creon_CB";
 constexpr std::string_view kSlider = "HTMLSlider";
 
 constexpr std::string_view kFormingPage = "Boneyards/Templates/gameform.htm";
+constexpr std::string_view kMetaFormingPage = "Boneyards/Templates/MGgameform.htm";
 constexpr std::string_view kIconFile = "BYMetaGameForming.Gaf";
 constexpr std::string_view kIconSequence = "BYMetaGameForming";
 constexpr const char* kNoName = "You must enter a game name";
@@ -494,6 +495,7 @@ void BattleDialogues::close() {
 
 void BattleDialogues::set_crusades(bool crusades) {
     state_->options.crusades = crusades;
+    state_->page.set_file(crusades ? kMetaFormingPage : kFormingPage);
 }
 
 void BattleDialogues::on_done() {

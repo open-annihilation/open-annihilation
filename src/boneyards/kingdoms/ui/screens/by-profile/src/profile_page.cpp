@@ -7,12 +7,16 @@
 #include "oa/boneyards/html_host_fonts.hpp"
 #include "oa/boneyards/screens/widgets.hpp"
 #include "oa/formats/tsf.hpp"
+#include "oa/kingdoms/present/core/render_core_06.hpp"
+#include "oa/kingdoms/present/core/render_core_19.hpp"
 #include "oa/platform/fonts.hpp"
 
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <iostream>
+#include <sstream>
 #include <string_view>
 #include <utility>
 
@@ -25,6 +29,8 @@ using oa::base::text::iequals;
 /// What the page reads while its file is missing.
 constexpr const char* kWaitingPage = "<BODY>\nWaiting for contents list to load.\n<BODY>\n";
 constexpr const char* kPageFace = "TIMES NEW ROMAN";
+/// The longest side of a picture on a page.
+constexpr int32_t kLongestSide = 4096;
 /// Rows the page moves for a step of its slider.
 constexpr int32_t kRowsPerStep = 3;
 constexpr int32_t kLeftColumns = 256;
@@ -61,6 +67,28 @@ bool read_file(void* user, const char* path, std::vector<uint8_t>* out) {
         return false;
     const auto* bytes = reinterpret_cast<const uint8_t*>(found->bytes.data());
     out->assign(bytes, bytes + found->bytes.size());
+    return true;
+}
+
+/// Reads a GIF's first picture. Its samples are in the page's own colours.
+bool read_gif(void* /*user*/, const std::vector<uint8_t>& bytes, html::GifPicture* out) {
+    namespace core = oa::kingdoms::present::core;
+    core::ImageBuffers buffers;
+    core::Giffile file{};
+    core::imagefile::construct(file, 0);
+    std::istringstream input(std::string(bytes.begin(), bytes.end()));
+    if (!core::render_read_gif(file, buffers, input) || file.count() == 0)
+        return false;
+    const core::GifFrame frame = file.frame(buffers, 0);
+    out->width = static_cast<int32_t>(frame.width);
+    out->height = static_cast<int32_t>(frame.height);
+    out->pixels.resize(std::size_t{frame.width} * frame.height);
+    std::memcpy(
+        out->pixels.data(),
+        buffers.bytes(frame.samples).data(),
+        out->pixels.size() * sizeof out->pixels.front()
+    );
+    out->loaded = true;
     return true;
 }
 
@@ -297,6 +325,35 @@ void draw_listed_picture(
         draw_file(files, pictures[static_cast<std::size_t>(index)], samples, width, height);
 }
 
+html::Environment
+page_environment(const oa::AssetStore& files, html::ServiceFonts* fonts, bool draws_ranks) {
+    html::Environment env{};
+    if (fonts != nullptr)
+        env.text = html::service_text_backend(fonts);
+    env.files = {context_of(files), read_file};
+    env.default_face = kPageFace;
+    env.pictures = {.max_side = kLongestSide, .by_extension = true, .game_render = true};
+    env.gif.read = read_gif;
+    env.missing.fail = [](void*, const char* extension) {
+        std::cerr << "error: a page names a picture of an unknown kind: " << extension << '\n';
+    };
+    if (draws_ranks)
+        env.game_images = {
+            context_of(files),
+            [](void* user,
+               const char* kind,
+               uint16_t* samples,
+               int32_t width,
+               int32_t height,
+               const char* param) {
+                draw_rank(
+                    *static_cast<const oa::AssetStore*>(user), kind, param, samples, width, height
+                );
+            }
+        };
+    return env;
+}
+
 ProfilePage::~ProfilePage() {
     html::service_fonts_clear(fonts_);
     oa::platform::font_library_close(library_);
@@ -316,9 +373,8 @@ void ProfilePage::open_fonts() {
 
 void ProfilePage::load(const oa::AssetStore& files, const PageFields& fields) {
     open_fonts();
-    void* store = context_of(files);
     std::string markup = kWaitingPage;
-    if (std::vector<uint8_t> bytes; read_file(store, file_.c_str(), &bytes))
+    if (std::vector<uint8_t> bytes; read_file(context_of(files), file_.c_str(), &bytes))
         markup.assign(bytes.begin(), bytes.end());
     void* lookup = context_of(fields);
     std::size_t size = 0;
@@ -329,29 +385,10 @@ void ProfilePage::load(const oa::AssetStore& files, const PageFields& fields) {
         page.pop_back();
     }
 
-    html::Environment env{};
-    if (library_ != nullptr)
-        env.text = html::service_text_backend(&fonts_);
-    env.files = {store, read_file};
-    env.default_face = kPageFace;
-    env.pictures.game_render = true;
-    env.game_images = {
-        store,
-        [](void* user,
-           const char* kind,
-           uint16_t* samples,
-           int32_t width,
-           int32_t height,
-           const char* param) {
-            draw_rank(
-                *static_cast<const oa::AssetStore*>(user), kind, param, samples, width, height
-            );
-        }
-    };
     position_ = hidden_rows_ = 0;
     document_ = {};
     if (library_ != nullptr) {
-        html::document_init(document_, env);
+        html::document_init(document_, page_environment(files, &fonts_, draws_ranks_));
         html::document_set_width(document_, view_.columns);
         if (html::document_load(document_, page) && html::document_paint(document_))
             hidden_rows_ = std::max(0, html::document_height(document_) - view_.rows);

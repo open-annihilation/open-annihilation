@@ -12,7 +12,8 @@ target_include_directories(oa-boneyards-kingdoms-warroom PUBLIC include)
 target_link_libraries(oa-boneyards-kingdoms-warroom
   PUBLIC oa-boneyards-screens oa-boneyards-kingdoms-crusades
     oa-boneyards-kingdoms-ui-screens-by-battles oa-boneyards-kingdoms-ui-screens-by-gatherings
-    oa-boneyards-kingdoms-ui-screens-by-houses oa-boneyards-kingdoms-ui-screens-by-profile
+    oa-boneyards-kingdoms-ui-screens-by-houses oa-boneyards-kingdoms-ui-screens-by-misc
+    oa-boneyards-kingdoms-ui-screens-by-profile
     oa-boneyards-kingdoms-ui-screens-by-shell
     oa-boneyards-kingdoms-ui-screens-by-war oa-boneyards-kingdoms-ui-screens-by-meta
     oa-kingdoms-app-extension oa-app-shell-includes
@@ -22,6 +23,15 @@ target_link_libraries(oa-boneyards-kingdoms-warroom
 target_compile_features(oa-boneyards-kingdoms-warroom PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
+  # The pages' fonts stand beside the program, as they do beside the game.
+  function(oa_warroom_page_fonts program folder)
+    set_target_properties(${program} PROPERTIES
+      RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/${folder}")
+    set_property(GLOBAL PROPERTY OA_TEXT_FONT_STAGE_FOLLOWS_${program}
+      COMMAND ${CMAKE_COMMAND} -E copy_directory "${OA_FONTS_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/${folder}/fonts")
+    oa_copy_text_fonts(${program} "${CMAKE_CURRENT_BINARY_DIR}/${folder}")
+  endfunction()
+
   add_executable(oa-boneyards-kingdoms-warroom-test tests/warroom_session_test.cpp)
   target_link_libraries(oa-boneyards-kingdoms-warroom-test
     PRIVATE oa-boneyards-kingdoms-warroom oa-app-shell-web-address oa-boneyards-kingdoms-launch oa-boneyards-client
@@ -29,6 +39,7 @@ if(BUILD_TESTING)
       oa-platform-shims oa-test-support oa-options)
   target_compile_definitions(oa-boneyards-kingdoms-warroom-test PRIVATE
     "OA_KINGDOMS_WARROOM_TEST_DATA=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/data\"")
+  oa_warroom_page_fonts(oa-boneyards-kingdoms-warroom-test session)
   add_test(NAME boneyards-kingdoms-warroom COMMAND oa-boneyards-kingdoms-warroom-test)
   set_tests_properties(boneyards-kingdoms-warroom PROPERTIES TIMEOUT 60)
   add_executable(oa-boneyards-kingdoms-warroom-battles-test tests/battles_replay_test.cpp)
@@ -52,12 +63,7 @@ if(BUILD_TESTING)
       target_compile_definitions(${program} PRIVATE
         "OA_KINGDOMS_WARROOM_TEST_DATA=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/data\""
         "OA_PROFILES_REPLAY=\"${CMAKE_CURRENT_SOURCE_DIR}/../ui/screens/by-profile/tests/data/profiles.replay\"")
-      # The pages' fonts stand beside the program, as they do beside the game.
-      set_target_properties(${program} PROPERTIES
-        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/${folder}")
-      set_property(GLOBAL PROPERTY OA_TEXT_FONT_STAGE_FOLLOWS_${program}
-        COMMAND ${CMAKE_COMMAND} -E copy_directory "${OA_FONTS_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/${folder}/fonts")
-      oa_copy_text_fonts(${program} "${CMAKE_CURRENT_BINARY_DIR}/${folder}")
+      oa_warroom_page_fonts(${program} ${folder})
     endfunction()
 
     add_executable(oa-boneyards-kingdoms-warroom-profiles-data-test tests/warroom_profiles_test.cpp)

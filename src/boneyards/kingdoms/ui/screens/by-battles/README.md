@@ -30,6 +30,8 @@ Target `oa-boneyards-kingdoms-ui-screens-by-battles`, header
 - A refused battle shows the service's reason: the shared
   `launch_message` texts, with Kingdoms' own wording for the few that
   differ.
+- The forming panel is the page `Boneyards/Templates/gameform.htm`, and in the
+  Crusades' war room `MGgameform.htm`, which also shows the battle's name.
 - The battles window is the Battles tab of the War Room console. A second click
   on a row opens the battle: the forming dialogue, or the battle in progress.
   Okay in the forming dialogue joins, and asks for the password of a locked
@@ -72,7 +74,8 @@ Target `oa-boneyards-kingdoms-ui-screens-by-battles`, header
 - `kingdoms-warroom-battles-data`, with its `marks` and `lists` parts, plays
   them in the running game, and `native-kingdoms-warroom-entry` in the
   installed program. `native-kingdoms-warroom-crusades` hosts a battle from
-  the Crusades' war room and checks its request.
+  the Crusades' war room and checks its request, and opens one that is forming
+  there.
 
 ## Known limitations
 

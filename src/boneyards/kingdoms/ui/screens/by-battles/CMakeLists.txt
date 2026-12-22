@@ -17,6 +17,10 @@ target_compile_features(oa-boneyards-kingdoms-ui-screens-by-battles PUBLIC cxx_s
 
 if(BUILD_TESTING)
   add_executable(oa-boneyards-kingdoms-ui-screens-by-battles-test tests/battles_test.cpp)
-  target_link_libraries(oa-boneyards-kingdoms-ui-screens-by-battles-test PRIVATE oa-boneyards-kingdoms-ui-screens-by-battles oa-test-support oa-options)
+  target_link_libraries(oa-boneyards-kingdoms-ui-screens-by-battles-test
+    PRIVATE oa-boneyards-kingdoms-ui-screens-by-battles oa-boneyards-kingdoms-ui-screens-by-profile
+      oa-test-support oa-options)
+  target_compile_definitions(oa-boneyards-kingdoms-ui-screens-by-battles-test PRIVATE
+    "OA_FONTS_DIR=\"${OA_FONTS_DIR}\"")
   add_test(NAME boneyards-kingdoms-ui-screens-by-battles COMMAND oa-boneyards-kingdoms-ui-screens-by-battles-test)
 endif()

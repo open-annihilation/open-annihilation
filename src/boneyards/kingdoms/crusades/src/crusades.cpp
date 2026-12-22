@@ -19,8 +19,8 @@
 #include "slots.h"
 
 #include <algorithm>
-#include <charconv>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <exception>
 #include <filesystem>
@@ -460,30 +460,17 @@ bool apply_history(CrusadesData* data, const TerritoryAnswer& answer) {
     return true;
 }
 
-/// Reads the next territory id of a list: hexadecimal, a space between two.
-bool next_listed_id(std::string_view* list, int32_t* terr_id) {
-    while (!list->empty() && list->front() == ' ')
-        list->remove_prefix(1);
-    uint32_t value{};
-    const auto read = std::from_chars(list->data(), list->data() + list->size(), value, 16);
-    if (read.ec != std::errc{})
-        return false;
-    *terr_id = static_cast<int32_t>(value);
-    list->remove_prefix(std::min(list->find(' '), list->size()));
-    return true;
-}
-
 /// Overview: the territories each side still needs.
 bool apply_overview(CrusadesData* data, const TerritoryAnswer& answer) {
     DarienMap& map = data->map;
     map.needed.clear();
     int32_t terr_id{};
     if (const std::string* honor = answer_text(answer, "req_honor"))
-        for (std::string_view list = *honor; next_listed_id(&list, &terr_id);)
+        for (const char* list = honor->c_str(); next_listed_id(&list, &terr_id);)
             if (const int index = find_territory(map, terr_id); index >= 0)
                 map.needed.push_back({index, Owner::honor});
     if (const std::string* terror = answer_text(answer, "req_terror"))
-        for (std::string_view list = *terror; next_listed_id(&list, &terr_id);) {
+        for (const char* list = terror->c_str(); next_listed_id(&list, &terr_id);) {
             const int index = find_territory(map, terr_id);
             if (index < 0)
                 continue;
@@ -698,6 +685,20 @@ DarienParse load_darien_definition(const std::string& path) {
     std::sort(result.map.territories.begin(), result.map.territories.end(), territory_id_less);
     result.ok = true;
     return result;
+}
+
+bool next_listed_id(const char** list, int32_t* terr_id) {
+    constexpr int hexadecimal = 16;
+    char* end = nullptr;
+    const unsigned long value = std::strtoul(*list, &end, hexadecimal);
+    if (end == *list)
+        return false;
+    *terr_id = static_cast<int32_t>(static_cast<uint32_t>(value));
+    while (**list != '\0' && **list != ' ')
+        ++*list;
+    if (**list == ' ')
+        ++*list;
+    return true;
 }
 
 int find_territory(const DarienMap& map, int32_t terr_id) noexcept {

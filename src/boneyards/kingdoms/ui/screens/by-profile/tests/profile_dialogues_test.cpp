@@ -4,8 +4,10 @@
 // The profile dialogues over a recorded Rover session: the fields and rank
 // pictures of a profile's page, the change each Okay sends, and what the
 // player reads when the server takes or refuses it, and the choice of a side in
-// the Crusades. With --data the installed page and rank pictures are read, and the multiplayer screens show the
-// dialogues over the War Room: every control, typing, scrolling and notices.
+// the Crusades. The same dialogue shows other installed pages, which keep apart
+// from a profile's. With --data the installed page and rank pictures are read,
+// and the multiplayer screens show the dialogues over the War Room: every
+// control, typing, scrolling and notices.
 
 #include "oa/boneyards/html.hpp"
 #include "oa/boneyards/kingdoms_ui_screens_by_profile.hpp"
@@ -1694,6 +1696,136 @@ void check_empty_rank_lists(const fs::path& scratch) {
     }
 }
 
+/// A GIF is drawn from its own colours, and a picture no reader exists for is
+/// a pattern of the size the page gives it.
+void check_page_pictures(const fs::path& scratch) {
+    const fs::path root = scratch / "pictures";
+    fs::create_directories(root);
+    // Three pixels in a row of a red and green table: green, red, green.
+    const std::string gif = std::string("GIF89a\x03\x00\x01\x00\x80\x00\x00", 13) +
+                            std::string("\xff\x00\x00\x00\xff\x00", 6) +
+                            std::string(",\x00\x00\x00\x00\x03\x00\x01\x00\x00", 10) +
+                            std::string("\x02\x03\x0c\x52\x00\x00;", 7);
+    std::ofstream(root / "green.gif", std::ios::binary) << gif;
+    std::ofstream(root / "old.tga", std::ios::binary) << "none";
+    // A picture's last row stands below its line, so another line follows.
+    std::ofstream(root / "gif.htm", std::ios::binary)
+        << "<BODY><IMG SRC=\"green.gif\"><BR>x</BODY>";
+    std::ofstream(root / "tga.htm", std::ios::binary)
+        << "<BODY><IMG SRC=\"old.tga\" WIDTH=20 HEIGHT=10></BODY>";
+    const oa::AssetStore files(root);
+    const auto drawn = [&](const char* name) {
+        by::ProfilePage page(name);
+        page.set_font_folder(OA_FONTS_DIR);
+        page.load(files, {});
+        return page_samples(page.pictures()).first;
+    };
+    const Samples shown = drawn("gif.htm");
+    const Samples wanted{0x83e0, 0xfc00, 0x83e0};
+    const auto place = std::ranges::search(shown, wanted);
+    OA_CHECK(place.size() == wanted.size());
+    const Samples pattern = drawn("tga.htm");
+    OA_CHECK(std::ranges::count(pattern, 0x7c1f) == std::ssize(pattern) - 20 * 10);
+    const auto top = std::ranges::find_if(pattern, [](uint16_t at) { return at != 0x7c1f; });
+    for (std::ptrdiff_t row = 0; row < 10 && std::ranges::distance(top, pattern.end()) > 10 * 256;
+         ++row)
+        OA_CHECK(std::ranges::count(top + row * 256, top + row * 256 + 20, 0x7c1f) == 0);
+}
+
+/// The page the dialogue shows for other screens, and a viewed profile, each
+/// keep their title, fields and pictures from the other.
+void check_other_pages(const fs::path& scratch) {
+    constexpr const char* page_file = "Boneyards/Profile/land.htm";
+    const fs::path root = scratch / "pages";
+    fs::create_directories((root / kPagePath).parent_path());
+    fs::create_directories((root / page_file).parent_path());
+    std::ofstream(root / kPagePath, std::ios::binary)
+        << "<BODY><B><$LOGINNAME|nobody$> <$LAND|noland$></B>"
+           "<game_render type=rank param=3 height=11 width=11></BODY>";
+    std::ofstream(root / page_file, std::ios::binary)
+        << "<BODY><$LAND|noland$> <$NEWS|nonews$> <$LOGINNAME|nobody$> <$READ|unread$>"
+           "<game_render type=rank param=3 height=11 width=11></BODY>";
+    const oa::AssetStore files(root);
+    // Every page takes its fonts from the one that opened them last, so this
+    // one stays open, and has all it needs before the dialogue opens its own.
+    by::ProfilePage expected;
+    expected.set_font_folder(OA_FONTS_DIR);
+    const auto looks = [&](const char* file, const by::PageFields& fields, bool ranks) {
+        expected.set_file(file);
+        expected.set_draws_ranks(ranks);
+        expected.load(files, fields);
+        return page_samples(expected.pictures());
+    };
+    (void)looks(kPagePath, {}, true);
+    // Its first pictures are a pattern, where a profile leaves the rank clear.
+    OA_CHECK(looks(page_file, {}, false) != looks(page_file, {}, true));
+
+    ProfileDialogues closed;
+    OA_CHECK(!closed.view_page({.file = page_file}) && closed.screen().empty());
+
+    Session session;
+    auto& dialogues = session.dialogues;
+    Widget panel = panel_of({{"PlayerName", Kind::static_widget}});
+    const auto title = [&] { return control(panel, "PlayerName").texts.at(0).text.text; };
+    const auto shown = [&] { return page_samples(dialogues.pictures()); };
+    OA_CHECK(!dialogues.view_page({}) && dialogues.screen().empty());
+
+    // The page opens with what is known, and the files' part of it.
+    by::PageRequest request;
+    request.file = page_file;
+    request.heading = "Overview";
+    request.fields = {{"LAND", "Altus"}};
+    request.complete = [](const oa::AssetStore& store, by::PageFields& fields) {
+        OA_CHECK(store.read_if_present(page_file).has_value());
+        fields["READ"] = fields.contains("NEWS") ? "again" : "first";
+    };
+    OA_CHECK(dialogues.view_page(request));
+    OA_CHECK(dialogues.screen() == "byviewprofiledialogue");
+    dialogues.opened(panel, files);
+    OA_CHECK(title() == "Overview");
+    OA_CHECK(shown() == looks(page_file, {{"LAND", "Altus"}, {"READ", "first"}}, false));
+    OA_CHECK(!dialogues.refresh(panel, files));
+    dialogues.add_page_fields({});
+    OA_CHECK(!dialogues.refresh(panel, files));
+
+    // News for it is shown once, and new texts replace the old.
+    dialogues.add_page_fields({{"NEWS", "won"}, {"LAND", "Estoril"}});
+    OA_CHECK(dialogues.refresh(panel, files) && !dialogues.refresh(panel, files));
+    OA_CHECK(title() == "Overview");
+    OA_CHECK(
+        shown() ==
+        looks(page_file, {{"LAND", "Estoril"}, {"NEWS", "won"}, {"READ", "again"}}, false)
+    );
+
+    // A profile opened in its place takes nothing from it or for it.
+    OA_CHECK(dialogues.view(7));
+    dialogues.opened(panel, files);
+    OA_CHECK(shown() == looks(kPagePath, {}, true));
+    dialogues.add_page_fields({{"LAND", "Kandra"}});
+    OA_CHECK(!dialogues.refresh(panel, files));
+    session.pump(3);
+    OA_CHECK(dialogues.refresh(panel, files));
+    OA_CHECK(title() == "Ghost_Commander's Profile");
+    OA_CHECK(shown() == looks(kPagePath, {{"LOGINNAME", "Ghost_Commander"}}, true));
+
+    // The answer about a player does not reach a page opened meanwhile.
+    OA_CHECK(dialogues.view(1));
+    dialogues.opened(panel, files);
+    OA_CHECK(dialogues.view_page({.file = page_file, .heading = "Territory Details"}));
+    dialogues.opened(panel, files);
+    session.pump(3);
+    OA_CHECK(!dialogues.refresh(panel, files));
+    OA_CHECK(title() == "Territory Details" && shown() == looks(page_file, {}, false));
+
+    // A closed page takes no news.
+    dialogues.press(panel, "Okay");
+    OA_CHECK(dialogues.screen().empty());
+    dialogues.add_page_fields({{"NEWS", "lost"}});
+    OA_CHECK(dialogues.view_page({.file = page_file}));
+    dialogues.opened(panel, files);
+    OA_CHECK(shown() == looks(page_file, {}, false) && !dialogues.refresh(panel, files));
+}
+
 /// Counts a picture's places on the page in view, whose halves stand side by side.
 int count_icon(const std::pair<Samples, Samples>& view, const Samples& icon) {
     const auto sample = [&](std::size_t x, std::size_t y) {
@@ -2284,6 +2416,8 @@ int main(int argc, char** argv) {
         check_side_presses(files);
         check_side_answers(files);
         check_empty_rank_lists(scratch);
+        check_page_pictures(scratch);
+        check_other_pages(scratch);
         check_unbound();
     }
     std::error_code ignored;
