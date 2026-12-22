@@ -2,12 +2,13 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Build the pinned zlib, SDL3, FreeType and HarfBuzz as universal static libraries for macOS.
+"""Build the pinned dependencies as universal static libraries for macOS.
 
 The macOS release (tools/release_macos.sh) links them into the application,
 which then needs no library beyond the system's. Each library runs on arm64
 and x86_64 Macs from the oldest macOS release --deployment-target names, and
-gets its own install prefix (zlib/, sdl/, freetype/, harfbuzz/) under the prefix root,
+gets its own install prefix (zlib/, sdl/, freetype/, harfbuzz/, glslang/
+and spirv-cross/) under the prefix root,
 <deps>/macos-<deployment target> unless --prefix-root names another. Each
 library is built for both architectures at once. Build trees live beside
 the root (<root>-build). Each
@@ -40,6 +41,7 @@ import tempfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import bootstrap_sdl  # noqa: E402
+import bootstrap_shader_compiler  # noqa: E402
 import bootstrap_text_fonts  # noqa: E402
 import bootstrap_windows_deps as pins  # noqa: E402
 
@@ -234,8 +236,18 @@ def main():
         build_universal(bootstrap_text_fonts.harfbuzz_source(deps), builds / "harfbuzz", harfbuzz_install,
                         args.deployment_target, args.jobs, harfbuzz_options)
         record(harfbuzz_install, harfbuzz_settings)
-    for install, wanted in ((zlib_install, zlib_settings), (sdl_install, sdl_wanted),
-                            (freetype_install, freetype_settings), (harfbuzz_install, harfbuzz_settings)):
+    libraries = [(zlib_install, zlib_settings), (sdl_install, sdl_wanted),
+                 (freetype_install, freetype_settings), (harfbuzz_install, harfbuzz_settings)]
+    for library in bootstrap_shader_compiler.LIBRARIES:
+        name = library.project.lower()
+        install = prefixes / name
+        wanted = settings(library.version, library.sha256, args.deployment_target, library.options)
+        if not is_current(install, library.installed, wanted):
+            build_universal(library.source(deps), builds / name, install, args.deployment_target,
+                            args.jobs, library.options)
+            record(install, wanted)
+        libraries.append((install, wanted))
+    for install, wanted in libraries:
         print(f"{install.name} {wanted['version']} for macOS {args.deployment_target}, {' '.join(ARCHITECTURES)}")
     print(f"macOS dependencies ready under {prefixes}")
     return 0

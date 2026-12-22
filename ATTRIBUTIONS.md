@@ -24,6 +24,8 @@ in this repository or in the release packages.
 | [Bink movies](#bink-movies) | the engine's decoder | GPL-3.0-only | the engine's code | the engine's code | the engine's code |
 | [FreeType](#freetype) | 2.14.3 | FreeType License | static | static | static |
 | [HarfBuzz](#harfbuzz) | 15.1.0 | Old MIT | static | static | static |
+| [glslang](#glslang) | 16.6.0 | BSD, MIT, Apache 2.0, GPL with Bison exception, NVIDIA | static | | |
+| [SPIRV-Cross](#spirv-cross) | vulkan-sdk-1.4.370.0 | MIT | static | | |
 | [DejaVu fonts](#dejavu-fonts) | 2.37, DejaVu Sans and DejaVu Sans Bold | Bitstream Vera and Arev licences; DejaVu changes public domain | font files | font files | font files |
 | [Noto Sans CJK](#noto-sans-cjk) | 2.004, SC Bold, cut to the languages' own names and the language notice | SIL Open Font License 1.1 | font file | font file | font file |
 | [Noto Sans Bengali](#noto-sans-bengali) | 3.011, Bold, cut to Bengali's own name and the language notice | SIL Open Font License 1.1 | font file | font file | font file |
@@ -94,6 +96,10 @@ repository with CMake links these components as follows:
   SDL 3.4.16 for arm64 and x86_64 as static libraries with
   `tools/bootstrap_macos_deps.py` and links them into the application, as
   the macOS package in the table above has them.
+- The same macOS bootstrap builds glslang and SPIRV-Cross from the pins
+  in `tools/bootstrap_shader_compiler.py`. The release requires both.
+  Other builds with `OA_SHADER_COMPILER=AUTO` compile graphics packs'
+  shaders when CMake finds the two C interfaces.
 - FreeType, HarfBuzz and the fonts come from `tools/bootstrap_text_fonts.py`,
   which builds FreeType 2.14.3 and HarfBuzz 15.1.0 as static libraries into
   `local/deps` and puts the fonts in `local/deps/text-fonts`; the build links
@@ -497,6 +503,228 @@ It is used under the Old MIT licence; the full text is in
 
 The packages hold one face for HarfBuzz to shape with, the Bengali cut (see
 [Noto Sans Bengali](#noto-sans-bengali)); a language pack may bring its own.
+
+## glslang
+
+[glslang 16.6.0](https://github.com/KhronosGroup/glslang/tree/16.6.0)
+(SHA-256 `9c09b901149c729df745057dafa815278aaa101b84d2b6e14f16a42de52f97f2`)
+compiles a graphics pack's GLSL to SPIR-V. The macOS package links the
+compiler and its default resource limits statically. The
+[upstream licences](https://github.com/KhronosGroup/glslang/blob/16.6.0/LICENSE.txt)
+include the BSD and MIT terms below, the NVIDIA preprocessor notice,
+[Apache 2.0](licenses/AccessKit-Apache-2.0.txt) and the
+[GNU GPL version 3](LICENSE) or later with the Bison exception.
+
+### glslang core (BSD 3-Clause)
+
+```text
+Copyright (C) 2002-2005 3Dlabs Inc. Ltd.
+Copyright (C) 2012-2017, 2023 LunarG, Inc.
+Copyright (C) 2015-2020 Google, Inc.
+Copyright 2026 Google LLC
+Copyright (C) 2017, 2019, 2022-2025 Arm Limited.
+Copyright (C) 2018, 2020, 2024 The Khronos Group Inc.
+Copyright (C) 2020-2021 Advanced Micro Devices, Inc.
+Copyright (C) 2023 Mobica Limited.
+Copyright (C) 2024 Ravi Prakash Singh.
+Copyright (C) 2024, 2026 Valve Corporation.
+Copyright (C) 2025 Jan Kelemen
+Copyright (c) 2002-2010 The ANGLE Project Authors.
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+   Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+
+   Redistributions in binary form must reproduce the above
+   copyright notice, this list of conditions and the following
+   disclaimer in the documentation and/or other materials provided
+   with the distribution.
+
+   Neither the name of 3Dlabs Inc. Ltd. nor the names of its
+   contributors may be used to endorse or promote products derived
+   from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS
+FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE
+COPYRIGHT HOLDERS OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT,
+INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING,
+BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN
+ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
+```
+
+In the files that name Google in the third condition, that condition reads
+
+```text
+   Neither the name of Google, Inc., nor the names of its
+   contributors may be used to endorse or promote products derived
+   from this software without specific prior written permission.
+```
+
+### glslang C interfaces (BSD 2-Clause)
+
+```text
+Copyright (c) 2019, Viktor Latypov
+Copyright (c) 2020, Travis Fort
+Copyright 2020 The Khronos Group Inc
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+### glslang parser exception
+
+```text
+Copyright (C) 1984, 1989-1990, 2000-2015, 2018-2021 Free Software Foundation, Inc.
+
+As a special exception, you may create a larger work that contains
+part or all of the Bison parser skeleton and distribute that work
+under terms of your choice, so long as that work isn't itself a
+parser generator using the skeleton or a modified version thereof
+as a parser skeleton.  Alternatively, if you modify or redistribute
+the parser skeleton itself, you may (at your option) remove this
+special exception, which will cause the skeleton and the resulting
+Bison output files to be licensed under the GNU General Public
+License without this special exception.
+
+This special exception was added by the Free Software Foundation in
+version 2.2 of Bison.
+```
+
+### glslang preprocessor and headers
+
+```text
+Copyright (c) 2002, NVIDIA Corporation.
+
+NVIDIA Corporation("NVIDIA") supplies this software to you in
+consideration of your agreement to the following terms, and your use,
+installation, modification or redistribution of this NVIDIA software
+constitutes acceptance of these terms.  If you do not agree with these
+terms, please do not use, install, modify or redistribute this NVIDIA
+software.
+
+In consideration of your agreement to abide by the following terms, and
+subject to these terms, NVIDIA grants you a personal, non-exclusive
+license, under NVIDIA's copyrights in this original NVIDIA software (the
+"NVIDIA Software"), to use, reproduce, modify and redistribute the
+NVIDIA Software, with or without modifications, in source and/or binary
+forms; provided that if you redistribute the NVIDIA Software, you must
+retain the copyright notice of NVIDIA, this notice and the following
+text and disclaimers in all such redistributions of the NVIDIA Software.
+Neither the name, trademarks, service marks nor logos of NVIDIA
+Corporation may be used to endorse or promote products derived from the
+NVIDIA Software without specific prior written permission from NVIDIA.
+Except as expressly stated in this notice, no other rights or licenses
+express or implied, are granted by NVIDIA herein, including but not
+limited to any patent rights that may be infringed by your derivative
+works or by other works in which the NVIDIA Software may be
+incorporated. No hardware is licensed hereunder.
+
+THE NVIDIA SOFTWARE IS BEING PROVIDED ON AN "AS IS" BASIS, WITHOUT
+WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+INCLUDING WITHOUT LIMITATION, WARRANTIES OR CONDITIONS OF TITLE,
+NON-INFRINGEMENT, MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, OR
+ITS USE AND OPERATION EITHER ALONE OR IN COMBINATION WITH OTHER
+PRODUCTS.
+
+IN NO EVENT SHALL NVIDIA BE LIABLE FOR ANY SPECIAL, INDIRECT,
+INCIDENTAL, EXEMPLARY, CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED
+TO, LOST PROFITS; PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF
+USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) OR ARISING IN ANY WAY
+OUT OF THE USE, REPRODUCTION, MODIFICATION AND/OR DISTRIBUTION OF THE
+NVIDIA SOFTWARE, HOWEVER CAUSED AND WHETHER UNDER THEORY OF CONTRACT,
+TORT (INCLUDING NEGLIGENCE), STRICT LIABILITY OR OTHERWISE, EVEN IF
+NVIDIA HAS BEEN ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+Copyright (c) 2013-2021 The Khronos Group Inc.
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and/or associated documentation files (the "Materials"),
+to deal in the Materials without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, sublicense,
+and/or sell copies of the Materials, and to permit persons to whom the
+Materials are furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Materials.
+
+MODIFICATIONS TO THIS FILE MAY MEAN IT NO LONGER ACCURATELY REFLECTS KHRONOS
+STANDARDS. THE UNMODIFIED, NORMATIVE VERSIONS OF KHRONOS SPECIFICATIONS AND
+HEADER INFORMATION ARE LOCATED AT https://www.khronos.org/registry/
+
+THE MATERIALS ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL
+THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM,OUT OF OR IN CONNECTION WITH THE MATERIALS OR THE USE OR OTHER DEALINGS
+IN THE MATERIALS.
+```
+
+## SPIRV-Cross
+
+[SPIRV-Cross vulkan-sdk-1.4.370.0](https://github.com/KhronosGroup/SPIRV-Cross/tree/vulkan-sdk-1.4.370.0)
+(SHA-256 `b18cbcbc564ba21853e2d77956de949157cf70cf50928a7f97a5287e70494093`)
+writes Metal shading language from SPIR-V. The macOS package links its C
+interface, Metal and GLSL writers and core statically. The code offers a
+choice of [Apache 2.0](licenses/AccessKit-Apache-2.0.txt) or MIT. We use
+MIT. The following MIT terms also apply to the SPIR-V headers of both
+projects.
+
+```text
+Copyright 2014-2016, 2021 The Khronos Group, Inc.
+Copyright 2014-2024 The Khronos Group Inc.
+Copyright 2015-2021 Arm Limited
+Copyright 2016-2021 Robert Konrad
+Copyright 2016-2021 The Brenwill Workshop Ltd.
+Copyright 2018-2021 Bradley Austin Davis
+Copyright 2019-2021 Hans-Kristian Arntzen
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is furnished
+to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice (including the next
+paragraph) shall be included in all copies or substantial portions of the
+Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS
+OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF
+OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
 
 ## DejaVu fonts
 

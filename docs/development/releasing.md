@@ -47,10 +47,11 @@ checked, and the notary service's logs.
 1. **Builds the game.** The tree must have no uncommitted changes;
    `--allow-local-changes` builds one anyway, for a test and never for a
    release. The script says whether `HEAD` carries the version's tag.
-   `tools/bootstrap_macos_deps.py` builds the pinned zlib, SDL3 and
-   FreeType as static libraries for both architectures and macOS 11.0 under
-   `local/deps/macos-11.0` (the first run downloads their archives and
-   checks each against its SHA-256). Each library's folder records in
+   `tools/bootstrap_macos_deps.py` builds pinned releases of zlib, SDL3,
+   FreeType, HarfBuzz, glslang and SPIRV-Cross as static libraries for
+   both architectures and macOS 11.0 under `local/deps/macos-11.0`. On the
+   first run it downloads the archives and checks each against its SHA-256.
+   Each library's folder records in
    `build-settings.json` the version, archive checksum, deployment target,
    architectures and options it was built with, and SDL's also the patches
    of `tools/sdl-patches` it was built with, each by its SHA-256. A library
@@ -58,6 +59,16 @@ checked, and the notary service's logs.
    of the tools, so the notices never name a version the application does
    not hold, and an SDL built before a patch was added or changed is never
    linked.
+
+   `tools/bootstrap_shader_compiler.py` pins the sources and build options
+   for the two C interfaces Full 3D uses to compile graphics packs' shaders.
+   glslang compiles GLSL to SPIR-V without the optional optimiser.
+   SPIRV-Cross writes Metal shading language using its core, GLSL and Metal
+   libraries. Neither project builds its command-line tools. The release
+   sets `OA_SHADER_COMPILER=ON`, so configuration stops if either interface
+   is missing. Look for `Graphics packs' shaders: compiled with glslang and SPIRV-Cross`
+   in the configuration log.
+
    `tools/bootstrap_text_fonts.py --fonts-only` puts the text fonts in
    `local/deps/text-fonts`, and the build copies them into the bundle's
    `Contents/Resources/fonts`. The

@@ -58,10 +58,10 @@ The one application starts either game: --game totala or --game kingdoms.
 
 The game is a Release build for arm64 and x86_64 and macOS 11.0 or later,
 without tests or the game's self-checks (OA_SELF_CHECKS=OFF), with its
-executable stripped of its symbols, with zlib, SDL3, FreeType and HarfBuzz
-linked in from tools/bootstrap_macos_deps.py, and the text fonts of
-tools/bootstrap_text_fonts.py in its Resources/fonts. When the module is
-built, that folder also holds the page fonts, and Resources holds
+executable stripped of its symbols, with zlib, SDL3, FreeType, HarfBuzz,
+glslang and SPIRV-Cross linked in from tools/bootstrap_macos_deps.py,
+and the text fonts of tools/bootstrap_text_fonts.py in its Resources/fonts.
+When the module is built, that folder also holds the page fonts, and Resources holds
 coreprime.ccx and the module's language file. The application is signed inside-out with the
 hardened runtime, notarized and stapled, and so is the installer package;
 then both are checked. Nothing is installed.
@@ -317,6 +317,8 @@ if [[ -z "$app" ]]; then
         "-DCMAKE_IGNORE_PREFIX_PATH=/opt/homebrew;/usr/local" \
         -DOA_BUILD_PLATFORM=ON -DOA_BUILD_INTRO_PLAYER=ON -DOA_REQUIRE_GAME=ON \
         -DOA_GAME_DIR= -DOA_DEMO_INSTALLER= \
+        -DOA_SHADER_COMPILER=ON "-Dglslang_DIR=$prefix/glslang/lib/cmake/glslang" \
+        "-DCMAKE_PREFIX_PATH=$prefix/spirv-cross" \
         "-DSDL3_DIR=$prefix/sdl/lib/cmake/SDL3" \
         "-Dfreetype_DIR=$prefix/freetype/lib/cmake/freetype" \
         "-Dharfbuzz_DIR=$prefix/harfbuzz/lib/cmake/harfbuzz" \

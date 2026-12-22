@@ -127,6 +127,9 @@ void prepare_pack_shaders(
         }
         if (pack.shaders[index]) {
             shading.set_state(index, shaders::ShaderState::ready);
+            std::cerr << "open-annihilation: graphics pack " << entry.pack_id << ": "
+                      << entry.shader.manifest.id << ": ready for " << (metal ? "Metal" : "Vulkan")
+                      << '\n';
             continue;
         }
         shading.set_state(index, shaders::ShaderState::failed);
