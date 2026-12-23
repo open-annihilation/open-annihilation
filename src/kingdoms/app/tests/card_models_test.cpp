@@ -7,6 +7,7 @@
 #include "match_setup.hpp"
 
 #include "oa/kingdoms/present/model/shot.hpp"
+#include "oa/present/model_binding/replacements.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/game_data.hpp"
 #include "oa/test/scene_card.hpp"
@@ -40,6 +41,8 @@ constexpr int32_t map_pixel = 65536;
 constexpr CardColour ground{96, 128, 64};
 /// The mark of a piece that casts a shadow.
 constexpr uint16_t piece_casts = 8;
+/// How far east of a model its shadow's picture is laid.
+constexpr int32_t shadow_east = 5;
 
 /// The installed game's models, textures and one side's colours.
 struct Game {
@@ -127,6 +130,7 @@ struct Layer {
 struct Shot {
     std::string name{};
     std::vector<std::string> moving{}; ///< its pieces drawn after the others
+    std::vector<std::string> hidden{}; ///< its pieces its script hides
     int32_t height{};                  ///< map pixels
     int32_t sunk{};                    ///< how far its script lowers it, map pixels
     uint8_t sea{};
@@ -159,8 +163,9 @@ struct Posed {
             const auto& node = hooks.node(hooks.context, piece.model);
             const auto name = hooks.name(hooks.context, node.name);
             const bool moves = std::ranges::find(shot.moving, name) != shot.moving.end();
+            const bool hides = std::ranges::find(shot.hidden, name) != shot.hidden.end();
             piece.flags = static_cast<uint16_t>(
-                oa::present::scene::piece_visible | oa::present::scene::piece_lit |
+                (hides ? 0 : oa::present::scene::piece_visible) | oa::present::scene::piece_lit |
                 (moves ? 0 : oa::present::scene::piece_cached) | piece_casts
             );
         }
@@ -244,7 +249,7 @@ struct Posed {
         if (shot.shadow) {
             painter.shadow();
             const auto land = std::max<int32_t>(shot.sea, 0);
-            hand_over(live->object.shadow, stand_x + 5, (unit.pos_z >> 16) - (land >> 1));
+            hand_over(live->object.shadow, stand_x + shadow_east, (unit.pos_z >> 16) - (land >> 1));
         }
         painter.bounds(1);
         painter.layer(true, 1);
@@ -377,6 +382,70 @@ std::size_t covered(const Layer& layer) {
     return static_cast<std::size_t>(std::ranges::count_if(layer.shown, [](const auto& index) {
         return index.has_value();
     }));
+}
+
+/// Holds what a model drawn in place of a unit's own covers against the
+/// game's own layers of the unit, with every piece shown and then with some
+/// hidden by its script: its shadow and its body are those of the pieces
+/// shown, whole. The model is the unit's own again, so that the layers are
+/// its too.
+void check_drawn_cover(Game& game, const Shot& whole, const std::vector<std::string>& hidden) {
+    oa::present::model_binding::Replacements none;
+    // One pose, as a unit keeps one: hiding a piece has to change it.
+    std::unique_ptr<model::DrawnPose> pose;
+    std::array<std::size_t, 2> shadows{};
+    Shot shot = whole;
+    shot.shadow = true;
+    std::shared_ptr<const oa::formats::objects3d::Model> own;
+    for (std::size_t& shadow : shadows) {
+        Posed posed(game, shot);
+        if (!own) {
+            // No pack's model has the plate a unit is picked by, which the
+            // game never draws.
+            auto plain =
+                std::make_shared<oa::formats::objects3d::Model>(*posed.geometry.source.model);
+            for (std::size_t at = 0; at < plain->objects.size(); ++at)
+                if (const auto& loaded = posed.geometry.mesh.objects[at]; loaded.skips_first)
+                    plain->objects[at].primitives.erase(
+                        plain->objects[at].primitives.begin() + loaded.faces.front().primitive
+                    );
+            own = plain;
+        }
+        auto& drawn = model::prepare_mesh_model(game.cache, posed.geometry.root, own, 0, none);
+        posed.software([&](const KingdomsModelLayer& layer, const Layer& shown) {
+            const bool leans = &layer == &posed.live->object.shadow;
+            if (!leans && &layer != &posed.live->object.first_surface)
+                return;
+            const auto& cover = model::cover_drawn_model(*posed.live, drawn, pose, leans);
+            const int32_t left = stand_x + (leans ? shadow_east : 0) - cover.origin_x;
+            const int32_t top = (leans ? posed.unit.pos_z >> 16 : stand_y) - cover.origin_y;
+            std::size_t missed = 0;
+            std::size_t more = 0;
+            for (int32_t y = 0; y < side; ++y)
+                for (int32_t x = 0; x < side; ++x) {
+                    const int32_t column = x - left;
+                    const int32_t row = y - top;
+                    const bool covers =
+                        column >= 0 && row >= 0 && column < cover.width && row < cover.height &&
+                        cover.pixels[static_cast<std::size_t>(row * cover.width + column)] != 0;
+                    const bool shows =
+                        shown.shown[static_cast<std::size_t>(y * side + x)].has_value();
+                    missed += shows && !covers;
+                    more += covers && !shows;
+                }
+            const auto wanted = covered(shown);
+            std::cout << shot.name << (leans ? " shadow: " : " body: ") << wanted << " pixels, "
+                      << missed << " missed and " << more << " more covered\n";
+            // The game leaves out a face turned away. The cover holds it, so
+            // that a face of one side only adds a few pixels at an edge.
+            constexpr std::size_t turned_away = 20;
+            OA_CHECK(wanted > 100 && missed == 0 && more * turned_away <= wanted);
+            if (leans)
+                shadow = wanted;
+        });
+        shot.hidden = hidden;
+    }
+    OA_CHECK(shadows[1] < shadows[0]);
 }
 
 /// Under water a pixel shows what the side's table gives for its index.
@@ -569,6 +638,10 @@ int main(int argc, char** argv) {
     digger.sunk = 12;
     const auto rising = compare(game, card, digger);
     OA_CHECK(covered(rising.front()) != 0 && covered(rising.front()) < covered(risen.front()));
+
+    // A rider drawn from another model casts that model's shadow, without
+    // the pieces its script hides.
+    check_drawn_cover(game, Shot{"araknigh"}, {"RiderBody", "Torso"});
 
     // A dragon with 81 textured faces of three corners.
     Shot dragon{"aradrag"};

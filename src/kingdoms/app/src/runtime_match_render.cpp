@@ -6,6 +6,9 @@
 
 #include "match_setup.hpp"
 
+#include "oa/kingdoms/present/scene/model_archive.hpp"
+#include "oa/present/gpu_world/face_textures.hpp"
+
 namespace oa::kingdoms::app {
 
 namespace {
@@ -18,6 +21,49 @@ void ready_mesh(Setup& state, present::model::LoadedGeometry& geometry) {
     present::model::prepare_mesh_model(state.geometry, geometry.root);
 }
 
+/// Returns the model an installed graphics pack gives in place of a unit's
+/// own, readied for the frame, or null to draw the game's own: what the
+/// match's replacements find for the model's archive name
+/// (oa::present::model_binding::Replacements::find).
+/// @param[in,out] active the match, which keeps the models found
+/// @param[in,out] geometry the unit's own model
+/// @param type the unit's type, which names the model; not read for a feature
+/// @param feature the model is a map feature's, named as the cache holds it
+/// @param colour_set the set of colours the unit's pictures take
+present::model::DrawnGeometry* replacement_model(
+    Setup& active,
+    present::model::LoadedGeometry& geometry,
+    const KingdomsUnitDef& type,
+    bool feature,
+    uint8_t colour_set
+) {
+    const auto* lookup = oa::present::gpu_world::bound_drawing_replacements();
+    if (lookup == nullptr || lookup->model_count() == 0)
+        return nullptr;
+    ready_mesh(active, geometry);
+    auto& archive = active.model_archives[geometry.root];
+    if (archive.empty()) {
+        std::string_view object_name;
+        std::string_view unit_name;
+        if (feature) {
+            for (const auto& [name, root] : active.geometry.names)
+                if (root == geometry.root)
+                    object_name = name;
+        } else {
+            object_name = active.types.units.at(type.id).assets.object_name;
+            unit_name = {type.unitname, strnlen(type.unitname, sizeof(type.unitname))};
+        }
+        archive = present::scene::unit_model_archive_name(object_name, unit_name);
+    }
+    const auto found =
+        active.replacements.find(lookup, archive, *geometry.source.model, active.profile.rules);
+    if (!found)
+        return nullptr;
+    return &present::model::prepare_mesh_model(
+        active.geometry, geometry.root, found, colour_set, active.replacements
+    );
+}
+
 /// Draw operations for a unit and its attached pictures. A second presentation
 /// consumes the captured commands without touching these simulation owners.
 struct MatchPainter : present::model::IndexedLayers {
@@ -28,6 +74,10 @@ struct MatchPainter : present::model::IndexedLayers {
     /// That place, once its shadow holds it.
     std::optional<uint32_t> reserved{};
     uint8_t build_colours{}; ///< the colour set of the glow over its construction
+    /// The model an installed graphics pack gives the unit, and the unit's
+    /// own model whose pose it takes; null for the game's own.
+    present::model::DrawnGeometry* drawn{};
+    MatchModel* live{};
 
     /// Records the model's pose at this place among the draws, once.
     void record() {
@@ -37,9 +87,19 @@ struct MatchPainter : present::model::IndexedLayers {
         auto& world = display.world;
         const auto first = world.mesh_pieces.size();
         ready_mesh(active, pose.geometry);
-        present::model::pose_mesh(
-            pose.state, pose.geometry, world.mesh_pieces, world.points.emplace_back()
-        );
+        if (drawn)
+            present::model::pose_mesh(
+                *live->state,
+                *drawn,
+                request.colour_set,
+                live->drawn,
+                world.mesh_pieces,
+                world.points.emplace_back()
+            );
+        else
+            present::model::pose_mesh(
+                pose.state, pose.geometry, world.mesh_pieces, world.points.emplace_back()
+            );
         const auto& object = scene.layers.object;
         request.shows_cached =
             scene.layers.unit.build_remaining < 0.5f && object.first_surface.picture;
@@ -76,33 +136,75 @@ struct MatchPainter : present::model::IndexedLayers {
         };
     }
 
+    /// What the model an installed graphics pack gives the unit covers, as a
+    /// layer's picture: 1 where it falls, over a key of 0. Empty where it
+    /// covers nothing.
+    /// @param shadow its shadow on the ground, not its body
+    present::scene::LayerPicture cover_picture(bool shadow) const {
+        const auto& cover =
+            present::model::cover_drawn_model(*live->state, *drawn, live->drawn, shadow);
+        return {
+            cover.pixels,
+            cover.width,
+            cover.width,
+            cover.height,
+            cover.origin_x,
+            cover.origin_y,
+            0,
+            1
+        };
+    }
+
     /// Records the mesh just before the first rectangle of its body, its
     /// shadow and its glow each before their own, and names it on the
-    /// rectangles of its body.
+    /// rectangles of its body. A model from a graphics pack casts its own
+    /// shadow and glows over its own shape, not the shapes of the game's
+    /// model, which those layers hold.
     void quad(KingdomsModelLayer& layer, present::core::PicturePoint at, uint8_t alpha) {
         auto& display = *active.software;
         const auto& unit = scene.layers.unit;
         std::vector<uint8_t> unpacked;
         if (&layer != &scene.layers.object.shadow) {
             record();
-            if (display.recording && &layer == &scene.layers.object.build_shimmer)
-                present::scene::record_shimmer(
-                    display.world,
-                    layer_picture(layer, unpacked),
-                    at,
-                    {unit.pos_x, unit.pos_y, unit.pos_z},
-                    alpha,
-                    build_colours
-                );
+            if (display.recording && &layer == &scene.layers.object.build_shimmer) {
+                auto glow = drawn ? cover_picture(false) : layer_picture(layer, unpacked);
+                if (drawn) {
+                    // The game colours its own model's shape the same way.
+                    unpacked.assign(glow.pixels.begin(), glow.pixels.end());
+                    present::core::Picture image{};
+                    image.width = glow.width;
+                    image.height = glow.height;
+                    image.key = glow.key;
+                    image.data = 1;
+                    present::core::PictureAccess access{};
+                    access.context = unpacked.data();
+                    access.resolve = [](void* pixels, oa_ref32) {
+                        return static_cast<uint8_t*>(pixels);
+                    };
+                    present::model::render_build_shimmer(cache.record, &image, scene.tick, access);
+                    glow.pixels = unpacked;
+                }
+                if (!glow.pixels.empty())
+                    present::scene::record_shimmer(
+                        display.world,
+                        glow,
+                        at,
+                        {unit.pos_x, unit.pos_y, unit.pos_z},
+                        alpha,
+                        build_colours
+                    );
+            }
         } else if (display.recording) {
             const bool fades =
                 (unit.flags & OA_KINGDOMS_UNIT_STRUCTURE) != 0 && unit.build_remaining != 0;
-            reserved = present::scene::record_shadow(
-                display.world,
-                layer_picture(layer, unpacked),
-                std::max<int32_t>(scene.layers.sea, height(unit)),
-                fades ? std::optional(alpha) : std::nullopt
-            );
+            const auto shape = drawn ? cover_picture(true) : layer_picture(layer, unpacked);
+            if (!shape.pixels.empty())
+                reserved = present::scene::record_shadow(
+                    display.world,
+                    shape,
+                    std::max<int32_t>(scene.layers.sea, height(unit)),
+                    fades ? std::optional(alpha) : std::nullopt
+                );
         }
         const auto first = display.world.layers.size();
         IndexedLayers::quad(layer, at, alpha);
@@ -431,15 +533,23 @@ void draw_match_model(void* context, present::model::ModelView view) {
                        : object.is_stone                 ? object.stone
                                                          : oa_ref32{};
     const bool mixes_half = model::overlay::mixes_half(scene);
+    const uint8_t colour_set =
+        scenery_colours ? present::scene::feature_colour_set : static_cast<uint8_t>(side_index);
+    // A unit an installed graphics pack gives a model of its own is drawn
+    // from that model, posed as its own, and so is what is left of one in
+    // stone or ice. The map's other models and thrown pieces stay the game's.
+    const bool replaceable =
+        live && software.recording && (!placed || object.is_stone || object.is_frozen);
+    auto* const drawn =
+        replaceable ? replacement_model(active, geometry, type, placed, colour_set) : nullptr;
     const present::scene::MeshRequest request{
-        .model = &geometry.mesh.model,
+        .model = drawn ? &drawn->meshes.at(colour_set).model : &geometry.mesh.model,
         .pose = &object,
         .id = unit.slot_index,
         .type = unit.type_index,
         .owner = unit.seat_byte,
         .team = team,
-        .colour_set =
-            scenery_colours ? present::scene::feature_colour_set : static_cast<uint8_t>(side_index),
+        .colour_set = colour_set,
         .position = {unit.pos_x, unit.pos_y, unit.pos_z},
         .turn =
             {static_cast<int16_t>(unit.bank),
@@ -458,6 +568,8 @@ void draw_match_model(void* context, present::model::ModelView view) {
         .silhouette = object.silhouette != 0
     };
     MatchPainter painter{indexed, active, request};
+    painter.drawn = drawn;
+    painter.live = live;
     if (!scenery_colours)
         painter.build_colours = present::scene::build_colour_set(static_cast<uint8_t>(side_index));
     model::ui_hud_draw_overlay_scene(painter, scene, active.pace->refresh);

@@ -11,6 +11,7 @@
 #include "oa/kingdoms/present/view/camera.hpp"
 #include "oa/kingdoms/sim/visibility.hpp"
 #include "oa/present/drawing/rle.hpp"
+#include "oa/present/model_pipeline.hpp"
 #include "oa/test/check.hpp"
 
 #include <algorithm>
@@ -1529,7 +1530,64 @@ void check_mesh_layers() {
 
 } // namespace
 
+void check_model_archive() {
+    // A unit's model is the object its type names, and the unit's own name
+    // where the type names none.
+    OA_CHECK(scene::unit_model_archive_name("tarlode", "TARLODE") == "objects3d/tarlode.3do");
+    OA_CHECK(scene::unit_model_archive_name("", "ARAKING") == "objects3d/ARAKING.3do");
+}
+
+/// A team texture's frame of four indices.
+oa::formats::gaf::Frame team_frame(std::array<uint8_t, 4> indices) {
+    oa::formats::gaf::Frame frame;
+    frame.width = frame.height = 2;
+    frame.pixels.assign(indices.begin(), indices.end());
+    return frame;
+}
+
+void check_team_ramps() {
+    oa::present::ModelPolicy policy{};
+    policy.texture_key = 250;
+    policy.image_key = 251;
+    // Team t of the first texture wears 100+t and 120+t, beside both keys,
+    // which every frame holds. The second mixes index 200 into every team's
+    // frame, so none of it is taken. The third is no team's texture.
+    oa::formats::gaf::Sequence plain, mixed, other;
+    for (uint8_t team = 0; team < scene::team_colour_count; ++team) {
+        const auto at = [team](uint8_t first) { return static_cast<uint8_t>(first + team); };
+        plain.frames.push_back(team_frame({at(100), at(120), 250, 251}));
+        mixed.frames.push_back(team_frame({200, at(30), at(30), at(30)}));
+        other.frames.push_back(team_frame({at(60), at(60), at(60), at(60)}));
+    }
+    oa::present::model_pipeline::TextureIndex textures;
+    textures.sequences = {
+        {&plain, true, true, 1}, {&mixed, true, true, 2}, {&other, false, true, 3}
+    };
+    // The 120s are the darker of each team's two.
+    std::array<uint8_t, 1024> palette{};
+    for (std::size_t index = 0; index < 256; ++index)
+        palette[index * 4] = palette[index * 4 + 1] = palette[index * 4 + 2] =
+            index >= 120 ? uint8_t{20} : uint8_t{180};
+    const auto ramps = scene::team_ramps(textures, palette, policy);
+    for (uint8_t team = 0; team < scene::team_colour_count; ++team)
+        OA_CHECK(
+            ramps[team] == (std::vector<uint8_t>{
+                               static_cast<uint8_t>(120 + team), static_cast<uint8_t>(100 + team)
+                           })
+        );
+    // A frame that is not plain indices leaves its whole texture out.
+    plain.frames[4].pixels.pop_back();
+    for (const auto& ramp : scene::team_ramps(textures, palette, policy))
+        OA_CHECK(ramp.empty());
+    // The profile has no ramp before the match gives it the textures.
+    scene::KingdomsRenderProfile profile;
+    OA_CHECK(profile.team_ramp(0, 0).empty());
+    OA_CHECK(profile.rules.team_ramp != nullptr);
+}
+
 int main() {
+    check_model_archive();
+    check_team_ramps();
     check_samples();
     check_batches();
     check_rings();

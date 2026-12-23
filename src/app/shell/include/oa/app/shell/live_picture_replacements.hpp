@@ -36,11 +36,14 @@ namespace oa::app {
 /// @param user the player's folder for this run
 /// @param played_map the map being played; empty leaves the sun off
 /// @param carried the pack folders the mod being played carries; empty for none
+/// @param game the id of the game the packs must list; empty for the game
+///             the program plays when no other is named
 void bind_live_picture_replacements(
     oa::ui::engine_settings::Renderer renderer,
     const std::filesystem::path& user,
     std::string_view played_map = {},
-    std::span<const std::filesystem::path> carried = {}
+    std::span<const std::filesystem::path> carried = {},
+    std::string_view game = {}
 );
 
 /// Forgets the player's installed pictures and shaders and the mod's

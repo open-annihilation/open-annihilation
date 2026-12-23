@@ -6,7 +6,17 @@
 #include "oa/kingdoms/media/video/show.hpp"
 #include "oa/kingdoms/present/model/model_cache.hpp"
 #include "oa/kingdoms/present/model/pieces.hpp"
+#include "oa/present/model_pipeline.hpp"
 #include "oa/present/scene/frame.hpp"
+
+#include <array>
+#include <map>
+#include <memory>
+#include <vector>
+
+namespace oa::present::model_binding {
+class Replacements;
+} // namespace oa::present::model_binding
 
 namespace oa::kingdoms::present::model {
 
@@ -60,6 +70,85 @@ void prepare_mesh_model(ModelCache& cache, oa_ref32 root);
 void pose_mesh(
     const ModelView& state,
     const LoadedGeometry& geometry,
+    std::vector<oa::present::scene::MeshPiece>& pieces,
+    std::vector<oa::present::scene::FixedPoint>& points
+);
+
+/// Readies the model an installed graphics pack gives in place of a loaded
+/// one, for the frames that will name it: its faces in the order they draw,
+/// each with what the match's replacements give it
+/// (oa::present::model_binding::Replacements::dress), and a face they give
+/// nothing with the game's texture its primitive names. The model is readied
+/// once for each colour set that draws it, and its points are kept turned as
+/// the loaded model's are.
+/// @param[in,out] cache match storage, which keeps both models at one address
+/// @param root the loaded model's root byte slot, prepared
+/// @param drawn the model the replacements found for it
+/// @param colour_set the set of colours the unit's pictures take
+/// @param[in,out] replacements the match's replacement models
+/// @return the drawn model, whose `meshes` holds the set's
+DrawnGeometry& prepare_mesh_model(
+    ModelCache& cache,
+    oa_ref32 root,
+    const std::shared_ptr<const formats::objects3d::Model>& drawn,
+    uint8_t colour_set,
+    oa::present::model_binding::Replacements& replacements
+);
+
+/// A unit's pose of the model a graphics pack gives it, kept beside the
+/// unit's own.
+struct DrawnPose {
+    const DrawnGeometry* geometry{}; ///< the model posed
+    /// The unit's pieces as its own model has them, with the drawn model's
+    /// points.
+    ModelState state{};
+    std::map<oa_ref32, int32_t> counts{}; ///< the points held for each piece
+    /// What the pose covers, as its body and as its shadow on the ground,
+    /// each worked out when first asked for after the pose changed.
+    std::array<oa::present::model_pipeline::ModelCover, 2> covers{};
+    std::array<bool, 2> covered{};
+};
+
+/// Poses the model a graphics pack gives a unit as the unit's own model is
+/// posed: the same angles, and for each piece the same offset, turn, flags
+/// and links, through render_build_object_rotation over the drawn model's
+/// points. The pose is worked out again only when one of those has changed.
+/// The unit's own model is read and never written.
+/// @param live the unit's own model, posed
+/// @param[in,out] drawn the model drawn in its place
+/// @param[in,out] pose the unit's pose of it; made at the first call, and
+///     again for another model
+void pose_drawn_model(
+    const ModelState& live, DrawnGeometry& drawn, std::unique_ptr<DrawnPose>& pose
+);
+
+/// Finds what the model a graphics pack gives a unit covers at the unit's
+/// pose (pose_drawn_model): the pieces the unit's cached picture holds, and
+/// for the shadow those of them that cast one, as the game chooses the
+/// pieces of its own model's layers. A piece the unit's script hides is in
+/// neither.
+/// @param live the unit's own model, posed
+/// @param[in,out] drawn the model drawn in its place, prepared for a set
+/// @param[in,out] pose the unit's pose of it
+/// @param shadow finds the shadow the model leans on the ground, not its body
+/// @return the cover, which lasts until the pose changes
+const oa::present::model_pipeline::ModelCover& cover_drawn_model(
+    const ModelState& live, DrawnGeometry& drawn, std::unique_ptr<DrawnPose>& pose, bool shadow
+);
+
+/// Copies into a recorded frame the pose of the model a graphics pack gives
+/// a unit (pose_drawn_model).
+/// @param live the unit's own model, posed
+/// @param[in,out] drawn the model drawn in its place, prepared for the set
+/// @param colour_set the set of colours it was prepared for
+/// @param[in,out] pose the unit's pose of it
+/// @param[in,out] pieces the frame's pieces, to which the model's are added in storage order
+/// @param[out] points an empty buffer the frame keeps for this model alone
+void pose_mesh(
+    const ModelState& live,
+    DrawnGeometry& drawn,
+    uint8_t colour_set,
+    std::unique_ptr<DrawnPose>& pose,
     std::vector<oa::present::scene::MeshPiece>& pieces,
     std::vector<oa::present::scene::FixedPoint>& points
 );

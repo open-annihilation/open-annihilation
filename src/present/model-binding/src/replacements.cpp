@@ -29,6 +29,7 @@ using oa::formats::objects3d::Model;
 
 constexpr std::size_t texel_bytes = 4;
 constexpr std::size_t palette_colours = 256;
+constexpr std::size_t palette_entry_bytes = 4;
 
 /// The pictures of one part that takes its owner's colour, in one of the
 /// game's sets of colours: one a team, in palette indices.
@@ -144,6 +145,25 @@ void write_team_pictures(
 }
 
 } // namespace
+
+std::vector<uint8_t> ordered_team_ramp(
+    std::span<const uint8_t> shades, std::span<const uint8_t> palette, const ModelPolicy& policy
+) {
+    const bool known = palette.size() >= palette_colours * palette_entry_bytes;
+    const auto bright = [&](uint8_t index) {
+        const uint8_t* entry = palette.data() + std::size_t{index} * palette_entry_bytes;
+        return known ? brightness(entry[0], entry[1], entry[2]) : uint8_t{0};
+    };
+    std::vector<uint8_t> ramp;
+    for (const uint8_t shade : shades)
+        if (shade != policy.texture_key && shade != policy.image_key &&
+            std::find(ramp.begin(), ramp.end(), shade) == ramp.end())
+            ramp.push_back(shade);
+    std::sort(ramp.begin(), ramp.end(), [&](uint8_t left, uint8_t right) {
+        return std::pair{bright(left), left} < std::pair{bright(right), right};
+    });
+    return ramp;
+}
 
 struct Replacements::Impl {
     std::mutex guard{};

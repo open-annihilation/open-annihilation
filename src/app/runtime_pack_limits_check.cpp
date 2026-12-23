@@ -7,7 +7,7 @@
 // mod that carries a graphics pack, or of a game whose mod carries none.
 #include "oa/app/runtime.hpp"
 
-#include "live_picture_replacements.hpp"
+#include "oa/app/shell/live_picture_replacements.hpp"
 #include "match_models.hpp"
 #include "renderer_live_models.hpp"
 #include "oa/app/package_install/oagfx.hpp"

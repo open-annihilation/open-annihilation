@@ -43,6 +43,12 @@ A rectangle that the mesh can stand in for names it (`DeviceQuad::mesh`). The ma
 
 `KingdomsRenderProfile` is the only place this game's picture rules are stated for the shared backends: its palettes by the kind of picture, a palette for each side's units, the model light, and which textures wear a team's colour. The colours it gives out are the ones the player sees, five bits a channel widened. The match gives it the palettes, the terrain source once the map is loaded, and the minimap source once it has a radar.
 
+## A graphics pack's models
+
+A pack names a model by the archive name of the model it replaces. `unit_model_archive_name` gives that name for a unit: `objects3d/`, the object its type names, or the unit's own name where the type names none, and `.3do`. This is the only thing the game says about packs. The lookup, the reading of the pack's model and its pictures are the shared `oa::present::model_binding::Replacements`, which Total Annihilation calls too.
+
+A part of a pack's model that takes its owner's colour is drawn in the team's ramp. `team_ramps` reads the ten ramps from the game's own team textures, leaving out a texture that mixes metal or stone into every team's frame, and `KingdomsRenderProfile::team_ramp` keeps them for each colour set once the match has given the profile its textures.
+
 ## The terrain source
 
 A map names a 256-pixel ground section and a place in it for each 32-pixel square. `bind_terrain_source` makes the sections the source's pictures and gives each square its section and place, so the shared terrain atlas and the game's own display draw from the same palette indices. Heights are the map's 16-pixel cells. The light is the sun an installed graphics pack gives the map. The owner supplies the sections: the match lends the ones its display holds, and the bare map view reads them from the files.

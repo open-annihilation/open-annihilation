@@ -51,3 +51,12 @@ shadow), drops the selection face, and its picture path culls faces that
 face away while a recorded frame keeps every face. What the visits
 share — projection, the face normal, the shade row, the face order and
 the bounds — is this module.
+
+## What a posed model covers
+
+`cover_model` gives the pixels a posed model's faces fall on, as its body
+or as the shadow it leans on the ground, from the pieces a recorded frame
+holds (`scene::MeshPiece`). Every face of a shown piece counts, whichever
+way it faces. A game that keeps its own pictures of a model's shadow and of
+the glow over its construction uses the cover for a model an installed
+graphics pack gives, which has no such pictures.

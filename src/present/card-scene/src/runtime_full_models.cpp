@@ -48,6 +48,7 @@
 #include "oa/present/model/model_draw.hpp"
 #include "oa/present/model/shadow_fade.hpp"
 #include "oa/present/model_pipeline.hpp"
+#include "oa/present/model_pipeline/mesh_raster.hpp"
 #include "oa/present/palette_tables.hpp"
 #include "oa/present/polygon.hpp"
 #include "oa/sim/effect_particles.hpp"
@@ -1999,6 +2000,36 @@ void recolour_texture(
             index = colours.blue[index];
 }
 
+/// Renders a pack's picture in a set's palette, for a table of the game's
+/// to read: its shape is the picture's own cut-out.
+///
+/// @param picture the picture, with texels
+/// @param palette the set's palette
+/// @param policy the game's model rules
+/// @param[out] rendered the picture's indices
+void index_colours(
+    const ColourPicture& picture,
+    const Palette& palette,
+    const oa::present::ModelPolicy& policy,
+    oa::formats::gaf::RenderedFrame& rendered
+) {
+    const std::span entries(reinterpret_cast<const uint8_t*>(&palette), sizeof(palette));
+    rendered.width = static_cast<uint16_t>(picture.width);
+    rendered.height = static_cast<uint16_t>(picture.height);
+    rendered.origin_x = 0;
+    rendered.origin_y = 0;
+    rendered.pixels.resize(
+        static_cast<size_t>(picture.width) * static_cast<size_t>(picture.height)
+    );
+    oa::present::model_pipeline::PaletteMatch match(entries, policy);
+    oa::present::model_pipeline::index_picture(picture, match, policy.texture_key, rendered.pixels);
+    // No texel that is drawn takes the key.
+    rendered.coverage.resize(rendered.pixels.size());
+    std::ranges::transform(rendered.pixels, rendered.coverage.begin(), [&](uint8_t index) {
+        return static_cast<uint8_t>(index != policy.texture_key);
+    });
+}
+
 /// A texture as the pages number it: its frame in the library and the texel
 /// it leaves out.
 struct TextureName {
@@ -2915,10 +2946,28 @@ bool Emitter::placed_frame(
 bool Emitter::place_texture(const Polygon& polygon, bool bright, PlacedFrame& out) {
     auto& pages = bright ? bright_pages_ : pages_;
     if (polygon.colours != nullptr) {
-        // A pack's picture has one frame on each page, whatever the
-        // polygon's look: its cut-out is the picture's own, and it is read
-        // through no table.
+        // A pack's picture has one frame on each page in its own colours,
+        // and one under the water of a game with a table for it, which it is
+        // read through in the game's indices. Its cut-out is the picture's own.
         const ColourPicture& colours = *polygon.colours;
+        if (polygon.recolour == Recolour::blue) {
+            if (colours.texels == nullptr || colours.width <= 0 || colours.height <= 0)
+                return false;
+            const uint64_t under = frame_number({&colours, every_texel}) * variants + blue_variants;
+            if (!pages.holds(under, gw::DrawMode::opaque, polygon.colour_set)) {
+                const StageColours& set = impl_.colours_of(polygon.colour_set);
+                index_colours(colours, set.palette, in_.policy, impl_.rendered);
+                recolour_texture(polygon, set, impl_.rendered);
+            }
+            return place_frame(
+                pages,
+                bright ? impl_.bright_slots : impl_.slots,
+                under,
+                polygon.colour_set,
+                impl_.rendered,
+                out
+            );
+        }
         const uint64_t frame_id = frame_number({&colours, every_texel}) * variants;
         gw::FrameResult result = pages.find(frame_id, gw::DrawMode::opaque, polygon.colour_set);
         if (result.status == gw::FrameStatus::not_held) {
@@ -6216,15 +6265,14 @@ void Emitter::gather_layers(
 
 void Emitter::recolour(Polygon& polygon, Recolour look, uint8_t solid) {
     const StageColours& colours = impl_.colours_of(polygon.colour_set);
-    // A pack's own colours are in no table: under water they are halved and
-    // lifted, as every colour is where the game has no blue table.
-    if (look == Recolour::blue && (colours.blue.empty() || polygon.colours != nullptr)) {
+    if (look == Recolour::blue && colours.blue.empty()) {
         polygon.underwater = true;
         return;
     }
     polygon.recolour = look;
     polygon.solid = solid;
-    if (polygon.texture != nullptr)
+    // A pack's picture goes under water as a texture does (place_texture).
+    if (polygon.texture != nullptr || (look == Recolour::blue && polygon.colours != nullptr))
         return;
     // One index over a pack's picture fills the polygon with it.
     polygon.colours = nullptr;

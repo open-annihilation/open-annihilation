@@ -31,7 +31,7 @@
 // Full.
 #include "oa/app/runtime.hpp"
 
-#include "live_picture_replacements.hpp"
+#include "oa/app/shell/live_picture_replacements.hpp"
 #include "oa/present/card_scene/battle_stage.hpp"
 #include "oa/present/card_scene/full_fog.hpp"
 #include "oa/present/card_scene/function_test.hpp"

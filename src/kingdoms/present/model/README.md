@@ -126,3 +126,22 @@ precede optional row packing and texture upload.
 current pose, water depth, detail settings and redraw budget. A carried
 unit under construction follows its parent, while a finished one precedes
 it. The painter receives the resulting requests in display order.
+
+## A model from a graphics pack
+
+`prepare_mesh_model` with a drawn model readies the model an installed
+graphics pack gives in place of a loaded one: one `DrawnGeometry` beside
+the loaded geometry, with the pack's points for each piece and a mesh for
+each colour set asked for, dressed by the shared replacements. Nothing of
+the loaded model changes, so footprints, selection, hits and the pieces a
+script names stay the game's own.
+
+`pose_drawn_model` gives a unit one more model state, which copies the
+unit's angles and each piece's offset, turn, flags and links from the
+unit's own state and runs `render_build_object_rotation` over the pack's
+points. So a script that moves, turns, hides or shows a piece does the same
+to the pack's piece. It is worked out again only when one of those has
+changed. `pose_mesh` records that pose in the frame, and
+`cover_drawn_model` gives what the pose covers, as its body or its shadow,
+for the shadow and the construction glow the game otherwise takes from the
+layers of its own model.

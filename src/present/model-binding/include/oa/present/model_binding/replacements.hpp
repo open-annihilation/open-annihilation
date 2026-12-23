@@ -19,6 +19,7 @@
 #include <memory>
 #include <span>
 #include <string_view>
+#include <vector>
 
 namespace oa::present::model_binding {
 
@@ -40,6 +41,20 @@ inline constexpr std::size_t team_picture_count = 10;
     constexpr uint32_t blue_parts = 29;
     return static_cast<uint8_t>((red * red_parts + green * green_parts + blue * blue_parts) >> 8);
 }
+
+/// Returns the palette indices a team's colour is drawn in as
+/// GameRenderProfile::team_ramp gives them: each index once, neither of the
+/// policy's keys among them, darkest first by the brightness() of its colour
+/// in the palette, the lower index first of two as bright.
+///
+/// @param shades the indices the game's own team pictures show for the team
+/// @param palette the colours they are seen in, 1024 bytes; a shorter one
+///     orders them by index alone
+/// @param policy the game's model rules, whose two keys are left out
+/// @return the ramp; empty for a team with no shade
+[[nodiscard]] std::vector<uint8_t> ordered_team_ramp(
+    std::span<const uint8_t> shades, std::span<const uint8_t> palette, const ModelPolicy& policy
+);
 
 /// The replacement models of one match, and what covers their faces.
 ///

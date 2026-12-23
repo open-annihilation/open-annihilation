@@ -5,8 +5,11 @@
 
 #include "oa/kingdoms/present/output.hpp"
 #include "oa/kingdoms/present/scene/frame.hpp"
+#include "oa/present/colour_vision/colour_vision.hpp"
+#include "oa/present/model_binding/replacements.hpp"
 #include "oa/present/model_pipeline.hpp"
 
+#include <bitset>
 #include <span>
 #include <string>
 #include <string_view>
@@ -73,12 +76,64 @@ oa::present::ModelPolicy model_policy(const ModelLight& light) noexcept {
     return policy;
 }
 
+std::array<std::vector<uint8_t>, team_colour_count> team_ramps(
+    const oa::present::model_pipeline::TextureIndex& textures,
+    std::span<const uint8_t> palette,
+    const oa::present::ModelPolicy& policy
+) {
+    namespace vision = oa::present::colour_vision;
+    static_assert(vision::kPlayerCount == team_colour_count);
+    constexpr std::size_t indices = 256;
+    // An index in this many frames of a texture is not a team's colour.
+    constexpr uint8_t shared_frames = 3;
+    std::vector<vision::RawSequence> taken;
+    for (const auto& texture : textures.sequences) {
+        if (!texture.team || texture.sequence == nullptr ||
+            texture.sequence->frames.size() != team_colour_count)
+            continue;
+        const auto& frames = texture.sequence->frames;
+        std::array<uint8_t, indices> shown_in{};
+        bool readable = true;
+        for (const auto& frame : frames) {
+            if (!frame.layers.empty() ||
+                frame.pixels.size() != std::size_t{frame.width} * frame.height) {
+                readable = false;
+                break;
+            }
+            std::bitset<indices> shows;
+            for (const uint8_t index : frame.pixels)
+                shows.set(index);
+            for (std::size_t index = 0; index < indices; ++index)
+                shown_in[index] += shows[index];
+        }
+        bool mixed = !readable;
+        for (std::size_t index = 0; index < indices && !mixed; ++index)
+            mixed = index != policy.texture_key && index != policy.image_key &&
+                    shown_in[index] >= shared_frames;
+        if (mixed)
+            continue;
+        vision::RawSequence& raw = taken.emplace_back();
+        for (std::size_t team = 0; team < team_colour_count; ++team)
+            raw.frames[team] = {
+                frames[team].pixels.data(), frames[team].pixels.size(), policy.texture_key
+            };
+    }
+    const auto shades = vision::team_shades(taken);
+    std::array<std::vector<uint8_t>, team_colour_count> ramps;
+    for (std::size_t team = 0; team < team_colour_count; ++team)
+        ramps[team] = oa::present::model_binding::ordered_team_ramp(shades[team], palette, policy);
+    return ramps;
+}
+
 KingdomsRenderProfile::KingdomsRenderProfile() noexcept {
     rules.context = this;
     rules.colours = [](void* context, PictureUse use, uint8_t colour_set) {
         return static_cast<KingdomsRenderProfile*>(context)->colours(use, colour_set);
     };
     rules.team_sequence = team_sequence;
+    rules.team_ramp = [](void* context, uint8_t colour_set, uint8_t team) {
+        return static_cast<KingdomsRenderProfile*>(context)->team_ramp(colour_set, team);
+    };
     rules.model = model_policy({});
     rules.fog.explored = oa::present::ExploredLook::darkened;
     // Ground out of sight all round is mixed half and half with black. Beside
@@ -117,6 +172,22 @@ oa::present::ColourTables KingdomsRenderProfile::colours(PictureUse use, uint8_t
     tables.gray = table(set.gray, sets::gray_bytes);
     tables.blue = table(set.blue, sets::blue_bytes);
     return tables;
+}
+
+std::span<const uint8_t> KingdomsRenderProfile::team_ramp(uint8_t colour_set, uint8_t team) {
+    if (textures == nullptr || team >= team_colour_count)
+        return {};
+    auto found = ramps_.find(colour_set);
+    if (found == ramps_.end())
+        found = ramps_
+                    .emplace(
+                        colour_set,
+                        team_ramps(
+                            *textures, colours(PictureUse::unit, colour_set).palette, rules.model
+                        )
+                    )
+                    .first;
+    return found->second[team];
 }
 
 } // namespace oa::kingdoms::present::scene

@@ -13,7 +13,7 @@
 // and nothing changed around them.
 #include "oa/app/runtime.hpp"
 
-#include "live_picture_replacements.hpp"
+#include "oa/app/shell/live_picture_replacements.hpp"
 #include "match_models.hpp"
 #include "oa/app/package_install/oagfx.hpp"
 #include "oa/base/fnv1a.hpp"

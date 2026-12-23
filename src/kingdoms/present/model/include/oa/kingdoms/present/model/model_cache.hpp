@@ -12,7 +12,9 @@
 
 #include <array>
 #include <deque>
+#include <list>
 #include <map>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -40,6 +42,25 @@ struct PreparedMesh {
     std::map<oa_ref32, uint32_t> object_of{}; ///< which object a packed node is
 };
 
+/// The model an installed graphics pack gives in place of a loaded one
+/// (prepare_mesh_model), as recorded frames name it and as a unit's pose
+/// places its points. It stays at one address for the match.
+struct DrawnGeometry {
+    /// The model drawn. Held, so that no later model takes its address.
+    std::shared_ptr<const formats::objects3d::Model> model{};
+    /// Each packed node of the loaded model as the drawn model has it: its
+    /// place among the pieces, with the drawn object's points and no faces.
+    std::map<oa_ref32, KingdomsModelNode> nodes{};
+    /// The drawn objects' points, turned as the loaded model's are, by node.
+    std::map<oa_ref32, std::vector<KingdomsPoint>> points{};
+    /// The model readied for the frames, for each colour set that drew it.
+    std::map<uint8_t, PreparedMesh> meshes{};
+
+    /// Resolves the nodes and points a pose of the drawn model reads.
+    /// @return operations borrowing this model
+    [[nodiscard]] PieceHooks pieces() noexcept;
+};
+
 /// A packed tree. All geometry links are byte slots starting at root.
 struct LoadedGeometry {
     oa_ref32 root{};
@@ -48,6 +69,8 @@ struct LoadedGeometry {
     std::string path{};   ///< the file it was packed from
     SourceModel source{}; ///< the decoded model, once a frame has to name it
     PreparedMesh mesh{};
+    /// The models installed graphics packs gave in its place, each kept once made.
+    std::list<DrawnGeometry> drawn{};
 
     /// Returns the packed faces of a node in drawing order.
     [[nodiscard]] std::span<const KingdomsModelFace> faces(const KingdomsModelNode& node);

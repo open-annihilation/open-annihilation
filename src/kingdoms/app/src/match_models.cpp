@@ -6,6 +6,10 @@
 
 #include "match_setup.hpp"
 
+#include "oa/app/shell/live_picture_replacements.hpp"
+#include "oa/platform/preferences/identity.hpp"
+#include "oa/present/gpu_world/face_textures.hpp"
+
 namespace oa::kingdoms::app {
 
 namespace {
@@ -83,7 +87,24 @@ present::core::PictureHooks model_picture_hooks(void* context) {
     return pictures;
 }
 
+void bind_model_replacements(Setup& setup, bool card) {
+    const auto map = map_stem(setup.selected.strings[1]);
+    if (card && setup.picture && !setup.picture->graphics.empty())
+        oa::app::bind_live_picture_replacements(
+            oa::ui::engine_settings::Renderer::full_3d,
+            setup.picture->graphics.parent_path(),
+            map,
+            {},
+            oa::platform::kingdoms().id
+        );
+    else
+        oa::present::gpu_world::bind_drawing_replacements(nullptr, map);
+}
+
 void bind_models(Setup& setup) {
+    // A team's parts of a replacement model take their shades from the
+    // match's own team textures, which the first model loaded indexes.
+    setup.profile.textures = &setup.geometry.texture_index;
     auto& hooks = setup.scripts.hooks;
     hooks.exists = [](void* owner, const char* path) {
         auto* file = match(owner).catalogue.files->open(path);
@@ -165,6 +186,7 @@ void bind_models(Setup& setup) {
         auto& model = state.models.at(link - 1).state;
         if (!model)
             records::not_implemented("unit model release");
+        state.models.at(link - 1).drawn.reset();
         present::model::PieceHooks release{};
         release.context = owner;
         release.drop_emitter = release_model_emitter;

@@ -918,9 +918,12 @@ void bind_session(Setup& setup) {
         active.next_layer = 0;
         // A display frame steps twice. The result is latched on its own step,
         // and this draw is the picture of the frame that reached it.
-        active.software->begin_picture(
-            active.picture && (active.presenting || active.sampled >= active.snapshot_tick)
-        );
+        const bool card =
+            active.picture && (active.presenting || active.sampled >= active.snapshot_tick);
+        // Every world walk starts here, so the packs are bound before the
+        // first model of the frame is found.
+        bind_model_replacements(active, card);
+        active.software->begin_picture(card);
         const auto classic_count = active.game.hot_index;
         std::vector<uint16_t> classic_ids;
         const bool countable =

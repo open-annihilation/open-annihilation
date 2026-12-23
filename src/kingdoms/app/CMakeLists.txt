@@ -82,7 +82,8 @@ target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game oa-kingdoms-sim-b
   oa-kingdoms-ui-screens-campaign
   oa-kingdoms-ui-ingame-menus
   oa-kingdoms-data-defs-ai oa-kingdoms-data-defs-canbuild oa-kingdoms-data-defs-movement
-  oa-kingdoms-present-terrain oa-kingdoms-present-terrain-cache oa-present-gpu-world
+  oa-kingdoms-present-terrain oa-kingdoms-present-terrain-cache oa-present-gpu-world oa-present-model-binding
+  oa-app-shell-picture-replacements
   oa-present-materials oa-app-package-install oa-formats-graphics-pack
   oa-formats-palette-sets oa-kingdoms-data-defs-sides
   oa-kingdoms-data-defs-units oa-kingdoms-data-content-digest oa-kingdoms-data-defs-features oa-kingdoms-sim-core
@@ -432,7 +433,8 @@ if(BUILD_TESTING)
       $<TARGET_PROPERTY:oa-kingdoms-app,INCLUDE_DIRECTORIES>)
     target_link_libraries(oa-kingdoms-app-card-models-test PRIVATE oa-kingdoms-app
       oa-kingdoms-present-model oa-kingdoms-present-scene oa-kingdoms-present-core
-      oa-present-card-scene-test-card oa-test-game-data oa-test-support oa-options)
+      oa-present-model-binding oa-present-card-scene-test-card oa-test-game-data oa-test-support
+      oa-options)
     add_test(NAME kingdoms-app-card-models COMMAND oa-kingdoms-app-card-models-test --data)
     oa_kingdoms_game_data_tests(kingdoms-app-card-models)
   endif()
@@ -2891,6 +2893,23 @@ Ticks run: 1470 of 1470.
       $<TARGET_FILE:oa-game> "${oa_setup_path}")
     if(TEST native-kingdoms-card-fidelity)
       set_tests_properties(native-kingdoms-card-fidelity PROPERTIES TIMEOUT 300)
+    endif()
+    # A graphics pack's model in a Full 3D battle: a lodestone drawn from the
+    # pack while it is built, finished and damaged, for two owners, and a
+    # hall whose model lacks its pieces drawn as the game draws it.
+    # The pack may raise the battle's peak memory by 8 MiB (KiB) at most: a
+    # peak also counts mapped pages of the game's file, which move by 2 to 4
+    # MiB between runs. Only a build that lays memory out as a player's does
+    # is held to it.
+    set(oa_pack_models_memory)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND NOT OA_SANITIZERS)
+      set(oa_pack_models_memory --pack-memory 8192)
+    endif()
+    oa_add_kingdoms_native_check(native-kingdoms-pack-models ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_pack_models.py" ${oa_pack_models_memory}
+      $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute --seed 7)
+    if(TEST native-kingdoms-pack-models)
+      set_tests_properties(native-kingdoms-pack-models PROPERTIES TIMEOUT 600 PROCESSORS 3)
     endif()
 
     function(oa_kingdoms_terrain_refusal id status message)

@@ -92,6 +92,10 @@ own colour that is neither of the policy's keys. The pictures are in the
 game's indices, so the game's shade table lights them as it lights its own
 team textures.
 
+`ordered_team_ramp` puts a team's shades in that order for every game: each
+index once, without the policy's two keys, darkest first by `brightness`.
+Each game finds the shades in its own team textures and orders them here.
+
 ## What the drawn model settles, and what stays open
 
 `drawn_model` settles pivots, units and axes for the game's picture. Each

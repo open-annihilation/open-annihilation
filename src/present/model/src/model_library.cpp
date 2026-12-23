@@ -280,23 +280,13 @@ std::array<std::vector<uint8_t>, 10> team_ramps(
     }
     const auto shades = vision::team_shades(originals);
     const vision::TeamMaps& maps = vision::team_map_tables();
-    const bool known = palette.size() >= static_cast<std::size_t>(vision::kPaletteColours) * 4U;
-    const auto bright = [&](uint8_t index) {
-        const uint8_t* entry = palette.data() + std::size_t{index} * 4U;
-        return known ? model_binding::brightness(entry[0], entry[1], entry[2]) : uint8_t{0};
-    };
     std::array<std::vector<uint8_t>, 10> ramps;
+    std::vector<uint8_t> shown;
     for (std::size_t team = 0; team < ramps.size(); ++team) {
-        std::vector<uint8_t>& ramp = ramps[team];
-        for (const uint8_t shade : shades[team]) {
-            const uint8_t shown = library.team_colours_applied ? maps[team][shade] : shade;
-            if (shown != policy.texture_key && shown != policy.image_key &&
-                std::find(ramp.begin(), ramp.end(), shown) == ramp.end())
-                ramp.push_back(shown);
-        }
-        std::sort(ramp.begin(), ramp.end(), [&](uint8_t left, uint8_t right) {
-            return std::pair{bright(left), left} < std::pair{bright(right), right};
-        });
+        shown.clear();
+        for (const uint8_t shade : shades[team])
+            shown.push_back(library.team_colours_applied ? maps[team][shade] : shade);
+        ramps[team] = model_binding::ordered_team_ramp(shown, palette, policy);
     }
     return ramps;
 }

@@ -37,7 +37,7 @@
 #include "oa/platform/files.hpp"
 #include "oa/platform/job_pool.hpp"
 #include "oa/platform/render_probe.hpp"
-#include "live_picture_replacements.hpp"
+#include "oa/app/shell/live_picture_replacements.hpp"
 #include "live_unit_shading.hpp"
 #include "oa/app/package_install/oagfx.hpp"
 #include "oa/formats/graphics_pack/names.hpp"

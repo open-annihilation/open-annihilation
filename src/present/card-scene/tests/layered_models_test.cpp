@@ -23,6 +23,7 @@
 #include <deque>
 #include <memory>
 #include <optional>
+#include <span>
 #include <vector>
 
 namespace {
@@ -109,6 +110,38 @@ struct Plate {
     const scene::FacePicture* picture{};
     bool triangle{};                                   ///< without its bottom left corner
     std::optional<std::array<int32_t, 2>> top_right{}; ///< where that corner is instead
+    /// A graphics pack's picture in colours of its own, and where the
+    /// plate's corners lie on it.
+    const scene::ColourPicture* colours{};
+    std::span<const scene::PicturePoint> corners{};
+};
+
+/// A pack's picture of one index's colour, and a plate's corners on the whole of it.
+struct PackPicture {
+    std::array<uint8_t, 256> texels{};
+    std::array<scene::PicturePoint, 4> corners{
+        {{0, 0}, {fixed_one, 0}, {fixed_one, fixed_one}, {0, fixed_one}}
+    };
+    scene::ColourPicture picture{};
+
+    explicit PackPicture(uint8_t index) {
+        const Colour colour = colour_of(index);
+        for (std::size_t at = 0; at < texels.size(); at += 4) {
+            std::copy(colour.begin(), colour.end(), texels.begin() + at);
+            texels[at + 3] = 255;
+        }
+        picture = {"pack", texels.data(), 8, 8};
+    }
+
+    /// Returns a plate covered by the picture.
+    [[nodiscard]] Plate over(Plate plate) const {
+        plate.colours = &picture;
+        plate.corners = corners;
+        return plate;
+    }
+
+    PackPicture(const PackPicture&) = delete;
+    PackPicture& operator=(const PackPicture&) = delete;
 };
 
 /// A model of one piece kept in the first picture and one in the second.
@@ -138,6 +171,9 @@ struct Layers {
         model.model = source.get();
         model.owner = source;
         model.objects = objects;
+        for (const auto& piece : faces)
+            for (const auto& face : piece)
+                model.from_pack = model.from_pack || face.colours != nullptr;
     }
 
     void add(std::size_t piece, oa::formats::objects3d::Object& object, const Plate& plate) {
@@ -163,9 +199,11 @@ struct Layers {
         face.primitive = static_cast<uint32_t>(object.primitives.size());
         face.color = plate.colour;
         face.picture = plate.picture;
-        if (plate.picture == nullptr)
+        face.colours = plate.colours;
+        face.corners = plate.corners;
+        if (plate.picture == nullptr && plate.colours == nullptr)
             face.flags = scene::face_colored;
-        else
+        else if (plate.picture != nullptr)
             primitive.texture_name = "t" + std::to_string(piece) + std::to_string(face.primitive);
         object.primitives.push_back(primitive);
         faces[piece].push_back(face);
@@ -490,6 +528,33 @@ void test_levels() {
     OA_CHECK(fixture.shows(30, 8, part));
 }
 
+/// A pack's picture goes under water, below the ground and into a dying
+/// unit's one colour as a texture of the game's does: up to the water's level
+/// it shows what the game's table gives for the index of its colour.
+void test_pack_levels() {
+    const PackPicture pack(third);
+    Fixture fixture;
+    Plate slope{0, 0, 16, 16, 0, 0};
+    slope.right_height = 16;
+    const Layers layers({pack.over(slope), pack.over({24, 0, 40, 16, 4, 0})}, {});
+    fixture.frame.view.sea_level = 8;
+    fixture.stand(layers);
+    fixture.draw();
+    for (int32_t x = 0; x < 16; ++x)
+        OA_CHECK(fixture.shows(x, 8, static_cast<uint8_t>(third + (x <= 8 ? blue_step : 0))));
+    OA_CHECK(fixture.shows(30, 8, third + blue_step));
+    fixture.frame.view.sea_level = 0;
+    fixture.stand(layers).digger = true;
+    fixture.draw();
+    OA_CHECK(fixture.at(0, 8) == ground);
+    OA_CHECK(fixture.shows(2, 8, third));
+    OA_CHECK(fixture.shows(30, 8, third));
+    fixture.stand(layers).silhouette = dying;
+    fixture.draw();
+    OA_CHECK(fixture.shows(2, 8, dying));
+    OA_CHECK(fixture.shows(30, 8, dying));
+}
+
 /// A stone or ice cover replaces every face's own look.
 void test_cover() {
     std::array<uint8_t, 64> texels{};
@@ -501,6 +566,25 @@ void test_cover() {
     fixture.draw();
     OA_CHECK(fixture.shows(8, 8, third));
     OA_CHECK(fixture.shows(28, 8, third));
+    // On a pack's face the cover is stretched over the plate, wherever the
+    // face lies on its own picture.
+    for (std::size_t at = 0; at < texels.size(); ++at)
+        texels[at] = static_cast<uint8_t>(64 + at);
+    const scene::FacePicture grain{texels.data(), 8, 8};
+    const PackPicture pack(body);
+    const std::array<scene::PicturePoint, 4> middle{
+        {{fixed_one / 2, fixed_one / 2},
+         {fixed_one / 2, fixed_one / 2},
+         {fixed_one / 2, fixed_one / 2},
+         {fixed_one / 2, fixed_one / 2}}
+    };
+    Plate small = pack.over({0, 0, 16, 16, 10, 0});
+    small.corners = middle;
+    const Layers replaced({small}, {});
+    fixture.stand(replaced).cover = &grain;
+    fixture.draw();
+    OA_CHECK(fixture.shows(2, 2, texels[1 * 8 + 1]));
+    OA_CHECK(fixture.shows(12, 6, texels[3 * 8 + 6]));
 }
 
 /// A shadow with a draw of its own falls where that draw stands in the list,
@@ -563,6 +647,7 @@ int main() {
     test_light();
     test_silhouette();
     test_levels();
+    test_pack_levels();
     test_cover();
     test_shadow();
     return oa::test::check_exit_status();

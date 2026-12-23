@@ -724,9 +724,9 @@ if(OA_BUILD_PLATFORM)
     # The overlay is held to the painters' own blends and text.
     target_link_libraries(oa-app-renderer-live-overlay-test PRIVATE oa-present
       oa-ui-frontend-renderer)
-    # The installed face a Full 3D frame packs into the card's model pages,
-    # and the picture bind that reads the player's Graphics folder. The game
-    # links the bind from oa_game_sources.
+    # The installed face a Full 3D frame packs into the card's model pages.
+    # The picture bind that reads the player's Graphics folder is the
+    # shell's (oa-app-shell-picture-replacements), with its test.
     add_executable(oa-app-renderer-live-card-picture-test
       src/app/renderer_live_card_picture_test.cpp)
     target_link_libraries(oa-app-renderer-live-card-picture-test PRIVATE
@@ -746,15 +746,6 @@ if(OA_BUILD_PLATFORM)
       COMMAND oa-app-renderer-live-pack-shaders-test)
     set_tests_properties(app-renderer-live-pack-shaders PROPERTIES TIMEOUT 60
       SKIP_RETURN_CODE 77)
-    add_executable(oa-app-live-picture-replacements-test
-      src/app/live_picture_replacements_test.cpp
-      src/app/live_picture_replacements.cpp)
-    target_link_libraries(oa-app-live-picture-replacements-test PRIVATE
-      oa-app-shell-render-policy oa-app-package-install oa-platform-preferences
-      oa-present-gpu-world oa-test-support oa-options)
-    add_test(NAME app-live-picture-replacements
-      COMMAND oa-app-live-picture-replacements-test)
-    set_tests_properties(app-live-picture-replacements PROPERTIES TIMEOUT 30)
     # The bands of shade rows the Full tier and both turned views cut a lit
     # building's faces into (renderer_model_shading.hpp): their areas and
     # rows, the polygons refused, the cuts two bands and two faces share,
@@ -1394,7 +1385,6 @@ set(oa_game_sources src/app/main.cpp src/app/ta_shell.cpp
   src/app/runtime_camera.cpp
   src/app/runtime_campaign.cpp
   src/app/runtime_live_renderer.cpp
-  src/app/live_picture_replacements.cpp
   src/app/live_unit_shading.cpp
   src/app/runtime_pack_limits_check.cpp
   src/app/runtime_pack_surfaces_check.cpp
@@ -1690,7 +1680,7 @@ set(oa_game_libraries oa-formats-hpi oa-formats-json oa-app-game-options oa-app-
   oa-ui-services oa-sim-mission-units oa-sim-match-runtime-mission-units oa-sim-selection oa-sim-messages oa-sim-speed
   oa-data-campaign-assets oa-sim-profile oa-sim-state-hash oa-app-extensions
   oa-ui-engine-settings oa-platform-app-menu oa-platform-text-font oa-platform-job-pool
-  oa-platform-render-probe oa-platform-graphics-preference-user oa-app-shell-render-policy oa-ui-decoded oa-base-bytes oa-base-float-precision oa-base-text
+  oa-platform-render-probe oa-platform-graphics-preference-user oa-app-shell-render-policy oa-app-shell-picture-replacements oa-ui-decoded oa-base-bytes oa-base-float-precision oa-base-text
   oa-app-shell-acceleration oa-formats-png oa-data-languages oa-formats-oamod oa-platform-locale
   oa-platform-screen-reader
   oa-platform-display-modes oa-platform-display-modes-sdl

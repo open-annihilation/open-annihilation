@@ -207,6 +207,19 @@ target_compile_features(oa-app-shell-picker PUBLIC cxx_std_20)
 target_link_libraries(oa-app-shell-picker PUBLIC oa-ui-game-picker oa-app-game-switch
   PRIVATE oa-app-shell-tone oa-app-shell-window-icon oa-formats-jpeg oa-platform-shims oa-options)
 
+# The graphics packs a battle's picture is drawn with: the player's Graphics
+# folder, the standalone shaders and the packs a mod carries, read once and
+# bound before a frame's models are found. Both games link it. It is no part
+# of oa-app-shell, which a caller without the card's world links too.
+add_library(oa-app-shell-picture-replacements src/live_picture_replacements.cpp)
+add_library(oa::app::shell_picture_replacements ALIAS oa-app-shell-picture-replacements)
+target_include_directories(oa-app-shell-picture-replacements PUBLIC include)
+target_compile_features(oa-app-shell-picture-replacements PUBLIC cxx_std_20)
+target_link_libraries(oa-app-shell-picture-replacements
+  PUBLIC oa-ui-engine-settings
+  PRIVATE oa-app-shell-render-policy oa-app-package-install oa-platform-preferences
+          oa-present-gpu-world oa-present-renderer oa-options)
+
 # The settings store as the running game reaches it: the settings in effect,
 # the game's own options and the Screen size both games share, through what
 # the shell bound for this game (settings_store.hpp). It links no SDL, so a
@@ -477,6 +490,16 @@ if(BUILD_TESTING)
   target_link_libraries(oa-app-renderer-registry-test PRIVATE oa-app-shell-render-policy oa-app-headers
     oa-test-support oa-options)
   add_test(NAME app-renderer-registry COMMAND oa-app-renderer-registry-test)
+
+  # The picture bind reads the player's Graphics folder and a mod's own packs
+  # once, binds none for Legacy 3D, and binds the models alone for the
+  # renderers the processor draws.
+  add_executable(oa-app-live-picture-replacements-test tests/live_picture_replacements_test.cpp)
+  target_link_libraries(oa-app-live-picture-replacements-test PRIVATE
+    oa-app-shell-picture-replacements oa-app-shell-render-policy oa-present-gpu-world
+    oa-present-renderer oa-test-support oa-options)
+  add_test(NAME app-live-picture-replacements COMMAND oa-app-live-picture-replacements-test)
+  set_tests_properties(app-live-picture-replacements PROPERTIES TIMEOUT 30)
 
   if(OA_BUILD_PLATFORM)
     add_executable(oa-app-video-capture-test tests/video_capture_test.cpp)

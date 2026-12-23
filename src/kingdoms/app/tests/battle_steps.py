@@ -110,13 +110,15 @@ def ppm_pixel(data, x, y):
 def check(command, name, steps, digest, *facts, moves=(), display=None, turned=False, snapshot=False,
           region=None, preferences=None, preferences_file=None, size=(640, 480), menu=None,
           timeout=60, pixel=None, without=(), extra=(), label_box=None, profile_home=None,
-          pictures=None, ordered=(), links=()):
+          pictures=None, ordered=(), links=(), notes=None):
     """Pin the entire native PPM and verify the matching report from this run.
 
     profile_home reuses one directory. The caller removes it.
     A list passed as `pictures` receives the snapshot's bytes.
     Each fact in `ordered` must follow the one before it in the report.
     `links` are the web addresses the run must ask to open, in order.
+    A list passed as `notes` receives the lines the run wrote besides its
+    report, which are otherwise refused.
     """
     folder = tempfile.mkdtemp() if profile_home is None else os.fspath(profile_home)
     try:
@@ -154,6 +156,9 @@ def check(command, name, steps, digest, *facts, moves=(), display=None, turned=F
             if not errors.startswith(line):
                 sys.exit(f"{name} did not ask to open {address}\n{report}\n{result.stderr!r}")
             errors = errors[len(line):]
+        if notes is not None:
+            notes.extend(errors.decode("utf-8", errors="replace").splitlines())
+            errors = b""
         if result.returncode or errors:
             sys.exit(f"{name} exited {result.returncode}\n{report}\n{result.stderr!r}")
         for fact in facts:

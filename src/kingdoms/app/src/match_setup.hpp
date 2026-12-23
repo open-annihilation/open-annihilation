@@ -78,6 +78,7 @@
 #include "oa/kingdoms/present/effects/render_effects_04.hpp"
 #include "oa/kingdoms/present/model/feature.hpp"
 #include "oa/kingdoms/present/model/indexed_layers.hpp"
+#include "oa/present/model_binding/replacements.hpp"
 #include "oa/kingdoms/present/core/render_core_04.hpp"
 #include "oa/kingdoms/present/core/render_core_21.hpp"
 #include "oa/kingdoms/present/model/model_cache.hpp"
@@ -457,6 +458,9 @@ struct MatchModel {
     std::unique_ptr<ModelSmoke> smoke{};
     std::unique_ptr<present::model::ModelState> state{};
     present::model::LoadedGeometry* geometry{};
+    /// Its pose of the model an installed graphics pack gives it, once a
+    /// frame has drawn it so. It goes with `state`.
+    std::unique_ptr<present::model::DrawnPose> drawn{};
 
     /// Resolves the script's piece numbers and the owning model's local links.
     sim::script::calls::PieceTable table() {
@@ -649,6 +653,13 @@ struct Setup {
     int32_t window_width{};
     int32_t window_height{};
     present::model::TextureFiles textures{};
+    /// The models the installed graphics packs give in place of the game's
+    /// own (oa::present::model_binding::Replacements), found as the frames
+    /// draw them. `geometry` names their pictures, so it goes first.
+    oa::present::model_binding::Replacements replacements{};
+    /// The name the game's archives give each model a frame looked for a
+    /// replacement of, by its root.
+    std::map<oa_ref32, std::string> model_archives{};
     present::model::ModelCache geometry{};
     // One model per live unit and animated feature. Unit slot zero is unused,
     // leaving one model available for the building under the pointer.
@@ -1325,6 +1336,14 @@ present::core::PictureHooks model_picture_hooks(void* context);
 
 /// Connects each live unit to its model and the shared tree of its type.
 void bind_models(Setup& setup);
+
+/// Binds the player's installed graphics packs for the frame the world walk
+/// is about to record (oa::app::bind_live_picture_replacements), so that the
+/// walk finds each unit's replacement model. A frame the card will not draw
+/// binds none, and its units are the game's own.
+/// @param setup the match, whose picture knows the player's Graphics folder
+/// @param card the card will draw the frame
+void bind_model_replacements(Setup& setup, bool card);
 
 /// Connects the map and mission definitions to the match's live image and model stores.
 void bind_feature_assets(Setup& setup);

@@ -32,6 +32,9 @@ target_link_libraries(oa-kingdoms-present-model
          oa-kingdoms-present-core oa-kingdoms-sim-core oa-sim-sprite-animation
          oa-kingdoms-sim-features oa-kingdoms-sim-map oa-present-model-pipeline
   PRIVATE oa-kingdoms-data-defs-effects oa-formats-objects3d oa-base-game-math oa-kingdoms-core-game oa-options)
+# A model an installed graphics pack gives takes its faces from the shared
+# replacements, which both games call.
+target_link_libraries(oa-kingdoms-present-model PRIVATE oa-present-model-binding)
 target_compile_features(oa-kingdoms-present-model PUBLIC cxx_std_20)
 target_link_libraries(oa-kingdoms-present-model
   PUBLIC oa-kingdoms-core-game oa-formats-gaf oa-formats-hpi oa-kingdoms-media-video)

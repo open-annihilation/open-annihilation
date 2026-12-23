@@ -6,12 +6,14 @@
 add_library(oa-kingdoms-present-scene
   include/oa/kingdoms/present/scene.hpp
   include/oa/kingdoms/present/scene/frame.hpp
+  include/oa/kingdoms/present/scene/model_archive.hpp
   include/oa/kingdoms/present/scene/render_profile.hpp
   include/oa/kingdoms/present/scene/replay.hpp
   include/oa/kingdoms/present/scene/terrain_source.hpp
   src/device_state.hpp
   src/frame.cpp
   src/mesh_draws.cpp
+  src/model_archive.cpp
   src/render_profile.cpp
   src/replay.cpp
   src/shroud.cpp
@@ -23,7 +25,8 @@ target_link_libraries(oa-kingdoms-present-scene
          oa-kingdoms-core-game oa-kingdoms-core-combat oa-formats-palette-sets oa-base-geometry
          oa-formats-gaf
   PRIVATE oa-kingdoms-present-output oa-kingdoms-core-unit oa-present-model-pipeline
-          oa-present-effects-shared oa-base-game-math oa-options)
+          oa-present-colour-vision oa-present-effects-shared oa-present-model-binding
+          oa-base-game-math oa-options)
 target_compile_features(oa-kingdoms-present-scene PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
@@ -32,6 +35,8 @@ if(BUILD_TESTING)
     PRIVATE oa-kingdoms-present-scene oa-kingdoms-present-view oa-kingdoms-core-unit
             oa-kingdoms-sim-orders oa-kingdoms-sim-visibility oa-kingdoms-present-output
             oa-kingdoms-present-effects oa-present-drawing oa-test-support oa-options)
+  # The team ramps are read from a texture index the test fills.
+  target_link_libraries(oa-kingdoms-present-scene-test PRIVATE oa-present-model-pipeline)
   add_test(NAME kingdoms-present-scene COMMAND oa-kingdoms-present-scene-test)
 
   add_executable(oa-kingdoms-present-scene-install tests/install.cpp)

@@ -13,6 +13,7 @@
 #include "oa/formats/gaf.hpp"
 #include "oa/formats/objects3d/model_order.hpp"
 #include "oa/present/drawing/polygon.hpp"
+#include "oa/present/scene/frame.hpp"
 #include "oa/present/scene/render_profile.hpp"
 
 #include <cstddef>
@@ -253,5 +254,33 @@ void step_cursors_last_first(std::size_t count, Advance advance) {
 [[nodiscard]] bool two_plane_size(
     int32_t width, int32_t height, int32_t max_side, uint64_t max_pixels, std::size_t& pixels
 ) noexcept;
+
+/// The pixels a posed model's faces fall on.
+struct ModelCover {
+    /// A byte for each pixel from the top-left corner, a row after another:
+    /// 1 where a face falls and 0 elsewhere. Empty where no face falls.
+    std::vector<uint8_t> pixels{};
+    int32_t width{};
+    int32_t height{};
+    int32_t origin_x{}; ///< the pixel the model's position lies on
+    int32_t origin_y{};
+};
+
+/// Finds what a posed model covers on the screen, as its body or as the
+/// shadow it leans on the ground (project_fixed). Every face of a visible
+/// piece counts, whichever way it faces, and a face of fewer than three
+/// corners counts for nothing.
+///
+/// @param model the model, whose objects hold the faces
+/// @param pieces its posed pieces; one without scene::piece_visible is left out
+/// @param shadow finds the shadow instead of the body
+/// @param max_side the widest and the tallest cover made; a larger one comes back empty
+/// @return the cover
+[[nodiscard]] ModelCover cover_model(
+    const scene::MeshModel& model,
+    std::span<const scene::MeshPiece> pieces,
+    bool shadow,
+    int32_t max_side = 2048
+);
 
 } // namespace oa::present::model_pipeline

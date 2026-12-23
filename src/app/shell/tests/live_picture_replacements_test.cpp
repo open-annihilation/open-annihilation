@@ -4,7 +4,7 @@
 // The picture bind reads the player's Graphics folder and the mod's own
 // packs once, Legacy 3D binds none, and Software and Hardware 2D bind a pack's
 // models alone and cost nothing where no pack gives one.
-#include "live_picture_replacements.hpp"
+#include "oa/app/shell/live_picture_replacements.hpp"
 
 #include "oa/app/shell/renderer_picture.hpp"
 #include "oa/present/gpu_world/face_textures.hpp"

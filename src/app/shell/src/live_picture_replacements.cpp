@@ -3,7 +3,7 @@
 
 // Binds installed face pictures, and the mod's own packs, before the live
 // frame is built.
-#include "live_picture_replacements.hpp"
+#include "oa/app/shell/live_picture_replacements.hpp"
 
 #include "oa/app/package_install/oagfx.hpp"
 #include "oa/app/shell/renderer_picture.hpp"
@@ -38,7 +38,7 @@ namespace {
 struct Held {
     bool resolved{false};
     std::filesystem::path user{};
-    std::string_view playing_id{};
+    std::string playing_id{};
     oa::ui::engine_settings::Renderer renderer{};
     /// The mod's packs the lookup was read with.
     std::vector<std::filesystem::path> carried{};
@@ -80,14 +80,15 @@ void bind_live_picture_replacements(
     oa::ui::engine_settings::Renderer renderer,
     const std::filesystem::path& user,
     std::string_view played_map,
-    std::span<const std::filesystem::path> carried
+    std::span<const std::filesystem::path> carried,
+    std::string_view game
 ) {
     namespace gpu = oa::present::gpu_world;
     using oa::ui::engine_settings::Renderer;
     const oa::present::renderer::Capabilities can =
         oa::ui::engine_settings::renderer_info(renderer).can;
     Held& held = held_replacements();
-    const auto playing_id = oa::platform::game_in_play().id;
+    const auto playing_id = game.empty() ? oa::platform::game_in_play().id : game;
     // Whether the folders were read for this renderer, player, game and mod.
     const auto read_already = [&]() {
         return held.resolved && held.renderer == renderer && held.user == user &&
@@ -102,7 +103,7 @@ void bind_live_picture_replacements(
         if (held.lookup != nullptr)
             say_held_parts(renderer, held.lookup.get());
         held.user = user;
-        held.playing_id = playing_id;
+        held.playing_id = std::string(playing_id);
         held.renderer = renderer;
         held.carried.assign(carried.begin(), carried.end());
         held.resolved = true;

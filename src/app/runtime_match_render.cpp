@@ -13,7 +13,7 @@
 #include "oa/app/far_view.hpp"
 #include "oa/ui/hud/command_buttons.hpp"
 #include "director_state.hpp"
-#include "live_picture_replacements.hpp"
+#include "oa/app/shell/live_picture_replacements.hpp"
 #include "match_models.hpp"
 #include "photo_state.hpp"
 #include "oa/app/hook_call.hpp"
