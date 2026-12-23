@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Kingdoms parameters for the shared touch HUD and pad map, and the commands
+// Kingdoms' profile for the shared touch HUD (the flow map's places, the order
+// ring, MONARCH and the phone's orders), the shared pad map, and the commands
 // the installed key table already names.
 #include "oa/kingdoms/ui/touch.hpp"
 
@@ -11,6 +12,7 @@
 #include "oa/ui/touch_hud/touch_hud_paint.hpp"
 
 #include <algorithm>
+#include <array>
 #include <exception>
 #include <memory>
 #include <optional>
@@ -25,6 +27,107 @@ namespace gestures = oa::ui::touch_gestures;
 
 namespace paint = oa::ui::paint;
 namespace text_font = oa::platform::text_font;
+
+/// The tablet screen's controls on the flow map's 640 by 480 canvas, in its order.
+constexpr std::array<hud::DesignPlace, 15> tablet_places{{
+    {hud::Control::menu, 0, {8, 8, 56, 28}},
+    {hud::Control::pause, 0, {8, 40, 56, 28}},
+    {hud::Control::speed, 0, {8, 72, 56, 28}},
+    {hud::Control::chat, 0, {8, 104, 56, 28}},
+    {hud::Control::centre, 0, {8, 136, 56, 28}},
+    {hud::Control::follow, 0, {8, 168, 56, 28}},
+    {hud::Control::next_unit, 0, {8, 200, 56, 28}},
+    {hud::Control::times_five, 0, {448, 271, 56, 28}},
+    {hud::Control::clear, 0, {448, 303, 56, 28}},
+    {hud::Control::add, 0, {448, 335, 56, 28}},
+    {hud::Control::queue, 0, {448, 367, 56, 28}},
+    {hud::Control::group_chip, 1, {72, 397, 48, 28}},
+    {hud::Control::group_chip, 2, {124, 397, 48, 28}},
+    {hud::Control::group_chip, 3, {176, 397, 48, 28}},
+    {hud::Control::group_store, 0, {228, 397, 56, 28}},
+}};
+
+/// The phone screen's controls: the right column, the order rail, PAUSE and MENU.
+constexpr std::array<hud::DesignPlace, 13> phone_places{{
+    {hud::Control::build_drawer, 0, {548, 162, 84, 28}},
+    {hud::Control::queue, 0, {548, 194, 84, 28}},
+    {hud::Control::add, 0, {548, 226, 84, 28}},
+    {hud::Control::clear, 0, {548, 258, 84, 28}},
+    {hud::Control::order_slot, 0, {8, 98, 64, 34}},
+    {hud::Control::order_slot, 1, {8, 138, 64, 34}},
+    {hud::Control::order_slot, 2, {8, 178, 64, 34}},
+    {hud::Control::order_slot, 3, {8, 218, 64, 34}},
+    {hud::Control::order_slot, 4, {8, 258, 64, 34}},
+    {hud::Control::order_slot, 5, {8, 298, 64, 34}},
+    {hud::Control::more, 0, {8, 338, 64, 34}},
+    {hud::Control::pause, 0, {470, 98, 70, 18}},
+    {hud::Control::menu, 0, {470, 120, 70, 18}},
+}};
+
+/// The pad HUD's chips.
+constexpr std::array<hud::DesignPlace, 3> pad_places{{
+    {hud::Control::queue, 0, {8, 397, 70, 28}},
+    {hud::Control::add, 0, {82, 397, 62, 28}},
+    {hud::Control::force, 0, {148, 397, 72, 28}},
+}};
+
+/// Where the battle draws its side panel and bottom bar on the canvas.
+constexpr hud::Rect side_panel_place{512, 128, 128, 352};
+constexpr hud::Rect bottom_bar_place{0, 431, 512, 49};
+
+/// The flow map's three screens. A place grows with the window at most twice, and the thumb
+/// column, the phone's right column and the side panel (columns of 400 or more) stay against
+/// the right edge. The phone draws no side column: it places the minimap and the status pill.
+constexpr hud::DesignTable design_table{
+    640,  // the canvas across
+    480,  // the canvas down
+    400,  // the first column that stays against the right edge
+    2000, // the largest scale, in thousandths
+    // Each screen: its controls, then the minimap, the status pill, the side panel and the
+    // bottom bar, empty where the screen has none.
+    {tablet_places, {}, {}, side_panel_place, bottom_bar_place},
+    {phone_places, {548, 100, 84, 56}, {150, 98, 300, 18}, {}, {}},
+    {pad_places, {}, {140, 8, 232, 18}, side_panel_place, bottom_bar_place},
+};
+
+/// CENTRE selects the Monarch here, and says so.
+constexpr std::array<hud::LabelOverride, 1> label_overrides{{
+    {hud::Control::centre, "MONARCH"},
+}};
+
+/// The orders the phone's rail shows, by slot. command_for gives their commands.
+constexpr std::array<hud::Order, 6> phone_orders{
+    hud::Order::move,
+    hud::Order::attack,
+    hud::Order::patrol,
+    hud::Order::guard,
+    hud::Order::stop,
+    hud::Order::heal,
+};
+
+/// What Kingdoms changes of the shared touch HUD: the order ring's twelve items, clockwise
+/// from the top, which may open anywhere on the battle window; MONARCH; the phone's orders;
+/// and the flow map's places.
+constexpr hud::HudProfile hud_profile{
+    {
+        hud::RadialItem::move,
+        hud::RadialItem::patrol,
+        hud::RadialItem::attack,
+        hud::RadialItem::special,
+        hud::RadialItem::heal,
+        hud::RadialItem::load,
+        hud::RadialItem::stop,
+        hud::RadialItem::info,
+        hud::RadialItem::type,
+        hud::RadialItem::unload,
+        hud::RadialItem::cloak,
+        hud::RadialItem::guard,
+    },
+    label_overrides,
+    phone_orders,
+    hud::RingArea::safe_area,
+    &design_table,
+};
 
 /// Widens one 5-bit channel the way the snapshot does.
 int widen_channel(int five) noexcept {
@@ -331,17 +434,17 @@ void set_orders(Overlay& overlay, const hud::RadialAvailability& orders) noexcep
 }
 
 void refresh(Overlay& overlay, const View& view) noexcept {
-    overlay.viewport.game = hud::Game::kingdoms;
+    overlay.viewport.profile = &hud_profile;
     overlay.viewport.width = view.width;
     overlay.viewport.height = view.height;
-    overlay.scale_milli = hud::kingdoms_scale(overlay.viewport);
+    overlay.scale_milli = hud::design_scale(overlay.viewport);
     overlay.viewport.px_per_point = static_cast<float>(overlay.scale_milli) / 1000.0f;
     overlay.viewport.device = hud::classify_device(view.width, view.height);
     if (view.pad)
         overlay.pad_open = true;
     overlay.viewport.left_handed = view.left_handed;
     overlay.viewport.safe = {};
-    overlay.hud.game = hud::Game::kingdoms;
+    overlay.hud.profile = &hud_profile;
     overlay.hud.in_match = view.finger || view.pad;
     overlay.hud.pad.hud = view.pad && !view.finger;
     overlay.hud.pad.badges = view.pad && view.finger;

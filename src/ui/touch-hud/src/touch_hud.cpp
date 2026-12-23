@@ -48,7 +48,7 @@ constexpr std::array<std::string_view, order_count> order_labels{
     "HEAL",
 };
 
-/// The number of radial items (blast and load share a slot; Kingdoms adds three more).
+/// The number of radial items: more than the ring's slots, since a ring holds only some.
 constexpr std::size_t radial_item_count = 16;
 
 /// The radial items' labels, by RadialItem.
@@ -585,6 +585,9 @@ std::string_view gadget_help(std::string_view name) noexcept {
 }
 
 std::string_view control_label(Control control, uint8_t index, const HudState& state) noexcept {
+    for (const LabelOverride& changed : state.profile->labels)
+        if (changed.control == control)
+            return changed.label;
     switch (control) {
     case Control::none:
     case Control::sheet_outside:
@@ -621,7 +624,7 @@ std::string_view control_label(Control control, uint8_t index, const HudState& s
     case Control::chat:
         return "CHAT";
     case Control::centre:
-        return state.game == Game::kingdoms ? "MONARCH" : "CENTRE";
+        return "CENTRE";
     case Control::follow:
         return "FOLLOW";
     case Control::next_unit:
@@ -637,13 +640,8 @@ std::string_view control_label(Control control, uint8_t index, const HudState& s
     case Control::zoom_in:
         return "+";
     case Control::order_slot:
-        if (state.game == Game::kingdoms) {
-            constexpr std::array<Order, 6> phone{
-                Order::move, Order::attack, Order::patrol, Order::guard, Order::stop, Order::heal
-            };
-            if (index < phone.size())
-                return order_label(phone[index]);
-        }
+        if (index < state.profile->phone_orders.size())
+            return order_label(state.profile->phone_orders[index]);
         if (index >= state.rail.size())
             return {};
         if (state.rail[index].more)

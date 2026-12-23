@@ -1,10 +1,20 @@
 # Kingdoms touch, gamepad and Steam Deck overlays
 
 Kingdoms battle controls for a finger, a gamepad and the Steam Deck. The side
-panel and the bottom bar stay where the match drew them. This layer asks the
-shared touch HUD (`oa::ui::touch_hud`) to lay those controls out for
-`Game::kingdoms`, and the shared pad map (`oa::ui::pad_controls`) what a
-button does. The commands are the ones the match's key table already names.
+panel and the bottom bar stay where the match drew them. This layer gives
+the shared touch HUD (`oa::ui::touch_hud`) Kingdoms' `HudProfile` and asks it
+to lay the controls out, and asks the shared pad map
+(`oa::ui::pad_controls`) what a button does. The commands are the ones the
+match's key table already names.
+
+The profile is `hud_profile` in `src/touch.cpp`, and `refresh` sets it on the
+overlay's viewport and state. It holds the flow map's three screens as a
+design table (canvas 640 by 480, anchored column 400, largest scale twice),
+the order ring's twelve items (move, patrol, attack, special, heal, load,
+stop, info, type, unload, cloak, guard), which may open anywhere on the
+battle window, the label MONARCH for the centre control, and the phone
+rail's orders (move, attack, patrol, guard, stop, heal). `command_for` gives
+the rail's commands by the same slots.
 
 Target `oa-kingdoms-ui-touch`, header `oa/kingdoms/ui/touch.hpp`, namespace
 `oa::kingdoms::ui::touch`.
@@ -22,5 +32,6 @@ R1 opens the order ring at the pointer and R1's release gives the aimed order.
 L1 opens the build ring. QUEUE and ADD are the shared latches (Shift). FORCE
 is Ctrl. The groups grip holds the groups layer. B and Start are not taken.
 
-The test `kingdoms-ui-touch-layouts` checks the places, the ring, the pad map
-and the commands.
+The test `kingdoms-ui-touch-layouts` checks every place of the three
+screens, in order and in both hands, with its label, the regions, the ring's
+twelve items and its area, the pad map and the commands.

@@ -1486,99 +1486,62 @@ void mirror_frame(Builder& builder, int left, int right) noexcept {
         frame.more_cells[index].x += sheet_dx;
 }
 
-/// The design canvas the Kingdoms flow map measures, in pixels.
-constexpr int kingdoms_canvas_w = 640;
-constexpr int kingdoms_canvas_h = 480;
-
-/// Grows one design length by the Kingdoms scale, truncating.
+/// Places a design rectangle in the window: every length grown by the scale and truncated, and
+/// a rectangle at or past the table's anchored column kept as far from the right edge as the
+/// design has it.
 ///
-/// @param design the length on the 640 by 480 canvas
-/// @param scale kingdoms_scale's thousandths
-/// @return canvas pixels
-int kingdoms_scaled(int design, int scale) noexcept {
-    return design * scale / 1000;
-}
-
-/// Places a design rectangle. A column of 400 or more stays against the right edge.
-///
-/// @param x the design column
-/// @param y the design row
-/// @param w the design width
-/// @param h the design height
+/// @param rect the rectangle in design pixels
+/// @param table the design table
 /// @param viewport the window
-/// @param scale kingdoms_scale's thousandths
+/// @param scale design_scale's thousandths
 /// @return the rectangle in canvas pixels
-Rect kingdoms_place(int x, int y, int w, int h, const Viewport& viewport, int scale) noexcept {
-    int left = kingdoms_scaled(x, scale);
-    if (x >= 400)
-        left += viewport.width - kingdoms_scaled(kingdoms_canvas_w, scale);
-    return {left, kingdoms_scaled(y, scale), kingdoms_scaled(w, scale), kingdoms_scaled(h, scale)};
+Rect design_place(
+    const Rect& rect, const DesignTable& table, const Viewport& viewport, int scale
+) noexcept {
+    const auto grown = [scale](int length) { return length * scale / 1000; };
+    int left = grown(rect.x);
+    if (rect.x >= table.anchored_column)
+        left += viewport.width - grown(table.canvas_width);
+    return {left, grown(rect.y), grown(rect.width), grown(rect.height)};
 }
 
-/// Lays out Kingdoms' tablet, phone or pad places from the flow map.
+/// Lays out a design table's screen: the pad HUD's, else the phone's or the tablet's.
 ///
-/// @param viewport the window; game is kingdoms
+/// @param viewport the window
 /// @param state what is open (the rings and the pad HUD)
+/// @param table the profile's design table
 /// @return the frame
-Frame lay_out_kingdoms(const Viewport& viewport, const HudState& state) noexcept {
+Frame lay_out_design(
+    const Viewport& viewport, const HudState& state, const DesignTable& table
+) noexcept {
     Builder builder = make_builder(viewport);
     if (!state.in_match || viewport.width <= 0 || viewport.height <= 0)
         return builder.frame;
-    const int scale = kingdoms_scale(viewport);
-    const auto add = [&](Control control, uint8_t index, int x, int y, int w, int h) {
-        builder.add(control, index, kingdoms_place(x, y, w, h, viewport, scale), Layer::base);
-    };
-    const bool phone = !state.pad.hud && viewport.device == DeviceClass::phone;
-    if (state.pad.hud) {
-        add(Control::queue, 0, 8, 397, 70, 28);
-        add(Control::add, 0, 82, 397, 62, 28);
-        add(Control::force, 0, 148, 397, 72, 28);
-    } else if (phone) {
-        add(Control::build_drawer, 0, 548, 162, 84, 28);
-        add(Control::queue, 0, 548, 194, 84, 28);
-        add(Control::add, 0, 548, 226, 84, 28);
-        add(Control::clear, 0, 548, 258, 84, 28);
-        add(Control::order_slot, 0, 8, 98, 64, 34);
-        add(Control::order_slot, 1, 8, 138, 64, 34);
-        add(Control::order_slot, 2, 8, 178, 64, 34);
-        add(Control::order_slot, 3, 8, 218, 64, 34);
-        add(Control::order_slot, 4, 8, 258, 64, 34);
-        add(Control::order_slot, 5, 8, 298, 64, 34);
-        add(Control::more, 0, 8, 338, 64, 34);
-        add(Control::pause, 0, 470, 98, 70, 18);
-        add(Control::menu, 0, 470, 120, 70, 18);
-    } else {
-        add(Control::menu, 0, 8, 8, 56, 28);
-        add(Control::pause, 0, 8, 40, 56, 28);
-        add(Control::speed, 0, 8, 72, 56, 28);
-        add(Control::chat, 0, 8, 104, 56, 28);
-        add(Control::centre, 0, 8, 136, 56, 28);
-        add(Control::follow, 0, 8, 168, 56, 28);
-        add(Control::next_unit, 0, 8, 200, 56, 28);
-        add(Control::times_five, 0, 448, 271, 56, 28);
-        add(Control::clear, 0, 448, 303, 56, 28);
-        add(Control::add, 0, 448, 335, 56, 28);
-        add(Control::queue, 0, 448, 367, 56, 28);
-        add(Control::group_chip, 1, 72, 397, 48, 28);
-        add(Control::group_chip, 2, 124, 397, 48, 28);
-        add(Control::group_chip, 3, 176, 397, 48, 28);
-        add(Control::group_store, 0, 228, 397, 56, 28);
-    }
+    const int scale = design_scale(viewport);
+    const DesignScreen* shown = &table.tablet;
+    if (state.pad.hud)
+        shown = &table.pad;
+    else if (viewport.device == DeviceClass::phone)
+        shown = &table.phone;
+    const DesignScreen& screen = *shown;
+    for (const DesignPlace& place : screen.controls)
+        builder.add(
+            place.control, place.index, design_place(place.at, table, viewport, scale), Layer::base
+        );
     add_radial(builder, state);
     add_build_ring(builder, state);
     add_group_ring(builder, state);
     if (viewport.left_handed)
         mirror_frame(builder, 0, viewport.width);
-    // The side panel stays on the right. The phone draws no side column.
-    if (!phone) {
-        builder.frame.side_panel = kingdoms_place(512, 128, 128, 352, viewport, scale);
-        builder.frame.bottom_bar = kingdoms_place(0, 431, 512, 49, viewport, scale);
-    } else {
-        builder.frame.minimap = kingdoms_place(548, 100, 84, 56, viewport, scale);
-        builder.frame.status = kingdoms_place(150, 98, 300, 18, viewport, scale);
-    }
-    if (state.pad.hud)
-        builder.frame.status = kingdoms_place(140, 8, 232, 18, viewport, scale);
+    // The regions are placed after the mirror: a left hand moves the controls, not the regions.
+    const auto region = [&](Rect& placed, const Rect& design) {
+        if (!rects::empty(design))
+            placed = design_place(design, table, viewport, scale);
+    };
+    region(builder.frame.minimap, screen.minimap);
+    region(builder.frame.status, screen.status);
+    region(builder.frame.side_panel, screen.side_panel);
+    region(builder.frame.bottom_bar, screen.bottom_bar);
     leave_out_covered(builder);
     add_tip(builder, state);
     return builder.frame;
@@ -1590,8 +1553,7 @@ namespace rects {
 
 Rect radial_area(const Viewport& viewport) noexcept {
     const Rect safe = safe_area(viewport);
-    // Kingdoms' ring stays on the battle window. The default chrome belongs to the other game.
-    if (viewport.game == Game::kingdoms)
+    if (viewport.profile->ring_area == RingArea::safe_area)
         return safe;
     const Builder builder = make_builder(viewport);
     if (viewport.device == DeviceClass::tablet) {
@@ -1629,8 +1591,8 @@ uint8_t rail_capacity(const Viewport& viewport) noexcept {
 }
 
 Frame lay_out(const Viewport& viewport, const HudState& state) noexcept {
-    if (viewport.game == Game::kingdoms)
-        return lay_out_kingdoms(viewport, state);
+    if (const DesignTable* table = viewport.profile->design)
+        return lay_out_design(viewport, state, *table);
     Builder builder = make_builder(viewport);
     if (!state.in_match || viewport.width <= 0 || viewport.height <= 0)
         return builder.frame;
@@ -1710,14 +1672,17 @@ Rect mirrored(const Rect& rect, const Viewport& viewport) noexcept {
     return result;
 }
 
-int kingdoms_scale(const Viewport& viewport) noexcept {
+int design_scale(const Viewport& viewport) noexcept {
+    const DesignTable* table = viewport.profile->design;
+    if (table == nullptr || table->canvas_width <= 0 || table->canvas_height <= 0)
+        return 1000;
     if (viewport.width <= 0 || viewport.height <= 0)
         return 1;
-    const int across = viewport.width * 1000 / kingdoms_canvas_w;
-    const int down = viewport.height * 1000 / kingdoms_canvas_h;
+    const int across = viewport.width * 1000 / table->canvas_width;
+    const int down = viewport.height * 1000 / table->canvas_height;
     int scale = across < down ? across : down;
-    if (scale > 2000)
-        scale = 2000;
+    if (scale > table->largest_scale_milli)
+        scale = table->largest_scale_milli;
     if (scale < 1)
         scale = 1;
     return scale;

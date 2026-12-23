@@ -6,12 +6,14 @@
 // left-handed mirror; with a gamepad, the Steam Deck's 1280x800 screen at
 // each Control size, the slim pad HUD, the FORCE chip, badges that never
 // move a control, the build and group rings, the pad's hints, badges and
-// help lines, the texts the two-meaning labels are looked up by, and the
-// banner's titles in the language shown.
+// help lines, the texts the two-meaning labels are looked up by, the
+// banner's titles in the language shown, and a profile of the test's own: a
+// design table's places, its ring, a label and the rail's orders.
 #include "oa/test/check.hpp"
 #include "oa/ui/touch_hud.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -1117,7 +1119,7 @@ void each_input_has_its_hand() {
     OA_CHECK(!hud::layout_left_handed(false, true, false));
 }
 
-/// Checks the slot each game's ring gives an item, and none for an item it does not hold.
+/// Checks the slot the ring gives an item, and none for an item it does not hold.
 void radial_items_have_their_slots() {
     hud::Viewport viewport = phone_852();
     hud::RadialAvailability availability{};
@@ -1130,11 +1132,183 @@ void radial_items_have_their_slots() {
     const hud::Radial blast = hud::make_radial({400, 200}, availability, viewport);
     OA_CHECK(hud::radial_slot(blast, hud::RadialItem::blast) == 3U);
     OA_CHECK(!hud::radial_slot(blast, hud::RadialItem::load).has_value());
-    viewport.game = hud::Game::kingdoms;
-    const hud::Radial kingdoms = hud::make_radial({400, 200}, availability, viewport);
-    OA_CHECK(hud::radial_slot(kingdoms, hud::RadialItem::heal) == 4U);
-    OA_CHECK(hud::radial_slot(kingdoms, hud::RadialItem::cloak) == 10U);
-    OA_CHECK(!hud::radial_slot(kingdoms, hud::RadialItem::repair).has_value());
+    OA_CHECK(!hud::radial_slot(blast, hud::RadialItem::heal).has_value());
+}
+
+// A profile of the test's own. Its table measures a 200 by 100 canvas, keeps columns of 150 or
+// more against the right edge and grows at most three times.
+constexpr std::array<hud::DesignPlace, 2> own_tablet{{
+    {Control::menu, 0, {10, 20, 30, 10}},
+    {Control::queue, 0, {160, 20, 30, 10}},
+}};
+constexpr std::array<hud::DesignPlace, 2> own_phone{{
+    {Control::order_slot, 0, {10, 30, 31, 11}},
+    {Control::order_slot, 1, {10, 50, 31, 11}},
+}};
+constexpr std::array<hud::DesignPlace, 1> own_pad{{
+    {Control::force, 0, {150, 80, 40, 10}},
+}};
+constexpr hud::DesignTable own_table{
+    200,
+    100,
+    150,
+    3000,
+    {own_tablet, {}, {}, {170, 40, 30, 60}, {0, 90, 170, 10}},
+    {own_phone, {160, 10, 30, 30}, {60, 5, 80, 10}, {}, {}},
+    {own_pad, {}, {60, 5, 80, 10}, {}, {}},
+};
+constexpr std::array<hud::LabelOverride, 1> own_labels{{
+    {Control::centre, "HOME"},
+}};
+constexpr std::array<hud::Order, 2> own_orders{hud::Order::stop, hud::Order::heal};
+constexpr hud::HudProfile own_profile{
+    {
+        hud::RadialItem::guard,
+        hud::RadialItem::move,
+        hud::RadialItem::heal,
+        hud::RadialItem::special,
+        hud::RadialItem::cloak,
+        hud::RadialItem::stop,
+        hud::RadialItem::info,
+        hud::RadialItem::type,
+        hud::RadialItem::blast,
+        hud::RadialItem::reclaim,
+        hud::RadialItem::unload,
+        hud::RadialItem::patrol,
+    },
+    own_labels,
+    own_orders,
+    hud::RingArea::safe_area,
+    &own_table,
+};
+
+/// Returns a window of a size with the test's own profile, one pixel a point.
+hud::Viewport own_viewport(int width, int height, hud::DeviceClass device) {
+    hud::Viewport viewport{};
+    viewport.width = width;
+    viewport.height = height;
+    viewport.device = device;
+    viewport.profile = &own_profile;
+    return viewport;
+}
+
+/// Checks how much a design table grows: the smaller of across and down, at most its largest
+/// scale, and 1000 where there is no table to grow.
+void a_design_table_grows_with_the_window() {
+    OA_CHECK(hud::design_scale(tablet_viewport()) == 1000);
+    OA_CHECK(hud::design_scale(own_viewport(500, 400, hud::DeviceClass::tablet)) == 2500);
+    OA_CHECK(hud::design_scale(own_viewport(800, 300, hud::DeviceClass::tablet)) == 3000);
+    OA_CHECK(hud::design_scale(own_viewport(333, 150, hud::DeviceClass::phone)) == 1500);
+    OA_CHECK(hud::design_scale(own_viewport(1000, 1000, hud::DeviceClass::tablet)) == 3000);
+    OA_CHECK(hud::design_scale(own_viewport(0, 0, hud::DeviceClass::tablet)) == 1);
+    constexpr hud::DesignTable no_canvas{};
+    hud::HudProfile unmeasured{};
+    unmeasured.design = &no_canvas;
+    hud::Viewport viewport = own_viewport(500, 400, hud::DeviceClass::tablet);
+    viewport.profile = &unmeasured;
+    OA_CHECK(hud::design_scale(viewport) == 1000);
+}
+
+/// Checks a design table's three screens: the controls in the table's order, grown and
+/// truncated, the anchored column against the right edge, the regions the screen names and no
+/// other, and a left hand that mirrors the controls and leaves the regions.
+void a_design_table_gives_the_places() {
+    // 500 by 200 is twice the canvas down and 100 pixels wider than twice across.
+    hud::Viewport viewport = own_viewport(500, 200, hud::DeviceClass::tablet);
+    hud::HudState state = match_state();
+    state.profile = &own_profile;
+    const hud::Frame tablet = hud::lay_out(viewport, state);
+    OA_CHECK(tablet.control_count == 2);
+    OA_CHECK(tablet.controls[0].control == Control::menu);
+    OA_CHECK(same(tablet.controls[0].rect, {20, 40, 60, 20}));
+    OA_CHECK(tablet.controls[1].control == Control::queue);
+    OA_CHECK(same(tablet.controls[1].rect, {420, 40, 60, 20}));
+    OA_CHECK(same(tablet.side_panel, {440, 80, 60, 120}));
+    OA_CHECK(same(tablet.bottom_bar, {0, 180, 340, 20}));
+    OA_CHECK(empty(tablet.minimap));
+    OA_CHECK(empty(tablet.status));
+
+    viewport.left_handed = true;
+    const hud::Frame left = hud::lay_out(viewport, state);
+    OA_CHECK(left.control_count == 2);
+    OA_CHECK(left.controls[0].control == Control::menu);
+    OA_CHECK(same(left.controls[0].rect, {420, 40, 60, 20}));
+    OA_CHECK(left.controls[1].control == Control::queue);
+    OA_CHECK(same(left.controls[1].rect, {20, 40, 60, 20}));
+    OA_CHECK(same(left.side_panel, {440, 80, 60, 120}));
+    OA_CHECK(same(left.bottom_bar, {0, 180, 340, 20}));
+    viewport.left_handed = false;
+
+    // The pad HUD has its own screen on either device.
+    state.pad.hud = true;
+    for (const hud::DeviceClass device : {hud::DeviceClass::tablet, hud::DeviceClass::phone}) {
+        viewport.device = device;
+        const hud::Frame pad_frame = hud::lay_out(viewport, state);
+        OA_CHECK(pad_frame.control_count == 1);
+        OA_CHECK(pad_frame.controls[0].control == Control::force);
+        OA_CHECK(same(pad_frame.controls[0].rect, {400, 160, 80, 20}));
+        OA_CHECK(same(pad_frame.status, {120, 10, 160, 20}));
+        OA_CHECK(empty(pad_frame.side_panel));
+        OA_CHECK(empty(pad_frame.bottom_bar));
+        OA_CHECK(empty(pad_frame.minimap));
+    }
+    state.pad.hud = false;
+
+    // 333 by 150 is one and a half times the canvas down and 33 pixels wider than that across:
+    // 31 grows to 46 and 11 to 16.
+    const hud::Viewport small = own_viewport(333, 150, hud::DeviceClass::phone);
+    const hud::Frame phone = hud::lay_out(small, state);
+    OA_CHECK(phone.control_count == 2);
+    OA_CHECK(phone.controls[0].control == Control::order_slot && phone.controls[0].index == 0);
+    OA_CHECK(same(phone.controls[0].rect, {15, 45, 46, 16}));
+    OA_CHECK(phone.controls[1].control == Control::order_slot && phone.controls[1].index == 1);
+    OA_CHECK(same(phone.controls[1].rect, {15, 75, 46, 16}));
+    OA_CHECK(same(phone.minimap, {273, 15, 45, 45}));
+    OA_CHECK(same(phone.status, {90, 7, 120, 15}));
+    OA_CHECK(empty(phone.side_panel));
+    OA_CHECK(empty(phone.bottom_bar));
+
+    // Off the match screen nothing is laid out.
+    state.in_match = false;
+    OA_CHECK(hud::lay_out(small, state).control_count == 0);
+}
+
+/// Checks that a profile gives the ring its items and its area, a control its label and the
+/// first rail slots their orders, and that the default profile changes none of them.
+void a_profile_changes_the_ring_and_the_labels() {
+    hud::Viewport viewport = tablet_viewport();
+    OA_CHECK(viewport.chrome.left > 0);
+    hud::RadialAvailability availability{};
+    const hud::Radial usual = hud::make_radial({10, 10}, availability, viewport);
+    // The usual ring opens on the battlefield, right of the side column.
+    OA_CHECK(usual.centre.x == viewport.chrome.left + 128);
+    viewport.profile = &own_profile;
+    const hud::Radial own = hud::make_radial({10, 10}, availability, viewport);
+    OA_CHECK(own.centre.x == 128 && own.centre.y == 128);
+    OA_CHECK(hud::radial_slot(own, hud::RadialItem::guard) == 0U);
+    OA_CHECK(hud::radial_slot(own, hud::RadialItem::heal) == 2U);
+    OA_CHECK(hud::radial_slot(own, hud::RadialItem::patrol) == 11U);
+    OA_CHECK(!hud::radial_slot(own, hud::RadialItem::repair).has_value());
+    // A blast slot, wherever the profile puts it, shows load without a D-gun.
+    OA_CHECK(hud::radial_slot(own, hud::RadialItem::load) == 8U);
+    availability.blast_slot_shows_blast = true;
+    const hud::Radial armed = hud::make_radial({10, 10}, availability, viewport);
+    OA_CHECK(hud::radial_slot(armed, hud::RadialItem::blast) == 8U);
+
+    hud::HudState state = match_state();
+    state.rail[0].order = hud::Order::move;
+    state.rail[2].order = hud::Order::blast;
+    state.rail[3].more = true;
+    OA_CHECK(hud::control_label(Control::centre, 0, state) == "CENTRE");
+    OA_CHECK(hud::control_label(Control::order_slot, 0, state) == "MOVE");
+    state.profile = &own_profile;
+    OA_CHECK(hud::control_label(Control::centre, 0, state) == "HOME");
+    OA_CHECK(hud::control_label(Control::follow, 0, state) == "FOLLOW");
+    OA_CHECK(hud::control_label(Control::order_slot, 0, state) == "STOP");
+    OA_CHECK(hud::control_label(Control::order_slot, 1, state) == "HEAL");
+    // A slot past the profile's list shows the rail's own.
+    OA_CHECK(hud::control_label(Control::order_slot, 2, state) == "D-GUN");
+    OA_CHECK(hud::control_label(Control::order_slot, 3, state) == "MORE");
 }
 
 /// Checks that the ring's orders are asked of the selection, and of none without one.
@@ -2244,6 +2418,9 @@ int main() {
     three_controls_are_latches();
     each_input_has_its_hand();
     radial_items_have_their_slots();
+    a_design_table_grows_with_the_window();
+    a_design_table_gives_the_places();
+    a_profile_changes_the_ring_and_the_labels();
     radial_orders_come_from_the_selection();
     every_window_keeps_the_rules();
     every_control_has_its_texts();

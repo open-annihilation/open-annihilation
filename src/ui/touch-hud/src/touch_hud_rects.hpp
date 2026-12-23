@@ -108,7 +108,8 @@ namespace oa::ui::touch_hud::rects {
 /// Returns where the radial's ring may go: on a tablet the battlefield inside the safe area,
 /// on a phone the battlefield between the left column and the rail, under the resource strip
 /// (mirrored when left-handed), so the ring never lies under a placed HUD region (the
-/// minimap, the resource strip), which is drawn over the touch controls.
+/// minimap, the resource strip), which is drawn over the touch controls. A profile whose ring
+/// area is RingArea::safe_area gives the whole safe area.
 ///
 /// @param viewport the canvas
 /// @return the area in canvas pixels; the safe area when the viewport is too small for it

@@ -31,39 +31,6 @@ constexpr float build_picture_points = 56.0f;
 /// Pi, for the wedge angles.
 constexpr double pi = 3.14159265358979323846;
 
-/// The item each slot holds, clockwise from the top; slot 3 shows blast or load.
-constexpr std::array<RadialItem, radial_slot_count> slot_items{
-    RadialItem::move,
-    RadialItem::patrol,
-    RadialItem::attack,
-    RadialItem::blast,
-    RadialItem::capture,
-    RadialItem::stop,
-    RadialItem::info,
-    RadialItem::type,
-    RadialItem::reclaim,
-    RadialItem::repair,
-    RadialItem::unload,
-    RadialItem::guard,
-};
-
-/// Kingdoms' order ring, clockwise from the top. Special, heal and cloak take the slots the
-/// default game gives to the D-gun, capture and repair.
-constexpr std::array<RadialItem, radial_slot_count> kingdoms_slots{
-    RadialItem::move,
-    RadialItem::patrol,
-    RadialItem::attack,
-    RadialItem::special,
-    RadialItem::heal,
-    RadialItem::load,
-    RadialItem::stop,
-    RadialItem::info,
-    RadialItem::type,
-    RadialItem::unload,
-    RadialItem::cloak,
-    RadialItem::guard,
-};
-
 /// Returns a viewport's pixels per point, never below a sliver above 0.
 ///
 /// @param viewport the canvas
@@ -210,9 +177,9 @@ Radial make_radial(
     for (std::size_t slot = 0; slot < radial_slot_count; ++slot) {
         const double angle = static_cast<double>(slot) * slot_degrees * pi / 180.0;
         RadialWedge& wedge = radial.wedges[slot];
-        const bool kingdoms = viewport.game == Game::kingdoms;
-        wedge.item = (kingdoms ? kingdoms_slots : slot_items)[slot];
-        if (!kingdoms && wedge.item == RadialItem::blast && !availability.blast_slot_shows_blast)
+        wedge.item = viewport.profile->ring_slots[slot];
+        // A blast slot shows load when the selection has no D-gun.
+        if (wedge.item == RadialItem::blast && !availability.blast_slot_shows_blast)
             wedge.item = RadialItem::load;
         wedge.available = item_available(wedge.item, availability);
         wedge.default_item =

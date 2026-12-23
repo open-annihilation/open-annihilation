@@ -31,6 +31,27 @@ against it; the drawing reads both. The gamepad dispatcher writes
   (✕ CANCEL), the open sheet with its items, and the radial's
   wedges and hub. `Frame::clear` is the battlefield less the controls,
   where the battlefield overlays go.
+- A `HudProfile` is what one game changes, given by the caller through
+  `Viewport::profile` and `HudState::profile` and never null: the item each
+  of the ring's twelve slots holds (`ring_slots`), labels that replace the
+  usual ones (`labels`, the first row naming a control), the orders the
+  first rail slots are labelled with (`phone_orders`), whether the ring may
+  open anywhere inside the safe area or only on the battlefield
+  (`ring_area`), and an optional `DesignTable`. `default_profile` is the
+  ring, labels and computed layouts this page describes, and what a
+  viewport and a state hold until the caller sets its own.
+- A `DesignTable` holds fixed places measured on a design canvas: a
+  tablet, a phone and a pad screen, each a list of controls and up to four
+  regions (minimap, status, side panel, bottom bar). With one, `lay_out`
+  lays out the pad HUD's screen, else the phone's or the tablet's, its
+  controls in the list's order, in place of the computed layouts.
+  `design_scale` gives how much the places grow: the window over the
+  canvas, the smaller of across and down, at most the table's largest
+  scale, each length truncated. A rectangle whose design column is the
+  table's anchored column or more keeps its distance from the right edge.
+  A left hand mirrors the controls across the window and leaves the
+  regions. The rings, the leave-out of covered controls and the tip are
+  the computed layouts' own.
 - `rail_capacity` gives how many phone rail slots fit, MORE included; the
   app fills `HudState::rail` and `rail_count` from it.
 - `Latches` keeps QUEUE, ADD and x5: a press is active at once; a lift
@@ -46,10 +67,11 @@ against it; the drawing reads both. The gamepad dispatcher writes
   can. Both games open the ring with it; each game's callback is its own,
   and the caller sets info, type, special, cloak and the default item.
 - `make_radial`, `radial_hit` and `radial_hub_hit` lay out and hit-test the
-  radial order menu: 12 fixed slots clockwise from the top (move, patrol,
-  attack, D-gun or load, capture, stop, info, type, reclaim, repair, unload,
-  guard), inner radius 44 pt, outer 128 pt, greyed wedges keeping their
-  slots; the hub is a one-shot QUEUE. `radial_slot` gives the slot of the
+  radial order menu: 12 fixed slots clockwise from the top (by default
+  move, patrol, attack, D-gun or load, capture, stop, info, type, reclaim,
+  repair, unload, guard; a profile names its own twelve, and a D-gun slot
+  shows load when the selection has no D-gun), inner radius 44 pt, outer
+  128 pt, greyed wedges keeping their slots; the hub is a one-shot QUEUE. `radial_slot` gives the slot of the
   wedge that holds an item.
 - `hit`, `nearest_rect` and `covers` find the control or rectangle under a
   finger, the nearest within a radius when none is exactly under it.
@@ -137,6 +159,8 @@ against it; the drawing reads both. The gamepad dispatcher writes
 - The radial's ring stays inside the battlefield (tablet) or between the
   phone's column and rail under the resource strip, inside the safe area,
   so no placed region covers it; its anchor stays where the finger held.
+  A profile whose `ring_area` is `safe_area` lets it open anywhere inside
+  the safe area.
 - `hit` returns `sheet_outside` (with an empty rectangle) for a point near
   no control and outside the open sheet's panel while a sheet or the radial
   is open; a point inside the panel but near no item gives nothing, so the

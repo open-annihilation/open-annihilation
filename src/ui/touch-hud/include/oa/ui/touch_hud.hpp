@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <functional>
 #include <optional>
+#include <span>
 #include <stdint.h>
 #include <string>
 #include <string_view>
@@ -27,11 +28,11 @@ using oa::ui::display_layout::MatchLayout;
 using oa::ui::display_layout::Point;
 using oa::ui::display_layout::Rect;
 
-/// Which game's controls a viewport lays out. The default keeps the existing layout.
-enum class Game : uint8_t {
-    total_annihilation, ///< the controls beside the 3.1c HUD
-    kingdoms,           ///< the flow map's places on a Kingdoms battle
-};
+struct HudProfile;
+/// The profile a viewport and a state have until the caller gives its own: the default ring,
+/// the usual labels, the rail's own orders, the ring on the battlefield and the computed
+/// layouts. Defined after HudProfile.
+extern const HudProfile default_profile;
 
 /// Window classes the controls are laid out for.
 enum class DeviceClass : uint8_t {
@@ -63,7 +64,9 @@ struct Viewport {
     Insets safe{};                           ///< canvas pixels to keep clear on each side
     DeviceClass device{DeviceClass::tablet}; ///< the layout to use
     bool left_handed{};                      ///< mirror the controls left to right
-    Game game{Game::total_annihilation};     ///< which game's places to lay out
+    /// What the caller's game changes: the ring's slots and area, and a table of fixed places.
+    /// Never null; it must outlive the viewport.
+    const HudProfile* profile{&default_profile};
     /// The match layout the overlays go beside: on a tablet its chrome (left, top, bottom,
     /// hud_width, bottom_bar_y()); on a phone its battlefield is the whole canvas.
     MatchLayout chrome{};
@@ -78,11 +81,12 @@ struct Viewport {
 /// @return the value for Viewport::left_handed
 [[nodiscard]] bool layout_left_handed(bool touch, bool touch_left, bool pad_left) noexcept;
 
-/// Returns the Kingdoms scale in thousandths: the window over the 640 by 480 design, at most twice.
+/// Returns how much the viewport's design table grows its places, in thousandths: the window
+/// over the table's canvas, the smaller of across and down, at most the table's largest scale.
 ///
-/// @param viewport the window, in canvas pixels
-/// @return the scale, at least 1 and at most 2000
-[[nodiscard]] int kingdoms_scale(const Viewport& viewport) noexcept;
+/// @param viewport the window, in canvas pixels, and its profile
+/// @return the scale, at least 1; 1000 when the profile has no table or its canvas is empty
+[[nodiscard]] int design_scale(const Viewport& viewport) noexcept;
 
 /// The latching modifiers.
 enum class Latch : uint8_t {
@@ -179,7 +183,7 @@ enum class Order : uint8_t {
     capture, ///< CAPTURE
     load,    ///< LOAD
     unload,  ///< UNLOAD
-    heal,    ///< HEAL (Kingdoms' order rail and order ring)
+    heal,    ///< HEAL (in no default rail or ring; a profile's list or ring may hold it)
 };
 /// The number of orders.
 inline constexpr std::size_t order_count = 12;
@@ -219,7 +223,8 @@ enum class TapAction : uint8_t {
 /// @return its class
 [[nodiscard]] ActionClass action_class(TapAction action) noexcept;
 
-/// The radial menu's items, in slot order (blast and load share slot 3).
+/// The radial menu's items. The slots named are the default ring's (blast and load share its
+/// slot 3); HudProfile::ring_slots says which item each slot of a ring holds.
 enum class RadialItem : uint8_t {
     move,    ///< slot 0, at the top
     patrol,  ///< slot 1
@@ -234,12 +239,11 @@ enum class RadialItem : uint8_t {
     repair,  ///< slot 9 (assist)
     unload,  ///< slot 10
     guard,   ///< slot 11
-    special, ///< Kingdoms' order ring, in place of the shared blast slot
-    heal,    ///< Kingdoms' order ring
-    cloak,   ///< Kingdoms' order ring
+    special, ///< in no default slot: the selection's special weapon or spell
+    heal,    ///< in no default slot
+    cloak,   ///< in no default slot
 };
-/// The number of wedges the radial has. Kingdoms uses its own twelve when Viewport::game is
-/// kingdoms; the list above is the default game's, and blast and load still share its slot 3.
+/// The number of wedges the radial has, whatever its profile puts in them.
 inline constexpr std::size_t radial_slot_count = 12;
 /// Returns the order a radial item arms; none for info and type.
 ///
@@ -273,8 +277,8 @@ struct RadialAvailability {
     bool info{};                              ///< Info: a unit under the point or one selected
     bool type{};                              ///< Type: an own unit under the point
     bool blast_slot_shows_blast{};            ///< else the shared slot shows Load
-    bool special{};                           ///< Kingdoms' special wedge
-    bool cloak{};                             ///< Kingdoms' cloak wedge
+    bool special{};                           ///< the special wedge, on a ring that has one
+    bool cloak{};                             ///< the cloak wedge, on a ring that has one
     std::optional<RadialItem> default_item{}; ///< what a plain tap would give, ringed
 };
 
@@ -289,7 +293,8 @@ struct RadialAvailability {
 [[nodiscard]] RadialAvailability
 radial_availability(bool selected, void* context, bool (*can)(void* context, Order order));
 
-/// Lays out the radial at a point, keeping the ring inside the safe area.
+/// Lays out the radial at a point, keeping the ring inside the safe area. The slots hold the
+/// items of the viewport's profile; a blast slot shows load when the selection has no D-gun.
 ///
 /// @param anchor the held point, canvas pixels
 /// @param availability which items the selection can take
@@ -420,6 +425,75 @@ struct ControlRect {
     uint8_t index{};                ///< group number 1..9, rail slot, menu item, radial item
     Rect rect{};                    ///< canvas pixels
 };
+
+/// Where the order ring may open.
+enum class RingArea : uint8_t {
+    battlefield, ///< the battlefield beside the chrome, clear of the phone's placed regions
+    safe_area,   ///< anywhere inside the safe area
+};
+
+/// A label a profile draws on a control in place of the usual one.
+struct LabelOverride {
+    Control control{Control::none}; ///< the control, whatever its index
+    std::string_view label{};       ///< its text, untranslated
+};
+
+/// One control of a design screen.
+struct DesignPlace {
+    Control control{Control::none}; ///< the control
+    uint8_t index{};                ///< as ControlRect::index
+    Rect at{};                      ///< design pixels
+};
+
+/// One screen of a design table. A left hand mirrors the controls and leaves the regions.
+struct DesignScreen {
+    std::span<const DesignPlace> controls{}; ///< laid out, and so hit, in this order
+    Rect minimap{};                          ///< Frame::minimap in design pixels; empty for none
+    Rect status{};                           ///< Frame::status in design pixels; empty for none
+    Rect side_panel{};                       ///< Frame::side_panel in design pixels; empty for none
+    Rect bottom_bar{};                       ///< Frame::bottom_bar in design pixels; empty for none
+};
+
+/// Fixed places for the controls, measured on a design canvas, in place of the computed
+/// layouts. A place grows with the window by design_scale, each length truncated.
+struct DesignTable {
+    int canvas_width{};  ///< design pixels, above 0
+    int canvas_height{}; ///< design pixels, above 0
+    /// A rectangle whose design column is this or more keeps its distance from the right edge.
+    int anchored_column{};
+    int largest_scale_milli{}; ///< the most the places grow, in thousandths
+    DesignScreen tablet{};     ///< a finger on a tablet
+    DesignScreen phone{};      ///< a finger on a phone
+    DesignScreen pad{};        ///< the pad HUD (HudState::pad.hud), on either device
+};
+
+/// What one game changes of the controls. The caller owns it and gives it to Viewport::profile
+/// and HudState::profile; the default values are default_profile's.
+struct HudProfile {
+    /// The item each ring slot holds, clockwise from the top.
+    std::array<RadialItem, radial_slot_count> ring_slots{
+        RadialItem::move,
+        RadialItem::patrol,
+        RadialItem::attack,
+        RadialItem::blast,
+        RadialItem::capture,
+        RadialItem::stop,
+        RadialItem::info,
+        RadialItem::type,
+        RadialItem::reclaim,
+        RadialItem::repair,
+        RadialItem::unload,
+        RadialItem::guard,
+    };
+    std::span<const LabelOverride> labels{}; ///< the first row naming a control gives its label
+    /// The orders the first rail slots are labelled with, by slot; a slot past the list shows
+    /// HudState::rail's.
+    std::span<const Order> phone_orders{};
+    RingArea ring_area{RingArea::battlefield}; ///< where the order ring may open
+    const DesignTable* design{};               ///< fixed places; null for the computed layouts
+};
+
+inline constexpr HudProfile default_profile{};
 
 /// The most controls a frame lays out: the tablet's with FORCE, a sheet, the radial, the build
 /// ring and the group ring at once.
@@ -599,8 +673,9 @@ struct HudState {
     bool force_touch{}; ///< a finger holds the FORCE chip (the touch dispatcher writes it)
     /// An order is armed or a building waits to be placed: the pad's right button takes it back.
     bool armed_or_placing{};
-    bool right_click_interface{};        ///< the 3.1c right-click interface is chosen
-    Game game{Game::total_annihilation}; ///< which game's labels to draw (MONARCH for centre)
+    bool right_click_interface{}; ///< the 3.1c right-click interface is chosen
+    /// The labels the caller's game changes. Never null; it must outlive the state.
+    const HudProfile* profile{&default_profile};
 };
 
 /// What the controls cover, and where the placed regions go on a phone.
@@ -626,9 +701,9 @@ struct Frame {
     /// The battlefield less the controls: where the message log, the chat line, the kill board
     /// and the other battlefield overlays go while touch controls are on.
     Rect clear{};
-    /// Kingdoms: the grown side panel, still on the right. Empty for the default game.
+    /// A design table's side panel, grown, where the screen gives it. Empty without one.
     Rect side_panel{};
-    /// Kingdoms: the grown bottom bar. Empty for the default game. Not a control.
+    /// A design table's bottom bar, grown. Empty without one. Not a control.
     Rect bottom_bar{};
 };
 
@@ -638,7 +713,8 @@ struct Frame {
 /// @param viewport the canvas
 /// @return the slots that fit
 [[nodiscard]] uint8_t rail_capacity(const Viewport& viewport) noexcept;
-/// Lays out every control the state shows, for the device class and handedness.
+/// Lays out every control the state shows, for the device class and handedness: from the
+/// profile's design table when the viewport's profile has one, else the computed layouts.
 ///
 /// @param viewport the canvas
 /// @param state what the controls show (only the fields marked (layout) are read)
