@@ -234,6 +234,14 @@ class Overlay {
         bool pad{};   ///< a controller has sent input
     } devices{};
 
+    /// The graphics packs installed for the game, which the host lists each
+    /// time Settings opens. Graphics shows a switch for each.
+    struct GraphicsPacks {
+        void* context{}; ///< given back to list
+        /// Returns the packs installed for the game in play. Null lists none.
+        std::vector<engine_settings::GraphicsPackRow> (*list)(void* context){};
+    } graphics_packs{};
+
     /// Opens Settings from the application shortcut when no dialog is open.
     bool open_settings();
     /// Shows a menu notice. The id must live as long as this menu.

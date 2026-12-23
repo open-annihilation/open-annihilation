@@ -12,9 +12,12 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <functional>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace oa::ui::engine_settings {
 
@@ -995,7 +998,36 @@ EngineSettings read_settings(
     settings.repeat_delay_ms = access_number(values, key::access_repeat_delay, 0, 150, 1000, true);
     settings.repeat_rate = access_number(values, key::access_repeat_rate, 0, 2, 30, true);
     settings.drag_threshold = access_number(values, key::access_drag_threshold, 32, 32, 96, false);
+    // A pack is off only for a stored 0, or a number below it. The keys come
+    // in order, so the ids do.
+    for (auto pack = values.lower_bound(std::string{key::graphics_pack_prefix});
+         pack != values.end() && pack->first.starts_with(key::graphics_pack_prefix);
+         ++pack) {
+        const std::string_view id =
+            std::string_view{pack->first}.substr(key::graphics_pack_prefix.size());
+        const auto number = stored_number(values, pack->first);
+        if (!id.empty() && number && *number <= 0)
+            settings.graphics_packs_off.emplace_back(id);
+    }
     return settings;
+}
+
+bool graphics_pack_on(const EngineSettings& settings, std::string_view id) noexcept {
+    return !std::binary_search(
+        settings.graphics_packs_off.begin(), settings.graphics_packs_off.end(), id, std::less<>{}
+    );
+}
+
+void set_graphics_pack(EngineSettings& settings, std::string_view id, bool on) {
+    if (id.empty())
+        return;
+    auto& off = settings.graphics_packs_off;
+    const auto place = std::lower_bound(off.begin(), off.end(), id, std::less<>{});
+    const bool listed = place != off.end() && *place == id;
+    if (on && listed)
+        off.erase(place);
+    else if (!on && !listed)
+        off.emplace(place, id);
 }
 
 void write_settings(
@@ -1885,6 +1917,29 @@ void write_settings(
         defaults.replays_keep,
         restored
     );
+    // Each graphics pack whose switch moved, in either list. A pack is on by
+    // default, so Restore defaults erases the key of every pack that is on.
+    {
+        std::vector<std::string> packs;
+        std::set_union(
+            opened.graphics_packs_off.begin(),
+            opened.graphics_packs_off.end(),
+            chosen.graphics_packs_off.begin(),
+            chosen.graphics_packs_off.end(),
+            std::back_inserter(packs)
+        );
+        for (const std::string& id : packs) {
+            const bool on = graphics_pack_on(chosen, id);
+            store(
+                values,
+                std::string{key::graphics_pack_prefix} + id,
+                switch_text(on),
+                on != graphics_pack_on(opened, id),
+                on == graphics_pack_on(defaults, id),
+                restored
+            );
+        }
+    }
     // Restore defaults keeps the overrides: Restore profile values clears them.
     if (!profile_id.empty() && chosen.hack_overrides != opened.hack_overrides) {
         if (chosen.hack_overrides.empty())

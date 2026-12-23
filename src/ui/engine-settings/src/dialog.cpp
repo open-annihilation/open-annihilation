@@ -253,7 +253,10 @@ RowContext row_context(const Dialog& dialog) noexcept {
         dialog.library_link && dialog.kind == DialogKind::engine,
         dialog.file_type_switches,
         !dialog.played_mod.empty(),
-        dialog.game_controls
+        dialog.game_controls,
+        dialog.kind == DialogKind::engine
+            ? std::min(dialog.graphics_packs.size(), most_graphics_pack_rows)
+            : std::size_t{0}
     };
 }
 
@@ -748,6 +751,7 @@ Rows place_rows(
     shown.game_controls = context.game_controls;
     if (context.played_mod)
         shown.played_mod = "mod";
+    shown.graphics_packs.resize(std::min(context.graphics_packs, most_graphics_pack_rows));
     Rows placed = place_section(shown, page, locks, section, &estimated_width);
     scroll_rows(placed, scroll);
     return placed;
@@ -2209,6 +2213,13 @@ DialogAction restore_defaults(Dialog& dialog) {
     restored.hack_overrides = before.hack_overrides;
     restored.picked_mod_folder = before.picked_mod_folder;
     restored.mod_folder = before.mod_folder;
+    // Only the graphics packs the dialog lists a switch for go back on:
+    // another game's pack keeps its switch.
+    restored.graphics_packs_off = before.graphics_packs_off;
+    for (std::size_t pack = 0;
+         pack < std::min(dialog.graphics_packs.size(), most_graphics_pack_rows);
+         ++pack)
+        set_graphics_pack(restored, dialog.graphics_packs[pack].id, true);
     // The backups switch changes only where the dialog lists it.
     if (!dialog.game_files)
         restored.game_files_backed_up = before.game_files_backed_up;

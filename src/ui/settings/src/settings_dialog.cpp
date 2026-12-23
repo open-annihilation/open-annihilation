@@ -112,7 +112,8 @@ void SettingsDialog::open(
     const OpenRequest& request,
     const SwitchHooks& hooks,
     const engine_settings::GameState& game,
-    const Overlay::Devices& devices
+    const Overlay::Devices& devices,
+    const Overlay::GraphicsPacks& packs
 ) {
     profile_ = request.profile ? *request.profile : std::filesystem::path{};
     command_ = none;
@@ -145,6 +146,9 @@ void SettingsDialog::open(
     // key layout card must not say the layout applies to it.
     dialog_.kingdoms_key_bindings = true;
     dialog_.library_link = hooks.read_packages != nullptr;
+    // Graphics' switches: the packs installed for the game, listed now.
+    if (packs.list != nullptr)
+        dialog_.graphics_packs = packs.list(packs.context);
     if (request.files != nullptr)
         dialog_.user_folder = oa::platform::path_to_utf8(*request.files / "Kingdoms");
     if (!window.offered.empty())

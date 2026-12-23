@@ -5325,6 +5325,14 @@
 	it=PACCHETTO GRAFICO INSTALLATO;
 	}
 
+[GRAPHICS PACKS]
+	{
+	de=GRAFIKPAKETE;
+	fr=PACKS GRAPHIQUES;
+	es=PAQUETES GRÁFICOS;
+	it=PACCHETTI GRAFICI;
+	}
+
 [GRAPHICS PACK NOT INSTALLED]
 	{
 	de=GRAFIKPAKET NICHT INSTALLIERT;
@@ -14603,6 +14611,14 @@
 	fr=Vérification de version;
 	es=Comprobación de versión;
 	it=Controllo versione;
+	}
+
+[Version {version}]
+	{
+	de=Version {version};
+	fr=Version {version};
+	es=Versión {version};
+	it=Versione {version};
 	}
 
 [Version {version} available · {size} to download]

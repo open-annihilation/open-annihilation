@@ -605,7 +605,8 @@ bool Overlay::handle(Action action) {
             request_,
             hooks,
             game,
-            devices
+            devices,
+            graphics_packs
         );
         settings_open_ = true;
         place_settings();

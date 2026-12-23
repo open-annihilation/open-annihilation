@@ -102,6 +102,18 @@ if(BUILD_TESTING AND OA_SELF_CHECKS AND IS_DIRECTORY "${OA_GAME_DIR}")
       "${PROJECT_SOURCE_DIR}/src/formats/graphics-pack/examples/example-units")
   set_tests_properties(app-pack-surfaces PROPERTIES TIMEOUT 300
     ENVIRONMENT "SDL_AUDIO_DRIVER=dummy;SDL_VIDEO_DRIVER=dummy")
+  # The running game with the example pack and Settings worked by keys in a
+  # match: the pack's row turns it off and on, the frame after OK draws the
+  # game's own model or the pack's, and a second start finds the pack off;
+  # in Full 3D and in Software, side by side.
+  add_executable(oa-app-graphics-pack-switch-test graphics_pack_switch_test.cpp)
+  target_link_libraries(oa-app-graphics-pack-switch-test PRIVATE oa-test-support oa-options
+    oa-platform-shims)
+  add_test(NAME app-graphics-pack-switch
+    COMMAND oa-app-graphics-pack-switch-test "${OA_GAME_DIR}" $<TARGET_FILE:oa-game>
+      "${PROJECT_SOURCE_DIR}/src/formats/graphics-pack/examples/example-units")
+  set_tests_properties(app-graphics-pack-switch PROPERTIES TIMEOUT 300
+    ENVIRONMENT "SDL_AUDIO_DRIVER=dummy;SDL_VIDEO_DRIVER=dummy")
   # The running game with mods that carry graphics packs in sub-folders: a
   # pack and its shader drawn while its mod plays, none for another mod or
   # none, a pack that cannot be read passed over alone, and the key in

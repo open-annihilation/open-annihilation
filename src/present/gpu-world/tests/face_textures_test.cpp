@@ -1670,6 +1670,46 @@ void check_the_installed_packs() {
     OA_CHECK(notes.size() == 2 && notes[0].starts_with("graphics pack none: oagfx.yaml: "));
     OA_CHECK(notes.size() == 2 && notes[1].starts_with("graphics pack a-broken: oagfx.yaml: "));
 
+    // A pack the player turned off is left out before the lookup is made,
+    // so the other pack's model shows; with both off the mod's own does.
+    // A name that is no installed pack's changes nothing.
+    const auto drawn_without = [&](std::vector<std::string> off,
+                                   std::span<const fs::path> with = {}) {
+        const auto lookup = load_installed_replacements(graphics, "totala", nullptr, with, {}, off);
+        return lookup ? std::string(lookup->model("objects3d/lode.3do", {}).pack_id)
+                      : std::string("none");
+    };
+    OA_CHECK(drawn_without({}) == "one");
+    OA_CHECK(drawn_without({"one"}) == "two");
+    OA_CHECK(drawn_without({"two"}) == "one");
+    OA_CHECK(drawn_without({"one", "two"}) == "none");
+    OA_CHECK(drawn_without({"gone"}) == "one");
+    OA_CHECK(drawn_without({"one", "two"}, carried) == "carried");
+    // A pack a mod carries stays, also where its id is one that is off: it
+    // comes and goes with the mod.
+    OA_CHECK(drawn_without({"carried", "one", "two"}, carried) == "carried");
+    // The same for a picture the processor draws, which reads the models alone.
+    const auto processor_drawn_without = [&](std::vector<std::string> off,
+                                             std::span<const fs::path> with = {}) {
+        renderer::Capabilities claims;
+        claims.replacement_models = true;
+        const auto lookup =
+            load_installed_replacements(claims, graphics, "totala", nullptr, with, {}, off);
+        return lookup ? std::string(lookup->model("objects3d/lode.3do", {}).pack_id)
+                      : std::string("none");
+    };
+    OA_CHECK(processor_drawn_without({}) == "one");
+    OA_CHECK(processor_drawn_without({"one"}) == "two");
+    OA_CHECK(processor_drawn_without({"two"}) == "one");
+    OA_CHECK(processor_drawn_without({"one", "two"}) == "none");
+    OA_CHECK(processor_drawn_without({"carried", "one", "two"}, carried) == "carried");
+    // A pack that is off is not read, so it adds no note either.
+    notes.clear();
+    static_cast<void>(load_installed_replacements(
+        graphics, "totala", &notes, {}, {}, std::vector<std::string>{"a-broken"}
+    ));
+    OA_CHECK(notes.empty());
+
     // A shader package a mod carries is no graphics pack, and is still read.
     const std::vector<fs::path> shader{
         fs::path(OA_GRAPHICS_PACK_EXAMPLES) / "shaders" / "damage-flash"

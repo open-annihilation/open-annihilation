@@ -42,6 +42,9 @@ Runtime::Runtime() : skirmish_rules(skirmish_settings()) {
         return icon ? decltype(oa::ui::kit::Canvas::icon){icon->width, icon->height, icon->pixels}
                     : decltype(oa::ui::kit::Canvas::icon){};
     };
+    // Settings' Graphics page lists a switch for each pack installed for
+    // this game, read when the dialog opens.
+    overlay.graphics_packs = {this, &runtime_calls::installed_graphics_packs};
 }
 
 Runtime::~Runtime() {

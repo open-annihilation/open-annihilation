@@ -45,6 +45,9 @@ static_assert(std::is_nothrow_move_constructible_v<MatchFeatureDraw>);
 struct UnitDrawState {
     uint32_t instance_generation{}; // the slot's SlotRuntime::instance_generation
     oa::present::model::ModelState state{};
+    // The state's pictures are of a model an installed graphics pack gives
+    // the unit, not of its own.
+    bool of_pack_model{};
 };
 
 // The slot list grows by moving its states, for the same reason.

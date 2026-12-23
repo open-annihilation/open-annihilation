@@ -524,6 +524,9 @@ struct MatchModel {
     /// The picture the processor keeps of it so drawn. It goes with `state`,
     /// back to the match's spare ones (Setup::pack_spare).
     std::unique_ptr<PackPicture> pack{};
+    /// The last frame drew it from a pack's model, so the game's own picture
+    /// of it was counted as drawn and was not.
+    bool own_picture_skipped{};
 
     /// Resolves the script's piece numbers and the owning model's local links.
     sim::script::calls::PieceTable table() {

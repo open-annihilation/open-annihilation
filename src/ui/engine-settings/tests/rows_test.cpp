@@ -34,8 +34,10 @@
 #include <cstdint>
 #include <iostream>
 #include <set>
+#include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -71,7 +73,7 @@ struct Expected {
 // choices are those of a dialog of the engine's settings opened over the
 // defaults: Language offers System default and the built-in languages.
 // clang-format off
-constexpr std::array<Expected, 158> kExpected{{
+constexpr std::array<Expected, 175> kExpected{{
     {Setting::path_search, RowKind::slider, "Pathfinding cycles", 1, 1, 8, 0, 0, false, Lock::in_game, &Locks::path_search},
     {Setting::wheel_zoom, RowKind::toggle, "Mouse wheel zoom", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::max_zoom_out, RowKind::choice, "Maximum zoom out", 1, 1, 7, 200, 0, false, Lock::none, nullptr},
@@ -234,11 +236,28 @@ constexpr std::array<Expected, 158> kExpected{{
     {Setting::music_enabled, RowKind::toggle, "Play music", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::unit_speech, RowKind::toggle, "Unit speech", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::left_click_orders, RowKind::toggle, "Left-click orders", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::graphics_packs_heading, RowKind::heading, "GRAPHICS PACKS", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::graphics_pack_1, RowKind::toggle, "", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::graphics_pack_2, RowKind::toggle, "", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::graphics_pack_3, RowKind::toggle, "", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::graphics_pack_4, RowKind::toggle, "", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::graphics_pack_5, RowKind::toggle, "", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::graphics_pack_6, RowKind::toggle, "", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::graphics_pack_7, RowKind::toggle, "", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::graphics_pack_8, RowKind::toggle, "", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::graphics_pack_9, RowKind::toggle, "", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::graphics_pack_10, RowKind::toggle, "", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::graphics_pack_11, RowKind::toggle, "", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::graphics_pack_12, RowKind::toggle, "", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::graphics_pack_13, RowKind::toggle, "", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::graphics_pack_14, RowKind::toggle, "", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::graphics_pack_15, RowKind::toggle, "", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::graphics_pack_16, RowKind::toggle, "", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
 }};
 // clang-format on
 
 static_assert(
-    kExpected.size() == static_cast<std::size_t>(Setting::left_click_orders) + 1,
+    kExpected.size() == static_cast<std::size_t>(Setting::graphics_pack_16) + 1,
     "every setting has its row"
 );
 
@@ -1192,6 +1211,233 @@ void the_graphics_card_row_names_the_card_the_window_is_drawn_on() {
 
 } // namespace
 
+/// Returns Graphics opened over settings, with the host's packs listed.
+///
+/// @param packs the packs installed for the game in play
+/// @param current the settings in effect
+/// @param locks what cannot be changed now
+/// @return the dialog
+settings::Dialog graphics_with_packs(
+    std::vector<settings::GraphicsPackRow> packs,
+    const settings::EngineSettings& current = {},
+    const Locks& locks = {}
+) {
+    settings::Dialog dialog;
+    settings::open_dialog(dialog, current, {}, locks, "v0.8.0", settings::Page::graphics);
+    dialog.graphics_packs = std::move(packs);
+    return dialog;
+}
+
+/// Returns the settings Graphics shows in a dialog, top to bottom.
+std::span<const Setting> graphics_rows(const settings::Dialog& dialog) {
+    return geometry::section_settings(
+        settings::Page::graphics, nullptr, geometry::row_context(dialog)
+    );
+}
+
+/// Tells whether any part the dialog draws shows a text, at every offset
+/// its open section scrolls to.
+bool shows_anywhere(settings::Dialog dialog, std::string_view text) {
+    static_cast<void>(settings::dialog_key(dialog, settings::DialogKey::home));
+    for (int32_t page = 0; page < 64; ++page) {
+        for (const settings::LayoutPart& part : settings::dialog_layout(dialog))
+            if (part.text == text)
+                return true;
+        const int32_t before = dialog.scroll[static_cast<std::size_t>(settings::Page::graphics)];
+        static_cast<void>(settings::dialog_key(dialog, settings::DialogKey::page_down));
+        if (dialog.scroll[static_cast<std::size_t>(settings::Page::graphics)] == before)
+            break;
+    }
+    return false;
+}
+
+/// Presses Space on a row of the open section.
+settings::DialogAction space_on(settings::Dialog& dialog, std::size_t row) {
+    dialog.focused = settings::first_row_control + static_cast<int32_t>(row);
+    dialog.focus_shown = true;
+    return settings::dialog_key(dialog, settings::DialogKey::space);
+}
+
+/// With no pack for the game in play Graphics ends at its own rows and
+/// shows no heading; with packs it lists the heading and a switch for each,
+/// named by the pack and its version, On until the player turns it off.
+void graphics_lists_a_switch_for_each_installed_pack() {
+    const std::size_t own = settings::page_settings(settings::Page::graphics).size();
+    OA_CHECK(own == 30);
+
+    // No pack, as when the only pack installed is for the other game: the
+    // host lists none.
+    const settings::Dialog none = graphics_with_packs({});
+    OA_CHECK(graphics_rows(none).size() == own);
+    OA_CHECK(graphics_rows(none).back() == Setting::naval_reflections);
+    OA_CHECK(!shows_anywhere(none, "GRAPHICS PACKS"));
+    OA_CHECK(shows_anywhere(none, "WATER"));
+
+    settings::Dialog dialog = graphics_with_packs({
+        {"units", "Better units", "1.2.3"},
+        {"plain", "", ""},
+    });
+    const auto rows = graphics_rows(dialog);
+    OA_CHECK(rows.size() == own + 3);
+    if (rows.size() != own + 3)
+        return;
+    OA_CHECK(rows[own - 1] == Setting::naval_reflections);
+    OA_CHECK(rows[own] == Setting::graphics_packs_heading);
+    OA_CHECK(rows[own + 1] == Setting::graphics_pack_1);
+    OA_CHECK(rows[own + 2] == Setting::graphics_pack_2);
+    OA_CHECK(shows_anywhere(dialog, "GRAPHICS PACKS"));
+    OA_CHECK(shows_anywhere(dialog, "Better units"));
+    OA_CHECK(shows_anywhere(dialog, "Version 1.2.3"));
+    // A pack with no name is named by its id, and one with no version has
+    // no line under it.
+    OA_CHECK(shows_anywhere(dialog, "plain"));
+    const kit::RowView first =
+        kit::view_of(geometry::row_spec(Setting::graphics_pack_1), model_of(dialog), {});
+    OA_CHECK(first.kind == RowKind::toggle && first.on && first.label == "Better units");
+    OA_CHECK(first.hints == std::vector<std::string>{"Version 1.2.3"});
+    const kit::RowView second =
+        kit::view_of(geometry::row_spec(Setting::graphics_pack_2), model_of(dialog), {});
+    OA_CHECK(second.on && second.label == "plain" && second.hints.empty());
+
+    // Every control of the page with the packs is named once, the switches
+    // by their rows.
+    check_list(dialog, "Graphics with two packs");
+    static_cast<void>(settings::dialog_key(dialog, settings::DialogKey::end));
+    check_list(dialog, "Graphics with two packs, at its end");
+    const kit::DisplayList list = geometry::dialog_list(dialog, nullptr);
+    const kit::Control* pack_switch =
+        kit::control_of(list, settings::first_row_control + static_cast<int32_t>(own + 1));
+    OA_CHECK(pack_switch != nullptr && pack_switch->name == "settings.graphics-pack-1");
+
+    // Space turns the first pack off, and only it.
+    OA_CHECK(settings::changed_settings_count(dialog) == 0);
+    OA_CHECK(space_on(dialog, own + 1) == settings::DialogAction::changed);
+    OA_CHECK(!settings::graphics_pack_on(dialog.chosen, "units"));
+    OA_CHECK(settings::graphics_pack_on(dialog.chosen, "plain"));
+    OA_CHECK(dialog.chosen.graphics_packs_off == std::vector<std::string>{"units"});
+    OA_CHECK(settings::changed_settings_count(dialog) == 1);
+    OA_CHECK(!kit::view_of(geometry::row_spec(Setting::graphics_pack_1), model_of(dialog), {}).on);
+    // OK stores 0 under the pack's key, and nothing for the pack left on.
+    oa::platform::preferences::Values values;
+    settings::write_settings(
+        values, dialog.opened, dialog.chosen, dialog.defaults, dialog.restored
+    );
+    OA_CHECK(values.size() == 1 && values["open-annihilation.graphics-pack.units"] == "0");
+    // The heading takes no press.
+    OA_CHECK(space_on(dialog, own) != settings::DialogAction::changed);
+    OA_CHECK(dialog.chosen.graphics_packs_off == std::vector<std::string>{"units"});
+
+    // A press on the switch where it is drawn turns the pack on again.
+    static_cast<void>(settings::dialog_key(dialog, settings::DialogKey::end));
+    const geometry::Row row = geometry::open_rows(dialog).rows.rows[own + 1];
+    OA_CHECK(row.setting == Setting::graphics_pack_1 && row.lock == Lock::none);
+    const int32_t x = row.control_area.x + row.control_area.width - 3;
+    const int32_t y = row.control_area.y + row.control_area.height / 2;
+    static_cast<void>(settings::dialog_pointer_move(dialog, x, y));
+    static_cast<void>(settings::dialog_pointer_down(dialog, x, y));
+    OA_CHECK(settings::dialog_pointer_up(dialog, x, y) == settings::DialogAction::changed);
+    OA_CHECK(dialog.chosen.graphics_packs_off.empty());
+    OA_CHECK(settings::changed_settings_count(dialog) == 0);
+
+    // Cancel leaves the packs as the dialog opened with them.
+    OA_CHECK(space_on(dialog, own + 2) == settings::DialogAction::changed);
+    OA_CHECK(dialog.chosen.graphics_packs_off == std::vector<std::string>{"plain"});
+    OA_CHECK(
+        settings::dialog_key(dialog, settings::DialogKey::escape) ==
+        settings::DialogAction::cancelled
+    );
+    OA_CHECK(dialog.chosen.graphics_packs_off.empty());
+}
+
+/// The switches work whatever draws the battle, and during one: no renderer
+/// and no game in progress locks them.
+void pack_switches_work_in_every_renderer() {
+    const std::size_t own = settings::page_settings(settings::Page::graphics).size();
+    const Locks in_game = settings::settings_locks(settings::GameState{true, false, false, false});
+    for (const settings::Renderer renderer :
+         {settings::Renderer::software,
+          settings::Renderer::hardware_2d,
+          settings::Renderer::legacy_3d,
+          settings::Renderer::full_3d}) {
+        for (const Locks& locks : {Locks{}, in_game}) {
+            settings::EngineSettings current{};
+            current.set_renderer(renderer);
+            settings::Dialog dialog =
+                graphics_with_packs({{"units", "Better units", "1.2.3"}}, current, locks);
+            OA_CHECK(dialog.chosen.renderer == renderer);
+            const auto rows = graphics_rows(dialog);
+            OA_CHECK(rows.size() == own + 2 && rows.back() == Setting::graphics_pack_1);
+            static_cast<void>(settings::dialog_key(dialog, settings::DialogKey::end));
+            const geometry::Rows placed = geometry::open_rows(dialog).rows;
+            OA_CHECK(placed.rows.size() == own + 2);
+            if (placed.rows.size() != own + 2)
+                continue;
+            OA_CHECK(placed.rows[own].setting == Setting::graphics_packs_heading);
+            OA_CHECK(placed.rows[own + 1].setting == Setting::graphics_pack_1);
+            OA_CHECK(placed.rows[own + 1].lock == Lock::none);
+            OA_CHECK(space_on(dialog, own + 1) == settings::DialogAction::changed);
+            OA_CHECK(dialog.chosen.graphics_packs_off == std::vector<std::string>{"units"});
+            OA_CHECK(dialog.chosen.renderer == renderer);
+            OA_CHECK(space_on(dialog, own + 1) == settings::DialogAction::changed);
+            OA_CHECK(dialog.chosen.graphics_packs_off.empty());
+        }
+    }
+}
+
+/// Restore defaults turns the listed packs on and leaves another game's
+/// pack, which has no row here, as it was; Graphics lists at most
+/// most_graphics_pack_rows switches; a mod's options list none.
+void restore_defaults_turns_the_listed_packs_on() {
+    const std::size_t own = settings::page_settings(settings::Page::graphics).size();
+    settings::EngineSettings current{};
+    current.graphics_packs_off = {"other-game", "units"};
+    settings::Dialog dialog = graphics_with_packs(
+        {{"units", "Better units", "1.2.3"}, {"water", "Water", "2.0"}}, current
+    );
+    OA_CHECK(!kit::view_of(geometry::row_spec(Setting::graphics_pack_1), model_of(dialog), {}).on);
+    OA_CHECK(kit::view_of(geometry::row_spec(Setting::graphics_pack_2), model_of(dialog), {}).on);
+    OA_CHECK(space_on(dialog, own + 2) == settings::DialogAction::changed);
+    OA_CHECK(
+        dialog.chosen.graphics_packs_off ==
+        (std::vector<std::string>{"other-game", "units", "water"})
+    );
+    dialog.focused = settings::restore_control;
+    dialog.focus_shown = true;
+    OA_CHECK(
+        settings::dialog_key(dialog, settings::DialogKey::space) == settings::DialogAction::changed
+    );
+    OA_CHECK(dialog.restored);
+    OA_CHECK(dialog.chosen.graphics_packs_off == std::vector<std::string>{"other-game"});
+    // OK then erases the key of the pack that went back on, and keeps the
+    // other game's.
+    oa::platform::preferences::Values values{
+        {"open-annihilation.graphics-pack.other-game", "0"},
+        {"open-annihilation.graphics-pack.units", "0"},
+    };
+    settings::write_settings(
+        values, dialog.opened, dialog.chosen, dialog.defaults, dialog.restored
+    );
+    OA_CHECK(values.contains("open-annihilation.graphics-pack.other-game"));
+    OA_CHECK(!values.contains("open-annihilation.graphics-pack.units"));
+    OA_CHECK(!values.contains("open-annihilation.graphics-pack.water"));
+
+    // Twenty packs: the heading and the first sixteen.
+    std::vector<settings::GraphicsPackRow> many;
+    for (int32_t pack = 0; pack < 20; ++pack)
+        many.push_back({"pack-" + std::to_string(pack), "Pack " + std::to_string(pack), "1.0"});
+    const settings::Dialog crowded = graphics_with_packs(many);
+    OA_CHECK(settings::most_graphics_pack_rows == 16);
+    OA_CHECK(graphics_rows(crowded).size() == own + 1 + 16);
+    OA_CHECK(graphics_rows(crowded).back() == Setting::graphics_pack_16);
+    OA_CHECK(shows_anywhere(crowded, "Pack 15") && !shows_anywhere(crowded, "Pack 16"));
+
+    // A mod's options have no Graphics section and list no pack.
+    settings::Dialog options;
+    settings::open_mod_options_dialog(options, {}, {}, {}, "v0.8.0", settings::Page::mod_keys);
+    options.graphics_packs = many;
+    OA_CHECK(geometry::row_context(options).graphics_packs == 0);
+}
+
 int main() {
     the_graphics_card_row_names_the_card_the_window_is_drawn_on();
     the_setups_switch_chooses_and_locks_as_the_row_does();
@@ -1208,5 +1454,8 @@ int main() {
     an_open_list_names_its_controls();
     tab_follows_the_dialogs_focus_order();
     updates_names_its_ways();
+    graphics_lists_a_switch_for_each_installed_pack();
+    pack_switches_work_in_every_renderer();
+    restore_defaults_turns_the_listed_packs_on();
     return oa::test::check_exit_status();
 }

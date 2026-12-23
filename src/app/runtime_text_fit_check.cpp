@@ -1914,6 +1914,9 @@ void Runtime::check_text_fit() {
             ident.made = true;
             offer.install_ids.push_back(std::move(ident));
             settings::set_downloads_offer(*dialog, offer);
+            // An installed graphics pack, so Graphics ends with the packs'
+            // heading and a switch under it.
+            dialog->graphics_packs = {{"example-units", "Example units", "1.0"}};
             walk_settings(*dialog, "settings");
             settings::Dialog& mod_dialog =
                 open_engine_settings_dialog(settings::DialogKind::mod_options);

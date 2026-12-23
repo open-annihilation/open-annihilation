@@ -79,6 +79,8 @@ the locks a running game puts on them (`settings_locks`).
 | | Coastal waves, locked as Water ripples is | 0–200%, steps of 10% | 30% | `open-annihilation.coastal-waves.intensity` |
 | | Underwater shimmer, locked as Water ripples is | 0–200%, steps of 10% | 100% | `open-annihilation.underwater-shimmer.intensity` |
 | | Naval reflections, locked as Water ripples is | 0–200%, steps of 10% | 100% | `open-annihilation.naval-reflections.intensity` |
+| | Graphics packs: the heading of the installed packs' switches, listed only while the host lists a pack (`Dialog::graphics_packs`) | | | |
+| | One switch for each graphics pack installed for the game in play, labelled with the pack's name over "Version" and its version; never locked, in every renderer and during a game ([Graphics packs](#graphics-packs)) | Off, On | On | `open-annihilation.graphics-pack.<id>`, the pack's id (`0` or `1`; absent is On) |
 | User Interface | Menu scaling | Sharp, Whole steps, Unfiltered | Sharp | `open-annihilation.menu-scaling` (`sharp`, `whole-steps` or `unfiltered`) |
 | | Window frame: whether a window shows its title bar and borders while a game is played; the game menu, a panel it opens and every other screen show them | Hidden in play, Always shown | Hidden in play | `open-annihilation.window-frame` (`hidden-in-play` or `always-shown`) |
 | | HUD scaling: whether a game's side column and bars grow with the window, up to twice the original game's size, or keep its size | Off, On | On | `open-annihilation.hud-scaling` |
@@ -1281,6 +1283,40 @@ while Developer Mode is on, Restore profile values, then the footer's
 buttons and the sections. Down from the list's last row reaches Show Active
 Only, and Down from there OK, under it.
 
+## Graphics packs
+
+Graphics ends with one switch for each graphics pack installed for the game
+in play, under the heading GRAPHICS PACKS. The host lists the packs after
+`open_dialog`, in `Dialog::graphics_packs` (`GraphicsPackRow`: the pack's
+id, name and version); `oa::app::graphics_pack_rows`
+(`oa/app/shell/graphics_packs.hpp`) reads them from the player's Graphics
+folder for both games. With none listed, Graphics shows neither the
+heading nor a row, and its other rows keep their places and their
+controls' numbers. A pack the mod being played carries is not listed.
+
+The rows are `Setting::graphics_pack_1` to `graphics_pack_16`
+(`most_graphics_pack_rows`), each standing for the pack at its place in the
+list: `section_settings` cuts Graphics' rows to the packs listed
+(`RowContext::graphics_packs`). A row's label is the pack's name, or its id
+where it has none, and its hint "Version {version}" where the pack gives
+one. Its control is named `settings.graphics-pack-<n>`, by the row and not
+by the pack.
+
+Only the player's choice is kept: `EngineSettings::graphics_packs_off`
+holds the ids of the packs that are off, in order, and a pack it does not
+name is on (`graphics_pack_on`, `set_graphics_pack`). `read_settings` reads
+it from every `open-annihilation.graphics-pack.<id>` key that holds 0, and
+`write_settings` writes `0` or `1` for a pack whose switch moved. Restore
+defaults turns the listed packs on and leaves the others, another game's
+among them, as they were; OK then erases the key of each pack that went
+back on. No renderer and no game in progress locks a row. The host puts
+the choice in effect (`oa::app::set_graphics_packs_off`), and the picture's
+binding leaves the packs that are off out of the next frame. Total
+Annihilation's host does so in the shared settings step
+(`EngineServices::apply_graphics_packs`) and binds again there
+(`rebind_live_picture_replacements`), since its default view binds only
+after a frame is built. Kingdoms' host does so as Settings closes with OK.
+
 ## Mod options
 
 A mod whose profile turns ui.options-dialog on has its own options, which
@@ -1475,6 +1511,29 @@ list where the layout has it, and Tab stopping only on the list's
 focusable, enabled controls, each once; and
 Developer with every hack open, an open drop-down's items, and the Tab
 orders of Controls, Graphics and Developer with an area open as literals.
+It holds Graphics' pack switches too: no heading and no row with no pack
+listed, the heading and a switch for each pack with its name and its
+version, a pack without a name shown by its id, Space and a press where
+the switch is drawn, the 0 OK stores, Cancel, the switches unlocked in
+each of the four renderers and under a game's locks, Restore defaults
+turning the listed packs on and keeping another game's pack off, twenty
+packs listed as sixteen, and none in a mod's options.
+
+Two checks work the switches in the running games, by input events alone.
+`app-graphics-pack-switch` starts Total Annihilation twice in one folder
+with the example pack (`src/formats/graphics-pack/examples/example-units`):
+in a match drawn by Full 3D, and again in Software, it opens Settings with
+its shortcut, reaches the pack's row with Tab and the arrows, turns the pack
+off, on and off again, and requires the commander drawn from the game's own
+model, or from the pack's, in the frame after each OK (in Software, off is
+exactly the frame drawn before the pack was installed); the second start
+finds the pack off. `native-kingdoms-graphics-packs`
+(`src/kingdoms/app/tests/check_native_settings.py`) opens Settings over a
+Kingdoms battle: no heading without a pack for Kingdoms and a row for each
+that is. In each renderer it then loads a saved battle with a lodestone
+that a pack gives a model: off and OK stores `0` and the lodestone is the one
+drawn with no pack, which the next start keeps; on and OK stores `1` and
+brings the pack's model back.
 
 `ui-engine-settings-downloads` holds the Downloads section: its place before
 Developer for every combination of Touch, Controller and Game files, its
@@ -1735,6 +1794,10 @@ dialog's own; listing them to automation, with
 `oa.` before each and the parts of a switch, a strip, an open drop-down and
 Your files' buttons, is U11's, which also gives a drop-down's items ids of
 their own in place of their numbers.
+
+Graphics lists a switch for the first 16 graphics packs installed for the
+game in play (`most_graphics_pack_rows`). A pack after those has no row
+and keeps the choice the preferences hold for it.
 
 The practice pad answers keys only where the host hands them over
 (`dialog_practice_key`, `dialog_practice_tick`); the OA layer's settings

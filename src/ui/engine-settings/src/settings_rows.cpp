@@ -46,7 +46,7 @@ using Stepper = kit::Stepper<SettingsModel>;
 using Hint = std::array<std::string_view, 2>;
 
 /// The number of settings: Setting's enumerators.
-constexpr std::size_t kSettingCount = static_cast<std::size_t>(Setting::left_click_orders) + 1;
+constexpr std::size_t kSettingCount = static_cast<std::size_t>(Setting::graphics_pack_16) + 1;
 
 // ---------------------------------------------------------------------------
 // The sections' rows.
@@ -139,6 +139,34 @@ constexpr std::array<Setting, 30> kGraphicsRows{
     Setting::heat_distortion,       Setting::water_heading,      Setting::water_ripples,
     Setting::coastal_waves,         Setting::underwater_shimmer, Setting::naval_reflections,
 };
+/// Graphics while packs are installed for the game in play: its rows, then
+/// GRAPHICS PACKS and a switch for each pack. section_settings cuts it to
+/// the packs the dialog lists.
+constexpr auto kGraphicsWithPacks = [] {
+    constexpr std::array<Setting, most_graphics_pack_rows> packs{
+        Setting::graphics_pack_1,
+        Setting::graphics_pack_2,
+        Setting::graphics_pack_3,
+        Setting::graphics_pack_4,
+        Setting::graphics_pack_5,
+        Setting::graphics_pack_6,
+        Setting::graphics_pack_7,
+        Setting::graphics_pack_8,
+        Setting::graphics_pack_9,
+        Setting::graphics_pack_10,
+        Setting::graphics_pack_11,
+        Setting::graphics_pack_12,
+        Setting::graphics_pack_13,
+        Setting::graphics_pack_14,
+        Setting::graphics_pack_15,
+        Setting::graphics_pack_16,
+    };
+    std::array<Setting, kGraphicsRows.size() + 1 + packs.size()> rows{};
+    auto at = std::copy(kGraphicsRows.begin(), kGraphicsRows.end(), rows.begin());
+    *at++ = Setting::graphics_packs_heading;
+    std::copy(packs.begin(), packs.end(), at);
+    return rows;
+}();
 /// User Interface's rows: how the menus scale, the window's frame, the
 /// HUD's scaling, the size Open Annihilation's own screens are drawn at and
 /// the size class their windows take, putting moved windows back, whether
@@ -3046,6 +3074,93 @@ std::string enhanced_mode_hint(const SettingsModel&, std::size_t line) {
     return filled(enhanced_mode_hint_text, {{"revision", "1"}});
 }
 
+// Graphics packs: one switch for each pack the dialog lists.
+
+/// Each pack row's id, in the rows' order.
+constexpr std::array<std::string_view, most_graphics_pack_rows> kGraphicsPackIds{
+    "graphics-pack-1",
+    "graphics-pack-2",
+    "graphics-pack-3",
+    "graphics-pack-4",
+    "graphics-pack-5",
+    "graphics-pack-6",
+    "graphics-pack-7",
+    "graphics-pack-8",
+    "graphics-pack-9",
+    "graphics-pack-10",
+    "graphics-pack-11",
+    "graphics-pack-12",
+    "graphics-pack-13",
+    "graphics-pack-14",
+    "graphics-pack-15",
+    "graphics-pack-16",
+};
+
+/// A pack row's hint: the pack's version in place of {version}.
+constexpr std::string_view graphics_pack_version_text = "Version {version}";
+
+/// Returns the pack a row stands for: the dialog's, in its order.
+///
+/// @param model the model
+/// @param row the row among the pack rows, from 0
+/// @return the pack; null for a row past the dialog's packs, and with no dialog
+const GraphicsPackRow* graphics_pack_at(const SettingsModel& model, std::size_t row) {
+    if (model.dialog == nullptr || row >= model.dialog->graphics_packs.size())
+        return nullptr;
+    return &model.dialog->graphics_packs[row];
+}
+
+/// Tells whether a row's pack is on. A row with no pack reads On, the default.
+template <std::size_t Row>
+bool graphics_pack_row_on(const SettingsModel& model) {
+    const GraphicsPackRow* pack = graphics_pack_at(model, Row);
+    return pack == nullptr || graphics_pack_on(*model.settings, pack->id);
+}
+
+/// Turns a row's pack on or off. A row with no pack changes nothing.
+template <std::size_t Row>
+void set_graphics_pack_row(SettingsModel& model, bool on) {
+    if (const GraphicsPackRow* pack = graphics_pack_at(model, Row))
+        set_graphics_pack(*model.settings, pack->id, on);
+}
+
+/// Returns a row's label: the pack's name as its author wrote it, or its id
+/// where it has none.
+template <std::size_t Row>
+std::string graphics_pack_label(const SettingsModel& model) {
+    const GraphicsPackRow* pack = graphics_pack_at(model, Row);
+    if (pack == nullptr)
+        return {};
+    return pack->name.empty() ? pack->id : pack->name;
+}
+
+/// Returns a row's hint: the pack's version.
+template <std::size_t Row>
+std::string graphics_pack_hint(const SettingsModel& model, std::size_t line) {
+    const GraphicsPackRow* pack = graphics_pack_at(model, Row);
+    if (line != 0 || pack == nullptr)
+        return {};
+    return filled(graphics_pack_version_text, {{"version", pack->version}});
+}
+
+/// Returns how many hint lines a row has: one where the pack gives a version.
+template <std::size_t Row>
+std::size_t graphics_pack_hint_lines(const SettingsModel& model) {
+    const GraphicsPackRow* pack = graphics_pack_at(model, Row);
+    return pack != nullptr && !pack->version.empty() ? 1 : 0;
+}
+
+/// One pack's switch, read from and set in the settings' list of packs
+/// that are off.
+template <std::size_t Row>
+constexpr Spec graphics_pack_row() noexcept {
+    Spec spec = kit::toggle<SettingsModel>(
+        kGraphicsPackIds[Row], {}, &graphics_pack_row_on<Row>, &set_graphics_pack_row<Row>
+    );
+    spec.label_text = &graphics_pack_label<Row>;
+    return changing(spec, &graphics_pack_hint<Row>, &graphics_pack_hint_lines<Row>);
+}
+
 // clang-format off
 /// Every setting's row, in Setting's order.
 constexpr std::array<SettingRow, kSettingCount> kDeclared{{
@@ -3663,6 +3778,24 @@ constexpr std::array<SettingRow, kSettingCount> kDeclared{{
     {.setting = S::left_click_orders,
      .spec = engine_switch<&E::left_click_orders>(
          "left-click-orders", "Left-click orders", {"Turn off to give orders with a right-click.", {}})},
+    {.setting = S::graphics_packs_heading,
+     .spec = kit::heading<SettingsModel>("graphics-packs", "GRAPHICS PACKS")},
+    {.setting = S::graphics_pack_1, .spec = graphics_pack_row<0>()},
+    {.setting = S::graphics_pack_2, .spec = graphics_pack_row<1>()},
+    {.setting = S::graphics_pack_3, .spec = graphics_pack_row<2>()},
+    {.setting = S::graphics_pack_4, .spec = graphics_pack_row<3>()},
+    {.setting = S::graphics_pack_5, .spec = graphics_pack_row<4>()},
+    {.setting = S::graphics_pack_6, .spec = graphics_pack_row<5>()},
+    {.setting = S::graphics_pack_7, .spec = graphics_pack_row<6>()},
+    {.setting = S::graphics_pack_8, .spec = graphics_pack_row<7>()},
+    {.setting = S::graphics_pack_9, .spec = graphics_pack_row<8>()},
+    {.setting = S::graphics_pack_10, .spec = graphics_pack_row<9>()},
+    {.setting = S::graphics_pack_11, .spec = graphics_pack_row<10>()},
+    {.setting = S::graphics_pack_12, .spec = graphics_pack_row<11>()},
+    {.setting = S::graphics_pack_13, .spec = graphics_pack_row<12>()},
+    {.setting = S::graphics_pack_14, .spec = graphics_pack_row<13>()},
+    {.setting = S::graphics_pack_15, .spec = graphics_pack_row<14>()},
+    {.setting = S::graphics_pack_16, .spec = graphics_pack_row<15>()},
 }};
 // clang-format on
 
@@ -3827,6 +3960,23 @@ constexpr std::array<std::string_view, kSettingCount> kSettingNames{
     "music-enabled",
     "unit-speech",
     "left-click-orders",
+    "graphics-packs",
+    "graphics-pack-1",
+    "graphics-pack-2",
+    "graphics-pack-3",
+    "graphics-pack-4",
+    "graphics-pack-5",
+    "graphics-pack-6",
+    "graphics-pack-7",
+    "graphics-pack-8",
+    "graphics-pack-9",
+    "graphics-pack-10",
+    "graphics-pack-11",
+    "graphics-pack-12",
+    "graphics-pack-13",
+    "graphics-pack-14",
+    "graphics-pack-15",
+    "graphics-pack-16",
 };
 
 /// Tells whether every row stands at its setting's place and is named by
@@ -3903,6 +4053,7 @@ Dialog offering(
     dialog.steam_input = context.steam_input;
     dialog.steam_deck_panel_hz = context.steam_deck_panel_hz;
     dialog.file_type_switches = context.file_type_switches;
+    dialog.graphics_packs.resize(std::min(context.graphics_packs, most_graphics_pack_rows));
     return dialog;
 }
 
@@ -4113,6 +4264,12 @@ section_settings(Page page, const SectionHooks* section, const RowContext& conte
             return std::span<const Setting>(kControlsWithGameOptions);
         if (page == Page::controls && context.played_mod)
             return std::span<const Setting>(kControlsModRows);
+        if (page == Page::graphics && context.graphics_packs > 0)
+            return std::span<const Setting>(kGraphicsWithPacks)
+                .first(
+                    kGraphicsRows.size() + 1 +
+                    std::min(context.graphics_packs, most_graphics_pack_rows)
+                );
         return page_settings(page);
     }
     return section->settings(section->context, page);

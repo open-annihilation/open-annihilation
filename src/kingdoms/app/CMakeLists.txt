@@ -66,7 +66,7 @@ target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game oa-kingdoms-sim-b
   oa-app-automation-input oa-formats-json oa-base-threads oa-kingdoms-core-ui
   oa-kingdoms-ui-screens-multiplayer oa-kingdoms-ui-multiplayer oa-app-shell-user-folder
   oa-app-shell-web-address oa-app-shell-window-icon oa-platform-game-installs
-  oa-app-shell-settings-store
+  oa-app-shell-settings-store oa-app-shell-graphics-packs
   oa-kingdoms-ui-frontend oa-kingdoms-netgame-lobby oa-kingdoms-ui-text oa-formats-ota oa-formats-tnt oa::formats::tdf
   oa-kingdoms-ui-screens-loadsave
   oa-kingdoms-platform oa-kingdoms-data-campaign oa-kingdoms-data-languages
@@ -914,6 +914,17 @@ if(BUILD_TESTING)
       $<TARGET_FILE:oa-game>)
     if(TEST native-kingdoms-display)
       set_tests_properties(native-kingdoms-display PROPERTIES TIMEOUT 300 PROCESSORS 3)
+    endif()
+    # A switch for each installed graphics pack, worked in Settings over a
+    # battle in each renderer: no heading without a pack for Kingdoms, 0
+    # stored for a pack turned off, kept by the next start. The battle has a
+    # lodestone the pack gives a model of, which goes and comes as OK closes
+    # Settings.
+    oa_add_kingdoms_native_check(native-kingdoms-graphics-packs ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_settings.py"
+      $<TARGET_FILE:oa-game>)
+    if(TEST native-kingdoms-graphics-packs)
+      set_tests_properties(native-kingdoms-graphics-packs PROPERTIES TIMEOUT 300 PROCESSORS 3)
     endif()
     oa_add_kingdoms_native_check(native-kingdoms-card-battle ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_display.py" --card

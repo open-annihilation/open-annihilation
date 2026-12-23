@@ -457,7 +457,8 @@ std::unique_ptr<materials::Lookup> load_installed_replacements(
     std::string_view playing_id,
     std::vector<std::string>* notes,
     std::span<const std::filesystem::path> carried,
-    const std::filesystem::path& shaders
+    const std::filesystem::path& shaders,
+    std::span<const std::string> off
 ) {
     return load_installed_replacements(
         renderer::engine_session().claims(renderer::Path::live),
@@ -465,7 +466,8 @@ std::unique_ptr<materials::Lookup> load_installed_replacements(
         playing_id,
         notes,
         carried,
-        shaders
+        shaders,
+        off
     );
 }
 
@@ -475,7 +477,8 @@ std::unique_ptr<materials::Lookup> load_installed_replacements(
     std::string_view playing_id,
     std::vector<std::string>* notes,
     std::span<const std::filesystem::path> carried,
-    const std::filesystem::path& shaders
+    const std::filesystem::path& shaders,
+    std::span<const std::string> off
 ) {
     // A picture with programmable materials reads every part of a pack, and
     // so does one that draws the battlefield on the card, for the map's sun.
@@ -485,21 +488,22 @@ std::unique_ptr<materials::Lookup> load_installed_replacements(
         !replacements_apply(claims) && !claims.draws_on_card && models_apply(claims);
     if (!models_only && !sun_shadow_reads_pack(replacements_apply(claims), claims.uses_card))
         return nullptr;
+    // The mod's packs go first, so at equal priority the player's own win.
+    // A pack the player turned off leaves the list here, before any of its
+    // files is read; the mod's own are listed apart, so none of them does.
+    std::vector<materials::InstalledPack> packs =
+        materials::installed_packs({}, playing_id, carried);
+    for (materials::InstalledPack& pack : materials::installed_packs(graphics, playing_id))
+        if (std::find(off.begin(), off.end(), pack.id) == off.end())
+            packs.push_back(std::move(pack));
     if (models_only) {
         std::unique_ptr<materials::Lookup> models = materials::lookup_from_packs(
-            materials::installed_packs(graphics, playing_id, carried),
-            {},
-            playing_id,
-            notes,
-            materials::PackParts::models
+            std::move(packs), {}, playing_id, notes, materials::PackParts::models
         );
         if (!models || models->model_count() == 0)
             return nullptr;
         return models;
     }
-    // The mod's packs go first, so at equal priority the player's own win.
-    std::vector<materials::InstalledPack> packs =
-        materials::installed_packs(graphics, playing_id, carried);
     std::vector<std::filesystem::path> shader_folders;
     std::copy_if(
         carried.begin(),

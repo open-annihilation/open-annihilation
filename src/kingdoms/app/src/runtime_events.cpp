@@ -8,6 +8,8 @@
 #include "runtime_calls.hpp"
 #include "runtime_camera.hpp"
 
+#include "oa/app/shell/graphics_packs.hpp"
+
 namespace oa::kingdoms::app {
 
 namespace runtime_calls {
@@ -99,9 +101,10 @@ bool headless_event(
 void ready_battle_input(Runtime& runtime) {
     if (battle_camera_ready(*runtime.battle))
         return;
-    set_battle_camera(
-        *runtime.battle, read_camera_choices(runtime.preferences_file, runtime.user_folder)
-    );
+    const auto choices = read_camera_choices(runtime.preferences_file, runtime.user_folder);
+    // The graphics packs the player turned off stay out of this battle.
+    oa::app::set_graphics_packs_off(choices.settings.graphics_packs_off);
+    set_battle_camera(*runtime.battle, choices);
     set_battle_screenshots(
         *runtime.battle, oa::app::screenshots_folder(runtime.user_folder, played_mod(runtime))
     );

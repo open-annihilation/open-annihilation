@@ -18,6 +18,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -122,6 +123,12 @@ struct Recorder {
         made.apply_game_files_backups = [](void* context, bool backed_up) {
             note(context, "backups " + word(backed_up));
         };
+        made.apply_graphics_packs = [](void* context, std::span<const std::string> off) {
+            std::string call = "packs-off";
+            for (const std::string& id : off)
+                call += " " + id;
+            note(context, std::move(call));
+        };
         made.apply_key_timings = [](void* context) { note(context, "key-timings"); };
         return made;
     }
@@ -176,6 +183,7 @@ settings::EngineSettings settled() {
     made.anti_aliasing = settings::AntiAliasing::x4;
     made.frame_graph = settings::FrameGraphSpan::seconds_10;
     made.language = "de";
+    made.graphics_packs_off = {"stone-keep"};
     made.unit_limit = 250;
     return made;
 }
@@ -194,6 +202,7 @@ Calls unmoved(std::string game = "game 250 250 1") {
         "graph 10",
         "vsync",
         "language de",
+        "packs-off stone-keep",
         "key-timings",
         std::move(game)
     };
@@ -232,6 +241,7 @@ void check_every_row() {
     chosen.enhanced_mode = true;
     chosen.language = "fr";
     chosen.game_files_backed_up = true;
+    chosen.graphics_packs_off = {"ice-keep", "stone-keep"};
     chosen.unit_limit = 1500;
     // Every shared row in the order the engine lists them, each with the
     // value chosen, and the game after them.
@@ -253,6 +263,7 @@ void check_every_row() {
         "rules",
         "language fr",
         "backups on",
+        "packs-off ice-keep stone-keep",
         "key-timings",
         "game 250 1500 1"
     };

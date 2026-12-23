@@ -689,9 +689,14 @@ void draw_match_model(void* context, present::model::ModelView view) {
         painter.building = &active.build_colours.at(side_index);
     }
     // The game's own picture of a unit a pack gives the model of is not
-    // shown, so it is neither painted nor handed to the display.
+    // shown, so it is neither painted nor handed to the display. A pack
+    // turned off during the battle leaves that picture to be made again.
     if (drawn)
         scene.layers.paint = scene.layers.upload = false;
+    else if (live && live->own_picture_skipped)
+        object.refresh_layers = 1;
+    if (live)
+        live->own_picture_skipped = drawn != nullptr;
     model::ui_hud_draw_overlay_scene(painter, scene, active.pace->refresh);
     // A model with nothing of its body to show is in the frame too.
     painter.record();

@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The picture bind reads the player's Graphics folder and the mod's own
-// packs once, Legacy 3D binds none, and Software and Hardware 2D bind a pack's
-// models alone and cost nothing where no pack gives one.
+// packs once, leaves out a pack the player turned off, Legacy 3D binds none,
+// and Software and Hardware 2D bind a pack's models alone and cost nothing
+// where no pack gives one.
 #include "oa/app/shell/live_picture_replacements.hpp"
 
+#include "oa/app/shell/graphics_packs.hpp"
 #include "oa/app/shell/renderer_picture.hpp"
 #include "oa/present/gpu_world/face_textures.hpp"
 #include "oa/present/materials/lighting.hpp"
@@ -148,7 +150,65 @@ void check_the_bind() {
     oa::app::bind_live_picture_replacements(Renderer::full_3d, first);
     OA_CHECK(panel_bound());
 
+    // The pack turned off is left out of the next bind, with no forget, and
+    // turned on it is bound again. A name that is no installed pack's, off,
+    // leaves the pack bound.
+    const std::vector<std::string> pack_off{"one-face"};
+    oa::app::set_graphics_packs_off(pack_off);
+    oa::app::bind_live_picture_replacements(Renderer::full_3d, first);
+    OA_CHECK(!panel_bound());
+    const std::vector<std::string> another_off{"another"};
+    oa::app::set_graphics_packs_off(another_off);
+    oa::app::bind_live_picture_replacements(Renderer::full_3d, first);
+    OA_CHECK(panel_bound());
+    oa::app::set_graphics_packs_off(pack_off);
+    oa::app::bind_live_picture_replacements(Renderer::full_3d, first);
+    OA_CHECK(!panel_bound());
+    oa::app::set_graphics_packs_off({});
+    oa::app::bind_live_picture_replacements(Renderer::full_3d, first);
+    OA_CHECK(panel_bound());
+
+    // A rebind takes the pack out and puts it back at once, before any
+    // frame binds, and does nothing while the switches are as they were
+    // read: the folder is not read again.
+    oa::app::set_graphics_packs_off(pack_off);
+    OA_CHECK(panel_bound());
+    oa::app::rebind_live_picture_replacements();
+    OA_CHECK(!panel_bound());
+    oa::app::set_graphics_packs_off({});
+    oa::app::rebind_live_picture_replacements();
+    OA_CHECK(panel_bound());
+    // After a forget the next bind makes the read, not the rebind.
+    oa::app::set_graphics_packs_off(pack_off);
+    oa::app::forget_live_picture_replacements();
+    oa::app::rebind_live_picture_replacements();
+    OA_CHECK(panel_bound());
+    oa::app::bind_live_picture_replacements(Renderer::full_3d, first);
+    OA_CHECK(!panel_bound());
+    oa::app::set_graphics_packs_off({});
+    oa::app::rebind_live_picture_replacements();
+    OA_CHECK(panel_bound());
+
+    // With no renderer on the live picture, as after a turned frame, the
+    // rebind leaves the read to the next bind.
+    oa::app::set_graphics_packs_off(pack_off);
+    session.remove(oa::present::renderer::Path::live);
+    oa::app::rebind_live_picture_replacements();
+    oa::app::set_graphics_packs_off({});
+    oa::app::bind_live_picture_replacements(Renderer::full_3d, first);
+    OA_CHECK(panel_bound());
+    oa::app::set_graphics_packs_off(pack_off);
+    session.remove(oa::present::renderer::Path::live);
+    oa::app::rebind_live_picture_replacements();
+    oa::app::bind_live_picture_replacements(Renderer::full_3d, first);
+    OA_CHECK(!panel_bound());
+    oa::app::set_graphics_packs_off({});
+    oa::app::rebind_live_picture_replacements();
+    OA_CHECK(panel_bound());
+
     fs::remove_all(first / "Graphics");
+    oa::app::rebind_live_picture_replacements();
+    OA_CHECK(panel_bound());
     oa::app::bind_live_picture_replacements(Renderer::full_3d, first);
     OA_CHECK(panel_bound());
 
@@ -160,6 +220,11 @@ void check_the_bind() {
     OA_CHECK(panel_bound());
     oa::app::bind_live_picture_replacements(Renderer::legacy_3d, first);
     OA_CHECK(!panel_bound());
+    // Legacy 3D keeps the installed pictures off through a rebind.
+    oa::app::set_graphics_packs_off(another_off);
+    oa::app::rebind_live_picture_replacements();
+    OA_CHECK(!panel_bound());
+    oa::app::set_graphics_packs_off({});
 
     // A mod's own pack, in a sub-folder of the mod, binds with an empty
     // Graphics folder; the list of another mod, or none, reads again.
@@ -169,6 +234,11 @@ void check_the_bind() {
     const std::vector<fs::path> carried{mod_pack};
     oa::app::bind_live_picture_replacements(Renderer::full_3d, second, {}, carried);
     OA_CHECK(panel_bound());
+    // A pack the mod carries has no switch: its id named off changes nothing.
+    oa::app::set_graphics_packs_off(pack_off);
+    oa::app::bind_live_picture_replacements(Renderer::full_3d, second, {}, carried);
+    OA_CHECK(panel_bound());
+    oa::app::set_graphics_packs_off({});
     oa::app::bind_live_picture_replacements(Renderer::full_3d, second);
     OA_CHECK(!panel_bound());
 
@@ -283,6 +353,16 @@ void check_the_models_of_a_processor_drawn_picture() {
         OA_CHECK(
             !oa::present::renderer::engine_session().registered(oa::present::renderer::Path::live)
         );
+        // The pack turned off gives no model at the next bind, and turned on
+        // it does again. The rebind leaves both reads to that bind.
+        oa::app::set_graphics_packs_off(std::vector<std::string>{"one-model"});
+        oa::app::rebind_live_picture_replacements();
+        OA_CHECK(gpu::bound_model_replacements() == models);
+        oa::app::bind_live_picture_replacements(renderer, player);
+        OA_CHECK(gpu::bound_model_replacements() == nullptr);
+        oa::app::set_graphics_packs_off({});
+        oa::app::bind_live_picture_replacements(renderer, player);
+        OA_CHECK(gpu::bound_model_replacements() != nullptr);
     }
 
     // Full 3D reads the same folder whole, and finds its models in what it

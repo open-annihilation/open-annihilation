@@ -180,6 +180,11 @@ inline constexpr std::string_view underwater_shimmer_intensity =
 inline constexpr std::string_view naval_reflections_intensity =
     "open-annihilation.naval-reflections.intensity";
 
+/// 1 or 0: an installed graphics pack is drawn, or left out. The pack's id
+/// completes it, as "open-annihilation.graphics-pack.example-units". Absent,
+/// the pack is on (EngineSettings::graphics_packs_off).
+inline constexpr std::string_view graphics_pack_prefix = "open-annihilation.graphics-pack.";
+
 /// "sharp", "whole-steps" or "unfiltered" (EngineSettings::menu_scaling).
 inline constexpr std::string_view menu_scaling = "open-annihilation.menu-scaling";
 /// 1 or 0 (EngineSettings::native_density).
@@ -1857,6 +1862,10 @@ struct EngineSettings {
     uint32_t underwater_shimmer{default_underwater_shimmer};
     /// Naval reflections intensity, in percent.
     uint32_t naval_reflections{default_naval_reflections};
+    /// The ids of the graphics packs the player turned off, in ascending
+    /// order, each once. A pack it does not name is on. It may name a pack
+    /// that is no longer installed. Applies at once.
+    std::vector<std::string> graphics_packs_off{};
 
     /// How the menus are enlarged to the window.
     MenuScaling menu_scaling{MenuScaling::sharp};
@@ -2195,6 +2204,21 @@ void choose_enhanced_mode(EngineSettings& settings, bool on, uint16_t classic_ce
 /// @return the defaults
 [[nodiscard]] EngineSettings default_settings(const Inputs& inputs);
 
+/// Tells whether a graphics pack is on: the settings do not name it off.
+///
+/// @param settings the settings
+/// @param id the pack's id
+/// @return true for On
+[[nodiscard]] bool graphics_pack_on(const EngineSettings& settings, std::string_view id) noexcept;
+
+/// Turns a graphics pack on or off, keeping EngineSettings::graphics_packs_off
+/// in order with each id once.
+///
+/// @param[in,out] settings the settings
+/// @param id the pack's id; an empty one changes nothing
+/// @param on true for On
+void set_graphics_pack(EngineSettings& settings, std::string_view id, bool on);
+
 /// A Graphics effect drawn at a percent, from 0% to 200% in steps of 10%.
 struct EffectSlider {
     /// Its name: the word of its preferences key between "open-annihilation."
@@ -2337,8 +2361,10 @@ void follow_acceleration_with_unset_effects(
 /// while Use modern fonts for game text reads Off gives 100%
 /// (interface_size_with_fonts). Cursor size reads the words cursor_size_text
 /// writes, and any other value gives 100%. Hardware cursor is on for a
-/// number above zero. A stored value always wins over a
-/// Steam Deck's defaults.
+/// number above zero. A stored value always wins over a Steam Deck's
+/// defaults. A graphics pack is off for a number of zero or less under its
+/// own key, key::graphics_pack_prefix and then its id; with any other text,
+/// or no key, it is on.
 ///
 /// @param values the preferences
 /// @param inputs the platform, the preferences file and the installation
@@ -2390,6 +2416,10 @@ void read_replays_settings(
 /// While `profile_id` names a mod, not the base game, Key layout with that
 /// mod is written under open-annihilation.keys.layout.<id> (`same` or a
 /// layout id), or erased when Restore defaults puts it back to `same`.
+/// A graphics pack that `opened` or `chosen` has off is written under its
+/// own key as every switch is: 1 or 0 when it differs from `opened`, and
+/// erased after Restore defaults when it is on. The key of a pack neither
+/// has off is left as it is.
 /// Every other key is left as it is. switch_alt is never written here:
 /// 3.1c's SwitchAlt key goes with the frontend's own preferences.
 ///

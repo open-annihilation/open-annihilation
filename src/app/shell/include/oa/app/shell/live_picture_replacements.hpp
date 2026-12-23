@@ -25,11 +25,14 @@ namespace oa::app {
 /// nothing, and a call that finds the folders already read opens no file
 /// and allocates nothing.
 ///
-/// A change of player folder, game, renderer or list of carried packs reads
-/// the folders again, and a line of the log then says what is held of each
-/// part. The carried packs rank below the Graphics folder's at equal
-/// priority (load_installed_replacements). For Full 3D and Legacy 3D the sun
-/// of `played_map` is bound on every call, including when the folders were
+/// A change of player folder, game, renderer, list of carried packs or of
+/// the packs the player turned off (graphics_packs_off) reads the folders
+/// again, and a line of the log then says what is held of each part. A pack
+/// that is off is left out before the lookup is made, for every renderer, so
+/// a pack of lower priority that replaces the same name shows. The carried
+/// packs rank below the Graphics folder's at equal priority
+/// (load_installed_replacements). For Full 3D and Legacy 3D the sun of
+/// `played_map` is bound on every call, including when the folders were
 /// already read.
 ///
 /// @param renderer the renderer building the frame
@@ -49,5 +52,16 @@ void bind_live_picture_replacements(
 /// Forgets the player's installed pictures and shaders and the mod's
 /// packs, so the next bind reads the folders again.
 void forget_live_picture_replacements();
+
+/// Binds a card's picture again at once when the packs the player turned off
+/// (graphics_packs_off) are not those the bound lookup was read with: the
+/// folders are read again and the lookup bound for the same map, so the next
+/// frame is drawn with the packs that are on, whichever point of a frame the
+/// renderer binds at. Nothing is done before the first bind, after
+/// forget_live_picture_replacements, where the last bind left the installed
+/// pictures off, while no renderer is registered on the live picture, or
+/// while the processor draws the battlefield, whose frame binds before its
+/// units are planned: the next bind then makes the read.
+void rebind_live_picture_replacements();
 
 } // namespace oa::app

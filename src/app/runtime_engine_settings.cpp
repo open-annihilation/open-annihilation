@@ -18,6 +18,7 @@
 #include "oa/app/shell/engine_services.hpp"
 #include "oa/app/shell/game_files_hooks.hpp"
 #include "oa/app/shell/game_surface.hpp"
+#include "oa/app/shell/graphics_packs.hpp"
 #include "oa/app/shell/settings_services.hpp"
 #include "oa/app/mod_profile_loader.hpp"
 #include "oa/app/mod_summary.hpp"
@@ -2086,6 +2087,9 @@ void Runtime::fill_settings_rows(settings::Dialog& dialog) {
     dialog.steam_input = pad_steam_input();
     dialog.steam_deck_panel_hz = state.steam_deck_panel_hz;
     fill_game_files_rows(dialog);
+    // Graphics' switches: the packs of the player's Graphics folder that are
+    // for the game in play. A pack the mod carries has none.
+    dialog.graphics_packs = graphics_pack_rows(user_folder_, oa::platform::game_in_play().id);
     // Downloads: the registries that use an install ID, none made here, and
     // the downloaded files. Opening settings starts the content service.
     {

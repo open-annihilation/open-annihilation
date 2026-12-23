@@ -4289,6 +4289,80 @@ void the_sun_shadows_default_follows_the_picture_and_the_machine() {
     CHECK(alone.empty());
 }
 
+/// A graphics pack is on until its key holds 0: the keys read in order as
+/// the ids that are off, a moved switch writes 0 or 1 under the pack's id,
+/// and Restore defaults erases the key of a pack that is on.
+void graphics_pack_switches_default_read_and_round_trip() {
+    using Values = oa::platform::preferences::Values;
+    const std::string prefix = "open-annihilation.graphics-pack.";
+    CHECK(settings::key::graphics_pack_prefix == prefix);
+    CHECK(settings::EngineSettings{}.graphics_packs_off.empty());
+    CHECK(settings::default_settings({}).graphics_packs_off.empty());
+    CHECK(settings::read_settings({}, {}, false).graphics_packs_off.empty());
+    CHECK(settings::graphics_pack_on(settings::EngineSettings{}, "units"));
+
+    // Only 0, or a number below it, turns a pack off; 1, any other text and
+    // a key with no id leave it on. The ids come in order.
+    const Values stored{
+        {prefix + "water", "0"},
+        {prefix + "units", "0"},
+        {prefix + "terrain", "1"},
+        {prefix + "sky", "off"},
+        {prefix + "old", "-1"},
+        {prefix, "0"},
+        {"open-annihilation.graphics-packs", "0"},
+    };
+    const settings::EngineSettings read = settings::read_settings(stored, {}, false);
+    CHECK(read.graphics_packs_off == (std::vector<std::string>{"old", "units", "water"}));
+    CHECK(!settings::graphics_pack_on(read, "units") && !settings::graphics_pack_on(read, "water"));
+    CHECK(settings::graphics_pack_on(read, "terrain") && settings::graphics_pack_on(read, "sky"));
+    CHECK(settings::graphics_pack_on(read, "unit") && settings::graphics_pack_on(read, ""));
+
+    // Turning packs off and on keeps the ids in order, each once.
+    settings::EngineSettings chosen = read;
+    settings::set_graphics_pack(chosen, "terrain", false);
+    settings::set_graphics_pack(chosen, "terrain", false);
+    settings::set_graphics_pack(chosen, "units", true);
+    settings::set_graphics_pack(chosen, "units", true);
+    settings::set_graphics_pack(chosen, "", false);
+    CHECK(chosen.graphics_packs_off == (std::vector<std::string>{"old", "terrain", "water"}));
+
+    // OK writes the two that moved and leaves every other key as it was.
+    const settings::EngineSettings defaults = settings::default_settings({});
+    Values values = stored;
+    settings::write_settings(values, read, chosen, defaults, false);
+    Values expected = stored;
+    expected[prefix + "terrain"] = "0";
+    expected[prefix + "units"] = "1";
+    CHECK(values == expected);
+    CHECK(
+        settings::read_settings(values, {}, false).graphics_packs_off == chosen.graphics_packs_off
+    );
+
+    // A pack never turned off has no key, and nothing is written for it.
+    Values none;
+    settings::write_settings(none, defaults, defaults, defaults, false);
+    CHECK(none.empty());
+    settings::EngineSettings one_off = defaults;
+    settings::set_graphics_pack(one_off, "units", false);
+    settings::write_settings(none, defaults, one_off, defaults, false);
+    CHECK(none == (Values{{prefix + "units", "0"}}));
+
+    // After Restore defaults, a pack that is on has its key erased, the 1 an
+    // earlier OK stored among them; one still off keeps its 0.
+    Values restored = values;
+    settings::EngineSettings back = chosen;
+    settings::set_graphics_pack(back, "terrain", true);
+    settings::set_graphics_pack(back, "old", true);
+    settings::write_settings(restored, chosen, back, defaults, true);
+    CHECK(!restored.contains(prefix + "terrain") && !restored.contains(prefix + "old"));
+    CHECK(restored.contains(prefix + "water") && restored[prefix + "water"] == "0");
+    CHECK(
+        settings::read_settings(restored, {}, false).graphics_packs_off ==
+        std::vector<std::string>{"water"}
+    );
+}
+
 int main() {
     the_renderer_reads_its_words_and_the_earlier_acceleration();
     the_graphics_card_reads_and_writes_its_words();
@@ -4374,6 +4448,7 @@ int main() {
     the_access_rows_read_and_round_trip();
     the_zoom_limits_default_read_and_round_trip();
     the_view_past_the_map_edge_defaults_reads_and_round_trips();
+    graphics_pack_switches_default_read_and_round_trip();
     if (failures != 0)
         return 1;
     std::cout << "engine settings: ok\n";

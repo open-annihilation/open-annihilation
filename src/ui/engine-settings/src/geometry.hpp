@@ -1150,6 +1150,10 @@ struct RowContext {
     bool played_mod{};
     /// Controls includes this game's sound and mouse settings.
     bool game_controls{};
+    /// How many installed graphics packs Graphics lists a switch for under
+    /// GRAPHICS PACKS (Dialog::graphics_packs, at most
+    /// most_graphics_pack_rows); 0 lists neither the heading nor a row.
+    std::size_t graphics_packs{};
 };
 
 /// Returns what a dialog shows beyond each setting's own rows and lines.

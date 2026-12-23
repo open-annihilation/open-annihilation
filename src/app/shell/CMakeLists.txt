@@ -207,6 +207,16 @@ target_compile_features(oa-app-shell-picker PUBLIC cxx_std_20)
 target_link_libraries(oa-app-shell-picker PUBLIC oa-ui-game-picker oa-app-game-switch
   PRIVATE oa-app-shell-tone oa-app-shell-window-icon oa-formats-jpeg oa-platform-shims oa-options)
 
+# The installed graphics packs Settings lists a switch for, and the packs the
+# player has turned off, which the picture's binding leaves out. Both games
+# list and set them here. It links no SDL.
+add_library(oa-app-shell-graphics-packs src/graphics_packs.cpp)
+add_library(oa::app::shell_graphics_packs ALIAS oa-app-shell-graphics-packs)
+target_include_directories(oa-app-shell-graphics-packs PUBLIC include)
+target_compile_features(oa-app-shell-graphics-packs PUBLIC cxx_std_20)
+target_link_libraries(oa-app-shell-graphics-packs PUBLIC oa-ui-engine-settings
+  PRIVATE oa-app-package-install oa-present-materials oa-options)
+
 # The graphics packs a battle's picture is drawn with: the player's Graphics
 # folder, the standalone shaders and the packs a mod carries, read once and
 # bound before a frame's models are found. Both games link it. It is no part
@@ -217,8 +227,8 @@ target_include_directories(oa-app-shell-picture-replacements PUBLIC include)
 target_compile_features(oa-app-shell-picture-replacements PUBLIC cxx_std_20)
 target_link_libraries(oa-app-shell-picture-replacements
   PUBLIC oa-ui-engine-settings
-  PRIVATE oa-app-shell-render-policy oa-app-package-install oa-platform-preferences
-          oa-present-gpu-world oa-present-renderer oa-options)
+  PRIVATE oa-app-shell-render-policy oa-app-shell-graphics-packs oa-app-package-install
+          oa-platform-preferences oa-present-gpu-world oa-present-renderer oa-options)
 
 # The settings store as the running game reaches it: the settings in effect,
 # the game's own options and the Screen size both games share, through what
@@ -234,7 +244,7 @@ target_link_libraries(oa-app-shell-settings-store PUBLIC oa-ui-settings oa-ui-en
 set(oa_app_shell_parts oa-app-shell-includes oa-app-shell-user-folder oa-app-shell-renderer-records
   oa-app-shell-renderer-state oa-app-shell-window-icon oa-app-shell-render-policy
   oa-app-shell-acceleration oa-app-shell-frame oa-app-shell-battle-camera oa-app-shell-game
-  oa-app-shell-tone oa-app-shell-picker oa-app-shell-settings-store)
+  oa-app-shell-tone oa-app-shell-picker oa-app-shell-graphics-packs oa-app-shell-settings-store)
 
 # A game's frames converted into the window's pixels: from the format the
 # game draws in (palette indices, 1-5-5-5 samples, 32-bit words or RGB bytes)
@@ -421,6 +431,15 @@ if(BUILD_TESTING)
     oa-app-mod-profile oa-test-support oa-options)
   add_test(NAME app-user-folder COMMAND oa-app-user-folder-test)
 
+  # The graphics packs Settings lists, in scratch folders: none, one for
+  # the game in play with its name and version, one for the other game, one
+  # that cannot be read and two folders of one id; and the packs turned off,
+  # kept in order with each id once.
+  add_executable(oa-app-graphics-packs-test tests/graphics_packs_test.cpp)
+  target_link_libraries(oa-app-graphics-packs-test PRIVATE oa-app-shell-graphics-packs
+    oa-platform-preferences oa-test-support oa-options)
+  add_test(NAME app-graphics-packs COMMAND oa-app-graphics-packs-test)
+
   # The renderer records by table: the text of every key and value, values
   # that cannot be read, strikes that become records and what clears them,
   # and the native-density key a run writes or erases as it ends.
@@ -508,8 +527,8 @@ if(BUILD_TESTING)
   # renderers the processor draws.
   add_executable(oa-app-live-picture-replacements-test tests/live_picture_replacements_test.cpp)
   target_link_libraries(oa-app-live-picture-replacements-test PRIVATE
-    oa-app-shell-picture-replacements oa-app-shell-render-policy oa-present-gpu-world
-    oa-present-renderer oa-test-support oa-options)
+    oa-app-shell-picture-replacements oa-app-shell-graphics-packs oa-app-shell-render-policy
+    oa-present-gpu-world oa-present-renderer oa-test-support oa-options)
   add_test(NAME app-live-picture-replacements COMMAND oa-app-live-picture-replacements-test)
   set_tests_properties(app-live-picture-replacements PROPERTIES TIMEOUT 30)
 

@@ -1386,6 +1386,7 @@ set(oa_game_sources src/app/main.cpp src/app/ta_shell.cpp
   src/app/runtime_campaign.cpp
   src/app/runtime_live_renderer.cpp
   src/app/live_unit_shading.cpp
+  src/app/runtime_graphics_pack_switch_check.cpp
   src/app/runtime_pack_limits_check.cpp
   src/app/runtime_pack_surfaces_check.cpp
   src/app/runtime_live_overlays.cpp
@@ -1784,6 +1785,9 @@ if(OA_BUILD_PLATFORM)
   endif()
   if(TARGET oa-app-pack-surfaces-test)
     add_dependencies(oa-app-pack-surfaces-test oa-game)
+  endif()
+  if(TARGET oa-app-graphics-pack-switch-test)
+    add_dependencies(oa-app-graphics-pack-switch-test oa-game)
   endif()
   if(TARGET oa-app-mod-packs-test)
     add_dependencies(oa-app-mod-packs-test oa-game)

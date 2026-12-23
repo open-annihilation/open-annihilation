@@ -6,6 +6,7 @@
 #include "oa/app/shell/live_picture_replacements.hpp"
 
 #include "oa/app/package_install/oagfx.hpp"
+#include "oa/app/shell/graphics_packs.hpp"
 #include "oa/app/shell/renderer_picture.hpp"
 #include "oa/platform/preferences/identity.hpp"
 #include "oa/present/gpu_world/face_textures.hpp"
@@ -16,6 +17,7 @@
 #include <filesystem>
 #include <iostream>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -37,11 +39,18 @@ namespace {
 
 struct Held {
     bool resolved{false};
+    /// The last bind bound the lookup for a card's picture, and did not
+    /// leave the installed pictures off.
+    bool bound{false};
     std::filesystem::path user{};
     std::string playing_id{};
     oa::ui::engine_settings::Renderer renderer{};
     /// The mod's packs the lookup was read with.
     std::vector<std::filesystem::path> carried{};
+    /// The packs that were off when the lookup was read.
+    std::vector<std::string> off{};
+    /// The map the lookup was last bound for.
+    std::string map{};
     std::unique_ptr<oa::present::materials::Lookup> lookup{};
 };
 
@@ -68,6 +77,55 @@ void say_held_parts(
               << " shader sources\n";
 }
 
+/// Tells whether the lookup was read with the packs that are off now.
+///
+/// @param held what the lookup was read with
+/// @return true when no pack was turned off or on since
+bool switches_as_read(const Held& held) {
+    const std::span<const std::string> off = graphics_packs_off();
+    return std::equal(held.off.begin(), held.off.end(), off.begin(), off.end());
+}
+
+/// Reads the folders `held` names into its lookup, without the packs that
+/// are off now. A renderer that leaves the battlefield to the processor
+/// reads the models alone, and Full 3D the standalone shaders besides.
+///
+/// @param[in,out] held what the folders are read with, and the lookup made
+void read_installed(Held& held) {
+    namespace gpu = oa::present::gpu_world;
+    using oa::ui::engine_settings::Renderer;
+    const oa::present::renderer::Capabilities can =
+        oa::ui::engine_settings::renderer_info(held.renderer).can;
+    const std::filesystem::path graphics =
+        held.user / std::filesystem::path(package_install::oagfx::graphics_folder_name);
+    const std::span<const std::string> off = graphics_packs_off();
+    held.resolved = false;
+    held.off.assign(off.begin(), off.end());
+    std::vector<std::string> notes;
+    if (!can.draws_on_card) {
+        held.lookup = gpu::load_installed_replacements(
+            can, graphics, held.playing_id, &notes, held.carried, {}, held.off
+        );
+    } else {
+        std::filesystem::path shaders;
+        if (held.renderer != Renderer::legacy_3d) {
+            const auto* kind = package_install::find_kind("oashader");
+            if (kind)
+                shaders = held.user / kind->root_folder;
+        }
+        held.lookup = gpu::load_installed_replacements(
+            graphics, held.playing_id, &notes, held.carried, shaders, held.off
+        );
+    }
+    // Each pack or part passed over is said once a read, so a player can
+    // tell why a picture shows the game's own.
+    for (const std::string& note : notes)
+        std::cerr << "open-annihilation: " << note << '\n';
+    if (held.lookup != nullptr)
+        say_held_parts(held.renderer, held.lookup.get());
+    held.resolved = true;
+}
+
 } // namespace
 
 void forget_live_picture_replacements() {
@@ -89,43 +147,27 @@ void bind_live_picture_replacements(
         oa::ui::engine_settings::renderer_info(renderer).can;
     Held& held = held_replacements();
     const auto playing_id = game.empty() ? oa::platform::game_in_play().id : game;
-    // Whether the folders were read for this renderer, player, game and mod.
-    const auto read_already = [&]() {
-        return held.resolved && held.renderer == renderer && held.user == user &&
-               held.playing_id == playing_id &&
-               std::equal(held.carried.begin(), held.carried.end(), carried.begin(), carried.end());
-    };
-    const auto note_read = [&](const std::vector<std::string>& notes) {
-        // Each pack or part passed over is said once a read, so a player can
-        // tell why a picture shows the game's own.
-        for (const std::string& note : notes)
-            std::cerr << "open-annihilation: " << note << '\n';
-        if (held.lookup != nullptr)
-            say_held_parts(renderer, held.lookup.get());
+    // Reads the folders, unless they were read for this renderer, player,
+    // game and mod with the same packs off.
+    const auto read = [&]() {
+        if (held.resolved && held.renderer == renderer && held.user == user &&
+            held.playing_id == playing_id && switches_as_read(held) &&
+            std::equal(held.carried.begin(), held.carried.end(), carried.begin(), carried.end()))
+            return;
         held.user = user;
         held.playing_id = std::string(playing_id);
         held.renderer = renderer;
         held.carried.assign(carried.begin(), carried.end());
-        held.resolved = true;
+        read_installed(held);
     };
     if (!can.draws_on_card) {
         // The processor draws the battlefield: of a pack it draws the models.
+        held.bound = false;
         if (!gpu::models_apply(can)) {
             gpu::bind_model_replacements(nullptr);
             return;
         }
-        if (!read_already()) {
-            std::vector<std::string> notes;
-            held.lookup = gpu::load_installed_replacements(
-                can,
-                user / std::filesystem::path(oa::app::package_install::oagfx::graphics_folder_name),
-                playing_id,
-                &notes,
-                carried,
-                {}
-            );
-            note_read(notes);
-        }
+        read();
         gpu::bind_model_replacements(held.lookup.get());
         return;
     }
@@ -147,28 +189,31 @@ void bind_live_picture_replacements(
         gpu::replacements_apply(session.claims(oa::present::renderer::Path::live));
     gpu::sun_shadow_note_faces(!legacy_picture);
     if (!legacy_picture && !materials) {
+        held.bound = false;
         gpu::bind_drawing_replacements(nullptr, played_map);
         return;
     }
 
-    if (!read_already()) {
-        std::filesystem::path shaders;
-        if (!legacy_picture) {
-            const auto* kind = package_install::find_kind("oashader");
-            if (kind)
-                shaders = user / kind->root_folder;
-        }
-        std::vector<std::string> notes;
-        held.lookup = gpu::load_installed_replacements(
-            user / std::filesystem::path(oa::app::package_install::oagfx::graphics_folder_name),
-            playing_id,
-            &notes,
-            carried,
-            shaders
-        );
-        note_read(notes);
-    }
+    read();
+    held.map.assign(played_map);
+    held.bound = true;
     gpu::bind_drawing_replacements(held.lookup.get(), played_map);
+}
+
+void rebind_live_picture_replacements() {
+    Held& held = held_replacements();
+    // Nothing is bound before the first frame, and a forgotten read is made
+    // by the next bind.
+    if (!held.resolved || !held.bound || switches_as_read(held))
+        return;
+    // A renderer that clears the live picture after each frame binds before
+    // it builds the next one, and makes the read then.
+    if (!oa::present::renderer::engine_session().registered(oa::present::renderer::Path::live))
+        return;
+    read_installed(held);
+    namespace gpu = oa::present::gpu_world;
+    gpu::sun_shadow_note_faces(held.renderer != oa::ui::engine_settings::Renderer::legacy_3d);
+    gpu::bind_drawing_replacements(held.lookup.get(), held.map);
 }
 
 } // namespace oa::app

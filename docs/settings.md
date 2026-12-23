@@ -543,7 +543,8 @@ the game draws its text and how the modern fonts draw it.
 ![The top of the Graphics section: the Graphics mode heading, Renderer at Full 3D with its status, Graphics card Automatic and Enhanced anti-aliasing Off.](images/settings/graphics-1.png)
 
 The section is in six parts, each under its heading: Graphics mode, Display,
-Camera, Units, Effects and Water.
+Camera, Units, Effects and Water. A seventh, Graphics packs, follows them
+while a graphics pack is installed for the game you are playing.
 
 ### Graphics mode
 
@@ -921,6 +922,30 @@ The sea's own effects, which Legacy 3D and Full 3D draw.
   the darkness it has at every other renderer.
 
 ![The end of the Graphics section: the Water part, its four sliders at their defaults, 60%, 30%, 100% and 100%.](images/settings/graphics-2.png)
+
+### Graphics packs
+
+One switch for each [graphics pack](graphics-packs/README.md) in your
+`Graphics` folder that is for the game you are playing. The row shows the
+pack's name, with its version under it.
+
+- Each pack is **On** until you turn it off. **Off** leaves the pack out:
+  the game draws its own pictures and models again, or those of another
+  pack that replaces the same ones. The change shows in the next frame, in
+  a match too, with no restart: in Total Annihilation as soon as you move
+  the switch, in Kingdoms when you press OK. Turning the pack On brings its
+  pictures and models back.
+- The switches work with every renderer, and none is locked during a game.
+- With no pack installed for the game you are playing, the heading and the
+  rows are not shown. A pack for the other game has its row there.
+- A pack that a mod carries has no row: it comes and goes with the mod.
+- The section lists the first 16 packs. A pack after those has no row and
+  stays as it was last set, On if it never was.
+- Restore defaults turns the listed packs On.
+- Only your choice is stored, under
+  `open-annihilation.graphics-pack.<id>` with the pack's id, as `0` or `1`.
+  A pack you never switched has no key and is On. Uninstalling a pack may
+  leave its key, which a pack of the same id installed later reads.
 
 Some computers start with other defaults, which Restore defaults puts back
 and which a value you choose always replaces:

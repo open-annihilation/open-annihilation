@@ -67,6 +67,7 @@ class SettingsDialog {
     /// @param hooks game profile and folder actions supplied by the shell
     /// @param game current match restrictions
     /// @param devices the input devices this run has used
+    /// @param packs lists the graphics packs installed for the game
     void open(
         kit::SizeClass size_class,
         const Overlay::GameWindow& window,
@@ -76,7 +77,8 @@ class SettingsDialog {
         const game_switch::OpenRequest& request,
         const game_switch::SwitchHooks& hooks,
         const engine_settings::GameState& game,
-        const Overlay::Devices& devices
+        const Overlay::Devices& devices,
+        const Overlay::GraphicsPacks& packs = {}
     );
 
     /// Lays the open dialog out at a size class.

@@ -125,6 +125,21 @@ int Runtime::check_live_renderer() {
     const auto pack_surfaces = oa::platform::environment_value("OA_PACK_SURFACES");
     if (pack_surfaces.has_value() && !pack_surfaces->empty())
         return check_pack_surfaces(oa::platform::path_from_utf8(*pack_surfaces));
+    // OA_PACK_SWITCH names the example pack's folder and runs the match
+    // that turns the pack off and on in Settings; OA_PACK_SWITCH_KEPT=1 is
+    // the run that starts after the pack was left off, and
+    // OA_PACK_SWITCH_RENDERER=software has Software draw it, not Full 3D.
+    const auto pack_switch = oa::platform::environment_value("OA_PACK_SWITCH");
+    if (pack_switch.has_value() && !pack_switch->empty()) {
+        const auto kept = oa::platform::environment_value("OA_PACK_SWITCH_KEPT");
+        return check_graphics_pack_switch(
+            oa::platform::path_from_utf8(*pack_switch),
+            kept.has_value() && !kept->empty() && kept->front() == '1',
+            oa::platform::environment_value("OA_PACK_SWITCH_RENDERER") == "software"
+                ? oa::ui::engine_settings::Renderer::software
+                : oa::ui::engine_settings::Renderer::full_3d
+        );
+    }
     const bool root_prefix_requested = options_.prototype_root_prefix;
 
     struct RestoreRootPrefix {

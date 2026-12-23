@@ -8,6 +8,7 @@
 #include "runtime_calls.hpp"
 #include "runtime_camera.hpp"
 
+#include "oa/app/shell/graphics_packs.hpp"
 #include "oa/kingdoms/ui/frontend/lobby.hpp"
 
 namespace oa::kingdoms::app {
@@ -318,12 +319,22 @@ bool take_options_dialog(Runtime& runtime, const MenuEvent& event) {
     return true;
 }
 
+std::vector<oa::ui::engine_settings::GraphicsPackRow> installed_graphics_packs(void* runtime) {
+    // The packs the battle's picture binds: those that list Kingdoms, in the
+    // demo too (bind_model_replacements).
+    const auto& played = *static_cast<const Runtime*>(runtime);
+    return oa::app::graphics_pack_rows(played.user_folder, oa::platform::kingdoms().id);
+}
+
 bool take_settings_input(Runtime& runtime, const MenuEvent& event) {
     if (!settings_event(runtime, event))
         return false;
     if (const auto size = runtime.overlay.take_screen_size())
         take_screen_choice(runtime, *size);
     if (const auto* chosen = runtime.overlay.take_game_settings()) {
+        // The graphics packs that are off: the picture's binding leaves
+        // them out of the next frame and brings back one turned on.
+        oa::app::set_graphics_packs_off(chosen->graphics_packs_off);
         // The two rows of the shared apply step that change at once over
         // this game, through the servers its engine services bind. Another
         // renderer may draw from now on.

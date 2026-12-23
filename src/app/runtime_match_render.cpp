@@ -228,7 +228,14 @@ model_render::ModelRef unit_model(MatchModels& models, uint16_t slot) {
     const oa::UnitDef* def = oa::world_unit_def_of(&world.record, &record);
     // A unit an installed pack gives a model of its own is drawn from an
     // instance of that model, posed as its own: the match keeps its own.
-    if (const auto drawn = unit_replacement(models, instance.model(), def)) {
+    const auto drawn = unit_replacement(models, instance.model(), def);
+    // A pack turned off or on during the match changes the model between
+    // two frames, and the pictures kept are the other model's.
+    if (auto& kept = models.units[slot]; kept.of_pack_model != (drawn != nullptr)) {
+        invalidate_model_images(state);
+        kept.of_pack_model = drawn != nullptr;
+    }
+    if (drawn != nullptr) {
         bool first_drawn = false;
         auto& copy = drawn_unit_instance(models, slot, instance, drawn, state, first_drawn);
         const model_render::ModelRef shown{
@@ -494,7 +501,10 @@ model_render::ModelRef presented_unit(MatchModels& models, uint16_t slot) {
         const auto drawn = unit_replacement(
             models, instance.model(), oa::world_unit_def_of(&world.record, &record)
         );
-        if (drawn != nullptr && motion.instance.model_handle() != drawn)
+        // A pack turned off gives the unit its own model back, whose pictures
+        // are made again as a pack's are.
+        if (const auto& last = motion.instance.model_handle();
+            drawn != nullptr ? last != drawn : last != nullptr && last != instance.model_handle())
             invalidate_model_images(motion.state);
         place_unit_copies(
             presentation,

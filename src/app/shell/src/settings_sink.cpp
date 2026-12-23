@@ -75,6 +75,8 @@ void apply_settings(
     if (before.game_files_backed_up != chosen.game_files_backed_up &&
         engine.apply_game_files_backups != nullptr)
         engine.apply_game_files_backups(context, chosen.game_files_backed_up);
+    if (engine.apply_graphics_packs != nullptr)
+        engine.apply_graphics_packs(context, chosen.graphics_packs_off);
     if (engine.apply_key_timings != nullptr)
         engine.apply_key_timings(context);
     // The game's own rows last, once, with what moved.

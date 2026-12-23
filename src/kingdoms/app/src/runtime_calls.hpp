@@ -101,6 +101,7 @@
 #include "oa/kingdoms/ui/hud/desktop.hpp"
 #include "oa/kingdoms/platform/options.hpp"
 #include "oa/platform/preferences/identity.hpp"
+#include "oa/ui/engine_settings/dialog.hpp"
 #include "oa/ui/engine_settings/escape.hpp"
 #include "oa/platform/system.hpp"
 
@@ -571,6 +572,13 @@ bool take_options_dialog(Runtime& runtime, const MenuEvent& event);
 
 /// Applies the accepted settings once, when the player closes Settings on OK.
 bool take_settings_input(Runtime& runtime, const MenuEvent& event);
+
+/// Lists the graphics packs of the player's Graphics folder that are for
+/// this game, as Settings shows a switch for each.
+///
+/// @param runtime the Runtime, as the overlay gives it back
+/// @return the packs, in the order they are read
+std::vector<oa::ui::engine_settings::GraphicsPackRow> installed_graphics_packs(void* runtime);
 
 // Defined in runtime_save_chooser.cpp.
 

@@ -392,6 +392,13 @@ struct EngineServices {
     /// when the row moved.
     void (*apply_game_files_backups)(void* context, bool backed_up){};
 
+    /// Leaves the graphics packs named out of the picture and draws with
+    /// every other one, from the next frame. `off` holds the ids of the packs
+    /// that are off (EngineSettings::graphics_packs_off). Called for every
+    /// change, since the game that ran before this one may have left its own
+    /// choice in effect.
+    void (*apply_graphics_packs)(void* context, std::span<const std::string> off){};
+
     /// Puts the key timings of the settings in effect.
     void (*apply_key_timings)(void* context){};
 

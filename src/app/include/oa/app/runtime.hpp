@@ -11768,6 +11768,22 @@ class Runtime final : public menu::Host,
     /// @param example the folder of the pack, as the source tree holds it
     /// @return zero when each frame drew as it should
     int check_pack_surfaces(const std::filesystem::path& example);
+    /// One windowless match with the example graphics pack installed, drawn
+    /// by Full 3D with its camera turned, or by Software. Settings is opened with its
+    /// shortcut and worked with keys alone: under Graphics the pack's row
+    /// shows its name and version, turns the pack off and on, and OK stores
+    /// 0 for Off and 1 for On. The frame after each OK draws the
+    /// commander from the game's own model, or from the pack's. The run
+    /// ends with the pack off; a run that starts after it finds the pack
+    /// off, draws the game's own model, and turns the pack on again.
+    ///
+    /// @param example the folder of the pack, as the source tree holds it
+    /// @param kept true for the run that starts after the pack was left off
+    /// @param renderer Full 3D or Software
+    /// @return zero when each frame drew as it should
+    int check_graphics_pack_switch(
+        const std::filesystem::path& example, bool kept, oa::ui::engine_settings::Renderer renderer
+    );
 
     /// Frees the Full tier's presentation.
     ///

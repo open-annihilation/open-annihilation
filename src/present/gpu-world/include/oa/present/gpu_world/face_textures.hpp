@@ -174,7 +174,10 @@ card_face_picture(std::string_view name, bool team, uint16_t animated_frame);
 /// manifest cannot be read is passed over, and so is a picture or model of
 /// a pack that cannot be read or stored, each with a line in `notes` naming
 /// the pack, the part and why (materials::installed_packs lists the packs and
-/// materials::lookup_from_packs reads them). A lookup that
+/// materials::lookup_from_packs reads them). A pack of the Graphics folder
+/// whose id `off` names is taken off the list before the lookup is made: it
+/// is not read and adds no note, so a pack of lower priority that replaces
+/// the same name shows. A carried pack is never taken off. A lookup that
 /// holds no picture, model, whole-picture effect or unit shader returns null.
 ///
 /// @param graphics the player's Graphics folder
@@ -182,13 +185,15 @@ card_face_picture(std::string_view name, bool team, uint16_t animated_frame);
 /// @param[out] notes where each pack or part passed over is noted; null keeps none
 /// @param carried the pack folders the mod being played carries
 /// @param shaders the player's Shaders folder, or empty to omit standalone shaders
+/// @param off the ids of the Graphics folder's packs the player turned off
 /// @return the lookup, or null
 [[nodiscard]] std::unique_ptr<materials::Lookup> load_installed_replacements(
     const std::filesystem::path& graphics,
     std::string_view playing_id,
     std::vector<std::string>* notes = nullptr,
     std::span<const std::filesystem::path> carried = {},
-    const std::filesystem::path& shaders = {}
+    const std::filesystem::path& shaders = {},
+    std::span<const std::string> off = {}
 );
 
 /// Reads installed graphics packs and shader packages into one lookup, as
@@ -201,6 +206,7 @@ card_face_picture(std::string_view name, bool team, uint16_t animated_frame);
 /// @param[out] notes where each pack or part passed over is noted; null keeps none
 /// @param carried the pack folders the mod being played carries
 /// @param shaders the player's Shaders folder, or empty to omit standalone shaders
+/// @param off the ids of the Graphics folder's packs the player turned off
 /// @return the lookup, or null
 [[nodiscard]] std::unique_ptr<materials::Lookup> load_installed_replacements(
     const renderer::Capabilities& claims,
@@ -208,7 +214,8 @@ card_face_picture(std::string_view name, bool team, uint16_t animated_frame);
     std::string_view playing_id,
     std::vector<std::string>* notes,
     std::span<const std::filesystem::path> carried,
-    const std::filesystem::path& shaders
+    const std::filesystem::path& shaders,
+    std::span<const std::string> off
 );
 
 /// The picture a face samples.

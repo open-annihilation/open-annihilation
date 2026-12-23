@@ -478,7 +478,35 @@ enum class Setting : uint8_t {
     unit_speech,    ///< spoken acknowledgements
     /// Order with the left button instead of the right.
     left_click_orders,
+    /// Graphics packs: the heading over the installed packs' switches,
+    /// Graphics' last rows. Listed only while a pack is installed for the
+    /// game in play.
+    graphics_packs_heading,
+    /// One installed graphics pack each: a switch that draws the pack or
+    /// leaves it out, labelled with the pack's name over its version. They
+    /// stand for Dialog::graphics_packs' packs in its order, and Graphics
+    /// lists as many as it holds, up to most_graphics_pack_rows.
+    graphics_pack_1,
+    graphics_pack_2,
+    graphics_pack_3,
+    graphics_pack_4,
+    graphics_pack_5,
+    graphics_pack_6,
+    graphics_pack_7,
+    graphics_pack_8,
+    graphics_pack_9,
+    graphics_pack_10,
+    graphics_pack_11,
+    graphics_pack_12,
+    graphics_pack_13,
+    graphics_pack_14,
+    graphics_pack_15,
+    graphics_pack_16,
 };
+
+/// The most installed graphics packs Graphics lists a switch for. A pack past
+/// these has no row and stays as the preferences have it.
+inline constexpr std::size_t most_graphics_pack_rows = 16;
 
 /// Returns the settings a section shows, top to bottom.
 ///
@@ -1175,6 +1203,14 @@ struct RegisteredWrite {
     void* state{};                                                      ///< the page's state
 };
 
+/// One graphics pack installed for the game in play, as Graphics names it
+/// beside its switch. The host lists them after open_dialog.
+struct GraphicsPackRow {
+    std::string id;      ///< the pack's id, which ends its preference key
+    std::string name;    ///< the pack's name, as its author wrote it
+    std::string version; ///< the pack's version, as its author wrote it
+};
+
 /// The weapon types and sides a mod fixes, as Engine Limits shows them.
 /// The host fills it after open_dialog. The default is the base game: no
 /// mod, 256 weapon types and 5 sides, and nothing loaded.
@@ -1412,6 +1448,12 @@ struct Dialog {
     /// Weapon types and sides, as the mod fixes them and as a match loaded
     /// them. The host sets it as the dialog opens. The default is the base game.
     ModLimitsShown mod_limits{};
+    /// The graphics packs installed for the game in play, in the order they
+    /// are read. Graphics lists a switch for each under GRAPHICS PACKS, and
+    /// neither the heading nor a row while it is empty. A pack the mod being
+    /// played carries is not listed: it comes and goes with the mod. The
+    /// host sets it as the dialog opens.
+    std::vector<GraphicsPackRow> graphics_packs;
     /// The mod being played, as players see its name. Empty while no mod is
     /// played, and Controls then hides Key layout with that mod.
     std::string played_mod;
