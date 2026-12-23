@@ -255,6 +255,12 @@ if(BUILD_TESTING)
   target_link_libraries(oa-kingdoms-app-display-clock-test PRIVATE oa-kingdoms-app
     oa-kingdoms-present-model oa-test-support oa-options)
   add_test(NAME kingdoms-app-display-clock COMMAND oa-kingdoms-app-display-clock-test)
+  add_executable(oa-kingdoms-app-viewed-poses-test tests/viewed_poses_test.cpp)
+  target_include_directories(oa-kingdoms-app-viewed-poses-test PRIVATE src
+    $<TARGET_PROPERTY:oa-kingdoms-app,INCLUDE_DIRECTORIES>)
+  target_link_libraries(oa-kingdoms-app-viewed-poses-test PRIVATE oa-kingdoms-app
+    oa-kingdoms-present-model oa-test-support oa-options)
+  add_test(NAME kingdoms-app-viewed-poses COMMAND oa-kingdoms-app-viewed-poses-test)
   add_executable(oa-kingdoms-app-undrawn-battle-test tests/undrawn_battle_test.cpp)
   target_include_directories(oa-kingdoms-app-undrawn-battle-test PRIVATE src
     $<TARGET_PROPERTY:oa-kingdoms-app,INCLUDE_DIRECTORIES>)
@@ -559,7 +565,7 @@ if(BUILD_TESTING)
     target_link_libraries(oa-kingdoms-app-resume-match-test PRIVATE ${oa_kingdoms_app_test_pattern})
     # check_match shares a file with the runtime's start, which reaches the
     # window, so a test that reaches the battle or its terrain links it as well.
-    foreach(oa_battle_test map-side match-motion flying-repair display-clock undrawn-battle owner-stream-flyer mirror-stop capture playback
+    foreach(oa_battle_test map-side match-motion flying-repair display-clock viewed-poses undrawn-battle owner-stream-flyer mirror-stop capture playback
         lan-room launch-rules lan-control match-display battle-picture card-models enhanced-models match-turned)
       target_link_libraries(oa-kingdoms-app-${oa_battle_test}-test PRIVATE
         ${oa_kingdoms_app_test_pattern})
