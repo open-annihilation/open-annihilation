@@ -6,6 +6,7 @@
 #pragma once
 
 #include "oa/base/text/line_break.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 #include <algorithm>
 #include <concepts>
@@ -73,14 +74,7 @@ concept WrappableGlyphSource =
         { source.wrapped_line_spacing() } -> std::convertible_to<int32_t>;
     };
 
-/// Returns a pen position after adding `step`, wrapping at 32 bits.
-///
-/// @param pen current pen coordinate, in pixels
-/// @param step signed advance, in pixels
-/// @return wrapped 32-bit sum
-[[nodiscard]] constexpr int32_t advance_pen(int32_t pen, int32_t step) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(pen) + static_cast<uint32_t>(step));
-}
+inline constexpr auto& advance_pen = oa::base::game_math::wrap_add;
 
 /// Resolves edge-pin flags along one axis, giving the near edge priority over the far edge.
 ///

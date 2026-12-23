@@ -326,8 +326,8 @@ uint32_t TickHost::GroundMissions::attack_unit_type() {
         if (other.type_index != wanted || allied(s.record.owner_index, other.owner_index))
             continue;
         auto distance =
-            ground::squared_high(ground::sub_fixed(other.position.z, s.record.position.z)) +
-            ground::squared_high(ground::sub_fixed(other.position.x, s.record.position.x));
+            ground::squared_high(ground::wrap_sub(other.position.z, s.record.position.z)) +
+            ground::squared_high(ground::wrap_sub(other.position.x, s.record.position.x));
         distance -= static_cast<int32_t>(random(static_cast<uint32_t>(distance / 2)));
         if (distance <= best_distance) {
             best = unit_at(static_cast<int32_t>(slot));

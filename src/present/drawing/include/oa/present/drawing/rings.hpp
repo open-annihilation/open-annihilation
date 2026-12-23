@@ -4,6 +4,7 @@
 #pragma once
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 #include <cstdint>
 
@@ -12,13 +13,7 @@ namespace oa::present::drawing {
 inline constexpr int32_t range_ring_step = 0x800;
 inline constexpr int32_t full_turn = 0x10000;
 
-/// Adds two signed coordinates or angles with 32-bit wrap.
-/// @param a first value
-/// @param b second value
-/// @return low 32 bits of their sum
-constexpr int32_t wrap_add(int32_t a, int32_t b) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) + static_cast<uint32_t>(b));
-}
+using oa::base::game_math::wrap_add;
 
 /// Walks the chords of a circle starting at its rightmost point.
 /// @param cx centre column

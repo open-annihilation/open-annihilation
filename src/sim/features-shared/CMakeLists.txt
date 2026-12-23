@@ -8,7 +8,7 @@ add_library(oa-sim-features-shared INTERFACE)
 add_library(oa::sim::features_shared ALIAS oa-sim-features-shared)
 target_include_directories(oa-sim-features-shared INTERFACE include)
 target_compile_features(oa-sim-features-shared INTERFACE cxx_std_20)
-target_link_libraries(oa-sim-features-shared INTERFACE oa-options)
+target_link_libraries(oa-sim-features-shared INTERFACE oa-base-game-math oa-options)
 
 if(BUILD_TESTING)
   # Total Annihilation's feature and wreck tests run the same recorded scenes.

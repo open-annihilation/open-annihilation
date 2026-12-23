@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "oa/base/game_math/wrap.hpp"
 #include <cstdint>
 
 namespace oa::base::geometry {
@@ -237,7 +238,7 @@ void follow_view(
 /// @param axis coordinate in 16.16 units
 /// @return signed integer part rounded down
 [[nodiscard]] constexpr int32_t view_pixel(int32_t axis) noexcept {
-    return axis >> 16;
+    return game_math::signed_high_word(axis);
 }
 
 /// Projects height and depth together before dropping the fractional bits.

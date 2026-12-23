@@ -12,6 +12,7 @@
 // under air.gunships-hover-to-strafe it hovers over a point on the ground and
 // goes after enemies within its reach while it guards.
 #include "combat_fixture.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "installed_units.hpp"
 #include "oa/base/game_math.hpp"
 #include "oa/data/mission_types.hpp"
@@ -1026,9 +1027,7 @@ std::array<uint32_t, 3> position_bits(const oa::FixedVec3& position) {
     };
 }
 
-uint32_t square_high(int32_t value) {
-    return static_cast<uint32_t>(static_cast<uint64_t>(static_cast<int64_t>(value) * value) >> 32U);
-}
+using oa::base::game_math::square_high;
 
 // High-half sum of the horizontal deltas, target minus source, as the shot
 // test compares it with range times range.

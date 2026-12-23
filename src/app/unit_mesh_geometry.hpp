@@ -3,6 +3,7 @@
 #pragma once
 
 #include "oa/formats/objects3d.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 #include <algorithm>
 #include <array>
@@ -38,14 +39,8 @@ struct Geometry {
         bool rooted{};
     };
 
-    const auto add = [](int32_t first, int32_t second) {
-        return std::bit_cast<int32_t>(
-            std::bit_cast<uint32_t>(first) + std::bit_cast<uint32_t>(second)
-        );
-    };
-    const auto negate = [](int32_t value) {
-        return std::bit_cast<int32_t>(uint32_t{} - std::bit_cast<uint32_t>(value));
-    };
+    using oa::base::game_math::wrap_add;
+    using oa::base::game_math::wrap_neg;
     std::vector<Placement> placements(model.objects.size());
     std::array least{
         std::numeric_limits<int32_t>::max(),
@@ -75,7 +70,7 @@ struct Geometry {
             if (placement.rooted)
                 for (std::size_t axis = 0; axis < local.size(); ++axis)
                     placement.offset[axis] =
-                        add(placements[object.parent].offset[axis], local[axis]);
+                        wrap_add(placements[object.parent].offset[axis], local[axis]);
         }
         const auto point = [&](uint16_t vertex) {
             const auto& source = object.vertices[vertex];
@@ -83,9 +78,9 @@ struct Geometry {
             // Root-level siblings remain untransformed in the model runtime.
             if (placement.rooted)
                 for (std::size_t axis = 0; axis < result.size(); ++axis)
-                    result[axis] = add(result[axis], placement.offset[axis]);
-            result[0] = negate(result[0]);
-            result[2] = negate(result[2]);
+                    result[axis] = wrap_add(result[axis], placement.offset[axis]);
+            result[0] = wrap_neg(result[0]);
+            result[2] = wrap_neg(result[2]);
             return result;
         };
         for (std::size_t face = 0; face < object.primitives.size(); ++face) {

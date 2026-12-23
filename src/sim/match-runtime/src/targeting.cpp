@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/sim/match_runtime.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "match_state.hpp"
 #include "enhanced_state.hpp"
 #include "target_query.hpp"
@@ -25,9 +26,7 @@
 
 namespace oa::sim::match_runtime {
 namespace {
-int16_t high_word(uint32_t value) {
-    return std::bit_cast<int16_t>(static_cast<uint16_t>(value >> 16));
-}
+using oa::base::game_math::high_word;
 
 constexpr uint32_t fire_at_will = 2u << OA_UNIT_FLAG_FIRE_ORDER_SHIFT;
 /// Target loss, mission abort and cancellation prevent continuing an AI attack.

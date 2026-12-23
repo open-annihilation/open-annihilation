@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "oa/base/game_math/wrap.hpp"
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -18,13 +19,7 @@ inline constexpr int32_t cell_shift = 5;
 /// Capacity of the bounded remembered-sight queue in both games.
 inline constexpr int32_t queue_capacity = 20;
 
-/// Extracts the signed whole-unit word from a 16.16 fixed-point coordinate.
-///
-/// @param fixed 16.16 coordinate bits
-/// @return high 16 bits as a signed integer
-[[nodiscard]] constexpr int16_t high_word(uint32_t fixed) noexcept {
-    return static_cast<int16_t>(static_cast<uint16_t>(fixed >> 16U));
-}
+using oa::base::game_math::high_word;
 
 /// Returns the 16-bit mapped-grid mask for a seat index.
 ///

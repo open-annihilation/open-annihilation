@@ -6,6 +6,7 @@
 #pragma once
 
 #include "tick_internal.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/base/game_math.hpp"
 #include "oa/data/enhanced_mode.hpp"
 
@@ -214,22 +215,8 @@ inline sim::ground_orders::Point position_of(const oa::Unit& unit) {
     return {unit.position.x, unit.position.y, unit.position.z};
 }
 
-/// Subtracts one signed 16.16 value from another, wrapping at 32 bits.
-///
-/// @param a value subtracted from
-/// @param b value subtracted
-/// @return the low 32 bits of the difference
-inline int32_t sub_fixed(int32_t a, int32_t b) {
-    return std::bit_cast<int32_t>(std::bit_cast<uint32_t>(a) - std::bit_cast<uint32_t>(b));
-}
-
-/// Returns the high 32 bits of a squared 16.16 delta: squared world units.
-///
-/// @param delta signed 16.16 delta
-/// @return bits 32..63 of delta * delta, read as signed
-inline int32_t squared_high(int32_t delta) {
-    return static_cast<int32_t>((static_cast<int64_t>(delta) * delta) >> 32);
-}
+using oa::base::game_math::wrap_sub;
+using oa::base::game_math::squared_high;
 
 /// Returns the heading from `to` back toward `from`.
 ///
@@ -238,7 +225,7 @@ inline int32_t squared_high(int32_t delta) {
 /// @return Heading in 65536ths of a turn.
 inline uint16_t
 bearing_between(const sim::ground_orders::Point& from, const sim::ground_orders::Point& to) {
-    return base::game_math::direction(sub_fixed(from[0], to[0]), sub_fixed(from[2], to[2]));
+    return base::game_math::direction(wrap_sub(from[0], to[0]), wrap_sub(from[2], to[2]));
 }
 
 // A plot's feature words (MapPlot.feature) below this carry a FeatureDef index.
@@ -1250,8 +1237,8 @@ class TickHost::GroundMissions {
     int32_t
     build_gap(const sim::ground_orders::Point& at, int16_t footprint_x, int16_t footprint_z) {
         const auto centre = base::game_math::distance(
-            ground::sub_fixed(s.record.position.x, at[0]),
-            ground::sub_fixed(s.record.position.z, at[2])
+            ground::wrap_sub(s.record.position.x, at[0]),
+            ground::wrap_sub(s.record.position.z, at[2])
         );
         const auto whole = static_cast<int16_t>(centre >> 16);
         return whole - footprint_reach(s.record.footprint_x, s.record.footprint_z, 8.0) +

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/sim/match_runtime.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/core/map_plot.h"
 
 #include <algorithm>
@@ -21,9 +22,7 @@ FixedVec3 fixed_point(const std::array<uint32_t, 3>& position) noexcept {
     };
 }
 
-int32_t wrapping_add(int32_t left, int32_t right) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(left) + static_cast<uint32_t>(right));
-}
+using oa::base::game_math::wrap_add;
 
 /// Adds a blast's screen shake unless the console's noshake option is on:
 /// the duration averages with the running one and the magnitudes add to a
@@ -43,10 +42,10 @@ void add_screen_shake(
         game.shake_amplitude_x = 0;
         game.shake_amplitude_y = 0;
     }
-    game.shake_duration = wrapping_add(game.shake_duration, duration) / 2;
+    game.shake_duration = wrap_add(game.shake_duration, duration) / 2;
     game.shake_remaining = game.shake_duration;
-    game.shake_amplitude_x = wrapping_add(game.shake_amplitude_x, magnitude_x);
-    game.shake_amplitude_y = wrapping_add(game.shake_amplitude_y, magnitude_y);
+    game.shake_amplitude_x = wrap_add(game.shake_amplitude_x, magnitude_x);
+    game.shake_amplitude_y = wrap_add(game.shake_amplitude_y, magnitude_y);
     if (game.shake_duration > 0)
         game.camera_flags |= camera_flag_shaking;
 }

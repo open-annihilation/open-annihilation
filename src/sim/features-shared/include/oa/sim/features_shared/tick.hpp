@@ -4,6 +4,7 @@
 #pragma once
 
 #include "oa/sim/features_shared/placement.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 namespace oa::sim::features_shared {
 
@@ -42,12 +43,10 @@ template <class Point, class Height>
 bool fall(
     Point& position, Point& velocity, uint8_t sea_level, int32_t gravity, Height mean_height
 ) {
-    const auto move = [](int32_t value, int32_t speed) {
-        return static_cast<int32_t>(static_cast<uint32_t>(value) + static_cast<uint32_t>(speed));
-    };
-    position.x = move(position.x, velocity.x);
-    position.y = move(position.y, velocity.y);
-    position.z = move(position.z, velocity.z);
+    using oa::base::game_math::wrap_add;
+    position.x = wrap_add(position.x, velocity.x);
+    position.y = wrap_add(position.y, velocity.y);
+    position.z = wrap_add(position.z, velocity.z);
     const auto floor = mean_height(position) * fixed_unit;
     if (position.y <= floor) {
         position.y = floor;

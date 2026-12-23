@@ -4,6 +4,7 @@
 #pragma once
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/sim/air_flight_shared.hpp"
 
 #include <algorithm>
@@ -68,7 +69,7 @@ inline int32_t pitch_percent(int16_t pitch) noexcept {
 /// @param limit returns the top speed in 16.16 for a slope's percent
 template <class Unit, class Motion, class Fields, class Limit>
 void change_speed(const Unit& unit, Motion& motion, int32_t change, Fields fields, Limit limit) {
-    motion.speed = std::max<int32_t>(detail::add(motion.speed, change), 0);
+    motion.speed = std::max<int32_t>(detail::wrap_add(motion.speed, change), 0);
     const int32_t maximum = limit(pitch_percent(static_cast<int16_t>(unit.pitch)));
     if (motion.speed > maximum)
         motion.speed = maximum;
@@ -82,7 +83,7 @@ void change_speed(const Unit& unit, Motion& motion, int32_t change, Fields field
 ///         doubled brake kept to 32 bits; nullopt when the doubled brake is zero
 [[nodiscard]] inline std::optional<int64_t>
 stopping_distance(int32_t speed, int32_t brake) noexcept {
-    const int32_t doubled = detail::add(brake, brake);
+    const int32_t doubled = detail::wrap_add(brake, brake);
     if (doubled == 0)
         return std::nullopt;
     return int64_t(detail::scale(speed, speed)) * fixed_one / doubled;
@@ -99,19 +100,13 @@ turning_distance(int32_t speed, int32_t angle, uint16_t rate) noexcept {
     return static_cast<int32_t>(int64_t(speed) * (uint32_t(angle) & whole_turn) / rate);
 }
 
-/// Squares a distance and keeps whole world units.
-/// @param value distance in 16.16
-/// @return high 32 bits of the square
-[[nodiscard]] inline int32_t squared_units(int32_t value) noexcept {
-    constexpr int high_word = 32;
-    return static_cast<int32_t>((int64_t(value) * value) >> high_word);
-}
+using oa::base::game_math::squared_high;
 
 /// Squares the length of an offset. Each axis loses its fraction before the sum.
 /// @param offset horizontal offset in 16.16
 /// @return squared length in whole world units
 [[nodiscard]] inline int32_t squared_units(Offset offset) noexcept {
-    return detail::add(squared_units(offset.x), squared_units(offset.z));
+    return detail::wrap_add(squared_high(offset.x), squared_high(offset.z));
 }
 
 /// Reports whether a unit has room to speed up instead of braking.
@@ -123,8 +118,8 @@ turning_distance(int32_t speed, int32_t angle, uint16_t rate) noexcept {
 [[nodiscard]] inline bool
 room_to_speed_up(int32_t turning, int32_t stopping, Offset aim, Offset end) noexcept {
     constexpr uint32_t twice_squared = 4;
-    const auto needed = static_cast<int32_t>(uint32_t(squared_units(turning)) * twice_squared);
-    return squared_units(aim) > needed && squared_units(end) > squared_units(stopping);
+    const auto needed = static_cast<int32_t>(uint32_t(squared_high(turning)) * twice_squared);
+    return squared_units(aim) > needed && squared_units(end) > squared_high(stopping);
 }
 
 /// Pulls a distant route point back along its segment toward the unit's reach.
@@ -143,14 +138,14 @@ template <class Length>
 shorten_aim(Offset from, Offset to, int32_t distance, int32_t reach, Length length) {
     if (distance <= reach)
         return to;
-    const Offset segment{detail::difference(to.x, from.x), detail::difference(to.z, from.z)};
+    const Offset segment{detail::wrap_sub(to.x, from.x), detail::wrap_sub(to.z, from.z)};
     const int32_t whole = length(segment.x, segment.z);
     if (whole < fixed_one)
         return to;
-    const int32_t amount = std::min(whole, detail::difference(distance, reach));
+    const int32_t amount = std::min(whole, detail::wrap_sub(distance, reach));
     const auto pulled = [&](int32_t point, int32_t along) {
         const auto direction = static_cast<int32_t>(int64_t(along) * fixed_one / whole);
-        return detail::difference(point, detail::scale(direction, amount));
+        return detail::wrap_sub(point, detail::scale(direction, amount));
     };
     return {pulled(to.x, segment.x), pulled(to.z, segment.z)};
 }

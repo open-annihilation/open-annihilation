@@ -9,6 +9,7 @@
 // it fills or in the functions it passes.
 #pragma once
 
+#include "oa/base/game_math/wrap.hpp"
 #include <cstdint>
 #include <type_traits>
 
@@ -60,15 +61,8 @@ struct PieceFields {
 
 namespace detail {
 
-/// Adds two 32-bit words, wrapping in two's complement.
-inline int32_t wrap_add(int32_t a, int32_t b) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) + static_cast<uint32_t>(b));
-}
-
-/// Subtracts two 32-bit words, wrapping in two's complement.
-inline int32_t wrap_sub(int32_t a, int32_t b) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) - static_cast<uint32_t>(b));
-}
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_sub;
 
 /// Adds a rate to a rotation word, keeping the low 16 bits.
 inline int16_t add_angle(int16_t angle, int32_t rate) noexcept {

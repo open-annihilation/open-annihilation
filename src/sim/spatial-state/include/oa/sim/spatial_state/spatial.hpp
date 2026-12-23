@@ -4,6 +4,7 @@
 #pragma once
 
 #include "oa/core/feature_def.h"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/core/map_plot.h"
 #include "oa/core/unit.h"
 
@@ -203,12 +204,9 @@ plot_index_to_cell(int32_t slot, int32_t width) noexcept {
 [[nodiscard]] inline int32_t plot_mean_height_at(
     int32_t x, int32_t z, std::span<const MapPlot> plots, int32_t width, int32_t height
 ) noexcept {
-    const auto world = [](int32_t fixed) noexcept {
-        return static_cast<int32_t>(
-            static_cast<int16_t>(static_cast<uint16_t>(static_cast<uint32_t>(fixed) >> 16))
-        );
-    };
-    const auto index = plot_index_at(world(x) / 16, world(z) / 16, plots, width, height);
+    using oa::base::game_math::signed_high_word;
+    const auto index =
+        plot_index_at(signed_high_word(x) / 16, signed_high_word(z) / 16, plots, width, height);
     if (!index)
         return -1;
     return (static_cast<int32_t>(plots[*index].low_height) +

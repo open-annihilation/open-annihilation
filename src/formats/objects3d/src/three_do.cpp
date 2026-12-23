@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/formats/objects3d.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 #include <algorithm>
 #include <array>
@@ -405,13 +406,8 @@ bool checked_add(int32_t a, int32_t b, int32_t& sum) {
     return true;
 }
 
-int32_t wrapping_negate(int32_t value) {
-    return std::bit_cast<int32_t>(0U - std::bit_cast<uint32_t>(value));
-}
-
-int32_t signed_high_word(int32_t value) {
-    return static_cast<int16_t>(std::bit_cast<uint32_t>(value) >> 16U);
-}
+using oa::base::game_math::wrap_neg;
+using oa::base::game_math::signed_high_word;
 
 } // namespace
 
@@ -422,9 +418,7 @@ Decoded<Model> load_3do(std::span<const std::byte> bytes, std::vector<ObjectOffs
 Decoded<int32_t> maximum_height_fixed(const Model& model) {
     if (model.objects.empty())
         return 0;
-    const auto wrapping_add = [](int32_t a, int32_t b) {
-        return std::bit_cast<int32_t>(std::bit_cast<uint32_t>(a) + std::bit_cast<uint32_t>(b));
-    };
+    using oa::base::game_math::wrap_add;
 
     // One level of the walk: a sibling list, the object of it being visited
     // and the highest Y found on the level so far. The objects of every
@@ -450,7 +444,7 @@ Decoded<int32_t> maximum_height_fixed(const Model& model) {
                 return child_maximum;
             auto& above = levels.back();
             const auto& object = model.objects[above.index];
-            const auto candidate = wrapping_add(child_maximum, object.offset_from_parent.y);
+            const auto candidate = wrap_add(child_maximum, object.offset_from_parent.y);
             if (above.maximum < candidate)
                 above.maximum = candidate;
             above.index = object.next_sibling;
@@ -467,7 +461,7 @@ Decoded<int32_t> maximum_height_fixed(const Model& model) {
         chain.push_back(index);
         const auto& object = model.objects[index];
         for (const auto& vertex : object.vertices) {
-            const auto candidate = wrapping_add(vertex.y, object.offset_from_parent.y);
+            const auto candidate = wrap_add(vertex.y, object.offset_from_parent.y);
             if (level.maximum < candidate)
                 level.maximum = candidate;
         }
@@ -481,19 +475,13 @@ Decoded<int32_t> maximum_height_fixed(const Model& model) {
 Decoded<UnitTypeBounds>
 derive_unit_type_bounds(const Model& model, int16_t footprint_x, int16_t footprint_z) {
     constexpr int32_t kFootprintCellFixed = 0x0010'0000;
-    const auto multiply_wrapping = [](int32_t a, int32_t b) {
-        const auto product =
-            static_cast<uint64_t>(std::bit_cast<uint32_t>(a)) * std::bit_cast<uint32_t>(b);
-        return std::bit_cast<int32_t>(static_cast<uint32_t>(product));
-    };
-    const auto subtract_wrapping = [](int32_t a, int32_t b) {
-        return std::bit_cast<int32_t>(std::bit_cast<uint32_t>(a) - std::bit_cast<uint32_t>(b));
-    };
+    using oa::base::game_math::wrap_mul;
+    using oa::base::game_math::wrap_sub;
     const auto axis = [&](int16_t footprint) {
         const auto value = static_cast<int32_t>(footprint);
-        const auto minimum = multiply_wrapping(value, -kFootprintCellFixed) / 2;
-        const auto maximum = multiply_wrapping(value, kFootprintCellFixed) / 2;
-        return std::array{minimum, maximum, subtract_wrapping(maximum, minimum)};
+        const auto minimum = wrap_mul(value, -kFootprintCellFixed) / 2;
+        const auto maximum = wrap_mul(value, kFootprintCellFixed) / 2;
+        return std::array{minimum, maximum, wrap_sub(maximum, minimum)};
     };
     const auto x = axis(footprint_x);
     const auto z = axis(footprint_z);
@@ -505,22 +493,20 @@ derive_unit_type_bounds(const Model& model, int16_t footprint_x, int16_t footpri
 }
 
 ObjectBounds object_bounds(const Object& object) noexcept {
-    const auto add = [](int32_t a, int32_t b) {
-        return std::bit_cast<int32_t>(std::bit_cast<uint32_t>(a) + std::bit_cast<uint32_t>(b));
-    };
+    using oa::base::game_math::wrap_add;
     ObjectBounds bounds;
     if (object.vertices.size() <= 2)
         return bounds;
     const FixedVector3 offset{
-        wrapping_negate(object.offset_from_parent.x),
+        wrap_neg(object.offset_from_parent.x),
         object.offset_from_parent.y,
-        wrapping_negate(object.offset_from_parent.z)
+        wrap_neg(object.offset_from_parent.z)
     };
     for (const auto& vertex : object.vertices) {
         const FixedVector3 point{
-            add(wrapping_negate(vertex.x), offset.x),
-            add(vertex.y, offset.y),
-            add(wrapping_negate(vertex.z), offset.z)
+            wrap_add(wrap_neg(vertex.x), offset.x),
+            wrap_add(vertex.y, offset.y),
+            wrap_add(wrap_neg(vertex.z), offset.z)
         };
         bounds.maximum.x = std::max(bounds.maximum.x, point.x);
         bounds.minimum.x = std::min(bounds.minimum.x, point.x);
@@ -545,11 +531,11 @@ ShadowBitmapExtent shadow_bitmap_extent(const Model& model) {
         if (object.vertices.size() < 3)
             continue;
         for (const auto& vertex : object.vertices) {
-            const auto runtime_x = wrapping_negate(vertex.x);
-            const auto runtime_z = wrapping_negate(vertex.z);
+            const auto runtime_x = wrap_neg(vertex.x);
+            const auto runtime_z = wrap_neg(vertex.z);
             const auto y_quarter = signed_high_word(vertex.y) >> 2;
             const auto projected_x = signed_high_word(runtime_x) + y_quarter;
-            const auto projected_y = signed_high_word(wrapping_negate(runtime_z)) - y_quarter;
+            const auto projected_y = signed_high_word(wrap_neg(runtime_z)) - y_quarter;
             if (projected_x < minimum_x)
                 minimum_x = projected_x;
             if (maximum_x < projected_x)

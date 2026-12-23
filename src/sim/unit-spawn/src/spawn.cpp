@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/sim/unit_spawn/spawn.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/sim/unit_slots_shared.hpp"
 #include "oa/sim/unit_spawn/restore_ranges.hpp"
 #include "oa/sim/unit_events/carry.hpp"
@@ -70,9 +71,7 @@ oa::oa_fixed fixed_word(uint32_t word) noexcept {
 }
 
 // Signed high word of a 16.16 value.
-int32_t high_word(oa::oa_fixed value) noexcept {
-    return static_cast<int16_t>(static_cast<uint32_t>(value) >> 16);
-}
+using oa::base::game_math::signed_high_word;
 
 // Sea occupy code of a unit created wholly under the sea, and of any other.
 constexpr uint8_t created_submerged_code = 3;
@@ -200,7 +199,7 @@ initialize_numeric(oa::World& w, oa::Unit& u, const Request& r, Host& h, const S
             static_cast<uint16_t>(w.game.sea_level | (w.game.debug_overlay << 8))
         );
         u.last_occupy_code[0] =
-            high_word(reset_def->model_height) + high_word(u.position.y) < sea_word
+            signed_high_word(reset_def->model_height) + signed_high_word(u.position.y) < sea_word
                 ? created_submerged_code
                 : created_code;
     }
@@ -655,9 +654,7 @@ int32_t average_plot_height(
     int32_t map_width,
     int32_t map_height
 ) {
-    const auto high_word = [](uint32_t word) noexcept {
-        return static_cast<int16_t>(static_cast<uint16_t>(word >> 16));
-    };
+    using oa::base::game_math::high_word;
     // Signed division by 16 truncates toward zero, including negatives.
     const auto cell_x = static_cast<int32_t>(high_word(position[0])) / 16;
     const auto cell_z = static_cast<int32_t>(high_word(position[2])) / 16;

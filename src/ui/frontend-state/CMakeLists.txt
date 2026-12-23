@@ -8,6 +8,7 @@ add_library(oa-ui-frontend-state src/dispatcher.cpp src/app_modes.cpp src/main_m
 add_library(oa::ui::frontend_state ALIAS oa-ui-frontend-state)
 target_include_directories(oa-ui-frontend-state PUBLIC include)
 target_compile_features(oa-ui-frontend-state PUBLIC cxx_std_20)
+target_link_libraries(oa-ui-frontend-state PRIVATE oa-base-game-math)
 if(TARGET oa-options)
   target_link_libraries(oa-ui-frontend-state PUBLIC oa-options)
 endif()

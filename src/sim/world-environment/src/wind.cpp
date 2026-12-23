@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/sim/world_environment/wind.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 #include "oa/sim/unit_movement/movement.hpp"
 
@@ -14,9 +15,7 @@ int32_t bits(uint32_t value) noexcept {
     return std::bit_cast<int32_t>(value);
 }
 
-int32_t wrap_add(int32_t left, uint32_t right) noexcept {
-    return bits(std::bit_cast<uint32_t>(left) + right);
-}
+using oa::base::game_math::wrap_add;
 
 int32_t doubled_negation(int32_t value) noexcept {
     return bits((0u - std::bit_cast<uint32_t>(value)) << negated_vector_shift);

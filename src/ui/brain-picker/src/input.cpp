@@ -6,6 +6,7 @@
 // from the display list the screen shows. A choice, a level and an option
 // change only through the model.
 #include "oa/ui/brain_picker/screen.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 #include "screen_controls.hpp"
 
@@ -47,13 +48,7 @@ struct PaneScroll {
     bool ok{};        ///< the pane is on the screen
 };
 
-/// Returns |value| without calling the C library.
-///
-/// @param value the number
-/// @return its distance from 0
-int32_t absolute(int32_t value) {
-    return value < 0 ? -value : value;
-}
+using oa::base::game_math::wrap_abs;
 
 /// Returns a size as a point count, capped so the cast is exact.
 ///
@@ -1284,8 +1279,8 @@ ScreenResult picker_pointer(
             return drag_slider(picker, list, state.hold.control, shifted_point(state, at).x);
         }
         if (state.hold.kind == Hold::Kind::finger) {
-            const int32_t across = absolute(at.x - state.hold.from.x);
-            const int32_t along = absolute(at.y - state.hold.from.y);
+            const int32_t across = wrap_abs(at.x - state.hold.from.x);
+            const int32_t along = wrap_abs(at.y - state.hold.from.y);
             if (!state.hold.scrolling && std::max(across, along) > finger_reach) {
                 state.hold.scrolling = true;
                 interaction.pressed = kit::no_control;

@@ -7,6 +7,7 @@
 // of one plot's scroll, and every frame must draw the unit after the
 // factory, so that the platform never covers it.
 #include "oa/app/runtime.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "match_models.hpp"
 
 #include "oa/core/unit.h"
@@ -70,13 +71,7 @@ constexpr uint32_t kGroundOccupancy = 1;
     throw std::runtime_error("factory departure check: " + what);
 }
 
-/// Returns the whole map pixel of a 16.16 coordinate.
-///
-/// @param fixed the coordinate
-/// @return its whole pixels, rounded toward negative infinity
-int32_t whole(int32_t fixed) noexcept {
-    return fixed >> 16;
-}
+using oa::base::game_math::signed_high_word;
 
 /// Tells whether two units' footprints, each centred on its unit's place, overlap.
 ///
@@ -84,8 +79,8 @@ int32_t whole(int32_t fixed) noexcept {
 /// @param b another unit
 /// @return true when they share a map pixel
 bool footprints_overlap(const oa::Unit& a, const oa::Unit& b) noexcept {
-    const int32_t dx = std::abs(whole(a.position.x) - whole(b.position.x));
-    const int32_t dz = std::abs(whole(a.position.z) - whole(b.position.z));
+    const int32_t dx = std::abs(signed_high_word(a.position.x) - signed_high_word(b.position.x));
+    const int32_t dz = std::abs(signed_high_word(a.position.z) - signed_high_word(b.position.z));
     return dx * 2 < (a.footprint_x + b.footprint_x) * kCellPixels &&
            dz * 2 < (a.footprint_z + b.footprint_z) * kCellPixels;
 }
@@ -149,8 +144,8 @@ void Runtime::check_factory_departure() {
             // A shipyard finds no water beside the commander: the accepted
             // site nearest it anywhere on the map, every other cell.
             const oa::Unit& commander_unit = slots[commander].record;
-            const int32_t commander_x = whole(commander_unit.position.x) / kCellPixels;
-            const int32_t commander_z = whole(commander_unit.position.z) / kCellPixels;
+            const int32_t commander_x = signed_high_word(commander_unit.position.x) / kCellPixels;
+            const int32_t commander_z = signed_high_word(commander_unit.position.z) / kCellPixels;
             const auto cells_x = static_cast<int32_t>(selected_tnt_->tile_width * 2U);
             const auto cells_z = static_cast<int32_t>(selected_tnt_->tile_height * 2U);
             std::optional<std::array<int32_t, 3>> site;
@@ -232,12 +227,12 @@ void Runtime::check_factory_departure() {
             "factory departure: %s %u at %d,%d, %s %u released at %d,%d\n",
             std::string(factory_name).c_str(),
             static_cast<unsigned>(factory_unit),
-            whole(factory_record.position.x),
-            whole(factory_record.position.z),
+            signed_high_word(factory_record.position.x),
+            signed_high_word(factory_record.position.z),
             std::string(product_name).c_str(),
             static_cast<unsigned>(product_unit),
-            whole(product_record.position.x),
-            whole(product_record.position.z)
+            signed_high_word(product_record.position.x),
+            signed_high_word(product_record.position.z)
         );
         // The scroll's first row: a plot above the camera centred on the
         // factory, so that a camera held at the map's foot still moves.
@@ -289,8 +284,8 @@ void Runtime::check_factory_departure() {
                     std::string(factory_name).c_str(),
                     static_cast<unsigned>(match_->simulation().tick),
                     std::string(product_name).c_str(),
-                    whole(product_record.position.x),
-                    whole(product_record.position.z),
+                    signed_high_word(product_record.position.x),
+                    signed_high_word(product_record.position.z),
                     row_marks.c_str()
                 );
             ++departure_ticks;

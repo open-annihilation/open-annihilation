@@ -40,9 +40,9 @@ struct AirBand {
 /// @return whether the shot is strictly inside the radius
 [[nodiscard]] inline bool within_radius(Vector position, Vector target, uint32_t radius) noexcept {
     const int32_t distance = base::game_math::squared_magnitude_high(
-        wrapped_difference(position[0], target[0]),
-        wrapped_difference(position[1], target[1]),
-        wrapped_difference(position[2], target[2])
+        wrap_sub(position[0], target[0]),
+        wrap_sub(position[1], target[1]),
+        wrap_sub(position[2], target[2])
     );
     return distance < static_cast<int32_t>(radius * radius);
 }

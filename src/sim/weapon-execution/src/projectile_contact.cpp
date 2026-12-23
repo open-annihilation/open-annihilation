@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/sim/weapon_execution/projectile_contact.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 #include "oa/core/unit_def.h"
 #include "oa/core/weapon_def.h"
@@ -15,9 +16,7 @@ namespace {
 constexpr uint16_t feature_continuation_word = 0xfffe;
 constexpr int32_t feature_cell_units = 16;
 
-int16_t high_word(int32_t fixed) noexcept {
-    return static_cast<int16_t>(static_cast<uint32_t>(fixed) >> 16);
-}
+using oa::base::game_math::high_word;
 
 // Cell of a 16.16 coordinate for feature re-entry: the high word over 16, truncating.
 int16_t feature_cell(int32_t fixed) noexcept {

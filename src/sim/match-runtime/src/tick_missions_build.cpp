@@ -75,8 +75,7 @@ uint32_t TickHost::GroundMissions::mobile_build() {
     case 0: {
         const auto cell_of = [](int32_t world, int16_t footprint) {
             return static_cast<int16_t>(
-                wrapping_add(wrapping_sub(world, footprint * 0x80000), 0x80000) >>
-                ground::cell_shift
+                wrap_add(wrap_sub(world, footprint * 0x80000), 0x80000) >> ground::cell_shift
             );
         };
         const auto cell_x = cell_of(site[0], built_x);
@@ -353,8 +352,8 @@ uint32_t TickHost::GroundMissions::reclaim_unit() {
         speak(ground::speech_work_started);
         return ground::next_phase;
     case 5: {
-        const auto dx = ground::sub_fixed(s.record.position.x, victim->record.position.x);
-        const auto dz = ground::sub_fixed(s.record.position.z, victim->record.position.z);
+        const auto dx = ground::wrap_sub(s.record.position.x, victim->record.position.x);
+        const auto dz = ground::wrap_sub(s.record.position.z, victim->record.position.z);
         const auto reach =
             static_cast<int32_t>(static_cast<int16_t>(def_of(victim->record).size_radius >> 16)) +
             static_cast<int32_t>(static_cast<uint16_t>(def().build_distance));

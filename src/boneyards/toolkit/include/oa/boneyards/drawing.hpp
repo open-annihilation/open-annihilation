@@ -5,6 +5,7 @@
 #pragma once
 
 #include "oa/boneyards/controls.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 namespace oa::boneyards::ops {
 
@@ -52,15 +53,8 @@ void set_outline(Bar* bar, FrameRect rect, const Access& a) {
 
 namespace paint {
 
-/// Adds pixel positions with 32-bit wrap.
-constexpr int32_t add(int32_t x, int32_t y) {
-    return static_cast<int32_t>(static_cast<uint32_t>(x) + static_cast<uint32_t>(y));
-}
-
-/// Subtracts pixel positions with 32-bit wrap.
-constexpr int32_t subtract(int32_t x, int32_t y) {
-    return static_cast<int32_t>(static_cast<uint32_t>(x) - static_cast<uint32_t>(y));
-}
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_sub;
 
 /// Reads a window's current screen rectangle.
 template <class W, class A>
@@ -121,8 +115,8 @@ void button(W* w, int32_t inset, Fallback fallback, const A& a) {
     if (text >= 0) {
         const int32_t shift = window_is_pressed(w, face::pressed, a) ? 1 : 0;
         auto r = bounds(w, a);
-        r.x = add(add(r.x, inset), shift);
-        r.y = add(r.y, shift);
+        r.x = wrap_add(wrap_add(r.x, inset), shift);
+        r.y = wrap_add(r.y, shift);
         a.draw_label(a.font(*w), r, text);
     }
     focus(w, a);
@@ -147,8 +141,8 @@ void label(W* w, bool page, const A& a) {
 template <class W, class A>
 FrameRect text_rect(W* w, int32_t inset, const A& a) {
     auto r = bounds(w, a);
-    r.x = add(r.x, inset);
-    r.width = subtract(r.width, add(inset, inset));
+    r.x = wrap_add(r.x, inset);
+    r.width = wrap_sub(r.width, wrap_add(inset, inset));
     return r;
 }
 
@@ -216,15 +210,15 @@ bool check_box_draw(Box* box, const A& a) {
         int32_t height = 0;
         if (image >= 0) {
             a.image_size(image, &width, &height);
-            const auto top = paint::add(origin.y, paint::subtract(a.height(*w), height) / 2);
+            const auto top = paint::wrap_add(origin.y, paint::wrap_sub(a.height(*w), height) / 2);
             a.draw_image(origin.x, top, width, height, image);
         }
         if (text >= 0) {
             auto r = paint::bounds(w, a);
-            const auto offset = paint::add(a.label_gap(box), width);
-            r.x = paint::add(origin.x, offset);
+            const auto offset = paint::wrap_add(a.label_gap(box), width);
+            r.x = paint::wrap_add(origin.x, offset);
             if (a.draw_rules.label == LabelWidth::remaining) {
-                r.width = paint::subtract(r.width, offset);
+                r.width = paint::wrap_sub(r.width, offset);
             }
             a.draw_label(a.font(*w), r, text);
         }
@@ -308,14 +302,14 @@ bool progress_draw(Progress* bar, const A& a) {
         }
         if (horizontal) {
             if (bar->reverse != 0) {
-                r.x = paint::add(paint::subtract(r.x, fill), extent);
+                r.x = paint::wrap_add(paint::wrap_sub(r.x, fill), extent);
             }
             r.width = fill;
         } else {
             if (bar->reverse != 0) {
-                r.y = paint::subtract(r.y, fill);
+                r.y = paint::wrap_sub(r.y, fill);
             }
-            r.y = paint::subtract(paint::add(r.y, extent), fill);
+            r.y = paint::wrap_sub(paint::wrap_add(r.y, extent), fill);
             r.height = fill;
         }
         a.fill_color(r.x, r.y, r.width, r.height, a.color(*w));
@@ -338,10 +332,11 @@ bool edit_box_draw(Box* box, const A& a) {
         if (a.focused(*w) != 0) {
             a.focus_frame(paint::bounds(w, a));
             const int32_t height = a.caret_height(box);
-            const auto top = paint::add(a.y(*w), paint::subtract(a.height(*w), height) / 2);
+            const auto top = paint::wrap_add(a.y(*w), paint::wrap_sub(a.height(*w), height) / 2);
             const int32_t x = a.x(*w);
-            const int32_t prefix = a.prefix_width(box, paint::subtract(a.caret(box), 1));
-            const int32_t left = paint::add(paint::add(x, a.inset(box)), paint::add(prefix, 1));
+            const int32_t prefix = a.prefix_width(box, paint::wrap_sub(a.caret(box), 1));
+            const int32_t left =
+                paint::wrap_add(paint::wrap_add(x, a.inset(box)), paint::wrap_add(prefix, 1));
             a.draw_caret(left, top, 1, height);
         }
     }
@@ -357,7 +352,7 @@ void draw_selection(Edit* edit, const A& a) {
         height = a.caret_height(edit);
         if (height == -1) {
             constexpr int32_t leading = 2;
-            height = paint::subtract(a.line_height(a.font(*w)), leading);
+            height = paint::wrap_sub(a.line_height(a.font(*w)), leading);
         }
     }
     const auto first = a.first_visible(edit);
@@ -366,10 +361,10 @@ void draw_selection(Edit* edit, const A& a) {
     const auto last = a.last_visible(edit);
     const int32_t end = last < edit->selection_end ? last : edit->selection_end;
     const int32_t right = end > first ? a.span_width(edit, first, end) : 0;
-    const auto width = paint::subtract(right, left);
+    const auto width = paint::wrap_sub(right, left);
     if (width > 0) {
-        const auto x = paint::add(paint::add(a.x(*w), a.inset(edit)), left);
-        const auto y = paint::add(a.y(*w), paint::subtract(a.height(*w), height) / 2);
+        const auto x = paint::wrap_add(paint::wrap_add(a.x(*w), a.inset(edit)), left);
+        const auto y = paint::wrap_add(a.y(*w), paint::wrap_sub(a.height(*w), height) / 2);
         a.fill_color(x, y, width, height, a.selection_color(edit));
     }
 }
@@ -379,7 +374,7 @@ template <class Edit, class A>
 bool single_edit_draw(Edit* edit, const A& a) {
     auto* w = &a.window_of(*edit);
     if (window_is_shown(w, a)) {
-        a.set_counter(edit, paint::add(static_cast<int32_t>(a.counter(edit)), 1));
+        a.set_counter(edit, paint::wrap_add(static_cast<int32_t>(a.counter(edit)), 1));
         paint::face_image(w, paint::Background::image_only, a);
         if (a.font(*w) >= 0) {
             if (edit->selection_start != edit->selection_end) {

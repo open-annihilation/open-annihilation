@@ -6,6 +6,7 @@
 // and keeps what it sent where so a unit already on its way is not sent back
 // to its old order twice.
 #include "ground_missions.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 #include "oa/sim/match_runtime/rule_state.hpp"
 
@@ -53,14 +54,7 @@ constexpr double radians_to_word = 65536.0 / (2.0 * 3.14159265358979323846);
 constexpr int32_t edge_margin = 16;
 constexpr int32_t world_units_per_cell = 16;
 
-/// Returns the whole part of a signed 16.16 coordinate as the game reads it:
-/// its high 16 bits, unsigned.
-///
-/// @param value signed 16.16 coordinate
-/// @return the high 16 bits, 0 to 65535
-int32_t whole(int32_t value) {
-    return static_cast<int32_t>(static_cast<uint16_t>(static_cast<uint32_t>(value) >> 16));
-}
+using oa::base::game_math::unsigned_high_word;
 
 /// Returns a point whose x, y and z are whole world units, fractions zero.
 ///
@@ -162,9 +156,9 @@ bool TickHost::GroundMissions::on_kickout_move(TickHost& host, sim::unit_spawn::
     if (spot[kickout::spot_present] == 0)
         return false;
     const auto& to = host.owned(*head).extra.destination;
-    if (spot[kickout::spot_x] == kickout::whole(to[0]) &&
-        spot[kickout::spot_z] == kickout::whole(to[2]) &&
-        spot[kickout::spot_y] == kickout::whole(to[1]))
+    if (spot[kickout::spot_x] == kickout::unsigned_high_word(to[0]) &&
+        spot[kickout::spot_z] == kickout::unsigned_high_word(to[2]) &&
+        spot[kickout::spot_y] == kickout::unsigned_high_word(to[1]))
         return true;
     spot = {};
     return false;
@@ -182,8 +176,8 @@ bool TickHost::GroundMissions::kickout_moves(
     if (head && head->kind == move_command_kind_of(host, slot)) {
         // A unit walking into the footprint moves.
         const auto& to = host.owned(*head).extra.destination;
-        const auto cell_x = kickout::whole(to[0]) >> 4;
-        const auto cell_z = kickout::whole(to[2]) >> 4;
+        const auto cell_x = kickout::unsigned_high_word(to[0]) >> 4;
+        const auto cell_z = kickout::unsigned_high_word(to[2]) >> 4;
         const auto first_x = site_x / kickout::world_units_per_cell - footprint_x / 2;
         const auto first_z = site_z / kickout::world_units_per_cell - footprint_z / 2;
         return cell_x >= first_x && cell_x < first_x + footprint_x && cell_z >= first_z &&
@@ -236,8 +230,8 @@ std::optional<std::array<int32_t, 2>> TickHost::GroundMissions::kickout_spot(
     TickHost& host, sim::unit_spawn::Slot& slot, int32_t site_x, int32_t site_z, int32_t radius
 ) {
     auto& game = host.match.state().game;
-    const auto unit_x = kickout::whole(slot.record.position.x);
-    const auto unit_z = kickout::whole(slot.record.position.z);
+    const auto unit_x = kickout::unsigned_high_word(slot.record.position.x);
+    const auto unit_z = kickout::unsigned_high_word(slot.record.position.z);
     const auto random_angle = kickout::angle_word(
         static_cast<double>(host.match.random_bounded(kickout::random_degrees)) /
         kickout::random_degree_divisor
@@ -256,8 +250,8 @@ std::optional<std::array<int32_t, 2>> TickHost::GroundMissions::kickout_spot(
         // course, on the side away from the site, from where that course
         // meets the search circle.
         const auto course = base::game_math::direction(
-            kickout::whole(aimed->record.position.x) - unit_x,
-            kickout::whole(aimed->record.position.z) - unit_z
+            kickout::unsigned_high_word(aimed->record.position.x) - unit_x,
+            kickout::unsigned_high_word(aimed->record.position.z) - unit_z
         );
         const auto toward_site = [&](uint16_t heading) {
             const auto along = kickout::unit_vector(heading);
@@ -370,7 +364,8 @@ void TickHost::GroundMissions::send_off_site(
             head->phase = 0;
             push_move_front(host, slot, *head, move_kind, move);
         } else if (
-            kickout::whole(to[0]) == 0 && kickout::whole(to[2]) == 0 && kickout::whole(to[1]) == 0
+            kickout::unsigned_high_word(to[0]) == 0 && kickout::unsigned_high_word(to[2]) == 0 &&
+            kickout::unsigned_high_word(to[1]) == 0
         ) {
             // An order without a point gives way to the move.
             match.issue_or_cancel_order(unit_index, move_kind, false, 0, &move, 0, 0, false);
@@ -385,7 +380,9 @@ void TickHost::GroundMissions::send_off_site(
             // builder's unfinished frame as the repair command gives it) with
             // the unit's later orders kept, and waits behind the move.
             const auto point = kickout::whole_point(
-                kickout::whole(to[0]), kickout::whole(to[1]), kickout::whole(to[2])
+                kickout::unsigned_high_word(to[0]),
+                kickout::unsigned_high_word(to[1]),
+                kickout::unsigned_high_word(to[2])
             );
             uint8_t kind = head->kind;
             GroundMissions stopped(host, slot, *head, 0);
@@ -411,16 +408,18 @@ void TickHost::GroundMissions::send_off_site(
     const auto& to = host.owned(*sent).extra.destination;
     spots[unit_index] = {
         1,
-        static_cast<uint16_t>(kickout::whole(to[0])),
-        static_cast<uint16_t>(kickout::whole(to[2])),
-        static_cast<uint16_t>(kickout::whole(to[1]))
+        static_cast<uint16_t>(kickout::unsigned_high_word(to[0])),
+        static_cast<uint16_t>(kickout::unsigned_high_word(to[2])),
+        static_cast<uint16_t>(kickout::unsigned_high_word(to[1]))
     };
 }
 
 sim::ground_orders::Point TickHost::GroundMissions::whole_move_point(
     sim::unit_spawn::Slot& slot, std::array<int32_t, 2> spot
 ) {
-    return kickout::whole_point(spot[0], kickout::whole(slot.record.position.y), spot[1]);
+    return kickout::whole_point(
+        spot[0], kickout::unsigned_high_word(slot.record.position.y), spot[1]
+    );
 }
 
 void TickHost::GroundMissions::push_move_front(
@@ -438,8 +437,8 @@ void TickHost::GroundMissions::clear_build_site(
     TickHost& host, int16_t footprint_x, int16_t footprint_z, const sim::ground_orders::Point& site
 ) {
     auto& match = host.match;
-    const auto site_x = kickout::whole(site[0]);
-    const auto site_z = kickout::whole(site[2]);
+    const auto site_x = kickout::unsigned_high_word(site[0]);
+    const auto site_z = kickout::unsigned_high_word(site[2]);
     const auto& spatial = match.spatial_;
     const auto width = static_cast<int32_t>(spatial.terrain_width);
     const auto height = static_cast<int32_t>(spatial.terrain_height);
@@ -492,7 +491,9 @@ void TickHost::GroundMissions::send_ahead(
         host,
         slot,
         kickout::whole_point(
-            kickout::whole(point[0]), kickout::whole(point[1]), kickout::whole(point[2])
+            kickout::unsigned_high_word(point[0]),
+            kickout::unsigned_high_word(point[1]),
+            kickout::unsigned_high_word(point[2])
         )
     );
 }

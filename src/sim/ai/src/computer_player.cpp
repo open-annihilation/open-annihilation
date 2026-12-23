@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/sim/ai.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 #include "computer_internal.hpp"
 #include "oa/base/game_math.hpp"
@@ -90,21 +91,10 @@ const data::match_rules::AiRules& ai_rules(const ComputerPlayers* state) noexcep
     return state != nullptr ? state->rules.rules().ai : data::match_rules::baseline_match_rules.ai;
 }
 
-int32_t word(oa_fixed value) noexcept {
-    return static_cast<int16_t>(static_cast<uint32_t>(value) >> 16);
-}
-
-int32_t wrap_add(int32_t a, int32_t b) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) + static_cast<uint32_t>(b));
-}
-
-int32_t wrap_sub(int32_t a, int32_t b) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) - static_cast<uint32_t>(b));
-}
-
-int32_t wrap_mul(int32_t a, int32_t b) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) * static_cast<uint32_t>(b));
-}
+using oa::base::game_math::signed_high_word;
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_sub;
+using oa::base::game_math::wrap_mul;
 
 oa::Unit* unit_at(const ComputerHost& host, uint16_t slot) noexcept {
     return oa::world_unit_at(host.world, slot);
@@ -165,9 +155,9 @@ bool squad_centroid(
         const auto* unit = unit_at(host, squad_member(host, ai, squad, i));
         if (unit == nullptr)
             continue;
-        x += word(unit->position.x);
-        y += word(unit->position.y);
-        z += word(unit->position.z);
+        x += signed_high_word(unit->position.x);
+        y += signed_high_word(unit->position.y);
+        z += signed_high_word(unit->position.z);
     }
     const auto n = static_cast<int32_t>(count);
     out->x = wrap_mul(x / n, 0x10000);
@@ -358,8 +348,8 @@ uint32_t strike_band(int32_t value, int32_t least, int32_t greatest, uint32_t ba
 
 /// Finds a member's spatial group without depending on squad-vector ordering.
 uint32_t strike_cohort(const oa::Unit& unit, const StrikeExtent& extent) noexcept {
-    const auto x = word(unit.position.x);
-    const auto z = word(unit.position.z);
+    const auto x = signed_high_word(unit.position.x);
+    const auto z = signed_high_word(unit.position.z);
     const auto bands = extent.along_x
                            ? strike_band(x, extent.least_x, extent.greatest_x, strike_cohort_bands)
                            : strike_band(z, extent.least_z, extent.greatest_z, strike_cohort_bands);
@@ -521,8 +511,8 @@ std::array<CohortCandidates, strike_cohort_count> collect_cohort_candidates(
                 continue;
             ++eligible_count;
             const auto slot = static_cast<uint16_t>(oa::world_unit_slot(host.world, &unit));
-            const auto x = word(unit.position.x);
-            const auto z = word(unit.position.z);
+            const auto x = signed_high_word(unit.position.x);
+            const auto z = signed_high_word(unit.position.z);
             for (uint32_t cohort_index = 0; cohort_index < cohorts.size(); ++cohort_index) {
                 if (cohorts[cohort_index].members == 0)
                     continue;
@@ -589,8 +579,10 @@ CohortChoice choose_cohort_target(
 /// @param front selected target's integer world position
 /// @return squared X/Z distance, widened before multiplication
 uint64_t strike_front_distance(const oa::Unit& unit, const StrikeCohort& front) noexcept {
-    const int64_t dx = static_cast<int64_t>(word(unit.position.x)) - front.target_position[0];
-    const int64_t dz = static_cast<int64_t>(word(unit.position.z)) - front.target_position[1];
+    const int64_t dx =
+        static_cast<int64_t>(signed_high_word(unit.position.x)) - front.target_position[0];
+    const int64_t dz =
+        static_cast<int64_t>(signed_high_word(unit.position.z)) - front.target_position[1];
     return static_cast<uint64_t>(dx * dx + dz * dz);
 }
 
@@ -666,8 +658,8 @@ bool order_strike_cohorts(
         const auto& unit = units[index];
         if (!strike_member(unit, ai.player, task.squad))
             continue;
-        const auto x = word(unit.position.x);
-        const auto z = word(unit.position.z);
+        const auto x = signed_high_word(unit.position.x);
+        const auto z = signed_high_word(unit.position.z);
         extent.least_x = std::min(extent.least_x, x);
         extent.greatest_x = std::max(extent.greatest_x, x);
         extent.least_z = std::min(extent.least_z, z);
@@ -684,8 +676,8 @@ bool order_strike_cohorts(
         if (!strike_member(unit, ai.player, task.squad))
             continue;
         auto& cohort = cohorts[strike_cohort(unit, extent)];
-        cohort.sum_x += word(unit.position.x);
-        cohort.sum_z += word(unit.position.z);
+        cohort.sum_x += signed_high_word(unit.position.x);
+        cohort.sum_z += signed_high_word(unit.position.z);
         ++cohort.members;
     }
     std::array<uint8_t, OA_PLAYER_COUNT + 1> relation{};
@@ -722,7 +714,9 @@ bool order_strike_cohorts(
                                       strike_retention_cost_numerator * choice.cost;
             const auto* selected = retained ? choice.prior_unit : choice.unit;
             cohort.target = static_cast<uint16_t>(oa::world_unit_slot(host.world, selected));
-            cohort.target_position = {word(selected->position.x), word(selected->position.z)};
+            cohort.target_position = {
+                signed_high_word(selected->position.x), signed_high_word(selected->position.z)
+            };
             targeted = true;
         }
     }
@@ -790,8 +784,8 @@ void recruit_squad(
     int32_t sum_x = 0, sum_z = 0;
     for (uint32_t i = 0; i < squad_size(host, ai, task.squad); ++i) {
         const auto* unit = unit_at(host, squad_member(host, ai, task.squad, i));
-        sum_x += word(unit->position.x);
-        sum_z += word(unit->position.z);
+        sum_x += signed_high_word(unit->position.x);
+        sum_z += signed_high_word(unit->position.z);
     }
     int32_t center_x = 0, center_z = 0;
     for (;;) {
@@ -805,8 +799,8 @@ void recruit_squad(
         for (int32_t i = 0; i < count; ++i) {
             const auto slot = squad_member(host, ai, task.squad, static_cast<uint32_t>(i));
             const auto* unit = unit_at(host, slot);
-            const auto dx = word(unit->position.x) - center_x;
-            const auto dz = word(unit->position.z) - center_z;
+            const auto dx = signed_high_word(unit->position.x) - center_x;
+            const auto dz = signed_high_word(unit->position.z) - center_z;
             const auto distance = wrap_add(wrap_mul(dz, dz), wrap_mul(dx, dx));
             if (farthest < distance) {
                 farthest = distance;
@@ -817,8 +811,8 @@ void recruit_squad(
             break;
         const auto* unit = unit_at(host, straggler);
         host.set_squad(host.context, straggler, source);
-        sum_x -= word(unit->position.x);
-        sum_z -= word(unit->position.z);
+        sum_x -= signed_high_word(unit->position.x);
+        sum_z -= signed_high_word(unit->position.z);
     }
     uint16_t joining[max_recruits];
     uint32_t joining_count = 0;
@@ -827,8 +821,8 @@ void recruit_squad(
     for (uint32_t i = 0; i < candidates && joining_count < joining_limit; ++i) {
         const auto slot = squad_member(host, ai, source, i);
         const auto* unit = unit_at(host, slot);
-        const auto dx = word(unit->position.x) - center_x;
-        const auto dz = word(unit->position.z) - center_z;
+        const auto dx = signed_high_word(unit->position.x) - center_x;
+        const auto dz = signed_high_word(unit->position.z) - center_z;
         if (wrap_add(wrap_mul(dz, dz), wrap_mul(dx, dx)) < wrap_mul(own, radius))
             joining[joining_count++] = slot;
     }

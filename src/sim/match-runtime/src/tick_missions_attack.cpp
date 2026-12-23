@@ -153,7 +153,7 @@ uint32_t TickHost::GroundMissions::attack_chase() {
             circle_goal(at_target, range);
             ++approach;
         } else if (approach <= attack::approach_flank_last) {
-            const auto rise = ground::sub_fixed(s.record.position.y, aimed->record.position.y);
+            const auto rise = ground::wrap_sub(s.record.position.y, aimed->record.position.y);
             const auto height = static_cast<int32_t>(
                 rise < 0 ? 0u - static_cast<uint32_t>(rise) : static_cast<uint32_t>(rise)
             );
@@ -168,9 +168,9 @@ uint32_t TickHost::GroundMissions::attack_chase() {
             );
             const auto reach = static_cast<int32_t>(static_cast<uint32_t>(range) << 16);
             const sim::ground_orders::Point flank{
-                ground::sub_fixed(at_target[0], sim::unit_movement::sine_scaled(angle, reach)),
+                ground::wrap_sub(at_target[0], sim::unit_movement::sine_scaled(angle, reach)),
                 at_target[1],
-                ground::sub_fixed(at_target[2], sim::unit_movement::cosine_scaled(angle, reach))
+                ground::wrap_sub(at_target[2], sim::unit_movement::cosine_scaled(angle, reach))
             };
             circle_goal(flank, range / 4);
         } else if (approach == attack::approach_half_range) {
@@ -386,9 +386,9 @@ uint32_t TickHost::GroundMissions::follow() {
     }
     const auto& offset = record.extra.destination;
     const sim::ground_orders::Point beside{
-        wrapping_add(guarded->record.position.x, offset[0]),
-        wrapping_add(guarded->record.position.y, offset[1]),
-        wrapping_add(guarded->record.position.z, offset[2])
+        wrap_add(guarded->record.position.x, offset[0]),
+        wrap_add(guarded->record.position.y, offset[1]),
+        wrap_add(guarded->record.position.z, offset[2])
     };
     circle_goal(beside, spacing / 2);
     wait_ticks(attack::guard_follow_wait);
@@ -405,14 +405,14 @@ uint32_t TickHost::GroundMissions::teleport() {
     const auto& at = s.record.position;
     const auto& to = record.extra.destination;
     const int32_t minimum[3]{
-        wrapping_add(at.x, bounds->bounds_min_x),
-        wrapping_add(at.y, bounds->bounds_min_y),
-        wrapping_add(at.z, bounds->bounds_min_z)
+        wrap_add(at.x, bounds->bounds_min_x),
+        wrap_add(at.y, bounds->bounds_min_y),
+        wrap_add(at.z, bounds->bounds_min_z)
     };
     const int32_t maximum[3]{
-        wrapping_add(at.x, bounds->bounds_max_x),
-        wrapping_add(at.y, bounds->model_height),
-        wrapping_add(at.z, bounds->bounds_max_z)
+        wrap_add(at.x, bounds->bounds_max_x),
+        wrap_add(at.y, bounds->model_height),
+        wrap_add(at.z, bounds->bounds_max_z)
     };
     // Empty slots are passed over; 3.1c also moves the records of dead units.
     for (auto& other : host.match.slots_) {
@@ -423,9 +423,9 @@ uint32_t TickHost::GroundMissions::teleport() {
             p.y < minimum[1] || p.y > maximum[1])
             continue;
         const int32_t moved[3]{
-            wrapping_sub(wrapping_add(to[0], p.x), at.x),
-            wrapping_sub(wrapping_add(to[1], p.y), at.y),
-            wrapping_sub(wrapping_add(to[2], p.z), at.z)
+            wrap_sub(wrap_add(to[0], p.x), at.x),
+            wrap_sub(wrap_add(to[1], p.y), at.y),
+            wrap_sub(wrap_add(to[2], p.z), at.z)
         };
         sim::effect_particles::spawn_teleport_trail(
             host.match.effects(),

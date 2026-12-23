@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/present/polygon.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 #include "oa/present/display.hpp"
 #include "oa/present/raster.hpp"
@@ -24,13 +25,8 @@ constexpr int32_t shade_row_bytes = 256;
 
 using drawing::wrap_add;
 
-int32_t wrap_sub(int32_t a, int32_t b) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) - static_cast<uint32_t>(b));
-}
-
-int32_t wrap_mul(int32_t a, int32_t b) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) * static_cast<uint32_t>(b));
-}
+using oa::base::game_math::wrap_sub;
+using oa::base::game_math::wrap_mul;
 
 // Signed division truncated toward zero; callers guarantee a positive divisor.
 int32_t divide(int32_t a, int32_t b) noexcept {

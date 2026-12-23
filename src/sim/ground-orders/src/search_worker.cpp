@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/sim/ground_orders/search_worker.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/sim/ground_orders/search_trace.hpp"
 
 #include <algorithm>
@@ -77,13 +78,8 @@ search_rescaled_heuristic(int32_t usage_count, uint16_t units_per_player, int32_
 
 namespace {
 
-int32_t wrap_add(int32_t left, int32_t right) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(left) + static_cast<uint32_t>(right));
-}
-
-int32_t wrap_sub(int32_t left, int32_t right) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(left) - static_cast<uint32_t>(right));
-}
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_sub;
 
 } // namespace
 

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/ui/order_marks.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 #include "oa/base/game_math.hpp"
 
@@ -16,9 +17,7 @@ constexpr uint32_t whole_turn = 0x10000;
 constexpr double two_pi = 6.28318530717958;
 constexpr double segments_per_pixel = 0.125;
 
-int16_t high16(int32_t value) noexcept {
-    return static_cast<int16_t>(static_cast<uint32_t>(value) >> 16);
-}
+using oa::base::game_math::high_word;
 
 } // namespace
 
@@ -74,8 +73,8 @@ Point target_point(Point shown, Point place, bool in_sight, SeenTarget& seen) no
             static_cast<int32_t>(static_cast<uint32_t>(static_cast<uint16_t>(seen.z)) << 16)
         };
     seen.latched = true;
-    seen.x = high16(place.x);
-    seen.z = high16(place.z);
+    seen.x = high_word(place.x);
+    seen.z = high_word(place.z);
     return shown;
 }
 

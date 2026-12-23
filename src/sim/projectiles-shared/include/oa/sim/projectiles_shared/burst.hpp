@@ -5,6 +5,7 @@
 #pragma once
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 #include <cstdint>
 
@@ -69,12 +70,10 @@ burst_round(const BurstWeapon& weapon, const Aim& aim, uint32_t now, Random&& ra
         const uint32_t turn = random(uint32_t{weapon.spray}) - (uint32_t{weapon.spray} >> 1U);
         const auto heading = static_cast<uint16_t>(aim.heading + turn);
         const int32_t level = base::game_math::cosine_scaled(aim.pitch, weapon.velocity);
-        const auto opposite = [](int32_t value) {
-            return static_cast<int32_t>(0U - static_cast<uint32_t>(value));
-        };
+        using oa::base::game_math::wrap_neg;
         round.turned = true;
-        round.x = opposite(base::game_math::sine_scaled(heading, level));
-        round.z = opposite(base::game_math::cosine_scaled(heading, level));
+        round.x = wrap_neg(base::game_math::sine_scaled(heading, level));
+        round.z = wrap_neg(base::game_math::cosine_scaled(heading, level));
     }
     return round;
 }

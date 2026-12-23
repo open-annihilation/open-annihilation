@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/sim/combat_state.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/base/game_math.hpp"
 #include "oa/sim/ai_shared.hpp"
 #include "oa/core/weapon_def.h"
@@ -363,11 +364,8 @@ uint32_t randomized_distance_score(
 ) {
     const auto dx = std::bit_cast<int32_t>(source.position[0] - candidate.position[0]);
     const auto dz = std::bit_cast<int32_t>(source.position[2] - candidate.position[2]);
-    const auto high = [](int32_t value) {
-        const auto square = static_cast<uint64_t>(static_cast<int64_t>(value) * value);
-        return static_cast<uint32_t>(square >> 32U);
-    };
-    return host.random_bounded(high(dx) + high(dz));
+    using oa::base::game_math::square_high;
+    return host.random_bounded(square_high(dx) + square_high(dz));
 }
 } // namespace
 
@@ -440,12 +438,8 @@ void gather_sightings(
                 continue;
             const auto dx = std::bit_cast<int32_t>(center[0] - unit->position[0]);
             const auto dz = std::bit_cast<int32_t>(center[2] - unit->position[2]);
-            const auto high = [](int32_t value) {
-                return static_cast<uint32_t>(
-                    static_cast<uint64_t>(static_cast<int64_t>(value) * value) >> 32U
-                );
-            };
-            if (std::bit_cast<int32_t>(high(dx) + high(dz)) <= radius_squared)
+            using oa::base::game_math::square_high;
+            if (std::bit_cast<int32_t>(square_high(dx) + square_high(dz)) <= radius_squared)
                 found.push_back(*unit);
         }
     };

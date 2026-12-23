@@ -3,6 +3,7 @@
 
 // Match hotkeys, selection commands and overlays.
 #include "oa/app/runtime.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "console_actions.hpp"
 #include "gui_actions.hpp"
 #include "panel_first_draw.hpp"
@@ -2225,10 +2226,10 @@ std::optional<std::array<int32_t, 3>> Runtime::match_pointer_ground(float x, flo
         static_cast<int32_t>(selected_tnt_->attribute_height * 16U),
         past_map_edge_share() > 0.0
     );
-    const auto whole = [](int32_t fixed) {
-        return static_cast<int32_t>(static_cast<int16_t>(fixed >> 16));
+    using oa::base::game_math::signed_high_word;
+    return std::array<int32_t, 3>{
+        signed_high_word(ground.x), signed_high_word(ground.y), signed_high_word(ground.z)
     };
-    return std::array<int32_t, 3>{whole(ground.x), whole(ground.y), whole(ground.z)};
 }
 
 void Runtime::track_match_drag() {

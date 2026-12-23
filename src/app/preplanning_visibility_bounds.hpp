@@ -4,6 +4,7 @@
 #pragma once
 
 #include "model_shadow_metadata.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "pack_unit_state.hpp"
 #include "oa/base/float_precision.hpp"
 #include "oa/base/game_math.hpp"
@@ -50,12 +51,7 @@ struct Scratch {
 
 namespace detail {
 
-/// Matches the native reset/offset negation, including INT32_MIN.
-/// @param value the signed 16.16 model coordinate
-/// @return the negated coordinate with low 32 bits kept; INT32_MIN remains unchanged
-inline int32_t negate(int32_t value) noexcept {
-    return std::bit_cast<int32_t>(0U - std::bit_cast<uint32_t>(value));
-}
+using oa::base::game_math::wrap_neg;
 
 /// Returns a fixed coordinate's magnitude without signed negation overflow.
 /// @param value a signed 16.16 model coordinate
@@ -168,7 +164,7 @@ prepare_geometry(std::shared_ptr<const oa::formats::objects3d::Model> model) {
             auto& target = result.objects[index];
             for (const auto& vertex : result.model->objects[index].vertices) {
                 const oa::formats::objects3d::FixedVector3 reset{
-                    detail::negate(vertex.x), vertex.y, detail::negate(vertex.z)
+                    detail::wrap_neg(vertex.x), vertex.y, detail::wrap_neg(vertex.z)
                 };
                 target.l1_radius = std::max(
                     target.l1_radius,
@@ -233,7 +229,7 @@ namespace detail {
                     !detail::translate(
                         box.low.x,
                         box.high.x,
-                        detail::negate(object.offset_from_parent.x),
+                        detail::wrap_neg(object.offset_from_parent.x),
                         piece.translation.x
                     ) ||
                     !detail::translate(
@@ -242,7 +238,7 @@ namespace detail {
                     !detail::translate(
                         box.low.z,
                         box.high.z,
-                        detail::negate(object.offset_from_parent.z),
+                        detail::wrap_neg(object.offset_from_parent.z),
                         piece.translation.z
                     ))
                     return std::nullopt;

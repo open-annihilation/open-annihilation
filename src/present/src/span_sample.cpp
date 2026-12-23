@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/present/span_sample.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 #include "oa/present/display.hpp"
 #include "oa/present/drawing/sprite.hpp"
@@ -51,13 +52,8 @@ Quotient narrow_quotient(uint32_t span, uint32_t count) noexcept {
     return {0, wide_quotient(span, count).fraction};
 }
 
-int32_t wrap_add(int32_t a, int32_t b) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) + static_cast<uint32_t>(b));
-}
-
-int32_t wrap_mul(int32_t a, int32_t b) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) * static_cast<uint32_t>(b));
-}
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_mul;
 
 void run_stepper(
     uint8_t* out, const uint8_t* origin, int32_t position, const LineStepper& s, uint32_t count

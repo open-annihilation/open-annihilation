@@ -355,12 +355,12 @@ void Match::detonate_area(
             if (bounds == nullptr)
                 return {{at.x, at.y, at.z}, {at.x, at.y, at.z}};
             return {
-                {wrapping_add(at.x, bounds->bounds_min_x),
-                 wrapping_add(at.y, bounds->bounds_min_y),
-                 wrapping_add(at.z, bounds->bounds_min_z)},
-                {wrapping_add(at.x, bounds->bounds_max_x),
-                 wrapping_add(at.y, bounds->model_height),
-                 wrapping_add(at.z, bounds->bounds_max_z)}
+                {wrap_add(at.x, bounds->bounds_min_x),
+                 wrap_add(at.y, bounds->bounds_min_y),
+                 wrap_add(at.z, bounds->bounds_min_z)},
+                {wrap_add(at.x, bounds->bounds_max_x),
+                 wrap_add(at.y, bounds->model_height),
+                 wrap_add(at.z, bounds->bounds_max_z)}
             };
         }
 
@@ -427,9 +427,9 @@ void Match::detonate_area(
             auto& other = world.projectiles[index];
             if (&other == &shot || (other.flags & OA_PROJECTILE_FLAG_RETIRED) != 0)
                 continue;
-            const auto dx = wrapping_sub(shot.position.x, other.position.x);
-            const auto dy = wrapping_sub(shot.position.y, other.position.y);
-            const auto dz = wrapping_sub(shot.position.z, other.position.z);
+            const auto dx = wrap_sub(shot.position.x, other.position.x);
+            const auto dy = wrap_sub(shot.position.y, other.position.y);
+            const auto dz = wrap_sub(shot.position.z, other.position.z);
             if (base::game_math::squared_magnitude_high(dx, dy, dz) >= static_cast<int32_t>(reach))
                 continue;
             detonate(other, nullptr);
@@ -607,15 +607,15 @@ void Match::update_projectiles() {
         const auto previous_height =
             static_cast<int16_t>(static_cast<uint32_t>(shot.position.y) >> 16);
         const auto move = [&shot]() {
-            shot.position.x = wrapping_add(shot.position.x, shot.velocity.x);
-            shot.position.y = wrapping_add(shot.position.y, shot.velocity.y);
-            shot.position.z = wrapping_add(shot.position.z, shot.velocity.z);
+            shot.position.x = wrap_add(shot.position.x, shot.velocity.x);
+            shot.position.y = wrap_add(shot.position.y, shot.velocity.y);
+            shot.position.z = wrap_add(shot.position.z, shot.velocity.z);
         };
         const auto fall_with_wind = [&]() {
             move();
-            shot.position.x = wrapping_add(shot.position.x, environment_wind_.vector_x);
-            shot.position.z = wrapping_add(shot.position.z, environment_wind_.vector_z);
-            shot.velocity.y = wrapping_sub(shot.velocity.y, gravity);
+            shot.position.x = wrap_add(shot.position.x, environment_wind_.vector_x);
+            shot.position.z = wrap_add(shot.position.z, environment_wind_.vector_z);
+            shot.velocity.y = wrap_sub(shot.velocity.y, gravity);
         };
         auto collides = true;
         switch (sim::weapon_execution::flight_mode(*weapon)) {
@@ -638,9 +638,9 @@ void Match::update_projectiles() {
                         shot.flags =
                             static_cast<uint16_t>(shot.flags | OA_PROJECTILE_FLAG_BEAM_TAIL);
                 } else {
-                    shot.origin.x = wrapping_add(shot.origin.x, shot.velocity.x);
-                    shot.origin.y = wrapping_add(shot.origin.y, shot.velocity.y);
-                    shot.origin.z = wrapping_add(shot.origin.z, shot.velocity.z);
+                    shot.origin.x = wrap_add(shot.origin.x, shot.velocity.x);
+                    shot.origin.y = wrap_add(shot.origin.y, shot.velocity.y);
+                    shot.origin.z = wrap_add(shot.origin.z, shot.velocity.z);
                 }
             }
             break;
@@ -697,11 +697,11 @@ void Match::update_projectiles() {
                         sim::unit_movement::aim_velocity(shot.heading, shot.pitch, shot.speed);
                     shot.velocity = {velocity[0], velocity[1], velocity[2]};
                 } else {
-                    shot.velocity.y = wrapping_sub(shot.velocity.y, gravity);
+                    shot.velocity.y = wrap_sub(shot.velocity.y, gravity);
                     shot.pitch = 0;
                 }
             } else if ((flags & OA_WEAPON_FLAG_BURN_BLOW) == 0) {
-                shot.velocity.y = wrapping_sub(shot.velocity.y, gravity);
+                shot.velocity.y = wrap_sub(shot.velocity.y, gravity);
                 // Two-phase: the first expiry starts the second, guided phase.
                 if ((flags & OA_WEAPON_FLAG_TWO_PHASE) != 0 &&
                     (shot.flags & OA_PROJECTILE_PHASE_MASK) == 0) {

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/present/world_renderer/world_camera.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/base/geometry/camera.hpp"
 #include "oa/present/drawing/radar.hpp"
 #include "oa/core/map_plot.h"
@@ -289,13 +290,12 @@ bool radar_view_rect(const Game& game, Rect32& rect) noexcept {
 void project_unit_to_screen(
     const Game& game, const FixedVec3& position, int32_t& x, int32_t& y
 ) noexcept {
-    const auto hi = [](oa_fixed v) {
-        return static_cast<int32_t>(static_cast<int16_t>(static_cast<uint32_t>(v) >> 16));
-    };
+    using oa::base::game_math::signed_high_word;
     const int32_t cam_x = static_cast<int16_t>(game.camera_x);
     const int32_t cam_y = static_cast<int16_t>(game.camera_y);
-    x = hi(position.x) - cam_x + battlefield_origin_x;
-    y = hi(position.z) - cam_y - (hi(position.y) >> 1) + battlefield_origin_y;
+    x = signed_high_word(position.x) - cam_x + battlefield_origin_x;
+    y = signed_high_word(position.z) - cam_y - (signed_high_word(position.y) >> 1) +
+        battlefield_origin_y;
 }
 
 } // namespace oa::present::world_renderer

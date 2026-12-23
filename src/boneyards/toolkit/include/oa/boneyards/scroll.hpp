@@ -4,6 +4,7 @@
 // Scroll bars, their arrow buttons and the lists they scroll.
 #pragma once
 
+#include "oa/base/game_math/wrap.hpp"
 #include <algorithm>
 #include <utility>
 
@@ -58,20 +59,14 @@ void list_add_unique(List* list, Window* window, int32_t position, const Access&
     access.insert_window(list, slot, window);
 }
 
-/// Adds signed coordinates with 32-bit wrap.
-inline int32_t scroll_add(int32_t a, int32_t b) {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) + static_cast<uint32_t>(b));
-}
+using oa::base::game_math::wrap_add;
 
-/// Subtracts signed coordinates with 32-bit wrap.
-inline int32_t scroll_sub(int32_t a, int32_t b) {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) - static_cast<uint32_t>(b));
-}
+inline constexpr auto& scroll_sub = oa::base::game_math::wrap_sub;
 
 /// Rounds a scaled position by adding half the denominator before division.
 inline int32_t rounded_step(int32_t distance, int32_t scale, int32_t denominator) {
     const auto product = static_cast<uint32_t>(distance) * static_cast<uint32_t>(scale);
-    const int32_t numerator = scroll_add(static_cast<int32_t>(product), denominator / 2);
+    const int32_t numerator = wrap_add(static_cast<int32_t>(product), denominator / 2);
     return static_cast<int32_t>(static_cast<int64_t>(numerator) / denominator);
 }
 
@@ -162,13 +157,13 @@ SliderTrack slider_track(Window* self, const Access& access) {
     const int32_t half = half_thumb(thumb, across, access);
     auto start = [&](Window* w) { return across ? access.x(*w) : access.y(*w); };
     auto end = [&](Window* w) {
-        return scroll_add(start(w), across ? access.width(*w) : access.height(*w));
+        return wrap_add(start(w), across ? access.width(*w) : access.height(*w));
     };
     if (!inc || !dec)
-        return {scroll_add(start(self), half), scroll_sub(end(self), half)};
+        return {wrap_add(start(self), half), scroll_sub(end(self), half)};
     if (start(inc) < start(dec))
         std::swap(inc, dec);
-    return {scroll_add(end(dec), half), scroll_sub(start(inc), half)};
+    return {wrap_add(end(dec), half), scroll_sub(start(inc), half)};
 }
 
 /// Converts an index to the thumb centre. Fractional tracks divide first
@@ -184,7 +179,7 @@ int32_t slider_position(Slider* slider, int32_t index, const Access& access) {
     if constexpr (Access::scroll_rules.range == SliderRange::count) {
         if (maximum <= 0)
             return track.low;
-        return scroll_add(track.low, rounded_step(span, index, maximum));
+        return wrap_add(track.low, rounded_step(span, index, maximum));
     } else {
         if (maximum == 0)
             return 0;
@@ -228,15 +223,15 @@ void slider_page_towards_press(Slider* slider, const Access& access) {
     const int32_t half = half_thumb(thumb, across, access);
     const int32_t pressed = across ? access.press_x(slider) : access.press_y(slider);
     auto position = [&](int32_t delta) {
-        return slider_position(slider, scroll_add(slider_index(slider, access), delta), access);
+        return slider_position(slider, wrap_add(slider_index(slider, access), delta), access);
     };
     const bool before = pressed < scroll_sub(position(0), half) && pressed < position(-1);
-    if (!before && (pressed <= scroll_add(position(0), half) || pressed <= position(1)))
+    if (!before && (pressed <= wrap_add(position(0), half) || pressed <= position(1)))
         return;
     const bool subtract = before != slider_reversed(self, access);
     const int32_t index = slider_index(slider, access);
     const int32_t step = access.page_step(slider);
-    slider_set_value(slider, subtract ? scroll_sub(index, step) : scroll_add(index, step), access);
+    slider_set_value(slider, subtract ? scroll_sub(index, step) : wrap_add(index, step), access);
 }
 
 /// Starts an arrow immediately and repeats it after the delay.
@@ -245,9 +240,9 @@ void slider_arrow(Slider* slider, int32_t step, const Access& access) {
     const int32_t count = access.repeat_count(slider);
     const bool repeating = access.repeat_delay(slider) < count;
     if (repeating || count == 0)
-        slider_set_value(slider, scroll_add(slider_index(slider, access), step), access);
+        slider_set_value(slider, wrap_add(slider_index(slider, access), step), access);
     if (!repeating)
-        access.set_repeat_count(slider, scroll_add(access.repeat_count(slider), 1));
+        access.set_repeat_count(slider, wrap_add(access.repeat_count(slider), 1));
 }
 
 /// Routes arrow presses, releases and thumb drags to the track.
@@ -353,7 +348,7 @@ void slider_pulse(Slider* slider, const Access& access) {
     if (access.repeat_delay(slider) < count)
         slider_page_towards_press(slider, access);
     else
-        access.set_repeat_count(slider, scroll_add(count, 1));
+        access.set_repeat_count(slider, wrap_add(count, 1));
 }
 
 /// Builds the list and its two selection brushes in caller-owned storage.
@@ -401,11 +396,11 @@ void list_layout(List* list, const Access& access) {
             auto* item = access.child_at(self, i);
             if (!slider || !item)
                 continue;
-            access.move_item(item, access.x(*self), scroll_add(access.y(*self), offset));
+            access.move_item(item, access.x(*self), wrap_add(access.y(*self), offset));
             if (i == access.list_top(list))
                 previous_height = access.height(*item);
-            const int32_t bottom = scroll_add(offset, access.height(*item));
-            if (i < scroll_add(access.list_top(list), 1) || access.height(*self) <= bottom) {
+            const int32_t bottom = wrap_add(offset, access.height(*item));
+            if (i < wrap_add(access.list_top(list), 1) || access.height(*self) <= bottom) {
                 access.set_shown(*item, 0);
                 ++hidden;
             } else {
@@ -419,11 +414,11 @@ void list_layout(List* list, const Access& access) {
             for (int32_t i = 0; i < access.child_count(self); ++i) {
                 auto* item = access.child_at(self, i);
                 if (!window_is_named(item, "slider", access) && window_is_shown(item, access))
-                    access.move_item(item, access.x(*item), scroll_add(access.y(*item), shift));
+                    access.move_item(item, access.x(*item), wrap_add(access.y(*item), shift));
             }
         }
         if (hidden != 0 && access.list_top(list) > 0 &&
-            scroll_add(previous_height, offset) < access.height(*self)) {
+            wrap_add(previous_height, offset) < access.height(*self)) {
             access.set_list_top(list, access.list_top(list) - 1);
             if constexpr (rules.update_after_refill)
                 list_layout(list, access);
@@ -447,7 +442,7 @@ void list_layout(List* list, const Access& access) {
         }
         if constexpr (rules.page == ListPage::visible_rows) {
             const int32_t span = scroll_sub(access.list_last(list), access.list_top(list));
-            const int32_t page = span == 0 ? 0 : scroll_add(span, 1);
+            const int32_t page = span == 0 ? 0 : wrap_add(span, 1);
             access.set_list_page(list, page);
             if (slider)
                 access.set_page_step(*slider, page);
@@ -465,7 +460,7 @@ void list_box_insert(List* list, Window* item, int32_t position, const Access& a
     access.move_item(item, access.x(*self), access.y(*self));
     access.set_shown(*item, 0);
     access.attach_item(item, self, position);
-    const int32_t count = scroll_add(access.list_count(list), 1);
+    const int32_t count = wrap_add(access.list_count(list), 1);
     if (access.list_limit(list) < count) {
         if (access.child_count(self) > 0) {
             const int32_t first = list_slider(self, access) ? 1 : 0;
@@ -483,7 +478,7 @@ void list_box_insert(List* list, Window* item, int32_t position, const Access& a
 template <class List, class Access>
 auto list_box_item(List* list, int32_t index, const Access& access) {
     auto* self = &access.window_of(*list);
-    const int32_t child = scroll_add(index, 1);
+    const int32_t child = wrap_add(index, 1);
     return child < 0 || child >= access.child_count(self) ? nullptr : access.child_at(self, child);
 }
 
@@ -551,7 +546,7 @@ void list_box_select(List* list, int32_t index, const Access& access) {
         access.set_list_top(list, index);
     if (access.list_last(list) <= index)
         access.set_list_top(
-            list, scroll_add(access.list_top(list), scroll_sub(index, access.list_last(list)))
+            list, wrap_add(access.list_top(list), scroll_sub(index, access.list_last(list)))
         );
     list_layout(list, access);
     window_notify_parent(&access.window_of(*list), Access::scroll_rules.activated, 0, access);
@@ -568,7 +563,7 @@ void list_reveal_selection(List* list, const Access& access) {
     if (selected < top)
         access.set_list_top(list, selected);
     else if (last < selected)
-        access.set_list_top(list, scroll_add(scroll_sub(top, last), selected));
+        access.set_list_top(list, wrap_add(scroll_sub(top, last), selected));
     list_layout(list, access);
 }
 

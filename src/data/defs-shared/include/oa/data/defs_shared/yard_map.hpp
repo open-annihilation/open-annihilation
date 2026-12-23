@@ -5,6 +5,7 @@
 // used by both games' unit-definition loaders.
 #pragma once
 
+#include "oa/base/game_math/wrap.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -68,22 +69,8 @@ void compile_yard_map(
     return static_cast<int32_t>(extent) >> 1;
 }
 
-/// 32-bit two's-complement wrapping addition.
-///
-/// @param left first operand
-/// @param right second operand
-/// @return wrapped sum as signed 32-bit integer
-[[nodiscard]] constexpr int32_t wrapping_add(int32_t left, int32_t right) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(left) + static_cast<uint32_t>(right));
-}
+inline constexpr auto& wrapping_add = oa::base::game_math::wrap_add;
 
-/// 32-bit two's-complement wrapping subtraction.
-///
-/// @param left minuend
-/// @param right subtrahend
-/// @return wrapped difference as signed 32-bit integer
-[[nodiscard]] constexpr int32_t wrapping_sub(int32_t left, int32_t right) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(left) - static_cast<uint32_t>(right));
-}
+inline constexpr auto& wrapping_sub = oa::base::game_math::wrap_sub;
 
 } // namespace oa::data::defs_shared

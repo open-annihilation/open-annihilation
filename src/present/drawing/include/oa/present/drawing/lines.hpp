@@ -8,6 +8,7 @@
 #pragma once
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/base/geometry.hpp"
 #include "oa/present/drawing/access.hpp"
 #include "oa/present/drawing/copy.hpp"
@@ -32,13 +33,7 @@ namespace detail {
     return product / divisor;
 }
 
-/// Subtracts screen coordinates with 32-bit wrap.
-/// @param a first coordinate
-/// @param b second coordinate
-/// @return `a - b` wrapped to 32 bits
-[[nodiscard]] inline int32_t wrapped_difference(int32_t a, int32_t b) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) - static_cast<uint32_t>(b));
-}
+using oa::base::game_math::wrap_sub;
 
 /// Whether a coordinate lies in the extent [0, limit).
 /// @param value coordinate
@@ -361,8 +356,8 @@ namespace detail {
 /// @return the other axis coordinate where the segment crosses the edge
 [[nodiscard]] inline int32_t
 clip_intersection(int32_t edge, int32_t x, int32_t u, int32_t y, int32_t v) noexcept {
-    const double ratio = double(wrapped_difference(edge, x)) / wrapped_difference(u, x);
-    const volatile double offset = ratio * wrapped_difference(v, y);
+    const double ratio = double(wrap_sub(edge, x)) / wrap_sub(u, x);
+    const volatile double offset = ratio * wrap_sub(v, y);
     return oa::base::game_math::truncate_low32(offset + y);
 }
 
@@ -398,10 +393,10 @@ clip_intersection(int32_t edge, int32_t x, int32_t u, int32_t y, int32_t v) noex
         const auto side = first ? first : last;
         int32_t column, row;
         if (side & (clip_left_side | clip_right_side)) {
-            column = (side & clip_left_side) ? left : detail::wrapped_difference(right, 1);
+            column = (side & clip_left_side) ? left : detail::wrap_sub(right, 1);
             row = detail::clip_intersection(column, x, u, y, v);
         } else {
-            row = (side & clip_top_side) ? top : detail::wrapped_difference(bottom, 1);
+            row = (side & clip_top_side) ? top : detail::wrap_sub(bottom, 1);
             column = detail::clip_intersection(row, y, v, x, u);
         }
         if (first) {
@@ -832,7 +827,7 @@ void draw_line_outcode(
     while (position != end) {
         error = static_cast<int32_t>(static_cast<uint32_t>(error) + static_cast<uint32_t>(minor));
         if (error >= 0) {
-            error = detail::wrapped_difference(error, major);
+            error = detail::wrap_sub(error, major);
             position += minor_step;
         }
         position += major_step;

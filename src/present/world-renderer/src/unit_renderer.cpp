@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/present/world_renderer/unit_renderer.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/base/game_math.hpp"
 
 #include <algorithm>
@@ -331,21 +332,10 @@ std::string folded(std::string_view value) {
     return result;
 }
 
-int32_t wrap_add(int32_t a, int32_t b) {
-    return std::bit_cast<int32_t>(std::bit_cast<uint32_t>(a) + std::bit_cast<uint32_t>(b));
-}
-
-int32_t wrap_subtract(int32_t a, int32_t b) {
-    return std::bit_cast<int32_t>(std::bit_cast<uint32_t>(a) - std::bit_cast<uint32_t>(b));
-}
-
-int32_t wrap_multiply(int32_t a, int32_t b) {
-    return std::bit_cast<int32_t>(std::bit_cast<uint32_t>(a) * std::bit_cast<uint32_t>(b));
-}
-
-int32_t signed_high_word(int32_t value) {
-    return static_cast<int16_t>(std::bit_cast<uint32_t>(value) >> 16U);
-}
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_sub;
+using oa::base::game_math::wrap_mul;
+using oa::base::game_math::signed_high_word;
 
 int32_t camera_fixed(int32_t pixels) {
     return std::bit_cast<int32_t>(std::bit_cast<uint32_t>(pixels) << 16U);
@@ -356,12 +346,11 @@ Point project(
     const UnitProjection& projection,
     int32_t depth_extra
 ) {
-    const auto x = wrap_subtract(
+    const auto x = wrap_sub(
         wrap_add(vertex.x, projection.world_position.x), camera_fixed(projection.camera_pixel_x)
     );
-    const auto z = wrap_subtract(
-        wrap_subtract(projection.world_position.z, camera_fixed(projection.camera_pixel_y)),
-        vertex.z
+    const auto z = wrap_sub(
+        wrap_sub(projection.world_position.z, camera_fixed(projection.camera_pixel_y)), vertex.z
     );
     const auto y = wrap_add(vertex.y, projection.world_position.y);
     const auto y_hi = signed_high_word(y);
@@ -399,13 +388,11 @@ Point project_shadow(
 ) {
     const auto x_hi = signed_high_word(vertex.x);
     const auto y_hi = signed_high_word(vertex.y);
-    const auto z_hi = signed_high_word(wrap_subtract(0, vertex.z));
+    const auto z_hi = signed_high_word(wrap_sub(0, vertex.z));
     auto ox = x_hi + (y_hi >> 2);
     auto oy = z_hi - (y_hi >> 2);
-    const auto gx =
-        wrap_subtract(projection.world_position.x, camera_fixed(projection.camera_pixel_x));
-    const auto gz =
-        wrap_subtract(projection.world_position.z, camera_fixed(projection.camera_pixel_y));
+    const auto gx = wrap_sub(projection.world_position.x, camera_fixed(projection.camera_pixel_x));
+    const auto gz = wrap_sub(projection.world_position.z, camera_fixed(projection.camera_pixel_y));
     const auto gy_hi = signed_high_word(ground_height);
     auto base_x = signed_high_word(gx) + 5;
     auto base_y = signed_high_word(gz) - (gy_hi >> 1);
@@ -515,7 +502,7 @@ void fill_shadow_polygon(
                 auto x = initial_fixed_x(from.x);
                 auto y = from.y;
                 if (y < top) {
-                    x = wrap_add(x, wrap_multiply(top - y, step));
+                    x = wrap_add(x, wrap_mul(top - y, step));
                     y = top;
                 }
                 for (const auto end = std::min(to.y, bottom); y < end; ++y) {
@@ -689,7 +676,7 @@ bool prepare_unit_depth(
 }
 
 int32_t edge_slope(const Point& from, const Point& to) {
-    const auto dx = wrap_subtract(to.x, from.x);
+    const auto dx = wrap_sub(to.x, from.x);
     const auto product = std::bit_cast<int32_t>(std::bit_cast<uint32_t>(dx) * 0x1'0000U);
     return product / (to.y - from.y);
 }
@@ -738,17 +725,17 @@ void fill_polygon(
             const auto& to = points[next];
             if (to.y > from.y) {
                 const auto step = edge_slope(from, to);
-                const auto dz = wrap_multiply(to.z - from.z, 0x10000) / (to.y - from.y);
-                const auto ds = wrap_multiply(to.shade - from.shade, 0x10000) / (to.y - from.y);
+                const auto dz = wrap_mul(to.z - from.z, 0x10000) / (to.y - from.y);
+                const auto ds = wrap_mul(to.shade - from.shade, 0x10000) / (to.y - from.y);
                 auto x = initial_fixed_x(from.x);
-                auto z = wrap_multiply(from.z, 0x10000);
-                auto s = wrap_multiply(from.shade, 0x10000);
+                auto z = wrap_mul(from.z, 0x10000);
+                auto s = wrap_mul(from.shade, 0x10000);
                 auto y = from.y;
                 if (y < top) {
                     const auto d = top - y;
-                    x = wrap_add(x, wrap_multiply(d, step));
-                    z = wrap_add(z, wrap_multiply(d, dz));
-                    s = wrap_add(s, wrap_multiply(d, ds));
+                    x = wrap_add(x, wrap_mul(d, step));
+                    z = wrap_add(z, wrap_mul(d, dz));
+                    s = wrap_add(s, wrap_mul(d, ds));
                     y = top;
                 }
                 for (const auto end = std::min(to.y, bottom); y < end; ++y) {
@@ -778,13 +765,13 @@ void fill_polygon(
         const auto raw_span = span.right - span.left;
         if (raw_span <= 0)
             continue;
-        const auto dz = wrap_subtract(span.right_z, span.left_z) / raw_span;
-        const auto ds = wrap_subtract(span.right_s, span.left_s) / raw_span;
+        const auto dz = wrap_sub(span.right_z, span.left_z) / raw_span;
+        const auto ds = wrap_sub(span.right_s, span.left_s) / raw_span;
         auto z = span.left_z;
         auto s = span.left_s;
         if (clip.left > span.left) {
-            z = wrap_add(z, wrap_multiply(clip.left - span.left, dz));
-            s = wrap_add(s, wrap_multiply(clip.left - span.left, ds));
+            z = wrap_add(z, wrap_mul(clip.left - span.left, dz));
+            s = wrap_add(s, wrap_mul(clip.left - span.left, ds));
         }
         span.left = std::max(span.left, clip.left);
         span.right = std::min(span.right, clip.right);
@@ -843,14 +830,14 @@ void fill_indexed_polygon(IndexedSprite& sprite, std::span<const Point> points, 
             const auto& to = points[next];
             if (to.y > from.y) {
                 const auto step = edge_slope(from, to);
-                const auto dz = wrap_multiply(to.z - from.z, 0x10000) / (to.y - from.y);
+                const auto dz = wrap_mul(to.z - from.z, 0x10000) / (to.y - from.y);
                 auto x = initial_fixed_x(from.x);
-                auto z = wrap_multiply(from.z, 0x10000);
+                auto z = wrap_mul(from.z, 0x10000);
                 auto y = from.y;
                 if (y < top) {
                     const auto d = top - y;
-                    x = wrap_add(x, wrap_multiply(d, step));
-                    z = wrap_add(z, wrap_multiply(d, dz));
+                    x = wrap_add(x, wrap_mul(d, step));
+                    z = wrap_add(z, wrap_mul(d, dz));
                     y = top;
                 }
                 for (const auto end = std::min(to.y, bottom); y < end; ++y) {
@@ -876,10 +863,10 @@ void fill_indexed_polygon(IndexedSprite& sprite, std::span<const Point> points, 
         const auto raw = span.right - span.left;
         if (raw <= 0)
             continue;
-        const auto dz = wrap_subtract(span.right_z, span.left_z) / raw;
+        const auto dz = wrap_sub(span.right_z, span.left_z) / raw;
         auto z = span.left_z;
         if (span.left < 0)
-            z = wrap_add(z, wrap_multiply(-span.left, dz));
+            z = wrap_add(z, wrap_mul(-span.left, dz));
         span.left = std::max(span.left, 0);
         span.right = std::min(span.right, sprite.width);
         for (auto x = span.left; x < span.right; ++x, z = wrap_add(z, dz))
@@ -921,20 +908,20 @@ void texture_indexed_quad(
             if (points[next].y > points[current].y) {
                 const auto dy = points[next].y - points[current].y;
                 auto x = initial_fixed_x(points[current].x);
-                auto u = wrap_multiply(us[current], 0x10000);
-                auto v = wrap_multiply(vs[current], 0x10000);
-                auto z = wrap_multiply(points[current].z, 0x10000);
+                auto u = wrap_mul(us[current], 0x10000);
+                auto v = wrap_mul(vs[current], 0x10000);
+                auto z = wrap_mul(points[current].z, 0x10000);
                 const auto sx = edge_slope(points[current], points[next]);
-                const auto su = wrap_multiply(us[next] - us[current], 0x10000) / dy;
-                const auto sv = wrap_multiply(vs[next] - vs[current], 0x10000) / dy;
-                const auto sz = wrap_multiply(points[next].z - points[current].z, 0x10000) / dy;
+                const auto su = wrap_mul(us[next] - us[current], 0x10000) / dy;
+                const auto sv = wrap_mul(vs[next] - vs[current], 0x10000) / dy;
+                const auto sz = wrap_mul(points[next].z - points[current].z, 0x10000) / dy;
                 auto y = points[current].y;
                 if (y < top) {
                     const auto d = top - y;
-                    x = wrap_add(x, wrap_multiply(d, sx));
-                    u = wrap_add(u, wrap_multiply(d, su));
-                    v = wrap_add(v, wrap_multiply(d, sv));
-                    z = wrap_add(z, wrap_multiply(d, sz));
+                    x = wrap_add(x, wrap_mul(d, sx));
+                    u = wrap_add(u, wrap_mul(d, su));
+                    v = wrap_add(v, wrap_mul(d, sv));
+                    z = wrap_add(z, wrap_mul(d, sz));
                     y = top;
                 }
                 for (const auto end = std::min(points[next].y, bottom); y < end; ++y) {
@@ -966,14 +953,14 @@ void texture_indexed_quad(
         const auto span = s.rx - s.lx;
         if (span <= 0)
             continue;
-        const auto du = wrap_subtract(s.ru, s.lu) / span;
-        const auto dv = wrap_subtract(s.rv, s.lv) / span;
-        const auto dz = wrap_subtract(s.rz, s.lz) / span;
+        const auto du = wrap_sub(s.ru, s.lu) / span;
+        const auto dv = wrap_sub(s.rv, s.lv) / span;
+        const auto dz = wrap_sub(s.rz, s.lz) / span;
         auto u = s.lu, v = s.lv, z = s.lz;
         auto left = std::max(0, s.lx), right = std::min(s.rx, sprite.width);
-        u = wrap_add(u, wrap_multiply(left - s.lx, du));
-        v = wrap_add(v, wrap_multiply(left - s.lx, dv));
-        z = wrap_add(z, wrap_multiply(left - s.lx, dz));
+        u = wrap_add(u, wrap_mul(left - s.lx, du));
+        v = wrap_add(v, wrap_mul(left - s.lx, dv));
+        z = wrap_add(z, wrap_mul(left - s.lx, dz));
         for (auto x = left; x < right;
              ++x, u = wrap_add(u, du), v = wrap_add(v, dv), z = wrap_add(z, dz)) {
             const auto tx = std::clamp(u >> 16, 0, static_cast<int>(texture.width) - 1);
@@ -991,14 +978,14 @@ void stroke_indexed_polygon(IndexedSprite& sprite, std::span<const Point> points
         return;
     for (std::size_t i = 0; i < points.size(); ++i) {
         auto x0 = points[i].x, y0 = points[i].y;
-        auto z0 = wrap_multiply(points[i].z, 0x10000);
+        auto z0 = wrap_mul(points[i].z, 0x10000);
         const auto& to = points[(i + 1) % points.size()];
         auto x1 = to.x, y1 = to.y;
         int dx = std::abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
         int dy = -std::abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
         int error = dx + dy;
         const auto steps = std::max(dx, std::abs(y1 - y0));
-        const auto dz = steps == 0 ? 0 : wrap_multiply(to.z - points[i].z, 0x10000) / steps;
+        const auto dz = steps == 0 ? 0 : wrap_mul(to.z - points[i].z, 0x10000) / steps;
         while (true) {
             write_indexed_pixel(sprite, x0, y0, z0, index);
             if (x0 == x1 && y0 == y1)
@@ -1055,24 +1042,23 @@ void texture_quad(
             if (points[next].y > points[current].y) {
                 const auto dy = points[next].y - points[current].y;
                 auto x = initial_fixed_x(points[current].x);
-                auto u = wrap_multiply(us[current], 0x10000);
-                auto v = wrap_multiply(vs[current], 0x10000);
-                auto z = wrap_multiply(points[current].z, 0x10000);
-                auto sh = wrap_multiply(points[current].shade, 0x10000);
+                auto u = wrap_mul(us[current], 0x10000);
+                auto v = wrap_mul(vs[current], 0x10000);
+                auto z = wrap_mul(points[current].z, 0x10000);
+                auto sh = wrap_mul(points[current].shade, 0x10000);
                 const auto sx = edge_slope(points[current], points[next]);
-                const auto su = wrap_multiply(us[next] - us[current], 0x10000) / dy;
-                const auto sv = wrap_multiply(vs[next] - vs[current], 0x10000) / dy;
-                const auto sz = wrap_multiply(points[next].z - points[current].z, 0x10000) / dy;
-                const auto ss =
-                    wrap_multiply(points[next].shade - points[current].shade, 0x10000) / dy;
+                const auto su = wrap_mul(us[next] - us[current], 0x10000) / dy;
+                const auto sv = wrap_mul(vs[next] - vs[current], 0x10000) / dy;
+                const auto sz = wrap_mul(points[next].z - points[current].z, 0x10000) / dy;
+                const auto ss = wrap_mul(points[next].shade - points[current].shade, 0x10000) / dy;
                 auto y = points[current].y;
                 if (y < top) {
                     const auto d = top - y;
-                    x = wrap_add(x, wrap_multiply(d, sx));
-                    u = wrap_add(u, wrap_multiply(d, su));
-                    v = wrap_add(v, wrap_multiply(d, sv));
-                    z = wrap_add(z, wrap_multiply(d, sz));
-                    sh = wrap_add(sh, wrap_multiply(d, ss));
+                    x = wrap_add(x, wrap_mul(d, sx));
+                    u = wrap_add(u, wrap_mul(d, su));
+                    v = wrap_add(v, wrap_mul(d, sv));
+                    z = wrap_add(z, wrap_mul(d, sz));
+                    sh = wrap_add(sh, wrap_mul(d, ss));
                     y = top;
                 }
                 for (const auto end = std::min(points[next].y, bottom); y < end; ++y) {
@@ -1107,16 +1093,16 @@ void texture_quad(
         const auto span = s.rx - s.lx;
         if (span <= 0)
             continue;
-        const auto du = wrap_subtract(s.ru, s.lu) / span;
-        const auto dv = wrap_subtract(s.rv, s.lv) / span;
-        const auto dz = wrap_subtract(s.rz, s.lz) / span;
-        const auto ds = wrap_subtract(s.rs, s.ls) / span;
+        const auto du = wrap_sub(s.ru, s.lu) / span;
+        const auto dv = wrap_sub(s.rv, s.lv) / span;
+        const auto dz = wrap_sub(s.rz, s.lz) / span;
+        const auto ds = wrap_sub(s.rs, s.ls) / span;
         auto u = s.lu, v = s.lv, z = s.lz, sh = s.ls;
         const auto left = std::max(clip.left, s.lx), right = std::min(s.rx, clip.right);
-        u = wrap_add(u, wrap_multiply(left - s.lx, du));
-        v = wrap_add(v, wrap_multiply(left - s.lx, dv));
-        z = wrap_add(z, wrap_multiply(left - s.lx, dz));
-        sh = wrap_add(sh, wrap_multiply(left - s.lx, ds));
+        u = wrap_add(u, wrap_mul(left - s.lx, du));
+        v = wrap_add(v, wrap_mul(left - s.lx, dv));
+        z = wrap_add(z, wrap_mul(left - s.lx, dz));
+        sh = wrap_add(sh, wrap_mul(left - s.lx, ds));
         for (auto x = left; x < right; ++x,
                   u = wrap_add(u, du),
                   v = wrap_add(v, dv),
@@ -1170,14 +1156,14 @@ void stroke_polygon(
         return;
     for (std::size_t i = 0; i < points.size(); ++i) {
         auto x0 = points[i].x, y0 = points[i].y;
-        auto z0 = wrap_multiply(points[i].z, 0x10000);
+        auto z0 = wrap_mul(points[i].z, 0x10000);
         const auto& to = points[(i + 1) % points.size()];
         auto x1 = to.x, y1 = to.y;
         int dx = std::abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
         int dy = -std::abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
         int error = dx + dy;
         const auto steps = std::max(dx, std::abs(y1 - y0));
-        const auto dz = steps == 0 ? 0 : wrap_multiply(to.z - points[i].z, 0x10000) / steps;
+        const auto dz = steps == 0 ? 0 : wrap_mul(to.z - points[i].z, 0x10000) / steps;
         while (true) {
             write_depth_pixel(surface, depth, x0, y0, z0, color, clip);
             if (x0 == x1 && y0 == y1)

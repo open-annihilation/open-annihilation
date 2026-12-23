@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/sim/model_runtime/instance.hpp"
 #include "oa/sim/model_runtime/model_host.hpp"
 
@@ -163,9 +164,7 @@ int32_t scalar_low32(int64_t value) {
     return std::bit_cast<int32_t>(static_cast<uint32_t>(value));
 }
 
-int32_t scalar_negate(int32_t value) {
-    return std::bit_cast<int32_t>(0U - std::bit_cast<uint32_t>(value));
-}
+using oa::base::game_math::wrap_neg;
 
 // The scalar pair before the zero-coordinate shortcut: only angle zero
 // skips the exact products, binary64 sums and integer rounding.
@@ -195,9 +194,7 @@ Instance scalar_old_rebuild(const Instance& posed, RotationWords root) {
         piece.transform_marker = 0;
         piece.transformed_vertices.clear();
         for (const auto& point : object.vertices)
-            piece.transformed_vertices.push_back(
-                {scalar_negate(point.x), point.y, scalar_negate(point.z)}
-            );
+            piece.transformed_vertices.push_back({wrap_neg(point.x), point.y, wrap_neg(point.z)});
         piece.transformed_origin = {};
         auto top = index;
         while (source_pieces[top].parent != oa::sim::model_runtime::kNoPiece)
@@ -217,15 +214,13 @@ Instance scalar_old_rebuild(const Instance& posed, RotationWords root) {
             const auto place = [&](FixedVector3& point) {
                 point = scalar_old_rotation(point, turn);
                 point.x = scalar_low32(
-                    int64_t{point.x} + scalar_negate(source.offset_from_parent.x) +
-                    state.translation.x
+                    int64_t{point.x} + wrap_neg(source.offset_from_parent.x) + state.translation.x
                 );
                 point.y = scalar_low32(
                     int64_t{point.y} + source.offset_from_parent.y + state.translation.y
                 );
                 point.z = scalar_low32(
-                    int64_t{point.z} + scalar_negate(source.offset_from_parent.z) +
-                    state.translation.z
+                    int64_t{point.z} + wrap_neg(source.offset_from_parent.z) + state.translation.z
                 );
             };
             place(piece.transformed_origin);

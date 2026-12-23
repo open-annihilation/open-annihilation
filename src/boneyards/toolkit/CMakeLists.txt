@@ -8,6 +8,7 @@ add_library(oa::boneyards::toolkit_records ALIAS oa-boneyards-toolkit-records)
 target_include_directories(oa-boneyards-toolkit-records INTERFACE
   "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_compile_features(oa-boneyards-toolkit-records INTERFACE cxx_std_20)
+target_link_libraries(oa-boneyards-toolkit-records INTERFACE oa-base-game-math)
 
 file(GLOB oa_boneyards_toolkit_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp")
 # The faces that travel with the game are compiled into the game and the chat
@@ -16,7 +17,7 @@ list(FILTER oa_boneyards_toolkit_sources EXCLUDE REGEX "modern_chat_engine\\.cpp
 add_library(oa-boneyards-toolkit ${oa_boneyards_toolkit_sources})
 add_library(oa::boneyards::toolkit ALIAS oa-boneyards-toolkit)
 target_include_directories(oa-boneyards-toolkit PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
-target_link_libraries(oa-boneyards-toolkit PUBLIC oa-present)
+target_link_libraries(oa-boneyards-toolkit PUBLIC oa-present oa-base-game-math)
 target_link_libraries(oa-boneyards-toolkit PRIVATE oa-formats-gaf oa-options)
 target_compile_features(oa-boneyards-toolkit PUBLIC cxx_std_20)
 target_compile_definitions(oa-boneyards-toolkit PUBLIC

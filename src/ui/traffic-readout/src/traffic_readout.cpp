@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/ui/traffic_readout.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -55,20 +56,9 @@ uint32_t rate_since(uint32_t current, uint32_t sampled, uint32_t elapsed) {
     return (current * kTicksPerSecond - sampled * kTicksPerSecond) / elapsed;
 }
 
-/// 32-bit product, so a large rate keeps its low bits.
-int32_t mul32(int32_t a, int32_t b) {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) * static_cast<uint32_t>(b));
-}
-
-/// 32-bit sum.
-int32_t add32(int32_t a, int32_t b) {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) + static_cast<uint32_t>(b));
-}
-
-/// 32-bit difference.
-int32_t sub32(int32_t a, int32_t b) {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) - static_cast<uint32_t>(b));
-}
+using oa::base::game_math::wrap_mul;
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_sub;
 
 /// Fills an inclusive rectangle of game pixels through the painter.
 void fill_game(
@@ -101,7 +91,7 @@ void draw_bar(const Place& place, const Canvas& canvas, int y, uint32_t rate, ui
         percent = static_cast<int32_t>(kFullPercent);
     if (percent > 0) {
         const int32_t filled =
-            add32(mul32(sub32(x2, x1), percent) / static_cast<int32_t>(kFullPercent), x1);
+            wrap_add(wrap_mul(wrap_sub(x2, x1), percent) / static_cast<int32_t>(kFullPercent), x1);
         fill_game(place, canvas, x1, y1, filled, y2, color);
     }
 }

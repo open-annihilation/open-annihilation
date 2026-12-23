@@ -4,6 +4,7 @@
 #pragma once
 
 #include "oa/base/geometry/camera.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/present/drawing/copy.hpp"
 #include "oa/present/drawing/display.hpp"
 #include "oa/present/scene/minimap_source.hpp"
@@ -30,11 +31,9 @@ struct RadarFit {
 /// @return fitted dimensions and near margins, rounding down to whole pixels
 [[nodiscard]] constexpr RadarFit
 fit_radar(int32_t source_width, int32_t source_height, int32_t width, int32_t height) noexcept {
-    const auto product = [](int32_t a, int32_t b) {
-        return static_cast<int32_t>(static_cast<uint32_t>(a) * static_cast<uint32_t>(b));
-    };
-    const int32_t across = product(source_width, height);
-    const int32_t down = product(source_height, width);
+    using oa::base::game_math::wrap_mul;
+    const int32_t across = wrap_mul(source_width, height);
+    const int32_t down = wrap_mul(source_height, width);
     if (source_width == source_height) {
         if (width < height)
             return {0, (height - width) / 2, width, width};
@@ -159,9 +158,9 @@ struct RadarProjection {
     /// @return picture column and row, before screen placement
     [[nodiscard]] std::pair<int32_t, int32_t>
     project(int32_t x, int32_t y, int32_t z) const noexcept {
-        const auto high = [](int32_t fixed) { return fixed >> 16; };
-        const auto column = high(x);
-        const auto row = high(z) - (high(y) >> 1);
+        using oa::base::game_math::signed_high_word;
+        const auto column = signed_high_word(x);
+        const auto row = signed_high_word(z) - (signed_high_word(y) >> 1);
         return {column * width / pixels_x + inset_x, row * height / pixels_y + inset_y};
     }
 };
@@ -245,10 +244,8 @@ void plot_radar_units(
         const auto point = position(unit);
         const auto [x, y] = map.project(point.x, point.y, point.z);
         draw(unit, x, y);
-        const auto add = [](int32_t a, int32_t b) {
-            return static_cast<int32_t>(static_cast<uint32_t>(a) + static_cast<uint32_t>(b));
-        };
-        append(unit, add(map.origin_x, x), add(map.origin_y, y));
+        using oa::base::game_math::wrap_add;
+        append(unit, wrap_add(map.origin_x, x), wrap_add(map.origin_y, y));
     }
 }
 

@@ -3,6 +3,7 @@
 
 // Unit, feature, debris and projectile model drawing.
 #include "oa/present/model/model_draw.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/base/game_math.hpp"
 
 #include "oa/present/model/mesh_raster.hpp"
@@ -65,9 +66,7 @@ constexpr double light_input_scale = 0.01;
 // Largest image the arena allocators hand out.
 constexpr int64_t image_max_pixels = 16 * 1024 * 1024;
 
-int32_t hi(int32_t value) noexcept {
-    return static_cast<int16_t>(static_cast<uint32_t>(value) >> 16);
-}
+using oa::base::game_math::signed_high_word;
 
 // The whole part of a 16.16 value counted in samples, `samples` to a game
 // pixel, rounded down: at one sample, its high word.
@@ -80,13 +79,8 @@ int32_t margin_at(uint32_t samples) noexcept {
     return bounds_margin * static_cast<int32_t>(samples);
 }
 
-int32_t wrap_add(int32_t a, int32_t b) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) + static_cast<uint32_t>(b));
-}
-
-int32_t wrap_sub(int32_t a, int32_t b) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) - static_cast<uint32_t>(b));
-}
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_sub;
 
 uint32_t def_flags(const ModelRef& model) noexcept {
     return model.def != nullptr ? model.def->flags : 0;
@@ -239,7 +233,7 @@ project_image_point(const ImagePlacement& placement, const FixedVector3& v) noex
     present::DepthVertex vertex{};
     vertex.x = projected.x + placement.target->origin_x;
     vertex.y = projected.y + placement.target->origin_y;
-    vertex.depth = placement.depth_base + hi(v.y);
+    vertex.depth = placement.depth_base + signed_high_word(v.y);
     return vertex;
 }
 
@@ -488,7 +482,7 @@ void shadow_silhouette_at(Sprite& target, const ModelRef& model, uint32_t sample
             continue;
         projected.clear();
         for (const FixedVector3& v : piece.transformed_vertices) {
-            const int32_t height = hi(v.y);
+            const int32_t height = signed_high_word(v.y);
             const auto screen = model_pipeline::project_screen(
                 hi_at(v.x, samples), hi_at(v.y, samples), hi_at(wrap_sub(0, v.z), samples), true
             );
@@ -1311,7 +1305,7 @@ void unit_model_pass(
     // Places are counted in samples; heights and depths stay in game pixels.
     const uint32_t samples = renderer.samples;
     const auto scale = static_cast<int32_t>(samples);
-    const int32_t unit_height = hi(unit.position.y);
+    const int32_t unit_height = signed_high_word(unit.position.y);
     const int32_t sx = hi_at(dx, samples);
     const int32_t shadow_y = hi_at(dz, samples) - ((ground * scale) >> 1) + renderer.origin_y;
     const int32_t unit_y =
@@ -1519,7 +1513,7 @@ void unit_model_pass(
             composite,
             hi_at(cx, samples),
             hi_at(cz, samples) - (hi_at(cy, samples) >> 1),
-            hi(cy)
+            signed_high_word(cy)
         );
     });
     if (!draws)
@@ -1863,7 +1857,7 @@ void choose_shadow(
     const bool vehicle_shadow =
         (renderer.graphics_flags & graphics_vehicle_shadows) != 0 &&
         (flags & (OA_UNIT_DEF_FLAG_FLOATER | OA_UNIT_DEF_FLAG_CAN_HOVER)) == 0;
-    const int32_t unit_height = hi(unit.position.y);
+    const int32_t unit_height = signed_high_word(unit.position.y);
     const bool submerged_standin =
         unit.type_index == 0 && static_cast<int16_t>(unit_height) < game.sea_level;
     const bool digger = (flags & OA_UNIT_DEF_FLAG_DIGGER) != 0;
@@ -2066,9 +2060,9 @@ bool ground_shadow(
         for (std::size_t i = 0; i < count; ++i)
             shadow.coverage[i] = low[i] != 0x00 || high[i] != 0xff;
     }
-    shadow.left = hi(wrap_sub(mesh.position.x, camera_x)) + shadow_offset_x -
+    shadow.left = signed_high_word(wrap_sub(mesh.position.x, camera_x)) + shadow_offset_x -
                   (leaning ? mesh.shadow.picture.origin_x : mesh.image.origin_x);
-    shadow.top = hi(wrap_sub(mesh.position.z, camera_z)) - (mesh.shadow.ground >> 1) -
+    shadow.top = signed_high_word(wrap_sub(mesh.position.z, camera_z)) - (mesh.shadow.ground >> 1) -
                  (leaning ? mesh.shadow.picture.origin_y : mesh.image.origin_y);
     shadow.width = width;
     shadow.height = height;
@@ -2211,7 +2205,9 @@ void draw_debris_piece(
         wrap_sub(origin.x, static_cast<int32_t>(static_cast<uint32_t>(renderer.camera_x) << 16));
     const int32_t dz =
         wrap_sub(origin.z, static_cast<int32_t>(static_cast<uint32_t>(renderer.camera_y) << 16));
-    const auto origin_point = model_pipeline::project_screen(hi(dx), hi(origin.y), hi(dz), false);
+    const auto origin_point = model_pipeline::project_screen(
+        signed_high_word(dx), signed_high_word(origin.y), signed_high_word(dz), false
+    );
     const int32_t x = origin_point.x + renderer.origin_x;
     const int32_t y = origin_point.y + renderer.origin_y;
     if (x < view.x1 || view.x2 < x || y < view.y1 || view.y2 < y)
@@ -2220,7 +2216,10 @@ void draw_debris_piece(
     for (std::size_t i = 0; i < object.vertices.size(); ++i) {
         const FixedVector3& p = points[i];
         const auto point = model_pipeline::project_screen(
-            hi(wrap_add(p.x, dx)), hi(wrap_add(p.y, origin.y)), hi(wrap_sub(dz, p.z)), false
+            signed_high_word(wrap_add(p.x, dx)),
+            signed_high_word(wrap_add(p.y, origin.y)),
+            signed_high_word(wrap_sub(dz, p.z)),
+            false
         );
         projected.push_back({point.x + renderer.origin_x, point.y + renderer.origin_y});
     }
@@ -2265,9 +2264,9 @@ void draw_rotated_object(
     for (std::size_t i = 0; i < object.vertices.size(); ++i) {
         const FixedVector3 p = sim::model_runtime::rotate_vector(points[i], rotation);
         const auto point = model_pipeline::project_screen(
-            hi(wrap_add(p.x, position.x)),
-            hi(wrap_add(p.y, position.y)),
-            hi(wrap_sub(position.z, p.z)),
+            signed_high_word(wrap_add(p.x, position.x)),
+            signed_high_word(wrap_add(p.y, position.y)),
+            signed_high_word(wrap_sub(position.z, p.z)),
             false
         );
         projected.push_back({point.x + renderer.origin_x, point.y + renderer.origin_y});

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/ui/hud/order_overlays.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/ui/order_marks.hpp"
 #include "oa/ui/range_rings.hpp"
 
@@ -29,9 +30,7 @@ constexpr uint32_t kPulseTicks = 60;
 constexpr uint32_t kPulseMinimum = 8;
 constexpr int32_t kOneUnit = 0x10000;
 
-int16_t high16(int32_t value) noexcept {
-    return static_cast<int16_t>(static_cast<uint32_t>(value) >> 16);
-}
+using oa::base::game_math::high_word;
 
 uint8_t ui_color(const OverlayContext& context, UiColor slot) noexcept {
     return context.world->game.ui_colors[slot];
@@ -227,8 +226,8 @@ ScreenPoint overlay_project(const OverlayView& view, const FixedVec3& point) noe
     if (view.project != nullptr)
         return view.project(view.projection_user, point);
     return {
-        high16(point.x) - view.camera_x + kBattlefieldLeft,
-        high16(point.z) - (high16(point.y) >> 1) - view.camera_y + kBattlefieldTop,
+        high_word(point.x) - view.camera_x + kBattlefieldLeft,
+        high_word(point.z) - (high_word(point.y) >> 1) - view.camera_y + kBattlefieldTop,
     };
 }
 
@@ -255,18 +254,18 @@ void build_site_overlay_bounds(
         };
         return;
     }
-    const int32_t lift = high16(position.y + def.bounds_min_y) >> 1;
+    const int32_t lift = high_word(position.y + def.bounds_min_y) >> 1;
     bounds.top = static_cast<uint32_t>(
-        high16(position.z + def.bounds_min_z) - lift - view.camera_y + kBattlefieldTop
+        high_word(position.z + def.bounds_min_z) - lift - view.camera_y + kBattlefieldTop
     );
     bounds.bottom = static_cast<uint32_t>(
-        high16(position.z + def.bounds_max_z) - lift - view.camera_y + kBattlefieldTop
+        high_word(position.z + def.bounds_max_z) - lift - view.camera_y + kBattlefieldTop
     );
     bounds.left = static_cast<uint32_t>(
-        high16(def.bounds_min_x + position.x) - view.camera_x + kBattlefieldLeft
+        high_word(def.bounds_min_x + position.x) - view.camera_x + kBattlefieldLeft
     );
     bounds.right = static_cast<uint32_t>(
-        high16(position.x + def.bounds_max_x) - view.camera_x + kBattlefieldLeft
+        high_word(position.x + def.bounds_max_x) - view.camera_x + kBattlefieldLeft
     );
 }
 
@@ -630,7 +629,7 @@ void draw_target_ring(const OverlayContext& context, const OrderOverlay& order, 
     int32_t radius = kRingDefaultRadius;
     if (order.target != nullptr) {
         const auto* def = world_unit_def_of(context.world, order.target);
-        radius = def != nullptr ? high16(def->size_x) : 0;
+        radius = def != nullptr ? high_word(def->size_x) : 0;
         center = shown_place(context, *order.target);
     }
     const bool dashed = order.target != nullptr && range_is_dashed(context, *order.target);

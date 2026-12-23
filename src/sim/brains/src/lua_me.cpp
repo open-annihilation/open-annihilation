@@ -9,6 +9,7 @@
 // `me.resources`, one row per resource, and those fields are nil.
 
 #include "handles_internal.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 #include "internal.hpp"
 #include "read_only.hpp"
@@ -341,9 +342,7 @@ void push_team(lua_State* lua, const oa::Player& record) {
         lua_pushinteger(lua, static_cast<lua_Integer>(record.team));
 }
 
-int32_t wrapped_difference(int32_t later, int32_t earlier) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(later) - static_cast<uint32_t>(earlier));
-}
+using oa::base::game_math::wrap_sub;
 
 bool read_endpoint(
     lua_State* lua, int index, const char* function, oa::FixedVec3* out, bool* hidden
@@ -1333,8 +1332,8 @@ int brain_distance(lua_State* lua) {
         push_nil(lua);
         return 1;
     }
-    const int32_t dx = wrapped_difference(to.x, from.x);
-    const int32_t dz = wrapped_difference(to.z, from.z);
+    const int32_t dx = wrap_sub(to.x, from.x);
+    const int32_t dz = wrap_sub(to.z, from.z);
     const auto length = oa::base::game_math::distance(dx, dz);
     script_host::push_fixed(lua, static_cast<int64_t>(length));
     return 1;
@@ -1354,8 +1353,8 @@ int brain_direction(lua_State* lua) {
         push_nil(lua);
         return 1;
     }
-    const int32_t dx = wrapped_difference(to.x, from.x);
-    const int32_t dz = wrapped_difference(to.z, from.z);
+    const int32_t dx = wrap_sub(to.x, from.x);
+    const int32_t dz = wrap_sub(to.z, from.z);
     const auto heading = oa::base::game_math::direction(dx, dz);
     lua_pushinteger(lua, static_cast<lua_Integer>(heading));
     return 1;

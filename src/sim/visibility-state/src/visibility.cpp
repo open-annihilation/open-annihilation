@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/sim/visibility_state.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/sim/sight.hpp"
 #include "oa/sim/sight/heights.hpp"
 #include <bit>
@@ -128,9 +129,7 @@ constexpr int32_t highest_altitude = 0xff;
 constexpr std::size_t signed_word_limit = 0x7fff;
 constexpr std::size_t word_limit = 0xffff;
 
-int32_t high_word(int32_t value) noexcept {
-    return sight::high_word(static_cast<uint32_t>(value));
-}
+using oa::base::game_math::signed_high_word;
 
 // The lowest stamp Y is sight::floor_above_sea of the sea-level height.
 
@@ -280,10 +279,10 @@ struct AltitudePlacement {
 };
 
 AltitudePlacement altitude_placement(const SightStamp& stamp) noexcept {
-    const auto x = high_word(stamp.position_x) >> sight::cell_shift;
+    const auto x = signed_high_word(stamp.position_x) >> sight::cell_shift;
     const auto altitude =
-        std::clamp(high_word(stamp.position_y) + stamp.model_height, 0, highest_altitude);
-    const auto z = (high_word(stamp.position_z) - (altitude >> 1)) >> sight::cell_shift;
+        std::clamp(signed_high_word(stamp.position_y) + stamp.model_height, 0, highest_altitude);
+    const auto z = (signed_high_word(stamp.position_z) - (altitude >> 1)) >> sight::cell_shift;
     return {x, z, altitude};
 }
 
@@ -297,7 +296,7 @@ project_with_masks(const SightStamp& stamp, std::span<const SightMask> masks) no
     return {
         stamp.position_x / sight_cell_fixed - mask.offset_x,
         stamp.position_z / sight_cell_fixed -
-            high_word(stamp.position_y) / height_per_projected_row - mask.offset_z,
+            signed_high_word(stamp.position_y) / height_per_projected_row - mask.offset_z,
         band
     };
 }

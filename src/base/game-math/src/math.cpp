@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 #include <array>
 #include <bit>
@@ -245,12 +246,7 @@ int32_t truncated_length(int32_t x, int32_t y, int32_t z) noexcept {
 }
 
 int32_t squared_magnitude_high(int32_t x, int32_t y, int32_t z) noexcept {
-    const auto high = [](int32_t value) {
-        return static_cast<int32_t>(
-            static_cast<uint64_t>(static_cast<int64_t>(value) * static_cast<int64_t>(value)) >> 32
-        );
-    };
-    return high(x) + high(y) + high(z);
+    return wrap_add(wrap_add(squared_high(x), squared_high(y)), squared_high(z));
 }
 
 void float_heap_sift_up(

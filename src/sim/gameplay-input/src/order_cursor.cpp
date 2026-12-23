@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/sim/gameplay_input/order_cursor.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 #include "oa/sim/feature_runtime.hpp"
 #include "oa/sim/gameplay_input/input.hpp"
@@ -21,9 +22,7 @@ bool zero_or_unordered(float value) noexcept {
     return value == 0.0F || std::isnan(value);
 }
 
-int16_t high_word(int32_t fixed) noexcept {
-    return static_cast<int16_t>(static_cast<uint32_t>(fixed) >> 16U);
-}
+using oa::base::game_math::high_word;
 
 uint8_t occupancy(const Unit& unit) noexcept {
     return static_cast<uint8_t>(unit.flags & OA_UNIT_FLAG_OCCUPANCY_MASK);
@@ -885,13 +884,9 @@ group_order_point(const GroupCentre& centre, const Unit& actor, const FixedVec3&
     const auto x = static_cast<uint32_t>(actor.position.x);
     const auto z = static_cast<uint32_t>(actor.position.z);
     // The whole part of a 16.16 displacement's square, in square map pixels.
-    const auto square = [](uint32_t displacement) {
-        const int64_t signed_displacement = static_cast<int32_t>(displacement);
-        return static_cast<uint32_t>(
-            static_cast<uint64_t>(signed_displacement * signed_displacement) >> 32U
-        );
-    };
-    const auto distance = static_cast<int32_t>(square(z - centre_z) + square(x - centre_x));
+    using oa::base::game_math::square_high;
+    const auto distance =
+        static_cast<int32_t>(square_high(z - centre_z) + square_high(x - centre_x));
     const auto spread = static_cast<int32_t>(centre.units * group_spread_per_unit);
     if (distance > spread)
         return point;

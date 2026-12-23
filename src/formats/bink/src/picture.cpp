@@ -7,6 +7,7 @@
 // what that frame has already written.
 
 #include "oa/formats/bink.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 #include "oa/base/bytes.hpp"
 #include "picture_tables.hpp"
@@ -41,13 +42,8 @@ constexpr int32_t shr11(int32_t value, int32_t factor) {
     return static_cast<int32_t>(product) >> 11;
 }
 
-constexpr int32_t sum32(int32_t left, int32_t right) {
-    return static_cast<int32_t>(static_cast<uint32_t>(left) + static_cast<uint32_t>(right));
-}
-
-constexpr int32_t diff32(int32_t left, int32_t right) {
-    return static_cast<int32_t>(static_cast<uint32_t>(left) - static_cast<uint32_t>(right));
-}
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_sub;
 
 constexpr int32_t toward_zero(int32_t value) {
     const int32_t bias = value < 0 ? 32767 : 0;
@@ -777,34 +773,34 @@ void idct_lane(const int32_t* src, int step, bool munge_row, int32_t out[8]) {
             out[index] = sample[0];
         return;
     }
-    const int32_t a0 = sum32(sample[0], sample[4]);
-    const int32_t a1 = diff32(sample[0], sample[4]);
-    const int32_t a2 = sum32(sample[2], sample[6]);
-    const int32_t a3 = shr11(kA1, diff32(sample[2], sample[6]));
-    const int32_t a4 = sum32(sample[5], sample[3]);
-    const int32_t a5 = diff32(sample[5], sample[3]);
-    const int32_t a6 = sum32(sample[1], sample[7]);
-    const int32_t a7 = diff32(sample[1], sample[7]);
-    const int32_t b0 = sum32(a4, a6);
-    const int32_t b1 = shr11(kA3, sum32(a5, a7));
-    const int32_t b2 = sum32(diff32(shr11(kA4, a5), b0), b1);
-    const int32_t b3 = diff32(shr11(kA1, diff32(a6, a4)), b2);
-    const int32_t b4 = diff32(sum32(shr11(kA2, a7), b3), b1);
+    const int32_t a0 = wrap_add(sample[0], sample[4]);
+    const int32_t a1 = wrap_sub(sample[0], sample[4]);
+    const int32_t a2 = wrap_add(sample[2], sample[6]);
+    const int32_t a3 = shr11(kA1, wrap_sub(sample[2], sample[6]));
+    const int32_t a4 = wrap_add(sample[5], sample[3]);
+    const int32_t a5 = wrap_sub(sample[5], sample[3]);
+    const int32_t a6 = wrap_add(sample[1], sample[7]);
+    const int32_t a7 = wrap_sub(sample[1], sample[7]);
+    const int32_t b0 = wrap_add(a4, a6);
+    const int32_t b1 = shr11(kA3, wrap_add(a5, a7));
+    const int32_t b2 = wrap_add(wrap_sub(shr11(kA4, a5), b0), b1);
+    const int32_t b3 = wrap_sub(shr11(kA1, wrap_sub(a6, a4)), b2);
+    const int32_t b4 = wrap_sub(wrap_add(shr11(kA2, a7), b3), b1);
     const int32_t mixed[8] = {
-        sum32(sum32(a0, a2), b0),
-        sum32(sum32(a1, a3), diff32(b2, a2)),
-        sum32(diff32(a1, a3), sum32(a2, b3)),
-        diff32(diff32(a0, a2), b4),
-        sum32(diff32(a0, a2), b4),
-        diff32(sum32(diff32(a1, a3), a2), b3),
-        diff32(diff32(sum32(a1, a3), a2), b2),
-        diff32(sum32(a0, a2), b0),
+        wrap_add(wrap_add(a0, a2), b0),
+        wrap_add(wrap_add(a1, a3), wrap_sub(b2, a2)),
+        wrap_add(wrap_sub(a1, a3), wrap_add(a2, b3)),
+        wrap_sub(wrap_sub(a0, a2), b4),
+        wrap_add(wrap_sub(a0, a2), b4),
+        wrap_sub(wrap_add(wrap_sub(a1, a3), a2), b3),
+        wrap_sub(wrap_sub(wrap_add(a1, a3), a2), b2),
+        wrap_sub(wrap_add(a0, a2), b0),
     };
     for (int index = 0; index < 8; ++index) {
         if (!munge_row)
             out[index] = mixed[index];
         else
-            out[index] = sum32(mixed[index], 127) >> 8;
+            out[index] = wrap_add(mixed[index], 127) >> 8;
     }
 }
 

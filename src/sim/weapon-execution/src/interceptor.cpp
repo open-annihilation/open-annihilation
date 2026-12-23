@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/sim/weapon_execution/interceptor.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 #include "oa/core/weapon_def.h"
 #include "oa/base/game_math.hpp"
@@ -27,11 +28,9 @@ oa_ref32 projectile_ref(const World& world, const Projectile& shot) noexcept {
 } // namespace
 
 int32_t point_distance(const FixedVec3& from, const FixedVec3& to) noexcept {
-    const auto delta = [](int32_t a, int32_t b) {
-        return static_cast<int32_t>(static_cast<uint32_t>(a) - static_cast<uint32_t>(b));
-    };
+    using oa::base::game_math::wrap_sub;
     const auto length = base::game_math::truncated_length(
-        delta(from.x, to.x), delta(from.y, to.y), delta(from.z, to.z)
+        wrap_sub(from.x, to.x), wrap_sub(from.y, to.y), wrap_sub(from.z, to.z)
     );
     return static_cast<int16_t>(static_cast<uint32_t>(length) >> 16);
 }

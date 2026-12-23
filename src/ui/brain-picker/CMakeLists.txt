@@ -10,6 +10,7 @@ add_library(oa-ui-brain-picker src/draw.cpp src/input.cpp src/layout.cpp src/mod
 add_library(oa::ui::brain_picker ALIAS oa-ui-brain-picker)
 target_include_directories(oa-ui-brain-picker PUBLIC include)
 target_compile_features(oa-ui-brain-picker PUBLIC cxx_std_20)
+target_link_libraries(oa-ui-brain-picker PRIVATE oa-base-game-math)
 target_link_libraries(oa-ui-brain-picker PUBLIC oa-ui-library oa-ui-mutator-picker oa-ui-kit
   oa-data-brain-library
   PRIVATE oa-options)

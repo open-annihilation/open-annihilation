@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "tick_internal.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "enhanced_state.hpp"
 #include "oa/sim/detection.hpp"
 
@@ -94,13 +95,8 @@ sim::ground_orders::Point position_of(const oa::Unit& unit) {
 }
 
 // 16.16 sum without signed overflow.
-int32_t add_fixed(int32_t a, int32_t b) {
-    return std::bit_cast<int32_t>(std::bit_cast<uint32_t>(a) + std::bit_cast<uint32_t>(b));
-}
-
-int32_t sub_fixed(int32_t a, int32_t b) {
-    return std::bit_cast<int32_t>(std::bit_cast<uint32_t>(a) - std::bit_cast<uint32_t>(b));
-}
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_sub;
 
 /// Returns the heading from `to` back toward `from`.
 ///
@@ -109,16 +105,16 @@ int32_t sub_fixed(int32_t a, int32_t b) {
 /// @return Heading in 65536ths of a turn.
 uint16_t
 bearing_between(const sim::ground_orders::Point& from, const sim::ground_orders::Point& to) {
-    return base::game_math::direction(sub_fixed(from[0], to[0]), sub_fixed(from[2], to[2]));
+    return base::game_math::direction(wrap_sub(from[0], to[0]), wrap_sub(from[2], to[2]));
 }
 
 // `centre` stepped back along `heading` by `distance`; Y is `centre`'s.
 sim::ground_orders::Point
 behind(const sim::ground_orders::Point& centre, uint16_t heading, int32_t distance) {
     return {
-        sub_fixed(centre[0], sim::unit_movement::sine_scaled(heading, distance)),
+        wrap_sub(centre[0], sim::unit_movement::sine_scaled(heading, distance)),
         centre[1],
-        sub_fixed(centre[2], sim::unit_movement::cosine_scaled(heading, distance))
+        wrap_sub(centre[2], sim::unit_movement::cosine_scaled(heading, distance))
     };
 }
 
@@ -560,9 +556,9 @@ class TickHost::VtolMissions {
              span += vtol::landing_search_span_step, half += vtol::landing_search_half_step) {
             auto probe = here;
             probe[0] =
-                vtol::add_fixed(probe[0], std::bit_cast<int32_t>((host.random(span) - half) << 16));
+                vtol::wrap_add(probe[0], std::bit_cast<int32_t>((host.random(span) - half) << 16));
             probe[2] =
-                vtol::add_fixed(probe[2], std::bit_cast<int32_t>((host.random(span) - half) << 16));
+                vtol::wrap_add(probe[2], std::bit_cast<int32_t>((host.random(span) - half) << 16));
             sim::ground_orders::snap_to_footprint_centre(
                 probe, s.record.footprint_x, s.record.footprint_z
             );
@@ -919,7 +915,7 @@ class TickHost::VtolMissions {
         auto* cargo = target();
         const auto sea_level = int32_t{match().state().game.sea_level} << 16;
         if (!cargo || (events & vtol::pickup_abort_events) ||
-            vtol::add_fixed(def_of(cargo->record).model_height, cargo->record.position.y) <=
+            vtol::wrap_add(def_of(cargo->record).model_height, cargo->record.position.y) <=
                 sea_level) {
             speak(vtol::speech_failed, "Transport mission failed");
             return 8;
@@ -1043,7 +1039,7 @@ class TickHost::VtolMissions {
         const auto& destination = record.extra.destination;
         const auto cell = [](int32_t position, int16_t footprint) {
             const auto shifted =
-                vtol::add_fixed(vtol::sub_fixed(position, int32_t{footprint} * 0x80000), 0x80000);
+                vtol::wrap_add(vtol::wrap_sub(position, int32_t{footprint} * 0x80000), 0x80000);
             return static_cast<int32_t>(static_cast<int16_t>(shifted >> 20));
         };
         return match().site_clear_for(

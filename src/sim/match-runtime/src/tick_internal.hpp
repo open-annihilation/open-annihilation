@@ -4,6 +4,7 @@
 #pragma once
 
 #include "match_state.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/sim/air/goal.hpp"
 #include "oa/sim/air/host.hpp"
 #include "oa/sim/air_flight_shared/steering.hpp"
@@ -155,14 +156,7 @@ inline int16_t signed_half(uint32_t n) {
     return std::bit_cast<int16_t>(static_cast<uint16_t>(n));
 }
 
-/// Returns the high 16 bits of a word read as signed: the whole part of a
-/// 16.16 value.
-///
-/// @param n the word
-/// @return its high half, -32768..32767
-inline int16_t high_word(uint32_t n) {
-    return std::bit_cast<int16_t>(static_cast<uint16_t>(n >> 16));
-}
+using oa::base::game_math::high_word;
 
 /// Reads a 32-bit word as signed.
 ///
@@ -172,33 +166,12 @@ inline int32_t signed_word(uint32_t n) {
     return std::bit_cast<int32_t>(n);
 }
 
-/// Adds two signed 16.16 values, wrapping at 32 bits as 3.1c does.
-///
-/// @param a first value
-/// @param b second value
-/// @return the low 32 bits of the sum
-inline int32_t wrapping_add(int32_t a, int32_t b) {
-    return std::bit_cast<int32_t>(std::bit_cast<uint32_t>(a) + std::bit_cast<uint32_t>(b));
-}
-
-/// Subtracts one signed 16.16 value from another, wrapping at 32 bits.
-///
-/// @param a value subtracted from
-/// @param b value subtracted
-/// @return the low 32 bits of the difference
-inline int32_t wrapping_sub(int32_t a, int32_t b) {
-    return std::bit_cast<int32_t>(std::bit_cast<uint32_t>(a) - std::bit_cast<uint32_t>(b));
-}
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_sub;
 
 using build_site::footprint_origin_cell;
 
-/// Returns the high 32 bits of a value's 64-bit square.
-///
-/// @param value the value, read as signed
-/// @return bits 32..63 of value * value
-inline uint32_t square_high(int32_t value) {
-    return static_cast<uint32_t>(static_cast<uint64_t>(static_cast<int64_t>(value) * value) >> 32);
-}
+using oa::base::game_math::square_high;
 
 /// Wraps a unit position as a weapon point.
 ///

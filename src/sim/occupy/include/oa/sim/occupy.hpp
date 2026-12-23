@@ -6,6 +6,7 @@
 // keeps its own record size and its own placement of every field.
 #pragma once
 
+#include "oa/base/game_math/wrap.hpp"
 #include <cstdint>
 
 namespace oa::sim::occupy {
@@ -52,13 +53,7 @@ struct ScriptCall {
     void (*changed)(void* context, int32_t code){};
 };
 
-/// Signed high word of a 16.16 height: the whole world units above the origin.
-///
-/// @param value a 16.16 height
-/// @return the high word, sign-extended
-[[nodiscard]] inline int32_t whole_units(int32_t value) noexcept {
-    return static_cast<int16_t>(static_cast<uint32_t>(value) >> 16);
-}
+using oa::base::game_math::signed_high_word;
 
 /// Updates the occupy code a unit's script hears for where it sits in the sea.
 ///
@@ -95,7 +90,7 @@ void update_sea_occupy(
     const ScriptCall& script
 ) {
     const auto layer = unit.flags() & layer_mask;
-    const auto height = whole_units(unit.altitude());
+    const auto height = signed_high_word(unit.altitude());
     const auto sea = static_cast<int32_t>(map.sea_level());
     const auto current = unit.occupy_code();
     auto next = current;
@@ -112,7 +107,7 @@ void update_sea_occupy(
                 next = occupy_surface;
             if (!policy.waterline_first && waterline + height == sea)
                 next = occupy_waterline;
-            if (whole_units(definition.model_height()) + height < sea)
+            if (signed_high_word(definition.model_height()) + height < sea)
                 next = occupy_submerged;
         }
     } else if (in_air) {

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/sim/unit_movement/movement.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/sim/unit_movement/terrain.hpp"
 #include "oa/base/game_math.hpp"
 #include <bit>
@@ -186,12 +187,10 @@ int main() {
     constexpr Fixed magnitude = -80000;
     aimed = aim_velocity(heading, pitch, magnitude);
     const auto level = cosine_scaled(pitch, magnitude);
-    const auto neg = [](Fixed value) {
-        return std::bit_cast<Fixed>(0u - static_cast<uint32_t>(value));
-    };
+    using oa::base::game_math::wrap_neg;
     CHECK(aimed[1] == sine_scaled(pitch, magnitude));
-    CHECK(aimed[0] == neg(sine_scaled(heading, level)));
-    CHECK(aimed[2] == neg(cosine_scaled(heading, level)));
+    CHECK(aimed[0] == wrap_neg(sine_scaled(heading, level)));
+    CHECK(aimed[2] == wrap_neg(cosine_scaled(heading, level)));
     const std::array<Fixed, 3> origin{0, 0, 0};
     auto angles = aim_angles(origin, {0, 0, 65536});
     CHECK(angles.heading == 0x8000 && angles.pitch == 0);

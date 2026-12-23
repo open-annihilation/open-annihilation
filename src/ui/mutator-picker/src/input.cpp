@@ -6,6 +6,7 @@
 // screen it reads from the display list the screen shows. A drop, a switch
 // and a move go through the model, which keeps the order.
 #include "oa/ui/mutator_picker/screen.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 #include "internal.hpp"
 #include "screen_controls.hpp"
@@ -49,13 +50,7 @@ struct PaneScroll {
     bool ok{};        ///< the pane is on the screen
 };
 
-/// Returns |value| without calling the C library.
-///
-/// @param value the number
-/// @return its distance from 0
-int32_t absolute(int32_t value) {
-    return value < 0 ? -value : value;
-}
+using oa::base::game_math::wrap_abs;
 
 /// Returns a size as a point count, capped so the cast is exact.
 ///
@@ -1402,7 +1397,7 @@ std::optional<Drop> nearest_gap(
     int32_t best = 0;
     bool current = false;
     for (const Gap& gap : gaps) {
-        const int32_t distance = absolute(gap.y - pointer_y);
+        const int32_t distance = wrap_abs(gap.y - pointer_y);
         if (!nearest || distance < best || (distance == best && gap.current && !current)) {
             nearest = gap.where;
             best = distance;
@@ -1424,8 +1419,8 @@ int32_t auto_scroll(ScreenState& state, const kit::DisplayList& list, kit::Point
     const PaneScroll scroll = list_scroll_of(list);
     if (!scroll.ok || scroll.step <= 0 || scroll.limit <= 0)
         return 0;
-    const int32_t from_top = absolute(at.y - scroll.port.y);
-    const int32_t from_bottom = absolute(at.y - (scroll.port.y + scroll.port.height));
+    const int32_t from_top = wrap_abs(at.y - scroll.port.y);
+    const int32_t from_bottom = wrap_abs(at.y - (scroll.port.y + scroll.port.height));
     int32_t delta = 0;
     if (from_top <= scroll_edge && from_bottom <= scroll_edge)
         delta = from_top <= from_bottom ? -1 : 1;
@@ -1952,8 +1947,8 @@ ScreenResult picker_pointer(
                 return redrawn();
             }
             if (!state.drag) {
-                const int32_t across = absolute(at.x - state.hold.from.x);
-                const int32_t along = absolute(at.y - state.hold.from.y);
+                const int32_t across = wrap_abs(at.x - state.hold.from.x);
+                const int32_t along = wrap_abs(at.y - state.hold.from.y);
                 if (std::max(across, along) >= mouse_drag_points) {
                     DragShown shown;
                     shown.id = row_id_of(picker, state.hold.control);
@@ -1967,8 +1962,8 @@ ScreenResult picker_pointer(
             return state.drag || state.hold.kind == Hold::Kind::grip ? redrawn() : ScreenResult{};
         }
         if (state.hold.kind == Hold::Kind::finger) {
-            const int32_t across = absolute(at.x - state.hold.from.x);
-            const int32_t along = absolute(at.y - state.hold.from.y);
+            const int32_t across = wrap_abs(at.x - state.hold.from.x);
+            const int32_t along = wrap_abs(at.y - state.hold.from.y);
             if (!state.hold.scrolling && std::max(across, along) > finger_reach) {
                 state.hold.scrolling = true;
                 interaction.pressed = kit::no_control;

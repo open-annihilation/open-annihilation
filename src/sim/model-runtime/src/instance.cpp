@@ -118,7 +118,7 @@ Instance make_instance(
         piece.transformed_vertices.reserve(object.vertices.size());
         for (const auto& vertex : object.vertices)
             piece.transformed_vertices.push_back(
-                {piece_query::negate(vertex.x), vertex.y, piece_query::negate(vertex.z)}
+                {piece_query::wrap_neg(vertex.x), vertex.y, piece_query::wrap_neg(vertex.z)}
             );
         instance.pieces_.push_back(std::move(piece));
     }
@@ -192,7 +192,7 @@ Instance::attachment_position(uint32_t piece_index, RotationWords root_rotation)
         }
 
         [[nodiscard]] int32_t offset_x(int32_t piece) const {
-            return piece_query::negate(object(piece).offset_from_parent.x);
+            return piece_query::wrap_neg(object(piece).offset_from_parent.x);
         }
 
         [[nodiscard]] int32_t offset_y(int32_t piece) const {
@@ -200,7 +200,7 @@ Instance::attachment_position(uint32_t piece_index, RotationWords root_rotation)
         }
 
         [[nodiscard]] int32_t offset_z(int32_t piece) const {
-            return piece_query::negate(object(piece).offset_from_parent.z);
+            return piece_query::wrap_neg(object(piece).offset_from_parent.z);
         }
 
         [[nodiscard]] int32_t translation_x(int32_t piece) const {
@@ -261,9 +261,9 @@ void move_into_parent(
     piece_query::place_in_parent(
         at,
         piece_query::Turns{turn.xy, turn.xz, turn.yz},
-        piece_query::negate(source.offset_from_parent.x),
+        piece_query::wrap_neg(source.offset_from_parent.x),
         source.offset_from_parent.y,
-        piece_query::negate(source.offset_from_parent.z),
+        piece_query::wrap_neg(source.offset_from_parent.z),
         state.translation.x,
         state.translation.y,
         state.translation.z
@@ -283,9 +283,9 @@ void move_into_parent(
     piece_query::place_in_parent(
         at,
         turn,
-        piece_query::negate(source.offset_from_parent.x),
+        piece_query::wrap_neg(source.offset_from_parent.x),
         source.offset_from_parent.y,
-        piece_query::negate(source.offset_from_parent.z),
+        piece_query::wrap_neg(source.offset_from_parent.z),
         state.translation.x,
         state.translation.y,
         state.translation.z
@@ -312,7 +312,7 @@ Instance::piece_box(uint32_t piece_index, RotationWords root_rotation, PieceBox 
         turns[held++] = turning_words(current, root_rotation);
     for (const auto& vertex : model_->objects[pieces_[piece_index].object_index].vertices) {
         oa::formats::objects3d::FixedVector3 point{
-            piece_query::negate(vertex.x), vertex.y, piece_query::negate(vertex.z)
+            piece_query::wrap_neg(vertex.x), vertex.y, piece_query::wrap_neg(vertex.z)
         };
         std::size_t level = 0;
         for (auto current = piece_index; transformed && current != kNoPiece;
@@ -382,7 +382,7 @@ void Instance::rebuild_transforms(RotationWords root_rotation, bool checked_inte
         piece.transformed_vertices.reserve(object.vertices.size());
         for (const auto& vertex : object.vertices)
             piece.transformed_vertices.push_back(
-                {piece_query::negate(vertex.x), vertex.y, piece_query::negate(vertex.z)}
+                {piece_query::wrap_neg(vertex.x), vertex.y, piece_query::wrap_neg(vertex.z)}
             );
         piece.transformed_origin = {};
         // The transform walk starts at the instance root. Root-level siblings
@@ -530,14 +530,14 @@ bool Instance::reuse_root_prefix_transforms(
     const auto translation = [&](const PieceState& piece) {
         return oa::formats::objects3d::FixedVector3{
             piece_query::low32(
-                static_cast<int64_t>(piece_query::negate(root_object.offset_from_parent.x)) +
+                static_cast<int64_t>(piece_query::wrap_neg(root_object.offset_from_parent.x)) +
                 piece.translation.x
             ),
             piece_query::low32(
                 static_cast<int64_t>(root_object.offset_from_parent.y) + piece.translation.y
             ),
             piece_query::low32(
-                static_cast<int64_t>(piece_query::negate(root_object.offset_from_parent.z)) +
+                static_cast<int64_t>(piece_query::wrap_neg(root_object.offset_from_parent.z)) +
                 piece.translation.z
             )
         };

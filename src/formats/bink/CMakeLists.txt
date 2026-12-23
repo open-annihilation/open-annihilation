@@ -8,6 +8,7 @@ add_library(oa::formats::bink ALIAS oa-formats-bink)
 target_include_directories(oa-formats-bink PUBLIC include)
 target_link_libraries(oa-formats-bink PRIVATE oa-options oa-base-bytes)
 target_compile_features(oa-formats-bink PUBLIC cxx_std_20)
+target_link_libraries(oa-formats-bink PRIVATE oa-base-game-math)
 
 if(BUILD_TESTING)
   add_executable(oa-formats-bink-test tests/picture_test.cpp)

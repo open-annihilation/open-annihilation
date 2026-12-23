@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/sim/ground_orders/orders.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/sim/ai_shared/route_points.hpp"
 #include "oa/sim/ground_orders/steering_target.hpp"
 #include "oa/core/unit.h"
@@ -33,29 +34,16 @@ Fixed low(int64_t v) noexcept {
     return bits(static_cast<uint32_t>(v));
 }
 
-Fixed add(Fixed a, Fixed b) noexcept {
-    return bits(uint32_t(a) + uint32_t(b));
-}
-
-Fixed sub(Fixed a, Fixed b) noexcept {
-    return bits(uint32_t(a) - uint32_t(b));
-}
-
-Fixed mul(Fixed a, Fixed b) noexcept {
-    return low(int64_t(a) * b);
-}
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_sub;
+using oa::base::game_math::wrap_mul;
 
 int16_t short_bits(uint32_t v) noexcept {
     return std::bit_cast<int16_t>(static_cast<uint16_t>(v));
 }
 
-int16_t integer(Fixed v) noexcept {
-    return short_bits(uint32_t(v) >> 16);
-}
-
-Fixed abs32(Fixed v) noexcept {
-    return v < 0 ? sub(0, v) : v;
-}
+using oa::base::game_math::high_word;
+using oa::base::game_math::wrap_abs;
 
 Fixed norm(Fixed x, Fixed z) noexcept {
     return low(static_cast<int64_t>(base::game_math::hypotenuse(double(x), double(z))));
@@ -130,20 +118,23 @@ void install_goal(UnitView u, Goal* goal, uint32_t tick, Host& host) {
             if (n.count > 2) {
                 const auto& end = n.points[n.count - 1];
                 const auto unit_distance = norm(
-                    sub(u.geometry.position[0], target[0]), sub(u.geometry.position[2], target[2])
+                    wrap_sub(u.geometry.position[0], target[0]),
+                    wrap_sub(u.geometry.position[2], target[2])
                 );
                 const auto tail_distance = norm(
-                    sub(Fixed(end[0]) * one_world_unit, target[0]),
-                    sub(Fixed(end[1]) * one_world_unit, target[2])
+                    wrap_sub(Fixed(end[0]) * one_world_unit, target[0]),
+                    wrap_sub(Fixed(end[1]) * one_world_unit, target[2])
                 );
-                if (mul(tail_distance, 2) < unit_distance)
+                if (wrap_mul(tail_distance, 2) < unit_distance)
                     n.flags |= route_bit;
             }
             if ((n.flags & route_bit) == 0 && u.state.primary &&
                 (u.state.primary->flags & retry_order) == 0) {
                 n.count = 2;
-                n.points[0] = {integer(u.geometry.position[0]), integer(u.geometry.position[2])};
-                n.points[1] = {integer(target[0]), integer(target[2])};
+                n.points[0] = {
+                    high_word(u.geometry.position[0]), high_word(u.geometry.position[2])
+                };
+                n.points[1] = {high_word(target[0]), high_word(target[2])};
                 n.flags |= route_bit;
             }
         }
@@ -238,7 +229,7 @@ uint32_t move_ground(
         std::unique_ptr<Goal> next;
         if ((u.geometry.type.flags & aircraft_type) == 0)
             next = std::make_unique<Goal>(
-                make_goal(order, u.geometry, extra.destination, add(extra.tolerance, 4))
+                make_goal(order, u.geometry, extra.destination, wrap_add(extra.tolerance, 4))
             );
         if (u.state.object_present) {
             if (extra.goal) {
@@ -295,7 +286,8 @@ uint32_t standby(UnitView u, sim::simulation_state::Order& order, uint32_t tick,
 SteeringTarget
 steering_target(const sim::unit_movement::Unit& unit, const std::array<Point, 3>& points) noexcept {
     auto target = points[1];
-    const auto distance = norm(sub(target[0], unit.position[0]), sub(target[2], unit.position[2]));
+    const auto distance =
+        norm(wrap_sub(target[0], unit.position[0]), wrap_sub(target[2], unit.position[2]));
     const auto aim = flight::shorten_aim(
         {points[0][0], points[0][2]}, {target[0], target[2]}, distance, lookahead_limit, norm
     );
@@ -396,7 +388,7 @@ void hold_to_route(
             )
         );
     }
-    const auto left = sub(ahead.angle, abs32(m.turn));
+    const auto left = wrap_sub(ahead.angle, wrap_abs(m.turn));
     if (left > 0 && u.type.maximum_turn != 0) {
         // Turning `left` takes left / maximum_turn ticks; at speed s it covers
         // s * left / maximum_turn, kept within half the distance ahead.
@@ -422,7 +414,7 @@ void steer_along(
     FastUnitSteering fast_units,
     const SteeringTargetCache* cache = nullptr
 ) {
-    Fixed adjustment = sub(0, deceleration);
+    Fixed adjustment = wrap_sub(0, deceleration);
     if (!has_route) {
         sim::unit_movement::turn(u, m, 0);
         sim::unit_movement::accelerate(u, m, adjustment, sea_level);
@@ -433,17 +425,18 @@ void steer_along(
                                : steering_target(u, points);
     const auto& target = projected.point;
     const auto distance = projected.distance;
-    const auto dx = sub(target[0], u.position[0]), dz = sub(target[2], u.position[2]);
-    const auto heading = facing(sub(u.position[0], target[0]), sub(u.position[2], target[2]));
+    const auto dx = wrap_sub(target[0], u.position[0]), dz = wrap_sub(target[2], u.position[2]);
+    const auto heading =
+        facing(wrap_sub(u.position[0], target[0]), wrap_sub(u.position[2], target[2]));
     const auto requested = short_bits(uint32_t(heading) - u.heading);
-    const auto angle = abs32(requested);
+    const auto angle = wrap_abs(requested);
     sim::unit_movement::turn(u, m, requested);
     const RouteAhead ahead{
         distance,
         dx,
         dz,
-        sub(points[2][0], u.position[0]),
-        sub(points[2][2], u.position[2]),
+        wrap_sub(points[2][0], u.position[0]),
+        wrap_sub(points[2][2], u.position[2]),
         angle,
         deceleration
     };

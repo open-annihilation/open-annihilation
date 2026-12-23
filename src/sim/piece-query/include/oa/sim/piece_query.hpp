@@ -9,6 +9,7 @@
 #pragma once
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 #include <array>
 #include <bit>
@@ -47,13 +48,7 @@ struct WorldPoint {
     return std::bit_cast<int32_t>(static_cast<uint32_t>(static_cast<uint64_t>(value)));
 }
 
-/// Negates a coordinate. The most negative 32-bit value stays unchanged.
-///
-/// @param value signed coordinate
-/// @return the negation, wrapping at 32 bits
-[[nodiscard]] inline int32_t negate(int32_t value) noexcept {
-    return std::bit_cast<int32_t>(0U - std::bit_cast<uint32_t>(value));
-}
+using oa::base::game_math::wrap_neg;
 
 /// Adds two angle words, wrapping at 16 bits.
 ///
@@ -252,7 +247,7 @@ template <class Table>
         );
         ancestor = above;
     }
-    point.z = negate(point.z);
+    point.z = wrap_neg(point.z);
     return point;
 }
 

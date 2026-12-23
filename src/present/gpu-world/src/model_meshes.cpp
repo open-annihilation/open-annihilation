@@ -4,6 +4,7 @@
 // 3DO models as card-ready meshes: triangles, textures, piece hierarchy,
 // the vertex normals and the projection.
 #include "oa/present/gpu_world/model_meshes.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 #include "oa/base/game_math.hpp"
 #include "oa/base/geometry.hpp"
@@ -46,13 +47,7 @@ std::string folded(std::string_view text) {
     return out;
 }
 
-/// Negates a 16.16 coordinate with 32-bit wrap, as the loader puts a model on its axes.
-///
-/// @param value coordinate
-/// @return the negated coordinate; -2^31 stays -2^31
-int32_t negate(int32_t value) noexcept {
-    return std::bit_cast<int32_t>(0U - std::bit_cast<uint32_t>(value));
-}
+using oa::base::game_math::wrap_neg;
 
 /// Converts a 16.16 coordinate to world units, counting a value a float cannot hold.
 ///
@@ -74,13 +69,7 @@ int32_t floor_pixel(float value) noexcept {
     return static_cast<int32_t>(std::floor(value));
 }
 
-/// Returns the whole part of a 16.16 coordinate, rounding toward negative infinity.
-///
-/// @param value 16.16 coordinate
-/// @return the whole part
-int32_t whole(int32_t value) noexcept {
-    return value >> 16;
-}
+using oa::base::game_math::signed_high_word;
 
 /// The frame corner each corner of a textured primitive maps to, 0 to 1 along each axis.
 ///
@@ -272,7 +261,7 @@ struct Builder {
         points.clear();
         points.reserve(object.vertices.size());
         for (const FixedVector3& vertex : object.vertices)
-            points.push_back({negate(vertex.x), vertex.y, negate(vertex.z)});
+            points.push_back({wrap_neg(vertex.x), vertex.y, wrap_neg(vertex.z)});
     }
 
     /// Places a piece's origin at rest: its parent's origin plus its offset,
@@ -381,9 +370,9 @@ struct Builder {
         MeshPiece piece;
         piece.object_index = oi;
         piece.parent = object.parent == kNoObject ? no_piece : object.parent;
-        piece.offset_x = to_world(negate(object.offset_from_parent.x), mesh.inexact_positions);
+        piece.offset_x = to_world(wrap_neg(object.offset_from_parent.x), mesh.inexact_positions);
         piece.offset_y = to_world(object.offset_from_parent.y, mesh.inexact_positions);
-        piece.offset_z = to_world(negate(object.offset_from_parent.z), mesh.inexact_positions);
+        piece.offset_z = to_world(wrap_neg(object.offset_from_parent.z), mesh.inexact_positions);
         piece.first_vertex = static_cast<uint32_t>(mesh.vertices.size());
         piece.first_primitive = static_cast<uint32_t>(mesh.primitives.size());
         place_at_rest(oi, piece);
@@ -560,7 +549,10 @@ PixelPoint pixel_of_model_point(float x, float y, float z, int32_t depth_base) n
 
 PixelPoint pixel_of_model_point(const FixedVector3& point, int32_t depth_base) noexcept {
     const auto projected = model_pipeline::project_screen(
-        whole(point.x), whole(point.y), whole(negate(point.z)), false
+        signed_high_word(point.x),
+        signed_high_word(point.y),
+        signed_high_word(wrap_neg(point.z)),
+        false
     );
     PixelPoint pixel;
     pixel.x = projected.x;

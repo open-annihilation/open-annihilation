@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/sim/script_vm.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -758,7 +759,7 @@ Vm::execute_context(std::size_t index, std::size_t& instructions, std::size_t in
                 );
             if (held < pop_count)
                 note_piece(ErrorCode::stack_underflow, piece, axis, pop_count, held);
-            auto negate = [](int32_t value) { return as_signed(0U - as_unsigned(value)); };
+            using oa::base::game_math::wrap_neg;
 
             auto& motion = motion_at(piece, axis);
             context.sp -= held;
@@ -769,7 +770,7 @@ Vm::execute_context(std::size_t index, std::size_t& instructions, std::size_t in
                 motion.move_speed = speed;
                 const auto current = host_->piece_position(piece, axis);
                 if (target < current)
-                    speed = negate(speed);
+                    speed = wrap_neg(speed);
                 motion.move_speed = speed;
                 piece_active_[piece] = 1;
                 motions_active_ = true;
@@ -784,10 +785,10 @@ Vm::execute_context(std::size_t index, std::size_t& instructions, std::size_t in
                 if (difference == 0) {
                     speed = 0;
                 } else {
-                    const auto magnitude = difference < 0 ? negate(difference) : difference;
+                    const auto magnitude = base::game_math::wrap_abs(difference);
                     if ((magnitude > static_cast<int32_t>(unit::angle_units_per_revolution / 2U)) !=
                         (difference < 0)) {
-                        speed = negate(speed);
+                        speed = wrap_neg(speed);
                     }
                 }
                 set_turn_speed(motion, speed);
@@ -803,7 +804,7 @@ Vm::execute_context(std::size_t index, std::size_t& instructions, std::size_t in
                 motions_active_ = true;
             } else if (op == opcode::stop_spin) {
                 motion.spin_target_speed = 0;
-                motion.spin_acceleration = negate(as_signed(first) / time_scale_);
+                motion.spin_acceleration = wrap_neg(as_signed(first) / time_scale_);
                 if (motion.spin_acceleration == 0)
                     set_turn_speed(motion, 0);
             } else if (op == opcode::move_now) {

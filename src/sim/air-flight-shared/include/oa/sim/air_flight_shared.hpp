@@ -4,6 +4,7 @@
 #pragma once
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 #include <array>
 #include <cstddef>
@@ -55,21 +56,8 @@ struct ArrayFields {
 };
 
 namespace detail {
-/// Adds two 16.16 quantities with wraparound.
-/// @param a first term
-/// @param b second term
-/// @return low word of the sum
-inline int32_t add(int32_t a, int32_t b) noexcept {
-    return static_cast<int32_t>(uint32_t(a) + uint32_t(b));
-}
-
-/// Subtracts two 16.16 quantities with wraparound.
-/// @param a first term
-/// @param b amount to subtract
-/// @return low word of the difference
-inline int32_t difference(int32_t a, int32_t b) noexcept {
-    return static_cast<int32_t>(uint32_t(a) - uint32_t(b));
-}
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_sub;
 
 /// Multiplies two signed fixed-point values.
 /// @param value quantity in 16.16
@@ -109,11 +97,11 @@ uint16_t attitude(
     int32_t vertical
 ) noexcept {
     for (std::size_t i = 0; i < filtered.size(); ++i)
-        filtered[i] = detail::add(detail::scale(filtered[i], attitude_decay), change[i]);
+        filtered[i] = detail::wrap_add(detail::scale(filtered[i], attitude_decay), change[i]);
     int32_t x = filtered[0];
     int32_t z = filtered[2];
     base::game_math::rotate_xz(static_cast<int16_t>(unit.heading), &x, &z);
-    const int32_t lateral = detail::difference(0, x);
+    const int32_t lateral = detail::wrap_sub(0, x);
     const auto bank = base::game_math::direction(detail::scale(bank_scale, lateral), vertical);
     unit.pitch = static_cast<decltype(unit.pitch)>(
         base::game_math::direction(detail::scale(pitch_scale, lateral), vertical)
@@ -167,8 +155,8 @@ template <class Unit, class Motion, class Fields, class Aim, class Turn, class B
 void step_velocity(
     Unit& unit, Motion& motion, FlightRules rules, Fields fields, Aim aim, Turn turn, Bank bank
 ) {
-    using detail::add;
-    using detail::difference;
+    using detail::wrap_add;
+    using detail::wrap_sub;
     using detail::rounded;
     using detail::scale;
     using base::game_math::truncate_low32;
@@ -188,7 +176,7 @@ void step_velocity(
     Vector velocity = fields.velocity(motion);
     const float acceleration = rounded<float>(target.acceleration * world);
     for (auto& component : velocity)
-        component = scale(component, difference(fixed_one, target.damping));
+        component = scale(component, wrap_sub(fixed_one, target.damping));
 
     const float horizontal =
         rounded<float>(detail::length(velocity[0], velocity[2], rules.rounding) * world);
@@ -196,28 +184,25 @@ void step_velocity(
     if (horizontal > brake) {
         const int32_t keep = truncate_low32(rounded(double(brake) / horizontal) * fixed_one);
         const int32_t excess = truncate_low32(rounded(double(horizontal) - brake) * fixed_one);
-        velocity[0] = difference(
-            scale(velocity[0], keep), base::game_math::sine_scaled(unit.heading, excess)
-        );
-        velocity[2] = difference(
+        velocity[0] =
+            wrap_sub(scale(velocity[0], keep), base::game_math::sine_scaled(unit.heading, excess));
+        velocity[2] = wrap_sub(
             scale(velocity[2], keep), base::game_math::cosine_scaled(unit.heading, excess)
         );
     }
 
     const Vector position = fields.position(unit);
-    const int32_t dx = difference(position[0], target.goal[0]);
-    const int32_t dy = difference(position[1], target.goal[1]);
-    const int32_t dz = difference(position[2], target.goal[2]);
-    const int32_t relative_x = difference(velocity[0], target.desired_x);
-    const int32_t relative_z = difference(velocity[2], target.desired_z);
+    const int32_t dx = wrap_sub(position[0], target.goal[0]);
+    const int32_t dy = wrap_sub(position[1], target.goal[1]);
+    const int32_t dz = wrap_sub(position[2], target.goal[2]);
+    const int32_t relative_x = wrap_sub(velocity[0], target.desired_x);
+    const int32_t relative_z = wrap_sub(velocity[2], target.desired_z);
     if (!target.outside) {
         const int32_t quarter = motion.speed / climb_divisor;
         int32_t climb = quarter < fixed_one ? fixed_one : quarter;
-        const auto magnitude = [](int32_t value) {
-            return value < 0 ? difference(0, value) : value;
-        };
+        using base::game_math::wrap_abs;
         const int32_t close_range = dy / climb_divisor;
-        if (dy > 0 && magnitude(dx) < close_range && magnitude(dz) < close_range)
+        if (dy > 0 && wrap_abs(dx) < close_range && wrap_abs(dz) < close_range)
             climb *= rules.close_descent_factor;
         velocity[1] = dy <= -climb ? climb : dy >= climb ? -climb : -dy;
     }
@@ -247,15 +232,15 @@ void step_velocity(
         stored_z = rounded<float>(rounded(ratio * stored_z));
     }
     velocity = fields.velocity(motion);
-    velocity[0] = add(velocity[0], truncate_low32(ax * fixed_one));
-    velocity[2] = add(velocity[2], truncate_low32(double(stored_z) * fixed_one));
+    velocity[0] = wrap_add(velocity[0], truncate_low32(ax * fixed_one));
+    velocity[2] = wrap_add(velocity[2], truncate_low32(double(stored_z) * fixed_one));
     fields.set_velocity(motion, velocity);
     motion.speed = base::game_math::truncated_length(velocity[0], velocity[1], velocity[2]);
     bank(
         Vector{
-            difference(velocity[0], previous[0]),
-            difference(velocity[1], previous[1]),
-            difference(velocity[2], previous[2])
+            wrap_sub(velocity[0], previous[0]),
+            wrap_sub(velocity[1], previous[1]),
+            wrap_sub(velocity[2], previous[2])
         }
     );
 }
@@ -266,9 +251,9 @@ void step_velocity(
 /// @return displacement in world axes, in 16.16
 inline Vector level_velocity(uint16_t heading, int32_t speed) noexcept {
     return {
-        detail::difference(0, base::game_math::sine_scaled(heading, speed)),
+        detail::wrap_sub(0, base::game_math::sine_scaled(heading, speed)),
         0,
-        detail::difference(0, base::game_math::cosine_scaled(heading, speed))
+        detail::wrap_sub(0, base::game_math::cosine_scaled(heading, speed))
     };
 }
 
@@ -305,7 +290,7 @@ void integrate_unattached(
     const Vector position = fields.position(unit);
     Vector next = fields.velocity(motion);
     for (std::size_t i = 0; i < next.size(); ++i)
-        next[i] = detail::add(position[i], next[i]);
+        next[i] = detail::wrap_add(position[i], next[i]);
     const auto mode = static_cast<uint8_t>(motion.flags & mode_mask);
     const bool same_mode = (unit.flags & mode_mask) == mode;
     if (next == position && same_mode)

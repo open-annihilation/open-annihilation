@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/sim/unit_movement/movement.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/base/game_math.hpp"
 #include "oa/sim/air_flight_shared.hpp"
 #include "oa/sim/air_flight_shared/steering.hpp"
@@ -18,9 +19,7 @@ Fixed bits(uint32_t v) noexcept {
     return std::bit_cast<Fixed>(v);
 }
 
-Fixed negate(Fixed a) noexcept {
-    return bits(0u - uint32_t(a));
-}
+using oa::base::game_math::wrap_neg;
 
 Fixed low(int64_t a) noexcept {
     return bits(static_cast<uint32_t>(a));
@@ -68,7 +67,9 @@ Fixed cosine_scaled(uint16_t heading, Fixed magnitude) noexcept {
 std::array<Fixed, 3> aim_velocity(uint16_t heading, uint16_t pitch, Fixed speed) noexcept {
     const auto vertical = sine_scaled(pitch, speed);
     const auto level = cosine_scaled(pitch, speed);
-    return {negate(sine_scaled(heading, level)), vertical, negate(cosine_scaled(heading, level))};
+    return {
+        wrap_neg(sine_scaled(heading, level)), vertical, wrap_neg(cosine_scaled(heading, level))
+    };
 }
 
 void turn(Unit& u, Movement& m, int16_t requested) noexcept {
@@ -93,8 +94,7 @@ bool facing_toward(
     const auto bearing = oa::base::game_math::direction(to_x - from_x, to_z - from_z);
     constexpr Fixed scale = static_cast<Fixed>(0x140000);
     const auto high_neg = [](Fixed value) {
-        const auto negated = static_cast<uint32_t>(-value);
-        return static_cast<int16_t>(static_cast<uint16_t>(negated >> 16));
+        return oa::base::game_math::high_word(oa::base::game_math::wrap_neg(value));
     };
     const auto sin_facing = high_neg(sine_scaled(facing, scale));
     const auto cos_facing = high_neg(cosine_scaled(facing, scale));

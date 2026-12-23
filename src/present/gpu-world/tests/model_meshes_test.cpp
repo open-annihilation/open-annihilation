@@ -10,6 +10,7 @@
 // installed game rasterised from its mesh against today's images, at rest
 // and turned.
 #include "oa/present/gpu_world/model_meshes.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 #include "oa/formats/hpi.hpp"
 #include "oa/formats/tdf.hpp"
@@ -91,26 +92,15 @@ constexpr std::size_t least_installed_models = 100;
 constexpr std::size_t tolerated_total_bytes = 16U << 20U;
 constexpr std::size_t tolerated_model_bytes = 512U << 10U;
 
-int32_t wrap_add(int32_t a, int32_t b) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) + static_cast<uint32_t>(b));
-}
-
-int32_t wrap_sub(int32_t a, int32_t b) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) - static_cast<uint32_t>(b));
-}
-
-int32_t wrap_mul(int32_t a, int32_t b) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) * static_cast<uint32_t>(b));
-}
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_sub;
+using oa::base::game_math::wrap_mul;
 
 int32_t to_fixed(int32_t value) noexcept {
     return wrap_mul(value, fixed_one);
 }
 
-/// Today's whole part of a 16.16 value, as the image builders take it.
-int32_t hi(int32_t value) noexcept {
-    return static_cast<int16_t>(static_cast<uint32_t>(value) >> 16);
-}
+using oa::base::game_math::signed_high_word;
 
 float world(int32_t value) noexcept {
     return static_cast<float>(value) / fixed_units_per_world_unit;
@@ -873,7 +863,7 @@ struct Scene {
 // Cases.
 
 // The matrix projects (x, y, z) to (x, -z - y/2, y); pixel_of_model_point
-// places a point as today's hi() arithmetic does, from a float and from the
+// places a point as today's signed_high_word() arithmetic does, from a float and from the
 // 16.16 value, 16.16 values of every sign and half included.
 void test_projection() {
     const ProjectedPoint p = project_model_point(3.0F, 4.0F, 5.0F);
@@ -896,9 +886,9 @@ void test_projection() {
             for (const int32_t z : samples) {
                 const PixelPoint pixel =
                     pixel_of_model_point(world(x), world(y), world(z), draw::model_depth_base);
-                OA_CHECK(pixel.x == hi(x));
-                OA_CHECK(pixel.y == hi(wrap_sub(0, z)) - (hi(y) >> 1));
-                OA_CHECK(pixel.depth == draw::model_depth_base + hi(y));
+                OA_CHECK(pixel.x == signed_high_word(x));
+                OA_CHECK(pixel.y == signed_high_word(wrap_sub(0, z)) - (signed_high_word(y) >> 1));
+                OA_CHECK(pixel.depth == draw::model_depth_base + signed_high_word(y));
                 const PixelPoint fixed =
                     pixel_of_model_point(FixedVector3{x, y, z}, draw::model_depth_base);
                 OA_CHECK(fixed.x == pixel.x && fixed.y == pixel.y && fixed.depth == pixel.depth);
@@ -909,7 +899,7 @@ void test_projection() {
     // arithmetic does.
     const int32_t huge = 300 * unit + 1;
     const PixelPoint far = pixel_of_model_point(FixedVector3{huge, -huge, huge}, 0);
-    OA_CHECK(far.x == 300 && far.y == -301 - (-301 >> 1) && far.depth == hi(-huge));
+    OA_CHECK(far.x == 300 && far.y == -301 - (-301 >> 1) && far.depth == signed_high_word(-huge));
     // Flooring the matrix's screen y whole moves a corner up one row exactly
     // where the fraction of -z is below the fraction of y / 2.
     const PixelPoint apart = pixel_of_model_point(0.0F, 1.0F, -0.25F, 0);

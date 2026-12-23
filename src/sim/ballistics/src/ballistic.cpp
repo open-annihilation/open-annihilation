@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/sim/ballistics.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/base/game_math.hpp"
 
 #include <algorithm>
@@ -32,18 +33,9 @@ int32_t signed_bits(uint32_t value) noexcept {
     return std::bit_cast<int32_t>(value);
 }
 
-int32_t wrapped_difference(uint32_t left, uint32_t right) noexcept {
-    return signed_bits(left - right);
-}
-
-int16_t integral_coordinate(uint32_t fixed) noexcept {
-    return std::bit_cast<int16_t>(static_cast<uint16_t>(fixed >> 16U));
-}
-
-uint32_t signed_square_high(int32_t value) noexcept {
-    const auto square = static_cast<uint64_t>(static_cast<int64_t>(value) * value);
-    return static_cast<uint32_t>(square >> 32U);
-}
+using oa::base::game_math::wrap_sub;
+using oa::base::game_math::high_word;
+using oa::base::game_math::square_high;
 
 using base::game_math::Extended;
 
@@ -146,9 +138,9 @@ bool ballistic_feasible(
 ) noexcept {
     return launch_pitch(
                parameters,
-               wrapped_difference(source[0], target[0]),
-               wrapped_difference(source[1], target[1]),
-               wrapped_difference(source[2], target[2])
+               wrap_sub(source[0], target[0]),
+               wrap_sub(source[1], target[1]),
+               wrap_sub(source[2], target[2])
            ) != invalid_launch_pitch;
 }
 
@@ -158,8 +150,8 @@ bool weapon_can_reach(
     const ReachUnitGeometry& target,
     uint8_t sea_level
 ) noexcept {
-    const auto source_y = static_cast<int32_t>(integral_coordinate(source.position[1]));
-    const auto target_y = static_cast<int32_t>(integral_coordinate(target.position[1]));
+    const auto source_y = static_cast<int32_t>(high_word(source.position[1]));
+    const auto target_y = static_cast<int32_t>(high_word(target.position[1]));
     const auto sea = static_cast<int32_t>(sea_level);
 
     const bool airborne = (target.unit_flags & target_air_state_mask) == target_air_state;
@@ -189,9 +181,9 @@ bool weapon_can_reach(
             return false;
     }
 
-    const auto x = wrapped_difference(target.position[0], source.position[0]);
-    const auto z = wrapped_difference(target.position[2], source.position[2]);
-    const auto distance = signed_bits(signed_square_high(x) + signed_square_high(z));
+    const auto x = wrap_sub(target.position[0], source.position[0]);
+    const auto z = wrap_sub(target.position[2], source.position[2]);
+    const auto distance = signed_bits(square_high(x) + square_high(z));
     const auto range = static_cast<uint32_t>(weapon.range_world_units);
     const auto range_squared = signed_bits(range * range);
     return distance <= range_squared;
@@ -206,15 +198,15 @@ bool fire_can_reach(
     // Target-minus-source X/Z high squares against range^2, then the
     // non-water source-height and ballistic gates. Water weapons, and those
     // with the surface_fire key, stop at range.
-    const auto x = wrapped_difference(target[0], source.position[0]);
-    const auto z = wrapped_difference(target[2], source.position[2]);
-    const auto distance = signed_bits(signed_square_high(x) + signed_square_high(z));
+    const auto x = wrap_sub(target[0], source.position[0]);
+    const auto z = wrap_sub(target[2], source.position[2]);
+    const auto distance = signed_bits(square_high(x) + square_high(z));
     const auto range = static_cast<uint32_t>(weapon.range_world_units);
     const auto range_squared = signed_bits(range * range);
     if (range_squared < distance)
         return false;
     if ((weapon.weapon_flags & water_weapon_flag) == 0U && !weapon.keys.surface_fire) {
-        const auto source_y = static_cast<int32_t>(integral_coordinate(source.position[1]));
+        const auto source_y = static_cast<int32_t>(high_word(source.position[1]));
         const auto sea = static_cast<int32_t>(sea_level);
         if (source_y + static_cast<int32_t>(source.model_maximum_y) <= sea)
             return false;
@@ -286,9 +278,9 @@ TurretAimResult turret_aim_ballistic(
 ) noexcept {
     // dx/dy/dz are the wrapped AimFrom-minus-target deltas; the heading uses
     // (dx, dz) and the launch pitch (dx, dy, dz).
-    const auto dx = wrapped_difference(geometry.aim_from[0], geometry.target[0]);
-    const auto dy = wrapped_difference(geometry.aim_from[1], geometry.target[1]);
-    const auto dz = wrapped_difference(geometry.aim_from[2], geometry.target[2]);
+    const auto dx = wrap_sub(geometry.aim_from[0], geometry.target[0]);
+    const auto dy = wrap_sub(geometry.aim_from[1], geometry.target[1]);
+    const auto dz = wrap_sub(geometry.aim_from[2], geometry.target[2]);
     const auto heading = static_cast<int16_t>(
         static_cast<int16_t>(base::game_math::direction(dx, dz)) - geometry.unit_yaw
     );
@@ -299,9 +291,9 @@ TurretAimResult turret_aim_ballistic(
 TurretAimResult turret_aim_line_of_sight(const TurretAimGeometry& geometry) noexcept {
     // Heading from base::game_math::direction, then pitch from base::game_math::direction
     // over the wrapped dy high word and the horizontal range's high word.
-    const auto dx = wrapped_difference(geometry.aim_from[0], geometry.target[0]);
-    const auto dy = wrapped_difference(geometry.aim_from[1], geometry.target[1]);
-    const auto dz = wrapped_difference(geometry.aim_from[2], geometry.target[2]);
+    const auto dx = wrap_sub(geometry.aim_from[0], geometry.target[0]);
+    const auto dy = wrap_sub(geometry.aim_from[1], geometry.target[1]);
+    const auto dz = wrap_sub(geometry.aim_from[2], geometry.target[2]);
     const auto heading = static_cast<int16_t>(
         static_cast<int16_t>(base::game_math::direction(dx, dz)) - geometry.unit_yaw
     );

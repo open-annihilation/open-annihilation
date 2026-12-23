@@ -33,6 +33,7 @@
 #include "ta_render_profile.hpp"
 #include "oa/app/shell/xrgb_conversion.hpp"
 #include "oa/base/float_precision.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/present/colour_vision/colour_vision.hpp"
 #include "oa/present/effects_shared/effects.hpp"
 #include "oa/present/gpu_world/face_textures.hpp"
@@ -113,17 +114,13 @@ constexpr uint16_t kHalfTurn = 0x8000;
 // Texture animation steps replayed at most per frame.
 constexpr uint32_t kMaxAnimationSteps = 30;
 
-int32_t high_word(int32_t value) {
-    return static_cast<int16_t>(static_cast<uint32_t>(value) >> 16);
-}
+using oa::base::game_math::signed_high_word;
 
 int32_t camera_fixed(int32_t pixels) {
     return static_cast<int32_t>(static_cast<uint32_t>(pixels) << 16);
 }
 
-int32_t wrapping_sub(int32_t a, int32_t b) {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) - static_cast<uint32_t>(b));
-}
+using oa::base::game_math::wrap_sub;
 
 int32_t terrain_height(void* user, const oa::FixedVec3& position) {
     auto* models = static_cast<MatchModels*>(user);
@@ -584,11 +581,11 @@ oa::Rect32 unit_region(
     const model_render::ModelRenderer& renderer, const model_render::ModelRef& model, int32_t ground
 ) {
     const oa::Unit& unit = *model.unit;
-    const int32_t x = high_word(wrapping_sub(unit.position.x, camera_fixed(renderer.camera_x))) +
+    const int32_t x = signed_high_word(wrap_sub(unit.position.x, camera_fixed(renderer.camera_x))) +
                       renderer.origin_x;
-    const int32_t z = high_word(wrapping_sub(unit.position.z, camera_fixed(renderer.camera_y))) +
+    const int32_t z = signed_high_word(wrap_sub(unit.position.z, camera_fixed(renderer.camera_y))) +
                       renderer.origin_y;
-    const int32_t unit_y = z - (high_word(unit.position.y) >> 1);
+    const int32_t unit_y = z - (signed_high_word(unit.position.y) >> 1);
     const int32_t shadow_x = x + model_render::shadow_offset_x;
     const int32_t shadow_y = z - (ground >> 1);
     oa::Rect32 region{x, unit_y, x, unit_y};
@@ -1820,7 +1817,7 @@ std::optional<unit_playout::UnitPose> mirrored_pose(
         return std::nullopt;
     // Moved by as much as its carrier is drawn away from the carrier's place.
     const auto moved_with = [](int32_t at, int32_t carrier_at, int32_t carrier_drawn) {
-        return wrapping_sub(at, wrapping_sub(carrier_at, carrier_drawn));
+        return wrap_sub(at, wrap_sub(carrier_at, carrier_drawn));
     };
     unit_playout::UnitPose moved{};
     moved.position = {
@@ -2928,13 +2925,13 @@ bool Runtime::draw_match_surface() {
             ProjectileDraw drawn{};
             ProjectileRaster raster{};
             drawn.position = {
-                wrapping_sub(shown.position.x, camera_fixed(renderer.camera_x)),
+                wrap_sub(shown.position.x, camera_fixed(renderer.camera_x)),
                 shown.position.y,
-                wrapping_sub(shown.position.z, camera_fixed(renderer.camera_y))
+                wrap_sub(shown.position.z, camera_fixed(renderer.camera_y))
             };
-            const int32_t x = high_word(drawn.position.x) + renderer.origin_x;
-            const int32_t z = high_word(drawn.position.z) + renderer.origin_y;
-            const int32_t y = z - (high_word(drawn.position.y) >> 1);
+            const int32_t x = signed_high_word(drawn.position.x) + renderer.origin_x;
+            const int32_t z = signed_high_word(drawn.position.z) + renderer.origin_y;
+            const int32_t y = z - (signed_high_word(drawn.position.y) >> 1);
             // As Projectile.plot_height: the terrain height under the shot.
             const int32_t shadow_y =
                 z - (match_->map_height(shown_position[0], shown_position[2]) >> 1);
@@ -3450,19 +3447,20 @@ bool Runtime::draw_match_surface() {
                 )
             };
         const oa::present::scene::FixedPoint position{
-            wrapping_sub(at.x, camera_fixed(renderer.camera_x)),
+            wrap_sub(at.x, camera_fixed(renderer.camera_x)),
             at.y,
-            wrapping_sub(at.z, camera_fixed(renderer.camera_y))
+            wrap_sub(at.z, camera_fixed(renderer.camera_y))
         };
-        const int32_t x = high_word(position.x) + renderer.origin_x;
-        const int32_t y = high_word(position.z) - (high_word(position.y) >> 1) + renderer.origin_y;
+        const int32_t x = signed_high_word(position.x) + renderer.origin_x;
+        const int32_t y =
+            signed_high_word(position.z) - (signed_high_word(position.y) >> 1) + renderer.origin_y;
         // A turned point stays within the sum of its magnitudes.
         int32_t reach = 0;
         for (const auto& point : fragment.points)
             reach = std::max(
                 reach,
-                std::abs(high_word(point.x)) + std::abs(high_word(point.y)) +
-                    std::abs(high_word(point.z))
+                std::abs(signed_high_word(point.x)) + std::abs(signed_high_word(point.y)) +
+                    std::abs(signed_high_word(point.z))
             );
         reach += kModelRegionMargin;
         add_fragment(
@@ -3906,18 +3904,18 @@ bool Runtime::draw_match_surface() {
         DebrisDraw drawn{};
         drawn.team = renderer.team_colors[(owner != nullptr ? owner->owner_index : 0) % 10];
         const int32_t x =
-            high_word(wrapping_sub(piece.position.x, camera_fixed(renderer.camera_x))) +
+            signed_high_word(wrap_sub(piece.position.x, camera_fixed(renderer.camera_x))) +
             renderer.origin_x;
         const int32_t y =
-            high_word(wrapping_sub(piece.position.z, camera_fixed(renderer.camera_y))) -
-            (high_word(piece.position.y) >> 1) + renderer.origin_y;
+            signed_high_word(wrap_sub(piece.position.z, camera_fixed(renderer.camera_y))) -
+            (signed_high_word(piece.position.y) >> 1) + renderer.origin_y;
         // A turned point stays within the sum of its magnitudes.
         int32_t reach = 0;
         for (const auto& vertex : object.vertices)
             reach = std::max(
                 reach,
-                std::abs(high_word(vertex.x)) + std::abs(high_word(vertex.y)) +
-                    std::abs(high_word(vertex.z))
+                std::abs(signed_high_word(vertex.x)) + std::abs(signed_high_word(vertex.y)) +
+                    std::abs(signed_high_word(vertex.z))
             );
         reach += kModelRegionMargin;
         const auto& prepared_object = prepared->objects[piece.object];

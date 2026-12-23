@@ -5,46 +5,17 @@
 #pragma once
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 #include <algorithm>
 #include <cstdint>
 
 namespace oa::sim::ai_shared::ground_goals {
 
-/// Adds, wrapping at 32 bits.
-///
-/// @param a first term
-/// @param b second term
-/// @return the sum
-[[nodiscard]] constexpr int32_t wrap_add(int32_t a, int32_t b) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) + static_cast<uint32_t>(b));
-}
-
-/// Subtracts, wrapping at 32 bits.
-///
-/// @param a value subtracted from
-/// @param b value subtracted
-/// @return the difference
-[[nodiscard]] constexpr int32_t wrap_sub(int32_t a, int32_t b) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) - static_cast<uint32_t>(b));
-}
-
-/// Multiplies, wrapping at 32 bits.
-///
-/// @param a first factor
-/// @param b second factor
-/// @return the product
-[[nodiscard]] constexpr int32_t wrap_mul(int32_t a, int32_t b) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) * static_cast<uint32_t>(b));
-}
-
-/// Returns a value without its sign. The most negative value stays as it is.
-///
-/// @param value signed value
-/// @return the magnitude
-[[nodiscard]] constexpr int32_t absolute(int32_t value) noexcept {
-    return value < 0 ? wrap_sub(0, value) : value;
-}
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_sub;
+using oa::base::game_math::wrap_mul;
+inline constexpr auto& absolute = oa::base::game_math::wrap_abs;
 
 /// The cell a circle or a ring is centred on: the footprint-origin cell of a
 /// unit standing at the centre.

@@ -8,6 +8,7 @@ add_library(oa-present-minimap-movie src/minimap_movie.cpp)
 add_library(oa::present::minimap_movie ALIAS oa-present-minimap-movie)
 target_include_directories(oa-present-minimap-movie PUBLIC include)
 target_compile_features(oa-present-minimap-movie PUBLIC cxx_std_20)
+target_link_libraries(oa-present-minimap-movie PRIVATE oa-base-game-math)
 target_link_libraries(oa-present-minimap-movie PUBLIC oa-core-types oa-formats-apng
   PRIVATE oa-options)
 

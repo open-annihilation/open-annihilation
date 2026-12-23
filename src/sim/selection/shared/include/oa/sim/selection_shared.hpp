@@ -7,6 +7,7 @@
 #pragma once
 
 #include <cstdint>
+#include "oa/base/game_math/wrap.hpp"
 
 namespace oa::sim::selection_shared {
 
@@ -48,9 +49,7 @@ template <class Unit, class Rect, class Visible, class Append>
     Visible visible,
     Append append
 ) {
-    const auto screen = [](int32_t value, int32_t camera) {
-        return static_cast<int32_t>(static_cast<uint32_t>(value) - static_cast<uint32_t>(camera));
-    };
+    using oa::base::game_math::wrap_sub;
     // The lower edge extends to the ground when a model floats above it.
     const auto inside = [&](int32_t x,
                             int32_t y,
@@ -65,9 +64,10 @@ template <class Unit, class Rect, class Visible, class Append>
         int32_t bottom = min_y + y;
         if (ground && bottom > ground->height)
             bottom = ground->height;
-        return screen(x + min_x, camera_x) <= view.x2 && screen(x + max_x, camera_x) >= view.x1 &&
-               screen(z + min_z - ((max_y + y) >> 1), camera_y) <= view.y2 &&
-               screen(z + max_z - (bottom >> 1), camera_y) >= view.y1;
+        return wrap_sub(x + min_x, camera_x) <= view.x2 &&
+               wrap_sub(x + max_x, camera_x) >= view.x1 &&
+               wrap_sub(z + min_z - ((max_y + y) >> 1), camera_y) <= view.y2 &&
+               wrap_sub(z + max_z - (bottom >> 1), camera_y) >= view.y1;
     };
     int32_t total = 0;
     for (uint32_t slot = 0; slot < count; ++slot) {

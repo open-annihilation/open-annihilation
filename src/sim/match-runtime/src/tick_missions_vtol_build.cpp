@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "ground_missions.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "tick_internal.hpp"
 
 #include <vector>
@@ -67,15 +68,11 @@ sim::ground_orders::Point point_of(const FixedVec3& position) {
 int32_t squared_world_distance(const FixedVec3& a, const FixedVec3& b) {
     const auto dx = static_cast<int32_t>(static_cast<uint32_t>(a.x) - static_cast<uint32_t>(b.x));
     const auto dz = static_cast<int32_t>(static_cast<uint32_t>(a.z) - static_cast<uint32_t>(b.z));
-    const auto high = [](int32_t v) {
-        return static_cast<int32_t>((static_cast<int64_t>(v) * v) >> 32);
-    };
-    return high(dz) + high(dx);
+    using oa::base::game_math::squared_high;
+    return squared_high(dz) + squared_high(dx);
 }
 
-int16_t world_high(oa_fixed value) {
-    return static_cast<int16_t>(static_cast<uint32_t>(value) >> 16);
-}
+using oa::base::game_math::high_word;
 
 bool finished(const oa::Unit& unit) {
     return unit.build_remaining == 0.0F;
@@ -309,8 +306,8 @@ class TickHost::VtolBuildMissions {
             other.health,
             static_cast<int32_t>(other_def->max_damage),
             static_cast<uint8_t>(other.flags & OA_UNIT_FLAG_OCCUPANCY_MASK),
-            world_high(other_def->model_height),
-            world_high(other.position.y),
+            high_word(other_def->model_height),
+            high_word(other.position.y),
             world().game.sea_level
         };
         return can_repair_target(eligibility);
@@ -543,8 +540,8 @@ class TickHost::VtolBuildMissions {
                                   : static_cast<uint16_t>(def().maneuver_leash_length);
         // VTOL_HelpBuild keeps its third parameter as its blocked-site count.
         assist.construction.blocked_retries = assist.attack.leash;
-        assist.extra.anchor_x = world_high(home.x);
-        assist.extra.anchor_z = world_high(home.z);
+        assist.extra.anchor_x = high_word(home.x);
+        assist.extra.anchor_z = high_word(home.z);
         return true;
     }
 
@@ -782,9 +779,9 @@ class TickHost::VtolBuildMissions {
         }
         if (record.attack.leash != 0) {
             const auto dx =
-                static_cast<int32_t>(world_high(unit.position.x)) - record.extra.anchor_x;
+                static_cast<int32_t>(high_word(unit.position.x)) - record.extra.anchor_x;
             const auto dz =
-                static_cast<int32_t>(world_high(unit.position.z)) - record.extra.anchor_z;
+                static_cast<int32_t>(high_word(unit.position.z)) - record.extra.anchor_z;
             if (static_cast<int32_t>(base::game_math::distance(dx, dz)) >= record.attack.leash)
                 return 5;
         }

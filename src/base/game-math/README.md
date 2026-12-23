@@ -7,6 +7,15 @@ unit-script coordinate queries built on them, fixed-point vector
 scaling, 3D lengths, the shared random generator and the float-keyed max-heap
 the computer player uses to rank metal spots by distance.
 
+## Wrapping arithmetic
+
+`oa/base/game_math/wrap.hpp` keeps the low 32 bits of sums, differences,
+products, negations and absolute values. The magnitude of the most negative
+word stays negative. For 16.16 coordinates, choose the whole part as a signed
+short, a sign-extended word or a zero-extended word. A squared distance
+discards its fraction before summing axes. `game-math-wrap` checks the
+range limits and the signed and unsigned result types.
+
 ## Floating-point functions
 
 3.1c keeps the results of its arctangent, sine and cosine, and some steps in

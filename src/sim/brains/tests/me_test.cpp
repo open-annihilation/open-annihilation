@@ -5,6 +5,7 @@
 // economy and the built-in player's knowledge snapshot.
 
 #include "match_fixture.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 #include "internal.hpp"
 
@@ -236,9 +237,7 @@ const char* standing_fire(uint32_t flags) {
     return nullptr;
 }
 
-int32_t wrapped_difference(int32_t later, int32_t earlier) {
-    return static_cast<int32_t>(static_cast<uint32_t>(later) - static_cast<uint32_t>(earlier));
-}
+using oa::base::game_math::wrap_sub;
 
 uint32_t cell_at(int32_t cell) {
     return static_cast<uint32_t>(cell * 16 + 8) << 16;
@@ -1086,7 +1085,7 @@ void check_charge(host::Sandbox& sandbox, const char* source, uint64_t units) {
 }
 
 void publish_geometry(Published& published) {
-    const int32_t wrap_dx = wrapped_difference(narrow_component, wide_component);
+    const int32_t wrap_dx = wrap_sub(narrow_component, wide_component);
     add_number(published, "wide_x", wide_component);
     add_number(published, "wide_z", wide_component);
     add_number(published, "narrow_x", narrow_component);
@@ -1208,8 +1207,8 @@ void read_the_side(const std::string& script) {
     const bool mover_hits =
         sim::weapon_execution::slot_reaches_point(world, *mover, origin, 0, rules);
 
-    const int32_t pair_dx = wrapped_difference(silo_unit->position.x, mover->position.x);
-    const int32_t pair_dz = wrapped_difference(silo_unit->position.z, mover->position.z);
+    const int32_t pair_dx = wrap_sub(silo_unit->position.x, mover->position.x);
+    const int32_t pair_dz = wrap_sub(silo_unit->position.z, mover->position.z);
 
     Published published;
     add_number(published, "mover_slot", placed.mover);
@@ -1257,10 +1256,10 @@ void read_the_side(const std::string& script) {
     add_number(published, "enemy_slot", placed.enemy);
     // Distance is the enemy toward the origin. Direction is the origin toward
     // the enemy, so the two headings are opposite.
-    const int32_t toward_origin_dx = wrapped_difference(0, enemy_unit->position.x);
-    const int32_t toward_origin_dz = wrapped_difference(0, enemy_unit->position.z);
-    const int32_t toward_enemy_dx = wrapped_difference(enemy_unit->position.x, 0);
-    const int32_t toward_enemy_dz = wrapped_difference(enemy_unit->position.z, 0);
+    const int32_t toward_origin_dx = wrap_sub(0, enemy_unit->position.x);
+    const int32_t toward_origin_dz = wrap_sub(0, enemy_unit->position.z);
+    const int32_t toward_enemy_dx = wrap_sub(enemy_unit->position.x, 0);
+    const int32_t toward_enemy_dz = wrap_sub(enemy_unit->position.z, 0);
     add_number(
         published,
         "enemy_distance",

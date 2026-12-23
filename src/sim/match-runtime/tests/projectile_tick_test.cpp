@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/data/enhanced_mode.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/sim/weapon_execution/interceptor.hpp"
 #include "oa/sim/ballistics.hpp"
 #include "oa/sim/match_runtime.hpp"
@@ -225,10 +226,8 @@ int32_t cell_of(int32_t fixed) {
 // The intercept and chain tests' distance: each axis' 16.16 square keeps its
 // high word, summed in whole units squared.
 int32_t squared_units(int32_t dx, int32_t dy, int32_t dz) {
-    const auto high = [](int32_t d) {
-        return static_cast<uint32_t>(static_cast<uint64_t>(static_cast<int64_t>(d) * d) >> 32);
-    };
-    return static_cast<int32_t>(high(dx) + high(dy) + high(dz));
+    using oa::base::game_math::square_high;
+    return static_cast<int32_t>(square_high(dx) + square_high(dy) + square_high(dz));
 }
 
 void ground_contact(sim::match_runtime::Match& match) {

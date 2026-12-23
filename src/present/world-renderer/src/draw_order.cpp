@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/present/world_renderer/world_draw_order.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 #include "oa/core/unit.h"
 
@@ -14,10 +15,7 @@ namespace {
 /// Unit.flags occupancy of a unit on the ground or the water.
 constexpr uint32_t ground_occupancy = 1;
 
-/// Returns the whole map pixel of a 16.16 coordinate.
-int32_t whole_pixel(int32_t position) noexcept {
-    return static_cast<int16_t>(static_cast<uint32_t>(position) >> 16);
-}
+using oa::base::game_math::signed_high_word;
 
 /// Returns whether a unit stands on the ground or the water.
 bool on_ground(const UnitDrawSite& unit) noexcept {
@@ -48,11 +46,11 @@ bool stands_on_footprint(const UnitDrawSite& unit, const UnitDrawSite& building)
     // A building stands at its footprint's centre, so its cells reach half
     // the footprint either way of it.
     const int32_t left =
-        whole_pixel(building.position_x) - building.footprint_x * footprint_cell_pixels / 2;
+        signed_high_word(building.position_x) - building.footprint_x * footprint_cell_pixels / 2;
     const int32_t top =
-        whole_pixel(building.position_z) - building.footprint_z * footprint_cell_pixels / 2;
-    const int32_t x = whole_pixel(unit.position_x);
-    const int32_t z = whole_pixel(unit.position_z);
+        signed_high_word(building.position_z) - building.footprint_z * footprint_cell_pixels / 2;
+    const int32_t x = signed_high_word(unit.position_x);
+    const int32_t z = signed_high_word(unit.position_z);
     return x >= left && x < left + building.footprint_x * footprint_cell_pixels && z >= top &&
            z < top + building.footprint_z * footprint_cell_pixels;
 }

@@ -9,6 +9,7 @@ add_library(oa-ui-mutator-picker src/draw.cpp src/input.cpp src/layout.cpp src/m
 add_library(oa::ui::mutator_picker ALIAS oa-ui-mutator-picker)
 target_include_directories(oa-ui-mutator-picker PUBLIC include)
 target_compile_features(oa-ui-mutator-picker PUBLIC cxx_std_20)
+target_link_libraries(oa-ui-mutator-picker PRIVATE oa-base-game-math)
 target_link_libraries(oa-ui-mutator-picker PUBLIC oa-ui-library oa-ui-kit
   PRIVATE oa-formats-oamod oa-formats-oamut oa-options)
 

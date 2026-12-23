@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/base/geometry.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/base/game_math.hpp"
 
 #include <cmath>
@@ -24,17 +25,9 @@ int32_t fx(int32_t a, int32_t b) noexcept {
     );
 }
 
-int32_t wrap_add(int32_t a, int32_t b) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) + static_cast<uint32_t>(b));
-}
-
-int32_t wrap_sub(int32_t a, int32_t b) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) - static_cast<uint32_t>(b));
-}
-
-int32_t wrap_neg(int32_t a) noexcept {
-    return static_cast<int32_t>(0u - static_cast<uint32_t>(a));
-}
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_sub;
+using oa::base::game_math::wrap_neg;
 
 } // namespace
 
@@ -64,8 +57,7 @@ int32_t trig_cos(uint16_t angle) noexcept {
 }
 
 int32_t mul_high32(int32_t a, int32_t b) noexcept {
-    const int64_t product = static_cast<int64_t>(a) * b;
-    return static_cast<int32_t>(static_cast<uint32_t>(static_cast<uint64_t>(product) >> 32));
+    return game_math::mul_high32(a, b);
 }
 
 int32_t mul_div(int32_t a, int32_t b, int32_t divisor) noexcept {

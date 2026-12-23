@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/sim/effect_particles.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 #include "oa/base/game_math.hpp"
 #include "oa/base/geometry.hpp"
@@ -59,21 +60,10 @@ constexpr pool::PieceFields<DebrisPiece, FixedVec3> debris_fields{
     &DebrisPiece::spin,
 };
 
-int32_t wrap_add(int32_t a, int32_t b) noexcept {
-    return std::bit_cast<int32_t>(std::bit_cast<uint32_t>(a) + std::bit_cast<uint32_t>(b));
-}
-
-int32_t wrap_sub(int32_t a, int32_t b) noexcept {
-    return std::bit_cast<int32_t>(std::bit_cast<uint32_t>(a) - std::bit_cast<uint32_t>(b));
-}
-
-int32_t wrap_mul(int32_t a, int32_t b) noexcept {
-    return std::bit_cast<int32_t>(std::bit_cast<uint32_t>(a) * std::bit_cast<uint32_t>(b));
-}
-
-int32_t whole_units(int32_t fixed) noexcept {
-    return static_cast<int16_t>(static_cast<uint16_t>(std::bit_cast<uint32_t>(fixed) >> 16));
-}
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_sub;
+using oa::base::game_math::wrap_mul;
+using oa::base::game_math::signed_high_word;
 
 int32_t sea_level_fixed(const oa::Game& game) noexcept {
     return static_cast<int32_t>(static_cast<uint32_t>(game.sea_level) << 16);
@@ -185,11 +175,11 @@ void fly_fragment(
     const auto ground = host.ground_height(host.context, record.position);
     const auto sea = static_cast<int32_t>(game.sea_level);
     if (sea_level_fixed(game) < record.position.y || sea <= ground) {
-        if (whole_units(record.position.y) > ground)
+        if (signed_high_word(record.position.y) > ground)
             return;
         record.position = from;
         record.velocity.y /= -2;
-        if (whole_units(record.velocity.y) > 0)
+        if (signed_high_word(record.velocity.y) > 0)
             return;
         if (record.explodes)
             log_explosion(
@@ -310,7 +300,7 @@ void log_explosion(
         start_span(record.flash, world.flash_tiers[flash_tier]);
     record.fragment = no_fragment;
     if (world.explosion_smoke_column && !underwater &&
-        whole_units(position.y) > static_cast<int32_t>(game.sea_level))
+        signed_high_word(position.y) > static_cast<int32_t>(game.sea_level))
         spawn_smoke_column(
             world,
             game,
@@ -494,10 +484,12 @@ void draw_explosions(
         return;
     // The record's centre, projected to the screen.
     const auto in_view = [&view](const FixedVec3& position) {
-        const int32_t x = whole_units(wrap_sub(position.x, wrap_mul(view.camera_x, fixed_unit))) +
-                          battlefield_screen_x;
-        const int32_t y = whole_units(wrap_sub(position.z, wrap_mul(view.camera_y, fixed_unit))) -
-                          (whole_units(position.y) >> 1) + battlefield_screen_y;
+        const int32_t x =
+            signed_high_word(wrap_sub(position.x, wrap_mul(view.camera_x, fixed_unit))) +
+            battlefield_screen_x;
+        const int32_t y =
+            signed_high_word(wrap_sub(position.z, wrap_mul(view.camera_y, fixed_unit))) -
+            (signed_high_word(position.y) >> 1) + battlefield_screen_y;
         return x >= view.battlefield.x1 && x <= view.battlefield.x2 && y >= view.battlefield.y1 &&
                y <= view.battlefield.y2;
     };

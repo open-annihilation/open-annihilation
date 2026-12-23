@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/ui/frontend_state/skirmish_ui.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/core/side.h"
 #include "oa/data/match_rules/difficulty_names.hpp"
 #include <algorithm>
@@ -28,9 +29,7 @@ game_entry::SkirmishSlot& slot(Settings& s, int32_t index) {
     return s.slots[static_cast<std::size_t>(index)];
 }
 
-int32_t add_wrapped(int32_t a, int32_t b) {
-    return std::bit_cast<int32_t>(static_cast<uint32_t>(a) + static_cast<uint32_t>(b));
-}
+using oa::base::game_math::wrap_add;
 
 std::string widget(std::string_view prefix, int32_t index) {
     return std::string(prefix) + std::to_string(index);
@@ -241,7 +240,7 @@ void cycle_color(Settings& s, int32_t index, bool reverse, Host& h) {
     // Settings with every color occupied are refused; valid forward and
     // reverse selection is unchanged.
     for (uint32_t tries = 0; tries < count; ++tries) {
-        value.color = add_wrapped(value.color, reverse ? -1 : 1) % count;
+        value.color = wrap_add(value.color, reverse ? -1 : 1) % count;
         if (value.color == -1)
             value.color = count - 1;
         if (!color_in_use(s, value.color, index)) {
@@ -408,7 +407,7 @@ int32_t offered_side(int32_t side, int32_t side_count, uint32_t hidden_sides) no
     if (!hidden(first))
         return first;
     for (int32_t step = 1; step < side_count; ++step) {
-        const int32_t next = add_wrapped(first, step) % side_count;
+        const int32_t next = wrap_add(first, step) % side_count;
         if (!hidden(next))
             return next;
     }
@@ -419,7 +418,7 @@ void advance_side(Settings& s, int32_t index, int32_t side_count, uint32_t hidde
     if (side_count <= 0)
         throw std::invalid_argument("empty side table");
     auto& value = slot(s, index);
-    const int32_t next = add_wrapped(value.side, 1) % side_count;
+    const int32_t next = wrap_add(value.side, 1) % side_count;
     value.side = offered_side(next, side_count, hidden_sides);
 }
 
@@ -455,7 +454,7 @@ void retreat_side(Settings& s, int32_t index, int32_t side_count, uint32_t hidde
 
 void cycle_alliance(Settings& s, int32_t index, Host& h) {
     auto& value = slot(s, index);
-    value.alliance = add_wrapped(value.alliance, 1) % alliance_count;
+    value.alliance = wrap_add(value.alliance, 1) % alliance_count;
     update_alliance_images(s, h);
 }
 
@@ -561,8 +560,8 @@ bool handle_event(
         auto& amount = selected == "Energy" ? value.energy : value.metal;
         auto update = [&](bool increase) {
             sound();
-            amount = increase ? std::min(add_wrapped(amount, resource_step), resource_maximum)
-                              : std::max(add_wrapped(amount, -resource_step), resource_minimum);
+            amount = increase ? std::min(wrap_add(amount, resource_step), resource_maximum)
+                              : std::max(wrap_add(amount, -resource_step), resource_minimum);
             if (increase && amount == resource_floor_step_artifact)
                 amount = resource_step;
             h.set_text(event.menu, widget(selected, ui.selected_slot), std::to_string(amount), 10);

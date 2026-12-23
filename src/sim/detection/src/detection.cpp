@@ -2,24 +2,16 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/sim/detection.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 namespace oa::sim::detection {
 namespace {
 
 constexpr uint32_t fixed_shift = 16;
 
-int32_t wrap_add(int32_t a, int32_t b) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) + static_cast<uint32_t>(b));
-}
-
-int32_t wrap_sub(int32_t a, int32_t b) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) - static_cast<uint32_t>(b));
-}
-
-int32_t square_high(int32_t delta) noexcept {
-    const auto product = static_cast<int64_t>(delta) * static_cast<int64_t>(delta);
-    return static_cast<int32_t>(static_cast<uint64_t>(product) >> 32);
-}
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_sub;
+using oa::base::game_math::squared_high;
 
 int32_t sea_fixed(const World& world) noexcept {
     return static_cast<int32_t>(static_cast<uint32_t>(world.game.sea_level) << fixed_shift);
@@ -57,7 +49,7 @@ bool pad_serves(const World& world, uint16_t slot, const FixedVec3& at) noexcept
 } // namespace
 
 int32_t squared_distance_high(const FixedVec3& a, const FixedVec3& b) noexcept {
-    return wrap_add(square_high(wrap_sub(a.z, b.z)), square_high(wrap_sub(a.x, b.x)));
+    return wrap_add(squared_high(wrap_sub(a.z, b.z)), squared_high(wrap_sub(a.x, b.x)));
 }
 
 bool shares_radar(World& world, const Player& viewer, const Player& owner) noexcept {

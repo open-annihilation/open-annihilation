@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/app/view_rules.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/data/input_actions/actions.hpp"
 #include "oa/present/world_renderer/world_display_modes.hpp"
 #include "oa/ui/frontend_multiplayer/lobby.hpp"
@@ -364,7 +365,7 @@ opponent_facing(const oa::World& world, int32_t site_x, int32_t site_z) noexcept
     const auto& local = world.game.players[local_index];
     // A unit's whole x and z: the high halves of its 16.16 position.
     const auto whole = [](int32_t value) {
-        return static_cast<int64_t>(static_cast<uint16_t>(static_cast<uint32_t>(value) >> 16));
+        return static_cast<int64_t>(oa::base::game_math::unsigned_high_word(value));
     };
     const auto squared_distance = [&](const oa::Unit& unit) {
         const auto dx = whole(unit.position.x) - site_x;

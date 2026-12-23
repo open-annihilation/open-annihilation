@@ -5,6 +5,7 @@
 #pragma once
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 #include <algorithm>
 #include <array>
@@ -48,21 +49,9 @@ struct Totals {
     int32_t other{};
 };
 
-/// Adds two words and wraps at 32 bits.
-/// @param a first word
-/// @param b second word
-/// @return the low 32 bits of the sum
-[[nodiscard]] constexpr int32_t wrapped_sum(int32_t a, int32_t b) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) + static_cast<uint32_t>(b));
-}
+inline constexpr auto& wrapped_sum = oa::base::game_math::wrap_add;
 
-/// Subtracts two words and wraps at 32 bits.
-/// @param a word to subtract from
-/// @param b word to subtract
-/// @return the low 32 bits of the difference
-[[nodiscard]] constexpr int32_t wrapped_difference(int32_t a, int32_t b) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) - static_cast<uint32_t>(b));
-}
+using oa::base::game_math::wrap_sub;
 
 /// The targets a blast has already met, so that each is damaged once.
 /// @quirk Once the list is full, later targets are damaged at every cell they
@@ -93,9 +82,9 @@ struct Visited {
 ///        distance, which is inside every blast.
 [[nodiscard]] inline int32_t point_reach(const Vector& blast, const Vector& point) noexcept {
     return base::game_math::truncated_length(
-               wrapped_difference(blast[0], point[0]),
-               wrapped_difference(blast[1], point[1]),
-               wrapped_difference(blast[2], point[2])
+               wrap_sub(blast[0], point[0]),
+               wrap_sub(blast[1], point[1]),
+               wrap_sub(blast[2], point[2])
            ) >>
            whole_shift;
 }

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/present/model/model_draw.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/present/display.hpp"
 #include "oa/present/model_pipeline.hpp"
 #include "oa/present/model_pipeline/mesh_raster.hpp"
@@ -1105,16 +1106,18 @@ bool draw_both(
         {},
         look,
         [](void* context, const scene_draws::FixedPoint& point) {
-            const auto whole = [](int32_t value) {
-                return static_cast<int32_t>(
-                    static_cast<int16_t>(static_cast<uint32_t>(value) >> 16)
-                );
-            };
+            using oa::base::game_math::signed_high_word;
             const auto& origin = *static_cast<const ImageFrame*>(context);
-            const auto at =
-                pipeline::project_screen(whole(point.x), whole(point.y), whole(-point.z), false);
+            const auto at = pipeline::project_screen(
+                signed_high_word(point.x),
+                signed_high_word(point.y),
+                signed_high_word(-point.z),
+                false
+            );
             return oa::present::drawing::DepthVertex{
-                at.x + origin.origin_x, at.y + origin.origin_y, model_depth_base + whole(point.y)
+                at.x + origin.origin_x,
+                at.y + origin.origin_y,
+                model_depth_base + signed_high_word(point.y)
             };
         },
         &placed

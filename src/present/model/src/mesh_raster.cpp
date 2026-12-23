@@ -3,6 +3,7 @@
 
 // Textured quad projection and span sampling for 3DO primitives.
 #include "oa/present/model/mesh_raster.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 #include "oa/present/display.hpp"
 #include "oa/present/drawing/span_sample.hpp"
@@ -22,17 +23,9 @@ constexpr int32_t quad_corners = 4;
 // Masked row samplers address this much texture from the frame start.
 constexpr uint32_t sampler_window = 0x10000;
 
-int32_t wrap_add(int32_t a, int32_t b) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) + static_cast<uint32_t>(b));
-}
-
-int32_t wrap_sub(int32_t a, int32_t b) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) - static_cast<uint32_t>(b));
-}
-
-int32_t wrap_mul(int32_t a, int32_t b) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) * static_cast<uint32_t>(b));
-}
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_sub;
+using oa::base::game_math::wrap_mul;
 
 // Texel at (u, v) of a raw texture, as the unmasked loops address it.
 // An offset outside the 64 KiB window the samplers may address reads

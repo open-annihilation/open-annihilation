@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/sim/selection.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/sim/selection_shared.hpp"
 
 #include "oa/sim/simulation_state.hpp"
@@ -16,9 +17,7 @@ namespace shared = oa::sim::selection_shared;
 inline constexpr uint32_t occupancy_air = 1;
 
 // High word of a 16.16 value, sign-extended.
-int32_t whole(int32_t fixed) noexcept {
-    return static_cast<int16_t>(static_cast<uint32_t>(fixed) >> 16);
-}
+using oa::base::game_math::signed_high_word;
 
 // Inclusive point-in-rectangle test.
 bool contains(const Rect32& rect, int32_t x, int32_t y) noexcept {
@@ -89,11 +88,11 @@ struct TaAccess {
 
     static int32_t squad(const Unit& unit) noexcept { return unit.squad; }
 
-    static int32_t map_x(const Unit& unit) noexcept { return whole(unit.position.x); }
+    static int32_t map_x(const Unit& unit) noexcept { return signed_high_word(unit.position.x); }
 
-    static int32_t map_y(const Unit& unit) noexcept { return whole(unit.position.y); }
+    static int32_t map_y(const Unit& unit) noexcept { return signed_high_word(unit.position.y); }
 
-    static int32_t map_z(const Unit& unit) noexcept { return whole(unit.position.z); }
+    static int32_t map_z(const Unit& unit) noexcept { return signed_high_word(unit.position.z); }
 };
 
 shared::TypeBits type_bits_of(const TypeMask& mask) noexcept {
@@ -153,15 +152,15 @@ void collect_visible_units(World& world, const VisibleLists& lists, const Hooks&
             if ((unit.flags & OA_UNIT_FLAG_OCCUPANCY_MASK) != occupancy_air)
                 plot = world_plot(&world, unit.position.x >> 20, unit.position.z >> 20);
             if (!inside(
-                    whole(unit.position.x),
-                    whole(unit.position.y),
-                    whole(unit.position.z),
-                    whole(def->bounds_min_x),
-                    whole(def->bounds_min_y),
-                    whole(def->bounds_min_z),
-                    whole(def->bounds_max_x),
-                    whole(def->model_height),
-                    whole(def->bounds_max_z),
+                    signed_high_word(unit.position.x),
+                    signed_high_word(unit.position.y),
+                    signed_high_word(unit.position.z),
+                    signed_high_word(def->bounds_min_x),
+                    signed_high_word(def->bounds_min_y),
+                    signed_high_word(def->bounds_min_z),
+                    signed_high_word(def->bounds_max_x),
+                    signed_high_word(def->model_height),
+                    signed_high_word(def->bounds_max_z),
                     plot
                 ))
                 return false;

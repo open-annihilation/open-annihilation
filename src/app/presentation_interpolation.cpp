@@ -3,6 +3,7 @@
 
 // What the battlefield shows between two ticks (presentation_interpolation.hpp).
 #include "presentation_interpolation.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -21,14 +22,7 @@ constexpr uint32_t fraction_bits = 16;
 /// The farthest a unit moves in one tick and still shows between its places, 16.16.
 constexpr int64_t unit_jump_fixed = int64_t{unit_jump_pixels} << fraction_bits;
 
-/// Returns the step from one 16.16 value to another, wrapping at 32 bits.
-///
-/// @param from the first value
-/// @param to the second value
-/// @return to - from, wrapped to 32 signed bits
-int32_t wrapping_step(int32_t from, int32_t to) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(to) - static_cast<uint32_t>(from));
-}
+using oa::base::game_math::wrap_sub;
 
 /// Returns the part of a step a fraction covers, rounded toward negative infinity.
 ///
@@ -45,7 +39,7 @@ int64_t part_of(int64_t step, uint32_t fraction) noexcept {
 /// @param to the coordinate at the current tick
 /// @return true for a step longer than unit_jump_pixels
 bool jumps(int32_t from, int32_t to) noexcept {
-    const int64_t step = wrapping_step(from, to);
+    const int64_t step = wrap_sub(to, from);
     return step > unit_jump_fixed || step < -unit_jump_fixed;
 }
 
@@ -53,14 +47,7 @@ bool same_point(const FixedVec3& a, const FixedVec3& b) noexcept {
     return a.x == b.x && a.y == b.y && a.z == b.z;
 }
 
-/// Returns a 16.16 step taken a number of times, wrapping at 32 bits.
-///
-/// @param step the step
-/// @param times how many times it is taken
-/// @return step * times, wrapped to 32 signed bits
-int32_t steps_of(int32_t step, uint32_t times) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(step) * times);
-}
+using oa::base::game_math::wrap_mul;
 
 /// Tells whether two shot poses are of one projectile: the same weapon,
 /// source and tick of creation.
@@ -79,7 +66,7 @@ bool same_shot(const ShotPose& a, const ShotPose& b) noexcept {
 /// @return the largest of the three wrapped differences' magnitudes, 16.16
 int64_t point_distance(const FixedVec3& a, const FixedVec3& b) noexcept {
     const auto along = [](int32_t from, int32_t to) {
-        return std::abs(static_cast<int64_t>(wrapping_step(from, to)));
+        return std::abs(static_cast<int64_t>(wrap_sub(to, from)));
     };
     return std::max({along(a.x, b.x), along(a.y, b.y), along(a.z, b.z)});
 }
@@ -179,7 +166,7 @@ uint32_t tick_fraction(float alpha) noexcept {
 int32_t blend_fixed(int32_t previous, int32_t current, uint32_t fraction) noexcept {
     if (fraction >= whole_tick)
         return current;
-    const int64_t part = part_of(wrapping_step(previous, current), fraction);
+    const int64_t part = part_of(wrap_sub(current, previous), fraction);
     return static_cast<int32_t>(static_cast<uint32_t>(previous) + static_cast<uint32_t>(part));
 }
 
@@ -204,9 +191,9 @@ FixedVec3 point_along_step(
     const FixedVec3& point, const FixedVec3& step, uint32_t ticks, uint32_t fraction
 ) noexcept {
     const FixedVec3 before{
-        wrapping_step(steps_of(step.x, ticks), point.x),
-        wrapping_step(steps_of(step.y, ticks), point.y),
-        wrapping_step(steps_of(step.z, ticks), point.z)
+        wrap_sub(point.x, wrap_mul(step.x, ticks)),
+        wrap_sub(point.y, wrap_mul(step.y, ticks)),
+        wrap_sub(point.z, wrap_mul(step.z, ticks))
     };
     return blend_point(before, point, fraction);
 }

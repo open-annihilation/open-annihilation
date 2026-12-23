@@ -4,6 +4,7 @@
 #pragma once
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/sim/particle_steps.hpp"
 #include "oa/sim/particles_shared/pool.hpp"
 
@@ -12,6 +13,10 @@
 #include <iterator>
 
 namespace oa::sim::particles_shared {
+
+using base::game_math::wrap_add;
+using base::game_math::wrap_sub;
+using base::game_math::wrap_mul;
 
 /// Offsets the whole part of a coordinate with 16-bit wrap.
 /// @param fixed coordinate
@@ -148,30 +153,6 @@ struct System {
     static constexpr int32_t lcg_rand_range = 0x8000;
     static constexpr int32_t fixed_one = 0x10000;
     static constexpr int32_t nano_colors = 7;
-
-    /// Adds two words with 32-bit wrap.
-    /// @param a first word
-    /// @param b second word
-    /// @return the wrapped sum
-    static int32_t wrap_add(int32_t a, int32_t b) noexcept {
-        return std::bit_cast<int32_t>(std::bit_cast<uint32_t>(a) + std::bit_cast<uint32_t>(b));
-    }
-
-    /// Subtracts two words with 32-bit wrap.
-    /// @param a starting word
-    /// @param b word to subtract
-    /// @return the wrapped difference
-    static int32_t wrap_sub(int32_t a, int32_t b) noexcept {
-        return std::bit_cast<int32_t>(std::bit_cast<uint32_t>(a) - std::bit_cast<uint32_t>(b));
-    }
-
-    /// Multiplies two words with 32-bit wrap.
-    /// @param a first factor
-    /// @param b second factor
-    /// @return the wrapped product
-    static int32_t wrap_mul(int32_t a, int32_t b) noexcept {
-        return std::bit_cast<int32_t>(std::bit_cast<uint32_t>(a) * std::bit_cast<uint32_t>(b));
-    }
 
     /// Moves a point by a displacement.
     /// @param a point

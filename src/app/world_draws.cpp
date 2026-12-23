@@ -4,6 +4,7 @@
 // TA's list of a frame's draws: where a point lands, the shadows' level and
 // the decoded frames kept for it.
 #include "world_draws.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 #include "pack_unit_state.hpp"
 
@@ -60,13 +61,12 @@ bool projectile_lens_on_battlefield(
     const oa::sim::effect_particles::ExplosionView& view, const std::array<uint32_t, 3>& position
 ) noexcept {
     // The whole map pixels of a 16.16 value, as a signed 16-bit value.
-    const auto whole = [](uint32_t fixed) {
-        return static_cast<int32_t>(static_cast<int16_t>(fixed >> 16));
-    };
-    const int32_t x = whole(position[0]) - static_cast<int16_t>(view.camera_x) +
+    using oa::base::game_math::signed_high_word;
+    const int32_t x = signed_high_word(position[0]) - static_cast<int16_t>(view.camera_x) +
                       oa::sim::effect_particles::battlefield_screen_x;
-    const int32_t y = whole(position[2]) - static_cast<int16_t>(view.camera_y) -
-                      (whole(position[1]) >> 1) + oa::sim::effect_particles::battlefield_screen_y;
+    const int32_t y = signed_high_word(position[2]) - static_cast<int16_t>(view.camera_y) -
+                      (signed_high_word(position[1]) >> 1) +
+                      oa::sim::effect_particles::battlefield_screen_y;
     return x >= view.battlefield.x1 && x <= view.battlefield.x2 && y >= view.battlefield.y1 &&
            y <= view.battlefield.y2;
 }

@@ -5,6 +5,7 @@
 // palette entry kept transparent, and the track's JSON lines.
 
 #include "oa/present/minimap_movie.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 #include "oa/core/game_state.h"
 #include "oa/core/unit_def.h"
@@ -102,13 +103,7 @@ nearest(const std::array<apng::Rgb, palette_entries>& palette, Wanted wanted, st
     return static_cast<uint8_t>(best);
 }
 
-/// Returns the whole pixels of a 16.16 value, rounded down.
-///
-/// @param value the value
-/// @return its high word, signed
-int32_t whole(oa_fixed value) noexcept {
-    return static_cast<int16_t>(static_cast<uint32_t>(value) >> 16);
-}
+using oa::base::game_math::signed_high_word;
 
 /// Appends a number.
 ///
@@ -336,7 +331,10 @@ Mark mark_of(const oa::World& world, const oa::Unit& unit) noexcept {
 }
 
 std::array<int32_t, 2> minimap_place(const oa::Unit& unit) noexcept {
-    return {whole(unit.position.x), whole(unit.position.z) - (whole(unit.position.y) >> 1)};
+    return {
+        signed_high_word(unit.position.x),
+        signed_high_word(unit.position.z) - (signed_high_word(unit.position.y) >> 1)
+    };
 }
 
 bool Movie::begin(const Start& start, const oa::World& world) {

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/sim/unit_health.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/base/game_math.hpp"
 #include "oa/sim/unit_events.hpp"
 #include "oa/sim/unit_health/veterancy.hpp"
@@ -14,9 +15,7 @@ namespace oa::sim::unit_health {
 using base::game_math::truncate_low32;
 
 namespace {
-int32_t wrap_multiply(int32_t left, int32_t right) noexcept {
-    return std::bit_cast<int32_t>(static_cast<uint32_t>(left) * static_cast<uint32_t>(right));
-}
+using oa::base::game_math::wrap_mul;
 
 constexpr oa::sim::unit_events::HitPolicy hit_policy{
     .record_type = shared_hit_record_type,
@@ -430,7 +429,7 @@ apply_build_progress(Unit& builder, Unit& target, float rate, ConstructionHost& 
 float build_decay_rate(const UnitType& type, int32_t ticks) noexcept {
     // The product keeps the low 32 bits; it is divided by the energy cost and
     // negated.
-    const auto product = wrap_multiply(type.build_time, ticks);
+    const auto product = wrap_mul(type.build_time, ticks);
     return static_cast<float>(
         -(static_cast<double>(product) / static_cast<double>(type.energy_cost))
     );

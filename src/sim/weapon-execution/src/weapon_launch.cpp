@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/sim/weapon_execution/weapon_launch.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 #include "oa/sim/combat_state.hpp"
 #include "oa/base/game_math.hpp"
@@ -16,13 +17,8 @@
 
 namespace oa::sim::weapon_execution {
 namespace {
-int32_t wrap_sub(int32_t a, int32_t b) noexcept {
-    return std::bit_cast<int32_t>(std::bit_cast<uint32_t>(a) - std::bit_cast<uint32_t>(b));
-}
-
-int32_t high_short(int32_t value) noexcept {
-    return static_cast<int16_t>(static_cast<uint16_t>(std::bit_cast<uint32_t>(value) >> 16));
-}
+using oa::base::game_math::wrap_sub;
+using oa::base::game_math::signed_high_word;
 
 FixedVector flight_velocity(uint16_t heading, uint16_t pitch, int32_t speed) noexcept {
     const auto velocity = sim::unit_movement::aim_velocity(heading, pitch, speed);
@@ -71,8 +67,8 @@ Bearing bearing_toward(const FixedVector& from, const FixedVector& to) noexcept 
     Bearing bearing;
     bearing.heading = base::game_math::direction(dx, dz);
     bearing.distance = std::bit_cast<int32_t>(base::game_math::distance(dx, dz));
-    const auto rise = high_short(wrap_sub(from[1], to[1]));
-    bearing.pitch = base::game_math::direction(-rise, high_short(bearing.distance));
+    const auto rise = signed_high_word(wrap_sub(from[1], to[1]));
+    bearing.pitch = base::game_math::direction(-rise, signed_high_word(bearing.distance));
     return bearing;
 }
 

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/sim/gameplay_input/input.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/base/geometry/camera.hpp"
 #include "oa/core/map_plot.h"
 #include "oa/sim/order_scheduler.hpp"
@@ -12,21 +13,10 @@
 
 namespace oa::sim::gameplay_input {
 namespace {
-int32_t wrap_add(int32_t a, int32_t b) noexcept {
-    return std::bit_cast<int32_t>(std::bit_cast<uint32_t>(a) + std::bit_cast<uint32_t>(b));
-}
-
-int32_t wrap_sub(int32_t a, int32_t b) noexcept {
-    return std::bit_cast<int32_t>(std::bit_cast<uint32_t>(a) - std::bit_cast<uint32_t>(b));
-}
-
-int32_t wrap_mul(int32_t a, int32_t b) noexcept {
-    return std::bit_cast<int32_t>(std::bit_cast<uint32_t>(a) * std::bit_cast<uint32_t>(b));
-}
-
-int32_t high(int32_t v) noexcept {
-    return static_cast<int16_t>(std::bit_cast<uint32_t>(v) >> 16U);
-}
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_sub;
+using oa::base::game_math::wrap_mul;
+using oa::base::game_math::signed_high_word;
 
 int32_t fixed(int32_t v) noexcept {
     return std::bit_cast<int32_t>(std::bit_cast<uint32_t>(v) << 16U);
@@ -42,7 +32,7 @@ ScreenPoint project(
     const auto x = wrap_sub(wrap_add(local.x, world.x), fixed(camera.pixel_x));
     const auto z = wrap_sub(wrap_sub(world.z, fixed(camera.pixel_z)), local.z);
     const auto y = wrap_add(local.y, world.y);
-    return {high(x) + 128, oa::base::geometry::whole_view_row(y, z) + 32};
+    return {signed_high_word(x) + 128, oa::base::geometry::whole_view_row(y, z) + 32};
 }
 
 bool inside_clockwise(std::span<const ScreenPoint> polygon, ScreenPoint point) noexcept {
@@ -110,12 +100,12 @@ formats::objects3d::FixedVector3 terrain_intersection(
     for (int32_t offset = 128; offset >= 0; offset -= 16, near_z = wrap_sub(near_z, 0x100000)) {
         fixed_z = near_z;
         height = sample(fixed_z);
-        const auto near_projected = high(fixed_z) - (height >> 1);
+        const auto near_projected = signed_high_word(fixed_z) - (height >> 1);
         if (near_projected > projected_z)
             continue;
         const auto far_z = wrap_add(fixed_z, 0x100000);
         const auto far_height = sample(far_z);
-        const auto far_projected = high(far_z) - (far_height >> 1);
+        const auto far_projected = signed_high_word(far_z) - (far_height >> 1);
         if ((near_projected < far_projected && near_projected <= projected_z) ||
             projected_z <= far_projected) {
             const auto denominator = far_projected - near_projected;

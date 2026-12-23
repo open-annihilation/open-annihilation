@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/present/model/sprite_placement.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/core/map_plot.h"
 
 #include "oa/sim/feature_runtime.hpp"
@@ -21,9 +22,7 @@ constexpr int32_t kBottomBarLift = 0x20;
 static_assert(sizeof(sim::feature_runtime::PlacedFeature) == OA_PLACED_FEATURE_BYTES);
 static_assert(kPlacedFeatureShadowAnim == sim::feature_runtime::state_has_shadow);
 
-int16_t high16(int32_t value) noexcept {
-    return static_cast<int16_t>(static_cast<uint32_t>(value) >> 16);
-}
+using oa::base::game_math::high_word;
 
 void include(SpriteBounds& into, const SpriteBounds& part) noexcept {
     if (part.left < into.left)
@@ -93,9 +92,9 @@ SpriteFrame unit_sprite_frame(
 SpriteBounds attached_part_bounds(
     const Unit& parent, const Unit& child, const SpriteBounds& child_extent
 ) noexcept {
-    const int32_t dx = high16(child.position.x - parent.position.x);
+    const int32_t dx = high_word(child.position.x - parent.position.x);
     const int32_t dy = child.position.y - parent.position.y;
-    const int32_t dz = high16(child.position.z - parent.position.z);
+    const int32_t dz = high_word(child.position.z - parent.position.z);
     const auto lifted = static_cast<int16_t>(dz - static_cast<int16_t>(dy >> 17));
     return {
         child_extent.left + dx,

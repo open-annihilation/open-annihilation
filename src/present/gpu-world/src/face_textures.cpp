@@ -4,6 +4,7 @@
 // Faces sampled from a truecolour replacement or from the palette frame the
 // classic model image would show.
 #include "oa/present/gpu_world/face_textures.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 #include "oa/present/gpu_world/sun_shadows.hpp"
 #include "oa/present/gpu_world/texel.hpp"
@@ -59,15 +60,8 @@ struct Row {
     int64_t v_right{};
 };
 
-/// Adds two 32-bit values with wrap, as the classic span walk does.
-int32_t wrap_add(int32_t left, int32_t right) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(left) + static_cast<uint32_t>(right));
-}
-
-/// Multiplies two 32-bit values with wrap, as the classic span walk does.
-int32_t wrap_mul(int32_t left, int32_t right) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(left) * static_cast<uint32_t>(right));
-}
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_mul;
 
 /// The palette entry at `index`, with gamma, opaque.
 FaceTexel palette_texel(const Palette& palette, uint8_t index, float gamma) noexcept {

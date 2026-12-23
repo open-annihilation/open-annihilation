@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/sim/unit_movement/terrain.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/base/game_math.hpp"
 #include "oa/core/unit.h"
 #include "oa/core/unit_def.h"
@@ -31,17 +32,9 @@ Fixed low(int64_t a) noexcept {
     return bits(static_cast<uint32_t>(a));
 }
 
-Fixed add(Fixed a, Fixed b) noexcept {
-    return bits(uint32_t(a) + uint32_t(b));
-}
-
-Fixed subtract(Fixed a, Fixed b) noexcept {
-    return bits(uint32_t(a) - uint32_t(b));
-}
-
-Fixed absolute(Fixed v) noexcept {
-    return v < 0 ? subtract(0, v) : v;
-}
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_sub;
+using oa::base::game_math::wrap_abs;
 
 Fixed nearest_integer(double value) noexcept {
     // Rounds to the nearest integer, ties to even.
@@ -126,7 +119,7 @@ std::optional<GroundQuad> ground_quad(const oa::formats::objects3d::Model& model
         if (indices[i] >= root.vertices.size())
             return std::nullopt;
         const auto& v = root.vertices[indices[i]];
-        quad[i] = {subtract(0, v.x), subtract(0, v.z)};
+        quad[i] = {wrap_sub(0, v.x), wrap_sub(0, v.z)};
     }
     return quad;
 }
@@ -148,8 +141,9 @@ bool fit_ground(
     std::array<Fixed, 4> heights{};
     for (std::size_t i = 0; i < quad->size(); ++i) {
         const auto vertex = rotate((*quad)[i], pose.heading);
-        Fixed sample =
-            terrain.height(add(pose.position[0], vertex[0]), subtract(pose.position[2], vertex[1]));
+        Fixed sample = terrain.height(
+            wrap_add(pose.position[0], vertex[0]), wrap_sub(pose.position[2], vertex[1])
+        );
         if (sample < 0)
             return false;
         if ((pose.type_flags & hover_type) != 0 && unit_is_live_target(pose.flags)) {
@@ -164,24 +158,26 @@ bool fit_ground(
                 return false;
             const auto ratio =
                 low(int64_t(std::min(movement.speed, half_maximum)) * 65536 / half_maximum);
-            const auto amplitude = subtract(2, low((int64_t(ratio) * 2) >> fraction_bits));
+            const auto amplitude = wrap_sub(2, low((int64_t(ratio) * 2) >> fraction_bits));
             const auto elapsed =
                 std::min(clock.simulation_tick - movement.last_motion_tick, bob_decay_ticks);
             const auto decay = (elapsed * uint32_t(amplitude)) / bob_decay_ticks;
-            sample = add(sample, cosine_scaled(angle, bits(uint32_t(amplitude) - decay)));
+            sample = wrap_add(sample, cosine_scaled(angle, bits(uint32_t(amplitude) - decay)));
         }
         heights[i] = sample;
     }
-    const auto front = add(heights[0], heights[1]) / 2, back = add(heights[2], heights[3]) / 2;
+    const auto front = wrap_add(heights[0], heights[1]) / 2,
+               back = wrap_add(heights[2], heights[3]) / 2;
     const auto length =
-        short_bits(uint32_t(absolute(subtract((*quad)[0][1], (*quad)[3][1]))) >> fraction_bits);
+        short_bits(uint32_t(wrap_abs(wrap_sub((*quad)[0][1], (*quad)[3][1]))) >> fraction_bits);
     const auto width =
-        short_bits(uint32_t(absolute(subtract((*quad)[0][0], (*quad)[1][0]))) >> fraction_bits);
+        short_bits(uint32_t(wrap_abs(wrap_sub((*quad)[0][0], (*quad)[1][0]))) >> fraction_bits);
     pose.position[1] = bits(
-        (uint32_t(pose.position[1]) & 0xffffu) | (uint32_t(add(front, back) / 2) << fraction_bits)
+        (uint32_t(pose.position[1]) & 0xffffu) |
+        (uint32_t(wrap_add(front, back) / 2) << fraction_bits)
     );
-    pose.pitch = slope_angle(subtract(back, front), length);
-    pose.roll = slope_angle(subtract(heights[0], heights[1]), width);
+    pose.pitch = slope_angle(wrap_sub(back, front), length);
+    pose.roll = slope_angle(wrap_sub(heights[0], heights[1]), width);
     return true;
 }
 } // namespace oa::sim::unit_movement

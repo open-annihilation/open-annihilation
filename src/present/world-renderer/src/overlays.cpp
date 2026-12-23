@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/present/world_renderer/world_overlays.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/core/map_plot.h"
 #include "oa/sim/visibility_state.hpp"
 
@@ -104,17 +105,9 @@ void fill_rect(
 }
 
 // 32-bit two's-complement product, as the game computes it.
-int32_t mul32(int32_t a, int32_t b) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) * static_cast<uint32_t>(b));
-}
-
-int32_t add32(int32_t a, int32_t b) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) + static_cast<uint32_t>(b));
-}
-
-int32_t sub32(int32_t a, int32_t b) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) - static_cast<uint32_t>(b));
-}
+using oa::base::game_math::wrap_mul;
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_sub;
 
 uint8_t contour_color(int32_t index) noexcept {
     // Heights stay within one byte, so the index is always in range for
@@ -126,9 +119,7 @@ uint8_t contour_color(int32_t index) noexcept {
     return contour_ramp[index];
 }
 
-int32_t high_word(oa_fixed value) noexcept {
-    return static_cast<int16_t>(static_cast<uint32_t>(value) >> 16);
-}
+using oa::base::game_math::signed_high_word;
 
 /// A cell's corners as the polygon and contour draws take them: x,y pairs.
 struct GridPairs {
@@ -210,8 +201,9 @@ void overlay_rotated_box(
     for (int i = 0; i < 4; ++i) {
         const auto r =
             sim::model_runtime::rotate_vector({corners[i].x, corners[i].y, corners[i].z}, rotation);
-        screen[i][0] = high_word(add32(r.x, origin.x)) + battlefield_origin_x;
-        screen[i][1] = (high_word(sub32(origin.z, r.z)) - (high_word(add32(r.y, origin.y)) >> 1)) +
+        screen[i][0] = signed_high_word(wrap_add(r.x, origin.x)) + battlefield_origin_x;
+        screen[i][1] = (signed_high_word(wrap_sub(origin.z, r.z)) -
+                        (signed_high_word(wrap_add(r.y, origin.y)) >> 1)) +
                        battlefield_origin_y;
     }
     for (int i = 0; i < 4; ++i) {
@@ -240,9 +232,9 @@ void overlay_selection_box(
         {low.x, low.y, high.z},
     };
     const FixedVec3 origin{
-        sub32(unit.position.x, static_cast<int32_t>(game.camera_x << 16)),
+        wrap_sub(unit.position.x, static_cast<int32_t>(game.camera_x << 16)),
         unit.position.y,
-        sub32(unit.position.z, static_cast<int32_t>(game.camera_y << 16)),
+        wrap_sub(unit.position.z, static_cast<int32_t>(game.camera_y << 16)),
     };
     overlay_rotated_box(
         game,
@@ -270,7 +262,7 @@ void overlay_meter_bar(
     if (maximum < value)
         value = maximum;
     Rect32 part{rect.x1, rect.y1 + y_offset, 0, rect.y2 + y_offset};
-    part.x2 = add32(mul32(sub32(rect.x2, rect.x1), value) / maximum, rect.x1);
+    part.x2 = wrap_add(wrap_mul(wrap_sub(rect.x2, rect.x1), value) / maximum, rect.x1);
     fill_rect(raster, surface, part, colors[10]);
     if (part.x2 != rect.x2) {
         part.x1 = part.x2 + 1;
@@ -618,9 +610,9 @@ void overlay_debug_cursor_cross(
     if (game.debug_overlay != debug_view::terrain)
         return;
     const FixedVec3 cursor = game.cursor_position;
-    const auto x = high_word(cursor.x) - static_cast<int32_t>(game.camera_x);
-    const auto y =
-        high_word(cursor.z) - (high_word(cursor.y) >> 1) - static_cast<int32_t>(game.camera_y);
+    const auto x = signed_high_word(cursor.x) - static_cast<int32_t>(game.camera_x);
+    const auto y = signed_high_word(cursor.z) - (signed_high_word(cursor.y) >> 1) -
+                   static_cast<int32_t>(game.camera_y);
     const auto color = game_ui_color(game, ui_color_mark);
     const auto cx = x + battlefield_origin_x;
     const auto cy = y + battlefield_origin_y;
@@ -652,11 +644,11 @@ void overlay_profile_bar(
     const auto& times = game.profile_times;
     // The first sample window sets the total before anything draws.
     const int32_t total = times.shown_total != 0 ? times.shown_total : 1;
-    const int32_t percent = mul32(times.shown[category], 100) / total;
+    const int32_t percent = wrap_mul(times.shown[category], 100) / total;
     fill_rect(
         raster,
         surface,
-        {sub32(screen_width - profile_bar_right, mul32(percent, profile_pixels_per_percent)),
+        {wrap_sub(screen_width - profile_bar_right, wrap_mul(percent, profile_pixels_per_percent)),
          y,
          screen_width - profile_bar_right,
          y + font_height},

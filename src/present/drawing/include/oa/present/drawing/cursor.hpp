@@ -9,6 +9,7 @@
 // its animation stay the game's.
 #pragma once
 
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/present/drawing/copy.hpp"
 
 #include <cstdint>
@@ -105,10 +106,8 @@ template <typename Pixel, typename Row>
 void save_under(
     Plane<Pixel>& backing, const Plane<Pixel>& target, int32_t x, int32_t y, Row row
 ) noexcept {
-    const auto reversed = [](int32_t value) {
-        return static_cast<int32_t>(0U - static_cast<uint32_t>(value));
-    };
-    copy_plane_rows(backing, target, reversed(x), reversed(y), row);
+    using oa::base::game_math::wrap_neg;
+    copy_plane_rows(backing, target, wrap_neg(x), wrap_neg(y), row);
 }
 
 /// Keeps the part of a frame a cursor is about to cover.
@@ -191,14 +190,12 @@ void move_cursor(
     int32_t y,
     Paint paint
 ) noexcept {
-    const auto apart = [](int32_t a, int32_t b) {
-        return static_cast<int32_t>(static_cast<uint32_t>(a) - static_cast<uint32_t>(b));
-    };
+    using oa::base::game_math::wrap_sub;
     save_under(capture, target, x, y);
-    restore_under(capture, saved, apart(saved_x, x), apart(saved_y, y));
+    restore_under(capture, saved, wrap_sub(saved_x, x), wrap_sub(saved_y, y));
     restore_under(composed, capture, 0, 0);
     paint(composed);
-    restore_under(saved, composed, apart(x, saved_x), apart(y, saved_y));
+    restore_under(saved, composed, wrap_sub(x, saved_x), wrap_sub(y, saved_y));
     restore_under(target, saved, saved_x, saved_y);
     restore_under(target, composed, x, y);
     saved.width = capture.width;

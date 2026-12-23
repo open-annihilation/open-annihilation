@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "tick_internal.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "enhanced_state.hpp"
 #include "target_query.hpp"
 
@@ -17,17 +18,9 @@
 namespace oa::sim::match_runtime {
 namespace {
 
-int32_t sub_fixed(int32_t a, int32_t b) {
-    return std::bit_cast<int32_t>(std::bit_cast<uint32_t>(a) - std::bit_cast<uint32_t>(b));
-}
-
-int32_t add_fixed(int32_t a, int32_t b) {
-    return std::bit_cast<int32_t>(std::bit_cast<uint32_t>(a) + std::bit_cast<uint32_t>(b));
-}
-
-int32_t squared_high(int32_t delta) {
-    return static_cast<int32_t>((static_cast<int64_t>(delta) * delta) >> 32);
-}
+using oa::base::game_math::wrap_sub;
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::squared_high;
 
 int32_t whole_to_fixed(int32_t whole) {
     return static_cast<int32_t>(static_cast<uint32_t>(whole) << 16);
@@ -97,10 +90,10 @@ void Match::walk_units_in_radius(
     const auto height = spatial_.bucket_height;
     if (width == 0 || height == 0)
         return;
-    const auto left = clamp(sub_fixed(centre[0], radius) >> bucket_shift, width);
-    const auto top = clamp(sub_fixed(centre[2], radius) >> bucket_shift, height);
-    const auto right = clamp(add_fixed(centre[0], radius) >> bucket_shift, width);
-    const auto bottom = clamp(add_fixed(centre[2], radius) >> bucket_shift, height);
+    const auto left = clamp(wrap_sub(centre[0], radius) >> bucket_shift, width);
+    const auto top = clamp(wrap_sub(centre[2], radius) >> bucket_shift, height);
+    const auto right = clamp(wrap_add(centre[0], radius) >> bucket_shift, width);
+    const auto bottom = clamp(wrap_add(centre[2], radius) >> bucket_shift, height);
     const auto reach = squared_high(radius);
     uint64_t candidates = 0;
     for (auto z = top; z <= bottom; ++z)
@@ -115,9 +108,9 @@ void Match::walk_units_in_radius(
                     break;
                 ++candidates;
                 auto& slot = slots_[id];
-                const auto dx = sub_fixed(slot.record.position.x, centre[0]);
-                const auto dz = sub_fixed(slot.record.position.z, centre[2]);
-                if (add_fixed(squared_high(dz), squared_high(dx)) <= reach)
+                const auto dx = wrap_sub(slot.record.position.x, centre[0]);
+                const auto dz = wrap_sub(slot.record.position.z, centre[2]);
+                if (wrap_add(squared_high(dz), squared_high(dx)) <= reach)
                     visit(context, slot);
             }
         }

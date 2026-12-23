@@ -9,6 +9,7 @@ add_library(oa-data-defs-shared
 add_library(oa::data::defs_shared ALIAS oa-data-defs-shared)
 target_include_directories(oa-data-defs-shared PUBLIC include)
 target_compile_features(oa-data-defs-shared PUBLIC cxx_std_20)
+target_link_libraries(oa-data-defs-shared PUBLIC oa-base-game-math)
 target_link_libraries(oa-data-defs-shared
   PUBLIC oa-formats-tdf
   PRIVATE oa-base-text)

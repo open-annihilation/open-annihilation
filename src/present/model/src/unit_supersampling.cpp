@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/present/model/unit_supersampling.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 #include <algorithm>
 #include <array>
@@ -111,25 +112,25 @@ void include_rect(Rect32& region, int32_t x, int32_t y, int32_t width, int32_t h
 // around them.
 Rect32 drawn_region(const ModelRenderer& renderer, const ModelRef& model) {
     const Unit& unit = *model.unit;
-    const auto high = [](int32_t value) { return value >> 16; };
+    using oa::base::game_math::signed_high_word;
     const auto camera = [](int32_t pixels) {
         return static_cast<int32_t>(static_cast<uint32_t>(pixels) << 16);
     };
-    const int32_t x = high(
+    const int32_t x = signed_high_word(
                           static_cast<int32_t>(
                               static_cast<uint32_t>(unit.position.x) -
                               static_cast<uint32_t>(camera(renderer.camera_x))
                           )
                       ) +
                       renderer.origin_x;
-    const int32_t z = high(
+    const int32_t z = signed_high_word(
                           static_cast<int32_t>(
                               static_cast<uint32_t>(unit.position.z) -
                               static_cast<uint32_t>(camera(renderer.camera_y))
                           )
                       ) +
                       renderer.origin_y;
-    const int32_t unit_y = z - (high(unit.position.y) >> 1);
+    const int32_t unit_y = z - (signed_high_word(unit.position.y) >> 1);
     const int32_t ground = renderer.ground_height != nullptr
                                ? renderer.ground_height(renderer.user, unit.position)
                                : 0;
