@@ -100,6 +100,7 @@ oa::app::LiveStop draw_walked(Setup& state, GroundPicture& picture, std::string&
     view.sight = state.turned_sight.view;
     view.tick = game.sim_tick;
     view.sun_shadows = state.camera->sun_shadows();
+    view.supersample = picture.supersample;
     view.name = "kingdoms";
     turned.pixels.resize(
         static_cast<std::size_t>(view.width) * static_cast<std::size_t>(view.height)

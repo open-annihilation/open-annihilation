@@ -216,7 +216,9 @@ bytes of the supersampled targets, which it never checks.
   software renderer does, moves an edge by up to a pixel. A batch with
   `keeps_fractions` is handed to it as rows of whole pixels instead
   (`src/pixel_runs.hpp`), which costs processor time and reads the nearest
-  texel; a graphics card gets the triangles as they are.
+  texel; a graphics card gets the triangles as they are. In a target with
+  a factor the rows are of the target's own samples, so the reduction
+  smooths the edge there too.
 - The frames the Full tier runs here are held to the processor's
   picture on SDL's software renderer alone (`native-render-tiers`,
   `src/app/README.md`); the golden images of whole frames the design

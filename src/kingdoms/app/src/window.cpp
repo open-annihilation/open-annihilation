@@ -44,6 +44,7 @@
 #include <cmath>
 #include <deque>
 #include <iostream>
+#include <limits>
 #include <map>
 #include <optional>
 #include <stdexcept>
@@ -294,6 +295,14 @@ Window::acceleration(oa::ui::engine_settings::Renderer asked) const {
     );
     facts.renderer_asked = asked;
     facts.renderer_active = active;
+    // The Enhanced anti-aliasing row says what the card drew the last battle
+    // frame with.
+    if (active == Renderer::full_3d) {
+        constexpr uint32_t most = std::numeric_limits<uint8_t>::max();
+        facts.full_supersample_drawn =
+            static_cast<uint8_t>(std::min(parts_->card.counts().supersample, most));
+        facts.full_supersample = std::max<uint8_t>(1, facts.full_supersample_drawn);
+    }
     // Software takes over here where the card stops, not Hardware 2D, so
     // what stopped Full 3D is what keeps the card out of use.
     using policy::FullDrop;

@@ -23,7 +23,7 @@ Target `oa-present-card-scene` (`oa::present::card_scene`):
 | `oa/present/card_scene/full_fog.hpp` | the fog of war on the card: greyed, dithered, black and Classic passes |
 | `oa/present/card_scene/full_terrain.hpp` | the terrain stage: levels, quads, truecolour pictures and water art-motion, from an atlas built from a TerrainSource |
 | `oa/present/card_scene/full_effects.hpp` | the effects pass over the world the card drew |
-| `oa/present/card_scene/full_supersampling.hpp` | how a frame is drawn through the world target and reduced |
+| `oa/present/card_scene/full_supersampling.hpp` | how a frame is drawn through the world target and reduced, and the target both games' battles make for Enhanced anti-aliasing (`src/world_target.cpp`) |
 | `oa/present/card_scene/full_plane_orders.hpp` | the order a model's planes draw in |
 | `oa/present/card_scene/full_polygon_shape.hpp` | a polygon's shape on the card |
 | `oa/present/card_scene/frame_turn.hpp` | a turn of the frame's as the model runtime takes it |

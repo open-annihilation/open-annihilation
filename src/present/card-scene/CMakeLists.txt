@@ -33,7 +33,8 @@ target_link_libraries(oa-present-card-scene
   PRIVATE oa-options)
 if(OA_BUILD_PLATFORM)
   target_sources(oa-present-card-scene PRIVATE src/runtime_full_sprites.cpp
-    src/runtime_full_models.cpp src/full_effects.cpp src/battle_stage.cpp src/function_test.cpp)
+    src/runtime_full_models.cpp src/full_effects.cpp src/battle_stage.cpp src/function_test.cpp
+    src/world_target.cpp)
   target_link_libraries(oa-present-card-scene
     PUBLIC oa-app-card-executor
     PRIVATE oa-present-model oa-present-model-pipeline oa-present-renderer

@@ -15,6 +15,7 @@
 #include "oa/present/gpu_world/face_textures.hpp"
 #include "oa/present/gpu_world/sun_shadows.hpp"
 #include "oa/present/materials/lighting.hpp"
+#include "oa/present/photo/photo_sizes.hpp"
 #include "oa/present/scene/frame.hpp"
 #include "oa/present/scene/render_profile.hpp"
 #include "oa/present/scene/terrain_source.hpp"
@@ -123,7 +124,9 @@ struct LiveBattle::Parts {
         std::string& error
     );
 #if OA_SELF_CHECKS
-    LiveStop draw_processor(const LiveView& view, std::span<uint32_t> pixels, std::string& error);
+    LiveStop draw_processor(
+        const LiveView& view, std::span<uint32_t> pixels, uint32_t& supersample, std::string& error
+    );
 #endif
 };
 
@@ -204,7 +207,7 @@ LiveStop LiveBattle::Parts::draw_card(
     frame.projection = &view.camera.projection;
     frame.output_rgba = &held->rgba;
     frame.error = &error;
-    frame.requested_supersample = 1;
+    frame.requested_supersample = std::max<uint32_t>(view.supersample, 1);
     frame.atlas_update = &scene.atlas_update;
     frame.water = &inputs.water;
     frame.ground = &scene.card_ground;
@@ -223,7 +226,7 @@ LiveStop LiveBattle::Parts::draw_card(
 
 #if OA_SELF_CHECKS
 LiveStop LiveBattle::Parts::draw_processor(
-    const LiveView& view, std::span<uint32_t> pixels, std::string& error
+    const LiveView& view, std::span<uint32_t> pixels, uint32_t& supersample, std::string& error
 ) {
     const auto& scene = held->full.scene;
     const auto listed = listed_corners(scene);
@@ -244,20 +247,67 @@ LiveStop LiveBattle::Parts::draw_processor(
             {vertex.red * shade, vertex.green * shade, vertex.blue * shade, vertex.opacity}
         );
     }
+    // The picture is drawn with the samples the card would fit, and reduced
+    // as the card reduces them.
+    const auto width = static_cast<uint32_t>(view.width);
+    const auto height = static_cast<uint32_t>(view.height);
+    const uint32_t factor = std::max<uint32_t>(
+        renderer_live_gpu::fitted_sampling(
+            width, height, std::max<uint32_t>(view.supersample, 1), false
+        )
+            .supersample,
+        1
+    );
     const renderer_proof::Frame frame{
         vertices,
         scene.texture_rgba,
         scene.texture_width,
         scene.texture_height,
-        static_cast<uint32_t>(view.width),
-        static_cast<uint32_t>(view.height)
+        width * factor,
+        height * factor
     };
-    const auto result =
-        renderer_proof::draw_depth(frame, &view.camera.projection, held->rgba, error, tints);
+    // The projection gives a point's column and row in the picture, then its depth.
+    constexpr std::size_t placed_terms = 8;
+    auto projection = view.camera.projection;
+    for (std::size_t term = 0; term < placed_terms; ++term)
+        projection[term] *= static_cast<float>(factor);
+    const auto result = renderer_proof::draw_depth(frame, &projection, held->rgba, error, tints);
     if (result != renderer_proof_gpu::Result::success ||
-        held->rgba.size() != pixels.size() * rgba_channels)
+        held->rgba.size() != pixels.size() * rgba_channels * factor * factor)
         return LiveStop::failed;
-    pack_pixels(held->rgba, pixels);
+    supersample = factor;
+    if (factor == 1) {
+        pack_pixels(held->rgba, pixels);
+        return LiveStop::none;
+    }
+    constexpr std::size_t rgb_channels = 3;
+    std::vector<uint8_t> fine(held->rgba.size() / rgba_channels * rgb_channels);
+    for (std::size_t at = 0; at < fine.size() / rgb_channels; ++at)
+        std::copy_n(
+            held->rgba.begin() + static_cast<std::ptrdiff_t>(at * rgba_channels),
+            rgb_channels,
+            fine.begin() + static_cast<std::ptrdiff_t>(at * rgb_channels)
+        );
+    std::vector<uint8_t> reduced;
+    int32_t reduced_width = 0;
+    int32_t reduced_height = 0;
+    if (!oa::present::photo::box_reduce(
+            fine.data(),
+            fine.size(),
+            static_cast<int32_t>(width * factor),
+            static_cast<int32_t>(height * factor),
+            static_cast<int>(factor),
+            reduced,
+            reduced_width,
+            reduced_height
+        ) ||
+        reduced.size() != pixels.size() * rgb_channels)
+        return LiveStop::failed;
+    constexpr uint32_t opaque = 0xff000000U;
+    for (std::size_t at = 0; at < pixels.size(); ++at) {
+        const auto* from = reduced.data() + at * rgb_channels;
+        pixels[at] = opaque | uint32_t{from[0]} << 16 | uint32_t{from[1]} << 8 | uint32_t{from[2]};
+    }
     return LiveStop::none;
 }
 #endif
@@ -345,10 +395,16 @@ LiveStop LiveBattle::Parts::draw(
     counts.by_processor = (driver == nullptr || std::string_view(driver) == "dummy") &&
                           renderer_live_gpu::opened_device(parts.gpu) == nullptr;
     if (counts.by_processor)
-        stop = draw_processor(view, pixels, error);
+        stop = draw_processor(view, pixels, counts.supersample, error);
     else
 #endif
+    {
         stop = draw_card(view, inputs, pixels, error);
+        // A 2x2 of the samples may be the card's own multisampling.
+        constexpr uint32_t multisampled = 4;
+        counts.supersample = std::max<uint32_t>(parts.gpu.actual_supersample, 1) *
+                             (parts.gpu.actual_multisample == multisampled ? 2U : 1U);
+    }
     if (stop != LiveStop::none)
         return stop;
     held->rebuild_picking(

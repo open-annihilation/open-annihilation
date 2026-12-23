@@ -5425,9 +5425,11 @@ void Emitter::emit_polygon(const Canvas& surface, const Polygon& polygon) {
         (void)place_body_white(placed);
     }
     // The game's own walk steps a face stretched over its picture; a face
-    // with coordinates of its own is drawn from them.
-    if (corner_shift_ != 0.0 && polygon.texture != nullptr && !polygon.own_coordinates &&
-        frame_.vertices.size() < most_strip_frame_vertices &&
+    // with coordinates of its own is drawn from them. The rows are the
+    // game's own renderer's, pixel for pixel: a target with more samples a
+    // pixel takes the polygon's own edges, which they smooth.
+    if (corner_shift_ != 0.0 && view_factor_ == 1.0F && polygon.texture != nullptr &&
+        !polygon.own_coordinates && frame_.vertices.size() < most_strip_frame_vertices &&
         frame_.indices.size() < most_strip_frame_indices) {
         emit_texture_rows(surface, polygon, placed, banded);
         return;

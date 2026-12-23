@@ -59,7 +59,10 @@ void report_turned(
     report << "Turned view: " << width << 'x' << height << " at zoom " << turned.zoom << ", "
            << counts.ground << " ground triangles, " << counts.models << " models, "
            << counts.sprites << " sprites, " << counts.shadows << " shadows, " << counts.particles
-           << " points, " << counts.lines << " lines.\n";
+           << " points, " << counts.lines << " lines";
+    if (counts.supersample > 1)
+        report << ", " << counts.supersample << 'x' << counts.supersample << " samples a pixel";
+    report << ".\n";
 }
 
 /// Returns what drew a turned view, as the report calls it.
@@ -406,13 +409,16 @@ CardResult MatchSoftware::draw_on_card(
     view.height = frame.height();
     view.view_width = field.width;
     view.view_height = field.height;
+    view.supersample = picture.supersample;
     // The record keeps its own camera. A turned view that failed is straightened
     // after the walk, which can move the match's.
     view.camera_x = aim ? world.view.camera_x : game.view_x;
     view.camera_y = aim ? world.view.camera_y : game.view_y;
     const auto& turned = picture.turned;
-    if (turned.drawn)
+    if (turned.drawn) {
         view.drawn = turned.pixels;
+        view.drawn_supersample = turned.counts.supersample;
+    }
     CardCounts counts{};
     auto result = picture.card.draw(picture.card.context, view, counts);
     picture.shown =

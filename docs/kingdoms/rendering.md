@@ -139,6 +139,42 @@ Their script, `src/kingdoms/app/tests/check_native_display.py`, takes
 `--video-driver offscreen --render-driver opengl` draws the windows on a Linux
 machine's card with no screen attached.
 
+## Enhanced anti-aliasing
+
+The Graphics page's **Enhanced anti-aliasing** row is the one both games
+have. At 2x, 4x, 8x or 16x, Full 3D draws the battlefield into a target with
+that many samples along each axis of a pixel and reduces it, each pixel the
+mean of its samples, as far as the card's texture limit and the machine's
+memory allow (`src/present/card-scene/src/world_target.cpp`, the target TA's
+Full 3D uses). A model's edges are smoothed there; the ground and the game's
+pictures, whose texels are pixels at zoom 1, stay as they are. The turned
+view asks the live picture for the same samples. The panels and the text are
+laid over the reduced picture.
+
+The ctest `native-kingdoms-aa`
+(`src/kingdoms/app/tests/check_native_aa.py`) draws two scenes of the
+fidelity check at 2x and 4x, from above and turned, and holds:
+
+- the report's `Card scene:` or `Turned view:` line to the level's
+  `NxN samples a pixel`;
+- the picture from above to luminance SSIM `0.97` against Software's, to no
+  differing pixel outside the battlefield;
+- the picture from above to the seam rule of the tiled photos
+  ([testing](../development/testing.md)), against the card's plain picture,
+  which the fidelity check holds to Software with no seam: not more than 16
+  pixels over two levels beside a tile's edge that are more than half of all
+  such pixels;
+- each level's picture to differ from the plain one and from the level below.
+
+Software does not turn the view, so the turned picture is compared with the
+turned picture drawn with one sample a pixel. That one reads the nearest
+texel of the ground once a pixel, and seen at an angle no texel lies on a
+pixel, so more samples change the ground under every pixel: the smoothed
+picture measures 0.93 to 0.95 against it. The check holds it to `0.92`, and
+the 4x picture to `0.97` against the 2x one. Where no graphics card is
+present, as on the machines that run the check, the processor draws the
+turned picture, with the same samples.
+
 ## Updating and lowering the baseline
 
 Baselines hold every rendering change to "no scene worse than before":

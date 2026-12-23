@@ -398,12 +398,20 @@ def card_scene(name, scene, report):
     return counts, mesh
 
 
-def render_scene(game, setup, scene, renderer, timeout):
-    """Run one headless Kingdoms battle in the requested renderer and return its view and RGB bytes."""
-    name = f"{scene['name']} ({renderer})"
+def render_scene(game, setup, scene, renderer, timeout, samples=1, turned=False):
+    """Run one headless Kingdoms battle in the requested renderer and return its view and RGB bytes.
+
+    `samples` above 1 sets Enhanced anti-aliasing to that level, and `turned` draws the
+    battle from another side. Neither picture is held to the blend rule, which is for the
+    card's plain picture from above.
+    """
+    how = renderer + (f" at {samples}x" if samples > 1 else "") + (" turned" if turned else "")
+    name = f"{scene['name']} ({how})"
     size = tuple(scene["size"])
     display = dict(scene.get("script", {}))
-    facts = [f"Renderer: {renderer} ({BACKENDS[renderer]})", *scene["facts"]]
+    facts = list(scene["facts"])
+    if not turned:
+        facts.insert(0, f"Renderer: {renderer} ({BACKENDS[renderer]})")
     ticks = scene.get("ticks")
     steps = scene.get("steps", [None])
     command = [game, "--game", "kingdoms", "--headless-check", "--skip-intro", "--mute",
@@ -416,13 +424,16 @@ def render_scene(game, setup, scene, renderer, timeout):
         ticks, _, display, _, _ = circle_frame(scene["circle"], setup, facts)
         display["random_start_locations"] = False
     command += ["--match-ticks", str(ticks)]
-    card = renderer == "full-3d"
+    card = renderer == "full-3d" and samples == 1 and not turned
     if card:
         command.append("--check-renderer-ladder")
         facts.append(CARD_LADDER)
+    if turned:
+        command.append("--check-live-renderer")
+    preferences = {"open-annihilation.anti-aliasing": samples} if samples > 1 else None
     pictures = []
     report = check(command, name, steps, None, *facts, display=display, snapshot=True,
-                   size=size, timeout=timeout, pictures=pictures)
+                   size=size, timeout=timeout, pictures=pictures, preferences=preferences)
     counts, mesh = card_scene(name, scene, report) if card else (None, None)
     play = re.search(r"^Play area: (\d+)x(\d+) pixels\.$", report, re.M)
     view = re.search(r"^Battle view: (\d+x\d+) at (-?\d+),(-?\d+) pixels, visible units: (\d+)\.$",
@@ -435,7 +446,7 @@ def render_scene(game, setup, scene, renderer, timeout):
     if not has_distinct_pixels(body):
         sys.exit(f"{name} produced a flat snapshot")
     return {
-        "backend": BACKENDS[renderer],
+        "backend": None if turned else BACKENDS[renderer],
         "play_width": int(play[1]),
         "play_height": int(play[2]),
         "view_x": int(view[2]),
@@ -443,6 +454,7 @@ def render_scene(game, setup, scene, renderer, timeout):
         "visible_units": int(view[4]),
         "card_scene": counts,
         "mesh_pixels": mesh,
+        "report": report,
     }, body
 
 

@@ -73,17 +73,30 @@ void append_pixel_runs(
     std::span<const Index> indices,
     RunPage page,
     const Rect& within,
+    uint32_t samples,
     std::vector<Vertex>& runs,
     std::vector<Index>& run_indices
 ) {
     const bool paged = page.width != 0 && page.height != 0;
+    // The triangle is cut on the target's own grid: a sample is a pixel there.
+    const auto fine = static_cast<float>(samples);
+    const double left_edge = double{fine} * within.x;
+    const double top_edge = double{fine} * within.y;
+    const double right_edge = left_edge + double{fine} * within.width;
+    const double bottom_edge = top_edge + double{fine} * within.height;
+    const auto sampled = [&](Vertex corner) {
+        corner = placed(corner);
+        corner.x *= fine;
+        corner.y *= fine;
+        return corner;
+    };
     const auto put = [&](int32_t from, int32_t to, int32_t row, const Shown& shown) {
         const auto base = static_cast<Index>(runs.size());
         for (const auto& [right, below] :
              {std::pair{0, 0}, std::pair{1, 0}, std::pair{1, 1}, std::pair{0, 1}}) {
             Vertex vertex;
-            vertex.x = static_cast<float>(right != 0 ? to : from);
-            vertex.y = static_cast<float>(row + below);
+            vertex.x = static_cast<float>(right != 0 ? to : from) / fine;
+            vertex.y = static_cast<float>(row + below) / fine;
             vertex.colour = shown.colour;
             if (paged) {
                 vertex.u =
@@ -96,9 +109,9 @@ void append_pixel_runs(
             run_indices.push_back(base + corner);
     };
     for (std::size_t at = 0; at + 2 < indices.size(); at += 3) {
-        const Vertex a = placed(vertices[indices[at]]);
-        const Vertex b = placed(vertices[indices[at + 1]]);
-        const Vertex c = placed(vertices[indices[at + 2]]);
+        const Vertex a = sampled(vertices[indices[at]]);
+        const Vertex b = sampled(vertices[indices[at + 1]]);
+        const Vertex c = sampled(vertices[indices[at + 2]]);
         const double bx = double{b.x} - a.x;
         const double by = double{b.y} - a.y;
         const double cx = double{c.x} - a.x;
@@ -128,10 +141,8 @@ void append_pixel_runs(
         };
         const std::array corners{&a, &b, &c};
         const auto [low, high] = std::minmax({a.y, b.y, c.y});
-        const int32_t first_row =
-            first_centre(std::max(double{low}, static_cast<double>(within.y)));
-        const int32_t end_row =
-            first_centre(std::min(double{high}, static_cast<double>(within.y) + within.height));
+        const int32_t first_row = first_centre(std::max(double{low}, top_edge));
+        const int32_t end_row = first_centre(std::min(double{high}, bottom_edge));
         for (int32_t row = first_row; row < end_row; ++row) {
             // The row's centre line crosses two of the edges, one to each
             // side; an edge takes the rows from its upper corner on to its
@@ -153,9 +164,8 @@ void append_pixel_runs(
             }
             if (!left || !right)
                 continue;
-            const int32_t end =
-                first_centre(std::min(*right, static_cast<double>(within.x) + within.width));
-            int32_t from = first_centre(std::max(*left, static_cast<double>(within.x)));
+            const int32_t end = first_centre(std::min(*right, right_edge));
+            int32_t from = first_centre(std::max(*left, left_edge));
             if (from >= end)
                 continue;
             Shown run = shown_at(from, row);

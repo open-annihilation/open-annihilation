@@ -106,7 +106,7 @@ struct FullWorldQuad {
     int32_t origin_y
 );
 
-struct Runtime::FullPresentation {
+struct Runtime::FullPresentation : full_supersampling::WorldTarget {
     /// What a terrain atlas was built from: the map by the storage and size
     /// of its tile grid and its tile pixels, and the grid's extent. One map
     /// record holds every map of the run in turn, so the record's address
@@ -231,24 +231,12 @@ struct Runtime::FullPresentation {
     /// factor; a refusal remembered is left for ensure_full_moved_target.
     void destroy_moved_targets() noexcept;
 
-    // The world target the battlefield is drawn into for anti-aliasing
-    // (full_supersampling.hpp): at the supersample factor the Enhanced
-    // anti-aliasing row asks for, fitted to the budget S and the texture
-    // limit at the battlefield's size (Runtime::ensure_full_world_target);
-    // none at a factor of 1.
+    // The world target the battlefield is drawn into for anti-aliasing is
+    // the card scene's (full_supersampling::WorldTarget, this record's
+    // base): at the supersample factor the Enhanced anti-aliasing row asks
+    // for, fitted to the budget S and the texture limit at the battlefield's
+    // size (Runtime::ensure_full_world_target); none at a factor of 1.
     uint64_t supersample_budget{}; ///< S for this machine, in pixels; 0 until read
-    uint32_t supersample_asked{1}; ///< the factor the row asks for
-    uint32_t supersample{1};       ///< the factor in use: the target's, or 1 without one
-    card::TargetHandle world_target{};
-    uint32_t world_target_width{};  ///< the target's size across, in window pixels; 0 for none
-    uint32_t world_target_height{}; ///< the target's size down
-    uint32_t world_target_factor{}; ///< the factor the target was made at; 0 for none
-    uint64_t world_target_bytes{};  ///< texture bytes the target and its half hold
-    /// The renderer refused the target of this size at this factor, so the
-    /// tier draws straight until the size or the factor asked changes.
-    uint32_t refused_world_width{};
-    uint32_t refused_world_height{};
-    uint32_t refused_world_factor{};
     /// How the last Full frame was drawn through the world target
     /// (full_supersampling::plan_world_target): a factor of 1 for a frame
     /// drawn straight to the window.

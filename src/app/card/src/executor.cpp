@@ -830,10 +830,12 @@ bool Executor::run_draw(
             const Level& level = find_page(batch.page)->levels[batch.level];
             page = {level.width, level.height};
         }
+        // The scissor and the vertices are in the target's own size, which
+        // the renderer multiplies by its factor.
         SDL_Rect within{};
         if (target != nullptr) {
-            within.w = static_cast<int>(target->width * target->factor);
-            within.h = static_cast<int>(target->height * target->factor);
+            within.w = static_cast<int>(target->width);
+            within.h = static_cast<int>(target->height);
         } else if (!SDL_GetRenderOutputSize(renderer_, &within.w, &within.h)) {
             return fail("SDL_GetRenderOutputSize");
         }
@@ -851,6 +853,7 @@ bool Executor::run_draw(
             indices,
             page,
             {within.x, within.y, within.w, within.h},
+            target != nullptr ? target->factor : 1U,
             run_vertices_,
             run_indices_
         );

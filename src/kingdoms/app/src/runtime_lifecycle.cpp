@@ -113,8 +113,11 @@ bool create_game(void* context) {
         if (!seat_brain_sides(runtime))
             return false;
         // The menu's battle reads the order button from the same preference.
-        runtime.ground.sun_shadows =
-            read_camera_choices(runtime.preferences_file, runtime.user_folder).settings.sun_shadows;
+        const auto chosen =
+            read_camera_choices(runtime.preferences_file, runtime.user_folder).settings;
+        runtime.ground.sun_shadows = chosen.sun_shadows;
+        // A level's value is its samples along each axis.
+        runtime.ground.supersample = static_cast<uint32_t>(chosen.anti_aliasing);
         runtime.ground.left_click_orders =
             runtime.options.flag("InterfaceOptions", "UseLeftClickIface", true);
         runtime.problem = check_terrain(

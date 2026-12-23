@@ -1005,6 +1005,9 @@ bool battle_camera_ready(const LiveBattle& battle) {
 }
 
 void set_battle_camera(LiveBattle& battle, const CameraChoices& choices) {
+    // A level's value is its samples along each axis.
+    if (battle.ground)
+        battle.ground->supersample = static_cast<uint32_t>(choices.settings.anti_aliasing);
     if (!battle.state || !battle.state->battle_map || !battle.state->software)
         return;
     auto& state = *battle.state;

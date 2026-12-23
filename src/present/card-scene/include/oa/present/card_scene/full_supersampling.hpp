@@ -10,14 +10,20 @@
 // target whose texture holds the factor's pixels a window pixel, reduced by
 // exact halvings (card::Operation::resolve); below zoom 1 no world target
 // is drawn, since the zoomed-out target the battlefield is drawn into
-// there already holds two texels a display pixel. Pure: no SDL and no
-// Runtime. runtime_full.cpp draws by it and the render tiers check reads it
-// back by it.
+// there already holds two texels a display pixel. The plan is pure: no SDL
+// and no Runtime. Each game's card draws by it, and holds the target it
+// draws through in a WorldTarget, which ensure_world_target makes and
+// remakes on the game's executor as the factor and the battlefield change.
 #pragma once
 
 #include "oa/app/card.hpp"
 
 #include <cstdint>
+#include <string>
+
+namespace oa::app::card {
+class Executor;
+} // namespace oa::app::card
 
 namespace oa::app::full_supersampling {
 
@@ -58,6 +64,77 @@ struct WorldTargetPlan {
 [[nodiscard]] WorldTargetPlan plan_world_target(
     float zoom, uint32_t factor, uint32_t battlefield_width, uint32_t battlefield_height
 ) noexcept;
+
+/// The world target a card's battlefield is drawn into for anti-aliasing,
+/// and what the card or the machine refused of it. A card keeps one for as
+/// long as its executor is open.
+struct WorldTarget {
+    uint32_t supersample_asked{1}; ///< the factor the row asks for
+    uint32_t supersample{1};       ///< the factor in use: the target's, or 1 without one
+    card::TargetHandle world_target{};
+    uint32_t world_target_width{};  ///< the target's size across, in window pixels; 0 for none
+    uint32_t world_target_height{}; ///< the target's size down
+    uint32_t world_target_factor{}; ///< the factor the target was made at; 0 for none
+    uint64_t world_target_bytes{};  ///< texture bytes the target and its half hold
+    /// The renderer refused the target of this size at this factor, so the
+    /// card draws straight until the size or the factor asked changes.
+    uint32_t refused_world_width{};
+    uint32_t refused_world_height{};
+    uint32_t refused_world_factor{};
+};
+
+/// What ensure_world_target asks of the game that owns the card.
+struct WorldTargetGuard {
+    void* context{};
+    /// Tells whether the machine has room for a target of a size at a
+    /// factor. Null: always.
+    ///
+    /// @param context WorldTargetGuard::context
+    /// @param width the target's size across, in window pixels
+    /// @param height its size down
+    /// @param factor the factor it would be made at
+    bool (*fits)(void* context, uint32_t width, uint32_t height, uint32_t factor){};
+    /// Takes a line for the graphics log, without its prefix or its line
+    /// end. Null: nothing is said.
+    ///
+    /// @param context WorldTargetGuard::context
+    /// @param line the line
+    void (*say)(void* context, const std::string& line){};
+};
+
+/// Makes the world target a battlefield is drawn through at the factor
+/// asked, or at the largest halving of it the card and the machine allow:
+/// a refusal costs a halving, never the picture. A target of the same size
+/// and factor is kept; at a factor of 1 there is none. A factor refused at
+/// a size, and every factor above it, is not asked for again at that size.
+///
+/// @param[in,out] executor the card the target is made on
+/// @param[in,out] world the target and what was refused; its factor in use
+///     and the factor asked are set
+/// @param asked the factor the row asks for, a power of two up to 16
+/// @param fitted the largest factor not above `asked` the budget and the
+///     card's texture limit allow at this size
+/// @param size_width the target's size across: the battlefield's, rounded
+///     up to target_grain
+/// @param size_height its size down
+/// @param guard the machine's memory and the log
+void ensure_world_target(
+    card::Executor& executor,
+    WorldTarget& world,
+    uint32_t asked,
+    uint32_t fitted,
+    uint32_t size_width,
+    uint32_t size_height,
+    const WorldTargetGuard& guard
+);
+
+/// Destroys a world target, with its half, and forgets its size and factor;
+/// the factor in use and a refusal remembered are left as they are, for
+/// ensure_world_target to decide.
+///
+/// @param[in,out] executor the card the target was made on
+/// @param[in,out] world the target
+void destroy_world_target(card::Executor& executor, WorldTarget& world) noexcept;
 
 /// Returns a count rounded up to a multiple of a grain.
 ///

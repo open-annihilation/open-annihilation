@@ -74,8 +74,11 @@ struct LiveView {
     int32_t width{};
     int32_t height{};
     LiveSight sight{};
-    uint32_t tick{};         ///< the simulation's time
-    bool sun_shadows{true};  ///< the player has the map's sun cast shadows, where it has one
+    uint32_t tick{};        ///< the simulation's time
+    bool sun_shadows{true}; ///< the player has the map's sun cast shadows, where it has one
+    /// The samples along each axis of a pixel the Enhanced anti-aliasing row
+    /// asks the picture to be drawn with: 1 for none.
+    uint32_t supersample{1};
     std::string_view name{}; ///< what a check's report calls the game
 };
 
@@ -88,6 +91,9 @@ struct LiveCounts {
     uint32_t particles{};   ///< points
     uint32_t lines{};       ///< lines
     std::size_t vertices{}; ///< corners of every triangle listed
+    /// The samples along each axis of a pixel the picture was drawn with and
+    /// reduced from; 1 for one drawn straight.
+    uint32_t supersample{1};
     /// The processor drew it, in the order the scene lists its triangles, for
     /// a check on a machine without a graphics device.
     bool by_processor{};

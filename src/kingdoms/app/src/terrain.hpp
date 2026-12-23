@@ -91,6 +91,9 @@ struct GroundPicture {
     /// The player has a map's sun cast shadows, for a battle that reads no
     /// other settings.
     bool sun_shadows{};
+    /// The samples along each axis of a pixel the Enhanced anti-aliasing row
+    /// asks the card to draw the battlefield with: 1 for none.
+    uint32_t supersample{1};
     /// How the last battle frame was drawn; empty before the first.
     std::optional<BattleShown> shown{};
     /// The number of the match drawn, whose ground the card holds.

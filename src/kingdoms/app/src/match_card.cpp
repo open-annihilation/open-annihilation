@@ -6,9 +6,11 @@
 #include "oa/app/card.hpp"
 #include "oa/app/card/executor.hpp"
 #include "oa/app/shell/card_picture.hpp"
+#include "oa/app/shell/render_policy.hpp"
 #include "oa/app/shell/scaled_world.hpp"
 #include "oa/base/float_precision.hpp"
 #include "oa/present/card_scene/battle_stage.hpp"
+#include "oa/present/card_scene/full_supersampling.hpp"
 #include "oa/present/card_scene/full_terrain.hpp"
 #include "oa/present/card_scene/function_test.hpp"
 #include "oa/present/gpu_world/terrain_atlas.hpp"
@@ -35,6 +37,8 @@ namespace scene = oa::app::card_scene;
 namespace full = oa::app::full;
 namespace ft = oa::app::full_terrain;
 namespace gw = oa::present::gpu_world;
+namespace policy = oa::app::render_policy;
+namespace supersampling = oa::app::full_supersampling;
 
 constexpr uint64_t bytes_per_pixel = 4;
 
@@ -68,6 +72,8 @@ struct BattleCard::Parts {
     std::vector<card::PageHandle> ground{};
     uint64_t match{}; ///< the match whose ground the pages hold; 0 for none
     card::TargetHandle target{};
+    /// The target the battlefield is drawn through for anti-aliasing.
+    supersampling::WorldTarget world{};
     int32_t width{};
     int32_t height{};
     bool drawn{}; ///< the target holds a whole picture
@@ -100,8 +106,16 @@ struct BattleCard::Parts {
         drawn = false;
     }
 
+    /// Tells whether the machine has room for a world target.
+    static bool world_fits(void* context, uint32_t across, uint32_t down, uint32_t factor) {
+        return fits(
+            context, policy::supersample_target_pixels(across, down, factor) * bytes_per_pixel
+        );
+    }
+
     void ensure_ground(const CardView& view);
     void ensure_target(const CardView& view);
+    supersampling::WorldTargetPlan plan_world(const CardView& view);
     void lay(const CardView& view);
     void draw(const CardView& view);
 };
@@ -161,6 +175,21 @@ void BattleCard::Parts::ensure_target(const CardView& view) {
     height = view.height;
 }
 
+supersampling::WorldTargetPlan BattleCard::Parts::plan_world(const CardView& view) {
+    const auto across = static_cast<uint32_t>(view.view_width);
+    const auto down = static_cast<uint32_t>(view.view_height);
+    const uint32_t size_width = supersampling::rounded_up(across, supersampling::target_grain);
+    const uint32_t size_height = supersampling::rounded_up(down, supersampling::target_grain);
+    const uint32_t asked = std::max<uint32_t>(view.supersample, 1);
+    const uint32_t fitted = policy::fit_supersample_factor(
+        asked, size_width, size_height, policy::supersample_budget_pixels, texture_limit
+    );
+    supersampling::ensure_world_target(
+        executor, world, asked, fitted, size_width, size_height, {this, &Parts::world_fits, nullptr}
+    );
+    return supersampling::plan_world_target(view.zoom, world.supersample, across, down);
+}
+
 void BattleCard::Parts::lay(const CardView& view) {
     ensure_target(view);
     counts = {};
@@ -204,6 +233,7 @@ void BattleCard::Parts::lay(const CardView& view) {
         problem = std::string("SDL_SetRenderTarget: ") + SDL_GetError();
     if (!problem.empty())
         throw full::CardError(problem);
+    counts.supersample = std::max<uint32_t>(view.drawn_supersample, 1);
     drawn = true;
 }
 
@@ -214,31 +244,44 @@ void BattleCard::Parts::draw(const CardView& view) {
     }
     ensure_ground(view);
     ensure_target(view);
+    // Anti-aliasing: the battlefield goes through the world target at the
+    // factor the row asks for, as far as the card and the machine allow.
+    const auto through = plan_world(view);
+    const bool fine = through.factor > 1;
+    const card::TargetHandle canvas = fine ? world.world_target : target;
     frame.reset();
     card::Batch clear;
     clear.operation = card::Operation::clear;
     clear.target = target;
     clear.colour = card::Colour{0.0F, 0.0F, 0.0F, 1.0F};
     frame.batches.push_back(clear);
+    if (fine) {
+        clear.target = canvas;
+        frame.batches.push_back(clear);
+    }
 
     const card::Rect battlefield{0, 0, view.view_width, view.view_height};
     ft::TerrainView land{};
     land.camera_x = view.camera_x;
     land.camera_y = view.camera_y;
-    land.width = static_cast<uint32_t>(view.view_width);
-    land.height = static_cast<uint32_t>(view.view_height);
-    land.scale = view.zoom;
+    land.width = fine ? through.size_width : static_cast<uint32_t>(view.view_width);
+    land.height = fine ? through.size_height : static_cast<uint32_t>(view.view_height);
+    land.scale = through.draw_scale;
     land.whole_pixels = view.zoom != 1.0F;
-    const auto plan = ft::plan_terrain_draw(view.zoom, false);
+    // The world target holds the factor's texels a pixel, so the ground
+    // goes into it unfiltered at the zoom, as at zoom 1.
+    const auto plan = ft::plan_terrain_draw(fine ? 1.0F : view.zoom, false);
     counts = {};
+    counts.supersample = through.factor;
     for (std::size_t i = 0; i < plan.pass_count; ++i) {
         // Between whole zooms the ground is filtered: a texel covers no whole
         // number of the picture's pixels.
         auto pass = plan.passes[i];
         if (plan.through_target)
             pass.sampling = card::Sampling::linear;
-        counts.terrain +=
-            ft::append_terrain_tiles(frame, atlas, ground, land, pass, target, &battlefield);
+        counts.terrain += ft::append_terrain_tiles(
+            frame, atlas, ground, land, pass, canvas, fine ? nullptr : &battlefield
+        );
     }
 
     scene::StageInputs inputs{};
@@ -250,7 +293,8 @@ void BattleCard::Parts::draw(const CardView& view) {
     sprites.view.camera_x = view.camera_x;
     sprites.view.camera_y = view.camera_y;
     sprites.view.zoom = view.zoom;
-    sprites.view.target = target;
+    sprites.view.target = canvas;
+    sprites.view.target_factor = through.factor;
     sprites.view.truncate_geometry = executor.capabilities().geometry_truncates;
     sprites.view.keeps_fractions = true;
     inputs.models.draws = view.frame;
@@ -267,6 +311,17 @@ void BattleCard::Parts::draw(const CardView& view) {
     counts.shadows = after.shadows - before.shadows;
     const auto& fog = stage.shroud();
     counts.shroud = fog.unseen + fog.explored + fog.mixed;
+    if (fine) {
+        // The card reduces the target by the factor's halvings.
+        card::Batch reduce;
+        reduce.operation = card::Operation::resolve;
+        reduce.source = canvas;
+        reduce.target = target;
+        reduce.destination = through.destination;
+        reduce.scissored = true;
+        reduce.scissor = battlefield;
+        frame.batches.push_back(reduce);
+    }
 
     // A picture is whole or not there: a frame that fails half way leaves
     // nothing to show.
@@ -386,6 +441,8 @@ void BattleCard::close() noexcept {
         parts.free_ground();
         parts.stage.destroy_pages();
         parts.free_target();
+        supersampling::destroy_world_target(parts.executor, parts.world);
+        parts.world = {};
         parts.executor.close();
         parts.stage.forget_card_pages();
     }
@@ -456,6 +513,8 @@ void report_card(std::ostream& report, const CardView& view, const CardCounts& c
     report << "Card scene: " << view.width << 'x' << view.height;
     if (view.zoom != 1.0F)
         report << " at zoom " << view.zoom;
+    if (counts.supersample > 1)
+        report << ", " << counts.supersample << 'x' << counts.supersample << " samples a pixel";
     report << ", " << counts.terrain << " terrain quads, " << counts.sprites << " sprites, "
            << counts.meshes << " meshes, " << counts.shadows << " shadows, " << counts.shroud
            << " shroud tiles.\n";

@@ -355,14 +355,6 @@ anti_aliasing_level_of(oa::present::model::UnitSupersampling level) noexcept {
     return policy::supersample_factor(anti_aliasing_level_of(level));
 }
 
-/// Returns a count of bytes in whole mebibytes, for the log.
-///
-/// @param bytes the count
-/// @return the mebibytes
-[[nodiscard]] uint64_t mebibytes(uint64_t bytes) noexcept {
-    return bytes / (uint64_t{1024} * 1024);
-}
-
 /// Throws the error of a frame the executor did not run: FullFrameRefusedError
 /// for a frame it refused before drawing anything, which no driver caused,
 /// else FullCardError, its text starting with the call that failed, which
@@ -451,12 +443,7 @@ void Runtime::FullPresentation::destroy_fog_mask() noexcept {
 }
 
 void Runtime::FullPresentation::destroy_world_target() noexcept {
-    executor.destroy_target(world_target);
-    world_target = {};
-    world_target_width = 0;
-    world_target_height = 0;
-    world_target_factor = 0;
-    world_target_bytes = 0;
+    supersampling::destroy_world_target(executor, *this);
 }
 
 void Runtime::drop_full_team_frames() {
@@ -746,80 +733,23 @@ void Runtime::ensure_full_world_target(
         supersampling::rounded_up(battlefield_width, supersampling::target_grain);
     const uint32_t size_height =
         supersampling::rounded_up(battlefield_height, supersampling::target_grain);
-    uint32_t fitted = policy::fit_supersample_factor(
+    const uint32_t fitted = policy::fit_supersample_factor(
         asked, size_width, size_height, full.supersample_budget, texture_limit
     );
-    // The samples a pixel a factor draws, as the log names them.
-    const auto samples = [](uint32_t factor) {
-        return std::to_string(factor) + "x" + std::to_string(factor);
-    };
-    const auto kept_at = [&](uint32_t factor) {
-        return full.world_target != card::TargetHandle{} && full.world_target_width == size_width &&
-               full.world_target_height == size_height && full.world_target_factor == factor;
-    };
-    // A factor the renderer or the memory guard refused at this size, and
-    // every factor above it, is not asked for again.
-    const auto refused_at = [&](uint32_t factor) {
-        return full.refused_world_factor != 0 && full.refused_world_width == size_width &&
-               full.refused_world_height == size_height && factor >= full.refused_world_factor;
-    };
-    const auto refuse = [&](uint32_t factor) {
-        full.refused_world_width = size_width;
-        full.refused_world_height = size_height;
-        full.refused_world_factor = factor;
-    };
-    // The anti-aliasing asked for, or the largest halving of it the
-    // renderer and the memory guard allow: a refusal costs a halving, never
-    // the tier.
-    while (fitted > 1 && !kept_at(fitted)) {
-        if (refused_at(fitted)) {
-            fitted /= 2;
-            continue;
+    const supersampling::WorldTargetGuard guard{
+        this,
+        [](void* context, uint32_t width, uint32_t height, uint32_t factor) {
+            return static_cast<Runtime*>(context)->accelerated_buffer_fits(
+                policy::supersample_target_pixels(width, height, factor) * bytes_per_texel
+            );
+        },
+        [](void*, const std::string& line) {
+            std::cout << graphics_log_prefix << line << '\n' << std::flush;
         }
-        const uint64_t bytes =
-            policy::supersample_target_pixels(size_width, size_height, fitted) * bytes_per_texel;
-        if (!accelerated_buffer_fits(bytes)) {
-            std::cout << graphics_log_prefix << "full tier: the world target of " << size_width
-                      << "x" << size_height << " at factor " << fitted
-                      << " would leave too little memory\n"
-                      << std::flush;
-            refuse(fitted);
-            fitted /= 2;
-            continue;
-        }
-        full.destroy_world_target();
-        const uint64_t bytes_before = full.executor.counts().texture_bytes;
-        full.world_target = full.executor.create_target(size_width, size_height, fitted, true);
-        if (full.world_target == card::TargetHandle{}) {
-            std::cout << graphics_log_prefix << "full tier: the world target of " << size_width
-                      << "x" << size_height << " at factor " << fitted << " could not be made ("
-                      << full.executor.error() << ")\n"
-                      << std::flush;
-            refuse(fitted);
-            fitted /= 2;
-            continue;
-        }
-        full.world_target_width = size_width;
-        full.world_target_height = size_height;
-        full.world_target_factor = fitted;
-        full.world_target_bytes = full.executor.counts().texture_bytes - bytes_before;
-        std::cout << graphics_log_prefix << "full tier: anti-aliasing " << samples(fitted) << " ("
-                  << fitted * fitted << " samples a pixel): the world target of " << size_width
-                  << "x" << size_height << " at factor " << fitted << " and its half hold "
-                  << mebibytes(full.world_target_bytes) << " MiB\n"
-                  << std::flush;
-    }
-    if (fitted == 1 && full.world_target != card::TargetHandle{})
-        full.destroy_world_target();
-    if (fitted < asked && (fitted != full.supersample || asked != full.supersample_asked))
-        std::cout << graphics_log_prefix << "full tier: anti-aliasing "
-                  << (fitted > 1 ? samples(fitted) : std::string("off"))
-                  << ": the Enhanced anti-aliasing row asks for " << samples(asked)
-                  << ", but the renderer's texture limit and the memory allow no larger world "
-                  << "target at " << size_width << "x" << size_height << '\n'
-                  << std::flush;
-    full.supersample = fitted;
-    full.supersample_asked = asked;
+    };
+    supersampling::ensure_world_target(
+        full.executor, full, asked, fitted, size_width, size_height, guard
+    );
 }
 
 void Runtime::ensure_full_executor() {

@@ -61,12 +61,17 @@ struct CardView {
     int32_t view_width{};  ///< the battlefield's width, from the left edge
     int32_t view_height{}; ///< the battlefield's height, from the top edge
     float zoom{1};         ///< its pixels to a map pixel
-    int32_t camera_x{};    ///< the map pixel at the battlefield's left edge
-    int32_t camera_y{};    ///< the map pixel at the battlefield's top edge
+    /// The samples along each axis of a pixel the Enhanced anti-aliasing row
+    /// asks the card to draw the battlefield with: 1 for none.
+    uint32_t supersample{1};
+    int32_t camera_x{}; ///< the map pixel at the battlefield's left edge
+    int32_t camera_y{}; ///< the map pixel at the battlefield's top edge
     /// The battlefield's picture where something else drew it, an opaque XRGB
     /// pixel for each of view_width by view_height: it is laid down as it is
     /// and the frame is not drawn.
     std::span<const uint32_t> drawn{};
+    /// The samples along each axis of a pixel `drawn` was reduced from.
+    uint32_t drawn_supersample{1};
 };
 
 /// Why the card drew no picture.
@@ -91,6 +96,9 @@ struct CardCounts {
     uint64_t meshes{};  ///< units, map models and shots
     uint64_t shadows{}; ///< shadows of models
     uint32_t shroud{};  ///< quads and tiles of the shroud
+    /// The samples along each axis of a pixel the battlefield was drawn
+    /// with and reduced from; 1 for a picture drawn straight.
+    uint32_t supersample{1};
 };
 
 /// Asks whether the machine has room for more pictures on the card.

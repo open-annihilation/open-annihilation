@@ -1104,6 +1104,55 @@ void test_corners_between_pixels() {
     }
 }
 
+/// A triangle that keeps its fractions fills the samples of a finer target
+/// whose centres it holds, not whole pixels of the target's size: along its
+/// slanted edge a pixel keeps some of its samples.
+void test_corners_between_pixels_fill_a_targets_samples() {
+    constexpr uint32_t side = 16;
+    constexpr uint32_t near = 2;
+    constexpr uint32_t far = 12;
+    for (const uint32_t factor : {2U, 4U}) {
+        Fixture fixture;
+        const card::TargetHandle target = fixture.make_target(side, side, factor);
+        card::CardFrame frame;
+        card::Batch clear;
+        clear.operation = card::Operation::clear;
+        clear.target = target;
+        clear.colour = {0.0F, 0.0F, 0.0F, 1.0F};
+        frame.batches.push_back(clear);
+        const card::Index first = next_index(frame);
+        const auto corner = [](uint32_t x, uint32_t y) {
+            return card::Vertex{static_cast<float>(x), static_cast<float>(y), {}, 0.0F, 0.0F};
+        };
+        append_triangle(frame, {corner(near, near), corner(far, near), corner(near, far)});
+        draw_since(frame, first, {}, card::Blend::none, target).keeps_fractions = true;
+        OA_CHECK(card::check_frame(frame).empty());
+        OA_CHECK(fixture.executor.execute(frame, nullptr));
+        const Image shown = fixture.canvas.read_target(fixture.executor.target_texture(target));
+        OA_CHECK(shown.width == side * factor && shown.height == side * factor);
+        if (shown.width != side * factor || shown.height != side * factor)
+            continue;
+        // A sample is filled where its centre lies inside: on or past the
+        // two straight edges and short of the slanted one.
+        std::size_t wrong = 0;
+        std::size_t split = 0;
+        for (uint32_t y = 0; y < shown.height; ++y)
+            for (uint32_t x = 0; x < shown.width; ++x) {
+                const bool inside =
+                    x >= near * factor && y >= near * factor && x + y + 1 < (near + far) * factor;
+                const Pixel wanted = inside ? Pixel{255, 255, 255, 255} : Pixel{0, 0, 0, 255};
+                wrong += shown.at(x, y) != wanted ? 1 : 0;
+                // The first sample of a pixel the slanted edge cuts.
+                split += inside && x % factor == 0 && y % factor == 0 &&
+                                 x + y + 2 * factor - 1 >= (near + far) * factor
+                             ? 1
+                             : 0;
+            }
+        OA_CHECK(wrong == 0);
+        OA_CHECK(split == far - near);
+    }
+}
+
 /// Opaque draws, textured and not, quads and a triangle with a colour
 /// gradient: the read-back equals the reference.
 void test_opaque_draws_are_exact() {
@@ -2536,6 +2585,7 @@ int main() {
     }
     test_opaque_draws_are_exact();
     test_corners_between_pixels();
+    test_corners_between_pixels_fill_a_targets_samples();
     test_blended_draws_match_the_reference();
     test_scissor_limits_the_pixels();
     test_render_targets_resolve_with_a_downscale();
