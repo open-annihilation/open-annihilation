@@ -1823,6 +1823,54 @@ void check_shader_packages() {
     fs::remove_all(scratch);
 }
 
+/// A pack that holds a map's sun and nothing else lights that map, and
+/// gives none once the player turns it off.
+void check_a_pack_of_suns_alone() {
+    namespace fs = std::filesystem;
+    const LiveClaimsGuard guard;
+    const fs::path scratch = oa::test::make_scratch_directory("oa-suns-alone-");
+
+    struct ScratchGuard {
+        fs::path path;
+
+        ~ScratchGuard() {
+            std::error_code ignored;
+            fs::remove_all(path, ignored);
+            bind_drawing_replacements(nullptr);
+        }
+    } scratch_guard{scratch};
+
+    write_bytes(
+        scratch / "dawn" / "oagfx.yaml",
+        "oagfx: 1\nid: dawn\nname: Dawn\nversion: \"1.0\"\nauthor:\n"
+        "  name: The Open Annihilation Authors\nlicence: Original work.\n"
+        "suns:\n  - map: \"maps/dry.tnt\"\n    direction: [192, 224, 160]\n"
+    );
+    oa::present::renderer::Capabilities full;
+    full.programmable_materials = true;
+    full.uses_card = true;
+    set_live_claims(full);
+    std::vector<std::string> notes;
+    const auto lookup = load_installed_replacements(scratch, "totala", &notes);
+    OA_CHECK(notes.empty());
+    OA_CHECK(lookup != nullptr);
+    bind_drawing_replacements(lookup.get(), "dry");
+    const materials::MapLight light = materials::draw_light();
+    OA_CHECK(light.enabled);
+    OA_CHECK(light.sun_x == 192 && light.sun_y == 224 && light.sun_z == 160);
+    // Every face keeps the game's own picture.
+    OA_CHECK(bound_drawing_replacements() == nullptr);
+
+    const std::vector<std::string> off{"dawn"};
+    OA_CHECK(load_installed_replacements(scratch, "totala", nullptr, {}, {}, off) == nullptr);
+    // A picture that reads the models alone has none to read.
+    oa::present::renderer::Capabilities processor;
+    processor.replacement_models = true;
+    OA_CHECK(
+        load_installed_replacements(processor, scratch, "totala", nullptr, {}, {}, {}) == nullptr
+    );
+}
+
 /// The played map's sun is the one the card bakes with. Another map, an empty
 /// name, or no lookup leaves the sun off.
 void check_the_played_map_sun() {
@@ -1897,5 +1945,6 @@ int main() {
     check_the_installed_packs();
     check_shader_packages();
     check_the_played_map_sun();
+    check_a_pack_of_suns_alone();
     return oa::test::check_exit_status();
 }

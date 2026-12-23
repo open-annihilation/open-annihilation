@@ -512,7 +512,7 @@ std::unique_ptr<materials::Lookup> load_installed_replacements(
         materials::PackParts::all,
         installed_byte_cap
     );
-    if (!lookup || !lookup->has_replacements())
+    if (!lookup || !(lookup->has_replacements() || lookup->has_suns()))
         return nullptr;
     return lookup;
 }

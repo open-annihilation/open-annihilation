@@ -368,6 +368,9 @@ Each component of `direction` is a whole number from `0` to `255` with
 overhead, `[255, 128, 128]` is a low side sun, and `[192, 224, 160]` is a
 high angled sun.
 
+A pack may hold suns and nothing else. It then needs no `assets`, and every
+unit, building and feature keeps the game's own picture.
+
 Real-time sun shadows from a pack's `suns` entry are on by default in
 Full 3D on machines above the low-memory floor, and are
 controlled by `open-annihilation.sun-shadows` (`1` or `0`) in the

@@ -48,17 +48,12 @@ inline constexpr int sun_shadow_check_height = 480;
 inline constexpr int sun_shadow_timed_width = 1920;
 inline constexpr int sun_shadow_timed_height = 1080;
 
-/// Writes a pack that stores one sun for `map`. `map` is the key the
-/// lookup matches, already in the stored form.
+/// Writes a pack that stores one sun for `map`, and nothing else. `map` is
+/// the key the lookup matches, already in the stored form.
 inline bool sun_shadow_write_pack(const std::filesystem::path& folder, std::string_view map) {
     std::error_code failed;
     std::filesystem::create_directories(folder, failed);
     if (failed)
-        return false;
-    std::ofstream texture(folder / "sun.rgba", std::ios::binary);
-    const uint8_t* white = oa::present::gpu_world::sun_shadow_white_texels();
-    texture.write(reinterpret_cast<const char*>(white), 4);
-    if (!texture)
         return false;
     std::ofstream manifest(folder / "oagfx.yaml", std::ios::binary);
     manifest << "oagfx: 1\n"
@@ -69,13 +64,6 @@ inline bool sun_shadow_write_pack(const std::filesystem::path& folder, std::stri
                 "  name: The Open Annihilation Authors\n"
                 "licence: Original work.\n"
                 "supportedGames: [totala, kingdoms]\n"
-                "assets:\n"
-                "  - original: sun-mark\n"
-                "    file: sun.rgba\n"
-                "    role: texture\n"
-                "    format: rgba8\n"
-                "    width: 1\n"
-                "    height: 1\n"
                 "suns:\n"
                 "  - map: \""
              << map

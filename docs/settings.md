@@ -813,7 +813,8 @@ How units, wrecks and their shadows are drawn.
   the map's sun at their own size onto the ground and across each other. A
   shadowed surface keeps about half its brightness. The preferences key is
   `open-annihilation.sun-shadows`, 1 or 0. The Graphics page does not list
-  it yet. With no sun stored for the map the frame is unchanged. It changes
+  it yet. The sun comes from a graphics pack, which may hold nothing else.
+  With no sun stored for the map the frame is unchanged. It changes
   only what your screen shows, never the game, and takes effect at once.
 
 ### Effects

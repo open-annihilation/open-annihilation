@@ -30,7 +30,6 @@ int Runtime::check_turned_frame() {
     require(SDL_InitSubSystem(SDL_INIT_VIDEO), "could not initialize windowless video");
     auto settings = engine_settings();
     settings.allow_full_3d = true;
-    settings.sun_shadows = false;
     settings.set_renderer(oa::ui::engine_settings::Renderer::full_3d);
     apply_engine_settings(settings);
     load(Screen::main_menu);

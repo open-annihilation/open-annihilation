@@ -515,6 +515,12 @@ class Lookup {
         return !textures_.empty() || !models_.empty() || !effects_.empty() || !shaders_.empty();
     }
 
+    /// Checks whether the lookup holds the sun of any map, which lights a
+    /// card's picture with or without a replacement beside it.
+    ///
+    /// @return true when a sun is installed
+    [[nodiscard]] bool has_suns() const noexcept { return !suns_.empty(); }
+
     /// The picture to draw for an original texture.
     ///
     /// When an enhanced texture matches `name`, `frame` and `team`, the

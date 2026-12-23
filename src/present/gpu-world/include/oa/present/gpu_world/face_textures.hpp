@@ -178,7 +178,8 @@ card_face_picture(std::string_view name, bool team, uint16_t animated_frame);
 /// whose id `off` names is taken off the list before the lookup is made: it
 /// is not read and adds no note, so a pack of lower priority that replaces
 /// the same name shows. A carried pack is never taken off. A lookup that
-/// holds no picture, model, whole-picture effect or unit shader returns null.
+/// holds no picture, model, whole-picture effect, unit shader or map's sun
+/// returns null.
 ///
 /// @param graphics the player's Graphics folder
 /// @param playing_id the base game being played
