@@ -344,28 +344,16 @@ bool plays_on(const Setup& state) noexcept {
     return state.game.finish_clock < 0 || state.play_past_end;
 }
 
-/// Poses the units in the opening view, as the pictures shown before the first
-/// tick do.
-///
-/// Drawing a unit turns its pieces to their angles, and an aim at the unit reads
-/// the piece it aims at. Without this, shots in the first two ticks aim at the
-/// model as it is stored. A match without pictures keeps its stored models.
-static void pose_opening_view(Setup& state) {
-    state.hooks.list_units(state.hooks.context);
-    ui::hud::visit_drawn_units(
-        state.game, state.slots, state.hot, &state, [](void* context, const KingdomsUnit& unit) {
-            (void)present::model::prepare_unit_models(match(context).scene, unit);
-        }
-    );
-}
-
 std::size_t advance_match(Setup& state, std::size_t count, tick::ReplayOutput output) {
     const tick::TickRecords records{&state.env, &state.walk, &state.queue, &state.sight};
     auto& game = state.game;
     std::size_t done = 0;
-    if (count && state.sampled == 0 && state.load_failure.empty() &&
-        output == tick::ReplayOutput::desktop)
-        pose_opening_view(state);
+    // The opening view is drawn before the first tick, so the first shots aim at
+    // units posed as it shows them.
+    if (count && state.sampled == 0 && state.load_failure.empty()) {
+        state.hooks.list_units(state.hooks.context);
+        pose_viewed_units(state);
+    }
     while (done < count && state.load_failure.empty() && state.order_problem.empty() &&
            plays_on(state)) {
         // A scripted match does not return to the menu, so a live session is

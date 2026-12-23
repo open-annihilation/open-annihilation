@@ -257,12 +257,11 @@ void display_unit(Setup& active, const KingdomsUnit& unit) {
 }
 
 void pose_viewed_units(Setup& active) {
-    const auto& game = active.game;
-    for (int32_t i = 0; i < game.hot_index; ++i) {
-        const auto& unit = active.slots.at(active.hot.at(static_cast<std::size_t>(i)));
-        if ((unit.flags & OA_KINGDOMS_UNIT_ALIVE) && unit.script)
-            (void)present::model::prepare_unit_models(active.scene, unit);
-    }
+    ui::hud::visit_drawn_units(
+        active.game, active.slots, active.hot, &active, [](void* owner, const KingdomsUnit& unit) {
+            (void)present::model::prepare_unit_models(match(owner).scene, unit);
+        }
+    );
 }
 
 void refresh_unit_panel(void* owner) {

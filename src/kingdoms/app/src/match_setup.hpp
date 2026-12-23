@@ -2171,8 +2171,9 @@ void display_unit(Setup& active, const KingdomsUnit& unit);
 
 /// Turns the models of the units in the view to their present pose, as drawing
 /// them does. A shot aims at its target's pieces as they last were in a
-/// picture, so a battle that shows none poses them here at the end of each
-/// frame and plays out as a shown one.
+/// picture. Every battle poses its opening view here before the first tick, and
+/// one that shows no pictures poses them again at the end of each frame, so it
+/// plays out as a shown one.
 void pose_viewed_units(Setup& active);
 
 /// Updates the panel with the number of selected units and the last selected slot.

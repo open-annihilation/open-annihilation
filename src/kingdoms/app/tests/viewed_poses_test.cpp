@@ -27,10 +27,13 @@ constexpr int32_t one = 1 << 16;
 constexpr int32_t reach = 100 * one;
 constexpr uint16_t quarter_turn = 0x4000;
 constexpr oa_ref32 node_key = 1, vertex_key = 2;
+/// The drawn rows start 32 above the view, so these reach four rows into it.
+constexpr int32_t drawn_rows = 36;
 
-enum : size_t { viewed, out_of_view, dead, without_script, unit_count };
+/// Slot 0 is no unit.
+enum : size_t { none, viewed, out_of_view, below_view, dead, without_script, unit_count };
 
-/// Four units turned a quarter since their one-point models were last posed.
+/// Five units turned a quarter since their one-point models were last posed.
 struct Models {
     std::array<model::ModelState, unit_count> states{};
     KingdomsModelNode node{};
@@ -50,12 +53,14 @@ void test_units_in_view_are_posed() {
     models.node.vertex_count = 1;
     models.node.vertices = vertex_key;
     match.slots.resize(unit_count);
-    for (size_t i = 0; i < unit_count; ++i) {
+    match.game.sort_rows = drawn_rows;
+    for (size_t i = viewed; i < unit_count; ++i) {
         auto& unit = match.slots[i];
         unit.flags = i == dead ? 0u : OA_KINGDOMS_UNIT_ALIVE;
         unit.script = i == without_script ? 0u : 1u;
         unit.script_machine = static_cast<oa_ref32>(i + 1);
         unit.heading = quarter_turn;
+        unit.pos_z = i == below_view ? reach : 0;
         auto& shown = models.states.at(i);
         shown.reference = unit.script_machine;
         shown.object.root_piece = shown.reference + sizeof(KingdomsModelObject);
@@ -66,7 +71,7 @@ void test_units_in_view_are_posed() {
         shown.points[vertex_key] = std::make_unique<KingdomsPoint[]>(1);
         shown.points[vertex_key][0] = models.ahead;
     }
-    match.hot = {viewed, dead, without_script};
+    match.hot = {viewed, below_view, dead, without_script};
     match.game.hot_index = static_cast<int32_t>(match.hot.size());
     match.scene.context = &models;
     match.scene.model = [](void* owner, oa_ref32 ref) -> model::SceneModel {
@@ -88,7 +93,7 @@ void test_units_in_view_are_posed() {
     const auto& turned = models.point(viewed);
     OA_CHECK(std::abs(std::abs(turned.x) - reach) < one);
     OA_CHECK(std::abs(turned.z) < one);
-    for (const size_t still : {out_of_view, dead, without_script}) {
+    for (const size_t still : {out_of_view, below_view, dead, without_script}) {
         OA_CHECK(models.point(still).x == 0);
         OA_CHECK(models.point(still).z == reach);
     }
