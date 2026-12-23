@@ -906,6 +906,58 @@ void check_settings_steps() {
     OA_CHECK(plain.settings_dialog() == nullptr);
 }
 
+/// A game's own pages follow the registered ones, its facts reach the dialog,
+/// and Edit keys opens its own page of keys where it has one.
+void check_game_settings_pages() {
+    static std::vector<settings::RegisteredPage> own;
+    static bool page_opens;
+    own.assign(1, {});
+    own.front().id = "games";
+    own.front().title = "Games";
+    page_opens = false;
+
+    World world;
+    world.place = GamePlace::main_menu;
+    world.facts.kingdoms_key_bindings = true;
+    world.facts.game_controls = true;
+    world.facts.offered_renderers = {settings::Renderer::software, settings::Renderer::full_3d};
+    GameSurface game = whole_game(world);
+    game.registered_pages = [](void*) { return std::span<const settings::RegisteredPage>(own); };
+    game.open_key_bindings = [](void* context) {
+        world_of(context).note("open_key_bindings");
+        return page_opens;
+    };
+    OaLayer layer(game, whole_engine(world));
+    const settings::Dialog& dialog = layer.make_settings_dialog(settings::DialogKind::engine);
+    OA_CHECK(dialog.registered_pages.size() == 1 && dialog.registered_pages.front().id == "games");
+    OA_CHECK(dialog.kingdoms_key_bindings && dialog.game_controls);
+    OA_CHECK(dialog.offered_renderers == world.facts.offered_renderers);
+    layer.push_settings(false);
+
+    // A page that does not open leaves Settings as it was.
+    world.calls.clear();
+    OA_CHECK(!layer.take_settings_action(settings::DialogAction::edit_keys));
+    OA_CHECK(world.calls == std::vector<std::string>{"open_key_bindings"});
+    OA_CHECK(layer.settings_dialog() != nullptr);
+    // One that opens takes its place, and nothing moved is kept.
+    page_opens = true;
+    OA_CHECK(layer.take_settings_action(settings::DialogAction::edit_keys));
+    OA_CHECK(layer.settings_dialog() == nullptr);
+    OA_CHECK(world.count("put_back_settings") == 1 && world.count("keep_settings") == 0);
+
+    // A game without them has no page of its own, every renderer, and the
+    // engine's key editor.
+    World small;
+    small.place = GamePlace::main_menu;
+    OaLayer plain(whole_game(small), whole_engine(small));
+    const settings::Dialog& usual = plain.make_settings_dialog(settings::DialogKind::engine);
+    OA_CHECK(usual.registered_pages.empty() && !usual.kingdoms_key_bindings);
+    OA_CHECK(usual.offered_renderers != world.facts.offered_renderers);
+    small.calls.clear();
+    OA_CHECK(!plain.take_settings_action(settings::DialogAction::edit_keys));
+    OA_CHECK(small.calls == std::vector<std::string>{"take_settings_request"});
+}
+
 /// What holds a row of Settings is the engine's part with the game's over it.
 void check_settings_locks() {
     SettingsFacts facts;
@@ -1049,6 +1101,27 @@ void check_match_button() {
     const LayerDrawing drawn = kit_button.match_button_drawing(settings::ButtonLook::idle, false);
     OA_CHECK(drawn.picture.width == 120 && drawn.picture.height == 30);
     OA_CHECK(std::count(drawn.opacity.begin(), drawn.opacity.end(), uint8_t{255}) > 1000);
+
+    // A square place holds the Settings icon alone, brighter while the
+    // game's own keys rest on it.
+    world.button = {20, 200, 48, 48};
+    OaLayer icon_button(faceless, whole_engine(world));
+    const LayerDrawing icon = icon_button.match_button_drawing(settings::ButtonLook::idle, false);
+    OA_CHECK(icon.picture.width == 48 && icon.picture.height == 48);
+    OA_CHECK(std::count(icon.opacity.begin(), icon.opacity.end(), uint8_t{0}) > 0);
+    const auto shown = [&icon_button, &world] {
+        artless::Surface frame;
+        frame.width = static_cast<uint32_t>(world.laid_out.width);
+        frame.height = static_cast<uint32_t>(world.laid_out.height);
+        frame.rgb.assign(std::size_t{3} * frame.width * frame.height, 0);
+        icon_button.compose_match(frame);
+        return frame.rgb;
+    };
+    const auto resting = shown();
+    icon_button.focus_match_button(true);
+    OA_CHECK(shown() != resting);
+    icon_button.focus_match_button(false);
+    OA_CHECK(shown() == resting);
 
     // A menu without room for a button, or that does not show, has none.
     world.button = {};
@@ -1240,6 +1313,14 @@ void check_input() {
     OA_CHECK(plain.keys.empty());
     std::ignore = bare.take_input(pressed(SDLK_ESCAPE));
     OA_CHECK(plain.keys == std::vector<kit::Key>{kit::Key::escape});
+    // Without the player's layout the kit's own keys reach the screen.
+    plain.keys.clear();
+    std::ignore = bare.take_input(pressed(SDLK_TAB));
+    std::ignore = bare.take_input(pressed(SDLK_TAB, SDL_KMOD_LSHIFT));
+    std::ignore = bare.take_input(pressed(SDLK_RETURN));
+    OA_CHECK(
+        (plain.keys == std::vector<kit::Key>{kit::Key::tab, kit::Key::back_tab, kit::Key::enter})
+    );
 }
 
 /// Each tick forgets the room, then keeps the setup's, the game's and the
@@ -1794,6 +1875,38 @@ void check_shared_library() {
     World other;
     other.base_game = "tak-30bb";
     open_one(other, "Total Annihilation", false);
+
+    // Over a match's menu a game has Games alone, unless its host opens
+    // every tab there; the Library goes with the menu in both.
+    const auto open_in_match = [](bool every_tab) {
+        World world;
+        enter_match(world);
+        world.menu_shown = true;
+        LibraryHost host;
+        host.match_tabs = every_tab;
+        EngineServices engine = whole_engine(world);
+        engine.library_host = &host;
+        OaLayer layer(whole_game(world), engine);
+        open_library(&host, oa::ui::library::Tab::languages);
+        OA_CHECK((layer.find(library_screen_name) != nullptr) == every_tab);
+        open_library(&host, oa::ui::library::Tab::games);
+        OA_CHECK(layer.find(library_screen_name) != nullptr);
+        OA_CHECK(host.model.inputs.in_match);
+        OA_CHECK(host.model.inputs.games.only_section == !every_tab);
+        layer.tick();
+        OA_CHECK(layer.find(library_screen_name) != nullptr);
+        // Settings links to the Library only where every tab opens.
+        OA_CHECK(
+            layer.make_settings_dialog(settings::DialogKind::engine).library_link == every_tab
+        );
+        layer.drop_settings_dialog();
+        world.menu_shown = false;
+        layer.tick();
+        OA_CHECK(layer.find(library_screen_name) == nullptr);
+        layer.destroy_textures();
+    };
+    open_in_match(false);
+    open_in_match(true);
 }
 
 } // namespace
@@ -1809,6 +1922,7 @@ int main() {
     check_front_button_picture();
     check_front_buttons_scaled();
     check_settings_steps();
+    check_game_settings_pages();
     check_settings_locks();
     check_match_settings();
     check_match_button();

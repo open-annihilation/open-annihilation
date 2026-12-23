@@ -34,6 +34,7 @@
 #include "oa/app/view_rules.hpp"
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/formats/fnt.hpp"
+#include "oa/platform/log_files.hpp"
 #include "oa/ui/display_layout.hpp"
 #include "oa/ui/engine_settings.hpp"
 #include "oa/ui/engine_settings/dialog.hpp"
@@ -801,6 +802,9 @@ EngineServices Runtime::engine_services() {
         runtime_of(context).fill_mod_options(facts);
     };
     // The interface's fonts, the Library and the game switch.
+    engine.note_timing = [](void*, std::string_view phase, uint32_t began_ms) {
+        oa::platform::log_files::note_timing_span(phase, began_ms);
+    };
     engine.follow_language_fonts = [](void* context,
                                       oa::platform::text_font::FontStack* stack,
                                       std::optional<uint64_t>& generation) {

@@ -1,0 +1,1374 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Open Annihilation's screens over Kingdoms (runtime_game_surface.hpp): the
+// two records the OA layer reaches this game through, the hosts of the
+// settings' servers and of the Library, and what the screens ask back.
+
+#include "runtime_calls.hpp"
+#include "runtime_camera.hpp"
+#include "tour_screen.hpp"
+
+#include "oa/app/shell/user_folder.hpp"
+#include "oa/app/shell/game_surface.hpp"
+#include "oa/app/shell/game_window.hpp"
+#include "oa/app/shell/graphics_packs.hpp"
+#include "oa/app/shell/settings_services.hpp"
+#include "oa/data/languages/interface_text.hpp"
+#include "oa/kingdoms/present/palette.hpp"
+#include "oa/platform/log_files.hpp"
+#include "oa/ui/oa_layer.hpp"
+#include "oa/ui/oa_layer/library_screen.hpp"
+#include "oa/ui/settings/pages.hpp"
+
+#include <SDL3/SDL.h>
+
+#include <cmath>
+
+namespace oa::kingdoms::app {
+
+namespace {
+
+namespace graphics = oa::ui::engine_settings;
+namespace kit = oa::ui::kit;
+namespace layout = oa::ui::display_layout;
+namespace library = oa::ui::library;
+namespace oa_layer = oa::ui::oa_layer;
+using oa::app::GamePlace;
+using oa::app::ScreenInput;
+using oa::app::ScreenInputKind;
+using oa::app::SettingsStep;
+using oa::data::languages::interface_text;
+using oa_layer::LayerAnswer;
+using Action = game_switch::Action;
+
+/// The layer's name of the Settings screen.
+constexpr std::string_view settings_screen_name = "settings";
+
+/// The run's names of the screens it reports.
+constexpr const char* library_id = "oa_library";
+constexpr const char* iron_plague_id = "oa_box_iron_plague_missing";
+constexpr const char* tour_id = "oa_first_run";
+
+/// Copies a frame into the picture the layer draws on.
+///
+/// @param frame the frame
+/// @return the picture, of the frame's size
+kit::artless::Surface picture_of(const Frame& frame) {
+    kit::artless::Surface picture;
+    picture.width = static_cast<uint32_t>(frame.width());
+    picture.height = static_cast<uint32_t>(frame.height());
+    picture.rgb.resize(std::size_t{3} * picture.width * picture.height);
+    auto* target = picture.rgb.data();
+    for (int32_t y = 0; y < frame.height(); ++y) {
+        const auto* row = frame.pixels() + static_cast<std::ptrdiff_t>(y) * frame.stride();
+        for (int32_t x = 0; x < frame.width(); ++x)
+            for (const int shift : {10, 5, 0}) {
+                const int five = (row[x] >> shift) & 31;
+                *target++ = static_cast<uint8_t>((five << 3) | (five >> 2));
+            }
+    }
+    return picture;
+}
+
+/// Writes what the layer drew back into a frame. A pixel it left alone keeps
+/// its own sample.
+///
+/// @param before the picture before the layer drew
+/// @param drawn the picture after
+/// @param[in,out] frame the frame
+void take_picture(
+    const kit::artless::Surface& before, const kit::artless::Surface& drawn, Frame& frame
+) {
+    std::size_t at = 0;
+    for (int32_t y = 0; y < frame.height(); ++y) {
+        auto* row = frame.pixels() + static_cast<std::ptrdiff_t>(y) * frame.stride();
+        for (int32_t x = 0; x < frame.width(); ++x, at += 3) {
+            const auto* now = drawn.rgb.data() + at;
+            if (!std::equal(now, now + 3, before.rgb.data() + at))
+                row[x] = present::palette::pack_opaque(now[0], now[1], now[2]);
+        }
+    }
+}
+
+/// Names a package's folder in the Uninstall question.
+///
+/// @param installed the installed package
+/// @return the folder and its parent, as Mods/ridge; the folder alone when it
+///     has no parent; the package key when it has no folder
+std::string package_folder_label(const library::Installed& installed) {
+    const std::string name = oa::platform::path_to_utf8(installed.folder.filename());
+    const std::string parent =
+        oa::platform::path_to_utf8(installed.folder.parent_path().filename());
+    if (name.empty())
+        return installed.key;
+    return parent.empty() ? name : parent + "/" + name;
+}
+
+} // namespace
+
+struct OaScreens::Parts {
+    /// A notice or a question of Kingdoms' own on the layer.
+    struct Box {
+        const oa_layer::LayerScreen* screen{}; ///< the screen
+        const char* id{};                      ///< its name in the run's report
+    };
+
+    /// What the picture under the layer was last drawn for.
+    struct Look {
+        const oa_layer::LayerScreen* top{};
+        uint64_t revision{};
+        GamePlace place{};
+        bool modal{};
+        bool over_frame{};
+        bool operator==(const Look&) const = default;
+    };
+
+    Runtime& runtime;
+    MenuMarks& marks;
+    settings::GameDetails& details;
+    graphics::EngineSettings current{}; ///< the settings in effect
+    bool kept{};                        ///< OK kept settings in this run
+    /// The game's options as Settings opened, which Cancel puts back.
+    std::optional<platform::Options> opened_options{};
+    /// The stored choice of the performance statistics. The console can show
+    /// or hide them for the run alone, and Settings opens with what shows.
+    bool stored_stats{};
+    /// The preferences the layer keeps its windows' places in, and what of
+    /// them the file is known to hold.
+    prefs::Values preferences{};
+    prefs::Values stored_preferences{};
+    settings::KingdomsPages pages{};
+    oa_layer::LibraryHost library_host{};
+    layout::MatchLayout match_layout{};
+    kit::Viewport laid_out_for{};
+    bool laid_out_scaled{};
+    std::optional<oa::app::SettingsServices> servers{};
+    std::vector<Box> boxes{};
+    const TourScreen* tour{}; ///< the open welcome tour
+    TourAnswer tour_answer{};
+    std::optional<Look> look{};
+    bool over_panel{}; ///< Settings opened over a panel of the front end
+    bool switching{};
+    bool touch{};  ///< a finger has touched the screen
+    bool pad{};    ///< a gamepad has sent input
+    bool finger{}; ///< the pointer is a finger now
+    bool wants_text{};
+    std::unique_ptr<oa_layer::OaLayer> layer{};
+
+    Parts(Runtime& run, MenuMarks& buttons, settings::GameDetails& installed);
+    ~Parts();
+    Parts(const Parts&) = delete;
+    Parts& operator=(const Parts&) = delete;
+
+    /// Returns the parts of a record's context.
+    static Parts& of(void* context) { return *static_cast<Parts*>(context); }
+
+    /// Returns the settings' servers of a record's context.
+    static oa::app::SettingsServices& servers_of(void* context) { return *of(context).servers; }
+
+    // -- Where the player is
+    [[nodiscard]] bool previewing() const;
+    [[nodiscard]] GamePlace place() const;
+
+    [[nodiscard]] bool in_match() const { return place() == GamePlace::match; }
+
+    [[nodiscard]] bool game_menu_shown() const;
+    [[nodiscard]] bool main_marks_shown() const;
+    bool pause();
+
+    // -- Places in the window
+    bool lay_out(layout::MatchLayout& laid) const;
+    const layout::MatchLayout* laid_out();
+    [[nodiscard]] layout::Rect on_canvas(const kit::Rect& frame_rect) const;
+    [[nodiscard]] double frame_scale() const;
+    [[nodiscard]] ScreenInput input_of(const MenuEvent& event) const;
+
+    // -- Settings
+    void read_settings();
+    void apply_rows(
+        const graphics::EngineSettings& before,
+        const graphics::EngineSettings& chosen,
+        SettingsStep step
+    );
+    void write_preferences();
+    void close_settings();
+    bool open_settings();
+
+    // -- The Library
+    void read_library();
+    LayerAnswer perform(const library::ScreenResult& result);
+    void ask_uninstall(const library::EntryId& entry);
+    void uninstall(const library::EntryId& entry);
+
+    // -- Notices and questions
+    void show(kit::Question asked, const char* id, std::function<void(int32_t)> answered);
+
+    void show_failure(kit::Question told) { show(std::move(told), library_id, {}); }
+
+    void ask_switch();
+    [[nodiscard]] const char* box_id(const oa_layer::LayerScreen* screen) const;
+
+    // -- What the screens ask of the game
+    void act(Action action);
+    void follow_requests();
+    oa::app::FolderOpening open_folder(const std::filesystem::path& folder) const;
+    void show_player_folder(const char* name) const;
+    void choose_folder(game_switch::GameShown game);
+    void mark_focus();
+
+    [[nodiscard]] oa::app::GameSurface game_surface();
+    [[nodiscard]] oa::app::EngineServices engine_services();
+    [[nodiscard]] oa::app::SettingsHost settings_host();
+    void host_library();
+};
+
+// ---------------------------------------------------------------------------------------------
+// Where the player is
+
+bool OaScreens::Parts::previewing() const {
+    return runtime.covered_menu && marks.in_battle() && !runtime.in_setup &&
+           !runtime.in_multiplayer;
+}
+
+GamePlace OaScreens::Parts::place() const {
+    if (runtime.showing_battle || runtime.paused || previewing())
+        return GamePlace::match;
+    if (over_panel)
+        return GamePlace::main_menu;
+    const bool uncovered = marks.menu().kingdoms_main_menu && main_buttons_visible(runtime) &&
+                           !runtime.options_dialog && !runtime.match && !runtime.story &&
+                           runtime.destination == menu::Destination::none;
+    return uncovered ? GamePlace::main_menu : GamePlace::front_end;
+}
+
+bool OaScreens::Parts::game_menu_shown() const {
+    if (runtime.showing_battle)
+        return runtime.battle && battle_menu_open(*runtime.battle);
+    // Leaving the battle is a question of its own, not a menu of it.
+    if (runtime.paused)
+        return runtime.playback_menu ||
+               (runtime.launch != nullptr && runtime.launch->live_menus && marks.in_battle());
+    return previewing();
+}
+
+bool OaScreens::Parts::main_marks_shown() const {
+    return place() == GamePlace::main_menu && !over_panel;
+}
+
+bool OaScreens::Parts::pause() {
+    if (!runtime.showing_battle || !runtime.battle)
+        return false;
+    if (!battle_menu_open(*runtime.battle)) {
+        // The command every way to the menu gives, whatever key opens it.
+        MenuEvent open;
+        open.kind = MenuEvent::Kind::battle_menu;
+        open.x = runtime.battle_x;
+        open.y = runtime.battle_y;
+        (void)take_menu_input(runtime, open);
+    }
+    return game_menu_shown();
+}
+
+// ---------------------------------------------------------------------------------------------
+// Places in the window
+
+bool OaScreens::Parts::lay_out(layout::MatchLayout& laid) const {
+    kit::Viewport canvas;
+    if (runtime.window) {
+        canvas = runtime.window->canvas();
+    } else {
+        const auto& frame = runtime.showing_battle ? runtime.frame : runtime.composed;
+        canvas.width = frame ? frame->width() : runtime.screen.width;
+        canvas.height = frame ? frame->height() : runtime.screen.height;
+    }
+    if (canvas.width <= 0 || canvas.height <= 0)
+        return false;
+    laid = layout::make_match_layout(
+        canvas.width, canvas.height, current.hud_scaling ? layout::kMaxChromeScale : 1.0
+    );
+    // Kingdoms' panels stand inside its own frame, so no column is kept clear.
+    laid.left = 0;
+    laid.px_per_point = canvas.density;
+    if (touch)
+        laid.safe = {canvas.safe.left, canvas.safe.top, canvas.safe.right, canvas.safe.bottom};
+    return true;
+}
+
+const layout::MatchLayout* OaScreens::Parts::laid_out() {
+    return in_match() && lay_out(match_layout) ? &match_layout : nullptr;
+}
+
+double OaScreens::Parts::frame_scale() const {
+    if (!runtime.window)
+        return 1.0;
+    const auto shown = runtime.window->presented();
+    return shown.frame_width > 0 ? static_cast<double>(shown.width) / shown.frame_width : 1.0;
+}
+
+layout::Rect OaScreens::Parts::on_canvas(const kit::Rect& frame_rect) const {
+    if (frame_rect.width <= 0 || frame_rect.height <= 0)
+        return {};
+    if (!runtime.window)
+        return {frame_rect.x, frame_rect.y, frame_rect.width, frame_rect.height};
+    const auto shown = runtime.window->presented();
+    const double scale = frame_scale();
+    const auto pixels = [scale](double length) {
+        return static_cast<int32_t>(std::lround(length * scale));
+    };
+    return {
+        static_cast<int32_t>(std::lround(shown.x)) + pixels(frame_rect.x),
+        static_cast<int32_t>(std::lround(shown.y)) + pixels(frame_rect.y),
+        pixels(frame_rect.width),
+        pixels(frame_rect.height)
+    };
+}
+
+ScreenInput OaScreens::Parts::input_of(const MenuEvent& event) const {
+    ScreenInput input;
+    switch (event.kind) {
+    case MenuEvent::Kind::key:
+        input.kind = ScreenInputKind::key_down;
+        break;
+    case MenuEvent::Kind::key_up:
+        input.kind = ScreenInputKind::key_up;
+        break;
+    case MenuEvent::Kind::text:
+        input.kind = ScreenInputKind::text;
+        input.text = event.text.c_str();
+        break;
+    case MenuEvent::Kind::wheel:
+        input.kind = ScreenInputKind::wheel;
+        input.wheel_y = event.notches;
+        break;
+    case MenuEvent::Kind::press:
+        input.kind = ScreenInputKind::pointer_down;
+        break;
+    case MenuEvent::Kind::release:
+        input.kind = ScreenInputKind::pointer_up;
+        break;
+    default:
+        input.kind = ScreenInputKind::pointer_move;
+        break;
+    }
+    input.key = static_cast<uint32_t>(event.key);
+    input.modifiers = static_cast<uint16_t>(
+        (event.shift ? SDL_KMOD_LSHIFT : 0) | (event.primary ? SDL_KMOD_LCTRL : 0) |
+        (event.system ? SDL_KMOD_LALT : 0)
+    );
+    if (event.kind == MenuEvent::Kind::press || event.kind == MenuEvent::Kind::release)
+        input.button = static_cast<uint8_t>(
+            event.right    ? SDL_BUTTON_RIGHT
+            : event.middle ? SDL_BUTTON_MIDDLE
+                           : SDL_BUTTON_LEFT
+        );
+    input.clicks = event.double_click ? 2 : 1;
+    input.x = static_cast<float>(event.x);
+    input.y = static_cast<float>(event.y);
+    // A press the system's reader makes names a point of the frame alone.
+    const bool in_window = event.window_x != 0 || event.window_y != 0;
+    if (!runtime.window || !in_window)
+        return input;
+    // The middle of the window's pixel, so that rounding back stays in it.
+    const float x = static_cast<float>(event.window_x) + 0.5F;
+    const float y = static_cast<float>(event.window_y) + 0.5F;
+    const auto shown = runtime.window->presented();
+    if (in_match()) {
+        input.x = x;
+        input.y = y;
+    } else if (shown.width > 0.0F && shown.height > 0.0F) {
+        input.x = (x - shown.x) * static_cast<float>(shown.frame_width) / shown.width;
+        input.y = (y - shown.y) * static_cast<float>(shown.frame_height) / shown.height;
+    }
+    return input;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Settings
+
+void OaScreens::Parts::read_settings() {
+    const auto& hooks = game_switch::switch_hooks();
+    const auto request = game_switch::current_request();
+    // A session without a profile or a shell keeps its accepted choices here.
+    if (kept && hooks.accept_settings == nullptr)
+        return;
+    if (hooks.settings != nullptr || request.profile != nullptr)
+        current =
+            settings::active_settings(hooks, request.profile, {.units_per_player = unit_limits});
+}
+
+void OaScreens::Parts::apply_rows(
+    const graphics::EngineSettings& /*before*/,
+    const graphics::EngineSettings& chosen,
+    SettingsStep step
+) {
+    if (step == SettingsStep::opened)
+        opened_options = runtime.options;
+    if (step == SettingsStep::opened || step == SettingsStep::closing)
+        return;
+    set_game_options(runtime.options, chosen);
+    // The effects slider turns a muted profile's sound on as it is raised.
+    // Cancel puts the switch and its level back too.
+    if (step == SettingsStep::put_back && opened_options)
+        runtime.options = *opened_options;
+    runtime.hardware_cursor = chosen.hardware_cursor;
+    apply_stats_settings(runtime.frame_stats, chosen);
+    if (runtime.sound)
+        runtime.sound->apply(runtime.options);
+    if (runtime.battle)
+        set_battle_order_button(*runtime.battle, chosen.left_click_orders);
+    if (step == SettingsStep::kept) {
+        runtime.touch_left = chosen.touch_left_handed;
+        runtime.pad_left = chosen.pad_left_handed;
+        kept = true;
+    }
+    if (step == SettingsStep::kept || step == SettingsStep::put_back)
+        opened_options.reset();
+}
+
+void OaScreens::Parts::write_preferences() {
+    const auto request = game_switch::current_request();
+    if (request.profile == nullptr)
+        return;
+    // Other parts of the shell write the same file, so only what the layer
+    // changed goes into it.
+    auto file = prefs::load(*request.profile);
+    for (const auto& [key, value] : preferences)
+        if (const auto was = stored_preferences.find(key);
+            was == stored_preferences.end() || was->second != value)
+            file[key] = value;
+    for (const auto& [key, value] : stored_preferences)
+        if (!preferences.contains(key))
+            file.erase(key);
+    prefs::save(*request.profile, file);
+    stored_preferences = preferences;
+}
+
+void OaScreens::Parts::close_settings() {
+    if (const auto* open = layer->find(settings_screen_name))
+        layer->close(open);
+}
+
+bool OaScreens::Parts::open_settings() {
+    if (layer->modal_shown(in_match()) || layer->screen_fonts() == nullptr)
+        return false;
+    if (in_match()) {
+        // The battle menu has its keys back once Settings closes.
+        marks.leave();
+        layer->open_settings_in_match();
+    } else {
+        over_panel = place() != GamePlace::main_menu;
+        std::ignore = layer->make_settings_dialog(graphics::DialogKind::engine);
+        layer->push_settings(false);
+    }
+    return layer->find(settings_screen_name) != nullptr;
+}
+
+oa::app::SettingsHost OaScreens::Parts::settings_host() {
+    oa::app::SettingsHost host{};
+    host.context = this;
+    host.settings = [](void* context) { return &of(context).current; };
+    // The shell stores what OK keeps (keep_rows below), so the servers are
+    // given no preferences of their own.
+    host.inputs = [](void*) { return graphics::Inputs{.units_per_player = unit_limits}; };
+    host.engine = [](void* context) { return of(context).engine_services(); };
+    host.game = [](void* context) { return of(context).game_surface(); };
+    // The installed Options store the game's own rows without this dialog.
+    host.take_live = [](void* context, graphics::EngineSettings&) {
+        Parts& parts = of(context);
+        parts.read_settings();
+        parts.stored_stats = parts.current.frame_stats;
+    };
+    host.frame_stats_shown = [](void* context) {
+        const auto& stats = of(context).runtime.frame_stats;
+        return stats.settings_read ? stats.shown : of(context).stored_stats;
+    };
+    host.version = [](void*) { return std::string_view("v" OA_ENGINE_VERSION); };
+    host.acceleration = [](void* context) {
+        const Runtime& runtime = of(context).runtime;
+        return runtime.window ? runtime.window->acceleration(
+                                    runtime.ground.renderer().value_or(graphics::Renderer::software)
+                                )
+                              : graphics::AccelerationStatus{};
+    };
+    host.system_language = [](void*) { return game_switch::switch_hooks().system_language; };
+    host.touch = [](void* context) {
+        return of(context).touch || game_switch::current_request().phone;
+    };
+    host.controller = [](void* context) { return of(context).pad; };
+    host.screen_sizes = [](void* context,
+                           std::vector<graphics::ScreenSize>& offered,
+                           std::optional<graphics::ScreenSize>& shown) {
+        const Runtime& runtime = of(context).runtime;
+        if (runtime.window) {
+            offered = runtime.window->offered_sizes();
+            if (!runtime.window->full_screen())
+                shown = setting_size(runtime.window->size());
+        } else {
+            offered.assign(graphics::screen_sizes.begin(), graphics::screen_sizes.end());
+        }
+        // The dialog puts Desktop first itself.
+        std::erase(offered, graphics::desktop_screen_size);
+    };
+    host.renderer_host = [](void* context) -> oa::app::RendererHost* {
+        const auto* shell =
+            of(context).runtime.window ? of(context).runtime.window->shell() : nullptr;
+        return shell != nullptr ? shell->host() : nullptr;
+    };
+    host.fill_rows = [](void* context, graphics::Dialog& dialog) {
+        const Runtime& runtime = of(context).runtime;
+        // Its Software and Hardware 2D draw no unit finer than the game did.
+        dialog.smoothed_on_card_only = true;
+        // The packs the battle's picture binds: those that list Kingdoms, in
+        // the demo too (bind_model_replacements).
+        dialog.graphics_packs =
+            oa::app::graphics_pack_rows(runtime.user_folder, oa::platform::kingdoms().id);
+        if (const auto* files = game_switch::current_request().files; files != nullptr)
+            dialog.user_folder = oa::platform::path_to_utf8(*files / "Kingdoms");
+    };
+    host.keep_rows = [](void* context,
+                        graphics::Dialog& dialog,
+                        const graphics::EngineSettings& chosen,
+                        oa::app::KeepMoment moment) {
+        const auto& hooks = game_switch::switch_hooks();
+        if (moment == oa::app::KeepMoment::after_save && hooks.accept_settings != nullptr) {
+            // What the console showed or hid for the run stays the run's alone.
+            auto stored = chosen;
+            if (!dialog.restored && chosen.frame_stats == dialog.opened.frame_stats)
+                stored.frame_stats = of(context).stored_stats;
+            hooks.accept_settings(hooks.context, stored, dialog.restored);
+        }
+        if (moment == oa::app::KeepMoment::after_save && dialog.welcome_again)
+            of(context).tour_answer.again = true;
+    };
+    host.apply_screen_size = [](void* context, graphics::ScreenSize size) {
+        apply_screen_choice(&of(context).runtime, size);
+    };
+    host.open_folder = [](void* context, const std::filesystem::path& folder) {
+        return of(context).open_folder(folder);
+    };
+    host.apply_render_tier = [](void* context,
+                                graphics::Renderer renderer,
+                                graphics::HardwareAcceleration acceleration) {
+        apply_render_tier(&of(context).runtime, renderer, acceleration);
+    };
+    return host;
+}
+
+// ---------------------------------------------------------------------------------------------
+// The two records
+
+oa::app::GameSurface OaScreens::Parts::game_surface() {
+    oa::app::GameSurface game{};
+    game.context = this;
+    game.place = [](void* context) { return of(context).place(); };
+    game.screen = [](void* context) { return static_cast<oa::app::ScreenId>(of(context).place()); };
+    game.screen_name = [](void* context) { return of(context).marks.name(); };
+    game.match_loaded = [](void* context) {
+        const Parts& parts = of(context);
+        return parts.in_match() && (!parts.runtime.showing_battle || parts.runtime.battle);
+    };
+    game.match_running = [](void* context) {
+        const Parts& parts = of(context);
+        // A local battle holds still under its own menu; a network battle
+        // goes on under it.
+        return parts.in_match() && (!parts.game_menu_shown() || parts.runtime.in_room);
+    };
+    game.game_menu_shown = [](void* context) { return of(context).game_menu_shown(); };
+    game.game_modal_shown = [](void* context) {
+        const Runtime& runtime = of(context).runtime;
+        return runtime.requester && runtime.behind_dialog;
+    };
+    game.pause = [](void* context) { return of(context).pause(); };
+    game.front_picture_size = [](void* context) {
+        const Runtime& runtime = of(context).runtime;
+        return oa::app::FrontPictureSize{runtime.screen.width, runtime.screen.height};
+    };
+    game.front_buttons_shown = [](void* context) { return of(context).main_marks_shown(); };
+    game.front_button_places = [](void* context) {
+        const MenuMarks& marks = of(context).marks;
+        return oa::app::FrontButtonPlaces{
+            marks.place(Action::open_library),
+            marks.place(Action::open_settings),
+            marks.place(Action::confirm_switch)
+        };
+    };
+    game.match_layout = [](void* context) { return of(context).laid_out(); };
+    game.next_match_layout = [](void* context, layout::MatchLayout& laid) {
+        return of(context).lay_out(laid);
+    };
+    game.overlay_area = [](void* context) {
+        const Parts& parts = of(context);
+        const auto& frame = parts.runtime.frame;
+        return frame ? parts.on_canvas({0, 0, frame->width(), frame->height()}) : layout::Rect{};
+    };
+    game.battlefield_text = [](void* context) {
+        oa::app::BattlefieldText text;
+        text.scale = std::max(1, static_cast<int32_t>(std::lround(of(context).frame_scale())));
+        return text;
+    };
+    game.match_button_place = [](void* context, bool /*fit_safe_area*/) {
+        const Parts& parts = of(context);
+        // An exit panel has no such button, and a dialog of the game covers it.
+        if (parts.runtime.chooser || parts.runtime.options_dialog)
+            return layout::Rect{};
+        return parts.on_canvas(parts.marks.place(Action::open_settings));
+    };
+    game.settings_facts = [](void* context, oa::app::SettingsFacts& facts) {
+        const Parts& parts = of(context);
+        const std::string menu = parts.marks.name();
+        facts.shared_match =
+            parts.in_match() &&
+            (parts.runtime.in_room || menu == "f2menumultiplayer" || menu == "multiplayerexitmenu");
+        facts.replay = parts.runtime.watch != nullptr;
+        facts.kingdoms_key_bindings = true;
+        facts.game_controls = game_switch::switch_hooks().game_controls;
+        facts.offered_renderers.assign(
+            settings::kingdoms_renderers.begin(), settings::kingdoms_renderers.end()
+        );
+    };
+    game.player_folder = [](void*, graphics::FolderButton button) -> std::filesystem::path {
+        const auto* files = game_switch::current_request().files;
+        if (files == nullptr)
+            return {};
+        switch (button) {
+        case graphics::FolderButton::saves:
+            return *files / "Kingdoms" / "Saves";
+        case graphics::FolderButton::screenshots:
+            return *files / "Kingdoms" / "Screenshots";
+        case graphics::FolderButton::mods:
+            return *files / "Kingdoms" / "Mods";
+        }
+        return {};
+    };
+    game.apply_game_rows = [](void* context,
+                              const graphics::EngineSettings& before,
+                              const graphics::EngineSettings& chosen,
+                              SettingsStep step) { of(context).apply_rows(before, chosen, step); };
+    game.registered_pages = [](void* context) {
+        Parts& parts = of(context);
+        const bool in_match = parts.in_match();
+        auto request = game_switch::current_request();
+        request.during_match = request.during_match || in_match;
+        const auto pages = parts.pages.build(
+            parts.details, request, game_switch::switch_hooks().choose_folder != nullptr
+        );
+        // The Mods row opens with the mod whose folder is stored. The row
+        // itself is never stored, so the file is not told of it.
+        const std::string row(settings::mods_row_key);
+        parts.preferences[row] = parts.stored_preferences[row] = parts.pages.chosen_mod();
+        return pages;
+    };
+    game.open_key_bindings = [](void* context) {
+        open_key_bindings(of(context).runtime);
+        return true;
+    };
+    game.library_facts = [](void*, oa::app::LibraryFacts& facts) {
+        facts.base_game = oa::data::mod_profile::kingdoms_base_game_id;
+    };
+    return game;
+}
+
+oa::app::EngineServices OaScreens::Parts::engine_services() {
+    oa::app::EngineServices engine{};
+    engine.context = this;
+    static constexpr auto shell_of = [](void* context) -> oa::app::GameWindow* {
+        const Runtime& runtime = of(context).runtime;
+        return runtime.window ? runtime.window->shell() : nullptr;
+    };
+    engine.window = [](void* context) -> SDL_Window* {
+        const auto* shell = shell_of(context);
+        return shell != nullptr ? shell->window() : nullptr;
+    };
+    engine.renderer = [](void* context) -> SDL_Renderer* {
+        const auto* shell = shell_of(context);
+        return shell != nullptr ? shell->renderer() : nullptr;
+    };
+    engine.texture_limit = [](void* context) {
+        const Runtime& runtime = of(context).runtime;
+        return runtime.window ? runtime.window->texture_limit() : 0U;
+    };
+    engine.menu_scaling = [](void* context) { return of(context).current.menu_scaling; };
+    engine.touch_controls_active = [](void* context) {
+        return of(context).touch || game_switch::current_request().phone;
+    };
+    engine.finger_pointer = [](void* context) { return of(context).finger; };
+    engine.start_text_input = [](void* context, layout::Rect field) {
+        of(context).wants_text = true;
+        if (const auto* shell = shell_of(context); shell != nullptr && shell->window() != nullptr) {
+            const SDL_Rect area{field.x, field.y, field.width, field.height};
+            (void)SDL_SetTextInputArea(shell->window(), &area, 0);
+        }
+    };
+    engine.stop_text_input = [](void* context) { of(context).wants_text = false; };
+    engine.preferences = [](void* context) { return &of(context).preferences; };
+    engine.write_preferences = [](void* context) { of(context).write_preferences(); };
+    oa::app::bind_settings_services<&Parts::servers_of>(engine);
+    engine.settings_opening = [](void* context, oa::app::SettingsOpening& opening) {
+        servers_of(context).opening(opening);
+        // What Restore defaults puts back in this run, as the shell read it.
+        if (const auto* stored = game_switch::switch_hooks().settings; stored != nullptr)
+            opening.defaults = stored->defaults;
+    };
+    engine.apply_battle_camera = [](void* context, const graphics::EngineSettings& chosen) {
+        Runtime& runtime = of(context).runtime;
+        if (!runtime.battle)
+            return;
+        auto camera = read_camera_choices(runtime.preferences_file, runtime.user_folder);
+        camera.settings = chosen;
+        set_battle_camera(*runtime.battle, camera);
+    };
+    engine.set_language_choice = [](void* context, std::string_view choice) {
+        set_language_choice(&of(context).runtime, choice);
+        of(context).marks.relabel();
+    };
+    engine.apply_graphics_packs =
+        [](void*, std::span<const std::string> off, bool shader_packages) {
+            // The picture's binding leaves them out of the next frame and brings
+            // back one turned on.
+            oa::app::set_graphics_packs_off(off);
+            oa::app::set_shader_packages(shader_packages);
+        };
+    engine.note_timing = [](void*, std::string_view phase, uint32_t began_ms) {
+        // A check's standard output is the run's own report.
+        if (oa::platform::log_files::lines_held_for_log())
+            oa::platform::log_files::note_timing_span(phase, began_ms);
+    };
+    engine.library_host = &library_host;
+    engine.open_library = oa_layer::open_library;
+    engine.library_mark = [](void* host) {
+        return game_switch::switch_hooks().read_packages != nullptr ? oa_layer::library_mark(host)
+                                                                    : kit::OaButtonMark{};
+    };
+    engine.library_update_count = oa_layer::library_update_count;
+    engine.game_switch_text = oa_layer::game_switch_text;
+    engine.game_switch_label = [](void*) { return std::string_view("TA"); };
+    return engine;
+}
+
+// ---------------------------------------------------------------------------------------------
+// The Library
+
+void OaScreens::Parts::host_library() {
+    library_host.context = this;
+    library_host.match_tabs = true;
+    library_host.model.text.shown = [](void*, std::string_view word) {
+        return interface_text(word);
+    };
+    library_host.refreshed = false;
+    library_host.prepare = [](void* context, oa_layer::LibraryHost&, bool) {
+        of(context).read_library();
+    };
+    library_host.rebuild = [](void* context, oa_layer::LibraryHost&) {
+        of(context).read_library();
+    };
+    library_host.perform =
+        [](void* context, oa_layer::LibraryHost&, const library::ScreenResult* result) {
+            return result != nullptr ? of(context).perform(*result) : LayerAnswer::none;
+        };
+}
+
+void OaScreens::Parts::read_library() {
+    const auto& hooks = game_switch::switch_hooks();
+    library::Inputs inputs;
+    inputs.in_match = in_match();
+    inputs.games = game_switch::current_games();
+    if (hooks.read_packages != nullptr)
+        hooks.read_packages(hooks.context, inputs);
+    inputs.games.only_section = false;
+    library::refresh(library_host.model, std::move(inputs));
+    library_host.refreshed = true;
+    ++library_host.model_revision;
+}
+
+LayerAnswer OaScreens::Parts::perform(const library::ScreenResult& result) {
+    if (result.action == library::Action::close)
+        return LayerAnswer::close;
+    const auto& inputs = library_host.model.inputs;
+    if (result.game)
+        switching = game_switch::press_game(*result.game, inputs.in_match, inputs.games);
+    if (result.action == library::Action::uninstall) {
+        ask_uninstall(result.entry);
+        return LayerAnswer::redraw;
+    }
+    const auto& hooks = game_switch::switch_hooks();
+    if (result.action && hooks.act_on_package != nullptr &&
+        hooks.act_on_package(hooks.context, *result.action, library_host.model, result.entry)
+            .reload) {
+        read_library();
+        return LayerAnswer::redraw;
+    }
+    return result.redraw || result.game ? LayerAnswer::redraw : LayerAnswer::none;
+}
+
+void OaScreens::Parts::ask_uninstall(const library::EntryId& entry) {
+    const auto& model = library_host.model;
+    const library::Entry* found = library::find_entry(model, entry);
+    if (found == nullptr || found->installed == nullptr)
+        return;
+    const auto step = library::uninstall_step(model, *found);
+    if (step == library::UninstallStep::off)
+        return;
+    if (step != library::UninstallStep::ask) {
+        show_failure(library::uninstall_notice(*found, step, model.text));
+        return;
+    }
+    kit::Question asked = library::uninstall_question(
+        model, *found, package_folder_label(*found->installed), model.text
+    );
+    const auto confirm = asked.primary_button;
+    show(std::move(asked), library_id, [this, entry, confirm](int32_t button) {
+        if (button == confirm)
+            uninstall(entry);
+    });
+}
+
+void OaScreens::Parts::uninstall(const library::EntryId& entry) {
+    const auto& hooks = game_switch::switch_hooks();
+    if (hooks.act_on_package == nullptr)
+        return;
+    const auto& model = library_host.model;
+    const auto done = hooks.act_on_package(hooks.context, library::Action::uninstall, model, entry);
+    const library::Entry* still = library::find_entry(model, entry);
+    if (done.blocked && *done.blocked != library::UninstallStep::ask &&
+        *done.blocked != library::UninstallStep::off && still != nullptr) {
+        show_failure(library::uninstall_notice(*still, *done.blocked, model.text));
+        return;
+    }
+    if (!done.reload) {
+        const std::string name =
+            still != nullptr ? std::string(library::entry_name(*still)) : entry.key;
+        show_failure(
+            library::uninstall_failed_notice(
+                name, done.problem.value_or(library::UninstallProblem::not_moved), model.text
+            )
+        );
+        return;
+    }
+    read_library();
+}
+
+// ---------------------------------------------------------------------------------------------
+// Notices and questions
+
+void OaScreens::Parts::show(
+    kit::Question asked, const char* id, std::function<void(int32_t)> answered
+) {
+    oa_layer::QuestionScreen::Host host;
+    host.answer = [this, answered = std::move(answered)](int32_t button) {
+        if (answered)
+            answered(button);
+        // A question that switches games stays until this one closes.
+        return !switching;
+    };
+    auto screen = std::make_unique<oa_layer::QuestionScreen>(
+        *layer, layer->view().game_screen, std::move(asked), std::move(host)
+    );
+    screen->show_on_any_menu();
+    screen->show_over_match();
+    // One arrow and Enter choose the other button.
+    screen->show_focus();
+    boxes.push_back({screen.get(), id});
+    layer->push(std::move(screen));
+}
+
+void OaScreens::Parts::ask_switch() {
+    kit::Question asked;
+    asked.word = "game-switch";
+    asked.title = interface_text("Switch to Total Annihilation?");
+    asked.lead = interface_text(
+        "Kingdoms closes. Total Annihilation starts at its main menu. Each game keeps its own "
+        "settings, saved games and recordings."
+    );
+    asked.buttons = {
+        {std::string(interface_text("Cancel")), false, "cancel"},
+        {std::string(interface_text("Play")), true, "play"}
+    };
+    asked.primary_button = 1;
+    asked.marked = asked.cancel_button;
+    const auto confirm = asked.primary_button;
+    show(std::move(asked), "oa_confirm_switch", [this, confirm](int32_t button) {
+        if (button == confirm)
+            switching = game_switch::press_game(
+                library::GameSlot::totala, in_match(), game_switch::current_games()
+            );
+    });
+}
+
+const char* OaScreens::Parts::box_id(const oa_layer::LayerScreen* screen) const {
+    for (const Box& box : boxes)
+        if (box.screen == screen)
+            return box.id;
+    return nullptr;
+}
+
+// ---------------------------------------------------------------------------------------------
+// What the screens ask of the game
+
+void OaScreens::Parts::act(Action action) {
+    if (action == Action::open_settings)
+        (void)open_settings();
+    else if (action == Action::open_library)
+        oa_layer::open_library(&library_host, std::nullopt);
+    else if (action == Action::confirm_switch)
+        ask_switch();
+}
+
+oa::app::FolderOpening OaScreens::Parts::open_folder(const std::filesystem::path& folder) const {
+    // A run without a window opens nothing on the system, unless it brings
+    // an opener of its own.
+    if (runtime.opener != nullptr)
+        return oa::app::open_folder(*runtime.opener, folder);
+    return runtime.window ? oa::app::open_folder(oa::app::system_folder_opener(), folder)
+                          : oa::app::FolderOpening{};
+}
+
+void OaScreens::Parts::show_player_folder(const char* name) const {
+    if (const auto* files = game_switch::current_request().files; files != nullptr)
+        (void)open_folder(*files / "Kingdoms" / name);
+}
+
+void OaScreens::Parts::choose_folder(game_switch::GameShown game) {
+    const auto& hooks = game_switch::switch_hooks();
+    if (hooks.choose_folder == nullptr || in_match() ||
+        game_switch::current_request().command_line_chose)
+        return;
+    std::string problem;
+    std::string selected = hooks.choose_folder(hooks.context, game, problem);
+    if (!selected.empty()) {
+        if (game == game_switch::GameShown::kingdoms) {
+            switching = true;
+            return;
+        }
+        close_settings();
+        details.other = std::move(selected);
+        game_switch::switch_hooks().request.both_installed = true;
+        marks.open(marks.name().c_str());
+    } else if (!problem.empty()) {
+        close_settings();
+        kit::Question told;
+        told.title = interface_text("Cannot use this folder");
+        told.lead = std::move(problem);
+        told.buttons.push_back({std::string(interface_text("OK")), true, "ok"});
+        show(std::move(told), "oa_box_folder_error", {});
+    }
+}
+
+void OaScreens::Parts::follow_requests() {
+    using settings::PageRequest;
+    switch (pages.take_request()) {
+    case PageRequest::none:
+        break;
+    case PageRequest::library:
+        close_settings();
+        act(Action::open_library);
+        break;
+    case PageRequest::play:
+        close_settings();
+        ask_switch();
+        break;
+    case PageRequest::installed:
+        (void)open_folder(runtime.folder);
+        break;
+    case PageRequest::other:
+        if (const auto* other = game_switch::current_request().ta_folder; other != nullptr)
+            (void)open_folder(*other);
+        break;
+    case PageRequest::mods:
+        show_player_folder("Mods");
+        break;
+    case PageRequest::saves:
+        show_player_folder("Saves");
+        break;
+    case PageRequest::screenshots:
+        show_player_folder("Screenshots");
+        break;
+    case PageRequest::recordings:
+        show_player_folder("Recordings");
+        break;
+    case PageRequest::change:
+        choose_folder(game_switch::GameShown::kingdoms);
+        break;
+    case PageRequest::change_ta:
+        choose_folder(game_switch::GameShown::totala);
+        break;
+    case PageRequest::atlas:
+        open_darien_atlas(runtime);
+        break;
+    }
+    std::erase_if(boxes, [this](const Box& box) { return !layer->holds(box.screen); });
+    if (tour != nullptr && !layer->holds(tour))
+        tour = nullptr;
+    // The main menu's place ends with the last screen that opened over a panel.
+    if (over_panel && layer->find(settings_screen_name) == nullptr &&
+        layer->find(oa_layer::library_screen_name) == nullptr)
+        over_panel = false;
+}
+
+void OaScreens::Parts::mark_focus() {
+    auto& buttons = layer->front_buttons();
+    buttons.button_hovered = marks.focused(Action::open_library);
+    buttons.settings_hovered = marks.focused(Action::open_settings);
+    buttons.switch_hovered = marks.focused(Action::confirm_switch);
+    layer->focus_match_button(marks.in_battle() && marks.focused(Action::open_settings));
+}
+
+OaScreens::Parts::Parts(Runtime& run, MenuMarks& buttons, settings::GameDetails& installed)
+    : runtime(run), marks(buttons), details(installed) {
+    host_library();
+    servers.emplace(settings_host());
+    layer = std::make_unique<oa_layer::OaLayer>(game_surface(), engine_services());
+    library_host.layer = layer.get();
+}
+
+OaScreens::Parts::~Parts() {
+    if (runtime.window)
+        runtime.window->draw_over({});
+}
+
+// ---------------------------------------------------------------------------------------------
+// The screens as the run uses them
+
+OaScreens::OaScreens(Runtime& runtime)
+    : parts_(std::make_unique<Parts>(runtime, marks, details)), layer_(parts_->layer.get()) {
+}
+
+OaScreens::~OaScreens() = default;
+
+void OaScreens::open_menu(const char* menu, kit::Point shift) {
+    marks.open(menu, shift);
+    parts_->switching = false;
+    if (layer_->settings_dialog() == nullptr)
+        parts_->read_settings();
+    // The Library's button counts what the player added.
+    if (marks.menu().kingdoms_main_menu && game_switch::switch_hooks().read_packages != nullptr)
+        parts_->read_library();
+    parts_->mark_focus();
+}
+
+void OaScreens::bind_window() {
+    WindowLayer over;
+    over.context = parts_.get();
+    over.present = [](void* context, const SDL_FRect& picture) {
+        const Parts& parts = Parts::of(context);
+        parts.layer->present(parts.in_match() ? nullptr : &picture);
+    };
+    over.drop = [](void* context) noexcept {
+        auto& layer = *Parts::of(context).layer;
+        layer.destroy_textures();
+        layer.front_buttons().release_textures();
+    };
+    parts_->runtime.window->draw_over(over);
+}
+
+void OaScreens::release_pictures() {
+    layer_->front_buttons().icons = {};
+}
+
+bool OaScreens::modal() const {
+    return layer_->modal_shown(parts_->in_match());
+}
+
+bool OaScreens::over_frame() const {
+    if (!parts_->runtime.window)
+        return false;
+    return modal() || (parts_->in_match() && layer_->match_button_shown());
+}
+
+std::string OaScreens::screen_id() const {
+    const auto* top = layer_->top();
+    if (top == nullptr || !modal())
+        return marks.name();
+    if (const char* id = parts_->box_id(top); id != nullptr)
+        return id;
+    return "oa_" + std::string(top->name());
+}
+
+std::string OaScreens::screen_line() const {
+    std::string line = screen_id();
+    if (line != library_id)
+        return line;
+    if (parts_->in_match())
+        line += " Switch games from the main menu.";
+    else if (game_switch::current_request().command_line_chose)
+        line += " The command line chose this run's game.";
+    return line;
+}
+
+std::optional<bool> OaScreens::take_first(const MenuEvent& event) {
+    Parts& parts = *parts_;
+    parts.touch = parts.touch || event.finger;
+    parts.pad = parts.pad || event.kind == MenuEvent::Kind::pad;
+    if (event.kind == MenuEvent::Kind::move || event.kind == MenuEvent::Kind::press)
+        parts.finger = event.finger;
+    const bool key = event.kind == MenuEvent::Kind::key || event.kind == MenuEvent::Kind::key_up;
+    // A press that is no repeat follows a release, also one that never came,
+    // so a key that closed a screen is not taken twice.
+    const auto let_go = [&parts](MenuEvent held) {
+        held.kind = MenuEvent::Kind::key_up;
+        std::ignore = parts.layer->take_input(parts.input_of(held));
+    };
+    if (event.kind == MenuEvent::Kind::key && !event.repeat)
+        let_go(event);
+    if (!modal()) {
+        if (!key || !parts.layer->take_input(parts.input_of(event)))
+            return std::nullopt;
+        parts.follow_requests();
+        return true;
+    }
+    if (event.kind == MenuEvent::Kind::pad) {
+        const auto pressed = kit_key_of(event, false);
+        if (event.released || !pressed)
+            return false;
+        // A button is pressed and let go at once, so no key stays latched.
+        static constexpr auto key_code = [](kit::Key named) -> int32_t {
+            switch (named) {
+            case kit::Key::enter:
+                return menu_keys::enter;
+            case kit::Key::escape:
+                return menu_keys::escape;
+            case kit::Key::up:
+                return menu_keys::up;
+            case kit::Key::down:
+                return menu_keys::down;
+            case kit::Key::left:
+                return menu_keys::left;
+            default:
+                return menu_keys::right;
+            }
+        };
+        MenuEvent stroke;
+        stroke.kind = MenuEvent::Kind::key;
+        stroke.key = key_code(*pressed);
+        let_go(stroke);
+        (void)parts.layer->take_input(parts.input_of(stroke));
+        let_go(stroke);
+    } else if (
+        event.kind == MenuEvent::Kind::accept_exit || event.kind == MenuEvent::Kind::decline_exit ||
+        event.kind == MenuEvent::Kind::battle_menu
+    ) {
+        return std::nullopt;
+    } else {
+        (void)parts.layer->take_input(parts.input_of(event));
+    }
+    parts.follow_requests();
+    return true;
+}
+
+bool OaScreens::hover(const MenuEvent& event) {
+    Parts& parts = *parts_;
+    const bool in_match = parts.in_match();
+    if (in_match)
+        (void)parts.layer->take_input(parts.input_of(event));
+    if (!in_match && !parts.main_marks_shown())
+        return false;
+    const bool moved = marks.point(event.x, event.y);
+    parts.mark_focus();
+    return moved;
+}
+
+bool OaScreens::take(const MenuEvent& event) {
+    Parts& parts = *parts_;
+    const bool pointer =
+        event.kind == MenuEvent::Kind::press || event.kind == MenuEvent::Kind::release;
+    if (pointer && parts.in_match()) {
+        const bool taken = parts.layer->take_input(parts.input_of(event));
+        parts.follow_requests();
+        // The battle menu has its keys back once Settings closes.
+        if (modal())
+            marks.leave();
+        parts.mark_focus();
+        return taken;
+    }
+    if (pointer) {
+        if (!parts.main_marks_shown())
+            return false;
+        auto& buttons = parts.layer->front_buttons();
+        // The layer's own answer to the switch button is the Library.
+        // Kingdoms asks before it changes games.
+        const bool on_switch = buttons.switch_pressed;
+        const auto answer = buttons.take_input(parts.input_of(event));
+        marks.point(event.x, event.y);
+        parts.mark_focus();
+        if (answer == oa_layer::FrontButtonAnswer::open_settings)
+            parts.act(Action::open_settings);
+        else if (answer == oa_layer::FrontButtonAnswer::open_library)
+            parts.act(on_switch ? Action::confirm_switch : Action::open_library);
+        return answer != oa_layer::FrontButtonAnswer::none;
+    }
+    if (event.kind == MenuEvent::Kind::key && event.key == menu_keys::settings)
+        return event.settings_shortcut && open_settings();
+    if (event.released || (!parts.in_match() && !parts.main_marks_shown()))
+        return false;
+    const auto key = kit_key_of(event, event.shift);
+    if (!key)
+        return false;
+    const auto answer = marks.key(*key);
+    parts.mark_focus();
+    parts.act(answer.action);
+    return answer.taken;
+}
+
+bool OaScreens::open_settings() {
+    return parts_->open_settings();
+}
+
+bool OaScreens::update() {
+    Parts& parts = *parts_;
+    ++parts.library_host.tick;
+    if (parts.layer->find(oa_layer::library_screen_name) != nullptr) {
+        // A download or a copy of a game moves on while its row shows.
+        auto games = game_switch::current_games();
+        games.only_section = parts.library_host.model.inputs.games.only_section;
+        if (games != parts.library_host.model.inputs.games)
+            parts.read_library();
+    }
+    parts.layer->tick();
+    parts.follow_requests();
+    Parts::Look now;
+    now.place = parts.place();
+    now.modal = modal();
+    now.over_frame = over_frame();
+    now.top = parts.layer->top();
+    now.revision = now.top != nullptr ? now.top->revision() : 0;
+    // The first look is what the menu that opened was drawn with.
+    const bool changed = parts.look && now != *parts.look;
+    parts.look = now;
+    return changed;
+}
+
+bool OaScreens::wants_text() const {
+    return parts_->wants_text;
+}
+
+bool OaScreens::switching() const {
+    return parts_->switching;
+}
+
+void OaScreens::notice(const char* id, std::string title, std::string body, bool offer_folder) {
+    kit::Question told;
+    told.title = std::move(title);
+    told.lead = std::move(body);
+    told.buttons.push_back({std::string(interface_text("OK")), true, "ok"});
+    if (offer_folder)
+        told.buttons.push_back({std::string(interface_text("Open folder")), false, "open"});
+    const auto dismiss = told.cancel_button;
+    parts_->show(std::move(told), id, [this, dismiss](int32_t button) {
+        if (button != dismiss)
+            (void)parts_->open_folder(parts_->runtime.folder);
+    });
+}
+
+void OaScreens::show_iron_plague_notice() {
+    Parts& parts = *parts_;
+    kit::Notice told;
+    told.title = interface_text("Iron Plague");
+    told.paragraphs.push_back(
+        {std::string(interface_text(
+             "The Iron Plague is not installed in this TA: Kingdoms folder. Creon, the "
+             "Iron Plague campaign and its maps are not available, and games that allow "
+             "Creon cannot be joined."
+         )),
+         false}
+    );
+    auto screen = std::make_unique<oa_layer::NoticeScreen>(
+        *parts.layer,
+        parts.layer->view().game_screen,
+        std::move(told),
+        oa_layer::NoticeScreen::Host{}
+    );
+    screen->show_on_any_menu();
+    const auto* shown = screen.get();
+    parts.boxes.push_back({shown, iron_plague_id});
+    parts.layer->push(std::move(screen));
+    auto& report = parts.runtime.pending;
+    const auto placed = parts.layer->placement_of(shown->name()).shown;
+    std::ostringstream origin;
+    origin << "Notice origin " << placed.x << ' ' << placed.y;
+    report.push_back(origin.str());
+    report.emplace_back(shown->interaction().focus_shown ? "Notice focus 1" : "Notice focus 0");
+    report.push_back("OA screen " + screen_id());
+    const auto list = shown->display_list();
+    for (const auto& control : list.controls) {
+        if (!control.text.empty())
+            report.push_back(control.text);
+        if (!control.name.ends_with(".ok"))
+            continue;
+        std::ostringstream button;
+        button << "Notice ok " << (placed.x + control.rect.x) << ' ' << (placed.y + control.rect.y)
+               << ' ' << control.rect.width << ' ' << control.rect.height;
+        report.push_back(button.str());
+    }
+}
+
+bool OaScreens::notice_button_hovered() const {
+    const auto* top = layer_->top();
+    const char* id = parts_->box_id(top);
+    return id != nullptr && std::string_view(id) == iron_plague_id &&
+           top->interaction().hovered != kit::no_control;
+}
+
+void OaScreens::open_tour(bool online_on) {
+    Parts& parts = *parts_;
+    Runtime& runtime = parts.runtime;
+    TourScreen::Host host;
+    host.windowed = [&runtime] { return runtime.window && !runtime.window->full_screen(); };
+    host.now = [&runtime] { return runtime.now; };
+    host.choose_online = [&parts](bool on) { parts.tour_answer.online = on; };
+    host.finish = [&parts] { parts.tour_answer.finished = true; };
+    // The menu's buttons show in the spotlight with none of them chosen.
+    marks.leave();
+    parts.mark_focus();
+    auto screen = std::make_unique<TourScreen>(*parts.layer, std::move(host), online_on);
+    parts.tour = screen.get();
+    parts.boxes.push_back({screen.get(), tour_id});
+    parts.layer->push(std::move(screen));
+}
+
+std::optional<oa::ui::first_run::Step> OaScreens::tour_step() const {
+    return parts_->tour != nullptr ? std::optional(parts_->tour->step()) : std::nullopt;
+}
+
+TourAnswer OaScreens::take_tour_answer() {
+    return std::exchange(parts_->tour_answer, {});
+}
+
+void OaScreens::read_settings() {
+    parts_->read_settings();
+}
+
+settings::MenuDisplay OaScreens::display() const {
+    return settings::display_choices(parts_->current);
+}
+
+uint32_t OaScreens::frame_wait_ms() const {
+    return 1000 / display().frame_rate;
+}
+
+bool OaScreens::escape_opens_menu() const {
+    const bool stored = game_switch::switch_hooks().settings != nullptr ||
+                        game_switch::current_request().profile != nullptr;
+    return (stored || parts_->kept) && parts_->current.escape_opens_menu;
+}
+
+void OaScreens::draw(Frame& frame) {
+    auto& layer = *layer_;
+    const bool in_match = parts_->in_match();
+    // The window draws and darkens a battle's layer over the frame.
+    if (in_match && parts_->runtime.window)
+        return;
+    const auto before = picture_of(frame);
+    auto drawn = before;
+    if (in_match) {
+        layer.compose_match(drawn);
+    } else {
+        if (parts_->main_marks_shown())
+            layer.front_buttons().draw(&drawn);
+        layer.darken_front_end(drawn);
+        if (!parts_->runtime.window)
+            layer.compose_front_end(drawn);
+    }
+    take_picture(before, drawn, frame);
+}
+
+} // namespace oa::kingdoms::app

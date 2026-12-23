@@ -151,7 +151,7 @@ bool open_panel(
                                          runtime.seats.computer + "."
         );
     }
-    runtime.overlay.open_menu(name, {runtime.screen.width, runtime.screen.height});
+    runtime.oa_screens->open_menu(name);
     return true;
 }
 
@@ -208,10 +208,7 @@ void close_panel(Runtime& runtime) {
     }
     runtime.menu = std::move(runtime.covered_menu);
     runtime.panel_root = oa::formats::gui::Widget{};
-    runtime.overlay.open_menu(
-        runtime.script.earlier_menu ? "mainmenu" : "mainmenu1",
-        {runtime.screen.width, runtime.screen.height}
-    );
+    runtime.oa_screens->open_menu(runtime.script.earlier_menu ? "mainmenu" : "mainmenu1");
 }
 
 void enter_panel(Runtime& runtime) {

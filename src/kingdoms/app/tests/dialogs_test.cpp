@@ -852,7 +852,7 @@ void network_units(const fs::path& folder, bool hosting, uint16_t stored, bool p
     game.lan_background = game.composed;
     game.cinema.input.push_back({Kind::key, 0, 0, 27});
     OA_CHECK(hooks.receive_input(hooks.context));
-    OA_CHECK(std::string_view(game.overlay.screen().id) == "battlemenumulti");
+    OA_CHECK(game.oa_screens->screen_id() == "battlemenumulti");
     const auto field = [&](std::string_view name, std::size_t after = 0) {
         const auto& all = game.panel_root.children;
         const auto found = std::ranges::find_if(all, [&](const auto& control) {
@@ -983,7 +983,7 @@ void network_room(const fs::path& folder, bool hosting) {
     };
     constexpr int escape = 27;
     click(518, 300);
-    OA_CHECK(game.in_multiplayer && std::string_view(game.overlay.screen().id) == "selectgame");
+    OA_CHECK(game.in_multiplayer && game.oa_screens->screen_id() == "selectgame");
 
     // Two seated players, without a socket. Nothing is polled before a room waits.
     game.room_maps = oa::kingdoms::ui::screens_skirmish::map_names(*game.store, false, nullptr);
@@ -1004,7 +1004,7 @@ void network_room(const fs::path& folder, bool hosting) {
     game.lan_background = game.composed;
     send({Kind::move, 333, 222});
     send({Kind::key, 0, 0, escape});
-    OA_CHECK(std::string_view(game.overlay.screen().id) == "battlemenumulti");
+    OA_CHECK(game.oa_screens->screen_id() == "battlemenumulti");
     OA_CHECK(game.menu->pointer_x() == 333 && game.menu->pointer_y() == 222);
 
     const auto fields = [&](std::string_view name) {
@@ -1065,14 +1065,14 @@ void network_room(const fs::path& folder, bool hosting) {
     // The host chooses a map and the guest views it. Both see its overview.
     OA_CHECK(!game.map_picture);
     click(136, 420);
-    OA_CHECK(std::string_view(game.overlay.screen().id) == (hosting ? "choosemap" : "viewmap"));
+    OA_CHECK(game.oa_screens->screen_id() == (hosting ? "choosemap" : "viewmap"));
     OA_CHECK(game.menu->pointer_x() == 136 && game.menu->pointer_y() == 420);
     OA_CHECK(
         game.map_picture && game.map_picture->description == "10 x 6  2 Player  32MB (Scripted)"
     );
     OA_CHECK(fields("MapView").size() == 1);
     send({Kind::key, 0, 0, escape});
-    OA_CHECK(std::string_view(game.overlay.screen().id) == "battlemenumulti");
+    OA_CHECK(game.oa_screens->screen_id() == "battlemenumulti");
     OA_CHECK(!game.map_picture);
     OA_CHECK(game.problem.empty());
 }

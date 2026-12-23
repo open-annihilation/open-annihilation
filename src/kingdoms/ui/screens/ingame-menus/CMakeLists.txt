@@ -17,6 +17,9 @@ if(BUILD_TESTING)
   if(OA_BUILD_PLATFORM)
     target_link_libraries(oa-kingdoms-ui-screens-ingame-menus-test PRIVATE
       oa-app-shell-render-host oa-app-render-pattern)
+    # The OA screens its journeys open draw in the bundled fonts.
+    oa_copy_text_fonts(oa-kingdoms-ui-screens-ingame-menus-test
+      "$<TARGET_FILE_DIR:oa-kingdoms-ui-screens-ingame-menus-test>")
   endif()
   add_test(NAME kingdoms-ui-screens-ingame-menus COMMAND oa-kingdoms-ui-screens-ingame-menus-test)
   add_test(NAME kingdoms-ui-screens-ingame-menus-data COMMAND oa-kingdoms-ui-screens-ingame-menus-test --data)

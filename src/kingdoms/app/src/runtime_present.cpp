@@ -250,7 +250,6 @@ bool grey_diplomacy(Runtime& runtime, const oa::formats::gui::Widget& shown) {
 namespace runtime_calls {
 
 bool compose_menu(Runtime& runtime) {
-    runtime.window_dialog.shown = false;
     // A message box keeps the previous picture. A setup dialog uses the same
     // slot for the room under it, and that room is drawn below.
     if (runtime.requester && runtime.behind_dialog) {
@@ -394,7 +393,7 @@ bool compose_menu(Runtime& runtime) {
     }
     const auto help = !battle_dialog && setup_visible(runtime)
                           ? runtime.menu->help_text()
-                          : runtime.overlay.help_text(runtime.menu->help_text());
+                          : runtime.oa_screens->marks.help_text(runtime.menu->help_text());
     runtime.menu->apply_help(shown, help);
     runtime.composed = runtime.paused           ? runtime.paused->background
                        : runtime.lan_background ? *runtime.lan_background
@@ -455,7 +454,7 @@ bool compose_menu(Runtime& runtime) {
     if (runtime.options_dialog) {
         if (!draw_options(runtime, *runtime.composed))
             return false;
-        if (!runtime.overlay.modal())
+        if (!runtime.oa_screens->modal())
             return true;
     }
     if (runtime.map_picture) {
@@ -466,13 +465,13 @@ bool compose_menu(Runtime& runtime) {
     if (!draw_chooser(runtime, *runtime.composed))
         return false;
     if (!battle_dialog && (setup_visible(runtime) || runtime.in_setup || runtime.in_multiplayer) &&
-        !runtime.overlay.modal())
+        !runtime.oa_screens->modal())
         return true;
     if (runtime.playback_menu && runtime.dialog == Destination::pause &&
         !grey_diplomacy(runtime, shown))
         return false;
     if (!runtime.chooser && runtime.destination == menu::Destination::none)
-        draw_overlay(runtime, *runtime.composed);
+        runtime.oa_screens->draw(*runtime.composed);
     return true;
 }
 
@@ -495,11 +494,11 @@ namespace runtime_calls {
 void release_menu_pictures(Runtime& runtime) {
     runtime.hover.release();
     runtime.pictures.release_pictures();
-    runtime.menu_icons = {};
+    runtime.oa_screens->release_pictures();
 }
 
 const Frame* cursor_picture(Runtime& runtime) {
-    auto& cursor = runtime.window_dialog.cursor;
+    auto& cursor = runtime.cursor_over;
     if (cursor)
         return &*cursor;
     constexpr int side = 64;
@@ -635,8 +634,9 @@ bool draw_pointer(Runtime& runtime) {
     }
     // Movie-button figures belong to the uncovered main menu. A dialog, a
     // campaign or the options screen draws its own picture.
-    const bool hover_menu = !runtime.demo && !runtime.covered_menu && !runtime.overlay.modal() &&
-                            !runtime.options_dialog && !runtime.story;
+    const bool hover_menu = !runtime.demo && !runtime.covered_menu &&
+                            !runtime.oa_screens->modal() && !runtime.options_dialog &&
+                            !runtime.story;
     // The campaign book does not return to the menu until it closes: its clips go.
     if (runtime.story)
         runtime.hover.release();
@@ -651,8 +651,8 @@ bool draw_pointer(Runtime& runtime) {
     if (runtime.story && (runtime.story->journal.screen == Screen::movie ||
                           runtime.story->journal.screen == Screen::loading))
         return true;
-    // The window draws the cursor over its dialog.
-    if (runtime.window_dialog.shown)
+    // The window draws the cursor over its layer.
+    if (runtime.oa_screens->over_frame())
         return cursor_picture(runtime) != nullptr;
     std::string problem = draw_cursor(
         *runtime.store,
@@ -691,21 +691,12 @@ void paint_touch_overlay(Runtime& runtime) {
     );
 }
 
-/// Draws the overlay's dialog again when it changed, and says where the
-/// window puts it and the pointer.
-DialogLayer window_layer(Runtime& runtime) {
-    auto& dialog = runtime.window_dialog;
-    const auto& overlay = runtime.overlay;
-    if (dialog.revision != overlay.revision()) {
-        dialog.picture = overlay.draw_dialog();
-        dialog.revision = overlay.revision();
-    }
+/// Says which cursor the window draws over its layer, and where.
+CursorOver cursor_over(const Runtime& runtime) {
     const bool playing = runtime.showing_battle;
+    const auto& cursor = runtime.cursor_over;
     return {
-        .pixels = &dialog.picture,
-        .at = {overlay.place().x, overlay.place().y},
-        .revision = dialog.revision,
-        .cursor = !runtime.system_pointer && dialog.cursor ? &*dialog.cursor : nullptr,
+        .cursor = !runtime.system_pointer && cursor ? &*cursor : nullptr,
         .pointer = {
             playing ? runtime.battle_x : runtime.menu->pointer_x(),
             playing ? runtime.battle_y : runtime.menu->pointer_y()
@@ -726,7 +717,6 @@ bool step_game(void* context) {
         return true;
     }
     begin_stats_frame(runtime.frame_stats, runtime.window.get());
-    runtime.window_dialog.shown = false;
     // QUEUE, ADD and FORCE change the pointer for the events just handled.
     // The battle picture reads Shift while it draws, and that path still has
     // no order-mark hook, so the latch must be up before the picture runs.
@@ -784,19 +774,19 @@ bool step_game(void* context) {
                 return false;
             }
         } else if (battle_menu_open(*runtime.battle)) {
-            draw_overlay(runtime, whole_battle(runtime));
+            runtime.oa_screens->draw(whole_battle(runtime));
         }
+        const bool over = runtime.oa_screens->over_frame();
         if (runtime.window) {
-            // A dialog over the battle takes the resting cursor.
-            const bool dialog =
-                runtime.window_dialog.shown || runtime.overlay.modal() || runtime.options_dialog;
+            // A dialog or a menu over the battle takes the resting cursor.
+            const bool dialog = over || runtime.options_dialog;
             const auto sequence = dialog ? cursor_sequence : battle_cursor(*runtime.battle);
             const int32_t index = dialog ? 0 : battle_cursor_frame(*runtime.battle);
             report_battle_cursor(*runtime.battle, sequence, index, runtime.pending);
             // The system pointer takes the cursor on every one of these
-            // frames, the window's dialog included.
+            // frames, those with the window's layer included.
             const bool drawn = present_pointer_cursor(runtime, sequence, index);
-            if (drawn && !runtime.window_dialog.shown)
+            if (drawn && !over)
                 problem = draw_cursor(
                     *runtime.store,
                     *runtime.frame,
@@ -807,8 +797,8 @@ bool step_game(void* context) {
                     index
                 );
         }
-        // The window draws the cursor over its dialog.
-        if (runtime.window_dialog.shown && cursor_picture(runtime) == nullptr) {
+        // The window draws the cursor over its layer.
+        if (over && cursor_picture(runtime) == nullptr) {
             runtime.failed = true;
             return false;
         }
@@ -860,23 +850,24 @@ void produce_frame(void* context) {
         const std::filesystem::path* snapshot =
             runtime.snapshot.empty() ? nullptr : &runtime.snapshot;
         runtime.window->configure(window_display(runtime));
-        std::optional<DialogLayer> dialog;
-        if (runtime.window_dialog.shown && runtime.overlay.dialog_open())
-            dialog = window_layer(runtime);
+        std::optional<CursorOver> over;
+        if (runtime.oa_screens->over_frame())
+            over = cursor_over(runtime);
         const auto& shown = runtime.ground.shown;
         const uint64_t present_began = oa::app::frame_pacing::steady_now_ns();
         runtime.window->present(
             *runtime.frame,
             runtime.changed,
             last ? snapshot : nullptr,
-            dialog ? &*dialog : nullptr,
+            over ? &*over : nullptr,
             runtime.showing_battle && shown ? &*shown : nullptr
         );
         note_stats_present(runtime.frame_stats, present_began, runtime.window->present_wait_ns());
-        if (!main_buttons_visible(runtime) || runtime.options_dialog)
+        const auto& oa = *runtime.oa_screens;
+        if (!main_buttons_visible(runtime) || runtime.options_dialog || oa.modal())
             runtime.window->read_menu({}, -1);
         else
-            runtime.window->read_menu(runtime.overlay.controls(), runtime.overlay.screen().focus);
+            runtime.window->read_menu(oa.marks.buttons(), oa.marks.menu().focus);
         runtime.changed = false;
     }
 }

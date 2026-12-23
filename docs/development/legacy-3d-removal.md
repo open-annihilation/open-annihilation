@@ -189,7 +189,7 @@ Machines without a usable card fall to Software through the tier, never
 through Legacy 3D.
 
 Total Annihilation: Kingdoms never offers Legacy 3D on its Graphics page
-(`src/ui/settings/src/settings_dialog.cpp:262`) and runs no self-check. It has
+(`kingdoms_renderers` in `src/ui/settings/include/oa/ui/settings/profile.hpp`) and runs no self-check. It has
 no picture of its own there: `--renderer=legacy-3d` draws a Kingdoms battle as
 Full 3D does, and no native check of Kingdoms' draws with it.
 
@@ -246,8 +246,7 @@ goes.
   when the renderer changed or erases it at the default (l.1330-1342), and
   Full 3D is the default, so the migration must mark the key as changed or
   erase it; otherwise the old word stays in the file. The Kingdoms settings
-  dialog reads the same word (`src/ui/settings/src/settings_dialog.cpp:76`)
-  and takes the same case.
+  dialog reads the same word and takes the same case.
 - **`open-annihilation.hardware-acceleration`** without a renderer key
   already reads `full` as Full 3D (`renderer_for`); nothing changes.
 - **`--renderer=legacy-3d`** (`src/app/startup.cpp:2313`) and **`--legacy-3d`**

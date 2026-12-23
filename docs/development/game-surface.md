@@ -213,10 +213,12 @@ expansions that are on for brains.
 
 | Member | What it answers | Total Annihilation |
 |---|---|---|
-| `settings_facts` | the skirmish setup's players, the unit limit's end, the mod's hacks and limits, whether the match is shared or replayed | `skirmish_settings_`, the mod's profile, `current_extension_state()`, `enhanced_mode_lock()`, `limits_` |
+| `settings_facts` | the skirmish setup's players, the unit limit's end, the mod's hacks and limits, whether the match is shared or replayed, whether the game keeps its own sound rows and page of keys, the renderers it draws with | `skirmish_settings_`, the mod's profile, `current_extension_state()`, `enhanced_mode_lock()`, `limits_` |
 | `player_folder` | the folders Your files opens | the saves, the screenshots and the mods folders |
 | `apply_game_rows` | the rows only this game has | the battlefield's zoom and the next game's unit limit, which Cancel puts back; at a change the megamap's minimap picture, SwitchAlt and the next game's unit limit; at OK the skirmish setup's count of players |
 | `apply_mod_options` | what an option of the mod being played changes | the view settings and their keys |
+| `registered_pages` | the game's own pages, after those the screens registered | none |
+| `open_key_bindings` | opens the game's own page of keys at Edit keys, which closes Settings as Cancel does | none: the engine's key editor opens |
 
 ### The game's keys
 
@@ -290,6 +292,7 @@ header says the rest.
 | `open_library`, `library_mark`, `library_update_count`, `game_switch_text` | the shared Library host, for every game |
 | `game_switch_label` | the short name drawn on the game switch, `TA:K` over Total Annihilation |
 | `connection_badge` | the automation endpoint's connection |
+| `note_timing` | the log's timing spans |
 | `forget_room_reads`, `keep_setup_screens`, `keep_room_screens` | the interface's own screens over a setup or a network room |
 | `mutator_picker_feed`, `brain_picker_feed` | the lists the two pickers show, with the mutator picker's downloads and checks; the engine's own feeds, which a check may replace |
 | `downloads` | the download queue, which the mutator picker follows the downloads it queued by |

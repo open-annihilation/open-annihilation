@@ -118,8 +118,9 @@ void offer_language_packs(const Runtime& runtime) {
 /// stored interface word. Packs are read first, so a pack can add a language
 /// the installation did not ship. The shared choice is not rewritten.
 settings::MenuDisplay window_display(const Runtime& runtime) {
-    auto display = runtime.overlay.display();
-    const bool playing = runtime.showing_battle && !runtime.paused && !runtime.overlay.modal() &&
+    auto display = runtime.oa_screens->display();
+    const bool playing = runtime.showing_battle && !runtime.paused &&
+                         !runtime.oa_screens->modal() &&
                          !(runtime.battle && battle_menu_open(*runtime.battle));
     display.framed = display.framed || !playing;
     return display;

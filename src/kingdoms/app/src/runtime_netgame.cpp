@@ -844,7 +844,7 @@ bool poll_room(Runtime& runtime) {
     if (!open_room(runtime) || !report_missing_map(runtime))
         return false;
     if (before < LanStage::seated && runtime.in_room)
-        runtime.pending.emplace_back("OA screen " + std::string(runtime.overlay.screen().id));
+        runtime.pending.emplace_back("OA screen " + runtime.oa_screens->screen_id());
     return true;
 }
 
@@ -876,7 +876,7 @@ void leave_panel(Runtime& runtime) {
 }
 
 bool take_war_room_input(Runtime& runtime, const MenuEvent& event) {
-    if (!runtime.in_war_room || !runtime.opponents || runtime.overlay.modal() || runtime.match)
+    if (!runtime.in_war_room || !runtime.opponents || runtime.oa_screens->modal() || runtime.match)
         return false;
     auto& screens = *runtime.opponents;
     const auto before = screens.current();

@@ -3,7 +3,7 @@
 
 // The Kingdoms window: opened through the shell's renderer host, its frame
 // uploaded into a texture of the host's format and drawn over the window as
-// the other game's 640x480 screens are, an Open Annihilation dialog over it
+// the other game's 640x480 screens are, Open Annihilation's screens over it
 // in the window's own pixels, and its events taken until it is asked to
 // close.
 #pragma once
@@ -21,6 +21,7 @@
 #include "oa/app/shell/frame_pacing.hpp"
 #include "oa/kingdoms/present/surface.hpp"
 #include "oa/platform/display_modes.hpp"
+#include "oa/ui/engine_settings/dialog.hpp"
 #include "oa/ui/game_switch/game_switch.hpp"
 #include "oa/ui/settings/settings.hpp"
 
@@ -35,11 +36,10 @@ namespace oa::ui::kit {
 struct DisplayList;
 }
 
-namespace oa::ui::paint {
-struct Canvas;
-}
+struct SDL_FRect;
 
 namespace oa::app {
+class GameWindow;
 struct FolderOpenerHooks;
 struct HardwareCursorPicture;
 struct InputEvent;
@@ -56,13 +56,31 @@ namespace oa::kingdoms::app {
 /// @return false for an event the menu does not take
 [[nodiscard]] bool menu_from_input(const oa::app::InputEvent& input, MenuEvent& made);
 
-/// An Open Annihilation dialog over the frame, in the window's own pixels.
-struct DialogLayer {
-    const oa::ui::paint::Canvas* pixels{}; ///< its picture
-    oa::ui::kit::Point at{};               ///< its top left pixel in the window
-    uint64_t revision{};                   ///< changes whenever the picture does
-    /// The game's cursor, its hotspot at the centre, drawn over the dialog at
-    /// the frame's scale; null when the system draws the pointer.
+/// What draws over the frame in the window's own pixels: Open Annihilation's
+/// screens (runtime_game_surface.hpp).
+struct WindowLayer {
+    void* context{}; ///< given to both functions
+    /// Draws it, with the frame's presentation set aside. The rectangle is
+    /// where the frame lies in the window.
+    void (*present)(void* context, const SDL_FRect& frame){};
+    /// Drops its textures, before the renderer they are on goes.
+    void (*drop)(void* context) noexcept {};
+};
+
+/// Where the frame last presented lies in the window, in the window's pixels.
+struct PresentedFrame {
+    float x{};          ///< its left edge
+    float y{};          ///< its top edge
+    float width{};      ///< its width; 0 before the first frame
+    float height{};     ///< its height; 0 before the first frame
+    int frame_width{};  ///< the frame's own width
+    int frame_height{}; ///< the frame's own height
+};
+
+/// The game's cursor over what the window's layer draws.
+struct CursorOver {
+    /// The cursor, its hotspot at the centre, drawn at the frame's scale;
+    /// null when the system draws the pointer.
     const oa::kingdoms::present::surface::Frame* cursor{};
     /// The pointer in the frame, for a window that has had no pointer event.
     oa::ui::kit::Point pointer{};
@@ -200,6 +218,19 @@ class Window {
     ///
     /// @param size the size
     void resize(oa::ui::engine_settings::ScreenSize size);
+    /// Returns the shell's window, for what draws and types in it.
+    ///
+    /// @return the window; null in a build that opens none
+    [[nodiscard]] oa::app::GameWindow* shell() const;
+    /// Tells where the frame last presented lies in the window.
+    ///
+    /// @return the place; empty before the first frame
+    [[nodiscard]] PresentedFrame presented() const;
+    /// Sets what draws over the frame whenever present() is given a cursor
+    /// to go over it. The one before drops its textures first.
+    ///
+    /// @param layer the layer; an empty one for none
+    void draw_over(const WindowLayer& layer);
     /// Shows one cursor frame as the system pointer, or hides the pointer
     /// for software drawing (oa::app::set_hardware_cursor). The window keeps
     /// the system cursor it makes for an identity until it closes, so the
@@ -272,8 +303,8 @@ class Window {
     /// logical presentation holds the frame as the Menu scaling setting
     /// asks (oa::app::set_frame_presentation). The bars beside it are black. The frame is
     /// drawn with the filter the render policy picks for a 640x480 screen
-    /// in the standard tier (render_policy::frame_filter). A dialog is drawn
-    /// over it pixel for pixel, then the window is shown.
+    /// in the standard tier (render_policy::frame_filter). The layer
+    /// (draw_over) is drawn over it, then the window is shown.
     ///
     /// Throws oa::app::PresentError when SDL refuses a step, and
     /// std::runtime_error when the snapshot cannot be read back or written.
@@ -283,14 +314,14 @@ class Window {
     /// @param snapshot where the drawn window, read back from the renderer in
     ///     the window's own pixels before it is shown, is written as a binary
     ///     PPM; null for none
-    /// @param dialog the dialog over the frame; null for none
+    /// @param over the cursor over the layer; null leaves the layer out
     /// @param battle how the battle in the frame was drawn; null for a frame
     ///     without one. The card's picture is drawn under the frame.
     void present(
         const oa::kingdoms::present::surface::Frame& frame,
         bool changed,
         const std::filesystem::path* snapshot,
-        const DialogLayer* dialog = nullptr,
+        const CursorOver* over = nullptr,
         const BattleShown* battle = nullptr
     );
 

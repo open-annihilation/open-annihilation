@@ -1,0 +1,915 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Open Annihilation's screens over a run of Kingdoms: the menus' buttons,
+// Settings with Kingdoms' own pages, the Library, the notices and the
+// questions, worked with the pointer, the keys and a gamepad. The run has no
+// window, so the screens stand on the 640x480 picture.
+
+#include "input_events.hpp"
+#include "game_sound.hpp"
+#include "oa_screens_probe.hpp"
+#include "runtime.hpp"
+
+#include "oa/app/shell/user_folder.hpp"
+#include "oa/data/languages.hpp"
+#include "oa/data/languages/interface_text.hpp"
+#include "oa/kingdoms/app/menu_input.hpp"
+#include "oa/kingdoms/ui/language.hpp"
+#include "oa/platform/preferences.hpp"
+#include "oa/test/check.hpp"
+#include "oa/test/scratch_directory.hpp"
+#include "oa/ui/engine_settings.hpp"
+#include "oa/ui/game_switch/game_switch.hpp"
+#include "oa/ui/settings/profile.hpp"
+#include "oa/ui/settings/settings.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cstdint>
+#include <cstdio>
+#include <filesystem>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace {
+
+namespace app = oa::kingdoms::app;
+namespace engine = oa::ui::engine_settings;
+namespace fs = std::filesystem;
+namespace game_switch = oa::ui::game_switch;
+namespace keys = oa::kingdoms::app::menu_keys;
+namespace kit = oa::ui::kit;
+namespace languages = oa::data::languages;
+namespace library = oa::ui::library;
+namespace prefs = oa::platform::preferences;
+namespace settings = oa::ui::settings;
+namespace stored = oa::ui::engine_settings::key;
+using game_switch::GameShown;
+using oa::app::automation::PadButton;
+using Kind = app::MenuEvent::Kind;
+
+/// A run at one of its menus, and the folders it asked the system to show.
+struct Run {
+    app::Runtime runtime{};
+    std::vector<fs::path> opened{};
+    oa::app::FolderOpenerHooks opener{
+        &opened, [](void* context, const fs::path& folder) {
+            static_cast<std::vector<fs::path>*>(context)->push_back(folder);
+            return oa::app::FolderOpening{true, {}, {}};
+        }
+    };
+    app::OaScreens& screens{*runtime.oa_screens};
+    app::OaScreensProbe probe{screens};
+
+    explicit Run(const char* menu = "mainmenu1") {
+        runtime.headless = true;
+        runtime.screen.width = 640;
+        runtime.screen.height = 480;
+        runtime.opener = &opener;
+        runtime.sound = std::make_unique<app::GameSound>();
+        screens.open_menu(menu);
+    }
+
+    /// Shows a battle's own menu, as the main menu previews it.
+    void preview(const char* menu) {
+        runtime.covered_menu = std::make_shared<app::MenuInput>(oa::formats::gui::Widget{});
+        screens.open_menu(menu);
+    }
+
+    [[nodiscard]] bool shows(std::string_view screen) const {
+        return screens.screen_id() == screen;
+    }
+
+    /// Takes the last folder the run showed.
+    std::string last_opened() {
+        if (opened.empty())
+            return {};
+        const auto folder = opened.back().filename().string();
+        opened.clear();
+        return folder;
+    }
+
+    [[nodiscard]] kit::Control control(const std::string& name) const {
+        const auto found = probe.control(name);
+        if (!found)
+            std::fprintf(stderr, "Missing control %s\n", name.c_str());
+        OA_CHECK(found.has_value());
+        return found.value_or(kit::Control{});
+    }
+
+    [[nodiscard]] bool checked(const std::string& name) const { return control(name).checked; }
+};
+
+/// A shell with a profile: it stores what OK keeps, and gives the games'
+/// folders.
+struct Shell {
+    fs::path folder;
+    fs::path profile{folder / "preferences.conf"};
+    fs::path files{folder / "files"};
+    fs::path totala{folder / "totala"};
+    settings::ProfileSettings read{};
+    game_switch::SwitchHooks hooks{};
+    int switches{};
+    std::vector<GameShown> choices{};
+    std::string picked{};
+    std::string error{};
+
+    Shell(const char* name, const prefs::Values& values)
+        : folder(oa::test::make_scratch_directory(name)) {
+        for (const char* kept : {"Saves", "Screenshots", "Recordings", "Mods"})
+            fs::create_directories(files / "Kingdoms" / kept);
+        fs::create_directories(totala);
+        prefs::save(profile, values);
+        hooks.context = this;
+        hooks.game_controls = true;
+        hooks.request.profile = &profile;
+        hooks.request.files = &files;
+        hooks.request.ta_folder = &totala;
+        hooks.request.playing = GameShown::kingdoms;
+        hooks.request.both_installed = true;
+        hooks.settings = &read;
+        hooks.accept_settings =
+            [](void* context, const engine::EngineSettings& chosen, bool restored) {
+                auto& shell = *static_cast<Shell*>(context);
+                (void)settings::accept_kingdoms_settings(
+                    shell.profile, shell.read, chosen, restored, {}
+                );
+            };
+        hooks.press = [](void* context, library::GameSlot game) {
+            OA_CHECK(game == library::GameSlot::totala);
+            ++static_cast<Shell*>(context)->switches;
+            return true;
+        };
+        bind();
+    }
+
+    Shell(const Shell&) = delete;
+    Shell& operator=(const Shell&) = delete;
+
+    ~Shell() {
+        game_switch::set_switch_hooks({});
+        std::error_code ignored;
+        fs::remove_all(folder, ignored);
+    }
+
+    /// Reads the profile and binds the hooks as they are now.
+    void bind() {
+        read = settings::read_kingdoms_settings(prefs::load(profile), {});
+        game_switch::set_switch_hooks(hooks);
+    }
+
+    [[nodiscard]] prefs::Values values() const { return prefs::load(profile); }
+};
+
+/// The main menu's buttons take the keys and a gamepad as well as the
+/// pointer, and each opens its screen.
+void the_menu_buttons_open_the_screens() {
+    Shell shell("oa-screens-buttons", {});
+    for (const char* menu : {"mainmenu", "mainmenu1"}) {
+        Run run(menu);
+        const auto& marks = run.screens.marks.menu();
+        const auto& probe = run.probe;
+        OA_CHECK(!run.screens.modal() && marks.focus == -1);
+        OA_CHECK(!probe.key(keys::enter));
+        OA_CHECK(probe.send({Kind::move, 12, 420}) && marks.focus == 0);
+        OA_CHECK(probe.send({Kind::move, 60, 467}) && marks.focus == -1);
+        OA_CHECK(!probe.send({Kind::press, 60, 467}));
+        OA_CHECK(!probe.send({Kind::press, 12, 419}));
+
+        OA_CHECK(probe.key(keys::tab) && marks.focus == 0);
+        OA_CHECK(probe.pad(PadButton::right) && marks.focus == 1);
+        OA_CHECK(run.screens.marks.help_text({}) == "Library");
+        OA_CHECK(probe.key(keys::enter) && run.shows("oa_library"));
+        OA_CHECK(!probe.list().controls.empty());
+        OA_CHECK(probe.key(keys::escape) && !run.screens.modal() && marks.focus == 1);
+        OA_CHECK(probe.key(keys::tab) && marks.focus == 2);
+        OA_CHECK(probe.pad(PadButton::a) && run.shows("oa_settings"));
+        OA_CHECK(kit::active_tone_set() == kit::ToneSet::kingdoms);
+        OA_CHECK(probe.pad(PadButton::b) && !run.screens.modal() && marks.focus == 2);
+        OA_CHECK(probe.key(keys::right) && marks.focus == 0);
+        OA_CHECK(probe.pad(PadButton::left) && marks.focus == 2);
+
+        // The question's own answer is Cancel, and Escape cancels it too.
+        probe.click(36, 444);
+        OA_CHECK(run.shows("oa_confirm_switch"));
+        OA_CHECK(probe.key(keys::enter));
+        OA_CHECK(!run.screens.modal() && !run.screens.switching());
+        probe.click(59, 467);
+        OA_CHECK(run.shows("oa_confirm_switch"));
+        OA_CHECK(probe.key(keys::escape) && !run.screens.switching());
+        OA_CHECK(shell.switches == 0);
+    }
+    Run run;
+    run.probe.click(36, 444);
+    OA_CHECK(run.probe.key(keys::right));
+    OA_CHECK(run.probe.key(keys::enter));
+    OA_CHECK(run.screens.switching() && shell.switches == 1);
+}
+
+/// A press beside the menu's button, or let go off it, opens nothing.
+void a_battle_menus_button_opens_settings() {
+    Shell shell("oa-screens-battle", {});
+    for (const auto& [menu, shared] :
+         {std::pair{"f2menusingleplayer", false},
+          {"f2menuskirmish", false},
+          {"f2menumultiplayer", true}}) {
+        Run run;
+        run.preview(menu);
+        const auto& probe = run.probe;
+        OA_CHECK(!probe.send({Kind::press, 436, 220}));
+        OA_CHECK(run.screens.marks.help_text("Resume") == "Resume");
+        OA_CHECK(probe.send({Kind::move, 94, 212}));
+        OA_CHECK(run.screens.marks.help_text({}) == "Open Annihilation settings");
+        OA_CHECK(probe.send({Kind::press, 94, 212}));
+        (void)probe.send({Kind::release, 450, 212});
+        OA_CHECK(!run.screens.modal());
+        probe.click(94, 212);
+        OA_CHECK(run.shows("oa_settings"));
+        // It is already open.
+        OA_CHECK(!run.screens.open_settings());
+        OA_CHECK(probe.press("settings.nav.engine-limits"));
+        const auto limit = run.control("settings.unit-limit");
+        OA_CHECK(!limit.enabled && !limit.focusable);
+        OA_CHECK(limit.description == (shared ? "Set by the host" : "Locked during a game"));
+        OA_CHECK(probe.press("settings.nav.games"));
+        OA_CHECK(!probe.control("settings.games.play"));
+        OA_CHECK(probe.key(keys::escape));
+        OA_CHECK(!run.screens.modal() && !run.screens.switching() && run.shows(menu));
+    }
+}
+
+/// Every menu opens the same dialog: the same sections and the same rows. A
+/// battle locks the links that leave the game.
+void every_menu_opens_one_dialog() {
+    Shell shell("oa-screens-one", {});
+    const auto rows = [](Run& run) {
+        // A finger and a gamepad that were used have their pages.
+        app::MenuEvent finger{Kind::move, 5, 5};
+        finger.finger = true;
+        (void)run.probe.send(finger);
+        (void)run.probe.send({Kind::move, 5, 5});
+        (void)run.probe.pad(PadButton::lb);
+        OA_CHECK(run.screens.open_settings());
+        std::vector<std::string> sections;
+        for (const auto& control : run.probe.list().controls)
+            if (control.name.starts_with("settings.nav."))
+                sections.push_back(control.name);
+        std::vector<std::string> names;
+        for (const auto& section : sections) {
+            OA_CHECK(run.probe.press(section));
+            names.push_back("== " + section);
+            if (section == "settings.nav.games")
+                continue;
+            for (const auto& control : run.probe.list().controls)
+                names.push_back(control.name + "=" + control.text);
+        }
+        return names;
+    };
+    Run front;
+    const auto menu = rows(front);
+    for (const char* section :
+         {"controls", "touch", "controller", "graphics", "language", "games", "mods", "common"})
+        OA_CHECK(std::ranges::count(menu, std::string("== settings.nav.") + section) == 1);
+    Run other("mainmenu");
+    OA_CHECK(rows(other) == menu);
+}
+
+/// A notice says what it was given over the menu, and its folder button
+/// shows Kingdoms' own folder.
+void notices_return_to_the_menu() {
+    Shell shell("oa-screens-notices", {});
+    Run run;
+    run.runtime.folder = shell.folder / "Kingdoms game";
+    const auto notice = [&](bool folder) {
+        run.screens.notice("oa_box_found_install", "Game folder found", "Games", folder);
+        OA_CHECK(run.screens.modal() && run.shows("oa_box_found_install"));
+    };
+    notice(true);
+    OA_CHECK(!run.screens.open_settings());
+    OA_CHECK(run.probe.shows("Games"));
+    OA_CHECK(run.probe.shows("Game folder found") || run.probe.shows("GAME FOLDER FOUND"));
+    OA_CHECK(run.probe.key(keys::escape));
+    OA_CHECK(!run.screens.modal() && run.opened.empty());
+    notice(true);
+    OA_CHECK(run.probe.pad(PadButton::right));
+    OA_CHECK(run.probe.pad(PadButton::a));
+    OA_CHECK(!run.screens.modal() && run.last_opened() == "Kingdoms game");
+    notice(false);
+    OA_CHECK(run.probe.key(keys::enter));
+    OA_CHECK(!run.screens.modal() && run.opened.empty());
+    // A question after a notice has buttons of its own.
+    run.probe.click(36, 444);
+    OA_CHECK(run.shows("oa_confirm_switch"));
+    OA_CHECK(run.probe.press("game-switch.play"));
+    // The question stays until this game has closed.
+    OA_CHECK(run.shows("oa_confirm_switch") && run.opened.empty() && run.screens.switching());
+}
+
+/// OK stores what changed under the keys both games read, Cancel and Escape
+/// put everything back, and the buttons of Kingdoms' pages do what they say.
+void settings_are_kept_and_put_back() {
+    Shell shell("oa-screens-settings", {{"untouched", "kept"}});
+    Run run;
+    auto& screens = run.screens;
+    const auto& probe = run.probe;
+    const auto press = [&](const std::string& name) { OA_CHECK(probe.press(name)); };
+    OA_CHECK(!screens.escape_opens_menu());
+    probe.click(604, 36);
+    OA_CHECK(run.shows("oa_settings"));
+    // The sections both games share come first, then Kingdoms' own.
+    OA_CHECK(run.checked("settings.nav.controls"));
+    for (const char* page :
+         {"controls",
+          "accessibility",
+          "graphics",
+          "user-interface",
+          "language",
+          "downloads",
+          "updates",
+          "game-content",
+          "replays",
+          "engine-limits",
+          "system",
+          "developer",
+          "games",
+          "mods",
+          "common"}) {
+        const auto section = std::string("settings.nav.") + page;
+        press(section);
+        OA_CHECK(run.checked(section) && run.shows("oa_settings"));
+    }
+    press("settings.nav.user-interface");
+    OA_CHECK(!run.checked("settings.escape-opens-menu"));
+    press("settings.escape-opens-menu");
+    press("settings.ok");
+    OA_CHECK(!screens.modal() && screens.escape_opens_menu());
+    const auto saved = shell.values();
+    OA_CHECK((
+        saved == prefs::Values{{"untouched", "kept"}, {std::string(stored::escape_opens_menu), "1"}}
+    ));
+    Run again;
+    OA_CHECK(again.screens.escape_opens_menu());
+
+    // It opens on the page it was left on, and Escape is Cancel.
+    OA_CHECK(screens.open_settings());
+    OA_CHECK(run.checked("settings.nav.user-interface"));
+    OA_CHECK(run.checked("settings.escape-opens-menu"));
+    press("settings.escape-opens-menu");
+    OA_CHECK(probe.key(keys::escape));
+    OA_CHECK(!screens.modal() && screens.escape_opens_menu() && shell.values() == saved);
+
+    // The folder buttons, of Kingdoms' pages and of the shared one.
+    OA_CHECK(screens.open_settings());
+    press("settings.nav.mods");
+    press("settings.mods.open");
+    OA_CHECK(run.last_opened() == "Mods");
+    press("settings.nav.common");
+    for (const auto& [name, folder] :
+         {std::pair{"saves", "Saves"},
+          {"screenshots", "Screenshots"},
+          {"recordings", "Recordings"},
+          {"mods", "Mods"}}) {
+        press(std::string("settings.common.") + name);
+        OA_CHECK(run.last_opened() == folder);
+    }
+    OA_CHECK(!probe.control("settings.common.record"));
+    press("settings.nav.system");
+    for (int part = 0; const char* folder : {"Saves", "Screenshots", "Mods"}) {
+        OA_CHECK(probe.press("settings.user-folder", part++, 3));
+        OA_CHECK(run.last_opened() == folder);
+    }
+    // Both games record by the one setting on the shared page.
+    press("settings.nav.replays");
+    OA_CHECK(run.checked("settings.record-games"));
+    press("settings.record-games");
+    press("settings.ok");
+    OA_CHECK(!oa::app::replays_record_setting(shell.values()));
+
+    OA_CHECK(screens.open_settings());
+    OA_CHECK(!run.checked("settings.record-games"));
+    press("settings.nav.graphics");
+    for (const auto& [item, caption] :
+         {std::pair{"hardware-2d", "Hardware 2D"}, {"software", "Software"}}) {
+        OA_CHECK(probe.choose("settings.renderer", item));
+        OA_CHECK(run.control("settings.renderer").text == caption);
+    }
+    press("settings.native-density");
+    press("settings.vertical-sync");
+    press("settings.nav.user-interface");
+    OA_CHECK(probe.choose("settings.menu-scaling", "whole-steps"));
+    OA_CHECK(probe.choose("settings.window-frame", "always-shown"));
+    press("settings.nav.graphics");
+    press("settings.max-frame-rate");
+    OA_CHECK(run.control("settings.max-frame-rate").text == "75 fps");
+    press("settings.ok");
+    OA_CHECK(screens.frame_wait_ms() == 13);
+    OA_CHECK(screens.display().native_density && screens.display().sync);
+    OA_CHECK(screens.display().framed);
+    OA_CHECK(screens.display().scaling == engine::MenuScaling::whole_steps);
+    const auto changed = shell.values();
+    OA_CHECK(
+        (changed == prefs::Values{
+                        {"untouched", "kept"},
+                        {std::string(stored::escape_opens_menu), "1"},
+                        {std::string(stored::max_frame_rate), "75"},
+                        {std::string(stored::menu_scaling), "whole-steps"},
+                        {std::string(stored::native_density), "1"},
+                        {std::string(stored::replays_record), "off"},
+                        {std::string(stored::vertical_sync), "1"},
+                        {std::string(stored::window_frame), "always-shown"},
+                    })
+    );
+
+    // Restore defaults shows them, and Cancel leaves the stored ones.
+    OA_CHECK(screens.open_settings());
+    OA_CHECK(run.checked("settings.vertical-sync"));
+    press("settings.restore-defaults");
+    OA_CHECK(!run.checked("settings.vertical-sync"));
+    press("settings.cancel");
+    OA_CHECK(!screens.modal() && shell.values() == changed);
+    OA_CHECK(screens.display().sync);
+}
+
+/// The Games page shows the folders, asks before it starts the other game,
+/// and lets the player choose a folder unless the command line named the game.
+void the_games_page_reaches_the_folders() {
+    Shell shell("oa-screens-games", {});
+    shell.hooks.choose_folder = [](void* context, GameShown game, std::string& error) {
+        auto& owner = *static_cast<Shell*>(context);
+        owner.choices.push_back(game);
+        error = owner.error;
+        return owner.picked;
+    };
+    shell.bind();
+    Run run;
+    auto& screens = run.screens;
+    const auto& probe = run.probe;
+    const auto open = [&] {
+        OA_CHECK(screens.open_settings());
+        OA_CHECK(probe.press("settings.nav.games"));
+    };
+    const auto press = [&](const char* name) { OA_CHECK(probe.press(name)); };
+    run.runtime.folder = shell.folder / "Kingdoms game";
+    screens.details = {"Kingdoms", "TA", true, true};
+    open();
+    press("settings.games.open");
+    OA_CHECK(run.last_opened() == "Kingdoms game");
+    press("settings.games.ta-open");
+    OA_CHECK(run.last_opened() == "totala");
+    press("settings.games.library");
+    OA_CHECK(run.shows("oa_library"));
+    OA_CHECK(probe.key(keys::escape));
+    open();
+    press("settings.games.play");
+    OA_CHECK(run.shows("oa_confirm_switch"));
+    OA_CHECK(probe.key(keys::escape));
+    OA_CHECK(!screens.modal() && !screens.switching());
+
+    // A lock removes the routes, the locator of a missing game among them.
+    shell.hooks.request.both_installed = false;
+    shell.hooks.request.command_line_chose = true;
+    shell.bind();
+    screens.details.other.clear();
+    screens.open_menu("mainmenu1");
+    open();
+    for (const char* name :
+         {"settings.games.change", "settings.games.locate", "settings.games.play"})
+        OA_CHECK(!probe.control(name));
+    OA_CHECK(probe.key(keys::escape));
+    OA_CHECK(shell.choices.empty());
+
+    // First give up both choices, without touching either game.
+    shell.hooks.request.command_line_chose = false;
+    shell.bind();
+    screens.open_menu("mainmenu1");
+    open();
+    press("settings.games.change");
+    press("settings.games.locate");
+    OA_CHECK(run.shows("oa_settings") && !screens.switching() && screens.details.other.empty());
+    OA_CHECK((shell.choices == std::vector{GameShown::kingdoms, GameShown::totala}));
+    shell.error = "Not a game";
+    press("settings.games.locate");
+    OA_CHECK(run.shows("oa_box_folder_error") && probe.shows("Not a game"));
+    OA_CHECK(probe.key(keys::enter));
+    OA_CHECK(!screens.modal() && screens.details.other.empty());
+
+    // A folder found adds the button that starts the other game.
+    shell.error.clear();
+    shell.picked = "Found TA";
+    open();
+    press("settings.games.locate");
+    OA_CHECK(!screens.modal() && !screens.switching());
+    OA_CHECK(screens.details.other == "Found TA");
+    OA_CHECK(screens.marks.menu().control_count == 3);
+    shell.picked = "Other Kingdoms";
+    open();
+    press("settings.games.change");
+    OA_CHECK(shell.choices.back() == GameShown::kingdoms && screens.switching());
+}
+
+/// Kingdoms offers three renderers, the three the game has. Legacy 3D's
+/// word, stored before it stopped being a renderer, shows as Full 3D and is
+/// written as Full 3D's with the next save, whichever setting changed.
+void kingdoms_offers_three_renderers() {
+    const std::string key(stored::renderer);
+    const std::string sync(stored::vertical_sync);
+    Shell shell("oa-screens-renderer", {{key, "legacy-3d"}, {sync, "0"}});
+    Run run;
+    const auto open = [&] {
+        OA_CHECK(run.screens.open_settings());
+        OA_CHECK(run.probe.press("settings.nav.graphics"));
+        return run.control("settings.renderer").text;
+    };
+    OA_CHECK(open() == "Full 3D");
+    OA_CHECK(!run.probe.shows("Legacy 3D"));
+    OA_CHECK(run.probe.press("settings.vertical-sync"));
+    OA_CHECK(run.probe.press("settings.ok"));
+    OA_CHECK(shell.values().at(sync) == "1" && shell.values().at(key) == "full-3d");
+    // The note stays for the game that offered Legacy 3D to tell the player.
+    OA_CHECK(shell.values().at(std::string(stored::renderer_note)) == "legacy-3d");
+    OA_CHECK(open() == "Full 3D");
+    OA_CHECK(run.probe.choose("settings.renderer", "software"));
+    OA_CHECK(run.probe.press("settings.ok"));
+    OA_CHECK(shell.values().at(key) == "software");
+    OA_CHECK(open() == "Software");
+}
+
+/// Settings opens with the performance statistics as the run shows them. OK
+/// stores that state only when the row was moved.
+void statistics_shown_for_the_run_are_not_stored() {
+    const std::string key("open-annihilation.kingdoms.frame-stats");
+    const std::string row("settings.frame-stats");
+    Shell shell("oa-screens-stats", {{key, "0"}});
+    Run run;
+    auto& stats = run.runtime.frame_stats;
+    const auto open = [&] {
+        OA_CHECK(run.screens.open_settings());
+        OA_CHECK(run.probe.press("settings.nav.developer"));
+        return run.control(row).text;
+    };
+    // Nothing has set the run's state yet: the row is the stored one.
+    const std::string off = open();
+    OA_CHECK(run.probe.press("settings.ok"));
+    OA_CHECK(!stats.shown);
+
+    // Shown for the run alone, as the console does.
+    stats.shown = true;
+    const std::string on = open();
+    OA_CHECK(!on.empty() && on != off);
+    OA_CHECK(run.probe.press("settings.ok"));
+    OA_CHECK(stats.shown && shell.values().at(key) == "0");
+
+    // Cancel leaves the run's state too, and a row that was moved is stored.
+    OA_CHECK(open() == on);
+    OA_CHECK(run.probe.press(row));
+    OA_CHECK(run.probe.press("settings.cancel"));
+    OA_CHECK(stats.shown && shell.values().at(key) == "0");
+    stats.shown = false;
+    OA_CHECK(open() == off);
+    OA_CHECK(run.probe.press(row));
+    OA_CHECK(run.probe.press("settings.ok"));
+    OA_CHECK(stats.shown && shell.values().at(key) == "1");
+}
+
+/// The Screen size slider stores the size it was moved to, and an untouched
+/// one stores none.
+void a_moved_screen_size_is_stored() {
+    const std::string key(stored::screen_size);
+    Shell shell("oa-screens-size", {});
+    Run run;
+    const auto open = [&] {
+        OA_CHECK(run.screens.open_settings());
+        OA_CHECK(run.probe.press("settings.nav.graphics"));
+    };
+    open();
+    OA_CHECK(run.probe.press("settings.ok"));
+    OA_CHECK(!shell.values().contains(key));
+    open();
+    (void)run.probe.key(keys::tab);
+    OA_CHECK(run.probe.press("settings.screen-size"));
+    const auto size = [&] { return run.control("settings.screen-size").text; };
+    OA_CHECK(size() != "Desktop");
+    for (int step = 0; step < 30 && size() != "Desktop"; ++step)
+        (void)run.probe.key(keys::left);
+    OA_CHECK(size() == "Desktop");
+    for (int step = 0; step < 2; ++step)
+        (void)run.probe.key(keys::right);
+    const auto shown = size();
+    OA_CHECK(run.probe.press("settings.ok"));
+    auto words = shell.values()[key];
+    const auto cross = words.find('x');
+    OA_CHECK(cross != std::string::npos);
+    if (cross != std::string::npos)
+        words.replace(cross, 1, " x ");
+    OA_CHECK(shown == words);
+}
+
+/// Interface size draws the dialog larger while it is chosen, Cancel takes
+/// it back and OK keeps it.
+void interface_size_scales_the_dialog() {
+    Shell shell("oa-screens-interface", {{std::string(stored::modern_fonts), "1"}});
+    Run run;
+    run.runtime.screen.width = 1600;
+    run.runtime.screen.height = 1200;
+    const auto width = [&] { return run.probe.place().shown.width; };
+    const auto choose = [&](const char* size) {
+        OA_CHECK(run.screens.open_settings());
+        const auto before = width();
+        OA_CHECK(run.probe.press("settings.nav.user-interface"));
+        OA_CHECK(run.probe.choose("settings.interface-size", size));
+        return before;
+    };
+    const auto automatic = choose("100");
+    const auto whole = width();
+    OA_CHECK(whole < automatic);
+    OA_CHECK(run.probe.key(keys::escape));
+    OA_CHECK(choose("100") == automatic);
+    OA_CHECK(run.probe.press("settings.ok"));
+    OA_CHECK(run.screens.open_settings());
+    OA_CHECK(width() == whole);
+    const auto placed = run.probe.place().shown;
+    OA_CHECK(placed.x == (1600 - placed.width) / 2 && placed.y == (1200 - placed.height) / 2);
+}
+
+/// Controls has no Library link for its key layout: its one button opens
+/// Kingdoms' own page of keys. The other links open the tab they name.
+void links_open_their_library_tab() {
+    Shell shell("oa-screens-links", {});
+    shell.hooks.read_packages = [](void*, library::Inputs&) {};
+    shell.bind();
+    {
+        Run run;
+        OA_CHECK(run.screens.open_settings());
+        OA_CHECK(run.probe.press("settings.nav.controls"));
+        OA_CHECK(!run.probe.control("settings.key-layout.change"));
+        OA_CHECK(run.control("settings.key-layout.edit").text == "Kingdoms key bindings…");
+    }
+    for (const auto& [section, link, tab] :
+         {std::array{"settings.nav.language", "settings.more-in-library", "library.tab.languages"},
+          {"settings.nav.downloads", "settings.registries-in-library", "library.tab.registries"}}) {
+        Run run;
+        OA_CHECK(run.screens.open_settings());
+        OA_CHECK(run.probe.press(section));
+        OA_CHECK(run.probe.press(link));
+        OA_CHECK(run.shows("oa_library") && run.checked(tab));
+    }
+}
+
+/// What the Library reads and does, for a menu with one installed mod.
+struct Shelf {
+    int reads{};
+    int packages{1};
+    bool playing{};
+    bool refuse{};
+    int calls{};
+    library::Action action{library::Action::play_now};
+    std::string folder{"Mods/ridge"};
+
+    game_switch::SwitchHooks hooks() {
+        game_switch::SwitchHooks made;
+        made.request.playing = GameShown::kingdoms;
+        made.context = this;
+        made.read_packages = [](void* context, library::Inputs& inputs) {
+            auto& shelf = *static_cast<Shelf*>(context);
+            ++shelf.reads;
+            inputs.games.only_section = true;
+            inputs.installed.clear();
+            for (int at = 0; at < shelf.packages; ++at) {
+                library::Installed mod;
+                mod.kind = library::Kind::mod;
+                mod.key = at == 0 ? "ridge" : "mod" + std::to_string(at);
+                mod.name = at == 0 ? "Ridge" : mod.key;
+                mod.folder = shelf.folder;
+                mod.supported_games = {"kingdoms"};
+                mod.playing = shelf.playing;
+                inputs.installed.push_back(std::move(mod));
+            }
+        };
+        made.act_on_package = [](void* context,
+                                 library::Action action,
+                                 const library::Library&,
+                                 const library::EntryId&) {
+            auto& shelf = *static_cast<Shelf*>(context);
+            ++shelf.calls;
+            shelf.action = action;
+            game_switch::PackageActionResult result;
+            if (shelf.refuse)
+                result.problem = library::UninstallProblem::outside;
+            else
+                result.reload = true;
+            return result;
+        };
+        return made;
+    }
+};
+
+/// The Library's button counts the packages the player added, and counts
+/// them again once the Library has read them again.
+void the_library_button_counts_the_packages() {
+    game_switch::SwitchHooks none;
+    none.request.playing = GameShown::kingdoms;
+    game_switch::set_switch_hooks(none);
+    Run bare;
+    OA_CHECK(bare.probe.library_words() == "Library");
+    Shelf shelf;
+    game_switch::set_switch_hooks(shelf.hooks());
+    Run run;
+    OA_CHECK(run.probe.library_words().ends_with("1 package"));
+    shelf.packages = 3;
+    run.probe.click(544, 36);
+    OA_CHECK(run.shows("oa_library"));
+    OA_CHECK(run.probe.key(keys::escape));
+    OA_CHECK(!run.screens.modal() && run.probe.library_words().ends_with("3 packages"));
+    game_switch::set_switch_hooks({});
+}
+
+/// Play now asks the shell and reads the packages again.
+void the_library_plays_a_package() {
+    Shelf shelf;
+    game_switch::set_switch_hooks(shelf.hooks());
+    Run run;
+    run.probe.click(544, 36);
+    OA_CHECK(run.probe.press("library.tab.mods"));
+    OA_CHECK(run.probe.press("library.row.ridge"));
+    const int reads = shelf.reads;
+    OA_CHECK(run.probe.press("library.action.play-now"));
+    OA_CHECK(shelf.calls == 1 && shelf.action == library::Action::play_now);
+    OA_CHECK(shelf.reads == reads + 1);
+    game_switch::set_switch_hooks({});
+}
+
+/// A battle's Library lists every tab, and says why its games are locked.
+void a_battles_library_locks_the_games() {
+    Shell shell("oa-screens-match-library", {});
+    shell.hooks.read_packages = [](void*, library::Inputs&) {};
+    shell.bind();
+    Run run;
+    run.preview("f2menusingleplayer");
+    OA_CHECK(run.screens.open_settings());
+    OA_CHECK(run.probe.press("settings.nav.language"));
+    OA_CHECK(run.probe.press("settings.more-in-library"));
+    OA_CHECK(run.shows("oa_library") && run.checked("library.tab.languages"));
+    OA_CHECK(run.screens.screen_line() == "oa_library Switch games from the main menu.");
+    OA_CHECK(run.probe.press("library.tab.games"));
+    OA_CHECK(run.probe.shows("Switch games from the main menu."));
+}
+
+/// Uninstall asks first, and Cancel leaves the package in place. A mod being
+/// played shows a notice, and confirming that notice does not uninstall it.
+/// A removal that moves nothing says why. A folder with no parent is named
+/// on its own. The shell acts only after Uninstall.
+void uninstall_asks_first() {
+    const auto open = [](const Run& run) {
+        run.probe.click(544, 36);
+        OA_CHECK(run.probe.press("library.tab.mods"));
+        OA_CHECK(run.probe.press("library.row.ridge"));
+        OA_CHECK(run.probe.press("library.action.uninstall"));
+    };
+    const auto button = [](const Run& run, std::string_view word) {
+        const auto drawn = run.probe.list();
+        return std::ranges::any_of(drawn.controls, [word](const auto& control) {
+            return control.name.ends_with(word);
+        });
+    };
+    Shelf playing;
+    playing.playing = true;
+    game_switch::set_switch_hooks(playing.hooks());
+    {
+        Run run;
+        open(run);
+        OA_CHECK(run.probe.shows("Switch it off first"));
+        OA_CHECK(button(run, ".ok") && !button(run, ".uninstall"));
+        OA_CHECK(run.probe.key(keys::enter));
+        OA_CHECK(playing.calls == 0);
+    }
+    Shelf idle;
+    idle.refuse = true;
+    game_switch::set_switch_hooks(idle.hooks());
+    {
+        Run run;
+        open(run);
+        OA_CHECK(idle.calls == 0 && button(run, ".uninstall"));
+        OA_CHECK(run.probe.shows("Its folder, Mods/ridge,"));
+        OA_CHECK(run.probe.key('y'));
+        OA_CHECK(idle.calls == 1 && idle.action == library::Action::uninstall);
+        OA_CHECK(run.probe.shows("was not uninstalled") && button(run, ".ok"));
+    }
+    Shelf cancelled;
+    game_switch::set_switch_hooks(cancelled.hooks());
+    {
+        Run run;
+        open(run);
+        OA_CHECK(run.probe.key(keys::escape));
+        OA_CHECK(cancelled.calls == 0 && button(run, "library.action.uninstall"));
+    }
+    Shelf bare;
+    bare.folder = "ridge";
+    game_switch::set_switch_hooks(bare.hooks());
+    {
+        Run run;
+        open(run);
+        OA_CHECK(run.probe.shows("Its folder, ridge,") && !run.probe.shows("/ridge"));
+    }
+    game_switch::set_switch_hooks({});
+}
+
+/// The language list offers a pack's language as it is installed, OK changes
+/// the words of the menu's buttons, and the Games page names the language of
+/// the voices.
+void a_language_changes_the_menus_words() {
+    Shell shell("oa-screens-language", {});
+    languages::InterfaceText catalogue;
+    OA_CHECK(catalogue.add("[Open Annihilation settings]{de=Einstellungen;}"));
+    Run run;
+    settings::KingdomsLanguageHooks speech;
+    speech.speech = [](const char*) { return "Packed speech"; };
+    settings::set_kingdoms_language_hooks(speech);
+    const auto open = [&] {
+        OA_CHECK(run.screens.open_settings());
+        OA_CHECK(run.probe.press("settings.nav.language"));
+    };
+    languages::set_pack_languages({}, {});
+    open();
+    OA_CHECK(run.probe.press("settings.language"));
+    OA_CHECK(run.probe.control("settings.language.system").has_value());
+    OA_CHECK(!run.probe.control("settings.language.qps-ploc"));
+    // Escape closes the list, then the dialog.
+    OA_CHECK(run.probe.key(keys::escape) && run.screens.modal());
+    OA_CHECK(run.probe.key(keys::escape) && !run.screens.modal());
+
+    languages::LanguageEntry pseudo;
+    pseudo.tag = "qps-ploc";
+    pseudo.endonym = "Pseudo";
+    pseudo.english_name = "Pseudo";
+    pseudo.word = "Pseudo";
+    pseudo.needs = languages::TextNeeds::game_fonts;
+    const languages::LanguageEntry installed[] = {pseudo};
+    languages::set_pack_languages(installed, {});
+    open();
+    OA_CHECK(run.probe.press("settings.language"));
+    OA_CHECK(run.control("settings.language.qps-ploc").text == "Pseudo");
+    OA_CHECK(run.probe.key(keys::escape));
+    OA_CHECK(run.probe.press("settings.nav.games"));
+    OA_CHECK(run.probe.shows("Packed speech"));
+    OA_CHECK(run.probe.key(keys::escape));
+    languages::set_pack_languages({}, {});
+
+    languages::set_interface_language(&catalogue, languages::chosen_language("de", {}));
+    open();
+    OA_CHECK(run.probe.choose("settings.language", "de"));
+    OA_CHECK(run.probe.press("settings.ok"));
+    OA_CHECK(!run.screens.modal());
+    OA_CHECK(std::string_view(oa::kingdoms::ui::language::active_word()) == "german");
+    OA_CHECK(shell.values().at(std::string(stored::language)) == "de");
+    (void)run.probe.send({Kind::move, 604, 36});
+    OA_CHECK(run.screens.marks.help_text({}) == "Einstellungen");
+    languages::set_interface_language(nullptr, languages::english());
+    oa::kingdoms::ui::language::bind_word("english");
+    settings::set_kingdoms_language_hooks({});
+}
+
+/// The sound sliders are heard as they move. Cancel puts back the levels
+/// and the switches Settings opened with.
+void cancel_puts_the_sound_back() {
+    Shell shell("oa-screens-sound", {});
+    Run run;
+    auto& options = run.runtime.options;
+    options.set_dword("SoundOptions", "SoundVolume", 0);
+    options.set_flag("SoundOptions", "SoundMode", false);
+    const auto before = options.preference_entries();
+    OA_CHECK(run.screens.open_settings());
+    OA_CHECK(run.probe.press("settings.nav.controls"));
+    (void)run.probe.key(keys::tab);
+    OA_CHECK(run.probe.press("settings.effects-volume"));
+    OA_CHECK(run.probe.key(keys::left));
+    OA_CHECK(options.preference_entries() != before);
+    OA_CHECK(run.probe.press("settings.cancel"));
+    OA_CHECK(options.preference_entries() == before);
+}
+
+} // namespace
+
+int main() {
+    the_menu_buttons_open_the_screens();
+    a_battle_menus_button_opens_settings();
+    every_menu_opens_one_dialog();
+    notices_return_to_the_menu();
+    settings_are_kept_and_put_back();
+    the_games_page_reaches_the_folders();
+    kingdoms_offers_three_renderers();
+    statistics_shown_for_the_run_are_not_stored();
+    a_moved_screen_size_is_stored();
+    interface_size_scales_the_dialog();
+    links_open_their_library_tab();
+    the_library_button_counts_the_packages();
+    the_library_plays_a_package();
+    a_battles_library_locks_the_games();
+    uninstall_asks_first();
+    a_language_changes_the_menus_words();
+    cancel_puts_the_sound_back();
+    return oa::test::check_exit_status();
+}

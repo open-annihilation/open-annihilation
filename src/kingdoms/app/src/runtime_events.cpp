@@ -102,18 +102,50 @@ bool take_battle_mouse(Runtime& runtime, const MenuEvent& event) {
     return true;
 }
 
+/// Keeps the game's pointer where an event left it while one of Open
+/// Annihilation's screens takes the event.
+void follow_pointer(Runtime& runtime, const MenuEvent& event) {
+    if (event.kind != MenuEvent::Kind::move && event.kind != MenuEvent::Kind::press &&
+        event.kind != MenuEvent::Kind::release)
+        return;
+    if (runtime.showing_battle) {
+        runtime.battle_x = event.x;
+        runtime.battle_y = event.y;
+        // A menu over the battle keeps its pointer too: the camera reads it when Settings closes.
+        if (runtime.battle && battle_menu_open(*runtime.battle) && !runtime.options_dialog)
+            track_menu_pointer(*runtime.battle, event.x, event.y, event.focused);
+    } else if (runtime.menu) {
+        runtime.menu->point(event.x, event.y);
+    }
+    if (event.kind == MenuEvent::Kind::move && runtime.oa_screens->notice_button_hovered())
+        runtime.pending.emplace_back("Notice hit");
+}
+
 } // namespace
 
 bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     using Button = oa::app::automation::PadButton;
-    // Settings lists Touch and Controller once the player has used one.
-    runtime.overlay.devices.touch = runtime.overlay.devices.touch || event.finger;
-    runtime.overlay.devices.pad = runtime.overlay.devices.pad || event.kind == MenuEvent::Kind::pad;
-    if (event.kind == MenuEvent::Kind::wheel) {
-        if (runtime.overlay.modal()) {
-            const auto at = overlay_point(runtime, event);
-            return runtime.overlay.wheel(at.x, at.y, event.notches);
+    auto& oa_screens = *runtime.oa_screens;
+    const bool key = event.kind == MenuEvent::Kind::key;
+    // A message box of the game covers everything under it.
+    if (!runtime.requester || !runtime.behind_dialog) {
+        if (key || event.kind == MenuEvent::Kind::key_up) {
+            runtime.keyboard.update(event.key, key);
+            if (event.key == menu_keys::left_command) {
+                runtime.left_command = key;
+                return false;
+            }
+            if (event.key == menu_keys::right_command) {
+                runtime.right_command = key;
+                return false;
+            }
         }
+        if (const auto taken = oa_screens.take_first(event)) {
+            follow_pointer(runtime, event);
+            return *taken;
+        }
+    }
+    if (event.kind == MenuEvent::Kind::wheel) {
         if (runtime.showing_battle && runtime.battle && !runtime.chooser &&
             !battle_menu_open(*runtime.battle))
             return take_battle_mouse(runtime, event);
@@ -127,8 +159,7 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     // The middle button moves the view of a battle and presses nothing else.
     if (event.middle)
         return runtime.showing_battle && runtime.battle && !runtime.chooser &&
-               !runtime.overlay.modal() && !battle_menu_open(*runtime.battle) &&
-               take_battle_mouse(runtime, event);
+               !battle_menu_open(*runtime.battle) && take_battle_mouse(runtime, event);
     if (event.kind == MenuEvent::Kind::text || (event.right && !runtime.showing_battle)) {
         // An open battle line takes the characters. Every other text stays with the war room.
         const bool battle_text = event.kind == MenuEvent::Kind::text && runtime.showing_battle &&
@@ -150,18 +181,6 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         runtime.composed = std::move(runtime.behind_dialog);
         runtime.behind_dialog.reset();
         return runtime.menu->handle(pointer);
-    }
-    const bool key = event.kind == MenuEvent::Kind::key;
-    if (key || event.kind == MenuEvent::Kind::key_up) {
-        runtime.keyboard.update(event.key, key);
-        if (event.key == menu_keys::left_command) {
-            runtime.left_command = key;
-            return false;
-        }
-        if (event.key == menu_keys::right_command) {
-            runtime.right_command = key;
-            return false;
-        }
     }
     // A held Escape takes back one thing, and never closes the menu it opened.
     if (key && event.key == menu_keys::escape && event.repeat &&
@@ -239,7 +258,7 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         const bool start = pad && event.key == static_cast<int32_t>(Button::start);
         const bool escape_menu =
             key && event.key == menu_keys::escape && !held && runtime.battle &&
-            battle_escape_step(*runtime.battle, runtime.overlay.escape_opens_menu()) ==
+            battle_escape_step(*runtime.battle, oa_screens.escape_opens_menu()) ==
                 oa::ui::engine_settings::EscapeStep::open_menu;
         const bool menu_key = start || escape_menu || (key && event.key == menu_keys::f1);
         // The battle menu key while a recording is open draws the playback menu.
@@ -249,12 +268,10 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             return open_pause(runtime);
         if (held) {
             if (shortcut)
-                return runtime.overlay.settings_shortcut();
-            if (event.kind == MenuEvent::Kind::move) {
-                const auto at = overlay_point(runtime, event);
-                runtime.overlay.hover(at.x, at.y);
-            }
-            if ((!event.right && take_settings_input(runtime, event)) || runtime.overlay.modal())
+                return oa_screens.open_settings();
+            if (event.kind == MenuEvent::Kind::move)
+                (void)oa_screens.hover(event);
+            if (!event.right && oa_screens.take(event))
                 return true;
         }
         // A run of --match-ticks is over before its picture shows: no battle
@@ -283,7 +300,7 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             if (action == BattleAction::options) {
                 // An installation without the dialog still has Settings.
                 if (!has_installed_options(runtime))
-                    return runtime.overlay.handle(game_switch::Action::open_settings);
+                    return oa_screens.open_settings();
                 open_installed_options(runtime);
                 return true;
             }
@@ -313,10 +330,9 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
                 return true;
             }
             const bool opened = battle_menu_open(*runtime.battle);
-            const auto size = oa::ui::kit::Point{runtime.frame->width(), runtime.frame->height()};
             if (action == BattleAction::exit_dialog) {
-                runtime.overlay.open_menu(
-                    menus::resource(runtime.pause_mode, Destination::exit), size
+                runtime.oa_screens->open_menu(
+                    menus::resource(runtime.pause_mode, Destination::exit)
                 );
             } else if (opened != held || action == BattleAction::cancel) {
                 if (opened) {
@@ -324,11 +340,11 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
                                          : runtime.story ? SaveMode::campaign
                                                          : SaveMode::skirmish;
                     const auto [dx, dy] = battle_menu_shift(*runtime.battle);
-                    runtime.overlay.open_menu(
-                        menus::resource(runtime.pause_mode, Destination::pause), size, {dx, dy}
+                    runtime.oa_screens->open_menu(
+                        menus::resource(runtime.pause_mode, Destination::pause), {dx, dy}
                     );
                 } else {
-                    runtime.overlay.open_menu(battle_parent(runtime), size);
+                    runtime.oa_screens->open_menu(battle_parent(runtime));
                 }
             }
         }
@@ -355,19 +371,16 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     if (runtime.story)
         return adventure_input(runtime, event);
     const bool panel = runtime.in_setup || runtime.in_multiplayer;
-    if ((runtime.in_setup || runtime.choosing_map()) && !runtime.overlay.modal() &&
+    if ((runtime.in_setup || runtime.choosing_map()) &&
         choose_row(
             runtime, runtime.map_list, runtime.choosing_map() ? "MapName" : "MapNameTemplate", event
         ))
         return open_panel(runtime, runtime.choosing_map() ? "choosemap" : kSkirmishScreen);
-    // A dialog takes its own navigation keys before the menu checks accelerators.
-    if (runtime.overlay.modal() && key)
-        return take_settings_input(runtime, event);
     const bool chatting = runtime.online_room_open();
     const bool room_line = runtime.in_room && runtime.menu->chatting();
     const bool typing = (runtime.opponents || chatting) && event.key >= ' ' && event.key <= '~';
     if (key || event.kind == MenuEvent::Kind::key_up) {
-        if (shortcut && !panel && runtime.overlay.settings_shortcut())
+        if (shortcut && !panel && runtime.paused && oa_screens.open_settings())
             return true;
         if (event.key == menu_keys::left_ctrl || event.key == menu_keys::right_ctrl)
             return false;
@@ -391,9 +404,8 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         return changed;
     }
     if (key && event.key == ',' && event.primary)
-        return !runtime.overlay.modal() &&
-               runtime.overlay.handle(game_switch::Action::open_settings);
-    if (runtime.options_dialog && !runtime.overlay.modal())
+        return oa_screens.open_settings();
+    if (runtime.options_dialog)
         return take_options_dialog(runtime, event);
     if (runtime.opponents) {
         auto& screens = *runtime.opponents;
@@ -485,43 +497,27 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         }
         return true;
     }
-    if (!runtime.overlay.modal()) {
-        const bool resume = (key && event.key == menu_keys::escape) ||
-                            (pad && event.key == static_cast<int32_t>(Button::b));
-        if (resume && runtime.lan_background)
-            return close_room_dialog(runtime);
-        if (panel && resume) {
-            leave_panel(runtime);
-            return true;
-        }
-        if ((runtime.covered_menu || runtime.paused) && !panel && (pause || resume))
-            return follow_dialog(runtime, menus::dismissal(runtime.dialog));
-        if (!panel &&
-            (pause || (key && event.key == menu_keys::escape &&
-                       runtime.overlay.screen().focus < 0 && runtime.overlay.escape_opens_menu())))
-            return open_pause(runtime);
+    const bool resume = (key && event.key == menu_keys::escape) ||
+                        (pad && event.key == static_cast<int32_t>(Button::b));
+    if (resume && runtime.lan_background)
+        return close_room_dialog(runtime);
+    if (panel && resume) {
+        leave_panel(runtime);
+        return true;
     }
-    if (!runtime.overlay.modal())
-        if (const auto taken = take_room_slider(runtime, event))
-            return *taken;
+    if ((runtime.covered_menu || runtime.paused) && !panel && (pause || resume))
+        return follow_dialog(runtime, menus::dismissal(runtime.dialog));
+    if (!panel && (pause || (key && event.key == menu_keys::escape &&
+                             oa_screens.marks.menu().focus < 0 && oa_screens.escape_opens_menu())))
+        return open_pause(runtime);
+    if (const auto taken = take_room_slider(runtime, event))
+        return *taken;
     if (event.kind == MenuEvent::Kind::move) {
-        const auto at = overlay_point(runtime, event);
-        const bool highlight =
-            (!panel || runtime.overlay.modal()) && runtime.overlay.hover(at.x, at.y);
-        const bool notice_hit = runtime.overlay.notice_button_hovered();
-        if (notice_hit) {
-            runtime.pending.emplace_back("Notice hit");
-        }
-        if (runtime.overlay.modal()) {
-            runtime.menu->point(event.x, event.y);
-            return highlight;
-        }
+        const bool highlight = !panel && oa_screens.hover(event);
         return runtime.menu->handle(event) || highlight;
     }
-    if ((!panel || runtime.overlay.modal()) && take_settings_input(runtime, event))
+    if (!panel && oa_screens.take(event))
         return true;
-    if (runtime.overlay.modal())
-        return false;
     if (chatting && event.kind == MenuEvent::Kind::wheel && !runtime.slider_held)
         return ui::gui::panel::wheel(runtime.panel_root, event.x, event.y, wheel_rows(event));
     const bool changed = runtime.menu->handle(event);
@@ -785,7 +781,7 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         return true;
     }
     if (panel && same_name(choice, "Options"))
-        return runtime.overlay.handle(game_switch::Action::open_settings) || changed;
+        return oa_screens.open_settings() || changed;
     if (covering && !runtime.in_setup && !runtime.in_multiplayer && !runtime.story &&
         !runtime.showing_battle && !choice.empty())
         return follow_dialog(runtime, choice) || changed;
@@ -813,8 +809,7 @@ bool deliver_playback_input(Runtime& runtime) {
             }
             continue;
         }
-        const auto* id_before = runtime.overlay.screen().id;
-        const std::string_view before = id_before == nullptr ? std::string_view{} : id_before;
+        const std::string before = runtime.oa_screens->screen_id();
         (void)take_menu_input(runtime, made);
         if (!runtime.problem.empty()) {
             runtime.failed = true;
@@ -836,15 +831,8 @@ bool deliver_playback_input(Runtime& runtime) {
                 return false;
             }
         }
-        const auto* id_now = runtime.overlay.screen().id;
-        const std::string_view now = id_now == nullptr ? std::string_view{} : id_now;
-        if (before != now) {
-            std::string line = "OA screen ";
-            line.append(now);
-            if (runtime.overlay.screen().locked != nullptr)
-                line.append(" ").append(runtime.overlay.screen().locked);
-            runtime.pending.push_back(std::move(line));
-        }
+        if (before != runtime.oa_screens->screen_id())
+            runtime.pending.push_back("OA screen " + runtime.oa_screens->screen_line());
     }
     return true;
 }
@@ -856,7 +844,7 @@ namespace runtime_calls {
 bool finished(const Runtime& runtime) {
     return runtime.menu->quit() || runtime.dialog == Destination::quit ||
            runtime.dialog == Destination::restart || runtime.dialog == Destination::main_menu ||
-           runtime.dialog == Destination::resume || runtime.overlay.switching();
+           runtime.dialog == Destination::resume || runtime.oa_screens->switching();
 }
 
 bool receive_input(void* context) {
@@ -872,7 +860,8 @@ bool receive_input(void* context) {
     runtime.now = runtime.clock_ms();
     if (!runtime.behind_dialog && runtime.messages.next) {
         ui::screens_dialogs::Request request;
-        if (runtime.messages.next(runtime.messages.context, runtime.overlay.screen().id, request) &&
+        const std::string active = runtime.oa_screens->screen_id();
+        if (runtime.messages.next(runtime.messages.context, active.c_str(), request) &&
             (!show_message(runtime, request) || !draw_pointer(runtime))) {
             runtime.failed = true;
             return false;
@@ -911,17 +900,14 @@ bool receive_input(void* context) {
         }
     }
     const bool open =
-        !runtime.window || runtime.window->pump(runtime.overlay.frame_wait_ms(), events);
-    // The dialogs follow the window's size before the events land on them.
-    if (runtime.window)
-        runtime.overlay.place_in(runtime.window->canvas());
+        !runtime.window || runtime.window->pump(runtime.oa_screens->frame_wait_ms(), events);
     follow_window(runtime);
     const bool toured = step_tour(runtime);
     const int32_t x = runtime.menu->pointer_x();
     const int32_t y = runtime.menu->pointer_y();
     const bool had_dialog = runtime.behind_dialog.has_value();
     bool changed = !had_dialog && (runtime.match ? runtime.match->advance(runtime.frames_drawn)
-                                                 : runtime.overlay.update());
+                                                 : runtime.oa_screens->update());
     changed = toured || changed;
     if (!runtime.match && runtime.searching && runtime.opponents) {
         runtime.searching = false;
@@ -952,19 +938,20 @@ bool receive_input(void* context) {
         const bool console_line =
             runtime.showing_battle && runtime.battle && battle_console_open(*runtime.battle);
         runtime.window->accept_text(
-            console_line || (runtime.in_war_room && runtime.opponents && !runtime.match &&
-                             !runtime.overlay.modal() && runtime.opponents->takes_text())
+            console_line || runtime.oa_screens->wants_text() ||
+            (runtime.in_war_room && runtime.opponents && !runtime.match &&
+             !runtime.oa_screens->modal() && runtime.opponents->takes_text())
         );
     }
     pump_war_room(runtime.online_table, runtime.now);
-    if (!runtime.match && runtime.options_dialog && !runtime.overlay.modal())
+    if (!runtime.match && runtime.options_dialog && !runtime.oa_screens->modal())
         changed = runtime.options_dialog->pulse() || changed;
     auto& cinema = runtime.cinema;
     cinema.input.insert(cinema.input.end(), events.begin(), events.end());
     while (!cinema.input.empty()) {
         const MenuEvent event = cinema.input.front();
         cinema.input.pop_front();
-        const std::string_view before = runtime.overlay.screen().id;
+        const std::string before = runtime.oa_screens->screen_id();
         changed = take_menu_input(runtime, event) || changed;
         if (cinema.quit)
             return false;
@@ -972,45 +959,17 @@ bool receive_input(void* context) {
             runtime.failed = true;
             return false;
         }
-        if (runtime.overlay.take_key_bindings_request() && !runtime.options_dialog) {
-            // The page needs a menu under it. A battle still being played has none.
-            if (runtime.showing_battle)
-                runtime.overlay.notice(
-                    "oa_box_key_bindings",
-                    "Key bindings",
-                    "Pause the battle or return to the main menu to change the keys."
-                );
-            else
-                open_key_bindings(runtime);
-        }
-        if (runtime.overlay.take_atlas_request())
-            open_darien_atlas(runtime);
         take_tour_answer(runtime);
-        if (runtime.overlay.take_folder_request() && runtime.window) {
-            const auto name = runtime.overlay.folder_name();
-            const auto request = game_switch::current_request();
-            const auto* files = request.files;
-            if (runtime.overlay.other_folder() && request.ta_folder)
-                runtime.window->show_folder(*request.ta_folder, runtime.opener);
-            else if (name.empty())
-                runtime.window->show_folder(runtime.folder, runtime.opener);
-            else if (files)
-                runtime.window->show_folder(*files / "Kingdoms" / name, runtime.opener);
-        }
-        if (runtime.missing_expansion && !runtime.overlay.modal())
+        if (runtime.missing_expansion && !runtime.oa_screens->modal())
             installation_notices(runtime, {});
-        const auto& shown = runtime.overlay.screen();
-        if (before != shown.id) {
+        if (before != runtime.oa_screens->screen_id()) {
             if (before == "oa_box_iron_plague_missing") {
                 runtime.options.set_text(
                     "", "IronPlagueNoticeFolder", oa::platform::path_to_utf8(runtime.folder)
                 );
                 save_game_options(runtime);
             }
-            std::string line = "OA screen " + std::string(shown.id);
-            if (shown.locked)
-                line += " " + std::string(shown.locked);
-            runtime.pending.push_back(std::move(line));
+            runtime.pending.push_back("OA screen " + runtime.oa_screens->screen_line());
         }
         for (std::string& line : runtime.menu->take_reports())
             runtime.pending.push_back(std::move(line));

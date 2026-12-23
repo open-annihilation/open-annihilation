@@ -11,6 +11,7 @@ if(OA_BUILD_PLATFORM)
     src/arrange.cpp
     src/family_ring.cpp
     src/front_buttons.cpp
+    src/game_switch.cpp
     src/key_editor_screen.cpp
     src/library_screen.cpp
     src/oa_layer.cpp
@@ -32,7 +33,7 @@ if(OA_BUILD_PLATFORM)
     oa-formats-oabrain
     PRIVATE oa-data-input-actions oa-data-key-library oa-data-languages oa-platform-shims
     oa-present oa-present-renderer
-    oa-ui-key-bindings oa-ui-key-editor oa-ui-paint oa-ui-settings oa-formats-oamod
+    oa-ui-key-bindings oa-ui-key-editor oa-ui-paint oa-ui-game-switch oa-formats-oamod
     oa-formats-url oa-data-registry oa-options)
 
   if(BUILD_TESTING)

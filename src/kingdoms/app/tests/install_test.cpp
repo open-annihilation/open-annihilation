@@ -1841,7 +1841,7 @@ void movie_handoffs(const std::filesystem::path& folder, const std::filesystem::
             screens.video_play_end_movie(panel);
         OA_CHECK(cinema.film == "Movies\\Victory.bik");
         OA_CHECK(panel.close == 1 && run.changed && !run.script.earlier_menu);
-        OA_CHECK(run.overlay.screen().id == std::string_view("mainmenu1"));
+        OA_CHECK(run.oa_screens->screen_id() == "mainmenu1");
         OA_CHECK(!run.covered_menu);
         OA_CHECK(run.background == "anims/TitleScreen.jpg");
         OA_CHECK(pixels() == main_picture);
@@ -2024,7 +2024,7 @@ void installed_campaign_favorites(const std::filesystem::path& folder) {
         run.cinema.input.push_back({Kind::press, 320, 300});
         run.cinema.input.push_back({Kind::key, 0, 0, app::menu_keys::escape});
         OA_CHECK(hooks.receive_input(&run));
-        OA_CHECK(std::string_view(run.overlay.screen().id) == "playerdialogue");
+        OA_CHECK(run.oa_screens->screen_id() == "playerdialogue");
         OA_CHECK(run.menu->edit_text() == "Ada");
         OA_CHECK(
             std::any_of(
@@ -2045,7 +2045,7 @@ void installed_campaign_favorites(const std::filesystem::path& folder) {
         run.cinema.input.push_back({Kind::press, 501, 374});
         run.cinema.input.push_back({Kind::release, 501, 374});
         OA_CHECK(hooks.receive_input(&run));
-        OA_CHECK(std::string_view(run.overlay.screen().id) == "bod");
+        OA_CHECK(run.oa_screens->screen_id() == "bod");
         OA_CHECK(std::any_of(run.pending.begin(), run.pending.end(), [](const auto& line) {
             return line.starts_with("The Iron Plague, chapter 2: ");
         }));

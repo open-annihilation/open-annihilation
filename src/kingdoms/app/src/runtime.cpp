@@ -36,18 +36,7 @@ std::string played_mod(const Runtime& runtime) {
 } // namespace runtime_calls
 
 Runtime::Runtime() : skirmish_rules(skirmish_settings()) {
-    overlay.icons.context = &menu_icons;
-    overlay.icons.read = [](void* icons, bool library, int32_t side) {
-        const auto* icon = static_cast<oa::app::MenuIcons*>(icons)->icon_for(library, side);
-        return icon ? decltype(oa::ui::kit::Canvas::icon){icon->width, icon->height, icon->pixels}
-                    : decltype(oa::ui::kit::Canvas::icon){};
-    };
-    // Settings' Graphics page lists a switch for each pack installed for
-    // this game, read when the dialog opens.
-    overlay.graphics_packs = {this, &runtime_calls::installed_graphics_packs};
-    // The console can show or hide the performance statistics for the run
-    // alone. Settings opens with what is on screen.
-    overlay.frame_stats = {this, &runtime_calls::shown_frame_stats};
+    oa_screens = std::make_unique<OaScreens>(*this);
 }
 
 Runtime::~Runtime() {

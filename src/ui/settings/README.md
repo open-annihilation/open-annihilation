@@ -1,40 +1,25 @@
-# Choosing a game
+# Kingdoms' side of Settings
 
-The first choice uses the neutral kit tones. The buttons on the
-menus are the shared menu icon buttons (`kit::draw_menu_icon_button`), at the
-places of `engine_settings::menu_places`, and have hit targets at least 44
-points on a side. `draw_game_switch` draws the one that starts the other game.
-The host hands the icons over with `MarkIcons`, since this module cannot reach
-the files embedded in the program.
+What Settings needs to know of TA: Kingdoms, with no SDL. The dialog itself,
+the Library, notices and questions are the [OA layer](../oa-layer/README.md)'s
+over both games, and Kingdoms hosts them in
+[src/kingdoms/app](../../kingdoms/app/README.md)
+(`src/kingdoms/app/src/runtime_game_surface.cpp`).
 
-The Kingdoms overlay hosts the shared [Library](../library/README.md)
-on Games. Both menu hosts read the same four rows and route presses to
-the same shell hooks. The shell owns the download and starts a selected
-game after the previous one closes. The hooks, the rows and the buttons a
-menu wears (`SwitchHooks`, `current_games`, `press_game`, `open_menu`) are
-[src/ui/game-switch](../game-switch/README.md), which a build without the
-platform layer links too.
+The hooks, the rows and the buttons a menu wears (`SwitchHooks`,
+`current_games`, `press_game`, `open_menu`) are
+[src/ui/game-switch](../game-switch/README.md).
 
-See [Games](../../../docs/library.md#games) for the controls.
+## The pages
 
-## The welcome tour
+`oa/ui/settings/pages.hpp` makes the three pages Kingdoms adds to the engine's
+own [settings dialog](../engine-settings/README.md#the-dialog): Games, Mods and
+Common Tweaks (`KingdomsPages`). The game hands them to the layer
+(`GameSurface::registered_pages`). The Mods row is the only choice they hold,
+and OK stores the chosen mod's folder. A button leaves a `PageRequest`, which
+the game carries out.
 
-`Overlay::open_tour` shows the online features and buttons steps of
-[the first-run setup](../first-run/README.md) over the main menu
-(`src/tour.cpp`). The host says where the menu shows (`TourPlace`), and the
-overlay puts the spotlight on its own Library and Settings buttons there. On
-the buttons step the host draws the menu with `Overlay::draw_marks`, and the
-step dims the menu around them itself (`Overlay::tour_over_menu`). The host
-stores the player's answers (`Overlay::take_tour_answer`) and decides when the
-tour shows. Total Annihilation's menu hosts the same module itself.
-
-## Settings
-
-The overlay hosts the engine's own
-[settings dialog](../engine-settings/README.md#the-dialog), opened the same
-way from every menu. Kingdoms adds three registered pages to it, Games, Mods
-and Common Tweaks (`src/settings_dialog.cpp`). The Mods row is the only
-choice they hold. Everything else is the dialog's.
+## The settings in effect
 
 `oa/ui/settings/profile.hpp` reads and writes the settings in the profile
 both games share. Each has one key, the unit limit among them. The path
@@ -54,15 +39,6 @@ Kingdoms offers three renderers (`kingdoms_renderers`): Software,
 Hardware 2D and Full 3D. `starting_renderer` picks the one a start draws
 with when the command line names none.
 
-The host tells the overlay the sizes its display offers, the window's own
-size and how the renderer in use came about (`Overlay::window`,
-`Overlay::acceleration`), which the Graphics page shows. A size accepted
-with OK is stored for both games and handed to the host once
-(`Overlay::take_screen_size`). `game_switch::SwitchHooks::remember_window` keeps the
-window's place for the next start and for the other game.
-
-With `OA_NOTE_LIBRARY` set to 1 the overlay prints each dialog it places:
-its controls, their values, the parts of a strip and the lines of text.
-
-The tests click the dialog's controls by name with
-`oa/test/overlay_pointer.hpp`.
+`oa/ui/settings/settings.hpp` holds the choices the window follows
+(`MenuDisplay`), the language and mod hooks, and the installation's facts the
+Games page shows (`GameDetails`).

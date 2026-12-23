@@ -24,5 +24,7 @@ with no SDL: a build without the platform layer links it as any other does.
   (`f2_menu`), across from Resume. Hit targets are at least
   `minimum_target` points on a side.
 
-The overlay that draws the marks and hosts the dialogs is
-[src/ui/settings](../settings/README.md), whose tests cover this module.
+Kingdoms' `MenuMarks` ([src/kingdoms/app](../../kingdoms/app/README.md)) keeps
+the marks of the menu on screen, and the [OA layer](../oa-layer/README.md)
+draws them and hosts the dialogs. The tests of
+[src/ui/settings](../settings/README.md) cover this module.

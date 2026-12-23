@@ -13,12 +13,12 @@
 #include "pad_menus.hpp"
 #include "picture_pace.hpp"
 #include "runtime_frame_stats.hpp"
+#include "runtime_game_surface.hpp"
 #include "oa/kingdoms/ui/screens_mainmenu/menu_movie.hpp"
 #include "terrain.hpp"
 
 #include "oa/app/shell/game_hooks.hpp"
 #include "oa/app/shell/web_address_opener.hpp"
-#include "oa/app/shell/window_icon.hpp"
 #include "oa/kingdoms/app/extension.hpp"
 #include "oa/kingdoms/app/start.hpp"
 #include "oa/kingdoms/platform/options.hpp"
@@ -38,7 +38,6 @@
 #include "oa/platform/system.hpp"
 #include "oa/kingdoms/ui/touch.hpp"
 #include "oa/ui/kit/input.hpp"
-#include "oa/ui/settings/settings.hpp"
 
 #include <array>
 #include <filesystem>
@@ -359,19 +358,11 @@ struct Runtime {
     PicturePace pace{};
     /// Highest playable page per player and installed book for this session.
     std::map<std::pair<std::string, std::string>, uint32_t> progress{};
-    /// The Library and Settings icons the overlay's buttons draw.
-    oa::app::MenuIcons menu_icons{};
-    oa::ui::settings::Overlay overlay{};
-
-    /// The overlay's open dialog as the window draws it over the frame, in
-    /// the window's own pixels. A run without a window draws it into the frame.
-    struct WindowDialog {
-        bool shown{};                    ///< the last frame composed has the dialog over it
-        oa::ui::paint::Canvas picture{}; ///< the dialog's picture
-        uint64_t revision{};             ///< the overlay's revision it was drawn at
-        /// The game's cursor, its hotspot at the centre, made at its first use.
-        std::optional<present::surface::Frame> cursor{};
-    } window_dialog{};
+    /// Open Annihilation's screens over the game; there from the start.
+    std::unique_ptr<OaScreens> oa_screens{};
+    /// The game's cursor over them, its hotspot at the centre, made at its
+    /// first use.
+    std::optional<present::surface::Frame> cursor_over{};
 
     /// The welcome tour over the main menu (runtime_first_run.cpp).
     struct Tour {
@@ -381,7 +372,6 @@ struct Runtime {
         /// Whether it shows or why not, once the menu has settled.
         std::optional<oa::ui::first_run::Hold> hold{};
         std::optional<oa::ui::first_run::Step> told{}; ///< the step last logged
-        uint32_t ticked{};                             ///< the clock at its last frame
     } tour{};
 
     menu::MenuFigures hover{};
@@ -433,9 +423,7 @@ struct Runtime {
     std::string reported_help{};
 
     /// Only an uncovered menu publishes its controls to the player.
-    [[nodiscard]] bool main_menu_visible() const {
-        return !overlay.modal() && !covered_menu && !behind_dialog;
-    }
+    [[nodiscard]] bool main_menu_visible() const { return !covered_menu && !behind_dialog; }
 
     /// Binds the shell to this run, which must outlive the session.
     [[nodiscard]] oa::app::GameHooks game_hooks();

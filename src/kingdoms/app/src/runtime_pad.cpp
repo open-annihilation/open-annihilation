@@ -51,7 +51,7 @@ std::vector<pad_menus::Stop> pad_stops(Runtime& runtime) {
             runtime.paused || runtime.covered_menu ? runtime.panel_root : runtime.root, stops
         );
     if (marks)
-        for (const auto& mark : runtime.overlay.controls().controls)
+        for (const auto& mark : runtime.oa_screens->marks.buttons().controls)
             stops.push_back(
                 {"oa." + mark.name,
                  mark.rect.x,
@@ -80,7 +80,7 @@ namespace runtime_calls {
 
 std::optional<bool> take_pad_menu(Runtime& runtime, const MenuEvent& event) {
     using pad_menus::Move;
-    if (event.kind != MenuEvent::Kind::pad || runtime.overlay.modal() ||
+    if (event.kind != MenuEvent::Kind::pad || runtime.oa_screens->modal() ||
         (runtime.showing_battle && !runtime.chooser && !runtime.options_dialog))
         return std::nullopt;
     const Move chosen = pad_menus::move_of(event.key);
@@ -90,7 +90,7 @@ std::optional<bool> take_pad_menu(Runtime& runtime, const MenuEvent& event) {
         return false;
     const auto stops = pad_stops(runtime);
     // A mark the keys or the pointer focused is where the pad goes on from.
-    const auto& marks = runtime.overlay.screen();
+    const auto& marks = runtime.oa_screens->marks.menu();
     if (marks.focus >= 0 && marks.focus < marks.control_count &&
         (!runtime.pad_focus || runtime.pad_focus->name.starts_with("oa."))) {
         const std::string name = std::string("oa.") + marks.controls[marks.focus].id;
@@ -149,7 +149,7 @@ std::optional<bool> take_pad_menu(Runtime& runtime, const MenuEvent& event) {
     runtime.pad_focus = stop;
     // The menu's own control takes the focus from a mark.
     if (!stop.name.starts_with("oa."))
-        (void)runtime.overlay.handle(game_switch::Action::cancel);
+        runtime.oa_screens->marks.leave();
     runtime.pending.push_back("Pad focus " + stop.name);
     MenuEvent point{};
     point.kind = MenuEvent::Kind::move;

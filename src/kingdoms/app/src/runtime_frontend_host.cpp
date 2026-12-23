@@ -21,7 +21,7 @@ void open_darien_atlas(Runtime& runtime) {
     const oa::formats::atlas::Prepared prepared =
         oa::formats::atlas::prepare(runtime.folder / "atlas", destination);
     if (!prepared.ok) {
-        runtime.overlay.notice(
+        runtime.oa_screens->notice(
             "oa_box_atlas",
             "Atlas of Darien",
             prepared.problem.empty() ? "The Atlas could not be prepared." : prepared.problem
@@ -32,7 +32,7 @@ void open_darien_atlas(Runtime& runtime) {
         oa::formats::atlas::open_kind(request.phone, oa::platform::running_in_steam_game_mode());
     const std::string folder = oa::platform::path_to_utf8(destination);
     if (kind == oa::formats::atlas::OpenKind::game_mode_notice) {
-        runtime.overlay.notice(
+        runtime.oa_screens->notice(
             "oa_box_atlas",
             "Atlas of Darien",
             "Steam's Game Mode has no browser for these pages. They are in " + folder + "."
@@ -46,7 +46,7 @@ void open_darien_atlas(Runtime& runtime) {
         if (hooks.show_html_page != nullptr &&
             hooks.show_html_page(hooks.context, index.c_str(), &why))
             return;
-        runtime.overlay.notice(
+        runtime.oa_screens->notice(
             "oa_box_atlas",
             "Atlas of Darien",
             why.empty() ? "The Atlas pages are in " + folder + "." : why
@@ -121,16 +121,13 @@ bool open_main_menu(Runtime& runtime, bool earlier) {
     );
     if (runtime.options_installed)
         runtime.menu->enable_options();
-    runtime.overlay.open_menu(
-        runtime.script.earlier_menu ? "mainmenu" : "mainmenu1",
-        {runtime.screen.width, runtime.screen.height}
-    );
+    runtime.oa_screens->open_menu(runtime.script.earlier_menu ? "mainmenu" : "mainmenu1");
     update_battle_size(runtime);
     if (!runtime.demo) {
         const auto request = game_switch::current_request();
         runtime.hover.open(*runtime.store, runtime.root);
         const auto installation = inspect_kingdoms_install(runtime.folder);
-        runtime.overlay.details = {
+        runtime.oa_screens->details = {
             oa::platform::path_to_utf8(runtime.folder),
             request.ta_folder ? oa::platform::path_to_utf8(*request.ta_folder) : std::string{},
             installation.gog,
@@ -139,13 +136,13 @@ bool open_main_menu(Runtime& runtime, bool earlier) {
         installation_notices(runtime, request.found_from);
     }
     // The expansion notice above owns the menu when it is already open.
-    if (!runtime.overlay.modal())
+    if (!runtime.oa_screens->modal())
         maybe_iron_plague_notice(runtime);
-    if (runtime.overlay.modal()) {
+    if (runtime.oa_screens->modal()) {
         if (!compose_menu(runtime))
             return false;
     } else
-        draw_overlay(runtime, *runtime.composed);
+        runtime.oa_screens->draw(*runtime.composed);
     return draw_pointer(runtime);
 }
 
@@ -375,10 +372,7 @@ bool follow_dialog(Runtime& runtime, std::string_view button) {
             runtime.dialog = Destination::quit;
         } else {
             runtime.dialog = Destination::exit;
-            runtime.overlay.open_menu(
-                menus::resource(runtime.pause_mode, runtime.dialog),
-                {runtime.frame->width(), runtime.frame->height()}
-            );
+            runtime.oa_screens->open_menu(menus::resource(runtime.pause_mode, runtime.dialog));
         }
         return true;
     }
@@ -394,9 +388,7 @@ bool follow_dialog(Runtime& runtime, std::string_view button) {
         auto paused = std::move(runtime.paused);
         paused->restore(runtime);
         runtime.binding.reset();
-        runtime.overlay.open_menu(
-            battle_parent(runtime), {runtime.screen.width, runtime.screen.height}
-        );
+        runtime.oa_screens->open_menu(battle_parent(runtime));
         return true;
     }
     switch (next) {
@@ -432,10 +424,7 @@ void main_menu(Runtime& runtime) {
     runtime.skirmish.reset();
     runtime.behind_dialog.reset();
     runtime.caller.reset();
-    runtime.overlay.open_menu(
-        runtime.script.earlier_menu ? "mainmenu" : "mainmenu1",
-        {runtime.screen.width, runtime.screen.height}
-    );
+    runtime.oa_screens->open_menu(runtime.script.earlier_menu ? "mainmenu" : "mainmenu1");
     runtime.menu = std::make_unique<MenuInput>(
         runtime.root, nullptr, runtime.panels.get(), runtime.sound.get()
     );

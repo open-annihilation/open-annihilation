@@ -19,8 +19,9 @@
 #include "oa/test/scratch_directory.hpp"
 #include "oa/ui/kit/layout.hpp"
 #include "oa/ui/library/library.hpp"
-#include "oa/ui/settings/settings.hpp"
+#include "oa/ui/library/screen.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <exception>
@@ -41,8 +42,6 @@ namespace install = oa::app::package_install;
 namespace lib = oa::ui::library;
 namespace pack = oa::data::map_pack;
 namespace kit = oa::ui::kit;
-namespace settings = oa::ui::settings;
-namespace game_switch = oa::ui::game_switch;
 namespace zip = oa::formats::zip;
 
 /// The mod's id, the one its manifest names.
@@ -105,40 +104,6 @@ struct Hold {
     fs::path user{};
     fs::path played{};
 };
-
-/// Copies the installed packages into the Library the menu opened.
-///
-/// @param context the hold
-/// @param[in,out] inputs the Library's inputs
-void read_packages(void* context, lib::Inputs& inputs) {
-    auto* hold = static_cast<Hold*>(context);
-    const std::string problems =
-        content::fill_library_packages(inputs, hold->user, hold->played, {}, {});
-    if (!problems.empty())
-        std::fprintf(stderr, "%s\n", problems.c_str());
-}
-
-/// Play now, Switch off or Uninstall, as the menu's Library asks.
-///
-/// @param context the hold
-/// @param action the action
-/// @param library the Library
-/// @param entry the entry
-/// @return whether the Library should be read again, and what Uninstall did
-oa::ui::game_switch::PackageActionResult act_on_package(
-    void* context, lib::Action action, const lib::Library& library, const lib::EntryId& entry
-) {
-    auto* hold = static_cast<Hold*>(context);
-    const content::LibraryActionResult done =
-        content::act_on_library_package(hold->user, hold->played, action, library, entry);
-    oa::ui::game_switch::PackageActionResult result;
-    result.reload = done.reload;
-    if (done.removal) {
-        result.problem = done.removal->problem;
-        result.blocked = done.removal->blocked;
-    }
-    return result;
-}
 
 /// Returns a text as bytes.
 ///
@@ -346,76 +311,29 @@ bool mentions_mod_directory(const fs::path& root) {
     return false;
 }
 
-/// The menu's Library names the package sections.
+/// The Library names the package sections of either game.
 ///
 /// @param hold the player's folder
-void expect_menu_tabs(Hold& hold) {
-    game_switch::SwitchHooks hooks;
-    hooks.request.both_installed = true;
-    hooks.request.playing = game_switch::GameShown::kingdoms;
-    hooks.context = &hold;
-    hooks.read_packages = read_packages;
-    hooks.act_on_package = act_on_package;
-    game_switch::set_switch_hooks(hooks);
-    settings::Overlay overlay;
-    overlay.open_menu("mainmenu");
-    OA_CHECK(overlay.handle(game_switch::Action::open_library));
-    OA_CHECK(std::string_view(overlay.screen().id) == "oa_library");
-    const oa::ui::kit::DisplayList& list = overlay.controls();
-    for (const char* name :
-         {"library.tab.mods",
-          "library.tab.maps",
-          "library.tab.brains",
-          "library.tab.mutators",
-          "library.tab.languages"}) {
-        bool found = false;
-        for (const oa::ui::kit::Control& control : list.controls)
-            found = found || control.name == name;
-        if (!found) {
-            std::fprintf(stderr, "missing %s\n", name);
-            for (const oa::ui::kit::Control& control : list.controls)
-                std::fprintf(stderr, "  %s\n", control.name.c_str());
-        }
-        OA_CHECK(found);
+void expect_menu_tabs(const Hold& hold) {
+    const oa::ui::frontend_renderer::TextFont empty;
+    const kit::Fonts fonts{empty, empty, {}, {}};
+    kit::Frame frame;
+    frame.area = {0, 0, 640, 480};
+    for (const bool kingdoms : {true, false}) {
+        lib::Library library;
+        reload(library, hold, lib::Tab::mods, kingdoms);
+        OA_CHECK(shows(library, kModId) == kingdoms);
+        const kit::DisplayList list = lib::library_layout(library, {}, frame, fonts);
+        for (const char* name :
+             {"library.tab.mods",
+              "library.tab.maps",
+              "library.tab.brains",
+              "library.tab.mutators",
+              "library.tab.languages"})
+            OA_CHECK(std::ranges::any_of(list.controls, [name](const kit::Control& control) {
+                return control.name == name;
+            }));
     }
-    hooks.request.playing = game_switch::GameShown::totala;
-    game_switch::set_switch_hooks(hooks);
-    OA_CHECK(overlay.update());
-    const kit::Colour totala_panel{0x1d, 0x21, 0x19};
-    bool painted = false;
-    for (const kit::Item& item : overlay.controls().items)
-        painted = painted || item.colour == totala_panel;
-    OA_CHECK(painted);
-
-    game_switch::set_switch_hooks({});
-    settings::Overlay bare;
-    bare.open_menu("mainmenu");
-    OA_CHECK(bare.handle(game_switch::Action::open_library));
-    bool mods_tab = false;
-    bool games_tab = false;
-    for (const kit::Control& control : bare.controls().controls) {
-        mods_tab = mods_tab || control.name == "library.tab.mods";
-        games_tab = games_tab || control.name == "library.tab.games";
-    }
-    if (mods_tab || !games_tab) {
-        for (const kit::Control& control : bare.controls().controls)
-            std::fprintf(stderr, "  %s\n", control.name.c_str());
-    }
-    OA_CHECK(!mods_tab);
-    OA_CHECK(games_tab);
-
-    // A pause menu is a match. The other game's card then carries the lock sentence.
-    hooks.request.playing = game_switch::GameShown::kingdoms;
-    hooks.context = &hold;
-    hooks.read_packages = read_packages;
-    game_switch::set_switch_hooks(hooks);
-    settings::Overlay locked;
-    locked.open_menu("f2menusingleplayer");
-    OA_CHECK(locked.handle(game_switch::Action::open_library));
-    bool match_lock = false;
-    for (const kit::Control& control : locked.controls().controls)
-        match_lock = match_lock || control.description == "Switch games from the main menu.";
-    OA_CHECK(match_lock);
 }
 
 /// Installs, plays, hides, restores and removes the two packages.

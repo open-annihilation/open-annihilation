@@ -339,7 +339,7 @@ bool adventure_input(Runtime& runtime, const MenuEvent& event);
 /// The battle is not stepped until the information closes.
 bool open_battle_briefing(Runtime& runtime);
 
-/// Names the screen the overlay is showing.
+/// Names the screen that takes input.
 void log_screen(Runtime& runtime);
 
 /// Walks the selected book, then the Iron Plague when both books are requested.
@@ -485,7 +485,7 @@ void enter_panel(Runtime& runtime);
 void update_battle_size(Runtime& runtime);
 
 /// Follows the window after its events: the battle's size when the window's
-/// changed, and what Settings shows of the window and the renderer.
+/// changed.
 ///
 /// @param runtime the running session; one without a window changes nothing
 void follow_window(Runtime& runtime);
@@ -528,6 +528,12 @@ void apply_render_tier(
 /// @return the sizes
 options::ScreenSizes offered_sizes(const Runtime& runtime);
 
+/// Returns a size of the window as the Screen size setting keeps one.
+///
+/// @param size the size, in display units
+/// @return the size, each side held to the longest the setting keeps
+oa::ui::engine_settings::ScreenSize setting_size(options::Size size);
+
 // Defined in runtime_first_run.cpp.
 
 /// Reads from a start what keeps the welcome tour hidden, but for its own
@@ -537,8 +543,7 @@ options::ScreenSizes offered_sizes(const Runtime& runtime);
 /// @return the gate's facts
 [[nodiscard]] oa::ui::first_run::GateFacts tour_facts(const Launch& launch);
 
-/// Opens the welcome tour once the main menu has settled, when it is to show,
-/// and keeps an open one on the menu.
+/// Opens the welcome tour once the main menu has settled, when it is to show.
 ///
 /// @param runtime the runtime
 /// @return true when the menu's picture is to be composed again
@@ -550,26 +555,7 @@ bool step_tour(Runtime& runtime);
 /// @param runtime the runtime
 void take_tour_answer(Runtime& runtime);
 
-// Defined in runtime_settings_overlay.cpp.
-
-/// Centres a picture in a room, as large as its shape lets it be.
-///
-/// @param room the room's size
-/// @param picture the picture's size
-/// @return the picture's place in the room
-[[nodiscard]] oa::ui::kit::Rect
-frame_in(oa::ui::kit::Point room, oa::ui::kit::Point picture) noexcept;
-
-/// Draws the menu's marks into the frame, or puts the open dialog over it.
-///
-/// With a window the dialog is left to the window's own layer (produce_frame),
-/// and the frame is only dimmed. Without one the frame is centred in the
-/// dialog's canvas and the dialog is drawn into it.
-void draw_overlay(Runtime& runtime, Frame& frame);
-
-/// Where the overlay takes a pointer event: the window's own pixels under a
-/// dialog, the frame's for the menu's marks and in a run without a window.
-oa::ui::kit::Point overlay_point(const Runtime& runtime, const MenuEvent& event);
+// Defined in runtime_installed_options.cpp.
 
 /// Hands Settings the readers and writers of this game's own options. The
 /// shell reads them from the player's profile there and then.
@@ -612,23 +598,6 @@ void open_key_bindings(Runtime& runtime);
 
 /// Routes one event to the open options dialog and closes it on OK or Cancel.
 bool take_options_dialog(Runtime& runtime, const MenuEvent& event);
-
-/// Applies the accepted settings once, when the player closes Settings on OK.
-bool take_settings_input(Runtime& runtime, const MenuEvent& event);
-
-/// Lists the graphics packs of the player's Graphics folder that are for
-/// this game, as Settings shows a switch for each.
-///
-/// @param runtime the Runtime, as the overlay gives it back
-/// @return the packs, in the order they are read
-std::vector<oa::ui::engine_settings::GraphicsPackRow> installed_graphics_packs(void* runtime);
-
-/// Tells whether the performance statistics show in this run, for Settings'
-/// row (oa::ui::settings::Overlay::FrameStats).
-///
-/// @param runtime the Runtime, as the overlay gives it back
-/// @return the state; empty until a battle or Settings has set it
-std::optional<bool> shown_frame_stats(void* runtime);
 
 // Defined in runtime_save_chooser.cpp.
 

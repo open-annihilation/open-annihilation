@@ -1,0 +1,218 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Open Annihilation's own screens over Kingdoms: Settings, the Library,
+// notices and questions. The OA layer (src/ui/oa-layer) hosts them for both
+// games. Kingdoms hands it what it knows (oa::app::GameSurface), its window
+// and its settings' store, and gives it input and a place in the picture.
+// A build without the platform layer has no OA layer: its menus still have
+// their buttons' places, and nothing opens over them.
+#pragma once
+
+#include "menu_marks.hpp"
+
+#include "oa/kingdoms/app/menu_event.hpp"
+#include "oa/kingdoms/present/surface.hpp"
+#include "oa/ui/first_run/first_run.hpp"
+#include "oa/ui/settings/settings.hpp"
+
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <string>
+
+namespace oa::ui::oa_layer {
+class OaLayer;
+} // namespace oa::ui::oa_layer
+
+namespace oa::kingdoms::app {
+
+struct Runtime;
+/// Works the open screens by their controls' names, for the tests.
+struct OaScreensProbe;
+
+/// What the player answered in the welcome tour.
+struct TourAnswer {
+    /// Next left the online features step, with this choice.
+    std::optional<bool> online{};
+    bool finished{}; ///< Skip or Start playing ended the tour
+    bool again{};    ///< Settings' SHOW AGAIN was accepted with OK
+};
+
+/// Open Annihilation's screens over a run of Kingdoms.
+class OaScreens {
+  public:
+
+    /// Makes the screens of a run, with none open.
+    ///
+    /// @param runtime the run, which outlives them
+    explicit OaScreens(Runtime& runtime);
+    OaScreens(const OaScreens&) = delete;
+    OaScreens& operator=(const OaScreens&) = delete;
+
+    /// Closes every screen.
+    ~OaScreens();
+
+    /// The buttons of the menu on screen.
+    MenuMarks marks{};
+
+    /// What Settings' Games page says of the installation.
+    oa::ui::settings::GameDetails details{};
+
+    // -- The menu under them -------------------------------------------------
+
+    /// Follows a menu that opened: its buttons, and the settings in effect.
+    ///
+    /// @param menu the menu's resource name
+    /// @param shift how far the menu stands from its installed place
+    void open_menu(const char* menu, oa::ui::kit::Point shift = {});
+
+    /// Lets the layer draw into the window, once the run has opened it.
+    void bind_window();
+
+    /// Lets the pictures the menus' buttons draw go; the next menu reads
+    /// them again.
+    void release_pictures();
+
+    // -- What shows ------------------------------------------------------------
+
+    /// Tells whether a screen shows that takes every input.
+    ///
+    /// @return true while one shows
+    [[nodiscard]] bool modal() const;
+
+    /// Tells whether the window draws something of the layer over the frame,
+    /// so that the game's cursor goes over it too.
+    ///
+    /// @return true while it does; false in a run without a window
+    [[nodiscard]] bool over_frame() const;
+
+    /// Returns the name of what takes input: the open screen's, or the
+    /// menu's.
+    ///
+    /// @return the name
+    [[nodiscard]] std::string screen_id() const;
+
+    /// Returns the name of what takes input as the run reports it, with why
+    /// the Library locks its games.
+    ///
+    /// @return the name, and the reason after it
+    [[nodiscard]] std::string screen_line() const;
+
+    // -- Input -----------------------------------------------------------------
+
+    /// Gives an event to the layer before anything of the game. An open
+    /// screen takes every event, and the key that closed one stays taken
+    /// until it is released.
+    ///
+    /// @param event the event
+    /// @return whether the picture changed when the layer took it; nothing
+    ///     when the game takes it
+    [[nodiscard]] std::optional<bool> take_first(const MenuEvent& event);
+
+    /// Moves the highlight of the menu's buttons with the pointer.
+    ///
+    /// @param event the move
+    /// @return true when it moved
+    bool hover(const MenuEvent& event);
+
+    /// Gives an event to the menu's buttons.
+    ///
+    /// @param event the event
+    /// @return true when one took it
+    bool take(const MenuEvent& event);
+
+    /// Opens Settings: over the main menu or a panel of the front end, or
+    /// beside a battle's own menu, which opens first from play.
+    ///
+    /// @return true when it opened
+    bool open_settings();
+
+    /// Brings the open screens up to date, once a frame.
+    ///
+    /// @return true when the frame under them has to be drawn again
+    bool update();
+
+    /// Tells whether an open screen's field takes typed text.
+    ///
+    /// @return true while it does
+    [[nodiscard]] bool wants_text() const;
+
+    /// Tells whether the shell is to start another game.
+    ///
+    /// @return true once the player chose one
+    [[nodiscard]] bool switching() const;
+
+    // -- Notices ---------------------------------------------------------------
+
+    /// Shows a notice over the menu.
+    ///
+    /// @param id its name in the run's report; a literal
+    /// @param title its title
+    /// @param body what it says
+    /// @param offer_folder it has a button that shows the game's folder
+    void notice(const char* id, std::string title, std::string body, bool offer_folder = false);
+
+    /// Tells the player that this folder has no Iron Plague data, and
+    /// reports where the notice stands.
+    void show_iron_plague_notice();
+
+    /// Tells whether the pointer is over a button of the Iron Plague notice.
+    ///
+    /// @return true while it is
+    [[nodiscard]] bool notice_button_hovered() const;
+
+    // -- The welcome tour --------------------------------------------------------
+
+    /// Opens the welcome tour over the main menu, on its first step.
+    ///
+    /// @param online_on Turn on online features is chosen as it opens
+    void open_tour(bool online_on);
+
+    /// Returns the tour's step.
+    ///
+    /// @return the step on screen; nothing while the tour is closed
+    [[nodiscard]] std::optional<oa::ui::first_run::Step> tour_step() const;
+
+    /// Consumes what the player answered in the tour since the last call.
+    [[nodiscard]] TourAnswer take_tour_answer();
+
+    // -- The settings in effect ---------------------------------------------------
+
+    /// Reads the settings in effect again, once the host has stored some.
+    void read_settings();
+
+    /// Returns how the window presents the game.
+    ///
+    /// @return the choices, the open dialog's own while it changes them
+    [[nodiscard]] oa::ui::settings::MenuDisplay display() const;
+
+    /// Returns the longest wait for an event before the next frame.
+    ///
+    /// @return the wait, in milliseconds
+    [[nodiscard]] uint32_t frame_wait_ms() const;
+
+    /// Tells whether Escape with nothing selected opens a menu.
+    ///
+    /// @return the choice; false without a profile
+    [[nodiscard]] bool escape_opens_menu() const;
+
+    // -- Drawing ------------------------------------------------------------------
+
+    /// Draws the menu's buttons into a composed frame and darkens it under
+    /// an open screen. A run without a window has the screens drawn into it
+    /// as well; with one, the window draws them in its own pixels.
+    ///
+    /// @param[in,out] frame the frame
+    void draw(present::surface::Frame& frame);
+
+  private:
+
+    friend struct OaScreensProbe;
+    struct Parts;
+    std::unique_ptr<Parts> parts_;
+    /// The layer the screens are on; null in a build without one.
+    oa::ui::oa_layer::OaLayer* layer_{};
+};
+
+} // namespace oa::kingdoms::app

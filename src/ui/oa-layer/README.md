@@ -51,7 +51,8 @@ Annihilation, is in [src/app](../../app/README.md#the-oa-layer).
   host, `LibraryHost`, which serves whichever game is running. Its `replays`
   is that game's replay shelf. The layer only holds the pointer:
   [`oa::ui::replay_shelf`](../replay-shelf/README.md) makes the shelf, fills
-  it and frees it.
+  it and frees it. With `match_tabs` set, as Kingdoms sets it, the Library
+  opened over a match keeps every tab, at Settings' place and size.
 - `oa/ui/oa_layer/setup_pickers.hpp`: `open_mutator_picker` and
   `open_brain_picker`, which push the two pickers over the game's screen, and
   `keep_setup_pickers`, which `OaLayer::tick` calls to keep a kit button at
@@ -67,6 +68,7 @@ Annihilation, is in [src/app](../../app/README.md#the-oa-layer).
 | `src/oa_layer.cpp` | the stack, input, drawing, Settings, the notice, work, question and gallery screens, automation |
 | `src/arrange.cpp` | Arrange overlays and the overlays' places in effect |
 | `src/front_buttons.cpp` | the main menu's OA buttons |
+| `src/game_switch.cpp` | the button that starts the other game, and the notes of open dialogs a check reads (`OA_NOTE_LIBRARY`) |
 | `src/key_editor_screen.cpp` | the key editor's screen, its questions and notices over a match, its fill from the game's resolver and its save |
 | `src/setup_pickers.cpp` | the mutator picker, the brain picker and the setup's buttons |
 | `src/picker_lists.cpp` | the lists the two pickers show |

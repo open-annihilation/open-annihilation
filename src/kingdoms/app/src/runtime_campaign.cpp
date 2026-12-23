@@ -212,9 +212,8 @@ void bind_adventure(Runtime& runtime) {
         return;
     } else {
         if (state.screen == Screen::choice || state.screen == Screen::book)
-            runtime.overlay.open_menu(
-                state.screen == Screen::choice ? "playerdialogue" : "bod",
-                {runtime.screen.width, runtime.screen.height}
+            runtime.oa_screens->open_menu(
+                state.screen == Screen::choice ? "playerdialogue" : "bod"
             );
         const bool same_choice = state.screen == Screen::choice && runtime.menu &&
                                  runtime.panel_root.name.text == state.root.name.text;
@@ -657,7 +656,7 @@ namespace runtime_calls {
 
 void log_screen(Runtime& runtime) {
     std::string line("OA screen ");
-    line.append(runtime.overlay.screen().id);
+    line.append(runtime.oa_screens->screen_id());
     runtime.pending.push_back(std::move(line));
 }
 

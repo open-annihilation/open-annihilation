@@ -73,9 +73,7 @@ start_watch(Runtime& runtime, std::unique_ptr<oa::kingdoms::session::demo::Watch
         return "The recorded battle did not start.";
     runtime.watch = std::move(watch);
     enter_battle(runtime, std::move(battle));
-    runtime.overlay.open_menu(
-        battle_parent(runtime), {runtime.screen.width, runtime.screen.height}
-    );
+    runtime.oa_screens->open_menu(battle_parent(runtime));
     return {};
 }
 
@@ -174,7 +172,7 @@ bool stop_watching(Runtime& runtime, std::string problem) {
         runtime.pending.push_back(problem);
         runtime.opponents->refuse(std::move(problem));
     }
-    runtime.overlay.open_menu("selectgame", {runtime.screen.width, runtime.screen.height});
+    runtime.oa_screens->open_menu("selectgame");
     if (!compose_menu(runtime))
         return false;
     return draw_pointer(runtime);
@@ -210,8 +208,7 @@ bool open_playback_menu(Runtime& runtime) {
     runtime.in_setup = false;
     runtime.in_multiplayer = false;
     runtime.pending.emplace_back(std::string("Playback menu ") + battle_screens::playback_name());
-    const auto size = oa::ui::kit::Point{runtime.frame->width(), runtime.frame->height()};
-    runtime.overlay.open_menu(battle_screens::playback_name(), size);
+    runtime.oa_screens->open_menu(battle_screens::playback_name());
     return compose_menu(runtime) && draw_pointer(runtime);
 }
 

@@ -146,9 +146,7 @@ bool open_setup(Runtime& runtime, std::string_view name) {
         // The room covers the main menu and its moving figures.
         if (runtime.menu)
             runtime.covered_menu = std::move(runtime.menu);
-        runtime.overlay.open_menu(
-            "battlemenusingle", {runtime.screen.width, runtime.screen.height}
-        );
+        runtime.oa_screens->open_menu("battlemenusingle");
     }
     bind_setup(runtime);
     runtime.pending.push_back("Opened " + std::string(name) + ".");

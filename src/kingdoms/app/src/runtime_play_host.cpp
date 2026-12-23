@@ -89,9 +89,7 @@ bool return_from_battle(Runtime& runtime) {
         return open_panel(runtime, "selectgame");
     }
     if (!runtime.story) {
-        runtime.overlay.open_menu(
-            "battlemenusingle", {runtime.screen.width, runtime.screen.height}
-        );
+        runtime.oa_screens->open_menu("battlemenusingle");
         return true;
     }
     auto& story = *runtime.story;

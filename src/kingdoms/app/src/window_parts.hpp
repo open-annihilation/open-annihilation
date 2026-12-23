@@ -41,10 +41,10 @@ struct Window::Parts {
     oa::app::HardwareCursorCache cursors{};
     oa::app::RendererHost host{};
     oa::app::TiledTexture texture{};
-    /// The dialog's picture, and the revision of it the texture holds.
-    oa::app::TiledTexture dialog{};
-    std::optional<uint64_t> dialog_revision{};
-    /// The game's cursor over a dialog.
+    /// What draws over the frame, and where the frame last lay.
+    WindowLayer layer{};
+    PresentedFrame shown{};
+    /// The game's cursor over the layer.
     std::unique_ptr<SDL_Texture, decltype(&SDL_DestroyTexture)> pointer{
         nullptr, SDL_DestroyTexture
     };
@@ -148,19 +148,19 @@ struct Window::Parts {
     /// that is not SDL's software renderer.
     bool pixelart_works();
 
-    /// Draws a dialog and the cursor over the frame, in the window's pixels.
+    /// Draws the game's cursor over the layer, in the window's pixels.
     ///
-    /// @param layer the dialog
+    /// @param over the cursor
     /// @param frame where the frame is drawn, in the window's pixels
     /// @param frame_width the frame's width, in its own pixels
-    void draw_dialog(const DialogLayer& layer, const SDL_FRect& frame, int frame_width);
+    void draw_cursor_over(const CursorOver& over, const SDL_FRect& frame, int frame_width);
 
-    /// Shows a frame, as Window::present is asked to; `layer` is its dialog.
+    /// Shows a frame, as Window::present is asked to; `over` is the cursor over the screens in front.
     void show(
         const oa::kingdoms::present::surface::Frame& frame,
         bool changed,
         const std::filesystem::path* snapshot,
-        const DialogLayer* layer,
+        const CursorOver* over,
         const BattleShown* battle
     );
 

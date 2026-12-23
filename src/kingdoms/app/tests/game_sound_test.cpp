@@ -471,7 +471,7 @@ void play(
         oa::ui::game_switch::set_switch_hooks({.settings = &initial, .game_controls = true});
         key(app::menu_keys::f1);
         click(76, 278);
-        OA_CHECK(run.overlay.modal());
+        OA_CHECK(run.oa_screens->modal());
         // The battle menu's OA icon opens the shared Controls section. The ring starts
         // hidden on that section, so Tab lands on Key layout, then Show keys
         // on buttons, then Sound effects.
@@ -483,7 +483,7 @@ void play(
         }
         step();
         click(518, 377);
-        OA_CHECK(!run.overlay.modal() && sound.gate.armed == 56 && sound.gate.mark);
+        OA_CHECK(!run.oa_screens->modal() && sound.gate.armed == 56 && sound.gate.mark);
         oa::ui::game_switch::set_switch_hooks({});
         key(app::menu_keys::escape);
         OA_CHECK(run.showing_battle);
@@ -629,7 +629,7 @@ void play(
         sound_controls(
             [&](int x, int y) {
                 click(x, y);
-                OA_CHECK(run.overlay.modal());
+                OA_CHECK(run.oa_screens->modal());
             },
             press_key,
             24
@@ -638,7 +638,7 @@ void play(
     };
     controls();
     click(454, 377);
-    OA_CHECK(!run.overlay.modal());
+    OA_CHECK(!run.oa_screens->modal());
     OA_CHECK(sound.gate.armed == 32 && sound.speech);
     OA_CHECK(audio::mixer_wave_out_volume(mixer) == 32768);
     OA_CHECK(audio::mixer_music_line_volume(mixer) == 33025);
@@ -650,8 +650,7 @@ void play(
     playing(sound);
     const auto before = position();
     click(518, 377);
-    OA_CHECK(!run.overlay.modal() && position() >= before);
-    OA_CHECK(!run.overlay.take_game_settings());
+    OA_CHECK(!run.oa_screens->modal() && position() >= before);
     OA_CHECK(sound.gate.armed == 56 && !sound.speech);
     OA_CHECK(audio::mixer_wave_out_volume(mixer) == 57344);
     OA_CHECK(audio::mixer_music_line_volume(mixer) == 29 * 65535 / 127);

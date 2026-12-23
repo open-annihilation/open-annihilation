@@ -1565,6 +1565,12 @@ class OaLayer {
         oa::ui::engine_settings::DialogKind kind = oa::ui::engine_settings::DialogKind::engine
     );
 
+    /// Shows the in-match menu's button as hovered while the game's own
+    /// keys rest on it. The game opens Settings on their press.
+    ///
+    /// @param focused the keys rest on the button
+    void focus_match_button(bool focused) noexcept;
+
     /// Does what an event of the open dialog asks: puts changed settings in
     /// effect, keeps them and closes on OK, and puts the opened settings back
     /// and closes on Cancel.
@@ -2263,9 +2269,29 @@ class OaLayer {
     /// display gamma; a new texture or a new gamma uploads the whole layer.
     void present_match();
 
-    oa::app::GameSurface game_;         ///< what the game provides
-    oa::app::EngineServices engine_;    ///< what the engine provides
-    FrontButtons front_buttons_{*this}; ///< the main menu's OA buttons
+    /// What note_top_screen wrote last, so that an unchanged screen is not
+    /// written again.
+    struct NotedScreen {
+        uint64_t screen{};              ///< the screen's identity; 0 for none
+        uint64_t revision{};            ///< its revision
+        std::array<int32_t, 4> place{}; ///< its place on the canvas
+        int32_t scale_percent{};        ///< the scale it is drawn at
+
+        /// Tells whether two are the same.
+        ///
+        /// @return true when every field matches
+        bool operator==(const NotedScreen&) const = default;
+    };
+
+    /// Writes where the top screen and its controls lie, for a check that
+    /// set OA_NOTE_LIBRARY, whenever they moved.
+    void note_top_screen();
+
+    NotedScreen noted_{}; ///< what note_top_screen wrote last
+
+    oa::app::GameSurface game_;                 ///< what the game provides
+    oa::app::EngineServices engine_;            ///< what the engine provides
+    mutable FrontButtons front_buttons_{*this}; ///< the main menu's OA buttons
     /// The open settings dialog; none while it is closed.
     std::optional<oa::ui::engine_settings::Dialog> settings_dialog_{};
     /// The fonts the dialog and the overlays share (shared_fonts).
@@ -2334,6 +2360,7 @@ class OaLayer {
     std::optional<oa::ui::display_layout::Rect> text_field_{};
     bool whole_window_{}; ///< the front end's read-back holds the whole window (read_whole_window)
     bool button_hovered_{}; ///< the pointer is over the in-game OA Settings button
+    bool button_focused_{}; ///< the game's keys rest on it (focus_match_button)
     bool button_pressed_{}; ///< a press on the in-game OA Settings button is held
     /// Counts the changes to what the match's layer shows that MatchLook
     /// cannot see: the button's hover and press, screens coming and going.
@@ -2773,6 +2800,11 @@ class QuestionScreen final : public LayerScreen {
 
     /// Shows the question over the match too, as photo mode asks there.
     void show_over_match() noexcept { over_match_ = true; }
+
+    /// Shows the focus ring as the question opens, on its marked button, so
+    /// that the first arrow moves it. Without this the first arrow only
+    /// shows the ring.
+    void show_focus() noexcept { question_.focus_shown = focus_shown_ = true; }
 
     /// Returns the question's word (kit::question_word_of): "prompt" unless
     /// it gives its own.

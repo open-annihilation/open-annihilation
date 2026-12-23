@@ -555,81 +555,6 @@ inline constexpr ExitActionCall exit_action_calls[] = {
 };
 // End of reference cases rgmwswrxgv.
 
-/// Captures the mark alone, in menu coordinates, with its soft edges.
-std::map<std::pair<int, int>, uint32_t> mark_pixels(const oa::ui::settings::Overlay& overlay) {
-    std::map<std::pair<int, int>, uint32_t> pixels;
-    overlay.draw(
-        &pixels,
-        [](void* context, int x, int y, uint8_t red, uint8_t green, uint8_t blue, uint8_t alpha) {
-            auto& out = *static_cast<std::map<std::pair<int, int>, uint32_t>*>(context);
-            OA_CHECK(x >= 70 && x < 118 && y >= 188 && y < 236);
-            out[{x, y}] =
-                (uint32_t{alpha} << 24) | (uint32_t{red} << 16) | (uint32_t{green} << 8) | blue;
-        }
-    );
-    OA_CHECK(!pixels.empty());
-    return pixels;
-}
-
-void settings_marks() {
-    for (auto battle : {SaveMode::campaign, SaveMode::skirmish, SaveMode::multiplayer}) {
-        oa::ui::settings::Overlay overlay;
-        overlay.open_menu(resource(battle, D::pause), {480, 324});
-        OA_CHECK(overlay.help_text("Resume") == "Resume");
-        const auto idle = mark_pixels(overlay);
-        OA_CHECK(!overlay.touch(436, 220));
-        OA_CHECK(overlay.hover(94, 212));
-        OA_CHECK(overlay.help_text() == "Open Annihilation settings");
-        const auto hover = mark_pixels(overlay);
-        OA_CHECK(hover != idle);
-        OA_CHECK(overlay.touch(94, 212));
-        const auto pressed = mark_pixels(overlay);
-        OA_CHECK(pressed != hover && pressed != idle);
-        OA_CHECK(overlay.release(450, 212));
-        OA_CHECK(!overlay.modal() && mark_pixels(overlay) == idle);
-        OA_CHECK(overlay.touch(94, 212));
-        OA_CHECK(overlay.release(94, 212));
-        const auto check_settings = [&](std::string_view panel) {
-            OA_CHECK(overlay.modal() && std::string_view(overlay.screen().id) == "oa_settings");
-            OA_CHECK(!overlay.settings_shortcut());
-            const bool shared = battle == SaveMode::multiplayer;
-            const bool running =
-                std::ranges::any_of(overlay.controls().items, [](const auto& item) {
-                    const auto* header = std::get_if<oa::ui::kit::HeaderLook>(&item.look);
-                    return header && header->note == "Shared game - still running";
-                });
-            OA_CHECK(running == shared);
-
-            // At the compact dialog's own size its local points are menu points.
-            const auto& controls = overlay.controls().controls;
-            const auto limits = std::ranges::find(
-                controls, "settings.nav.engine-limits", &oa::ui::kit::Control::name
-            );
-            OA_CHECK(limits != controls.end());
-            if (limits != controls.end() && !limits->checked) {
-                const auto rect = limits->rect;
-                const int x = rect.x + rect.width / 2;
-                const int y = rect.y + rect.height / 2;
-                OA_CHECK(overlay.touch(x, y));
-                OA_CHECK(overlay.release(x, y));
-            }
-            OA_CHECK(std::ranges::any_of(overlay.controls().controls, [shared](const auto& row) {
-                return row.name == "settings.unit-limit" && !row.enabled && !row.focusable &&
-                       row.description == (shared ? "Set by the host" : "Locked during a game");
-            }));
-            OA_CHECK(overlay.key(oa::ui::settings::Key::escape));
-            OA_CHECK(!overlay.modal() && !overlay.switching());
-            OA_CHECK(std::string_view(overlay.screen().id) == panel);
-        };
-        check_settings(resource(battle, D::pause));
-        overlay.open_menu(resource(battle, D::exit), {480, 324});
-        OA_CHECK(!overlay.key(oa::ui::settings::Key::right));
-        OA_CHECK(!overlay.touch(94, 212));
-        OA_CHECK(overlay.settings_shortcut());
-        check_settings(resource(battle, D::exit));
-    }
-}
-
 /// A step occupies its own frame, so each destination must also draw.
 struct Journey {
     decltype(app::Launch::live_menus) live_menus{};
@@ -1623,7 +1548,6 @@ int main(int argc, char** argv) {
     } else {
         no_storage(false);
         pause_choices(false);
-        settings_marks();
     }
     return oa::test::check_exit_status();
 }

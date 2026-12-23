@@ -66,6 +66,17 @@ oa::ui::kit::Rect Window::frame_place() const {
 void Window::resize(oa::ui::engine_settings::ScreenSize) {
 }
 
+oa::app::GameWindow* Window::shell() const {
+    return nullptr;
+}
+
+PresentedFrame Window::presented() const {
+    return {};
+}
+
+void Window::draw_over(const WindowLayer&) {
+}
+
 bool Window::show_cursor(uint64_t, const oa::app::HardwareCursorPicture*) {
     return false;
 }
@@ -100,7 +111,7 @@ void Window::present(
     const oa::kingdoms::present::surface::Frame&,
     bool,
     const std::filesystem::path*,
-    const DialogLayer*,
+    const CursorOver*,
     const BattleShown*
 ) {
 }

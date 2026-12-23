@@ -38,7 +38,6 @@
 #endif
 #include "oa/ui/engine_settings.hpp"
 #include "oa/ui/kit/input.hpp"
-#include "oa/ui/paint/painter.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -507,6 +506,20 @@ void Window::resize(oa::ui::engine_settings::ScreenSize size) {
     oa::app::apply_window_screen_size(parts_->window, parts_->full_screen, size);
 }
 
+oa::app::GameWindow* Window::shell() const {
+    return &parts_->game;
+}
+
+PresentedFrame Window::presented() const {
+    return parts_->shown;
+}
+
+void Window::draw_over(const WindowLayer& layer) {
+    if (parts_->layer.drop != nullptr)
+        parts_->layer.drop(parts_->layer.context);
+    parts_->layer = layer;
+}
+
 bool Window::show_cursor(uint64_t identity, const oa::app::HardwareCursorPicture* picture) {
     return oa::app::set_hardware_cursor(parts_->cursors, identity, picture);
 }
@@ -609,8 +622,8 @@ void Window::Parts::drop_textures() noexcept {
         battle_renderer->live.drop_texture(battle_renderer->live.context);
     over_card.reset();
     texture.reset();
-    dialog.reset();
-    dialog_revision.reset();
+    if (layer.drop != nullptr)
+        layer.drop(layer.context);
     pointer.reset();
 }
 
@@ -645,36 +658,14 @@ bool Window::Parts::pixelart_works() {
     return *pixelart;
 }
 
-void Window::Parts::draw_dialog(const DialogLayer& layer, const SDL_FRect& frame, int frame_width) {
+void Window::Parts::draw_cursor_over(
+    const CursorOver& over, const SDL_FRect& frame, int frame_width
+) {
     SDL_Renderer* renderer = host.renderer();
-    const auto& picture = *layer.pixels;
-    constexpr int bytes_per_pixel = 4;
-    if (picture.width > 0 && picture.height > 0) {
-        if (dialog.ensure(
-                renderer,
-                SDL_PIXELFORMAT_RGBA32,
-                picture.width,
-                picture.height,
-                host.texture_limit(),
-                SDL_BLENDMODE_BLEND
-            ))
-            dialog_revision.reset();
-        if (dialog_revision != layer.revision) {
-            dialog.update(picture.rgba.data(), picture.width * bytes_per_pixel, bytes_per_pixel);
-            dialog_revision = layer.revision;
-        }
-        const SDL_FRect place{
-            static_cast<float>(layer.at.x),
-            static_cast<float>(layer.at.y),
-            static_cast<float>(picture.width),
-            static_cast<float>(picture.height)
-        };
-        dialog.draw(renderer, nullptr, &place);
-    }
-    if (layer.cursor == nullptr)
+    if (over.cursor == nullptr)
         return;
     if (!pointer) {
-        const auto surface = cursor_surface(*layer.cursor);
+        const auto surface = cursor_surface(*over.cursor);
         pointer.reset(surface ? SDL_CreateTextureFromSurface(renderer, surface.get()) : nullptr);
         if (!pointer || !SDL_SetTextureScaleMode(pointer.get(), SDL_SCALEMODE_NEAREST))
             oa::app::throw_present_error("SDL cursor texture");
@@ -684,11 +675,11 @@ void Window::Parts::draw_dialog(const DialogLayer& layer, const SDL_FRect& frame
         pointer_at
             ? SDL_FPoint{static_cast<float>(pointer_at->x), static_cast<float>(pointer_at->y)}
             : SDL_FPoint{
-                  frame.x + static_cast<float>(layer.pointer.x) * scale,
-                  frame.y + static_cast<float>(layer.pointer.y) * scale
+                  frame.x + static_cast<float>(over.pointer.x) * scale,
+                  frame.y + static_cast<float>(over.pointer.y) * scale
               };
-    const float width = static_cast<float>(layer.cursor->width()) * scale;
-    const float height = static_cast<float>(layer.cursor->height()) * scale;
+    const float width = static_cast<float>(over.cursor->width()) * scale;
+    const float height = static_cast<float>(over.cursor->height()) * scale;
     const SDL_FRect place{
         std::floor(tip.x - width / 2), std::floor(tip.y - height / 2), width, height
     };
@@ -763,7 +754,7 @@ void Window::present(
     const oa::kingdoms::present::surface::Frame& frame,
     bool changed,
     const std::filesystem::path* snapshot,
-    const DialogLayer* dialog,
+    const CursorOver* over,
     const BattleShown* battle
 ) {
     Parts& parts = *parts_;
@@ -771,7 +762,7 @@ void Window::present(
     if (battle == nullptr)
         parts.follow_card(false);
     try {
-        parts.show(frame, changed, snapshot, dialog, battle);
+        parts.show(frame, changed, snapshot, over, battle);
     } catch (const std::exception& error) {
         // A device that fails under the turned view leaves the walk's
         // renderer to go on with. A snapshot asked for is not passed over.
@@ -786,7 +777,7 @@ void Window::Parts::show(
     const oa::kingdoms::present::surface::Frame& frame,
     bool changed,
     const std::filesystem::path* snapshot,
-    const DialogLayer* layer,
+    const CursorOver* over,
     const BattleShown* battle
 ) {
     SDL_Renderer* renderer = host.renderer();
@@ -827,18 +818,20 @@ void Window::Parts::show(
             policy::frame_filter(display.scaling, nullptr, pixel_art, scale)
         );
     }
+    shown = {placed.x, placed.y, placed.w, placed.h, width, height};
     if (on_card) {
         game.draw_presented_frame(texture, scale_mode, nullptr, false);
         draw_over_card(frame, *battle, scale_mode);
     } else {
         game.draw_presented_frame(texture, scale_mode, nullptr, true);
     }
-    if (layer != nullptr) {
-        // The dialog's pixels are the window's: the frame's presentation is
+    if (over != nullptr && layer.present != nullptr) {
+        // The layer's pixels are the window's: the frame's presentation is
         // set aside for it, then restored for the events that follow.
         if (!SDL_SetRenderLogicalPresentation(renderer, 0, 0, SDL_LOGICAL_PRESENTATION_DISABLED))
             oa::app::throw_present_error("SDL logical presentation");
-        draw_dialog(*layer, placed, width);
+        layer.present(layer.context, placed);
+        draw_cursor_over(*over, placed, width);
         if (!oa::app::set_frame_presentation(renderer, display.scaling, width, height))
             oa::app::throw_present_error("SDL logical presentation");
     }

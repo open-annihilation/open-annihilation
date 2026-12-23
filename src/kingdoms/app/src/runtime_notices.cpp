@@ -17,7 +17,7 @@ void installation_notices(Runtime& runtime, std::string_view found_from) {
     const auto request = game_switch::current_request();
     runtime.missing_expansion = false;
     const bool discovered = !found_from.empty();
-    const bool missing = !runtime.overlay.details.expansion;
+    const bool missing = !runtime.oa_screens->details.expansion;
     if (!discovered && (!missing || !request.profile))
         return;
     const auto place = std::filesystem::absolute(runtime.folder).lexically_normal();
@@ -25,7 +25,7 @@ void installation_notices(Runtime& runtime, std::string_view found_from) {
     auto values = request.profile ? prefs::load(*request.profile) : prefs::Values{};
     if (discovered) {
         values[std::string(prefs::kingdoms_install_key)] = folder;
-        runtime.overlay.notice(
+        runtime.oa_screens->notice(
             "oa_box_found_install",
             "Game folder found",
             oa::platform::game_installs::found_install_notice(
@@ -43,7 +43,7 @@ void installation_notices(Runtime& runtime, std::string_view found_from) {
                          std::string(digest.begin(), digest.end());
         if (!values.emplace(key, "1").second)
             return;
-        runtime.overlay.notice(
+        runtime.oa_screens->notice(
             "oa_box_iron_plague_missing",
             "The Iron Plague is not installed",
             "Creon, the Iron Plague campaign and its maps are unavailable. You cannot join games "
@@ -101,28 +101,7 @@ void maybe_iron_plague_notice(Runtime& runtime) {
     const auto remembered = runtime.options.text("", "IronPlagueNoticeFolder").value_or("");
     if (!missing || remembered == oa::platform::path_to_utf8(runtime.folder))
         return;
-    runtime.overlay.show_iron_plague_notice();
-    const auto origin = runtime.overlay.place();
-    std::ostringstream origin_line;
-    origin_line << "Notice origin " << origin.x << ' ' << origin.y;
-    runtime.pending.push_back(origin_line.str());
-    runtime.pending.emplace_back(
-        runtime.overlay.notice_focus_shown() ? "Notice focus 1" : "Notice focus 0"
-    );
-    std::ostringstream screen_line;
-    screen_line << "OA screen " << runtime.overlay.screen().id;
-    runtime.pending.push_back(screen_line.str());
-    for (const auto& control : runtime.overlay.controls().controls) {
-        if (!control.text.empty())
-            runtime.pending.push_back(control.text);
-        if (control.name.ends_with(".ok")) {
-            std::ostringstream ok_line;
-            ok_line << "Notice ok " << (origin.x + control.rect.x) << ' '
-                    << (origin.y + control.rect.y) << ' ' << control.rect.width << ' '
-                    << control.rect.height;
-            runtime.pending.push_back(ok_line.str());
-        }
-    }
+    runtime.oa_screens->show_iron_plague_notice();
 }
 
 } // namespace runtime_calls

@@ -1,0 +1,119 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Open Annihilation's screens in a build without the platform layer, which
+// has no OA layer: the menus keep their buttons' places and keys, and no
+// screen opens over them.
+
+#include "runtime_calls.hpp"
+
+namespace oa::kingdoms::app {
+
+struct OaScreens::Parts {
+    Runtime& runtime; ///< the run
+};
+
+OaScreens::OaScreens(Runtime& runtime) : parts_(std::make_unique<Parts>(Parts{runtime})) {
+}
+
+OaScreens::~OaScreens() = default;
+
+void OaScreens::open_menu(const char* menu, oa::ui::kit::Point shift) {
+    marks.open(menu, shift);
+}
+
+void OaScreens::bind_window() {
+}
+
+void OaScreens::release_pictures() {
+}
+
+bool OaScreens::modal() const {
+    return false;
+}
+
+bool OaScreens::over_frame() const {
+    return false;
+}
+
+std::string OaScreens::screen_id() const {
+    return marks.name();
+}
+
+std::string OaScreens::screen_line() const {
+    return marks.name();
+}
+
+std::optional<bool> OaScreens::take_first(const MenuEvent&) {
+    return std::nullopt;
+}
+
+bool OaScreens::hover(const MenuEvent& event) {
+    return marks.point(event.x, event.y);
+}
+
+bool OaScreens::take(const MenuEvent& event) {
+    const auto key = kit_key_of(event, event.shift);
+    return key && marks.key(*key).taken;
+}
+
+bool OaScreens::open_settings() {
+    return false;
+}
+
+bool OaScreens::update() {
+    return false;
+}
+
+bool OaScreens::wants_text() const {
+    return false;
+}
+
+bool OaScreens::switching() const {
+    return false;
+}
+
+void OaScreens::notice(const char*, std::string title, std::string body, bool) {
+    // No screen shows it, so the run's report does.
+    parts_->runtime.pending.push_back(title + ": " + body);
+}
+
+void OaScreens::show_iron_plague_notice() {
+}
+
+bool OaScreens::notice_button_hovered() const {
+    return false;
+}
+
+void OaScreens::open_tour(bool) {
+}
+
+std::optional<oa::ui::first_run::Step> OaScreens::tour_step() const {
+    return std::nullopt;
+}
+
+TourAnswer OaScreens::take_tour_answer() {
+    return {};
+}
+
+void OaScreens::read_settings() {
+}
+
+oa::ui::settings::MenuDisplay OaScreens::display() const {
+    return oa::ui::settings::display_choices(
+        oa::app::shell::current_settings({.units_per_player = unit_limits})
+    );
+}
+
+uint32_t OaScreens::frame_wait_ms() const {
+    return 1000 / display().frame_rate;
+}
+
+bool OaScreens::escape_opens_menu() const {
+    return oa::app::shell::current_settings({.units_per_player = unit_limits}).escape_opens_menu;
+}
+
+void OaScreens::draw(present::surface::Frame&) {
+}
+
+} // namespace oa::kingdoms::app

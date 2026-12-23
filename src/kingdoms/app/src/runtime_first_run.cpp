@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The welcome tour at a player's first Kingdoms main menu. The steps are
-// Total Annihilation's, in oa/ui/first_run, over this game's menu and its OA
-// buttons. This file decides when the tour shows, says where the menu is,
+// Total Annihilation's, in oa/ui/first_run, and the OA layer shows them over
+// this game's menu (tour_screen.hpp). This file decides when the tour shows
 // and stores what the player chose.
 
 #include "runtime_calls.hpp"
@@ -56,26 +56,10 @@ void store_values(const Runtime& runtime, Change change) {
 /// @return true when the tour can open
 bool menu_settled(const Runtime& runtime) {
     return runtime.frames_drawn >= kMenuFrames && main_buttons_visible(runtime) &&
-           runtime.overlay.screen().kingdoms_main_menu && !runtime.overlay.dialog_open() &&
+           runtime.oa_screens->marks.menu().kingdoms_main_menu && !runtime.oa_screens->modal() &&
            runtime.destination == menu::Destination::none && !runtime.showing_battle &&
            !runtime.in_setup && !runtime.in_multiplayer && !runtime.opponents && !runtime.story &&
            !runtime.match && !runtime.chooser && !runtime.options_dialog;
-}
-
-/// Says where the menu shows, as the overlay lays its dialogs out.
-///
-/// @param runtime the runtime
-/// @return the menu's place in the window, or in the frame of a run without one
-settings::TourPlace tour_place(const Runtime& runtime) {
-    settings::TourPlace place;
-    place.size = {runtime.screen.width, runtime.screen.height};
-    if (runtime.window) {
-        place.menu = runtime.window->frame_place();
-        place.windowed = !runtime.window->full_screen();
-    } else {
-        place.menu = frame_in(runtime.overlay.viewport(), place.size);
-    }
-    return place;
 }
 
 /// Decides once whether the tour shows, and logs a tour that is done.
@@ -104,7 +88,7 @@ bool tour_wanted(Runtime& runtime) {
 ///
 /// @param runtime the runtime
 void note_step(Runtime& runtime) {
-    const auto step = runtime.overlay.tour_step();
+    const auto step = runtime.oa_screens->tour_step();
     if (step && step != runtime.tour.told)
         runtime.pending.push_back(
             "first-run: showing step " + std::string(first_run::step_token(*step))
@@ -157,36 +141,31 @@ first_run::GateFacts tour_facts(const Launch& launch) {
 }
 
 bool step_tour(Runtime& runtime) {
-    auto& overlay = runtime.overlay;
-    const uint32_t elapsed = runtime.now - runtime.tour.ticked;
-    runtime.tour.ticked = runtime.now;
-    if (overlay.tour_step()) {
-        const bool moved = overlay.place_tour(tour_place(runtime));
-        overlay.tick_tour(elapsed);
-        // Without a window the pulse is part of the frame.
-        return moved || !runtime.window;
-    }
-    if (!menu_settled(runtime) || !tour_wanted(runtime))
+    auto& screens = *runtime.oa_screens;
+    if (screens.tour_step() || !menu_settled(runtime) || !tour_wanted(runtime))
         return false;
     // Closed without an answer, as when the game ends, it shows at the next start.
     runtime.tour.hold = first_run::Hold::done;
-    overlay.open_tour(
-        tour_place(runtime), oa::app::content::online_features_on(stored_values(runtime))
-    );
-    runtime.pending.push_back("OA screen " + std::string(overlay.screen().id));
+    screens.open_tour(oa::app::content::online_features_on(stored_values(runtime)));
+    // A build without the OA layer has no screen to show it on.
+    if (!screens.tour_step())
+        return false;
+    runtime.pending.push_back("OA screen " + screens.screen_id());
     note_step(runtime);
     return true;
 }
 
 void take_tour_answer(Runtime& runtime) {
-    const auto answer = runtime.overlay.take_tour_answer();
-    if (answer.online)
+    const auto answer = runtime.oa_screens->take_tour_answer();
+    if (answer.online) {
         apply_online(runtime, *answer.online);
+        runtime.oa_screens->read_settings();
+    }
     if (answer.finished)
         store_values(runtime, [](prefs::Values& values) {
             values[std::string(first_run::kingdoms_preference_key)] = first_run::preference_done;
         });
-    if (runtime.overlay.take_tour_request()) {
+    if (answer.again) {
         store_values(runtime, [](prefs::Values& values) {
             values.erase(std::string(first_run::kingdoms_preference_key));
         });

@@ -34,10 +34,10 @@
 #endif
 #include "oa/platform/system.hpp"
 #include "oa/ui/settings/settings.hpp"
-#include "oa/test/overlay_pointer.hpp"
 
 #ifdef OA_KINGDOMS_TEST_WINDOW
 #include "cinema.hpp"
+#include "oa_screens_probe.hpp"
 #include "runtime.hpp"
 #include "runtime_calls.hpp"
 #include "skirmish.hpp"
@@ -828,10 +828,10 @@ std::string presented(
     oa::kingdoms::app::Window& window,
     const Frame& frame,
     bool changed,
-    const oa::kingdoms::app::DialogLayer* dialog = nullptr
+    const oa::kingdoms::app::CursorOver* over = nullptr
 ) {
     const std::filesystem::path path = scratch_picture("oa-kingdoms-window-shown");
-    window.present(frame, changed, &path, dialog);
+    window.present(frame, changed, &path, over);
     std::string bytes = read_all(path);
     std::filesystem::remove(path);
     return bytes;
@@ -919,11 +919,12 @@ void the_window_applies_settings() {
     game_switch::SwitchHooks hooks;
     hooks.request.profile = &profile;
     game_switch::set_switch_hooks(hooks);
-    settings::Overlay overlay;
-    overlay.open_menu("mainmenu1");
-    OA_CHECK(overlay.frame_wait_ms() == 33);
+    oa::kingdoms::app::Runtime run;
+    auto& screens = *run.oa_screens;
+    screens.open_menu("mainmenu1");
+    OA_CHECK(screens.frame_wait_ms() == 33);
     oa::kingdoms::app::Window window;
-    window.open("settings", 40, 30, overlay.display());
+    window.open("settings", 40, 30, screens.display());
     int count{};
     SDL_Window** windows = SDL_GetWindows(&count);
     OA_CHECK(count == 1);
@@ -939,12 +940,12 @@ void the_window_applies_settings() {
         // The dummy driver can accept the request without changing the flag.
         if (SDL_SetWindowBordered(shown, true) &&
             (SDL_GetWindowFlags(shown) & SDL_WINDOW_BORDERLESS) == 0) {
-            window.configure(overlay.display());
+            window.configure(screens.display());
             OA_CHECK((SDL_GetWindowFlags(shown) & SDL_WINDOW_BORDERLESS) == 0);
-            auto framed = overlay.display();
+            auto framed = screens.display();
             framed.framed = true;
             window.configure(framed);
-            window.configure(overlay.display());
+            window.configure(screens.display());
             OA_CHECK((SDL_GetWindowFlags(shown) & SDL_WINDOW_BORDERLESS) != 0);
         }
         OA_CHECK(window.pump(0));
@@ -955,7 +956,7 @@ void the_window_applies_settings() {
         int sync{};
         OA_CHECK(SDL_GetRenderVSync(renderer, &sync) && sync == 0);
         OA_CHECK(SDL_SetRenderVSync(renderer, 1));
-        window.configure(overlay.display());
+        window.configure(screens.display());
         OA_CHECK(SDL_GetRenderVSync(renderer, &sync) && sync == 1);
         OA_CHECK(SDL_SetRenderVSync(renderer, 0));
         Frame frame(24, 18);
@@ -978,10 +979,10 @@ void the_window_applies_settings() {
              {"open-annihilation.vertical-sync", "1"},
              {"open-annihilation.menu-scaling", "unfiltered"}}
         );
-        overlay.open_menu("mainmenu1");
-        OA_CHECK(overlay.display().frame_rate == 60);
-        OA_CHECK(overlay.frame_wait_ms() == 16);
-        window.configure(overlay.display());
+        screens.open_menu("mainmenu1");
+        OA_CHECK(screens.display().frame_rate == 60);
+        OA_CHECK(screens.frame_wait_ms() == 16);
+        window.configure(screens.display());
         OA_CHECK(SDL_GetRenderVSync(renderer, &sync) && sync == 1);
         push(SDL_EVENT_RENDER_DEVICE_RESET);
         OA_CHECK(window.pump(0));
@@ -994,10 +995,10 @@ void the_window_applies_settings() {
             profile,
             {{"open-annihilation.screen-size", "desktop"}, {"open-annihilation.max-fps", "120"}}
         );
-        overlay.open_menu("mainmenu1");
-        OA_CHECK(overlay.frame_wait_ms() == 8);
+        screens.open_menu("mainmenu1");
+        OA_CHECK(screens.frame_wait_ms() == 8);
         // Desktop is no longer full screen. Alt+Enter is.
-        window.configure(overlay.display());
+        window.configure(screens.display());
         OA_CHECK(!window.full_screen());
         for (const bool full : {true, false}) {
             SDL_Event keys{};
@@ -1370,54 +1371,71 @@ void a_dialog_is_drawn_in_the_windows_pixels() {
         return found;
     };
 
-    // Every pixel of the dialog has a colour of its own but one clear one.
-    auto picture = oa::ui::paint::make_canvas(5, 3);
+    // The layer draws a 5x3 picture whose pixels each have their own colour.
     const auto colour = [](int x, int y) {
         return Colour{
             static_cast<uint8_t>(40 * x), static_cast<uint8_t>(60 * y), static_cast<uint8_t>(17)
         };
     };
-    for (int y = 0; y < picture.height; ++y)
-        for (int x = 0; x < picture.width; ++x) {
-            const auto [red, green, blue] = colour(x, y);
-            const std::array<uint8_t, 4> sample{red, green, blue, 255};
-            std::copy(sample.begin(), sample.end(), &picture.rgba[4 * (y * 5 + x)]);
-        }
-    picture.rgba[4 * (1 * 5 + 2) + 3] = 0;
-    oa::kingdoms::app::DialogLayer layer;
-    layer.pixels = &picture;
-    layer.at = {51, 37};
-    layer.revision = 1;
-    bytes = presented(window, frame, true, &layer);
-    OA_CHECK(bytes.starts_with(header));
-    for (int y = -1; y <= picture.height; ++y)
-        for (int x = -1; x <= picture.width; ++x) {
-            const bool inside = x >= 0 && x < picture.width && y >= 0 && y < picture.height;
-            const bool clear = x == 2 && y == 1;
-            OA_CHECK(at(51 + x, 37 + y) == (inside && !clear ? colour(x, y) : white));
-        }
 
-    // The picture is uploaded again when its revision says that it changed.
-    picture.rgba[0] = 200;
-    bytes = presented(window, frame, false, &layer);
-    OA_CHECK(at(51, 37) == colour(0, 0));
-    layer.revision = 2;
-    bytes = presented(window, frame, false, &layer);
-    OA_CHECK((at(51, 37) == Colour{200, 0, 17}));
+    struct Layer {
+        SDL_Renderer* renderer{};
+        SDL_FRect frame{};
+        int dropped{};
+    } drawn;
+
+    int windows_open{};
+    SDL_Window** opened = SDL_GetWindows(&windows_open);
+    OA_CHECK(windows_open == 1);
+    drawn.renderer = windows_open == 1 ? SDL_GetRenderer(opened[0]) : nullptr;
+    SDL_free(opened);
+    OA_CHECK(drawn.renderer != nullptr);
+    oa::kingdoms::app::WindowLayer layer;
+    layer.context = &drawn;
+    layer.present = [](void* context, const SDL_FRect& placed) {
+        auto& self = *static_cast<Layer*>(context);
+        self.frame = placed;
+        for (int y = 0; y < 3; ++y)
+            for (int x = 0; x < 5; ++x) {
+                const SDL_FRect pixel{
+                    static_cast<float>(51 + x), static_cast<float>(37 + y), 1.0F, 1.0F
+                };
+                OA_CHECK(SDL_SetRenderDrawColor(
+                    self.renderer,
+                    static_cast<uint8_t>(40 * x),
+                    static_cast<uint8_t>(60 * y),
+                    17,
+                    255
+                ));
+                OA_CHECK(SDL_RenderFillRect(self.renderer, &pixel));
+            }
+    };
+    layer.drop = [](void* context) noexcept { ++static_cast<Layer*>(context)->dropped; };
+    window.draw_over(layer);
+    oa::kingdoms::app::CursorOver over;
+    bytes = presented(window, frame, true, &over);
+    OA_CHECK(bytes.starts_with(header));
+    OA_CHECK(drawn.frame.x == 0.0F && drawn.frame.y == 0.0F);
+    OA_CHECK(drawn.frame.w == 80.0F && drawn.frame.h == 60.0F);
+    for (int y = -1; y <= 3; ++y)
+        for (int x = -1; x <= 5; ++x) {
+            const bool inside = x >= 0 && x < 5 && y >= 0 && y < 3;
+            OA_CHECK(at(51 + x, 37 + y) == (inside ? colour(x, y) : white));
+        }
 
     // The cursor is as large as the frame's own, first at the frame's pointer.
     Frame cursor(2, 2);
     std::fill_n(cursor.pixels(), cursor.pixel_count(), uint16_t{0x7c00});
     constexpr Colour red{255, 0, 0};
-    layer.cursor = &cursor;
-    layer.pointer = {5, 5};
-    bytes = presented(window, frame, false, &layer);
+    over.cursor = &cursor;
+    over.pointer = {5, 5};
+    bytes = presented(window, frame, false, &over);
     OA_CHECK(at(16, 16) == red && at(23, 23) == red);
     OA_CHECK(at(15, 16) == white && at(24, 23) == white);
 
     // The next frame still places events in the frame, and the cursor follows.
     const auto move = [&] {
-        window.present(frame, false, nullptr, &layer);
+        window.present(frame, false, nullptr, &over);
         int count{};
         SDL_Window** windows = SDL_GetWindows(&count);
         OA_CHECK(count == 1);
@@ -1439,11 +1457,15 @@ void a_dialog_is_drawn_in_the_windows_pixels() {
         OA_CHECK(event.x == 53 / 4 && event.y == 38 / 4);
     };
     move();
-    bytes = presented(window, frame, false, &layer);
+    bytes = presented(window, frame, false, &over);
     OA_CHECK(at(49, 34) == red && at(56, 41) == red && at(16, 16) == white);
     // Without the dialog the frame is alone.
     bytes = presented(window, frame, false);
     OA_CHECK(at(51, 37) == white && at(56, 41) == white);
+    // Another layer, or the window's end, has the first drop what it holds.
+    OA_CHECK(drawn.dropped == 0);
+    window.draw_over({});
+    OA_CHECK(drawn.dropped == 1);
     OA_CHECK(SDL_ResetHint("OA_PIXEL_DENSITY"));
 }
 
@@ -2198,24 +2220,27 @@ void installation_notices() {
     }
     // Use the current dialog geometry to send real clicks to the running
     // window. Inspect the renderer on the next visit to Games.
-    settings::Overlay layout;
+    oa::kingdoms::app::Runtime planned;
+    planned.screen.width = 640;
+    planned.screen.height = 480;
+    auto& layout = *planned.oa_screens;
     layout.open_menu("mainmenu1");
     int step{};
     std::ostringstream clicks;
     clicks << R"({"steps":[)";
-    const oa::test::OverlayPointer pointer{layout, [&](int x, int y, int notches) {
-                                               if (step)
-                                                   clicks << ',';
-                                               clicks << R"({"frame":)" << ++step
-                                                      << R"(,"events":[{"kind":"pointer_move","x":)"
-                                                      << x << R"(,"y":)" << y;
-                                               if (notches)
-                                                   clicks << R"(},{"kind":"wheel","dx":0,"dy":)"
-                                                          << notches << "}]}";
-                                               else
-                                                   clicks << R"(},{"kind":"button_down"},)"
-                                                          << R"({"kind":"button_up"}]})";
-                                           }};
+    const oa::kingdoms::app::OaScreensProbe pointer{
+        layout, [&](int x, int y, int notches) {
+            if (step)
+                clicks << ',';
+            clicks << R"({"frame":)" << ++step << R"(,"events":[{"kind":"pointer_move","x":)" << x
+                   << R"(,"y":)" << y;
+            if (notches)
+                clicks << R"(},{"kind":"wheel","dx":0,"dy":)" << notches << "}]}";
+            else
+                clicks << R"(},{"kind":"button_down"},)"
+                       << R"({"kind":"button_up"}]})";
+        }
+    };
     pointer.click(604, 36);
     OA_CHECK(pointer.press("settings.nav.graphics"));
     OA_CHECK(pointer.press("settings.vertical-sync"));
@@ -2290,12 +2315,14 @@ void the_menu_switches_only_after_confirmation() {
         R"({"kind":"finger_up","x":94,"y":212}]},)"
         R"({"frame":4,"events":[{"kind":"pad_down","button":"a"},{"kind":"pad_down","button":"b"}]},)"
         R"({"frame":5,"events":[{"kind":"key_down","scancode":41,"keycode":27}]},)"
-        R"({"frame":6,"events":[{"kind":"finger_down","x":567,"y":59}]},)"
+        R"({"frame":6,"events":[{"kind":"finger_down","x":567,"y":59},)"
+        R"({"kind":"finger_up","x":567,"y":59}]},)"
         R"({"frame":7,"events":[{"kind":"pad_down","button":"b"}]},)"
         R"({"frame":8,"events":[{"kind":"key_down","scancode":79,"keycode":1073741903},)"
         R"({"kind":"pad_down","button":"a"}]},)"
         R"({"frame":9,"events":[{"kind":"key_down","scancode":41,"keycode":27}]},)"
-        R"({"frame":10,"events":[{"kind":"finger_down","x":12,"y":420}]},)"
+        R"({"frame":10,"events":[{"kind":"finger_down","x":12,"y":420},)"
+        R"({"kind":"finger_up","x":12,"y":420}]},)"
         R"({"frame":11,"events":[{"kind":"pad_down","button":"b"}]},)"
         R"({"frame":12,"events":[{"kind":"key_down","scancode":44,"keycode":32}]},)"
         R"({"frame":13,"events":[{"kind":"pad_down","button":"right"}]},)"
@@ -2551,8 +2578,16 @@ void settings_reach_the_running_game() {
          {language_key, "en"},
          {other_game, "27"}}
     );
-    auto hooks = oa::test::storing_shell(profile);
+    game_switch::SwitchHooks hooks;
+    hooks.request.playing = game_switch::GameShown::kingdoms;
+    hooks.request.profile = &profile;
     hooks.game_controls = true;
+    hooks.context = const_cast<std::filesystem::path*>(&profile);
+    hooks.accept_settings = [](void* context, const engine::EngineSettings& chosen, bool restored) {
+        const auto& file = *static_cast<const std::filesystem::path*>(context);
+        auto stored = settings::read_kingdoms_settings(prefs::load(file), {});
+        (void)settings::accept_kingdoms_settings(file, stored, chosen, restored, {});
+    };
     game_switch::set_switch_hooks(hooks);
 
     app::Runtime run;
@@ -2594,20 +2629,20 @@ void settings_reach_the_running_game() {
         send({{Kind::key, 0, 0, code}, {Kind::key_up, 0, 0, code}});
         show();
     };
-    const oa::test::OverlayPointer pointer{run.overlay};
+    const app::OaScreensProbe pointer{*run.oa_screens};
     const auto said = [&](const char* line) {
         return std::ranges::find(run.pending, line) != run.pending.end();
     };
     // OK goes through the game's own input, which applies what it accepts.
     const auto choose_language = [&](const char* tag) {
-        OA_CHECK(run.overlay.modal());
+        OA_CHECK(run.oa_screens->modal());
         OA_CHECK(pointer.press("settings.nav.language"));
         OA_CHECK(pointer.choose("settings.language", tag));
-        const auto ok = oa::test::overlay_control(run.overlay, "settings.ok");
+        const auto ok = pointer.control("settings.ok");
         const auto rect = ok.value_or(oa::ui::kit::Control{}).rect;
-        const auto at = pointer.shown_at(rect.x + rect.width / 2, rect.y + rect.height / 2);
+        const auto at = pointer.shown_at({rect.x + rect.width / 2, rect.y + rect.height / 2});
         click(at.x, at.y);
-        OA_CHECK(!run.overlay.modal());
+        OA_CHECK(!run.oa_screens->modal());
     };
     show();
 
@@ -2616,11 +2651,12 @@ void settings_reach_the_running_game() {
     app::MenuEvent finger{Kind::move, 5, 5};
     finger.finger = true;
     send({finger});
-    OA_CHECK(run.overlay.devices.touch && !run.overlay.devices.pad);
+    OA_CHECK(run.oa_screens->open_settings());
+    OA_CHECK(pointer.control("settings.nav.touch") && !pointer.control("settings.nav.controller"));
+    key(app::menu_keys::escape);
     send({{Kind::pad, 0, 0, static_cast<int32_t>(oa::app::automation::PadButton::right)}});
     click(604, 36);
     show();
-    OA_CHECK(run.overlay.devices.touch && run.overlay.devices.pad);
     OA_CHECK(pointer.press("settings.nav.touch"));
     OA_CHECK(pointer.press("settings.touch-left-handed"));
     OA_CHECK(pointer.press("settings.nav.controller"));
@@ -2644,7 +2680,7 @@ void settings_reach_the_running_game() {
     const auto panel = run.menu;
     for (auto [open, tag] : {std::pair{&run.in_setup, "es"}, {&run.in_multiplayer, "de"}}) {
         *open = true;
-        OA_CHECK(run.overlay.open_settings());
+        OA_CHECK(run.oa_screens->open_settings());
         choose_language(tag);
         OA_CHECK(run.menu == panel);
         *open = false;
@@ -2733,7 +2769,7 @@ void settings_reach_the_running_game() {
     const std::string told("IronPlagueNoticeFolder");
     values.erase(told);
     prefs::save(profile, values);
-    run.overlay.notice("oa_box_iron_plague_missing", "Missing", "Creon is unavailable.");
+    run.oa_screens->notice("oa_box_iron_plague_missing", "Missing", "Creon is unavailable.");
     key(app::menu_keys::escape);
     values = prefs::load(profile);
     OA_CHECK(values.contains(told) && values.at(told) == oa::platform::path_to_utf8(folder));
@@ -2741,7 +2777,7 @@ void settings_reach_the_running_game() {
 
     // Files without an Options page have none after a change of language either.
     run.options_installed = false;
-    OA_CHECK(run.overlay.open_settings());
+    OA_CHECK(run.oa_screens->open_settings());
     choose_language("es");
     (void)run.menu->handle({Kind::press, 553, 434});
     (void)run.menu->handle({Kind::release, 553, 434});

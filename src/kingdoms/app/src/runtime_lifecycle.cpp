@@ -198,8 +198,8 @@ bool create_game(void* context) {
         follow_window(runtime);
         // A notice composed before the window opened is in the menu's picture:
         // it is the window's to draw from now on.
-        runtime.overlay.place_in(runtime.window->canvas());
-        const bool dialog = runtime.overlay.dialog_open();
+        runtime.oa_screens->bind_window();
+        const bool dialog = runtime.oa_screens->over_frame();
         if (dialog && !compose_menu(runtime))
             return false;
         if ((dialog || runtime.hardware_cursor) && !draw_pointer(runtime))
@@ -256,8 +256,8 @@ void write_report(const Runtime& runtime) {
               << runtime.frame->height() << '\n';
     for (const std::string& line : runtime.controls)
         std::cout << line << '\n';
-    if (main_buttons_visible(runtime))
-        for (const auto& button : runtime.overlay.controls().controls)
+    if (main_buttons_visible(runtime) && !runtime.oa_screens->modal())
+        for (const auto& button : runtime.oa_screens->marks.buttons().controls)
             std::cout << "OA button oa." << button.name << " " << button.label << " "
                       << button.rect.x << "," << button.rect.y << " " << button.rect.width << "x"
                       << button.rect.height << '\n';

@@ -33,6 +33,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -107,6 +108,15 @@ struct SettingsFacts {
     std::optional<bool> match_enhanced_mode{};
     /// The limits the mod played fixes.
     oa::ui::engine_settings::ModLimitsShown mod_limits{};
+    /// Key bindings opens the game's own page (GameSurface::open_key_bindings)
+    /// in place of the engine's key editor.
+    bool kingdoms_key_bindings{};
+    /// Controls and Sound show the rows of a game that keeps its volumes,
+    /// spoken replies and pointer among its own options.
+    bool game_controls{};
+    /// The renderers the game draws with, in the order Graphics lists them.
+    /// Empty offers every renderer.
+    std::vector<oa::ui::engine_settings::Renderer> offered_renderers{};
 };
 
 /// Where an open settings dialog stands when the layer tells the game.
@@ -274,7 +284,7 @@ struct GameSurface {
     /// Draws the OA Settings button in the look of the in-match menu it
     /// stands in, at the menu's own size; the layer fits it to
     /// match_button_place and darkens it with the menu. Null draws the UI
-    /// kit's button.
+    /// kit's button, and at a square place the Settings icon alone.
     MatchButtonFace (*match_button_face)(void* context, const MatchButtonLook& look){};
 
     // -- Settings -------------------------------------------------------------
@@ -313,6 +323,17 @@ struct GameSurface {
     void (*apply_mod_options)(
         void* context, const oa::ui::engine_settings::ModOptions& options, SettingsStep step
     ){};
+
+    /// Returns the game's own pages of Settings, which follow the pages the
+    /// screens registered. Called when the dialog is made. The game keeps the
+    /// rows until the dialog has gone. Null is a game without pages.
+    std::span<const oa::ui::engine_settings::RegisteredPage> (*registered_pages)(void* context){};
+
+    /// Opens the game's own page of key bindings when Edit keys is pressed in
+    /// Settings. True is a page that opens: Settings closes as Cancel does.
+    /// False opens nothing, and Settings stays. Null gives the press to the
+    /// engine's key editor (EngineServices::take_settings_request).
+    bool (*open_key_bindings)(void* context){};
 
     // -- The game's look and sound ----------------------------------------------
 

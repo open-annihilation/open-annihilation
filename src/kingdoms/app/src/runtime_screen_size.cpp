@@ -17,31 +17,14 @@ namespace oa::kingdoms::app {
 
 namespace runtime_calls {
 
-namespace {
-
 namespace graphics = oa::ui::engine_settings;
 
-/// Returns a size of the window as the Screen size setting keeps one.
-///
-/// @param size the size, in display units
-/// @return the size, each side held to the longest the setting keeps
 graphics::ScreenSize setting_size(options::Size size) {
     const auto side = [](int32_t length) {
         return static_cast<uint16_t>(std::clamp<int32_t>(length, 0, graphics::longest_screen_side));
     };
     return {side(size.width), side(size.height)};
 }
-
-/// Tells Settings which renderer draws, and why not the one asked for.
-///
-/// @param runtime the running session, with its window open
-void update_acceleration(Runtime& runtime) {
-    runtime.overlay.acceleration = runtime.window->acceleration(
-        runtime.ground.renderer().value_or(graphics::Renderer::software)
-    );
-}
-
-} // namespace
 
 oa::app::FramePolicy kingdoms_frame_policy(
     oa::platform::display_modes::Size canvas, std::optional<int32_t> longest_side
@@ -94,15 +77,6 @@ void follow_window(Runtime& runtime) {
         runtime.window_size = size;
         update_battle_size(runtime);
     }
-    // An open dialog keeps what it opened with.
-    if (runtime.overlay.modal())
-        return;
-    auto& shown = runtime.overlay.window;
-    shown.offered = runtime.window->offered_sizes();
-    shown.size.reset();
-    if (!runtime.window->full_screen())
-        shown.size = setting_size(runtime.window_size);
-    update_acceleration(runtime);
 }
 
 void take_screen_choice(Runtime& runtime, graphics::ScreenSize size) {

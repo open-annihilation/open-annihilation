@@ -3,6 +3,9 @@
 
 // Play through both monarch outcomes and operate the score panel on the live desktop.
 #include "menu_controls.hpp"
+#ifdef OA_KINGDOMS_TEST_WINDOW
+#include "oa_screens_probe.hpp"
+#endif
 #include "result_room.hpp"
 #include "runtime.hpp"
 #include "oa/kingdoms/app/start.hpp"
@@ -222,15 +225,17 @@ void finish_battle(bool win) {
     OA_CHECK(run.room->settings.random_start_locations == 1);
     press_side();
     OA_CHECK(run.seats.player == edited.player && run.seats.computer == edited.computer);
+#ifdef OA_KINGDOMS_TEST_WINDOW
     run.cinema.input.push_back({MenuEvent::Kind::press, 500, 434});
     run.cinema.input.push_back({MenuEvent::Kind::release, 500, 434});
     OA_CHECK(hooks.receive_input(&run));
-    OA_CHECK(run.overlay.modal() && std::string_view(run.overlay.screen().id) == "oa_settings");
+    OA_CHECK(run.oa_screens->modal() && run.oa_screens->screen_id() == "oa_settings");
     run.cinema.input.push_back({MenuEvent::Kind::move, 312, 275});
     run.cinema.input.push_back({MenuEvent::Kind::key, 0, 0, menu_keys::escape});
     OA_CHECK(hooks.receive_input(&run));
-    OA_CHECK(!run.overlay.modal());
+    OA_CHECK(!run.oa_screens->modal());
     OA_CHECK(run.menu->pointer_x() == 312 && run.menu->pointer_y() == 275);
+#endif
     OA_CHECK(map_name() == "Inner Circle");
     OA_CHECK(run.seats.player == edited.player && run.seats.computer == edited.computer);
     OA_CHECK(run.maps.at(run.map_list.selection) == "Inner Circle");
@@ -387,35 +392,35 @@ void room_after_wait(RoomChoice choice) {
     OA_CHECK(run.seats.player == "ARAMON" && run.seats.computer == "VERUNA");
     // The side change opened the panel again. The pointer stays on the side cell.
     OA_CHECK(run.menu->pointer_x() == 231 && run.menu->pointer_y() == 93);
+#ifdef OA_KINGDOMS_TEST_WINDOW
     // Toggle Show on buttons, cancel, then reopen the same page to check the saved choice.
     // Its switch is at (524, 273), under the key layout card; the card's own
     // button sits at the point this test used before the card changed.
     const auto settings = [&] {
         click(500, 434);
-        OA_CHECK(run.overlay.modal() && std::string_view(run.overlay.screen().id) == "oa_settings");
+        OA_CHECK(run.oa_screens->modal() && run.oa_screens->screen_id() == "oa_settings");
     };
     const auto show_keys = [&] {
-        for (const auto& control : run.overlay.controls().controls)
-            if (control.name == "settings.show-keys-on-buttons")
-                return control.checked;
-        OA_CHECK(false);
-        return false;
+        const auto row = OaScreensProbe{*run.oa_screens}.control("settings.show-keys-on-buttons");
+        OA_CHECK(row.has_value());
+        return row && row->checked;
     };
     settings();
     OA_CHECK(!show_keys());
     click(524, 273);
     OA_CHECK(show_keys());
     click(454, 377);
-    OA_CHECK(!run.overlay.modal());
+    OA_CHECK(!run.oa_screens->modal());
     settings();
     OA_CHECK(!show_keys());
     click(524, 273);
     click(518, 377);
-    OA_CHECK(!run.overlay.modal());
+    OA_CHECK(!run.oa_screens->modal());
     settings();
     OA_CHECK(show_keys());
     click(454, 377);
-    OA_CHECK(!run.overlay.modal());
+    OA_CHECK(!run.oa_screens->modal());
+#endif
     check_seats();
     OA_CHECK(run.seats.player == "ARAMON" && run.seats.computer == "VERUNA");
     OA_CHECK(run.maps.at(run.map_list.selection) == "Adamantine Gate");
@@ -447,7 +452,7 @@ void room_after_wait(RoomChoice choice) {
         OA_CHECK(hooks.receive_input(&run));
         OA_CHECK(!run.chooser && reported("SAVED_GAME_CURRUPT"));
         OA_CHECK(!run.room && !run.in_setup && !run.covered_menu);
-        OA_CHECK(std::string_view(run.overlay.screen().id) == "mainmenu1");
+        OA_CHECK(run.oa_screens->screen_id() == "mainmenu1");
         run.saves = nullptr;
         std::filesystem::remove_all(session.folder);
         return;
@@ -478,9 +483,9 @@ void room_after_wait(RoomChoice choice) {
     click(256, 204);
     click(256, 200);
     OA_CHECK(!run.room && !run.showing_battle && !run.battle && !run.in_setup);
-    OA_CHECK(std::string_view(run.overlay.screen().id) == "mainmenu1");
+    OA_CHECK(run.oa_screens->screen_id() == "mainmenu1");
     click(518, 300);
-    OA_CHECK(run.in_multiplayer && std::string_view(run.overlay.screen().id) == "selectgame");
+    OA_CHECK(run.in_multiplayer && run.oa_screens->screen_id() == "selectgame");
     OA_CHECK(run.problem.empty());
 }
 

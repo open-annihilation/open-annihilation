@@ -1,64 +1,17 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The Open Annihilation settings over the game: the overlay it draws, the
-// game options it reads and writes, the installed options and key bindings
-// dialogs, and their input.
+// The game's own options: what Settings writes of them, the rows the F2
+// preview shows, and the installed Options and Key bindings dialogs with
+// their input.
 
 #include "runtime_calls.hpp"
-#include "runtime_camera.hpp"
 
-#include "oa/app/shell/graphics_packs.hpp"
 #include "oa/kingdoms/ui/frontend/lobby.hpp"
 
 namespace oa::kingdoms::app {
 
 namespace runtime_calls {
-
-oa::ui::kit::Point overlay_point(const Runtime& runtime, const MenuEvent& event) {
-    if (runtime.window && runtime.overlay.dialog_open())
-        return {event.window_x, event.window_y};
-    return {event.x, event.y};
-}
-
-oa::ui::kit::Rect frame_in(oa::ui::kit::Point room, oa::ui::kit::Point picture) noexcept {
-    const int width = std::min(room.x, room.y * picture.x / picture.y);
-    const int height = width * picture.y / picture.x;
-    return {(room.x - width) / 2, (room.y - height) / 2, width, height};
-}
-
-void draw_overlay(Runtime& runtime, Frame& frame) {
-    const auto& overlay = runtime.overlay;
-    // The tour's last step shows the menu's own buttons, and dims the menu
-    // around them itself.
-    const bool dimmed = overlay.modal() && !overlay.tour_over_menu();
-    if (overlay.tour_over_menu())
-        overlay.draw_marks(&frame, draw_pixel);
-    if (runtime.window && overlay.dialog_open()) {
-        if (dimmed)
-            dim_frame(frame);
-        runtime.window_dialog.shown = true;
-        return;
-    }
-    if (overlay.dialog_open()) {
-        const auto size = overlay.viewport();
-        if (frame.width() != size.x || frame.height() != size.y) {
-            Frame behind(size.x, size.y);
-            const auto place = frame_in(size, {frame.width(), frame.height()});
-            for (int y = 0; y < place.height; ++y) {
-                const auto* row =
-                    frame.pixels() + (y * frame.height() / place.height) * frame.stride();
-                auto* dest = behind.pixels() + (y + place.y) * behind.stride() + place.x;
-                for (int x = 0; x < place.width; ++x)
-                    dest[x] = row[x * frame.width() / place.width];
-            }
-            frame = std::move(behind);
-        }
-        if (dimmed)
-            dim_frame(frame);
-    }
-    overlay.draw(&frame, draw_pixel);
-}
 
 void set_game_options(
     platform::Options& options, const oa::ui::engine_settings::EngineSettings& chosen
@@ -90,82 +43,6 @@ void save_game_options(const Runtime& runtime) {
 }
 
 } // namespace runtime_calls
-
-namespace {
-
-/// Gives the overlay first use of its navigation keys, pad buttons and taps.
-bool settings_event(Runtime& runtime, const MenuEvent& event) {
-    auto& overlay = runtime.overlay;
-    auto& keyboard = runtime.keyboard;
-    const auto at = overlay_point(runtime, event);
-    using Button = oa::app::automation::PadButton;
-    using settings::Key;
-    using settings::PadButton;
-    if (event.kind == MenuEvent::Kind::release)
-        return overlay.release(at.x, at.y);
-    if (event.kind == MenuEvent::Kind::press)
-        return overlay.touch(at.x, at.y);
-    if (event.kind == MenuEvent::Kind::pad) {
-        // A release is not a second press. The battle overlay reads it itself.
-        if (event.released)
-            return false;
-        switch (static_cast<Button>(event.key)) {
-        case Button::a:
-            return overlay.pad(PadButton::accept);
-        case Button::b:
-            return overlay.pad(PadButton::cancel);
-        case Button::up:
-            return overlay.pad(PadButton::up);
-        case Button::down:
-            return overlay.pad(PadButton::down);
-        case Button::lb:
-        case Button::left:
-            return overlay.pad(PadButton::left);
-        case Button::rb:
-        case Button::right:
-            return overlay.pad(PadButton::right);
-        default:
-            return false;
-        }
-    }
-    if (event.kind == MenuEvent::Kind::key) {
-        switch (event.key) {
-        case menu_keys::settings:
-            return event.settings_shortcut && overlay.open_settings();
-        case menu_keys::left:
-            return overlay.key(Key::left);
-        case menu_keys::right:
-            return overlay.key(Key::right);
-        case menu_keys::up:
-            return overlay.key(Key::up);
-        case menu_keys::down:
-            return overlay.key(Key::down);
-        case menu_keys::tab: {
-            constexpr int32_t shift_key = ui::gui::toolkit_rules::keys().shift;
-            return overlay.key(keyboard.held(shift_key) ? Key::back_tab : Key::tab);
-        }
-        case menu_keys::page_up:
-            return overlay.key(Key::page_up);
-        case menu_keys::page_down:
-            return overlay.key(Key::page_down);
-        case menu_keys::home:
-            return overlay.key(Key::home);
-        case menu_keys::end:
-            return overlay.key(Key::end);
-        case menu_keys::escape:
-            return overlay.key(Key::escape);
-        case menu_keys::enter:
-            return overlay.key(Key::enter);
-        case ' ':
-            return overlay.key(Key::space);
-        default:
-            return false;
-        }
-    }
-    return false;
-}
-
-} // namespace
 
 int32_t settings_unit_ceiling() {
     const auto stored = oa::app::shell::current_settings({.units_per_player = unit_limits});
@@ -325,49 +202,6 @@ bool take_options_dialog(Runtime& runtime, const MenuEvent& event) {
         runtime.options_dialog.reset();
     } else if (before != screen.page())
         runtime.pending.push_back("Options page " + std::string(screen.page()));
-    return true;
-}
-
-std::vector<oa::ui::engine_settings::GraphicsPackRow> installed_graphics_packs(void* runtime) {
-    // The packs the battle's picture binds: those that list Kingdoms, in the
-    // demo too (bind_model_replacements).
-    const auto& played = *static_cast<const Runtime*>(runtime);
-    return oa::app::graphics_pack_rows(played.user_folder, oa::platform::kingdoms().id);
-}
-
-std::optional<bool> shown_frame_stats(void* runtime) {
-    const auto& stats = static_cast<const Runtime*>(runtime)->frame_stats;
-    return stats.settings_read ? std::optional(stats.shown) : std::nullopt;
-}
-
-bool take_settings_input(Runtime& runtime, const MenuEvent& event) {
-    if (!settings_event(runtime, event))
-        return false;
-    if (const auto size = runtime.overlay.take_screen_size())
-        take_screen_choice(runtime, *size);
-    if (const auto* chosen = runtime.overlay.take_game_settings()) {
-        // The graphics packs that are off: the picture's binding leaves
-        // them out of the next frame and brings back one turned on.
-        apply_pack_choices(*chosen);
-        // The two rows of the shared apply step that change at once over
-        // this game, through the servers its engine services bind. Another
-        // renderer may draw from now on.
-        apply_render_tier(&runtime, chosen->renderer, chosen->hardware_acceleration);
-        set_game_options(runtime.options, *chosen);
-        runtime.hardware_cursor = chosen->hardware_cursor;
-        apply_stats_settings(runtime.frame_stats, *chosen);
-        runtime.sound->apply(runtime.options);
-        if (runtime.battle) {
-            set_battle_order_button(*runtime.battle, chosen->left_click_orders);
-            auto camera = read_camera_choices(runtime.preferences_file, runtime.user_folder);
-            camera.settings = *chosen;
-            set_battle_camera(*runtime.battle, camera);
-        }
-        runtime.touch_left = chosen->touch_left_handed;
-        runtime.pad_left = chosen->pad_left_handed;
-        if (runtime.overlay.take_language_change())
-            set_language_choice(&runtime, chosen->language);
-    }
     return true;
 }
 

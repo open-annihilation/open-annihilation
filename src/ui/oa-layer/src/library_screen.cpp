@@ -7,6 +7,7 @@
 
 #include "oa/ui/oa_layer/library_screen.hpp"
 
+#include "game_switch.hpp"
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/ui/key_bindings/dispatcher.hpp"
 #include "oa/ui/kit/input.hpp"
@@ -43,7 +44,8 @@ void open_library(void* raw, std::optional<library::Tab> tab) {
                       layer->game_.game_menu_shown(layer->game_.context);
     const bool modal = layer->game_.game_modal_shown != nullptr &&
                        layer->game_.game_modal_shown(layer->game_.context);
-    const bool paused = where == oa::app::GamePlace::match && menu && shown == library::Tab::games;
+    const bool paused = where == oa::app::GamePlace::match && menu &&
+                        (shown == library::Tab::games || host.match_tabs);
     if (modal || layer->screen_fonts() == nullptr)
         return;
     if (!paused && host.blocked != nullptr && host.blocked(host.context))
@@ -53,7 +55,7 @@ void open_library(void* raw, std::optional<library::Tab> tab) {
     if (host.prepare != nullptr)
         host.prepare(host.context, host, paused);
     host.model.inputs.games = oa::ui::game_switch::current_games();
-    host.model.inputs.games.only_section = paused;
+    host.model.inputs.games.only_section = paused && !host.match_tabs;
     host.model.inputs.in_match = paused;
     if (layer->find(library_screen_name) != nullptr) {
         layer->return_to(library_screen_name);
@@ -136,17 +138,49 @@ LayerPlacement LibraryScreen::placement(const LayerView& view) const {
     const oa::app::GamePlace where = host_->layer->place();
     if (!view.match && where != oa::app::GamePlace::main_menu)
         return {};
-    const kit::Point size = library::window_size(view.frame);
+    const kit::Frame frame = frame_for(view);
+    const kit::Point size = library::window_size(frame);
+    if (stands_as_settings(view)) {
+        const MatchDialogPlace place = match_place(view);
+        return {place.shown, size.x, size.y, place.scale_percent};
+    }
     return centred_placement(view, size.x, size.y);
 }
 
+bool LibraryScreen::stands_as_settings(const LayerView& view) const {
+    return view.match && view.match_layout != nullptr && host_ != nullptr && host_->match_tabs;
+}
+
+MatchDialogPlace LibraryScreen::match_place(const LayerView& view) {
+    return OaLayer::match_dialog(
+        *view.match_layout, view.interface_percent, view.fit_safe_area, view.window_size
+    );
+}
+
+kit::Frame LibraryScreen::frame_for(const LayerView& view) const {
+    if (!stands_as_settings(view))
+        return view.frame;
+    const MatchDialogPlace place = match_place(view);
+    const kit::Metrics& sized = kit::metrics_of(place.size_class);
+    kit::Frame frame = view.frame;
+    frame.size_class = place.size_class;
+    frame.scale_percent = place.scale_percent == 0 ? 100 : place.scale_percent;
+    frame.area = {0, 0, sized.dialog_width, sized.dialog_height};
+    return frame;
+}
+
+const kit::Fonts* LibraryScreen::drawing_fonts() const {
+    return as_settings_ ? host_->layer->screen_fonts(frame_.size_class) : nullptr;
+}
+
 void LibraryScreen::lay_out(const LayerView& view) {
-    if (laid_out_ && view.frame.area.width == frame_.area.width &&
-        view.frame.area.height == frame_.area.height &&
-        view.frame.size_class == frame_.size_class &&
-        view.frame.scale_percent == frame_.scale_percent)
+    const kit::Frame frame = frame_for(view);
+    if (laid_out_ && frame.area.width == frame_.area.width &&
+        frame.area.height == frame_.area.height && frame.size_class == frame_.size_class &&
+        frame.scale_percent == frame_.scale_percent)
         return;
-    frame_ = view.frame;
+    frame_ = frame;
+    as_settings_ = stands_as_settings(view);
     laid_out_ = true;
     relay_out();
 }
@@ -297,7 +331,7 @@ LayerAnswer LibraryScreen::tick() {
                       host_->layer->game_.game_menu_shown(host_->layer->game_.context);
     const bool paused = where == oa::app::GamePlace::match && menu;
     if ((where != oa::app::GamePlace::main_menu && !paused) ||
-        host_->model.inputs.games.only_section != paused)
+        host_->model.inputs.games.only_section != (paused && !host_->match_tabs))
         return LayerAnswer::close;
     bool moved = false;
     if (!host_->model.details_open && host_->state.details_page) {
@@ -347,11 +381,13 @@ void LibraryScreen::relay_out() {
         list_ = {};
         return;
     }
-    const kit::Fonts* fonts = host_->layer->screen_fonts();
+    const kit::Fonts* own = drawing_fonts();
+    const kit::Fonts* fonts = own != nullptr ? own : host_->layer->screen_fonts();
     if (fonts == nullptr) {
         list_ = {};
         return;
     }
+    const bool model_moved = seen_model_ != host_->model_revision;
     seen_model_ = host_->model_revision;
     list_ = library::library_layout(host_->model, host_->state, frame_, *fonts);
     const kit::ControlId was_focused = host_->state.interaction.focused;
@@ -360,6 +396,8 @@ void LibraryScreen::relay_out() {
     if (host_->state.interaction.focused != was_focused ||
         host_->state.interaction.focus_shown != was_shown)
         list_ = library::library_layout(host_->model, host_->state, frame_, *fonts);
+    if (model_moved)
+        note_library_tabs(list_, host_->model);
     if (host_->show_rows != nullptr)
         host_->show_rows(host_->context, list_);
 }

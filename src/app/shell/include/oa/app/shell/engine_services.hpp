@@ -427,6 +427,10 @@ struct EngineServices {
         std::optional<uint64_t>& generation
     ){};
 
+    /// Notes how long a phase of the layer's own took, from `began_ms` on
+    /// oa::platform::tick_ms's clock. Null notes nothing.
+    void (*note_timing)(void* context, std::string_view phase, uint32_t began_ms){};
+
     // -- The Library and the game switch -------------------------------------------------
 
     /// The Library's host (`oa::ui::oa_layer::LibraryHost`). The four members

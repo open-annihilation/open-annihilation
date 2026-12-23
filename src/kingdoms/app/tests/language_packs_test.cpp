@@ -26,7 +26,6 @@
 #include "oa/test/game_data.hpp"
 #include "oa/test/scratch_directory.hpp"
 #include "oa/ui/settings/settings.hpp"
-#include "oa/test/overlay_pointer.hpp"
 
 #include <chrono>
 #include <cstdint>
@@ -637,63 +636,6 @@ void a_modern_font_language_is_not_shown() {
     release_packs();
 }
 
-/// The shared language list offers a pack's language as it is installed, and
-/// the Games page names the language of the voices.
-void the_settings_list_a_pack_language_and_the_speech() {
-    namespace settings = oa::ui::settings;
-    namespace game_switch = oa::ui::game_switch;
-    settings::KingdomsLanguageHooks language_hooks;
-    language_hooks.speech = [](const char*) { return "Packed speech"; };
-    settings::set_kingdoms_language_hooks(language_hooks);
-
-    game_switch::SwitchHooks hooks;
-    hooks.request.playing = game_switch::GameShown::kingdoms;
-    hooks.request.both_installed = true;
-    game_switch::set_switch_hooks(hooks);
-    settings::Overlay overlay;
-    overlay.open_menu("mainmenu");
-    const oa::test::OverlayPointer pointer{overlay};
-
-    // The list is read each time it opens, so a pack added between two
-    // openings is offered, once.
-    oa::data::languages::set_pack_languages({}, {});
-    OA_CHECK(overlay.open_settings());
-    OA_CHECK(pointer.press("settings.nav.language"));
-    OA_CHECK(pointer.press("settings.language"));
-    OA_CHECK(oa::test::overlay_control(overlay, "settings.language.system").has_value());
-    OA_CHECK(!oa::test::overlay_control(overlay, "settings.language.qps-ploc"));
-    (void)overlay.key(settings::Key::escape);
-    OA_CHECK(overlay.modal());
-    (void)overlay.key(settings::Key::escape);
-    OA_CHECK(!overlay.modal());
-
-    oa::data::languages::LanguageEntry pseudo;
-    pseudo.tag = "qps-ploc";
-    pseudo.endonym = "Pseudo";
-    pseudo.english_name = "Pseudo";
-    pseudo.word = "Pseudo";
-    pseudo.needs = oa::data::languages::TextNeeds::game_fonts;
-    const oa::data::languages::LanguageEntry installed[] = {pseudo};
-    oa::data::languages::set_pack_languages(installed, {});
-    OA_CHECK(overlay.open_settings());
-    OA_CHECK(pointer.choose("settings.language", "qps-ploc"));
-    const auto shown_language = oa::test::overlay_control(overlay, "settings.language");
-    OA_CHECK(shown_language && shown_language->text == "Pseudo");
-    OA_CHECK(pointer.press("settings.nav.games"));
-    int lines = 0;
-    for (const oa::ui::kit::Item& item : overlay.controls().items)
-        if (item.text == "Packed speech")
-            ++lines;
-    OA_CHECK(lines == 1);
-    OA_CHECK(pointer.press("settings.ok"));
-    OA_CHECK(!overlay.modal());
-    OA_CHECK(overlay.take_language_change());
-    OA_CHECK(!overlay.take_language_change());
-    settings::set_kingdoms_language_hooks({});
-    game_switch::set_switch_hooks({});
-    release_packs();
-}
-
 /// A letter the code page cannot hold is refused as text that is not UTF-8
 /// when it is a surrogate, not as a missing code-page form.
 void a_surrogate_is_not_utf8() {
@@ -992,7 +934,6 @@ int main() {
     a_surrogate_is_not_utf8();
     a_byte_outside_utf8_is_refused();
     a_modern_font_language_is_not_shown();
-    the_settings_list_a_pack_language_and_the_speech();
     a_replaced_file_stays_inside_the_pack();
     a_one_letter_word_falls_back();
     a_pack_fallback_skips_another_pack();

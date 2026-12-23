@@ -17,8 +17,8 @@
 #include "oa/test/check.hpp"
 #include "oa/test/scratch_directory.hpp"
 #include "oa/ui/kit/components.hpp"
+#include "oa/ui/settings/pages.hpp"
 #include "oa/ui/settings/settings.hpp"
-#include "oa/test/overlay_pointer.hpp"
 
 #include <cstdint>
 #include <filesystem>
@@ -31,6 +31,7 @@
 
 namespace {
 
+namespace kit = oa::ui::kit;
 namespace mods = oa::kingdoms::data::mods;
 namespace profiles = oa::data::mod_profile;
 namespace settings = oa::ui::settings;
@@ -148,6 +149,51 @@ void archive_name_changes_the_sim_hash() {
     );
 }
 
+/// Settings' Mods page as Kingdoms hands it to the dialog, without a dialog.
+struct ModsPage {
+    settings::KingdomsPages pages{};
+    oa::ui::engine_settings::RegisteredPage mods{};
+
+    explicit ModsPage(const fs::path& preferences) {
+        game_switch::OpenRequest request;
+        request.profile = &preferences;
+        request.playing = game_switch::GameShown::kingdoms;
+        for (const auto& page : pages.build({}, request, false))
+            if (page.id == "mods")
+                mods = page;
+        OA_CHECK(mods.rows != nullptr);
+    }
+
+    [[nodiscard]] const kit::PreferenceRow& row(std::string_view id) const {
+        const std::span<const kit::PreferenceRow> rows(mods.rows, mods.row_count);
+        for (const auto& one : rows)
+            if (one.id == id)
+                return one;
+        OA_CHECK(false);
+        return rows.front();
+    }
+
+    /// The names the Rules row offers.
+    [[nodiscard]] std::vector<std::string> offered() const {
+        const auto& names = row("profile").captions;
+        return {names.begin(), names.end()};
+    }
+
+    /// What the page says of a choice.
+    [[nodiscard]] std::string detail(std::string_view id) const {
+        kit::PreferenceModel shown;
+        shown.values[std::string(settings::mods_row_key)] = id;
+        return row("about").value(shown);
+    }
+
+    void press(std::string_view id) const { mods.act(mods.state, row(id).actions[0]); }
+
+    /// OK keeps a choice.
+    void keep(std::string_view id) const {
+        mods.applied(mods.state, settings::mods_row_key.data(), std::string(id).c_str());
+    }
+};
+
 void settings_stores_the_folder() {
     const auto root = oa::test::make_scratch_directory("kingdoms-mod-rows");
     const auto mods_folder = root / "Mods";
@@ -203,59 +249,29 @@ void settings_stores_the_folder() {
     );
     const auto preferences = root / "preferences.conf";
     prefs::save(preferences, {{"untouched", "kept"}});
-    game_switch::SwitchHooks hooks;
-    hooks.request.profile = &preferences;
-    hooks.request.playing = game_switch::GameShown::kingdoms;
-    game_switch::set_switch_hooks(hooks);
-    settings::Overlay overlay;
-    overlay.open_menu("mainmenu1");
-    OA_CHECK(overlay.open_settings());
-    const auto control = [&](std::string_view name) {
-        for (const auto& one : overlay.controls().controls)
-            if (one.name == name)
-                return one;
-        OA_CHECK(false);
-        return oa::ui::kit::Control{};
-    };
-    const oa::test::OverlayPointer pointer{overlay};
-    const auto press = [&](std::string_view name) { OA_CHECK(pointer.press(name)); };
-    const auto shows = [&](std::string_view sentence) {
-        for (const auto& item : overlay.controls().items)
-            if (item.text == sentence)
-                return true;
-        return false;
-    };
-    press("settings.nav.mods");
-    OA_CHECK(control("settings.mods.profile").text == "No Mod");
-    OA_CHECK(shows(installed.details[0]));
-    OA_CHECK(pointer.choose("settings.mods.profile", "picture-only"));
-    OA_CHECK(control("settings.mods.profile").text == "Pictures");
-    OA_CHECK(shows(installed.details[1]));
-    OA_CHECK(pointer.choose("settings.mods.profile", "unit-data"));
-    OA_CHECK(control("settings.mods.profile").text == "Unit data");
-    press("settings.mods.open");
-    OA_CHECK(overlay.take_folder_request());
-    OA_CHECK(overlay.folder_name() == "Mods");
-    press("settings.ok");
+    ModsPage page(preferences);
+    OA_CHECK(page.pages.chosen_mod() == mods::none_id);
+    OA_CHECK((page.offered() == std::vector<std::string>{"No Mod", "Pictures", "Unit data"}));
+    OA_CHECK(page.detail(mods::none_id) == installed.details[0]);
+    OA_CHECK(page.detail("picture-only") == installed.details[1]);
+    OA_CHECK(page.detail("unit-data") == installed.details[2]);
+    page.press("open");
+    OA_CHECK(page.pages.take_request() == settings::PageRequest::mods);
+    OA_CHECK(page.pages.take_request() == settings::PageRequest::none);
+    page.keep("unit-data");
     const auto saved = prefs::load(preferences);
     OA_CHECK(saved.contains("untouched") && saved.at("untouched") == "kept");
-    OA_CHECK(!saved.contains("kingdoms.mods.row"));
+    OA_CHECK(!saved.contains(std::string(settings::mods_row_key)));
     OA_CHECK(saved.contains(std::string(mods::folder_preference)));
     OA_CHECK(saved.at(std::string(mods::folder_preference)) == absolute_folder(unit));
     OA_CHECK(read_text(picture / "oamod.yaml") == picture_before);
     OA_CHECK(read_text(unit / "oamod.yaml") == unit_before);
 
-    prefs::save(preferences, {{std::string(mods::folder_preference), absolute_folder(unit)}});
-    OA_CHECK(overlay.open_settings());
-    press("settings.nav.mods");
-    OA_CHECK(control("settings.mods.profile").text == "Unit data");
-    OA_CHECK(shows(installed.details[2]));
-    OA_CHECK(pointer.choose("settings.mods.profile", mods::none_id));
-    OA_CHECK(control("settings.mods.profile").text == "No Mod");
-    press("settings.ok");
-    const auto cleared = prefs::load(preferences);
-    OA_CHECK(!cleared.contains(std::string(mods::folder_preference)));
-    game_switch::set_switch_hooks({});
+    ModsPage again(preferences);
+    OA_CHECK(again.pages.chosen_mod() == "unit-data");
+    again.keep(mods::none_id);
+    OA_CHECK(again.pages.chosen_mod() == mods::none_id);
+    OA_CHECK(!prefs::load(preferences).contains(std::string(mods::folder_preference)));
     settings::set_kingdoms_mod_choices({});
 }
 
@@ -313,16 +329,6 @@ void placed_rows_follow_the_profile() {
     OA_CHECK(!listed(again, "z9"));
 }
 
-void open_mods_page(const fs::path& preferences, settings::Overlay& overlay) {
-    game_switch::SwitchHooks hooks;
-    hooks.request.profile = &preferences;
-    hooks.request.playing = game_switch::GameShown::kingdoms;
-    game_switch::set_switch_hooks(hooks);
-    overlay.open_menu("mainmenu1");
-    OA_CHECK(overlay.open_settings());
-    OA_CHECK(oa::test::OverlayPointer{overlay}.press("settings.nav.mods"));
-}
-
 void the_first_saved_row_is_shown() {
     const auto root = oa::test::make_scratch_directory("kingdoms-mod-first");
     const std::string picture_id = "picture-only";
@@ -345,24 +351,18 @@ void the_first_saved_row_is_shown() {
     );
     const auto preferences = root / "preferences.conf";
     prefs::save(preferences, {{std::string(mods::folder_preference), picture_folder}});
-    settings::Overlay overlay;
-    open_mods_page(preferences, overlay);
-    bool saw_detail = false;
-    for (const auto& item : overlay.controls().items)
-        if (item.text == picture_detail)
-            saw_detail = true;
-    OA_CHECK(saw_detail);
+    ModsPage page(preferences);
+    OA_CHECK(page.pages.chosen_mod() == picture_id);
+    OA_CHECK(page.detail(picture_id) == picture_detail);
 
     prefs::save(preferences, {{std::string(mods::folder_preference), unit_folder}});
-    open_mods_page(preferences, overlay);
-    const oa::test::OverlayPointer pointer{overlay};
-    OA_CHECK(pointer.choose("settings.mods.profile", picture_id));
-    OA_CHECK(pointer.press("settings.ok"));
+    ModsPage next(preferences);
+    OA_CHECK(next.pages.chosen_mod() == unit_id);
+    next.keep(picture_id);
     const auto saved = prefs::load(preferences);
     OA_CHECK(saved.contains(std::string(mods::folder_preference)));
     if (saved.contains(std::string(mods::folder_preference)))
         OA_CHECK(saved.at(std::string(mods::folder_preference)) == picture_folder);
-    game_switch::set_switch_hooks({});
     settings::set_kingdoms_mod_choices({});
 }
 

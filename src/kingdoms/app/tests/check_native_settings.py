@@ -2,7 +2,9 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Turn an installed graphics pack off and on in Settings, as a player does.
+"""Work Settings over Kingdoms' menus and battles, as a player does.
+
+The first check turns an installed graphics pack off and on.
 
 Every run has a window on the dummy display and is driven by input events
 alone: a skirmish is started, Settings is opened over the battle with its
@@ -22,19 +24,29 @@ Settings with the pack Off and Escape the battle's menu, the lodestone and the
 ground about it are what the same battle shows with no pack installed; On
 brings the pack's colours back in that battle. A pack left Off is still out of
 the picture after a restart.
+
+With --surface the check is of Settings itself, in windows of 800x600 and
+1600x1200 and on a display of twice the density. It opens over the main menu,
+a battle's own menu, a battle's exit panel and the menu a player looks at
+before a game. In each, Cancel puts a changed setting back, OK keeps it, and
+Kingdoms' page of keys, opened from Controls, closes Settings as Cancel does.
+Interface size and HUD scaling set the dialog's size, and Text size, which is
+the game's own fonts', leaves it alone.
 """
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+import os
 from pathlib import Path
 import re
+import subprocess
 import sys
 import tempfile
 
-from battle_steps import check, click, key
+from battle_steps import check, click, key, leave_battle
 from check_native_campaign import scroll
-from check_native_display import GRAPHICS, RENDERER_KEY, RENDERERS, Player
-from check_native_overlay import CONTROL, ESCAPE, F1, GEAR, OK, SHORTCUT, SKIRMISH
+from check_native_display import GRAPHICS, RENDERER_KEY, RENDERERS, SIZE_KEY, Player
+from check_native_overlay import CAPITALS, CONTROL, ESCAPE, F1, GEAR, OK, SHORTCUT, SKIRMISH, WINDOWS
 from check_native_pack_models import (BODY_POINTS, CENTRE, PACK, nearest_block, placed, square,
                                       write_pack)
 
@@ -257,20 +269,155 @@ def check_switch(game, keep, save, word):
               "on stored 1 and drew the pack's")
 
 
-def main():
-    """Run every part, three at a time."""
-    reader = argparse.ArgumentParser(description=__doc__)
-    reader.add_argument("--keep", type=Path, help="a folder for the windows' pictures")
-    reader.add_argument("game", help="open-annihilation")
-    options = reader.parse_args()
-    if options.keep:
-        options.keep.mkdir(parents=True, exist_ok=True)
+CANCEL = "settings.cancel"
+INTERFACE = "settings.nav.user-interface"
+CONTROLS = "settings.nav.controls"
+# One tab from the section entry reaches the card's one button.
+KEYS = [*key(9, 43), *key(32, 44)]
+F2 = key(1073741883, 59)
+HUD = "settings.hud-scaling"
+HUD_KEY = '"open-annihilation.hud-scaling"'
+FONTS_ON = '"open-annihilation.modern-fonts" "1"'
+# The menu's picture without a window, and the battle's at first.
+PLAIN = (640, 480)
+
+
+def places(size):
+    """The ways to Settings: the steps before, the step that opens it and the menu under it."""
+    leave = leave_battle((size[0] - PLAIN[0]) // 2, (size[1] - PLAIN[1]) // 2)
+    battle = [*SKIRMISH, None]
+    return {
+        "main menu": ([], GEAR, "mainmenu1"),
+        "battle menu": ([*battle, F1], SHORTCUT, "f2menuskirmish"),
+        "exit panel": ([*battle, *leave[:2]], SHORTCUT, "singleplayerexitmenu"),
+        "preview": ([F2], SHORTCUT, "f2menusingleplayer"),
+    }
+
+
+def require_settings(shown, over, changed):
+    """Settings shows over the menu named, with HUD scaling as given."""
+    if shown.screens[-1] != "oa_settings" or [*shown.screens[-2:-1], over][0] != over:
+        shown.fail(f"Settings does not show over {over}: {shown.screens}")
+    word = "Off" if changed else "On"
+    if shown.values.get(HUD) != word:
+        shown.fail(f"HUD scaling is {shown.values.get(HUD)}, not {word}")
+
+
+def check_place(game, keep, window, where, *arguments):
+    """One way to Settings: Cancel, the page of keys and OK, each after a changed setting."""
+    size = PLAIN if arguments else window.pixels
+    before, opening, over = places(size)[where]
+    with tempfile.TemporaryDirectory() as folder:
+        name = f"{window.name}, {where}" + ("".join(arguments).replace("--", ", ") if arguments else "")
+        player = Player(game, folder, keep, name, FONTS_ON,
+                        f'{SIZE_KEY} "{window.points[0]}x{window.points[1]}"')
+
+        def run(what, *steps):
+            if arguments:
+                # Without a window the picture is the game's own space.
+                steps = [[{part: value for part, value in event.items() if part != "space"}
+                          for event in step] if isinstance(step, list) else step for step in steps]
+            return player.play(what, [*before, opening, *steps, None], *arguments)
+
+        opened = run("opened")
+        page = run("page", opened.press(INTERFACE))
+        require_settings(page, over, False)
+        change = [page.press(INTERFACE), page.press(HUD + ".off")]
+        # HUD scaling sizes the dialog over a battle at once, so its controls may have moved.
+        changed = run("changed", *change)
+        require_settings(changed, over, True)
+        if player.stored(HUD_KEY) is not None:
+            page.fail("a press alone stored HUD scaling")
+        back = [opening, page.press(INTERFACE)]
+        put_back = run("Cancel", *change, changed.press(CANCEL), *back)
+        if put_back.screens[-3:] != ["oa_settings", over, "oa_settings"]:
+            put_back.fail(f"Cancel did not go back to {over}: {put_back.screens}")
+        require_settings(put_back, over, False)
+        keys = run("page of keys", *change, changed.press(CONTROLS), KEYS)
+        if "Options page keybindings" not in keys.report or keys.screens[-1] != over:
+            keys.fail(f"Controls did not open Kingdoms' page of keys in place of Settings: {keys.screens}")
+        if player.stored(HUD_KEY) is not None:
+            keys.fail("Cancel or the page of keys kept HUD scaling")
+        kept = run("OK", *change, changed.press(OK), opening, changed.press(INTERFACE))
+        require_settings(kept, over, True)
+        if player.stored(HUD_KEY) != "0":
+            kept.fail(f"OK stored {player.stored(HUD_KEY)}, not 0")
+        require_settings(run("next start", changed.press(INTERFACE)), over, True)
+        print(f"{name}: Cancel and the page of keys kept nothing, OK kept HUD scaling off")
+
+
+def check_scales(game, keep, window):
+    """Interface size and HUD scaling set the dialog's scale; Text size leaves it."""
+    cases = {
+        "as it starts": ((), window.scale, window.scale),
+        "Interface size 100%": (("interface-size", "100"), 100, 100),
+        "HUD scaling off": (("hud-scaling", "0"), window.scale, 100),
+        "Text size 150%": (("text-size", "150"), window.scale, window.scale),
+    }
+    if window.pixels[1] >= 1200:
+        cases["Interface size 200%"] = (("interface-size", "200"), 200, 200)
+    ways = places(window.pixels)
+    for what, (setting, *scales) in cases.items():
+        with tempfile.TemporaryDirectory() as folder:
+            stored = ['"open-annihilation.{}" "{}"'.format(*setting)] if setting else []
+            player = Player(game, folder, keep, f"{window.name}, {what}", FONTS_ON,
+                            f'{SIZE_KEY} "{window.points[0]}x{window.points[1]}"', *stored)
+            for where, scale in zip(("main menu", "battle menu"), scales):
+                before, opening, _ = ways[where]
+                shown = player.play(where, [*before, opening, None])
+                name, *drawn = shown.dialogs[-1][:4]
+                tall = shown.capitals(OK)
+                print(f"{shown.name}: {name} at {drawn[2]}%, capitals {tall} pixels high")
+                if name != "oa_settings" or int(drawn[2]) != scale or tall != CAPITALS[scale]:
+                    shown.fail(f"Settings is not drawn at {scale}%, {CAPITALS[scale]} pixels high")
+
+
+def check_surface(game, keep, window):
+    """Every way to Settings in one window, and its scales."""
+    ways = [(check_place, where) for where in places(window.pixels)]
+    ways.append((check_scales,))
+    if window is WINDOWS[0]:
+        ways.append((check_place, "preview", "--headless-check"))
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        parts = [pool.submit(part, game, keep, window, *more) for part, *more in ways]
+    return [part.exception() for part in parts if part.exception()]
+
+
+def surface_windows(options):
+    """Checks each window in a process of its own, as the display's density is the process's."""
+    keep = ["--keep", options.keep] if options.keep else []
+    runs = [subprocess.Popen([sys.executable, __file__, *keep, "--window", window.name, options.game],
+                             env=dict(os.environ, OA_PIXEL_DENSITY=str(window.density)))
+            for window in WINDOWS]
+    return [f"{window.name} failed" for window, run in zip(WINDOWS, runs) if run.wait()]
+
+
+def pack_parts(options):
+    """The graphics packs' parts, three at a time."""
     with ThreadPoolExecutor(max_workers=3) as pool:
         save = pool.submit(lodestone_save, options.game)
         parts = [pool.submit(check_lists, options.game, options.keep)]
         parts += [pool.submit(check_switch, options.game, options.keep, save.result(), word)
                   for word in RENDERERS]
-    failures = [part.exception() for part in parts if part.exception()]
+    return [part.exception() for part in parts if part.exception()]
+
+
+def main():
+    """Run the graphics packs' check, or Settings' own."""
+    reader = argparse.ArgumentParser(description=__doc__)
+    reader.add_argument("--keep", type=Path, help="a folder for the windows' pictures")
+    reader.add_argument("--surface", action="store_true", help="check Settings over every menu")
+    reader.add_argument("--window", choices=[window.name for window in WINDOWS],
+                        help="check Settings over every menu in this window alone")
+    reader.add_argument("game", help="open-annihilation")
+    options = reader.parse_args()
+    if options.keep:
+        options.keep.mkdir(parents=True, exist_ok=True)
+    if options.window:
+        window = next(window for window in WINDOWS if window.name == options.window)
+        failures = check_surface(options.game, options.keep, window)
+    else:
+        failures = surface_windows(options) if options.surface else pack_parts(options)
     if failures:
         sys.exit("\n\n".join(str(failure) for failure in failures))
 

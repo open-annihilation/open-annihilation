@@ -13,6 +13,8 @@
 // arrangement as that window at one pixel per point, with sharper edges.
 
 #include "oa/ui/oa_layer.hpp"
+
+#include "game_switch.hpp"
 #include "oa/ui/oa_layer/library_screen.hpp"
 #include "oa/ui/oa_layer/setup_pickers.hpp"
 
@@ -25,7 +27,6 @@
 #include "oa/app/shell/window_icon.hpp"
 #include "oa/app/shell/window_surface.hpp"
 #include "oa/data/languages/interface_text.hpp"
-#include "oa/platform/log_files.hpp"
 #include "oa/platform/system.hpp"
 #include "oa/platform/text_font.hpp"
 #include "oa/present/game_text.hpp"
@@ -1560,11 +1561,16 @@ settings::Dialog& OaLayer::make_settings_dialog(settings::DialogKind kind) {
     );
     if (facts.match_enhanced_mode)
         dialog.match_enhanced_mode = facts.match_enhanced_mode;
+    dialog.kingdoms_key_bindings = facts.kingdoms_key_bindings;
+    dialog.game_controls = facts.game_controls;
+    if (!facts.offered_renderers.empty())
+        dialog.offered_renderers = std::move(facts.offered_renderers);
     if (engine_.fill_settings != nullptr)
         engine_.fill_settings(engine_.context, dialog);
     // On the main menu Language links to the Library, which opens over the
-    // dialog; never in a match.
-    dialog.library_link = on_main_menu;
+    // dialog; in a match only where the Library opens at every tab there.
+    const auto* library = static_cast<const LibraryHost*>(engine_.library_host);
+    dialog.library_link = on_main_menu || (library != nullptr && library->match_tabs);
     // Developer Mode opens as it was left: its open areas and hacks and its filter.
     if (opening.developer) {
         dialog.developer.areas_open = opening.developer->areas_open;
@@ -1574,7 +1580,12 @@ settings::Dialog& OaLayer::make_settings_dialog(settings::DialogKind kind) {
     // Registered pages join the engine's dialog after it is open, so open
     // does not wipe them. A mod's options never lists them. The rows stay
     // the registry's caller.
-    settings::set_registered_pages(dialog, registered_pages(settings_pages_), preferences());
+    std::vector<settings::RegisteredPage> pages = registered_pages(settings_pages_);
+    if (game_.registered_pages != nullptr) {
+        const auto own = game_.registered_pages(game_.context);
+        pages.insert(pages.end(), own.begin(), own.end());
+    }
+    settings::set_registered_pages(dialog, pages, preferences());
     dialog.mod_limits = facts.mod_limits;
     if (engine_.finish_filling_settings != nullptr)
         engine_.finish_filling_settings(engine_.context, dialog);
@@ -1729,6 +1740,19 @@ bool OaLayer::take_settings_action(settings::DialogAction action) {
         // already, the dialog closes back to it.
         open_library(library_tab_of(dialog->library_tab));
         return false;
+    case settings::DialogAction::edit_keys:
+        if (game_.open_key_bindings == nullptr) {
+            if (engine_.take_settings_request != nullptr)
+                engine_.take_settings_request(engine_.context, *dialog, action);
+            return false;
+        }
+        if (!game_.open_key_bindings(game_.context))
+            return false;
+        // The page takes the dialog's place, and nothing moved is kept.
+        if (engine_.end_settings_work != nullptr)
+            engine_.end_settings_work(engine_.context);
+        cancel_settings(*dialog);
+        return true;
     default:
         // Every other button's work is the engine's. The dialog stays open.
         if (engine_.take_settings_request != nullptr)
@@ -2830,7 +2854,8 @@ text_font::FontStack* OaLayer::smooth_fonts() const {
         try {
             const uint32_t fonts_began = oa::platform::tick_ms();
             smooth_fonts_ = text_font::FontStack::open(text_font::bundled_font_directory());
-            oa::platform::log_files::note_timing_span("fonts", fonts_began);
+            if (engine_.note_timing != nullptr)
+                engine_.note_timing(engine_.context, "fonts", fonts_began);
         } catch (const std::exception&) {
             smooth_fonts_.reset();
         }
@@ -3426,10 +3451,13 @@ OaLayer::hand_input(LayerScreen& screen, const LayerView& seen, const ScreenInpu
                                         *editing == kit::Key::left || *editing == kit::Key::right))
                 return screen.key(*editing, input.key);
         }
+        // Without the player's layout the kit's own keys reach the screen.
+        if (engine_.screen_action_for_key == nullptr) {
+            const auto own_key = layer_key(input.key, input.modifiers, seen.match);
+            return own_key ? screen.key(*own_key, input.key) : LayerAnswer::pass;
+        }
         const std::string action =
-            engine_.screen_action_for_key != nullptr
-                ? engine_.screen_action_for_key(engine_.context, input.key, input.modifiers)
-                : std::string();
+            engine_.screen_action_for_key(engine_.context, input.key, input.modifiers);
         // Escape always cancels the screen on top, whichever action a layout
         // gives the key in another context.
         if (action == "ui.screen-cancel" || input.key == SDLK_ESCAPE)
@@ -4093,6 +4121,39 @@ void OaLayer::tick() {
     }
     show_waiting();
     sync_text_input();
+    note_top_screen();
+}
+
+void OaLayer::note_top_screen() {
+    if (!layer_notes_requested())
+        return;
+    const LayerScreen* shown = top();
+    if (shown == nullptr) {
+        noted_ = {};
+        return;
+    }
+    const LayerView seen = view();
+    const LayerPlacement placed = shown_placement(*shown, seen);
+    if (empty_rect(placed.shown))
+        return;
+    NotedScreen now;
+    now.screen = shown->identity();
+    now.revision = shown->revision();
+    now.place = {placed.shown.x, placed.shown.y, placed.shown.width, placed.shown.height};
+    now.scale_percent = placed.scale_percent > 0 ? placed.scale_percent : seen.scale_percent;
+    if (now == noted_)
+        return;
+    noted_ = now;
+    kit::Viewport canvas;
+    canvas.width = seen.match ? seen.picture.width : seen.room.width + 2 * seen.room.x;
+    canvas.height = seen.match ? seen.picture.height : seen.room.height + 2 * seen.room.y;
+    canvas.scale_percent = now.scale_percent;
+    note_dialog_place(
+        "oa_" + std::string(shown->name()),
+        canvas,
+        {placed.shown.x, placed.shown.y, placed.shown.width, placed.shown.height},
+        shown->display_list()
+    );
 }
 
 bool OaLayer::take_match_button(const ScreenInput& input) {
@@ -4154,6 +4215,13 @@ bool OaLayer::take_match_button(const ScreenInput& input) {
         return true;
     }
     return false;
+}
+
+void OaLayer::focus_match_button(bool focused) noexcept {
+    if (button_focused_ == focused)
+        return;
+    button_focused_ = focused;
+    ++revision_;
 }
 
 void OaLayer::restart_text_input() {
@@ -5355,22 +5423,38 @@ LayerDrawing OaLayer::match_button_drawing(settings::ButtonLook look, bool darke
     const std::string_view caption = oa::data::languages::interface_text(kMatchButtonWords);
     const bool pressed = look == settings::ButtonLook::pressed;
     LayerDrawing face;
-    if (game_.match_button_face != nullptr) {
-        // Its pixels, and clear where no part of it is drawn.
-        const MatchButtonFace drawn =
-            game_.match_button_face(game_.context, MatchButtonLook{caption, pressed});
-        const std::size_t pixels = static_cast<std::size_t>(drawn.width) * drawn.height;
-        face.picture.width = drawn.width;
-        face.picture.height = drawn.height;
+    // Its pixels, and clear where no part of it is drawn.
+    const auto take = [&face](uint32_t width, uint32_t height, const std::vector<uint8_t>& rgba) {
+        const std::size_t pixels = static_cast<std::size_t>(width) * height;
+        face.picture.width = width;
+        face.picture.height = height;
         face.picture.rgb.resize(pixels * 3U);
         face.opacity.resize(pixels);
-        for (std::size_t pixel = 0; pixel < pixels && pixel * 4U + 3U < drawn.rgba.size();
-             ++pixel) {
-            face.picture.rgb[pixel * 3U] = drawn.rgba[pixel * 4U];
-            face.picture.rgb[pixel * 3U + 1U] = drawn.rgba[pixel * 4U + 1U];
-            face.picture.rgb[pixel * 3U + 2U] = drawn.rgba[pixel * 4U + 2U];
-            face.opacity[pixel] = drawn.rgba[pixel * 4U + 3U];
+        for (std::size_t pixel = 0; pixel < pixels && pixel * 4U + 3U < rgba.size(); ++pixel) {
+            face.picture.rgb[pixel * 3U] = rgba[pixel * 4U];
+            face.picture.rgb[pixel * 3U + 1U] = rgba[pixel * 4U + 1U];
+            face.picture.rgb[pixel * 3U + 2U] = rgba[pixel * 4U + 2U];
+            face.opacity[pixel] = rgba[pixel * 4U + 3U];
         }
+    };
+    if (game_.match_button_face != nullptr) {
+        const MatchButtonFace drawn =
+            game_.match_button_face(game_.context, MatchButtonLook{caption, pressed});
+        take(drawn.width, drawn.height, drawn.rgba);
+    } else if (const layout::Rect square = match_button_rect(); square.width == square.height) {
+        // A square place holds the icon alone, as the main menu wears it.
+        // Painted on clear, so its soft edge keeps its own colours.
+        const int32_t side = square.width;
+        paint::Canvas painted = paint::make_canvas(side, side);
+        paint::Painter painter(painted);
+        kit::Canvas canvas;
+        canvas.smooth.painter = &painter;
+        if (const oa::app::WindowIcon* shipped = front_buttons_.icons.icon_for(false, side))
+            canvas.icon = {shipped->width, shipped->height, shipped->pixels};
+        kit::draw_menu_icon_button(
+            canvas, side, static_cast<kit::OaButtonState>(look), false, kit::OaButtonMark{}
+        );
+        take(static_cast<uint32_t>(side), static_cast<uint32_t>(side), painted.rgba);
     } else {
         // The kit's button, at the whole scale that draws it about as high
         // as a button of the kit in the room the menu leaves.
@@ -5448,9 +5532,9 @@ bool OaLayer::refresh_match() {
     // The layer shows while the in-game menu's column shows, the button in it.
     look.button_shown = in_match() && match_button_shown();
     look.button_look = static_cast<uint8_t>(
-        button_pressed_ && button_hovered_ ? settings::ButtonLook::pressed
-        : button_hovered_                  ? settings::ButtonLook::hovered
-                                           : settings::ButtonLook::idle
+        button_pressed_ && button_hovered_   ? settings::ButtonLook::pressed
+        : button_hovered_ || button_focused_ ? settings::ButtonLook::hovered
+                                             : settings::ButtonLook::idle
     );
     look.revision = revision_;
     // A layer that shows nothing lets its screens' drawings go, and is
@@ -5680,9 +5764,16 @@ void OaLayer::compose_match(artless::Surface& frame) {
     const int32_t left = std::max(bounds_.x, 0);
     const int32_t right = std::min(bounds_.x + bounds_.width, width);
     const Gamma shown_gamma = gamma();
+    // The icon's soft edge is blended as the main menu's icon is, to the
+    // nearest level.
+    const layout::Rect icon =
+        game_.match_button_face == nullptr ? match_button_at_ : layout::Rect{};
     // As the frontend dialogs' layer goes over the composed frame.
     for (int32_t row = first_row; row < bottom; ++row)
         for (int32_t column = left; column < right; ++column) {
+            const unsigned half =
+                rect_contains(icon, static_cast<float>(column), static_cast<float>(row)) ? 127U
+                                                                                         : 0U;
             const auto pixel = static_cast<std::size_t>(row) * static_cast<std::size_t>(width) +
                                static_cast<std::size_t>(column);
             const auto* source = rgba_.data() + pixel * 4U;
@@ -5693,8 +5784,9 @@ void OaLayer::compose_match(artless::Surface& frame) {
             for (std::size_t channel = 0; channel < 3; ++channel) {
                 const unsigned shown =
                     shown_gamma.identity ? source[channel] : shown_gamma.levels[source[channel]];
-                target[channel] =
-                    static_cast<uint8_t>((shown * alpha + target[channel] * (255U - alpha)) / 255U);
+                target[channel] = static_cast<uint8_t>(
+                    (shown * alpha + target[channel] * (255U - alpha) + half) / 255U
+                );
             }
         }
 }

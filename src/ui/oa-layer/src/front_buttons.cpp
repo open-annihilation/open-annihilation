@@ -7,6 +7,7 @@
 
 #include "oa/ui/oa_layer/front_buttons.hpp"
 
+#include "game_switch.hpp"
 #include "oa/ui/oa_layer.hpp"
 
 #include "oa/present/renderer/render_state.hpp"
@@ -19,7 +20,6 @@
 #include "oa/ui/kit/looks.hpp"
 #include "oa/ui/kit/theme.hpp"
 #include "oa/ui/paint/painter.hpp"
-#include "oa/ui/settings/settings.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -364,6 +364,10 @@ void FrontButtons::draw(artless::Surface* surface) {
     // draws that icon again from a source at least that large
     // (replace_scaled). A window the size of this picture shows this
     // draw, so nothing is painted over it.
+    // The picture is drawn at one pixel a point, so the count and the short
+    // name are in the smallest class's type whatever class the screens over
+    // it are in.
+    const kit::Fonts* fonts = layer_.screen_fonts(kit::SizeClass::compact);
     const auto draw_icon = [&](const artless::SourceRect& at,
                                bool mods,
                                kit::OaButtonState state,
@@ -372,7 +376,7 @@ void FrontButtons::draw(artless::Surface* surface) {
         if (const WindowIcon* icon = icons.icon_for(mods, at.width))
             shape = {icon->width, icon->height, icon->pixels};
         kit::draw_menu_icon_button(
-            {&picture, {at.x, at.y, 1}, layer_.shared_fonts(), shape}, at.width, state, false, mark
+            {&picture, {at.x, at.y, 1}, fonts, shape}, at.width, state, false, mark
         );
     };
     draw_icon(rect, true, library_state, library_badge);
@@ -382,8 +386,8 @@ void FrontButtons::draw(artless::Surface* surface) {
     if (game.width > 0) {
         const kit::OaButtonState state =
             static_cast<kit::OaButtonState>(button_look(switch_hovered, switch_pressed, covered));
-        oa::ui::settings::draw_game_switch(
-            {&picture, {game.x, game.y, 1}, layer_.shared_fonts(), {}},
+        draw_game_switch(
+            {&picture, {game.x, game.y, 1}, fonts, {}},
             {0, 0, game.width, game.height},
             state,
             layer_.engine_.game_switch_label != nullptr

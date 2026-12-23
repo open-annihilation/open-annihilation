@@ -49,6 +49,10 @@ struct LibraryHost {
     /// The front end's tick, which the mark's spinner divides. The game
     /// copies it on before the mark is read.
     uint32_t tick{};
+    /// The Library opens at every tab over a match's own menu, with the
+    /// package sections it has on the main menu. False opens Games alone
+    /// there, and no other tab.
+    bool match_tabs{};
     /// The layer the screen is pushed on. Null until that layer exists.
     OaLayer* layer{};
     /// The replays of the game that is running: one shelf, whichever game
@@ -58,12 +62,13 @@ struct LibraryHost {
         replays{nullptr, nullptr};
 
     /// True when the Library must not open. Null means those gates are absent.
-    /// A paused Games open does not ask.
+    /// An open over a match's menu does not ask.
     bool (*blocked)(void* context){};
 
     /// Runs before every open, whoever asked for it. On the main menu it
-    /// refreshes, rebuilds and reads replays. `paused` is a Games open in a
-    /// match, which reads nothing. Null leaves the model as it was filled.
+    /// refreshes, rebuilds and reads replays. `paused` is an open over a
+    /// match's menu, where a host without match_tabs reads nothing. Null
+    /// leaves the model as it was filled.
     void (*prepare)(void* context, LibraryHost& host, bool paused){};
 
     /// Writes model, state, update_count, refreshed and model_revision.
@@ -84,8 +89,9 @@ struct LibraryHost {
 /// Opens the Library on the host's layer, at a tab or on Games.
 ///
 /// Opens on the main menu, or in a match when that menu shows and the tab
-/// is Games. Refuses when a message box shows, the layer has no fonts, or
-/// blocked says so. A null host opens nothing.
+/// is Games or the host opens every tab there (LibraryHost::match_tabs).
+/// Refuses when a message box shows, the layer has no fonts, or blocked
+/// says so. A null host opens nothing.
 ///
 /// @param host the Library's host
 /// @param tab the tab; none opens Games
@@ -132,7 +138,9 @@ class LibraryScreen final : public LayerScreen {
     [[nodiscard]] std::string_view name() const override { return library_screen_name; }
 
     /// Returns where the Library shows, centred, at its size class's window
-    /// size. Empty off a match and off the main menu.
+    /// size. In a match whose host opens every tab (LibraryHost::match_tabs)
+    /// it takes the place, class and scale Settings has there. Empty off a
+    /// match and off the main menu.
     [[nodiscard]] LayerPlacement placement(const LayerView& view) const override;
 
     /// Tells that the Library takes every input.
@@ -143,6 +151,10 @@ class LibraryScreen final : public LayerScreen {
 
     /// Lays the Library out when the view's frame changed.
     void lay_out(const LayerView& view) override;
+
+    /// Returns the fonts of the class it was laid out at where it stands as
+    /// Settings does; otherwise null, for the layer's own.
+    [[nodiscard]] const oa::ui::kit::Fonts* drawing_fonts() const override;
 
     /// Draws the Library. The header draws the mods icon.
     void draw(const oa::ui::kit::Canvas& canvas) const override;
@@ -214,12 +226,20 @@ class LibraryScreen final : public LayerScreen {
 
     LibraryHost* host_{};             ///< the host it shows
     oa::ui::kit::DisplayList list_{}; ///< what it draws and where its controls are
-    oa::ui::kit::Frame frame_{};      ///< the frame it was laid out for
-    bool laid_out_{};                 ///< frame_ was set by lay_out
-    uint64_t seen_model_{};           ///< the model revision the list was laid out from
-    uint64_t revision_{};             ///< counts its layouts
-    uint32_t refresh_clock_ms_{};     ///< the previous tick's time, in milliseconds
-    bool refresh_clock_started_{};    ///< refresh_clock_ms_ has been set
+    /// Tells whether the Library stands where a match's Settings does.
+    [[nodiscard]] bool stands_as_settings(const LayerView& view) const;
+    /// Returns where a match's Settings stands.
+    [[nodiscard]] static MatchDialogPlace match_place(const LayerView& view);
+    /// Returns the frame it is laid out for on a view.
+    [[nodiscard]] oa::ui::kit::Frame frame_for(const LayerView& view) const;
+
+    oa::ui::kit::Frame frame_{};   ///< the frame it was laid out for
+    bool as_settings_{};           ///< laid out where a match's Settings stands
+    bool laid_out_{};              ///< frame_ was set by lay_out
+    uint64_t seen_model_{};        ///< the model revision the list was laid out from
+    uint64_t revision_{};          ///< counts its layouts
+    uint32_t refresh_clock_ms_{};  ///< the previous tick's time, in milliseconds
+    bool refresh_clock_started_{}; ///< refresh_clock_ms_ has been set
 };
 
 } // namespace oa::ui::oa_layer
