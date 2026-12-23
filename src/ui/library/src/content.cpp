@@ -712,6 +712,15 @@ bool locked_by_command_line(
 
 } // namespace
 
+std::string base_game_words(const Inputs& inputs, const TextHooks& text) {
+    if (inputs.base_game == supported_base)
+        return std::string(shown(text, words::base_supported));
+    if (const oa::platform::GameIdentity* game = oa::platform::find_game(inputs.base_game);
+        game != nullptr && !game->profile_name.empty())
+        return std::string(game->profile_name);
+    return inputs.base_game;
+}
+
 BrainWorksWith
 brain_works_with(const Inputs& inputs, const BrainFacts& facts, const TextHooks& text) {
     BrainWorksWith read;
@@ -727,8 +736,8 @@ brain_works_with(const Inputs& inputs, const BrainFacts& facts, const TextHooks&
             break;
         }
         std::string label;
-        if (item.id == supported_base) {
-            label = std::string(shown(text, words::base_supported));
+        if (item.id == inputs.base_game) {
+            label = base_game_words(inputs, text);
             if (inputs.played.id.empty())
                 read.fits = true;
         } else {

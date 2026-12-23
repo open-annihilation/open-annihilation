@@ -18,6 +18,8 @@ target_link_libraries(oa-app-content
   PUBLIC oa-data-registry oa-data-catalogue oa-netgame-http oa-formats-url oa-options
     oa-app-package-install oa-platform-preferences oa-ui-engine-settings oa-app-mod-profile
     oa-app-game-directory oa-ui-game-files oa-ui-library
+    oa-data-mutator-library oa-data-brain-library oa-data-key-library oa-ui-key-bindings
+    oa-formats-oamut oa-formats-oabrain oa-formats-oakeys oa-data-input-actions
   PRIVATE oa-app-game-files oa-data-languages oa-formats-oamod oa-formats-json oa-platform-shims
     oa-base-sha256 oa-base-threads oa-app-shell-user-folder oa-data-mod-profile oa-data-content-bundles
     oa-data-map-pack oa-platform-random)

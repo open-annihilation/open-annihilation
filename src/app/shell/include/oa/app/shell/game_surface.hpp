@@ -20,6 +20,7 @@
 #include "oa/ui/engine_settings/dialog.hpp"
 #include "oa/ui/kit/looks.hpp"
 #include "oa/ui/kit/text.hpp"
+#include "oa/ui/library/facts.hpp"
 #include "oa/ui/library/library.hpp"
 #include "oa/ui/screen_registry.hpp"
 
@@ -109,24 +110,6 @@ enum class SettingsStep : uint8_t {
     closing, ///< OK or Cancel was pressed, and nothing has changed yet
     kept,    ///< OK: put it in effect and store it
     put_back ///< Cancel: put back what `opened` kept
-};
-
-/// What the Library reads from the game. Orders are the settings in effect,
-/// so this has no field for which pointer button gives them.
-struct LibraryFacts {
-    /// The id packages name the base game by. Total Annihilation is
-    /// "ta-3.1c". The view must outlive the call that fills this.
-    std::string_view base_game{};
-    oa::ui::library::PlayedMod played{}; ///< the mod being played
-    /// The mod being played when no installed package is marked playing.
-    std::optional<oa::ui::library::PlayingMod> playing_mod{};
-    bool mod_from_command_line{}; ///< the command line chose this run's mod
-    /// The base game entry's badge. Empty shows the entry's letters.
-    std::optional<oa::ui::library::Badge> base_game_badge{};
-    oa::ui::library::ContentSnapshot content{}; ///< the base game and its expansions
-    std::filesystem::path recordings{};         ///< the folder its replays are in
-    /// The kinds extensions register, in the order they did.
-    std::vector<oa::data::replays::Kind> replay_kinds{};
 };
 
 /// What the layer asks a game to play. The sound files are the game's.

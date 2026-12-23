@@ -886,6 +886,10 @@ struct Games {
     bool operator==(const Games&) const = default;
 };
 
+/// The id packages name Total Annihilation 3.1c by: the base game a package
+/// that names none is made for, and the one Inputs::base_game starts as.
+inline constexpr std::string_view supported_base = "ta-3.1c";
+
 /// Everything the Library is built from.
 struct Inputs {
     std::vector<Registry> registries{};
@@ -959,6 +963,9 @@ struct Inputs {
     /// The Replays section's replays, and what it shows about them.
     ReplayInputs replays{};
     Games games{};
+    /// The id packages name the base game in play by. A works-with entry of
+    /// this id fits while no mod is played, and shows that game's name.
+    std::string base_game{supported_base};
 };
 
 /// One of the Library's tabs, in the order they are shown.
@@ -1521,13 +1528,11 @@ inline constexpr std::size_t max_query_bytes = 64;
 /// How many missing hacks a text names before it counts the rest.
 inline constexpr std::size_t named_missing_hacks = 3;
 
-/// The base game every Open Annihilation plays.
-inline constexpr std::string_view supported_base = "ta-3.1c";
-
 /// Tells whether a mutator works with the mod being played.
 ///
-/// An empty works-with list works with any mod, and so does `*`. `ta-3.1c`
-/// works while no mod is played. A mod id works when it is the played mod
+/// An empty works-with list works with any mod, and so does `*`. The base
+/// game in play (`Inputs::base_game`) works while no mod is played. A mod id
+/// works when it is the played mod
 /// and its range, read by the mutator manifest's matcher, holds the played
 /// version. A range that does not parse does not match.
 ///
@@ -1548,8 +1553,9 @@ struct BrainWorksWith {
 
 /// Reads a brain's works-with list against the mod being played.
 ///
-/// An empty list and `*` work with any mod. `ta-3.1c` works while no mod is
-/// played. A mod id works when the mutator manifest's matcher holds the
+/// An empty list and `*` work with any mod. The base game in play
+/// (`Inputs::base_game`) works while no mod is played, and is named by
+/// base_game_words. A mod id works when the mutator manifest's matcher holds the
 /// played version. A range that does not parse does not match. The engine
 /// requirement and the expansions are not part of this reading.
 ///
@@ -1559,6 +1565,17 @@ struct BrainWorksWith {
 /// @return whether it fits, and the names the fact joins
 [[nodiscard]] BrainWorksWith
 brain_works_with(const Inputs& inputs, const BrainFacts& facts, const TextHooks& text = {});
+
+/// The words a works-with entry of the base game in play shows.
+///
+/// Total Annihilation's are words::base_supported. Another game's are the
+/// name its game record gives the id a mod profile names it by, and an id
+/// no record has shows as written.
+///
+/// @param inputs the Library's inputs; `base_game` is the id
+/// @param text how texts are looked up; empty shows English
+/// @return the words
+[[nodiscard]] std::string base_game_words(const Inputs& inputs, const TextHooks& text = {});
 
 /// Returns why a brain does not fit the game being played.
 ///
@@ -1595,7 +1612,8 @@ brain_unfit_reason(const Inputs& inputs, const BrainFacts& facts, const TextHook
 
 /// Tells whether a layout's works-with list fits the mod being played.
 ///
-/// An empty list and `*` fit any mod. `ta-3.1c` fits while no mod is played.
+/// An empty list and `*` fit any mod. The base game in play
+/// (`Inputs::base_game`) fits while no mod is played.
 /// A mod id fits when the mutator manifest's matcher holds the played version.
 ///
 /// @param inputs the Library's inputs

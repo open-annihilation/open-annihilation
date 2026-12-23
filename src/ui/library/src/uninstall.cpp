@@ -30,11 +30,12 @@ bool unfinished(QueueItem::Phase phase) {
 /// when one is known, otherwise the id as written.
 ///
 /// @param item the works-with entry
+/// @param inputs the Library's inputs, which name the base game in play
 /// @param text how texts are looked up
 /// @return the name
-std::string works_with_name(const WorksWith& item, const TextHooks& text) {
-    if (item.id == supported_base)
-        return std::string(shown(text, words::base_supported));
+std::string works_with_name(const WorksWith& item, const Inputs& inputs, const TextHooks& text) {
+    if (item.id == inputs.base_game)
+        return base_game_words(inputs, text);
     if (!item.name.empty())
         return item.name;
     return item.id;
@@ -242,7 +243,7 @@ std::string details_note(const Library& library) {
         std::vector<std::string> names;
         if (const MutatorFacts* facts = mutator_facts(*entry)) {
             for (const WorksWith& item : facts->works_with)
-                names.push_back(works_with_name(item, library.text));
+                names.push_back(works_with_name(item, library.inputs, library.text));
         }
         if (!note.empty())
             note += ' ';

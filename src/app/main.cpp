@@ -52,6 +52,7 @@
 #include "oa/app/package_install.hpp"
 #include "oa/app/package_install/handoff.hpp"
 #include "oa/app/package_install/inbox.hpp"
+#include "oa/app/package_install/oamod.hpp"
 #include "oa/app/mod_profile_loader.hpp"
 #include "oa/app/mod_summary.hpp"
 #include "oa/app/netgame/launch_file.hpp"
@@ -86,9 +87,12 @@
 #include "oa/platform/locale.hpp"
 #include "oa/platform/log_files.hpp"
 #include "oa/platform/preferences.hpp"
+#include "oa/platform/preferences/identity.hpp"
 #include "oa/platform/screen_reader.hpp"
 #include "oa/platform/system.hpp"
 #include "oa/ui/engine_settings.hpp"
+#include "oa/ui/library/facts.hpp"
+#include "oa/ui/library/games.hpp"
 #include <SDL3/SDL.h>
 #include <algorithm>
 #include <atomic>
@@ -2122,11 +2126,28 @@ struct GameLibrary {
         auto& self = *static_cast<GameLibrary*>(context);
         if (self.active_options == nullptr)
             return;
+        // What the game this Library serves says of itself: the id packages
+        // name it by, from its game record, and the mod this process plays.
+        LibraryFacts facts;
+        if (const oa::platform::GameIdentity* game = oa::platform::find_game(
+                library::slot_game_id(static_cast<std::size_t>(self.playing))
+            ))
+            facts.base_game = game->profile_id;
+        if (!self.played_mod.empty()) {
+            const package_install::InstalledPackage mod =
+                package_install::oamod::read_installed_mod(self.played_mod);
+            if (mod.kind == package_install::FolderKind::package) {
+                facts.played.id = mod.id;
+                facts.played.name = mod.name;
+                facts.played.version = mod.version;
+            }
+        }
         (void)content::fill_library_packages(
             inputs,
             resolved_user_folder(*self.active_options),
             self.played_mod,
-            self.folder(self.playing)
+            self.folder(self.playing),
+            facts
         );
     }
 

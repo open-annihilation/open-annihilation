@@ -53,8 +53,8 @@ void update_visible(Library& library);
 
 /// Tells whether a package's games fit the game the Library is showing.
 ///
-/// A brain or a key layout that names no game fits every game: those lists
-/// are left empty. Every other empty list means Total Annihilation. A
+/// A mutator, a brain or a key layout that names no game fits every game:
+/// those lists are left empty. Every other empty list means Total Annihilation. A
 /// package for another title is omitted, so the lists follow the game
 /// being played.
 ///
@@ -64,7 +64,7 @@ void update_visible(Library& library);
 /// @return true when the package stays on the lists
 [[nodiscard]] inline bool
 games_fit(std::span<const std::string> games, std::string_view playing, Kind kind) {
-    if (games.empty() && (kind == Kind::brain || kind == Kind::key_layout))
+    if (games.empty() && (kind == Kind::mutator || kind == Kind::brain || kind == Kind::key_layout))
         return true;
     return oa::formats::content_needs::package_game_refusal(games, playing).empty();
 }

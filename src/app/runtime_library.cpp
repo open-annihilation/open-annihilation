@@ -427,229 +427,6 @@ ModBadge read_limited_badge(const std::filesystem::path& path) {
     return read_mod_badge(bytes);
 }
 
-/// Finds the installed mutator whose folder is a package's folder.
-///
-/// @param listing the Mutators folder
-/// @param folder the package's folder
-/// @return the mutator, or null
-const data::mutator_library::InstalledMutator*
-mutator_at(const data::mutator_library::Listing& listing, const std::filesystem::path& folder) {
-    for (const data::mutator_library::InstalledMutator& mutator : listing.mutators) {
-        if (mutator.folder == folder)
-            return &mutator;
-        std::error_code error;
-        if (std::filesystem::equivalent(mutator.folder, folder, error))
-            return &mutator;
-    }
-    return nullptr;
-}
-
-/// Finds the installed brain whose folder is a package's folder.
-///
-/// @param listing the Brains folder
-/// @param folder the package's folder
-/// @return the brain, or null
-const data::brain_library::InstalledBrain*
-brain_at(const data::brain_library::Listing& listing, const std::filesystem::path& folder) {
-    for (const data::brain_library::InstalledBrain& brain : listing.brains) {
-        if (brain.folder == folder)
-            return &brain;
-        std::error_code error;
-        if (std::filesystem::equivalent(brain.folder, folder, error))
-            return &brain;
-    }
-    return nullptr;
-}
-
-/// Finds the installed layout whose folder is a package's folder.
-///
-/// @param listing the Keys folder
-/// @param folder the package's folder
-/// @return the layout, or null
-const data::key_library::Installed*
-layout_at(const data::key_library::Listing& listing, const std::filesystem::path& folder) {
-    for (const data::key_library::Installed& layout : listing.layouts) {
-        if (layout.folder == folder)
-            return &layout;
-        std::error_code error;
-        if (std::filesystem::equivalent(layout.folder, folder, error))
-            return &layout;
-    }
-    return nullptr;
-}
-
-/// Appends one helper token a USE switch can turn on.
-///
-/// @param[in,out] helpers the tokens so far
-/// @param token the token
-void add_key_helper(std::vector<std::string>& helpers, std::string token) {
-    if (token.empty() || helpers.size() >= 16)
-        return;
-    for (const std::string& have : helpers)
-        if (have == token)
-            return;
-    helpers.push_back(std::move(token));
-}
-
-/// Copies an installed layout's helpers into switch tokens.
-///
-/// @param helpers the manifest's helpers
-/// @param[out] tokens the tokens, in the order a question shows them
-void key_helper_tokens(
-    const oa::formats::oakeys::Helpers& helpers, std::vector<std::string>& tokens
-) {
-    if (helpers.sticky_modifiers && *helpers.sticky_modifiers)
-        add_key_helper(tokens, "sticky-modifiers");
-    if (helpers.pointer_keys && *helpers.pointer_keys)
-        add_key_helper(tokens, "pointer-keys");
-    if (helpers.hold_to_confirm) {
-        if (helpers.hold_to_confirm->empty())
-            add_key_helper(tokens, "hold-to-confirm");
-        else
-            for (const std::string& action : *helpers.hold_to_confirm)
-                add_key_helper(tokens, "hold-to-confirm:" + action);
-    }
-    if (helpers.toggle) {
-        for (const std::string& action : *helpers.toggle)
-            add_key_helper(tokens, "toggle:" + action);
-    }
-    if (helpers.radial_orders) {
-        if (*helpers.radial_orders == oa::formats::oakeys::RadialOrders::hold_middle)
-            add_key_helper(tokens, "radial-orders:hold-middle");
-        else if (*helpers.radial_orders == oa::formats::oakeys::RadialOrders::hold_right)
-            add_key_helper(tokens, "radial-orders:hold-right");
-    }
-    if (helpers.edge_scroll && *helpers.edge_scroll == oa::formats::oakeys::EdgeScroll::off)
-        add_key_helper(tokens, "edge-scroll:off");
-}
-
-/// The word a layout's keyboard stores.
-///
-/// @param keyboard the manifest's keyboard
-/// @return "any", "ansi", "iso" or "jis"
-std::string_view keyboard_word(oa::formats::oakeys::Keyboard keyboard) noexcept {
-    switch (keyboard) {
-    case oa::formats::oakeys::Keyboard::any:
-        return "any";
-    case oa::formats::oakeys::Keyboard::ansi:
-        return "ansi";
-    case oa::formats::oakeys::Keyboard::iso:
-        return "iso";
-    case oa::formats::oakeys::Keyboard::jis:
-        return "jis";
-    }
-    return "any";
-}
-
-/// The areas of commands in the order the key editor lists them. A command
-/// of another area comes after these.
-constexpr std::array<std::string_view, 11> listed_key_areas{
-    "orders",
-    "mouse",
-    "selection",
-    "groups",
-    "camera",
-    "building",
-    "game",
-    "chat",
-    "watching",
-    "window",
-    "menus",
-};
-
-/// Returns where a command's area comes in the key editor's list.
-///
-/// @param area the command's area
-/// @return its place; every other area after them
-std::size_t key_area_place(std::string_view area) noexcept {
-    for (std::size_t place = 0; place < listed_key_areas.size(); ++place)
-        if (listed_key_areas[place] == area)
-            return place;
-    return listed_key_areas.size();
-}
-
-/// Which key Primary means on this build, as the Library's lists name it.
-///
-/// @return the platform
-oa::ui::key_bindings::Platform shown_key_platform() noexcept {
-    oa::ui::key_bindings::Platform where;
-#ifdef __APPLE__
-    where.primary_is_meta = true;
-#else
-    where.primary_is_meta = false;
-#endif
-    return where;
-}
-
-/// Returns a chord as the Library's lists show it: its keycaps, and its
-/// gesture apart. A key written by its place shows the letter the keyboard
-/// prints there.
-///
-/// @param chord the chord
-/// @param map the keyboard the keycaps are read on; the US one when not given
-/// @return the keycaps and the gesture
-library::KeyChord shown_chord(
-    const oa::ui::key_bindings::Chord& chord, const oa::ui::key_bindings::KeyboardMap* map = nullptr
-) {
-    static const oa::ui::key_bindings::KeyboardMap us = oa::ui::key_bindings::KeyboardMap::us();
-    if (map == nullptr)
-        map = &us;
-    library::KeyChord shown;
-    std::vector<oa::ui::key_bindings::KeyCap> caps =
-        oa::ui::key_bindings::keycaps(chord, *map, shown_key_platform());
-    if (chord.gesture != oa::ui::key_bindings::Gesture::press && !caps.empty()) {
-        shown.gesture = std::move(caps.back().text);
-        caps.pop_back();
-    }
-    for (oa::ui::key_bindings::KeyCap& cap : caps)
-        shown.keys.push_back(std::move(cap.text));
-    return shown;
-}
-
-/// Lists the player's own changes on a layout: each command, by the key
-/// editor's English name, and its first key, in the key editor's order, at
-/// most most_key_moves. A command this build does not know is left out.
-///
-/// @param own the own-changes manifest
-/// @return the changes
-std::vector<library::KeyMove> own_changes_of(const oa::formats::oakeys::Manifest& own) {
-    struct Listed {
-        std::size_t area{};
-        uint16_t order{};
-        library::KeyMove change{};
-    };
-
-    std::vector<Listed> listed;
-    for (const oa::formats::oakeys::BindingEntry& binding : own.bindings) {
-        const oa::data::input_actions::Action* action =
-            oa::data::input_actions::find(binding.action);
-        if (action == nullptr)
-            continue;
-        Listed one;
-        one.area = key_area_place(action->area);
-        one.order = action->order;
-        one.change.command = std::string(action->words.name);
-        one.change.own = true;
-        if (!binding.chords.empty()) {
-            oa::ui::key_bindings::ChordError error;
-            if (const std::optional<oa::ui::key_bindings::Chord> chord =
-                    oa::ui::key_bindings::parse_chord(binding.chords.front().text, error))
-                one.change.after = shown_chord(*chord);
-        }
-        listed.push_back(std::move(one));
-    }
-    std::stable_sort(listed.begin(), listed.end(), [](const Listed& a, const Listed& b) {
-        return a.area != b.area ? a.area < b.area : a.order < b.order;
-    });
-    std::vector<library::KeyMove> changes;
-    for (Listed& one : listed) {
-        if (changes.size() >= library::most_key_moves)
-            break;
-        changes.push_back(std::move(one.change));
-    }
-    return changes;
-}
-
 /// A layout and the player's own changes on it, as the Keys folder holds them.
 struct LayoutWithOwn {
     oa::ui::key_bindings::Base base{oa::ui::key_bindings::Base::oa_default}; ///< its base
@@ -701,7 +478,7 @@ FirstChords first_chords(const LayoutWithOwn& layout, const KeyReading& reading)
     input.own = layout.own ? &*layout.own : nullptr;
     input.scheme = left_click ? oa::ui::key_bindings::PointerScheme::left_click
                               : oa::ui::key_bindings::PointerScheme::right_click;
-    input.platform = shown_key_platform();
+    input.platform = content::shown_key_platform();
     input.keyboard = &map;
     input.mod = &reading.mod;
     const oa::ui::key_bindings::Resolved resolved = oa::ui::key_bindings::resolve(input);
@@ -732,13 +509,7 @@ std::vector<library::KeyMove> moves_between(
     const oa::ui::key_bindings::KeyboardMap& map,
     uint32_t& total
 ) {
-    struct Listed {
-        std::size_t area{};
-        uint16_t order{};
-        library::KeyMove move{};
-    };
-
-    std::vector<Listed> listed;
+    std::vector<content::PlacedKeyMove> listed;
     for (const auto& [id, chord] : after) {
         const auto was = before.find(id);
         const std::optional<oa::ui::key_bindings::BoundChord> old =
@@ -753,29 +524,17 @@ std::vector<library::KeyMove> moves_between(
         const oa::data::input_actions::Action* action = oa::data::input_actions::find(id);
         if (action == nullptr)
             continue;
-        Listed one;
-        one.area = key_area_place(action->area);
-        one.order = action->order;
-        one.move.command = std::string(action->words.name);
+        content::PlacedKeyMove one = content::placed_key_move(*action);
         if (old)
-            one.move.before = shown_chord(old->chord, &map);
+            one.move.before = content::shown_chord(old->chord, &map);
         if (chord) {
-            one.move.after = shown_chord(chord->chord, &map);
+            one.move.after = content::shown_chord(chord->chord, &map);
             one.move.own = chord->step == oa::ui::key_bindings::Step::own;
         }
         listed.push_back(std::move(one));
     }
-    std::stable_sort(listed.begin(), listed.end(), [](const Listed& a, const Listed& b) {
-        return a.area != b.area ? a.area < b.area : a.order < b.order;
-    });
     total = static_cast<uint32_t>(std::min(listed.size(), std::size_t{UINT32_MAX}));
-    std::vector<library::KeyMove> moves;
-    for (Listed& one : listed) {
-        if (moves.size() >= library::most_key_moves)
-            break;
-        moves.push_back(std::move(one.move));
-    }
-    return moves;
+    return content::first_key_moves(std::move(listed));
 }
 
 /// Works out what USE would move, from the layout in use to another, with
@@ -835,60 +594,6 @@ library::KeyMoves key_moves_between(
     return moves;
 }
 
-/// Copies an installed layout's facts. The unknown-action count is resolved
-/// here, on the worker. Names stay empty for the caller to fill.
-///
-/// @param manifest the installed manifest
-/// @param listing the Keys folder, for the own-change count
-/// @return the facts
-library::KeyLayoutFacts key_facts_of(
-    const oa::formats::oakeys::Manifest& manifest, const data::key_library::Listing& listing
-) {
-    library::KeyLayoutFacts facts;
-    facts.tags = manifest.tags;
-    for (const oa::formats::oamut::Condition& condition : manifest.works_with) {
-        library::WorksWith item;
-        item.id = condition.id;
-        item.range = condition.range_text;
-        facts.works_with.push_back(std::move(item));
-    }
-    facts.requires_engine = manifest.requires_engine;
-    facts.base = manifest.base == oa::formats::oakeys::Base::none ? "none" : "oa-default";
-    facts.keyboard = std::string(keyboard_word(manifest.keyboard));
-    if (manifest.pointer) {
-        facts.pointer = *manifest.pointer == oa::formats::oakeys::Pointer::left_click
-                            ? "left-click"
-                            : "right-click";
-    }
-    key_helper_tokens(manifest.helpers, facts.helpers);
-    facts.changes = static_cast<uint32_t>(std::min(manifest.bindings.size(), std::size_t{2048}));
-    for (const oa::formats::oakeys::BindingEntry& binding : manifest.bindings) {
-        for (const oa::formats::oakeys::ChordText& chord : binding.chords) {
-            if (facts.triggers.size() >= 128)
-                break;
-            facts.triggers.push_back(chord.text);
-        }
-        if (facts.triggers.size() >= 128)
-            break;
-    }
-    oa::ui::key_bindings::Layout layout;
-    std::vector<oa::ui::key_bindings::LayoutProblem> problems;
-    if (oa::ui::key_bindings::layout_from_manifest(manifest, nullptr, layout, problems)) {
-        oa::ui::key_bindings::ResolveInput input;
-        input.base = layout.base;
-        input.chosen = &layout;
-        const oa::ui::key_bindings::Resolved resolved = oa::ui::key_bindings::resolve(input);
-        facts.unknown_actions = static_cast<uint32_t>(resolved.unknown.size());
-    }
-    const std::string own_id = std::string("own-") + manifest.id;
-    if (const data::key_library::Installed* own = data::key_library::find(listing, own_id)) {
-        facts.own_changes =
-            static_cast<uint32_t>(std::min(own->manifest.bindings.size(), std::size_t{2048}));
-        facts.own_list = own_changes_of(own->manifest);
-    }
-    return facts;
-}
-
 /// Copies a catalogue layout's facts. Names stay empty for the caller to fill.
 ///
 /// @param package the catalogue entry
@@ -914,174 +619,6 @@ library::KeyLayoutFacts key_facts_of(const data::catalogue::Package& package) {
     facts.changes = package.changes;
     facts.triggers = package.triggers;
     return facts;
-}
-
-/// Tells whether an installed package is the player's own changes, which
-/// are not a Library entry.
-///
-/// @param package the package
-/// @return true for an own- layout
-bool own_key_layout(const content::InstalledPackage& package) {
-    if (package.kind == nullptr || package.kind->name != "oakeys")
-        return false;
-    if (package.key.starts_with("own-"))
-        return true;
-    return path_to_utf8(package.folder.filename()).starts_with("own-");
-}
-
-/// Fills the names a player reads on a brain's works-with mods. `*` and the
-/// base game stay unnamed. Installed copies are tried before listings.
-///
-/// @param[in,out] inputs the Library's inputs, listings and installed filled
-void name_brain_facts(library::Inputs& inputs) {
-    const auto mod_name = [&](std::string_view id) -> std::string {
-        for (const library::Installed& item : inputs.installed)
-            if (item.kind == library::Kind::mod && item.key == id)
-                return item.name;
-        for (const library::Listing& listing : inputs.listings)
-            if (listing.kind == library::Kind::mod && listing.key == id)
-                return listing.name;
-        return {};
-    };
-    const auto name_one = [&](library::BrainFacts& facts) {
-        for (library::WorksWith& item : facts.works_with) {
-            if (!item.name.empty() || item.id == "*" || item.id == library::supported_base)
-                continue;
-            item.name = mod_name(item.id);
-        }
-    };
-    for (library::Listing& listing : inputs.listings)
-        if (listing.brain)
-            name_one(*listing.brain);
-    for (library::Installed& installed : inputs.installed)
-        if (installed.brain)
-            name_one(*installed.brain);
-}
-
-/// Fills the names a player reads on a layout's works-with mods. `*` and the
-/// base game stay unnamed. Installed copies are tried before listings.
-///
-/// @param[in,out] inputs the Library's inputs, listings and installed filled
-void name_key_facts(library::Inputs& inputs) {
-    const auto mod_name = [&](std::string_view id) -> std::string {
-        for (const library::Installed& item : inputs.installed)
-            if (item.kind == library::Kind::mod && item.key == id)
-                return item.name;
-        for (const library::Listing& listing : inputs.listings)
-            if (listing.kind == library::Kind::mod && listing.key == id)
-                return listing.name;
-        return {};
-    };
-    const auto name_one = [&](library::KeyLayoutFacts& facts) {
-        for (library::WorksWith& item : facts.works_with) {
-            if (!item.name.empty() || item.id == "*" || item.id == library::supported_base)
-                continue;
-            item.name = mod_name(item.id);
-        }
-    };
-    for (library::Listing& listing : inputs.listings)
-        if (listing.keys)
-            name_one(*listing.keys);
-    for (library::Installed& installed : inputs.installed)
-        if (installed.keys)
-            name_one(*installed.keys);
-}
-
-/// Copies the layout preferences and the player's interface scheme into the
-/// inputs. The keyboard stays empty, which the picture reads as ANSI. A
-/// layout never writes the interface scheme.
-///
-/// @param[in,out] inputs listings, installed copies and the played mod filled
-/// @param preferences the stored preferences
-/// @param left_click the player uses the left-click interface
-/// @param default_own own changes sitting on OA default
-void fill_key_preferences(
-    library::Inputs& inputs,
-    const std::map<std::string, std::string>& preferences,
-    bool left_click,
-    uint32_t default_own
-) {
-    inputs.player_pointer = left_click ? "left-click" : "right-click";
-    const auto pref = [&](const std::string& key) -> std::string {
-        const auto found = preferences.find(key);
-        return found == preferences.end() ? std::string{} : found->second;
-    };
-    inputs.keys_layout = pref(std::string(settings::key::keys_layout));
-    if (!inputs.played.id.empty()) {
-        const std::string per =
-            pref(std::string(settings::key::keys_layout) + "." + inputs.played.id);
-        if (!per.empty() && per != "same")
-            inputs.keys_for_mod = std::move(per);
-    }
-    const auto own_for = [&](std::string_view id) -> uint32_t {
-        if (library::layout_names_oa_default(id))
-            return default_own;
-        for (const library::Installed& item : inputs.installed)
-            if (item.kind == library::Kind::key_layout && item.key == id && item.keys)
-                return item.keys->own_changes;
-        return 0;
-    };
-    const auto layout_name = [&](std::string_view id) -> std::string {
-        if (library::layout_names_oa_default(id))
-            return std::string(library::words::built_in_layout_name);
-        for (const library::Installed& item : inputs.installed)
-            if (item.kind == library::Kind::key_layout && item.key == id)
-                return item.name.empty() ? std::string(id) : item.name;
-        for (const library::Listing& listing : inputs.listings)
-            if (listing.kind == library::Kind::key_layout && listing.key == id)
-                return listing.name.empty() ? std::string(id) : listing.name;
-        return std::string(id);
-    };
-    inputs.keys_own_changes = own_for(
-        inputs.keys_layout.empty() ? std::string_view{"oa-default"}
-                                   : std::string_view{inputs.keys_layout}
-    );
-    if (!inputs.keys_for_mod.empty()) {
-        inputs.keys_for_mod_own = own_for(inputs.keys_for_mod);
-        inputs.keys_for_mod_name = layout_name(inputs.keys_for_mod);
-    }
-}
-
-/// Fills the names a player reads on mutator facts: a prerequisite from a
-/// mutator of that id, a works-with mod from a mod of that id. `*` and the
-/// base game stay unnamed. Installed copies are tried before listings.
-///
-/// @param[in,out] inputs the Library's inputs, listings and installed filled
-void name_mutator_facts(library::Inputs& inputs) {
-    const auto mutator_name = [&](std::string_view id) -> std::string {
-        for (const library::Installed& item : inputs.installed)
-            if (item.kind == library::Kind::mutator && item.key == id)
-                return item.name;
-        for (const library::Listing& listing : inputs.listings)
-            if (listing.kind == library::Kind::mutator && listing.key == id)
-                return listing.name;
-        return {};
-    };
-    const auto mod_name = [&](std::string_view id) -> std::string {
-        for (const library::Installed& item : inputs.installed)
-            if (item.kind == library::Kind::mod && item.key == id)
-                return item.name;
-        for (const library::Listing& listing : inputs.listings)
-            if (listing.kind == library::Kind::mod && listing.key == id)
-                return listing.name;
-        return {};
-    };
-    const auto name_one = [&](library::MutatorFacts& facts) {
-        for (library::Prerequisite& need : facts.needs)
-            if (need.name.empty())
-                need.name = mutator_name(need.id);
-        for (library::WorksWith& item : facts.works_with) {
-            if (!item.name.empty() || item.id == "*" || item.id == library::supported_base)
-                continue;
-            item.name = mod_name(item.id);
-        }
-    };
-    for (library::Listing& listing : inputs.listings)
-        if (listing.mutator)
-            name_one(*listing.mutator);
-    for (library::Installed& installed : inputs.installed)
-        if (installed.mutator)
-            name_one(*installed.mutator);
 }
 
 /// Searches for the installed packages and their updates on the worker:
@@ -1130,7 +667,7 @@ void search_updates(
             std::vector<content::InstalledPackage> visible;
             visible.reserve(installed.size());
             for (content::InstalledPackage& package : installed) {
-                if (own_key_layout(package))
+                if (content::own_key_layout(package))
                     continue;
                 visible.push_back(std::move(package));
             }
@@ -1159,21 +696,22 @@ void search_updates(
                 badge = read_mod_summary(package.folder).badge;
             else if (kind == library::Kind::mutator) {
                 if (const data::mutator_library::InstalledMutator* mutator =
-                        mutator_at(mutators, package.folder)) {
-                    facts = facts_of(mutator->manifest);
+                        content::mutator_at(mutators, package.folder)) {
+                    facts = content::facts_of(mutator->manifest);
                     if (!mutator->manifest.icon.empty())
                         badge = read_limited_badge(mutator->folder / mutator->manifest.icon);
                 }
             } else if (kind == library::Kind::brain) {
                 if (const data::brain_library::InstalledBrain* found =
-                        brain_at(brains, package.folder)) {
-                    one_brain = brain_facts_of(found->manifest, found->network_bytes);
+                        content::brain_at(brains, package.folder)) {
+                    one_brain = content::brain_facts_of(found->manifest, found->network_bytes);
                     if (!found->manifest.icon.empty())
                         badge = read_limited_badge(found->folder / found->manifest.icon);
                 }
             } else if (kind == library::Kind::key_layout) {
-                if (const data::key_library::Installed* found = layout_at(keys, package.folder)) {
-                    one_layout = key_facts_of(found->manifest, keys);
+                if (const data::key_library::Installed* found =
+                        content::layout_at(keys, package.folder)) {
+                    one_layout = content::key_facts_of(found->manifest, keys);
                     if (!found->manifest.icon.empty())
                         badge = read_limited_badge(found->folder / found->manifest.icon);
                 }
@@ -3204,9 +2742,22 @@ library::Inputs Runtime::library_inputs() {
             inputs.installed.push_back(std::move(shown));
         }
     }
-    name_mutator_facts(inputs);
-    name_brain_facts(inputs);
-    name_key_facts(inputs);
+    // The game's own facts, through the same callback the switch words use.
+    // They are read before the names are filled: the base game they name is
+    // the id those names leave as it is. The note that a required expansion
+    // was turned off is cleared below, once these inputs keep it: a
+    // switch-word read must not consume it.
+    LibraryFacts facts;
+    {
+        const GameSurface surface = game_surface();
+        if (surface.library_facts != nullptr)
+            surface.library_facts(surface.context, facts);
+    }
+    if (!facts.base_game.empty())
+        inputs.base_game = std::string(facts.base_game);
+    content::name_mutator_facts(inputs);
+    content::name_brain_facts(inputs);
+    content::name_key_facts(inputs);
     for (const content::Update& update : updates) {
         if (update.installed >= installed.size())
             continue;
@@ -3261,15 +2812,6 @@ library::Inputs Runtime::library_inputs() {
         inputs.version_text += update_note;
     }
     inputs.in_match = screen_ == Screen::match || match_ != nullptr;
-    // The game's own facts, through the same callback the switch words use.
-    // The note that a required expansion was turned off is cleared below,
-    // once these inputs keep it: a switch-word read must not consume it.
-    LibraryFacts facts;
-    {
-        const GameSurface surface = game_surface();
-        if (surface.library_facts != nullptr)
-            surface.library_facts(surface.context, facts);
-    }
     inputs.mod_from_command_line = facts.mod_from_command_line;
     inputs.playing_mod = std::move(facts.playing_mod);
     inputs.played = std::move(facts.played);
@@ -3361,7 +2903,7 @@ library::Inputs Runtime::library_inputs() {
         }
     }
     inputs.default_brain = default_brain();
-    fill_key_preferences(
+    content::fill_key_preferences(
         inputs, preference_values_, pointer_interface_is_left_click(), default_own
     );
     return inputs;

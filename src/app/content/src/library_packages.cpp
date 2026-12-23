@@ -1,26 +1,42 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The packages the Kingdoms library shows. Waiting package files are
+// The packages the Library shows, for every game. Waiting package files are
 // installed into the player's folder, then every installed package is copied
-// onto the Library's inputs. Play now remembers a mod's folder for this run
-// of the process and, when preferences are passed, under the Kingdoms key.
-// That folder is not written as the Total Annihilation mod folder, so the
-// next Total Annihilation launch still plays its own mod.
+// onto the Library's inputs. The readers of an installed mutator, brain and
+// key layout are here too, with the namers of what those facts show. The
+// Library worker of the runtime and fill_library_packages both call them,
+// and the game in play is the base id on the inputs. Play now remembers a
+// mod's folder for this run of the process and, when preferences are passed,
+// under the Kingdoms key. That folder is not written as the Total
+// Annihilation mod folder, so the next Total Annihilation launch still plays
+// its own mod.
 #include "oa/app/content/library.hpp"
 
 #include "oa/app/game_directory.hpp"
 
 #include "oa/app/package_install/inbox.hpp"
+#include "oa/data/input_actions/actions.hpp"
 #include "oa/data/map_pack/manifest.hpp"
+#include "oa/ui/engine_settings.hpp"
+#include "oa/ui/key_bindings/layout.hpp"
+#include "oa/ui/key_bindings/layout_file.hpp"
 #include "oa/ui/library/games.hpp"
+#include "oa/ui/library/text.hpp"
 
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
 #include <exception>
 #include <fstream>
+#include <iostream>
 #include <iterator>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -28,8 +44,173 @@ namespace oa::app::content {
 
 namespace fs = std::filesystem;
 namespace install = package_install;
+namespace library = oa::ui::library;
+namespace settings = oa::ui::engine_settings;
 
 namespace {
+
+/// Appends one helper token a USE switch can turn on.
+///
+/// @param[in,out] helpers the tokens so far
+/// @param token the token
+void add_key_helper(std::vector<std::string>& helpers, std::string token) {
+    if (token.empty() || helpers.size() >= 16)
+        return;
+    for (const std::string& have : helpers)
+        if (have == token)
+            return;
+    helpers.push_back(std::move(token));
+}
+
+/// Copies an installed layout's helpers into switch tokens.
+///
+/// @param helpers the manifest's helpers
+/// @param[out] tokens the tokens, in the order a question shows them
+void key_helper_tokens(
+    const oa::formats::oakeys::Helpers& helpers, std::vector<std::string>& tokens
+) {
+    if (helpers.sticky_modifiers && *helpers.sticky_modifiers)
+        add_key_helper(tokens, "sticky-modifiers");
+    if (helpers.pointer_keys && *helpers.pointer_keys)
+        add_key_helper(tokens, "pointer-keys");
+    if (helpers.hold_to_confirm) {
+        if (helpers.hold_to_confirm->empty())
+            add_key_helper(tokens, "hold-to-confirm");
+        else
+            for (const std::string& action : *helpers.hold_to_confirm)
+                add_key_helper(tokens, "hold-to-confirm:" + action);
+    }
+    if (helpers.toggle) {
+        for (const std::string& action : *helpers.toggle)
+            add_key_helper(tokens, "toggle:" + action);
+    }
+    if (helpers.radial_orders) {
+        if (*helpers.radial_orders == oa::formats::oakeys::RadialOrders::hold_middle)
+            add_key_helper(tokens, "radial-orders:hold-middle");
+        else if (*helpers.radial_orders == oa::formats::oakeys::RadialOrders::hold_right)
+            add_key_helper(tokens, "radial-orders:hold-right");
+    }
+    if (helpers.edge_scroll && *helpers.edge_scroll == oa::formats::oakeys::EdgeScroll::off)
+        add_key_helper(tokens, "edge-scroll:off");
+}
+
+/// The word a layout's keyboard stores.
+///
+/// @param keyboard the manifest's keyboard
+/// @return "any", "ansi", "iso" or "jis"
+std::string_view keyboard_word(oa::formats::oakeys::Keyboard keyboard) noexcept {
+    switch (keyboard) {
+    case oa::formats::oakeys::Keyboard::any:
+        return "any";
+    case oa::formats::oakeys::Keyboard::ansi:
+        return "ansi";
+    case oa::formats::oakeys::Keyboard::iso:
+        return "iso";
+    case oa::formats::oakeys::Keyboard::jis:
+        return "jis";
+    }
+    return "any";
+}
+
+/// The areas of commands in the order the key editor lists them. A command
+/// of another area comes after these.
+constexpr std::array<std::string_view, 11> listed_key_areas{
+    "orders",
+    "mouse",
+    "selection",
+    "groups",
+    "camera",
+    "building",
+    "game",
+    "chat",
+    "watching",
+    "window",
+    "menus",
+};
+
+/// Returns where a command's area comes in the key editor's list.
+///
+/// @param area the command's area
+/// @return its place; every other area after them
+std::size_t key_area_place(std::string_view area) noexcept {
+    for (std::size_t place = 0; place < listed_key_areas.size(); ++place)
+        if (listed_key_areas[place] == area)
+            return place;
+    return listed_key_areas.size();
+}
+
+/// Copies a manifest's works-with entries. Names stay empty.
+///
+/// @param conditions the manifest's entries
+/// @return the Library's entries, in the same order
+std::vector<library::WorksWith>
+works_with_of(const std::vector<oa::formats::oamut::Condition>& conditions) {
+    std::vector<library::WorksWith> works;
+    works.reserve(conditions.size());
+    for (const oa::formats::oamut::Condition& condition : conditions) {
+        library::WorksWith item;
+        item.id = condition.id;
+        item.range = condition.range_text;
+        works.push_back(std::move(item));
+    }
+    return works;
+}
+
+/// The name a package of one kind and key shows: the installed copy's,
+/// else a listing's.
+///
+/// @param inputs the Library's inputs
+/// @param kind the package's kind
+/// @param id its key
+/// @return the name; empty when neither has that key
+std::string package_name(const library::Inputs& inputs, library::Kind kind, std::string_view id) {
+    for (const library::Installed& item : inputs.installed)
+        if (item.kind == kind && item.key == id)
+            return item.name;
+    for (const library::Listing& listing : inputs.listings)
+        if (listing.kind == kind && listing.key == id)
+            return listing.name;
+    return {};
+}
+
+/// Fills the names of the mods a works-with list names. `*` and the base
+/// game in play stay unnamed, and so does an entry already named.
+///
+/// @param inputs the Library's inputs, which hold the mods and the base game
+/// @param[in,out] works the list
+void name_works_with(const library::Inputs& inputs, std::vector<library::WorksWith>& works) {
+    for (library::WorksWith& item : works) {
+        if (!item.name.empty() || item.id == "*" || item.id == inputs.base_game)
+            continue;
+        item.name = package_name(inputs, library::Kind::mod, item.id);
+    }
+}
+
+/// Lists the player's own changes on a layout: each command, by the key
+/// editor's English name, and its first key, in the key editor's order, at
+/// most most_key_moves. A command this build does not know is left out.
+///
+/// @param own the own-changes manifest
+/// @return the changes
+std::vector<library::KeyMove> own_changes_of(const oa::formats::oakeys::Manifest& own) {
+    std::vector<PlacedKeyMove> listed;
+    for (const oa::formats::oakeys::BindingEntry& binding : own.bindings) {
+        const oa::data::input_actions::Action* action =
+            oa::data::input_actions::find(binding.action);
+        if (action == nullptr)
+            continue;
+        PlacedKeyMove one = placed_key_move(*action);
+        one.move.own = true;
+        if (!binding.chords.empty()) {
+            oa::ui::key_bindings::ChordError error;
+            if (const std::optional<oa::ui::key_bindings::Chord> chord =
+                    oa::ui::key_bindings::parse_chord(binding.chords.front().text, error))
+                one.move.after = shown_chord(*chord);
+        }
+        listed.push_back(std::move(one));
+    }
+    return first_key_moves(std::move(listed));
+}
 
 /// Returns a path's UTF-8 spelling, or empty when it cannot be converted.
 ///
@@ -200,6 +381,282 @@ ui::library::UninstallProblem uninstall_problem_of(install::Refusal refusal) {
 
 } // namespace
 
+library::MutatorFacts facts_of(const oa::formats::oamut::Manifest& manifest) {
+    library::MutatorFacts facts;
+    facts.tags = manifest.tags;
+    facts.works_with = works_with_of(manifest.works_with);
+    for (const oa::formats::oamut::Condition& condition : manifest.requires_mutators) {
+        library::Prerequisite need;
+        need.id = condition.id;
+        need.range = condition.range_text;
+        facts.needs.push_back(std::move(need));
+    }
+    for (const oa::formats::oamut::Condition& condition : manifest.conflicts_with)
+        facts.conflicts.push_back(condition.id);
+    for (const oa::formats::oamut::Layer layer : manifest.layers)
+        facts.layers.emplace_back(oa::formats::oamut::layer_name(layer));
+    for (const oa::formats::oamut::Option& option : manifest.options) {
+        library::OptionLine line;
+        line.label = option.label;
+        if (!option.value_labels.empty())
+            line.values = option.value_labels;
+        else
+            for (const oa::formats::oamut::ChoiceValue& value : option.values)
+                line.values.push_back(value.text);
+        facts.options.push_back(std::move(line));
+    }
+    return facts;
+}
+
+library::BrainDifficulty brain_difficulty_of(oa::formats::oabrain::Difficulty difficulty) noexcept {
+    switch (difficulty) {
+    case oa::formats::oabrain::Difficulty::easy:
+        return library::BrainDifficulty::easy;
+    case oa::formats::oabrain::Difficulty::medium:
+        return library::BrainDifficulty::medium;
+    case oa::formats::oabrain::Difficulty::hard:
+        return library::BrainDifficulty::hard;
+    }
+    return library::BrainDifficulty::easy;
+}
+
+library::BrainFacts
+brain_facts_of(const oa::formats::oabrain::Manifest& manifest, uint64_t network_bytes) {
+    library::BrainFacts facts;
+    facts.tags = manifest.tags;
+    for (const oa::formats::oabrain::Level& level : manifest.levels) {
+        library::BrainLevel line;
+        line.id = level.id;
+        line.name = level.name;
+        line.difficulty = brain_difficulty_of(level.difficulty);
+        facts.levels.push_back(std::move(line));
+    }
+    facts.works_with = works_with_of(manifest.works_with);
+    facts.requires_engine = manifest.requires_engine;
+    facts.requires_expansions = manifest.requires_expansions;
+    facts.full_awareness = manifest.full_awareness;
+    facts.network_bytes = network_bytes;
+    return facts;
+}
+
+PlacedKeyMove placed_key_move(const oa::data::input_actions::Action& action) {
+    PlacedKeyMove placed;
+    placed.area = key_area_place(action.area);
+    placed.order = action.order;
+    placed.move.command = std::string(action.words.name);
+    return placed;
+}
+
+std::vector<library::KeyMove> first_key_moves(std::vector<PlacedKeyMove> placed) {
+    std::stable_sort(
+        placed.begin(), placed.end(), [](const PlacedKeyMove& a, const PlacedKeyMove& b) {
+            return a.area != b.area ? a.area < b.area : a.order < b.order;
+        }
+    );
+    std::vector<library::KeyMove> moves;
+    for (PlacedKeyMove& one : placed) {
+        if (moves.size() >= library::most_key_moves)
+            break;
+        moves.push_back(std::move(one.move));
+    }
+    return moves;
+}
+
+oa::ui::key_bindings::Platform shown_key_platform() noexcept {
+    oa::ui::key_bindings::Platform where;
+#ifdef __APPLE__
+    where.primary_is_meta = true;
+#else
+    where.primary_is_meta = false;
+#endif
+    return where;
+}
+
+library::KeyChord shown_chord(
+    const oa::ui::key_bindings::Chord& chord, const oa::ui::key_bindings::KeyboardMap* map
+) {
+    static const oa::ui::key_bindings::KeyboardMap us = oa::ui::key_bindings::KeyboardMap::us();
+    if (map == nullptr)
+        map = &us;
+    library::KeyChord shown;
+    std::vector<oa::ui::key_bindings::KeyCap> caps =
+        oa::ui::key_bindings::keycaps(chord, *map, shown_key_platform());
+    if (chord.gesture != oa::ui::key_bindings::Gesture::press && !caps.empty()) {
+        shown.gesture = std::move(caps.back().text);
+        caps.pop_back();
+    }
+    for (oa::ui::key_bindings::KeyCap& cap : caps)
+        shown.keys.push_back(std::move(cap.text));
+    return shown;
+}
+
+library::KeyLayoutFacts key_facts_of(
+    const oa::formats::oakeys::Manifest& manifest, const data::key_library::Listing& listing
+) {
+    library::KeyLayoutFacts facts;
+    facts.tags = manifest.tags;
+    facts.works_with = works_with_of(manifest.works_with);
+    facts.requires_engine = manifest.requires_engine;
+    facts.base = manifest.base == oa::formats::oakeys::Base::none ? "none" : "oa-default";
+    facts.keyboard = std::string(keyboard_word(manifest.keyboard));
+    if (manifest.pointer) {
+        facts.pointer = *manifest.pointer == oa::formats::oakeys::Pointer::left_click
+                            ? "left-click"
+                            : "right-click";
+    }
+    key_helper_tokens(manifest.helpers, facts.helpers);
+    facts.changes = static_cast<uint32_t>(std::min(manifest.bindings.size(), std::size_t{2048}));
+    for (const oa::formats::oakeys::BindingEntry& binding : manifest.bindings) {
+        for (const oa::formats::oakeys::ChordText& chord : binding.chords) {
+            if (facts.triggers.size() >= 128)
+                break;
+            facts.triggers.push_back(chord.text);
+        }
+        if (facts.triggers.size() >= 128)
+            break;
+    }
+    oa::ui::key_bindings::Layout layout;
+    std::vector<oa::ui::key_bindings::LayoutProblem> problems;
+    if (oa::ui::key_bindings::layout_from_manifest(manifest, nullptr, layout, problems)) {
+        oa::ui::key_bindings::ResolveInput input;
+        input.base = layout.base;
+        input.chosen = &layout;
+        const oa::ui::key_bindings::Resolved resolved = oa::ui::key_bindings::resolve(input);
+        facts.unknown_actions = static_cast<uint32_t>(resolved.unknown.size());
+    }
+    const std::string own_id = std::string("own-") + manifest.id;
+    if (const data::key_library::Installed* own = data::key_library::find(listing, own_id)) {
+        facts.own_changes =
+            static_cast<uint32_t>(std::min(own->manifest.bindings.size(), std::size_t{2048}));
+        facts.own_list = own_changes_of(own->manifest);
+    }
+    return facts;
+}
+
+const data::mutator_library::InstalledMutator*
+mutator_at(const data::mutator_library::Listing& listing, const std::filesystem::path& folder) {
+    for (const data::mutator_library::InstalledMutator& mutator : listing.mutators) {
+        if (mutator.folder == folder)
+            return &mutator;
+        std::error_code error;
+        if (std::filesystem::equivalent(mutator.folder, folder, error))
+            return &mutator;
+    }
+    return nullptr;
+}
+
+const data::brain_library::InstalledBrain*
+brain_at(const data::brain_library::Listing& listing, const std::filesystem::path& folder) {
+    for (const data::brain_library::InstalledBrain& brain : listing.brains) {
+        if (brain.folder == folder)
+            return &brain;
+        std::error_code error;
+        if (std::filesystem::equivalent(brain.folder, folder, error))
+            return &brain;
+    }
+    return nullptr;
+}
+
+const data::key_library::Installed*
+layout_at(const data::key_library::Listing& listing, const std::filesystem::path& folder) {
+    for (const data::key_library::Installed& layout : listing.layouts) {
+        if (layout.folder == folder)
+            return &layout;
+        std::error_code error;
+        if (std::filesystem::equivalent(layout.folder, folder, error))
+            return &layout;
+    }
+    return nullptr;
+}
+
+bool own_key_layout(const InstalledPackage& package) {
+    if (package.kind == nullptr || package.kind->name != "oakeys")
+        return false;
+    if (package.key.starts_with("own-"))
+        return true;
+    return path_to_utf8(package.folder.filename()).starts_with("own-");
+}
+
+void name_brain_facts(library::Inputs& inputs) {
+    for (library::Listing& listing : inputs.listings)
+        if (listing.brain)
+            name_works_with(inputs, listing.brain->works_with);
+    for (library::Installed& installed : inputs.installed)
+        if (installed.brain)
+            name_works_with(inputs, installed.brain->works_with);
+}
+
+void name_key_facts(library::Inputs& inputs) {
+    for (library::Listing& listing : inputs.listings)
+        if (listing.keys)
+            name_works_with(inputs, listing.keys->works_with);
+    for (library::Installed& installed : inputs.installed)
+        if (installed.keys)
+            name_works_with(inputs, installed.keys->works_with);
+}
+
+void fill_key_preferences(
+    library::Inputs& inputs,
+    const std::map<std::string, std::string>& preferences,
+    bool left_click,
+    uint32_t default_own
+) {
+    inputs.player_pointer = left_click ? "left-click" : "right-click";
+    const auto pref = [&](const std::string& key) -> std::string {
+        const auto found = preferences.find(key);
+        return found == preferences.end() ? std::string{} : found->second;
+    };
+    inputs.keys_layout = pref(std::string(settings::key::keys_layout));
+    if (!inputs.played.id.empty()) {
+        const std::string per =
+            pref(std::string(settings::key::keys_layout) + "." + inputs.played.id);
+        if (!per.empty() && per != "same")
+            inputs.keys_for_mod = std::move(per);
+    }
+    const auto own_for = [&](std::string_view id) -> uint32_t {
+        if (library::layout_names_oa_default(id))
+            return default_own;
+        for (const library::Installed& item : inputs.installed)
+            if (item.kind == library::Kind::key_layout && item.key == id && item.keys)
+                return item.keys->own_changes;
+        return 0;
+    };
+    const auto layout_name = [&](std::string_view id) -> std::string {
+        if (library::layout_names_oa_default(id))
+            return std::string(library::words::built_in_layout_name);
+        for (const library::Installed& item : inputs.installed)
+            if (item.kind == library::Kind::key_layout && item.key == id)
+                return item.name.empty() ? std::string(id) : item.name;
+        for (const library::Listing& listing : inputs.listings)
+            if (listing.kind == library::Kind::key_layout && listing.key == id)
+                return listing.name.empty() ? std::string(id) : listing.name;
+        return std::string(id);
+    };
+    inputs.keys_own_changes = own_for(
+        inputs.keys_layout.empty() ? std::string_view{"oa-default"}
+                                   : std::string_view{inputs.keys_layout}
+    );
+    if (!inputs.keys_for_mod.empty()) {
+        inputs.keys_for_mod_own = own_for(inputs.keys_for_mod);
+        inputs.keys_for_mod_name = layout_name(inputs.keys_for_mod);
+    }
+}
+
+void name_mutator_facts(library::Inputs& inputs) {
+    const auto name_one = [&](library::MutatorFacts& facts) {
+        for (library::Prerequisite& need : facts.needs)
+            if (need.name.empty())
+                need.name = package_name(inputs, library::Kind::mutator, need.id);
+        name_works_with(inputs, facts.works_with);
+    };
+    for (library::Listing& listing : inputs.listings)
+        if (listing.mutator)
+            name_one(*listing.mutator);
+    for (library::Installed& installed : inputs.installed)
+        if (installed.mutator)
+            name_one(*installed.mutator);
+}
+
 void copy_installed_row(
     ui::library::Installed& shown,
     ui::library::Kind kind,
@@ -298,8 +755,12 @@ std::string fill_library_packages(
     ui::library::Inputs& inputs,
     const fs::path& user_folder,
     const fs::path& played_mod,
-    const fs::path& game_folder
+    const fs::path& game_folder,
+    const oa::app::LibraryFacts& facts
 ) {
+    if (!facts.base_game.empty())
+        inputs.base_game = std::string(facts.base_game);
+    inputs.played = facts.played;
     const std::string_view game = profile_game(inputs);
     std::string problems;
     while (std::optional<install::OpenedPackage> opened = install::take_package_file()) {
@@ -319,8 +780,27 @@ std::string fill_library_packages(
     }
     inputs.installed.clear();
     inputs.map_packs.clear();
+    oa::data::mutator_library::Listing mutators;
+    oa::data::brain_library::Listing brains;
+    oa::data::key_library::Listing keys;
+    if (!user_folder.empty()) {
+        try {
+            mutators = oa::data::mutator_library::list_installed(
+                user_folder / std::string(oa::data::mutator_library::mutators_folder_name)
+            );
+            brains = oa::data::brain_library::list_installed(
+                user_folder / std::string(oa::data::brain_library::brains_folder_name)
+            );
+            keys = oa::data::key_library::list_installed(
+                user_folder / std::string(oa::data::key_library::keys_folder_name)
+            );
+        } catch (const std::exception& error) {
+            std::cerr << "open-annihilation: library: an installed folder was not read: "
+                      << error.what() << '\n';
+        }
+    }
     for (const InstalledPackage& package : list_installed(user_folder)) {
-        if (package.kind == nullptr)
+        if (package.kind == nullptr || own_key_layout(package))
             continue;
         const std::optional<ui::library::Kind> kind = library_kind(package.kind->name);
         if (!kind)
@@ -329,10 +809,23 @@ std::string fill_library_packages(
         const bool playing =
             *kind == ui::library::Kind::mod && one_folder(package.folder, played_mod);
         copy_installed_row(row, *kind, package.key, package, package.author, playing);
+        if (*kind == ui::library::Kind::mutator) {
+            if (const auto* mutator = mutator_at(mutators, package.folder))
+                row.mutator = facts_of(mutator->manifest);
+        } else if (*kind == ui::library::Kind::brain) {
+            if (const auto* brain = brain_at(brains, package.folder))
+                row.brain = brain_facts_of(brain->manifest, brain->network_bytes);
+        } else if (*kind == ui::library::Kind::key_layout) {
+            if (const auto* layout = layout_at(keys, package.folder))
+                row.keys = key_facts_of(layout->manifest, keys);
+        }
         inputs.installed.push_back(std::move(row));
         if (*kind == ui::library::Kind::map_pack)
             append_map_pack(inputs, package);
     }
+    name_mutator_facts(inputs);
+    name_brain_facts(inputs);
+    name_key_facts(inputs);
     return problems;
 }
 

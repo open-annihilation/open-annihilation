@@ -1324,41 +1324,10 @@ struct Runtime::LibraryHost {
     void start_export_job();
 };
 
-/// Copies a mutator manifest's facts. Names stay empty for the caller to fill.
-///
-/// @param manifest the installed manifest
-/// @return the facts
-inline oa::ui::library::MutatorFacts facts_of(const oa::formats::oamut::Manifest& manifest) {
-    oa::ui::library::MutatorFacts facts;
-    facts.tags = manifest.tags;
-    for (const oa::formats::oamut::Condition& condition : manifest.works_with) {
-        oa::ui::library::WorksWith item;
-        item.id = condition.id;
-        item.range = condition.range_text;
-        facts.works_with.push_back(std::move(item));
-    }
-    for (const oa::formats::oamut::Condition& condition : manifest.requires_mutators) {
-        oa::ui::library::Prerequisite need;
-        need.id = condition.id;
-        need.range = condition.range_text;
-        facts.needs.push_back(std::move(need));
-    }
-    for (const oa::formats::oamut::Condition& condition : manifest.conflicts_with)
-        facts.conflicts.push_back(condition.id);
-    for (const oa::formats::oamut::Layer layer : manifest.layers)
-        facts.layers.emplace_back(oa::formats::oamut::layer_name(layer));
-    for (const oa::formats::oamut::Option& option : manifest.options) {
-        oa::ui::library::OptionLine line;
-        line.label = option.label;
-        if (!option.value_labels.empty())
-            line.values = option.value_labels;
-        else
-            for (const oa::formats::oamut::ChoiceValue& value : option.values)
-                line.values.push_back(value.text);
-        facts.options.push_back(std::move(line));
-    }
-    return facts;
-}
+// The installed readers are the content module's. Callers in this namespace
+// reach them beside the catalogue readers below.
+using content::brain_facts_of;
+using content::facts_of;
 
 /// Copies a catalogue mutator's facts. Names stay empty for the caller to fill.
 ///
@@ -1400,52 +1369,6 @@ inline oa::ui::library::MutatorFacts facts_of(const oa::data::catalogue::Package
     return facts;
 }
 
-/// Maps a manifest difficulty onto the Library's, in the same order.
-///
-/// @param difficulty the manifest's difficulty
-/// @return the Library's
-inline oa::ui::library::BrainDifficulty
-brain_difficulty_of(oa::formats::oabrain::Difficulty difficulty) noexcept {
-    switch (difficulty) {
-    case oa::formats::oabrain::Difficulty::easy:
-        return oa::ui::library::BrainDifficulty::easy;
-    case oa::formats::oabrain::Difficulty::medium:
-        return oa::ui::library::BrainDifficulty::medium;
-    case oa::formats::oabrain::Difficulty::hard:
-        return oa::ui::library::BrainDifficulty::hard;
-    }
-    return oa::ui::library::BrainDifficulty::easy;
-}
-
-/// Copies an installed brain's facts. Names stay empty for the caller to fill.
-///
-/// @param manifest the installed manifest
-/// @param network_bytes the networks' files, in bytes, already measured
-/// @return the facts
-inline oa::ui::library::BrainFacts
-brain_facts_of(const oa::formats::oabrain::Manifest& manifest, uint64_t network_bytes) {
-    oa::ui::library::BrainFacts facts;
-    facts.tags = manifest.tags;
-    for (const oa::formats::oabrain::Level& level : manifest.levels) {
-        oa::ui::library::BrainLevel line;
-        line.id = level.id;
-        line.name = level.name;
-        line.difficulty = brain_difficulty_of(level.difficulty);
-        facts.levels.push_back(std::move(line));
-    }
-    for (const oa::formats::oamut::Condition& condition : manifest.works_with) {
-        oa::ui::library::WorksWith item;
-        item.id = condition.id;
-        item.range = condition.range_text;
-        facts.works_with.push_back(std::move(item));
-    }
-    facts.requires_engine = manifest.requires_engine;
-    facts.requires_expansions = manifest.requires_expansions;
-    facts.full_awareness = manifest.full_awareness;
-    facts.network_bytes = network_bytes;
-    return facts;
-}
-
 /// Copies a catalogue brain's facts. Names stay empty for the caller to fill.
 ///
 /// @param package the catalogue entry
@@ -1457,7 +1380,7 @@ inline oa::ui::library::BrainFacts brain_facts_of(const oa::data::catalogue::Pac
         oa::ui::library::BrainLevel line;
         line.id = level.id;
         line.name = level.name;
-        line.difficulty = brain_difficulty_of(level.difficulty);
+        line.difficulty = content::brain_difficulty_of(level.difficulty);
         facts.levels.push_back(std::move(line));
     }
     for (const std::string& written : package.works_with) {

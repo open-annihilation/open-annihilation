@@ -151,7 +151,7 @@ void installs(const fs::path& player) {
     if (german) {
         languages::set_interface_language(&catalogue, *german);
         install::post_opened_file(file);
-        const auto refusal = oa::app::content::fill_library_packages(inputs, user, {}, game);
+        const auto refusal = oa::app::content::fill_library_packages(inputs, user, {}, game, {});
         languages::set_interface_language(nullptr, languages::english());
         OA_CHECK(refusal == "flash.oashader: Dieser Shader benötigt die Erweiterung Iron Plague.");
         OA_CHECK(!fs::exists(user / "Shaders/damage-flash"));
@@ -167,7 +167,7 @@ void installs(const fs::path& player) {
     archive("IPMissions.hpi", 2495231);
     archive("IPSections.hpi", 6762958);
     install::post_opened_file(file);
-    const auto problem = oa::app::content::fill_library_packages(inputs, user, {}, game);
+    const auto problem = oa::app::content::fill_library_packages(inputs, user, {}, game, {});
     OA_CHECK(problem.empty());
     OA_CHECK(contents(user / "Shaders/damage-flash/damage-flash.glsl") == source);
 

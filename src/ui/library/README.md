@@ -77,9 +77,15 @@ and `export_tad_bytes` are the sizes, and 0 while a replay is not ready.
     dim the row. The installed facts win, as a mutator's do;
     `works_with_played` reads the installed facts when they are set, even
     when that works-with list is empty (any mod), otherwise the listing's.
-    An empty list or `*` works with any mod, `ta-3.1c` works while no mod
-    is played, and a mod id works when it is the played mod and its range,
-    read by the mutator manifest's matcher, holds the played version;
+    An empty list or `*` works with any mod, the base game in play
+    (`Inputs::base_game`, `ta-3.1c` for Total Annihilation) works while no
+    mod is played, and a mod id works when it is the played mod and its
+    range, read by the mutator manifest's matcher, holds the played
+    version. A brain's and a key layout's works-with read the same id, and
+    `base_game_words` names it: Total Annihilation's own words, or the name
+    another game's record gives. A mutator, a brain or a key layout that
+    names no game is listed for every game. What a game says of itself to
+    the Library is `LibraryFacts` (`facts.hpp`);
   - `built_in`, taken only from `Registry::built_in` (its Get and Update
     never ask the player first), `not_reviewed` for every other registry,
     the registry's name, and, on a Get entry, the name of another registry

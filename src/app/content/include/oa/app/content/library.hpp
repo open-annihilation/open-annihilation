@@ -5,10 +5,21 @@
 
 #include "oa/app/content/downloads.hpp"
 #include "oa/app/content/updates.hpp"
+#include "oa/data/brain_library/library.hpp"
+#include "oa/data/input_actions/actions.hpp"
+#include "oa/data/key_library/library.hpp"
+#include "oa/data/mutator_library/library.hpp"
+#include "oa/formats/oabrain/manifest.hpp"
+#include "oa/formats/oakeys/manifest.hpp"
+#include "oa/formats/oamut/manifest.hpp"
 #include "oa/platform/preferences.hpp"
+#include "oa/ui/key_bindings/chord.hpp"
+#include "oa/ui/key_bindings/input.hpp"
+#include "oa/ui/library/facts.hpp"
 #include "oa/ui/library/library.hpp"
 #include "oa/ui/library/uninstall.hpp"
 
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -195,6 +206,143 @@ struct LibraryRemoval {
     const package_install::ChangeOptions& timing
 );
 
+/// Copies an installed mutator's facts. Names stay empty for the caller to fill.
+///
+/// @param manifest the installed manifest
+/// @return the facts
+[[nodiscard]] ui::library::MutatorFacts facts_of(const oa::formats::oamut::Manifest& manifest);
+
+/// Maps a manifest difficulty onto the Library's, in the same order.
+///
+/// @param difficulty the manifest's difficulty
+/// @return the Library's
+[[nodiscard]] ui::library::BrainDifficulty
+brain_difficulty_of(oa::formats::oabrain::Difficulty difficulty) noexcept;
+
+/// Copies an installed brain's facts. Names stay empty for the caller to fill.
+///
+/// @param manifest the installed manifest
+/// @param network_bytes the networks' files, in bytes, already measured
+/// @return the facts
+[[nodiscard]] ui::library::BrainFacts
+brain_facts_of(const oa::formats::oabrain::Manifest& manifest, uint64_t network_bytes);
+
+/// One command's key change, with where the key editor lists the command.
+struct PlacedKeyMove {
+    std::size_t area{};          ///< where the command's area comes in the key editor's list
+    uint16_t order{};            ///< the command's place within its area
+    ui::library::KeyMove move{}; ///< the change the Library's lists show
+};
+
+/// Starts one command's key change: where the key editor lists the command,
+/// and the command's English name. The keys are the caller's to fill.
+///
+/// @param action the command
+/// @return the change, with no key yet
+[[nodiscard]] PlacedKeyMove placed_key_move(const oa::data::input_actions::Action& action);
+
+/// Puts key changes in the key editor's order, by area and then by the
+/// command's place in it, and keeps the first most_key_moves.
+///
+/// @param placed the changes, in any order
+/// @return the changes the Library's lists show
+[[nodiscard]] std::vector<ui::library::KeyMove> first_key_moves(std::vector<PlacedKeyMove> placed);
+
+/// Which key Primary means on this build, as the Library's lists name it.
+///
+/// @return the platform
+[[nodiscard]] oa::ui::key_bindings::Platform shown_key_platform() noexcept;
+
+/// Returns a chord as the Library's lists show it: its keycaps, and its
+/// gesture apart. A key written by its place shows the letter the keyboard
+/// prints there.
+///
+/// @param chord the chord
+/// @param map the keyboard the keycaps are read on; the US one when null
+/// @return the keycaps and the gesture
+[[nodiscard]] ui::library::KeyChord shown_chord(
+    const oa::ui::key_bindings::Chord& chord, const oa::ui::key_bindings::KeyboardMap* map = nullptr
+);
+
+/// Copies an installed layout's facts: what its manifest says, how many of
+/// its commands this build does not know, and the player's own changes on
+/// it. Names stay empty for the caller to fill.
+///
+/// @param manifest the installed manifest
+/// @param listing the Keys folder, for the own-change count
+/// @return the facts
+[[nodiscard]] ui::library::KeyLayoutFacts key_facts_of(
+    const oa::formats::oakeys::Manifest& manifest, const oa::data::key_library::Listing& listing
+);
+
+/// Finds the installed mutator whose folder is a package's folder.
+///
+/// @param listing the Mutators folder
+/// @param folder the package's folder
+/// @return the mutator, or null
+[[nodiscard]] const oa::data::mutator_library::InstalledMutator*
+mutator_at(const oa::data::mutator_library::Listing& listing, const std::filesystem::path& folder);
+
+/// Finds the installed brain whose folder is a package's folder.
+///
+/// @param listing the Brains folder
+/// @param folder the package's folder
+/// @return the brain, or null
+[[nodiscard]] const oa::data::brain_library::InstalledBrain*
+brain_at(const oa::data::brain_library::Listing& listing, const std::filesystem::path& folder);
+
+/// Finds the installed layout whose folder is a package's folder.
+///
+/// @param listing the Keys folder
+/// @param folder the package's folder
+/// @return the layout, or null
+[[nodiscard]] const oa::data::key_library::Installed*
+layout_at(const oa::data::key_library::Listing& listing, const std::filesystem::path& folder);
+
+/// Tells whether an installed package is the player's own changes, which
+/// are not a Library entry.
+///
+/// @param package the package
+/// @return true for an own- layout
+[[nodiscard]] bool own_key_layout(const InstalledPackage& package);
+
+/// Fills the names a player reads on mutator facts: a prerequisite from a
+/// mutator of that id, a works-with mod from a mod of that id. `*` and the
+/// base game in play (`Inputs::base_game`) stay unnamed. Installed copies
+/// are tried before listings.
+///
+/// @param[in,out] inputs the Library's inputs, listings and installed filled
+void name_mutator_facts(ui::library::Inputs& inputs);
+
+/// Fills the names a player reads on a brain's works-with mods. `*` and the
+/// base game in play (`Inputs::base_game`) stay unnamed. Installed copies
+/// are tried before listings.
+///
+/// @param[in,out] inputs the Library's inputs, listings and installed filled
+void name_brain_facts(ui::library::Inputs& inputs);
+
+/// Fills the names a player reads on a layout's works-with mods. `*` and the
+/// base game in play (`Inputs::base_game`) stay unnamed. Installed copies
+/// are tried before listings.
+///
+/// @param[in,out] inputs the Library's inputs, listings and installed filled
+void name_key_facts(ui::library::Inputs& inputs);
+
+/// Copies the layout preferences and the player's interface scheme into the
+/// inputs. The keyboard stays empty, which the picture reads as ANSI. A
+/// layout never writes the interface scheme.
+///
+/// @param[in,out] inputs listings, installed copies and the played mod filled
+/// @param preferences the stored preferences
+/// @param left_click the player uses the left-click interface
+/// @param default_own own changes sitting on OA default
+void fill_key_preferences(
+    ui::library::Inputs& inputs,
+    const std::map<std::string, std::string>& preferences,
+    bool left_click,
+    uint32_t default_own
+);
+
 /// Installs packages waiting in the inbox, then copies installed packages into the Library.
 ///
 /// A mod is resolved for Kingdoms when a Kingdoms row is the one playing, and
@@ -202,16 +350,24 @@ struct LibraryRemoval {
 /// marked playing. That folder is remembered for this run of the process and
 /// is not written as the Total Annihilation mod folder.
 ///
+/// The game's base id and the mod it plays are copied from `facts` onto the
+/// inputs first; a record that names no base game leaves the inputs' own.
+/// Each installed mutator, brain and key layout is given its facts, read
+/// from its manifest, and the names those facts show. The player's own key
+/// changes are not listed.
+///
 /// @param[in,out] inputs the Library's lists; its games say which title is playing
 /// @param user_folder the player's folder
 /// @param played_mod the mod folder in use; empty when the game itself is in use
 /// @param game_folder the game in play, for shaders that need expansions
+/// @param facts what the game in play says of itself: its base id and the mod it plays
 /// @return the problems of packages that were not installed; empty when every queued file was
 [[nodiscard]] std::string fill_library_packages(
     ui::library::Inputs& inputs,
     const std::filesystem::path& user_folder,
     const std::filesystem::path& played_mod,
-    const std::filesystem::path& game_folder = {}
+    const std::filesystem::path& game_folder,
+    const oa::app::LibraryFacts& facts
 );
 
 /// What Play now, Switch off or Uninstall did.

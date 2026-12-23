@@ -16,6 +16,20 @@ can resume on the next request without changing the Library's saved queue.
 Installers stay on the startup screens. Expansions go in the expansion
 chooser, and cancelled downloads leave the queue.
 
+The same header reads what an installed mutator, brain and key layout say of
+themselves, for every game: `facts_of`, `brain_facts_of` and `key_facts_of`
+copy a manifest's facts, `mutator_at`, `brain_at` and `layout_at` find the
+installed copy in a package's folder, `own_key_layout` tells the player's own
+key changes from a layout, `name_mutator_facts`, `name_brain_facts` and
+`name_key_facts` fill the names those facts show, and `fill_key_preferences`
+copies the layout in use. The game is a parameter: the id packages name its
+base game by, `LibraryFacts::base_game` (`oa/ui/library/facts.hpp`), copied
+onto `Inputs::base_game`. A works-with entry of that id stays unnamed.
+`fill_library_packages` takes the game's `LibraryFacts`, copies its base game
+and the mod it plays onto the inputs, and gives each installed mutator, brain
+and key layout its facts. Total Annihilation's own feed calls the same
+readers from its worker.
+
 `app-content-demo-screens` drives both startup windows on the dummy video
 driver against the signed loopback catalogue shared with `app-content-demo`.
 The two programs accept optional installer paths in game order. With no

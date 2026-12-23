@@ -1425,7 +1425,7 @@ bool layout_fits_played(const Inputs& inputs, const std::vector<WorksWith>& work
     for (const WorksWith& item : works) {
         if (item.id == "*")
             return true;
-        if (item.id == supported_base) {
+        if (item.id == inputs.base_game) {
             if (inputs.played.id.empty())
                 return true;
             continue;
@@ -1778,30 +1778,7 @@ std::string_view entry_name(const Entry& entry) {
 }
 
 bool works_with_played(const Inputs& inputs, const MutatorFacts& facts) {
-    if (facts.works_with.empty())
-        return true;
-    for (const WorksWith& item : facts.works_with) {
-        if (item.id == "*")
-            return true;
-        if (item.id == supported_base) {
-            if (inputs.played.id.empty())
-                return true;
-            continue;
-        }
-        formats::oamut::Condition condition;
-        condition.id = item.id;
-        condition.range_text = item.range;
-        if (!item.range.empty()) {
-            const std::optional<formats::oamut::VersionRange> range =
-                formats::oamut::parse_version_range(item.range);
-            if (!range)
-                continue;
-            condition.range = *range;
-        }
-        if (formats::oamut::condition_met(condition, inputs.played.id, inputs.played.version))
-            return true;
-    }
-    return false;
+    return layout_fits_played(inputs, facts.works_with);
 }
 
 std::string_view entry_summary(const Entry& entry) {

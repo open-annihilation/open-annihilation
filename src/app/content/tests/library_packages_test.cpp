@@ -5,7 +5,8 @@
 // into the player's folder, played, switched off, hidden while Total
 // Annihilation is the game, shown again when Kingdoms is, then removed.
 // The menu's Library lists the same sections. Nothing writes the Total
-// Annihilation mod folder.
+// Annihilation mod folder. An installed mutator, brain and key layout carry
+// their facts for the base game in play and the mod being played.
 
 #include "oa/app/content/library.hpp"
 #include "oa/app/game_directory.hpp"
@@ -110,7 +111,8 @@ struct Hold {
 /// @param[in,out] inputs the Library's inputs
 void read_packages(void* context, lib::Inputs& inputs) {
     auto* hold = static_cast<Hold*>(context);
-    const std::string problems = content::fill_library_packages(inputs, hold->user, hold->played);
+    const std::string problems =
+        content::fill_library_packages(inputs, hold->user, hold->played, {}, {});
     if (!problems.empty())
         std::fprintf(stderr, "%s\n", problems.c_str());
 }
@@ -269,6 +271,16 @@ void play(lib::Inputs& inputs, bool kingdoms) {
     tak.version = "v4.0BB";
 }
 
+/// What a game says of itself to the Library: the id packages name it by.
+///
+/// @param kingdoms Kingdoms when true
+/// @return the facts, with no mod played
+oa::app::LibraryFacts game_facts(bool kingdoms) {
+    oa::app::LibraryFacts facts;
+    facts.base_game = kingdoms ? "tak-30bb" : "ta-3.1c";
+    return facts;
+}
+
 /// Tells whether a visible row has a key.
 ///
 /// @param library the Library
@@ -290,7 +302,8 @@ bool shows(const lib::Library& library, std::string_view key) {
 void reload(lib::Library& library, const Hold& hold, lib::Tab tab, bool kingdoms) {
     lib::Inputs inputs = library.inputs;
     play(inputs, kingdoms);
-    const std::string problems = content::fill_library_packages(inputs, hold.user, hold.played);
+    const std::string problems =
+        content::fill_library_packages(inputs, hold.user, hold.played, {}, game_facts(kingdoms));
     if (!problems.empty())
         std::fprintf(stderr, "%s\n", problems.c_str());
     OA_CHECK(problems.empty());
@@ -428,7 +441,8 @@ void test_packages() {
     lib::Library library;
     lib::Inputs inputs;
     play(inputs, true);
-    const std::string problems = content::fill_library_packages(inputs, hold.user, hold.played);
+    const std::string problems =
+        content::fill_library_packages(inputs, hold.user, hold.played, {}, {});
     if (!problems.empty())
         std::fprintf(stderr, "%s\n", problems.c_str());
     OA_CHECK(problems.empty());
@@ -474,7 +488,8 @@ void test_packages() {
     install::post_package_file(next, origin);
     lib::Inputs updated;
     play(updated, true);
-    const std::string replaced = content::fill_library_packages(updated, hold.user, hold.played);
+    const std::string replaced =
+        content::fill_library_packages(updated, hold.user, hold.played, {}, {});
     if (!replaced.empty())
         std::fprintf(stderr, "%s\n", replaced.c_str());
     OA_CHECK(replaced.empty());
@@ -487,7 +502,7 @@ void test_packages() {
     lib::Inputs replaced_again;
     play(replaced_again, true);
     const std::string third_install =
-        content::fill_library_packages(replaced_again, hold.user, hold.played);
+        content::fill_library_packages(replaced_again, hold.user, hold.played, {}, {});
     if (!third_install.empty())
         std::fprintf(stderr, "%s\n", third_install.c_str());
     OA_CHECK(third_install.empty());
@@ -576,7 +591,7 @@ void test_packages() {
     lib::Inputs refused_inputs;
     play(refused_inputs, true);
     const std::string refused =
-        content::fill_library_packages(refused_inputs, hold.user, hold.played);
+        content::fill_library_packages(refused_inputs, hold.user, hold.played, {}, {});
     if (refused.find("ta-3.1c") == std::string::npos ||
         refused.find("was not installed") != std::string::npos)
         std::fprintf(stderr, "%s\n", refused.c_str());
@@ -702,6 +717,266 @@ void test_installed_shader() {
     OA_CHECK(!fs::exists(folder));
     reload(library, hold, lib::Tab::updates, true);
     OA_CHECK(!lib::find_entry(library, id));
+}
+
+/// A mutator's manifest that names no game, made for one mod or base game.
+///
+/// @param id its id
+/// @param works_with the id its works-with names
+/// @return the manifest's text
+std::string mutator_text(std::string_view id, std::string_view works_with) {
+    return "oamut: 1\n"
+           "id: " +
+           std::string(id) +
+           "\n"
+           "name: \"Range\"\n"
+           "version: \"1.0\"\n"
+           "author:\n"
+           "  name: \"Keep\"\n"
+           "tags: [\"gameplay\"]\n"
+           "works-with: [\"" +
+           std::string(works_with) +
+           "\"]\n"
+           "layers: [\"units\"]\n";
+}
+
+/// A brain's manifest that names no game, made for one mod or base game.
+///
+/// @param id its id
+/// @param works_with the id its works-with names
+/// @return the manifest's text
+std::string brain_text(std::string_view id, std::string_view works_with) {
+    return "oabrain: 1\n"
+           "id: " +
+           std::string(id) +
+           "\n"
+           "name: \"Steady\"\n"
+           "version: \"1.0\"\n"
+           "author:\n"
+           "  name: \"Ridge Maker\"\n"
+           "description: \"A made-up brain.\"\n"
+           "tags: [\"classic\"]\n"
+           "works-with: [\"" +
+           std::string(works_with) +
+           "\"]\n"
+           "levels:\n"
+           "  - id: steady\n"
+           "    name: \"Steady\"\n"
+           "    difficulty: easy\n"
+           "entry: \"brain.lua\"\n";
+}
+
+/// A key layout's manifest, made for one mod or base game.
+///
+/// @param id its id
+/// @param works_with the id its works-with names
+/// @return the manifest's text
+std::string keys_text(std::string_view id, std::string_view works_with) {
+    return "oakeys: 1\n"
+           "id: " +
+           std::string(id) +
+           "\n"
+           "name: \"Keys\"\n"
+           "version: \"1.0\"\n"
+           "author: {name: \"Open Annihilation\"}\n"
+           "description: \"Keys for one game.\"\n"
+           "tags: [selection]\n"
+           "works-with: [\"" +
+           std::string(works_with) +
+           "\"]\n"
+           "base: oa-default\n"
+           "bindings:\n"
+           "  select.tag-kbot: [J]\n";
+}
+
+/// Installs the mutators, the brain and the key layouts the fact checks
+/// read, through the inbox, while Kingdoms is the game.
+///
+/// base-range, base-brain and base-keys are made for tak-30bb, ta-range for
+/// ta-3.1c, and ridge-range, ridge-brain and ridge-keys for the mod tak-ridge.
+///
+/// @param hold the player's folder
+void install_fact_packages(const Hold& hold) {
+    const std::vector<uint8_t> script = bytes_of("function mutate(ctx)\n  return {}\nend\n");
+    const auto post = [&](const std::string& name, std::string manifest_name, std::string text) {
+        std::vector<std::pair<std::string, std::vector<uint8_t>>> pieces{
+            {std::move(manifest_name), bytes_of(text)}
+        };
+        if (name.ends_with(".oamut"))
+            pieces.emplace_back("mutator.lua", script);
+        if (name.ends_with(".oabrain"))
+            pieces.emplace_back("brain.lua", bytes_of("return {}\n"));
+        const fs::path file = hold.user / name;
+        write_zip(file, pieces);
+        install::post_package_file(file, {});
+    };
+    post("base-range.oamut", "oamut.yaml", mutator_text("base-range", "tak-30bb"));
+    post("ta-range.oamut", "oamut.yaml", mutator_text("ta-range", "ta-3.1c"));
+    post("ridge-range.oamut", "oamut.yaml", mutator_text("ridge-range", "tak-ridge"));
+    post("base-brain.oabrain", "oabrain.yaml", brain_text("base-brain", "tak-30bb"));
+    post("ridge-brain.oabrain", "oabrain.yaml", brain_text("ridge-brain", "tak-ridge"));
+    post("base-keys.oakeys", "oakeys.yaml", keys_text("base-keys", "tak-30bb"));
+    post("ridge-keys.oakeys", "oakeys.yaml", keys_text("ridge-keys", "tak-ridge"));
+    lib::Inputs inputs;
+    play(inputs, true);
+    const std::string problems =
+        content::fill_library_packages(inputs, hold.user, hold.played, {}, game_facts(true));
+    if (!problems.empty())
+        std::fprintf(stderr, "%s\n", problems.c_str());
+    OA_CHECK(problems.empty());
+}
+
+/// Reads the player's folder for one game and the mod it plays, and builds
+/// the Library from it.
+///
+/// @param[out] library the Library
+/// @param hold the player's folder
+/// @param kingdoms the game being played
+/// @param played the mod being played; an empty id for none
+void read_for(lib::Library& library, const Hold& hold, bool kingdoms, lib::PlayedMod played) {
+    lib::Inputs inputs;
+    play(inputs, kingdoms);
+    oa::app::LibraryFacts facts = game_facts(kingdoms);
+    facts.played = std::move(played);
+    const std::string problems =
+        content::fill_library_packages(inputs, hold.user, hold.played, {}, facts);
+    OA_CHECK(problems.empty());
+    lib::refresh(library, std::move(inputs));
+    lib::set_tab(library, lib::Tab::updates);
+    lib::set_filter(library, lib::Filter::installed);
+}
+
+/// Tells whether one installed package is marked not compatible.
+///
+/// A package the Library does not list fails a check and reads as marked.
+///
+/// @param library the Library
+/// @param kind the package's kind
+/// @param key its key
+/// @return the mark
+bool marked(const lib::Library& library, lib::Kind kind, std::string_view key) {
+    const lib::Entry* entry = lib::find_entry(library, lib::EntryId{{}, kind, std::string(key)});
+    OA_CHECK(entry != nullptr && entry->installed != nullptr);
+    return entry == nullptr || entry->not_compatible;
+}
+
+/// An installed mutator that names no game is listed while Kingdoms is the
+/// game, and a works-with of the base game in play is not marked not
+/// compatible: tak-30bb over Kingdoms, ta-3.1c over Total Annihilation.
+void test_base_game_in_play() {
+    Scratch scratch;
+    Hold hold{scratch.path(), {}};
+    install_fact_packages(hold);
+    OA_CHECK(fs::is_regular_file(hold.user / "Mutators" / "base-range" / "oamut.yaml"));
+
+    lib::Library library;
+    read_for(library, hold, true, {});
+    OA_CHECK(library.inputs.base_game == "tak-30bb");
+    OA_CHECK(shows(library, "base-range"));
+    OA_CHECK(shows(library, "ta-range"));
+    lib::set_tab(library, lib::Tab::mutators);
+    lib::set_filter(library, lib::Filter::all);
+    OA_CHECK(shows(library, "base-range"));
+    const lib::Entry* range =
+        lib::find_entry(library, lib::EntryId{{}, lib::Kind::mutator, "base-range"});
+    OA_CHECK(range != nullptr && range->installed != nullptr && range->installed->mutator);
+    if (range != nullptr && range->installed != nullptr && range->installed->mutator) {
+        const lib::MutatorFacts& facts = *range->installed->mutator;
+        OA_CHECK(facts.works_with.size() == 1 && facts.works_with[0].id == "tak-30bb");
+        OA_CHECK(facts.layers == std::vector<std::string>{"units"});
+        OA_CHECK(facts.tags == std::vector<std::string>{"gameplay"});
+    }
+    OA_CHECK(!marked(library, lib::Kind::mutator, "base-range"));
+    OA_CHECK(!marked(library, lib::Kind::brain, "base-brain"));
+    OA_CHECK(!marked(library, lib::Kind::key_layout, "base-keys"));
+    // Total Annihilation's id is another game's here, and no mod is played.
+    OA_CHECK(marked(library, lib::Kind::mutator, "ta-range"));
+    OA_CHECK(marked(library, lib::Kind::mutator, "ridge-range"));
+    OA_CHECK(marked(library, lib::Kind::brain, "ridge-brain"));
+    OA_CHECK(marked(library, lib::Kind::key_layout, "ridge-keys"));
+    // A brain's card names the base game in play by its game record's name.
+    OA_CHECK(lib::base_game_words(library.inputs) == "Kingdoms");
+    const lib::Entry* brain =
+        lib::find_entry(library, lib::EntryId{{}, lib::Kind::brain, "base-brain"});
+    OA_CHECK(brain != nullptr && brain->installed != nullptr && brain->installed->brain);
+    if (brain != nullptr && brain->installed != nullptr && brain->installed->brain) {
+        const lib::BrainWorksWith works =
+            lib::brain_works_with(library.inputs, *brain->installed->brain);
+        OA_CHECK(works.fits && works.names == std::vector<std::string>{"Kingdoms"});
+    }
+
+    // Over Total Annihilation the same folder reads the other way round.
+    read_for(library, hold, false, {});
+    OA_CHECK(library.inputs.base_game == "ta-3.1c");
+    OA_CHECK(!marked(library, lib::Kind::mutator, "ta-range"));
+    OA_CHECK(marked(library, lib::Kind::mutator, "base-range"));
+    OA_CHECK(marked(library, lib::Kind::key_layout, "base-keys"));
+    OA_CHECK(lib::base_game_words(library.inputs) == "Total Annihilation 3.1c");
+}
+
+/// A package made for the played mod is compatible while that mod is
+/// played, its works-with shows the installed mod's name, and the player's
+/// own key changes are counted on their layout, not listed.
+void test_played_mod_fits() {
+    Scratch scratch;
+    Hold hold{scratch.path(), {}};
+    install_fact_packages(hold);
+    const fs::path mod = hold.user / "tak-ridge.oamod";
+    write_zip(mod, {{"oamod.yaml", bytes_of(mod_text())}});
+    install::post_package_file(mod, {});
+    // The player's own changes on ridge-keys, in a folder whose name does
+    // not say so: the installed-package reader lists it by its manifest's
+    // id, and only that id tells it from a layout.
+    const fs::path own = hold.user / "Keys" / "ridge-keys-kept";
+    fs::create_directories(own);
+    {
+        std::ofstream out(own / "oakeys.yaml", std::ios::binary);
+        out << keys_text("own-ridge-keys", "*");
+        OA_CHECK(static_cast<bool>(out));
+    }
+
+    lib::Library library;
+    read_for(library, hold, true, {"tak-ridge", "1.0", "Tak Ridge"});
+    OA_CHECK(library.inputs.played.id == "tak-ridge" && library.inputs.played.version == "1.0");
+    OA_CHECK(!marked(library, lib::Kind::mutator, "ridge-range"));
+    OA_CHECK(!marked(library, lib::Kind::brain, "ridge-brain"));
+    OA_CHECK(!marked(library, lib::Kind::key_layout, "ridge-keys"));
+    for (const lib::Kind kind : {lib::Kind::mutator, lib::Kind::brain, lib::Kind::key_layout}) {
+        const std::string_view key = kind == lib::Kind::mutator ? "ridge-range"
+                                     : kind == lib::Kind::brain ? "ridge-brain"
+                                                                : "ridge-keys";
+        const lib::Entry* entry =
+            lib::find_entry(library, lib::EntryId{{}, kind, std::string(key)});
+        OA_CHECK(entry != nullptr && entry->installed != nullptr);
+        if (entry == nullptr || entry->installed == nullptr)
+            continue;
+        const std::vector<lib::WorksWith>* works =
+            entry->installed->mutator ? &entry->installed->mutator->works_with
+            : entry->installed->brain ? &entry->installed->brain->works_with
+            : entry->installed->keys  ? &entry->installed->keys->works_with
+                                      : nullptr;
+        OA_CHECK(works != nullptr);
+        if (works != nullptr) {
+            OA_CHECK(works->size() == 1 && (*works)[0].id == "tak-ridge");
+            OA_CHECK(works->size() == 1 && (*works)[0].name == "Tak Ridge");
+        }
+    }
+    const lib::Entry* keys =
+        lib::find_entry(library, lib::EntryId{{}, lib::Kind::key_layout, "ridge-keys"});
+    OA_CHECK(keys != nullptr && keys->installed != nullptr && keys->installed->keys);
+    if (keys != nullptr && keys->installed != nullptr && keys->installed->keys) {
+        OA_CHECK(keys->installed->keys->own_changes == 1);
+        OA_CHECK(keys->installed->keys->changes == 1);
+    }
+    OA_CHECK(!lib::find_entry(library, lib::EntryId{{}, lib::Kind::key_layout, "own-ridge-keys"}));
+    for (const lib::Installed& item : library.inputs.installed)
+        OA_CHECK(item.key != "own-ridge-keys");
+
+    // With no mod played, the same packages are made for another mod.
+    read_for(library, hold, true, {});
+    OA_CHECK(marked(library, lib::Kind::mutator, "ridge-range"));
+    OA_CHECK(marked(library, lib::Kind::brain, "ridge-brain"));
+    OA_CHECK(marked(library, lib::Kind::key_layout, "ridge-keys"));
 }
 
 /// A folder outside the player's Mods folder is not removed.
@@ -1027,7 +1302,7 @@ void test_empty_played_is_not_playing() {
     lib::Inputs inputs;
     play(inputs, true);
     fs::path played;
-    const std::string problems = content::fill_library_packages(inputs, user, played);
+    const std::string problems = content::fill_library_packages(inputs, user, played, {}, {});
     OA_CHECK(problems.empty());
     bool playing = true;
     bool found = false;
@@ -1062,6 +1337,8 @@ int main() {
     try {
         test_packages();
         test_installed_shader();
+        test_base_game_in_play();
+        test_played_mod_fits();
         test_outside_folder();
         test_kingdoms_start_folder();
         test_map_pack_head_stays();
