@@ -250,34 +250,6 @@ void speak_focused_control(oa::app::Runtime& runtime) {
 
 namespace oa::app {
 
-bool screen_reader_hides_window(oa::platform::screen_reader::Preference mode) {
-    namespace bridge = oa::platform::screen_reader;
-    if (mode == bridge::Preference::off)
-        return false;
-    return mode == bridge::Preference::on || bridge::reader_running();
-}
-
-void attach_screen_reader_and_show(
-    SDL_Window* window, oa::platform::screen_reader::Preference mode
-) {
-    namespace bridge = oa::platform::screen_reader;
-    if (window == nullptr || (SDL_GetWindowFlags(window) & SDL_WINDOW_HIDDEN) == 0)
-        return;
-    bridge::set_preference(mode);
-    bridge::note_attach_finished(window, bridge::attach(window));
-    SDL_ShowWindow(window);
-}
-
-SDL_WindowFlags screen_reader_window_flags(SDL_WindowFlags flags, bool hide_until_attached) {
-#if defined(_WIN32)
-    if (hide_until_attached)
-        return flags | SDL_WINDOW_HIDDEN;
-#else
-    (void)hide_until_attached;
-#endif
-    return flags;
-}
-
 namespace {
 
 /// Shows a window that was created hidden so the bridge could attach first.
@@ -316,21 +288,9 @@ void Runtime::ensure_screen_reader() {
         show_if_hidden(game_window);
         return;
     }
-    if (bridge::attached_to(game_window)) {
-        bridge::refresh_window(game_window);
-        show_if_hidden(game_window);
-        return;
-    }
-    if (bridge::attach_skipped(game_window)) {
-        show_if_hidden(game_window);
-        return;
-    }
-    // On Windows a window created hidden for the reader was attached and
-    // shown when it was made. A window that is already showing takes the
-    // plain adapter here. Neither path hides it.
-    const bool succeeded = bridge::attach(game_window);
+    if (sdl_.game != nullptr)
+        sdl_.game->ensure_reader();
     show_if_hidden(game_window);
-    bridge::note_attach_finished(game_window, succeeded);
 }
 
 void Runtime::take_screen_reader_actions() {

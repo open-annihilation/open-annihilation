@@ -39,9 +39,19 @@ struct Canvas;
 namespace oa::app {
 struct FolderOpenerHooks;
 struct HardwareCursorPicture;
+struct InputEvent;
 } // namespace oa::app
 
 namespace oa::kingdoms::app {
+
+/// The menu's event for a translated input, live or scripted. An input
+/// without a frame point leaves the pointer where `made` had it, and the
+/// keyboard focus stays as `made` had it; every other field is written.
+///
+/// @param input the translated event
+/// @param[in,out] made the menu's event
+/// @return false for an event the menu does not take
+[[nodiscard]] bool menu_from_input(const oa::app::InputEvent& input, MenuEvent& made);
 
 /// An Open Annihilation dialog over the frame, in the window's own pixels.
 struct DialogLayer {

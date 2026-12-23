@@ -402,7 +402,7 @@ void Runtime::pace_next_frame(bool& running) {
         const auto timeout_ms = static_cast<int32_t>(
             (wait + kNanosecondsPerMillisecond - 1) / kNanosecondsPerMillisecond
         );
-        if (SDL_WaitEventTimeout(&event, timeout_ms))
+        if (poll_game_window(event, timeout_ms))
             dispatch_event(event, running);
         return;
     }

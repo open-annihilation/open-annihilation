@@ -140,9 +140,7 @@ struct Launch {
     oa::AssetStore* assets = nullptr;
     const Extension* extension = nullptr;
     const ShellExtension* shell = nullptr;
-    SDL_Window* window = nullptr;
-    SDL_Renderer* renderer = nullptr;
-    RendererHost* renderer_host = nullptr;
+    GameWindow* window = nullptr;
     std::unique_ptr<VideoCapture> capture;
     const FullScreenSwitch* full_screen = nullptr;
     std::shared_ptr<const Runtime::LibraryReturn> library;
@@ -168,13 +166,7 @@ bool create_runtime(void* context) {
     const ShellExtension no_shell{};
     const ShellExtension& shell = launch->shell != nullptr ? *launch->shell : no_shell;
     launch->active.runtime = std::make_unique<Runtime>(
-        std::move(launch->options),
-        *launch->assets,
-        *launch->extension,
-        launch->window,
-        launch->renderer,
-        launch->renderer_host,
-        shell
+        std::move(launch->options), *launch->assets, *launch->extension, launch->window, shell
     );
     if (launch->attach_window)
         launch->active.runtime->attach_window_place();
@@ -401,9 +393,7 @@ PlayedMatch play_match(
     Options options,
     oa::AssetStore& assets,
     const Extension& extension,
-    SDL_Window* window,
-    SDL_Renderer* renderer,
-    RendererHost* renderer_host,
+    GameWindow* window,
     const FullScreenSwitch& full_screen,
     bool attach_window,
     const PreferencesSnapshot& preferences,
@@ -420,8 +410,6 @@ PlayedMatch play_match(
         assets,
         extension,
         window,
-        renderer,
-        renderer_host,
         nullptr,
         full_screen,
         nullptr,
@@ -572,9 +560,7 @@ int play_runtime(
     Options options,
     oa::AssetStore& assets,
     const Extension& extension,
-    SDL_Window* window,
-    SDL_Renderer* renderer,
-    RendererHost* renderer_host,
+    GameWindow* window,
     std::unique_ptr<VideoCapture> capture,
     const FullScreenSwitch& full_screen,
     std::shared_ptr<const Runtime::LibraryReturn> library,
@@ -590,8 +576,6 @@ int play_runtime(
     launch.extension = &extension;
     launch.shell = &shell;
     launch.window = window;
-    launch.renderer = renderer;
-    launch.renderer_host = renderer_host;
     launch.capture = std::move(capture);
     launch.full_screen = &full_screen;
     launch.library = std::move(library);
@@ -619,9 +603,7 @@ int run_game_restart_check(
     Options options,
     oa::AssetStore& assets,
     const Extension& extension,
-    SDL_Window* window,
-    SDL_Renderer* renderer,
-    RendererHost* renderer_host,
+    GameWindow* window,
     const FullScreenSwitch& full_screen,
     bool attach_window,
     const ShellExtension& shell,
@@ -667,8 +649,6 @@ int run_game_restart_check(
             assets,
             extension,
             window,
-            renderer,
-            renderer_host,
             full_screen,
             attach_window,
             preferences,
@@ -684,17 +664,7 @@ int run_game_restart_check(
     if (options.check_game_switch)
         audit.before_match(extensions);
     const PlayedMatch first = play_match(
-        options,
-        assets,
-        extension,
-        window,
-        renderer,
-        renderer_host,
-        full_screen,
-        attach_window,
-        preferences,
-        ticks,
-        shell
+        options, assets, extension, window, full_screen, attach_window, preferences, ticks, shell
     );
     if (options.check_game_switch) {
         extensions.deactivate(ExtensionGame::totala);
@@ -703,17 +673,7 @@ int run_game_restart_check(
         visit_kingdoms(audit, extensions);
     }
     const PlayedMatch second = play_match(
-        options,
-        assets,
-        extension,
-        window,
-        renderer,
-        renderer_host,
-        full_screen,
-        attach_window,
-        preferences,
-        ticks,
-        shell
+        options, assets, extension, window, full_screen, attach_window, preferences, ticks, shell
     );
 
     if (options.check_game_switch) {

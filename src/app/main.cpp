@@ -248,35 +248,6 @@ void report_float_control_change(
     );
 }
 
-/// Gives the window the game's icon (window_icon.hpp).
-///
-/// A failure to decode the icon is reported on stderr, and a video driver
-/// that has no window icons, such as the dummy one, refuses it silently;
-/// either way the game starts without it.
-///
-/// @param window the game's window
-void set_window_icon(SDL_Window* window) {
-    WindowIcon icon;
-    std::string error;
-    if (!decode_window_icon(window_icon_png(), icon, error)) {
-        std::cerr << "open-annihilation: window icon: " << error << '\n';
-        return;
-    }
-    SDL_Surface* surface = SDL_CreateSurfaceFrom(
-        static_cast<int>(icon.width),
-        static_cast<int>(icon.height),
-        SDL_PIXELFORMAT_RGBA32,
-        icon.pixels.data(),
-        static_cast<int>(icon.width * window_icon_pixel_bytes)
-    );
-    if (surface == nullptr) {
-        std::cerr << "open-annihilation: window icon: " << SDL_GetError() << '\n';
-        return;
-    }
-    std::ignore = SDL_SetWindowIcon(window, surface);
-    SDL_DestroySurface(surface);
-}
-
 /// Refuses every render driver but SDL's software renderer, for
 /// --render-fault create.
 ///
@@ -365,6 +336,7 @@ struct LaunchFrame {
     SDL_Renderer* renderer = nullptr;
     bool shown = false;
     bool released = false;
+    GameWindow* game = nullptr;
 };
 
 LaunchFrame& launch_frame() {
@@ -393,6 +365,7 @@ void draw_launch_frame() {
 } // namespace
 
 struct HostDisplay {
+    GameWindow game;
     SDL_Window* window = nullptr;
     // The window's renderer, made by walking SDL's render drivers, and what
     // the probe found of it.
@@ -406,6 +379,9 @@ struct HostDisplay {
     bool initialized = false;
     // The mode Alt+Enter last asked for while the intro movies play.
     FullScreenSwitch full_screen{};
+
+    /// The open game window to borrow, or null when this display has none.
+    [[nodiscard]] GameWindow* borrowed() noexcept { return game.is_open() ? &game : nullptr; }
 
     /// Starts SDL's video and sound without opening the window.
     ///
@@ -564,36 +540,26 @@ struct HostDisplay {
             // An unreadable file reads as automatic, as an absent key does.
         }
         const bool hide_until_attached = screen_reader_hides_window(reader_mode);
-        window = create_game_window(
-            "Open Annihilation",
-            opening.width,
-            opening.height,
-            screen_reader_window_flags(
-                game_window_flags(opening.full_screen, native_density), hide_until_attached
-            ),
-            opening.x,
-            opening.y
-        );
-        if (window == nullptr)
-            throw std::runtime_error(std::string("SDL_CreateWindow: ") + SDL_GetError());
-        // A window made hidden for the screen reader takes its adapter now and
-        // shows at once, before the movies and the loading.
-        attach_screen_reader_and_show(window, reader_mode);
-        // Full screen shows the size through a display mode of it, or draws
-        // the match at it and scales it to the screen (run_full_screen_method);
-        // the runtime follows the size applied. A remembered window keeps its
-        // own size; the screen size is what full screen uses later.
-        take_start_screen(window, full_screen, request_window, opening);
         const bool command_line = options.launch.display_option != 0 || options.window_resolution;
-        bind_window_place(request_window.preferences, !options.unattended && !command_line);
-        set_window_place_watcher(&remember_open_window);
-        report_window_size(window, desktop, steam_game_mode);
-        set_window_icon(window);
-        renderer_host.create(window, start_faults(options));
-        // A check's OA_PIXEL_DENSITY grows the drawing surface now, after the
-        // size is chosen and before the first frame, so the setup and the
-        // menu lay out from the points the window opened at.
-        apply_asked_pixel_density(window);
+        OpenRequest open;
+        open.flags = screen_reader_window_flags(
+            game_window_flags(opening.full_screen, native_density), hide_until_attached
+        );
+        open.reader = reader_mode;
+        open.set_icon = true;
+        PlaceBinding binding;
+        binding.preferences = request_window.preferences;
+        binding.remember = !options.unattended && !command_line;
+        binding.first = FirstPlace::saved;
+        binding.request = request_window;
+        binding.full_screen = &full_screen;
+        binding.desktop = desktop;
+        binding.steam_game_mode = steam_game_mode;
+        open.place = binding;
+        open.host = &renderer_host;
+        open.host_faults = start_faults(options);
+        game.open("Open Annihilation", opening, open);
+        window = game.window();
         TierRequest request;
         request.flag = options.hardware_acceleration;
         request.force_capable = options.force_capable;
@@ -611,7 +577,7 @@ struct HostDisplay {
         // Something is on screen as soon as the renderer exists. The setup or
         // the menu replaces this frame; start-up work after here can run
         // with the window already up.
-        launch_frame() = {window, renderer_host.renderer(), false, false};
+        launch_frame() = {window, renderer_host.renderer(), false, false, &game};
         draw_launch_frame();
         oa::platform::log_files::note_timing_span("display and renderer probe", probe_began);
     }
@@ -621,16 +587,16 @@ struct HostDisplay {
     /// fatal error's among them, as the error unwinds.
     ~HostDisplay() {
         launch_frame() = {};
-        remember_open_window(window);
+        // The window is there even when its renderer could not be made.
+        remember_open_window(game.window());
         set_window_place_watcher(nullptr);
-        release_pointer(window);
+        release_pointer(game.window());
         renderer_host.finish_records();
         renderer_host.close();
         // Drop the screen-reader adapter before the window goes, so a
         // subclassed window is not destroyed underneath it.
-        oa::platform::screen_reader::detach();
-        if (window != nullptr)
-            SDL_DestroyWindow(window);
+        game.detach_reader();
+        game.close();
         window = nullptr;
         // A sound stopped as the game ends fades out and closes its device
         // before SDL shuts down, including in a headless run with dummy audio.
@@ -2656,9 +2622,7 @@ int run_once(
             options,
             assets,
             extension,
-            display.window,
-            display.renderer_host.renderer(),
-            &display.renderer_host,
+            display.borrowed(),
             display.full_screen,
             !kTouchFirst,
             shell,
@@ -2703,9 +2667,7 @@ int run_once(
         std::move(options),
         assets,
         extension,
-        display.window,
-        display.renderer_host.renderer(),
-        &display.renderer_host,
+        display.borrowed(),
         std::move(capture),
         display.full_screen,
         std::move(carried.library),
@@ -3252,7 +3214,6 @@ std::optional<ChosenStart> pick_game(
         std::cout,
         screen,
         events.empty());
-    std::vector<std::unique_ptr<SDL_Gamepad, decltype(&SDL_CloseGamepad)>> pads;
     std::size_t next = 0;
     for (;;) {
         if (pixels.width != surface.pixel_width || pixels.height != surface.pixel_height)
@@ -3274,10 +3235,13 @@ std::optional<ChosenStart> pick_game(
             if (next == script.steps().size())
                 throw std::runtime_error("No game chosen by the input events");
             event = script.steps()[next++].event;
-        } else if (!SDL_WaitEvent(&event))
-            throw std::runtime_error(SDL_GetError());
+        } else {
+            InputEvent input;
+            if (!display.game.poll(event, input, -1))
+                throw std::runtime_error(SDL_GetError());
+        }
         if (event.type == SDL_EVENT_GAMEPAD_ADDED)
-            pads.emplace_back(SDL_OpenGamepad(event.gdevice.which), SDL_CloseGamepad);
+            display.game.open_pad(event.gdevice.which);
         if (event.type == SDL_EVENT_WINDOW_RESIZED ||
             event.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED ||
             event.type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED ||
@@ -3886,7 +3850,8 @@ void pump_launch_window() {
     if (!shown.shown || shown.released || shown.renderer == nullptr)
         return;
     SDL_Event event;
-    while (SDL_PollEvent(&event)) {
+    InputEvent input;
+    while (shown.game != nullptr && shown.game->poll(event, input, 0)) {
         if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
             std::ignore = SDL_PushEvent(&event);
             break;

@@ -36,6 +36,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <memory>
 #include <optional>
 #include <exception>
 #include <stdexcept>
@@ -380,23 +381,21 @@ void Runtime::initialize_sdl() {
             if (reader != preference_values_.end())
                 reader_mode = oa::platform::screen_reader::preference_of(reader->second);
         }
-        sdl_.window = SDL_CreateWindow(
-            "Open Annihilation",
-            kDefaultWindowWidth,
-            kDefaultWindowHeight,
-            screen_reader_window_flags(
-                game_window_flags(options_.start_full_screen, false),
-                screen_reader_hides_window(reader_mode)
-            )
+        sdl_.owned = std::make_unique<GameWindow>();
+        WindowStart start;
+        start.width = kDefaultWindowWidth;
+        start.height = kDefaultWindowHeight;
+        start.full_screen = options_.start_full_screen;
+        OpenRequest request;
+        request.flags = screen_reader_window_flags(
+            game_window_flags(options_.start_full_screen, false),
+            screen_reader_hides_window(reader_mode)
         );
-        if (sdl_.window == nullptr)
-            throw std::runtime_error(std::string("SDL_CreateWindow: ") + SDL_GetError());
-        attach_screen_reader_and_show(sdl_.window, reader_mode);
-        sdl_.renderer = SDL_CreateRenderer(sdl_.window, nullptr);
-        if (sdl_.renderer == nullptr)
-            throw std::runtime_error(std::string("SDL_CreateRenderer: ") + SDL_GetError());
-        // A window this runtime made itself still takes a check's pixel density.
-        apply_asked_pixel_density(sdl_.window);
+        request.reader = reader_mode;
+        sdl_.owned->open("Open Annihilation", start, request);
+        sdl_.game = sdl_.owned.get();
+        sdl_.window = sdl_.game->window();
+        sdl_.renderer = sdl_.game->renderer();
         const auto facts = report_game_renderer(sdl_.renderer);
         take_renderer_names(facts.renderer, stats_adapter_name(facts));
         oa::base::float_precision::restore_program_float_control();
@@ -1823,7 +1822,7 @@ void Runtime::present_front_end() {
     // keep the picture in the corner.
     const int frame_w = output_texture_w_ > 0 ? output_texture_w_ : kCanvasWidth;
     const int frame_h = output_texture_h_ > 0 ? output_texture_h_ : kCanvasHeight;
-    if (!set_frame_presentation(sdl_.renderer, menu_scaling(), frame_w, frame_h))
+    if (sdl_.game == nullptr || !sdl_.game->set_presented_frame(menu_scaling(), frame_w, frame_h))
         throw_present_error("SDL logical presentation");
     int output_w = 0;
     int output_h = 0;
@@ -1856,17 +1855,16 @@ void Runtime::present_front_end() {
         std::ignore = SDL_SetRenderViewport(sdl_.renderer, nullptr);
         std::ignore = SDL_SetRenderClipRect(sdl_.renderer, nullptr);
     }
-    // The bars beside the picture are black, whatever colour the renderer
-    // last drew with (the launch's quiet frame leaves its backdrop colour).
-    if (!SDL_SetRenderDrawColor(sdl_.renderer, 0, 0, 0, 255) || !SDL_RenderClear(sdl_.renderer))
-        throw_present_error("SDL render");
-    // The front end's picture goes through the card's filter where it is one
+    // Each way clears first: the bars beside the picture are black, whatever
+    // colour the renderer last drew with (the launch's quiet frame leaves its
+    // backdrop colour). The front end's picture goes through the card's filter where it is one
     // texture; tiles beyond the renderer's limit are drawn as before.
     bool drawn = false;
     if (!sdl_places) {
-        draw_frame(sdl_.renderer, frontend_texture_, standard_mode, &wanted);
+        sdl_.game->draw_presented_frame(frontend_texture_, standard_mode, &wanted, true);
         drawn = true;
     } else if (accelerated_presentation() && frontend_texture_.single() != nullptr) {
+        sdl_.game->draw_presented_frame(frontend_texture_, standard_mode, nullptr, false);
         try {
             draw_accelerated_screen(
                 frontend_texture_.single(),
@@ -1878,9 +1876,11 @@ void Runtime::present_front_end() {
         } catch (const AccelerationError& error) {
             take_acceleration_error(error);
         }
+        if (!drawn)
+            draw_frame(sdl_.renderer, frontend_texture_, standard_mode);
+    } else {
+        sdl_.game->draw_presented_frame(frontend_texture_, standard_mode, nullptr, true);
     }
-    if (!drawn)
-        draw_frame(sdl_.renderer, frontend_texture_, standard_mode);
     // The icons go over the scaled picture and under the screens, which cover
     // the buttons while a dialog is open.
     if (sharp_menu_buttons)

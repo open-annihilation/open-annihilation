@@ -374,9 +374,7 @@ Runtime::Runtime(
     Options options,
     oa::AssetStore& assets,
     const Extension& extension,
-    SDL_Window* window,
-    SDL_Renderer* renderer,
-    RendererHost* renderer_host,
+    GameWindow* window,
     const ShellExtension& shell
 )
     : options_(std::move(options)), assets_(assets), extension_(extension), shell_(shell),
@@ -406,14 +404,15 @@ Runtime::Runtime(
         );
         draw_threads > 1)
         draw_pool_ = std::make_unique<oa::platform::job_pool::Pool>(draw_threads);
-    if (window != nullptr && renderer != nullptr) {
-        sdl_.window = window;
-        sdl_.renderer = renderer;
+    if (window != nullptr && window->is_open()) {
+        sdl_.game = window;
+        sdl_.window = window->window();
+        sdl_.renderer = window->renderer();
         sdl_.borrowed = true;
-        if (renderer_host != nullptr) {
-            render_run_.reset(new RenderRun{renderer_host});
+        if (window->host() != nullptr) {
+            render_run_.reset(new RenderRun{window->host()});
             take_renderer_names(
-                renderer_host->facts().renderer, stats_adapter_name(renderer_host->facts())
+                window->host()->facts().renderer, stats_adapter_name(window->host()->facts())
             );
         }
     }
@@ -1386,7 +1385,7 @@ bool Runtime::shell_receive() {
         // While this copy takes a second start's mod packages, it looks
         // for them once a second even in the background.
         if (package_install::handoff_folder()) {
-            if (SDL_WaitEventTimeout(&event, kHandoffWaitMs))
+            if (poll_game_window(event, kHandoffWaitMs))
                 dispatch_event(event, frame_drive_.running);
             take_handed_mod_files();
         } else {
@@ -1397,12 +1396,8 @@ bool Runtime::shell_receive() {
             // finished after this frame's offer is offered before the wait.
             publish_photo_status();
             const int photo_wait_ms = photo_idle_wait_ms();
-            bool arrived = false;
-            if (photo_wait_ms >= 0)
-                arrived = SDL_WaitEventTimeout(&event, photo_wait_ms);
-            else
-                arrived = SDL_WaitEvent(&event);
-            if (arrived)
+            const int timeout_ms = photo_wait_ms >= 0 ? photo_wait_ms : -1;
+            if (poll_game_window(event, timeout_ms))
                 dispatch_event(event, frame_drive_.running);
         }
         oa::platform::log_files::maintain();
@@ -1510,6 +1505,13 @@ void Runtime::run_frame(bool& running) {
     finish_frame_output();
 }
 
+bool Runtime::poll_game_window(SDL_Event& event, int timeout_ms) {
+    if (sdl_.game == nullptr || !sdl_.game->is_open())
+        return false;
+    InputEvent input;
+    return sdl_.game->poll(event, input, timeout_ms);
+}
+
 void Runtime::begin_frame_input(bool& running) {
     // A photo that finished since the last frame is copied from here, in
     // play as well as in photo mode. The player can leave photo mode before
@@ -1533,7 +1535,7 @@ void Runtime::begin_frame_input(bool& running) {
     // screen up, is dispatched as it comes, in order.
     SDL_Event event{};
     std::optional<SDL_Event> held_move;
-    while (SDL_PollEvent(&event)) {
+    while (poll_game_window(event, 0)) {
         if (bench_ignores_event(event))
             continue;
         if (held_move && moves_on_from(held_move->motion, event)) {

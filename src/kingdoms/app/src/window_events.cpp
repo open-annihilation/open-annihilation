@@ -8,15 +8,16 @@
 
 #include "device_events.hpp"
 
-#include "oa/app/shell/frame_coordinates.hpp"
 #include "oa/app/shell/full_screen.hpp"
-#include "oa/app/shell/window_surface.hpp"
+#include "oa/app/shell/game_window.hpp"
+
+#include "input_events.hpp"
+#include "oa/ui/key_bindings/chord.hpp"
+#include "oa/ui/key_bindings/input.hpp"
 
 #include <SDL3/SDL.h>
 
-#include <cmath>
 #include <cstdint>
-#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
@@ -29,116 +30,88 @@ bool Window::pump(uint32_t wait_ms) {
     return pump(wait_ms, ignored);
 }
 
-namespace {
-
-/// The menu's event for an SDL event already in the frame's coordinates;
-/// false for an event the menu does not take.
-[[nodiscard]] bool menu_event(const SDL_Event& event, MenuEvent& made) {
-    made.finger = false;
-    switch (event.type) {
-    case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
-    case SDL_EVENT_GAMEPAD_BUTTON_UP:
+bool menu_from_input(const oa::app::InputEvent& input, MenuEvent& made) {
+    namespace automation = oa::app::automation;
+    namespace keys = oa::ui::key_bindings;
+    if (!input.kind)
+        return false;
+    // The pointer stays where it was for an event without a point, and the
+    // caller's keyboard focus stays as the caller set it.
+    MenuEvent fresh;
+    fresh.x = made.x;
+    fresh.y = made.y;
+    fresh.focused = made.focused;
+    made = fresh;
+    made.finger = input.finger;
+    if (input.frame) {
+        made.x = input.frame->x;
+        made.y = input.frame->y;
+    }
+    if (input.window) {
+        made.window_x = input.window->x;
+        made.window_y = input.window->y;
+    }
+    switch (*input.kind) {
+    case automation::InputKind::pad_down:
+    case automation::InputKind::pad_up:
         made.kind = MenuEvent::Kind::pad;
-        made.released = event.type == SDL_EVENT_GAMEPAD_BUTTON_UP;
-        made.key = event.gbutton.button;
+        made.released = *input.kind == automation::InputKind::pad_up;
+        made.key = input.pad_button;
         return true;
-    case SDL_EVENT_FINGER_DOWN:
-    case SDL_EVENT_FINGER_MOTION:
-    case SDL_EVENT_FINGER_UP:
+    case automation::InputKind::finger_down:
+        made.kind = MenuEvent::Kind::press;
         made.finger = true;
-        made.kind = event.type == SDL_EVENT_FINGER_DOWN ? MenuEvent::Kind::press
-                    : event.type == SDL_EVENT_FINGER_UP ? MenuEvent::Kind::release
-                                                        : MenuEvent::Kind::move;
-        made.x = static_cast<int32_t>(event.tfinger.x);
-        made.y = static_cast<int32_t>(event.tfinger.y);
         return true;
-    case SDL_EVENT_MOUSE_WHEEL:
-        if (event.wheel.which == SDL_TOUCH_MOUSEID)
+    case automation::InputKind::finger_up:
+        made.kind = MenuEvent::Kind::release;
+        made.finger = true;
+        return true;
+    case automation::InputKind::finger_move:
+        made.kind = MenuEvent::Kind::move;
+        made.finger = true;
+        return true;
+    case automation::InputKind::wheel:
+        if (input.from_touch_pointer)
             return false;
         made.kind = MenuEvent::Kind::wheel;
-        made.x = static_cast<int32_t>(event.wheel.mouse_x);
-        made.y = static_cast<int32_t>(event.wheel.mouse_y);
-        made.notches =
-            event.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -event.wheel.y : event.wheel.y;
+        made.notches = input.wheel_turn;
         return true;
-    case SDL_EVENT_MOUSE_MOTION:
-        if (event.motion.which == SDL_TOUCH_MOUSEID)
+    case automation::InputKind::pointer_move:
+        if (input.from_touch_pointer)
             return false;
         made.kind = MenuEvent::Kind::move;
-        made.x = static_cast<int32_t>(event.motion.x);
-        made.y = static_cast<int32_t>(event.motion.y);
         return true;
-    case SDL_EVENT_MOUSE_BUTTON_DOWN:
-    case SDL_EVENT_MOUSE_BUTTON_UP:
-        made.right = event.button.button == SDL_BUTTON_RIGHT;
-        made.middle = event.button.button == SDL_BUTTON_MIDDLE;
-        if ((!made.right && !made.middle && event.button.button != SDL_BUTTON_LEFT) ||
-            event.button.which == SDL_TOUCH_MOUSEID)
+    case automation::InputKind::button_down:
+    case automation::InputKind::button_up:
+        made.right = input.chord.button == SDL_BUTTON_RIGHT;
+        made.middle = input.chord.button == SDL_BUTTON_MIDDLE;
+        if ((!made.right && !made.middle && input.chord.button != SDL_BUTTON_LEFT) ||
+            input.from_touch_pointer)
             return false;
-        made.kind = event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ? MenuEvent::Kind::press
-                                                              : MenuEvent::Kind::release;
-        made.double_click = event.button.clicks == 2;
-        made.x = static_cast<int32_t>(event.button.x);
-        made.y = static_cast<int32_t>(event.button.y);
+        made.kind = *input.kind == automation::InputKind::button_down ? MenuEvent::Kind::press
+                                                                      : MenuEvent::Kind::release;
+        made.double_click = input.chord.clicks == 2;
         return true;
-    case SDL_EVENT_KEY_DOWN:
-    case SDL_EVENT_KEY_UP:
-        made.system = (event.key.mod & SDL_KMOD_ALT) != 0;
-        made.shift = (event.key.mod & SDL_KMOD_SHIFT) != 0;
-        made.key = static_cast<int32_t>(event.key.key);
-        made.scancode = static_cast<uint16_t>(event.key.scancode);
+    case automation::InputKind::key_down:
+    case automation::InputKind::key_up:
+        made.system = (input.chord.modifiers & keys::alt) != 0;
+        made.shift = (input.chord.modifiers & keys::shift) != 0;
+        made.key = static_cast<int32_t>(input.chord.key_code);
+        made.scancode = input.chord.scancode;
+        made.primary = (input.chord.modifiers & (keys::ctrl | keys::meta)) != 0;
         made.settings_shortcut =
-            event.key.key == SDLK_COMMA && (event.key.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI));
-        made.primary = (event.key.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) != 0;
-        made.repeat = event.type == SDL_EVENT_KEY_DOWN && event.key.repeat;
-        made.kind =
-            event.type == SDL_EVENT_KEY_DOWN ? MenuEvent::Kind::key : MenuEvent::Kind::key_up;
+            input.chord.key_code == static_cast<uint32_t>(SDLK_COMMA) && made.primary;
+        made.repeat = *input.kind == automation::InputKind::key_down && input.chord.repeat;
+        made.kind = *input.kind == automation::InputKind::key_down ? MenuEvent::Kind::key
+                                                                   : MenuEvent::Kind::key_up;
         return made.system || made.key != 0;
-    case SDL_EVENT_TEXT_INPUT:
+    case automation::InputKind::text:
         made.kind = MenuEvent::Kind::text;
-        made.text = event.text.text;
+        made.text = input.text;
         return !made.text.empty();
-    default:
-        return false;
     }
+    return false;
 }
-
-/// Where a pointer event lies in the window's own pixels, before it is placed
-/// in the frame; none for an event without a point.
-[[nodiscard]] std::optional<oa::ui::kit::Point>
-window_point(const SDL_Event& event, const oa::app::WindowSurface& surface) noexcept {
-    // A finger's place is a share of the window; the mouse's is in SDL's units.
-    SDL_FPoint at{};
-    SDL_FPoint range{static_cast<float>(surface.sdl_width), static_cast<float>(surface.sdl_height)};
-    switch (event.type) {
-    case SDL_EVENT_FINGER_DOWN:
-    case SDL_EVENT_FINGER_MOTION:
-    case SDL_EVENT_FINGER_UP:
-        at = {event.tfinger.x, event.tfinger.y};
-        range = {1.0F, 1.0F};
-        break;
-    case SDL_EVENT_MOUSE_WHEEL:
-        at = {event.wheel.mouse_x, event.wheel.mouse_y};
-        break;
-    case SDL_EVENT_MOUSE_MOTION:
-        at = {event.motion.x, event.motion.y};
-        break;
-    case SDL_EVENT_MOUSE_BUTTON_DOWN:
-    case SDL_EVENT_MOUSE_BUTTON_UP:
-        at = {event.button.x, event.button.y};
-        break;
-    default:
-        return std::nullopt;
-    }
-    if (!(range.x > 0.0F) || !(range.y > 0.0F))
-        return std::nullopt;
-    return oa::ui::kit::Point{
-        static_cast<int32_t>(std::floor(at.x * static_cast<float>(surface.pixel_width) / range.x)),
-        static_cast<int32_t>(std::floor(at.y * static_cast<float>(surface.pixel_height) / range.y))
-    };
-}
-
-} // namespace
 
 bool Window::pump(uint32_t wait_ms, std::vector<MenuEvent>& events) {
     if (parts_->reader_press) {
@@ -151,46 +124,35 @@ bool Window::pump(uint32_t wait_ms, std::vector<MenuEvent>& events) {
     oa::app::start_first_place(parts_->window);
     bool open = true;
     SDL_Event event{};
+    oa::app::InputEvent input;
     // Waiting for vertical sync has already spent part or all of this
     // interval. Still drain input when the next frame is due.
     if (parts_->last_present) {
         const auto spent = SDL_NS_TO_MS(SDL_GetTicksNS() - parts_->last_present);
         wait_ms = spent >= wait_ms ? 0 : wait_ms - static_cast<uint32_t>(spent);
     }
-    bool waiting = SDL_WaitEventTimeout(&event, static_cast<Sint32>(wait_ms));
+    bool waiting = parts_->game.poll(event, input, static_cast<int>(wait_ms));
     while (waiting) {
         if (oa::app::take_full_screen_event(parts_->window, parts_->full_screen, event)) {
             // Alt+Enter goes no further: neither a menu nor a battle sees it.
         } else if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
             open = false;
         } else if (event.type == SDL_EVENT_GAMEPAD_ADDED) {
-            const SDL_JoystickID id = event.gdevice.which;
-            if (auto* pad = SDL_OpenGamepad(id))
-                parts_->pads.emplace(
-                    id,
-                    std::unique_ptr<SDL_Gamepad, decltype(&SDL_CloseGamepad)>(pad, SDL_CloseGamepad)
-                );
+            parts_->game.open_pad(event.gdevice.which);
         } else if (event.type == SDL_EVENT_GAMEPAD_REMOVED) {
-            parts_->pads.erase(event.gdevice.which);
-        } else if (parts_->host.take_event(event)) {
+            parts_->game.close_pad(event.gdevice.which);
+        } else if (parts_->game.take_render(event)) {
             parts_->remake();
         } else {
             MenuEvent made;
             made.focused = SDL_GetKeyboardFocus() == parts_->window;
-            const auto at = window_point(
-                event, oa::app::window_surface(parts_->window, parts_->host.renderer())
-            );
-            if (oa::app::convert_event_to_frame(parts_->host.renderer(), event) &&
-                menu_event(event, made)) {
-                if (at) {
-                    made.window_x = at->x;
-                    made.window_y = at->y;
-                    parts_->pointer_at = at;
-                }
+            if (parts_->game.place_points(input, event) && menu_from_input(input, made)) {
+                if (input.window)
+                    parts_->pointer_at = *input.window;
                 events.push_back(made);
             }
         }
-        waiting = SDL_PollEvent(&event);
+        waiting = parts_->game.poll(event, input, 0);
     }
     return open;
 }

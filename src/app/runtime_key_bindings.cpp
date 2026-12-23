@@ -118,36 +118,6 @@ uint32_t condition_bit(std::string_view name) {
     return 0;
 }
 
-/// The physical modifier bits an event's modifiers carry. Never `primary`.
-///
-/// @param mods the SDL modifier bits
-/// @return the binding bits
-uint8_t binding_modifiers(SDL_Keymod mods) {
-    const auto value = static_cast<uint32_t>(mods);
-    uint8_t bits = 0;
-    if ((value & SDL_KMOD_CTRL) != 0)
-        bits = static_cast<uint8_t>(bits | keys::ctrl);
-    if ((value & SDL_KMOD_SHIFT) != 0)
-        bits = static_cast<uint8_t>(bits | keys::shift);
-    if ((value & SDL_KMOD_ALT) != 0)
-        bits = static_cast<uint8_t>(bits | keys::alt);
-    if ((value & SDL_KMOD_GUI) != 0)
-        bits = static_cast<uint8_t>(bits | keys::meta);
-    return bits;
-}
-
-/// The sign of one wheel axis, as one notch.
-///
-/// @param value the axis
-/// @return 1, -1 or 0
-int8_t notch_sign(float value) {
-    if (value > 0.F)
-        return 1;
-    if (value < 0.F)
-        return -1;
-    return 0;
-}
-
 /// The glyph Shift produces, when it is a symbol rather than a letter.
 ///
 /// A key event keeps the unshifted code and records Shift separately, so the
@@ -231,49 +201,6 @@ keys::Platform game_text_platform(
     keys::Platform shown = screen_platform(platform, fonts);
     shown.modifier_symbols = shown.modifier_symbols && text.utf8 && text.style.modern_fonts;
     return shown;
-}
-
-/// A key, button or wheel as the dispatcher reads it, or nothing for another event.
-///
-/// @param event the SDL event
-/// @param time_ms the time, from the same clock as `advance`
-/// @return the input event
-std::optional<keys::InputEvent> input_from_sdl(const SDL_Event& event, uint64_t time_ms) {
-    keys::InputEvent input;
-    input.time_ms = time_ms;
-    if (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP) {
-        input.kind = keys::InputKind::key;
-        input.down = event.key.down;
-        input.repeat = event.key.repeat;
-        const auto scan = static_cast<uint32_t>(event.key.scancode);
-        input.scancode = scan < keys::scancode_limit ? static_cast<uint16_t>(scan) : uint16_t{0};
-        input.key_code = static_cast<uint32_t>(event.key.key);
-        input.modifiers = binding_modifiers(event.key.mod);
-        return input;
-    }
-    if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_UP) {
-        input.kind = keys::InputKind::button;
-        input.down = event.button.down;
-        input.button = event.button.button;
-        input.clicks = event.button.clicks;
-        input.modifiers = binding_modifiers(device_state::modifiers_held());
-        return input;
-    }
-    if (event.type == SDL_EVENT_MOUSE_WHEEL) {
-        float across = event.wheel.x;
-        float away = event.wheel.y;
-        if (event.wheel.direction == SDL_MOUSEWHEEL_FLIPPED) {
-            across = -across;
-            away = -away;
-        }
-        input.kind = keys::InputKind::wheel;
-        input.down = true;
-        input.wheel_x = notch_sign(across);
-        input.wheel_y = notch_sign(away);
-        input.modifiers = binding_modifiers(device_state::modifiers_held());
-        return input;
-    }
-    return std::nullopt;
 }
 
 /// Reports a key the devices or the automation endpoint hold.
@@ -2558,7 +2485,9 @@ bool Runtime::feed_input_actions(const SDL_Event& event) {
     // holding, takes them here.
     if (take_order_wheel_aside(event))
         return true;
-    const std::optional<keys::InputEvent> input = input_from_sdl(event, SDL_GetTicks());
+    const std::optional<keys::InputEvent> input = oa::app::input_from_sdl(
+        event, SDL_GetTicks(), oa::app::physical_modifiers(device_state::modifiers_held())
+    );
     if (!input) {
         // An event that is no key, button or wheel starts no action. The last
         // input's events go, or the pointer moving between a chord's press and
@@ -2782,7 +2711,7 @@ std::string Runtime::screen_action_for_key(uint32_t key, uint16_t sdl_mods) cons
     input.kind = keys::InputKind::key;
     input.down = true;
     input.key_code = key;
-    input.modifiers = binding_modifiers(static_cast<SDL_Keymod>(sdl_mods));
+    input.modifiers = oa::app::physical_modifiers(static_cast<SDL_Keymod>(sdl_mods));
     const keys::Resolved& resolved = key_bindings_state_->resolver.dispatcher().bindings();
     const keys::KeyboardMap& keyboard = key_bindings_state_->resolver.dispatcher().keyboard();
     const keys::Platform where = key_bindings_state_->platform;
@@ -2822,7 +2751,7 @@ bool Runtime::key_means_action(std::string_view id, uint32_t key, uint16_t sdl_m
     const auto scan =
         static_cast<uint32_t>(SDL_GetScancodeFromKey(static_cast<SDL_Keycode>(key), nullptr));
     input.scancode = scan < keys::scancode_limit ? static_cast<uint16_t>(scan) : uint16_t{0};
-    input.modifiers = binding_modifiers(static_cast<SDL_Keymod>(sdl_mods));
+    input.modifiers = oa::app::physical_modifiers(static_cast<SDL_Keymod>(sdl_mods));
     const keys::Resolved& resolved = key_bindings_state_->resolver.dispatcher().bindings();
     const keys::KeyboardMap& keyboard = key_bindings_state_->resolver.dispatcher().keyboard();
     const keys::Platform where = key_bindings_state_->platform;
@@ -2928,7 +2857,7 @@ bool Runtime::action_button_matches(
     input.down = true;
     input.button = chord_button;
     input.clicks = gesture == keys::Gesture::double_press ? 2 : 1;
-    input.modifiers = binding_modifiers(device_state::modifiers_held());
+    input.modifiers = oa::app::physical_modifiers(device_state::modifiers_held());
     const keys::KeyboardMap& map = key_bindings_state_->resolver.dispatcher().keyboard();
     const keys::Platform where = key_bindings_state_->platform;
     for (const keys::BoundChord& item : found->chords) {
@@ -2960,7 +2889,7 @@ bool Runtime::action_key_matches(std::string_view action, const SDL_KeyboardEven
     const auto scan = static_cast<uint32_t>(key.scancode);
     input.scancode = scan < keys::scancode_limit ? static_cast<uint16_t>(scan) : uint16_t{0};
     input.key_code = static_cast<uint32_t>(key.key);
-    input.modifiers = binding_modifiers(key.mod);
+    input.modifiers = oa::app::physical_modifiers(key.mod);
     return binding_key(
         *found,
         input,
@@ -2980,7 +2909,7 @@ void Runtime::apply_binding_roles(uint32_t& modifiers, ModifierUse use) const {
         keys::HeldKeys keys_held;
         keys_held.down = key_is_down;
         const bool active = key_bindings_state_->resolver.dispatcher().role_active(
-            action, binding_modifiers(static_cast<SDL_Keymod>(modifiers)), keys_held
+            action, oa::app::physical_modifiers(static_cast<SDL_Keymod>(modifiers)), keys_held
         );
         const auto family_bits = static_cast<uint32_t>(family);
         if (active) {

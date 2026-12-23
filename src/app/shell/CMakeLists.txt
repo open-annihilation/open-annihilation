@@ -347,6 +347,16 @@ if(OA_BUILD_PLATFORM)
   target_compile_definitions(oa-app-shell-screen PRIVATE
     "OA_TOUCH_FIRST=$<BOOL:${OA_TOUCH_FIRST}>")
 
+  # The one SDL window both games open, poll, present and close.
+  add_library(oa-app-shell-game-window src/game_window.cpp)
+  add_library(oa::app::shell_game_window ALIAS oa-app-shell-game-window)
+  target_include_directories(oa-app-shell-game-window PUBLIC include)
+  target_compile_features(oa-app-shell-game-window PUBLIC cxx_std_20)
+  target_link_libraries(oa-app-shell-game-window PUBLIC oa-app-automation-input oa-ui-key-bindings
+    oa-app-shell-screen oa-app-shell-render-host oa-app-shell-window-surface oa-ui-kit
+    oa-platform-screen-reader SDL3::SDL3
+    PRIVATE oa-app-shell-window-icon oa-options)
+
   # The two records the OA layer reaches everything outside itself through
   # (game_surface.hpp, engine_services.hpp), with the shell's parts the layer
   # draws with: the window's surface, the tiled textures and the icons. The
@@ -396,8 +406,8 @@ if(OA_BUILD_PLATFORM)
 
   list(APPEND oa_app_shell_parts oa-app-shell-input oa-app-shell-folder-open oa-app-shell-web-link
     oa-app-shell-capture oa-app-shell-render-host oa-app-shell-card-picture oa-app-shell-window-surface oa-app-shell-screen
-    oa-app-shell-game-surface oa-app-shell-hardware-cursor oa-app-shell-settings-sink
-    oa-app-shell-settings-services)
+    oa-app-shell-game-window oa-app-shell-game-surface oa-app-shell-hardware-cursor
+    oa-app-shell-settings-sink oa-app-shell-settings-services)
 endif()
 
 add_library(oa-app-shell INTERFACE)
@@ -604,6 +614,24 @@ if(BUILD_TESTING)
       oa-platform-preferences oa-test-support SDL3::SDL3 oa-options)
     add_test(NAME app-window-start COMMAND oa-app-window-start-test)
     set_tests_properties(app-window-start PROPERTIES TIMEOUT 60
+      ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
+
+    # One key, one text, left, middle, right, one wheel, one finger and one pad
+    # through SDL_PushEvent and poll; a fractional wheel; a touch-mouse event;
+    # both points from place_points; one key and one click the same through
+    # input_from_script and through poll. Dummy video and audio, as app-full-screen.
+    add_executable(oa-app-game-window-test tests/game_window_test.cpp)
+    target_link_libraries(oa-app-game-window-test PRIVATE oa-app-shell-game-window
+      oa-test-support SDL3::SDL3 oa-options)
+    if(CMAKE_CXX_LINK_GROUP_USING_RESCAN_SUPPORTED OR CMAKE_LINK_GROUP_USING_RESCAN_SUPPORTED)
+      target_link_libraries(oa-app-game-window-test PRIVATE
+        "$<LINK_GROUP:RESCAN,oa-app-shell-render-host,oa-app-render-pattern>")
+    else()
+      target_link_libraries(oa-app-game-window-test PRIVATE
+        "$<LINK_LIBRARY:WHOLE_ARCHIVE,oa-app-shell-render-host,oa-app-render-pattern>")
+    endif()
+    add_test(NAME app-game-window COMMAND oa-app-game-window-test)
+    set_tests_properties(app-game-window PROPERTIES TIMEOUT 60
       ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
 
     # Window-size textures beyond the renderer's texture limit, as tiles with

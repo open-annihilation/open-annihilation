@@ -15,6 +15,7 @@
 #include "oa/app/shell/battle_camera_state.hpp"
 #include "oa/app/shell/middle_pan.hpp"
 #include "oa/app/shell/full_screen.hpp"
+#include "oa/app/shell/game_window.hpp"
 #include "oa/app/shell/hardware_cursor.hpp"
 #include "sticky_edge.hpp"
 #include "match_model_draws.hpp"
@@ -328,38 +329,6 @@ enum class ScreenInputKind : uint8_t;
 /// @return the palette file's bytes
 PaletteBytes load_active_palette(const AssetStore& assets);
 
-/// Reports whether the game's window is created hidden so the screen reader
-/// can attach before it first shows: under `on`, or under `auto` while the
-/// system says a screen reader is running. A player with no reader gets the
-/// window exactly as before.
-///
-/// @param mode the preference
-/// @return true when the window is to be created hidden
-[[nodiscard]] bool screen_reader_hides_window(oa::platform::screen_reader::Preference mode);
-
-/// Window flags so the screen reader can attach before the window is shown.
-///
-/// On Windows, when `hide_until_attached` is set, the window is created
-/// hidden, and `attach_screen_reader_and_show` attaches and shows it at
-/// once. Other platforms return `flags`. `game_window_flags` itself is
-/// unchanged.
-///
-/// @param flags the flags the window would have been created with
-/// @param hide_until_attached what `screen_reader_hides_window` says
-/// @return the flags to create the window with
-[[nodiscard]] SDL_WindowFlags
-screen_reader_window_flags(SDL_WindowFlags flags, bool hide_until_attached);
-
-/// Attaches the screen reader to a window created hidden for it and shows the
-/// window straight away, before the movies and the loading, so it shows when
-/// it always has. A window that is not hidden is left as it is.
-///
-/// @param window the game's window
-/// @param mode the preference
-void attach_screen_reader_and_show(
-    SDL_Window* window, oa::platform::screen_reader::Preference mode
-);
-
 struct MatchConsole;
 class PhotoWriter;
 struct MatchModels;
@@ -413,18 +382,22 @@ struct NamedBackgrounds {
 };
 
 struct SdlObjects {
+    GameWindow* game = nullptr;
+    std::unique_ptr<GameWindow> owned;
     SDL_Window* window = nullptr;
     SDL_Renderer* renderer = nullptr;
     bool borrowed = false;
 
-    /// Destroys the renderer and the window, unless they are borrowed.
+    /// Closes a window this runtime made, unless the window is borrowed.
     void reset() noexcept {
         if (borrowed)
             return;
-        if (renderer != nullptr)
-            SDL_DestroyRenderer(renderer);
-        if (window != nullptr)
-            SDL_DestroyWindow(window);
+        if (owned) {
+            owned->detach_reader();
+            owned->close();
+        }
+        owned.reset();
+        game = nullptr;
         renderer = nullptr;
         window = nullptr;
     }
@@ -636,21 +609,17 @@ class Runtime final : public menu::Host,
     /// @param extension the Total Annihilation hooks (ExtensionList::combined);
     ///        the runtime keeps a copy, and what its context names must outlive
     ///        the runtime
-    /// @param window SDL window to borrow instead of creating one; null for none
-    /// @param renderer SDL renderer of `window` to borrow; null for none
-    /// @param renderer_host what made `renderer` and keeps it (render_host.hpp),
-    ///        to borrow with it; null for none. With a window and a renderer
-    ///        it gives the runtime its renderer state (RenderRun), and the
-    ///        names of the renderer the "+stats" overlay shows
+    /// @param window the game's window to borrow; null for none. A non-null
+    ///        pointer is borrowed: the SDL window, renderer and render run are
+    ///        read off it. A null pointer leaves the runtime without a window.
+    ///        It makes one only when initialize_sdl runs.
     /// @param shell the shell hooks (ExtensionList::shell); the runtime keeps
     ///        a copy. Omitted, no shell hook runs
     Runtime(
         Options options,
         oa::AssetStore& assets,
         const Extension& extension,
-        SDL_Window* window = nullptr,
-        SDL_Renderer* renderer = nullptr,
-        RendererHost* renderer_host = nullptr,
+        GameWindow* window = nullptr,
         const ShellExtension& shell = {}
     );
 
@@ -1738,6 +1707,15 @@ class Runtime final : public menu::Host,
     ///
     /// @param[in,out] running loop flag; cleared when an event ends the loop
     void begin_frame_input(bool& running);
+
+    /// Waits for one SDL event on the game's window. A null or closed window
+    /// returns false and does not read SDL's queue.
+    ///
+    /// @param[out] event the raw event
+    /// @param timeout_ms how long to wait: negative waits, zero polls, positive
+    ///        waits that many milliseconds
+    /// @return true when an event arrived
+    [[nodiscard]] bool poll_game_window(SDL_Event& event, int timeout_ms);
 
     /// Runs one pass of the idle loop up to the point the frame is drawn.
     ///

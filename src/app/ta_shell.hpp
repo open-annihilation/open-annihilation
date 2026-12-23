@@ -29,9 +29,7 @@ class ExtensionList;
 /// @param options the parsed command line; moved into the runtime
 /// @param assets the mounted archives
 /// @param extension the extensions' combined hooks
-/// @param window the window to borrow; null for none
-/// @param renderer the renderer of `window`; null for none
-/// @param renderer_host what made `renderer`; null for none
+/// @param window the game's window to borrow; null for none
 /// @param capture a video capture started before the runtime; null for none
 /// @param full_screen the full-screen switch the window already holds
 /// @param library the Library a previous run left open; null for none
@@ -45,9 +43,7 @@ class ExtensionList;
     Options options,
     oa::AssetStore& assets,
     const Extension& extension,
-    SDL_Window* window,
-    SDL_Renderer* renderer,
-    RendererHost* renderer_host,
+    GameWindow* window,
     std::unique_ptr<VideoCapture> capture,
     const FullScreenSwitch& full_screen,
     std::shared_ptr<const Runtime::LibraryReturn> library,
@@ -72,9 +68,7 @@ class ExtensionList;
 /// @param options the parsed command line
 /// @param assets the mounted archives
 /// @param extension the extensions' combined hooks
-/// @param window the window to borrow; null for none
-/// @param renderer the renderer of `window`; null for none
-/// @param renderer_host what made `renderer`; null for none
+/// @param window the game's window to borrow; null for none
 /// @param full_screen the full-screen switch the window already holds
 /// @param attach_window points the remembered window place at each runtime
 /// @param shell the shell hooks (ExtensionList::shell)
@@ -84,9 +78,7 @@ class ExtensionList;
     Options options,
     oa::AssetStore& assets,
     const Extension& extension,
-    SDL_Window* window,
-    SDL_Renderer* renderer,
-    RendererHost* renderer_host,
+    GameWindow* window,
     const FullScreenSwitch& full_screen,
     bool attach_window,
     const ShellExtension& shell,

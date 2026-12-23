@@ -11,6 +11,7 @@
 #include "device_events.hpp"
 
 #include "oa/app/shell/full_screen.hpp"
+#include "oa/app/shell/game_window.hpp"
 #include "oa/app/shell/hardware_cursor.hpp"
 #include "oa/app/shell/memory_guard.hpp"
 #include "oa/app/shell/render_host.hpp"
@@ -22,7 +23,6 @@
 
 #include <cstdint>
 #include <deque>
-#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -30,6 +30,7 @@
 namespace oa::kingdoms::app {
 
 struct Window::Parts {
+    oa::app::GameWindow game{};
     SDL_Window* window{};
     /// The mode Alt+Enter last asked for and the Screen size full screen uses.
     oa::app::FullScreenSwitch full_screen{};
@@ -51,8 +52,6 @@ struct Window::Parts {
     SDL_InitFlags subsystems{};
     /// True from open() until SDL_Quit() finishes the session this window started.
     bool sdl_started{};
-    /// Pads connected while this menu is open.
-    std::map<SDL_JoystickID, std::unique_ptr<SDL_Gamepad, decltype(&SDL_CloseGamepad)>> pads{};
     bool uploaded{};
     /// The keys, buttons and pointer the pushed events hold.
     oa::app::automation::HeldDevices held{};

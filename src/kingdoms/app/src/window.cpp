@@ -11,6 +11,7 @@
 #include "oa/app/shell/acceleration_status.hpp"
 #include "oa/app/shell/frame_coordinates.hpp"
 #include "oa/app/shell/full_screen.hpp"
+#include "oa/app/shell/game_window.hpp"
 #include "oa/app/shell/render_host.hpp"
 #include "oa/app/shell/render_policy.hpp"
 #include "oa/app/shell/user_folder.hpp"
@@ -130,34 +131,6 @@ void fill_part(
     );
 }
 
-/// Reads back what the renderer drew over the whole window and writes it as
-/// a binary PPM.
-void write_read_back(SDL_Renderer* renderer, const std::filesystem::path& path) {
-    // The whole window, in its own pixels: the logical presentation is set
-    // aside for the read, and the next present sets it again.
-    if (!SDL_SetRenderLogicalPresentation(renderer, 0, 0, SDL_LOGICAL_PRESENTATION_DISABLED))
-        throw std::runtime_error(std::string("SDL logical presentation: ") + SDL_GetError());
-    SDL_Surface* drawn = SDL_RenderReadPixels(renderer, nullptr);
-    if (drawn == nullptr)
-        throw std::runtime_error(std::string("SDL_RenderReadPixels: ") + SDL_GetError());
-    SDL_Surface* words = SDL_ConvertSurface(drawn, SDL_PIXELFORMAT_XRGB8888);
-    SDL_DestroySurface(drawn);
-    if (words == nullptr)
-        throw std::runtime_error(std::string("SDL_ConvertSurface: ") + SDL_GetError());
-    const bool written = words->w > 0 && words->h > 0 &&
-                         oa::present::output::write_ppm_snapshot(
-                             path,
-                             static_cast<const uint8_t*>(words->pixels),
-                             static_cast<std::size_t>(words->pitch),
-                             words->w,
-                             words->h,
-                             oa::present::output::SnapshotFormat::xrgb8888
-                         );
-    SDL_DestroySurface(words);
-    if (!written)
-        throw std::runtime_error("The snapshot could not be written.");
-}
-
 /// The card's frame that fails under --fail-full-3d-check: late enough for
 /// the battle to be in play.
 constexpr uint32_t failing_card_frame = 10;
@@ -217,28 +190,28 @@ void Window::open(
     SDL_WindowFlags flags = oa::app::game_window_flags(start.full_screen, display.native_density);
     if (!display.framed)
         flags |= SDL_WINDOW_BORDERLESS;
-    parts.window =
-        oa::app::create_game_window(title, start.width, start.height, flags, start.x, start.y);
-    if (parts.window == nullptr)
-        throw std::runtime_error(std::string("SDL_CreateWindow: ") + SDL_GetError());
     parts.full_screen = {};
-    oa::app::take_start_screen(parts.window, parts.full_screen, request, start);
-    oa::app::bind_window_place(settings.preferences, settings.remember, oa::app::FirstPlace::held);
-    oa::app::set_window_place_watcher(&oa::app::remember_open_window);
-    oa::app::report_window_size(
-        parts.window,
-        oa::app::reported_desktop_size(report),
-        oa::platform::running_in_steam_game_mode()
-    );
-    // A check asks for a denser display than the dummy driver has.
-    oa::app::apply_asked_pixel_density(parts.window);
-    parts.host.create(parts.window, {}, settings.records);
+    oa::app::OpenRequest open;
+    open.flags = flags;
+    oa::app::PlaceBinding place;
+    place.preferences = settings.preferences;
+    place.remember = settings.remember;
+    place.first = oa::app::FirstPlace::held;
+    place.request = request;
+    place.full_screen = &parts.full_screen;
+    place.desktop = oa::app::reported_desktop_size(report);
+    place.steam_game_mode = oa::platform::running_in_steam_game_mode();
+    open.place = place;
+    open.host = &parts.host;
+    open.records = settings.records;
+    parts.game.open(title, start, open);
+    parts.window = parts.game.window();
     parts.battle_renderer = settings.battle_renderer;
     parts.display = display;
     parts.last_present = 0;
     parts.memory = oa::platform::read_machine_traits().memory;
     parts.guard = policy::make_memory_guard(parts.memory);
-    (void)SDL_SetRenderVSync(parts.host.renderer(), display.sync ? 1 : 0);
+    (void)parts.game.set_vsync(display.sync);
     // The game draws the pointer's cursor into its frame.
     if (!SDL_HideCursor())
         throw std::runtime_error(std::string("SDL_HideCursor: ") + SDL_GetError());
@@ -249,7 +222,7 @@ void Window::configure(const oa::ui::settings::MenuDisplay& display) {
     if (parts.display.framed != display.framed)
         (void)SDL_SetWindowBordered(parts.window, display.framed);
     if (parts.display.sync != display.sync)
-        (void)SDL_SetRenderVSync(parts.host.renderer(), display.sync ? 1 : 0);
+        (void)parts.game.set_vsync(display.sync);
     parts.display = display;
 }
 
@@ -447,10 +420,7 @@ void Window::read_menu(const oa::ui::kit::DisplayList& buttons, int focus) {
     SDL_Window* window = parts_->window;
     if (!reader::announcements_open())
         return;
-    if (reader::attached_to(window))
-        reader::refresh_window(window);
-    else if (!reader::attach_skipped(window))
-        reader::note_attach_finished(window, reader::attach(window));
+    parts_->game.ensure_reader();
     const auto index = static_cast<std::size_t>(focus);
     if (reader::speech_where_bridge_cannot()) {
         if (index < buttons.controls.size()) {
@@ -527,12 +497,7 @@ void Window::read_menu(const oa::ui::kit::DisplayList& buttons, int focus) {
 }
 
 void Window::accept_text(bool on) {
-    if (on == SDL_TextInputActive(parts_->window))
-        return;
-    if (on)
-        (void)SDL_StartTextInput(parts_->window);
-    else
-        (void)SDL_StopTextInput(parts_->window);
+    parts_->game.text_input(on);
 }
 
 void Window::Parts::drop_textures() noexcept {
@@ -549,7 +514,7 @@ void Window::Parts::remake() {
     // makes them again and fills them.
     drop_textures();
     host.service();
-    (void)SDL_SetRenderVSync(host.renderer(), display.sync ? 1 : 0);
+    (void)game.set_vsync(display.sync);
     pixelart.reset();
 }
 
@@ -690,7 +655,7 @@ void Window::present(
         parts.uploaded = true;
     }
 
-    if (!oa::app::set_frame_presentation(renderer, parts.display.scaling, width, height))
+    if (!parts.game.set_presented_frame(parts.display.scaling, width, height))
         oa::app::throw_present_error("SDL logical presentation");
     // The filter is found from the presentation's scale before the frame
     // begins: the first look at the pixel-art mode draws into a target of
@@ -705,13 +670,12 @@ void Window::present(
             policy::frame_filter(parts.display.scaling, nullptr, pixelart, scale)
         );
     }
-    // The bars beside the frame are black.
-    if (!SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255) || !SDL_RenderClear(renderer))
-        oa::app::throw_present_error("SDL render");
-    if (on_card)
+    if (on_card) {
+        parts.game.draw_presented_frame(parts.texture, scale_mode, nullptr, false);
         parts.draw_over_card(frame, *battle, scale_mode);
-    else
-        oa::app::draw_frame(renderer, parts.texture, scale_mode);
+    } else {
+        parts.game.draw_presented_frame(parts.texture, scale_mode, nullptr, true);
+    }
     if (dialog != nullptr) {
         // The dialog's pixels are the window's: the frame's presentation is
         // set aside for it, then restored for the events that follow.
@@ -721,8 +685,20 @@ void Window::present(
         if (!oa::app::set_frame_presentation(renderer, parts.display.scaling, width, height))
             oa::app::throw_present_error("SDL logical presentation");
     }
-    if (snapshot != nullptr)
-        write_read_back(renderer, *snapshot);
+    if (snapshot != nullptr) {
+        const auto words = parts.game.read_back();
+        const bool written = words->w > 0 && words->h > 0 &&
+                             oa::present::output::write_ppm_snapshot(
+                                 *snapshot,
+                                 static_cast<const uint8_t*>(words->pixels),
+                                 static_cast<std::size_t>(words->pitch),
+                                 words->w,
+                                 words->h,
+                                 oa::present::output::SnapshotFormat::xrgb8888
+                             );
+        if (!written)
+            throw std::runtime_error("The snapshot could not be written.");
+    }
     // Input can wake the event wait early. Count the work and the time
     // already spent waiting toward the interval between frames.
     const auto now = SDL_GetTicksNS();
@@ -758,22 +734,21 @@ void Window::show_folder(
 void Window::close() noexcept {
     Parts& parts = *parts_;
     parts.drop_textures();
-    parts.pads.clear();
+    // The window is there even when its renderer could not be made.
+    if (SDL_Window* const window = parts.game.window(); window != nullptr) {
+        oa::app::remember_open_window(window);
+        oa::app::set_window_place_watcher(nullptr);
+        oa::app::release_pointer(window);
+    }
     // A run that ends here leaves no trial behind for the next start.
     if (parts.host.renderer() != nullptr)
         parts.host.finish_records();
     parts.host.close();
-    if (parts.window != nullptr) {
-        oa::app::remember_open_window(parts.window);
-        oa::app::set_window_place_watcher(nullptr);
-        oa::app::release_pointer(parts.window);
-        if (reader::attached_to(parts.window))
-            reader::detach();
-        // SDL restores its default cursor when the active cursor is freed.
-        parts.cursors.clear();
-        SDL_DestroyWindow(parts.window);
-        parts.window = nullptr;
-    }
+    parts.game.detach_reader();
+    // SDL restores its default cursor when the active cursor is freed.
+    parts.cursors.clear();
+    parts.game.close();
+    parts.window = nullptr;
     // A switch may leave another owner of SDL's subsystems (for instance
     // audio while the runtime still tears down). Release our references and
     // finish SDL once nothing is left initialised.

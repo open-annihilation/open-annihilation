@@ -181,7 +181,7 @@ void Runtime::pump_loading_screen() {
     // stops the load as the window's close button does; the run then ends.
     if (quit_requested_)
         throw std::runtime_error("loading cancelled");
-    while (SDL_PollEvent(&event)) {
+    while (poll_game_window(event, 0)) {
         if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED)
             throw std::runtime_error("loading cancelled");
         // A reset or lost device during the load is handled as in the

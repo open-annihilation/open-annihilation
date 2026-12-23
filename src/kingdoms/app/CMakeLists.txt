@@ -114,7 +114,7 @@ if(OA_BUILD_PLATFORM)
     oa-present-card-scene oa-app-card-executor oa-base-float-precision
     oa-app-shell-render-host oa-app-shell-card-picture oa-ui-engine-settings oa-app-shell-folder-open oa-app-shell-web-link oa-app-shell-user-folder
     oa-platform-display-modes-sdl oa-platform-render-probe oa-app-automation-device-events oa-platform-screen-reader
-    oa-app-shell-window-surface oa-app-shell-screen oa-app-shell-acceleration oa-ui-paint oa-ui-kit
+    oa-app-shell-window-surface oa-app-shell-screen oa-app-shell-game-window oa-app-shell-acceleration oa-ui-paint oa-ui-kit
     oa-app-shell-hardware-cursor SDL3::SDL3)
 endif()
 target_compile_features(oa-kingdoms-app PUBLIC cxx_std_20)

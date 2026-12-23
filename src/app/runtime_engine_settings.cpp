@@ -1794,7 +1794,7 @@ void Runtime::apply_vertical_sync() {
     // the renderer is never asked.
     if (wanted == vertical_sync_in_effect_)
         return;
-    if (!SDL_SetRenderVSync(sdl_.renderer, wanted ? 1 : 0)) {
+    if (sdl_.game == nullptr || !sdl_.game->set_vsync(wanted)) {
         std::cerr << "open-annihilation: the renderer does not wait for the display: "
                   << SDL_GetError() << '\n';
         if (wanted)

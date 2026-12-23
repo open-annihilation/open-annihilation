@@ -499,7 +499,8 @@ void PadAccess::open_pad(Runtime& runtime, SDL_JoystickID id) {
     // machine has, such as a simulator's own, stays out of it.
     if (free == state.pads.end() || (state.virtual_pads_only && !SDL_IsJoystickVirtual(id)))
         return;
-    SDL_Gamepad* gamepad = SDL_OpenGamepad(id);
+    SDL_Gamepad* gamepad =
+        runtime.sdl_.game != nullptr ? runtime.sdl_.game->open_pad(id) : SDL_OpenGamepad(id);
     if (gamepad == nullptr) {
         std::cerr << "warning: a gamepad did not open: " << SDL_GetError() << '\n';
         return;
@@ -536,8 +537,12 @@ void PadAccess::close_pad(Runtime& runtime, SDL_JoystickID id) {
     auto* pad = open_pad_of(state.pads, id);
     if (pad == nullptr)
         return;
-    if (pad->gamepad != nullptr)
-        SDL_CloseGamepad(pad->gamepad);
+    if (pad->gamepad != nullptr) {
+        if (runtime.sdl_.game != nullptr)
+            runtime.sdl_.game->close_pad(id);
+        else
+            SDL_CloseGamepad(pad->gamepad);
+    }
     *pad = OpenPad{};
     // A pad that goes away lets go of what it held; another open pad is
     // in use from its next input.
