@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/sim/ground_orders/orders.hpp"
+#include "oa/sim/ai_shared/route_points.hpp"
 #include "oa/sim/ground_orders/steering_target.hpp"
 #include "oa/core/unit.h"
 #include "oa/sim/air_flight_shared/steering.hpp"
@@ -14,13 +15,14 @@
 
 namespace oa::sim::ground_orders {
 namespace {
+namespace route = ai_shared::route_points;
 namespace flight = oa::sim::air_flight_shared;
 constexpr uint8_t route_bit = route_present_flag, search_pending = search_pending_flag,
                   route_changed = route_changed_flag;
 constexpr uint8_t retry_order = 0x80, announce_command = order_announce_flag;
 constexpr uint32_t aircraft_type = 0x800, armed_wait_event = 0x10000, timer_event = 1;
 constexpr uint32_t attack_mode_mask = 0x300000, attack_mode_seek = 0x200000;
-constexpr uint32_t half_cell = 0x80000, point_reached_squared = 26, search_restart_delay = 10;
+constexpr uint32_t half_cell = 0x80000, search_restart_delay = 10;
 constexpr Fixed one_world_unit = 65536, lookahead_limit = 80 * one_world_unit;
 
 Fixed bits(uint32_t v) noexcept {
@@ -159,30 +161,27 @@ void restart_search(Navigation& navigation, uint32_t tick) noexcept {
 
 bool accept_path(UnitView u, std::span<const RoutePoint> points) {
     auto& n = u.navigation;
-    const bool failed = points.empty() && n.goal && !goal_contains_unit(*n.goal, u.geometry);
-    if (points.empty()) {
-        if (failed)
-            signal(n.goal, path_failed_event);
-        n.flags &= uint8_t(~route_bit);
-    } else {
-        n.count = static_cast<uint32_t>(std::min(points.size(), n.points.size()));
-        std::copy_n(points.begin(), n.count, n.points.begin());
-        n.flags |= route_bit;
-    }
-    n.flags = uint8_t((n.flags & ~search_pending) | route_changed);
-    return failed;
+    return route::store(
+        n,
+        points.size(),
+        n.points.size(),
+        [&](int32_t i) {
+            const auto index = static_cast<std::size_t>(i);
+            n.points[index] = points[index];
+        },
+        [&] { return n.goal && !goal_contains_unit(*n.goal, u.geometry); },
+        path_failed_event,
+        [&](uint32_t event) { signal(n.goal, event); },
+        [&] { n.flags &= uint8_t(~search_pending); }
+    );
 }
 
 void advance_path(Navigation& n, uint32_t count) {
-    if (!count_fits(n) || count > n.count)
+    if (!count_fits(n))
         return;
-    if (count) {
-        std::move(n.points.begin() + count, n.points.begin() + n.count, n.points.begin());
-        n.count -= count;
-        if (n.count < 2)
-            n.flags &= uint8_t(~route_bit);
-        n.flags |= route_changed;
-    }
+    route::drop(
+        n, n.count, count, [&](uint32_t from, uint32_t to) { n.points[to] = n.points[from]; }, [] {}
+    );
 }
 
 void tick_navigation(UnitView u, uint32_t tick, Host& host) {
@@ -193,34 +192,17 @@ void tick_navigation(UnitView u, uint32_t tick, Host& host) {
         signal(n.goal, arrived_event);
         install_goal(u, nullptr, tick, host);
     }
-    if (n.count > 1) {
-        const auto dx = sub(integer(u.geometry.position[0]), n.points[1][0]),
-                   dz = sub(integer(u.geometry.position[2]), n.points[1][1]);
-        if (add(mul(dx, dx), mul(dz, dz)) < Fixed(point_reached_squared))
-            advance_path(n, 1);
-    }
+    if (n.count > 1 && route::reached(u.geometry.position[0], u.geometry.position[2], n.points[1]))
+        advance_path(n, 1);
     if (n.goal && ((u.movement.flags & sim::unit_movement::collision_blocked) != 0 || n.count < 2))
         n.flags |= search_pending;
 }
 
 bool search_ready(Navigation& navigation, uint32_t tick) noexcept {
-    if ((navigation.flags & search_pending_flag) == 0)
-        return false;
-    if (tick < navigation.last_search_tick + search_retry_ticks)
+    if (!route::ready(navigation.flags, navigation.last_search_tick, tick, search_retry_ticks))
         return false;
     navigation.last_search_tick = tick;
     return true;
-}
-
-std::array<Point, 3> steering_points(const Navigation& n) noexcept {
-    std::array<Point, 3> out{};
-    if (n.count == 0 || !count_fits(n))
-        return out;
-    for (std::size_t i = 0; i < out.size(); ++i) {
-        const auto& p = n.points[std::min(i, std::size_t(n.count - 1))];
-        out[i] = {Fixed(p[0]) * one_world_unit, 0, Fixed(p[1]) * one_world_unit};
-    }
-    return out;
 }
 
 void snap_to_footprint_centre(

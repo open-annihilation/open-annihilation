@@ -4,6 +4,7 @@
 // Waypoint paths, the short remote path, and the flying navigator.
 
 #include "oa/kingdoms/sim/movement/path_nav.hpp"
+#include "oa/sim/ai_shared/route_points.hpp"
 
 #include "oa/base/game_math.hpp"
 #include "oa/kingdoms/sim/movement/class_motion.hpp"
@@ -16,10 +17,7 @@ namespace oa::kingdoms::sim::movement {
 
 namespace {
 
-/// High half of a 16.16 position, widened as a signed word.
-[[nodiscard]] int32_t high_half(int32_t position) noexcept {
-    return static_cast<int16_t>(static_cast<uint32_t>(position) >> 16);
-}
+namespace route = oa::sim::ai_shared::route_points;
 
 /// True when the definition is a floater in water deeper than the limit.
 [[nodiscard]] bool floater_wait(const KingdomsUnitDef& def) noexcept {
@@ -52,13 +50,6 @@ namespace {
     const uint32_t span = first + extra + second;
     const uint32_t deadline = span * speed + stamp;
     return game.sim_tick < deadline;
-}
-
-/// Writes one expanded point from `point` at `out`.
-void write_point(int32_t* out, const PathWaypoint& point) noexcept {
-    out[0] = static_cast<int32_t>(point.x) << path_waypoint_shift;
-    out[1] = path_expand_height;
-    out[2] = static_cast<int32_t>(point.z) << path_waypoint_shift;
 }
 
 /// The unit a slot names, or null when the slot is empty or past the window.
@@ -182,30 +173,23 @@ void path_store_waypoints(
     if (count < path_arg_clear) {
         not_implemented("path_store_waypoints");
     }
-    if (count == path_arg_clear) {
-        if (nav.goal != static_cast<oa_ref32>(path_arg_clear)) {
-            if (hooks.goal_accepts == nullptr) {
+    route::store(
+        nav,
+        static_cast<std::size_t>(count),
+        path_waypoint_cap,
+        [&](int32_t i) { put_pair(nav, i, points[static_cast<std::size_t>(i)]); },
+        [&] {
+            if (!nav.goal)
+                return false;
+            if (!hooks.goal_accepts)
                 not_implemented("goal_accepts");
-            }
-            const KingdomsUnit* seen = unit_from_window(units, nav.unit);
-            const int32_t accepted = hooks.goal_accepts(hooks.context, nav.goal, seen);
-            if (accepted == path_arg_clear) {
-                or_child(navigator_hooks, nav.goal, path_child_reject);
-            }
-        }
-        nav.flags = static_cast<uint8_t>(nav.flags & path_mark_clear_stored);
-    } else {
-        if (count >= path_waypoint_cap) {
-            count = path_waypoint_cap;
-        }
-        nav.point_count = count;
-        for (int32_t index = 0; index < count; ++index) {
-            put_pair(nav, index, points[static_cast<std::size_t>(index)]);
-        }
-        nav.flags = static_cast<uint8_t>(nav.flags | path_mark_stored);
-    }
-    path_note_path_active(nav, path_note_release, seat, counts, units);
-    nav.flags = static_cast<uint8_t>(nav.flags | path_mark_changed);
+            return hooks.goal_accepts(hooks.context, nav.goal, unit_from_window(units, nav.unit)) ==
+                   path_arg_clear;
+        },
+        path_child_reject,
+        [&](uint32_t event) { or_child(navigator_hooks, nav.goal, event); },
+        [&] { path_note_path_active(nav, path_note_release, seat, counts, units); }
+    );
     if (nav.unit != static_cast<oa_ref32>(path_arg_clear) && motion != nullptr) {
         motion->due = path_hold_clear;
     }
@@ -266,36 +250,23 @@ void path_toggle_nav_bit(Navigator& nav, int32_t held) {
 }
 
 void path_drop_waypoint_prefix(Navigator& nav, int32_t drop) {
-    if (drop == path_arg_clear) {
-        return;
-    }
-    if (drop > nav.point_count) {
-        not_implemented("path_drop_waypoint_prefix");
-    }
-    for (int32_t index = drop; index < nav.point_count; ++index) {
-        put_pair(nav, index - drop, pair_at(nav, index));
-    }
-    nav.point_count -= drop;
-    if (nav.point_count < path_keep_stored) {
-        nav.flags = static_cast<uint8_t>(nav.flags & path_mark_clear_stored);
-    }
-    nav.flags = static_cast<uint8_t>(nav.flags | path_mark_changed);
+    route::drop(
+        nav,
+        nav.point_count,
+        drop,
+        [&](int32_t from, int32_t to) { put_pair(nav, to, pair_at(nav, from)); },
+        [] { not_implemented("path_drop_waypoint_prefix"); }
+    );
 }
 
 void path_expand_waypoints(const Navigator& nav, int32_t* out, int32_t request) {
-    if (request > path_expand_stop && nav.point_count <= path_arg_clear) {
-        not_implemented("path_expand_waypoints");
-    }
-    if (request <= path_expand_stop) {
-        return;
-    }
-    for (int32_t index = 0; index < request; ++index) {
-        int32_t source = index;
-        if (index >= nav.point_count) {
-            source = nav.point_count - path_index_back;
-        }
-        write_point(out + static_cast<std::size_t>(index) * 3, pair_at(nav, source));
-    }
+    route::expand(
+        nav.point_count,
+        request,
+        [&](int32_t i) { return pair_at(nav, i); },
+        [&](std::size_t i) { return out + i * 3; },
+        [] { not_implemented("path_expand_waypoints"); }
+    );
 }
 
 namespace {
@@ -354,7 +325,7 @@ void clear_rest_heading(Motion& motion, LocalNavigator path) noexcept {
 
 Navigator* path_claim_search(Navigator& nav, uint32_t tick) noexcept {
     constexpr uint32_t search_wait = 15;
-    if (!(nav.flags & path_mark_counted) || tick < nav.stamp + search_wait)
+    if (!route::ready(nav.flags, nav.stamp, tick, search_wait))
         return nullptr;
     nav.stamp = tick;
     return &nav;
@@ -402,12 +373,7 @@ void path_poll_path_goal(
     constexpr auto missing_unit = "path_poll_path_goal: missing navigator unit";
     if (nav.point_count >= path_keep_stored) {
         const KingdomsUnit& unit = require_navigator_unit(units, nav.unit, missing_unit);
-        const PathWaypoint arrived = pair_at(nav, path_arrive_index);
-        const int32_t dx = high_half(unit.pos_x) - static_cast<int32_t>(arrived.x);
-        const int32_t dz = high_half(unit.pos_z) - static_cast<int32_t>(arrived.z);
-        const uint32_t sum = static_cast<uint32_t>(dx) * static_cast<uint32_t>(dx) +
-                             static_cast<uint32_t>(dz) * static_cast<uint32_t>(dz);
-        if (static_cast<int32_t>(sum) <= path_arrive_limit) {
+        if (route::reached(unit.pos_x, unit.pos_z, pair_at(nav, path_arrive_index))) {
             path_drop_waypoint_prefix(nav, path_arrive_drop);
         }
     }
@@ -544,10 +510,7 @@ uint32_t path_remote_ready(const RemotePath& nav) noexcept {
 void path_step_remote(RemotePath& nav, const KingdomsUnit& unit) {
     if (!path_remote_ready(nav))
         return;
-    const auto dx = static_cast<uint32_t>(high_half(unit.pos_x) - nav.points[1].x);
-    const auto dz = static_cast<uint32_t>(high_half(unit.pos_z) - nav.points[1].z);
-    constexpr int32_t radius_squared = 25;
-    if (static_cast<int32_t>(dx * dx + dz * dz) <= radius_squared)
+    if (route::reached(unit.pos_x, unit.pos_z, nav.points[1]))
         path_drop_remote_prefix(nav, 1);
 }
 
@@ -559,36 +522,28 @@ void path_expand_remote_points(const RemotePath& nav, int32_t* out, int32_t requ
     if (nav.count > path_remote_points) {
         not_implemented("path_expand_remote_points");
     }
-    if (request > path_expand_stop && nav.count <= path_arg_clear) {
-        not_implemented("path_expand_remote_points");
-    }
-    if (request <= path_expand_stop) {
-        return;
-    }
-    for (int32_t index = 0; index < request; ++index) {
-        int32_t source = index;
-        if (index >= nav.count) {
-            source = nav.count - path_index_back;
-        }
-        write_point(out + static_cast<std::size_t>(index) * 3, remote_at(nav, source));
-    }
+    route::expand(
+        nav.count,
+        request,
+        [&](int32_t i) { return remote_at(nav, i); },
+        [&](std::size_t i) { return out + i * 3; },
+        [] { not_implemented("path_expand_remote_points"); }
+    );
 }
 
 void path_drop_remote_prefix(RemotePath& nav, int32_t drop) {
     if (nav.count > path_remote_points) {
         not_implemented("path_drop_remote_prefix");
     }
-    if (drop == path_arg_clear) {
-        return;
-    }
-    if (drop > nav.count) {
-        not_implemented("path_drop_remote_prefix");
-    }
-    for (int32_t index = drop; index < nav.count; ++index) {
-        nav.points[static_cast<std::size_t>(index - drop)] =
-            nav.points[static_cast<std::size_t>(index)];
-    }
-    nav.count -= drop;
+    route::drop(
+        nav,
+        nav.count,
+        drop,
+        [&](int32_t from, int32_t to) {
+            nav.points[static_cast<std::size_t>(to)] = nav.points[static_cast<std::size_t>(from)];
+        },
+        [] { not_implemented("path_drop_remote_prefix"); }
+    );
 }
 
 void path_clear_dword(int32_t& slot) {

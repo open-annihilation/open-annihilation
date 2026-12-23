@@ -92,3 +92,7 @@ can be smaller than the number of allocated slots.
 margins and bounded draws. The per-type reset shares the same weights and
 unlocked defaults. The caller determines whether a definition is a builder
 and supplies a second count table when the game tracks finished units too.
+
+`ai_shared/route_points.hpp` stores and advances ground routes, expands
+steering points and checks the search delay. Each game supplies its point
+storage, failure event, search accounting and response to invalid requests.
