@@ -65,6 +65,17 @@ The first ceilings, of 19 December 2026, were 129,760 and 122,760 KiB. By 23 Dec
 
 These are regression ceilings, far under the 256 MiB a Kingdoms battle may use on the period Windows XP machine; before the feature pictures were decoded on first use and the menu's clips and pictures were released, the chapter peaked at about 240,000 KiB and the skirmish at about 145,000 KiB on the same build.
 
+## Eight seats at the highest unit limit
+
+`native-kingdoms-unit-limit` plays eight seats of 1,500 units for 2,000 ticks from the battle room. On Linux 64-bit builds without the sanitizers it fails when the game's private memory passes 121,568 KiB: the highest of 96 runs, 32 on each of three farm machines on 24 December 2026, plus 4 MiB. It also fails when the resident memory passes 256 MiB.
+
+| Memory | Lowest run | Highest run |
+|---|---:|---:|
+| Private | 117,188 KiB | 117,472 KiB |
+| Resident, with the mapped pages of the program and its libraries | 142,272 KiB | 144,600 KiB |
+
+Private memory repeats to 8 KiB on one machine and stays at its highest from the battle's start to the end of the run, so reading it every 10 ms does not miss it. Resident memory moves by about 2 MiB between runs of one build on one machine. Its earlier ceiling of 144,024 KiB came to lie inside that range as the program grew: from 22 to 24 December the median run gained about 2,500 KiB of private memory and about 5,600 KiB of mapped pages on one machine.
+
 ## Platform targets
 
 The entries below are the table of machines. The frame goal is 30 frames per second. The castle check above is the Linux x86-64 run, with the terrain budget of a 256 MiB machine. A Raspberry Pi 4 run and an oldest-iPad run of that check are still owed. The Windows XP run is the same check in the period virtual machine (one core without SSE2, 256 MB); Kingdoms' battle peak ceiling there is the machine's 256 MiB, while Total Annihilation keeps its own Windows XP target. That case needs a Windows x86 engine package, which the farm does not build, so that run is still owed too.

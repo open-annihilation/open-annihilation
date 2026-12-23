@@ -9,8 +9,10 @@ Usage: check_native_unit_limit.py DIGEST CEILING_KIB GAME [ARGUMENT...]
 The run starts at the main menu, opens Play the Machine, drags the Units slider
 to its right end, fills the eight seats, picks a map with eight starts and
 presses Play. The match must have the slider's limit, and its trace must have the
-given SHA-256. CEILING_KIB is the most resident memory the run may reach; zero
-does not measure it.
+given SHA-256. CEILING_KIB is the most private memory the run may hold; zero does
+not measure it. The resident memory, which also counts the mapped pages of the
+program and moves with what else the machine runs, is held to the smallest
+machine's whole memory only.
 """
 
 import hashlib
@@ -23,6 +25,7 @@ from battle_steps import click, measured_run
 SEATS = 8
 LIMIT = 1500
 TICKS = 2000
+SMALLEST_MACHINE = 256 * 1024  # KiB
 SLIDER = 224
 THUMB = 443  # At 150 units of 1500.
 
@@ -46,17 +49,19 @@ def main(arguments):
     with tempfile.TemporaryDirectory() as folder:
         home = Path(folder)
         trace = home / "match.oat"
-        report, peak = measured_run(
+        report, resident, private = measured_run(
             [*command, "--match-ticks", str(TICKS), "--seed", "7", "--trace-digest", trace], "The match", home,
             {"steps": events}, len(played), "Terrain: Angvir's Maze, ", f"Players: {SEATS}\n",
             f"Unit pool: {LIMIT * 10 + 1} slots, {LIMIT} per seat, one spare\n",
             f"slots {LIMIT * (SEATS - 1) + 1}-{LIMIT * SEATS}:", f"Skirmish battle at tick {TICKS + 1},")
         actual = hashlib.sha256(trace.read_bytes()).hexdigest()
     print(f"{SEATS} seats of {LIMIT} units, {TICKS} ticks: trace {actual}, "
-          f"peak {peak} KiB of {ceiling}")
+          f"private memory {private} KiB of {ceiling}, resident {resident} KiB of {SMALLEST_MACHINE}")
     if actual != digest:
         sys.exit(f"The trace is {actual}, not {digest}\n{report}")
-    if ceiling and peak > ceiling:
+    if ceiling and not private:
+        sys.exit("The match's private memory was not measured")
+    if ceiling and (private > ceiling or resident > SMALLEST_MACHINE):
         sys.exit("The match went over its memory ceiling")
 
 

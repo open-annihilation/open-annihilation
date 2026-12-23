@@ -1551,11 +1551,12 @@ Ticks run: 3000 of 3000.
     if(TEST native-kingdoms-battle-room)
       set_tests_properties(native-kingdoms-battle-room PROPERTIES TIMEOUT 600)
     endif()
-    # Eight seats of 1500 units, from the room. The memory ceiling is the peak measured on
-    # a 64-bit Linux build plus 8 MiB (KiB), under the 256 MiB of the smallest machine.
+    # Eight seats of 1500 units, from the room. The ceiling is on private memory, which
+    # repeats to 8 KiB on a machine: the most measured on a 64-bit Linux build plus 4 MiB
+    # (KiB). Resident memory also counts mapped program pages, which move by 2 MiB.
     set(oa_unit_limit_ceiling 0)
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND NOT OA_SANITIZERS)
-      set(oa_unit_limit_ceiling 144024)
+      set(oa_unit_limit_ceiling 121568)
     endif()
     oa_add_kingdoms_native_check(native-kingdoms-unit-limit ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_unit_limit.py"

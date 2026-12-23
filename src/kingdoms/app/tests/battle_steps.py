@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "tools"))
 import native_offline
@@ -112,10 +113,23 @@ def ppm_pixel(data, x, y):
     return tuple(body[index:index + 3])
 
 
+def private_memory(pid):
+    """The memory a running process holds for itself alone, in KiB; zero where Linux does not tell."""
+    try:
+        status = Path(f"/proc/{pid}/status").read_text(encoding="utf-8")
+    except OSError:
+        return 0
+    return sum(int(size) for size in re.findall(r"^(?:RssAnon|VmSwap):\s+(\d+) kB$", status, re.MULTILINE))
+
+
 def measured_run(command, name, home, script, frames, *facts):
     """Play a script to its end with `home` as the player's folder.
 
-    Returns the report and the most resident memory the game held, in KiB.
+    Returns the report, the most resident memory the game held and the most
+    private memory it was seen to hold, in KiB. The first counts the mapped
+    pages of the program and its libraries too, and how many of those are
+    resident depends on what else the machine runs. The second does not, and is
+    zero where the system does not tell.
     """
     inputs = home / "events.json"
     inputs.write_text(json.dumps(script), encoding="utf-8")
@@ -126,7 +140,11 @@ def measured_run(command, name, home, script, frames, *facts):
             [*command, "--preferences-file", profile, "--frames", str(frames), "--input-events", inputs],
             env=dict(os.environ, HOME=os.fspath(home), SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy"),
             stdout=report_file, stderr=error_file)
-        _, status, usage = os.wait4(child.pid, 0)
+        private, ended = 0, 0
+        while not ended:
+            private = max(private, private_memory(child.pid))
+            time.sleep(0.01)
+            ended, status, usage = os.wait4(child.pid, os.WNOHANG)
     child.returncode = os.waitstatus_to_exitcode(status)
     report = output.read_bytes().decode("cp1252", errors="replace")
     if child.returncode:
@@ -134,7 +152,7 @@ def measured_run(command, name, home, script, frames, *facts):
     for fact in facts:
         if fact not in report:
             sys.exit(f"{name} missing {fact!r}\n{report}")
-    return report, usage.ru_maxrss
+    return report, usage.ru_maxrss, private
 
 
 def check(command, name, steps, digest, *facts, moves=(), display=None, turned=False, snapshot=False,
