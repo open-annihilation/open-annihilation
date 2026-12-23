@@ -30,7 +30,8 @@ Two battles are played, each with the pack and without it. In the first the
 player builds a lodestone and a hall, and a raid reaches the lodestone: the
 lodestone is seen while it is built, finished and damaged, and the hall
 finished. In the second the computer, the other owner, has a lodestone,
-which the processor also draws while it is built.
+which the processor also draws while it is built and damaged. The processor draws the
+player's once more before it is half built, when it shows the glow alone.
 With the pack, the squares show the pack's colours and the owner's colours
 at named points, and their own shadow lies on the ground beside them; while
 the lodestone is built the glow lies over the squares. Without the pack
@@ -296,11 +297,20 @@ VIEWS = {
                     "159c9d4ad5bc03112bcb03f8ac6465bb1795c1d52e1403d1d0db9d71689f5d01"),
 }
 
-# The computer's lodestone while it is built, which the processor's check
-# also reads.
+# Three more that the processor's check also reads: the computer's lodestone
+# while it is built and once the player's king has struck it, and the
+# player's less than half built, when its glow is all there is of it.
 OTHER_BUILT = "other owner, being built"
-BUILT_VIEW = ("Inner Circle", CIRCLE, CIRCLE_MOVES, 500, 299, "Viewing seat 1, slot 299, build remaining 0.329412.",
-              [LODESTONE_NOTE], None)
+OTHER_HURT = "other owner, damaged"
+JUST_BEGUN = "just begun"
+PROCESSOR_VIEWS = {
+    OTHER_BUILT: ("Inner Circle", CIRCLE, CIRCLE_MOVES, 500, 299,
+                  "Viewing seat 1, slot 299, build remaining 0.329412.", [LODESTONE_NOTE], None),
+    OTHER_HURT: ("Inner Circle", CIRCLE, [*CIRCLE_MOVES, dict(tick=1500, slot=54, target=299)], 4450, 299,
+                 "Viewing seat 1, slot 299, build remaining 0.", [LODESTONE_NOTE], None),
+    JUST_BEGUN: ("Mud Fern Lakes", LAKES, LAKES_MOVES[:1], 300, 131,
+                 "Viewing seat 0, slot 131, build remaining 0.580392.", [LODESTONE_NOTE], None),
+}
 
 # Points of the frame, counted from where the lodestone stands in it. The
 # squares are held 56 above it, which lifts them 28 rows. The game turns a
@@ -330,12 +340,14 @@ PROCESSOR_FRAMES = {
     "damaged": "ee372c3c448428740d93ea4da3c7432c1b59a1c853c0570b11a8fbdf67a8157c",
     "other owner": "8fa2366abb47d12d744d0406c2ccb6fc6b90bc1d2f563dde4bde7359b46ba347",
     OTHER_BUILT: "61d91cb2af7125613461258e62d52601af0d0f6ec3bdec0670dc806fee4f2146",
+    OTHER_HURT: "d11f5f49bf1122075b3594f36e8fe62474898a16b8eec6a52f5b4a6b8b16358e",
+    JUST_BEGUN: "9fd4e468bec575576f980577c72e2c4b97f9c0306633ad17f8ffe91c2ebf6c0f",
 }
 
 
 def view(command, name, pack, renderer="full-3d"):
     """Play one view's battle, with the pack or without. Returns its report, notes and frame."""
-    terrain, display, moves, ticks, slot, fact, _, _ = VIEWS.get(name, BUILT_VIEW)
+    terrain, display, moves, ticks, slot, fact, _, _ = {**VIEWS, **PROCESSOR_VIEWS}[name]
     return battle([*command, "--terrain", terrain, "--resolution", "640x480"],
                   f"{name}, {renderer}, {'with' if pack else 'without'} the pack", ticks,
                   dict(display, moves=moves, view_unit=slot), renderer, LODESTONE_AND_HALL if pack else None,
@@ -510,7 +522,7 @@ def apart(frame, plain):
 
 def processor(command, allowance):
     """Play the lodestones' views in Software and in Hardware 2D, and hold each frame to its rules."""
-    views = [*(name for name in VIEWS if name != "hall"), OTHER_BUILT]
+    views = [*(name for name in VIEWS if name != "hall"), *PROCESSOR_VIEWS]
     runs = [(name, pack, renderer) for name in views
             for pack, renderer in ((True, "software"), (False, "software"), (True, "hardware-2d"))]
     with ThreadPoolExecutor(max_workers=len(runs)) as pool:
@@ -519,7 +531,7 @@ def processor(command, allowance):
     failures = []
     shown = {}
     for name in views:
-        slot, said = (VIEWS.get(name, BUILT_VIEW)[field] for field in (4, 6))
+        slot, said = ({**VIEWS, **PROCESSOR_VIEWS}[name][field] for field in (4, 6))
         report, notes, frame = results[name, True, "software"]
         _, silent, plain = results[name, False, "software"]
         _, second_notes, second = results[name, True, "hardware-2d"]
@@ -547,7 +559,13 @@ def processor(command, allowance):
         owner = [at(point) for point in OWNER_POINTS]
         shadow = [at(point) for point in SHADOW_POINTS]
         ground = [at(point, plain) for point in SHADOW_POINTS]
-        shown[name] = (body, owner, shadow, [at(point, plain) for point in (*BODY_POINTS, *OWNER_POINTS)])
+        bare = [at(point, plain) for point in (*BODY_POINTS, *OWNER_POINTS)]
+        shown[name] = (body, owner, shadow, bare)
+        if name == JUST_BEGUN:
+            # It casts no shadow yet, and the glow is laid over the ground.
+            if any(glow == without for glow, without in zip(body + owner, bare)):
+                failures.append(f"{name}: no glow where the squares will stand: {body + owner} over {bare}")
+            continue
         # A shadow that is still fading in darkens the ground by less.
         growing = name in ("being built", OTHER_BUILT)
         if not all(darker(*pair, 15 if growing else 30) for pair in zip(shadow, ground)):
@@ -567,7 +585,7 @@ def processor(command, allowance):
             failures.append(f"{name}: the owner's square shows {owner}, far from {OWNER_SHADES[seat]}")
     if failures:
         sys.exit("\n".join(failures))
-    built, done, hurt, other, other_built = (shown[name] for name in views)
+    built, done, hurt, other, other_built, other_hurt, _ = (shown[name] for name in views)
     for name, early, late in (("being built", built, done), (OTHER_BUILT, other_built, other)):
         for point, glowing, finished, without in zip((*BODY_POINTS, *OWNER_POINTS), early[0] + early[1],
                                                      late[0] + late[1], early[3]):
@@ -577,10 +595,12 @@ def processor(command, allowance):
             sys.exit(f"{name}: the squares' shadow is as dark as when finished: {early[2]}, {late[2]}")
     if other[0] != done[0] or set(other[1]) & set(done[1]):
         sys.exit(f"The two owners' lodestones show {done[:2]} and {other[:2]}")
-    full, left = (health(results[name, True, "software"][0], 131) for name in ("finished", "damaged"))
-    if not 0 < left < full or hurt[:3] != done[:3]:
-        sys.exit(f"damaged: health {left} of {full}, showing {hurt} for {done}")
-    print(f"pack models by the processor: built, finished at {full}, damaged at {left}; body {done[0]}; "
+    for before, name, slot, whole, struck in (("finished", "damaged", 131, done, hurt),
+                                              ("other owner", OTHER_HURT, 299, other, other_hurt)):
+        full, left = (health(results[each, True, "software"][0], slot) for each in (before, name))
+        if not 0 < left < full or struck[:3] != whole[:3]:
+            sys.exit(f"{name}: health {left} of {full}, showing {struck} for {whole}")
+    print(f"pack models by the processor: built, finished and damaged; body {done[0]}; "
           f"owners {done[1]} and {other[1]}; shadow {done[2]}")
 
 
@@ -673,7 +693,7 @@ def ice(command):
 
 def record(command):
     """Print each view's frame without the pack, to record from an earlier game."""
-    for name in (*VIEWS, OTHER_BUILT):
+    for name in (*VIEWS, *PROCESSOR_VIEWS):
         for renderer in ("full-3d", "software"):
             print(name, renderer, hashlib.sha256(view(command, name, False, renderer)[2]).hexdigest())
 

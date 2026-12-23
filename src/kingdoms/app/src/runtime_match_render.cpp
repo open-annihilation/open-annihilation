@@ -100,7 +100,6 @@ struct MatchPainter : present::model::IndexedLayers {
             note.building = building;
             note.doubled = doubled;
             note.filter = scene.filter;
-            note.tick = scene.tick;
         }
         return draws.back();
     }
@@ -230,6 +229,7 @@ struct MatchPainter : present::model::IndexedLayers {
         auto& display = *active.software;
         const auto& unit = scene.layers.unit;
         std::vector<uint8_t> unpacked;
+        const oa::formats::gaf::RenderedFrame* glowing = nullptr;
         if (&layer != &scene.layers.object.shadow) {
             record();
             if (display.recording && &layer == &scene.layers.object.build_shimmer) {
@@ -250,7 +250,7 @@ struct MatchPainter : present::model::IndexedLayers {
                     present::model::render_build_shimmer(cache.record, &image, scene.tick, access);
                     glow.pixels = unpacked;
                 }
-                if (!glow.pixels.empty())
+                if (!glow.pixels.empty()) {
                     present::scene::record_shimmer(
                         display.world,
                         glow,
@@ -259,6 +259,8 @@ struct MatchPainter : present::model::IndexedLayers {
                         alpha,
                         build_colours
                     );
+                    glowing = &display.world.pictures.back();
+                }
             }
         } else if (display.recording) {
             const bool fades =
@@ -295,7 +297,9 @@ struct MatchPainter : present::model::IndexedLayers {
             }
             auto& note = noted(recorded - 1);
             if (&layer == &object.build_shimmer) {
-                note.shows_glow = true;
+                // A unit less than half built shows its glow alone.
+                note.at = at;
+                note.glow_picture = glowing;
                 note.glow_opacity = alpha;
                 note.glow = mix();
                 return;

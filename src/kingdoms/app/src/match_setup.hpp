@@ -468,9 +468,6 @@ struct PackPicture {
     const uint8_t* bound{};         ///< where the planes were when the texture took them
     /// What the planes were drawn from, folded to one number; 0 for nothing.
     uint64_t drawn_from{};
-    /// The cached pieces alone, before water or a death colours them: what
-    /// the glow over a unit under construction is made of.
-    std::vector<uint8_t> glow{};
     uint64_t pose{};          ///< the pose the frame last recorded, folded to one number
     uint64_t pose_revision{}; ///< the frame that pose was first recorded in
 };
@@ -500,16 +497,17 @@ struct PackDraw {
     uint8_t opacity{255};
     uint8_t shadow_opacity{};
     uint8_t glow_opacity{};
+    /// The glow over its construction, as the frame recorded it
+    /// (present::scene::record_shimmer); null where it has none.
+    const oa::formats::gaf::RenderedFrame* glow_picture{};
     bool shows_body{};   ///< the walk reached its body
     bool shows_shadow{}; ///< and its shadow
-    bool shows_glow{};   ///< and the glow over its construction
     uint8_t detail{1};   ///< frame pixels to each of the picture's
     bool filter{};       ///< a coarser picture is smoothed
     bool doubled{};      ///< its cached pieces are drawn at twice the size and halved
     bool tints{};        ///< the heights up to `cut` take the water's colours
     bool erases{};       ///< the heights up to `cut` do not show
     uint8_t cut{};
-    uint32_t tick{}; ///< the time the glow is coloured for
 };
 
 /// Keeps each instance's private points paired with its type's shared geometry.
@@ -1441,7 +1439,8 @@ void bind_model_replacements(Setup& setup);
 /// (oa::present::model_pipeline::draw_mesh), a death, the water or a digger's
 /// ground then colours or cuts them as they do the game's own picture, and
 /// the picture is laid at the unit's opacity. The glow over a unit under
-/// construction follows it. Bound as present::scene::PackDraws::body.
+/// construction follows it, and is all there is of a unit less than half
+/// built. Bound as present::scene::PackDraws::body.
 /// @param context the match
 /// @param frame the frame being drawn
 /// @param mesh the unit's place among the frame's meshes

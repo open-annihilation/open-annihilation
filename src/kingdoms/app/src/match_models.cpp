@@ -280,7 +280,6 @@ void fill_pack_picture(
             bounds.extend(vertex.x, vertex.y);
         }
     }
-    kept.glow.clear();
     if (bounds.empty()) {
         kept.width = kept.height = 0;
         return;
@@ -359,8 +358,6 @@ void fill_pack_picture(
             &placing
         );
     }
-    if (noted.shows_glow)
-        kept.glow.assign(kept.planes.data(), kept.planes.data() + count);
     look.still = false;
     pipeline::draw_mesh(
         {kept.planes.data(), kept.planes.data() + count, kept.image.width, kept.image.height},
@@ -381,6 +378,79 @@ void fill_pack_picture(
     } else if (noted.erases) {
         present::core::render_write_picture_key(image, noted.cut, names);
     }
+}
+
+/// Lays a unit's body from its kept planes, filled again when what they show
+/// has changed.
+/// @param[in,out] active the match
+/// @param frame the frame being drawn
+/// @param mesh the unit's mesh in it
+/// @param noted what the walk noted of it
+/// @param[in,out] device where it is laid
+/// @param covers lay it without its mix
+void draw_pack_body(
+    Setup& active,
+    const present::scene::KingdomsFrame& frame,
+    const oa::present::scene::MeshDraw& mesh,
+    const PackDraw& noted,
+    PackDevice& device,
+    bool covers
+) {
+    const auto pieces = oa::present::scene::pieces_of(frame, mesh);
+    auto& kept = *noted.kept;
+    Fold from;
+    from(reinterpret_cast<uintptr_t>(mesh.model));
+    from(mesh.pose_revision);
+    for (const auto& piece : pieces)
+        from(piece.flags);
+    for (const auto& object : mesh.model->objects)
+        for (const auto& face : object.faces)
+            if (face.cursor != nullptr)
+                from(face.cursor->frame_index);
+    from(reinterpret_cast<uintptr_t>(mesh.cover));
+    from(reinterpret_cast<uintptr_t>(noted.colours));
+    from(mesh.team);
+    from(mesh.lit);
+    from(mesh.digger);
+    from(mesh.silhouette ? 0x100u | *mesh.silhouette : 0u);
+    from(noted.detail);
+    from(noted.doubled);
+    from(noted.tints);
+    from(noted.erases);
+    from(noted.cut);
+    if (kept.drawn_from != from.number() || !kept.texture) {
+        fill_pack_picture(active, mesh, pieces, noted);
+        kept.drawn_from = from.number();
+    }
+    if (kept.width <= 0 || kept.height <= 0)
+        return;
+    lay_pack_picture(
+        device, kept, noted.at, noted.body, noted.opacity, noted.detail, noted.filter, covers
+    );
+}
+
+/// Lays the glow over a unit under construction, which the frame recorded in
+/// the colours of its side's construction.
+/// @param[in,out] active the match
+/// @param noted what the walk noted of the unit
+/// @param[in,out] device where it is laid
+/// @param covers lay it without its mix
+void draw_pack_glow(Setup& active, const PackDraw& noted, PackDevice& device, bool covers) {
+    const auto& picture = *noted.glow_picture;
+    auto& glow = active.pack_scratch;
+    size_pack_picture(active, glow, picture.width, picture.height, noted.building->set.ramp);
+    glow.image.origin_x = picture.origin_x;
+    glow.image.origin_y = picture.origin_y;
+    for (int32_t y = 0; y < glow.height; ++y)
+        for (int32_t x = 0; x < glow.width; ++x) {
+            const uint8_t index = picture.pixels[static_cast<std::size_t>(y * picture.width + x)];
+            if (index != picture.transparency_index)
+                glow.planes[static_cast<std::size_t>(y * glow.image.width + x)] = index;
+        }
+    constexpr uint8_t full_size = 1;
+    lay_pack_picture(
+        device, glow, noted.at, noted.glow, noted.glow_opacity, full_size, noted.filter, covers
+    );
 }
 
 } // namespace
@@ -411,68 +481,14 @@ void draw_pack_model(
 ) {
     auto& active = match(context);
     const auto* noted = noted_pack_draw(active, place);
-    if (noted == nullptr || !noted->shows_body)
-        return;
-    const auto& mesh = frame.meshes[place];
-    const auto pieces = oa::present::scene::pieces_of(frame, mesh);
-    auto& kept = *noted->kept;
-    Fold from;
-    from(reinterpret_cast<uintptr_t>(mesh.model));
-    from(mesh.pose_revision);
-    for (const auto& piece : pieces)
-        from(piece.flags);
-    for (const auto& object : mesh.model->objects)
-        for (const auto& face : object.faces)
-            if (face.cursor != nullptr)
-                from(face.cursor->frame_index);
-    from(reinterpret_cast<uintptr_t>(mesh.cover));
-    from(reinterpret_cast<uintptr_t>(noted->colours));
-    from(mesh.team);
-    from(mesh.lit);
-    from(mesh.digger);
-    from(mesh.silhouette ? 0x100u | *mesh.silhouette : 0u);
-    from(noted->detail);
-    from(noted->doubled);
-    from(noted->tints);
-    from(noted->erases);
-    from(noted->cut);
-    from(noted->shows_glow);
-    if (kept.drawn_from != from.number() || !kept.texture) {
-        fill_pack_picture(active, mesh, pieces, *noted);
-        kept.drawn_from = from.number();
-    }
-    if (kept.width <= 0 || kept.height <= 0)
+    if (noted == nullptr)
         return;
     PackDevice device{*active.software, backend};
-    lay_pack_picture(
-        device, kept, noted->at, noted->body, noted->opacity, noted->detail, noted->filter, covers
-    );
-    if (!noted->shows_glow || kept.glow.empty() || noted->building == nullptr ||
-        noted->building->set.ramp == nullptr)
-        return;
-    // The glow is the cached pieces' picture coloured for the time, in the
-    // side's construction colours.
-    auto& glow = active.pack_scratch;
-    size_pack_picture(active, glow, kept.width, kept.height, noted->building->set.ramp);
-    glow.image.origin_x = kept.image.origin_x;
-    glow.image.origin_y = kept.image.origin_y;
-    std::copy(kept.glow.begin(), kept.glow.end(), glow.planes.begin());
-    PlaneStore store{};
-    const auto names = store.access();
-    const auto image = named(glow, names);
-    present::model::render_build_shimmer(
-        active.active_types.pictures.record, &image, noted->tick, names
-    );
-    lay_pack_picture(
-        device,
-        glow,
-        noted->at,
-        noted->glow,
-        noted->glow_opacity,
-        noted->detail,
-        noted->filter,
-        covers
-    );
+    if (noted->shows_body)
+        draw_pack_body(active, frame, frame.meshes[place], *noted, device, covers);
+    if (noted->glow_picture != nullptr && noted->building != nullptr &&
+        noted->building->set.ramp != nullptr)
+        draw_pack_glow(active, *noted, device, covers);
 }
 
 void draw_pack_shadow(
