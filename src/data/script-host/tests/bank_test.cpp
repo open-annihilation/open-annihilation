@@ -623,10 +623,12 @@ void a_banked_call_is_cut_short_on_the_clock() {
     const auto owed = banked->bank_time_debt();
     OA_CHECK(owed >= std::chrono::milliseconds{450});
     OA_CHECK(owed <= banked_elapsed);
-    // A short call pays back what it left of its 50 milliseconds.
+    // A short call pays back what it left of its 50 milliseconds. The debt
+    // reads in whole microseconds and an empty call can take less than one,
+    // so the payment can read as the whole 50.
     OA_CHECK(finished(banked->call_banked("tick", named_hooks("empty"), banked_error)));
     OA_CHECK(banked->bank_time_debt() < owed);
-    OA_CHECK(banked->bank_time_debt() > owed - std::chrono::milliseconds{50});
+    OA_CHECK(banked->bank_time_debt() >= owed - std::chrono::milliseconds{50});
     banked->rest_bank();
     OA_CHECK(banked->bank_time_debt() <= owed - std::chrono::milliseconds{50});
 
@@ -692,8 +694,10 @@ void a_bank_rests_while_it_owes_too_much_time() {
         ++rests;
     }
     OA_CHECK(!sandbox->bank_resting());
+    // Each rest pays 5 milliseconds, so the debt ends within one rest of 450
+    // (read in whole microseconds, so 445 itself can show).
     OA_CHECK(sandbox->bank_time_debt() <= std::chrono::milliseconds{450});
-    OA_CHECK(sandbox->bank_time_debt() > std::chrono::milliseconds{445});
+    OA_CHECK(sandbox->bank_time_debt() >= std::chrono::milliseconds{445});
     OA_CHECK(!sandbox->failed());
 }
 
