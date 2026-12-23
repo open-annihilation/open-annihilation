@@ -2629,6 +2629,21 @@ std::optional<MatchOption> parse_match_option(std::string_view text) {
     return MatchOption{std::string{text.substr(0, equals)}, std::string{text.substr(equals + 1)}};
 }
 
+std::string_view named_base_game(std::span<const uint8_t> text) {
+    Node root{};
+    formats::oamod::ReadError read_error{};
+    if (!formats::oamod::read_document(text, root, read_error))
+        return base_game_id;
+    const Node* requires_node = formats::oamod::find_entry(root, "requires");
+    if (requires_node == nullptr || requires_node->kind != NodeKind::mapping)
+        return base_game_id;
+    const Node* base = formats::oamod::find_entry(*requires_node, "base");
+    if (base == nullptr || base->kind != NodeKind::string)
+        return base_game_id;
+    const BaseGame* named = find_base_game(base->text);
+    return named != nullptr ? named->id : base_game_id;
+}
+
 ResolveResult resolve_profile(
     std::span<const uint8_t> text, std::string_view source, const ResolveOptions& options
 ) {

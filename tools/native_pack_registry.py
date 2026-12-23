@@ -11,7 +11,6 @@ game. A check may add packages of other kinds from folders it wrote.
 
 import json
 import shutil
-import zipfile
 
 import native_registry
 
@@ -84,17 +83,10 @@ class PackRegistry:
     def serve_package(self, folder, kind, package, name, release, version, facts):
         """Packs a folder, serves the file and returns its catalogue entry."""
         packed = self.work / f"{package}-{release}.{kind}"
-        if kind == "oamod":
-            # The tool packs Total Annihilation's mods alone. The package is a zip of the folder.
-            with zipfile.ZipFile(packed, "w") as archive:
-                for path in sorted(folder.rglob("*")):
-                    if path.is_file():
-                        archive.write(path, path.relative_to(folder).as_posix())
-        else:
-            native_registry.require_command(
-                native_registry.run(
-                    [self.tool, "pack", str(folder), "--out", str(packed), "--force"], self.work),
-                "pack")
+        native_registry.require_command(
+            native_registry.run(
+                [self.tool, "pack", str(folder), "--out", str(packed), "--force"], self.work),
+            "pack")
         entry = native_registry.package(kind, package, name, release, packed, version)
         entry.update(facts)
         shutil.copy2(packed, self.served / "v1" / "p" / f"{entry['sha256']}.{kind}")

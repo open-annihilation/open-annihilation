@@ -291,6 +291,43 @@ void test_mod(const fs::path& scratch) {
     OA_CHECK(read_bytes(cwd / "example-mod-1.0-r1.oamod") == read_bytes(out));
 }
 
+/// A Kingdoms mod packs, and only a player of Kingdoms can install it.
+///
+/// @param scratch the scratch folder
+void test_kingdoms_mod(const fs::path& scratch) {
+    const fs::path folder = scratch / "kingdoms-mod";
+    write_text(
+        folder / "oamod.yaml",
+        "oamod: 1\n"
+        "id: stone-mod\n"
+        "name: Stone Mod\n"
+        "version: \"1.0\"\n"
+        "requires: {base: tak-30bb, catalogue: 1}\n"
+        "supportedGames: [kingdoms]\n"
+        "author: {name: unknown}\n"
+        "packaging: {revision: 1, date: 2026-10-04, packager: Open Annihilation}\n"
+    );
+    const fs::path out = scratch / "stone.oamod";
+    const Captured packed = run({"pack", folder.string(), "--out", out.string()});
+    OA_CHECK(packed.status == oa::tool::exit_done);
+    OA_CHECK(packed.err.empty());
+
+    install::PackageOptions options{};
+    options.game = "tak-30bb";
+    const install::PackageResult opened = install::open_package(out, options);
+    OA_CHECK(opened.package.has_value());
+    if (opened.package)
+        OA_CHECK(opened.package->incoming.id == "stone-mod");
+    OA_CHECK(!install::open_package(out).package.has_value());
+
+    const Captured checked = run({"check", out.string()});
+    OA_CHECK(checked.status == oa::tool::exit_done);
+    OA_CHECK(contains(checked.out, "result: ok\n"));
+    OA_CHECK(contains(checked.out, "requires.base: tak-30bb\n"));
+    OA_CHECK(contains(checked.out, "sim_hash: "));
+    OA_CHECK(!contains(checked.out, "write supportedGames instead"));
+}
+
 void test_language(const fs::path& scratch, const fs::path& pseudo) {
     const fs::path folder = scratch / "pseudo";
     fs::copy(pseudo, folder, fs::copy_options::recursive);
@@ -730,6 +767,7 @@ int main(int argc, char** argv) {
         }
     };
     run("test_mod", [&] { test_mod(scratch.path); });
+    run("test_kingdoms_mod", [&] { test_kingdoms_mod(scratch.path); });
     run("test_language", [&] { test_language(scratch.path, fs::path(argv[1])); });
     run("test_name_rules", [] { test_name_rules(); });
     run("test_refusals", [&] { test_refusals(scratch.path); });

@@ -624,7 +624,9 @@ void verify_language(const fs::path& path) {
 /// @param path the .oamod
 /// @param output where the manifest's diagnostics are printed
 void verify_mod(const fs::path& path, Output& output) {
-    const install::PackageResult result = install::open_package(path);
+    install::PackageOptions options{};
+    options.mod_own_game = true;
+    const install::PackageResult result = install::open_package(path, options);
     if (result.package)
         return;
     for (const std::string& line : result.problem.lines)
@@ -1352,7 +1354,10 @@ int pack_folder(
     oa::data::mod_profile::ModProfile profile{};
     languages::PackManifest language{};
     if (kind == Kind::mod) {
-        const auto resolved = oa::data::mod_profile::resolve_profile(manifest_bytes, manifest_name);
+        oa::data::mod_profile::ResolveOptions options{};
+        options.game = oa::data::mod_profile::named_base_game(manifest_bytes);
+        const auto resolved =
+            oa::data::mod_profile::resolve_profile(manifest_bytes, manifest_name, options);
         print_diagnostics(output, resolved.errors);
         print_diagnostics(output, resolved.warnings);
         if (!resolved.resolution)

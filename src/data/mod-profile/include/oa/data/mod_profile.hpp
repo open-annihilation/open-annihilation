@@ -268,6 +268,14 @@ struct ResolveResult {
     std::vector<Diagnostic> warnings{};
 };
 
+/// Finds the base game a profile names in requires.base, for a tool that
+/// resolves a profile without playing it.
+///
+/// @param text the profile's bytes
+/// @return the id of the game it names; Total Annihilation's when it names
+///         none, names an unknown one or cannot be read
+[[nodiscard]] std::string_view named_base_game(std::span<const uint8_t> text);
+
 /// Reads, validates and resolves a profile.
 ///
 /// @param text the profile's bytes

@@ -182,7 +182,7 @@ exactly. A required expansion must extend at least one supported game.
 `requires.base: ta-3.1c` still reads. When `supportedGames` is omitted and
 `requires.base` is `ta-3.1c` or left out, that old key means `[totala]`;
 when both are written, `supportedGames` is the list. `oa-tool check`
-suggests writing `supportedGames` instead of `requires.base`. A profile for
+suggests writing `supportedGames` instead of that key. A profile for
 Kingdoms names `requires.base: tak-30bb` and is checked against that game's
 registry ([3.7](#37-two-base-games)).
 
@@ -395,7 +395,9 @@ Annihilation (ta-3.1c)`, or the same sentence with the names swapped.
 Leaving `requires.base` out means Total Annihilation, so that profile is
 refused when the game is Kingdoms, with a message that says the base was
 omitted. A base that is neither id, or a catalogue other than `1`, is
-refused as not matching the game's base and catalogue.
+refused as not matching the game's base and catalogue. `oa-tool pack` and
+`oa-tool check` play no game, so they resolve a profile for the game it
+names.
 
 | Base | Game | Hack registry | Settings key, no mod selected |
 | --- | --- | --- | --- |

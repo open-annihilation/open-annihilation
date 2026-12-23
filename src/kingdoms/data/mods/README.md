@@ -1,13 +1,14 @@
 # Which mods a Kingdoms game accepts
 
-Kingdoms Settings lists No Mod and each profile a player placed in the Mods
-folder. The engine holds no list of mods. Target `oa-kingdoms-data-mods`,
+Kingdoms Settings lists No Mod, the mods the Library installed and each
+profile a player placed in Kingdoms' own Mods folder. The engine holds no
+list of mods. Target `oa-kingdoms-data-mods`,
 header `oa/kingdoms/data/mods.hpp`, namespace `oa::kingdoms::data::mods`.
 
 `publish_installed` reads those folders' `oamod.yaml` files and remembers
-the rows. It is called from `src/kingdoms/app/src/runtime.cpp` (`started`),
-which passes the spans to `set_kingdoms_mod_choices`. A profile the loader
-refuses is left out. Nothing writes `oamod.yaml`.
+the rows. It is called from `src/kingdoms/app/src/runtime.cpp` (`list_mods`),
+when the game starts and each time Settings opens, which passes the spans to
+`set_kingdoms_mod_choices`. A profile the loader refuses is left out. Nothing writes `oamod.yaml`.
 
 The row in Settings is only a choice on that screen. OK stores the folder
 in `open-annihilation.kingdoms.mod-directory`, the preference the Kingdoms

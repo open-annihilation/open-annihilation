@@ -432,6 +432,7 @@ std::optional<mod_profile::Resolution> catalogue_resolution(const install::Packa
         return std::nullopt;
     mod_profile::ResolveOptions options{};
     options.accept_unimplemented_hacks = true;
+    options.game = mod_profile::named_base_game(manifest);
     const std::string source = package.file_name + "/oamod.yaml";
     mod_profile::ResolveResult resolved = mod_profile::resolve_profile(manifest, source, options);
     if (!resolved.resolution)
@@ -521,7 +522,9 @@ void append_content_notes(
             mod_profile::find_member(resolved->effective, "requires");
         const mod_profile::Value* base =
             required != nullptr ? mod_profile::find_member(*required, "base") : nullptr;
-        if (base != nullptr && base->kind == mod_profile::ValueKind::string && !base->text.empty())
+        // Kingdoms has no other way to write its base: omitted means ta-3.1c.
+        if (base != nullptr && base->kind == mod_profile::ValueKind::string &&
+            !base->text.empty() && resolved->profile.base_game == mod_profile::base_game_id)
             warnings.emplace_back(legacy_base_note);
         for (const std::string& archive : resolved->profile.layout.installation_archives) {
             const std::string expansion = expansion_for_archive(archive);
@@ -1261,8 +1264,9 @@ int run_check(std::span<const std::string> arguments, Output& output) {
     package_options.accept_unimplemented_hacks =
         parsed->flags.contains("accept-unimplemented-hacks");
     // Checking a graphics pack is not an install into the game in play.
-    // Other kinds do not read the flag.
+    // Neither is checking a mod. Other kinds do not read the flags.
     package_options.graphics_any_game = true;
+    package_options.mod_own_game = true;
     if (game_dir != nullptr)
         package_options.game_folder = path_of(*game_dir);
     const install::PackageResult opened = install::open_package(file, package_options);

@@ -133,7 +133,9 @@ bool read_manifest(
 ) {
     mod_profile::ResolveOptions resolve{};
     resolve.accept_unimplemented_hacks = context.options->accept_unimplemented_hacks;
-    if (!context.options->game.empty())
+    if (context.options->mod_own_game)
+        resolve.game = mod_profile::named_base_game(manifest);
+    else if (!context.options->game.empty())
         resolve.game = context.options->game;
     const auto first = mod_profile::resolve_profile(manifest, context.source, resolve);
     if (!first.resolution) {

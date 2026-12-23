@@ -206,6 +206,10 @@ struct PackageOptions {
     /// the one being played. The install leaves this false. Packing and
     /// checking set it, because those are not an install into the game in play.
     bool graphics_any_game{};
+    /// When set, a mod is resolved for the base game its manifest names, and
+    /// game is not read. Packing and checking set it, as they do
+    /// graphics_any_game. The install leaves this false.
+    bool mod_own_game{};
     /// What a kind's hooks need from the app, which the runtime sets per kind
     /// (Runtime::package_options). Null for oamod. A map pack's points at
     /// oamap::FitHooks.

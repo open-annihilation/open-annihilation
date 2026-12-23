@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The Mods rows Kingdoms shows: No Mod, then each profile a player placed.
+// The Mods rows Kingdoms shows: No Mod, then each mod the Library installed
+// or the player placed.
 #pragma once
 
 #include <filesystem>
@@ -31,7 +32,7 @@ struct InstalledMods {
 /// A folder with no profile, a profile the loader refuses, an id that is not
 /// a settings row word, and a repeated id are left out. The first of a
 /// repeated id, in the order the folders are given, is the one kept.
-/// Called from src/kingdoms/app/src/app.cpp (started), which then publishes
+/// Called from src/kingdoms/app/src/runtime.cpp (list_mods), which then publishes
 /// the spans with set_kingdoms_mod_choices. Nothing here writes a file.
 ///
 /// @param folders the mod folders, already listed; a missing Mods folder is empty
