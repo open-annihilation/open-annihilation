@@ -395,12 +395,6 @@ double read_clock(void* context) {
     return static_cast<const ClockBox*>(context)->seconds;
 }
 
-/// A display clock that runs, as a program's does. A datagram's later records are due only as it does.
-double running_clock(void*) {
-    const auto now = std::chrono::steady_clock::now().time_since_epoch();
-    return std::chrono::duration<double>(now).count();
-}
-
 struct ChatEntry {
     std::string text;
     uint8_t channel{};
@@ -1096,8 +1090,76 @@ void test_reject_dialog_on_installed_game_screen() {
     std::puts("installed Reject.gui headless draw: Join will be rejected in 20 seconds");
 }
 
+/// The death of a unit can be lost while the spawn that reuses its slot arrives. The spawn is
+/// taken and clears the slot; only a match that is still loading refuses a taken slot.
+void test_spawn_on_a_slot_whose_death_was_lost(
+    const oa::AssetStore* artwork, const languages::TranslationTable* labels
+) {
+    ArmedFixture f(true, 100, 200, artwork, labels);
+    f.svc->place_unit(1, 5);
+    units_ns::UnitSpawnMessage spawn{};
+    spawn.message_type = 0x06;
+    spawn.type = 1;
+    spawn.slot = 5;
+    std::array<uint8_t, sizeof spawn> bytes{};
+    std::memcpy(bytes.data(), &spawn, sizeof spawn);
+    OA_CHECK(!app::LoadProbe::accept_record(f.room, bytes));
+    app::LoadProbe::bind_events(f.room, f.svc->events);
+    OA_CHECK(app::LoadProbe::accept_record(f.room, bytes));
+    // Another player's slot is still refused.
+    spawn.slot = 9;
+    std::memcpy(bytes.data(), &spawn, sizeof spawn);
+    OA_CHECK(!app::LoadProbe::accept_record(f.room, bytes));
+
+    // It is taken once that slot belongs to a computer player of the sender's machine.
+    auto& game = app::LoadProbe::game(f.room);
+    auto& computer = game.players[2];
+    computer.occupied = 1;
+    computer.status = 3;
+    computer.directplay_id = 300;
+    computer.units_begin = computer.units_end = 9;
+    computer.group = 1;
+    game.players[1].group = 2;
+    OA_CHECK(!app::LoadProbe::accept_record(f.room, bytes));
+    game.players[1].group = 1;
+    OA_CHECK(app::LoadProbe::accept_record(f.room, bytes));
+}
+
+/// Every machine that destroys a carrier frees what it held, and an unload places its passenger,
+/// so these records can name units of any player. Only a slot outside the pool is refused.
+void test_links_and_places_name_any_players_unit(
+    const oa::AssetStore* artwork, const languages::TranslationTable* labels
+) {
+    ArmedFixture f(true, 100, 200, artwork, labels);
+    f.svc->place_unit(0, 2);
+    f.svc->place_unit(1, 5);
+    oa::kingdoms::sim::movement::CarryLinks links{};
+    const auto accepts = [&](std::array<uint8_t, 2> child, std::array<uint8_t, 2> parent) {
+        const std::array<uint8_t, 7> link{0x07, child[0], child[1], parent[0], parent[1], 0xff, 1};
+        std::array<uint8_t, 15> place{0x29, child[0], child[1]};
+        const bool taken = app::LoadProbe::accept_record(f.room, link);
+        if (!parent[0] && !parent[1])
+            OA_CHECK(app::LoadProbe::accept_record(f.room, place) == taken);
+        return taken;
+    };
+    OA_CHECK(!accepts({2, 0}, {0, 0}));
+    f.svc->events.links = &links;
+    app::LoadProbe::bind_events(f.room, f.svc->events);
+    OA_CHECK(accepts({2, 0}, {0, 0}));
+    OA_CHECK(accepts({5, 0}, {0, 0}));
+    OA_CHECK(accepts({2, 0}, {5, 0}));
+    OA_CHECK(!accepts({16, 0}, {0, 0}));
+    OA_CHECK(!accepts({2, 0}, {2, 1}));
+}
+
 #if defined(__linux__)
 using app::tests::loopback_address;
+
+/// A display clock that runs, as a program's does. A datagram's later records are due only as it does.
+double running_clock(void*) {
+    const auto now = std::chrono::steady_clock::now().time_since_epoch();
+    return std::chrono::duration<double>(now).count();
+}
 
 struct LoopbackNode {
     std::ostringstream log{};
@@ -1644,68 +1706,6 @@ void test_play_that_overtakes_the_loading(
     OA_CHECK(svc[0]->dispatch());
     OA_CHECK(svc[0]->speeds == (std::vector<uint8_t>{11, 12, 13}));
     OA_CHECK(game.players[1].body_tick == 300);
-}
-
-/// The death of a unit can be lost while the spawn that reuses its slot arrives. The spawn is
-/// taken and clears the slot; only a match that is still loading refuses a taken slot.
-void test_spawn_on_a_slot_whose_death_was_lost(
-    const oa::AssetStore* artwork, const languages::TranslationTable* labels
-) {
-    ArmedFixture f(true, 100, 200, artwork, labels);
-    f.svc->place_unit(1, 5);
-    units_ns::UnitSpawnMessage spawn{};
-    spawn.message_type = 0x06;
-    spawn.type = 1;
-    spawn.slot = 5;
-    std::array<uint8_t, sizeof spawn> bytes{};
-    std::memcpy(bytes.data(), &spawn, sizeof spawn);
-    OA_CHECK(!app::LoadProbe::accept_record(f.room, bytes));
-    app::LoadProbe::bind_events(f.room, f.svc->events);
-    OA_CHECK(app::LoadProbe::accept_record(f.room, bytes));
-    // Another player's slot is still refused.
-    spawn.slot = 9;
-    std::memcpy(bytes.data(), &spawn, sizeof spawn);
-    OA_CHECK(!app::LoadProbe::accept_record(f.room, bytes));
-
-    // It is taken once that slot belongs to a computer player of the sender's machine.
-    auto& game = app::LoadProbe::game(f.room);
-    auto& computer = game.players[2];
-    computer.occupied = 1;
-    computer.status = 3;
-    computer.directplay_id = 300;
-    computer.units_begin = computer.units_end = 9;
-    computer.group = 1;
-    game.players[1].group = 2;
-    OA_CHECK(!app::LoadProbe::accept_record(f.room, bytes));
-    game.players[1].group = 1;
-    OA_CHECK(app::LoadProbe::accept_record(f.room, bytes));
-}
-
-/// Every machine that destroys a carrier frees what it held, and an unload places its passenger,
-/// so these records can name units of any player. Only a slot outside the pool is refused.
-void test_links_and_places_name_any_players_unit(
-    const oa::AssetStore* artwork, const languages::TranslationTable* labels
-) {
-    ArmedFixture f(true, 100, 200, artwork, labels);
-    f.svc->place_unit(0, 2);
-    f.svc->place_unit(1, 5);
-    oa::kingdoms::sim::movement::CarryLinks links{};
-    const auto accepts = [&](std::array<uint8_t, 2> child, std::array<uint8_t, 2> parent) {
-        const std::array<uint8_t, 7> link{0x07, child[0], child[1], parent[0], parent[1], 0xff, 1};
-        std::array<uint8_t, 15> place{0x29, child[0], child[1]};
-        const bool taken = app::LoadProbe::accept_record(f.room, link);
-        if (!parent[0] && !parent[1])
-            OA_CHECK(app::LoadProbe::accept_record(f.room, place) == taken);
-        return taken;
-    };
-    OA_CHECK(!accepts({2, 0}, {0, 0}));
-    f.svc->events.links = &links;
-    app::LoadProbe::bind_events(f.room, f.svc->events);
-    OA_CHECK(accepts({2, 0}, {0, 0}));
-    OA_CHECK(accepts({5, 0}, {0, 0}));
-    OA_CHECK(accepts({2, 0}, {5, 0}));
-    OA_CHECK(!accepts({16, 0}, {0, 0}));
-    OA_CHECK(!accepts({2, 0}, {2, 1}));
 }
 
 /// The tick each record of the ring falls due at after a recorded call, in the ring's order.
