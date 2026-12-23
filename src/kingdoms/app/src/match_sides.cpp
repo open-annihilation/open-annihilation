@@ -50,6 +50,8 @@
 #include <cstring>
 #include <ostream>
 #include <span>
+#include <string>
+#include <string_view>
 #include <type_traits>
 
 namespace oa::kingdoms::app {

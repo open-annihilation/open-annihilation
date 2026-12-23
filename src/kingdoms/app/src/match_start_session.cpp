@@ -93,6 +93,7 @@
 #include <ios>
 #include <iterator>
 #include <span>
+#include <string_view>
 #include <vector>
 
 namespace oa::kingdoms::app {
