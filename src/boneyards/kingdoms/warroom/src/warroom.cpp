@@ -14,6 +14,7 @@
 #include "oa/boneyards/release.hpp"
 #include "oa/boneyards/rover_replay.hpp"
 #include "oa/boneyards/rover_session.hpp"
+#include "oa/boneyards/screens/login.hpp"
 #include "oa/boneyards/screens/registration.hpp"
 #include "oa/platform/files.hpp"
 #include "oa/platform/preferences.hpp"
@@ -35,9 +36,6 @@
 
 namespace oa::boneyards::kingdoms_warroom {
 namespace {
-
-/// The Boneyards value holding the name of the last login.
-constexpr std::string_view kLoginName = "Username";
 
 /// The area of a player whose login names none.
 constexpr uint32_t kFirstArea = 1;
@@ -138,22 +136,44 @@ bool WarRoomSession::configure(const SessionConfig& config, std::string* error) 
     return true;
 }
 
+screens::SettingsStore WarRoomSession::login_settings() {
+    screens::SettingsStore settings{};
+    settings.user = this;
+    settings.read_string = [](void* user, const char* key, char* out, std::size_t capacity) {
+        const std::string value = static_cast<WarRoomSession*>(user)->boneyards_value(key);
+        if (value.empty() || value.size() >= capacity)
+            return false;
+        std::memcpy(out, value.c_str(), value.size() + 1);
+        return true;
+    };
+    settings.save_string = [](void* user, const char* key, const char* value) {
+        return static_cast<WarRoomSession*>(user)->store_boneyards_value(key, value);
+    };
+    settings.save_number = [](void* user, const char* key, int32_t value) {
+        return static_cast<WarRoomSession*>(user)->store_boneyards_value(
+            key, std::to_string(value)
+        );
+    };
+    return settings;
+}
+
 void WarRoomSession::read_login_preferences() {
-    beta_login_ux_ = boneyards_value(kBetaLoginUxKey) == "1" ? 1 : 0;
-    login_name_ = boneyards_value(kLoginName);
+    const auto settings = login_settings();
+    char flag[2]{};
+    char name[sizeof(SessionRecord::user_name)]{};
+    settings.read_string(settings.user, kBetaLoginUxKey, flag, sizeof flag);
+    beta_login_ux_ = std::strcmp(flag, "1") == 0 ? 1 : 0;
+    settings.read_string(settings.user, screens::kUsernameKey, name, sizeof name);
+    login_name_ = name;
 }
 
 void WarRoomSession::store_login_preferences(const SessionRecord& record) {
-    const int32_t status =
-        record.matchmaking_enabled != 0 ? kAccountStatusAdmin : kAccountStatusActive;
-    beta_login_ux_ = beta_login_ux_for_status(status);
+    beta_login_ux_ = screens::dossier_beta_login_ux(record);
     if (record.user_name[0] != '\0')
         login_name_ = record.user_name;
     if (config_.player_folder.empty())
         return;
-    // The login stands without them; the next login console asks for the name again.
-    if (!store_boneyards_value(kBetaLoginUxKey, beta_login_ux_ != 0 ? "1" : "0") ||
-        !store_boneyards_value(kLoginName, login_name_))
+    if (!screens::remember_login(login_settings(), record))
         std::cerr << "War Room: the login's name was not kept.\n";
 }
 

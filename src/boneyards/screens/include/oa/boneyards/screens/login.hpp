@@ -11,6 +11,22 @@
 
 namespace oa::boneyards::screens {
 
+struct SettingsStore;
+
+inline constexpr const char* kUsernameKey = "Username";
+
+/// Returns the registration flag for the account in the dossier.
+///
+/// @param record session with the dossier's matchmaking permission
+int32_t dossier_beta_login_ux(const SessionRecord& record);
+
+/// Saves the dossier name when present and the registration flag.
+/// Returns false if either requested save failed.
+///
+/// @param settings callbacks for the game's preferences
+/// @param record session with the completed dossier
+bool remember_login(const SettingsStore& settings, const SessionRecord& record);
+
 // The session keeps 15 characters of the name and of the password.
 inline constexpr std::size_t kLoginFieldCapacity =
     oa::boneyards::utf8::bytes_for(static_cast<std::size_t>(kPlayerNameCharacters));

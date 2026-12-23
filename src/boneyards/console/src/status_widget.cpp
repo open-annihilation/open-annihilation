@@ -375,25 +375,13 @@ void on_session(void* user, const SessionRecord* session) {
         session->level == SessionLevel::logged_in) {
         // The name typed, until the dossier replaces it with the server's.
         if (settings.save_string != nullptr)
-            settings.save_string(settings.user, "Username", login.name);
+            settings.save_string(settings.user, screens::kUsernameKey, login.name);
     }
     if (session->level == SessionLevel::dossier_loaded &&
         system.connection_level != static_cast<int32_t>(SessionLevel::dossier_loaded)) {
         stop_main_frame_light(widget);
-        // The session bit is the dossier status: 1 for Admin or Beta Tester.
-        // A login that never reaches the dossier stores nothing. The login
-        // name kept is the one the dossier returned.
-        if (login.state == screens::LoginState::connecting) {
-            if (settings.save_string != nullptr && session->user_name[0] != '\0')
-                settings.save_string(settings.user, "Username", session->user_name);
-            if (settings.save_number != nullptr) {
-                const int32_t status =
-                    session->matchmaking_enabled != 0 ? kAccountStatusAdmin : kAccountStatusActive;
-                settings.save_number(
-                    settings.user, kBetaLoginUxKey, beta_login_ux_for_status(status)
-                );
-            }
-        }
+        if (login.state == screens::LoginState::connecting)
+            (void)screens::remember_login(settings, *session);
     }
     screens::boneyards_on_session(widget->navigation, session);
     system.connection_level = static_cast<int32_t>(session->level);

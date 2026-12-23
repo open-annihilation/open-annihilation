@@ -410,7 +410,7 @@ void login_view_build(LoginView* view) {
     const auto& settings = v->owner->config.settings;
     char saved[0x20]{};
     if (settings.read_string != nullptr &&
-        settings.read_string(settings.user, "Username", saved, sizeof saved))
+        settings.read_string(settings.user, screens::kUsernameKey, saved, sizeof saved))
         view->name->base.ops->set_caption(&view->name->base, saved, 0);
     screens::login_on_control(&dialog, screens::LoginControl::member_radio);
     window_set_state(&view->member->base, dialog.member_value);

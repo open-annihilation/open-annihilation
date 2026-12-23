@@ -19,6 +19,7 @@
 #include "oa/boneyards/kingdoms_ui_screens_by_shell.hpp"
 #include "oa/boneyards/kingdoms_ui_screens_by_war.hpp"
 #include "oa/boneyards/kingdoms_warroom/front_dialogue.hpp"
+#include "oa/boneyards/screens/profile.hpp"
 #include "oa/boneyards/service.hpp"
 #include "oa/kingdoms/app/extension.hpp"
 
@@ -277,6 +278,8 @@ class WarRoomSession {
     ///
     /// @param record latest session record; ignored when null
     void on_session_changed(const oa::boneyards::SessionRecord* record);
+    /// Returns the login settings backed by this player's War Room preferences.
+    screens::SettingsStore login_settings();
     /// Reads the name and BetaLoginUX the last login kept in the player's folder.
     void read_login_preferences();
     /// Keeps the dossier's name and the account's BetaLoginUX in the player's folder.

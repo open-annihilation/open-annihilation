@@ -4,6 +4,7 @@
 #include "oa/boneyards/screens/login.hpp"
 
 #include "oa/boneyards/release.hpp"
+#include "oa/boneyards/screens/profile.hpp"
 #include "oa/boneyards/shown_text.hpp"
 #include "text.hpp"
 
@@ -11,6 +12,23 @@
 #include <type_traits>
 
 namespace oa::boneyards::screens {
+
+int32_t dossier_beta_login_ux(const SessionRecord& record) {
+    const int32_t status =
+        record.matchmaking_enabled != 0 ? kAccountStatusAdmin : kAccountStatusActive;
+    return beta_login_ux_for_status(status);
+}
+
+bool remember_login(const SettingsStore& settings, const SessionRecord& record) {
+    bool name_saved = true;
+    if (settings.save_string != nullptr && record.user_name[0] != '\0')
+        name_saved = settings.save_string(settings.user, kUsernameKey, record.user_name);
+    bool flag_saved = true;
+    if (settings.save_number != nullptr)
+        flag_saved =
+            settings.save_number(settings.user, kBetaLoginUxKey, dossier_beta_login_ux(record));
+    return name_saved && flag_saved;
+}
 
 void login_init(
     LoginDialog* d,
