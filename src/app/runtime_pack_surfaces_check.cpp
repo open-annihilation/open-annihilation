@@ -18,6 +18,7 @@
 #include "live_battle.hpp"
 #include "live_scene_frame.hpp"
 #include "oa/app/shell/live_picture_replacements.hpp"
+#include "full_presentation.hpp"
 #include "match_models.hpp"
 #include "renderer_live_scene.hpp"
 #include "oa/app/package_install/oagfx.hpp"
@@ -1088,6 +1089,66 @@ int Runtime::check_pack_surfaces(const fs::path& example) {
         &draw_of(building).model.instance->model() != &storage,
         "the building was not drawn from the pack's model"
     );
+
+    // The building cloaked, without anti-aliasing and at 2x and 4x: each time
+    // its square shows the mean of the building seen whole and of the ground
+    // it stands on. Its outline and the lines between the picture's blocks are
+    // left out: it is laid down from a picture of one sample a pixel, which
+    // mixes each with its neighbours.
+    const Square cloaked_square = square_of(draw_of(building), body_square, bright_piece);
+    auto& cloaking = match_->world().record.units[building];
+    for (const auto level :
+         {oa::ui::engine_settings::AntiAliasing::off,
+          oa::ui::engine_settings::AntiAliasing::x2,
+          oa::ui::engine_settings::AntiAliasing::x4}) {
+        auto chosen = engine_settings();
+        chosen.anti_aliasing = level;
+        apply_engine_settings(chosen);
+        const Shown whole_building = default_frame();
+        const auto samples = static_cast<uint32_t>(level);
+        require(
+            full_->supersample == std::max<uint32_t>(samples, 1),
+            "the frame was not drawn with the samples asked for"
+        );
+        const auto own_state = cloaking.state_flags;
+        cloaking.state_flags |= model_render::unit_state_cloaked;
+        const Shown cloaked = default_frame();
+        cloaking.state_flags = own_state;
+        const auto own_place = cloaking.position;
+        cloaking.position.x += visible_map_width() << 16;
+        const Shown bare_ground = default_frame();
+        cloaking.position = own_place;
+        int most = 0;
+        constexpr int places = 32;
+        constexpr int border = 4;
+        const auto on_a_line = [](int place) { return std::abs(place - places / 2) < 3; };
+        for (int down = border; down < places - border; ++down)
+            for (int across = border; across < places - border; ++across) {
+                if (on_a_line(down) || on_a_line(across))
+                    continue;
+                const auto at = cloaked_square.pixel(
+                    {static_cast<double>(across) / places, static_cast<double>(down) / places}
+                );
+                const Rgb seen = cloaked.at(at[0], at[1]);
+                const Rgb over = whole_building.at(at[0], at[1]);
+                const Rgb under = bare_ground.at(at[0], at[1]);
+                most = std::max(
+                    {most,
+                     std::abs(seen.red - (over.red + under.red) / 2),
+                     std::abs(seen.green - (over.green + under.green) / 2),
+                     std::abs(seen.blue - (over.blue + under.blue) / 2)}
+                );
+            }
+        std::cout << "pack surfaces: the cloaked building at " << samples << " samples lies within "
+                  << most << " of half strength\n";
+        constexpr int most_by_rounding = 4;
+        require(most <= most_by_rounding, "the cloaked building is not at half strength in place");
+    }
+    {
+        auto chosen = engine_settings();
+        chosen.anti_aliasing = oa::ui::engine_settings::AntiAliasing::off;
+        apply_engine_settings(chosen);
+    }
 
     // Software, then Hardware 2D: the processor draws the battlefield, and
     // of a pack only its models.

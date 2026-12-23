@@ -8,6 +8,7 @@
 // viewer, so each expected pixel is worked out by hand.
 
 #include "oa/present/card_scene/battle_stage.hpp"
+#include "oa/present/card_scene/full_supersampling.hpp"
 #include "oa/present/model/model_draw.hpp"
 #include "oa/present/model_pipeline.hpp"
 #include "oa/present/rle.hpp"
@@ -228,6 +229,7 @@ struct Fixture : oa::test::SceneCard {
     Rules rules;
     scene::Frame frame;
     bool new_unit_shadows{};
+    oa::app::full_supersampling::WorldTarget world;
 
     Fixture() : SceneCard(canvas_width, canvas_height) { fit(frame); }
 
@@ -263,6 +265,39 @@ struct Fixture : oa::test::SceneCard {
         auto read = inputs(frame, rules.profile);
         read.models.new_unit_shadows = new_unit_shadows;
         SceneCard::draw(read, ground);
+    }
+
+    /// Draws the frame over the ground's colour with anti-aliasing, as the
+    /// games do: through a world target of `factor` samples along each axis of
+    /// a pixel, reduced onto the canvas.
+    void draw_sampled(uint32_t factor) {
+        namespace card = oa::app::card;
+        namespace sampling = oa::app::full_supersampling;
+        const auto plan = sampling::plan_world_target(1.0F, factor, canvas_width, canvas_height);
+        sampling::ensure_world_target(
+            executor, world, factor, plan.factor, plan.size_width, plan.size_height, {}
+        );
+        OA_CHECK(plan.factor == factor && world.supersample == factor);
+        auto read = inputs(frame, rules.profile);
+        read.models.new_unit_shadows = new_unit_shadows;
+        read.sprites.view.target = world.world_target;
+        read.sprites.view.target_factor = factor;
+        card::CardFrame built;
+        card::Batch clear;
+        clear.operation = card::Operation::clear;
+        clear.target = world.world_target;
+        clear.colour = {ground[0] / 255.0F, ground[1] / 255.0F, ground[2] / 255.0F, 1.0F};
+        built.batches.push_back(clear);
+        stage.begin_frame({}, false);
+        stage.emit(read, built);
+        card::Batch reduce;
+        reduce.operation = card::Operation::resolve;
+        reduce.source = world.world_target;
+        reduce.destination = plan.destination;
+        built.batches.push_back(reduce);
+        OA_CHECK(card::check_frame(built).empty());
+        OA_CHECK(executor.execute(built, nullptr));
+        OA_CHECK(SDL_FlushRenderer(renderer));
     }
 
     /// Returns a pixel of the canvas counted from the model's position.
@@ -660,6 +695,22 @@ void test_pack_light() {
     stand_whole().translucent = true;
     fixture.draw();
     all_show(half_through);
+    // Anti-aliasing changes neither the strength nor the place: a pixel
+    // inside each side of the level plate, and one outside it.
+    for (const uint32_t factor : {2U, 4U}) {
+        stand_whole();
+        fixture.draw_sampled(factor);
+        all_show(as_lit);
+        stand_whole().translucent = true;
+        fixture.draw_sampled(factor);
+        all_show(half_through);
+        for (const int32_t across : {1, 14})
+            for (const int32_t down : {1, 14})
+                OA_CHECK(shows(across, down, half_through(lit(white, multiplier))));
+        for (const auto& [across, down] :
+             {std::array{-2, 8}, std::array{17, 8}, std::array{8, -2}, std::array{8, 17}})
+            OA_CHECK(shows(across, down, ground));
+    }
     fixture.frame.view.sea_level = 60;
     stand_whole();
     fixture.draw();
