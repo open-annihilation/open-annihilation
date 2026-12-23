@@ -14,18 +14,6 @@
 
 namespace oa::ui::settings {
 
-/// Reads the settings in effect: the shell's, or the profile's without one.
-///
-/// @param hooks the shell's settings, if it supplies them
-/// @param profile the player's preferences; null for none
-/// @param inputs what a setting the profile does not hold falls back to
-/// @return the settings
-[[nodiscard]] engine_settings::EngineSettings active_settings(
-    const SwitchHooks& hooks,
-    const std::filesystem::path* profile,
-    const engine_settings::Inputs& inputs = {}
-);
-
 /// Returns what the window applies of the settings.
 ///
 /// @param active the settings in effect
@@ -85,8 +73,8 @@ class SettingsDialog {
         const engine_settings::AccelerationStatus& acceleration,
         oa::platform::text_font::FontStack* fonts,
         const GameDetails& details,
-        const OpenRequest& request,
-        const SwitchHooks& hooks,
+        const game_switch::OpenRequest& request,
+        const game_switch::SwitchHooks& hooks,
         const engine_settings::GameState& game,
         const Overlay::Devices& devices
     );
@@ -173,7 +161,7 @@ class SettingsDialog {
     std::vector<kit::PreferenceRow> mods_{};
     bool options_pending_{};
     bool redraw_{};
-    const SwitchHooks* hooks_{};
+    const game_switch::SwitchHooks* hooks_{};
     kit::Fonts fonts_{};
     engine_settings::EngineSettings active_{};
     /// The dialog opened showing the window's own size.

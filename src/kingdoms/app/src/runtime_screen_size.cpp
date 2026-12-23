@@ -44,7 +44,7 @@ void update_acceleration(Runtime& runtime) {
 } // namespace
 
 void update_battle_size(Runtime& runtime) {
-    const auto choice = settings::window_choice();
+    const auto choice = oa::app::shell::window_choice();
     options::Size size{choice.resolution.x, choice.resolution.y};
     if (size == options::Size{})
         size = runtime.window ? runtime.window->size()
@@ -94,7 +94,7 @@ void follow_window(Runtime& runtime) {
 }
 
 void take_screen_choice(Runtime& runtime, graphics::ScreenSize size) {
-    settings::choose_screen_size(size);
+    oa::app::shell::choose_screen_size(size);
     if (runtime.window)
         runtime.window->resize(size);
     update_battle_size(runtime);
@@ -106,7 +106,7 @@ options::ScreenSizes offered_sizes(const Runtime& runtime) {
         if (size != graphics::desktop_screen_size)
             sizes.offered.push_back({size.width, size.height});
     };
-    const auto stored = settings::window_choice().stored;
+    const auto stored = oa::app::shell::window_choice().stored;
     sizes.shown = {stored.width, stored.height};
     if (!runtime.window) {
         std::ranges::for_each(graphics::screen_sizes, add);

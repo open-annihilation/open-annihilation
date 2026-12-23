@@ -893,6 +893,7 @@ void folder_choices(SDL_Window* window) {
 
 void the_window_applies_settings() {
     namespace settings = oa::ui::settings;
+    namespace game_switch = oa::ui::game_switch;
     namespace prefs = oa::platform::preferences;
     TemporaryDirectory directory("window-settings");
     const auto profile = directory.path() / "profile";
@@ -904,9 +905,9 @@ void the_window_applies_settings() {
          {"open-annihilation.native-density", "0"},
          {"open-annihilation.window-frame", "hidden-in-play"}}
     );
-    settings::SwitchHooks hooks;
+    game_switch::SwitchHooks hooks;
     hooks.request.profile = &profile;
-    settings::set_switch_hooks(hooks);
+    game_switch::set_switch_hooks(hooks);
     settings::Overlay overlay;
     overlay.open_menu("mainmenu1");
     OA_CHECK(overlay.frame_wait_ms() == 33);
@@ -1001,7 +1002,7 @@ void the_window_applies_settings() {
         }
     }
     window.close();
-    settings::set_switch_hooks({});
+    game_switch::set_switch_hooks({});
 }
 
 // Use the same dummy video and audio devices as the other window checks.
@@ -1858,16 +1859,16 @@ void menu_soundtrack() {
     OA_CHECK(output.starts == 0 && output.music.empty());
     launch.mute = false;
     const auto profile = root / "prefs";
-    oa::ui::settings::SwitchHooks hooks;
+    oa::ui::game_switch::SwitchHooks hooks;
     hooks.request.profile = &profile;
-    oa::ui::settings::set_switch_hooks(hooks);
+    oa::ui::game_switch::set_switch_hooks(hooks);
     oa::platform::preferences::save(profile, {{"MusicOptions\\MusicOn", "0"}});
     run();
     OA_CHECK(output.starts == 1 && output.music.empty() && output.blocks == 0);
     oa::platform::preferences::save(profile, {{"MusicOptions\\MusicVolume", "127"}});
     run();
     OA_CHECK(output.volume == 1.0f && output.music == "play pause close ");
-    oa::ui::settings::set_switch_hooks({});
+    oa::ui::game_switch::set_switch_hooks({});
     write_bytes(root / "Music/track250.wav", {wave, sizeof(wave) - 1});
     run(true);
     OA_CHECK(output.music == "play pause close play pause close ");
@@ -2079,6 +2080,7 @@ void startup_and_hover() {
 
 void installation_notices() {
     namespace settings = oa::ui::settings;
+    namespace game_switch = oa::ui::game_switch;
     namespace prefs = oa::platform::preferences;
     using oa::kingdoms::app::stand_in::picture_menu_text;
     auto panel = picture_menu_text(0, 0, 640, 480, 1, "Pics.tsf", "AShown");
@@ -2096,13 +2098,34 @@ void installation_notices() {
         R"({"frame":2,"events":[{"kind":"pad_down","button":"b"}]},)"
         R"({"frame":3,"events":[{"kind":"pad_down","button":"a"}]}]})"
     );
-    settings::SwitchHooks hooks;
+    game_switch::SwitchHooks hooks;
     hooks.request.profile = &profile;
-    hooks.request.found_folder = true;
-    settings::set_switch_hooks(hooks);
+    hooks.request.found_from = "your Steam library";
+    game_switch::set_switch_hooks(hooks);
     std::string out, err;
     OA_CHECK(run_input(root, true, 1, {}, input, out, err) == 0);
     OA_CHECK(out.find("OA screen") == std::string::npos);
+    {
+        // The notice names the game and where its folder was found, then the
+        // folder. A narrow dialog breaks the text into lines, and the folder
+        // is on a line of its own, so the lines are joined before the search.
+        const SavedVariable noted("OA_NOTE_LIBRARY");
+        set_environment("OA_NOTE_LIBRARY", "1");
+        OA_CHECK(run_input(root, true, 1, {}, input, out, err) == 0);
+        constexpr std::string_view mark = "Dialog line ";
+        std::string shown = out;
+        for (auto at = shown.find(mark); at != std::string::npos; at = shown.find(mark, at))
+            shown.erase(at, mark.size());
+        const auto unspaced = [](std::string text) {
+            std::erase_if(text, [](char letter) { return letter == ' ' || letter == '\n'; });
+            return text;
+        };
+        const std::string words = "Playing Total Annihilation: Kingdoms from your Steam library:\n";
+        OA_CHECK(
+            unspaced(shown).find(unspaced(words + oa::platform::path_to_utf8(root))) !=
+            std::string::npos
+        );
+    }
     OA_CHECK(run_input(root, true, 3, {}, input, out, err) == 0);
     OA_CHECK(err.empty());
     OA_CHECK(out.ends_with("OA screen oa_box_iron_plague_missing\nOA screen mainmenu1\n"));
@@ -2125,8 +2148,8 @@ void installation_notices() {
     OA_CHECK(run_launch(interactive, out, err) == 0);
     OA_CHECK(opened == std::vector<std::filesystem::path>{root});
 #endif
-    hooks.request.found_folder = false;
-    settings::set_switch_hooks(hooks);
+    hooks.request.found_from = {};
+    game_switch::set_switch_hooks(hooks);
     OA_CHECK(run_input(root, true, 2, {}, input, out, err) == 0);
     OA_CHECK(out.find("OA screen") == std::string::npos);
     OA_CHECK(prefs::load(profile) == values);
@@ -2212,7 +2235,7 @@ void installation_notices() {
     OA_CHECK(out.find("OA screen") == std::string::npos);
     OA_CHECK(run_input(root, true, 2, {}, input, out, err) == 0);
     OA_CHECK(out.ends_with("OA screen f2menusingleplayer\n"));
-    settings::set_switch_hooks({});
+    game_switch::set_switch_hooks({});
     write_bytes(
         input,
         R"({"steps":[{"frame":1,"events":[{"kind":"pointer_move","x":510,"y":230},)"
@@ -2225,7 +2248,7 @@ void installation_notices() {
 // A full-size canvas over a tiny picture. Exercise the same switch with and
 // without SDL. Cancelling the first question must leave the menu running.
 void the_menu_switches_only_after_confirmation() {
-    namespace settings = oa::ui::settings;
+    namespace game_switch = oa::ui::game_switch;
     using oa::kingdoms::app::stand_in::picture_menu_text;
     const ControlsFolder folder;
     const auto root = folder.path();
@@ -2253,16 +2276,16 @@ void the_menu_switches_only_after_confirmation() {
         R"({"frame":14,"events":[{"kind":"key_down","scancode":40,"keycode":13}]}]})"
     );
     int switches = 0;
-    settings::SwitchHooks hooks;
+    game_switch::SwitchHooks hooks;
     hooks.request.both_installed = true;
-    hooks.request.playing = settings::GameShown::kingdoms;
+    hooks.request.playing = game_switch::GameShown::kingdoms;
     hooks.context = &switches;
     hooks.press = [](void* count, oa::ui::library::GameSlot game) {
         OA_CHECK(game == oa::ui::library::GameSlot::totala);
         ++*static_cast<int*>(count);
         return true;
     };
-    settings::set_switch_hooks(hooks);
+    game_switch::set_switch_hooks(hooks);
     std::string out;
     std::string err;
     // The picture occupies three columns at the top. Away from it only
@@ -2325,7 +2348,7 @@ void the_menu_switches_only_after_confirmation() {
 #ifdef OA_KINGDOMS_TEST_WINDOW
     run(false);
 #endif
-    settings::set_switch_hooks({});
+    game_switch::set_switch_hooks({});
 }
 
 // An input file the start cannot follow ends it with the reason.
@@ -2485,6 +2508,7 @@ void missing_options_artwork() {
 void settings_reach_the_running_game() {
     namespace app = oa::kingdoms::app;
     namespace settings = oa::ui::settings;
+    namespace game_switch = oa::ui::game_switch;
     namespace engine = oa::ui::engine_settings;
     namespace prefs = oa::platform::preferences;
     using Kind = app::MenuEvent::Kind;
@@ -2501,8 +2525,8 @@ void settings_reach_the_running_game() {
          {language_key, "en"},
          {other_game, "27"}}
     );
-    settings::SwitchHooks hooks;
-    hooks.request.playing = settings::GameShown::kingdoms;
+    game_switch::SwitchHooks hooks;
+    hooks.request.playing = game_switch::GameShown::kingdoms;
     hooks.request.profile = &profile;
     hooks.game_controls = true;
     hooks.context = const_cast<std::filesystem::path*>(&profile);
@@ -2511,7 +2535,7 @@ void settings_reach_the_running_game() {
         auto stored = settings::read_kingdoms_settings(prefs::load(file), {});
         (void)settings::accept_kingdoms_settings(file, stored, chosen, restored, {});
     };
-    settings::set_switch_hooks(hooks);
+    game_switch::set_switch_hooks(hooks);
 
     app::Runtime run;
     run.folder = folder;
@@ -2705,7 +2729,7 @@ void settings_reach_the_running_game() {
     (void)run.menu->handle({Kind::release, 553, 434});
     OA_CHECK(!run.menu->take_options());
     game.shutdown(&run);
-    settings::set_switch_hooks({});
+    game_switch::set_switch_hooks({});
 }
 #endif
 

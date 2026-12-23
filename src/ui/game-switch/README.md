@@ -1,0 +1,27 @@
+# The game switch
+
+What the shell and the running game say to each other about the two games,
+with no SDL: a build without the platform layer links it as any other does.
+
+- `SwitchHooks` is what the shell supplies for the duration of one game: the
+  request (`OpenRequest`: which game plays, whether both are installed,
+  whether the command line chose, where a discovered folder was found), the
+  Library's Games rows and a press on one, the folder chooser, the settings
+  in effect and the package actions. `set_switch_hooks` binds it and an
+  empty table detaches it. `switch_hooks` hands the bound table to the
+  settings store
+  ([settings_store.hpp](../../app/shell/include/oa/app/shell/settings_store.hpp))
+  and to the menu's host.
+- `current_request` returns the request. `current_games` returns the
+  Library's four rows, from the shell or, without one, from the request.
+  `press_game` gives an enabled row to the shell and is refused during a
+  match, for a run the command line chose and while another row installs.
+- `open_menu` returns the OA buttons a menu wears (`Screen`, its `Control`
+  marks and what each does, `Action`): Library and Settings on Kingdoms'
+  main menu, with the button that starts the other game when
+  `OpenRequest::may_switch` allows it, and Settings alone on a pause menu
+  (`f2_menu`), across from Resume. Hit targets are at least
+  `minimum_target` points on a side.
+
+The overlay that draws the marks and hosts the dialogs is
+[src/ui/settings](../settings/README.md), whose tests cover this module.

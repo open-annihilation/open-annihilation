@@ -13,7 +13,7 @@
 #include "oa/ui/kit/layout.hpp"
 #include "oa/ui/library/library.hpp"
 #include "oa/ui/library/screen.hpp"
-#include "oa/ui/settings/settings.hpp"
+#include "oa/ui/game_switch/game_switch.hpp"
 
 #include <span>
 
@@ -52,7 +52,7 @@ void open_library(void* raw, std::optional<library::Tab> tab) {
         return;
     if (host.prepare != nullptr)
         host.prepare(host.context, host, paused);
-    host.model.inputs.games = oa::ui::settings::current_games();
+    host.model.inputs.games = oa::ui::game_switch::current_games();
     host.model.inputs.games.only_section = paused;
     host.model.inputs.in_match = paused;
     if (layer->find(library_screen_name) != nullptr) {
@@ -120,8 +120,8 @@ std::string game_switch_text(void* raw) {
     }
     const char* menu =
         base.empty() || base == library::supported_base ? "oa_ta_main_menu" : "mainmenu";
-    const oa::ui::settings::Screen opened =
-        oa::ui::settings::open_menu(menu, oa::ui::settings::current_request());
+    const oa::ui::game_switch::Screen opened =
+        oa::ui::game_switch::open_menu(menu, oa::ui::game_switch::current_request());
     if (opened.control_count <= 0)
         return {};
     const char* key = opened.controls.front().label_key;

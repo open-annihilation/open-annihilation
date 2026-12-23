@@ -34,6 +34,7 @@ namespace {
 namespace mods = oa::kingdoms::data::mods;
 namespace profiles = oa::data::mod_profile;
 namespace settings = oa::ui::settings;
+namespace game_switch = oa::ui::game_switch;
 namespace prefs = oa::platform::preferences;
 namespace fs = std::filesystem;
 
@@ -202,10 +203,10 @@ void settings_stores_the_folder() {
     );
     const auto preferences = root / "preferences.conf";
     prefs::save(preferences, {{"untouched", "kept"}});
-    settings::SwitchHooks hooks;
+    game_switch::SwitchHooks hooks;
     hooks.request.profile = &preferences;
-    hooks.request.playing = settings::GameShown::kingdoms;
-    settings::set_switch_hooks(hooks);
+    hooks.request.playing = game_switch::GameShown::kingdoms;
+    game_switch::set_switch_hooks(hooks);
     settings::Overlay overlay;
     overlay.open_menu("mainmenu1");
     OA_CHECK(overlay.open_settings());
@@ -254,7 +255,7 @@ void settings_stores_the_folder() {
     press("settings.ok");
     const auto cleared = prefs::load(preferences);
     OA_CHECK(!cleared.contains(std::string(mods::folder_preference)));
-    settings::set_switch_hooks({});
+    game_switch::set_switch_hooks({});
     settings::set_kingdoms_mod_choices({});
 }
 
@@ -313,10 +314,10 @@ void placed_rows_follow_the_profile() {
 }
 
 void open_mods_page(const fs::path& preferences, settings::Overlay& overlay) {
-    settings::SwitchHooks hooks;
+    game_switch::SwitchHooks hooks;
     hooks.request.profile = &preferences;
-    hooks.request.playing = settings::GameShown::kingdoms;
-    settings::set_switch_hooks(hooks);
+    hooks.request.playing = game_switch::GameShown::kingdoms;
+    game_switch::set_switch_hooks(hooks);
     overlay.open_menu("mainmenu1");
     OA_CHECK(overlay.open_settings());
     OA_CHECK(oa::test::OverlayPointer{overlay}.press("settings.nav.mods"));
@@ -361,7 +362,7 @@ void the_first_saved_row_is_shown() {
     OA_CHECK(saved.contains(std::string(mods::folder_preference)));
     if (saved.contains(std::string(mods::folder_preference)))
         OA_CHECK(saved.at(std::string(mods::folder_preference)) == picture_folder);
-    settings::set_switch_hooks({});
+    game_switch::set_switch_hooks({});
     settings::set_kingdoms_mod_choices({});
 }
 

@@ -641,14 +641,15 @@ void a_modern_font_language_is_not_shown() {
 /// the Games page names the language of the voices.
 void the_settings_list_a_pack_language_and_the_speech() {
     namespace settings = oa::ui::settings;
+    namespace game_switch = oa::ui::game_switch;
     settings::KingdomsLanguageHooks language_hooks;
     language_hooks.speech = [](const char*) { return "Packed speech"; };
     settings::set_kingdoms_language_hooks(language_hooks);
 
-    settings::SwitchHooks hooks;
-    hooks.request.playing = settings::GameShown::kingdoms;
+    game_switch::SwitchHooks hooks;
+    hooks.request.playing = game_switch::GameShown::kingdoms;
     hooks.request.both_installed = true;
-    settings::set_switch_hooks(hooks);
+    game_switch::set_switch_hooks(hooks);
     settings::Overlay overlay;
     overlay.open_menu("mainmenu");
     const oa::test::OverlayPointer pointer{overlay};
@@ -689,7 +690,7 @@ void the_settings_list_a_pack_language_and_the_speech() {
     OA_CHECK(overlay.take_language_change());
     OA_CHECK(!overlay.take_language_change());
     settings::set_kingdoms_language_hooks({});
-    settings::set_switch_hooks({});
+    game_switch::set_switch_hooks({});
     release_packs();
 }
 

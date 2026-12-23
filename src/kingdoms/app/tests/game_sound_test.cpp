@@ -468,7 +468,7 @@ void play(
         oa::ui::settings::ProfileSettings initial{};
         initial.current.effects_volume = 0;
         initial.current.music_volume = 127;
-        oa::ui::settings::set_switch_hooks({.settings = &initial, .game_controls = true});
+        oa::ui::game_switch::set_switch_hooks({.settings = &initial, .game_controls = true});
         key(app::menu_keys::f1);
         click(76, 278);
         OA_CHECK(run.overlay.modal());
@@ -484,7 +484,7 @@ void play(
         step();
         click(518, 377);
         OA_CHECK(!run.overlay.modal() && sound.gate.armed == 56 && sound.gate.mark);
-        oa::ui::settings::set_switch_hooks({});
+        oa::ui::game_switch::set_switch_hooks({});
         key(app::menu_keys::escape);
         OA_CHECK(run.showing_battle);
         move(352, acknowledgement_cases[0]);
@@ -616,9 +616,9 @@ void play(
 
     // Splendorous Wings opens with a mission sound.
     // Adjust sound in the installed menu without reopening the device.
-    oa::ui::settings::SwitchHooks profile{};
+    oa::ui::game_switch::SwitchHooks profile{};
     profile.game_controls = true;
-    oa::ui::settings::set_switch_hooks(profile);
+    oa::ui::game_switch::set_switch_hooks(profile);
     const auto press_key = [&](int32_t code, int32_t count = 1) {
         for (int32_t i = 0; i < count; ++i) {
             run.cinema.input.push_back({Kind::key, 0, 0, code});
@@ -666,7 +666,7 @@ void play(
     OA_CHECK(sound.track().empty());
     toggle_music(app::menu_keys::right);
     playing(sound);
-    oa::ui::settings::set_switch_hooks({});
+    oa::ui::game_switch::set_switch_hooks({});
 
     run.progress[{"a", "book of darien.tdf"}] = 39;
     run.cinema.input.push_back({Kind::press, 320, 300});
@@ -789,6 +789,7 @@ void soundtrack(
 /// A muted launch can still save choices for the next start with sound.
 void muted_start(const std::filesystem::path& folder, const std::filesystem::path& file) {
     namespace settings = oa::ui::settings;
+    namespace game_switch = oa::ui::game_switch;
 
     struct Profile {
         settings::GameOptions options;
@@ -802,7 +803,7 @@ void muted_start(const std::filesystem::path& folder, const std::filesystem::pat
     profile.values = disabled.preference_entries();
     oa::platform::preferences::save(file, profile.values);
 
-    settings::SwitchHooks menu{};
+    game_switch::SwitchHooks menu{};
     menu.context = &profile;
     menu.settings = &profile.stored;
     menu.bind_options = [](void* context, settings::GameOptions options) {
@@ -855,9 +856,9 @@ void muted_start(const std::filesystem::path& folder, const std::filesystem::pat
         events << "]}";
         launch.frame_limit = frame + 1;
     }
-    settings::set_switch_hooks(menu);
+    game_switch::set_switch_hooks(menu);
     const int result = app::run(launch);
-    settings::set_switch_hooks({});
+    game_switch::set_switch_hooks({});
     OA_CHECK(result == 0);
     OA_CHECK(!audio::sound_output().started());
     OA_CHECK(profile.values != disabled.preference_entries());

@@ -1411,14 +1411,6 @@ take_picked_folder(const GameDirectoryHost& host, const fs::path& folder, std::s
     return std::nullopt;
 }
 
-std::string found_install_notice(const FoundInstall& install) {
-    return "Playing Total Annihilation from " +
-           std::string(
-               oa::platform::game_installs::source_words(install.source, install.removable)
-           ) +
-           ":\n" + path_to_utf8(install.folder);
-}
-
 data::defs::DataLayout data_layout_of(const data::mod_profile::ModProfile* profile) {
     data::defs::DataLayout layout{};
     if (profile == nullptr)

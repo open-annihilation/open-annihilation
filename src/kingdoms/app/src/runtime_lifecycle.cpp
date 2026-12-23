@@ -81,7 +81,7 @@ bool create_game(void* context) {
     const bool play_sound =
         !runtime.cinema.muted &&
         (!runtime.headless || oa::platform::environment_value("SDL_AUDIO_DRIVER") == "dummy");
-    if (const auto* profile = settings::current_request().profile)
+    if (const auto* profile = game_switch::current_request().profile)
         runtime.preferences_file = *profile;
     if (runtime.preferences_file || !runtime.headless || play_sound) {
         auto file = runtime.preferences_file.value_or(prefs::default_file());
@@ -168,7 +168,7 @@ bool create_game(void* context) {
         return false;
     if (!runtime.headless) {
         runtime.window = std::make_unique<Window>();
-        const auto choice = settings::window_choice();
+        const auto choice = oa::app::shell::window_choice();
         runtime.window->open(
             runtime.title.data(),
             runtime.screen.width,

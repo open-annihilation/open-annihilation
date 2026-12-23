@@ -1975,10 +1975,10 @@ struct GameLibrary {
     /// Checks a new installation before updating the Library. Changing the
     /// mounted game asks the outer loop to start it again with those files.
     static std::string
-    choose_folder(void* context, oa::ui::settings::GameShown shown, std::string& problem) {
+    choose_folder(void* context, oa::ui::game_switch::GameShown shown, std::string& problem) {
         auto& self = *static_cast<GameLibrary*>(context);
         const GameId game =
-            shown == oa::ui::settings::GameShown::kingdoms ? GameId::kingdoms : GameId::totala;
+            shown == oa::ui::game_switch::GameShown::kingdoms ? GameId::kingdoms : GameId::totala;
         auto& current = self.full_folder(game);
         const Located found = locate_game(
             game,
@@ -1996,7 +1996,7 @@ struct GameLibrary {
         if (game == GameId::kingdoms)
             self.requested = Slot::kingdoms;
         else
-            self.folders.ta_managed = false;
+            self.folders.found(game).managed = false;
         return path_to_utf8(current);
     }
 
@@ -2084,7 +2084,8 @@ struct GameLibrary {
             folders[Slot::totala_demo] = directory.installation;
         else if (!directory.installation.empty()) {
             folders[Slot::totala] = directory.installation;
-            folders.ta_managed = directory.source == GameDirectorySource::managed;
+            folders.found(GameId::totala).managed =
+                directory.source == GameDirectorySource::managed;
         }
     }
 
@@ -2092,7 +2093,7 @@ struct GameLibrary {
     static library::Games read(void* context) {
         auto& self = *static_cast<GameLibrary*>(context);
         library::Games games;
-        for (const auto game : {GameId::totala, GameId::kingdoms}) {
+        for (const GameId game : all_games) {
             const auto& install = game_row(game);
             for (const auto slot : {install.full, install.demo}) {
                 auto& row = games.rows[static_cast<size_t>(slot)];
@@ -2110,8 +2111,7 @@ struct GameLibrary {
     /// A full game that is missing is set up first, while this one waits.
     static bool press(void* context, Slot slot) {
         auto& self = *static_cast<GameLibrary*>(context);
-        if ((slot == Slot::totala_demo || slot == Slot::kingdoms_demo) &&
-            self.folder(slot).empty()) {
+        if (slot == game_row(game_of(slot)).demo && self.folder(slot).empty()) {
             self.download.press(slot);
             return false;
         }
@@ -2152,14 +2152,14 @@ struct GameLibrary {
     }
 
     /// Play now, Switch off and Uninstall for the Library the menu opened.
-    static oa::ui::settings::PackageActionResult act_on_package(
+    static oa::ui::game_switch::PackageActionResult act_on_package(
         void* context,
         library::Action action,
         const library::Library& model,
         const library::EntryId& entry
     ) {
         auto& self = *static_cast<GameLibrary*>(context);
-        oa::ui::settings::PackageActionResult result;
+        oa::ui::game_switch::PackageActionResult result;
         if (self.active_options == nullptr)
             return result;
         const bool remembers = action == library::Action::play_now ||
@@ -2461,8 +2461,15 @@ int run_once(
         if (game_directory->source == GameDirectorySource::chosen ||
             game_directory->source == GameDirectorySource::found)
             options.remember_game_dir = game_directory->path;
-        if (game_directory->source == GameDirectorySource::found && game_directory->found_from)
-            options.found_install_notice = found_install_notice(*game_directory->found_from);
+        if (game_directory->source == GameDirectorySource::found && game_directory->found_from) {
+            namespace installs = oa::platform::game_installs;
+            const FoundInstall& from = *game_directory->found_from;
+            options.found_install_notice = installs::found_install_notice(
+                oa::platform::total_annihilation(),
+                installs::source_words(from.source, from.removable),
+                from.folder
+            );
+        }
         if (!fs::is_directory(options.game_dir))
             throw std::runtime_error(
                 "game directory does not exist: " + path_to_utf8(options.game_dir) +
@@ -3034,41 +3041,20 @@ GameFolders
 installed_games(const Options& options, const oa::platform::preferences::Values& values) {
     GameFolders result;
     const auto player = launch_user_folder(options).value_or(fs::path{});
-    for (const auto game : {GameId::totala, GameId::kingdoms}) {
+    for (const GameId game : all_games) {
         const auto& row = game_row(game);
         result[row.demo] = installed_demo(player, *row.demo_files);
-        if (row.search) {
-            row.search(row, options, values, player, result);
-            continue;
-        }
-        auto& full = result[row.full];
-        const auto& demo = *row.demo_files;
-        if (const auto env = oa::platform::environment_value(row.environment))
-            full = path_from_utf8(*env);
-        if (!full.empty() && !row.present(full)) {
-            if (archive_matches(full / std::string(demo.archive_name), demo))
-                result[row.demo] = full;
-            full.clear();
-        }
-        if (full.empty()) {
-            const game_files::KingdomsFolders search{
-                .preferences_file = options.preferences_file,
-                .user_folder = options.user_folder,
-                .unattended = true
-            };
-            if (const auto saved = game_files::kingdoms_files(search, game_files_hooks(), {}))
-                full = saved->folder;
-        }
+        row.find_installed(row, options, values, player, result);
     }
-    if (result[Slot::totala].empty() || result[Slot::kingdoms].empty()) {
+    if (!every_game_installed(result)) {
         for (const auto& found : game_files::locate_game_folders_here()) {
-            for (const auto game : {GameId::totala, GameId::kingdoms}) {
+            for (const GameId game : all_games) {
                 const auto& row = game_row(game);
                 if (found.game_id == row.token && result[row.full].empty() &&
                     row.present(found.folder)) {
                     result[row.full] = found.folder;
-                    if (game == GameId::kingdoms)
-                        result.found_kingdoms = true;
+                    result.found(game).discovered = true;
+                    result.found(game).from = found.where;
                 }
             }
         }
@@ -3080,7 +3066,7 @@ bool GameLibrary::install(Slot slot, SDL_Window* window) {
     namespace prefs = oa::platform::preferences;
     if (window == nullptr)
         return false;
-    const GameId game = slot == game_row(GameId::kingdoms).full ? GameId::kingdoms : GameId::totala;
+    const GameId game = game_of(slot);
     const fs::path player = resolved_user_folder(launch);
     // A folder the system will not show may already hold the game.
     if (!player.empty() && user_folder_access(player) == UserFolderAccess::refused) {
@@ -3120,8 +3106,7 @@ bool GameLibrary::install(Slot slot, SDL_Window* window) {
     const GameRow& row = game_row(game);
     folders[row.full] = found[row.full];
     folders[row.demo] = found[row.demo];
-    if (game == GameId::totala)
-        folders.ta_managed = found.ta_managed;
+    folders.found(game).managed = found.found(game).managed;
     const Slot ready = folder(row.full).empty() ? row.demo : row.full;
     if (folder(ready).empty())
         return false;
@@ -3130,6 +3115,7 @@ bool GameLibrary::install(Slot slot, SDL_Window* window) {
 }
 
 namespace menus = oa::ui::settings;
+namespace game_switch = oa::ui::game_switch;
 namespace picker = oa::ui::game_picker;
 
 /// Routes live and scripted presses through the same picker controls.
@@ -3410,7 +3396,7 @@ first_start(const Options& options, LibraryDemoDownload& download, const SetupSc
     host.initialize(window_options);
     SetupDisplay display{host.window, host.renderer_host.renderer(), &host.renderer_host};
     display.entry = SetupEntry::first_start;
-    display.games = {GameId::totala, GameId::kingdoms};
+    display.games.assign(all_games.begin(), all_games.end());
     display.demos = &download;
     display.script = script;
     return run_setup_before_game(options, display, true, {});
@@ -3644,6 +3630,266 @@ int run_totala(
     }
 }
 
+/// What every turn of the run loop shares: the launch, and what outlives a game.
+struct RunLoop {
+    GameLibrary& games;
+    Options& parsed;                   ///< the command line; each turn plays a copy
+    std::span<const GameStart> starts; ///< the games this build can start
+    ExtensionList& extensions;
+    ProcessStartup& startup;
+    GameFilesOverlay overlay{}; ///< the Game files query the launch began with
+    int argc{};
+    char** argv{};
+    uint32_t process_started_ms{};
+    bool forced{};          ///< the command line named the game
+    bool profile{};         ///< the launch reads and writes the player's preferences
+    bool attended{};        ///< someone is there to answer
+    bool ask{};             ///< the picker was shown
+    bool demo{};            ///< the launch plays a demo
+    bool scripted_choice{}; ///< a script answered the picker
+};
+
+/// One turn of the run loop: a game, started and played until it closes.
+struct GameTurn {
+    const RunLoop& loop;
+    Options options;                        ///< this start's copy of the command line
+    bool switched{};                        ///< the player came here from another game
+    bool taken_over{};                      ///< it plays in place of the game the turn began with
+    game_switch::OpenRequest menu{};        ///< what its menus are opened with
+    game_switch::SwitchHooks hooks{};       ///< what the shell supplies while it plays
+    fs::path menu_profile{};                ///< the profile `menu` names
+    std::optional<fs::path> player_files{}; ///< the player's folder `menu` names
+};
+
+/// How a game's start ended.
+struct TurnEnd {
+    /// What the loop does next.
+    enum class Kind : uint8_t {
+        played, ///< the game ran and closed with `status`
+        other,  ///< its own screen chose `other`, which plays in its place
+        left,   ///< nothing more runs, and the program ends with `status`
+    };
+    Kind kind{Kind::played};
+    int status{};
+    GameId other{};
+};
+
+/// One game, as the run loop sees it. What differs between the games' turns
+/// is data and functions here, so the loop asks no game which it is.
+struct RunRow {
+    game_switch::GameShown shown{}; ///< what its menus and the Playing badge call it
+    StartChoice choice{};           ///< the start choice that plays it
+    /// Gives its menus what the shell keeps for them: the profile, the
+    /// player's folder, Settings and the Library's packages. Null for a game
+    /// whose own shell supplies them.
+    void (*bind_menu)(GameTurn& turn){};
+    /// Settles the folder and the words its start is given.
+    void (*place)(GameTurn& turn){};
+    /// Starts it, and returns when it closes or gives the turn up.
+    TurnEnd (*start)(GameTurn& turn){};
+};
+
+/// Kingdoms' menus are drawn over the shell's own Settings and Library.
+void bind_kingdoms_menu(GameTurn& turn) {
+    const RunLoop& loop = turn.loop;
+    if (loop.profile)
+        turn.menu_profile = preference_file(loop.parsed.preferences_file);
+    turn.player_files = launch_user_folder(loop.parsed);
+    turn.menu.profile = turn.menu_profile.empty() ? nullptr : &turn.menu_profile;
+    turn.menu.files = turn.player_files ? &*turn.player_files : nullptr;
+    if (loop.profile && loop.attended)
+        turn.hooks.choose_folder = GameLibrary::choose_folder;
+    loop.games.open_settings(turn.options, loop.profile);
+    turn.hooks.settings = &loop.games.stored;
+    turn.hooks.bind_options = GameLibrary::bind_options;
+    turn.hooks.system_language =
+        &oa::data::languages::preferred_language(oa::platform::locale::preferred_locales());
+    turn.hooks.accept_settings = GameLibrary::accept_settings;
+    turn.hooks.read_packages = GameLibrary::read_packages;
+    turn.hooks.act_on_package = GameLibrary::act_on_package;
+}
+
+/// Kingdoms plays the Library's folder unless the command line named the
+/// game, and is told of a skipped intro in its own words.
+void place_kingdoms(GameTurn& turn) {
+    const GameLibrary& games = turn.loop.games;
+    if (turn.switched)
+        turn.options.command_words.emplace_back("--skip-intro");
+    if (!turn.loop.forced)
+        turn.options.game_dir = games.folder(games.playing);
+}
+
+/// Total Annihilation plays the folder the command line or the picker gave,
+/// asks for one a switch finds missing, and plays its managed copy by name.
+void place_totala(GameTurn& turn) {
+    const RunLoop& loop = turn.loop;
+    const GameLibrary& games = loop.games;
+    const GameRow& row = game_row(GameId::totala);
+    Options& options = turn.options;
+    if (turn.switched && options.game_dir.empty())
+        options.choose_game_dir = true;
+    if (use_playing_folder(false, turn.switched, loop.ask, loop.demo, options.game_dir.empty()))
+        options.game_dir = games.folder(games.playing);
+    if (games.playing == row.full && games.folders.found(row.game).managed && turn.switched) {
+        options.game_dir.clear();
+        options.content = "totala";
+    }
+    if (games.playing == row.demo) {
+        options.mod_dir.clear();
+        options.base_game = true;
+    }
+}
+
+/// Starts Kingdoms through the start table, with Game files first when it
+/// has no folder. Game files may choose Total Annihilation in its place.
+TurnEnd start_kingdoms(GameTurn& turn) {
+    const RunLoop& loop = turn.loop;
+    GameLibrary& games = loop.games;
+    const GameRow& row = game_row(GameId::kingdoms);
+    Options& options = turn.options;
+    loop.extensions.deactivate(ExtensionGame::totala);
+    set_game_files_overlay(nullptr);
+    select_tone_set(&oa::platform::kingdoms());
+    options.game = row.token;
+    // The menu keeps its canvas. The shell sizes the window and dialogs.
+    if (options.window_resolution)
+        std::erase(options.command_words, "--resolution");
+    // Shell automation flags are served by TA when switching in one process.
+    if (!loop.forced && options.remote_controlled) {
+        std::erase(options.command_words, "--fark");
+        std::erase(options.command_words, "--fark-file");
+    }
+    apply_stored_interface_language(options);
+    bool cancelled = false;
+    BattleRendererChoice battle_renderer;
+    const bool own_battle = battle_renderer_choice(options, battle_renderer);
+    games.battle_renderer = &battle_renderer;
+    std::optional<int> result = game_files::start_named_game(
+        options,
+        loop.starts,
+        game_files_hooks(),
+        loop.forced ? oa::platform::environment_value(row.environment).value_or("") : "",
+        [&](const Options& start,
+            const game_files::ImportPaths& paths,
+            game_files::LocatedInstall& selected) {
+            cancelled = !choose_kingdoms_files(start, paths, selected);
+            if (!cancelled && selected.game_id == row.token) {
+                const DemoRelease& demo = *row.demo_files;
+                games.playing =
+                    archive_matches(selected.folder / std::string(demo.archive_name), demo)
+                        ? row.demo
+                        : row.full;
+                games.folders[games.playing] = selected.folder;
+            }
+            return !cancelled;
+        },
+        std::cout,
+        own_battle ? &battle_renderer : nullptr,
+        records_place(options)
+    );
+    games.battle_renderer = nullptr;
+    if (cancelled) {
+        game_switch::set_switch_hooks({});
+        automation::finish_status_lines(0);
+        return {.kind = TurnEnd::Kind::left};
+    }
+    if (result)
+        result = game_files_status(options, *result);
+    if (!options.remote_controlled)
+        loop.parsed.input_events.clear();
+    if (!result)
+        return {.kind = TurnEnd::Kind::other, .other = GameId::totala};
+    return {.status = *result};
+}
+
+/// Runs Total Annihilation's own shell, with its extensions and its Game
+/// files query back in place after another game.
+TurnEnd start_totala(GameTurn& turn) {
+    const RunLoop& loop = turn.loop;
+    Options& options = turn.options;
+    if (!options.terrain_map.empty()) {
+        game_switch::set_switch_hooks({});
+        std::cerr << "--terrain requires --game kingdoms.\n";
+        return {.kind = TurnEnd::Kind::left, .status = 2};
+    }
+    if (!options.input_events.empty() && !loop.scripted_choice && !options.remote_controlled)
+        throw std::runtime_error("--input-events is taken only by a game that reads it");
+    if (turn.switched || turn.taken_over) {
+        loop.extensions.activate(ExtensionGame::totala);
+        set_game_files_overlay(loop.overlay);
+    }
+    options.input_events.clear();
+    return {
+        .status = run_totala(
+            loop.games,
+            loop.startup,
+            loop.argc,
+            loop.argv,
+            options,
+            loop.extensions,
+            loop.process_started_ms
+        )
+    };
+}
+
+/// Returns a game's part of the run loop.
+///
+/// @param game the game
+/// @return its row, in the order of game_row's
+const RunRow& run_row(GameId game) noexcept {
+    static constexpr std::array<RunRow, game_count> rows{{
+        {.shown = game_switch::GameShown::totala,
+         .choice = StartChoice::totala,
+         .place = place_totala,
+         .start = start_totala},
+        {.shown = game_switch::GameShown::kingdoms,
+         .choice = StartChoice::kingdoms,
+         .bind_menu = bind_kingdoms_menu,
+         .place = place_kingdoms,
+         .start = start_kingdoms},
+    }};
+    return rows[static_cast<std::size_t>(game)];
+}
+
+/// Returns the game a start choice plays.
+///
+/// @param choice what the command line or the remembered game settled
+/// @return its game; the usual game while the picker is still to ask
+GameId game_chosen(StartChoice choice) noexcept {
+    for (const GameId game : all_games)
+        if (run_row(game).choice == choice)
+            return game;
+    return usual_game;
+}
+
+/// Tells whether this build can start every game. One that starts a single
+/// game looks for no other and shows no picker.
+///
+/// @param starts the games this build can start
+/// @return true when each game's token names a start
+bool every_game_starts(std::span<const GameStart> starts) {
+    return std::ranges::all_of(all_games, [&](GameId game) {
+        return find_game_start(starts, game_row(game).token) != nullptr;
+    });
+}
+
+/// Returns the game a launch goes straight to because the search of this
+/// machine discovered it while the usual game is missing. The picker, a named
+/// game or folder and a remembered game come first.
+///
+/// @param folders the installations found
+/// @param facts how the launch was made; its two install facts are filled here
+/// @return the discovered game; nothing when the launch starts as usual
+std::optional<GameId> discovered_alone(const GameFolders& folders, menus::Discovery facts) {
+    facts.has_ta = !folders[game_row(usual_game).full].empty();
+    for (const GameId game : all_games) {
+        facts.found_kingdoms = game != usual_game && folders.found(game).discovered;
+        if (facts.start_kingdoms())
+            return game;
+    }
+    return std::nullopt;
+}
+
 } // namespace
 
 void note_launch_frame() {
@@ -3750,73 +3996,70 @@ int main(int argc, char** argv) {
         std::optional<GameId> remembered;
         auto last = prefs::last_game(values);
         if (last)
-            remembered = last->starts_with(game_row(GameId::kingdoms).token) ? GameId::kingdoms
-                                                                             : GameId::totala;
+            remembered = game_last_played(*last);
+        const bool every_game = every_game_starts(starts);
         GameFolders folders;
         if ((interactive || remembered || parsed.check_library) &&
-            (!parsed.check_game_files || !events.empty()) && find_game_start(starts, "kingdoms")) {
+            (!parsed.check_game_files || !events.empty()) && every_game) {
             auto discovery = parsed;
-            if (forced && named->id == "kingdoms")
+            // A folder named beside another game is that game's, and the
+            // usual game's search does not take it.
+            if (forced && game_last_played(named->id) != usual_game)
                 discovery.game_dir.clear();
             folders = installed_games(discovery, values);
         }
         LibraryDemoDownload download(parsed);
-        const auto none_found = [&folders] {
-            return folders[Slot::totala].empty() && folders[Slot::kingdoms].empty() &&
-                   folders[Slot::totala_demo].empty() && folders[Slot::kingdoms_demo].empty();
-        };
         bool set_up_two = false;
-        if (!forced && profile && (attended || setup_presses != nullptr) && none_found() &&
-            first_start_allowed(parsed) && find_game_start(starts, "kingdoms")) {
+        if (!forced && profile && (attended || setup_presses != nullptr) && folders.none() &&
+            first_start_allowed(parsed) && every_game) {
             if (first_start(parsed, download, setup_presses) == SetupBefore::quit)
                 return 0;
             // Two games lead to the picker below; one starts at once.
             const auto file = preference_file(parsed.preferences_file);
             values = prefs::load(file);
             folders = installed_games(parsed, values);
-            const bool ta = !folders[Slot::totala].empty() || !folders[Slot::totala_demo].empty();
-            const bool kingdoms =
-                !folders[Slot::kingdoms].empty() || !folders[Slot::kingdoms_demo].empty();
-            set_up_two = ta && kingdoms;
-            if (ta != kingdoms) {
-                const auto& row = game_row(ta ? GameId::totala : GameId::kingdoms);
+            const auto set_up = [&folders](GameId game) { return playable(folders, game); };
+            const auto ready = std::ranges::count_if(all_games, set_up);
+            set_up_two = ready > 1;
+            if (ready == 1) {
+                const GameId only = *std::ranges::find_if(all_games, set_up);
+                const auto& row = game_row(only);
                 prefs::remember_last_game(
                     values, folders[row.full].empty() ? row.demo_id : row.token
                 );
                 prefs::save(file, values);
                 last = prefs::last_game(values);
-                remembered = ta ? GameId::totala : GameId::kingdoms;
+                remembered = only;
             }
         }
-        const bool both = !folders[Slot::totala].empty() && !folders[Slot::kingdoms].empty();
+        const bool both = every_game_installed(folders);
         const auto choice = choose_start(
             named ? named->id : std::string_view{}, remembered, both, attended || !events.empty()
         );
         // With only one discovered game there is no picker. Announce its
         // folder once, on that first menu, never on a switch from the Library.
-        const menus::Discovery discovery{
-            .interactive = attended || (parsed.preferences_file && !parsed.input_events.empty() &&
-                                        events.empty()),
-            .forced = forced,
-            .remembered = remembered.has_value(),
-            .explicit_folder = !parsed.game_dir.empty(),
-            .has_ta = !folders[Slot::totala].empty(),
-            .found_kingdoms = folders.found_kingdoms
+        const auto discovered_game = discovered_alone(
+            folders,
+            {.interactive = attended || (parsed.preferences_file && !parsed.input_events.empty() &&
+                                         events.empty()),
+             .forced = forced,
+             .remembered = remembered.has_value(),
+             .explicit_folder = !parsed.game_dir.empty()}
+        );
+        const bool discovered = discovered_game.has_value();
+        GameId game = discovered_game.value_or(game_chosen(choice));
+        const auto last_demo = [&last, &folders](GameId played) {
+            const auto& row = game_row(played);
+            return last == row.demo_id && !folders[row.demo].empty();
         };
-        const bool discovered_only_kingdoms = discovery.start_kingdoms();
-        GameId game = choice == StartChoice::kingdoms || discovered_only_kingdoms ? GameId::kingdoms
-                                                                                  : GameId::totala;
-        const bool last_ta_demo =
-            last == game_row(GameId::totala).demo_id && !folders[Slot::totala_demo].empty();
-        const bool last_tak_demo =
-            last == game_row(GameId::kingdoms).demo_id && !folders[Slot::kingdoms_demo].empty();
+        const bool last_ta_demo = last_demo(GameId::totala);
+        const bool last_tak_demo = last_demo(GameId::kingdoms);
         // Let the player locate a missing game or play the other one.
         const bool missing_last =
-            (remembered == GameId::totala && folders[Slot::totala].empty() && !last_ta_demo) ||
-            (remembered == GameId::kingdoms && folders[Slot::kingdoms].empty() && !last_tak_demo);
+            remembered && folders[game_row(*remembered).full].empty() && !last_demo(*remembered);
         const bool ask = choice == StartChoice::ask || set_up_two ||
                          ((missing_last || (!remembered && !events.empty())) &&
-                          (attended || !events.empty()) && find_game_start(starts, "kingdoms"));
+                          (attended || !events.empty()) && every_game);
         bool picked_demo = false;
         bool open_files = false;
         bool open_installer = false;
@@ -3836,14 +4079,12 @@ int main(int argc, char** argv) {
             open_installer,
             folders[Slot::kingdoms],
             folders[Slot::totala],
-            folders.ta_managed,
+            folders.found(GameId::totala).managed,
             parsed.game_dir,
             demo_route
         );
         if (demo_route)
             parsed.game_files_route = GameFilesRoute::demo;
-        const auto overlay = game_files_overlay_query();
-        bool switched = false;
         const bool kingdoms_present = oa::inspect_kingdoms_install(parsed.game_dir).present;
         const bool demo = starts_as_demo(
             ask,
@@ -3866,169 +4107,89 @@ int main(int argc, char** argv) {
             setup_presses
         };
         ProcessStartup startup;
+        const RunLoop loop{
+            .games = games,
+            .parsed = parsed,
+            .starts = starts,
+            .extensions = extensions,
+            .startup = startup,
+            .overlay = game_files_overlay_query(),
+            .argc = argc,
+            .argv = argv,
+            .process_started_ms = process_started_ms,
+            .forced = forced,
+            .profile = profile,
+            .attended = attended,
+            .ask = ask,
+            .demo = demo,
+            .scripted_choice = !events.empty()
+        };
+        bool switched = false;
         for (;;) {
             games.requested.reset();
             apply_float_mode(game);
-            const bool kingdoms = active_game() == GameId::kingdoms;
-            const auto menu_profile =
-                profile && kingdoms ? preference_file(parsed.preferences_file) : fs::path{};
-            const auto player_files = kingdoms ? launch_user_folder(parsed) : std::nullopt;
-            menus::OpenRequest menu{
-                .both_installed =
-                    !games.folders[Slot::totala].empty() && !games.folders[Slot::kingdoms].empty(),
+            const RunRow& run = run_row(game);
+            GameTurn turn{.loop = loop, .options = parsed, .switched = switched};
+            turn.menu = {
+                .both_installed = every_game_installed(games.folders),
                 .command_line_chose = forced,
                 .phone = kTouchFirst,
-                .playing = kingdoms ? menus::GameShown::kingdoms : menus::GameShown::totala,
-                .found_folder = discovered_only_kingdoms && !ask && !switched,
-                .profile = menu_profile.empty() ? nullptr : &menu_profile,
-                .files = player_files ? &*player_files : nullptr,
+                .playing = run.shown,
+                .found_from = discovered && !ask && !switched
+                                  ? std::string_view(games.folders.found(game).from)
+                                  : std::string_view{},
                 .ta_folder = &games.folders[Slot::totala]
             };
-            menus::SwitchHooks hooks{menu, &games, GameLibrary::read, GameLibrary::press};
-            if (kingdoms && profile && attended)
-                hooks.choose_folder = GameLibrary::choose_folder;
+            turn.hooks = {
+                .context = &games, .read = GameLibrary::read, .press = GameLibrary::press
+            };
             if (parsed.window_resolution)
-                hooks.viewport = {
+                turn.hooks.viewport = {
                     std::clamp(parsed.match_width, 640, 7680),
                     std::clamp(parsed.match_height, 480, 4320)
                 };
             // As the other game's window does (HostDisplay::initialize).
-            hooks.remember_window = !parsed.unattended && !parsed.window_resolution &&
-                                    parsed.launch.display_option == 0;
-            auto options = parsed;
-            if (kingdoms) {
-                games.open_settings(options, profile);
-                hooks.settings = &games.stored;
-                hooks.bind_options = GameLibrary::bind_options;
-                hooks.system_language = &oa::data::languages::preferred_language(
-                    oa::platform::locale::preferred_locales()
-                );
-                hooks.accept_settings = GameLibrary::accept_settings;
-                hooks.read_packages = GameLibrary::read_packages;
-                hooks.act_on_package = GameLibrary::act_on_package;
-            }
-            menus::set_switch_hooks(hooks);
+            turn.hooks.remember_window = !parsed.unattended && !parsed.window_resolution &&
+                                         parsed.launch.display_option == 0;
+            if (run.bind_menu)
+                run.bind_menu(turn);
+            turn.hooks.request = turn.menu;
+            game_switch::set_switch_hooks(turn.hooks);
             if (switched) {
-                options.skip_intro = true;
-                options.command_words.clear();
-                if (kingdoms)
-                    options.command_words.emplace_back("--skip-intro");
-                options.game_dir = games.folder(games.playing);
-                if (!kingdoms && options.game_dir.empty())
-                    options.choose_game_dir = true;
+                turn.options.skip_intro = true;
+                turn.options.command_words.clear();
+                turn.options.game_dir = games.folder(games.playing);
             }
-            if (!forced && kingdoms)
-                options.game_dir = games.folder(games.playing);
-            if (use_playing_folder(kingdoms, switched, ask, demo, options.game_dir.empty()))
-                options.game_dir = games.folder(games.playing);
-            if (!kingdoms && games.playing == Slot::totala && games.folders.ta_managed &&
-                switched) {
-                options.game_dir.clear();
-                options.content = "totala";
+            run.place(turn);
+            TurnEnd end = run.start(turn);
+            if (end.kind == TurnEnd::Kind::other) {
+                // The game that takes the turn over keeps its own settings
+                // and packages; the menu's other hooks stay as they are.
+                game = end.other;
+                apply_float_mode(game);
+                turn.taken_over = true;
+                turn.menu.playing = run_row(game).shown;
+                games.playing = game_row(game).full;
+                turn.hooks.request = turn.menu;
+                turn.hooks.settings = nullptr;
+                turn.hooks.bind_options = nullptr;
+                turn.hooks.accept_settings = nullptr;
+                turn.hooks.read_packages = nullptr;
+                turn.hooks.act_on_package = nullptr;
+                game_switch::set_switch_hooks(turn.hooks);
+                end = run_row(game).start(turn);
             }
-            if (games.playing == Slot::totala_demo) {
-                options.mod_dir.clear();
-                options.base_game = true;
-            }
-            std::optional<int> result;
-            if (kingdoms) {
-                extensions.deactivate(ExtensionGame::totala);
-                set_game_files_overlay(nullptr);
-                select_tone_set(&oa::platform::kingdoms());
-                options.game = "kingdoms";
-                // The menu keeps its canvas. The shell sizes the window and dialogs.
-                if (options.window_resolution)
-                    std::erase(options.command_words, "--resolution");
-                // Shell automation flags are served by TA when switching in one process.
-                if (!forced && options.remote_controlled) {
-                    std::erase(options.command_words, "--fark");
-                    std::erase(options.command_words, "--fark-file");
-                }
-                apply_stored_interface_language(options);
-                bool cancelled = false;
-                BattleRendererChoice battle_renderer;
-                const bool own_battle = battle_renderer_choice(options, battle_renderer);
-                games.battle_renderer = &battle_renderer;
-                result = game_files::start_named_game(
-                    options,
-                    starts,
-                    game_files_hooks(),
-                    forced ? oa::platform::environment_value(game_row(GameId::kingdoms).environment)
-                                 .value_or("")
-                           : "",
-                    [&](const Options& start,
-                        const game_files::ImportPaths& paths,
-                        game_files::LocatedInstall& selected) {
-                        cancelled = !choose_kingdoms_files(start, paths, selected);
-                        if (!cancelled && selected.game_id == "kingdoms") {
-                            if (archive_matches(
-                                    selected.folder / std::string(kingdoms_demo.archive_name),
-                                    kingdoms_demo
-                                )) {
-                                games.folders[Slot::kingdoms_demo] = selected.folder;
-                                games.playing = Slot::kingdoms_demo;
-                            } else {
-                                games.folders[Slot::kingdoms] = selected.folder;
-                                games.playing = Slot::kingdoms;
-                            }
-                        }
-                        return !cancelled;
-                    },
-                    std::cout,
-                    own_battle ? &battle_renderer : nullptr,
-                    records_place(options)
-                );
-                games.battle_renderer = nullptr;
-                if (cancelled) {
-                    menus::set_switch_hooks({});
-                    automation::finish_status_lines(0);
-                    return 0;
-                }
-                if (result)
-                    result = game_files_status(options, *result);
-                if (!options.remote_controlled)
-                    parsed.input_events.clear();
-            }
-            if (!result) {
-                if (!options.terrain_map.empty()) {
-                    menus::set_switch_hooks({});
-                    std::cerr << "--terrain requires --game kingdoms.\n";
-                    return 2;
-                }
-                if (!options.input_events.empty() && events.empty() && !options.remote_controlled)
-                    throw std::runtime_error(
-                        "--input-events is taken only by a game that reads it"
-                    );
-                game = GameId::totala;
-                if (kingdoms) {
-                    apply_float_mode(game);
-                    menu.playing = menus::GameShown::totala;
-                    games.playing = Slot::totala;
-                    hooks.request = menu;
-                    hooks.settings = nullptr;
-                    hooks.bind_options = nullptr;
-                    hooks.accept_settings = nullptr;
-                    hooks.read_packages = nullptr;
-                    hooks.act_on_package = nullptr;
-                    menus::set_switch_hooks(hooks);
-                }
-                if (switched || kingdoms) {
-                    extensions.activate(ExtensionGame::totala);
-                    set_game_files_overlay(overlay);
-                }
-                options.input_events.clear();
-                result =
-                    run_totala(games, startup, argc, argv, options, extensions, process_started_ms);
-            }
-            menus::set_switch_hooks({});
+            if (end.kind == TurnEnd::Kind::left)
+                return end.status;
+            game_switch::set_switch_hooks({});
             if (!float_mode_is_active(game))
                 throw std::runtime_error("The game changed its floating-point precision");
-            if (*result != 0) {
-                automation::finish_status_lines(*result);
-                return *result;
+            if (end.status != 0) {
+                automation::finish_status_lines(end.status);
+                return end.status;
             }
             if (profile && !forced &&
-                (attended || discovered_only_kingdoms || switched || games.requested || ask)) {
+                (attended || discovered || switched || games.requested || ask)) {
                 const auto file = preference_file(parsed.preferences_file);
                 auto saved = prefs::load(file);
                 const auto& row = game_row(game);
@@ -4042,9 +4203,7 @@ int main(int argc, char** argv) {
                 return 0;
             }
             games.playing = *games.requested;
-            game = games.playing == Slot::kingdoms || games.playing == Slot::kingdoms_demo
-                       ? GameId::kingdoms
-                       : GameId::totala;
+            game = game_of(games.playing);
             switched = true;
         }
     } catch (const netgame::LaunchRefusal& error) {

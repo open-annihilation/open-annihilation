@@ -1554,7 +1554,7 @@ bool overlap(const Rect& a, const Rect& b) {
 /// The OA icons cover none of the installed buttons, on the main menus and on
 /// the pause menus, where the icon stands across the panel from Resume.
 void icons_clear_the_installed_buttons() {
-    namespace settings = oa::ui::settings;
+    namespace game_switch = oa::ui::game_switch;
     oa::AssetStore store(oa::test::require_kingdoms_game_directory("the OA icons' places"));
     store.discover(oa::kingdoms_discovery_plan());
     const auto check = [&](const char* stem, const char* menu) {
@@ -1565,7 +1565,7 @@ void icons_clear_the_installed_buttons() {
         if (!decoded.ok() || !decoded.value || decoded.value->roots.empty())
             return;
         const auto& root = decoded.value->roots.front();
-        const auto icons = settings::open_menu(menu, {.both_installed = true});
+        const auto icons = game_switch::open_menu(menu, {.both_installed = true});
         const bool main_menu = icons.kingdoms_main_menu;
         OA_CHECK(icons.control_count == (main_menu ? 3 : 1));
         int buttons = 0;

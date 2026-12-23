@@ -5070,7 +5070,7 @@ files screen. Resolution looks for folders where Steam, Heroic and Lutris
 put Total Annihilation (the module in src/platform/game-installs)
 after the remembered folder; one usable folder is used and remembered
 (`GameDirectorySource::found`), and the main menu says once where it was
-found (`found_install_notice`, `runtime_found_install.cpp`,
+found (`found_install_notice` of src/platform/game-installs, `runtime_found_install.cpp`,
 `tell_found_install`). A folder the chooser picks is inspected by
 `take_chosen_folder`.
 

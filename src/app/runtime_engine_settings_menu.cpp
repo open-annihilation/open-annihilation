@@ -14,7 +14,7 @@
 #include "oa_layer.hpp"
 
 #include "oa/app/runtime.hpp"
-#include "oa/ui/settings/settings.hpp"
+#include "oa/ui/game_switch/game_switch.hpp"
 #include "oa/ui/engine_settings/dialog.hpp"
 #include "oa/ui/engine_settings/menu_places.hpp"
 #include "oa/ui/frontend_dialogs.hpp"
@@ -37,7 +37,7 @@
 namespace oa::app {
 
 namespace settings = oa::ui::engine_settings;
-namespace games = oa::ui::settings;
+namespace game_switch = oa::ui::game_switch;
 namespace artless = oa::ui::frontend_renderer;
 namespace renderer = oa::ui::frontend_renderer;
 namespace kit = oa::ui::kit;
@@ -75,8 +75,8 @@ bool Runtime::EngineSettingsMenuHost::button_shown(Runtime& runtime) {
 }
 
 artless::SourceRect Runtime::EngineSettingsMenuHost::switch_rect(const Runtime& runtime) {
-    const auto request = games::current_request();
-    if (request.may_switch(games::GameShown::kingdoms) != games::SwitchRefusal::none)
+    const auto request = game_switch::current_request();
+    if (request.may_switch(game_switch::GameShown::kingdoms) != game_switch::SwitchRefusal::none)
         return {};
     return places(runtime.main_menu_overlay_).game_switch;
 }

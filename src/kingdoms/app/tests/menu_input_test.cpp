@@ -249,7 +249,8 @@ void the_help_line_names_the_control_under_the_pointer() {
 /// Checks the names shown in HelpText and the handoff back to Exit.
 void the_menu_marks_share_the_help_line() {
     namespace settings = oa::ui::settings;
-    settings::set_switch_hooks({{.both_installed = true}});
+    namespace game_switch = oa::ui::game_switch;
+    game_switch::set_switch_hooks({{.both_installed = true}});
     settings::Overlay overlay;
     overlay.open_menu("mainmenu1");
     MenuInput menu(main_menu());
@@ -264,11 +265,12 @@ void the_menu_marks_share_the_help_line() {
     OA_CHECK(hover(574, 36).empty());
     OA_CHECK(hover(604, 36) == "Open Annihilation settings");
     OA_CHECK(hover(87, 432) == "Exit to the system");
-    settings::set_switch_hooks({});
+    game_switch::set_switch_hooks({});
 }
 
 void prompts_return_to_the_menu() {
     namespace settings = oa::ui::settings;
+    namespace game_switch = oa::ui::game_switch;
     settings::Overlay overlay;
     overlay.open_menu("mainmenu1");
     overlay.notice("oa_box_found_install", "Game folder found", "Games", true);
@@ -294,7 +296,7 @@ void prompts_return_to_the_menu() {
     OA_CHECK(overlay.take_folder_request());
     OA_CHECK(!overlay.take_folder_request());
     OA_CHECK(!overlay.switching());
-    settings::set_switch_hooks({{.both_installed = true}});
+    game_switch::set_switch_hooks({{.both_installed = true}});
     overlay.open_menu("mainmenu1");
     overlay.notice("oa_box_found_install", "Game folder found", "Games", true);
     OA_CHECK(overlay.key(settings::Key::right));
@@ -323,7 +325,7 @@ void prompts_return_to_the_menu() {
         OA_CHECK(!overlay.modal());
         OA_CHECK(!overlay.take_folder_request());
     }
-    settings::set_switch_hooks({});
+    game_switch::set_switch_hooks({});
     OA_CHECK(overlay.open_settings());
     OA_CHECK(std::string_view(overlay.screen().id) == "oa_settings");
     OA_CHECK(overlay.key(settings::Key::escape));
@@ -334,6 +336,7 @@ void settings_sections_on_both_menus() {
     namespace stored = oa::ui::engine_settings::key;
     namespace languages = oa::data::languages;
     namespace settings = oa::ui::settings;
+    namespace game_switch = oa::ui::game_switch;
     namespace prefs = oa::platform::preferences;
     const settings::Discovery automatic{.interactive = true, .found_kingdoms = true};
     OA_CHECK(automatic.start_kingdoms());
@@ -352,12 +355,12 @@ void settings_sections_on_both_menus() {
     for (auto menu : {"mainmenu", "mainmenu1"}) {
         const auto profile = folder / menu;
         prefs::save(profile, {{"untouched", "kept"}});
-        settings::SwitchHooks hooks;
+        game_switch::SwitchHooks hooks;
 
         struct Host {
             const std::filesystem::path& profile;
             languages::InterfaceText catalogue{};
-            std::vector<settings::GameShown> choices{};
+            std::vector<game_switch::GameShown> choices{};
             std::string picked{};
             std::string error{};
         } host{profile};
@@ -375,9 +378,9 @@ void settings_sections_on_both_menus() {
             );
         };
         hooks.request.profile = &profile;
-        hooks.request.playing = settings::GameShown::kingdoms;
+        hooks.request.playing = game_switch::GameShown::kingdoms;
         hooks.request.both_installed = true;
-        settings::set_switch_hooks(hooks);
+        game_switch::set_switch_hooks(hooks);
         settings::Overlay overlay;
         // What the host says of a window at the menu's own size.
         overlay.window = {{{640, 480}, {800, 600}}, {{640, 480}}};
@@ -573,7 +576,7 @@ void settings_sections_on_both_menus() {
             overlay.open_menu(menu);
         }
         OA_CHECK(!overlay.other_folder());
-        hooks.choose_folder = [](void* p, settings::GameShown game, std::string& error) {
+        hooks.choose_folder = [](void* p, game_switch::GameShown game, std::string& error) {
             auto& shell = *static_cast<Host*>(p);
             shell.choices.push_back(game);
             error = shell.error;
@@ -585,7 +588,7 @@ void settings_sections_on_both_menus() {
         for (const bool command : {false, true}) {
             hooks.request.command_line_chose = command;
             hooks.request.during_match = !command;
-            settings::set_switch_hooks(hooks);
+            game_switch::set_switch_hooks(hooks);
             overlay.open_menu(menu);
             OA_CHECK(overlay.open_settings());
             OA_CHECK(!available("settings.games.change"));
@@ -597,7 +600,7 @@ void settings_sections_on_both_menus() {
         hooks.request.command_line_chose = false;
         hooks.request.during_match = false;
         hooks.request.phone = std::string_view(menu) == "mainmenu";
-        settings::set_switch_hooks(hooks);
+        game_switch::set_switch_hooks(hooks);
         overlay.open_menu(menu);
         OA_CHECK(overlay.open_settings());
         // First cancel both choices without touching either game.
@@ -608,8 +611,8 @@ void settings_sections_on_both_menus() {
         OA_CHECK(overlay.modal() && overlay.details.other.empty());
         OA_CHECK(host.choices.size() == 2);
         if (host.choices.size() == 2) {
-            OA_CHECK(host.choices[0] == settings::GameShown::kingdoms);
-            OA_CHECK(host.choices[1] == settings::GameShown::totala);
+            OA_CHECK(host.choices[0] == game_switch::GameShown::kingdoms);
+            OA_CHECK(host.choices[1] == game_switch::GameShown::totala);
         }
         OA_CHECK(prefs::load(profile) == changed);
         host.error = "Not a game";
@@ -628,14 +631,14 @@ void settings_sections_on_both_menus() {
         OA_CHECK(overlay.open_settings());
         host.picked = "Other TA";
         press("settings.games.ta-change");
-        OA_CHECK(!host.choices.empty() && host.choices.back() == settings::GameShown::totala);
+        OA_CHECK(!host.choices.empty() && host.choices.back() == game_switch::GameShown::totala);
         OA_CHECK(overlay.details.other == "Other TA" && !overlay.switching());
         OA_CHECK(overlay.open_settings());
         host.picked = "Other Kingdoms";
         press("settings.games.change");
-        OA_CHECK(!host.choices.empty() && host.choices.back() == settings::GameShown::kingdoms);
+        OA_CHECK(!host.choices.empty() && host.choices.back() == game_switch::GameShown::kingdoms);
         OA_CHECK(overlay.switching());
-        settings::set_switch_hooks({});
+        game_switch::set_switch_hooks({});
     }
     std::filesystem::remove_all(folder);
 }

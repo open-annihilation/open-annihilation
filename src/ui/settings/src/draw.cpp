@@ -15,6 +15,10 @@
 #include <string_view>
 
 namespace oa::ui::settings {
+using game_switch::Action;
+using game_switch::Control;
+using game_switch::Screen;
+
 namespace {
 
 using oa::data::languages::interface_text;

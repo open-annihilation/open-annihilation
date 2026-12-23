@@ -149,7 +149,7 @@ std::optional<bool> take_pad_menu(Runtime& runtime, const MenuEvent& event) {
     runtime.pad_focus = stop;
     // The menu's own control takes the focus from a mark.
     if (!stop.name.starts_with("oa."))
-        (void)runtime.overlay.handle(settings::Action::cancel);
+        (void)runtime.overlay.handle(game_switch::Action::cancel);
     runtime.pending.push_back("Pad focus " + stop.name);
     MenuEvent point{};
     point.kind = MenuEvent::Kind::move;

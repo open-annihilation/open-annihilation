@@ -704,12 +704,12 @@ class SettingsUnits {
         shell_ = oa::ui::settings::read_kingdoms_settings({}, {.units_per_player = unit_limits});
         if (units != 0)
             shell_.current.unit_limit = units;
-        oa::ui::settings::SwitchHooks hooks;
+        oa::ui::game_switch::SwitchHooks hooks;
         hooks.settings = &shell_;
-        oa::ui::settings::set_switch_hooks(hooks);
+        oa::ui::game_switch::set_switch_hooks(hooks);
     }
 
-    ~SettingsUnits() { oa::ui::settings::set_switch_hooks({}); }
+    ~SettingsUnits() { oa::ui::game_switch::set_switch_hooks({}); }
 
     SettingsUnits(const SettingsUnits&) = delete;
     SettingsUnits& operator=(const SettingsUnits&) = delete;

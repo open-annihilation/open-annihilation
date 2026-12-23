@@ -9,16 +9,22 @@
 #include "oa/platform/files.hpp"
 #include "oa/platform/preferences.hpp"
 #include "oa/platform/system.hpp"
-#include "oa/ui/engine_settings/menu_places.hpp"
 #include "oa/ui/kit/input.hpp"
 
-#include <algorithm>
 #include <iostream>
 #include <string>
 #include <string_view>
 #include <utility>
 
 namespace oa::ui::settings {
+using game_switch::Action;
+using game_switch::current_games;
+using game_switch::current_request;
+using game_switch::f2_menu;
+using game_switch::GameShown;
+using game_switch::PackageActionResult;
+using game_switch::press_game;
+using game_switch::Screen;
 using oa::data::languages::interface_text;
 
 namespace {
@@ -50,60 +56,8 @@ KingdomsModChoices kingdoms_mod_choices() {
 
 namespace {
 
-kit::ToneSet tone_of(GameShown game) noexcept {
-    if (game == GameShown::kingdoms)
-        return kit::ToneSet::kingdoms;
-    return kit::ToneSet::total_annihilation;
-}
-
-SwitchHooks hooks;
-
-void add_control(Screen& screen, const Control& control) {
-    screen.controls.at(static_cast<std::size_t>(screen.control_count++)) = control;
-}
-
-void add_mark(
-    Screen& screen, const char* id, int x, int y, int drawn, const char* label, Action action
-) {
-    const int size = std::max(minimum_target, drawn);
-    const int inset = (size - drawn) / 2;
-    Control control;
-    control.id = id;
-    control.x = x - inset;
-    control.y = y - inset;
-    control.width = size;
-    control.height = size;
-    control.drawn_width = drawn;
-    control.drawn_height = drawn;
-    control.label_key = label;
-    control.action = action;
-    add_control(screen, control);
-}
-
-GameShown other_game(GameShown game) noexcept {
-    return game == GameShown::totala ? GameShown::kingdoms : GameShown::totala;
-}
-
-/// Tells whether a menu is one of the pause menus, the playback menu of a
-/// recording among them. All four are drawn on the same installed panel.
-bool f2_menu(std::string_view menu) noexcept {
-    return menu == "f2menusingleplayer" || menu == "f2menuskirmish" ||
-           menu == "f2menumultiplayer" || menu == "oa_f2menu_replay";
-}
-
-/// Returns where a pause menu's Settings button sits: as far in from the
-/// installed panel's left edge as Resume is from its right one, and level
-/// with Resume.
-constexpr kit::Point across_from_resume() noexcept {
-    constexpr kit::Rect panel{31, 50, 486, 199};
-    constexpr kit::Rect resume{436, 186, 37, 52};
-    constexpr int side = engine_settings::menu_button_side;
-    constexpr int mirrored = panel.x + (panel.x + panel.width) - (resume.x + resume.width);
-    return {
-        mirrored + (resume.width - side) / 2,
-        resume.y + (resume.height - side) / 2,
-    };
-}
+/// What the shell bound for this game, which the overlay reads and updates.
+game_switch::SwitchHooks& hooks = game_switch::switch_hooks();
 
 /// Tells whether the native library check asked for the Library's tab lines.
 ///
@@ -207,158 +161,13 @@ void note_dialog_place(
 
 } // namespace
 
-void set_switch_hooks(const SwitchHooks& value) noexcept {
-    hooks = value;
-}
-
-void bind_game_options(GameOptions options) {
-    if (hooks.bind_options && options.read && options.write) {
-        hooks.bind_options(hooks.context, options);
-        hooks.game_controls = true;
-    }
-}
-
-WindowChoice window_choice() {
-    return {
-        hooks.viewport,
-        active_settings(hooks, hooks.request.profile).screen_size,
-        hooks.remember_window
-    };
-}
-
-void choose_screen_size(engine_settings::ScreenSize size) {
-    if (hooks.accept_settings == nullptr)
-        return;
-    auto chosen = active_settings(hooks, hooks.request.profile);
-    chosen.screen_size = size;
-    hooks.accept_settings(hooks.context, chosen, false);
-}
-
-OpenRequest current_request() noexcept {
-    return hooks.request;
-}
-
-engine_settings::EngineSettings current_settings(const engine_settings::Inputs& inputs) {
-    return active_settings(hooks, hooks.request.profile, inputs);
-}
-
-SwitchRefusal OpenRequest::may_switch(GameShown target) const noexcept {
-    if (during_match)
-        return SwitchRefusal::during_match;
-    if (command_line_chose)
-        return SwitchRefusal::command_line;
-    if (playing == target)
-        return SwitchRefusal::already_there;
-    if (!both_installed)
-        return SwitchRefusal::missing_install;
-    return SwitchRefusal::none;
-}
-
 bool Discovery::start_kingdoms() const noexcept {
     return interactive && !forced && !remembered && !explicit_folder && !has_ta && found_kingdoms;
 }
 
-library::Games current_games() {
-    library::Games games;
-    if (hooks.read)
-        games = hooks.read(hooks.context);
-    else {
-        const bool ta = hooks.request.playing == GameShown::totala;
-        games.rows[0].playing = ta;
-        games.rows[2].playing = !ta;
-        games.rows[0].installed = ta || hooks.request.both_installed;
-        games.rows[2].installed = !ta || hooks.request.both_installed;
-    }
-    games.command_line_chose = hooks.request.command_line_chose;
-    return games;
-}
-
-bool press_game(library::GameSlot game, bool in_match, const library::Games& games) {
-    if (!hooks.press || in_match || hooks.request.during_match || hooks.request.command_line_chose)
-        return false;
-    const auto& row = games.rows.at(static_cast<size_t>(game));
-    if (row.playing || (!row.installing &&
-                        std::any_of(games.rows.begin(), games.rows.end(), [](const auto& other) {
-                            return other.installing;
-                        })))
-        return false;
-    return hooks.press(hooks.context, game);
-}
-
-Screen open_menu(const char* menu, const OpenRequest& request) {
-    const bool kingdoms_menu = std::string_view(menu) != "oa_ta_main_menu";
-    const auto shown = kingdoms_menu ? GameShown::kingdoms : GameShown::totala;
-    const kit::ToneSet tone = tone_of(shown);
-    kit::set_active_tone_set(tone);
-    Screen screen;
-    screen.id = menu;
-    screen.tone = tone;
-    const bool pause_menu = f2_menu(menu);
-    if (pause_menu) {
-        const kit::Point at = across_from_resume();
-        add_mark(
-            screen,
-            "settings",
-            at.x,
-            at.y,
-            engine_settings::menu_button_side,
-            "Open Annihilation settings",
-            Action::open_settings
-        );
-        return screen;
-    }
-    if (kingdoms_menu && std::string_view(menu) != "mainmenu" &&
-        std::string_view(menu) != "mainmenu1")
-        return screen;
-    auto state = request;
-    state.playing = shown;
-    const bool offer_switch = state.may_switch(other_game(shown)) == SwitchRefusal::none;
-    screen.exit_caption = "Exit to the system";
-    if (kingdoms_menu) {
-        screen.kingdoms_main_menu = true;
-        // The menu's own Options button stands in the bottom right corner.
-        constexpr auto places = engine_settings::menu_places(true, false);
-        constexpr int side = engine_settings::menu_button_side;
-        constexpr auto game = places.game_switch;
-        if (offer_switch)
-            add_mark(
-                screen,
-                "game-switch",
-                game.x,
-                game.y,
-                side,
-                "Total Annihilation",
-                Action::confirm_switch
-            );
-        add_mark(
-            screen,
-            "library",
-            places.library.x,
-            places.library.y,
-            side,
-            "Library",
-            Action::open_library
-        );
-        add_mark(
-            screen,
-            "settings",
-            places.settings.x,
-            places.settings.y,
-            side,
-            "Settings",
-            Action::open_settings
-        );
-        return screen;
-    }
-    if (offer_switch)
-        add_mark(screen, "game-switch", 12, 384, 32, "Games", Action::open_library);
-    add_mark(screen, "library", 596, 384, 32, "Library", Action::open_library);
-    return screen;
-}
-
 Action press_touch(Screen& screen, int x, int y) {
     for (int index = 0; index < screen.control_count; ++index) {
-        const Control& control = screen.controls[index];
+        const game_switch::Control& control = screen.controls[index];
         const bool inside = x >= control.x && y >= control.y && x < control.x + control.width &&
                             y < control.y + control.height;
         if (!inside)
@@ -387,7 +196,7 @@ void Overlay::open_menu(const char* name, kit::Point size, kit::Point shift) {
     key_bindings_request_ = false;
     other_folder_ = false;
     folder_name_ = {};
-    menu_ = settings::open_menu(name, request_);
+    menu_ = game_switch::open_menu(name, request_);
     for (int i = 0; i < menu_.control_count; ++i) {
         menu_.controls[i].x += shift.x;
         menu_.controls[i].y += shift.y;

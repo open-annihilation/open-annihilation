@@ -113,6 +113,19 @@ void check_source_words() {
     OA_CHECK(installs::source_words(installs::Source::bottles, true) == "Bottles");
 }
 
+/// Checks the main menu's words for a found folder, for each game.
+void check_found_install_notice() {
+    OA_CHECK(
+        installs::found_install_notice(
+            oa::platform::total_annihilation(), "your Steam library on the SD card", "found"
+        ) == "Playing Total Annihilation from your Steam library on the SD card:\nfound"
+    );
+    OA_CHECK(
+        installs::found_install_notice(oa::platform::kingdoms(), "GOG", "found") ==
+        "Playing Total Annihilation: Kingdoms from GOG:\nfound"
+    );
+}
+
 /// Checks the places under a home folder.
 void check_search_roots() {
     const fs::path home = "/home/deck";
@@ -1268,6 +1281,7 @@ void check_setup_sources(const fs::path& root) {
 /// Runs the checks.
 int main() {
     check_source_words();
+    check_found_install_notice();
     check_locator_places();
     check_search_roots();
     check_library_folders();

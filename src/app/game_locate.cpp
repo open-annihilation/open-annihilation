@@ -9,6 +9,7 @@
 #include "oa/app/content_copy.hpp"
 #include "oa/app/game_directory.hpp"
 #include "oa/app/game_files_import.hpp"
+#include "oa/app/kingdoms_start.hpp"
 #include "oa/app/setup_before_game.hpp"
 #include "oa/app/shell/game_files_hooks.hpp"
 #include "oa/app/shell/settings_folder.hpp"
@@ -123,9 +124,37 @@ void search_totala(
             const auto managed = bundle_folder(player, *base);
             if (row.present(managed)) {
                 full = managed;
-                folders.ta_managed = true;
+                folders.found(row.game).managed = true;
             }
         }
+    }
+}
+
+/// Kingdoms is named by its variable, else it is the folder Game files kept.
+void search_kingdoms(
+    const GameRow& row,
+    const Options& options,
+    const prefs::Values&,
+    const fs::path&,
+    GameFolders& folders
+) {
+    auto& full = folders[row.full];
+    const auto& demo = *row.demo_files;
+    if (const auto env = oa::platform::environment_value(row.environment))
+        full = path_from_utf8(*env);
+    if (!full.empty() && !row.present(full)) {
+        if (archive_matches(full / std::string(demo.archive_name), demo))
+            folders[row.demo] = full;
+        full.clear();
+    }
+    if (full.empty()) {
+        const game_files::KingdomsFolders search{
+            .preferences_file = options.preferences_file,
+            .user_folder = options.user_folder,
+            .unattended = true
+        };
+        if (const auto saved = game_files::kingdoms_files(search, game_files_hooks(), {}))
+            full = saved->folder;
     }
 }
 
@@ -201,12 +230,13 @@ CopyStart copy_totala(const GameCopy& request) {
 const GameRow& game_row(GameId game) noexcept {
     static const GameRow rows[game_count]{
         {
+            .game = GameId::totala,
             .token = "totala",
             .demo_id = "totala-demo",
             .version = "3.1c",
             .demo_version = "",
             .environment = "OA_GAME_DIR",
-            .search = search_totala,
+            .find_installed = search_totala,
             .name = "Total Annihilation",
             .step_title = "Locate Total Annihilation Game Files",
             .folder_title = "Choose the Total Annihilation folder",
@@ -226,11 +256,13 @@ const GameRow& game_row(GameId game) noexcept {
             .copy = copy_totala,
         },
         {
+            .game = GameId::kingdoms,
             .token = "kingdoms",
             .demo_id = "kingdoms-demo",
             .version = "v4.0BB",
             .demo_version = "v2.0",
             .environment = "OA_KINGDOMS_GAME_DIR",
+            .find_installed = search_kingdoms,
             .name = oa::ui::library::words::game_kingdoms,
             .step_title = "Locate Total Annihilation: Kingdoms Game Files",
             .folder_title = "Choose the Kingdoms folder",
@@ -251,6 +283,32 @@ const GameRow& game_row(GameId game) noexcept {
         },
     };
     return rows[static_cast<std::size_t>(game)];
+}
+
+GameId game_of(Slot slot) noexcept {
+    for (const GameId game : all_games)
+        if (const GameRow& row = game_row(game); slot == row.full || slot == row.demo)
+            return game;
+    return usual_game;
+}
+
+GameId game_last_played(std::string_view id) noexcept {
+    for (const GameId game : all_games)
+        if (id.starts_with(game_row(game).token))
+            return game;
+    return usual_game;
+}
+
+bool playable(const GameFolders& folders, GameId game) noexcept {
+    const GameRow& row = game_row(game);
+    return !folders[row.full].empty() || !folders[row.demo].empty();
+}
+
+bool every_game_installed(const GameFolders& folders) noexcept {
+    for (const GameId game : all_games)
+        if (folders[game_row(game).full].empty())
+            return false;
+    return true;
 }
 
 Located locate_game(GameId game, LocateFor why, const LocateRequest& request) {

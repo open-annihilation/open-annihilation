@@ -361,6 +361,8 @@ add_subdirectory(src/ui/folder-chooser)
 # Choose a game, before either game is playing. The menu medallions share its
 # key, pad and target-size steps, so this library comes first.
 add_subdirectory(src/ui/game-picker)
+# The game switch between the shell and the running game, with no SDL.
+add_subdirectory(src/ui/game-switch)
 # The game switch's screens: the question and the Games section.
 add_subdirectory(src/ui/settings)
 # The Library's model: packages to get and installed, search and queue lines.
@@ -1671,7 +1673,7 @@ set_property(SOURCE src/app/runtime_director.cpp src/app/runtime_engine_settings
   src/app/runtime_photo_capture.cpp src/app/runtime_photo_check.cpp APPEND
   PROPERTY COMPILE_DEFINITIONS "OA_ENGINE_VERSION=\"${PROJECT_VERSION}\"")
 set(oa_game_libraries oa-formats-hpi oa-formats-json oa-app-game-options oa-app-game-directory oa-app-mod-profile
-  oa-app-game-switch oa-ui-settings oa-ui-game-picker oa-app-automation-device-events oa-app-automation-input
+  oa-app-game-switch oa-ui-settings oa-ui-game-switch oa-ui-game-picker oa-app-automation-device-events oa-app-automation-input
   oa-data-enhanced-mode
   oa-app-battle-benchmark oa-app-benchmark-suite
   oa-app-shell-user-folder

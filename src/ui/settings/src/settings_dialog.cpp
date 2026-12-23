@@ -16,6 +16,12 @@
 #include <string_view>
 
 namespace oa::ui::settings {
+using game_switch::current_games;
+using game_switch::GameShown;
+using game_switch::OpenRequest;
+using game_switch::SwitchHooks;
+using game_switch::SwitchRefusal;
+
 namespace {
 
 // The Mods row. It is not saved: OK writes the chosen folder under

@@ -4,10 +4,12 @@
 // The game switch as the player meets it: the Library’s Games section and
 // the OA buttons over the main menu and the F2 menus. Choose a game is the
 // picker. Hit targets are at least 44 points. A button is drawn at the
-// size the screen gives it. No window is opened.
+// size the screen gives it. No window is opened. What the shell supplies,
+// the Games rows and the buttons a menu wears are oa/ui/game_switch.
 #pragma once
 
 #include "oa/ui/engine_settings/dialog.hpp"
+#include "oa/ui/game_switch/game_switch.hpp"
 #include "oa/ui/game_picker/picker.hpp"
 #include "oa/ui/game_picker/shared_input.hpp"
 #include "oa/ui/kit/canvas.hpp"
@@ -47,12 +49,6 @@ struct MenuDisplay {
     int32_t interface_percent{kit::auto_with_fraction_percent};
 };
 
-/// The smallest hit target, in points.
-inline constexpr int minimum_target = 44;
-
-/// The game identified by a menu or by the Playing badge.
-enum class GameShown : uint8_t { totala, kingdoms };
-
 /// Kingdoms fills this. The shared settings screen does not include that game.
 struct KingdomsLanguageHooks {
     /// The speech line for the language the running game is playing.
@@ -84,78 +80,11 @@ void set_kingdoms_mod_choices(KingdomsModChoices choices);
 
 class SettingsDialog;
 
-/// Why a switch is refused. `none` means it may go ahead.
-enum class SwitchRefusal : uint8_t {
-    none,            ///< the switch may go ahead
-    during_match,    ///< a match is running; the main menu can switch
-    command_line,    ///< the command line named this run's game
-    missing_install, ///< the other game's folder is not set
-    already_there,   ///< that game is already the one running
-};
-
-/// What a control does when it is chosen.
-enum class Action : uint8_t {
-    none,           ///< nothing
-    cancel,         ///< leave without switching
-    open_settings,  ///< show engine settings
-    confirm_switch, ///< ask before starting Total Annihilation
-    open_library,   ///< show the Library on Games
-};
-
 /// A key the screens move with.
 using Key = kit::Key;
 
 /// A pad button the screens move with. The same buttons Choose a game uses.
 using PadButton = oa::ui::game_picker::PadButton;
-
-/// One control the player can reach.
-struct Control {
-    const char* id{};        ///< a stable name
-    int x{};                 ///< hit left, in points
-    int y{};                 ///< hit top, in points
-    int width{};             ///< hit width, in points
-    int height{};            ///< hit height, in points
-    int drawn_width{};       ///< the mark's width; 0 when the hit is the mark
-    int drawn_height{};      ///< the mark's height; 0 when the hit is the mark
-    const char* label_key{}; ///< the English words, as the language file keys them
-    Action action{Action::none};
-};
-
-/// One screen of the switch.
-struct Screen {
-    const char* id{};                  ///< the screen's name on the flow map
-    kit::ToneSet tone{};               ///< the tone set the screen draws with
-    const char* title{};               ///< the English title, or null
-    const char* locked{};              ///< why a switch is refused, or null
-    const char* exit_caption{};        ///< the Exit caption, or null
-    std::array<Control, 3> controls{}; ///< the first choice or the menu's OA buttons
-    bool kingdoms_main_menu{};         ///< the marks share the menu's help line
-    kit::OaButtonMark library_mark{};  ///< what the Library button wears
-    int control_count{0};
-    bool mark_held{}; ///< the pointer pressed the pause menu's mark
-    int focus{0};     ///< the control keys and the pad act on
-};
-
-/// What the player has installed, and whether a switch is locked.
-struct OpenRequest {
-    bool both_installed{false};     ///< both games have a usable folder
-    bool during_match{false};       ///< a match is running
-    bool command_line_chose{false}; ///< `--game` named this run
-    bool phone{false};              ///< an iPhone or an iPad, whose missing folder says Set up
-    GameShown playing{GameShown::totala};
-    /// True for a folder discovered by the shell on this start.
-    bool found_folder{};
-    /// The active profile for one-time notices, valid until the game closes.
-    const std::filesystem::path* profile{};
-    /// The folder for the player's Kingdoms files, supplied by the shell.
-    const std::filesystem::path* files{};
-
-    /// The other installation, when it can be opened from Games.
-    const std::filesystem::path* ta_folder{};
-
-    /// Checks the current restrictions before offering or accepting a switch.
-    [[nodiscard]] SwitchRefusal may_switch(GameShown target) const noexcept;
-};
 
 /// A first launch can go directly to the one discovered game. A picker,
 /// explicit game, folder or remembered choice takes precedence.
@@ -170,25 +99,12 @@ struct Discovery {
     [[nodiscard]] bool start_kingdoms() const noexcept;
 };
 
-/// Opens the OA buttons laid over a menu.
-///
-/// `mainmenu` and `mainmenu1` are Kingdoms' main menu. `oa_ta_main_menu` is
-/// Total Annihilation's. The three F2 menus and the playback menu
-/// (`oa_f2menu_replay`) offer Settings only, at the panel's bottom left
-/// across from Resume. The game switch is there when both games are
-/// installed, and not during a match.
-///
-/// @param menu the screen's name
-/// @param request which game is playing, and whether both are installed
-/// @return the screen
-[[nodiscard]] Screen open_menu(const char* menu, const OpenRequest& request);
-
 /// Moves or activates with a key.
 ///
 /// @param[in,out] screen the screen; its focus may move
 /// @param key the key
 /// @return what the key did
-inline Action press_key(Screen& screen, Key key) {
+inline game_switch::Action press_key(game_switch::Screen& screen, Key key) {
     return oa::ui::game_picker::shared::press_key(screen, key);
 }
 
@@ -197,7 +113,7 @@ inline Action press_key(Screen& screen, Key key) {
 /// @param[in,out] screen the screen; its focus may move
 /// @param button the button
 /// @return what the button did
-inline Action press_pad(Screen& screen, PadButton button) {
+inline game_switch::Action press_pad(game_switch::Screen& screen, PadButton button) {
     return oa::ui::game_picker::shared::press_pad(screen, button);
 }
 
@@ -207,109 +123,27 @@ inline Action press_pad(Screen& screen, PadButton button) {
 /// @param x the point, in the screen's points
 /// @param y the point, in the screen's points
 /// @return what the control does
-[[nodiscard]] Action press_touch(Screen& screen, int x, int y);
+[[nodiscard]] game_switch::Action press_touch(game_switch::Screen& screen, int x, int y);
 
 /// Reports whether every control's hit target is at least minimum_target.
 ///
 /// @param screen the screen
 /// @return true when every hit is large enough
-inline bool targets_fit(const Screen& screen) noexcept {
-    return oa::ui::game_picker::shared::controls_fit(screen, minimum_target);
+inline bool targets_fit(const game_switch::Screen& screen) noexcept {
+    return oa::ui::game_picker::shared::controls_fit(screen, game_switch::minimum_target);
 }
 
-/// What a Library package action did for the menu.
-struct PackageActionResult {
-    /// True when the Library should be read again.
-    bool reload{false};
-    /// Set when Uninstall removed nothing, and why. Empty when it was not an uninstall.
-    std::optional<library::UninstallProblem> problem{};
-    /// Set when Uninstall was refused because the package is in use.
-    std::optional<library::UninstallStep> blocked{};
-};
-
-/// What the shell supplies for the duration of one game.
-struct SwitchHooks {
-    OpenRequest request{};
-    void* context{};
-    /// Reads the games and advances any installation. Null uses the two known menus.
-    library::Games (*read)(void*){};
-    /// Handles a row action. True asks the shell to change games. Null does nothing.
-    bool (*press)(void*, library::GameSlot){};
-    /// Requested size for the window and dialogs. Zero keeps the menu's size.
-    kit::Point viewport{};
-    /// The game's window remembers its size and place for the next start of
-    /// either game. False for a run nobody watches, and for one whose
-    /// command line names the size, a window or full screen.
-    bool remember_window{};
-    /// Chooses and stores a usable folder. An empty result cancels or gives a problem.
-    /// A new folder for the running game requests a fresh start from the shell.
-    std::string (*choose_folder)(void*, GameShown, std::string& problem){};
-    /// Current settings for the active game. Null keeps settings in this dialog only.
-    const ProfileSettings* settings{};
-    /// The operating system's language, which System default names. Null names English.
-    const oa::data::languages::Language* system_language{};
-    /// Applies accepted changes, the interface language among them. Null
-    /// leaves them local to the dialog.
-    void (*accept_settings)(void*, const engine_settings::EngineSettings&, bool restored){};
-    /// Connects the active game's preferences to this profile.
-    void (*bind_options)(void*, GameOptions){};
-    /// True once the game has supplied its options.
-    bool game_controls{};
-    /// Fills the Library's installed packages and map packs. Null keeps Games only.
-    void (*read_packages)(void*, library::Inputs&){};
-    /// Handles a package action. Play now and Switch off run at once.
-    /// Uninstall runs only after the question's Uninstall button: the menu
-    /// asks first. `reload` asks the Library to be read again.
-    PackageActionResult (*act_on_package)(
-        void*, library::Action, const library::Library&, const library::EntryId&
-    ){};
-};
-
-/// Binds the current menu to the shell. An empty table detaches it.
-void set_switch_hooks(const SwitchHooks& hooks) noexcept;
-
-/// Supplies the active game's options for the current session.
-/// @param options game-specific preference readers and writers
-void bind_game_options(GameOptions options);
-
-/// The current game's settings and folder availability.
-[[nodiscard]] OpenRequest current_request() noexcept;
-
-/// Returns the settings in effect: the shell's, or the profile's without one.
+/// Reads the settings in effect: the shell's, or the profile's without one.
 ///
-/// @param inputs what a missing setting falls back to, the game's unit limits
-///     among them. The shell's settings were read with the same.
+/// @param hooks the shell's settings, if it supplies them
+/// @param profile the player's preferences; null for none
+/// @param inputs what a setting the profile does not hold falls back to
 /// @return the settings
-[[nodiscard]] engine_settings::EngineSettings
-current_settings(const engine_settings::Inputs& inputs);
-
-/// What the shell asks of the game's window.
-struct WindowChoice {
-    /// The size --resolution names for this run; zero for none.
-    kit::Point resolution{};
-    /// The Screen size both games share; Desktop while none is stored.
-    engine_settings::ScreenSize stored{};
-    /// SwitchHooks::remember_window.
-    bool remember{};
-};
-
-/// Returns what the shell asks of the running game's window.
-///
-/// @return the size of this run, the size stored and whether the window's
-///     place is remembered
-[[nodiscard]] WindowChoice window_choice();
-
-/// Stores the Screen size the player chose for both games, as OK in Settings
-/// does (SwitchHooks::accept_settings). Without a shell nothing is stored.
-///
-/// @param size the size; desktop_screen_size for Desktop
-void choose_screen_size(engine_settings::ScreenSize size);
-
-/// Returns the Library rows, including the latest download progress.
-[[nodiscard]] library::Games current_games();
-
-/// Gives an enabled row to the shell. True ends the current game.
-[[nodiscard]] bool press_game(library::GameSlot game, bool in_match, const library::Games& games);
+[[nodiscard]] engine_settings::EngineSettings active_settings(
+    const game_switch::SwitchHooks& hooks,
+    const std::filesystem::path* profile,
+    const engine_settings::Inputs& inputs = {}
+);
 
 /// The shipped pictures the Library and Settings buttons draw, which the
 /// host keeps.
@@ -340,7 +174,9 @@ void draw_game_switch(
 /// @param screen the picker or the menu's buttons
 /// @param canvas the host's canvas
 /// @param icons the pictures of the Library and Settings buttons
-void draw_screen(const Screen& screen, const kit::Canvas& canvas, const MarkIcons& icons = {});
+void draw_screen(
+    const game_switch::Screen& screen, const kit::Canvas& canvas, const MarkIcons& icons = {}
+);
 
 /// The installed files the running game has found.
 struct GameDetails {
@@ -433,7 +269,7 @@ class Overlay {
     /// @return the focused mark’s caption or the original menu caption
     [[nodiscard]] std::string help_text(const std::string& fallback = {}) const;
     /// Opens or closes a dialog, or asks the shell to change games.
-    bool handle(Action action);
+    bool handle(game_switch::Action action);
     /// Routes a keyboard press.
     bool key(Key key);
     /// Routes a pad press.
@@ -499,7 +335,7 @@ class Overlay {
     [[nodiscard]] bool switching() const noexcept { return switching_; }
 
     /// The screen taking input.
-    [[nodiscard]] const Screen& screen() const noexcept { return screen_; }
+    [[nodiscard]] const game_switch::Screen& screen() const noexcept { return screen_; }
 
     /// Composes the open dialog, or the menu's marks, over the game's picture.
     /// The picture has the canvas's size under a dialog, and the menu's under the marks.
@@ -624,9 +460,9 @@ class Overlay {
     /// Routes a pointer in the canvas's pixels.
     bool pointer(library::PointerKind kind, int x, int y);
     bool switching_{};
-    Screen screen_{};
-    Screen menu_{};
-    OpenRequest request_{};
+    game_switch::Screen screen_{};
+    game_switch::Screen menu_{};
+    game_switch::OpenRequest request_{};
     std::unique_ptr<oa::platform::text_font::FontStack> fonts_{};
 };
 

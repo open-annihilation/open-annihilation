@@ -30,6 +30,13 @@ struct Options;
 /// How many games a row describes.
 inline constexpr std::size_t game_count = ui::first_run::most_games;
 
+/// Every game, in the rows' order. A start nobody chose plays the first.
+inline constexpr std::array<GameId, game_count> all_games{GameId::totala, GameId::kingdoms};
+
+/// The game a start plays when nothing chooses another. `--game-dir` with no
+/// `--game` names its folder.
+inline constexpr GameId usual_game = all_games.front();
+
 /// The preference that names the Total Annihilation folder the setup located
 /// in place of a copy. While it is the folder the game is played from, the
 /// setup does not show again.
@@ -101,11 +108,33 @@ enum class CopyStart : uint8_t {
     done,    ///< the game is there
 };
 
+/// How a game's full installation was come by.
+struct GameFound {
+    bool managed{};    ///< it is the player's managed copy
+    bool discovered{}; ///< the search of this machine found it
+    /// Where it was discovered, as the search says it ("your Steam library",
+    /// "GOG", "CrossOver"); empty when it was not discovered.
+    std::string from{};
+};
+
 /// The installations available to the shell, including demos.
 struct GameFolders {
     std::array<std::filesystem::path, game_count * 2> paths{};
-    bool ta_managed{};     ///< TA came from the player's managed copy
-    bool found_kingdoms{}; ///< Kingdoms was discovered on this machine
+    std::array<GameFound, game_count> finds{}; ///< each game's, in the rows' order
+
+    /// Returns how a game's full installation was come by.
+    const GameFound& found(GameId game) const { return finds[static_cast<std::size_t>(game)]; }
+
+    /// Returns a game's record to update.
+    GameFound& found(GameId game) { return finds[static_cast<std::size_t>(game)]; }
+
+    /// Tells whether no game and no demo was found.
+    [[nodiscard]] bool none() const {
+        for (const std::filesystem::path& path : paths)
+            if (!path.empty())
+                return false;
+        return true;
+    }
 
     /// Returns the installation for a Library slot.
     const std::filesystem::path& operator[](ui::library::GameSlot slot) const {
@@ -120,18 +149,21 @@ struct GameFolders {
 
 /// One game, as the setup and the Library's Locate see it.
 struct GameRow {
+    GameId game{};                   ///< which game it is
     std::string_view token{};        ///< its full game's last-played id and automation name
     std::string_view demo_id{};      ///< the demo's last-played id
     std::string_view version{};      ///< version the Library shows for the full game
     std::string_view demo_version{}; ///< version the Library shows for the demo, if known
     const char* environment{};       ///< variable naming the installation
-    /// Overrides the environment and saved folder search for a game with extra locations.
-    void (*search)(
-        const GameRow&,
-        const Options&,
-        const platform::preferences::Values&,
-        const std::filesystem::path&,
-        GameFolders&
+    /// Finds its installation among the places it is kept: the command line,
+    /// the environment, the saved folder and the player's own copy, in its
+    /// own order. A folder that holds its demo goes to the demo's slot.
+    void (*find_installed)(
+        const GameRow& row,
+        const Options& options,
+        const platform::preferences::Values& values,
+        const std::filesystem::path& player,
+        GameFolders& folders
     ){};
     std::string_view name{};         ///< its name, a catalogue text
     std::string_view step_title{};   ///< the game step's title when it is the only game
@@ -166,6 +198,31 @@ struct GameRow {
 /// @param game the game
 /// @return the row, which lives for the process
 [[nodiscard]] const GameRow& game_row(GameId game) noexcept;
+
+/// Returns the game a Library slot belongs to.
+///
+/// @param slot a full game's slot or a demo's
+/// @return the game
+[[nodiscard]] GameId game_of(ui::library::GameSlot slot) noexcept;
+
+/// Returns the game a last-played id names.
+///
+/// @param id the id the preferences keep, a full game's or a demo's
+/// @return the game whose token the id begins with; the first game for any other id
+[[nodiscard]] GameId game_last_played(std::string_view id) noexcept;
+
+/// Tells whether a game can be played from what was found.
+///
+/// @param folders the installations found
+/// @param game the game
+/// @return true when its full game or its demo is there
+[[nodiscard]] bool playable(const GameFolders& folders, GameId game) noexcept;
+
+/// Tells whether every game has its full installation.
+///
+/// @param folders the installations found
+/// @return true when no full game is missing
+[[nodiscard]] bool every_game_installed(const GameFolders& folders) noexcept;
 
 /// Asks where a game is.
 ///

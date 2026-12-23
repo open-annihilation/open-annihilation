@@ -13,7 +13,7 @@
 #include "oa/ui/oa_layer.hpp"
 #include "oa/ui/oa_layer/front_buttons.hpp"
 #include "oa/ui/oa_layer/library_screen.hpp"
-#include "oa/ui/settings/settings.hpp"
+#include "oa/ui/game_switch/game_switch.hpp"
 #include "oa/ui/oa_layer/overlays.hpp"
 #include "oa/ui/oa_layer/window_placement.hpp"
 
@@ -1731,7 +1731,7 @@ void check_shared_library() {
     struct Hooks {
         Hooks() = default;
 
-        ~Hooks() { oa::ui::settings::set_switch_hooks({}); }
+        ~Hooks() { oa::ui::game_switch::set_switch_hooks({}); }
     } restore;
 
     const auto open_one = [](World& world, std::string_view words, bool count_added) {
@@ -1757,12 +1757,12 @@ void check_shared_library() {
         engine.library_update_count = library_update_count;
         engine.game_switch_text = game_switch_text;
 
-        oa::ui::settings::SwitchHooks hooks;
+        oa::ui::game_switch::SwitchHooks hooks;
         hooks.request.both_installed = true;
         hooks.request.playing = world.base_game == "ta-3.1c"
-                                    ? oa::ui::settings::GameShown::totala
-                                    : oa::ui::settings::GameShown::kingdoms;
-        oa::ui::settings::set_switch_hooks(hooks);
+                                    ? oa::ui::game_switch::GameShown::totala
+                                    : oa::ui::game_switch::GameShown::kingdoms;
+        oa::ui::game_switch::set_switch_hooks(hooks);
 
         OaLayer layer(game, engine);
         FrontButtons& buttons = layer.front_buttons();

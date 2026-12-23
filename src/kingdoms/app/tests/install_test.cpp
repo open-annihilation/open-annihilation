@@ -821,7 +821,8 @@ void options_profile(const std::filesystem::path& folder) {
         // The shell reads the profile and saves what is chosen, as the
         // program's own does.
         namespace settings = oa::ui::settings;
-        settings::SwitchHooks hooks;
+        namespace game_switch = oa::ui::game_switch;
+        game_switch::SwitchHooks hooks;
         if (!user_profile)
             hooks.request.profile = &file;
         hooks.context = const_cast<std::filesystem::path*>(&file);
@@ -831,12 +832,12 @@ void options_profile(const std::filesystem::path& folder) {
                 auto stored = settings::read_kingdoms_settings(prefs::load(stored_in), {});
                 (void)settings::accept_kingdoms_settings(stored_in, stored, accepted, all, {});
             };
-        settings::set_switch_hooks(hooks);
+        game_switch::set_switch_hooks(hooks);
         std::ostringstream out;
         auto* previous = std::cout.rdbuf(out.rdbuf());
         auto status = oa::kingdoms::app::start_from_command_line(facts);
         std::cout.rdbuf(previous);
-        settings::set_switch_hooks({});
+        game_switch::set_switch_hooks({});
         OA_CHECK(status == 0);
         return out.str();
     };
@@ -2005,9 +2006,9 @@ void installed_campaign_favorites(const std::filesystem::path& folder) {
         {{"GameOptions\\FavoriteUser", "ada"},
          {"GameOptions\\FavoriteCampaign", "The Iron Plague.tdf"}}
     );
-    oa::ui::settings::SwitchHooks settings{};
+    oa::ui::game_switch::SwitchHooks settings{};
     settings.request.profile = &profile;
-    oa::ui::settings::set_switch_hooks(settings);
+    oa::ui::game_switch::set_switch_hooks(settings);
     app::Runtime run;
     run.folder = folder;
     run.preferences_file = profile;
@@ -2050,7 +2051,7 @@ void installed_campaign_favorites(const std::filesystem::path& folder) {
         }));
         hooks.shutdown(&run);
     }
-    oa::ui::settings::set_switch_hooks({});
+    oa::ui::game_switch::set_switch_hooks({});
     std::filesystem::remove_all(scratch);
 }
 

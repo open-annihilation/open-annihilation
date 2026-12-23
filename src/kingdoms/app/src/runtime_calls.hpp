@@ -24,6 +24,7 @@
 #include "oa/app/mod_profile.hpp"
 #include "oa/kingdoms/data/mods/archive_mount.hpp"
 #include "oa/kingdoms/data/mods.hpp"
+#include "oa/ui/game_switch/game_switch.hpp"
 #include "oa/ui/settings/settings.hpp"
 #include "oa/data/limits.hpp"
 #include "oa/data/mod_profile.hpp"
@@ -36,6 +37,7 @@
 #include "oa/platform/files.hpp"
 #include "oa/platform/machine.hpp"
 #include "oa/app/shell/platform_hooks.hpp"
+#include "oa/app/shell/settings_store.hpp"
 
 #include "campaign.hpp"
 #include "cinema.hpp"
@@ -182,6 +184,7 @@ using ui::screens_loadsave::Chooser;
 using ui::screens_loadsave::SaveMode;
 using ui::screens_loadsave::SaveRequest;
 using ui::screens_loadsave::SaveSession;
+namespace game_switch = oa::ui::game_switch;
 namespace settings = oa::ui::settings;
 namespace setup = oa::kingdoms::ui::screens_skirmish;
 namespace menus = oa::kingdoms::ui::screens_ingame_menus;
@@ -476,9 +479,6 @@ void draw_overlay(Runtime& runtime, Frame& frame);
 /// dialog, the frame's for the menu's marks and in a run without a window.
 oa::ui::kit::Point overlay_point(const Runtime& runtime, const MenuEvent& event);
 
-/// Draw the same dialog over either a battle frame or the pause menu preview.
-bool draw_chooser(Runtime& runtime, Frame& frame);
-
 /// Keep the live session and the saved profile on the same sound and mouse choices.
 void set_game_options(
     platform::Options& options, const oa::ui::engine_settings::EngineSettings& chosen
@@ -492,12 +492,6 @@ void save_game_options(const Runtime& runtime);
 /// The F2 preview has no active map. Use the player's setup choices until
 /// the battle supplies the actual settings and map name.
 std::vector<options::Row> preview_settings(const Runtime& runtime);
-
-/// Keep the paused menu behind the dialog, with the same pointer and no click through.
-bool chooser_event(Runtime& runtime, const MenuEvent& event);
-
-/// Opens the saved games for setup, a campaign book, a paused battle or a menu preview.
-void open_chooser(Runtime& runtime, std::string_view button);
 
 /// Whether this installation has its own options dialog.
 bool has_installed_options(const Runtime& runtime);
@@ -525,10 +519,26 @@ bool take_options_dialog(Runtime& runtime, const MenuEvent& event);
 /// Applies the accepted settings once, when the player closes Settings on OK.
 bool take_settings_input(Runtime& runtime, const MenuEvent& event);
 
+// Defined in runtime_save_chooser.cpp.
+
+/// Draw the same dialog over either a battle frame or the pause menu preview.
+bool draw_chooser(Runtime& runtime, Frame& frame);
+
+/// Keep the paused menu behind the dialog, with the same pointer and no click through.
+bool chooser_event(Runtime& runtime, const MenuEvent& event);
+
+/// Opens the saved games for setup, a campaign book, a paused battle or a menu preview.
+void open_chooser(Runtime& runtime, std::string_view button);
+
 // Defined in runtime_notices.cpp.
 
-/// Shows the installation's notices, such as a missing expansion.
-void installation_notices(Runtime& runtime, bool discovered);
+/// Shows the installation's notices: where a discovered folder was found, or
+/// a missing expansion.
+///
+/// @param runtime the running session
+/// @param found_from the words for where the shell discovered the folder on
+///     this start; empty for a folder it did not discover
+void installation_notices(Runtime& runtime, std::string_view found_from);
 
 /// Both the opening preview and a live requester cover the last composed
 /// picture, including any panel that was already over the main menu.

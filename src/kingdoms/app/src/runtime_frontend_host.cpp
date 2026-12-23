@@ -13,7 +13,7 @@ namespace oa::kingdoms::app {
 namespace runtime_calls {
 
 void open_darien_atlas(Runtime& runtime) {
-    const auto request = settings::current_request();
+    const auto request = game_switch::current_request();
     // The application's data folder, not the Open Annihilation folder. That
     // folder is Total Annihilation's files, and Kingdoms' copy is inside it.
     const auto destination =
@@ -134,7 +134,7 @@ bool open_main_menu(Runtime& runtime, bool earlier) {
     );
     update_battle_size(runtime);
     if (!runtime.demo) {
-        const auto request = settings::current_request();
+        const auto request = game_switch::current_request();
         runtime.hover.open(*runtime.store, runtime.root);
         const auto installation = inspect_kingdoms_install(runtime.folder);
         runtime.overlay.details = {
@@ -143,7 +143,7 @@ bool open_main_menu(Runtime& runtime, bool earlier) {
             installation.gog,
             installation.iron_plague
         };
-        installation_notices(runtime, request.found_folder);
+        installation_notices(runtime, request.found_from);
     }
     // The expansion notice above owns the menu when it is already open.
     if (!runtime.overlay.modal())

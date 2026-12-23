@@ -160,7 +160,7 @@ int started(const Launch& launch, const RunningExtensions* active_extensions) {
         write_problem("The skirmish needs its active desktop, players and a fresh finish wait.");
         return 2;
     }
-    settings::bind_game_options({read_game_options, write_game_options});
+    oa::app::shell::bind_game_options({read_game_options, write_game_options});
     const bool single_view = launch.headless && launch.frame_limit.value_or(1) == 1;
     if (launch.give_orders && !launch.match_ticks.value_or(0)) {
         write_problem("--give-orders requires a positive --match-ticks count.");

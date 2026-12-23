@@ -297,7 +297,7 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             if (action == BattleAction::options) {
                 // An installation without the dialog still has Settings.
                 if (!has_installed_options(runtime))
-                    return runtime.overlay.handle(settings::Action::open_settings);
+                    return runtime.overlay.handle(game_switch::Action::open_settings);
                 open_installed_options(runtime);
                 return true;
             }
@@ -405,7 +405,8 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         return changed;
     }
     if (key && event.key == ',' && event.primary)
-        return !runtime.overlay.modal() && runtime.overlay.handle(settings::Action::open_settings);
+        return !runtime.overlay.modal() &&
+               runtime.overlay.handle(game_switch::Action::open_settings);
     if (runtime.options_dialog && !runtime.overlay.modal())
         return take_options_dialog(runtime, event);
     if (runtime.opponents) {
@@ -798,7 +799,7 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         return true;
     }
     if (panel && same_name(choice, "Options"))
-        return runtime.overlay.handle(settings::Action::open_settings) || changed;
+        return runtime.overlay.handle(game_switch::Action::open_settings) || changed;
     if (covering && !runtime.in_setup && !runtime.in_multiplayer && !runtime.story &&
         !runtime.showing_battle && !choice.empty())
         return follow_dialog(runtime, choice) || changed;
@@ -998,7 +999,7 @@ bool receive_input(void* context) {
             open_darien_atlas(runtime);
         if (runtime.overlay.take_folder_request() && runtime.window) {
             const auto name = runtime.overlay.folder_name();
-            const auto request = settings::current_request();
+            const auto request = game_switch::current_request();
             const auto* files = request.files;
             if (runtime.overlay.other_folder() && request.ta_folder)
                 runtime.window->show_folder(*request.ta_folder, runtime.opener);
@@ -1008,7 +1009,7 @@ bool receive_input(void* context) {
                 runtime.window->show_folder(*files / "Kingdoms" / name, runtime.opener);
         }
         if (runtime.missing_expansion && !runtime.overlay.modal())
-            installation_notices(runtime, false);
+            installation_notices(runtime, {});
         const auto& shown = runtime.overlay.screen();
         if (before != shown.id) {
             if (before == "oa_box_iron_plague_missing") {

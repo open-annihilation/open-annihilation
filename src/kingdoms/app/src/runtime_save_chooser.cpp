@@ -1,0 +1,184 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The saved games chooser over a menu or a battle: opening it for a save or
+// a load, its input, its drawing and what follows its answer.
+
+#include "runtime_calls.hpp"
+
+namespace oa::kingdoms::app {
+
+namespace {
+
+/// Dismiss the chooser while retaining the underlying battle hold.
+void finish_chooser(Runtime& runtime) {
+    const auto action = runtime.chooser->action();
+    if (action == Chooser::Action::none)
+        return;
+    const auto& message = runtime.chooser->notice();
+    if (!message.empty()) {
+        if (runtime.story && !runtime.battle) {
+            runtime.story->show_notice(message);
+            runtime.pending.push_back(runtime.story->notice);
+        } else
+            runtime.pending.push_back(message);
+    }
+    runtime.chooser.reset();
+    runtime.dragging = false;
+    if (action == Chooser::Action::corrupt && !runtime.battle && !runtime.story &&
+        !runtime.skirmish)
+        close_panel(runtime);
+}
+
+} // namespace
+
+namespace runtime_calls {
+
+bool draw_chooser(Runtime& runtime, Frame& frame) {
+    if (runtime.chooser) {
+        auto panel = runtime.chooser->panel();
+        auto error = draw_panel(*runtime.store, panel, frame, runtime.pictures);
+        if (!error.empty()) {
+            fail(runtime, std::move(error));
+            return false;
+        }
+        auto radar = runtime.chooser->radar();
+        const auto stride = runtime.chooser->radar_width();
+        for (const auto& item : panel.children) {
+            const bool map = item.name.text == "RadarView" && !radar.empty();
+            if (!map && !(item.name.text == "FileName" && item.active))
+                continue;
+            for (int y = 0; y < item.height; ++y) {
+                for (int x = 0; x < item.width; ++x) {
+                    const int px = x + item.x, py = y + item.y;
+                    if (px < 0 || px >= frame.width() || py < 0 || py >= frame.height())
+                        continue;
+                    auto& dest =
+                        frame.pixels()[static_cast<std::ptrdiff_t>(py) * frame.stride() + px];
+                    if (map) {
+                        const auto pitch = static_cast<size_t>(stride);
+                        const auto row = static_cast<size_t>(y) * (radar.size() / pitch) /
+                                         static_cast<size_t>(item.height);
+                        dest = radar
+                            [row * pitch +
+                             static_cast<size_t>(x) * pitch / static_cast<size_t>(item.width)];
+                    } else {
+                        const auto colour = present::palette::pack_opaque(190, 175, 90);
+                        dest = static_cast<uint16_t>(
+                            ((dest >> 1) & 0x3def) + ((colour >> 1) & 0x3def)
+                        );
+                    }
+                }
+            }
+        }
+        auto controls =
+            draw_controls(*runtime.store, panel, frame, runtime.pictures, runtime.version);
+        if (!controls.problem.empty()) {
+            fail(runtime, std::move(controls.problem));
+            return false;
+        }
+    }
+    return true;
+}
+
+bool chooser_event(Runtime& runtime, const MenuEvent& event) {
+    ui::gui::WindowMessage message{};
+    if (!chooser_message(event, runtime.dragging, message))
+        return false;
+    if (!runtime.battle && event.kind == MenuEvent::Kind::move)
+        (void)runtime.menu->handle(event);
+    runtime.chooser->input(message);
+    // Load replaces the battle that received the last mouse motion.
+    if (runtime.chooser->action() == Chooser::Action::load && runtime.showing_battle &&
+        runtime.battle)
+        track_menu_pointer(*runtime.battle, runtime.battle_x, runtime.battle_y, event.focused);
+    finish_chooser(runtime);
+    return true;
+}
+
+void open_chooser(Runtime& runtime, std::string_view button) {
+    SaveSession session;
+    if (runtime.saves) {
+        session = *runtime.saves;
+        session.mode = runtime.pause_mode;
+    } else {
+        const auto& game = oa::platform::kingdoms();
+        // The demo counts its saves in its own folder (demo.cpp), so `--user-folder` moves only
+        // the full game's.
+        session.folder = runtime.demo
+                             ? oa::platform::preferences::default_user_folder() /
+                                   game.demo_bundle_id / oa::platform::application().saves_folder
+                             : player_saves_folder(runtime, game.id);
+        session.mode = runtime.pause_mode;
+        if (runtime.in_room) {
+            runtime.pending.emplace_back("This battle has no handler for " + std::string(button));
+            return;
+        }
+        if (runtime.story) {
+            session.mode = SaveMode::campaign;
+            session.player = runtime.story->journal.player();
+            session.chapter = [&runtime](std::string_view book, std::string_view mission) {
+                return runtime.story->find_chapter(*runtime.store, book, mission).has_value();
+            };
+            if (session.player.empty() || session.player.front() == '.' ||
+                session.player.find_first_of("/\\:") != std::string::npos) {
+                runtime.pending.emplace_back("Invalid saved game profile name.");
+                return;
+            }
+            session.folder /= oa::platform::path_from_utf8(session.player);
+        } else if (runtime.battle) {
+            session.mode = SaveMode::skirmish;
+        }
+        session.accept = [&runtime](const SaveRequest& request) {
+            const auto path = oa::platform::path_to_utf8(request.path);
+            if (request.loading && !resume_file_readable(path.c_str())) {
+                runtime.pending.emplace_back("SAVED_GAME_CURRUPT");
+                return;
+            }
+            if (runtime.story) {
+                if (request.loading) {
+                    (void)start_chapter(runtime, path.c_str());
+                    return;
+                }
+                if (runtime.battle && save_chapter(*runtime.battle, path.c_str()))
+                    runtime.pending.emplace_back("Saved chapter to " + path);
+                else
+                    runtime.pending.emplace_back("Could not save chapter to " + path);
+                return;
+            }
+            if (!request.loading && runtime.battle) {
+                if (save_match(*runtime.battle, path.c_str()))
+                    runtime.pending.emplace_back("Saved battle to " + path);
+                else
+                    runtime.pending.emplace_back("Could not save battle to " + path);
+                return;
+            }
+            if (request.loading) {
+                if (runtime.showing_battle && !return_from_battle(runtime))
+                    return;
+                if (!resume_skirmish(runtime, path.c_str()))
+                    runtime.pending.emplace_back("Choose a saved skirmish.");
+                return;
+            }
+            const char* mode = request.mode == SaveMode::campaign      ? "campaign"
+                               : request.mode == SaveMode::multiplayer ? "multiplayer"
+                                                                       : "skirmish";
+            runtime.pending.emplace_back(std::string("OA save ") + mode + " " + path);
+            runtime.pending.emplace_back("The preview has no battle to save or resume.");
+        };
+    }
+    // The returned room and a fresh skirmish setup load skirmish saves, even
+    // when the caller supplied a session for another kind of battle.
+    if (runtime.in_setup && !runtime.battle)
+        session.mode = SaveMode::skirmish;
+    runtime.chooser = std::make_unique<Chooser>(*runtime.store, std::move(session), button);
+    if (runtime.chooser->action() == Chooser::Action::none)
+        runtime.pending.emplace_back(
+            button == "LoadGame" ? "OA screen loadgame" : "OA screen savegame"
+        );
+    finish_chooser(runtime);
+}
+
+} // namespace runtime_calls
+
+} // namespace oa::kingdoms::app

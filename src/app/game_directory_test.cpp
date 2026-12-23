@@ -1024,6 +1024,15 @@ void check_found_installs() {
     const FoundInstall from_sd_card{sd_card, Source::steam, true};
     const FoundInstall from_heroic{heroic, Source::heroic, false};
     const FoundInstall from_broken{broken, Source::lutris, false};
+    // The main menu's words, as the program asks for them.
+    const auto found_install_notice = [](const FoundInstall& install) {
+        namespace installs = oa::platform::game_installs;
+        return installs::found_install_notice(
+            oa::platform::total_annihilation(),
+            installs::source_words(install.source, install.removable),
+            install.folder
+        );
+    };
     const auto found_host = [&]() {
         auto host = with_installs();
         host.installs[steam] = true;

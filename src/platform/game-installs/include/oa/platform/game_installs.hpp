@@ -228,6 +228,17 @@ find_candidates(const SearchRoots& roots, const InstallDescriptor& game);
 /// @return the words, untranslated
 [[nodiscard]] std::string_view source_words(Source source, bool removable) noexcept;
 
+/// Returns the main menu's words for a folder found on this machine: "Playing Total Annihilation
+/// from your Steam library:" and the folder on the next line.
+///
+/// @param game the game played from the folder; its name is the one shown
+/// @param found_from the words for where the folder was found, as source_words gives them
+/// @param folder the folder
+/// @return the notice's text, UTF-8
+[[nodiscard]] std::string found_install_notice(
+    const GameIdentity& game, std::string_view found_from, const std::filesystem::path& folder
+);
+
 /// Tells whether a folder holds game_archive_name, matched without regard to case, among the
 /// first prefix_entries_limit entries it lists.
 ///

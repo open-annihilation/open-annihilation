@@ -70,7 +70,7 @@
 #include "oa/ui/kit/input.hpp"
 #include "oa/ui/kit/layout.hpp"
 #include "oa/ui/library/game_icon.hpp"
-#include "oa/ui/settings/settings.hpp"
+#include "oa/ui/game_switch/game_switch.hpp"
 #include "oa/ui/library/library.hpp"
 #include "oa/ui/library/replays.hpp"
 #include "oa/ui/library/mod_questions.hpp"
@@ -1250,7 +1250,7 @@ void Runtime::LibraryHost::rebuild(Runtime& runtime) {
             installed.brain->verdict = std::move(verdict);
         }
     }
-    inputs.games = oa::ui::settings::current_games();
+    inputs.games = oa::ui::game_switch::current_games();
     fill_replay_inputs(runtime, inputs);
     library::refresh(model, std::move(inputs));
     if (keeping)
@@ -3219,11 +3219,11 @@ struct Runtime::LibraryPerformer {
                 !runtime_.options_.remote_controlled && !runtime_.options_.check_library &&
                 !runtime_.options_.headless_check)
                 std::ignore = runtime_.content_install_id("coreprime");
-            if (oa::ui::settings::press_game(*result.game, inputs.in_match, inputs.games)) {
+            if (oa::ui::game_switch::press_game(*result.game, inputs.in_match, inputs.games)) {
                 runtime_.exit_requested_ = true;
                 return LayerAnswer::close;
             }
-            inputs.games = oa::ui::settings::current_games();
+            inputs.games = oa::ui::game_switch::current_games();
         }
         bool closes = false;
         if (result.action)
@@ -4055,7 +4055,7 @@ void Runtime::tick_library() {
     const auto& rows = host.model.inputs.games.rows;
     if (screen_ == Screen::main_menu &&
         std::any_of(rows.begin(), rows.end(), [](const auto& row) { return row.installing; })) {
-        auto games = oa::ui::settings::current_games();
+        auto games = oa::ui::game_switch::current_games();
         if (host.model.inputs.games != games) {
             host.model.inputs.games = std::move(games);
             ++host.model_revision;

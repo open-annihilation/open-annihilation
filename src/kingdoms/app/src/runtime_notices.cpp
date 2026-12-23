@@ -6,26 +6,31 @@
 
 #include "runtime_calls.hpp"
 
+#include "oa/platform/game_installs.hpp"
+
 namespace oa::kingdoms::app {
 
 namespace runtime_calls {
 
-void installation_notices(Runtime& runtime, bool discovered) {
+void installation_notices(Runtime& runtime, std::string_view found_from) {
     namespace prefs = oa::platform::preferences;
-    const auto request = settings::current_request();
+    const auto request = game_switch::current_request();
     runtime.missing_expansion = false;
+    const bool discovered = !found_from.empty();
     const bool missing = !runtime.overlay.details.expansion;
     if (!discovered && (!missing || !request.profile))
         return;
-    const auto folder =
-        oa::platform::path_to_utf8(std::filesystem::absolute(runtime.folder).lexically_normal());
+    const auto place = std::filesystem::absolute(runtime.folder).lexically_normal();
+    const auto folder = oa::platform::path_to_utf8(place);
     auto values = request.profile ? prefs::load(*request.profile) : prefs::Values{};
     if (discovered) {
         values[std::string(prefs::kingdoms_install_key)] = folder;
         runtime.overlay.notice(
             "oa_box_found_install",
             "Game folder found",
-            "Total Annihilation: Kingdoms\n" + folder,
+            oa::platform::game_installs::found_install_notice(
+                oa::platform::kingdoms(), found_from, place
+            ),
             true
         );
         runtime.missing_expansion = missing;

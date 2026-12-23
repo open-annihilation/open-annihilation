@@ -21,6 +21,7 @@ target_sources(oa-kingdoms-app PRIVATE src/runtime_startup.cpp src/runtime_prese
   src/runtime_events.cpp src/runtime_campaign.cpp src/runtime_frontend_host.cpp
   src/runtime_skirmish_host.cpp src/runtime_skirmish_start.cpp src/runtime_match_menus.cpp
   src/runtime_settings_overlay.cpp src/runtime_screen_size.cpp src/runtime_notices.cpp src/runtime_lifecycle.cpp
+  src/runtime_save_chooser.cpp
   src/runtime_endgame.cpp src/runtime_recordings.cpp src/runtime_netgame.cpp
   src/runtime_play_host.cpp src/runtime_touch.cpp src/runtime_pad.cpp src/runtime_language.cpp
   src/runtime_map_side_check.cpp)
@@ -59,12 +60,13 @@ target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game oa-kingdoms-sim-b
   oa-kingdoms-ui-text oa-kingdoms-ui-touch oa-kingdoms-present-model oa-kingdoms-present-scene
   oa-kingdoms-media-video oa-kingdoms-ui-screens-options
   PRIVATE oa-formats-tsf oa-formats-jpeg oa-formats-png oa-platform-text-font oa-formats-flash3 oa-platform-shims oa-platform-preferences
-  oa-options oa-ui-key-bindings oa-ui-settings oa-ui-engine-settings oa-kingdoms-ui-shell oa-kingdoms-present-output oa-kingdoms-present-surface
+  oa-options oa-ui-key-bindings oa-ui-settings oa-ui-game-switch oa-ui-engine-settings oa-kingdoms-ui-shell oa-kingdoms-present-output oa-kingdoms-present-surface
   oa-formats-gaf oa-formats-fnt oa-kingdoms-present-palette oa-present-drawing oa-kingdoms-present-blit
   oa-kingdoms-ui-screens-ingame-menus oa-ui-pad-controls
   oa-app-automation-input oa-formats-json oa-base-threads oa-kingdoms-core-ui
   oa-kingdoms-ui-screens-multiplayer oa-kingdoms-ui-multiplayer oa-app-shell-user-folder
-  oa-app-shell-web-address oa-app-shell-window-icon
+  oa-app-shell-web-address oa-app-shell-window-icon oa-platform-game-installs
+  oa-app-shell-settings-store
   oa-kingdoms-ui-frontend oa-kingdoms-netgame-lobby oa-kingdoms-ui-text oa-formats-ota oa-formats-tnt oa::formats::tdf
   oa-kingdoms-ui-screens-loadsave
   oa-kingdoms-platform oa-kingdoms-data-campaign oa-kingdoms-data-languages

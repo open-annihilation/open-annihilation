@@ -10,7 +10,7 @@ target_compile_features(oa-ui-settings PUBLIC cxx_std_20)
 set_property(SOURCE src/settings_dialog.cpp APPEND
   PROPERTY COMPILE_DEFINITIONS "OA_ENGINE_VERSION=\"${PROJECT_VERSION}\"")
 target_link_libraries(oa-ui-settings PUBLIC oa-ui-kit oa-ui-library oa-ui-game-picker
-    oa-platform-preferences oa-ui-engine-settings
+    oa-platform-preferences oa-ui-engine-settings oa-ui-game-switch
   PRIVATE oa-platform-shims oa-data-languages oa-options)
 
 if(BUILD_TESTING)
@@ -23,7 +23,8 @@ if(BUILD_TESTING)
 
   add_executable(oa-ui-settings-test tests/settings_test.cpp)
   target_link_libraries(oa-ui-settings-test PRIVATE oa-ui-settings oa-ui-settings-pointer
-    oa-test-support oa-ui-kit oa-ui-engine-settings oa-platform-preferences)
+    oa-test-support oa-ui-kit oa-ui-engine-settings oa-platform-preferences
+    oa-ui-game-switch oa-app-shell-settings-store)
   add_test(NAME ui-settings COMMAND oa-ui-settings-test
     ${CMAKE_SOURCE_DIR}/languages/interface.tdf)
 endif()

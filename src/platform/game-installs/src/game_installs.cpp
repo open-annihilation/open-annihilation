@@ -927,6 +927,13 @@ std::string_view source_words(Source source, bool removable) noexcept {
     return {};
 }
 
+std::string found_install_notice(
+    const GameIdentity& game, std::string_view found_from, const fs::path& folder
+) {
+    return "Playing " + std::string(game.name) + " from " + std::string(found_from) + ":\n" +
+           path_to_utf8(folder);
+}
+
 bool holds_game_archive(const fs::path& folder) {
     return list_folder(folder, false, std::span<const std::string_view>(&game_archive_name, 1))
         .holds_archive;

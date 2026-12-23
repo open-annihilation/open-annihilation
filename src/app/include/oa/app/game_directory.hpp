@@ -790,11 +790,4 @@ pick_game_folder_with_dialog(const fs::path& start, fs::path* chosen, std::strin
 [[nodiscard]] std::optional<GameDirectory>
 take_chosen_folder(const Options& options, const fs::path& folder, std::string* problem);
 
-/// Returns the main menu's words for a found folder: "Playing Total Annihilation from your
-/// Steam library:" and the folder on the next line.
-///
-/// @param install where the folder was found
-/// @return the notice's text, UTF-8
-[[nodiscard]] std::string found_install_notice(const FoundInstall& install);
-
 } // namespace oa::app

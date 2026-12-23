@@ -98,6 +98,9 @@ one the step selects.
   library", "your Steam library on the SD card", "GOG", "your GOG library
   on the SD card", "Heroic", "Lutris", "Bottles"), which the main menu's
   notice and the chooser show.
+- `found_install_notice` gives the main menu's words for a found folder,
+  for the game it is given: "Playing Total Annihilation from your Steam
+  library:" and the folder on the next line.
 - `holds_game_archive(folder)` tells whether a folder holds the game's marker
   archive; the chooser's browser marks game folders with it.
 - `home_folder()` and `drive_folders()` give the browser's places: the home

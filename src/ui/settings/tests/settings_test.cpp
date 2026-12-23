@@ -6,6 +6,7 @@
 #include "oa/ui/settings/settings.hpp"
 #include "oa/ui/settings/profile.hpp"
 
+#include "oa/app/shell/settings_store.hpp"
 #include "oa/formats/fnt.hpp"
 #include "oa/platform/preferences.hpp"
 #include "oa/test/check.hpp"
@@ -31,12 +32,12 @@
 
 namespace {
 
-using oa::ui::settings::Action;
-using oa::ui::settings::GameShown;
+using oa::ui::game_switch::Action;
+using oa::ui::game_switch::GameShown;
+using oa::ui::game_switch::OpenRequest;
+using oa::ui::game_switch::Screen;
 using oa::ui::settings::Key;
-using oa::ui::settings::OpenRequest;
 using oa::ui::settings::PadButton;
-using oa::ui::settings::Screen;
 
 std::string read_file(const char* path) {
     std::ifstream in(path, std::ios::binary);
@@ -78,8 +79,8 @@ void require_screen(const std::string& text, const Screen& screen) {
 
     for (int index = 0; index < screen.control_count; ++index) {
         const auto& control = screen.controls[index];
-        OA_CHECK(control.width >= oa::ui::settings::minimum_target);
-        OA_CHECK(control.height >= oa::ui::settings::minimum_target);
+        OA_CHECK(control.width >= oa::ui::game_switch::minimum_target);
+        OA_CHECK(control.height >= oa::ui::game_switch::minimum_target);
         require_key(text, control.label_key);
         if (control.drawn_width > 0) {
             OA_CHECK(control.drawn_width == 48 || control.drawn_width == 32);
@@ -88,7 +89,7 @@ void require_screen(const std::string& text, const Screen& screen) {
     }
 }
 
-const oa::ui::settings::Control* find_control(const Screen& screen, const char* id) {
+const oa::ui::game_switch::Control* find_control(const Screen& screen, const char* id) {
     for (int index = 0; index < screen.control_count; ++index)
         if (std::strcmp(screen.controls[index].id, id) == 0)
             return &screen.controls[index];
@@ -109,7 +110,7 @@ void require_at(const Screen& screen, const char* id, int x, int y, int width, i
 void test_choice(const std::string& text) {
     oa::ui::kit::set_active_tone_set(oa::ui::kit::ToneSet::neutral);
     const oa::ui::kit::Colour neutral_ink = oa::ui::kit::colour::text;
-    const auto menu = oa::ui::settings::open_menu("mainmenu", {});
+    const auto menu = oa::ui::game_switch::open_menu("mainmenu", {});
     require_screen(text, menu);
     OA_CHECK(menu.tone == oa::ui::kit::ToneSet::kingdoms);
     OA_CHECK(!(neutral_ink == oa::ui::kit::colour::text));
@@ -119,7 +120,7 @@ void test_menus(const std::string& text) {
     OpenRequest both;
     both.both_installed = true;
     both.playing = GameShown::kingdoms;
-    const Screen menu = oa::ui::settings::open_menu("mainmenu", both);
+    const Screen menu = oa::ui::game_switch::open_menu("mainmenu", both);
     require_screen(text, menu);
     OA_CHECK(std::strcmp(menu.exit_caption, "Exit to the system") == 0);
     require_at(menu, "game-switch", 12, 420, 48, 48);
@@ -144,7 +145,7 @@ void test_menus(const std::string& text) {
     OA_CHECK(press_touch(touch, 627, 59) == Action::open_settings);
     OA_CHECK(press_touch(touch, 590, 378) == Action::none);
 
-    const Screen mirror = oa::ui::settings::open_menu("oa_ta_main_menu", both);
+    const Screen mirror = oa::ui::game_switch::open_menu("oa_ta_main_menu", both);
     require_screen(text, mirror);
     OA_CHECK(mirror.tone == oa::ui::kit::ToneSet::total_annihilation);
     auto mirror_touch = mirror;
@@ -154,20 +155,20 @@ void test_menus(const std::string& text) {
     OA_CHECK(find_control(mirror, "game-switch") != nullptr);
     OA_CHECK(std::strcmp(find_control(mirror, "game-switch")->label_key, "Games") == 0);
 
-    const Screen other = oa::ui::settings::open_menu("mainmenu1", both);
+    const Screen other = oa::ui::game_switch::open_menu("mainmenu1", both);
     require_screen(text, other);
     OA_CHECK(find_control(other, "game-switch") != nullptr);
 
     OpenRequest one = both;
     one.both_installed = false;
-    const Screen alone = oa::ui::settings::open_menu("mainmenu", one);
+    const Screen alone = oa::ui::game_switch::open_menu("mainmenu", one);
     require_screen(text, alone);
     OA_CHECK(find_control(alone, "game-switch") == nullptr);
     OA_CHECK(find_control(alone, "library") != nullptr);
 
     OpenRequest match = both;
     match.during_match = true;
-    const Screen f2 = oa::ui::settings::open_menu("f2menusingleplayer", match);
+    const Screen f2 = oa::ui::game_switch::open_menu("f2menusingleplayer", match);
     require_screen(text, f2);
     const auto* f2_settings = find_control(f2, "settings");
     OA_CHECK(find_control(f2, "game-switch") == nullptr);
@@ -177,10 +178,10 @@ void test_menus(const std::string& text) {
     OA_CHECK(oa::ui::settings::press_touch(f2_touch, 71, 189) == Action::open_settings);
     // Nothing is left beside Resume.
     OA_CHECK(oa::ui::settings::press_touch(f2_touch, 414, 226) == Action::none);
-    require_screen(text, oa::ui::settings::open_menu("f2menuskirmish", match));
-    require_screen(text, oa::ui::settings::open_menu("f2menumultiplayer", match));
-    require_screen(text, oa::ui::settings::open_menu("oa_f2menu_replay", match));
-    const Screen hidden = oa::ui::settings::open_menu("mainmenu", match);
+    require_screen(text, oa::ui::game_switch::open_menu("f2menuskirmish", match));
+    require_screen(text, oa::ui::game_switch::open_menu("f2menumultiplayer", match));
+    require_screen(text, oa::ui::game_switch::open_menu("oa_f2menu_replay", match));
+    const Screen hidden = oa::ui::game_switch::open_menu("mainmenu", match);
     OA_CHECK(find_control(hidden, "game-switch") == nullptr);
 }
 
@@ -189,7 +190,7 @@ void test_targets() {
     both.both_installed = true;
     for (const char* menu :
          {"f2menusingleplayer", "f2menuskirmish", "f2menumultiplayer", "oa_f2menu_replay"}) {
-        const Screen f2 = oa::ui::settings::open_menu(menu, both);
+        const Screen f2 = oa::ui::game_switch::open_menu(menu, both);
         const auto* settings_button = find_control(f2, "settings");
         OA_CHECK(settings_button != nullptr);
         if (settings_button != nullptr) {
@@ -201,7 +202,7 @@ void test_targets() {
         }
     }
 
-    Screen keys = oa::ui::settings::open_menu("mainmenu", both);
+    Screen keys = oa::ui::game_switch::open_menu("mainmenu", both);
     OA_CHECK(keys.control_count == 3);
     OA_CHECK(oa::ui::settings::press_key(keys, Key::right) == Action::none);
     OA_CHECK(keys.focus == 1);
@@ -248,7 +249,7 @@ void test_targets() {
     OA_CHECK(oa::ui::settings::press_pad(empty, PadButton::right) == Action::none);
     OA_CHECK(empty.focus == -1);
 
-    Screen pad_step = oa::ui::settings::open_menu("mainmenu", both);
+    Screen pad_step = oa::ui::game_switch::open_menu("mainmenu", both);
     pad_step.focus = 1;
     OA_CHECK(oa::ui::settings::press_pad(pad_step, PadButton::up) == Action::none);
     OA_CHECK(pad_step.focus == 0);
@@ -288,6 +289,7 @@ struct TestIcons {
 /// and on the pause menus, with the state and the count it is in.
 void test_pictures() {
     namespace kit = oa::ui::kit;
+    using namespace oa::ui::game_switch;
     using namespace oa::ui::settings;
     TestIcons icons;
     // The same fixed glyphs on every machine, with or without a game's fonts.
@@ -356,6 +358,7 @@ void test_pictures() {
 /// The overlay hands the host each mark's own alpha, so a clear corner leaves
 /// the menu there, and draws a mark a large battle moved past the menus' size.
 void test_overlay_marks() {
+    using namespace oa::ui::game_switch;
     using namespace oa::ui::settings;
 
     struct Seen {
@@ -390,6 +393,7 @@ void test_overlay_marks() {
 /// The Library button counts the packages the player added, and counts them
 /// again as the Library closes.
 void test_package_count() {
+    using namespace oa::ui::game_switch;
     using namespace oa::ui::settings;
 
     struct Shelf {
@@ -428,6 +432,7 @@ void test_package_count() {
 }
 
 void test_refusals() {
+    using namespace oa::ui::game_switch;
     using namespace oa::ui::settings;
     OpenRequest menu{.during_match = true, .command_line_chose = true};
     OA_CHECK(menu.may_switch(GameShown::kingdoms) == SwitchRefusal::during_match);
@@ -441,6 +446,7 @@ void test_refusals() {
 }
 
 void test_overlay() {
+    using namespace oa::ui::game_switch;
     using namespace oa::ui::settings;
     int switches = 0;
     SwitchHooks hooks;
@@ -654,7 +660,7 @@ void read_one_mod(void* context, oa::ui::library::Inputs& inputs) {
     inputs.installed.push_back(std::move(mod));
 }
 
-oa::ui::settings::PackageActionResult act_on_one(
+oa::ui::game_switch::PackageActionResult act_on_one(
     void* context,
     oa::ui::library::Action action,
     const oa::ui::library::Library&,
@@ -663,7 +669,7 @@ oa::ui::settings::PackageActionResult act_on_one(
     auto& probe = *static_cast<LibraryProbe*>(context);
     ++probe.calls;
     probe.action = action;
-    oa::ui::settings::PackageActionResult result;
+    oa::ui::game_switch::PackageActionResult result;
     if (probe.refuse) {
         result.problem = oa::ui::library::UninstallProblem::outside;
         return result;
@@ -672,8 +678,8 @@ oa::ui::settings::PackageActionResult act_on_one(
     return result;
 }
 
-oa::ui::settings::SwitchHooks probe_hooks(LibraryProbe& probe) {
-    oa::ui::settings::SwitchHooks hooks;
+oa::ui::game_switch::SwitchHooks probe_hooks(LibraryProbe& probe) {
+    oa::ui::game_switch::SwitchHooks hooks;
     hooks.request.playing = GameShown::kingdoms;
     hooks.context = &probe;
     hooks.read_packages = read_one_mod;
@@ -703,6 +709,7 @@ void clear_environment(const char* name) {
 /// them again. Play now asks the hook and reads again.
 /// With no hooks the package tabs stay hidden, and a shipped run prints no Library lines.
 void test_library_hooks() {
+    using namespace oa::ui::game_switch;
     using namespace oa::ui::settings;
     clear_environment("OA_NOTE_LIBRARY");
     LibraryProbe probe;
@@ -739,6 +746,7 @@ void test_library_hooks() {
 /// A removal that moves nothing says why. A folder with no parent is named
 /// on its own. The hook runs only for Uninstall.
 void test_library_uninstall() {
+    using namespace oa::ui::game_switch;
     using namespace oa::ui::settings;
     LibraryProbe playing;
     playing.playing = true;
@@ -952,21 +960,21 @@ void test_kingdoms_writes_the_shared_keys() {
 void test_the_game_reads_the_unit_limit() {
     namespace engine = oa::ui::engine_settings;
     namespace prefs = oa::platform::preferences;
-    using oa::ui::settings::current_settings;
+    using oa::app::shell::current_settings;
     const engine::Inputs game{
         .units_per_player = {.default_limit = 900, .minimum = 30, .maximum = 900}
     };
-    oa::ui::settings::set_switch_hooks({});
+    oa::ui::game_switch::set_switch_hooks({});
     OA_CHECK(current_settings(game).unit_limit == 900);
     OA_CHECK(current_settings({}).unit_limit == engine::default_unit_limit);
 
     // The player's file, in a run without the shell's settings.
     const auto file = oa::test::make_scratch_directory("settings-units") / "preferences.conf";
-    oa::ui::settings::SwitchHooks hooks;
+    oa::ui::game_switch::SwitchHooks hooks;
     hooks.request.profile = &file;
     const auto stored = [&](const char* text) {
         prefs::save(file, {{std::string(engine::key::unit_limit), text}});
-        oa::ui::settings::set_switch_hooks(hooks);
+        oa::ui::game_switch::set_switch_hooks(hooks);
         return current_settings(game).unit_limit;
     };
     OA_CHECK(stored("500") == 500);
@@ -979,9 +987,9 @@ void test_the_game_reads_the_unit_limit() {
     auto shell = oa::ui::settings::read_kingdoms_settings({}, game);
     shell.current.unit_limit = 800;
     hooks.settings = &shell;
-    oa::ui::settings::set_switch_hooks(hooks);
+    oa::ui::game_switch::set_switch_hooks(hooks);
     OA_CHECK(current_settings(game).unit_limit == 800);
-    oa::ui::settings::set_switch_hooks({});
+    oa::ui::game_switch::set_switch_hooks({});
 }
 
 /// OK keeps what another writer stored since, writes the game's own options
@@ -1042,12 +1050,12 @@ void test_accepted_settings_are_saved() {
 void test_every_menu_opens_one_dialog() {
     using oa::ui::settings::Overlay;
     const auto settings = oa::ui::settings::read_kingdoms_settings({}, {});
-    oa::ui::settings::SwitchHooks hooks;
+    oa::ui::game_switch::SwitchHooks hooks;
     hooks.settings = &settings;
     hooks.game_controls = true;
     hooks.request.playing = GameShown::kingdoms;
     hooks.request.both_installed = true;
-    oa::ui::settings::set_switch_hooks(hooks);
+    oa::ui::game_switch::set_switch_hooks(hooks);
     const auto shown = [](const char* menu) {
         Overlay overlay;
         overlay.devices = {.touch = true, .pad = true};
@@ -1086,7 +1094,7 @@ void test_every_menu_opens_one_dialog() {
         OA_CHECK(std::ranges::count(menu, section) == 1);
     for (const char* other : {"mainmenu", "f2menuskirmish", "f2menusingleplayer"})
         OA_CHECK(shown(other) == menu);
-    oa::ui::settings::set_switch_hooks({});
+    oa::ui::game_switch::set_switch_hooks({});
 }
 
 /// The Screen size slider opens at the window's own size. Moving it gives the
@@ -1098,7 +1106,7 @@ void test_screen_size_is_a_choice() {
     const auto profile = oa::test::make_scratch_directory("settings-size") / "preferences.conf";
     const std::string key(engine::key::screen_size);
     prefs::save(profile, {{"untouched", "kept"}});
-    oa::ui::settings::SwitchHooks hooks;
+    oa::ui::game_switch::SwitchHooks hooks;
     hooks.request.playing = GameShown::kingdoms;
     hooks.request.profile = &profile;
     hooks.context = const_cast<std::filesystem::path*>(&profile);
@@ -1107,7 +1115,7 @@ void test_screen_size_is_a_choice() {
         auto stored = oa::ui::settings::read_kingdoms_settings(prefs::load(file), {});
         (void)oa::ui::settings::accept_kingdoms_settings(file, stored, chosen, restored, {});
     };
-    oa::ui::settings::set_switch_hooks(hooks);
+    oa::ui::game_switch::set_switch_hooks(hooks);
     oa::ui::settings::Overlay overlay;
     const std::vector<engine::ScreenSize> offered{{640, 480}, {800, 600}, {1024, 768}};
     overlay.window = {offered, {{640, 480}}};
@@ -1167,10 +1175,10 @@ void test_screen_size_is_a_choice() {
     OA_CHECK(!overlay.take_screen_size());
 
     // The game's own options store the same setting, and nothing else.
-    oa::ui::settings::choose_screen_size({800, 600});
+    oa::app::shell::choose_screen_size({800, 600});
     OA_CHECK((prefs::load(profile) == prefs::Values{{"untouched", "kept"}, {key, "800x600"}}));
-    OA_CHECK((oa::ui::settings::window_choice().stored == engine::ScreenSize{800, 600}));
-    oa::ui::settings::set_switch_hooks({});
+    OA_CHECK((oa::app::shell::window_choice().stored == engine::ScreenSize{800, 600}));
+    oa::ui::game_switch::set_switch_hooks({});
 }
 
 /// Kingdoms offers three renderers. One it does not offer shows as Full 3D
@@ -1182,7 +1190,7 @@ void test_kingdoms_offers_three_renderers() {
     const std::string key(engine::key::renderer);
     const std::string sync(engine::key::vertical_sync);
     prefs::save(profile, {{key, "legacy-3d"}, {sync, "0"}});
-    oa::ui::settings::SwitchHooks hooks;
+    oa::ui::game_switch::SwitchHooks hooks;
     hooks.request.playing = GameShown::kingdoms;
     hooks.request.profile = &profile;
     hooks.context = const_cast<std::filesystem::path*>(&profile);
@@ -1191,7 +1199,7 @@ void test_kingdoms_offers_three_renderers() {
         auto stored = oa::ui::settings::read_kingdoms_settings(prefs::load(file), {});
         (void)oa::ui::settings::accept_kingdoms_settings(file, stored, chosen, restored, {});
     };
-    oa::ui::settings::set_switch_hooks(hooks);
+    oa::ui::game_switch::set_switch_hooks(hooks);
     oa::ui::settings::Overlay overlay;
     overlay.open_menu("mainmenu1");
     const oa::test::OverlayPointer pointer{overlay};
@@ -1232,7 +1240,7 @@ void test_kingdoms_offers_three_renderers() {
     saved = prefs::load(profile);
     OA_CHECK(saved[key] == "software");
     OA_CHECK(open() == "Software");
-    oa::ui::settings::set_switch_hooks({});
+    oa::ui::game_switch::set_switch_hooks({});
 }
 
 /// A stored renderer always wins. Without one, only a person playing on
@@ -1283,7 +1291,7 @@ void test_the_old_screen_size_moves() {
 void test_library_links_and_the_last_page() {
     using oa::ui::settings::Overlay;
     LibraryProbe probe;
-    oa::ui::settings::set_switch_hooks(probe_hooks(probe));
+    oa::ui::game_switch::set_switch_hooks(probe_hooks(probe));
     const auto checked = [](const Overlay& overlay, std::string_view name) {
         const auto control = oa::test::overlay_control(overlay, name);
         return control && control->checked;
@@ -1328,7 +1336,7 @@ void test_library_links_and_the_last_page() {
     OA_CHECK(overlay.key(Key::down));
     OA_CHECK(overlay.key(Key::space));
     OA_CHECK(checked(overlay, "settings.nav.common"));
-    oa::ui::settings::set_switch_hooks({});
+    oa::ui::game_switch::set_switch_hooks({});
 }
 
 } // namespace
@@ -1376,10 +1384,10 @@ void test_dialogs_follow_the_window() {
          {1600, 1200, 2.0F, 200, SizeClass::regular}}
     };
     const auto profile = modern_profile("settings-window");
-    oa::ui::settings::SwitchHooks hooks;
+    oa::ui::game_switch::SwitchHooks hooks;
     hooks.request.playing = GameShown::kingdoms;
     hooks.request.profile = &profile;
-    oa::ui::settings::set_switch_hooks(hooks);
+    oa::ui::game_switch::set_switch_hooks(hooks);
     for (const Window& window : windows) {
         oa::ui::settings::Overlay overlay;
         overlay.open_menu("mainmenu1");
@@ -1433,7 +1441,7 @@ void test_dialogs_follow_the_window() {
         pointer.click(corner.x, corner.y);
         OA_CHECK(!overlay.dialog_open());
     }
-    oa::ui::settings::set_switch_hooks({});
+    oa::ui::game_switch::set_switch_hooks({});
 }
 
 /// Interface size draws the dialogs larger while it is chosen, Cancel takes
@@ -1449,7 +1457,7 @@ void test_interface_size_scales_the_dialogs() {
         };
     } shell;
 
-    oa::ui::settings::SwitchHooks hooks;
+    oa::ui::game_switch::SwitchHooks hooks;
     hooks.request.playing = GameShown::kingdoms;
     hooks.request.profile = &shell.profile;
     hooks.context = &shell;
@@ -1461,7 +1469,7 @@ void test_interface_size_scales_the_dialogs() {
                 owner.profile, owner.stored, chosen, restored, {}
             );
         };
-    oa::ui::settings::set_switch_hooks(hooks);
+    oa::ui::game_switch::set_switch_hooks(hooks);
     oa::ui::settings::Overlay overlay;
     overlay.open_menu("mainmenu1");
     kit::Viewport canvas;
@@ -1497,7 +1505,7 @@ void test_interface_size_scales_the_dialogs() {
     overlay.place_in(canvas);
     OA_CHECK(overlay.revision() != drawn);
     OA_CHECK(overlay.place().x == (canvas.width - whole) / 2);
-    oa::ui::settings::set_switch_hooks({});
+    oa::ui::game_switch::set_switch_hooks({});
 }
 
 int main(int argc, char** argv) {

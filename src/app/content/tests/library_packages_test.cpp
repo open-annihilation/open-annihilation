@@ -42,6 +42,7 @@ namespace lib = oa::ui::library;
 namespace pack = oa::data::map_pack;
 namespace kit = oa::ui::kit;
 namespace settings = oa::ui::settings;
+namespace game_switch = oa::ui::game_switch;
 namespace zip = oa::formats::zip;
 
 /// The mod's id, the one its manifest names.
@@ -124,13 +125,13 @@ void read_packages(void* context, lib::Inputs& inputs) {
 /// @param library the Library
 /// @param entry the entry
 /// @return whether the Library should be read again, and what Uninstall did
-oa::ui::settings::PackageActionResult act_on_package(
+oa::ui::game_switch::PackageActionResult act_on_package(
     void* context, lib::Action action, const lib::Library& library, const lib::EntryId& entry
 ) {
     auto* hold = static_cast<Hold*>(context);
     const content::LibraryActionResult done =
         content::act_on_library_package(hold->user, hold->played, action, library, entry);
-    oa::ui::settings::PackageActionResult result;
+    oa::ui::game_switch::PackageActionResult result;
     result.reload = done.reload;
     if (done.removal) {
         result.problem = done.removal->problem;
@@ -349,16 +350,16 @@ bool mentions_mod_directory(const fs::path& root) {
 ///
 /// @param hold the player's folder
 void expect_menu_tabs(Hold& hold) {
-    settings::SwitchHooks hooks;
+    game_switch::SwitchHooks hooks;
     hooks.request.both_installed = true;
-    hooks.request.playing = settings::GameShown::kingdoms;
+    hooks.request.playing = game_switch::GameShown::kingdoms;
     hooks.context = &hold;
     hooks.read_packages = read_packages;
     hooks.act_on_package = act_on_package;
-    settings::set_switch_hooks(hooks);
+    game_switch::set_switch_hooks(hooks);
     settings::Overlay overlay;
     overlay.open_menu("mainmenu");
-    OA_CHECK(overlay.handle(settings::Action::open_library));
+    OA_CHECK(overlay.handle(game_switch::Action::open_library));
     OA_CHECK(std::string_view(overlay.screen().id) == "oa_library");
     const oa::ui::kit::DisplayList& list = overlay.controls();
     for (const char* name :
@@ -377,8 +378,8 @@ void expect_menu_tabs(Hold& hold) {
         }
         OA_CHECK(found);
     }
-    hooks.request.playing = settings::GameShown::totala;
-    settings::set_switch_hooks(hooks);
+    hooks.request.playing = game_switch::GameShown::totala;
+    game_switch::set_switch_hooks(hooks);
     OA_CHECK(overlay.update());
     const kit::Colour totala_panel{0x1d, 0x21, 0x19};
     bool painted = false;
@@ -386,10 +387,10 @@ void expect_menu_tabs(Hold& hold) {
         painted = painted || item.colour == totala_panel;
     OA_CHECK(painted);
 
-    settings::set_switch_hooks({});
+    game_switch::set_switch_hooks({});
     settings::Overlay bare;
     bare.open_menu("mainmenu");
-    OA_CHECK(bare.handle(settings::Action::open_library));
+    OA_CHECK(bare.handle(game_switch::Action::open_library));
     bool mods_tab = false;
     bool games_tab = false;
     for (const kit::Control& control : bare.controls().controls) {
@@ -404,13 +405,13 @@ void expect_menu_tabs(Hold& hold) {
     OA_CHECK(games_tab);
 
     // A pause menu is a match. The other game's card then carries the lock sentence.
-    hooks.request.playing = settings::GameShown::kingdoms;
+    hooks.request.playing = game_switch::GameShown::kingdoms;
     hooks.context = &hold;
     hooks.read_packages = read_packages;
-    settings::set_switch_hooks(hooks);
+    game_switch::set_switch_hooks(hooks);
     settings::Overlay locked;
     locked.open_menu("f2menusingleplayer");
-    OA_CHECK(locked.handle(settings::Action::open_library));
+    OA_CHECK(locked.handle(game_switch::Action::open_library));
     bool match_lock = false;
     for (const kit::Control& control : locked.controls().controls)
         match_lock = match_lock || control.description == "Switch games from the main menu.";

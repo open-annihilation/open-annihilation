@@ -207,10 +207,21 @@ target_compile_features(oa-app-shell-picker PUBLIC cxx_std_20)
 target_link_libraries(oa-app-shell-picker PUBLIC oa-ui-game-picker oa-app-game-switch
   PRIVATE oa-app-shell-tone oa-app-shell-window-icon oa-formats-jpeg oa-platform-shims oa-options)
 
+# The settings store as the running game reaches it: the settings in effect,
+# the game's own options and the Screen size both games share, through what
+# the shell bound for this game (settings_store.hpp). It links no SDL, so a
+# build without the platform layer links it too.
+add_library(oa-app-shell-settings-store src/settings_store.cpp)
+add_library(oa::app::shell_settings_store ALIAS oa-app-shell-settings-store)
+target_include_directories(oa-app-shell-settings-store PUBLIC include)
+target_compile_features(oa-app-shell-settings-store PUBLIC cxx_std_20)
+target_link_libraries(oa-app-shell-settings-store PUBLIC oa-ui-settings oa-ui-engine-settings
+  oa-ui-kit PRIVATE oa-ui-game-switch oa-options)
+
 set(oa_app_shell_parts oa-app-shell-includes oa-app-shell-user-folder oa-app-shell-renderer-records
   oa-app-shell-renderer-state oa-app-shell-window-icon oa-app-shell-render-policy
   oa-app-shell-acceleration oa-app-shell-frame oa-app-shell-battle-camera oa-app-shell-game
-  oa-app-shell-tone oa-app-shell-picker)
+  oa-app-shell-tone oa-app-shell-picker oa-app-shell-settings-store)
 
 if(OA_BUILD_PLATFORM)
   # What the platform provides beyond SDL (haptics, the default game folder,
