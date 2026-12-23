@@ -71,6 +71,10 @@ static_assert(offsetof(Header, reserved_before_legacy_minimap) == 0x34);
 static_assert(offsetof(Header, legacy_minimap_offset) == 0x38);
 static_assert(offsetof(Header, legacy_presence_flags) == 0x3c);
 
+/// Reads only id_version, width and height. A short prefix or unknown version
+/// gives no header. All other fields stay zero.
+[[nodiscard]] std::optional<Header> peek_header(std::span<const uint8_t> bytes) noexcept;
+
 // 0x2000 attribute cell, one per 16px cell (four per 32px tile): height,
 // little-endian feature, pad.
 #pragma pack(push, 1)

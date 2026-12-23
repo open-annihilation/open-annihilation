@@ -218,27 +218,15 @@ struct Scroll {
 
 namespace {
 
-/// One little-endian word of a ground header.
-uint32_t header_word(std::span<const uint8_t> bytes, std::size_t at) {
-    return static_cast<uint32_t>(bytes[at]) | (static_cast<uint32_t>(bytes[at + 1]) << 8U) |
-           (static_cast<uint32_t>(bytes[at + 2]) << 16U) |
-           (static_cast<uint32_t>(bytes[at + 3]) << 24U);
-}
-
-/// True when a header of at least 12 bytes fits the played side.
-/// An unrecognised version stays listed.
+/// Keep maps with short or unrecognised headers in the list.
 bool header_within_played_side(
     std::span<const uint8_t> bytes, const oa::data::limits::MapSide* side
 ) {
-    if (bytes.size() < 12)
-        return true;
-    const uint32_t version = header_word(bytes, 0);
-    if (version != static_cast<uint32_t>(formats::tnt::Version::kingdoms) &&
-        version != static_cast<uint32_t>(formats::tnt::Version::total_annihilation) &&
-        version != static_cast<uint32_t>(formats::tnt::Version::legacy_1020))
+    const auto header = formats::tnt::peek_header(bytes);
+    if (!header)
         return true;
     const uint32_t limit = oa::data::limits::played_map_side(side);
-    return header_word(bytes, 4) <= limit && header_word(bytes, 8) <= limit;
+    return header->width <= limit && header->height <= limit;
 }
 
 } // namespace

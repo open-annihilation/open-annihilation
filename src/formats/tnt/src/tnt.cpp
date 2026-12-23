@@ -33,12 +33,18 @@ using base::bytes::load_le32;
     return true;
 }
 
-/// Decodes the 64-byte file header; the caller has checked that it fits.
-[[nodiscard]] Header read_header(std::span<const uint8_t> bytes) noexcept {
+/// Reads the three words common to all layouts after a size check.
+[[nodiscard]] Header read_prefix(std::span<const uint8_t> bytes) noexcept {
     Header header;
     header.id_version = load_le32(bytes.data() + offsetof(Header, id_version));
     header.width = load_le32(bytes.data() + offsetof(Header, width));
     header.height = load_le32(bytes.data() + offsetof(Header, height));
+    return header;
+}
+
+/// Decodes the 64-byte file header; the caller has checked that it fits.
+[[nodiscard]] Header read_header(std::span<const uint8_t> bytes) noexcept {
+    Header header = read_prefix(bytes);
     header.tile_map_offset = load_le32(bytes.data() + offsetof(Header, tile_map_offset));
     header.attribute_offset = load_le32(bytes.data() + offsetof(Header, attribute_offset));
     header.tile_pixels_offset = load_le32(bytes.data() + offsetof(Header, tile_pixels_offset));
@@ -275,6 +281,19 @@ read_legacy_tile_attr(std::span<const uint8_t> bytes, std::size_t at) noexcept {
 }
 
 } // namespace
+
+std::optional<Header> peek_header(std::span<const uint8_t> bytes) noexcept {
+    if (bytes.size() < offsetof(Header, tile_map_offset))
+        return std::nullopt;
+    const Header header = read_prefix(bytes);
+    switch (static_cast<Version>(header.id_version)) {
+    case Version::legacy_1020:
+    case Version::total_annihilation:
+    case Version::kingdoms:
+        return header;
+    }
+    return std::nullopt;
+}
 
 ParseResult parse(std::span<const uint8_t> bytes, Accepted accepted, uint32_t side_limit) {
     if (bytes.size() > limit::input_bytes)
