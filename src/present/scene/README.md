@@ -35,7 +35,7 @@ A member arrives with the first backend that reads it.
 
 `terrain` (`oa/present/scene/terrain_source.hpp`, `oa::present::scene::TerrainSource`) is the map the terrain atlas is built from: 32-pixel cells, each a picture and a place in it, the picture's palette indices, a height at a map pixel, and the map light. A null light, or a light that is off, means no sun. Null terrain: the game has no ground. Total Annihilation fills it from its tile map in `src/app/ta_terrain_source.cpp`, and `Runtime::render_profile` binds the match's map.
 
-`cursors` (`oa/present/drawing/cursor.hpp`, `oa::present::CursorSet`) is the game's cursor frames and hot spots: how many cursors there are, and one frame of one cursor as palette indices with coverage, or as 1-5-5-5 samples with a colour key. The game chooses the cursor and steps its animation; the set keeps no clock. Null: the game has no cursors, and the system's own pointer shows. Total Annihilation fills it in `Runtime::load_game_cursors`, and `Runtime::apply_hardware_cursor` reads it for the system's pointer.
+`cursors` (`oa/present/drawing/cursor.hpp`, `oa::present::CursorSet`) is the game's cursor frames and hot spots: one frame of one cursor as palette indices with coverage, or as 1-5-5-5 samples with a colour key. The game chooses the cursor and steps its animation; the set keeps no clock. Null: the game has no cursors, and the system's own pointer shows. Total Annihilation fills it in `Runtime::load_game_cursors`, and `Runtime::apply_hardware_cursor` reads it for the system's pointer.
 
 The game owns the profile and everything it points to, for as long as a match draws with it. It changes them only between frames.
 

@@ -333,13 +333,6 @@ picture_delay(AssetStore& store, PictureCache& cache, const formats::gui::Frame&
     PictureCache& cache
 );
 
-/// Counts the cursor sequences of cursor_file. A cursor's number is its
-/// sequence's place in that file, from 0.
-/// @param store the installation's files
-/// @param[in,out] cache the files read so far
-/// @return the count, zero when the file cannot be read
-[[nodiscard]] int32_t cursor_count(oa::AssetStore& store, PictureCache& cache);
-
 /// Finds the number of a cursor sequence of cursor_file.
 /// @param store the installation's files
 /// @param[in,out] cache the files read so far

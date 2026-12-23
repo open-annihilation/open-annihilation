@@ -1033,6 +1033,10 @@ void test_accepted_settings_are_saved() {
     OA_CHECK(saved_sound(chosen, false));
     chosen.left_click_orders = !chosen.left_click_orders;
     OA_CHECK(saved_sound(chosen, false));
+    chosen.hardware_cursor = !chosen.hardware_cursor;
+    OA_CHECK(saved_sound(chosen, false));
+    // The other game's cursor stays as the player set it there.
+    OA_CHECK(!prefs::load(file).contains(std::string(engine::key::hardware_cursor)));
     OA_CHECK(!saved_sound(chosen, false));
 
     // Without a profile the change lasts as long as the game runs.

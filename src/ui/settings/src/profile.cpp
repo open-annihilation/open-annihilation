@@ -20,10 +20,12 @@ constexpr std::string_view kingdoms_prefix = "open-annihilation.kingdoms.";
 constexpr std::string_view old_prefix = "open-annihilation.kingdoms.settings.";
 constexpr const char* own_unit_limit = "open-annihilation.kingdoms.unit-limit";
 
-/// The search limit, Enhanced Mode and Developer's settings, which each game keeps for itself.
+/// The search limit, Enhanced Mode, Hardware cursor and Developer's settings, which each game
+/// keeps for itself.
 constexpr std::array own_settings{
     key::path_search_nodes,
     key::enhanced_mode,
+    key::hardware_cursor,
     key::developer_mode,
     key::frame_stats,
     key::frame_graph,
@@ -205,7 +207,8 @@ bool accept_kingdoms_settings(
                            chosen.music_volume != before.music_volume ||
                            chosen.music_enabled != before.music_enabled ||
                            chosen.unit_speech != before.unit_speech ||
-                           chosen.left_click_orders != before.left_click_orders))
+                           chosen.left_click_orders != before.left_click_orders ||
+                           chosen.hardware_cursor != before.hardware_cursor))
             game.write(profile, chosen);
         oa::platform::preferences::save(file, profile);
     }

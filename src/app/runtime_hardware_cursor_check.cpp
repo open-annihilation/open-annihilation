@@ -85,7 +85,6 @@ void Runtime::check_hardware_cursor() {
     } put_back{*this};
 
     choose(false, settings::CursorSize::size_100);
-    require(!engine_settings().hardware_cursor, "the setting is not off by default");
 
     // Standard output of one step, passed on once the step has been read.
     const auto written = [](const auto& step) {

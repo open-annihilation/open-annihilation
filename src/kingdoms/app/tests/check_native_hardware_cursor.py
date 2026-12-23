@@ -15,18 +15,24 @@ says `SDL cursor set` whenever the system's cursor changes and what the
 system says of its pointer, and the game's picture holds no cursor. The main
 menu and a battle are each run with the setting off and on, the pointer moves
 after the cursor is set, and the setting is turned off and on again from the
-Options page inside one battle.
+Options page inside one battle. Settings turns the same option on from the main
+menu, and leaves it off once the Options page has turned it off.
 """
 
 import hashlib
 import os
 import re
 import sys
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 os.environ["OA_KINGDOMS_POINTER_CURSOR"] = "1"
+# Settings says where its controls are.
+os.environ["OA_NOTE_LIBRARY"] = "1"
 
 from battle_steps import check, click, key, without_seed
+from check_native_overlay import GEAR, OK, Shown
 from check_native_skirmish import fixed_start
 from check_native_start import region_digest
 
@@ -239,11 +245,55 @@ def menu_cursor(window):
           max(columns), hashlib.sha256(b"".join(system[0])).hexdigest())
 
 
+def cursor_in_settings(window):
+    """Settings and the game's own Options page set one option, from the main menu."""
+    interface, row = "settings.nav.user-interface", "settings.hardware-cursor"
+    away = [{"kind": "pointer_move", "x": MENU_POINTS[0][0], "y": MENU_POINTS[0][1]}]
+    with tempfile.TemporaryDirectory() as folder:
+        profile = Path(folder) / "preferences.conf"
+
+        def run(name, steps, **options):
+            pictures = []
+            report = check(window, name, [None, *steps, None, away, None, None], None,
+                           snapshot=True, pictures=pictures, preferences_file=profile, **options)
+            return Shown(name, report, pictures[0])
+
+        def stored(shown, value):
+            text = profile.read_text(encoding="utf-8")
+            kept = re.findall(r'^"RendererOptions\\+UseHardwareCursor" "(\d+)"$', text, re.M)
+            if kept != [value] or '"open-annihilation.hardware-cursor"' in text:
+                shown.fail(f"the profile does not hold {value} for this game alone\n{text}")
+
+        opened = run("Settings", [GEAR])
+        # The row is the page's last, below its first screenful.
+        page = [*opened.press(interface), {"kind": "pointer_move", "x": 392, "y": 240}]
+        page += [{"kind": "wheel", "dx": 0, "dy": -1}] * 40
+        rows = run("User Interface", [GEAR, None, page])
+        if not 100 < rows.place(row)[1] < rows.place(OK)[1] - 20:
+            rows.fail(f"the row is out of view at {rows.place(row)}")
+        accept = opened.press(OK)
+        turned_on = run("setting on in Settings",
+                        [GEAR, None, page, None, rows.press(f"{row}.on"), None, accept],
+                        ordered=(NEVER_SHOWN, "SDL cursor set", SHOWN))
+        stored(turned_on, "1")
+        run("start after Settings", [], without=("System pointer hidden",), ordered=(SHOWN,))
+        # Settings opened after the Options page holds what that page saved.
+        turned_off = run("Options page, then Settings",
+                         [click(553, 434), None, click(425, 125), None, CURSOR_BOX, None, PAGE_OK,
+                          None, GEAR, None, accept],
+                         ordered=(SHOWN, HIDDEN_AGAIN, "Options saved", "OA screen oa_settings",
+                                  "OA screen mainmenu1"))
+        if SHOWN in turned_off.report[turned_off.report.index("Options saved"):]:
+            turned_off.fail("Settings turned the system cursor on again")
+        stored(turned_off, "0")
+    print("Settings: the system cursor on, and off as the Options page left it")
+
+
 if __name__ == "__main__":
     game = [word for word in without_seed(sys.argv[1:]) if word != "--headless-check"]
     with ThreadPoolExecutor() as pool:
         parts = [pool.submit(drawn_attack_cursor, game), pool.submit(menu_cursor, game),
-                 pool.submit(turned_off_in_battle, game)]
+                 pool.submit(turned_off_in_battle, game), pool.submit(cursor_in_settings, game)]
         bare = pool.submit(system_attack_cursor, game).result()
         parts.append(pool.submit(turned_on_in_battle, game, bare))
         for part in parts:

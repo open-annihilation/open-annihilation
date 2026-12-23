@@ -84,6 +84,8 @@ void read_game_options(
     target.music_enabled = options.flag("MusicOptions", "MusicOn", true);
     target.unit_speech = options.flag("SoundOptions", "SpeechFXOn", true);
     target.left_click_orders = options.flag("InterfaceOptions", "UseLeftClickIface", true);
+    target.hardware_cursor =
+        options.flag("RendererOptions", "UseHardwareCursor", platform::default_hardware_cursor);
 }
 
 void write_game_options(
@@ -148,6 +150,10 @@ void bind_played_profile(Runtime& runtime) {
 
 namespace runtime_calls {
 
+void share_game_options() {
+    oa::app::shell::bind_game_options({read_game_options, write_game_options});
+}
+
 int started(const Launch& launch, const RunningExtensions* active_extensions) {
     if (launch.check_map_side && (!launch.headless || launch.mod_folder.empty())) {
         write_problem(
@@ -160,7 +166,7 @@ int started(const Launch& launch, const RunningExtensions* active_extensions) {
         write_problem("The skirmish needs its active desktop, players and a fresh finish wait.");
         return 2;
     }
-    oa::app::shell::bind_game_options({read_game_options, write_game_options});
+    share_game_options();
     const bool single_view = launch.headless && launch.frame_limit.value_or(1) == 1;
     if (launch.give_orders && !launch.match_ticks.value_or(0)) {
         write_problem("--give-orders requires a positive --match-ticks count.");

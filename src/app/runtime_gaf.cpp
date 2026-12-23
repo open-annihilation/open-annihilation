@@ -384,21 +384,11 @@ void Runtime::overlay_gaf_sequence(
     blit_gaf_frame(destination, *rendered.frame, x, y, palette);
 }
 
-oa::present::CursorPicture Runtime::cursor_set_frame(void* context, int32_t cursor, int32_t tick) {
+oa::present::CursorPicture Runtime::cursor_set_frame(void* context, int32_t cursor, int32_t) {
     auto& runtime = *static_cast<Runtime*>(context);
-    const oa::formats::gaf::Frame* image = nullptr;
-    if (cursor == oa::present::shown_cursor) {
-        image = runtime.cursor_image_;
-    } else if (cursor >= 0 && tick >= 0) {
-        const auto& sequences = runtime.cursor_gaf_.sequences;
-        const auto number = static_cast<std::size_t>(cursor);
-        const auto index = static_cast<std::size_t>(tick);
-        if (number < sequences.size() && index < sequences[number].frames.size())
-            image = &sequences[number].frames[index];
-    }
-    if (image == nullptr)
+    if (cursor != oa::present::shown_cursor || runtime.cursor_image_ == nullptr)
         return {};
-    auto rendered = oa::formats::gaf::render_normal(*image);
+    auto rendered = oa::formats::gaf::render_normal(*runtime.cursor_image_);
     if (!rendered.ok())
         return {};
     runtime.cursor_set_picture_ = std::move(*rendered.frame);
@@ -449,9 +439,7 @@ void Runtime::load_game_cursors() {
     // the set. System cursors made from an earlier load go.
     cursor_set_ = {};
     if (cursors_loaded_)
-        cursor_set_ = {
-            this, static_cast<int32_t>(cursor_gaf_.sequences.size()), &Runtime::cursor_set_frame
-        };
+        cursor_set_ = {this, &Runtime::cursor_set_frame};
     hardware_cursors_.clear();
     hardware_cursor_refused_ = false;
     // The game's cursors take the system pointer's place wherever the game

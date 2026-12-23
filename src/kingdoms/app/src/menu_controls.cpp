@@ -1130,12 +1130,6 @@ draw_panel(oa::AssetStore& store, const gui::Widget& root, Frame& frame, Picture
     return {};
 }
 
-int32_t cursor_count(oa::AssetStore& store, PictureCache& cache) {
-    const auto* file =
-        picture_file(store, *cache.parts, std::string(kPictureFolder) + std::string(cursor_file));
-    return file ? static_cast<int32_t>(file->archive.sequences.size()) : 0;
-}
-
 int32_t cursor_number(oa::AssetStore& store, PictureCache& cache, std::string_view sequence) {
     const auto* file =
         picture_file(store, *cache.parts, std::string(kPictureFolder) + std::string(cursor_file));

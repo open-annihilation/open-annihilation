@@ -527,14 +527,19 @@ void draw_overlay(Runtime& runtime, Frame& frame);
 /// dialog, the frame's for the menu's marks and in a run without a window.
 oa::ui::kit::Point overlay_point(const Runtime& runtime, const MenuEvent& event);
 
-/// Keep the live session and the saved profile on the same sound and mouse choices.
+/// Hands Settings the readers and writers of this game's own options. The
+/// shell reads them from the player's profile there and then.
+void share_game_options();
+
+/// Keep the live session and the saved profile on the same sound, mouse and cursor choices.
 void set_game_options(
     platform::Options& options, const oa::ui::engine_settings::EngineSettings& chosen
 );
 
 /// Writes this game's own options into the player's profile. The options
 /// were read with the whole profile when the game started, so the settings
-/// both games share are left as the profile has them now.
+/// both games share are left as the profile has them now. Settings then shows
+/// the options as written.
 void save_game_options(const Runtime& runtime);
 
 /// The F2 preview has no active map. Use the player's setup choices until

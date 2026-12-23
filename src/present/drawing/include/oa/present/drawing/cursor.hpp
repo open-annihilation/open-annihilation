@@ -36,19 +36,18 @@ struct CursorPicture {
 
 /// Names, for CursorSet::frame, the cursor the game shows now, at the frame
 /// its own animation has reached. A game whose GUI holds the shown picture
-/// answers it; `tick` is then not read.
+/// answers it, and no number; `tick` is then not read.
 inline constexpr int32_t shown_cursor = -1;
 
 /// A game's cursor frames and hot spots. The game fills one and keeps
 /// choosing the cursor; the set keeps no clock.
 struct CursorSet {
     void* context{}; ///< handed to `frame`
-    int32_t count{}; ///< the cursors the game has, numbered from 0
 
     /// Gives one frame of one cursor.
     ///
     /// @param context CursorSet::context
-    /// @param cursor the cursor's number, or shown_cursor
+    /// @param cursor the cursor's number, from 0, or shown_cursor
     /// @param tick the frame of that cursor, counted by the game's own
     ///     animation from 0
     /// @return the picture, its size, hot spot and key; its spans stay valid

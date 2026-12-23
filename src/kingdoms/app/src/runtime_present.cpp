@@ -517,7 +517,6 @@ const Frame* cursor_picture(Runtime& runtime) {
 oa::present::CursorSet cursor_set(Runtime& runtime) {
     oa::present::CursorSet set;
     set.context = &runtime;
-    set.count = cursor_count(*runtime.store, runtime.pictures);
     set.frame = [](void* context, int32_t cursor, int32_t tick) -> oa::present::CursorPicture {
         auto& run = *static_cast<Runtime*>(context);
         const std::string_view sequence = cursor_name(*run.store, run.pictures, cursor);

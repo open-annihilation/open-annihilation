@@ -112,9 +112,9 @@ bool open_main_menu(Runtime& runtime, bool earlier) {
         return false;
     }
     runtime.options_installed = has_installed_options(runtime);
-    if (runtime.options_installed)
-        runtime.hardware_cursor =
-            runtime.options.flag("RendererOptions", "UseHardwareCursor", false);
+    runtime.hardware_cursor = runtime.options.flag(
+        "RendererOptions", "UseHardwareCursor", platform::default_hardware_cursor
+    );
     runtime.controls = std::move(drawn.lines);
     runtime.composed = *runtime.frame;
     runtime.panels =

@@ -6174,13 +6174,12 @@ class Runtime final : public menu::Host,
     /// The cursors loaded are the frames cursor_set_ gives.
     void load_game_cursors();
 
-    /// cursor_set_'s frame function: one frame of one of the game's cursors.
+    /// cursor_set_'s frame function: the picture the GUI shows now
+    /// (cursor_image_), which the cursor's own animation has already stepped.
     ///
     /// @param context the Runtime
-    /// @param cursor the place of the cursor's sequence in CURSORS.GAF, or
-    ///     oa::present::shown_cursor for the picture the GUI shows now
-    ///     (cursor_image_), which a cursor's own animation has already stepped
-    /// @param tick the frame of that sequence; not read for shown_cursor
+    /// @param cursor oa::present::shown_cursor; a number has no frame here
+    /// @param tick not read
     /// @return the frame's palette indices and coverage, its size and its hot
     ///     spot, held until the next call; a width of 0 without such a frame
     static oa::present::CursorPicture cursor_set_frame(void* context, int32_t cursor, int32_t tick);

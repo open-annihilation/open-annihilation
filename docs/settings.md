@@ -1099,7 +1099,10 @@ kept when you press OK.
   Cursor size says. Off, the game draws the cursor into each frame, as
   the original game does. With touch controls the game always draws it.
   It takes effect as you switch it. The setting is
-  `open-annihilation.hardware-cursor`, `1` or `0`.
+  `open-annihilation.hardware-cursor`, `1` or `0`. In Kingdoms it takes
+  effect with OK, and it is the same choice as Hardware Cursor on the Visual
+  page of that game's own Options, kept as
+  `RendererOptions\UseHardwareCursor`; neither game changes the other's.
 
 ## Accessibility
 

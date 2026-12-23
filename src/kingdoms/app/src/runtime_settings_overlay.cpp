@@ -65,6 +65,7 @@ void set_game_options(
     options.set_flag("MusicOptions", "MusicOn", chosen.music_enabled);
     options.set_flag("SoundOptions", "SpeechFXOn", chosen.unit_speech);
     options.set_flag("InterfaceOptions", "UseLeftClickIface", chosen.left_click_orders);
+    options.set_flag("RendererOptions", "UseHardwareCursor", chosen.hardware_cursor);
 }
 
 void save_game_options(const Runtime& runtime) {
@@ -75,6 +76,7 @@ void save_game_options(const Runtime& runtime) {
         if (!name.starts_with("open-annihilation.") && name.find('|') == std::string::npos)
             entries[name] = value;
     prefs::save(*runtime.preferences_file, entries);
+    share_game_options();
 }
 
 } // namespace runtime_calls
@@ -327,6 +329,7 @@ bool take_settings_input(Runtime& runtime, const MenuEvent& event) {
         // renderer may draw from now on.
         apply_render_tier(&runtime, chosen->renderer, chosen->hardware_acceleration);
         set_game_options(runtime.options, *chosen);
+        runtime.hardware_cursor = chosen->hardware_cursor;
         runtime.sound->apply(runtime.options);
         if (runtime.battle) {
             set_battle_order_button(*runtime.battle, chosen->left_click_orders);
