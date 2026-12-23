@@ -65,9 +65,15 @@ if(BUILD_TESTING AND OA_SELF_CHECKS AND IS_DIRECTORY "${OA_GAME_DIR}")
         --preferences-file "${oa_sun_shadow_offline}/preferences.conf")
     set_tests_properties(games-sun-shadow-frame PROPERTIES TIMEOUT 600
       ENVIRONMENT "SDL_AUDIO_DRIVER=dummy;SDL_VIDEO_DRIVER=dummy;OA_GAME_DIR=${OA_GAME_DIR}")
-    # A light machine lays none, whatever the setting.
+    # A light machine lays none, whatever the setting. It has a data folder and
+    # preferences of its own, as the two checks may run at the same time.
+    set(oa_light_sun_offline "${CMAKE_BINARY_DIR}/offline-preferences/games-sun-shadow-light-machine")
+    file(MAKE_DIRECTORY "${oa_light_sun_offline}/data")
+    oa_ensure_offline_preferences("${oa_light_sun_offline}/preferences.conf" FALSE "never")
     add_test(NAME games-sun-shadow-light-machine
-      COMMAND oa-app-sun-shadow-frame-test $<TARGET_FILE:oa-game> "${OA_GAME_DIR}" --light-machine)
+      COMMAND oa-app-sun-shadow-frame-test $<TARGET_FILE:oa-game> "${OA_GAME_DIR}" --light-machine
+        --data-dir "${oa_light_sun_offline}/data"
+        --preferences-file "${oa_light_sun_offline}/preferences.conf")
     set_tests_properties(games-sun-shadow-light-machine PROPERTIES TIMEOUT 600
       ENVIRONMENT "SDL_AUDIO_DRIVER=dummy;SDL_VIDEO_DRIVER=dummy;OA_GAME_DIR=${OA_GAME_DIR}")
     # A Kingdoms battle lays the same shadows in its turned view.
@@ -81,9 +87,15 @@ if(BUILD_TESTING AND OA_SELF_CHECKS AND IS_DIRECTORY "${OA_GAME_DIR}")
           --preferences-file "${oa_kingdoms_sun_offline}/preferences.conf")
       set_tests_properties(kingdoms-sun-shadow-frame PROPERTIES TIMEOUT 600
         ENVIRONMENT "SDL_AUDIO_DRIVER=dummy;SDL_VIDEO_DRIVER=dummy;OA_KINGDOMS_GAME_DIR=${OA_KINGDOMS_GAME_DIR}")
+      set(oa_kingdoms_light_sun_offline
+        "${CMAKE_BINARY_DIR}/offline-preferences/kingdoms-sun-shadow-light-machine")
+      file(MAKE_DIRECTORY "${oa_kingdoms_light_sun_offline}/data")
+      oa_ensure_offline_preferences("${oa_kingdoms_light_sun_offline}/preferences.conf" FALSE "never")
       add_test(NAME kingdoms-sun-shadow-light-machine
         COMMAND oa-app-sun-shadow-frame-test $<TARGET_FILE:oa-game> "${OA_KINGDOMS_GAME_DIR}" --kingdoms
-          --light-machine)
+          --light-machine
+          --data-dir "${oa_kingdoms_light_sun_offline}/data"
+          --preferences-file "${oa_kingdoms_light_sun_offline}/preferences.conf")
       set_tests_properties(kingdoms-sun-shadow-light-machine PROPERTIES TIMEOUT 600
         ENVIRONMENT "SDL_AUDIO_DRIVER=dummy;SDL_VIDEO_DRIVER=dummy;OA_KINGDOMS_GAME_DIR=${OA_KINGDOMS_GAME_DIR}")
     endif()
