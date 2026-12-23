@@ -11,6 +11,7 @@
 // go into one stream.
 #pragma once
 
+#include "oa/base/fnv1a.hpp"
 #include "oa/core/world.h"
 #include "oa/sim/trace/stream.hpp"
 
@@ -87,8 +88,8 @@ inline constexpr size_t unit_field_count = static_cast<size_t>(UnitField::count)
 // Offset basis and prime of the 64-bit FNV-1a digests: the section digests
 // fold each word's four little-endian bytes (digest_fold), the match-state
 // digest each value's bytes as the host holds them.
-inline constexpr uint64_t digest_basis = 0xcbf29ce484222325ull;
-inline constexpr uint64_t digest_prime = 0x100000001b3ull;
+inline constexpr uint64_t digest_basis = base::fnv1a::basis64;
+inline constexpr uint64_t digest_prime = base::fnv1a::prime64;
 
 /// Folds one word into a section digest: 64-bit FNV-1a over its four little-endian bytes.
 ///

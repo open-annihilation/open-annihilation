@@ -3,6 +3,7 @@
 
 #include "oa/session/demo.hpp"
 
+#include "oa/base/fnv1a.hpp"
 #include "oa/base/zstd/zstd.hpp"
 #include "oa/core/unit.h"
 #include "oa/sim/match_runtime/keyframe_padding.hpp"
@@ -29,8 +30,6 @@ namespace {
 
 namespace keyframe = sim::match_runtime::keyframe;
 
-constexpr uint64_t fnv_offset = 0xcbf29ce484222325ull;
-constexpr uint64_t fnv_prime = 0x100000001b3ull;
 // The most a keyframe's image can be: the unit pool's tables with every plot of a large map.
 constexpr std::size_t most_image_bytes = std::size_t{1} << 30;
 // What the varying sections of a keyframe take, to make room for: 4 MiB covers the fixtures'.
@@ -42,14 +41,6 @@ bool fail(std::string* error, std::string message) {
     if (error != nullptr)
         *error = std::move(message);
     return false;
-}
-
-uint64_t fnv(uint64_t hash, std::span<const uint8_t> bytes) {
-    for (const auto byte : bytes) {
-        hash ^= byte;
-        hash *= fnv_prime;
-    }
-    return hash;
 }
 
 /// Replaces `data` with its difference from `base`: the bytes XORed, eight at a time.
@@ -306,7 +297,8 @@ bool demo_keyframe_take(
     key->tick = world->game.tick;
     key->digest = demo_world_digest(world);
     if (options.hash_image)
-        key->image_digest = fnv(fnv(fnv_offset, fixed), varying);
+        key->image_digest =
+            base::fnv1a::bytes64(base::fnv1a::bytes64(base::fnv1a::basis64, fixed), varying);
     key->fixed_bytes = fixed.size();
     key->varying_bytes = varying.size();
     key->net = std::make_shared<const netgame::match::NetMatch>(session->net);

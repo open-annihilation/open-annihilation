@@ -6,6 +6,7 @@
 #include "demo_source.hpp"
 #include "oa/session/demo/enhanced_sector.hpp"
 
+#include "oa/base/fnv1a.hpp"
 #include "oa/formats/oademo/oademo.hpp"
 #include "oa/netgame/match/launch.hpp"
 #include "oa/netgame/private_channel.hpp"
@@ -32,8 +33,6 @@ namespace {
 
 constexpr std::size_t player_name_capacity = sizeof(Player::name) - 1;
 constexpr double fixed_one = 65536.0;
-constexpr uint64_t fnv_offset = 0xcbf29ce484222325ull;
-constexpr uint64_t fnv_prime = 0x100000001b3ull;
 
 bool fail(std::string* error, std::string message) {
     if (error != nullptr)
@@ -443,10 +442,7 @@ void forget_empty_slots(DemoSession* session) {
 
 void mix(uint64_t* hash, const void* bytes, std::size_t size) {
     const auto* p = static_cast<const uint8_t*>(bytes);
-    for (std::size_t i = 0; i < size; ++i) {
-        *hash ^= p[i];
-        *hash *= fnv_prime;
-    }
+    *hash = base::fnv1a::bytes64(*hash, {p, size});
 }
 
 // Takes a copy: the fields hashed sit in packed records, where a reference
@@ -1625,7 +1621,7 @@ DemoVerdict demo_session_verdict(const DemoSession& session, bool unit_table_dif
 }
 
 uint64_t demo_world_digest(const World* world) noexcept {
-    uint64_t hash = fnv_offset;
+    uint64_t hash = base::fnv1a::basis64;
     if (world == nullptr)
         return hash;
     mix_value(&hash, world->game.tick);

@@ -173,6 +173,7 @@ endif()
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/OaOfflineGameTests.cmake")
 
 add_subdirectory(src/base/bytes)
+add_subdirectory(src/base/fnv1a)
 add_subdirectory(src/base/game-loop)
 add_subdirectory(src/platform/preferences)
 add_subdirectory(src/platform/random)

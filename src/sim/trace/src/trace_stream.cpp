@@ -3,12 +3,13 @@
 
 #include "oa/sim/trace/stream.hpp"
 
+#include "oa/base/fnv1a.hpp"
+
 #include <bit>
 
 namespace oa::sim::trace {
 namespace {
 
-constexpr uint32_t fold_prime = 0x01000193u;
 constexpr uint32_t fold_rotation = 13;
 
 void put_word(uint8_t* out, uint32_t value) noexcept {
@@ -21,7 +22,7 @@ void put_word(uint8_t* out, uint32_t value) noexcept {
 } // namespace
 
 uint32_t tick_fold(uint32_t state, uint32_t value) noexcept {
-    return std::rotl((state ^ value) * fold_prime, fold_rotation);
+    return std::rotl(base::fnv1a::fold32(state, value), fold_rotation);
 }
 
 void encode_header(uint8_t (&out)[header_size], uint32_t seed) noexcept {

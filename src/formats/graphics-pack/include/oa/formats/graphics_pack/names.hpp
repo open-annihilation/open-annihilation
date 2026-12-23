@@ -5,6 +5,8 @@
 // lookup share. One spelling, so a pack and a draw name the same file.
 #pragma once
 
+#include "oa/base/fnv1a.hpp"
+
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -57,10 +59,9 @@ archive_names_equal(std::string_view left, std::string_view right) noexcept {
 /// @param name the path
 /// @return the hash
 [[nodiscard]] inline std::size_t archive_name_hash(std::string_view name) noexcept {
-    uint64_t hash = 14695981039346656037ull;
+    uint64_t hash = base::fnv1a::basis64;
     for (const unsigned char byte : name) {
-        hash ^= static_cast<unsigned char>(fold_archive_byte(byte));
-        hash *= 1099511628211ull;
+        hash = base::fnv1a::fold64(hash, static_cast<unsigned char>(fold_archive_byte(byte)));
     }
     return static_cast<std::size_t>(hash);
 }

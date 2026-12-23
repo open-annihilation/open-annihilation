@@ -3,6 +3,8 @@
 
 #include "oa/sim/trace.hpp"
 
+#include "oa/base/fnv1a.hpp"
+
 #include <bit>
 #include <cstdarg>
 #include <cstdio>
@@ -216,8 +218,7 @@ void append(char* out, size_t capacity, size_t& length, const char* format, ...)
 
 uint64_t digest_fold(uint64_t state, uint32_t value) noexcept {
     for (uint32_t byte = 0; byte < 4; ++byte) {
-        state ^= (value >> (byte * 8)) & 0xffu;
-        state *= digest_prime;
+        state = base::fnv1a::fold64(state, static_cast<uint8_t>(value >> (byte * 8)));
     }
     return state;
 }

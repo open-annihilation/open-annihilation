@@ -6,7 +6,7 @@ add_library(oa-formats-graphics-pack src/manifest.cpp)
 add_library(oa::formats::graphics_pack ALIAS oa-formats-graphics-pack)
 target_include_directories(oa-formats-graphics-pack PUBLIC include)
 target_compile_features(oa-formats-graphics-pack PUBLIC cxx_std_20)
-target_link_libraries(oa-formats-graphics-pack PUBLIC oa-formats-oamut oa-formats-oamod
+target_link_libraries(oa-formats-graphics-pack PUBLIC oa-base-fnv1a oa-formats-oamut oa-formats-oamod
   oa-formats-content-needs PRIVATE oa-options)
 
 if(BUILD_TESTING)

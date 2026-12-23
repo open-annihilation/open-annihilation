@@ -5,7 +5,7 @@
 add_library(oa-kingdoms-sim-brains src/match.cpp)
 add_library(oa::kingdoms::sim::brains ALIAS oa-kingdoms-sim-brains)
 target_include_directories(oa-kingdoms-sim-brains PUBLIC include)
-target_link_libraries(oa-kingdoms-sim-brains PRIVATE oa-options)
+target_link_libraries(oa-kingdoms-sim-brains PRIVATE oa-base-fnv1a oa-options)
 target_compile_features(oa-kingdoms-sim-brains PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)

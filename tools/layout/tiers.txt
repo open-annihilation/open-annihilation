@@ -38,6 +38,7 @@ src/app/update shared
 src/audio shared
 src/base/bytes shared
 src/base/float-precision shared
+src/base/fnv1a shared
 src/base/game-loop shared
 src/base/game-math shared
 src/base/geometry shared

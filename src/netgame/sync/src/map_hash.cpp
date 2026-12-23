@@ -3,6 +3,7 @@
 
 #include "oa/netgame/sync/map_hash.hpp"
 #include "oa/base/bytes.hpp"
+#include "oa/base/fnv1a.hpp"
 
 #include <cstdlib>
 #include <cstring>
@@ -27,8 +28,6 @@ void copy_bounded(char* out, std::size_t capacity, const char* text) noexcept {
 namespace {
 
 constexpr uint32_t kHashCacheGrowth = 16;
-constexpr uint64_t kFnvOffset = 0xcbf29ce484222325ull;
-constexpr uint64_t kFnvPrime = 0x100000001b3ull;
 constexpr uint32_t kSourceTextBytes = 4096;
 
 bool path_equal(const char* left, const char* right) noexcept {
@@ -37,10 +36,9 @@ bool path_equal(const char* left, const char* right) noexcept {
 
 // 64-bit FNV-1a of the bytes naming where a file comes from.
 uint64_t fnv1a(const char* text, uint32_t length) noexcept {
-    uint64_t hash = kFnvOffset;
+    uint64_t hash = base::fnv1a::basis64;
     for (uint32_t index = 0; index < length; ++index) {
-        hash ^= static_cast<uint8_t>(text[index]);
-        hash *= kFnvPrime;
+        hash = base::fnv1a::fold64(hash, static_cast<uint8_t>(text[index]));
     }
     return hash;
 }

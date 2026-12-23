@@ -3,6 +3,7 @@
 
 #include "oa/formats/hpi.hpp"
 
+#include "oa/base/fnv1a.hpp"
 #include "oa/base/threads.hpp"
 
 #include "oa/formats/sqsh.hpp"
@@ -83,19 +84,14 @@ char path_fold(char value) noexcept {
     return value == '\\' ? '/' : ascii_upper(value);
 }
 
-// The 64-bit FNV-1a hash's starting value and multiplier.
-constexpr uint64_t kFnvOffsetBasis = 0xcbf29ce484222325ULL;
-constexpr uint64_t kFnvPrime = 0x100000001b3ULL;
-
 /// Continues a 64-bit FNV-1a hash over text folded as path_fold() folds it.
 ///
-/// @param hash the hash so far; kFnvOffsetBasis to start one
+/// @param hash the hash so far; base::fnv1a::basis64 to start one
 /// @param text the characters hashed next
 /// @return the hash with them
 uint64_t folded_hash(uint64_t hash, std::string_view text) noexcept {
     for (const char value : text) {
-        hash ^= static_cast<unsigned char>(path_fold(value));
-        hash *= kFnvPrime;
+        hash = base::fnv1a::fold64(hash, static_cast<unsigned char>(path_fold(value)));
     }
     return hash;
 }
@@ -357,7 +353,7 @@ struct HpiArchive::Impl {
 
     // One record a lookup reaches, by the hash of its '/'-joined path.
     struct IndexedPath {
-        uint64_t hash{}; ///< folded_hash of the path from kFnvOffsetBasis
+        uint64_t hash{}; ///< folded_hash of the path from base::fnv1a::basis64
         uint32_t node{};
     };
 
@@ -429,7 +425,7 @@ struct HpiArchive::Impl {
         if (const auto parsed = parse_directory(block, root, 0, visited, 0); failed(parsed))
             return parsed;
         parents.assign(nodes.size(), 0);
-        index_paths(0, kFnvOffsetBasis);
+        index_paths(0, base::fnv1a::basis64);
         std::sort(paths.begin(), paths.end(), [](const IndexedPath& a, const IndexedPath& b) {
             return a.hash < b.hash || (a.hash == b.hash && a.node < b.node);
         });
@@ -470,7 +466,7 @@ struct HpiArchive::Impl {
                 !FoldedPathEqual{}(nodes[named[at]].name, nodes[named[at + 1]].name))
                 last.push_back(named[at]);
         std::sort(last.begin(), last.end());
-        const uint64_t prefix = directory == 0 ? kFnvOffsetBasis : folded_hash(hash, "/");
+        const uint64_t prefix = directory == 0 ? base::fnv1a::basis64 : folded_hash(hash, "/");
         for (const uint32_t index : last) {
             const ArchiveNode& node = nodes[index];
             const uint64_t path_hash = folded_hash(prefix, node.name);
@@ -654,7 +650,7 @@ struct HpiArchive::Impl {
                 return 0u;
             entry_path = entry_path.substr(0, separator);
         }
-        const uint64_t hash = folded_hash(kFnvOffsetBasis, entry_path);
+        const uint64_t hash = folded_hash(base::fnv1a::basis64, entry_path);
         auto at = std::lower_bound(
             paths.begin(), paths.end(), hash, [](const IndexedPath& path, uint64_t wanted) {
                 return path.hash < wanted;
@@ -1065,7 +1061,7 @@ struct HpiArchive::Impl {
             failed(parsed))
             return parsed;
         parents.assign(nodes.size(), 0);
-        index_paths(0, kFnvOffsetBasis);
+        index_paths(0, base::fnv1a::basis64);
         std::sort(paths.begin(), paths.end(), [](const IndexedPath& a, const IndexedPath& b) {
             return a.hash < b.hash || (a.hash == b.hash && a.node < b.node);
         });
