@@ -151,6 +151,15 @@ set_property(SOURCE src/frame_stats_panel.cpp APPEND
   PROPERTY COMPILE_DEFINITIONS "OA_ENGINE_VERSION=\"${PROJECT_VERSION}\""
   "OA_ENGINE_VERSION_LABEL=\"${OA_VERSION_LABEL}\"")
 
+# The panel's text in the interface's own small type, for a game that writes
+# the panel in no font of its own.
+add_library(oa-app-shell-frame-stats-text src/frame_stats_text.cpp)
+add_library(oa::app::shell_frame_stats_text ALIAS oa-app-shell-frame-stats-text)
+target_include_directories(oa-app-shell-frame-stats-text PUBLIC include)
+target_compile_features(oa-app-shell-frame-stats-text PUBLIC cxx_std_20)
+target_link_libraries(oa-app-shell-frame-stats-text PUBLIC oa-app-shell-frame
+  oa-platform-text-font PRIVATE oa-ui-kit oa-options)
+
 # The battle camera every game shares (docs/development/battle-camera.md),
 # and its parts: the pointer's roles, a middle-click pan's states and its
 # speed curve, how far the view zooms out and goes past the map's edges, and
@@ -514,6 +523,15 @@ if(BUILD_TESTING)
   target_link_libraries(oa-app-shell-frame-stats-panel-test PRIVATE oa-app-shell-frame
     oa-test-support oa-options)
   add_test(NAME app-shell-frame-stats-panel COMMAND oa-app-shell-frame-stats-panel-test)
+
+  # The panel's text in the interface's small type: where a capital stands in
+  # its row, and the ink within the width the panel is laid out with.
+  add_executable(oa-app-shell-frame-stats-text-test tests/frame_stats_text_test.cpp)
+  target_link_libraries(oa-app-shell-frame-stats-text-test PRIVATE oa-app-shell-frame-stats-text
+    oa-test-support oa-options)
+  oa_copy_text_fonts(oa-app-shell-frame-stats-text-test
+    "$<TARGET_FILE_DIR:oa-app-shell-frame-stats-text-test>")
+  add_test(NAME app-shell-frame-stats-text COMMAND oa-app-shell-frame-stats-text-test)
 
   # A middle click's pan: its states, the dead zone and the top speed, and
   # the setting off leaving a press alone.

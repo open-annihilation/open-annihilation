@@ -21,6 +21,8 @@ add_library(oa-ui-library src/library.cpp src/search.cpp src/text.cpp
 # The Library's screens, made of the UI kit's components: their layout at
 # the three size classes, their drawing and their input (screen.hpp).
 target_sources(oa-ui-library PRIVATE src/layout.cpp src/draw.cpp src/input.cpp)
+# The button a game's own screen wears to open the recordings.
+target_sources(oa-ui-library PRIVATE src/recordings_button.cpp)
 add_library(oa::ui::library ALIAS oa-ui-library)
 target_include_directories(oa-ui-library PUBLIC include)
 target_compile_features(oa-ui-library PUBLIC cxx_std_20)

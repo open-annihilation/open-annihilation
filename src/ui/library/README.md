@@ -20,6 +20,10 @@ Nothing here hosts the screens, fetches or installs: a host lays the screen
 out for its frame, draws it, passes its input in and acts on the actions it
 returns.
 
+`draw_recordings_button` (`oa/ui/library/recordings_button.hpp`) draws the
+round button with a roll of film that a game's own screen wears to open the
+Library on its recordings, as Kingdoms' connection screen does.
+
 The words both show are in `oa/ui/library/text.hpp`, English with `{place}`
 holes, each a `constexpr std::string_view` there and nowhere else, so a
 translator finds them together. Every word passes through `Library::text`

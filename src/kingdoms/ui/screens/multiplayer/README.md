@@ -61,7 +61,8 @@ players in turn. Cancel leaves the player's choice alone.
 
 The Recordings button asks the session for the recordings
 (`Session::open_recordings`). The game opens the Library's Replays tab over
-the connection screen, which stays as it was underneath.
+the connection screen, which stays as it was underneath. The Library draws
+the button (`oa/ui/library/recordings_button.hpp`).
 
 The application searches the chosen address for a compatible two-player game.
 It checks the same expansion files as the campaign before allowing Creon.

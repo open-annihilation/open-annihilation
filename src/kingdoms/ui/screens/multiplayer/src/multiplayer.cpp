@@ -25,7 +25,7 @@
 #include "oa/netgame/http/lookup.hpp"
 #include "oa/netgame/recorder_commands.hpp"
 #include "oa/platform/system.hpp"
-#include "oa/ui/kit/components.hpp"
+#include "oa/ui/library/recordings_button.hpp"
 
 #include <algorithm>
 #include <array>
@@ -242,46 +242,30 @@ struct Form : gui::panel::Records {
     }
 };
 
-/// Paints the connection screen's Recordings button, a roll of film.
+/// Where the Recordings button's picture stands on the connection screen.
+constexpr int recordings_left = 515, recordings_top = 33;
+
+/// Lays the connection screen's Recordings button over the menu.
 ///
 /// @param[in,out] frame the menu
 /// @param over the pointer is over it
 /// @param down it is held
 void draw_recordings_button(present::surface::Frame& frame, bool over, bool down) {
-    using namespace oa::ui::kit;
-    auto pixels = oa::ui::paint::make_canvas(frame.width(), frame.height());
-    oa::ui::paint::Painter painter(pixels);
-    Canvas c;
-    c.smooth.painter = &painter;
-    const Colour gold = down   ? Colour{150, 112, 40}
-                        : over ? Colour{255, 223, 115}
-                               : Colour{214, 172, 66};
-    constexpr Colour shadow{49, 30, 15}, paper{241, 212, 152}, ink{73, 43, 14};
-    fill_corner_rect(c, {515, 33, 54, 54}, 27, shadow);
-    fill_corner_rect(c, {516, 34, 52, 52}, 26, gold);
-    fill_corner_rect(c, {518, 36, 48, 48}, 24, {122, 72, 26});
-    outline_corner_rect(c, {519, 37, 46, 46}, 23, paper);
-    fill_corner_rect(c, {521, 39, 42, 42}, 21, shadow);
-    fill_rect(c, {531, 48, 22, 24}, paper);
-    for (int y : {45, 69}) {
-        fill_corner_rect(c, {528, y, 28, 6}, 3, gold);
-        outline_corner_rect(c, {528, y, 28, 6}, 3, ink);
-        fill_rect(c, {531, y + 1, 22, 1}, paper);
-    }
-    for (int x = -10; x <= 10; ++x) {
-        const int half = 6 - (x * x + 10) / 20;
-        fill_rect(c, {542 + x, 60 - half, 1, half * 2 + 1}, ink);
-    }
-    fill_corner_rect(c, {537, 55, 10, 10}, 5, gold);
-    fill_corner_rect(c, {539, 57, 6, 6}, 3, shadow);
-    fill_rect(c, {542, 57, 2, 2}, paper);
-    std::size_t offset = 0;
-    for (int y = 0; y < frame.height(); ++y)
-        for (int x = 0; x < frame.width(); ++x, offset += 4)
-            if (pixels.rgba[offset + 3])
-                frame.pixels()[y * frame.stride() + x] = present::palette::pack_opaque(
-                    pixels.rgba[offset], pixels.rgba[offset + 1], pixels.rgba[offset + 2]
-                );
+    using State = oa::ui::kit::OaButtonState;
+    const auto button = oa::ui::library::draw_recordings_button(
+        down   ? State::pressed
+        : over ? State::hovered
+               : State::idle
+    );
+    const int columns = std::min(button.width, frame.width() - recordings_left);
+    const int rows = std::min(button.height, frame.height() - recordings_top);
+    for (int y = 0; y < rows; ++y)
+        for (int x = 0; x < columns; ++x) {
+            const auto* pixel = &button.rgba[static_cast<std::size_t>(y * button.width + x) * 4];
+            if (pixel[3] != 0)
+                frame.pixels()[(recordings_top + y) * frame.stride() + recordings_left + x] =
+                    present::palette::pack_opaque(pixel[0], pixel[1], pixel[2]);
+        }
 }
 } // namespace
 

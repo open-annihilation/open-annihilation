@@ -76,12 +76,6 @@ ALLOWED = {
         (1, "Total Annihilation's sprite reader says which GAF rules it reads by"),
     ("game-header", "src/present/drawing/tests/contours_test.cpp"):
         (1, "the test holds the shared contours to both games' recorded lines"),
-    ("oa-screen", "src/kingdoms/app/src/runtime.hpp"):
-        (1, "the settings overlay over Kingdoms, until the OA layer shows Settings there"),
-    ("oa-screen", "src/kingdoms/ui/screens/multiplayer/src/recordings.hpp"):
-        (1, "the recordings list, until the Library shows Kingdoms' recordings"),
-    ("oa-screen", "src/kingdoms/ui/screens/multiplayer/src/recordings.cpp"):
-        (1, "the recordings list, until the Library shows Kingdoms' recordings"),
     ("oa-screen", "src/kingdoms/ui/touch/src/touch.cpp"):
         (1, "lays the shared touch HUD's picture over the game's 16-bit frame"),
 }

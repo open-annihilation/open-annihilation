@@ -10,10 +10,10 @@
 #include "menu_controls.hpp"
 #include "window.hpp"
 
+#include "oa/app/shell/frame_stats_text.hpp"
 #include "oa/app/shell/settings_store.hpp"
 #include "oa/platform/text_font.hpp"
 #include "oa/ui/display_layout.hpp"
-#include "oa/ui/kit/text.hpp"
 
 #include <algorithm>
 #include <array>
@@ -28,7 +28,6 @@ namespace oa::kingdoms::app {
 namespace pacing = oa::app::frame_pacing;
 namespace panel = oa::app::frame_stats_panel;
 namespace text_font = oa::platform::text_font;
-namespace kit = oa::ui::kit;
 using match_calls::Setup;
 using oa::ui::display_layout::Rect;
 using oa::ui::engine_settings::Renderer;
@@ -40,10 +39,6 @@ BattleFrameStats::~BattleFrameStats() = default;
 
 namespace {
 
-/// The panel's rows from one line of text to the next.
-constexpr int kRowHeight = 13;
-/// Rows between a line's top and its capitals.
-constexpr int kCapitalsInset = 1;
 /// One channel's full light, and a pixel's full cover.
 constexpr int32_t kFull = 255;
 
@@ -70,9 +65,6 @@ std::array<int32_t, 4> panel_rgba(panel::PanelColour colour, int32_t alpha) {
     const auto& rgb = kColours[static_cast<std::size_t>(colour)];
     return {rgb[0], rgb[1], rgb[2], alpha};
 }
-
-/// The type the panel is written in: the interface's small text.
-constexpr kit::ModernType kPanelType = kit::modern_type(kit::FontRole::small, false);
 
 /// Tells whether the count of units holds to what the player may know: a
 /// network game that is not a recording.
@@ -168,16 +160,10 @@ pacing::FrameStatsGame stats_game(void* context) {
 /// Where a battle's panel is painted.
 struct PanelCanvas {
     MatchSoftware& display;
-    text_font::FontStack& fonts;
+    const panel::PanelText& type;
     int32_t left{};
     int32_t top{};
-    int32_t capitals{}; ///< rows the type's capitals stand, at a scale of 1
 };
-
-/// Returns a text's width in the panel's type.
-int panel_text_width(void* context, std::string_view view) {
-    return kit::modern_width(*static_cast<text_font::FontStack*>(context), view, kPanelType, 0);
-}
 
 /// Blends one of the panel's rectangles into the battle's picture. A
 /// battlefield the card draws is darkened there (MatchSoftware::shade).
@@ -200,24 +186,20 @@ void fill_panel(void* context, const Rect& box, panel::PanelColour colour, uint3
 void write_panel(
     void* context, int x, int y, std::string_view view, panel::PanelColour colour, int scale
 ) {
-    constexpr int32_t percent = 100;
     const auto& canvas = *static_cast<const PanelCanvas*>(context);
-    const auto line = kit::modern_line(canvas.fonts, view, kPanelType, 0, scale * percent);
-    const int32_t baseline = canvas.top + y + (kCapitalsInset + canvas.capitals) * scale;
-    for (const auto& glyph : line.glyphs) {
-        const auto& cover = glyph.coverage;
-        const int32_t left = canvas.left + x + glyph.pen - cover.origin;
-        const int32_t top = baseline - cover.baseline;
-        for (int32_t row = 0; row < cover.height; ++row)
-            for (int32_t column = 0; column < cover.width; ++column) {
-                const auto at = static_cast<std::size_t>(row) * cover.width + column;
-                if (cover.alpha[at] == 0)
-                    continue;
-                const auto rgba = panel_rgba(colour, cover.alpha[at]);
-                const int32_t blended[4]{rgba[0], rgba[1], rgba[2], rgba[3]};
-                fill_rectangle(canvas.display.frame, left + column, top + row, 1, 1, blended);
-            }
-    }
+
+    struct Ink {
+        MatchSoftware& display;
+        panel::PanelColour colour;
+    } ink{canvas.display, colour};
+
+    const auto cover = [](void* to, int32_t column, int32_t row, uint8_t alpha) {
+        const auto& given = *static_cast<const Ink*>(to);
+        const auto rgba = panel_rgba(given.colour, alpha);
+        const int32_t blended[4]{rgba[0], rgba[1], rgba[2], rgba[3]};
+        fill_rectangle(given.display.frame, column, row, 1, 1, blended);
+    };
+    canvas.type.write(canvas.left + x, canvas.top + y, view, scale, {&ink, cover});
 }
 
 /// Notes a change of the panel's place for the run's report.
@@ -350,21 +332,19 @@ void draw_frame_stats(Setup& state, int32_t kept_rows) {
     // has at this size; it shrinks to the corner's quarter from there.
     const auto layout = oa::ui::display_layout::make_match_layout(frame.width(), frame.height());
     const int text_scale = std::max(1, static_cast<int>(std::lround(layout.scale)));
-    const panel::TextWidthHooks measure{stats.fonts.get(), panel_text_width};
+    const panel::PanelText type(*stats.fonts);
+    const auto measure = type.widths();
     const auto fit = panel::fit_panel(
-        pacing::frame_stats_widest_table(whole.shape), measure, kRowHeight, ground, text_scale
+        pacing::frame_stats_widest_table(whole.shape),
+        measure,
+        panel::kInterfaceRowHeight,
+        ground,
+        text_scale
     );
     const auto table = pacing::leave_out_detail(whole, fit.left_out);
     move_panel(stats, panel::drawn_place(fit, table.row_count), kept_rows);
 
-    constexpr int32_t percent = 100;
-    PanelCanvas canvas{
-        *state.software,
-        *stats.fonts,
-        fit.place.panel.x,
-        fit.place.panel.y,
-        kit::modern_capitals(*stats.fonts, kPanelType, percent)
-    };
+    PanelCanvas canvas{*state.software, type, fit.place.panel.x, fit.place.panel.y};
     panel::draw_panel(
         table, stats.window, fit, measure, panel::PanelPainter{&canvas, fill_panel, write_panel}
     );

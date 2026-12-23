@@ -24,7 +24,9 @@ with no SDL: a build without the platform layer links it as any other does.
   (`f2_menu`), across from Resume. Hit targets are at least
   `minimum_target` points on a side.
 
-Kingdoms' `MenuMarks` ([src/kingdoms/app](../../kingdoms/app/README.md)) keeps
-the marks of the menu on screen, and the [OA layer](../oa-layer/README.md)
-draws them and hosts the dialogs. The tests of
-[src/ui/settings](../settings/README.md) cover this module.
+- `MenuMarks` (`oa/ui/game_switch/menu_marks.hpp`) keeps the marks of the
+  menu on screen: their places, their words, and the one the keys rest on.
+
+The [OA layer](../oa-layer/README.md) draws the marks and hosts the dialogs.
+The tests of [src/ui/settings](../settings/README.md) cover this module, and
+`kingdoms-app-input` covers `MenuMarks` on Kingdoms' menus.
