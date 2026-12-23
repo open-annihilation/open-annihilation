@@ -5,7 +5,7 @@
 """A Kingdoms battle draws a unit from an installed pack's model.
 
 Usage: check_native_pack_models.py card|processor [--pack-memory KIB] GAME [ARGUMENT...]
-       check_native_pack_models.py ice TOOL GAME [ARGUMENT...]
+       check_native_pack_models.py ice|scenes TOOL GAME [ARGUMENT...]
 
 The check writes a small graphics pack into the player's Graphics folder. It
 is drawn here: nothing in it is read from a game. The pack names two models.
@@ -25,6 +25,8 @@ colours are then the game's own nearest ones, and nothing outside the
 replaced units and their shadows differs from the picture without the pack.
 With `ice` a mod gives Aramon's archers a weapon that freezes, and a zombie
 the pack gives a model of its own ends as a statue in the ice.
+With `scenes` Full 3D draws that statue, the lodestone a player is about to
+place, and the pieces of a zombie blown apart, which stay the game's own.
 
 Two battles are played, each with the pack and without it. In the first the
 player builds a lodestone and a hall, and a raid reaches the lodestone: the
@@ -49,7 +51,7 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from battle_steps import check, darien_steps, native_offline, ppm_pixel
+from battle_steps import check, click, darien_steps, measured_run, ppm_pixel
 from check_native_mod_unit import archives
 
 PACK = "pack-models-check"
@@ -328,8 +330,9 @@ SHADOW_POINTS = ((36, -22), (40, -18), (42, -10))
 SHOWN_MARK = (0, 2)
 HIDDEN_MARK = (0, -58)
 
-# The two shades of the owner's square for each owner, light then dark, as
-# the game's team pictures colour them: measured from these frames.
+# The two shades of the owner's square for each owner, light then dark, lit as
+# a level face is. kingdoms-app-card-models holds them to the installed team
+# textures and shade table.
 OWNER_SHADES = {0: ((165, 195, 255), (57, 81, 132)), 1: ((255, 73, 0), (148, 0, 0))}
 
 
@@ -363,23 +366,10 @@ def peak(command, name, pack, renderer):
         (user / "Graphics").mkdir(parents=True)
         if pack:
             write_pack(user, LODESTONE_AND_HALL)
-        inputs = home / "events.json"
-        inputs.write_text(json.dumps(dict(display, steps=[], moves=moves, view_unit=slot)),
-                          encoding="utf-8")
-        output = home / "report.txt"
-        with output.open("wb") as report_file:
-            child = subprocess.Popen(
-                [*command, f"--renderer={renderer}", "--terrain", terrain, "--resolution", "640x480",
-                 "--match-ticks", str(ticks), "--user-folder", user, "--preferences-file",
-                 native_offline.ensure(home / "preferences.conf"), "--frames", "1",
-                 "--input-events", inputs, "--snapshot", home / "frame.ppm"],
-                env=dict(os.environ, HOME=folder, SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy"),
-                stdout=report_file, stderr=subprocess.DEVNULL)
-            _, status, usage = os.wait4(child.pid, 0)
-        report = output.read_bytes().decode("cp1252", errors="replace")
-        if os.waitstatus_to_exitcode(status) or fact not in report:
-            sys.exit(f"{name}, measured, exited {os.waitstatus_to_exitcode(status)}\n{report}")
-        return usage.ru_maxrss
+        return measured_run(
+            [*command, f"--renderer={renderer}", "--terrain", terrain, "--resolution", "640x480", "--match-ticks",
+             str(ticks), "--user-folder", user, "--snapshot", home / "frame.ppm"], f"{name}, measured", home,
+            dict(display, steps=[], moves=moves, view_unit=slot), 1, fact)[1]
 
 
 def placed(report, slot):
@@ -624,20 +614,44 @@ BODY_MIDDLE, OWNER_MIDDLE = -40, -64
 INSIDE = 5
 
 
-def freezing_mod(tool, folder):
-    """A mod folder in which the weapon of Aramon's archers freezes what it hits."""
+ZOMBIE_MODEL = {"tarzom": (ZOMBIE, (level(BODY_HEIGHT), level(OWNER_HEIGHT)))}
+
+# What a mod changes of the archers' weapon: a line of sight that freezes, or
+# arrows that explode and leave nothing whole.
+BALLISTIC = rb"(?m)^\ttype = Ballistic;"
+FREEZING = ((BALLISTIC, b"\ttype = line of sight;\r\n\tsubtype = turntofrozen;"),)
+EXPLODING = ((BALLISTIC, b"\ttype = Ballistic;\r\n\tdamagetype = explosion;"),
+             (rb"(?m)^\t\tdefault = 213;", b"\t\tdefault = 21300;"))
+
+
+def archers_mod(tool, folder, changes):
+    """A mod folder in which the weapon of Aramon's archers has some lines changed."""
     install = Path(os.environ["OA_KINGDOMS_GAME_DIR"])
     empty, stock = folder / "empty", folder / "ARAARCH.fbi"
-    empty.mkdir()
+    empty.mkdir(parents=True)
     subprocess.run([tool, "asset-extract", empty, "units/ARAARCH.fbi", stock, *archives(install)],
                    capture_output=True, timeout=120, check=True)
-    changed, count = re.subn(rb"(?m)^\ttype = Ballistic;", b"\ttype = line of sight;\r\n\tsubtype = turntofrozen;",
-                             stock.read_bytes())
-    if count != 1:
-        sys.exit(f"ARAARCH.fbi has {count} ballistic weapons, not one")
+    text = stock.read_bytes()
+    for line, changed in changes:
+        text, count = re.subn(line, changed, text)
+        if count != 1:
+            sys.exit(f"ARAARCH.fbi has {count} lines {line!r}, not one")
     (folder / "mod" / "units").mkdir(parents=True)
-    (folder / "mod" / "units" / "ARAARCH.fbi").write_bytes(changed)
+    (folder / "mod" / "units" / "ARAARCH.fbi").write_bytes(text)
     return folder / "mod"
+
+
+def chapter(command, mod, ticks, renderer, pack):
+    """Play the first chapter with a mod, and the zombie's pack or none, and look at Emen.
+
+    Emen walks to where the archers' range ends, and the zombie that meets
+    him there is struck.
+    """
+    display = dict(view_unit=72, moves=[dict(tick=1, slot=72, x=81, z=156)])
+    return battle([*command, "--mod-dir", str(mod)],
+                  f"chapter 1 at {ticks}, {renderer}, {'with' if pack else 'without'} the pack", ticks, display,
+                  renderer, ZOMBIE_MODEL if pack else None, darien_steps(),
+                  ("Book of Darien, chapter 1: All Hell Broken Loose",))
 
 
 def middle(frame, x, y):
@@ -646,38 +660,12 @@ def middle(frame, x, y):
             for down in range(-INSIDE, INSIDE + 1) for across in range(-INSIDE, INSIDE + 1)]
 
 
-def ice(command):
-    """A zombie drawn from the pack's model is drawn from it in the ice too, under the ice's own picture."""
-    tool, *command = command
-    models = {"tarzom": (ZOMBIE, (level(BODY_HEIGHT), level(OWNER_HEIGHT)))}
-    # Emen walks to where the archers' range ends, and the zombie that meets
-    # him there is struck.
-    display = dict(view_unit=72, moves=[dict(tick=1, slot=72, x=81, z=156)])
-    with tempfile.TemporaryDirectory() as folder:
-        mod = freezing_mod(tool, Path(folder))
-        play = lambda ticks, renderer, pack: battle(
-            [*command, "--mod-dir", str(mod)], f"ice at {ticks}, {renderer}, {'with' if pack else 'without'} the pack",
-            ticks, display, renderer, models if pack else None, darien_steps(),
-            ("Book of Darien, chapter 1: All Hell Broken Loose",))
-        runs = [*((ticks, renderer, True) for ticks in (ALIVE, FROZEN) for renderer in ("software", "hardware-2d")),
-                (FROZEN, "software", False)]
-        with ThreadPoolExecutor(max_workers=len(runs)) as pool:
-            results = dict(zip(runs, pool.map(lambda run: play(*run), runs)))
-    for ticks in (ALIVE, FROZEN):
-        if results[ticks, "software", True][2] != results[ticks, "hardware-2d", True][2]:
-            sys.exit(f"ice at {ticks}: Hardware 2D's picture is not Software's")
-    # Alive it shows the pack's four blocks, and its owner's two shades.
-    report, _, frame = results[ALIVE, "software", True]
-    x, y = placed(report, WALKER)[:2]
-    body, owner = (set(middle(frame, x, y + rows)) for rows in (BODY_MIDDLE, OWNER_MIDDLE))
-    if len(body) != 4 or {nearest_block(colour) for colour in body} != {0, 1, 2, 3}:
-        sys.exit(f"alive: the plain square shows {body}")
-    if len(owner) != 2 or not all(near(*pair) for pair in zip(sorted(owner, reverse=True), WALKER_SHADES)):
-        sys.exit(f"alive: the owner's square shows {owner}, far from {WALKER_SHADES}")
-    # In the ice both squares show one picture, the ice's: every colour of it
-    # is one the statue of the game's own model shows.
-    report, _, frame = results[FROZEN, "software", True]
-    _, _, plain = results[FROZEN, "software", False]
+def hold_statue(report, frame, plain):
+    """Hold the frozen zombie of a frame to the ice's picture.
+
+    Both squares show one picture, the ice's: every colour of it is one the
+    statue of the game's own model shows, in the frame without the pack.
+    """
     statues = re.findall(r"^Feature model \d+ at (-?\d+),(-?\d+) layers (-?\d+),(-?\d+)\.\.(-?\d+),(-?\d+) ",
                          report, re.MULTILINE)
     if len(statues) != 1 or re.search(rf"^Model slot {WALKER} ", report, re.MULTILINE):
@@ -689,6 +677,92 @@ def ice(command):
     if body != owner or len(set(body)) < 2 or not set(body) <= own:
         sys.exit(f"frozen: the squares show {set(body)} and {set(owner)}, and the game's own statue {own}")
     print(f"pack models in the ice: {len(set(body))} colours of the ice on both squares at {x},{y}")
+
+
+def ice(command):
+    """A zombie drawn from the pack's model is drawn from it in the ice too, under the ice's own picture."""
+    tool, *command = command
+    with tempfile.TemporaryDirectory() as folder:
+        mod = archers_mod(tool, Path(folder), FREEZING)
+        runs = [*((ticks, renderer, True) for ticks in (ALIVE, FROZEN) for renderer in ("software", "hardware-2d")),
+                (FROZEN, "software", False)]
+        with ThreadPoolExecutor(max_workers=len(runs)) as pool:
+            results = dict(zip(runs, pool.map(lambda run: chapter(command, mod, *run), runs)))
+    for ticks in (ALIVE, FROZEN):
+        if results[ticks, "software", True][2] != results[ticks, "hardware-2d", True][2]:
+            sys.exit(f"ice at {ticks}: Hardware 2D's picture is not Software's")
+    # Alive it shows the pack's four blocks, and its owner's two shades.
+    report, _, frame = results[ALIVE, "software", True]
+    x, y = placed(report, WALKER)[:2]
+    body, owner = (set(middle(frame, x, y + rows)) for rows in (BODY_MIDDLE, OWNER_MIDDLE))
+    if len(body) != 4 or {nearest_block(colour) for colour in body} != {0, 1, 2, 3}:
+        sys.exit(f"alive: the plain square shows {body}")
+    if len(owner) != 2 or not all(near(*pair) for pair in zip(sorted(owner, reverse=True), WALKER_SHADES)):
+        sys.exit(f"alive: the owner's square shows {owner}, far from {WALKER_SHADES}")
+    report, _, frame = results[FROZEN, "software", True]
+    hold_statue(report, frame, results[FROZEN, "software", False][2])
+
+
+# The archers' exploding arrows throw the zombie's limbs, and at this tick
+# they are in the air and it is gone.
+THROWN = 220
+
+# Where the player holds the lodestone about to be placed, and where it is
+# held to see the ground there. No sacred site is near either.
+HELD, ASIDE = (300, 260), (420, 330)
+# The points of the squares that the mark of a refused site leaves free, and
+# the block or the owner's shade of each.
+HELD_BODY = tuple(point for point in BODY_POINTS if point[0] == -20)
+HELD_OWNER = (OWNER_POINTS[1], OWNER_SHADES[0][1])
+# A preview is half see-through: half its colour and half the ground's, each
+# rounded down, so what the two give back is up to two levels short.
+HALVING = 2
+
+
+def held(command, at):
+    """Play until the player has picked the lodestone from the build menu and holds it at a point."""
+    steps = [dict(frame=frame, events=events)
+             for frame, events in ((3, click(256, 185)), (6, click(96, 405)), (9, click(*at)[:1]))]
+    return battle([*command, "--terrain", "Mud Fern Lakes", "--resolution", "640x480"],
+                  f"lodestone held at {at}", 20, dict(LAKES, steps=steps),
+                  "full-3d", LODESTONE_AND_HALL,
+                  facts=("Place tarlode from slot 54", f"Build preview tarlode at {at[0]},{at[1]} "))
+
+
+def scenes(command):
+    """Hold Full 3D's pictures of a statue, a lodestone about to be placed and thrown pieces to their rules."""
+    tool, *command = command
+    with tempfile.TemporaryDirectory() as folder, ThreadPoolExecutor(max_workers=6) as pool:
+        frozen = archers_mod(tool, Path(folder) / "frozen", FREEZING)
+        blown = archers_mod(tool, Path(folder) / "blown", EXPLODING)
+        runs = [pool.submit(chapter, command, mod, ticks, "full-3d", pack)
+                for mod, ticks in ((frozen, FROZEN), (blown, THROWN)) for pack in (True, False)]
+        runs += [pool.submit(held, command, at) for at in (HELD, ASIDE)]
+        statue, own_statue, thrown, own_thrown, preview, ground = (run.result() for run in runs)
+    hold_statue(statue[0], statue[2], own_statue[2])
+    # The pieces an explosion throws are the game's own, though the pack
+    # gives the zombie a model.
+    pieces = re.findall(r"^Flying piece TARZOM at .*$", thrown[0], re.MULTILINE)
+    if not pieces or re.search(rf"^Model slot {WALKER} ", thrown[0], re.MULTILINE):
+        sys.exit(f"thrown: the zombie is not in pieces: {pieces}\n{thrown[0]}")
+    differing = apart(thrown[2], own_thrown[2])
+    if thrown[1] or differing:
+        sys.exit(f"thrown: the game said {thrown[1]}, and {len(differing)} pixels differ with the pack")
+    # The lodestone about to be placed is the pack's, over the ground there.
+    if preview[1] != [LODESTONE_NOTE]:
+        sys.exit(f"held: the game said {preview[1]}")
+    shown = {}
+    for point in (*(point[:2] for point in HELD_BODY), HELD_OWNER[0]):
+        mixed, under = (ppm_pixel(frame, HELD[0] + point[0], HELD[1] + point[1])
+                        for frame in (preview[2], ground[2]))
+        shown[point] = tuple(2 * a - b for a, b in zip(mixed, under))
+    for x, y, block in HELD_BODY:
+        if nearest_block(shown[x, y]) != block:
+            sys.exit(f"held: {shown[x, y]} at {x},{y} is not block {block} of the pack's picture")
+    point, shade = HELD_OWNER
+    if any(abs(a - b) > HALVING for a, b in zip(shown[point], shade)):
+        sys.exit(f"held: the owner's square shows {shown[point]}, not {shade}")
+    print(f"pack models: {len(pieces)} thrown pieces are the game's own; a lodestone about to be placed shows {shown}")
 
 
 def record(command):
@@ -706,4 +780,4 @@ if __name__ == "__main__":
     if mode in ("card", "processor"):
         {"card": card, "processor": processor}[mode](arguments, allowed)
     else:
-        {"ice": ice, "--record": record}[mode](arguments)
+        {"ice": ice, "scenes": scenes, "--record": record}[mode](arguments)

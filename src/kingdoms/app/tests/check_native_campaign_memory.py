@@ -10,43 +10,21 @@ Each run starts at the main menu, as a player does, and plays 300 ticks of its
 battle. The ceilings are the most resident memory each run may reach, in KiB.
 """
 
-import json
-import os
 from pathlib import Path
-import subprocess
 import sys
 import tempfile
 
-from battle_steps import click, darien_steps, key, native_offline
+from battle_steps import click, darien_steps, key, measured_run
 
 ENTER = key(13, 40)
 
 
 def peak(command, name, steps, ticks, *facts):
     """Run the game once and return its peak resident set in KiB."""
+    events = [{"frame": i, "events": step} for i, step in enumerate(steps, 1) if step]
     with tempfile.TemporaryDirectory() as folder:
-        home = Path(folder)
-        inputs = home / "events.json"
-        events = [{"frame": i, "events": step} for i, step in enumerate(steps, 1) if step]
-        inputs.write_text(json.dumps({"steps": events}), encoding="utf-8")
-        profile = native_offline.ensure(home / "preferences.conf")
-        output = home / "report.txt"
-        with output.open("wb") as report_file:
-            child = subprocess.Popen(
-                [*command, "--preferences-file", profile, "--frames", str(len(steps)),
-                 "--match-ticks", str(ticks), "--seed", "7", "--input-events", inputs],
-                env=dict(os.environ, HOME=folder, SDL_VIDEO_DRIVER="dummy",
-                         SDL_AUDIO_DRIVER="dummy"),
-                stdout=report_file, stderr=subprocess.STDOUT,
-            )
-            _, status, usage = os.wait4(child.pid, 0)
-        report = output.read_bytes().decode("cp1252", errors="replace")
-        if os.waitstatus_to_exitcode(status):
-            sys.exit(f"{name} exited {os.waitstatus_to_exitcode(status)}\n{report}")
-        for fact in facts:
-            if fact not in report:
-                sys.exit(f"{name} missing {fact!r}\n{report}")
-        return usage.ru_maxrss
+        return measured_run([*command, "--match-ticks", str(ticks), "--seed", "7"], name, Path(folder),
+                            {"steps": events}, len(steps), *facts)[1]
 
 
 def main(arguments):

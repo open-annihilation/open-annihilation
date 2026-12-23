@@ -107,6 +107,31 @@ def ppm_pixel(data, x, y):
     return tuple(body[index:index + 3])
 
 
+def measured_run(command, name, home, script, frames, *facts):
+    """Play a script to its end with `home` as the player's folder.
+
+    Returns the report and the most resident memory the game held, in KiB.
+    """
+    inputs = home / "events.json"
+    inputs.write_text(json.dumps(script), encoding="utf-8")
+    profile = native_offline.ensure(home / "preferences.conf")
+    output, errors = home / "report.txt", home / "errors.txt"
+    with output.open("wb") as report_file, errors.open("wb") as error_file:
+        child = subprocess.Popen(
+            [*command, "--preferences-file", profile, "--frames", str(frames), "--input-events", inputs],
+            env=dict(os.environ, HOME=os.fspath(home), SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy"),
+            stdout=report_file, stderr=error_file)
+        _, status, usage = os.wait4(child.pid, 0)
+    child.returncode = os.waitstatus_to_exitcode(status)
+    report = output.read_bytes().decode("cp1252", errors="replace")
+    if child.returncode:
+        sys.exit(f"{name} exited {child.returncode}\n{report}\n{errors.read_bytes()!r}")
+    for fact in facts:
+        if fact not in report:
+            sys.exit(f"{name} missing {fact!r}\n{report}")
+    return report, usage.ru_maxrss
+
+
 def check(command, name, steps, digest, *facts, moves=(), display=None, turned=False, snapshot=False,
           region=None, preferences=None, preferences_file=None, size=(640, 480), menu=None,
           timeout=60, pixel=None, without=(), extra=(), label_box=None, profile_home=None,

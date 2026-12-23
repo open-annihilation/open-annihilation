@@ -579,6 +579,48 @@ std::ptrdiff_t compare_shot(
            static_cast<std::ptrdiff_t>(wanted.covered);
 }
 
+/// Holds the ramps a pack's owner-coloured parts are drawn in against the
+/// installed game's own files. The four colours are those
+/// check_native_pack_models.py requires of the first two owners' squares: one
+/// row of the installed shade table lights the shades the square's two greys
+/// take of each owner's ramp to them.
+void check_team_ramps(Game& game) {
+    std::ignore = game.load("araknigh"); // The first model indexes the textures.
+    game.profile.textures = &game.cache.texture_index;
+    const auto tables = game.profile.colours(oa::present::PictureUse::unit, 0);
+    const auto& policy = game.profile.rules.model;
+    for (uint8_t team = 0; team < scene::team_colour_count; ++team) {
+        const auto ramp = game.profile.team_ramp(0, team);
+        OA_CHECK(!ramp.empty());
+        OA_CHECK(std::ranges::find(ramp, policy.texture_key) == ramp.end());
+        OA_CHECK(std::ranges::find(ramp, policy.image_key) == ramp.end());
+    }
+    const std::array ramps{game.profile.team_ramp(0, 0), game.profile.team_ramp(0, 1)};
+    if (ramps[0].empty() || ramps[1].empty())
+        return;
+    // No shade is both owners'.
+    OA_CHECK(std::ranges::find_first_of(ramps[0], ramps[1]) == ramps[0].end());
+    constexpr std::size_t indices = 256;
+    constexpr std::array<std::size_t, 2> greys{224, 96};
+    constexpr std::array<std::array<CardColour, 2>, 2> lit{
+        {{{{165, 195, 255}, {57, 81, 132}}}, {{{255, 73, 0}, {148, 0, 0}}}}
+    };
+    std::size_t rows = 0;
+    for (std::size_t row = 0; (row + 1) * indices <= tables.shade.size(); ++row) {
+        bool lights = true;
+        for (std::size_t owner = 0; owner < ramps.size(); ++owner)
+            for (std::size_t block = 0; block < greys.size(); ++block) {
+                const uint8_t shade = ramps[owner][greys[block] * ramps[owner].size() / indices];
+                const std::size_t shown = tables.shade[row * indices + shade];
+                lights =
+                    lights &&
+                    std::ranges::equal(tables.palette.subspan(shown * 4, 3), lit[owner][block]);
+            }
+        rows += lights;
+    }
+    OA_CHECK(rows != 0);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -642,6 +684,7 @@ int main(int argc, char** argv) {
     // A rider drawn from another model casts that model's shadow, without
     // the pieces its script hides.
     check_drawn_cover(game, Shot{"araknigh"}, {"RiderBody", "Torso"});
+    check_team_ramps(game);
 
     // A dragon with 81 textured faces of three corners.
     Shot dragon{"aradrag"};

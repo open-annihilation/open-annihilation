@@ -14,14 +14,11 @@ does not measure it.
 """
 
 import hashlib
-import json
-import os
 from pathlib import Path
-import subprocess
 import sys
 import tempfile
 
-from battle_steps import click, native_offline
+from battle_steps import click, measured_run
 
 SEATS = 8
 LIMIT = 1500
@@ -45,37 +42,21 @@ def main(arguments):
     digest, ceiling = arguments[0], int(arguments[1])
     command = arguments[2:]
     played = steps()
+    events = [{"frame": i, "events": step} for i, step in enumerate(played, 1) if step]
     with tempfile.TemporaryDirectory() as folder:
         home = Path(folder)
-        inputs, output, trace = home / "events.json", home / "report.txt", home / "match.oat"
-        events = [{"frame": i, "events": step} for i, step in enumerate(played, 1) if step]
-        inputs.write_text(json.dumps({"steps": events}), encoding="utf-8")
-        profile = native_offline.ensure(home / "preferences.conf")
-        with output.open("wb") as report_file:
-            child = subprocess.Popen(
-                [*command, "--preferences-file", profile, "--frames", str(len(played)),
-                 "--match-ticks", str(TICKS), "--seed", "7", "--input-events", inputs,
-                 "--trace-digest", trace],
-                env=dict(os.environ, HOME=folder, SDL_VIDEO_DRIVER="dummy",
-                         SDL_AUDIO_DRIVER="dummy"),
-                stdout=report_file, stderr=subprocess.STDOUT,
-            )
-            _, status, usage = os.wait4(child.pid, 0)
-        report = output.read_bytes().decode("cp1252", errors="replace")
-        if os.waitstatus_to_exitcode(status):
-            sys.exit(f"The match exited {os.waitstatus_to_exitcode(status)}\n{report}")
-        for fact in ("Terrain: Angvir's Maze, ", f"Players: {SEATS}\n",
-                     f"Unit pool: {LIMIT * 10 + 1} slots, {LIMIT} per seat, one spare\n",
-                     f"slots {LIMIT * (SEATS - 1) + 1}-{LIMIT * SEATS}:",
-                     f"Skirmish battle at tick {TICKS + 1},"):
-            if fact not in report:
-                sys.exit(f"Missing {fact!r}\n{report}")
+        trace = home / "match.oat"
+        report, peak = measured_run(
+            [*command, "--match-ticks", str(TICKS), "--seed", "7", "--trace-digest", trace], "The match", home,
+            {"steps": events}, len(played), "Terrain: Angvir's Maze, ", f"Players: {SEATS}\n",
+            f"Unit pool: {LIMIT * 10 + 1} slots, {LIMIT} per seat, one spare\n",
+            f"slots {LIMIT * (SEATS - 1) + 1}-{LIMIT * SEATS}:", f"Skirmish battle at tick {TICKS + 1},")
         actual = hashlib.sha256(trace.read_bytes()).hexdigest()
     print(f"{SEATS} seats of {LIMIT} units, {TICKS} ticks: trace {actual}, "
-          f"peak {usage.ru_maxrss} KiB of {ceiling}")
+          f"peak {peak} KiB of {ceiling}")
     if actual != digest:
         sys.exit(f"The trace is {actual}, not {digest}\n{report}")
-    if ceiling and usage.ru_maxrss > ceiling:
+    if ceiling and peak > ceiling:
         sys.exit("The match went over its memory ceiling")
 
 

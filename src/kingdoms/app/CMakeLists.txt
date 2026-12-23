@@ -2931,8 +2931,14 @@ Ticks run: 1470 of 1470.
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_pack_models.py"
       ice $<TARGET_FILE:oa-tool> $<TARGET_FILE:oa-game>
       --game kingdoms --headless-check --skip-intro --mute --seed 7)
+    # In Full 3D: the zombie in the ice, a lodestone about to be placed, and
+    # the pieces of a zombie blown apart, which stay the game's own.
+    oa_add_kingdoms_native_check(native-kingdoms-pack-models-scenes ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_pack_models.py"
+      scenes $<TARGET_FILE:oa-tool> $<TARGET_FILE:oa-game>
+      --game kingdoms --headless-check --skip-intro --mute --seed 7)
     foreach(check IN ITEMS native-kingdoms-pack-models native-kingdoms-pack-models-processor
-        native-kingdoms-pack-models-ice)
+        native-kingdoms-pack-models-ice native-kingdoms-pack-models-scenes)
       if(TEST ${check})
         set_tests_properties(${check} PROPERTIES TIMEOUT 600 PROCESSORS 3)
       endif()
