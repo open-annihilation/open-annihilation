@@ -180,8 +180,6 @@ struct SwitchHooks {
     void (*bind_options)(void*, oa::ui::settings::GameOptions){};
     /// True once the game has supplied its options.
     bool game_controls{};
-    /// Fills the Library's installed packages and map packs. Null keeps Games only.
-    void (*read_packages)(void*, library::Inputs&){};
     /// Handles a package action. Play now and Switch off run at once.
     /// Uninstall runs only after the question's Uninstall button: the menu
     /// asks first. `reload` asks the Library to be read again.

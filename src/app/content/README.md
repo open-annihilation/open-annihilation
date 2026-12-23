@@ -28,7 +28,8 @@ onto `Inputs::base_game`. A works-with entry of that id stays unnamed.
 `fill_library_packages` takes the game's `LibraryFacts`, copies its base game
 and the mod it plays onto the inputs, and gives each installed mutator, brain
 and key layout its facts. Total Annihilation's own feed calls the same
-readers from its worker.
+readers from its worker; Kingdoms' Library calls the function itself, with
+the facts of its game surface.
 
 `app-content-demo-screens` drives both startup windows on the dummy video
 driver against the signed loopback catalogue shared with `app-content-demo`.

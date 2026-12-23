@@ -53,7 +53,6 @@
 #include "oa/app/package_install.hpp"
 #include "oa/app/package_install/handoff.hpp"
 #include "oa/app/package_install/inbox.hpp"
-#include "oa/app/package_install/oamod.hpp"
 #include "oa/app/mod_profile_loader.hpp"
 #include "oa/app/mod_summary.hpp"
 #include "oa/app/netgame/launch_file.hpp"
@@ -93,7 +92,6 @@
 #include "oa/platform/job_pool.hpp"
 #include "oa/platform/system.hpp"
 #include "oa/ui/engine_settings.hpp"
-#include "oa/ui/library/facts.hpp"
 #include "oa/ui/library/games.hpp"
 #include <SDL3/SDL.h>
 #include <algorithm>
@@ -2097,36 +2095,6 @@ struct GameLibrary {
         return true;
     }
 
-    /// Copies the packages in the player's folder into the Library.
-    static void read_packages(void* context, library::Inputs& inputs) {
-        auto& self = *static_cast<GameLibrary*>(context);
-        if (self.active_options == nullptr)
-            return;
-        // What the game this Library serves says of itself: the id packages
-        // name it by, from its game record, and the mod this process plays.
-        LibraryFacts facts;
-        if (const oa::platform::GameIdentity* game = oa::platform::find_game(
-                library::slot_game_id(static_cast<std::size_t>(self.playing))
-            ))
-            facts.base_game = game->profile_id;
-        if (!self.played_mod.empty()) {
-            const package_install::InstalledPackage mod =
-                package_install::oamod::read_installed_mod(self.played_mod);
-            if (mod.kind == package_install::FolderKind::package) {
-                facts.played.id = mod.id;
-                facts.played.name = mod.name;
-                facts.played.version = mod.version;
-            }
-        }
-        (void)content::fill_library_packages(
-            inputs,
-            resolved_user_folder(*self.active_options),
-            self.played_mod,
-            self.folder(self.playing),
-            facts
-        );
-    }
-
     /// Play now, Switch off and Uninstall for the Library the menu opened.
     static oa::ui::game_switch::PackageActionResult act_on_package(
         void* context,
@@ -3650,8 +3618,8 @@ struct TurnEnd {
 struct RunRow {
     game_switch::GameShown shown{}; ///< what its menus and the Playing badge call it
     /// Gives its menus what the shell keeps for them: the profile, the
-    /// player's folder, the other game's folder, Settings and the Library's
-    /// packages. Null for a game whose own shell supplies them.
+    /// player's folder, the other game's folder, Settings and what the
+    /// Library's buttons do to a package. Null for a game whose own shell supplies them.
     void (*bind_menu)(GameTurn& turn){};
     /// Settles the folder and the words its start is given.
     void (*place)(GameTurn& turn){};
@@ -3676,7 +3644,6 @@ void bind_kingdoms_menu(GameTurn& turn) {
     turn.hooks.system_language =
         &oa::data::languages::preferred_language(oa::platform::locale::preferred_locales());
     turn.hooks.accept_settings = GameLibrary::accept_settings;
-    turn.hooks.read_packages = GameLibrary::read_packages;
     turn.hooks.act_on_package = GameLibrary::act_on_package;
 }
 
@@ -4236,7 +4203,6 @@ int main(int argc, char** argv) {
                 turn.hooks.settings = nullptr;
                 turn.hooks.bind_options = nullptr;
                 turn.hooks.accept_settings = nullptr;
-                turn.hooks.read_packages = nullptr;
                 turn.hooks.act_on_package = nullptr;
                 game_switch::set_switch_hooks(turn.hooks);
                 end = run_row(game).start(turn);

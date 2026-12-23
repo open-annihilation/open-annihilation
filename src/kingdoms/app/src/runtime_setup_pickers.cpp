@@ -61,22 +61,6 @@ SetupPickers& pickers_of(Runtime& runtime) {
     return *runtime.setup_pickers;
 }
 
-/// Returns the mod this run plays, as the lists compare and name it.
-///
-/// @param runtime the running session
-/// @return the mod; an empty id for the original game
-oa::ui::library::PlayedMod listed_mod(const Runtime& runtime) {
-    if (!runtime.profile)
-        return {};
-    return {
-        .id = runtime.profile->id,
-        .version = runtime.profile->version,
-        .name = runtime.profile->name.empty()
-                    ? oa::platform::path_to_utf8(runtime.mod_folder.filename())
-                    : runtime.profile->name
-    };
-}
-
 /// Lists the computer players of the skirmish's room.
 ///
 /// @param battle the room
@@ -143,6 +127,18 @@ std::vector<brains::Brain> kingdoms_brain_list(void* context) {
 } // namespace
 
 namespace runtime_calls {
+
+oa::ui::library::PlayedMod listed_mod(const Runtime& runtime) {
+    if (!runtime.profile)
+        return {};
+    return {
+        .id = runtime.profile->id,
+        .version = runtime.profile->version,
+        .name = runtime.profile->name.empty()
+                    ? oa::platform::path_to_utf8(runtime.mod_folder.filename())
+                    : runtime.profile->name
+    };
+}
 
 bool room_setup_shown(Runtime& runtime, oa::app::SetupShown& shown) {
     auto& pickers = pickers_of(runtime);

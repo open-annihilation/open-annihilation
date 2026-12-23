@@ -44,6 +44,9 @@ struct LibraryHost {
     /// The model was built once. A host whose rebuild is null starts true,
     /// so the mark is a count. A game that binds rebuild starts it false.
     bool refreshed{true};
+    /// The game's library_facts_generation when the model was last built.
+    /// None until note_library_facts reads it, and for a game without one.
+    std::optional<uint64_t> facts_generation{};
     uint64_t model_revision{};  ///< counts the model's rebuilds
     std::size_t update_count{}; ///< updates that can be installed
     /// The front end's tick, which the mark's spinner divides. The game
@@ -72,7 +75,8 @@ struct LibraryHost {
     void (*prepare)(void* context, LibraryHost& host, bool paused){};
 
     /// Writes model, state, update_count, refreshed and model_revision.
-    /// The mark calls it only while refreshed is false. Null does not rebuild.
+    /// The mark calls it only while refreshed is false, which the mark also
+    /// makes it when the game's facts moved. Null does not rebuild.
     void (*rebuild)(void* context, LibraryHost& host){};
 
     /// Carries out what an input asked for. A null result is close: store a
@@ -98,11 +102,19 @@ struct LibraryHost {
 /// @param tab the tab; none opens Games
 void open_library(void* host, std::optional<oa::ui::library::Tab> tab);
 
+/// Keeps the count of the facts a model is about to be built from, so the
+/// mark does not build it again for them. A game that rebuilds its model by
+/// itself calls this first.
+///
+/// @param[in,out] host the Library's host
+void note_library_facts(LibraryHost& host);
+
 /// Returns what the OA button wears.
 ///
 /// The count of added packages, a dot while updates wait, and a spinner
-/// while the model has not been built or a list has not arrived. A null
-/// host wears nothing.
+/// while the model has not been built or a list has not arrived. A host with
+/// a rebuild has its model built again when the game's
+/// library_facts_generation moved since. A null host wears nothing.
 ///
 /// @param host the Library's host
 /// @return the mark

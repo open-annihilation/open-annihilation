@@ -1129,6 +1129,7 @@ int32_t Runtime::LibraryHost::selected_row() const {
 }
 
 void Runtime::LibraryHost::rebuild(Runtime& runtime) {
+    oa::ui::oa_layer::note_library_facts(screen);
     shown_checked = false;
     shown_maps.clear();
     // A selection the player made since the kept one was applied stays.
@@ -1856,7 +1857,11 @@ Runtime::LibraryHost& Runtime::library_host() {
         };
         host.screen.rebuild = [](void* context, oa::ui::oa_layer::LibraryHost&) {
             Runtime& runtime = *static_cast<Runtime*>(context);
-            runtime.library_host().rebuild(runtime);
+            LibraryHost& shown = runtime.library_host();
+            // The menu's own look at the feed does not build it again.
+            shown.feed_generation =
+                shown.feed.generation != nullptr ? shown.feed.generation(shown.feed.context) : 0;
+            shown.rebuild(runtime);
         };
         host.screen.perform = run_library_perform;
         host.screen.show_rows = [](void* context, const kit::DisplayList& list) {

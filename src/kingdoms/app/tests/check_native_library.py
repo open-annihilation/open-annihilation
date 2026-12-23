@@ -18,6 +18,10 @@ the game exits 0 and its standard output:
 - names the mod the brain is also made for;
 - marks the mutator for Total Annihilation, and only that, not compatible.
 
+With --played the game plays the mod, and a brain made for that mod alone is
+installed too. That brain fits then, as does the brain made for both; what is
+made for the game without a mod is marked not compatible.
+
 The check also opens Graphics with a pack installed for each game and removes
 only the Kingdoms pack after confirmation.
 
@@ -77,14 +81,14 @@ layers: ["units"]
 MUTATOR_SCRIPT = "function mutate(ctx)\n  return {}\nend\n"
 
 BRAIN = """oabrain: 1
-id: tak-brain
+id: {id}
 name: "Steady"
 version: "1.0"
 author:
   name: "Ridge Maker"
 description: "A made-up brain."
 tags: ["classic"]
-works-with: ["tak-30bb", "tak-ridge"]
+works-with: [{games}]
 levels:
   - id: steady
     name: "Steady"
@@ -114,6 +118,17 @@ LINES = (
     "Library not-compatible ta-range",
 )
 
+# The same lines while the mod is played.
+PLAYED_LINES = (
+    "Library brains 2 ridge-brain tak-brain",
+    "Library keys 1 tak-keys",
+    "Library mutators 2 ta-range tak-range",
+    "Library works-with Tak Ridge",
+)
+# The rows marked not compatible then, in any order.
+PLAYED_REFUSED = {"ta-range", "tak-range", "tak-keys"}
+REFUSED = "Library not-compatible"
+
 GRAPHICS = """oagfx: 1
 id: {game}-ridge
 name: "{game} Ridge Art"
@@ -124,8 +139,11 @@ supportedGames: [{game}]
 """
 
 
-def seed(home):
-    """Writes the mod, the map pack, the brain, the key layouts and the mutators."""
+def seed(home, played):
+    """Writes the mod, the map pack, the brains, the key layouts and the mutators.
+
+    Returns the mod's folder.
+    """
     root = home / "Documents" / "Open Annihilation"
     mod = root / "Mods" / "tak-ridge"
     pack = root / "Maps" / "tak-ridge-maps"
@@ -141,19 +159,27 @@ def seed(home):
         "Mutators/tak-range/mutator.lua": MUTATOR_SCRIPT,
         "Mutators/ta-range/oamut.yaml": MUTATOR.format(id="ta-range", game="ta-3.1c"),
         "Mutators/ta-range/mutator.lua": MUTATOR_SCRIPT,
-        "Brains/tak-brain/oabrain.yaml": BRAIN,
+        "Brains/tak-brain/oabrain.yaml": BRAIN.format(
+            id="tak-brain", games='"tak-30bb", "tak-ridge"'
+        ),
         "Brains/tak-brain/brain.lua": "return {}\n",
         "Keys/tak-keys/oakeys.yaml": KEYS.format(id="tak-keys"),
         # The player's own changes, in a folder whose name does not say so: the
         # installed-package reader lists it, and only its id tells it apart.
         "Keys/tak-keys-kept/oakeys.yaml": KEYS.format(id="own-tak-keys"),
     }
+    if played:
+        packages["Brains/ridge-brain/oabrain.yaml"] = BRAIN.format(
+            id="ridge-brain", games='"tak-ridge"'
+        )
+        packages["Brains/ridge-brain/brain.lua"] = "return {}\n"
     for game in ("totala", "kingdoms"):
         packages[f"Graphics/{game}-ridge/oagfx.yaml"] = GRAPHICS.format(game=game)
     for name, text in packages.items():
         path = root / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
+    return mod
 
 
 def main(argv=None):
@@ -170,7 +196,10 @@ def main(argv=None):
     home = Path(options[options.index("--home") + 1])
     shutil.rmtree(home, ignore_errors=True)
     home.mkdir(parents=True)
-    seed(home)
+    played = "--played" in options
+    mod = seed(home, played)
+    if played:
+        command += ["--mod-dir", str(mod)]
     events = home / "library-click.json"
     picture = home / "library.ppm"
     root = home / "Documents" / "Open Annihilation"
@@ -207,7 +236,16 @@ def main(argv=None):
         if needle not in out:
             missing.append(needle)
     printed = out.splitlines()
-    missing += [line for line in LINES if line not in printed]
+    missing += [line for line in (PLAYED_LINES if played else LINES) if line not in printed]
+    if played:
+        refused = [line for line in printed if line.startswith(REFUSED)]
+        if not refused:
+            missing.append(REFUSED)
+        missing += [
+            f"{line} (not {sorted(PLAYED_REFUSED)})"
+            for line in refused
+            if set(line[len(REFUSED) :].split()) != PLAYED_REFUSED
+        ]
     if missing:
         print("native-kingdoms-library failed:", ", ".join(missing), file=sys.stderr)
         print(out, file=sys.stderr)

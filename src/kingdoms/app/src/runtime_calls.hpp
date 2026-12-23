@@ -453,6 +453,13 @@ bool take_setup_input(Runtime& runtime, const MenuEvent& event);
 
 // Defined in runtime_setup_pickers.cpp, in a build with the OA layer.
 
+/// Returns the mod this run plays, as the pickers and the Library compare
+/// and name it.
+///
+/// @param runtime the running session
+/// @return the mod; an empty id for the original game
+[[nodiscard]] oa::ui::library::PlayedMod listed_mod(const Runtime& runtime);
+
 /// The battle rooms whose setup can be changed.
 enum class BattleRoom : uint8_t {
     none,     ///< another screen, or something covers the room

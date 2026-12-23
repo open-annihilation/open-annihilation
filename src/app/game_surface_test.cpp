@@ -85,6 +85,7 @@ struct World {
     std::string page{"orders"};                     ///< the page of the in-match panel
     /// The base packages name. The view in the Library facts points here.
     std::string base_game{"ta-3.1c"};
+    uint64_t facts_generation{7}; ///< moves when the Library facts would
     /// The host the Library members are called with. Its context is this world.
     LibraryHost library{};
     int32_t library_height{40};       ///< the Library button's height
@@ -1794,6 +1795,45 @@ void check_drawing() {
     bright_layer.destroy_textures();
 }
 
+/// The OA button's mark has the model built again once each time the game's
+/// facts move, not for facts the game has built it from itself, and never
+/// for a host without a rebuild.
+void check_mark_follows_facts() {
+    World world;
+    GameSurface game = whole_game(world);
+    game.library_facts_generation = [](void* context) {
+        return world_of(context).facts_generation;
+    };
+    LibraryHost host;
+    OaLayer layer(game, whole_engine(world));
+    host.layer = &layer;
+    host.context = &world;
+    host.refreshed = false;
+    host.rebuild = [](void* context, LibraryHost& built) {
+        world_of(context).note("library rebuilt");
+        built.refreshed = true;
+    };
+    const auto rebuilt_after_mark = [&] {
+        const auto before = world.count("library rebuilt");
+        OA_CHECK(library_mark(&host).corner == kit::OaButtonCorner::count);
+        return world.count("library rebuilt") - before;
+    };
+    OA_CHECK(rebuilt_after_mark() == 1);
+    OA_CHECK(rebuilt_after_mark() == 0);
+    ++world.facts_generation;
+    OA_CHECK(rebuilt_after_mark() == 1);
+    OA_CHECK(rebuilt_after_mark() == 0);
+    // The game built the model from the new facts before the mark was drawn.
+    ++world.facts_generation;
+    oa::ui::oa_layer::note_library_facts(host);
+    OA_CHECK(rebuilt_after_mark() == 0);
+    // Nothing could build it again, so the mark stays the count.
+    host.rebuild = nullptr;
+    ++world.facts_generation;
+    OA_CHECK(rebuilt_after_mark() == 0);
+    layer.destroy_textures();
+}
+
 /// The shared Library host, on a game that is not the runtime. One base is
 /// Total Annihilation and one is another id. A click asks for the Library,
 /// and opening it shows that host's mark, count and switch words.
@@ -1944,6 +1984,7 @@ int main() {
     check_front_buttons();
     check_front_button_input();
     check_shared_library();
+    check_mark_follows_facts();
     check_library_allowed_elsewhere();
     check_front_button_picture();
     check_front_buttons_scaled();

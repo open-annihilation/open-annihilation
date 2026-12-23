@@ -980,6 +980,15 @@ if(BUILD_TESTING)
     if(TEST native-kingdoms-library)
       set_tests_properties(native-kingdoms-library PROPERTIES TIMEOUT 180)
     endif()
+    # The same Library while its mod is played: what is made for that mod fits.
+    oa_add_kingdoms_native_check(native-kingdoms-library-played ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_library.py" --played
+      --home "${oa_kingdoms_checks}/library-played-home"
+      ${oa_kingdoms_window}
+      -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute --frames 8)
+    if(TEST native-kingdoms-library-played)
+      set_tests_properties(native-kingdoms-library-played PROPERTIES TIMEOUT 180)
+    endif()
     # Settings and the Library over the main menu and a battle, in three
     # windows, at the windows' own pixels and the player's interface size.
     oa_add_kingdoms_native_check(native-kingdoms-overlay ${Python3_EXECUTABLE}

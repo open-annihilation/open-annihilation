@@ -10,6 +10,7 @@
 #include "screen_keys.hpp"
 #include "tour_screen.hpp"
 
+#include "oa/app/content/library.hpp"
 #include "oa/app/shell/user_folder.hpp"
 #include "oa/app/shell/game_surface.hpp"
 #include "oa/app/shell/game_window.hpp"
@@ -33,6 +34,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <iostream>
 #include <thread>
 
 namespace oa::kingdoms::app {
@@ -152,6 +154,9 @@ struct OaScreens::Parts {
     prefs::Values stored_preferences{};
     settings::KingdomsPages pages{};
     oa_layer::LibraryHost library_host{};
+    /// The mod folder the Library's last Play now chose, empty after Switch
+    /// off. None until either is pressed: the run's own mod is the one in use.
+    std::optional<std::filesystem::path> chosen_mod{};
     layout::MatchLayout match_layout{};
     kit::Viewport laid_out_for{};
     bool laid_out_scaled{};
@@ -227,6 +232,7 @@ struct OaScreens::Parts {
     [[nodiscard]] oa_layer::KeyEditorHost key_editor_host();
 
     // -- The Library
+    [[nodiscard]] oa::app::LibraryFacts library_facts() const;
     void read_library();
     LayerAnswer perform(const library::ScreenResult& result);
     void ask_uninstall(const library::EntryId& entry);
@@ -733,12 +739,15 @@ oa::app::GameSurface OaScreens::Parts::game_surface() {
     game.key_contexts = [](void* context) { return of(context).key_contexts(); };
     game.library_facts = [](void* context, oa::app::LibraryFacts& facts) {
         facts.base_game = oa::data::mod_profile::kingdoms_base_game_id;
+        facts.played = listed_mod(of(context).runtime);
         facts.recordings = of(context).recordings_root();
         // A relay log leaves the list once the recording made of it is there.
         facts.replay_reader = {
             nullptr, {".tkd", ".cgr1"}, {".cgr1", ".tkd"}, &fill_kingdoms_recording
         };
     };
+    // library_facts_generation stays null: the base game, the mod and the
+    // folder are settled before a menu opens and hold until the run ends.
     // The connection screen has the Recordings button.
     game.library_allowed_here = [](void* context) {
         const Parts& parts = of(context);
@@ -859,10 +868,10 @@ oa::app::EngineServices OaScreens::Parts::engine_services() {
         return oa_layer::keys_overlay_place(*parts.layer, game.overlay_area(context), inputs);
     };
     oa_layer::bind_library_services(engine, &library_host);
-    // Without the shell's packages there is nothing to count.
+    // Without the player's folder there are no packages to count.
     engine.library_mark = [](void* host) {
-        return game_switch::switch_hooks().read_packages != nullptr ? oa_layer::library_mark(host)
-                                                                    : kit::OaButtonMark{};
+        return game_switch::current_request().files != nullptr ? oa_layer::library_mark(host)
+                                                               : kit::OaButtonMark{};
     };
     engine.game_switch_label = [](void*) { return std::string_view("TA"); };
     fill_picker_feeds(runtime, engine);
@@ -1006,13 +1015,25 @@ void OaScreens::Parts::host_library() {
         };
 }
 
+oa::app::LibraryFacts OaScreens::Parts::library_facts() const {
+    oa::app::LibraryFacts facts;
+    layer->game().library_facts(layer->game().context, facts);
+    return facts;
+}
+
 void OaScreens::Parts::read_library() {
-    const auto& hooks = game_switch::switch_hooks();
     library::Inputs inputs;
     inputs.in_match = in_match();
     inputs.games = game_switch::current_games();
-    if (hooks.read_packages != nullptr)
-        hooks.read_packages(hooks.context, inputs);
+    // Packages are installed in the folder every game reads, not in the one
+    // Kingdoms keeps its own files in.
+    if (const auto* files = game_switch::current_request().files; files != nullptr) {
+        const std::string problems = oa::app::content::fill_library_packages(
+            inputs, *files, chosen_mod.value_or(runtime.mod_folder), runtime.folder, library_facts()
+        );
+        if (!problems.empty())
+            std::cerr << "open-annihilation: library: " << problems << '\n';
+    }
     inputs.games.only_section = false;
     inputs.replays = library_host.model.inputs.replays;
     library::refresh(library_host.model, std::move(inputs));
@@ -1036,6 +1057,14 @@ LayerAnswer OaScreens::Parts::perform(const library::ScreenResult& result) {
     if (result.action && hooks.act_on_package != nullptr &&
         hooks.act_on_package(hooks.context, *result.action, library_host.model, result.entry)
             .reload) {
+        const auto* entry = library::find_entry(library_host.model, result.entry);
+        if (*result.action == library::Action::switch_off)
+            chosen_mod.emplace();
+        else if (
+            *result.action == library::Action::play_now && entry != nullptr &&
+            entry->installed != nullptr
+        )
+            chosen_mod = entry->installed->folder;
         read_library();
         return LayerAnswer::redraw;
     }
@@ -1099,8 +1128,7 @@ std::filesystem::path OaScreens::Parts::recordings_root() const {
 }
 
 replay_shelf::Source OaScreens::Parts::recordings() const {
-    oa::app::LibraryFacts facts;
-    layer->game().library_facts(layer->game().context, facts);
+    auto facts = library_facts();
     replay_shelf::Source source;
     source.recordings = std::move(facts.recordings);
     source.reader = std::move(facts.replay_reader);
@@ -1452,7 +1480,7 @@ void OaScreens::open_menu(const char* menu, kit::Point shift) {
     if (layer_->settings_dialog() == nullptr)
         parts_->read_settings();
     // The Library's button counts what the player added.
-    if (marks.menu().kingdoms_main_menu && game_switch::switch_hooks().read_packages != nullptr)
+    if (marks.menu().kingdoms_main_menu && game_switch::current_request().files != nullptr)
         parts_->read_library();
     parts_->mark_focus();
 }

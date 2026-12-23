@@ -31,6 +31,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -641,8 +642,6 @@ void interface_size_scales_the_dialog() {
 /// Kingdoms' own page of keys. The other links open the tab they name.
 void links_open_their_library_tab() {
     Shell shell("oa-screens-links", {});
-    shell.hooks.read_packages = [](void*, library::Inputs&) {};
-    shell.bind();
     {
         Run run;
         OA_CHECK(run.screens.open_settings());
@@ -721,36 +720,41 @@ void common_tweaks_asks_for_the_games_own_keys() {
     OA_CHECK(pages.take_request() == settings::PageRequest::keys);
 }
 
-/// What the Library reads and does, for a menu with one installed mod.
+/// What the Library reads and does, for a menu with installed mods in the
+/// player's folder and a shell that only counts what is asked of it.
 struct Shelf {
-    int reads{};
-    int packages{1};
-    bool playing{};
+    fs::path files{oa::test::make_scratch_directory("oa-screens-shelf")};
     bool refuse{};
     int calls{};
     library::Action action{library::Action::play_now};
-    std::string folder{"Mods/ridge"};
+
+    Shelf() { install("ridge"); }
+
+    Shelf(const Shelf&) = delete;
+    Shelf& operator=(const Shelf&) = delete;
+
+    ~Shelf() {
+        std::error_code ignored;
+        fs::remove_all(files, ignored);
+    }
+
+    /// Writes a mod made for Kingdoms into the player's Mods folder.
+    void install(const std::string& id) const {
+        fs::create_directories(files / "Mods" / id);
+        std::ofstream(files / "Mods" / id / "oamod.yaml")
+            << "oamod: 1\nid: " << id << "\nname: " << id
+            << "\nversion: \"1.0\"\ndescription: A mod.\n"
+               "requires: {base: tak-30bb, catalogue: 1}\n"
+               "supportedGames: [\"kingdoms\"]\n"
+               "author: {name: unknown}\n"
+               "packaging: {revision: 1, date: 2026-10-04, packager: Open Annihilation}\n";
+    }
 
     game_switch::SwitchHooks hooks() {
         game_switch::SwitchHooks made;
         made.request.playing = GameShown::kingdoms;
+        made.request.files = &files;
         made.context = this;
-        made.read_packages = [](void* context, library::Inputs& inputs) {
-            auto& shelf = *static_cast<Shelf*>(context);
-            ++shelf.reads;
-            inputs.games.only_section = true;
-            inputs.installed.clear();
-            for (int at = 0; at < shelf.packages; ++at) {
-                library::Installed mod;
-                mod.kind = library::Kind::mod;
-                mod.key = at == 0 ? "ridge" : "mod" + std::to_string(at);
-                mod.name = at == 0 ? "Ridge" : mod.key;
-                mod.folder = shelf.folder;
-                mod.supported_games = {"kingdoms"};
-                mod.playing = shelf.playing;
-                inputs.installed.push_back(std::move(mod));
-            }
-        };
         made.act_on_package = [](void* context,
                                  library::Action action,
                                  const library::Library&,
@@ -781,7 +785,8 @@ void the_library_button_counts_the_packages() {
     game_switch::set_switch_hooks(shelf.hooks());
     Run run;
     OA_CHECK(run.probe.library_words().ends_with("1 package"));
-    shelf.packages = 3;
+    shelf.install("mod1");
+    shelf.install("mod2");
     run.probe.click(544, 36);
     OA_CHECK(run.shows("oa_library"));
     OA_CHECK(run.probe.key(keys::escape));
@@ -789,7 +794,8 @@ void the_library_button_counts_the_packages() {
     game_switch::set_switch_hooks({});
 }
 
-/// Play now asks the shell and reads the packages again.
+/// Play now and Switch off ask the shell and read the packages again, and the
+/// mod they leave in use is the one marked playing.
 void the_library_plays_a_package() {
     Shelf shelf;
     game_switch::set_switch_hooks(shelf.hooks());
@@ -797,18 +803,19 @@ void the_library_plays_a_package() {
     run.probe.click(544, 36);
     OA_CHECK(run.probe.press("library.tab.mods"));
     OA_CHECK(run.probe.press("library.row.ridge"));
-    const int reads = shelf.reads;
+    OA_CHECK(!run.probe.control("library.action.switch-off"));
     OA_CHECK(run.probe.press("library.action.play-now"));
     OA_CHECK(shelf.calls == 1 && shelf.action == library::Action::play_now);
-    OA_CHECK(shelf.reads == reads + 1);
+    OA_CHECK(!run.probe.control("library.action.play-now"));
+    OA_CHECK(run.probe.press("library.action.switch-off"));
+    OA_CHECK(shelf.calls == 2 && shelf.action == library::Action::switch_off);
+    OA_CHECK(run.probe.control("library.action.play-now").has_value());
     game_switch::set_switch_hooks({});
 }
 
 /// A battle's Library lists every tab, and says why its games are locked.
 void a_battles_library_locks_the_games() {
     Shell shell("oa-screens-match-library", {});
-    shell.hooks.read_packages = [](void*, library::Inputs&) {};
-    shell.bind();
     Run run;
     run.preview("f2menusingleplayer");
     OA_CHECK(run.screens.open_settings());
@@ -822,8 +829,7 @@ void a_battles_library_locks_the_games() {
 
 /// Uninstall asks first, and Cancel leaves the package in place. A mod being
 /// played shows a notice, and confirming that notice does not uninstall it.
-/// A removal that moves nothing says why. A folder with no parent is named
-/// on its own. The shell acts only after Uninstall.
+/// A removal that moves nothing says why. The shell acts only after Uninstall.
 void uninstall_asks_first() {
     const auto open = [](const Run& run) {
         run.probe.click(544, 36);
@@ -838,10 +844,10 @@ void uninstall_asks_first() {
         });
     };
     Shelf playing;
-    playing.playing = true;
     game_switch::set_switch_hooks(playing.hooks());
     {
         Run run;
+        run.runtime.mod_folder = playing.files / "Mods" / "ridge";
         open(run);
         OA_CHECK(run.probe.shows("Switch it off first"));
         OA_CHECK(button(run, ".ok") && !button(run, ".uninstall"));
@@ -867,14 +873,6 @@ void uninstall_asks_first() {
         open(run);
         OA_CHECK(run.probe.key(keys::escape));
         OA_CHECK(cancelled.calls == 0 && button(run, "library.action.uninstall"));
-    }
-    Shelf bare;
-    bare.folder = "ridge";
-    game_switch::set_switch_hooks(bare.hooks());
-    {
-        Run run;
-        open(run);
-        OA_CHECK(run.probe.shows("Its folder, ridge,") && !run.probe.shows("/ridge"));
     }
     game_switch::set_switch_hooks({});
 }

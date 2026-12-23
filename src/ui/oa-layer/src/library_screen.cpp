@@ -44,6 +44,16 @@ bool library_stands(oa::app::GamePlace where, const oa::app::GameSurface& game) 
            (game.library_allowed_here != nullptr && game.library_allowed_here(game.context));
 }
 
+/// Returns the count that moves when the game's facts for the Library would.
+///
+/// @param game the game's surface
+/// @return the count; none for a game without one
+std::optional<uint64_t> facts_generation_of(const oa::app::GameSurface& game) {
+    if (game.library_facts_generation == nullptr)
+        return std::nullopt;
+    return game.library_facts_generation(game.context);
+}
+
 } // namespace
 
 void bind_library_services(oa::app::EngineServices& engine, LibraryHost* host) noexcept {
@@ -103,12 +113,23 @@ void open_library(void* raw, std::optional<library::Tab> tab) {
     layer->play_sound(oa::app::LayerSound::open);
 }
 
+void note_library_facts(LibraryHost& host) {
+    if (host.layer != nullptr)
+        host.facts_generation = facts_generation_of(host.layer->game());
+}
+
 kit::OaButtonMark library_mark(void* raw) {
     if (raw == nullptr)
         return {};
     auto& host = *static_cast<LibraryHost*>(raw);
-    if (!host.refreshed && host.rebuild != nullptr)
-        host.rebuild(host.context, host);
+    if (host.rebuild != nullptr) {
+        const std::optional<uint64_t> built = host.facts_generation;
+        note_library_facts(host);
+        if (built && host.facts_generation != built)
+            host.refreshed = false;
+        if (!host.refreshed)
+            host.rebuild(host.context, host);
+    }
     kit::OaButtonMark mark;
     mark.dot = host.update_count > 0;
     // A fetch that has not yet produced a list has no number to show. Once
