@@ -44,6 +44,7 @@ struct CategoryLookup {
 [[nodiscard]] oa_ref32 defs_get_category_mask(UnitCategories& table, std::string_view text);
 
 /// Adds a named type or all members of a category to a selection.
+/// A type numbered past the selection's 512 bits is found but adds nothing.
 /// @param[in,out] bits selection to extend, low bit first
 /// @param text type or category name
 /// @param units sorted match definitions

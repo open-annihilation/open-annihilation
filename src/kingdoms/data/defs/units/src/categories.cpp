@@ -7,7 +7,6 @@
 #include "oa/formats/tdf.hpp"
 
 #include <algorithm>
-#include <stdexcept>
 
 namespace oa::kingdoms::data::defs_units {
 namespace {
@@ -77,9 +76,8 @@ bool defs_or_name_into_bitset(
         },
         [&](uint16_t id) {
             const auto word = static_cast<std::size_t>(id >> 5);
-            if (word >= bits.size())
-                throw std::out_of_range("unit outside selection mask");
-            bits[word] |= uint32_t{1} << (id & 31);
+            if (word < bits.size())
+                bits[word] |= uint32_t{1} << (id & 31);
         }
     );
 }

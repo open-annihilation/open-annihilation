@@ -1694,6 +1694,27 @@ void profile_masks() {
     }
 }
 
+/// A selection holds 512 types. A type past them is left out, by name as by category.
+void type_past_mask() {
+    UnitTable units;
+    units.units.resize(2);
+    auto& unit = units.units[1];
+    std::memcpy(unit.def.unitname, "A", 2);
+    unit.assets.categories = {"ALL"};
+    for (const uint16_t id : {uint16_t{512}, uint16_t{65535}}) {
+        unit.def.id = id;
+        UnitCategories table;
+        defs_load_category(table, unit);
+        CategoryMask bits{};
+        bits.fill(4);
+        const auto before = bits;
+        OA_CHECK(defs_or_name_into_bitset(bits, "A", units, table));
+        OA_CHECK(bits == before);
+        OA_CHECK(!defs_or_name_into_bitset(bits, "ALL", units, table));
+        OA_CHECK(bits == before);
+    }
+}
+
 void targets() {
     UnitTable units;
     units.units.resize(2);
@@ -1722,5 +1743,6 @@ int main() {
     delayed();
     targets();
     profile_masks();
+    type_past_mask();
     return oa::test::check_exit_status();
 }

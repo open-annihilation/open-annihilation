@@ -54,12 +54,14 @@ aims to match each game's behaviour and its save files: campaigns,
 skirmish, computer players, simulation, unit scripts, rendering, sound and
 save/load.
 
-It is a work in progress, and Kingdoms is the younger part: its menus,
-skirmish and network games between copies of Open Annihilation run, its
-campaign is not complete, and it does not play with the original game over a
-network. [The Kingdoms page](docs/kingdoms/README.md) says what plays and what
-is missing. Its records are in `src/kingdoms/core` and its application in
-`src/kingdoms/app`. The rest of this section describes Total Annihilation.
+It is a work in progress, and Kingdoms is the younger part. Its menus and
+skirmishes against the computer run. Its campaign missions start and run, but
+only a few have been shown to play through to victory. Network play is still
+to be tested in full, both between copies of Open Annihilation and with the
+original game. The [roadmap](README.md#roadmap) lists what is still to do, and
+[the Kingdoms page](docs/kingdoms/README.md) describes each part. Its records
+are in `src/kingdoms/core` and its application in `src/kingdoms/app`. The rest
+of this section describes Total Annihilation.
 
 The frontend, skirmish, campaign and network matches run,
 with land units, ships, submarines, hovercraft, aircraft and transports; some
