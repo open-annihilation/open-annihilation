@@ -1652,9 +1652,9 @@ at once: the map picker is its own screen.
   still meets no control and stays in the room
   (`mutator-room-relaid-<w>x<h>.png`), and it returns over Select Map once
   the controls do. Its text for automation reads "Mutators · off". Y opens the
-  remembered set, Use these stores it and the chat reads the turned-on
-  lines, and at both sizes the text reads "Mutators · 2 on" with its lamp
-  lit, and "Mutators · 4 on" with four on. Turning them off posts the off
+  remembered set, Use these stores it in the room, also while the exit
+  confirmation covers the room, and the chat reads the turned-on lines,
+  and at both sizes the text reads "Mutators · 2 on" with its lamp lit, and "Mutators · 4 on" with four on. Turning them off posts the off
   line. Then,
   in French at 640x480 with Unicode chat off and the host named "Jörg" in
   the code page, as a 3.1c player's name arrives, Use these posts lines
@@ -1688,7 +1688,9 @@ empty screen-size column; the notch on the computer's name opens the
 brain menu, drawn as the room's list box, and Escape closes it; the
 menu's built-in player gives "Built-in · Hard", its level before gives
 Medium, and the Mem cell steps the built-in player to Hard, Easy and
-Medium; Use for every computer seat and Lantern Scout set both rows. It
+Medium; Use for every computer seat and Lantern Scout set both rows; and
+the brain picker's Use this, pressed while the exit confirmation covers the
+room, sets its own row alone. It
 writes `brain-room-host-<w>x<h>.png`, and with the menu open
 `brain-room-menu-<w>x<h>.png`. A FIXTURES_SETUP test (`brain-room-clean`)
 clears its folders before each run. `native-net-loopback-brain`

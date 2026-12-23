@@ -2233,8 +2233,9 @@ void Runtime::fill_room_seats(SetupShown& shown) {
 }
 
 void Runtime::set_setup_brain(int32_t seat, const picker::Choice& choice, bool every_seat) {
-    mp::BattleRoomMap map;
-    if (mp::multiplayer_battle_room_map(&map)) {
+    // A dialog that opens over the room while the picker is up, such as the
+    // time-out box, leaves the choice the room's.
+    if (mp::multiplayer_battle_room_open()) {
         BrainRoomAccess::write(
             *this, mp::multiplayer_lobby(), static_cast<uint32_t>(seat), choice, every_seat
         );

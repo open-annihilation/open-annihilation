@@ -11,9 +11,10 @@
 // controls do. It reads "Mutators", and its text for automation counts the
 // room's list: "Mutators · off", "Mutators · 2 on" with two on, its lamp lit,
 // and "Mutators · 4 on" with four. Y opens the picker on a remembered
-// multiplayer set (Gatehouse, Gatehouse Keep). USE THESE stores that set and
-// the chat reads the turned-on lines. Turning them off posts the off line. In
-// French the chat's lines are in the code page and fit the list. With Ridge
+// multiplayer set (Gatehouse, Gatehouse Keep). USE THESE, pressed while the
+// exit confirmation covers the room, stores that set in the room and not in
+// the skirmish, and the chat reads the turned-on lines. Turning them off
+// posts the off line. In French the chat's lines are in the code page and fit the list. With Ridge
 // Tough on, at 640x480 in each language 3.1c ships with, the two lines about
 // a 3.1c player read whole and translated, and so does the line beside START.
 // With the room's options locked, the button stays disabled and neither a
@@ -271,6 +272,16 @@ void Runtime::check_mutator_room() {
         pointer_at(pixel, SDL_EVENT_MOUSE_MOTION, 0);
         pointer_at(pixel, SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_BUTTON_LEFT);
         pointer_at(pixel, SDL_EVENT_MOUSE_BUTTON_UP, SDL_BUTTON_LEFT);
+        frames(1);
+    };
+    const auto press_escape = [&] {
+        SDL_Event event{};
+        event.type = SDL_EVENT_KEY_DOWN;
+        event.key.key = SDLK_ESCAPE;
+        event.key.scancode = SDL_SCANCODE_ESCAPE;
+        event.key.down = true;
+        dispatch_event(event, running);
+        require(running, "a key ended the run");
         frames(1);
     };
     const auto dismiss = [&] {
@@ -600,9 +611,24 @@ void Runtime::check_mutator_room() {
     std::cout << "mutator room check: Y opens the picker on the remembered set" << std::endl;
     guest_absent("after Y");
 
+    // A dialog the room opens by itself while the picker is up leaves the
+    // set the room's: USE THESE does not hand it to the skirmish.
+    require(mp::multiplayer_request_exit_confirm(), "the room took no exit confirmation");
+    frames(2);
+    require(
+        mp::multiplayer_modal_kind() == mp::ModalKind::exit_confirm && !room_open(),
+        "the exit confirmation did not cover the room"
+    );
+    require(oa_layer().find(picker::screen_name) != nullptr, "a room dialog closed the picker");
     click_named("oa.mutators.use");
     require(oa_layer().find(picker::screen_name) == nullptr, "USE THESE left the picker open");
+    require(
+        skirmish_mutators_.empty() && room_mutators().size() == 2,
+        "USE THESE under a room dialog did not set the room's list"
+    );
+    press_escape();
     frames(2);
+    std::cout << "mutator room check: USE THESE under a room dialog sets the room" << std::endl;
     require(room_open(), "USE THESE left the battle room");
     require(
         has_id("gatehouse") && has_id("gatehouse-keep"), "USE THESE did not set the room's list"

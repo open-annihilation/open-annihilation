@@ -16,7 +16,9 @@
 // menu's built-in player gives "Built-in · Hard", its level before gives
 // Medium and drops the brain field, and the Mem cell steps the built-in
 // player to Hard, Easy and Medium. Use for every computer seat and
-// Lantern Scout set both rows, and its card names full awareness. Each
+// Lantern Scout set both rows, and its card names full awareness. The brain
+// picker's USE THIS, pressed while the exit confirmation covers the room,
+// gives the first row Steady Commander and leaves the second. Each
 // size's frame is written as brain-room-host-<w>x<h>.png while Steady
 // Commander is showing, and with the menu open as
 // brain-room-menu-<w>x<h>.png.
@@ -771,6 +773,42 @@ void Runtime::check_brain_room() {
         "the card does not show the full-awareness row"
     );
     std::cout << "brain room check: the card shows full awareness\n";
+
+    // The brain picker over the room, with a dialog the room opens by itself
+    // while the picker is up: USE THIS still writes that computer's row.
+    {
+        BrainPickerRequest request;
+        request.setup = brain::Setup::multiplayer;
+        request.current.brain = "lantern-scout";
+        request.current.level = "wide";
+        request.offer_every_seat = true;
+        const oa::Player& seated = mp::slot_player(mp::multiplayer_lobby(), steady_slot);
+        open_seat_brain_picker(std::move(request), static_cast<int32_t>(seated.player_id));
+    }
+    frames(1);
+    require(oa_layer().find(brains::screen_name) != nullptr, "the brain picker did not open");
+    click_named("oa.brains.row.steady-commander");
+    require(mp::multiplayer_request_exit_confirm(), "the room took no exit confirmation");
+    frames(2);
+    require(
+        mp::multiplayer_modal_kind() == mp::ModalKind::exit_confirm && !room_open(),
+        "the exit confirmation did not cover the room"
+    );
+    click_named("oa.brains.use");
+    require(oa_layer().find(brains::screen_name) == nullptr, "USE THIS left the picker open");
+    press_escape();
+    frames(2);
+    require(room_open(), "No left the battle room");
+    const AutomationControl chosen =
+        require_named(steady_name, steady_name + " left after USE THIS");
+    const AutomationControl other =
+        require_named(second_name, second_name + " left after USE THIS");
+    require(
+        chosen.text == steady_label && other.text == lantern_label,
+        "USE THIS under a room dialog did not set its row alone (" + chosen.text + ", " +
+            other.text + ")"
+    );
+    std::cout << "brain room check: USE THIS under a room dialog sets that computer's row\n";
 }
 
 } // namespace oa::app

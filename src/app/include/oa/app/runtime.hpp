@@ -10795,23 +10795,24 @@ class Runtime final : public menu::Host,
     setup_mutators() const noexcept;
 
     /// Returns the set the setup that shows will start with: the room's list
-    /// in the host's battle room, the campaign's on NEWGAME and Any Mission,
-    /// otherwise the skirmish's.
+    /// in the battle room, a dialog over it or not, the campaign's on NEWGAME
+    /// and Any Mission, otherwise the skirmish's.
     ///
     /// @return the set, in order
     [[nodiscard]] std::vector<oa::ui::mutator_picker::Chosen> setup_chosen_mutators();
 
     /// Takes the set USE THESE handed for the setup that shows: the room
-    /// plays it in the host's battle room; otherwise the campaign or the
-    /// skirmish starts with it.
+    /// plays it in the battle room, a dialog over it or not; otherwise the
+    /// campaign or the skirmish starts with it.
     ///
     /// @param set the set, in order
     void set_setup_mutators(std::vector<oa::ui::mutator_picker::Chosen> set);
 
     /// Takes the choice USE THIS handed for one computer seat of the setup
-    /// that shows. In the battle room the seat's number is the computer's
-    /// player id, which stays its own while seats move. On NEWGAME and Any
-    /// Mission the choice is the campaign's computer player's.
+    /// that shows. In the battle room, a dialog over it or not, the seat's
+    /// number is the computer's player id, which stays its own while seats
+    /// move. On NEWGAME and Any Mission the choice is the campaign's computer
+    /// player's.
     ///
     /// @param seat the seat's number, as fill_setup_shown gave it
     /// @param choice the choice

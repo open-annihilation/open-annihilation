@@ -1752,7 +1752,7 @@ bool Runtime::fill_setup_shown(SetupShown& shown) {
 }
 
 std::vector<picker::Chosen> Runtime::setup_chosen_mutators() {
-    if (room_host_shows(*this)) {
+    if (mp::multiplayer_battle_room_open()) {
         const auto held = room_mutators();
         const std::vector<oa::data::mutators::ResolvedMutator> current(held.begin(), held.end());
         return chosen_from_resolved(current);
@@ -1761,7 +1761,9 @@ std::vector<picker::Chosen> Runtime::setup_chosen_mutators() {
 }
 
 void Runtime::set_setup_mutators(std::vector<picker::Chosen> set) {
-    if (room_host_shows(*this)) {
+    // A dialog that opens over the room while the picker is up, such as the
+    // time-out box, leaves the set the room's.
+    if (mp::multiplayer_battle_room_open()) {
         apply_room_mutators(std::move(set));
         return;
     }
