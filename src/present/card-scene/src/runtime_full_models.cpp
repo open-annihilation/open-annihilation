@@ -280,6 +280,7 @@ struct Corner {
 // (Polygon::order_traits).
 constexpr uint8_t order_second_layer = 0x1; ///< of the picture drawn over the first
 constexpr uint8_t order_yields = 0x2;       ///< loses to an earlier one of its height
+constexpr uint8_t order_of_pack = 0x4;      ///< a face of a pack's model (Polygon::own_coordinates)
 
 /// What a polygon's colours are turned to once they are shaded.
 enum class Recolour : uint8_t {
@@ -316,7 +317,7 @@ struct Polygon {
     /// The texel its texture leaves out, or every_texel for none.
     int16_t texel_key{every_texel};
     uint8_t colour_set{};   ///< the set its texture and its colours are read in
-    uint8_t order_traits{}; ///< order_second_layer and order_yields
+    uint8_t order_traits{}; ///< order_second_layer, order_yields and order_of_pack
     Recolour recolour{};
     uint8_t solid{};       ///< Recolour::solid's index
     uint8_t flat_colour{}; ///< the index its corners' colours are, where they share one
@@ -353,9 +354,12 @@ struct Polygon {
     uint32_t piece_count{};
     /// Where it lies under nearer polygons drawn before it, which it leaves
     /// out (cut_under_nearer): hole_count of the unit's holes from
-    /// first_hole.
+    /// first_hole. The last row_holes of them lie under one of a pack's
+    /// faces as it is one itself, so that where both are drawn as rows each
+    /// pixel is left out by the rows alone (mark_nearer_rows).
     uint32_t first_hole{};
     uint32_t hole_count{};
+    uint32_t row_holes{};
 };
 
 /// Recover physical height over a projected face for waterline clipping.
@@ -734,6 +738,25 @@ struct PlaneCut {
     uint32_t point_count{};
 };
 
+/// A part of a polygon that lies under one drawn before it
+/// (find_plane_cuts). Between two of a pack's faces that overlap too little to
+/// cut, one of no points names the nearer face alone, whose rows still decide
+/// single pixels (mark_nearer_rows).
+struct NearerCut {
+    PlaneCut part{};
+    uint32_t nearer{};  ///< the place of the one over it in the drawing order
+    bool shows_equal{}; ///< the one over it shows where their depths are the same
+};
+
+/// A part of the frame a polygon leaves out under a nearer one
+/// (cut_under_nearer), with the nearer one's corners.
+struct Hole {
+    PlaneCut part{};
+    uint32_t first_corner{};
+    uint16_t corner_count{};
+    bool shows_equal{}; ///< as NearerCut::shows_equal
+};
+
 /// A hole placed on the surface (leave_out_holes): edge_count of the lines
 /// along its edges from first_edge, and the box round it, in pixels of the
 /// target.
@@ -782,7 +805,7 @@ struct PlaneOrderScratch {
     std::vector<double> levels;
     /// The parts found to cut, each with the place of the polygon it cuts,
     /// and their points.
-    std::vector<std::pair<uint32_t, PlaneCut>> found_cuts;
+    std::vector<std::pair<uint32_t, NearerCut>> found_cuts;
     std::vector<PlanePoint> found_points;
 };
 
@@ -794,14 +817,14 @@ struct KeptPlaneOrder {
     /// their points placed from the first corner of the processor's first
     /// polygon.
     std::vector<uint32_t> first_cut;
-    std::vector<PlaneCut> cuts;
+    std::vector<NearerCut> cuts;
     std::vector<PlanePoint> cut_points;
 
     /// Returns the capacity held by the result's buffers.
     /// @return allocated bytes, excluding the vector objects
     [[nodiscard]] size_t bytes() const noexcept {
         return (order.capacity() + first_cut.capacity()) * sizeof(uint32_t) +
-               cuts.capacity() * sizeof(PlaneCut) + cut_points.capacity() * sizeof(PlanePoint);
+               cuts.capacity() * sizeof(NearerCut) + cut_points.capacity() * sizeof(PlanePoint);
     }
 };
 
@@ -818,7 +841,7 @@ struct ClearedRegions {
 /// frame pixel their points are placed from.
 struct PlaneCuts {
     std::span<const uint32_t> first_cut;
-    std::span<const PlaneCut> cuts;
+    std::span<const NearerCut> cuts;
     std::span<const PlanePoint> points;
     PlanePoint origin{};
 };
@@ -1121,6 +1144,11 @@ shown_margin(const PolygonExtent& earlier, const PolygonExtent& later, int32_t s
 /// Tells whether a polygon is of the picture drawn over the first.
 [[nodiscard]] constexpr bool in_second_layer(const Polygon& polygon) noexcept {
     return (polygon.order_traits & order_second_layer) != 0;
+}
+
+/// Tells whether a polygon is a face of a pack's model.
+[[nodiscard]] constexpr bool of_pack(const Polygon& polygon) noexcept {
+    return (polygon.order_traits & order_of_pack) != 0;
 }
 
 /// Moves the polygons of a unit's second picture after the first's, each
@@ -1433,6 +1461,8 @@ void find_plane_cuts(
         // Where the polygon drawn first shows: below the margin when it is
         // the earlier, at or above it when it is the later.
         const double first_side = first == later ? 1.0 : -1.0;
+        const bool first_shows_equal = (first == later) == (step == 0);
+        const size_t cuts_before = found.size();
         depth_faces(corners_of(earlier), origin, scratch.earlier_faces, scratch.earlier_points);
         depth_faces(corners_of(later), origin, scratch.later_faces, scratch.later_points);
         for (const DepthFace& earlier_face : scratch.earlier_faces) {
@@ -1494,13 +1524,23 @@ void find_plane_cuts(
                     continue;
                 found.emplace_back(
                     places[second],
-                    PlaneCut{
-                        static_cast<uint32_t>(points.size()), static_cast<uint32_t>(clipped.size())
+                    NearerCut{
+                        {static_cast<uint32_t>(points.size()),
+                         static_cast<uint32_t>(clipped.size())},
+                        places[first],
+                        first_shows_equal
                     }
                 );
                 points.insert(points.end(), clipped.begin(), clipped.end());
             }
         }
+        if (found.size() == cuts_before && of_pack(polygons[first]) && of_pack(polygons[second]))
+            found.emplace_back(
+                places[second],
+                NearerCut{
+                    {static_cast<uint32_t>(points.size()), 0}, places[first], first_shows_equal
+                }
+            );
     }
     // The cuts by the place of the polygon they cut, in the order found.
     std::stable_sort(found.begin(), found.end(), [](const auto& a, const auto& b) {
@@ -1511,10 +1551,15 @@ void find_plane_cuts(
     entry.cut_points.clear();
     for (const auto& [place, cut] : found) {
         ++entry.first_cut[place + 1];
-        entry.cuts.push_back({static_cast<uint32_t>(entry.cut_points.size()), cut.point_count});
-        const auto from = points.begin() + static_cast<std::ptrdiff_t>(cut.first_point);
+        const PlaneCut& part = cut.part;
+        entry.cuts.push_back(
+            {{static_cast<uint32_t>(entry.cut_points.size()), part.point_count},
+             cut.nearer,
+             cut.shows_equal}
+        );
+        const auto from = points.begin() + static_cast<std::ptrdiff_t>(part.first_point);
         entry.cut_points.insert(
-            entry.cut_points.end(), from, from + static_cast<std::ptrdiff_t>(cut.point_count)
+            entry.cut_points.end(), from, from + static_cast<std::ptrdiff_t>(part.point_count)
         );
     }
     for (uint32_t place = 0; place < count; ++place)
@@ -1718,6 +1763,10 @@ struct ModelEmissionBuffers {
     std::vector<float> light; ///< a body's multipliers, a vertex each (append_body)
     std::vector<card::Index> wet_indices;
     std::vector<oa::present::drawing::PolygonSpanRow> texture_rows;
+    /// A nearer face's rows, and the pixels of the face being drawn it shows
+    /// over, 1 each (mark_nearer_rows).
+    std::vector<oa::present::drawing::PolygonSpanRow> nearer_rows;
+    std::vector<uint8_t> nearer_shows;
     std::vector<card::Vertex> strip_vertices;
     std::vector<float> strip_shades;
     std::vector<card::Index> strip_indices;
@@ -1753,6 +1802,8 @@ struct ModelEmissionBuffers {
         light.clear();
         wet_indices.clear();
         texture_rows.clear();
+        nearer_rows.clear();
+        nearer_shows.clear();
         strip_vertices.clear();
         strip_shades.clear();
         strip_indices.clear();
@@ -1778,7 +1829,9 @@ struct ModelEmissionBuffers {
                 hole_vertices.capacity() + hole_points.capacity() + hole_next_points.capacity() +
                 hole_rest.capacity() + hole_inner.capacity() + band_corners.capacity()) *
                    sizeof(card::Vertex) +
-               texture_rows.capacity() * sizeof(oa::present::drawing::PolygonSpanRow) +
+               (texture_rows.capacity() + nearer_rows.capacity()) *
+                   sizeof(oa::present::drawing::PolygonSpanRow) +
+               nearer_shows.capacity() +
                (indices.capacity() + wet_indices.capacity() + strip_indices.capacity() +
                 hole_indices.capacity() + shaded_indices.capacity()) *
                    sizeof(card::Index) +
@@ -1826,7 +1879,7 @@ struct ModelDrawScratch {
     std::vector<PlanePoint> clear_points;
     /// The parts of the frame the unit's polygons leave out under nearer
     /// polygons (cut_under_nearer), their points in frame pixels at zoom 1.
-    std::vector<PlaneCut> holes;
+    std::vector<Hole> holes;
     std::vector<PlanePoint> hole_points;
     std::vector<OutlineRun> outline_runs;
     /// The primitives a nanoframe's outline is found from: their corners,
@@ -1850,7 +1903,7 @@ struct GatheredPolygons {
     std::vector<Polygon> polygons;
     std::vector<CutPiece> cut_pieces;
     std::vector<CutPoint> cut_points;
-    std::vector<PlaneCut> holes;
+    std::vector<Hole> holes;
     std::vector<PlanePoint> hole_points;
     std::vector<OutlineRun> outline_runs;
 
@@ -2715,6 +2768,9 @@ class Emitter {
     );
     void emit_texture_rows(
         const Canvas& surface, const Polygon& polygon, const PlacedFrame& placed, bool banded
+    );
+    void mark_nearer_rows(
+        const Polygon& polygon, int32_t top, const oa::present::drawing::PolygonBounds& bounds
     );
     void keep_in_pieces(const Canvas& surface, const Polygon& polygon);
     [[nodiscard]] card::Vertex body_vertex(
@@ -3974,6 +4030,8 @@ void Emitter::add_piece_polygons(
         polygon.texture = texture;
         polygon.colours = own_colours;
         polygon.own_coordinates = !own_corners.empty();
+        if (polygon.own_coordinates)
+            polygon.order_traits |= order_of_pack;
         // A pack's own colours are in no table: its rows are multipliers.
         polygon.indexed_shading = textured && shade_table != nullptr && own_colours == nullptr;
         polygon.texel_key = texel_key;
@@ -4354,7 +4412,8 @@ void Emitter::keep_pieces(Polygon& polygon, std::span<const std::vector<CutPoint
 /// Gives a depth-plane unit's polygons, in drawing order, the holes they
 /// leave out where the plane shows polygons drawn before them
 /// (find_plane_cuts), so that those show through there; the holes are cut
-/// out of the triangles each polygon is drawn as (leave_out_holes).
+/// out of the triangles each polygon is drawn as (leave_out_holes), or its
+/// pixels where it and the nearer one are drawn as rows (mark_nearer_rows).
 ///
 /// @param cuts the polygons' cuts, as order_as_depth_plane gave them
 void Emitter::cut_under_nearer(const PlaneCuts& cuts) {
@@ -4365,12 +4424,24 @@ void Emitter::cut_under_nearer(const PlaneCuts& cuts) {
         Polygon& polygon = polygons[i];
         polygon.first_hole = static_cast<uint32_t>(s_.holes.size());
         polygon.hole_count = cuts.first_cut[i + 1] - cuts.first_cut[i];
-        for (uint32_t c = cuts.first_cut[i]; c < cuts.first_cut[i + 1]; ++c) {
-            const PlaneCut& cut = cuts.cuts[c];
-            s_.holes.push_back({static_cast<uint32_t>(s_.hole_points.size()), cut.point_count});
-            for (const PlanePoint& point : cuts.points.subspan(cut.first_point, cut.point_count))
-                s_.hole_points.push_back({point.x + cuts.origin.x, point.y + cuts.origin.y});
-        }
+        polygon.row_holes = 0;
+        for (const bool by_rows : {false, true})
+            for (uint32_t c = cuts.first_cut[i]; c < cuts.first_cut[i + 1]; ++c) {
+                const NearerCut& cut = cuts.cuts[c];
+                const Polygon& nearer = polygons[cut.nearer];
+                if ((of_pack(polygon) && of_pack(nearer)) != by_rows)
+                    continue;
+                polygon.row_holes += by_rows ? 1U : 0U;
+                s_.holes.push_back(
+                    {{static_cast<uint32_t>(s_.hole_points.size()), cut.part.point_count},
+                     nearer.first_corner,
+                     nearer.corner_count,
+                     cut.shows_equal}
+                );
+                for (const PlanePoint& point :
+                     cuts.points.subspan(cut.part.first_point, cut.part.point_count))
+                    s_.hole_points.push_back({point.x + cuts.origin.x, point.y + cuts.origin.y});
+            }
     }
 }
 
@@ -4420,7 +4491,7 @@ void Emitter::cut_under_clearing(size_t first_polygon, size_t end_polygon) {
             std::vector<std::vector<CutPoint>>& clears = s_.cut_clears;
             pieces_of(over, clears);
             for (uint32_t h = over.first_hole; h < over.first_hole + over.hole_count; ++h) {
-                const PlaneCut& hole = s_.holes[h];
+                const PlaneCut& hole = s_.holes[h].part;
                 cut_away(
                     clears,
                     std::span<const PlanePoint>(s_.hole_points)
@@ -4937,7 +5008,9 @@ void Emitter::leave_out_holes(const Canvas& surface, const Polygon& polygon) {
     edges.clear();
     boxes.clear();
     for (uint32_t h = polygon.first_hole; h < polygon.first_hole + polygon.hole_count; ++h) {
-        const PlaneCut& hole = s_.holes[h];
+        const PlaneCut& hole = s_.holes[h].part;
+        if (hole.point_count == 0)
+            continue;
         HoleBox box{static_cast<uint32_t>(edges.size()), 0};
         const auto placed = [&](uint32_t k) {
             PlanePoint point = s_.hole_points[hole.first_point + k % hole.point_count];
@@ -5628,8 +5701,9 @@ void Emitter::emit_polygon(const Canvas& surface, const Polygon& polygon) {
 /// at zoom 1 (drawing::scan_polygon), each a rectangle whose texels step from
 /// its first pixel to its last as that walk steps them. A face of a pack's
 /// model has places of its own on its picture and is walked as the mesh
-/// raster walks it (model_pipeline::draw_mesh). A polygon cut into pieces
-/// keeps the parts of its rows inside them.
+/// raster walks it (model_pipeline::draw_mesh), and is left out pixel by
+/// pixel where a nearer one's rows show over it (mark_nearer_rows). A polygon
+/// cut into pieces keeps the parts of its rows inside them.
 ///
 /// @param surface the canvas the polygon is drawn on
 /// @param polygon the polygon, shaded as a whole
@@ -5691,6 +5765,9 @@ void Emitter::emit_texture_rows(
             return Texel{inside(corner.u, placed.rect.width), inside(corner.v, placed.rect.height)};
         }
     );
+    const bool holed = polygon.row_holes != 0;
+    if (holed)
+        mark_nearer_rows(polygon, top, bounds);
     const float shade = front.shade;
     const card::Colour colour = [&] {
         card::Colour made = corner_colour(front.colour, shade);
@@ -5710,50 +5787,143 @@ void Emitter::emit_texture_rows(
         if (width <= 0)
             continue;
         const auto step = stepped(width);
-        // The texel coordinate of the rectangle's two ends, half a pixel out
-        // from its first and its last pixel's.
-        const auto ends = [&](int32_t from, int32_t to, int32_t origin) {
-            const auto shown = [own](int64_t place) {
-                const double texels = static_cast<double>(place) / texel_steps;
-                // A place on a texel's edge shows that texel on a pack's
-                // face, and the texel before it on a stretched one.
-                return own ? texels + first_texel_margin
-                           : std::max(texels - texel_tie_margin, first_texel_margin);
+        // Lays the row's pixels from one place on it up to another.
+        const auto lay = [&](int32_t begin, int32_t end) {
+            // The texel coordinate of the rectangle's two ends, half a pixel
+            // out from its first and its last pixel's.
+            const auto ends = [&](int32_t from, int32_t to, int32_t origin) {
+                const auto shown = [&](int32_t pixel) {
+                    const int64_t place = from + int64_t{step(to - from)} * pixel;
+                    const double texels = static_cast<double>(place) / texel_steps;
+                    // A place on a texel's edge shows that texel on a pack's
+                    // face, and the texel before it on a stretched one.
+                    return own ? texels + first_texel_margin
+                               : std::max(texels - texel_tie_margin, first_texel_margin);
+                };
+                const double first = shown(begin);
+                const double last = shown(end - 1);
+                const int32_t steps = end - begin - 1;
+                const double half = steps > 0 ? (last - first) / (2.0 * steps) : 0.0;
+                return std::pair{
+                    static_cast<float>((origin + first - half) / page),
+                    static_cast<float>((origin + last + half) / page)
+                };
             };
-            const double first = shown(from);
-            const double last = shown(from + int64_t{step(to - from)} * (width - 1));
-            const double half = width > 1 ? (last - first) / (2.0 * (width - 1)) : 0.0;
-            return std::pair{
-                static_cast<float>((origin + first - half) / page),
-                static_cast<float>((origin + last + half) / page)
-            };
+            const auto [left_u, right_u] = ends(row.left_u, row.right_u, placed.rect.x);
+            const auto [left_v, right_v] = ends(row.left_v, row.right_v, placed.rect.y);
+            const float y = place_y(surface.origin_y, top + static_cast<double>(at));
+            const float left = place_x(surface.origin_x, row.left + begin);
+            const float right = place_x(surface.origin_x, row.left + end);
+            const auto base = static_cast<card::Index>(vertices_.size());
+            vertices_.push_back({left, y, colour, left_u, left_v});
+            vertices_.push_back({right, y, colour, right_u, right_v});
+            vertices_.push_back({right, y + 1.0F, colour, right_u, right_v});
+            vertices_.push_back({left, y + 1.0F, colour, left_u, left_v});
+            vertex_shades_.insert(vertex_shades_.end(), quad_corner_count, shade);
+            for (const card::Index corner : {0U, 1U, 2U, 0U, 2U, 3U})
+                indices_.push_back(base + corner);
         };
-        const auto [left_u, right_u] = ends(row.left_u, row.right_u, placed.rect.x);
-        const auto [left_v, right_v] = ends(row.left_v, row.right_v, placed.rect.y);
-        const float y = place_y(surface.origin_y, top + static_cast<double>(at));
-        const float left = place_x(surface.origin_x, row.left);
-        const float right = place_x(surface.origin_x, row.right);
-        const auto base = static_cast<card::Index>(vertices_.size());
-        vertices_.push_back({left, y, colour, left_u, left_v});
-        vertices_.push_back({right, y, colour, right_u, right_v});
-        vertices_.push_back({right, y + 1.0F, colour, right_u, right_v});
-        vertices_.push_back({left, y + 1.0F, colour, left_u, left_v});
-        vertex_shades_.insert(vertex_shades_.end(), quad_corner_count, shade);
-        for (const card::Index corner : {0U, 1U, 2U, 0U, 2U, 3U})
-            indices_.push_back(base + corner);
+        if (!holed) {
+            lay(0, width);
+            continue;
+        }
+        // The runs of the row's pixels no nearer face shows over.
+        const auto stride = static_cast<size_t>(bounds.max_x - bounds.min_x);
+        const uint8_t* const covered = impl_.emission.nearer_shows.data() + at * stride +
+                                       static_cast<size_t>(row.left - bounds.min_x);
+        for (int32_t begin = 0; begin < width;) {
+            const int32_t end =
+                static_cast<int32_t>(std::find(covered + begin, covered + width, 1) - covered);
+            if (end > begin)
+                lay(begin, end);
+            begin = static_cast<int32_t>(std::find(covered + end, covered + width, 0) - covered);
+        }
     }
     if (polygon.cut)
         keep_in_pieces(surface, polygon);
     if (indices_.empty())
         return;
+    // The holes that the rows leave out already are not cut again.
+    Polygon left = polygon;
+    left.hole_count -= left.row_holes;
     if (banded)
-        append_row_bands(surface, polygon, false);
+        append_row_bands(surface, left, false);
     else
-        append_body(surface, polygon, placed.page);
+        append_body(surface, left, placed.page);
     ++counts_.polygons;
     ++counts_.strip_quads;
     if (polygon.underwater && !banded)
         lift_under_water(surface, impl_.colours_of(polygon.colour_set).gamma);
+}
+
+/// Marks the pixels of a pack's face, drawn as the rows texture_rows holds,
+/// where a nearer face of the pack shows over it: where that one's own rows
+/// lie and its depth is the one the mesh raster keeps
+/// (model_pipeline::draw_mesh). The holes' edges would leave a pixel beside a
+/// nearer face's row to neither face, or give the pixel at a row's end to the
+/// farther one.
+///
+/// @param polygon the face, with its row holes
+/// @param top the frame's row the first of its rows lies on
+/// @param bounds the box round its corners, a row of nearer_shows its width
+void Emitter::mark_nearer_rows(
+    const Polygon& polygon, int32_t top, const oa::present::drawing::PolygonBounds& bounds
+) {
+    namespace drawing = oa::present::drawing;
+    const std::span<const drawing::PolygonSpanRow> rows(impl_.emission.texture_rows);
+    const auto stride = static_cast<size_t>(bounds.max_x - bounds.min_x);
+    auto& shows = impl_.emission.nearer_shows;
+    shows.assign(rows.size() * stride, 0);
+    const int32_t bottom = top + static_cast<int32_t>(rows.size());
+    // The depth of a row's pixels, stepped as the mesh raster steps it.
+    const auto depth_along = [](const drawing::PolygonSpanRow& row) {
+        const int32_t step =
+            drawing::divide_steps(row.right - row.left)(row.right_depth - row.left_depth);
+        return [&row, step](int32_t x) {
+            return static_cast<uint8_t>((row.left_depth + step * (x - row.left)) >> 16);
+        };
+    };
+    const auto holes = std::span<const Hole>(s_.holes)
+                           .subspan(polygon.first_hole, polygon.hole_count)
+                           .last(polygon.row_holes);
+    const Hole* before = nullptr;
+    for (const Hole& hole : holes) {
+        // The parts one nearer face cuts follow one another.
+        if (before != nullptr && before->first_corner == hole.first_corner)
+            continue;
+        before = &hole;
+        const Corner* const corners = s_.corners.data() + hole.first_corner;
+        const auto count = static_cast<int32_t>(hole.corner_count);
+        const auto extent = drawing::polygon_bounds(
+            corners, count, {corners->x, corners->x, corners->y, corners->y}
+        );
+        const int32_t first = std::max(top, extent.min_y);
+        const int32_t end = std::min(bottom, extent.max_y);
+        if (first >= end)
+            continue;
+        auto& nearer_rows = impl_.emission.nearer_rows;
+        nearer_rows.assign(static_cast<size_t>(end - first), {});
+        drawing::scan_polygon(
+            std::span(nearer_rows), corners, count, extent, first, end, drawing::divide_steps
+        );
+        for (int32_t y = first; y < end; ++y) {
+            const drawing::PolygonSpanRow& nearer = nearer_rows[static_cast<size_t>(y - first)];
+            const drawing::PolygonSpanRow& row = rows[static_cast<size_t>(y - top)];
+            const int32_t from = std::max(nearer.left, row.left);
+            const int32_t to = std::min(nearer.right, row.right);
+            if (from >= to)
+                continue;
+            const auto nearer_depth = depth_along(nearer);
+            const auto depth = depth_along(row);
+            uint8_t* const shown = shows.data() + static_cast<size_t>(y - top) * stride;
+            for (int32_t x = from; x < to; ++x) {
+                const uint8_t over = nearer_depth(x);
+                const uint8_t under = depth(x);
+                if (over > under || (over == under && hole.shows_equal))
+                    shown[x - bounds.min_x] = 1;
+            }
+        }
+    }
 }
 
 /// Keeps of the triangles vertices_ and indices_ hold the parts inside the

@@ -781,6 +781,51 @@ void test_pack_light() {
     OA_CHECK(shows(30, 10, under_water(lit(gold, multiplier))));
 }
 
+/// Draws a pack's model on the card, in a game whose own renderer samples a
+/// pixel at its corner, and compares every pixel with the software raster's.
+///
+/// @param fixture the canvas, whose rules sample at the corner
+/// @param layers the model
+/// @param width how far right of the model's position to compare
+/// @param height how far below it
+/// @return how many pixels the software raster covers
+int compare_with_software(Fixture& fixture, const Layers& layers, int32_t width, int32_t height) {
+    fixture.stand(layers);
+    std::vector<uint8_t> shown(static_cast<std::size_t>(width * height), clear_index);
+    std::vector<uint8_t> depth(shown.size());
+    oa::present::model_pipeline::MeshLook look;
+    look.policy = &fixture.rules.profile.model;
+    oa::present::model_pipeline::draw_mesh(
+        {shown.data(), depth.data(), width, height},
+        layers.model,
+        fixture.frame.mesh_pieces,
+        {},
+        look,
+        [](void*, const scene::FixedPoint& point) {
+            return oa::present::drawing::DepthVertex{
+                point.x / fixed_one, (-point.z - point.y / 2) / fixed_one, point.y / fixed_one
+            };
+        },
+        nullptr
+    );
+    // As the game asks of a renderer that would keep whole pixels alone.
+    auto read = fixture.inputs(fixture.frame, fixture.rules.profile);
+    read.sprites.view.keeps_fractions = true;
+    fixture.SceneCard::draw(read, ground);
+    int covered = 0;
+    for (int32_t y = 0; y < height; ++y)
+        for (int32_t x = 0; x < width; ++x) {
+            const uint8_t index = shown[static_cast<std::size_t>(y * width + x)];
+            if (index == clear_index) {
+                OA_CHECK(fixture.at(x, y) == ground);
+                continue;
+            }
+            ++covered;
+            OA_CHECK(fixture.shows(x, y, index));
+        }
+    return covered;
+}
+
 /// In a game whose own renderer samples a pixel at its corner, a pack's face
 /// shows at every pixel the texel the software raster shows there: a level
 /// plate, one cut slantwise, one of three corners, each turned another way on
@@ -825,43 +870,52 @@ void test_pack_texels() {
 
     Fixture fixture;
     fixture.rules.profile.model.sampled_at_corner = true;
-    fixture.stand(layers);
-    constexpr int32_t width = 88;
-    constexpr int32_t height = 32;
-    std::vector<uint8_t> shown(std::size_t{width} * height, clear_index);
-    std::vector<uint8_t> depth(shown.size());
-    oa::present::model_pipeline::MeshLook look;
-    look.policy = &fixture.rules.profile.model;
-    oa::present::model_pipeline::draw_mesh(
-        {shown.data(), depth.data(), width, height},
-        layers.model,
-        fixture.frame.mesh_pieces,
-        {},
-        look,
-        [](void*, const scene::FixedPoint& point) {
-            return oa::present::drawing::DepthVertex{
-                point.x / fixed_one, (-point.z - point.y / 2) / fixed_one, point.y / fixed_one
-            };
-        },
-        nullptr
-    );
-    // As the game asks of a renderer that would keep whole pixels alone.
-    auto read = fixture.inputs(fixture.frame, fixture.rules.profile);
-    read.sprites.view.keeps_fractions = true;
-    fixture.SceneCard::draw(read, ground);
-    int covered = 0;
-    for (int32_t y = 0; y < height; ++y)
-        for (int32_t x = 0; x < width; ++x) {
-            const uint8_t index = shown[static_cast<std::size_t>(y * width + x)];
-            if (index == clear_index) {
-                OA_CHECK(fixture.at(x, y) == ground);
-                continue;
-            }
-            ++covered;
-            OA_CHECK(fixture.shows(x, y, index));
-        }
+    const int covered = compare_with_software(fixture, layers, 88, 32);
     // The level plate alone covers 19 by 17 pixels.
     OA_CHECK(covered > 19 * 17 * 2);
+}
+
+/// Where a pack's faces pass through one another, every pixel shows the face
+/// the software raster shows there, and none the ground between two of them:
+/// two faces with slantwise edges, three, and one that shows at a pixel alone.
+void test_pack_overlaps() {
+    const std::array<uint8_t, 3> colours{body, part, third};
+    std::array<std::array<uint8_t, 64>, 3> indices{};
+    std::array<scene::FacePicture, 3> indexed{};
+    for (std::size_t at = 0; at < colours.size(); ++at) {
+        indices[at].fill(colours[at]);
+        indexed[at] = {indices[at].data(), 8, 8};
+    }
+    const PackPicture first(colours[0]);
+    const PackPicture second(colours[1]);
+    const PackPicture last(colours[2]);
+    // Edges that cross whole pixels at some of their rows alone. Even
+    // heights place every corner on a whole pixel, and none is 0, the height
+    // an empty plane holds, which such a face yields to.
+    Plate rising{2, 24, 26, 30, 2, 0, 22};
+    rising.top_right = {18, 0};
+    Plate falling{0, 21, 30, 27, 22, 0, 2};
+    falling.top_right = {27, 3};
+    Plate level{4, 31, 29, 33, 12, 0};
+    level.top_right = {13, 4};
+    Fixture fixture;
+    fixture.rules.profile.model.sampled_at_corner = true;
+    const auto matches = [&](const std::vector<Plate>& plates) {
+        Layers layers(plates, {});
+        for (std::size_t at = 0; at < plates.size(); ++at)
+            layers.faces[0][at].indexed = &indexed[at];
+        return compare_with_software(fixture, layers, 40, 40);
+    };
+    OA_CHECK(matches({first.over(rising), second.over(falling)}) > 400);
+    OA_CHECK(matches({first.over(falling), second.over(rising)}) > 400);
+    OA_CHECK(matches({first.over(rising), second.over(level), last.over(falling)}) > 400);
+    OA_CHECK(matches({first.over(falling), second.over(rising), last.over(level)}) > 400);
+    // A corner that rises through a plate by a fifth of a pixel's area shows
+    // the one pixel it holds.
+    Plate corner = second.over({10, 10, 15, 12, 12, 0, 2});
+    corner.triangle = true;
+    corner.corners = corner.corners.first(3);
+    OA_CHECK(matches({first.over({4, 4, 24, 24, 10, 0}), corner}) == 20 * 20);
 }
 
 /// A stone or ice cover replaces every face's own look.
@@ -960,6 +1014,7 @@ int main() {
     test_pack_levels();
     test_pack_light();
     test_pack_texels();
+    test_pack_overlaps();
     test_cover();
     test_shadow();
     return oa::test::check_exit_status();
