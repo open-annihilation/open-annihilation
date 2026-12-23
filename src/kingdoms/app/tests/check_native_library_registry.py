@@ -18,9 +18,17 @@ the pack is offered again.
 The registry also lists a mutator and a brain. GET installs both, a battle
 room offers them, and the match plays them. No run names a user folder, so
 Kingdoms' saves are in another folder than its packages.
+
+GET installs a mod too, and Settings offers it beside one the player placed in
+Kingdoms' own Mods folder. The map pack the registry lists is for Kingdoms,
+which cannot play it, so no run names it and the Maps tab says why.
+
+The three parts, the graphics pack, the battle room and the mod, run at once,
+each with a player and a registry of its own.
 """
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import sys
 import tempfile
@@ -44,10 +52,28 @@ UPDATE = "library.action.update"
 UNINSTALL = "library.action.uninstall"
 MUTATOR, BRAIN = "keep-range", "ridge-walker"
 MUTATOR_TITLE, MUTATOR_RANGE = MUTATORS[MUTATOR]
+MOD, MOD_NAME = "keep-rules", "Keep Rules"
+OWN_MOD, OWN_NAME = "own-rules", "Own Rules"
+MOD_ROW = "settings.mods.profile"
+OWN_ROW, GOT_ROW = f"{MOD_ROW}.{OWN_MOD}", f"{MOD_ROW}.{MOD}"
+# The wheel over Settings' list of sections, turned past its end.
+LAST_SECTIONS = [{"kind": "pointer_move", "x": 150, "y": 240}] + [{"kind": "wheel", "dx": 0, "dy": -1}] * 40
+MAPS, MAPS_NAME = "ridge-isles", "Ridge Isles"
+NO_MAPS = "Dialog line Map packs cannot be played in Kingdoms yet."
+PROFILE = """oamod: 1
+id: {id}
+name: {name}
+version: "1.0"
+description: A mod that changes nothing.
+requires: {{base: tak-30bb, catalogue: 1}}
+supportedGames: [kingdoms]
+author: {{name: The Open Annihilation Authors}}
+packaging: {{revision: 1, date: 2026-11-01, packager: Open Annihilation}}
+"""
 
 
 class Shelf:
-    """One player, whose Library and Settings the check works."""
+    """One player, whose Library and Settings one part of the check works."""
 
     def __init__(self, game, folder, keep):
         self.player = Player(game, folder, keep, "library registry")
@@ -75,6 +101,9 @@ class Shelf:
         for word in OTHER:
             if word in shown.report:
                 shown.fail(f"the other game's pack is named: {word}")
+        for word in (MAPS, MAPS_NAME):
+            if word in shown.report:
+                shown.fail(f"the map pack is named: {word}")
         shown.last = shown.report.rsplit("Dialog oa_", 1)[-1]
         return shown
 
@@ -104,13 +133,46 @@ def room_packages(folder):
     levels = [{"id": "patrol", "name": "Patrol", "difficulty": "easy"},
               {"id": "second", "name": "Second", "difficulty": "hard"}]
     listed = {"supportedGames": ["kingdoms"], "works_with": ["*"]}
+    write_mod(folder / "Mods", MOD, MOD_NAME)
     return (
+        (folder / "Mods" / MOD, "oamod", MOD_NAME, {"supportedGames": ["kingdoms"], "revision": 1,
+                                                 "requires": {"base": "tak-30bb"}}),
         (folder / "Mutators" / MUTATOR, "oamut", MUTATOR_TITLE, {**listed, "layers": ["units"]}),
         (folder / "Brains" / BRAIN, "oabrain", "Ridge Walker", {**listed, "levels": levels}),
     )
 
 
-def check_room(shelf):
+def map_entry():
+    """The catalogue's entry for a map pack. Nothing asks for its file, so there is none."""
+    digest = "ab" * 32
+    return {"kind": "oamap", "id": MAPS, "name": MAPS_NAME, "version": "1.0", "release": 1, "size": 1,
+            "sha256": digest, "file": f"/v1/p/{digest}.oamap", "supportedGames": ["kingdoms"],
+            "maps": [{"map": f"isle@{MAPS}", "name": "Isle", "players": 2, "size": "4x4"}]}
+
+
+def write_mod(folder, mod, name):
+    """Writes a mod's folder, as the Library or the player leaves it."""
+    (folder / mod).mkdir(parents=True)
+    (folder / mod / "oamod.yaml").write_text(PROFILE.format(id=mod, name=name), encoding="utf-8")
+
+
+def check_mods(shelf, _):
+    """Gets the mod and finds it in Settings, beside the player's own; then reads the empty Maps tab."""
+    write_mod(shelf.user / "Kingdoms" / "Mods", OWN_MOD, OWN_NAME)
+    before = shelf.walk("mods before", GEAR, LAST_SECTIONS, "settings.nav.mods", MOD_ROW)
+    require(before, offers(before, OWN_ROW) and not offers(before, GOT_ROW),
+            "Settings does not offer the player's own mod alone")
+    got = shelf.walk("got the mod", BOOKS, REFRESH, "library.tab.mods",
+                     f"library.row.{packs.REGISTRY}.{MOD}", GET)
+    require(got, (shelf.user / "Mods" / MOD).is_dir(), f"GET did not install {MOD}")
+    after = shelf.walk("mods after", GEAR, LAST_SECTIONS, "settings.nav.mods", MOD_ROW)
+    require(after, offers(after, OWN_ROW) and offers(after, GOT_ROW),
+            "Settings does not offer both mods")
+    maps = shelf.walk("maps", BOOKS, REFRESH, "library.tab.maps")
+    require(maps, NO_MAPS in maps.last, "the Maps tab does not say why it is empty")
+
+
+def check_room(shelf, _):
     """Gets the mutator and the brain, then chooses and plays both in a battle room."""
     for kind, package in (("mutators", MUTATOR), ("brains", BRAIN)):
         got = shelf.walk(f"got {package}", BOOKS, REFRESH, f"library.tab.{kind}",
@@ -127,46 +189,52 @@ def check_room(shelf):
             f"the match played {found}, not {MUTATOR}")
 
 
-def check(game, tool, folder, keep):
-    """Takes one player through the packages' life."""
-    work = Path(folder) / "registry"
-    work.mkdir()
-    shelf = Shelf(game, Path(folder) / "player", keep)
-    registry = packs.PackRegistry(tool, work, room_packages(Path(folder) / "source"))
-    try:
-        registry.add_to(shelf.user)
-        found = shelf.library("found")
-        require(found, offers(found, LISTED), f"{NAME} is not listed under Graphics")
-        require(found, "Dialog value library.tab.graphics Graphics (1)" in found.last,
-                "Graphics does not count one pack")
+def check_packs(shelf, registry):
+    """Takes one player through the graphics pack's life."""
+    found = shelf.library("found")
+    require(found, offers(found, LISTED), f"{NAME} is not listed under Graphics")
+    require(found, "Dialog value library.tab.graphics Graphics (1)" in found.last,
+            "Graphics does not count one pack")
 
-        got = shelf.library("got", LISTED, GET)
-        require(got, packs.installed_version(shelf.user, "kingdoms") == "1.1",
-                "GET did not install release 1")
-        require(got, offers(got, UNINSTALL) and not offers(got, GET),
-                "the pack is not shown as installed")
+    got = shelf.library("got", LISTED, GET)
+    require(got, packs.installed_version(shelf.user, "kingdoms") == "1.1",
+            "GET did not install release 1")
+    require(got, offers(got, UNINSTALL) and not offers(got, GET),
+            "the pack is not shown as installed")
 
-        on = shelf.settings("on")
-        require(on, on.values.get(ROW) == "On", "a new pack does not start On")
-        off = shelf.settings("turned off", ROW + ".off", OK)
-        require(off, shelf.player.stored(KEY.format(PACK)) == "0", "Off is not stored")
+    on = shelf.settings("on")
+    require(on, on.values.get(ROW) == "On", "a new pack does not start On")
+    off = shelf.settings("turned off", ROW + ".off", OK)
+    require(off, shelf.player.stored(KEY.format(PACK)) == "0", "Off is not stored")
 
-        registry.publish(2)
-        updated = shelf.library("updated", LISTED, UPDATE)
-        require(updated, packs.installed_version(shelf.user, "kingdoms") == "1.2",
-                "UPDATE did not install release 2")
-        require(updated, offers(updated, UNINSTALL) and not offers(updated, UPDATE),
-                "the update is still offered")
-        still = shelf.settings("still off")
-        require(still, still.values.get(ROW) == "Off" and "Dialog line Version 1.2" in still.last,
-                "the updated pack is not shown Off at its new version")
+    registry.publish(2)
+    updated = shelf.library("updated", LISTED, UPDATE)
+    require(updated, packs.installed_version(shelf.user, "kingdoms") == "1.2",
+            "UPDATE did not install release 2")
+    require(updated, offers(updated, UNINSTALL) and not offers(updated, UPDATE),
+            "the update is still offered")
+    still = shelf.settings("still off")
+    require(still, still.values.get(ROW) == "Off" and "Dialog line Version 1.2" in still.last,
+            "the updated pack is not shown Off at its new version")
 
-        removed = shelf.library("removed", LISTED, UNINSTALL, "prompt.uninstall")
-        require(removed, not (shelf.user / "Graphics" / PACK).exists(), "the pack is still installed")
-        require(removed, offers(removed, GET), "the removed pack is not offered again")
-        check_room(shelf)
-    finally:
-        registry.close()
+    removed = shelf.library("removed", LISTED, UNINSTALL, "prompt.uninstall")
+    require(removed, not (shelf.user / "Graphics" / PACK).exists(), "the pack is still installed")
+    require(removed, offers(removed, GET), "the removed pack is not offered again")
+
+
+def check(part, game, tool, keep):
+    """Runs one part with a player and a registry of its own."""
+    with tempfile.TemporaryDirectory() as folder:
+        work = Path(folder) / "registry"
+        work.mkdir()
+        (Path(folder) / "player").mkdir()
+        shelf = Shelf(game, Path(folder) / "player", keep)
+        registry = packs.PackRegistry(tool, work, room_packages(Path(folder) / "source"), [map_entry()])
+        try:
+            registry.add_to(shelf.user)
+            part(shelf, registry)
+        finally:
+            registry.close()
 
 
 def main():
@@ -178,11 +246,14 @@ def main():
     options = reader.parse_args()
     if options.keep:
         options.keep.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory() as folder:
-        (Path(folder) / "player").mkdir()
-        check(options.game, options.tool, folder, options.keep)
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        parts = [pool.submit(check, part, options.game, options.tool, options.keep)
+                 for part in (check_packs, check_room, check_mods)]
+    failures = [part.exception() for part in parts if part.exception()]
+    if failures:
+        sys.exit("\n".join(str(failure) for failure in failures))
     print("Kingdoms' Library installed, updated and removed the registry's pack, and a battle played its "
-          "mutator and brain")
+          "mutator and brain, and Settings offered its mod")
 
 
 if __name__ == "__main__":

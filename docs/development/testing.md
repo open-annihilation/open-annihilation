@@ -144,7 +144,9 @@ graphics pack for each game on 127.0.0.1 and work the Library of each by
 input events. The game finds its own pack and never the other's, installs it
 with Get, turns it off in Settings, updates it to a second release, finds it
 still off, and uninstalls it. Kingdoms' check then gets a mutator and a brain,
-and chooses and plays both in a battle room. They and the replay checks share
+and chooses and plays both in a battle room. It gets a mod and finds it in
+Settings, beside one placed in Kingdoms' own Mods folder, and no run names the
+map pack the registry also lists. They and the replay checks share
 the registry in `tools/native_registry.py`.
 
 `native-replays-core-prime` (`--check-replays-core-prime`,

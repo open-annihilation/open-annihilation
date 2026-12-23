@@ -64,7 +64,8 @@ downloaded files, and keeps the packages' badge pictures the Library shows.
 - `make_snapshot` merges registry views into that snapshot without a network.
   Its entries are the packages listed for one game. An entry that omits
   `supportedGames` is listed for Total Annihilation. `package_listed_for`
-  is that rule on one package. `listed_package_count` is how many a
+  is that rule on one package; it leaves map packs out for a game that does
+  not play them (`oa::ui::library::plays_map_packs`). `listed_package_count` is how many a
   catalogue lists for the game; the registry card uses it with an empty
   game id, which is the game being played.
 - `reference_urls` resolves a catalogue reference against the host that

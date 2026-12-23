@@ -809,6 +809,9 @@ oa::app::GameSurface OaScreens::Parts::game_surface() {
                               SettingsStep step) { of(context).apply_rows(before, chosen, step); };
     game.registered_pages = [](void* context) {
         Parts& parts = of(context);
+        // The Library may have installed or removed one since the last time.
+        if (!parts.runtime.user_folder.empty() && !parts.runtime.demo)
+            list_mods(parts.runtime);
         const bool in_match = parts.in_match();
         auto request = game_switch::current_request();
         request.during_match = request.during_match || in_match;

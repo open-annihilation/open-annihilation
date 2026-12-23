@@ -158,6 +158,7 @@ inline constexpr std::string_view interface_words[] = {
     words::empty_no_registries,
     words::empty_matches,
     words::empty_tab,
+    words::empty_maps_unplayed,
     words::question_unknown,
     words::needs_engine_short,
     words::registry_off,

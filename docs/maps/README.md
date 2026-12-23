@@ -10,7 +10,8 @@ A Kingdoms pack is the same kind of file. It may also carry a map's
 scenario, its description, a per-map override, and terrain pictures the
 game does not already have. It does not carry sounds, unit or weapon files,
 model textures, the game's own terrain pictures, DDS pictures, a `.kmp`
-wrapper or a mission script. While you are playing Total Annihilation the
+wrapper or a mission script. Kingdoms cannot play a pack yet, so its Library
+offers none ([in Kingdoms](../library.md#downloads-in-kingdoms)). While you are playing Total Annihilation the
 map stays in the list and is greyed, and the other way around. GET MAP
 offers a pack the local player does not have. It does not filter that
 offer by which game the pack is for. An original Kingdoms client in

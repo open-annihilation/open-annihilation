@@ -1054,7 +1054,7 @@ if(BUILD_TESTING)
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_library_registry.py"
         --tool $<TARGET_FILE:oa-tool> $<TARGET_FILE:oa-game>)
       if(TEST native-kingdoms-library-registry)
-        set_tests_properties(native-kingdoms-library-registry PROPERTIES TIMEOUT 600)
+        set_tests_properties(native-kingdoms-library-registry PROPERTIES TIMEOUT 600 PROCESSORS 3)
       endif()
     endif()
     # Settings over the main menu, a battle's menu and exit panel and the menu

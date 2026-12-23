@@ -384,6 +384,45 @@ void test_tones() {
     OA_CHECK(kit::active_tone_set() == kit::ToneSet::neutral);
 }
 
+/// Tells whether a laid-out screen shows some words.
+///
+/// @param list the display list
+/// @param words the words
+/// @return true when an item is those words
+bool says(const kit::DisplayList& list, std::string_view words) {
+    return std::any_of(list.items.begin(), list.items.end(), [&](const kit::Item& item) {
+        return item.text == words;
+    });
+}
+
+/// An empty Maps tab says that Kingdoms does not play map packs. Total
+/// Annihilation's says what every empty tab does.
+void test_empty_maps() {
+    lib::Inputs inputs;
+    inputs.registries.emplace_back().id = "local";
+    play(inputs, true);
+    lib::Library library;
+    lib::refresh(library, std::move(inputs));
+    lib::set_tab(library, lib::Tab::maps);
+    kit::Viewport viewport;
+    viewport.width = 1280;
+    viewport.height = 960;
+    viewport.scale_percent = 100;
+    const kit::Frame frame = kit::frame_of(viewport);
+    const kit::Fonts fonts = block_fonts();
+    const kit::DisplayList kingdoms = lib::library_layout(library, {}, frame, fonts);
+    OA_CHECK(says(kingdoms, "Map packs cannot be played in Kingdoms yet."));
+    OA_CHECK(!says(kingdoms, "Nothing to show."));
+    lib::set_tab(library, lib::Tab::mutators);
+    OA_CHECK(says(lib::library_layout(library, {}, frame, fonts), "Nothing to show."));
+
+    lib::set_tab(library, lib::Tab::maps);
+    show_game(library, false);
+    const kit::DisplayList totala = lib::library_layout(library, {}, frame, fonts);
+    OA_CHECK(says(totala, "Nothing to show."));
+    OA_CHECK(!says(totala, "Map packs cannot be played in Kingdoms yet."));
+}
+
 /// A running game with none of the rows is the game the lists are for: a mod
 /// of another game, or of none it names, is off them, and the running game's
 /// and a package for every game are on.
@@ -409,6 +448,7 @@ void test_game_without_a_row() {
 
 int main() {
     test_swap();
+    test_empty_maps();
     test_game_without_a_row();
     test_graphics();
     test_slot_ids();

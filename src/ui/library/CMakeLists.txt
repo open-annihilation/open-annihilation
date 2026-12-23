@@ -26,8 +26,8 @@ target_sources(oa-ui-library PRIVATE src/recordings_button.cpp)
 add_library(oa::ui::library ALIAS oa-ui-library)
 target_include_directories(oa-ui-library PUBLIC include)
 target_compile_features(oa-ui-library PUBLIC cxx_std_20)
-target_link_libraries(oa-ui-library PUBLIC oa-formats-oamod oa-base-sha256 oa-ui-kit
-  oa-data-mutators oa-data-replays PRIVATE
+target_link_libraries(oa-ui-library PUBLIC oa-formats-content-needs oa-formats-oamod oa-base-sha256
+  oa-ui-kit oa-data-mutators oa-data-replays PRIVATE
   oa-base-text oa-data-mod-profile oa-data-content-bundles oa-data-languages
   oa-data-input-actions oa-formats-oamut oa-formats-oabrain oa-options)
 

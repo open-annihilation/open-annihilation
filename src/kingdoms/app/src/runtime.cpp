@@ -20,7 +20,12 @@
 
 #include "oa/app/package_install/named_layout.hpp"
 #include "oa/app/package_install/oagfx.hpp"
+#include "oa/app/shell/user_folder.hpp"
 #include "oa/data/key_library/library.hpp"
+
+#include <algorithm>
+#include <iterator>
+#include <vector>
 
 namespace oa::kingdoms::app {
 
@@ -45,6 +50,26 @@ std::filesystem::path packages_folder(const Runtime& runtime) {
     std::string note;
     return oa::app::own_user_folder(
         runtime.launch ? runtime.launch->user_folder : none, named, file, prefs::load(file), note
+    );
+}
+
+void list_mods(const Runtime& runtime) {
+    const auto packages = packages_folder(runtime);
+    std::vector<std::filesystem::path> folders;
+    // The Library's folder, the one Open Mods folder opens, and that of the
+    // run's own files, which is another when the player chose their folder.
+    for (const auto& files : {packages, packages / "Kingdoms", runtime.user_folder})
+        std::ranges::move(
+            oa::app::list_mods_in(files / std::string(oa::app::user_mods_folder_name)),
+            std::back_inserter(folders)
+        );
+    // Of two copies of one mod the first is listed. That is the one in play.
+    std::ranges::stable_partition(folders, [&](const std::filesystem::path& folder) {
+        return folder.lexically_normal() == runtime.mod_folder;
+    });
+    const auto installed = oa::kingdoms::data::mods::publish_installed(folders);
+    oa::ui::settings::set_kingdoms_mod_choices(
+        {installed.ids, installed.names, installed.details, installed.folders}
     );
 }
 
@@ -529,11 +554,7 @@ int started(const Launch& launch, const RunningExtensions* active_extensions) {
         const std::string install_utf8 = oa::platform::path_to_utf8(runtime.folder);
         const std::string player_utf8 = oa::platform::path_to_utf8(folder);
         notify_run_paths(runtime.online_table, RunPaths{install_utf8.c_str(), player_utf8.c_str()});
-        const auto placed = oa::app::list_mods_in(folder / "Mods");
-        const auto installed = oa::kingdoms::data::mods::publish_installed(placed);
-        oa::ui::settings::set_kingdoms_mod_choices(
-            {installed.ids, installed.names, installed.details, installed.folders}
-        );
+        list_mods(runtime);
         bind_played_profile(runtime);
         drive_game(runtime);
     }

@@ -280,8 +280,11 @@ std::vector<RegistryView> one_view(std::shared_ptr<const catalogue::Catalogue> c
 
 void test_lists_follow_the_game() {
     auto loaded = std::make_shared<catalogue::Catalogue>();
-    const auto add = [&](std::string id, std::vector<std::string> games) {
+    const auto add = [&](std::string id,
+                         std::vector<std::string> games,
+                         catalogue::Kind kind = catalogue::Kind::oamod) {
         catalogue::Package package;
+        package.kind = kind;
         package.id = std::move(id);
         package.supported_games = std::move(games);
         loaded->packages.push_back(std::move(package));
@@ -291,8 +294,12 @@ void test_lists_follow_the_game() {
     add("shared", {"totala", "kingdoms"});
     add("ta-demo", {"totala-demo"});
     add("demo", {"kingdoms-demo"});
+    // Only Total Annihilation plays map packs, so Kingdoms lists none.
+    add("isles", {}, catalogue::Kind::oamap);
+    add("ridge-maps", {"kingdoms"}, catalogue::Kind::oamap);
+    add("both-maps", {"totala", "kingdoms"}, catalogue::Kind::oamap);
 
-    const std::vector<std::string> annihilation{"plain", "shared", "ta-demo"};
+    const std::vector<std::string> annihilation{"plain", "shared", "ta-demo", "isles", "both-maps"};
     const std::vector<std::string> kingdoms_ids{"aramon", "shared", "demo"};
     expect_ids(make_snapshot(one_view(loaded), {}, "totala"), annihilation);
     expect_ids(make_snapshot(one_view(loaded)), annihilation);

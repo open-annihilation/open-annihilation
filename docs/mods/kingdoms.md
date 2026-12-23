@@ -3,10 +3,16 @@
 Kingdoms has its own Mods list in Settings. It is not Total Annihilation's
 list. **No Mod** plays the installation as 4.0BB does.
 
-The list is the profiles in the Kingdoms **Mods** folder, the same folder
-**Open Mods folder** opens. Each profile is a folder that holds `oamod.yaml`.
-A profile the loader cannot read is left off the list. The engine does not
-write that file, and it does not replace one the player put there.
+The list is the profiles in two folders: the **Mods** folder of your Open
+Annihilation folder, where [the Library](../library.md#downloads-in-kingdoms)
+installs mods, and the **Mods** folder inside **Kingdoms** there, where you
+can place your own. **Open Mods folder** opens the second. Each profile is a
+folder that holds `oamod.yaml`. A profile the loader cannot read, or one for
+Total Annihilation, is left off the list. The engine does not change a
+profile you placed. The list is read each time Settings opens.
+
+When both folders hold a mod with the same id, one row shows: the copy being
+played, or else the Library's.
 
 Choosing a row and pressing OK stores that folder. The next start plays it.
 No Mod clears the stored folder. A start that passes `--mod` or `--mod-dir`

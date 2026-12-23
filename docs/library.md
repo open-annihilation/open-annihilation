@@ -1500,15 +1500,20 @@ A few things differ:
 - the mod you are playing is not updated. Switch it off first;
 - **Add registry** and **Add mirror** are in Total Annihilation's Library.
   What you add there shows in both games;
-- rows show the packages' initials, not their pictures.
+- rows show the packages' initials, not their pictures;
+- map packs are not offered, updated or counted, because Kingdoms cannot
+  play them yet. The **Maps** tab lists only the Kingdoms packs you already
+  have, so that you can uninstall them.
 
 A download that finishes during a game is installed when you are back at
 the menus.
 
 Kingdoms' battle rooms offer the brains and mutators installed in the
 **Brains** and **Mutators** folders of your Open Annihilation folder, where
-the Library puts them. The **Kingdoms** folder there holds saved games and
-recordings, not packages.
+the Library puts them, and not those in the **Kingdoms** folder there. That
+folder holds saved games, recordings and any mods you place there yourself.
+Kingdoms' Settings lists those mods beside the ones the Library installed
+([Kingdoms mods](mods/kingdoms.md)).
 
 ## Which downloads ask first
 

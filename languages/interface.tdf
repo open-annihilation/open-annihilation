@@ -8149,6 +8149,14 @@
 	it=I pacchetti di mappe non si possono disinstallare durante una partita.;
 	}
 
+[Map packs cannot be played in Kingdoms yet.]
+	{
+	de=Kartenpakete sind in Kingdoms noch nicht spielbar.;
+	fr=Les packs de cartes ne sont pas encore jouables dans Kingdoms.;
+	es=Los paquetes de mapas aún no se pueden jugar en Kingdoms.;
+	it=I pacchetti di mappe non sono ancora giocabili in Kingdoms.;
+	}
+
 [Maps]
 	{
 	de=Karten;

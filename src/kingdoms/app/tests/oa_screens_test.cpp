@@ -951,6 +951,55 @@ void the_library_button_counts_the_packages() {
     game_switch::set_switch_hooks({});
 }
 
+/// Settings offers the mods the Library installed and those in Kingdoms' own
+/// folder, read again each time it opens. Of two copies of one mod the row
+/// is the one in play, or else the Library's.
+void settings_lists_the_librarys_mods() {
+    Shell shell("oa-screens-mods", {});
+    const auto place = [](const fs::path& mods, const char* id, const char* name, bool kingdoms) {
+        fs::create_directories(mods / id);
+        std::ofstream(mods / id / "oamod.yaml")
+            << "oamod: 1\nid: " << id << "\nname: " << name
+            << "\nversion: \"1.0\"\ndescription: A mod.\nrequires: {base: "
+            << (kingdoms ? "tak-30bb" : "ta-3.1c") << ", catalogue: 1}\nsupportedGames: ["
+            << (kingdoms ? "kingdoms" : "totala")
+            << "]\nauthor: {name: unknown}\n"
+               "packaging: {revision: 1, date: 2026-10-04, packager: Open Annihilation}\n";
+    };
+    const auto installed = shell.files / "Mods";
+    const auto placed = shell.files / "Kingdoms" / "Mods";
+    place(placed, "own", "Own Rules", true);
+    prefs::save(
+        shell.profile,
+        {{std::string(oa::app::user_folder_preference), shell.files.generic_string()}}
+    );
+    app::Launch launch;
+    launch.preferences_file = shell.profile;
+    Run run;
+    run.runtime.launch = &launch;
+    run.runtime.user_folder = shell.files / "Kingdoms";
+    const auto offered = [&] {
+        OA_CHECK(run.screens.open_settings());
+        OA_CHECK(run.probe.key(keys::escape));
+        const auto choices = settings::kingdoms_mod_choices();
+        return std::vector<std::string>(choices.names.begin(), choices.names.end());
+    };
+    using Names = std::vector<std::string>;
+    OA_CHECK((offered() == Names{"No Mod", "Own Rules"}));
+    place(installed, "ridge", "Ridge", true);
+    place(installed, "arm", "Arm", false);
+    OA_CHECK((offered() == Names{"No Mod", "Ridge", "Own Rules"}));
+    place(placed, "ridge", "Ridge copy", true);
+    OA_CHECK((offered() == Names{"No Mod", "Ridge", "Own Rules"}));
+    run.runtime.mod_folder = (placed / "ridge").lexically_normal();
+    OA_CHECK((offered() == Names{"No Mod", "Ridge copy", "Own Rules"}));
+    // A run that keeps its files elsewhere still lists what Open Mods folder shows.
+    run.runtime.user_folder = shell.folder / "elsewhere";
+    place(run.runtime.user_folder / "Mods", "far", "Far Rules", true);
+    OA_CHECK((offered() == Names{"No Mod", "Ridge copy", "Own Rules", "Far Rules"}));
+    settings::set_kingdoms_mod_choices({});
+}
+
 /// Play now and Switch off ask the shell and read the packages again, and the
 /// mod they leave in use is the one marked playing.
 void the_library_plays_a_package() {
@@ -1128,6 +1177,7 @@ int main() {
     the_library_uses_a_layout();
     common_tweaks_asks_for_the_games_own_keys();
     the_library_button_counts_the_packages();
+    settings_lists_the_librarys_mods();
     the_library_plays_a_package();
     a_battles_library_locks_the_games();
     uninstall_asks_first();

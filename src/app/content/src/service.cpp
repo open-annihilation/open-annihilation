@@ -7,6 +7,7 @@
 
 #include "oa/data/content_bundles/content_needs.hpp"
 #include "oa/platform/preferences/identity.hpp"
+#include "oa/ui/library/games.hpp"
 
 #include <chrono>
 #include <cstddef>
@@ -243,6 +244,8 @@ bool refresh_due(
 
 bool package_listed_for(const data::catalogue::Package& package, std::string_view game_id) {
     const std::string_view playing = game_id.empty() ? oa::platform::game_in_play().id : game_id;
+    if (package.kind == data::catalogue::Kind::oamap && !ui::library::plays_map_packs(playing))
+        return false;
     return data::content_bundles::package_game_refusal(package.supported_games, playing).empty();
 }
 

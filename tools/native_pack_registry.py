@@ -11,6 +11,7 @@ game. A check may add packages of other kinds from folders it wrote.
 
 import json
 import shutil
+import zipfile
 
 import native_registry
 
@@ -40,9 +41,13 @@ assets:
 class PackRegistry:
     """The registry, served from a folder of its own until close."""
 
-    def __init__(self, tool, work, others=()):
-        """Serves the packs, and each other package: its folder and its catalogue facts."""
+    def __init__(self, tool, work, others=(), entries=()):
+        """Serves the packs, and each other package: its folder and its catalogue facts.
+
+        The entries are listed as they are, with no file behind them.
+        """
         self.others = others
+        self.entries = list(entries)
         self.tool = tool
         self.work = work
         self.served = work / "serve"
@@ -79,10 +84,17 @@ class PackRegistry:
     def serve_package(self, folder, kind, package, name, release, version, facts):
         """Packs a folder, serves the file and returns its catalogue entry."""
         packed = self.work / f"{package}-{release}.{kind}"
-        native_registry.require_command(
-            native_registry.run(
-                [self.tool, "pack", str(folder), "--out", str(packed), "--force"], self.work),
-            "pack")
+        if kind == "oamod":
+            # The tool packs Total Annihilation's mods alone. The package is a zip of the folder.
+            with zipfile.ZipFile(packed, "w") as archive:
+                for path in sorted(folder.rglob("*")):
+                    if path.is_file():
+                        archive.write(path, path.relative_to(folder).as_posix())
+        else:
+            native_registry.require_command(
+                native_registry.run(
+                    [self.tool, "pack", str(folder), "--out", str(packed), "--force"], self.work),
+                "pack")
         entry = native_registry.package(kind, package, name, release, packed, version)
         entry.update(facts)
         shutil.copy2(packed, self.served / "v1" / "p" / f"{entry['sha256']}.{kind}")
@@ -101,7 +113,7 @@ class PackRegistry:
             "keys": [{"id": REGISTRY, "public": self.public}],
             "packages": [self.pack(game, release) for game in PACKS]
             + [self.serve_package(folder, kind, folder.name, name, 1, "1.0", facts)
-               for folder, kind, name, facts in self.others],
+               for folder, kind, name, facts in self.others] + self.entries,
         }), encoding="utf-8")
         native_registry.sign(self.tool, self.work, catalogue)
 

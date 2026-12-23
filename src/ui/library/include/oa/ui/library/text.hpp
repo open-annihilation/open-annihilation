@@ -816,6 +816,9 @@ inline constexpr std::string_view empty_updates = "No updates.";
 inline constexpr std::string_view empty_no_registries =
     "Nothing here yet. Turn a registry on in Settings › Downloads.";
 inline constexpr std::string_view empty_tab = "Nothing to show.";
+/// The Maps tab of a game that does not play map packs.
+inline constexpr std::string_view empty_maps_unplayed =
+    "Map packs cannot be played in Kingdoms yet.";
 inline constexpr std::string_view offline_list =
     "Showing the list from {age}. OA couldn't reach the registries.";
 

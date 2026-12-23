@@ -233,6 +233,12 @@ std::string played_mod(const Runtime& runtime);
 /// folder of its own.
 std::filesystem::path packages_folder(const Runtime& runtime);
 
+/// Gives Settings the mods it offers: those the Library installed, and those
+/// the player placed in the Mods folder of Kingdoms' own files.
+///
+/// @param runtime the run, whose folders are set
+void list_mods(const Runtime& runtime);
+
 /// Returns the Keys folder the player's key layouts are installed in.
 std::filesystem::path keys_folder(const Runtime& runtime);
 

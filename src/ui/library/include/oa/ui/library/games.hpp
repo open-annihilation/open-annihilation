@@ -5,10 +5,12 @@
 // GameSlot order. One full game and its demo are two rows of one record.
 #pragma once
 
+#include "oa/formats/content_needs.hpp"
 #include "oa/platform/preferences/identity.hpp"
 #include "oa/ui/library/library.hpp"
 
 #include <cstddef>
+#include <string>
 #include <string_view>
 
 namespace oa::ui::library {
@@ -55,6 +57,17 @@ namespace oa::ui::library {
 /// @return library_game_id of its inputs
 [[nodiscard]] inline std::string_view library_game_id(const Library& library) noexcept {
     return library_game_id(library.inputs);
+}
+
+/// Tells whether a game plays the maps of installed map packs.
+///
+/// Kingdoms' battle rooms do not read them, so its Library offers none.
+///
+/// @param game a bundle id, a demo id or a profile id
+/// @return true for Total Annihilation, and for an id that names no known game
+[[nodiscard]] inline bool plays_map_packs(std::string_view game) {
+    const std::string players[]{std::string(oa::platform::total_annihilation().id)};
+    return oa::formats::content_needs::package_game_refusal(players, game).empty();
 }
 
 } // namespace oa::ui::library

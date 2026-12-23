@@ -19,6 +19,7 @@
 #include "oa/ui/kit/looks.hpp"
 #include "oa/ui/kit/text.hpp"
 #include "oa/ui/kit/theme.hpp"
+#include "oa/ui/library/games.hpp"
 #include "oa/ui/library/library.hpp"
 #include "oa/ui/library/text.hpp"
 #include "oa/ui/library/uninstall.hpp"
@@ -2753,6 +2754,9 @@ std::pair<kit::Rect, kit::Rect> section_columns(const Window& window, const kit:
 /// @param library the model
 /// @return the words, looked up
 std::string empty_words(const Library& library) {
+    if (library.tab == Tab::maps && library.query.empty() &&
+        !plays_map_packs(library_game_id(library)))
+        return std::string(shown(library.text, words::empty_maps_unplayed));
     if (library.inputs.registries.empty())
         return std::string(shown(library.text, words::empty_no_registries));
     if (!library.query.empty())
