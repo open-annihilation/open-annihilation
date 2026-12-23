@@ -136,14 +136,9 @@ void aim_order(Overlay& overlay, int x, int y) noexcept {
         hud::radial_hit(*overlay.hud.radial, point, overlay.viewport);
     if (!item.has_value())
         return;
-    const auto& wedges = overlay.hud.radial->wedges;
-    for (std::size_t slot = 0; slot < wedges.size(); ++slot) {
-        // A grey wedge can be aimed. Giving it keeps the ring and issues nothing.
-        if (wedges[slot].item == *item) {
-            overlay.hud.pad.radial_aim = static_cast<uint8_t>(slot);
-            return;
-        }
-    }
+    // A grey wedge can be aimed. Giving it keeps the ring and issues nothing.
+    if (const auto slot = hud::radial_slot(*overlay.hud.radial, *item))
+        overlay.hud.pad.radial_aim = static_cast<uint8_t>(*slot);
 }
 
 void aim_build(Overlay& overlay, int x, int y) noexcept {
@@ -211,22 +206,6 @@ Decision close_build(Overlay& overlay) noexcept {
     decision.effect = Effect::consume;
     modifiers(overlay, decision);
     return decision;
-}
-
-bool latch_control(hud::Control control, hud::Latch& latch) noexcept {
-    switch (control) {
-    case hud::Control::queue:
-        latch = hud::Latch::queue;
-        return true;
-    case hud::Control::add:
-        latch = hud::Latch::add;
-        return true;
-    case hud::Control::times_five:
-        latch = hud::Latch::times_five;
-        return true;
-    default:
-        return false;
-    }
 }
 
 Decision from_action(Overlay& overlay, pad::Action action, bool down, int x, int y) noexcept {
@@ -447,22 +426,21 @@ Decision on_finger(Overlay& overlay, int phase, int finger, int x, int y) noexce
     const std::optional<hud::ControlRect> found = hud::hit(overlay.frame, hud::Point{x, y}, 0);
     if (!found.has_value())
         return decision;
-    hud::Latch latch = hud::Latch::queue;
     if (found->control == hud::Control::force) {
         overlay.force_held = phase == 1;
         decision.effect = Effect::consume;
         modifiers(overlay, decision);
         return decision;
     }
-    if (found->control == hud::Control::radial_hub || latch_control(found->control, latch)) {
+    // The ring's hub is QUEUE.
+    const auto latch = found->control == hud::Control::radial_hub
+                           ? std::optional(hud::Latch::queue)
+                           : hud::control_latch(found->control);
+    if (latch) {
         if (phase == 1)
-            press_latch(
-                overlay, found->control == hud::Control::radial_hub ? hud::Latch::queue : latch
-            );
+            press_latch(overlay, *latch);
         else
-            release_latch(
-                overlay, found->control == hud::Control::radial_hub ? hud::Latch::queue : latch
-            );
+            release_latch(overlay, *latch);
         decision.effect = Effect::consume;
         modifiers(overlay, decision);
         return decision;

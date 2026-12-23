@@ -649,7 +649,7 @@ bool TouchDispatchAccess::take_pointer(Runtime& runtime, const SDL_Event& event)
             return true;
         }
         press_look(runtime, *control);
-        if (const auto latch = control_latch(control->control)) {
+        if (const auto latch = hud::control_latch(control->control)) {
             state.hud.latches.press(*latch, now_ms);
             runtime.refresh_pointer_modifiers();
         } else if (control->control == hud::Control::force) {
@@ -669,7 +669,7 @@ bool TouchDispatchAccess::take_pointer(Runtime& runtime, const SDL_Event& event)
     const auto released = hud::hit(state.frame, point, 0);
     const bool same =
         released && released->control == pressed.control && released->index == pressed.index;
-    if (const auto latch = control_latch(pressed.control)) {
+    if (const auto latch = hud::control_latch(pressed.control)) {
         if (same)
             state.hud.latches.release(*latch, now_ms, dispatch.settings.hold_ms);
         else
@@ -960,9 +960,8 @@ void TouchDispatchAccess::claim(Runtime& runtime, ClaimedFinger& finger) {
             if (const auto item = hud::radial_hit(radial, point, state.viewport)) {
                 control.control = hud::Control::radial_item;
                 control.index = static_cast<uint8_t>(*item);
-                for (const auto& wedge : radial.wedges)
-                    if (wedge.item == *item)
-                        control.rect = wedge.hit;
+                if (const auto wedge = hud::radial_slot(radial, *item))
+                    control.rect = radial.wedges[*wedge].hit;
             } else if (hud::radial_hub_hit(radial, point)) {
                 control.control = hud::Control::radial_hub;
                 control.rect = {
@@ -1211,7 +1210,8 @@ void TouchDispatchAccess::refresh_hud(Runtime& runtime, uint64_t now) {
     viewport.safe = layout.safe;
     viewport.device =
         touch && runtime.touch_phone_class() ? hud::DeviceClass::phone : hud::DeviceClass::tablet;
-    viewport.left_handed = touch ? dispatch.settings.left_handed : look.pad.map.left_handed;
+    viewport.left_handed =
+        hud::layout_left_handed(touch, dispatch.settings.left_handed, look.pad.map.left_handed);
     viewport.chrome = layout;
     state.viewport = viewport;
     look.in_match = true;

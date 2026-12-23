@@ -304,6 +304,10 @@ DeviceClass classify_device(int width_points, int height_points) noexcept {
                                                                            : DeviceClass::tablet;
 }
 
+bool layout_left_handed(bool touch, bool touch_left, bool pad_left) noexcept {
+    return touch ? touch_left : pad_left;
+}
+
 Latch latch_for(ActionClass action) noexcept {
     switch (action) {
     case ActionClass::selection:
@@ -314,6 +318,19 @@ Latch latch_for(ActionClass action) noexcept {
         return Latch::times_five;
     }
     return Latch::queue;
+}
+
+std::optional<Latch> control_latch(Control control) noexcept {
+    switch (control) {
+    case Control::queue:
+        return Latch::queue;
+    case Control::add:
+        return Latch::add;
+    case Control::times_five:
+        return Latch::times_five;
+    default:
+        return std::nullopt;
+    }
 }
 
 void Latches::press(Latch latch, uint64_t now_ms) noexcept {

@@ -181,6 +181,18 @@ std::optional<Order> radial_order(RadialItem item) noexcept {
     return std::nullopt;
 }
 
+RadialAvailability
+radial_availability(bool selected, void* context, bool (*can)(void* context, Order order)) {
+    RadialAvailability availability{};
+    if (!selected)
+        return availability;
+    for (std::size_t index = 0; index < order_count; ++index)
+        availability.orders[index] = can(context, static_cast<Order>(index));
+    availability.blast_slot_shows_blast =
+        availability.orders[static_cast<std::size_t>(Order::blast)];
+    return availability;
+}
+
 Radial make_radial(
     Point anchor, const RadialAvailability& availability, const Viewport& viewport
 ) noexcept {
@@ -214,6 +226,13 @@ Radial make_radial(
         };
     }
     return radial;
+}
+
+std::optional<std::size_t> radial_slot(const Radial& radial, RadialItem item) noexcept {
+    for (std::size_t slot = 0; slot < radial.wedges.size(); ++slot)
+        if (radial.wedges[slot].item == item)
+            return slot;
+    return std::nullopt;
 }
 
 std::optional<RadialItem>

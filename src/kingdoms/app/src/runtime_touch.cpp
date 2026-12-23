@@ -6,26 +6,23 @@
 
 #include "runtime_calls.hpp"
 
+#include "oa/ui/settings/profile.hpp"
+
 namespace oa::kingdoms::app {
 
 namespace {
 
-/// Reads the two left-handed preferences once. "1" is on.
+/// Reads the two left-handed preferences once.
 void read_touch_hands(Runtime& runtime) {
     if (runtime.touch_hand_read)
         return;
     runtime.touch_hand_read = true;
     if (!runtime.preferences_file)
         return;
-    const oa::platform::preferences::Values values =
-        oa::platform::preferences::load(*runtime.preferences_file);
-    namespace key = oa::ui::engine_settings::key;
-    const auto on = [&](std::string_view name) {
-        const auto found = values.find(std::string(name));
-        return found != values.end() && found->second == "1";
-    };
-    runtime.touch_left = on(key::touch_left_handed);
-    runtime.pad_left = on(key::pad_left_handed);
+    const auto values = oa::platform::preferences::load(*runtime.preferences_file);
+    const auto chosen = oa::ui::settings::read_kingdoms_settings(values, {}).current;
+    runtime.touch_left = chosen.touch_left_handed;
+    runtime.pad_left = chosen.pad_left_handed;
 }
 
 } // namespace
@@ -62,7 +59,9 @@ bool route_battle_touch(Runtime& runtime, MenuEvent& event) {
     if (!runtime.touch_finger && !runtime.touch_pad)
         return false;
     read_touch_hands(runtime);
-    const bool left = runtime.touch_finger ? runtime.touch_left : runtime.pad_left;
+    const bool left = oa::ui::touch_hud::layout_left_handed(
+        runtime.touch_finger, runtime.touch_left, runtime.pad_left
+    );
     const touch::View view{
         runtime.frame->width(),
         runtime.frame->height(),

@@ -1098,6 +1098,77 @@ tablet_viewport_of(int width, int height, hud::Insets safe, float px_per_point =
     return viewport;
 }
 
+/// Checks that QUEUE, ADD and x5, and no other control, are latches.
+void three_controls_are_latches() {
+    OA_CHECK(hud::control_latch(Control::queue) == hud::Latch::queue);
+    OA_CHECK(hud::control_latch(Control::add) == hud::Latch::add);
+    OA_CHECK(hud::control_latch(Control::times_five) == hud::Latch::times_five);
+    int latches = 0;
+    for (int control = 0; control <= static_cast<int>(Control::group_wedge); ++control)
+        latches += hud::control_latch(static_cast<Control>(control)).has_value() ? 1 : 0;
+    OA_CHECK(latches == 3);
+}
+
+/// Checks that the touch preference mirrors the controls while touch shows, else the pad's.
+void each_input_has_its_hand() {
+    OA_CHECK(hud::layout_left_handed(true, true, false));
+    OA_CHECK(!hud::layout_left_handed(true, false, true));
+    OA_CHECK(hud::layout_left_handed(false, false, true));
+    OA_CHECK(!hud::layout_left_handed(false, true, false));
+}
+
+/// Checks the slot each game's ring gives an item, and none for an item it does not hold.
+void radial_items_have_their_slots() {
+    hud::Viewport viewport = phone_852();
+    hud::RadialAvailability availability{};
+    const hud::Radial load = hud::make_radial({400, 200}, availability, viewport);
+    OA_CHECK(hud::radial_slot(load, hud::RadialItem::move) == 0U);
+    OA_CHECK(hud::radial_slot(load, hud::RadialItem::load) == 3U);
+    OA_CHECK(!hud::radial_slot(load, hud::RadialItem::blast).has_value());
+    OA_CHECK(hud::radial_slot(load, hud::RadialItem::guard) == 11U);
+    availability.blast_slot_shows_blast = true;
+    const hud::Radial blast = hud::make_radial({400, 200}, availability, viewport);
+    OA_CHECK(hud::radial_slot(blast, hud::RadialItem::blast) == 3U);
+    OA_CHECK(!hud::radial_slot(blast, hud::RadialItem::load).has_value());
+    viewport.game = hud::Game::kingdoms;
+    const hud::Radial kingdoms = hud::make_radial({400, 200}, availability, viewport);
+    OA_CHECK(hud::radial_slot(kingdoms, hud::RadialItem::heal) == 4U);
+    OA_CHECK(hud::radial_slot(kingdoms, hud::RadialItem::cloak) == 10U);
+    OA_CHECK(!hud::radial_slot(kingdoms, hud::RadialItem::repair).has_value());
+}
+
+/// Checks that the ring's orders are asked of the selection, and of none without one.
+void radial_orders_come_from_the_selection() {
+    struct Selection {
+        std::vector<hud::Order> asked;
+        bool blast{};
+    };
+
+    const auto can = [](void* context, hud::Order order) {
+        auto& selection = *static_cast<Selection*>(context);
+        selection.asked.push_back(order);
+        return order == hud::Order::patrol || (order == hud::Order::blast && selection.blast);
+    };
+    Selection selection{};
+    selection.blast = true;
+    const auto nothing = hud::radial_availability(false, &selection, can);
+    OA_CHECK(selection.asked.empty());
+    OA_CHECK(std::ranges::count(nothing.orders, true) == 0);
+    OA_CHECK(!nothing.blast_slot_shows_blast);
+    const auto armed = hud::radial_availability(true, &selection, can);
+    OA_CHECK(selection.asked.size() == 12U);
+    OA_CHECK(std::ranges::count(armed.orders, true) == 2);
+    OA_CHECK(armed.orders[static_cast<std::size_t>(hud::Order::patrol)]);
+    OA_CHECK(armed.orders[static_cast<std::size_t>(hud::Order::blast)]);
+    OA_CHECK(armed.blast_slot_shows_blast);
+    OA_CHECK(!armed.info && !armed.type && !armed.special && !armed.cloak);
+    OA_CHECK(!armed.default_item.has_value());
+    selection.blast = false;
+    const auto unarmed = hud::radial_availability(true, &selection, can);
+    OA_CHECK(std::ranges::count(unarmed.orders, true) == 1);
+    OA_CHECK(!unarmed.blast_slot_shows_blast);
+}
+
 /// Checks many window sizes, both hands and every sheet: no overlaps, everything inside the
 /// safe area, the clear area free of controls and inside the safe area.
 void every_window_keeps_the_rules() {
@@ -2170,6 +2241,10 @@ int main() {
     hits_find_the_nearest_control();
     nearest_rect_and_covers();
     radial_keeps_its_slots();
+    three_controls_are_latches();
+    each_input_has_its_hand();
+    radial_items_have_their_slots();
+    radial_orders_come_from_the_selection();
     every_window_keeps_the_rules();
     every_control_has_its_texts();
     order_panel_gadgets_have_help();

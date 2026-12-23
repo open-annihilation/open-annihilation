@@ -665,19 +665,17 @@ void TouchDispatchAccess::open_radial(Runtime& runtime, float x, float y) {
         return;
     auto& state = runtime.touch_state();
     runtime.update_pointer(x, y);
-    hud::RadialAvailability availability{};
-    const bool selected = runtime.has_local_selection();
-    for (std::size_t index = 0; index < hud::order_count; ++index)
-        availability.orders[index] =
-            selected &&
-            runtime.order_command_available(hud::order_name(static_cast<hud::Order>(index)));
+    auto availability = hud::radial_availability(
+        runtime.has_local_selection(), &runtime, [](void* context, hud::Order order) {
+            return static_cast<Runtime*>(context)->order_command_available(hud::order_name(order));
+        }
+    );
     const uint16_t unit = megamap ? runtime.megamap_unit_at(x, y) : runtime.hovered_match_unit_;
     const auto& slots = runtime.match_->world().slots;
     const bool own = unit != 0 && unit < slots.size() && slots[unit].unit != nullptr &&
                      slots[unit].owner_index == runtime.match_local_player_;
     availability.info = unit != 0 || runtime.selected_match_unit_ != 0;
     availability.type = own;
-    availability.blast_slot_shows_blast = selected && runtime.order_command_available("BLAST");
     availability.default_item = radial_default(
         runtime.match_command_,
         static_cast<input::OrderCursor>(
@@ -700,13 +698,9 @@ void TouchDispatchAccess::radial_pick(Runtime& runtime, hud::RadialItem item) {
     if (!state.hud.radial || !runtime.match_)
         return;
     const hud::Radial radial = *state.hud.radial;
-    const auto wedge = std::find_if(
-        radial.wedges.begin(), radial.wedges.end(), [item](const hud::RadialWedge& candidate) {
-            return candidate.item == item;
-        }
-    );
+    const auto slot = hud::radial_slot(radial, item);
     // A greyed wedge leaves the menu open.
-    if (wedge == radial.wedges.end() || !wedge->available)
+    if (!slot || !radial.wedges[*slot].available)
         return;
     state.hud.radial.reset();
     const auto x = static_cast<float>(radial.anchor.x);
@@ -805,7 +799,7 @@ void TouchDispatchAccess::finger_landed(Runtime& runtime, std::size_t slot, uint
             return;
         }
         press_look(runtime, finger.control);
-        if (const auto latch = control_latch(finger.control.control)) {
+        if (const auto latch = hud::control_latch(finger.control.control)) {
             state.hud.latches.press(*latch, now / kNanosecondsPerMillisecond);
             runtime.refresh_pointer_modifiers();
         } else if (finger.control.control == hud::Control::force) {
@@ -850,7 +844,7 @@ void TouchDispatchAccess::finger_moved(Runtime& runtime, std::size_t slot, uint6
             return;
         finger.slid_off = true;
         release_look(runtime, finger.control);
-        if (const auto latch = control_latch(finger.control.control)) {
+        if (const auto latch = hud::control_latch(finger.control.control)) {
             state.hud.latches.cancel(*latch);
             runtime.refresh_pointer_modifiers();
         }
@@ -905,7 +899,7 @@ void TouchDispatchAccess::finger_lifted(
         if (finger.control.control == hud::Control::more_item &&
             finger.control.index == static_cast<uint8_t>(hud::MoreItem::self_destruct))
             state.hud.self_destruct_progress = 0.0F;
-        if (const auto latch = control_latch(finger.control.control)) {
+        if (const auto latch = hud::control_latch(finger.control.control)) {
             if (!finger.slid_off && !cancelled)
                 state.hud.latches.release(
                     *latch, now / kNanosecondsPerMillisecond, state.dispatch.settings.hold_ms
@@ -1010,19 +1004,6 @@ void TouchDispatchAccess::finger_gestures(
         case TouchTarget::none:
             break;
         }
-    }
-}
-
-std::optional<hud::Latch> TouchDispatchAccess::control_latch(hud::Control control) noexcept {
-    switch (control) {
-    case hud::Control::queue:
-        return hud::Latch::queue;
-    case hud::Control::add:
-        return hud::Latch::add;
-    case hud::Control::times_five:
-        return hud::Latch::times_five;
-    default:
-        return std::nullopt;
     }
 }
 

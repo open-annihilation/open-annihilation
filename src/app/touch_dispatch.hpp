@@ -336,12 +336,6 @@ struct TouchDispatchAccess {
     /// @param control the wedge
     /// @return whether the hold acted, so the lift does nothing more
     static bool build_wedge_hold(Runtime& runtime, const oa::ui::touch_hud::ControlRect& control);
-    /// Returns the latch a control is, if it is QUEUE, ADD or x5.
-    ///
-    /// @param control the control
-    /// @return the latch, or none
-    [[nodiscard]] static std::optional<oa::ui::touch_hud::Latch>
-    control_latch(oa::ui::touch_hud::Control control) noexcept;
     /// Adds a control to the pressed looks.
     ///
     /// @param runtime the runtime

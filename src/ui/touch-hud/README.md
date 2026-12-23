@@ -38,12 +38,19 @@ against it; the drawing reads both. The gamepad dispatcher writes
   used press only held it. In one-action mode a latch turns off after the
   action that used it. `latch_for` and `action_class` say which latch is
   an action's Shift (ADD for selecting, QUEUE for orders, x5 for build
-  buttons).
+  buttons), and `control_latch` which latch a control is.
+- `layout_left_handed` picks the hand for `Viewport::left_handed`: the touch
+  preference while the touch controls show, else the gamepad's.
+- `radial_availability` asks the game, once an order, whether the selection
+  can take it, and gives the slot D-gun and load share to the D-gun when it
+  can. Both games open the ring with it; each game's callback is its own,
+  and the caller sets info, type, special, cloak and the default item.
 - `make_radial`, `radial_hit` and `radial_hub_hit` lay out and hit-test the
   radial order menu: 12 fixed slots clockwise from the top (move, patrol,
   attack, D-gun or load, capture, stop, info, type, reclaim, repair, unload,
   guard), inner radius 44 pt, outer 128 pt, greyed wedges keeping their
-  slots; the hub is a one-shot QUEUE.
+  slots; the hub is a one-shot QUEUE. `radial_slot` gives the slot of the
+  wedge that holds an item.
 - `hit`, `nearest_rect` and `covers` find the control or rectangle under a
   finger, the nearest within a radius when none is exactly under it.
 - `control_help`, `control_label`, `menu_item_label`, `order_name` and
@@ -174,8 +181,9 @@ window sizes (portrait and landscape tablets, a 640x480 desktop, small and
 large phones, canvases at 2 and 3 pixels a point) in both hands with every
 sheet and the radial, the scaling at
 3 pixels a point, the same frame for states that differ only in looks, the
-left-handed mirror, the latches, the radial, the hit tests and every
-control's texts. With a gamepad it checks the Steam Deck's 1280x800 screen
+left-handed mirror, which input's hand counts, the latches and their
+controls, the radial, its items' slots and its orders, the hit tests and
+every control's texts. With a gamepad it checks the Steam Deck's 1280x800 screen
 at Control size 1, 1.25 and 1.5 (always the tablet layout, nothing off the
 screen), the slim pad HUD's pinned places, FORCE in the thumb column, that
 the pad's looks never move a control, the build ring's slots, hit test,

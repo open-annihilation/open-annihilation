@@ -2498,15 +2498,8 @@ void Runtime::aim_mouse_order_wheel(const SDL_Event& event) {
     };
     const auto hit = oa::ui::touch_hud::radial_hit(*touch_->hud.radial, at, touch_->viewport);
     std::optional<std::size_t> aimed;
-    if (hit) {
-        const auto& wedges = touch_->hud.radial->wedges;
-        for (std::size_t index = 0; index < wedges.size(); ++index) {
-            if (wedges[index].item == *hit) {
-                aimed = index;
-                break;
-            }
-        }
-    }
+    if (hit)
+        aimed = oa::ui::touch_hud::radial_slot(*touch_->hud.radial, *hit);
     if (aimed == key_bindings_state_->order_wheel.aim)
         return;
     key_bindings_state_->order_wheel.aim = aimed;

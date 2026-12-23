@@ -2315,10 +2315,10 @@ struct TouchCheckAccess {
         };
         const auto wedge = [&](hud::RadialItem item) -> const hud::RadialWedge& {
             const auto& radial = *touch(runtime).hud.radial;
-            for (const auto& candidate : radial.wedges)
-                if (candidate.item == item)
-                    return candidate;
-            fail(Lane::touch_ui, "the radial has no wedge for an item it must show");
+            const auto slot = hud::radial_slot(radial, item);
+            if (!slot)
+                fail(Lane::touch_ui, "the radial has no wedge for an item it must show");
+            return radial.wedges[*slot];
         };
         const auto patrols = [&] {
             std::vector<oa::sim::ground_orders::Point> points;

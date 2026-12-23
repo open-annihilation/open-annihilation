@@ -2598,16 +2598,15 @@ struct PadCheckAccess {
     static uint8_t radial_slot(Runtime& runtime, hud::RadialItem item) {
         const auto& radial = touch(runtime).hud.radial;
         require(radial.has_value(), Part::dispatch, "the order ring is not open");
-        for (std::size_t slot = 0; slot < radial->wedges.size(); ++slot)
-            if (radial->wedges[slot].item == item) {
-                require(
-                    radial->wedges[slot].available,
-                    Part::dispatch,
-                    "the order ring greys an order a Peewee takes"
-                );
-                return static_cast<uint8_t>(slot);
-            }
-        fail(Part::hud, "the order ring has no wedge for an item it must show");
+        const auto slot = hud::radial_slot(*radial, item);
+        if (!slot)
+            fail(Part::hud, "the order ring has no wedge for an item it must show");
+        require(
+            radial->wedges[*slot].available,
+            Part::dispatch,
+            "the order ring greys an order a Peewee takes"
+        );
+        return static_cast<uint8_t>(*slot);
     }
 
     /// Aims the open order ring at a slot with the right trackpad and runs a frame.

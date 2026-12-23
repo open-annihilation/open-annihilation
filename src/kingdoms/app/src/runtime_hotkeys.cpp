@@ -23,6 +23,51 @@ oa::ui::engine_settings::EscapeState escape_state(Setup& state) {
     };
 }
 
+/// What the selected units can do between them.
+struct SelectionAbilities {
+    bool selected{};     ///< a unit is selected
+    uint32_t any{};      ///< the capability flags at least one selected unit has
+    uint32_t every{~0U}; ///< the capability flags all selected units have
+    bool cloak{};        ///< at least one selected unit has a cloak cost
+};
+
+/// Returns whether the selection can take an order.
+///
+/// @param context the SelectionAbilities of a selection of at least one unit
+/// @param order the order
+/// @return whether one selected unit can take it; for heal, whether every one can build
+bool selection_can(void* context, oa::ui::touch_hud::Order order) {
+    using oa::ui::touch_hud::Order;
+    const auto& selection = *static_cast<const SelectionAbilities*>(context);
+    const auto any = [&](uint32_t flag) { return (selection.any & flag) != 0; };
+    switch (order) {
+    case Order::move:
+        return any(OA_KINGDOMS_CAP_CAN_MOVE);
+    case Order::attack:
+        return any(OA_KINGDOMS_CAP_WEAPON1);
+    case Order::patrol:
+        return any(OA_KINGDOMS_CAP_CAN_PATROL);
+    case Order::guard:
+        return any(OA_KINGDOMS_CAP_CAN_GUARD);
+    case Order::stop:
+        return any(OA_KINGDOMS_CAP_CAN_STOP);
+    case Order::blast:
+        return any(OA_KINGDOMS_CAP_CAN_DGUN);
+    case Order::load:
+    case Order::unload:
+        return any(OA_KINGDOMS_CAP_CAN_TRANSPORT);
+    case Order::capture:
+        return any(OA_KINGDOMS_CAP_CAN_CAPTURE);
+    case Order::reclaim:
+        return any(OA_KINGDOMS_CAP_CAN_RECLAIM);
+    case Order::repair:
+        return any(OA_KINGDOMS_CAP_BUILDER);
+    case Order::heal:
+        return (selection.every & OA_KINGDOMS_CAP_BUILDER) != 0;
+    }
+    return false;
+}
+
 /// Runs a key's command, or the one named, on the battle desktop.
 /// @param[in,out] state the battle
 /// @param code the key as the installed key table numbers it
@@ -420,51 +465,25 @@ void set_battle_modifiers(LiveBattle& battle, bool order_shift, bool select_shif
 }
 
 oa::ui::touch_hud::RadialAvailability battle_order_availability(const LiveBattle& battle) {
-    oa::ui::touch_hud::RadialAvailability availability{};
     if (battle.state == nullptr)
-        return availability;
-    const Setup& state = *battle.state;
-    bool any = false;
-    bool heal = true;
-    bool cloak = false;
-    visit_selected(const_cast<Setup&>(state), [&](const KingdomsUnit& unit) {
-        any = true;
-        const KingdomsUnitDef* definition = unit_definition(const_cast<Setup*>(&state), unit);
-        if (definition == nullptr) {
-            heal = false;
-            return;
-        }
-        const uint32_t caps = definition->capability_flags;
-        namespace hud = oa::ui::touch_hud;
-        auto allow = [&](hud::Order order, uint32_t flag) {
-            if (caps & flag)
-                availability.orders[static_cast<std::size_t>(order)] = true;
-        };
-        allow(hud::Order::move, OA_KINGDOMS_CAP_CAN_MOVE);
-        allow(hud::Order::attack, OA_KINGDOMS_CAP_WEAPON1);
-        allow(hud::Order::patrol, OA_KINGDOMS_CAP_CAN_PATROL);
-        allow(hud::Order::guard, OA_KINGDOMS_CAP_CAN_GUARD);
-        allow(hud::Order::stop, OA_KINGDOMS_CAP_CAN_STOP);
-        allow(hud::Order::blast, OA_KINGDOMS_CAP_CAN_DGUN);
-        allow(hud::Order::load, OA_KINGDOMS_CAP_CAN_TRANSPORT);
-        allow(hud::Order::unload, OA_KINGDOMS_CAP_CAN_TRANSPORT);
-        allow(hud::Order::capture, OA_KINGDOMS_CAP_CAN_CAPTURE);
-        allow(hud::Order::reclaim, OA_KINGDOMS_CAP_CAN_RECLAIM);
-        if (caps & OA_KINGDOMS_CAP_BUILDER)
-            availability.orders[static_cast<std::size_t>(hud::Order::repair)] = true;
-        else
-            heal = false;
-        if (caps & OA_KINGDOMS_CAP_CAN_DGUN)
-            availability.special = true;
-        if (definition->cloak_cost > 0.0f)
-            cloak = true;
+        return {};
+    Setup& state = *battle.state;
+    SelectionAbilities selection{};
+    visit_selected(state, [&](const KingdomsUnit& unit) {
+        selection.selected = true;
+        const KingdomsUnitDef* definition = unit_definition(&state, unit);
+        const uint32_t caps = definition != nullptr ? definition->capability_flags : 0U;
+        selection.any |= caps;
+        selection.every &= caps;
+        if (definition != nullptr && definition->cloak_cost > 0.0f)
+            selection.cloak = true;
     });
-    if (!any)
-        heal = false;
-    availability.orders[static_cast<std::size_t>(oa::ui::touch_hud::Order::heal)] = heal;
-    availability.cloak = cloak;
-    availability.info = any;
-    availability.type = any;
+    auto availability =
+        oa::ui::touch_hud::radial_availability(selection.selected, &selection, selection_can);
+    availability.special = (selection.any & OA_KINGDOMS_CAP_CAN_DGUN) != 0;
+    availability.cloak = selection.cloak;
+    availability.info = selection.selected;
+    availability.type = selection.selected;
     return availability;
 }
 

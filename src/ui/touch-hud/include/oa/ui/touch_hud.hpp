@@ -69,6 +69,15 @@ struct Viewport {
     MatchLayout chrome{};
 };
 
+/// Returns whether the controls are mirrored for a left hand: the touch preference while the
+/// touch controls show, else the gamepad's.
+///
+/// @param touch whether the touch controls show
+/// @param touch_left the touch controls' left-handed preference
+/// @param pad_left the gamepad's left-handed preference
+/// @return the value for Viewport::left_handed
+[[nodiscard]] bool layout_left_handed(bool touch, bool touch_left, bool pad_left) noexcept;
+
 /// Returns the Kingdoms scale in thousandths: the window over the 640 by 480 design, at most twice.
 ///
 /// @param viewport the window, in canvas pixels
@@ -269,6 +278,17 @@ struct RadialAvailability {
     std::optional<RadialItem> default_item{}; ///< what a plain tap would give, ringed
 };
 
+/// Fills the orders a selection can take, and which item the slot D-GUN and Load share shows.
+/// The caller sets the other items.
+///
+/// @param selected whether any unit is selected; without one no order is available
+/// @param context handed to `can` unchanged
+/// @param can returns whether the selection can take an order; asked once an order, and never
+/// without a selection
+/// @return the availability of the orders
+[[nodiscard]] RadialAvailability
+radial_availability(bool selected, void* context, bool (*can)(void* context, Order order));
+
 /// Lays out the radial at a point, keeping the ring inside the safe area.
 ///
 /// @param anchor the held point, canvas pixels
@@ -278,6 +298,13 @@ struct RadialAvailability {
 [[nodiscard]] Radial make_radial(
     Point anchor, const RadialAvailability& availability, const Viewport& viewport
 ) noexcept;
+/// Returns the slot of the wedge that holds an item.
+///
+/// @param radial the radial
+/// @param item the item
+/// @return its slot clockwise from the top, or none when no wedge holds it
+[[nodiscard]] std::optional<std::size_t>
+radial_slot(const Radial& radial, RadialItem item) noexcept;
 /// Returns the wedge under a point (nearest within gadget_pick_points), if any.
 ///
 /// @param radial the open radial
@@ -381,6 +408,11 @@ enum class Control : uint8_t {
     build_wedge,       ///< a wedge of the build ring; index: its slot 0..7
     group_wedge,       ///< a wedge of the left pad's group ring; index: the group 1..9
 };
+/// Returns the latch a control is, if it is QUEUE, ADD or x5.
+///
+/// @param control the control
+/// @return the latch, or none
+[[nodiscard]] std::optional<Latch> control_latch(Control control) noexcept;
 
 /// One laid-out control.
 struct ControlRect {

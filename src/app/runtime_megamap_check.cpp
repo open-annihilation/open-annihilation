@@ -1017,14 +1017,13 @@ void Runtime::check_megamap_clicks() {
         const auto& radial = touch_state().hud.radial;
         if (!radial)
             return false;
-        for (const auto& wedge : radial->wedges)
-            if (wedge.item == item && wedge.available) {
-                tap({static_cast<float>(wedge.hit.x + wedge.hit.width / 2),
-                     static_cast<float>(wedge.hit.y + wedge.hit.height / 2)},
-                    1);
-                return true;
-            }
-        return false;
+        const auto slot = oa::ui::touch_hud::radial_slot(*radial, item);
+        if (!slot || !radial->wedges[*slot].available)
+            return false;
+        const auto& hit = radial->wedges[*slot].hit;
+        tap({static_cast<float>(hit.x + hit.width / 2), static_cast<float>(hit.y + hit.height / 2)},
+            1);
+        return true;
     };
     const auto touch_start = [&](int32_t interface_type, bool mover_selected) {
         Case start{};
